@@ -57,8 +57,8 @@
 #                               *.sqli-evidence.tar.xz, with a verdict per container (sqli-verdict.txt)
 #   SQLI_FROM / SQLI_TO         attack window, "AAAA-MM-JJ HH:MM:SS" in local time (empty: the last --days days)
 #   SQLI_QUERIES=...            odoo-sql-maint queries run in each Odoo container (default: xss-content,xss-persistence,push-count)
-#   SQLI_ODOO_USER=odoo         OS user that runs odoo-sql-maint in each Odoo container (the Odoo service user; default odoo)
-#   SQLI_ODOO_DB=               Odoo database for odoo-sql-maint (empty: db_name of /etc/odoo/*.conf of the container)
+#   SQLI_ODOO_USER=             OS user that runs odoo-sql-maint in each Odoo container (empty: owner of the running odoo-bin; then odoo)
+#   SQLI_ODOO_DB=               Odoo database for odoo-sql-maint (empty: the -d of the running odoo-bin, then db_name of /etc/odoo/*.conf)
 #   SQLI_ODOO_UNITS=...         systemd units of Odoo whose journal is searched (default: erplibre erplibre_erplibre)
 #   ODOO_SQL_MAINT=PATH         odoo-sql-maint in an Odoo container (default: /opt/rlq-admin-tools/odoo-sql-maint)
 #   SQLI_NGINX_LOGS=...         nginx access logs searched for the injection requests (default: access.log and access.log.1)
@@ -80,7 +80,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.20.20261128.213703"
+readonly SCRIPT_VERSION="1.21.20261128.214425"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -257,8 +257,9 @@ LXC_LOG_PATHS=$LXC_LOG_PATHS_DEFAUT
 # yes: evidence of an SQL injection (Odoo journal, injection requests of nginx, odoo-sql-maint) in every running Odoo container, copied as they are
 # into one root-only archive *.sqli-evidence.tar.xz, with a verdict per container; no: none.
 SQLI_EVIDENCE=yes
-# OS user of the Odoo service in each Odoo container (runs odoo-sql-maint), and its database (empty: db_name of /etc/odoo/*.conf).
-SQLI_ODOO_USER=odoo
+# OS user of the Odoo service in each Odoo container (runs odoo-sql-maint; empty: owner of the running odoo-bin, then odoo),
+# and its database (empty: the -d of the running odoo-bin, then db_name of /etc/odoo/*.conf).
+SQLI_ODOO_USER=
 SQLI_ODOO_DB=
 # attack window, "AAAA-MM-JJ HH:MM:SS" in local time; empty: the last --days days.
 SQLI_FROM=
@@ -1045,8 +1046,13 @@ collecter_preuves_sqli() {
             continue
         fi
         # 2. the Odoo OS user (SQLI_ODOO_USER) must exist here; otherwise the evidence cannot be collected (NON_VERIFIE, not AUCUN)
-        if ! pct exec "$vmid" -- id -u "$SQLI_ODOO_USER" </dev/null >/dev/null 2>&1; then
-            printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "utilisateur Odoo \"$SQLI_ODOO_USER\" absent : réglez SQLI_ODOO_USER dans la configuration" "Odoo user \"$SQLI_ODOO_USER\" missing: set SQLI_ODOO_USER in the configuration")"
+        user_odoo="$SQLI_ODOO_USER"
+        if [[ -z "$user_odoo" ]]; then
+            user_odoo="$(pct exec "$vmid" -- sh -c 'ps -eo user=,args= | grep -v grep | grep odoo-bin | head -n 1 | awk "{print \$1}"' </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
+            [[ -n "$user_odoo" ]] || user_odoo="odoo"
+        fi
+        if ! pct exec "$vmid" -- id -u "$user_odoo" </dev/null >/dev/null 2>&1; then
+            printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "utilisateur Odoo \"$user_odoo\" absent : réglez SQLI_ODOO_USER dans la configuration" "Odoo user \"$user_odoo\" missing: set SQLI_ODOO_USER in the configuration")"
             printf '%s %s %s %s requetes=- critere1=- critere2=- critere3=- sql_exit=utilisateur-absent\n' "$maintenant" "$vmid" "$name" "NON_VERIFIE" >> "$dossier/sqli-verdict.txt"
             erreurs=$((erreurs + 1))
             continue
@@ -1056,13 +1062,16 @@ collecter_preuves_sqli() {
         mkdir -p "$cible"
         # 1. the queries of odoo-sql-maint, as the odoo user (the exit code is written in the verdict)
         rc=0
-        trace "LXC $vmid $name : pct exec $vmid -- sudo -u $SQLI_ODOO_USER $ODOO_SQL_MAINT --run $SQLI_QUERIES"
+        trace "LXC $vmid $name : pct exec $vmid -- sudo -u $user_odoo $ODOO_SQL_MAINT --run $SQLI_QUERIES"
         base_odoo="$SQLI_ODOO_DB"
+        if [[ -z "$base_odoo" ]]; then
+            base_odoo="$(pct exec "$vmid" -- sh -c 'ps -eo args= | grep -v grep | grep odoo-bin | head -n 1 | sed -n "s/.* -d \([^ ]*\).*/\1/p"' </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
+        fi
         if [[ -z "$base_odoo" ]]; then
             base_odoo="$(pct exec "$vmid" -- sh -c 'cat /etc/odoo/*.conf 2>/dev/null | sed -n "s/^[[:space:]]*db_name[[:space:]]*=[[:space:]]*//p" | head -n 1' </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
         fi
         dbopt=(); [[ -n "$base_odoo" ]] && dbopt=(--database "$base_odoo")
-        pct exec "$vmid" -- sudo -u "$SQLI_ODOO_USER" "$ODOO_SQL_MAINT" "${dbopt[@]}" --run "$SQLI_QUERIES" </dev/null >"$cible/odoo-sql-maint.txt" 2>&1 || rc=$?
+        pct exec "$vmid" -- sudo -u "$user_odoo" "$ODOO_SQL_MAINT" "${dbopt[@]}" --run "$SQLI_QUERIES" </dev/null >"$cible/odoo-sql-maint.txt" 2>&1 || rc=$?
         # 2. the Odoo journal: the lines of the window that mention SQL errors or tracebacks
         : > "$cible/odoo-journal.txt"
         for unite in "${unites[@]}"; do
@@ -1163,7 +1172,7 @@ if [[ "$(oui_non "${CFG[SQLI_EVIDENCE]:-yes}")" == 0 ]]; then SQLI_EVIDENCE=0; f
 SQLI_DEBUT="${CFG[SQLI_FROM]:-}"
 SQLI_FIN="${CFG[SQLI_TO]:-}"
 SQLI_QUERIES="${CFG[SQLI_QUERIES]:-xss-content,xss-persistence,push-count}"
-SQLI_ODOO_USER="${CFG[SQLI_ODOO_USER]:-odoo}"
+SQLI_ODOO_USER="${CFG[SQLI_ODOO_USER]:-}"
 SQLI_ODOO_DB="${CFG[SQLI_ODOO_DB]:-}"
 SQLI_ODOO_UNITS="${CFG[SQLI_ODOO_UNITS]:-erplibre erplibre_erplibre}"
 SQLI_NGINX_LOGS="${CFG[SQLI_NGINX_LOGS]:-$SQLI_NGINX_LOGS_DEFAUT}"

@@ -631,6 +631,22 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.21.20261128.214425 - Odoo user and database read from the running odoo-bin process
+
+- Title: the Odoo OS user and database are found from the running odoo-bin process; SQLI_ODOO_USER and SQLI_ODOO_DB are only needed when that is not enough.
+- Reason for the request: the Odoo service runs in one LXC container, and its database is given by -d on the odoo-bin command line (for example -d linux_meetup_7_nov_2026); the /etc/odoo configuration is not used there.
+- Changes to collect-all-advise.sh:
+  - SQLI_ODOO_USER default is now empty: the owner of the running odoo-bin process is used, then odoo when there is none;
+  - SQLI_ODOO_DB empty: the -d of the running odoo-bin command line, then db_name of /etc/odoo/*.conf;
+  - configuration template and header updated; SCRIPT_VERSION set to 1.21.20261128.214425.
+- Bugs fixed: a database given only on the command line was not found (sudo -u odoo and exit 4 before this change).
+- Safeguards and edge cases:
+  - an explicit SQLI_ODOO_USER or SQLI_ODOO_DB always wins;
+  - a container without odoo-bin keeps the odoo user and reports the error as before (NON_VERIFIE);
+  - no password is read.
+- Checks: test_collect_all_advise: 37 tests OK; bash -n OK; the process detection commands tested on a simulated odoo-bin process (database linux_meetup_7_nov_2026 found).
+- Action required: none, if the Odoo service runs in the container with its command line visible in ps. Otherwise set SQLI_ODOO_USER and SQLI_ODOO_DB in the configuration.
+
 ### 1.20.20261128.213703 - SQL injection evidence: no more false AUCUN, Odoo user and database configurable
 
 - Title: a container whose odoo-sql-maint did not run is reported NON_VERIFIE, not AUCUN; the Odoo user and database are configurable; containers without sudo are skipped.
