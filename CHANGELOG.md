@@ -631,6 +631,42 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.23.20261128.224302 - Criterion 1 now counts suspicious rows and accounts from new e-mail domains
+
+- Title: criterion 1 no longer counts every row changed in the window; it counts (a) the rows of xss-persistence with a script pattern, and (b) the accounts created in the window whose e-mail domain appears in no account created before the window.
+- Reason for the request: the administrator chose (a) and (b). On the PROD Odoo, the previous rule gave REEL (361) from ordinary registrations.
+- Changes to collect-all-advise.sh:
+  - verdict: CRITERE1A (script pattern in a row of xss-persistence, in the window), CRITERE1B (account of the window with a domain not seen before the window, among the accounts of the 90 days of xss-persistence); CRITERE1 = A + B;
+  - header comment of the criteria updated; SCRIPT_VERSION set to 1.23.20261128.224302.
+- Bugs fixed: the previous criterion 1 counted any timestamp in the window, so ordinary registrations gave REEL.
+- Safeguards and edge cases:
+  - the baseline covers the 90 days of the xss-persistence query: a domain first seen more than 90 days ago is unknown here;
+  - a login that is not an e-mail address does not count for B;
+  - the script pattern list is the one of xss-content (<script, onerror, onload, javascript:, iframe, img, svg, eval(, document.cookie, alert().
+- Checks: test_collect_all_advise: 38 tests OK (new: test_preuves_sqli_critere1_nouveau_domaine_de_compte); real data of PROD Odoo (sql output of 2026-11-28, window 25 to 28 Nov): CRITERE1A=0, CRITERE1B=0, VERDICT=AUCUN.
+- Action required: none. The criteria are to be confirmed by the administrator; change the patterns or the baseline here if needed.
+
+### 1.22.20261128.223157 - Injection requests found in the rotated and gzipped nginx logs; containers without odoo-bin skipped
+
+- Title: the injection requests are searched in every nginx access log (plain or .gz), and a container without a running odoo-bin is not an Odoo container.
+- Reason for the request: the verdict of the Odoo PROD container gave REQUETES=0 while the access logs of the window held hundreds of injection requests, and the containers without Odoo gave NON_VERIFIE errors.
+- Changes to collect-all-advise.sh:
+  - SQLI_NGINX_LOGS default: /var/log/nginx/*access.log* (it was access.log and access.log.1, which are not the names of the sites);
+  - the injection search reads plain and .gz files (zcat -f);
+  - without SQLI_ODOO_USER, a container with no odoo-bin process is skipped (trace), not reported as an error;
+  - SCRIPT_VERSION set to 1.22.20261128.223157.
+- Bugs fixed:
+  - Symptom: REQUETES=0 and VERDICT=AUCUN/REEL with criterion 3 at 0 for the PROD Odoo container, while the nginx logs of the window (rencontres_linux_quebec_prod-access.log and its .gz rotations) held the injection requests.
+  - Diagnosis: the default names are access.log and access.log.1, and the .gz rotations were not read.
+  - Fix: glob on the site logs, zcat for the .gz files.
+  - Symptom: NON_VERIFIE for containers without Odoo and without a database.
+  - Fix: skipped when there is no odoo-bin process.
+- Safeguards and edge cases:
+  - the glob is expanded in the container; a missing file is skipped;
+  - the rule of criterion 1 (any row created or modified in the window) is NOT changed here: it is still to be confirmed by the administrator; it gives REEL on an Odoo with new registrations.
+- Checks: test_collect_all_advise: 37 tests OK; bash -n OK; the zcat loop tested on plain and .gz logs.
+- Action required: none for the code. The rule of criterion 1 must be decided (see the report).
+
 ### 1.21.20261128.214425 - Odoo user and database read from the running odoo-bin process
 
 - Title: the Odoo OS user and database are found from the running odoo-bin process; SQLI_ODOO_USER and SQLI_ODOO_DB are only needed when that is not enough.
