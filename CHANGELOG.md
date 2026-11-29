@@ -631,6 +631,28 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.20.20261128.213703 - SQL injection evidence: no more false AUCUN, Odoo user and database configurable
+
+- Title: a container whose odoo-sql-maint did not run is reported NON_VERIFIE, not AUCUN; the Odoo user and database are configurable; containers without sudo are skipped.
+- Reason for the request: the verdicts said AUCUN for containers where nothing was checked (exit codes 127, 1 and 4), which hides the real state of the evidence.
+- Changes to collect-all-advise.sh:
+  - verdict: when odoo-sql-maint exits with a code other than 0 and the criteria find nothing, VERDICT=NON_VERIFIE (a REEL verdict is kept);
+  - new settings SQLI_ODOO_USER (OS user of the Odoo service, default odoo) and SQLI_ODOO_DB (database; empty: db_name of /etc/odoo/*.conf of the container), in the configuration template and header;
+  - a container without sudo is skipped as not Odoo;
+  - a container where SQLI_ODOO_USER does not exist is reported [ATTN] and gets a NON_VERIFIE line in sqli-verdict.txt;
+  - the odoo-sql-maint command is run with --database when a database is known;
+  - SCRIPT_VERSION set to 1.20.20261128.213703.
+- Bugs fixed:
+  - Symptom: verdict AUCUN with sql_exit 127, 1 and 4 (queries never ran).
+  - Diagnosis: the verdict only looked at the criteria; the exit code of odoo-sql-maint was written but not used. The user odoo is hardcoded (sudo -u odoo), and odoo-sql-maint --run needs a database (exit 4 without one).
+  - Fix: NON_VERIFIE when the exit code is not 0 (unless a real hit), user and database configurable, skip of containers without sudo.
+- Safeguards and edge cases:
+  - the REEL verdict is not weakened: a real hit keeps VERDICT=REEL whatever the exit code;
+  - the database is read from the container only when SQLI_ODOO_DB is empty; no password is read or stored;
+  - a missing Odoo user is an error to fix in the configuration, not a silent AUCUN.
+- Checks: test_collect_all_advise: 37 tests OK (new: test_preuves_sqli_requete_non_executee_nest_pas_aucune; the test configuration gives the current user as SQLI_ODOO_USER); bash -n OK.
+- Action required: set SQLI_ODOO_USER to the real Odoo service user of each Odoo container (the one that owns the Odoo process; "unknown user odoo" means it is not odoo there), and SQLI_ODOO_DB if the Odoo configuration has no db_name. Run collect-all-advise.sh --sync once to install the suite in the containers.
+
 ### 1.19.20261128.213042 - PostgreSQL logs added to the LXC logs collection
 
 - Title: the PostgreSQL logs of every LXC container are collected with the nginx and Odoo logs.
