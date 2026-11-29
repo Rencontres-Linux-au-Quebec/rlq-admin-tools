@@ -631,6 +631,25 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.18.20261128.212144 - The nginx and Odoo logs of every LXC container are collected
+
+- Title: the raw nginx and Odoo logs of the BigBlueButton and Odoo containers are now part of the LXC logs archive.
+- Reason for the request: the administrator wants the nginx and Odoo logs in the collection, to investigate the attacks (SQL injection attempts, scanners) without giving access to the servers by hand.
+- Changes to collect-all-advise.sh:
+  - LXC_LOG_PATHS_DEFAUT: /var/log/nginx/*.log* and /var/log/odoo/*.log* added (access and error logs with their rotations, Odoo log with its rotations). The globs are expanded inside each container, as for the other paths;
+  - the comment of LXC_LOG_PATHS_DEFAUT updated; the configuration template takes the new default at the next configuration file creation;
+  - SCRIPT_VERSION set to 1.18.20261128.212144.
+- Bugs fixed: the raw log archive (*.logs.tar.xz) held fail2ban only.
+  - Symptom: the archive of the host contained no nginx or Odoo file.
+  - Diagnosis: archiver_journaux looks for /var/log/nginx, /var/log/odoo and /var/log/postgresql on the Proxmox host, but these services run inside the LXC containers. The LXC collection did not list their paths, so neither archive had them.
+  - Fix: the paths are added to the LXC collection, which reads each running container.
+- Safeguards and edge cases:
+  - a container without /var/log/nginx or /var/log/odoo copies nothing for these paths (the glob does not match, no error);
+  - the archive stays root-only (folder 0750, archive 0640) and is not anonymised, as for the other LXC logs;
+  - the rotated files are copied too, so the archive can be larger: each container's nginx and Odoo logs are added to the total size.
+- Checks: test_collect_all_advise: 36 tests OK (the tests isolate the container paths with NGINX_TOOLS_LXC_LOG_PATHS); bash -n OK.
+- Action required: once the pull request is merged, update the host folder (git pull on main), then run the collection as before. No other command in the containers.
+
 ### 1.17.20261128.114717 - --sync compares every file of the suite (SHA-256), not only some programs
 
 - Title: a guest is behind when ANY file of the suite is missing or different, and the copy takes the whole folder.
