@@ -1,5 +1,6 @@
 """collect-all-advise.sh : --days N, configuration, collection on LXC and VM (pct, qm, ssh mocked), archive .tar.xz."""
 import datetime
+import getpass
 import os
 import re
 import shutil
@@ -312,9 +313,10 @@ class CollectAllAdvise(unittest.TestCase):
             f.write("".join(ligne + "\n" for ligne in nginx_lignes))
         self.env["NGINX_TOOLS_SQLI_NGINX_LOGS"] = log
         local = datetime.datetime.now()
-        return ("ODOO_SQL_MAINT=%s\nSQLI_FROM=%s\nSQLI_TO=%s\n" % (
+        # 1.20: the Odoo OS user of the test machine (the fake pct runs commands here)
+        return ("ODOO_SQL_MAINT=%s\nSQLI_FROM=%s\nSQLI_TO=%s\nSQLI_ODOO_USER=%s\n" % (
             maint, (local - datetime.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S"),
-            (local + datetime.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")))
+            (local + datetime.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S"), getpass.getuser()))
 
     def test_preuves_sqli_fenetre_criteres_et_verdict(self):
         maintenant = datetime.datetime.now(datetime.timezone.utc)
@@ -356,6 +358,20 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("aucune preuve d'attaque", r.stdout)
+        self.assertNotIn("VRAIE ATTAQUE", r.stdout)
+
+    def test_preuves_sqli_requete_non_executee_nest_pas_aucune(self):
+        """1.20: odoo-sql-maint that fails (exit code not 0) gives NON_VERIFIE, never AUCUN."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        config = self._preuves_sqli(["x"], [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
+        with open(os.path.join(self.d, "odoo-sql-maint"), "w") as f:
+            f.write("#!/bin/bash\nexit 4\n")
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        self.assertIn("NON_VERIFIE", verdicts)
+        self.assertNotIn(" AUCUN ", verdicts)
         self.assertNotIn("VRAIE ATTAQUE", r.stdout)
 
     def test_fenetre_par_defaut_suit_days(self):

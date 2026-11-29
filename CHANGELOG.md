@@ -631,6 +631,77 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.21.20261128.214425 - Odoo user and database read from the running odoo-bin process
+
+- Title: the Odoo OS user and database are found from the running odoo-bin process; SQLI_ODOO_USER and SQLI_ODOO_DB are only needed when that is not enough.
+- Reason for the request: the Odoo service runs in one LXC container, and its database is given by -d on the odoo-bin command line (for example -d linux_meetup_7_nov_2026); the /etc/odoo configuration is not used there.
+- Changes to collect-all-advise.sh:
+  - SQLI_ODOO_USER default is now empty: the owner of the running odoo-bin process is used, then odoo when there is none;
+  - SQLI_ODOO_DB empty: the -d of the running odoo-bin command line, then db_name of /etc/odoo/*.conf;
+  - configuration template and header updated; SCRIPT_VERSION set to 1.21.20261128.214425.
+- Bugs fixed: a database given only on the command line was not found (sudo -u odoo and exit 4 before this change).
+- Safeguards and edge cases:
+  - an explicit SQLI_ODOO_USER or SQLI_ODOO_DB always wins;
+  - a container without odoo-bin keeps the odoo user and reports the error as before (NON_VERIFIE);
+  - no password is read.
+- Checks: test_collect_all_advise: 37 tests OK; bash -n OK; the process detection commands tested on a simulated odoo-bin process (database linux_meetup_7_nov_2026 found).
+- Action required: none, if the Odoo service runs in the container with its command line visible in ps. Otherwise set SQLI_ODOO_USER and SQLI_ODOO_DB in the configuration.
+
+### 1.20.20261128.213703 - SQL injection evidence: no more false AUCUN, Odoo user and database configurable
+
+- Title: a container whose odoo-sql-maint did not run is reported NON_VERIFIE, not AUCUN; the Odoo user and database are configurable; containers without sudo are skipped.
+- Reason for the request: the verdicts said AUCUN for containers where nothing was checked (exit codes 127, 1 and 4), which hides the real state of the evidence.
+- Changes to collect-all-advise.sh:
+  - verdict: when odoo-sql-maint exits with a code other than 0 and the criteria find nothing, VERDICT=NON_VERIFIE (a REEL verdict is kept);
+  - new settings SQLI_ODOO_USER (OS user of the Odoo service, default odoo) and SQLI_ODOO_DB (database; empty: db_name of /etc/odoo/*.conf of the container), in the configuration template and header;
+  - a container without sudo is skipped as not Odoo;
+  - a container where SQLI_ODOO_USER does not exist is reported [ATTN] and gets a NON_VERIFIE line in sqli-verdict.txt;
+  - the odoo-sql-maint command is run with --database when a database is known;
+  - SCRIPT_VERSION set to 1.20.20261128.213703.
+- Bugs fixed:
+  - Symptom: verdict AUCUN with sql_exit 127, 1 and 4 (queries never ran).
+  - Diagnosis: the verdict only looked at the criteria; the exit code of odoo-sql-maint was written but not used. The user odoo is hardcoded (sudo -u odoo), and odoo-sql-maint --run needs a database (exit 4 without one).
+  - Fix: NON_VERIFIE when the exit code is not 0 (unless a real hit), user and database configurable, skip of containers without sudo.
+- Safeguards and edge cases:
+  - the REEL verdict is not weakened: a real hit keeps VERDICT=REEL whatever the exit code;
+  - the database is read from the container only when SQLI_ODOO_DB is empty; no password is read or stored;
+  - a missing Odoo user is an error to fix in the configuration, not a silent AUCUN.
+- Checks: test_collect_all_advise: 37 tests OK (new: test_preuves_sqli_requete_non_executee_nest_pas_aucune; the test configuration gives the current user as SQLI_ODOO_USER); bash -n OK.
+- Action required: set SQLI_ODOO_USER to the real Odoo service user of each Odoo container (the one that owns the Odoo process; "unknown user odoo" means it is not odoo there), and SQLI_ODOO_DB if the Odoo configuration has no db_name. Run collect-all-advise.sh --sync once to install the suite in the containers.
+
+### 1.19.20261128.213042 - PostgreSQL logs added to the LXC logs collection
+
+- Title: the PostgreSQL logs of every LXC container are collected with the nginx and Odoo logs.
+- Reason for the request: the injection evidence must show what PostgreSQL received and what it refused (syntax errors from the injected queries).
+- Changes to collect-all-advise.sh:
+  - LXC_LOG_PATHS_DEFAUT: /var/log/postgresql/*.log* added (logs and their rotations);
+  - header comment of LXC_LOG_PATHS_DEFAUT updated; SCRIPT_VERSION set to 1.19.20261128.213042.
+- Bugs fixed: none.
+- Safeguards and edge cases:
+  - a container without PostgreSQL copies nothing for this path (the glob does not match, no error);
+  - root-only archive, no anonymisation, as for the other LXC logs.
+- Checks: test_collect_all_advise: 36 tests OK; bash -n OK.
+- Action required: none beyond the host update described in 1.18.
+
+### 1.18.20261128.212144 - The nginx and Odoo logs of every LXC container are collected
+
+- Title: the raw nginx and Odoo logs of the BigBlueButton and Odoo containers are now part of the LXC logs archive.
+- Reason for the request: the administrator wants the nginx and Odoo logs in the collection, to investigate the attacks (SQL injection attempts, scanners) without giving access to the servers by hand.
+- Changes to collect-all-advise.sh:
+  - LXC_LOG_PATHS_DEFAUT: /var/log/nginx/*.log* and /var/log/odoo/*.log* added (access and error logs with their rotations, Odoo log with its rotations). The globs are expanded inside each container, as for the other paths;
+  - the comment of LXC_LOG_PATHS_DEFAUT updated; the configuration template takes the new default at the next configuration file creation;
+  - SCRIPT_VERSION set to 1.18.20261128.212144.
+- Bugs fixed: the raw log archive (*.logs.tar.xz) held fail2ban only.
+  - Symptom: the archive of the host contained no nginx or Odoo file.
+  - Diagnosis: archiver_journaux looks for /var/log/nginx, /var/log/odoo and /var/log/postgresql on the Proxmox host, but these services run inside the LXC containers. The LXC collection did not list their paths, so neither archive had them.
+  - Fix: the paths are added to the LXC collection, which reads each running container.
+- Safeguards and edge cases:
+  - a container without /var/log/nginx or /var/log/odoo copies nothing for these paths (the glob does not match, no error);
+  - the archive stays root-only (folder 0750, archive 0640) and is not anonymised, as for the other LXC logs;
+  - the rotated files are copied too, so the archive can be larger: each container's nginx and Odoo logs are added to the total size.
+- Checks: test_collect_all_advise: 36 tests OK (the tests isolate the container paths with NGINX_TOOLS_LXC_LOG_PATHS); bash -n OK.
+- Action required: once the pull request is merged, update the host folder (git pull on main), then run the collection as before. No other command in the containers.
+
 ### 1.17.20261128.114717 - --sync compares every file of the suite (SHA-256), not only some programs
 
 - Title: a guest is behind when ANY file of the suite is missing or different, and the copy takes the whole folder.
