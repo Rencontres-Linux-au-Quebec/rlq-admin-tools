@@ -78,7 +78,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.18.20261128.212144"
+readonly SCRIPT_VERSION="1.19.20261128.213042"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -519,7 +519,7 @@ signaler_aucune() {
     fi
 }
 
-# LXC_LOG_PATHS_DEFAUT: the logs of our programs and the nginx and Odoo logs, searched in every running LXC container (paths or globs, see LXC_LOG_PATHS).
+# LXC_LOG_PATHS_DEFAUT: the logs of our programs and the nginx, Odoo and PostgreSQL logs, searched in every running LXC container (paths or globs, see LXC_LOG_PATHS).
 ODOO_SQL_MAINT_DEFAUT="${NGINX_TOOLS_ODOO_SQL_MAINT:-/opt/rlq-admin-tools/odoo-sql-maint}"
 # SQLI_NGINX_LOGS_DEFAUT: nginx access logs searched for the injection requests in every running LXC container.
 SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/access.log /var/log/nginx/access.log.1}"
@@ -579,7 +579,7 @@ for i, valeur in enumerate(criteres, 1):
     print("CRITERE%d=%d" % (i, valeur))
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
-LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/collect-all-advise}"
+LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/collect-all-advise}"
 
 # SYSTEMD_DIR: unit files of the timer (/etc/systemd/system; NGINX_TOOLS_SYSTEMD_DIR for the tests).
 # installer_minuteur: a service that runs this script (its configuration is read from /etc/default) and a timer that starts

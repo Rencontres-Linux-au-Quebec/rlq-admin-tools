@@ -631,6 +631,20 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.19.20261128.213042 - PostgreSQL logs added to the LXC logs collection
+
+- Title: the PostgreSQL logs of every LXC container are collected with the nginx and Odoo logs.
+- Reason for the request: the injection evidence must show what PostgreSQL received and what it refused (syntax errors from the injected queries).
+- Changes to collect-all-advise.sh:
+  - LXC_LOG_PATHS_DEFAUT: /var/log/postgresql/*.log* added (logs and their rotations);
+  - header comment of LXC_LOG_PATHS_DEFAUT updated; SCRIPT_VERSION set to 1.19.20261128.213042.
+- Bugs fixed: none.
+- Safeguards and edge cases:
+  - a container without PostgreSQL copies nothing for this path (the glob does not match, no error);
+  - root-only archive, no anonymisation, as for the other LXC logs.
+- Checks: test_collect_all_advise: 36 tests OK; bash -n OK.
+- Action required: none beyond the host update described in 1.18.
+
 ### 1.18.20261128.212144 - The nginx and Odoo logs of every LXC container are collected
 
 - Title: the raw nginx and Odoo logs of the BigBlueButton and Odoo containers are now part of the LXC logs archive.
