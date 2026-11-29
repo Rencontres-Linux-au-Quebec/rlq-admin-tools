@@ -322,7 +322,8 @@ class CollectAllAdvise(unittest.TestCase):
         maintenant = datetime.datetime.now(datetime.timezone.utc)
         dedans = maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")
         avant = (maintenant - datetime.timedelta(days=2)).strftime("%d/%b/%Y:%H:%M:%S +0000")
-        sortie = ["write_date | " + maintenant.strftime("%Y-%m-%d %H:%M:%S") + " (UTC, Odoo)"]
+        # 1.23: criterion 1 counts a suspicious row of xss-persistence in the window (here a script in a view name)
+        sortie = ["=== xss-persistence (2/3) ===", "1 | <script>alert(1)</script> | t | " + maintenant.strftime("%Y-%m-%d %H:%M:%S") + " (UTC, Odoo)"]
         journal = ["Nov 28 11:22:01 odoo18 erplibre[1]: psycopg2.errors.SyntaxError: fake", "Nov 28 11:22:02 odoo18 erplibre[1]: started"]
         nginx = [
             '1.2.3.4 - - [%s] "GET /web/login?q=1%%20union%%20select%%201 HTTP/1.1" 500 12 "-" "x"' % dedans,
@@ -344,7 +345,7 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertFalse(any("5.6.7.8" in ligne for ligne in injections))
         self.assertIn("psycopg2.errors.SyntaxError", membres["odoo-journal.txt"])
         # criterion 2 counts 2 lines: the fake journal answers for both Odoo units (erplibre, erplibre_erplibre)
-        self.assertIn("REQUETES=2 CRITERE1=1 CRITERE2=2 CRITERE3=1", membres["verdict.txt"].replace("\n", " "))
+        self.assertIn("REQUETES=2 CRITERE1A=1 CRITERE1B=0 CRITERE1=1 CRITERE2=2 CRITERE3=1", membres["verdict.txt"].replace("\n", " "))
         self.assertIn("VERDICT=REEL", membres["verdict.txt"])
         verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read().splitlines()
         self.assertEqual(len(verdicts), 2, verdicts)                # LXC 101 and 103
@@ -359,6 +360,24 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("aucune preuve d'attaque", r.stdout)
         self.assertNotIn("VRAIE ATTAQUE", r.stdout)
+
+    def test_preuves_sqli_critere1_nouveau_domaine_de_compte(self):
+        """1.23: criterion 1 (b): an account created in the window with an e-mail domain seen in no earlier account."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        avant = (maintenant - datetime.timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+        dedans = maintenant.strftime("%Y-%m-%d %H:%M:%S")
+        sortie = ["=== xss-persistence (2/3) ===",
+                  " id |                login                 | active |        create_date         |         write_date         ",
+                  "  5 | ami@gmail.com                        | t      | " + avant + " | " + avant,
+                  "  6 | spam@domaine-inconnu.example         | t      | " + dedans + " | " + dedans,
+                  "  7 | autre@gmail.com                      | t      | " + dedans + " | " + dedans]
+        config = self._preuves_sqli(sortie, [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        self.assertIn("critere1=1", verdicts)
+        self.assertIn("VRAIE ATTAQUE", r.stdout)
 
     def test_preuves_sqli_requete_non_executee_nest_pas_aucune(self):
         """1.20: odoo-sql-maint that fails (exit code not 0) gives NON_VERIFIE, never AUCUN."""

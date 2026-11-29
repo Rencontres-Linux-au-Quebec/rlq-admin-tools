@@ -631,6 +631,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.23.20261128.224302 - Criterion 1 now counts suspicious rows and accounts from new e-mail domains
+
+- Title: criterion 1 no longer counts every row changed in the window; it counts (a) the rows of xss-persistence with a script pattern, and (b) the accounts created in the window whose e-mail domain appears in no account created before the window.
+- Reason for the request: the administrator chose (a) and (b). On the PROD Odoo, the previous rule gave REEL (361) from ordinary registrations.
+- Changes to collect-all-advise.sh:
+  - verdict: CRITERE1A (script pattern in a row of xss-persistence, in the window), CRITERE1B (account of the window with a domain not seen before the window, among the accounts of the 90 days of xss-persistence); CRITERE1 = A + B;
+  - header comment of the criteria updated; SCRIPT_VERSION set to 1.23.20261128.224302.
+- Bugs fixed: the previous criterion 1 counted any timestamp in the window, so ordinary registrations gave REEL.
+- Safeguards and edge cases:
+  - the baseline covers the 90 days of the xss-persistence query: a domain first seen more than 90 days ago is unknown here;
+  - a login that is not an e-mail address does not count for B;
+  - the script pattern list is the one of xss-content (<script, onerror, onload, javascript:, iframe, img, svg, eval(, document.cookie, alert().
+- Checks: test_collect_all_advise: 38 tests OK (new: test_preuves_sqli_critere1_nouveau_domaine_de_compte); real data of PROD Odoo (sql output of 2026-11-28, window 25 to 28 Nov): CRITERE1A=0, CRITERE1B=0, VERDICT=AUCUN.
+- Action required: none. The criteria are to be confirmed by the administrator; change the patterns or the baseline here if needed.
+
 ### 1.22.20261128.223157 - Injection requests found in the rotated and gzipped nginx logs; containers without odoo-bin skipped
 
 - Title: the injection requests are searched in every nginx access log (plain or .gz), and a container without a running odoo-bin is not an Odoo container.

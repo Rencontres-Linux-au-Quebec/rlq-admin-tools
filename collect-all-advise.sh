@@ -80,7 +80,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.22.20261128.223157"
+readonly SCRIPT_VERSION="1.23.20261128.224302"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -533,8 +533,9 @@ SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/*access.lo
 SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1|%27|'"
 # PY_SQLI: the verdict of the three criteria (run with python3 -I, never from a file of the containers). Arguments: window start
 # and end (epoch seconds, UTC), odoo-sql-maint output, Odoo journal lines, raw nginx lines, file for the window injection lines,
-# injection regular expression. Standard output: key=value lines. Criteria: 1 = a row of the odoo-sql-maint output (xss-persistence:
-# users, server actions, scheduled actions, API keys, views) created or modified in the window (Odoo dates are UTC); 2 = SQL errors or
+# injection regular expression. Standard output: key=value lines. Criteria: 1 = (a) a row of xss-persistence (users, server actions,
+# scheduled actions, API keys, views) with a script pattern created or modified in the window, + (b) an account created in the window
+# whose e-mail domain is in no account created before the window (CRITERE1A and CRITERE1B are printed); 2 = SQL errors or
 # tracebacks in the Odoo journal of the window; 3 = an injection request of the window answered with a 5xx. VERDICT=REEL when at least
 # one criterion holds (rule to be confirmed by the administrator).
 read -r -d '' PY_SQLI <<'PY' || true
@@ -552,14 +553,33 @@ injection = re.compile(motif, re.IGNORECASE)
 def dans_fenetre(epoque):
     return debut <= epoque <= fin
 
-criteres = [0, 0, 0]
+# criterion 1 = (a) a row of xss-persistence with a script pattern, in the window, + (b) an account created in the window whose
+# e-mail domain appears in no account created before the window (the accounts of the last 90 days of xss-persistence).
+suspect = re.compile(r"<script|onerror|onload|onmouseover|javascript:|<iframe|<img|<svg|eval\(|document\.cookie|alert\(", re.IGNORECASE)
+section = None
+suspects_fenetre = 0
+comptes_fenetre = []
+domaines_avant = set()
 with open(sql_fichier, encoding="utf-8", errors="replace") as f:
     for ligne in f:
-        for m in ts_sql.finditer(ligne):
-            moment = datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc)
-            if dans_fenetre(moment.timestamp()):
-                criteres[0] += 1
-                break
+        entete = re.match(r"=== (\S+) ", ligne)
+        if entete:
+            section = entete.group(1)
+            continue
+        if section != "xss-persistence":
+            continue
+        moments = [datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc).timestamp() for m in ts_sql.finditer(ligne)]
+        if suspect.search(ligne) and any(dans_fenetre(t) for t in moments):
+            suspects_fenetre += 1
+        champs = [c.strip() for c in ligne.split("|")]
+        if len(champs) == 5 and champs[0].isdigit() and "@" in champs[1] and moments:
+            domaine = champs[1].rsplit("@", 1)[-1].lower()
+            if dans_fenetre(moments[0]):
+                comptes_fenetre.append(domaine)
+            elif moments[0] < debut:
+                domaines_avant.add(domaine)
+nouveaux_domaines = sum(1 for d in comptes_fenetre if d not in domaines_avant)
+criteres = [suspects_fenetre + nouveaux_domaines, 0, 0]
 with open(journal_fichier, encoding="utf-8", errors="replace") as f:
     criteres[1] = sum(1 for ligne in f if erreurs_sql.search(ligne))
 requetes = 0
@@ -581,6 +601,8 @@ with open(brut_fichier, encoding="utf-8", errors="replace") as f, open(sortie_fi
         if m.group(4).startswith("5"):
             criteres[2] += 1
 print("REQUETES=%d" % requetes)
+print("CRITERE1A=%d" % suspects_fenetre)
+print("CRITERE1B=%d" % nouveaux_domaines)
 for i, valeur in enumerate(criteres, 1):
     print("CRITERE%d=%d" % (i, valeur))
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
