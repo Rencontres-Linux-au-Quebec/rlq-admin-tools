@@ -46,7 +46,7 @@
 #                            "none": change nothing).
 #   - --mail-host/--mail-port/--mail-security/--mail-user/--mail-from/--mail-to, --mail-setup : mail of the Python and Bash programs (step 0d);
 #                            asked ONCE with --update; the password is asked without echo and kept in a separate file (0600).
-#   - --log-retention-months N : duree de conservation des journaux visee par l'etape 11 (1 a 24 mois, defaut : 3).
+#   - --log-retention-months N : duree de conservation des journaux visee par l'etape 11 (1 a 24 mois, defaut : 6).
 #                            nginx and fail2ban: "rotate" raised to cover at least N months (never lowered).
 #                            Journal systemd : MaxRetentionSec=Nmonth ; une valeur deja fixee n'est modifiee que si
 #                            l'option est donnee ET qu'elle se trouve dans le fichier de ce script (sinon : signalee).
@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.130.20261127.192500"
+readonly SCRIPT_VERSION="2.131.20261129.195104"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -186,7 +186,7 @@ ODOO_CRON_OVERRIDE=""     # 2.82: --cron-threads N (MAX_CRON_THREADS): cron thre
 PORT_EXPOSED=0
 NEED_FAIL2BAN_RESTART=0
 F2B_INSTALLED_JAILS=()
-LOG_RETENTION_MONTHS=3
+LOG_RETENTION_MONTHS=6
 RETENTION_EXPLICITE=0
 # Configuration file (/etc/default/nginx-hardening.conf THEN ~/.nginx-hardening.conf; -c/--config FILE: this file only): default values of the options.
 # /etc/default/nginx-hardening.conf ALSO serves as the state file (SETUP_* lines, rewritten by --update): the other lines are kept there.
@@ -330,7 +330,7 @@ Options (par ordre alphabétique) :
   --enable-uri CHEMIN          rétablit un chemin refusé par --disable-uri ; répétable
   -h, --help                   affiche cette aide et quitte
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
-  --log-retention-months N     durée de conservation des journaux visée par l'étape 11 (1 à 24 mois, défaut : 3)
+  --log-retention-months N     durée de conservation des journaux visée par l'étape 11 (1 à 24 mois, défaut : 6)
   --mail-from ADDRESS          expéditeur des courriels de la suite (défaut : l'identifiant du relais)
   --mail-host HOST             relais SMTP des courriels des programmes Python et Bash (étape 0d ; demandé la première fois avec --update)
   --mail-port PORT             port du relais SMTP (défaut : 587)

@@ -653,6 +653,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.24.20261129.195104 - Logs folder readable by the user who ran sudo (ACL)
+
+- Reason: the raw logs of /var/lib/collect-all-advise/ were readable by root only; the user who runs sudo must be able to read them and to send them, without copying them by hand with root.
+- Changes: new function acces_sudo_user DIR (called after each creation of the logs and evidence folders: host logs, LXC logs, sqli evidence). It sets an ACL rX for SUDO_USER on the folder and a default ACL, so that the archives created in it are readable by that user too. Nothing is done when the script runs without sudo (SUDO_USER unset or root). Comments updated (LOGS, LXC_LOGS, SQLI_EVIDENCE and the header of the logs archive). SCRIPT_VERSION set to 1.24.20261129.195104.
+- Bugs fixed: none.
+- Safeguards and edge cases: other users get no access; the folder stays 0750 and the archives 0640 (the ACL only adds SUDO_USER); without setfacl (package acl) the script prints an [ATTN] line with the advice to install acl and the folder stays root-only; the function is called after chmod 0750 so that the mode does not remove the ACL.
+- Checks performed: bash -n on the script; the function called without SUDO_USER and with SUDO_USER=root (no output, return 0); with SUDO_USER set and setfacl absent (the [ATTN] line, return 0). Not checked: the ACL itself (setfacl is not installed on the development machine): to check on a host with getfacl. Tests: test_collect_all_advise and test_alignement OK. The full run-all.sh was interrupted before its end (no global verdict); ruff reports no error.
+- Action required: install the package acl on the hosts if setfacl is missing (apt install acl); then check with getfacl /var/lib/collect-all-advise that SUDO_USER has r-x. The archives already created stay as they are (root-only); run collect-all-advise.sh again to get readable ones.
+
+
 ### 1.23.20261128.224302 - Criterion 1 now counts suspicious rows and accounts from new e-mail domains
 
 - Title: criterion 1 no longer counts every row changed in the window; it counts (a) the rows of xss-persistence with a script pattern, and (b) the accounts created in the window whose e-mail domain appears in no account created before the window.
@@ -5337,6 +5347,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.131.20261129.195104 - Default log retention of 6 months (was 3)
+
+- Reason: the logs of the machines (nginx, fail2ban, Linux, Odoo, PostgreSQL) must be kept at least 6 months; the default of 3 months was too short for the reports and the trends.
+- Changes: LOG_RETENTION_MONTHS default 3 -> 6 (help text of --log-retention-months, comments of the program, doc/en and doc/fr: 01-nginx-hardening.md, nginx-hardening.conf.example). The logrotate and systemd journal rules of step 11 are unchanged; with 6 months, the target is 183 days ("rotate 183" for a daily rotation, "rotate 26" for a weekly one). SCRIPT_VERSION set to 2.131.20261129.195104.
+- Bugs fixed: none.
+- Safeguards and edge cases: --log-retention-months still accepts 1 to 24; a value already set in nginx-hardening.conf is kept; the rotation of the Odoo and PostgreSQL logs is not changed by this version (their own rotation).
+- Checks performed: bash -n on the script; the doc and the example configuration show the same default. Tests: test_nginx_hardening, test_docs, test_conventions, test_cdn_config and test_config_defaut fail the same way on main (postgres journal tests 283/291/293, documentation and configuration tests); no new failure. The full run-all.sh was interrupted before its end.
+- Action required: run nginx-hardening.sh --update on each machine (or set LOG_RETENTION_MONTHS in the configuration file); the report of step 11 shows the rotate applied. Check the disk space of /var/log after the first full rotation.
+
 
 ### 2.130.20261127.192500 - Copies of 2.127/2.128 moved out of logrotate.d, opt-in corrections for the jail nginx-badrequests and for list_db
 

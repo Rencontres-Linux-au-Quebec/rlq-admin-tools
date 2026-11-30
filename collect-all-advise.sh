@@ -51,7 +51,7 @@
 #   ARCHIVE=yes                 yes or no (--no-archive)
 #   LOGS=yes                    yes or no (--no-logs): raw logs of the host (nginx, fail2ban, Odoo, PostgreSQL) packed in /var/lib/collect-all-advise/
 #   LXC_LOGS=yes                yes or no (--no-lxc-logs): the logs of our programs (LXC_LOG_PATHS) of every running LXC container,
-#                               copied as they are (no anonymisation), packed in one root-only archive *.lxc-logs.tar.xz
+#                               copied as they are (no anonymisation), packed in one archive *.lxc-logs.tar.xz
 #   LXC_LOG_PATHS=...           paths or globs looked for in each LXC, separated by spaces (no space inside a path)
 #   SQLI_EVIDENCE=yes           yes or no (--no-sqli-evidence): evidence of SQL injection in each Odoo container, archived as
 #                               *.sqli-evidence.tar.xz, with a verdict per container (sqli-verdict.txt)
@@ -80,7 +80,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.23.20261128.224302"
+readonly SCRIPT_VERSION="1.24.20261129.195104"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -248,7 +248,7 @@ creer_config() {
 ANONYMIZE=yes
 # yes: the reports are packed in one archive collect-all-advise.HOST.AAAA-MM-JJ.tar.xz; no: the folder only.
 ARCHIVE=yes
-# yes: the raw logs of the host (nginx, fail2ban, Odoo, PostgreSQL) are packed in /var/lib/collect-all-advise/, readable by root only; no: none.
+# yes: the raw logs of the host (nginx, fail2ban, Odoo, PostgreSQL) are packed in /var/lib/collect-all-advise/, readable by root and by the user who ran sudo (ACL); no: none.
 LOGS=yes
 # yes: the logs of our programs are searched in EVERY running LXC container and copied as they are (no anonymisation) into one root-only archive; no: none.
 LXC_LOGS=yes
@@ -363,6 +363,20 @@ afficher_changelog() {
     fi
     awk -v cle="## $SCRIPT_FILE" '/^## /{dans = ($0 == cle); if (dans) print; next} dans' "$CHANGELOG_FILE" \
         | sed -E "s/^(### )([0-9]+[.][0-9]+[.][0-9]{8}[.][0-9]{6})/\1${C_CYAN}\2${C_RESET}/" || true
+}
+
+# acces_sudo_user DIR: read access (ACL on DIR, and by default on the files created in it) for the user who ran sudo (SUDO_USER),
+# so that the collected logs can be read without root. Without setfacl (package acl) the folder stays root-only, with an [ATTN] line.
+acces_sudo_user() {
+    local dir="$1"
+    [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]] || return 0
+    if command -v setfacl >/dev/null 2>&1 \
+        && setfacl -m "u:$SUDO_USER:rX" "$dir" 2>/dev/null \
+        && setfacl -d -m "u:$SUDO_USER:rX" "$dir" 2>/dev/null; then
+        return 0
+    fi
+    printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET $(t "accès de $SUDO_USER impossible sur $dir (paquet acl absent ? : apt install acl)" "access for $SUDO_USER not set on $dir (package acl missing? : apt install acl)")"
+    return 0
 }
 
 # valider_jours VALUE: an integer from 1 to 366.
@@ -930,7 +944,7 @@ archiver() {
 }
 
 # archiver_journaux: the raw logs of the host (nginx, Odoo, PostgreSQL in their folders, fail2ban) in
-# RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.logs.tar.xz, readable by root only (folder 0750, archive 0640).
+# RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.logs.tar.xz, readable by root and by SUDO_USER (ACL; folder 0750, archive 0640).
 # Only the readable files are packed; the number of files is given. The archive is written under a temporary name, then renamed.
 archiver_journaux() {
     local hote date_jour dossier base archive tmp liste n=2 nombre
@@ -944,6 +958,7 @@ archiver_journaux() {
         n=$((n + 1))
     done
     mkdir -p "$dossier" && chmod 0750 "$dossier" || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des journaux impossible" "logs folder not created") : $dossier"; return 1; }
+    acces_sudo_user "$dossier"
     liste="$(mktemp)"
     tmp="$archive.part"
     # paths relative to the parent of RACINE_LOG, so that the archive stores log/nginx/... (no leading slash)
@@ -973,6 +988,7 @@ collecter_journaux_lxc() {
     date_jour="$(date +%Y-%m-%d)"
     dossier="$RACINE_VAR/$SCRIPT_NAME"
     mkdir -p "$dossier" && chmod 0750 "$dossier" || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des journaux impossible" "logs folder not created") : $dossier"; return 1; }
+    acces_sudo_user "$dossier"
     stage="$(mktemp -d "$dossier/lxc-logs.XXXXXX")" || return 1
     chmod 0700 "$stage"
     while read -r vmid status name <&3; do
@@ -1051,6 +1067,7 @@ collecter_preuves_sqli() {
     maintenant="$(date '+%Y-%m-%d %H:%M')"
     dossier="$RACINE_VAR/$SCRIPT_NAME"
     mkdir -p "$dossier" && chmod 0750 "$dossier" || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des preuves impossible" "evidence folder not created") : $dossier"; return 1; }
+    acces_sudo_user "$dossier"
     stage="$(mktemp -d "$dossier/sqli-evidence.XXXXXX")" || return 1
     chmod 0700 "$stage"
     debut_s="$(date -d "$SQLI_DEBUT" +%s)"
