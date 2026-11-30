@@ -29,7 +29,7 @@ Audits (default) or installs/repairs (`--update`) the server's baseline in numbe
 | 8 | `odoo.conf` audit (`list_db`, `admin_passwd`, proxy mode, limits...); 2.87: the file read the way Odoo reads it (`apps/_odoo_conf_check.py`): a comment after a value (`limit_memory_soft_gevent = 2147483648 # 2048 MB`) stays IN the value and Odoo no longer starts; also key given twice, value of the wrong type, keys unknown to Odoo and parsing by the Odoo of the server. Check alone: `python3 apps/_odoo_conf_check.py /opt/odoo/erplibre/config.conf` |
 | 9 | fail2ban jails: catch-all sensor, `odoo-auth` (login failures read from Odoo's journal), `nginx-blocked-probes` (5 nginx refusals in 10 minutes -> 24 h ban) |
 | 10 | HSTS actually sent by each HTTPS name (read from `nginx -T`) |
-| 11 | log retention (`--log-retention-months`, 1-24, default 3); persistent systemd journal (`JOURNAL_PERSISTENT`, 2.83): the reasons why Odoo stopped survive a reboot |
+| 11 | log retention (`--log-retention-months`, 1-24, default 6); persistent systemd journal (`JOURNAL_PERSISTENT`, 2.83): the reasons why Odoo stopped survive a reboot |
 | 12 | address lists -> nginx snippets (`team-ips-geo.conf`, `team-ips-allow.conf`, `shared-ips-geo.conf`); nginx is reloaded when the snippets are newer than the loaded configuration |
 | 13 | alert e-mail: relay, MX, SPF, DMARC, DKIM |
 | 14 | `geoip-bin` / `geoip-database` for local country lookup |

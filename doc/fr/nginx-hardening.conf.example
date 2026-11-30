@@ -24,7 +24,7 @@
 # Ajouter une langue = ajouter le fichier lang/nginx-hardening.XX.po (format PO : Poedit, Weblate...) - voir lang/README.md.
 #LANGUAGE=auto
 # --log-retention-months (1 à 24)
-#LOG_RETENTION_MONTHS=3
+#LOG_RETENTION_MONTHS=6
 # --mail-from (expéditeur des courriels de la suite ; défaut : l'identifiant du relais)
 #MAIL_FROM=
 # --mail-host (relais SMTP des programmes Python et Bash ; demandé la première fois avec --update - le mot de passe n'est JAMAIS ici) (défaut : aucun, demandé la première fois)
