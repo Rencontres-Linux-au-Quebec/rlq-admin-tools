@@ -38,6 +38,7 @@ import argparse
 import collections
 import datetime as dt
 import gzip
+import lzma
 import html
 import importlib.util
 import os
@@ -51,7 +52,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.2.20261129.193730"
+__version__ = "0.3.20261129.215500"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -83,7 +84,7 @@ SSH_FAIL_RE = re.compile(r"Failed password|Invalid user|authentication failure",
 SYS_ERR_RE = re.compile(r"out of memory|killed process|i/o error|buffer i/o error|ext4-fs error|\bbug:|soft lockup|hung task|"
                         r"segfault|kernel panic|failed with result|failed to start", re.I)
 SYSTEM_NAME_RE = re.compile(r"^(syslog|auth\.log|kern\.log|messages)(\.|$)")
-ODOO_NAME_RE = re.compile(r"^app-log-live-(?:[a-z0-9]+-)?\d{4}-\d{2}-\d{2}\.log(?:\.gz)?$")   # not the -print-* files
+ODOO_NAME_RE = re.compile(r"^app-log-live-(?:[a-z0-9]+-)?\d{4}-\d{2}-\d{2}\.log(?:\.gz|\.xz)?$")   # not the -print-* files
 ODOO_HTTP_RE = re.compile(r"HTTP/\d\.\d (\d{3})\s+\S+\s+(\d+)\s+([\d.]+)\s+([\d.]+)")           # code, size, SQL s, Python s
 ODOO_ERROR_RE = re.compile(r"\s(?:ERROR|CRITICAL)\s|Traceback \(most recent call last\)")
 PG_ERROR_RE = re.compile(r" ERROR: ")
@@ -184,7 +185,7 @@ def read_lines(opener_source, label):
 
 
 def file_lines(path):
-    opener = gzip.open if path.endswith(".gz") else open
+    opener = gzip.open if path.endswith(".gz") else lzma.open if path.endswith(".xz") else open
     try:
         with opener(path, "rt", encoding="utf-8", errors="replace") as handle:
             for line in handle:
@@ -397,8 +398,10 @@ def ingest_archives(archives, hosts, year, warnings):
                     stream = tar.extractfile(member)
                     if stream is None:
                         continue
-                    if member.name.endswith(".gz"):                   # rotated logs are compressed inside the archive too
+                    if member.name.endswith(".gz"):                   # rotated logs are compressed inside the archive too (gzip, or xz since 1.25)
                         stream = gzip.GzipFile(fileobj=stream)
+                    elif member.name.endswith(".xz"):
+                        stream = lzma.LZMAFile(stream)
                     lines = (raw.decode("utf-8", "replace").rstrip("\n") for raw in stream)
                     file_key = (file_index, member.name)
                     for line in read_lines(lines, f"{archive}:{member.name}"):
