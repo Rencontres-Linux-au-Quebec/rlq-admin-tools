@@ -1,20 +1,28 @@
-# linux-scores.conf - configuration of linux-scores.py
+# linux-scores.conf - configuration of linux-scores.py (every option is shown with its default value; remove the # to set one)
 # Read: /etc/default/linux-scores.conf, then ~/.linux-scores.conf (the last one wins). Command-line options take priority.
+# Run it AFTER collect-all-advise.sh: it reads the archives of that collection.
 
-# Hosts to audit with --lynis: name=target, separated by commas.
+# Days kept in the report (default: all the days of the logs)
+# DAYS=14
+
+# Hosts audited with Lynis (default: none, Lynis is then skipped).
+# name=target, separated by commas:
 #   local          this machine (the Proxmox host)
 #   pct:VMID       an LXC container, through "pct exec" (run on the Proxmox host, as root)
-#   ssh:USER@HOST  a virtual machine, through ssh with sudo -n (key-based login, no password)
-HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
+#   ssh:USER@HOST  a virtual machine, through ssh with sudo -n (key-based login, sudo without password)
+# HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
 
-# Folder of the collected logs: one sub-folder per host (the names of the sub-folders are the names of the hosts)
-INPUT=/var/lib/collect-all-advise/linux-scores
+# HTML report (default: /var/lib/linux-scores/linux-scores.html)
+# HTML=/var/lib/linux-scores/linux-scores.html
 
-# Language of the messages: fr or en
-LANGUAGE=fr
+# Collection read: the archives of collect-all-advise.sh (default: /var/lib/collect-all-advise), or a folder of extracted logs
+# INPUT=/var/lib/collect-all-advise
 
-# Folder of the results (default: /var/lib/linux-scores/YYYYMMDD-HHMMSS)
-OUTPUT=/var/lib/linux-scores/latest
+# Language of the messages: fr or en (default: fr)
+# LANGUAGE=fr
 
-# Year of the syslog lines (they carry no year); default: the current year
+# Folder of the results: scores.tsv, linux-scores.html, lynis/ (default: /var/lib/linux-scores)
+# OUTPUT=/var/lib/linux-scores
+
+# Year of the syslog lines, which carry no year (default: the current year)
 # YEAR=2026

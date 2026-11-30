@@ -1,55 +1,71 @@
 # linux-scores.py - daily health score of the Linux servers
 
 `linux-scores.py` gives every Linux server (Proxmox host, LXC, VM) a **score from 100 % to 0 %, for each day**, computed from the
-collected logs: Linux (syslog, auth.log, kern.log), fail2ban and nginx. With `--lynis`, it also runs `lynis audit system` on each
-configured host and keeps the hardening index and the suggestions.
+logs collected by `collect-all-advise.sh`: Linux, fail2ban, nginx, Odoo (application logs) and PostgreSQL. It also runs
+`lynis audit system` on each host of `HOSTS` and keeps the hardening index and the suggestions.
+
+**Run it after the collection**: `collect-all-advise.sh` first, then `linux-scores.py`.
 
 ```bash
-linux-scores.py --input /var/lib/collect-all-advise/linux-scores --html rapport.html   # scores from the collected logs
-sudo linux-scores.py --lynis --install-lynis                                           # Lynis on every host in HOSTS
-linux-scores.py --days 14 --lang en                                                    # last 14 days, English messages
+linux-scores.py                                   # the archives of /var/lib/collect-all-advise (default), Lynis included
+linux-scores.py --input DIR --days 14             # a folder of extracted logs, the last 14 days
+linux-scores.py --no-lynis --lang en              # no Lynis audit, English messages
+linux-scores.py -c FILE --config-merge            # rewrite FILE from the new default, keeping its values
 ```
 
-## Input
+Results, in `/var/lib/linux-scores/` (default):
 
-`--input DIR`: one sub-folder per host (`proxmox1/log/...`, `105-odoo18/var/log/...`). A folder that holds a `log` or `var`
-folder is read as one host. Rotated and compressed (`.gz`) files are read. Only the log folders are searched.
+- `linux-scores.html`: one self-contained file (summary, a section per host, days with penalties, links to RDAP for the attacking
+  addresses, banned addresses, Lynis suggestions).
+- `scores.tsv`: one line per host and day.
+- `lynis/HOST.dat`: the Lynis report of each host.
 
 ## Score
 
-Each day starts at 100 points. Points are lost for:
+Each day starts at 100 points; each cause is capped:
 
-| Cause | Penalty (capped) |
+| Cause | Penalty |
 |---|---|
-| HTTP 5xx answers (only from 20 requests) | 250 points per 100 % of 5xx, up to 25 |
+| nginx 5xx answers (from 20 requests) | 250 points per 100 % of 5xx, up to 25 |
 | Attack requests (SQL injection families) | 3 per request, up to 30 |
 | fail2ban bans | 3 per ban, up to 15 |
 | Failed SSH logins | 1 per 20, up to 15 |
 | System errors (out of memory, I/O errors, segfaults, failed units) | 5 per error, up to 20 |
 | nginx 444 probes | 1 per 100, up to 10 |
+| Odoo 5xx answers | 4 per answer, up to 20 |
+| Odoo slow requests (SQL time + Python time >= 5 s, as `--slow` of app-log-live) | 1 per request, up to 10 |
+| Odoo ERROR / CRITICAL lines and tracebacks | 1 per 5, up to 15 |
+| PostgreSQL ERROR lines | 1 per 10, up to 10 |
 
-A day that has no log of a host shows **n/d** (no data). A day with logs and no event shows 100. The last day of the logs can
-be partial: its score then reflects only the hours present.
+A day with no log of a host shows **n/d**. A day with logs and no event shows 100. The last day of the collection can be partial.
 
 ## Lynis
 
-`--lynis` runs `lynis audit system --quick` on each host of `HOSTS` and stores `lynis-report.dat` in the output folder. The
-hardening index is shown beside the daily scores; it does not change them. `--install-lynis` installs the `lynis` package when
-it is missing, and is the only option that installs software. Without it, a missing Lynis is reported as `[FAIL]`.
-
-## Output
-
-- `scores.tsv`: one line per host and day (score, requests, 5xx, attacks, bans, SSH failures, system errors, 444 probes).
-- `linux-scores.html`: a single file, no external resource. Summary, a section per host, the days with penalties, the attack
-  families, the RDAP links of the attacking addresses, the banned addresses and the Lynis suggestions.
-
-## Limits
-
-- nginx rotates its logs about every 18 days: older days are not in the report unless the archives keep them.
-- A clean score does not prove that an application is not injectable: only the PostgreSQL side (sqli-investigate, odoo-sql-maint) can show it.
-- Syslog lines carry no year: the year comes from `YEAR` or `--year`.
-- Penalties are a heuristic. They are visible in the code and in the report method; change them only with a changelog entry.
+Lynis runs on each host of `HOSTS` by default. It is **installed when it is missing**; `--no-install` refuses the installation
+(the host is then reported as `[FAIL]`); `--no-lynis` skips the audit and reads the reports already stored. The hardening index is
+shown beside the daily scores; it does not change them.
 
 ## Configuration
 
-`/etc/default/linux-scores.conf`, then `~/.linux-scores.conf`, then the command line. See `linux-scores.conf.example`.
+`/etc/default/linux-scores.conf`, then `~/.linux-scores.conf`, then the command line. The file is created at the first run with
+every option commented (its default value). See `linux-scores.conf.example`.
+
+| Key | Option | Default |
+|---|---|---|
+| `DAYS` | `--days N` | all the days |
+| `HOSTS` | | none (Lynis skipped) |
+| `HTML` | `--html FILE` | `/var/lib/linux-scores/linux-scores.html` |
+| `INPUT` | `--input PATH` | `/var/lib/collect-all-advise` |
+| `LANGUAGE` | `--lang fr\|en` | fr |
+| `OUTPUT` | `--output DIR` | `/var/lib/linux-scores` |
+| `YEAR` | `--year YYYY` | current year (syslog lines have no year) |
+
+`--config-merge` rewrites the configuration file from the new default and keeps its values; the old file is copied to
+`FILE.bak-YYYYMMDD-HHMMSS` first. `--changelog` shows the changes of this program.
+
+## Limits
+
+- nginx rotates its logs about every 18 days; the other logs keep more, depending on the collection.
+- A clean score does not prove that an application is not injectable: only the PostgreSQL side (`sqli-investigate.py`,
+  `odoo-sql-maint`) can show it.
+- The penalties are a heuristic: they are written in the code and in the method of the report.

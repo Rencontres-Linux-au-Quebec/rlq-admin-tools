@@ -1,20 +1,28 @@
-# linux-scores.conf - configuration of linux-scores.py
-# Read: /etc/default/linux-scores.conf, then ~/.linux-scores.conf (the last one wins). Command-line options take priority.
+# linux-scores.conf - configuration de linux-scores.py (chaque option est montrée avec sa valeur par défaut ; retirez le # pour la fixer)
+# Lecture : /etc/default/linux-scores.conf, puis ~/.linux-scores.conf (le dernier lu l'emporte). Les options de la ligne de commande ont priorité.
+# Lancez-le APRÈS collect-all-advise.sh : il lit les archives de cette collecte.
 
-# Hosts to audit with --lynis: name=target, separated by commas.
-#   local          this machine (the Proxmox host)
-#   pct:VMID       an LXC container, through "pct exec" (run on the Proxmox host, as root)
-#   ssh:USER@HOST  a virtual machine, through ssh with sudo -n (key-based login, no password)
-HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
+# Jours gardés dans le rapport (défaut : tous les jours des journaux)
+# DAYS=14
 
-# Folder of the collected logs: one sub-folder per host (the names of the sub-folders are the names of the hosts)
-INPUT=/var/lib/collect-all-advise/linux-scores
+# Hôtes audités avec Lynis (défaut : aucun, Lynis est alors ignoré).
+# nom=cible, séparés par des virgules :
+#   local          cette machine (l'hôte Proxmox)
+#   pct:VMID       un conteneur LXC, par « pct exec » (sur l'hôte Proxmox, en root)
+#   ssh:UTILISATEUR@HOTE  une machine virtuelle, par ssh avec sudo -n (connexion par clé, sudo sans mot de passe)
+# HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
 
-# Language of the messages: fr or en
-LANGUAGE=fr
+# Rapport HTML (défaut : /var/lib/linux-scores/linux-scores.html)
+# HTML=/var/lib/linux-scores/linux-scores.html
 
-# Folder of the results (default: /var/lib/linux-scores/YYYYMMDD-HHMMSS)
-OUTPUT=/var/lib/linux-scores/latest
+# Lecture de la collecte : les archives de collect-all-advise.sh (défaut : /var/lib/collect-all-advise), ou un dossier de journaux extraits
+# INPUT=/var/lib/collect-all-advise
 
-# Year of the syslog lines (they carry no year); default: the current year
+# Langue des messages : fr ou en (défaut : fr)
+# LANGUAGE=fr
+
+# Dossier des résultats : scores.tsv, linux-scores.html, lynis/ (défaut : /var/lib/linux-scores)
+# OUTPUT=/var/lib/linux-scores
+
+# Année des lignes syslog, qui n'ont pas d'année (défaut : l'année courante)
 # YEAR=2026
