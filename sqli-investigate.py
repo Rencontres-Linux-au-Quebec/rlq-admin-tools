@@ -9,7 +9,7 @@
 # ========================================================================================================================
 #
 # sqli-investigate.py - READ-ONLY investigation of the SQL injection attempts in the nginx access logs.
-#   * Reads the access logs (current and rotated files, .gz included), the fail2ban log (bans of one jail) and, with --odoo-log,
+#   * Reads the access logs (current and rotated files, .gz and .xz included), the fail2ban log (bans of one jail) and, with --odoo-log,
 #     the Odoo log. Finds every request whose DECODED URL matches an attack family: union (UNION SELECT), error (EXTRACTVALUE,
 #     UPDATEXML, CONCAT(0x7e...), elt), order-by (ORDER BY n), boolean (' AND 1=1, ') AND ('...), time (SLEEP, BENCHMARK), schema
 #     (information_schema, LOAD_FILE, INTO OUTFILE).
@@ -35,6 +35,7 @@ import collections
 import datetime as dt
 import glob
 import gzip
+import lzma
 import importlib.util
 import os
 import re
@@ -45,7 +46,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.3.20261127.090500"
+__version__ = "0.4.20261129.210614"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -162,6 +163,8 @@ def expand(pattern):
 def open_log(path):
     if path.endswith(".gz"):
         return gzip.open(path, "rt", encoding="utf-8", errors="replace")
+    if path.endswith(".xz"):
+        return lzma.open(path, "rt", encoding="utf-8", errors="replace")
     return open(path, encoding="utf-8", errors="replace")
 
 
@@ -391,7 +394,7 @@ def main():
         description="READ-ONLY investigation of the SQL injection attempts in the nginx access logs: every attempt, its answer, the fail2ban "
                     "bans and the answers the banned addresses got afterwards.")
     parser.add_argument("--access-log", default=None, metavar="GLOB",
-                        help=f"nginx access logs, glob (rotated files and .gz included; default: {DEFAULT_ACCESS_LOG})")
+                        help=f"nginx access logs, glob (rotated files, .gz and .xz included; default: {DEFAULT_ACCESS_LOG})")
     parser.add_argument("--changelog", action="store_true", help="Display the changelog of this program")
     parser.add_argument("-c", "--config", default=None, metavar="FILE",
                         help=f"This configuration file ONLY (default: {SYSTEM_CONF}, then {USER_CONF})")

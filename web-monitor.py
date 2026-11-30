@@ -60,6 +60,7 @@ import bisect
 import datetime
 import glob
 import gzip
+import lzma
 import hashlib
 import importlib.util
 import ipaddress
@@ -85,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.92.20261118.215549"
+__version__ = "2.93.20261129.210614"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -977,12 +978,14 @@ _MONTHS = {m: i for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 
 
 def _open_log(path):
+    if path.endswith(".xz"):
+        return lzma.open(path, "rt", encoding="utf-8", errors="replace")
     return gzip.open(path, "rt", encoding="utf-8", errors="replace") if path.endswith(".gz") \
         else open(path, encoding="utf-8", errors="replace")
 
 
 def _rotations(database):
-    """Active file and all its rotations (.1, .2.gz…)."""
+    """Active file and all its rotations (.1, .2.gz, .3.xz…)."""
     return sorted(glob.glob(database) + glob.glob(database + ".*"))
 
 
@@ -3003,7 +3006,7 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
         for database in databases:
             for path in _rotations(database):
                 try:
-                    f = gzip.open(path, "rt", errors="replace") if path.endswith(".gz") else open(path, errors="replace")
+                    f = _open_log(path)
                 except OSError:
                     continue
                 nginx_logs_read.append(path)
@@ -3947,7 +3950,7 @@ def collect_summary(periods):
             continue
         sources.setdefault("refus", Source("Rule refusals (nginx)")).count_item(path)
         try:
-            f = gzip.open(path, "rt", errors="replace") if path.endswith(".gz") else open(path, errors="replace")
+            f = _open_log(path)
         except OSError:
             continue
         with f:

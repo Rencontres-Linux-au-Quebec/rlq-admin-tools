@@ -17,10 +17,11 @@ import collections
 import datetime
 import glob
 import gzip
+import lzma
 import os
 import re
 
-__version__ = "1.3.20261030.153422"
+__version__ = "1.4.20261129.210614"
 DOSSIER_DEFAUT = "/var/log/nginx"
 ACCES_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) (\S+)')
 ERREUR_RE = re.compile(r'^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) .*limiting (requests|connections)(?:, excess: ([\d.]+))? by zone "([^"]+)", client: (\S+),.*?request: "(\S+) (\S+)')
@@ -29,6 +30,8 @@ FOND_RE = re.compile(r"/websocket|/longpolling|/bus/|/web/dataset/call|/web/webc
 
 
 def _ouvrir(chemin):
+    if chemin.endswith(".xz"):
+        return lzma.open(chemin, "rt", encoding="utf-8", errors="replace")
     return gzip.open(chemin, "rt", encoding="utf-8", errors="replace") if chemin.endswith(".gz") else open(chemin, encoding="utf-8", errors="replace")
 
 
