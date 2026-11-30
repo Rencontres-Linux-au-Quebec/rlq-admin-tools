@@ -4,6 +4,18 @@ Version numbers follow `MAJOR.MINOR.YYYYMMDD.HHMMSS` (local time of the change).
 Each program has its own section; the most recent version comes first.
 Earlier history was archived outside this repository when this file was created.
 
+## linux-scores.py
+
+### 0.1.20261129.190621 - New program: daily health score of the Linux servers, with Lynis
+
+- Title: linux-scores.py gives each server (host, LXC, VM) a daily score from 100 % to 0 %, from the Linux, fail2ban and nginx logs, and runs Lynis on each host
+- Reason for the request: the administrator wants one daily score per server, in a single HTML file with clickable links, computed from the logs collected on the Proxmox servers (so the logs are not sent every day), and the hardening state of each server measured with lynis audit system instead of a home-made checklist
+- Changes: linux-scores.py (new): reading of the collected logs (one folder per host, or one host when the input folder holds a log folder), per-day penalties, Lynis run through the local shell, pct exec (LXC) or ssh (VM), parsing of the Lynis hardening index and suggestions, scores.tsv and one self-contained HTML report with a summary, a section per host, the days with penalties, the attack families, the RDAP links of the attacking addresses, the banned addresses and the Lynis suggestions. Options: --changelog, --config, --days, --html, --input, --install-lynis, --lang, --lynis, --no-color, --output, --version, --year. Configuration: /etc/default/linux-scores.conf then ~/.linux-scores.conf (keys HOSTS, INPUT, LANGUAGE, OUTPUT, YEAR). doc/en and doc/fr: 21-linux-scores.md and linux-scores.conf.example.
+- Bugs fixed: none (new program).
+- Safeguards and edge cases: a day without any log of a host is shown as "n/d" and never as 100; a day with a log but no event counts as 100 (it has data); an identical nginx line present in two files (default and virtual host logs) is counted once; the nginx dates are read by hand with the English month names, so the result does not depend on the system locale; syslog lines have no year, so the year comes from YEAR or --year (default: the current year); --install-lynis is the only option that installs a package, and it must be given explicitly; the program never bans, never restarts a service and never changes a configuration of the servers; the attack families are the ones of sqli-investigate.py; a clean score does not prove the absence of injection (only the PostgreSQL side can show it).
+- Checks: run on the logs collected on 2026-11-29 (four LXC and the Proxmox host, 0 error, 220 host-day rows, HTML with 229 internal links, all targets present, no external file needed). Lynis has NOT been run in this version's tests (no access to the servers from the development machine); the parser of the Lynis report has not been tested on a real report.dat yet.
+- Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
+
 ## sqli-investigate.py
 
 ### 0.3.20261127.090500 - Results written to /var/lib/sqli-investigate/ instead of the home folder
