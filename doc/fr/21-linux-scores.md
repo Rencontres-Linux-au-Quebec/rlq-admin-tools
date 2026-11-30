@@ -1,0 +1,72 @@
+# linux-scores.py - pointage quotidien de santé des serveurs Linux
+
+`linux-scores.py` donne à chaque serveur Linux (hôte Proxmox, LXC, VM) un **pointage de 100 % à 0 %, pour chaque jour**, calculé
+à partir des journaux collectés par `collect-all-advise.sh` : Linux, fail2ban, NGINX, Odoo (journaux applicatifs) et PostgreSQL.
+Il lance aussi `lynis audit system` sur chaque hôte de `HOSTS` et conserve l'indice de durcissement et les suggestions.
+
+**À lancer après la collecte** : d'abord `collect-all-advise.sh`, puis `linux-scores.py`.
+
+```bash
+linux-scores.py                                   # les archives de /var/lib/collect-all-advise (défaut), Lynis inclus
+linux-scores.py --input DIR --days 14             # un dossier de journaux extraits, les 14 derniers jours
+linux-scores.py --no-lynis --lang fr             # sans audit Lynis, messages en français
+linux-scores.py -c FICHIER --config-merge        # réécrit FICHIER à partir du nouveau modèle, en gardant ses valeurs
+```
+
+Résultats, dans `/var/lib/linux-scores/` (défaut) :
+
+- `linux-scores.html` : un seul fichier autonome (résumé, une section par hôte, jours avec pénalités, liens RDAP des adresses
+  attaquantes, adresses bannies, suggestions Lynis).
+- `scores.tsv` : une ligne par hôte et par jour.
+- `lynis/HOTE.dat` : le rapport Lynis de chaque hôte.
+
+## Pointage
+
+Chaque jour commence à 100 points ; chaque cause est plafonnée :
+
+| Cause | Pénalité |
+|---|---|
+| Réponses NGINX 5xx (à partir de 20 requêtes) | 250 points par 100 % de 5xx, jusqu'à 25 |
+| Requêtes d'attaque (familles d'injection SQL) | 3 par requête, jusqu'à 30 |
+| Bannissements fail2ban | 3 par bannissement, jusqu'à 15 |
+| Échecs de connexion SSH | 1 par 20, jusqu'à 15 |
+| Erreurs système (manque de mémoire, erreurs E/S, segfaults, unités en échec) | 5 par erreur, jusqu'à 20 |
+| Sondes NGINX 444 | 1 par 100, jusqu'à 10 |
+| Réponses Odoo 5xx | 4 par réponse, jusqu'à 20 |
+| Requêtes Odoo lentes (temps SQL + temps Python >= 5 s, comme `--slow` d'app-log-live) | 1 par requête, jusqu'à 10 |
+| Lignes ERROR / CRITICAL et tracebacks d'Odoo | 1 par 5, jusqu'à 15 |
+| Lignes ERROR de PostgreSQL | 1 par 10, jusqu'à 10 |
+
+Un jour sans journal pour un hôte affiche **n/d**. Un jour avec des journaux et sans événement affiche 100. Le dernier jour de la
+collecte peut être partiel.
+
+## Lynis
+
+Lynis tourne sur chaque hôte de `HOSTS` par défaut. Il est **installé s'il manque** ; `--no-install` interdit l'installation
+(l'hôte est alors signalé par `[FAIL]`) ; `--no-lynis` saute l'audit et lit les rapports déjà conservés. L'indice de durcissement
+s'affiche à côté des pointages quotidiens ; il ne les modifie pas.
+
+## Configuration
+
+`/etc/default/linux-scores.conf`, puis `~/.linux-scores.conf`, puis la ligne de commande. Le fichier est créé au premier lancement
+avec toutes les options en commentaire (leur valeur par défaut). Voir `linux-scores.conf.example`.
+
+| Clé | Option | Défaut |
+|---|---|---|
+| `DAYS` | `--days N` | tous les jours |
+| `HOSTS` | | aucun (Lynis ignoré) |
+| `HTML` | `--html FICHIER` | `/var/lib/linux-scores/linux-scores.html` |
+| `INPUT` | `--input CHEMIN` | `/var/lib/collect-all-advise` |
+| `LANGUAGE` | `--lang fr\|en` | fr |
+| `OUTPUT` | `--output DOSSIER` | `/var/lib/linux-scores` |
+| `YEAR` | `--year AAAA` | année courante (les lignes syslog n'ont pas d'année) |
+
+`--config-merge` réécrit le fichier de configuration à partir du nouveau modèle et garde ses valeurs ; l'ancien fichier est copié
+d'abord vers `FICHIER.bak-AAAAMMJJ-HHMMSS`. `--changelog` affiche les modifications de ce programme.
+
+## Limites
+
+- NGINX tourne ses journaux environ tous les 18 jours ; les autres journaux gardent davantage, selon la collecte.
+- Un pointage élevé ne prouve pas qu'une application n'est pas vulnérable à l'injection : seul le côté PostgreSQL (`sqli-investigate.py`,
+  `odoo-sql-maint`) peut le montrer.
+- Les pénalités sont une heuristique : elles sont écrites dans le code et dans la méthode du rapport.

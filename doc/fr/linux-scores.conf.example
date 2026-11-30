@@ -1,0 +1,28 @@
+# linux-scores.conf - configuration de linux-scores.py (chaque option est montrée avec sa valeur par défaut ; retirez le # pour la fixer)
+# Lecture : /etc/default/linux-scores.conf, puis ~/.linux-scores.conf (le dernier lu l'emporte). Les options de la ligne de commande ont priorité.
+# Lancez-le APRÈS collect-all-advise.sh : il lit les archives de cette collecte.
+
+# Jours gardés dans le rapport (défaut : tous les jours des journaux)
+# DAYS=14
+
+# Hôtes audités avec Lynis (défaut : aucun, Lynis est alors ignoré).
+# nom=cible, séparés par des virgules :
+#   local          cette machine (l'hôte Proxmox)
+#   pct:VMID       un conteneur LXC, par « pct exec » (sur l'hôte Proxmox, en root)
+#   ssh:UTILISATEUR@HOTE  une machine virtuelle, par ssh avec sudo -n (connexion par clé, sudo sans mot de passe)
+# HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
+
+# Rapport HTML (défaut : /var/lib/linux-scores/linux-scores.html)
+# HTML=/var/lib/linux-scores/linux-scores.html
+
+# Lecture de la collecte : les archives de collect-all-advise.sh (défaut : /var/lib/collect-all-advise), ou un dossier de journaux extraits
+# INPUT=/var/lib/collect-all-advise
+
+# Langue des messages : fr ou en (défaut : fr)
+# LANGUAGE=fr
+
+# Dossier des résultats : scores.tsv, linux-scores.html, lynis/ (défaut : /var/lib/linux-scores)
+# OUTPUT=/var/lib/linux-scores
+
+# Année des lignes syslog, qui n'ont pas d'année (défaut : l'année courante)
+# YEAR=2026
