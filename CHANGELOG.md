@@ -6,6 +6,17 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.3.20261129.215500 - Reads the rotations compressed with xz (.xz) as well as gzip (.gz)
+
+- Title: the rotated logs of the nginx, Odoo and other logs are compressed with xz (logrotate, see nginx-hardening.sh 2.132); linux-scores reads them, as well as the older .gz rotations.
+- Reason for the request: the rotations must be compressed with xz; the scores must not miss the rotations of the 6 months written in xz.
+- Changes: file_lines opens .xz with lzma (in addition to .gz and plain files); archive members ending in .xz are decompressed with lzma; the Odoo file name pattern accepts .xz. __version__ set to 0.3.20261129.215500.
+- Bugs fixed: an xz rotation would have been read as binary data, and its lines would have been counted as no event (a score too high for the days concerned).
+- Safeguards and edge cases: the .gz members keep their reading; a plain file is read as before.
+- Checks performed: py_compile; file_lines on a plain, a .gz and an .xz file gives the same lines.
+- Action required: none.
+
+
 ### 0.2.20261129.193730 - Odoo score, archives of collect-all-advise.sh, Lynis by default, --config-merge and --days
 
 - Title: linux-scores.py reads the archives of the collection (run it after collect-all-advise.sh), scores the Odoo logs, installs Lynis by default and supports the common options
