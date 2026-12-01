@@ -3841,3 +3841,9 @@ msgstr "Affiche le journal quotidien de DATE (AAAA-MM-JJ, ou N = il y a N jours 
 
 msgid "Stop, disable and remove the systemd service app-log-live, then exit; root"
 msgstr "Arrête, désactive et retire le service systemd app-log-live, puis quitte ; root"
+
+msgid "Follow the log of the service without this program: tail -F {link}"
+msgstr "Suivre le journal du service sans ce programme : tail -F {link}"
+
+msgid "Log of the day, followed across midnight: tail -F {link}"
+msgstr "Journal du jour, suivi même après minuit : tail -F {link}"

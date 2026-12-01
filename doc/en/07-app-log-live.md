@@ -38,6 +38,14 @@ sudo app-log-live.py --uninstall-service   # stops and removes the service
 - **Log of a day**: `--show-day [DATE]`, the `#` key of a live session (the day is asked) or the program menu. It opens with
   `less -R`, which keeps the colors. `less -r` keeps them too, but also shows the other control characters as they are. The command
   is changed with `--day-pager` or `DAY_PAGER`. In a pipe, the file is copied as it is.
+- **Follow without the program**: `sudo tail -F /var/log/app-log-live/app-log-live-$(hostname)-current.log`. This fixed link always
+  points to the log of the day (1.217): `tail -F` (capital F) moves to the new file by itself at midnight. `tail -f` (small f) would
+  stay on the previous day's. The program is still useful for the filters, the actions (ban, errors, history) and the on-screen
+  anonymization.
+- **Address cache**: the DNS names and the RDAP owners are kept in `/var/lib/nginx-tools/ip-cache.sqlite`, shared by the service, the
+  manual sessions started with `sudo`, web-monitor.py and nginx-log-audit.sh. An address is looked up only once (DNS name 30 days,
+  "no name" 3 days, RDAP and country 90 days; addresses not seen again for 180 days are erased). Started without `sudo`, the program
+  uses another cache, `~/.cache/nginx-tools/ip-cache.sqlite`. Content: `python3 apps/_cache_ip.py --stats`.
 - Disk space: with the nginx requests, count about 10 MB per day on PROD, kept `LOG_KEEP_DAYS` days (180 by default).
 
 ## Alert history (key `!`, option `--alert-history`, 1.215)
