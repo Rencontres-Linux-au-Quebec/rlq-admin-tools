@@ -5,6 +5,7 @@ Lance les outils de la suite selon un horaire, **n'alerte que s'il faut agir**, 
 ```bash
 web-monitor.py --install-timer --interval-hours 1   # minuterie systemd, un passage par heure
 web-monitor.py --status                             # état de la minuterie, dernier passage, dernière alerte
+web-monitor.py --alert-history --days 30            # historique des alertes : alertes, bannissements et levées (manuels et automatiques), refus de la porte
 web-monitor.py --summary --days 7                   # trafic, blocages et attaques, erreurs, requêtes par nom DNS, faits saillants, couverture des journaux
 web-monitor.py --hourly --days 14                   # visiteurs, pages et requêtes par heure de la journée (moyenne et aujourd'hui), heures les plus calmes
 web-monitor.py --apply                              # fait les corrections recommandées, une question par correction
@@ -12,6 +13,19 @@ web-monitor.py --apply --yes                        # idem, sans questions
 web-monitor.py --list-users --table --sort last --reverse   # identifiants Odoo (ou participants BBB) avec leur trafic
 web-monitor.py --unban-check                        # réévalue les bannissements manuels
 ```
+
+## Historique des alertes (2.94)
+
+`web-monitor.py --alert-history` (menu : « Historique des alertes ») montre, de la plus ancienne à la plus récente, pour les `--days N`
+derniers jours (30 par défaut) :
+
+- les **alertes** de chaque passage (`/var/lib/web-monitor/alert-history.tsv`, 6 mois gardés), qu'un courriel soit parti ou non ;
+- les **bannissements et levées**, manuels et automatiques (journal `bans.tsv` de `nginx-log-audit.sh`, aussi lisible avec
+  `nginx-log-audit.sh --ban-history`) ; un bannissement automatique a pour justification « fail2ban <jail> » ;
+- les **bannissements automatiques refusés** par la porte de `nginx-log-audit.sh` (score sous 3, adresse protégée) : `gate-refusals.tsv`.
+
+Depuis le 2026-12-01, les bannissements automatiques n'attendent plus les notifications courriel : chaque décision est gardée dans
+cet historique.
 
 ## Ce que fait un passage
 

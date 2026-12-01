@@ -175,10 +175,40 @@ class ConfigNginx(unittest.TestCase):
         for cle in ("0:POST:/web/login", "0:POST:/en_CA/web/login", "0:POST:/web/login/totp", "0:POST:/web/session/authenticate"):
             with self.subTest(limite=cle):
                 self.assertTrue(rx.search(cle))
-        for cle in ("0:GET:/web/login", "1:POST:/web/login", "0:POST:/web/dataset/call_kw", "0:POST:/shop/cart/update"):
+        for cle in ("0:POST:/web/reset_password", "0:POST:/es/web/signup", "0:POST:/en_CA/web/reset_password"):   # 1.35: sendings of the account forms
+            with self.subTest(limite=cle):
+                self.assertTrue(rx.search(cle))
+        for cle in ("0:GET:/web/login", "1:POST:/web/login", "0:POST:/web/dataset/call_kw", "0:POST:/shop/cart/update",
+                    "0:GET:/web/reset_password", "0:GET:/es/web/signup", "0:POST:/web/signup/x"):
             with self.subTest(illimite=cle):
                 self.assertFalse(rx.search(cle))
         self.assertIn("limit_req zone=odoo_login", lire("snippets/odoo/_odoo-common.conf"))
+
+    def test_combinaisons_de_filtres_limitees_1_35(self):
+        """1.35 (PROD 2026-12-01) : les combinaisons de filtres (deux étiquettes ou plus) ont une clé, par adresse et pour tout le site ;
+        un seul filtre, la navigation et les IP de confiance : aucune limite. Les deux zones sont appliquées dans location /."""
+        glob_ = lire("conf.d/odoo-global.conf")
+        m = re.search(r'map "\$is_trusted_ip:\$request_uri" \$limit_key_facets \{(.*?)\}', glob_, re.S)
+        self.assertTrue(m)
+        rxs = [re.compile(x, re.I) for x in re.findall(r'"~\*(\^[^"]+)"', m.group(1))]
+        self.assertEqual(len(rxs), 2)
+        cle = lambda u: any(r.search(u) for r in rxs)
+        for u in ("0:/es/event?date=month&tags=[7,+3]", "0:/event?tags=%5B7%2C3%5D", "0:/blog/tag/gouvernance-22,ssd-41",
+                  "0:/es/blog/tag/kvm-43,montreal-12?date_begin=2026-07-01+00:00:00"):
+            with self.subTest(limite=u):
+                self.assertTrue(cle(u))
+        for u in ("0:/event?tags=[3]", "0:/blog/tag/gouvernance-22", "1:/event?tags=[7,3]", "0:/en_CA/event/x-22/track?tags=[13]",
+                  "0:/blog/tag/a-1?date_begin=2026-09-01+00:00:00&date_end=2026-10-01+00:00:00", "0:/event"):
+            with self.subTest(illimite=u):
+                self.assertFalse(cle(u))
+        self.assertIn("limit_req_zone $limit_key_facets zone=odoo_facets:10m rate=20r/m;", glob_)
+        self.assertIn("limit_req_zone $limit_key_facets_all zone=odoo_facets_all:1m rate=5r/s;", glob_)
+        self.assertNotIn("\\", m.group(1), "pas de barre oblique inverse dans une expression de map nginx")
+        commun = lire("snippets/odoo/_odoo-common.conf")
+        loc = commun[commun.index("location / {"):]
+        loc = loc[:loc.index("\n}")]
+        self.assertIn("limit_req zone=odoo_facets burst=20 nodelay;", loc)
+        self.assertIn("limit_req zone=odoo_facets_all burst=50 nodelay;", loc)
 
     def test_limite_de_connexions_simultanees_par_cookie_de_visiteur(self):
         """1.7 : limit_conn par cookie visitor_uuid (conflits d'écriture website_visitor) : clé vide pour les IP de confiance et sans cookie ; 429 ; location / seulement."""
@@ -277,6 +307,42 @@ class ConfigNginx(unittest.TestCase):
         regs = self.failregex("nginx-catchall")
         self.assertEqual(self.hote(regs, '11.134.146.49 - [25/Sep/2026:01:04:59 -0400] "GET / HTTP/1.1" 444 host="11.85.38.12" ua="x"'), "11.134.146.49")
         self.assertIsNone(self.hote(regs, '11.134.146.49 - [25/Sep/2026:01:04:59 -0400] "GET / HTTP/1.1" 200 host="x" ua="x"'))
+
+    def test_filtre_formulaires_de_compte_1_35(self):
+        """1.35 : seuls les ENVOIS (POST) de « mot de passe oublié » et d'inscription comptent, jamais leur affichage (PROD 2026-12-01)."""
+        regs = [re.compile(r.pattern.replace("%%", "%")) for r in self.failregex("odoo-account-forms")]
+        d = '[01/Dec/2026:02:21:23 -0500] '
+        self.assertEqual(self.hote(regs, '67.9.63.157 - - ' + d + '"POST /web/reset_password HTTP/1.1" 200 8349 "-" "x" host="w"'), "67.9.63.157")
+        self.assertEqual(self.hote(regs, '67.9.63.157 - - ' + d + '"POST /es/web/signup?redirect=/blog HTTP/1.1" 303 1 "-" "x" host="w"'), "67.9.63.157")
+        self.assertEqual(self.hote(regs, '2001:db8::7 - - ' + d + '"POST /en_CA/web/reset_password HTTP/2.0" 200 1 "-" "x"'), "2001:db8::7")
+        for ligne in ('67.9.63.157 - - ' + d + '"GET /es/web/signup?redirect=%2Fblog HTTP/1.1" 200 8349 "-" "x" host="w"',
+                      '67.9.63.157 - - ' + d + '"POST /web/login HTTP/1.1" 200 1 "-" "x"',
+                      '67.9.63.157 - - ' + d + '"GET /x HTTP/1.1" 200 1 "https://w/web/signup" "POST /web/signup HTTP/1.1"'):
+            with self.subTest(ligne=ligne):
+                self.assertIsNone(self.hote(regs, ligne))
+
+    def test_filtre_combinaisons_de_filtres_1_35(self):
+        """1.35 : deux étiquettes ou plus (en clair ou encodées) ; un seul filtre jamais ; robots d'aperçu et moteurs ignorés."""
+        regs = [re.compile(r.pattern.replace("%%", "%")) for r in self.failregex("odoo-facet-sweep")]
+        bloc = lire("fail2ban/odoo-facet-sweep.filter.conf").split("ignoreregex =", 1)[1].strip().splitlines()[0]
+        ignore = re.compile(bloc.replace("%%", "%"))
+        d = '[01/Dec/2026:02:39:29 -0500] '
+        ok = ['67.9.63.157 - - ' + d + '"GET /es/event?date=month&tags=[7,+3] HTTP/1.1" 301 199 "https://www.google.com/" "Mozilla/5.0" host="w"',
+              '57.141.0.8 - - ' + d + '"GET /blog/tag/gouvernance-22,ssd-41 HTTP/1.1" 302 235 "-" "Mozilla/5.0" host="w"',
+              '1.2.3.4 - - ' + d + '"GET /event?tags=%5B7%2C3%5D HTTP/1.1" 200 1 "-" "x" host="w"']
+        for ligne in ok:
+            with self.subTest(compte=ligne):
+                self.assertIsNotNone(self.hote(regs, ligne))
+                self.assertIsNone(ignore.search(ligne))
+        for ligne in ('1.2.3.4 - - ' + d + '"GET /event?tags=[3] HTTP/1.1" 200 1 "-" "x"',
+                      '1.2.3.4 - - ' + d + '"GET /blog/tag/gouvernance-22 HTTP/1.1" 200 1 "-" "x"',
+                      '1.2.3.4 - - ' + d + '"POST /event?tags=[7,3] HTTP/1.1" 200 1 "-" "x"'):
+            with self.subTest(jamais=ligne):
+                self.assertIsNone(self.hote(regs, ligne))
+        robot = '57.141.0.8 - - ' + d + '"GET /blog/tag/a-1,b-2 HTTP/1.1" 302 1 "-" "meta-externalagent/1.1 (+https://developers.facebook.com)" host="w" rl=1'
+        self.assertIsNotNone(ignore.search(robot))
+        referent = '1.2.3.4 - - ' + d + '"GET /blog/tag/a-1,b-2 HTTP/1.1" 302 1 "https://x/Googlebot" "Mozilla/5.0" host="w"'
+        self.assertIsNone(ignore.search(referent), "le référent ne doit pas suffire à ignorer la ligne")
 
     def test_modele_jail_odoo_auth(self):
         """1.16 : marqueurs attendus par nginx-hardening.sh ; journalmatch jamais entre les crochets du backend."""

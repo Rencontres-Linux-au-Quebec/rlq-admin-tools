@@ -4777,6 +4777,25 @@ class AppLogLive157(unittest.TestCase):
         self.assertEqual(len(st.account_ips), 0)
         self.assertIn("account_ips", self.m.Stats.COUNTERS)
 
+    def test_214_envois_comptes_a_part_des_affichages(self):
+        """1.214 (PROD 2026-12-01) : un ENVOI (POST) est compté à part de l'affichage (GET) ; le résumé donne les deux."""
+        self.assertIn("account_posts", self.m.Stats.COUNTERS)
+        with open(script_path("app-log-live.py"), encoding="utf-8") as f:
+            src = f.read()
+        bloc = src[src.index("self.account_ips[ip] += 1"):src.index("self.account_ips[ip] += 1") + 400]
+        self.assertIn("""if L.text[r.start():r.start() + 6] == '"POST ':""", bloc)
+        self.assertIn("self.account_posts[ip] += 1", bloc)
+        self.assertTrue(self.m.REQUEST_RE.search('1.2.3.4 - - [x] "POST /web/signup HTTP/1.1" 200 1').group(0).startswith('"POST '))
+        st = self.m.Stats(5.0)
+        st.account_ips.update({"1.2.3.4": 5, "5.6.7.8": 2})
+        st.account_urls.update({"/web/signup": 7})
+        st.account_posts.update({"1.2.3.4": 3})
+        st.requests = st.lines = 7
+        st.urls.update({"/web/signup": 7})
+        sortie = st.summary()
+        texte = self.m.ANSI_RE.sub("", "\n".join(sortie) if isinstance(sortie, (list, tuple)) else str(sortie))
+        self.assertRegex(texte, r"(POST|envoy)[^\n]*3[^\n]*(GET|affich)[^\n]*4")
+
 
 class AppLogLive158(AppLogLive):
     """1.158 : --errors-only (touche X) n'affiche que les erreurs et les requêtes suspectes, après les 100 dernières erreurs de l'historique."""

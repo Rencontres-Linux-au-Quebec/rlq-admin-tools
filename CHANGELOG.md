@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.5.20261201.091500 - Daily counters of the attacks that are not SQL injections, per address
+
+- Reason for the request: the administrator asked whether the programs count every attack of the night like the attempts on the passwords (PROD 105, night of 2026-12-01: 67.9.63.157 (15 600 requests from 01h to 04h: account forms displayed 138 times with redirect= to every blog post, /es/event?tags=[n,+3] enumerated, 23 slow requests up to 25.7 s and one error 500), the crawler of Meta on /blog/tag/a,b, a distributed network (1 or 2 requests per address, fake self-referer) and Google Cloud addresses looking for secret files). The report only counted the SQL injections.
+- Changes: _nginx counts per day and per address five new counters (no effect on the score): form_views (password reset / sign-up forms displayed, GET), form_posts (the same forms SENT, POST), secret_files (SECRET_FILE_RE: .env, .git/, .aws/, .ssh/, id_rsa, credentials, cloud keys, phpinfo, backups), facets (FACET_RE: two filters or more, /event?tags=[7,+3], /blog/tag/a,b) and rate_limited (429). New constants ACCOUNT_FORM_RE, SECRET_FILE_RE, FACET_RE, ATTACK_COUNTERS, function attack_day. scores.tsv: five columns at the end. HTML: five columns in the day table (form sendings and secret files in orange when not 0), detail of the day with the 5 most active addresses of each counter (RDAP links) and the mention of a distributed network (20 addresses or more, under 3 requests each), method paragraph. doc/en and doc/fr 21-linux-scores.md. __version__ set to 0.5.20261201.091500.
+- Bugs fixed: none.
+- Safeguards and edge cases: only the sendings (POST) of the forms are a possible attack on the accounts, the displays are shown apart; a single filter (/event?tags=[3], /blog/tag/a) is never a combination; the counters do not change the score (it stays comparable with the previous days); a day gets a detail for these counters only from 1 sending, 20 secret files or 100 combinations.
+- Checks performed: py_compile; test_linux_scores (4 tests) OK; run on the collection of 2026-11-29: 105-odoo18 2026-11-28 = 0 sending, 16 secret files, 6 597 combinations of filters, 0 refused (2026-11-27: 85 refused in 429).
+- Action required: none.
+
 ### 0.4.20261130.223108 - Stops of Odoo in the report (number and seconds), errors during a stop not counted, app-log-live format since 2026-11-09
 
 - Title: the HTML report shows the stops of Odoo (number and length in seconds); the errors written while Odoo was stopped are not counted in the score.
@@ -115,6 +124,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: before automatic bans are enabled on the YunoHost server, configure the mail notifications (SMTP_HOST, NOTIFY_EMAIL_TO) and check the values listed above on that server.
 
 ## Repository conventions (CLAUDE.md)
+
+### 0.2.20261201.091500 - Automatic bans without e-mail, every decision kept in the alert history
+
+- Title: the rule "mail notifications before any automatic ban" is replaced by "every automatic decision kept in the alert history".
+- Reason: decision of the administrator on 2026-12-01: the automatic bans may run without SMTP_HOST and NOTIFY_EMAIL_TO, as long as everything is kept in the alert history.
+- Changes: CLAUDE.md, section "Bans and CDNs": the fourth rule now names the history (ban journal of nginx-log-audit.sh --ban-history, gate-refusals.tsv, alert-history.tsv, all shown by web-monitor.py --alert-history).
+- Bugs fixed: none.
+- Safeguards and edge cases: the other rules (CDN, score >= 3 and white list, test of each fail2ban rule) are unchanged.
+- Checks: text review.
+- Action required: update the same rule in the instructions of the claude.ai project "Odoo-NGINX" (not in the repository).
 
 ### 0.1.20261101.173400 - Rules for bans behind CDNs and automatic bans
 
@@ -1159,6 +1178,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.214.20261201.091500 - Account forms: sendings (POST) counted apart from the displays (GET)
+
+- Reason for the request: summary of the night of 2026-12-01: « Formulaires de compte requêtes : 153 · adresses : 14 », of which 138 from 67.9.63.157, all displays (GET) and no sending: the count did not say whether an e-mail was sent or an account created.
+- Changes: Stats.account_posts (new counter, in COUNTERS): the requests "POST" to the account forms, per address; the summary adds a line « envoyés (POST : un courriel ou un compte chacun) : N · seulement affichés (GET) : M » with the addresses that sent. New message in lang/app-log-live.fr.po. __version__ set to 1.214.20261201.091500.
+- Bugs fixed: none.
+- Safeguards and edge cases: the red highlight of the lines (from the 4th request of an address) is unchanged; the snapshots (Ctrl-T) follow the new counter like the others.
+- Checks performed: py_compile; test_app_log_live.AppLogLive157: new test OK (the failure of test_157_la_ligne_rendue_colore_l_url_en_rouge_inverse also exists on main).
+- Action required: none.
 
 ### 1.213.20261130.223108 - Seconds of the interruptions and of the restart of Odoo in the summary
 
@@ -4530,6 +4558,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.94.20261201.091500 - Alert history (--alert-history): alerts, bans and lifts, refusals of the gate
+
+- Reason for the request: the administrator changed the rule of the project on 2026-12-01: the automatic bans no longer wait for the e-mail notifications, provided everything is kept in the alert history. He asked which option shows this history: there was none (only the last alert in --status and the reports in /var/log/web-monitor/).
+- Changes: new functions record_alert_history (each run with alerts appends them to STATE_DIR/alert-history.tsv, whether an e-mail is sent or not; 6 months kept), alert_history_events and show_alert_history. New option --alert-history (with --days N, 30 by default), read-only, also in the menu (« Historique des alertes »): alerts of the runs, bans and lifts of the ban journal of nginx-log-audit.sh (bans.tsv, manual and automatic: reason "fail2ban <jail>"), automatic bans refused by the gate (gate-refusals.tsv), oldest first, with a count per kind. Messages in lang/web-monitor.fr.po. doc/en and doc/fr 04-web-monitor.md. __version__ set to 2.94.20261201.091500.
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing or unreadable file is skipped (no error); the file is rewritten through a temporary file (mode 640); tabs and line breaks of a title are replaced by spaces; --dry-run writes nothing.
+- Checks performed: py_compile; --alert-history run on test files (alert, automatic ban, lift, refusal): sorted, labels and total in French.
+- Action required: none. The history fills from the next run of the timer.
+
 ### 2.93.20261129.210614 - Reads the rotations compressed with xz (.xz)
 
 - Reason: same as the other readers: the rotations are now compressed with xz, the older ones with gzip.
@@ -5355,6 +5392,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.35.20261201.091500 - Rate limits on the account form sendings and the filter combinations; two new fail2ban jails
+
+- Motif de la demande: PROD 105, night of 2026-12-01: 67.9.63.157 (15 600 requests from 01h to 04h: account forms displayed 138 times with redirect= to every blog post, /es/event?tags=[n,+3] enumerated, 23 slow requests up to 25.7 s and one error 500), the crawler of Meta on /blog/tag/a,b, a distributed network (1 or 2 requests per address, fake self-referer) and Google Cloud addresses looking for secret files.
+- Detail des modifications: conf.d/odoo-global.conf: the map $limit_key_login also covers the POST of /web/reset_password and /web/signup (zone odoo_login: 5 per minute); new map $limit_key_facets (combinations of two filters or more: /blog/tag/a,b and ?tags=[a,b], plain or encoded, never for the trusted addresses) and $limit_key_facets_all, zones odoo_facets (20 per minute per address) and odoo_facets_all (5 per second for the whole site, against a distributed network). snippets/odoo/_odoo-common.conf: the two zones in location / (burst 20 and 50). New fail2ban/odoo-account-forms.{filter,jail}.conf (5 sendings in 10 min) and fail2ban/odoo-facet-sweep.{filter,jail}.conf (60 combinations in 10 min; Meta, Google and Bing crawlers ignored by User-Agent, only slowed down), both through the gate nginx-gate-ban. nginx/VERSION set to 1.35.20261201.091500.
+- Bugs corriges: none.
+- Garde-fous et cas limites traites: the display of the forms (GET), a single filter and the trusted addresses have no limit; no backslash in the regular expressions of the maps (classes [?] and [[]); a fake User-Agent of a crawler escapes the jail but not the rate limits.
+- Verifications effectuees: NGINX_ODOO_DIR=../nginx python3 -m unittest test_config_nginx: the 4 new or changed tests pass (limits of the forms, map of the combinations and zones in location /, filters on real lines of the night); the other failures of this module come from the private site files missing from the repository (same on main). fail2ban-regex and nginx -t are not available here: to check on the server.
+- Action requise: after the merge: sudo nginx-hardening.sh --update on the Odoo servers (installs the files, nginx -t, reload, fail2ban restarted), then sudo fail2ban-client status odoo-account-forms and odoo-facet-sweep.
+
 ### 1.34.20261121.195929 - Members signed in to Odoo no longer banned by nginx-blocked-probes (400 of Odoo, words in the URL)
 
 - Motif de la demande: on 2026-11-21 several people had their address banned on Odoo (SACHA TORRES 172.216.14.68, AlainC 196.250.117.3, Jean-Francois Messier 142.172.32.100). fail2ban.log and blocked-probes.log sent by the administrator: 172.216.14.68 banned at 07:16:07 by nginx-blocked-probes after six lines "POST /mail/attachment/upload 404" in the same second (attachments sent in the discussion of Odoo), then at 08:57 by nginx-sqli.
@@ -5435,6 +5481,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.133.20261201.091500 - Automatic bans without e-mail (kept in the history); jails odoo-account-forms and odoo-facet-sweep
+
+- Reason for the request: the administrator changed the rule of the project on 2026-12-01: an automatic ban no longer waits for SMTP_HOST and NOTIFY_EMAIL_TO if every decision is kept in the alert history. Night of 2026-12-01: account forms and enumeration of filters (see nginx configuration 1.35).
+- Changes: action_nginx_gate_ban always writes the call to the gate (nginx-log-audit.sh --ban <ip> --yes --no-prompt --ban-days 1 --reason "fail2ban <name>"), with or without e-mail; the condition on /etc/default/app-health-check.conf is removed. installer_jail_copie installs the two new jails odoo-account-forms and odoo-facet-sweep (files of nginx/fail2ban, deployed with the configuration of the odoo profile). SCRIPT_VERSION set to 2.133.20261201.091500.
+- Bugs fixed: the automatic bans of fail2ban were written to /.local/state/nginx-log-audit/bans.tsv. Symptom: a ban made by a jail did not appear in nginx-log-audit.sh --ban-history run by root. Diagnosis: fail2ban (a systemd service) runs its actions without HOME, and nginx-log-audit.sh writes its journal under $HOME/.local/state. Fix: the action gives HOME of root (getent passwd root, /root otherwise).
+- Safeguards and edge cases: every ban still goes through the gate (score >= 3, white list, CDN, protected addresses); the e-mail notifications stay useful (alerts) but are no longer required; the new jails need at least one /var/log/nginx/*access.log (always present on an Odoo server).
+- Checks performed: bash -n; ShellCheck 0.11 (warning): 0; test_fail2ban_porte: 8 tests OK (action with HOME, new jails through the gate, refusals recorded).
+- Action required: after the merge: cd /opt/rlq-admin-tools && git pull, then sudo nginx-hardening.sh --update on the Odoo PROD and DEV servers (new jails, action rewritten, fail2ban restarted).
 
 ### 2.132.20261129.210614 - Logrotate rules compress with xz; Odoo rule kept 6 months
 
@@ -7383,6 +7438,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.102.20261201.091500 - Sendings of the account forms and enumeration of filters in the score; refusals of the gate kept
+
+- Reason for the request: PROD 105, night of 2026-12-01: 67.9.63.157 (15 600 requests from 01h to 04h: account forms displayed 138 times with redirect= to every blog post, /es/event?tags=[n,+3] enumerated, 23 slow requests up to 25.7 s and one error 500), the crawler of Meta on /blog/tag/a,b, a distributed network (1 or 2 requests per address, fake self-referer) and Google Cloud addresses looking for secret files. The account forms were not told apart (display or sending) and the enumeration of the filters only counted as a "systematic sweep". The rule of the project changed on 2026-12-01: automatic bans without e-mail, but every decision kept.
+- Changes: scan_ips counts per address the SENDINGS (POST) of /web/reset_password and /web/signup (with or without a language prefix) and the GET with a combination of filters (two tags or more); two new fields at the end of the record. investigate_and_propose: new clue "Envois des formulaires de compte" (from ACCOUNT_FORM_POSTS, default 5: score +2, strong sign) and "Énumération des combinaisons de filtres" (from FACET_SWEEP, default 60: +1; 5 times: strong sign); the score is capped at 7 (the scale "N/7" is read by --ban, --unban-check and app-log-live.py). New options --account-form-posts N and --facet-sweep N, keys ACCOUNT_FORM_POSTS and FACET_SWEEP (doc/en and doc/fr nginx-log-audit.conf.example, doc/conf-history, lang/nginx-log-audit.en.po). New function note_gate_refusal: a ban asked by a fail2ban jail and refused by the gate (protected address, score under the threshold) is written in gate-refusals.tsv next to bans.tsv. --ban-history and its menu entry now say "manual and automatic". SCRIPT_VERSION set to 2.102.20261201.091500.
+- Bugs fixed: none.
+- Safeguards and edge cases: the display of the forms (GET) never counts; a single filter never counts; a refusal is written only for a ban asked by fail2ban (reason "fail2ban ..."), never for a ban typed by hand; the white list, the protected addresses and the CDN checks are unchanged.
+- Checks performed: bash -n; ShellCheck 0.11 (warning): 0; test_fail2ban_porte (8 tests) OK.
+- Action required: none. Optional: ACCOUNT_FORM_POSTS and FACET_SWEEP in /etc/default/nginx-log-audit.conf.
 
 ### 2.101.20261129.210614 - Reads the rotations compressed with xz (.xz)
 

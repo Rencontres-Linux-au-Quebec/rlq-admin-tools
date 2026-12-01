@@ -39,8 +39,8 @@ msgstr "  --app NAME                   application behind nginx (profile apps/NA
 msgid "  --ban IP                     bannir IP au pare-feu (preuves affichées, justification et confirmation demandées)"
 msgstr "  --ban IP                     ban IP at the firewall (evidence shown, justification and confirmation asked)"
 
-msgid "  --ban-history                journal des bannissements et levées manuels : date, heure, justification, origine (lecture seule)"
-msgstr "  --ban-history                journal of manual bans and lifts: date, time, justification, origin (read-only)"
+msgid "  --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)"
+msgstr "  --ban-history                journal of the bans and lifts, manual and automatic (fail2ban): date, time, justification, origin (read-only)"
 
 msgid "  --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)"
 msgstr "  --ban-threshold N            number of clues from which a ban is suggested (default: 3)"
@@ -3297,3 +3297,9 @@ msgstr " requests, misspellings "
 
 msgid " (un navigateur réel n'écorche jamais son propre nom ; script qui imite un navigateur)"
 msgstr " (a real browser never misspells its own name; a script imitating a browser)"
+
+msgid "  --account-form-posts N       envois des formulaires de compte (mot de passe oublié, inscription) d'une adresse à partir desquels l'indice est un signe fort (défaut : 5)"
+msgstr "  --account-form-posts N       sendings of the account forms (password reset, sign-up) from one address from which the clue is a strong sign (default: 5)"
+
+msgid "  --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)"
+msgstr "  --facet-sweep N              combinations of the filters of a listing (/event?tags=[..], /blog/tag/a,b) from one address from which the clue is retained (default: 60)"

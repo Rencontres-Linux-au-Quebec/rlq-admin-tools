@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.132.20261129.210614"
+readonly SCRIPT_VERSION="2.133.20261201.091500"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1168,16 +1168,16 @@ EOF
 action_nginx_gate_ban() {
     local gate ban mode
     gate="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/nginx-log-audit.sh"
-    # Règle du projet : les notifications courriel (SMTP_HOST et NOTIFY_EMAIL_TO, /etc/default/app-health-check.conf) doivent
-    # être configurées AVANT tout bannissement automatique. Sans elles, l'action ne fait que journaliser (aucun blocage).
-    if grep -qE '^[[:space:]]*SMTP_HOST[[:space:]]*=[[:space:]]*[^[:space:]]' /etc/default/app-health-check.conf 2>/dev/null \
-       && grep -qE '^[[:space:]]*NOTIFY_EMAIL_TO[[:space:]]*=[[:space:]]*[^[:space:]]' /etc/default/app-health-check.conf 2>/dev/null; then
-        ban="actionban = \"$gate\" --ban <ip> --yes --no-prompt --ban-days 1 --reason \"fail2ban <name>\""
-        mode="bannissement possible, après la porte de nginx-log-audit.sh"
-    else
-        ban="actionban = logger -t nginx-gate-ban \"<name> : <ip> à bannir (notifications courriel non configurées : aucun blocage, voir nginx-hardening.sh)\""
-        mode="notifications courriel non configurées : journal seulement, aucun blocage"
-    fi
+    # 2.133: rule of the project changed on 2026-12-01 (administrator): an automatic ban no longer waits for the e-mail notifications
+    # (SMTP_HOST, NOTIFY_EMAIL_TO): every ban goes through the gate (score >= 3, white list, CDN) and is written in the ban journal
+    # (nginx-log-audit.sh --ban-history, reason "fail2ban <jail>"), shown by web-monitor.py --alert-history. Before, without e-mail the
+    # action only logged and blocked nothing.
+    # 2.133: fail2ban runs the action without HOME (system service): the ban journal (bans.tsv) would go to /.local/state and
+    # --ban-history / web-monitor.py --alert-history would not see the automatic bans. HOME of root is given explicitly.
+    local maison
+    maison=$(getent passwd root 2>/dev/null | cut -d: -f6); maison=${maison:-/root}
+    ban="actionban = HOME=\"$maison\" \"$gate\" --ban <ip> --yes --no-prompt --ban-days 1 --reason \"fail2ban <name>\""
+    mode="bannissement après la porte de nginx-log-audit.sh, consigné dans le journal des bannissements (--ban-history)"
     cat <<EOF
 # Action fail2ban : un bannissement passe par la porte de nginx-log-audit.sh (score >= 3, liste blanche, CDN).
 # Mode actuel : $mode.
@@ -2046,7 +2046,7 @@ GEN_SRC="$SCRIPT_DIR/nginx"
 GEN_DEST="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}"
 gen_fichiers_app() {
     case "$APP_NAME" in
-        odoo) echo "conf.d/bot_blocker.conf conf.d/odoo-global.conf snippets/securite-commune.conf snippets/odoo/_odoo-common.conf snippets/odoo/hsts.conf fail2ban/nginx-catchall.filter.conf fail2ban/nginx-catchall.jail.conf fail2ban/nginx-blocked-probes.filter.conf fail2ban/nginx-blocked-probes.jail.conf fail2ban/odoo-auth.filter.conf" ;;
+        odoo) echo "conf.d/bot_blocker.conf conf.d/odoo-global.conf snippets/securite-commune.conf snippets/odoo/_odoo-common.conf snippets/odoo/hsts.conf fail2ban/nginx-catchall.filter.conf fail2ban/nginx-catchall.jail.conf fail2ban/nginx-blocked-probes.filter.conf fail2ban/nginx-blocked-probes.jail.conf fail2ban/odoo-auth.filter.conf fail2ban/odoo-account-forms.filter.conf fail2ban/odoo-account-forms.jail.conf fail2ban/odoo-facet-sweep.filter.conf fail2ban/odoo-facet-sweep.jail.conf" ;;
         bbb)  echo "conf.d/bot_blocker.conf" ;;
         *)    echo "" ;;
     esac
@@ -3188,6 +3188,10 @@ else
     }
     installer_jail_copie nginx-catchall "le capteur catch-all reste invisible de fail2ban"
     installer_jail_copie nginx-blocked-probes "les refus des règles de sécurité (blocked-probes.log) ne sont jamais sanctionnés"
+    # 2.133: account forms sent in series (password reset e-mails, sign-ups) and enumeration of the filter combinations of a listing
+    # (/event?tags=[7,+3], /blog/tag/a,b), PROD 2026-12-01. Both go through the gate of nginx-log-audit.sh.
+    installer_jail_copie odoo-account-forms "les envois en série des formulaires « mot de passe oublié » et d'inscription ne sont jamais sanctionnés"
+    installer_jail_copie odoo-facet-sweep "l'énumération des combinaisons de filtres (/event?tags=[..], /blog/tag/a,b) n'est jamais sanctionnée"
     # The log must exist for fail2ban to load the jail (nginx creates it at the first refused request).
     if [[ "$CHECK_ONLY" != "1" && ! -e /var/log/nginx/blocked-probes.log ]] && [[ " ${F2B_INSTALLED_JAILS[*]} " == *" nginx-blocked-probes "* ]]; then
         if touch /var/log/nginx/blocked-probes.log 2>/dev/null; then

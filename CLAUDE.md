@@ -39,7 +39,10 @@
   designates a CDN (cloudflare, akamai, fastly, incapsula, imperva, bunnycdn) without a clear attack signature.
 - An automatic ban must go through the score of nginx-log-audit.sh (threshold 3). No ban without checking the white list first.
 - Every fail2ban rule must have a test in `nginx-tools-tests/` before it is proposed.
-- Mail notifications (SMTP_HOST, NOTIFY_EMAIL_TO) must be configured before any automatic ban is enabled.
+- Automatic bans do not wait for the mail notifications (SMTP_HOST, NOTIFY_EMAIL_TO are optional, rule changed on 2026-12-01):
+  every automatic decision must be kept in the alert history instead - bans and lifts in the ban journal of nginx-log-audit.sh
+  (`--ban-history`), bans refused by the gate in `gate-refusals.tsv`, alerts of web-monitor.py in `alert-history.tsv`; all of them
+  shown by `web-monitor.py --alert-history`.
 
 ## Pull requests
 

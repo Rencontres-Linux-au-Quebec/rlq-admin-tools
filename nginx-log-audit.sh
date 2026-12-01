@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.101.20261129.210614"
+readonly SCRIPT_VERSION="2.102.20261201.091500"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -232,6 +232,8 @@ NO_PROMPT=0
 BAN_THRESHOLD=3
 THEME=""                    # 2.86: color theme 0 to 4 (--theme, THEME of the configuration, NGINX_TOOLS_THEME, then 0); see apps/_theme.py
 PAGE_BURST=8
+ACCOUNT_FORM_POSTS=5         # 2.102: sendings of the password reset / sign-up forms from one address: strong sign from this number
+FACET_SWEEP_N=60             # 2.102: combinations of filters of a listing from one address: sign from this number (strong sign from 5 times)
 PARALLEL_THRESHOLD=5
 UA_ROTATION_THRESHOLD=2
 DO_VERIFY_BOTS=0            # 2.97 --verify-bots: are the addresses refused with 403 by bot_blocker.conf really robots? (action)
@@ -252,6 +254,7 @@ case " $* " in *" --version "*) ;; *" --export-bans "*) echo "nginx-log-audit.sh
 # Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
 if declare -F config_lire >/dev/null; then
     config_lire nginx-log-audit "$@"
+    config_defaut ACCOUNT_FORM_POSTS ACCOUNT_FORM_POSTS --account-form-posts nombre
     config_defaut APP_FORCE APP --app texte
     config_defaut BAN_DAYS_HOSTING BAN_DAYS_HOSTING --ban-days-hosting nombre
     config_defaut BAN_DAYS_ISP BAN_DAYS_ISP --ban-days-isp nombre
@@ -259,6 +262,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut BAN_THRESHOLD BAN_THRESHOLD --ban-threshold nombre
     config_defaut NO_PROMPT NO_PROMPT --no-prompt booleen
     config_defaut PAGE_BURST PAGE_BURST --page-burst nombre
+    config_defaut FACET_SWEEP_N FACET_SWEEP --facet-sweep nombre
     config_defaut PARALLEL_THRESHOLD PARALLEL_THRESHOLD --parallel-threshold nombre
     config_defaut THEME THEME --theme nombre
     config_defaut UA_ROTATION_THRESHOLD UA_ROTATION_THRESHOLD --ua-rotation-threshold nombre
@@ -276,7 +280,7 @@ MENU_ENTREES=(
     "|Rapport du jour (sans option)|Today's report (no option)|0"
     "--stats|Statistiques du trafic|Traffic statistics|0"
     "--fail2ban|État de fail2ban et historique des bannissements|fail2ban state and ban history|0"
-    "--ban-history|Journal des bannissements manuels|Manual ban journal|0"
+    "--ban-history|Journal des bannissements (manuels et automatiques)|Ban journal (manual and automatic)|0"
     "--unban-check|Réévaluer les bannissements manuels|Re-check manual bans|0"
     "--unban-expired|Lever les bannissements échus|Lift expired bans|0"
     "--export-bans|Exporter les bannissements manuels|Export manual bans|0"
@@ -330,6 +334,8 @@ while [[ $# -gt 0 ]]; do
         --no-prompt) NO_PROMPT=1; shift ;;
         --ban-threshold) BAN_THRESHOLD="${2:-}"; shift 2 ;;
         --page-burst) PAGE_BURST="${2:-}"; shift 2 ;;
+        --account-form-posts) ACCOUNT_FORM_POSTS="${2:-}"; shift 2 ;;
+        --facet-sweep) FACET_SWEEP_N="${2:-}"; shift 2 ;;
         --theme) THEME="${2:-}"; shift 2 ;;
         --theme=*) THEME="${1#--theme=}"; shift ;;
         --parallel-threshold) PARALLEL_THRESHOLD="${2:-}"; shift 2 ;;
@@ -361,6 +367,7 @@ Arguments :
   dev | lab | prod             environnement (journal du site) ; défaut : celui du profil détecté
 
 Options (par ordre alphabétique) :
+  --account-form-posts N       envois des formulaires de compte (mot de passe oublié, inscription) d'une adresse à partir desquels l'indice est un signe fort (défaut : 5)
   --anonymize                  anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
   --app NAME                   application derrière nginx (profil apps/NAME.conf : odoo, bbb…) ; détectée par défaut
   --ban IP                     bannir IP au pare-feu (preuves affichées, justification et confirmation demandées)
@@ -368,7 +375,7 @@ Options (par ordre alphabétique) :
   --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 365 ; 0 : sans expiration)
   --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
   --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
-  --ban-history                journal des bannissements et levées manuels : date, heure, justification, origine (lecture seule)
+  --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
   --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
@@ -381,6 +388,7 @@ Options (par ordre alphabétique) :
   --details                    avec --stats : détail de chaque indicateur
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
+  --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
   --fail2ban                   état des jails et historique des bannissements de fail2ban
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
@@ -800,6 +808,17 @@ note_ban() {
     else
         printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "${raison:--}" "$(nettoyer_texte "$(origine_appel)")" >> "$BAN_LOG" 2>/dev/null || true
     fi
+}
+
+# 2.102: a ban asked by a fail2ban jail (--reason "fail2ban <jail>") and REFUSED by the gate is written in gate-refusals.tsv, next to bans.tsv:
+# date time | jail | IP | why. Shown by web-monitor.py --alert-history with the bans: the administrator sees every automatic decision,
+# accepted or refused, without e-mail. Never an error.
+GATE_REFUSALS_LOG="$(dirname "$BAN_LOG")/gate-refusals.tsv"
+note_gate_refusal() {
+    [[ "${BAN_REASON:-}" == fail2ban\ * ]] || return 0
+    mkdir -p "$(dirname "$GATE_REFUSALS_LOG")" 2>/dev/null || return 0
+    printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$(nettoyer_texte "${BAN_REASON#fail2ban }")" "$1" "$(nettoyer_texte "$2")" \
+        >> "$GATE_REFUSALS_LOG" 2>/dev/null || true
 }
 
 # --- Expiry of manual bans (2.73) ----------------------------------------------------------------------------------------------------------
@@ -1567,6 +1586,7 @@ if [[ -n "$BAN_IP" ]]; then
         if [[ "$prot_kind" == "refus" ]]; then
             echo "${C_RED}REFUSÉ : $BAN_IP — $prot_reason.${C_RESET}" >&2
             echo "${C_RED}Ce trafic vient du serveur lui-même ou d'un réseau interne, jamais d'Internet : ce script ne la bannit jamais.${C_RESET}" >&2
+            note_gate_refusal "$BAN_IP" "adresse protégée : $prot_reason"
             exit 1
         fi
         BAN_PROTECTED_WARNING="$prot_reason"
@@ -1617,6 +1637,7 @@ if [[ -n "$BAN_IP" ]]; then
         fi
         if [[ ! -t 0 ]]; then
             echo "Refusé : une exception exige un terminal (taper BANNIR à la main)." >&2
+            note_gate_refusal "$BAN_IP" "score de l'enquête sous $BAN_THRESHOLD/7 (preuves : ${PREUVES_VERDICT:-inconnu})"
             exit 1
         fi
         echo "Exception demandée (justification : $BAN_REASON). Tapez exactement BANNIR en majuscules pour bannir malgré tout."
@@ -2407,6 +2428,10 @@ scan_ips() {
         # browser gets in normal use (2026-11-22: an internal user opening Apps, 40 icons in 404 in 2 s): not an error of the visitor
         if (code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
         if (path ~ sens_re) { nprobe[ip]++; if (nprobe[ip] <= 3) probes[ip] = probes[ip] (probes[ip] == "" ? "" : ", ") path }
+        # 2.102: SENDINGS of the account forms (password reset, sign-up: each one makes Odoo write an e-mail or create an account; the display
+        # in GET is not counted) and combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b: Odoo computes each one).
+        if (r[1] == "POST" && path ~ /^\/([a-z][a-z](_[A-Z][A-Z])?\/)?web\/(reset_password|signup)([?]|$)/) nform[ip]++
+        if (r[1] == "GET" && (path ~ /\/blog\/tag\/[^\/?]+(,|%2[Cc])/ || path ~ /[?&]tags=(\[|%5[Bb])[^&]*(,|%2[Cc])/)) nfacet[ip]++
     }
     END {
         for (k in sc)  { split(k, p, SUBSEP); codes[p[1]] = codes[p[1]] (codes[p[1]] == "" ? "" : ", ") sc[k] "x" p[2] }
@@ -2420,8 +2445,9 @@ scan_ips() {
             if (nprobe[ip] >= 3) s++
             if (nerr[ip] >= 20 && nerr[ip] * 2 >= total[ip]) s++
             if (only == "" && s < minp) continue
-            printf "%d\037%s\037%d\037%d\037%s\037%d\037%d\037%d\037%s\037%d\037%d\037%s\037%s\037%s\037%s\n", s, ip, total[ip], maxp[ip] + 0, maxb[ip],
-                nscript[ip] + 0, nbrowser[ip] + 0, nf[ip] + 0, fams[ip], nerr[ip] + 0, nprobe[ip] + 0, codes[ip], uas[ip], probes[ip], urls[ip]
+            printf "%d\037%s\037%d\037%d\037%s\037%d\037%d\037%d\037%s\037%d\037%d\037%s\037%s\037%s\037%s\037%d\037%d\n", s, ip, total[ip], maxp[ip] + 0, maxb[ip],
+                nscript[ip] + 0, nbrowser[ip] + 0, nf[ip] + 0, fams[ip], nerr[ip] + 0, nprobe[ip] + 0, codes[ip], uas[ip], probes[ip], urls[ip],
+                nform[ip] + 0, nfacet[ip] + 0
         }
     }' "$file" | sort -t$'\037' -k1,1nr -k3,3nr
 }
@@ -2471,8 +2497,9 @@ compter_catchall() {
 
 investigate_and_propose() {
     local rec="$1" src="$2" scope="${3:-dans la fenêtre analysée}"
-    local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes
-    IFS=$'\037' read -r _ ip total maxp maxb nscript nbrowser nf fams nerr nprobe codes uas probes urls <<< "$rec"
+    local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet
+    IFS=$'\037' read -r _ ip total maxp maxb nscript nbrowser nf fams nerr nprobe codes uas probes urls nform nfacet <<< "$rec"
+    nform=${nform:-0}; nfacet=${nfacet:-0}
     # The address investigated is remembered: every check below must still work on it (see the coherence check before the
     # DNS lines at the end of this function).
     local ip_depart="$ip"
@@ -2555,6 +2582,21 @@ investigate_and_propose() {
         INV_SWEEP=1; score=$((score+1)); hostile=$((hostile+1)); motifs+=("balayage systématique ($sweep_n URL distinctes)")
         echo "      $ok Balayage systématique : $sweep_n URL distinctes, dont $sweep_var variantes de requête de $sweep_chemin${sweep_langs:+, reprises sous $sweep_loc préfixes de langue (${sweep_langs//,/, })} — un visiteur ne parcourt pas toutes les combinaisons de filtres"
     else echo "      $no Balayage systématique : non ($sweep_n URL distinctes)"; fi
+    # 2.102: sendings (POST) of the account forms: a person sends a password reset or a sign-up once or twice; 5 or more is a robot that floods
+    # the mailbox of a member with reset e-mails or creates accounts in series: a STRONG sign, like the sensitive files (PROD 2026-12-01).
+    if (( nform >= ACCOUNT_FORM_POSTS )); then
+        score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1
+        motifs+=("$nform envois des formulaires de compte (mot de passe oublié, inscription)")
+        echo "      $ok Envois des formulaires de compte : $nform (mot de passe oublié, inscription ; une personne en envoie un ou deux)"
+    else echo "      $no Envois des formulaires de compte : $nform"; fi
+    # 2.102: combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b): a visitor picks one filter, a robot enumerates them
+    # all, and Odoo computes each page (PROD 2026-12-01: 67.9.63.157, requests of 25 s and an error 500). Massive: a strong sign.
+    if (( nfacet >= FACET_SWEEP_N )); then
+        score=$((score+1)); hostile=$((hostile+1))
+        if (( nfacet >= FACET_SWEEP_N * 5 )); then SIGNE_FORT=1; fi
+        motifs+=("énumération de $nfacet combinaisons de filtres")
+        echo "      $ok Énumération des combinaisons de filtres : $nfacet (/event?tags=[..], /blog/tag/a,b ; un visiteur en choisit un ou deux)$( (( nfacet >= FACET_SWEEP_N * 5 )) && printf ' — massive : signe fort')"
+    else echo "      $no Énumération des combinaisons de filtres : $nfacet"; fi
     # 2.91: a real browser always sends "(KHTML, like Gecko)" after AppleWebKit; a client that omits it is a script that copies a User-Agent badly.
     local n_ua_incomplet n_ua_faute ua_fautes
     n_ua_incomplet=$(printf '%s\n' "$uas" | tr '\001' '\n' | awk '/AppleWebKit/ && !/KHTML/ { split($1, a, "x"); s += a[1] } END { print s + 0 }') || n_ua_incomplet=0
@@ -2678,6 +2720,7 @@ investigate_and_propose() {
     echo
 
     # 2.78: the facts of the investigation, for the advice (recommander) printed by --investigate after this function.
+    (( score > 7 )) && score=7          # 2.102: the scale stays N/7 (read as "Score N/7" by --ban, --unban-check, app-log-live.py)
     INV_IP="$ip"; INV_TOTAL="$total"; INV_SCORE="$score"; INV_HOSTILE="$hostile"; INV_ENGINE="$verified_engine"; INV_LOGINS="$logins"
     INV_SWEEP="${INV_SWEEP:-0}"
     INV_FAMS="$fams"; INV_UAS="$uas"; INV_URLS="$urls"; INV_NSCRIPT="$nscript"; INV_MAXP="$maxp"; INV_NPROBE="$nprobe"; INV_NERR="$nerr_hostile"

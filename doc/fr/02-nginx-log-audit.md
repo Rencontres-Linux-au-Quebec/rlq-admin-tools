@@ -9,12 +9,18 @@ nginx-log-audit.sh --investigate 203.0.113.7   # enquête sur tout l'historique 
 nginx-log-audit.sh --evidence 203.0.113.7      # preuves pour/contre un bannissement, lecture seule
 sudo nginx-log-audit.sh --ban 203.0.113.7      # preuves affichées, justification et confirmation demandées (--yes pour l'éviter)
 sudo nginx-log-audit.sh --ban 203.0.113.7 --yes --reason "scanner .env"   # justification donnée d'avance
-sudo nginx-log-audit.sh --ban-history          # journal des bannissements manuels : date, heure, justification, origine
+sudo nginx-log-audit.sh --ban-history          # journal des bannissements, manuels et automatiques (fail2ban) : date, heure, justification, origine
 nginx-log-audit.sh --export-bans > bans.txt ; nginx-log-audit.sh --import-bans bans.txt
 nginx-log-audit.sh --stats --details       # statistiques : codes, IP, agents utilisateurs, appareils
 ```
 
 ## Comment un bannissement est décidé
+
+Depuis 2.102 (nuit du 2026-12-01), deux indices s'ajoutent : les **envois** des formulaires « mot de passe oublié » et d'inscription
+(POST ; `--account-form-posts`, 5 par défaut : signe fort, +2, comme les fichiers sensibles ; l'affichage de ces pages en GET ne compte
+jamais) et l'**énumération des combinaisons de filtres** d'une liste (`/event?tags=[7,+3]`, `/blog/tag/a,b` ; `--facet-sweep`, 60 par
+défaut, +1 ; 5 fois ce nombre : signe fort). Le score reste sur 7. Les jails fail2ban `odoo-account-forms` et `odoo-facet-sweep` passent
+par cette porte ; un bannissement automatique refusé est consigné dans `gate-refusals.tsv` et montré par `web-monitor.py --alert-history`.
 
 Les indices sont comptés par adresse : recherche de chemins sensibles, rafales de pages (`--page-burst` : pages distinctes en 10 s), requêtes dynamiques parallèles dans la même seconde (`--parallel-threshold`, section 11), nombreuses identités de robot depuis une adresse (`--ua-rotation-threshold`). Un bannissement est *suggéré* à partir de `--ban-threshold` indices (défaut 3). Les adresses de la liste blanche ou des lieux `[protégée]` ne sont jamais proposées. Les bannissements manuels sont réévalués par `--unban-check` (la levée est suggérée si elle n'est plus justifiée). Lorsque plus de 5 IP sont à lever, un sommaire de ces IP est affiché après le bilan.
 

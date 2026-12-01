@@ -56,6 +56,8 @@
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : aucune clé ici) ---
 # Les voici, pour mémoire (« web-monitor --help » donne le détail). Elles se donnent sur la ligne de commande, jamais dans ce fichier.
 # (Ce sont des ACTIONS ou des modes : dans ce fichier, elles s'exécuteraient à chaque passage du timer - bannir, corriger, lister au lieu de surveiller.)
+#   --alert-history    Historique des alertes : alertes des passages, bannissements et levées (manuels et automatiques),
+#                      bannissements automatiques refusés par la porte (--days N, 30 par défaut)
 #   --apply            Sommaire, puis le programme fait lui-même les corrections recommandées (bannissements, rechargement de nginx,
 #   --ban-odoo-user    Bannir un compte Odoo après enquête (compte archivé, adresses propres au compte bannies) ; --unban-odoo-user pour lever
 #   --ban-recommended  Bannir les IP recommandées par le dernier passage (ex.
