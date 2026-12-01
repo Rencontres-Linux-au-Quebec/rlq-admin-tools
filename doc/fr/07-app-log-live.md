@@ -19,6 +19,27 @@ app-log-live.py --summary --no-follow      # affiche le résumé et quitte
 * `S`/`I` dernières inscriptions aux sondages / événements (30 jours), `E` détail des erreurs, `D` diagnostic du site (pourquoi la page de maintenance s'affiche), `G` membres de chaque groupe `RLQ*`, `b` bannir les adresses recommandées (1.155 : seulement celles que `nginx-log-audit.sh --investigate` recommande lui aussi : chaque adresse est d'abord vérifiée par ce programme, celui qui bannit ; les autres sont listées avec son verdict).
 * `--hide-addons` (touche `q`) : cache les lignes INFO des modules d'Odoo (`odoo.addons.*` : tâches planifiées, websocket, fetchmail...), et celles de `odoo.models.unlink` (enregistrements supprimés) et `odoo.modules.registry` (invalidations de cache). Jamais cachées : les erreurs (WARNING, ERROR, CRITICAL, traces), les courriels envoyés (`mail_mail`, `ir_mail_server`, « successfully sent ») et les fichiers générés (`ir_actions_report`, PDF...). Appuyer de nouveau sur `q` affiche le nombre de lignes cachées.
 
+## Service toujours en marche et journal de chaque jour (1.216)
+
+```bash
+sudo app-log-live.py --install-service     # service systemd app-log-live : démarré maintenant et à chaque démarrage du serveur, relancé s'il s'arrête
+sudo app-log-live.py --live                # suivi en direct à l'écran (comme sans option)
+sudo app-log-live.py --show-day            # journal d'aujourd'hui avec ses couleurs (less -R)
+sudo app-log-live.py --show-day 1          # celui d'hier ; --show-day 2026-12-01 : un jour précis
+sudo app-log-live.py --uninstall-service   # arrête et retire le service
+```
+
+- Le **service** lance `app-log-live.py --daemon` : ni écran ni clavier. Il écrit tout le flux en direct, **requêtes nginx comprises**,
+  dans le journal quotidien `/var/log/app-log-live/app-log-live-SERVEUR-AAAA-MM-JJ.log`, et les problèmes dans l'historique des alertes.
+  Les filtres d'affichage de la configuration (ONLY, SUSPECT, ERRORS_ONLY...) ne s'appliquent pas au service. Il n'écrit pas de copie
+  HTML. Au démarrage, il lit les connexions des 7 derniers jours (noms des personnes).
+- Une session lancée à la main (`--live` ou sans option) **pendant que le service tourne** ne fait qu'afficher. Elle n'écrit ni le
+  journal quotidien ni l'historique des alertes, puisque le service les écrit déjà : aucune ligne n'est écrite en double.
+- **Journal d'un jour** : `--show-day [DATE]`, la touche `#` d'une session en direct (le jour est demandé) ou le menu du programme.
+  Il s'ouvre avec `less -R`, qui garde les couleurs. `less -r` les garde aussi, mais affiche aussi les autres caractères de contrôle
+  tels quels. La commande se change avec `--day-pager` ou `DAY_PAGER`. Dans un tube, le fichier est copié tel quel.
+- Espace disque : avec les requêtes nginx, compter environ 10 Mo par jour sur la PROD, gardés `LOG_KEEP_DAYS` jours (180 par défaut).
+
 ## Historique des alertes (touche `!`, option `--alert-history`, 1.215)
 
 Pendant le suivi en direct, app-log-live consigne les problèmes qu'il voit dans

@@ -6392,6 +6392,88 @@ class AppLogLive215(unittest.TestCase):
         self.assertIn(["--alert-history"], [e[0] for e in self.m.MENU_ENTREES])
 
 
+class AppLogLive216(unittest.TestCase):
+    """1.216 : service app-log-live (--daemon, démarré avec le serveur), --live, journal d'un jour avec ses couleurs (--show-day, touche #)."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ["APP_LOG_LIVE_LANG"] = "fr"
+        spec = importlib.util.spec_from_file_location("live_216", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="test-rlq-216-")
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_unite_systemd(self):
+        texte = self.m.service_unit_text()
+        self.assertIn("--daemon", texte)
+        self.assertIn("Restart=always", texte)
+        self.assertIn("WantedBy=multi-user.target", texte)
+        self.assertIn("After=network-online.target nginx.service", texte)
+        self.assertIn(os.path.realpath(script_path("app-log-live.py")), texte)
+
+    def test_installer_et_retirer_le_service(self):
+        bin_ = os.path.join(self.d, "bin")
+        os.makedirs(bin_)
+        trace = os.path.join(self.d, "systemctl.log")
+        with open(os.path.join(bin_, "systemctl"), "w") as f:
+            f.write(f'#!/bin/sh\necho "$@" >> {trace}\nexit 0\n')
+        os.chmod(os.path.join(bin_, "systemctl"), 0o755)
+        env = dict(os.environ, APP_LOG_LIVE_SYSTEMD_DIR=self.d, PATH=bin_ + os.pathsep + os.environ["PATH"], APP_LOG_LIVE_LANG="fr")
+        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--install-service"], capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "app-log-live.service")))
+        self.assertIn("enable --now app-log-live.service", open(trace).read())
+        self.assertIn("démarré avec le serveur", r.stdout)
+        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--uninstall-service"], capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "app-log-live.service")))
+        self.assertIn("disable --now app-log-live.service", open(trace).read())
+
+    def test_journal_d_un_jour_avec_ses_couleurs(self):
+        hier = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        chemin = os.path.join(self.d, f"app-log-live-{self.m.host_name()}-{hier}.log")
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write("\x1b[31m02:39:36.96 http INFO H1.1 500 /es/event\x1b[0m\n")
+        self.assertEqual(self.m.day_journal("1", self.d), (hier, chemin))
+        self.assertEqual(self.m.day_journal(hier, self.d), (hier, chemin))
+        self.assertIsNone(self.m.day_journal("2001-01-01", self.d)[1])
+        self.assertIsNone(self.m.day_journal("pas une date", self.d)[1])
+        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--show-day", "1", "--log-dir", self.d],
+                           capture_output=True, text=True, timeout=120, env=dict(os.environ, APP_LOG_LIVE_LANG="fr"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("\x1b[31m02:39:36.96", r.stdout)                                 # a pipe: the file as it is, colors kept
+        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--show-day", "2001-01-01", "--log-dir", self.d],
+                           capture_output=True, text=True, timeout=120, env=dict(os.environ, APP_LOG_LIVE_LANG="fr", APP_LOG_LIVE_SERVICE_ACTIVE="0"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(hier, r.stderr)                                                    # the days available
+        self.assertIn("--install-service", r.stderr)
+
+    def test_service_actif_la_session_ne_fait_qu_afficher(self):
+        with open(script_path("app-log-live.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("elif not args.no_follow and service_running():", src)
+        self.assertIn("if not output.muted and not SERVICE_WRITES[0]:", src)
+        bloc = src[src.index("    if args.daemon:                                          # 1.216"):][:900]
+        for attendu in ("args.no_keys = True", "args.log_nginx = True", "args.no_log_file = False", "args.only, args.suspect"):
+            self.assertIn(attendu, bloc)
+        os.environ["APP_LOG_LIVE_SERVICE_ACTIVE"] = "1"
+        try:
+            self.assertTrue(self.m.service_running())
+        finally:
+            del os.environ["APP_LOG_LIVE_SERVICE_ACTIVE"]
+
+    def test_touches_et_menu(self):
+        self.assertEqual(self.m.MENU_KEYS[b"#"], "showday")
+        entrees = [e[0] for e in self.m.MENU_ENTREES]
+        for attendu in (["--show-day"], ["--show-day", "1"], ["--install-service"]):
+            self.assertIn(attendu, entrees)
+
+
 class NomsDeFonctions(unittest.TestCase):
     def test_une_seule_definition_par_nom_au_niveau_du_module(self):
         """1.210: two top-level functions with the same name (local_request defined twice) made the network calls use the wrong one."""
