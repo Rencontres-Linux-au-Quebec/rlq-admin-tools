@@ -7,6 +7,9 @@
 # booléens : yes / no (true / false, 1 / 0) - valeurs en anglais seulement (oui / non : lus, avec un avertissement). Ce fichier est LU, jamais exécuté.
 
 # --- Options (ordre alphabétique / alphabetical order) ---
+# --account-form-posts (2.102): sendings of the password reset and sign-up forms from one address from which the clue counts as a
+# strong sign (a person sends one or two; the display of these pages does not count)
+#ACCOUNT_FORM_POSTS=5
 # --anonymize : anonymiser ce que le programme affiche (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables (IP-4f2a9c, usager-9c1e03@anonyme.invalid) ; clé ANONYMIZE
 # (la même clé dans app-default.conf vaut pour tous les programmes ; appliquée seulement quand la sortie est un terminal ; pour cron : --anonymize ou NGINX_TOOLS_ANONYMIZE=1).
 #ANONYMIZE=no
@@ -24,6 +27,9 @@
 #BAN_THRESHOLD=3
 # --bot-exempt-days (2.97): duration in days of an exemption from the refusal by User-Agent written by --bot-exempt or --verify-bots (0: no end)
 #BOT_EXEMPT_DAYS=30
+# --facet-sweep (2.102): combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b) from one address from which the
+# clue is retained; 5 times this number: strong sign (massive enumeration)
+#FACET_SWEEP=60
 # en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG). Ordre de choix : --lang, NGINX_TOOLS_LANG, NGINX_LOG_AUDIT_LANG, cette clé, LC_ALL, LC_MESSAGES, LANG.
 # Ajouter une langue = ajouter le fichier lang/nginx-log-audit.XX.po (format PO : Poedit, Weblate...) - voir lang/README.md.
 #LANGUAGE=auto

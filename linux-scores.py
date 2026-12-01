@@ -56,7 +56,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.4.20261130.223108"
+__version__ = "0.5.20261201.091500"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -107,6 +107,16 @@ WERKZEUG_RUNNING_RE = re.compile(r"HTTP service \(werkzeug\) running")
 UPSTREAM_ERROR_RE = re.compile(r"while connecting to upstream|upstream timed out|no live upstreams|upstream prematurely closed|"
                                r"while reading response header from upstream")
 INTERRUPTION_GAP_S = 300
+# 0.5: daily counters of the attacks that are not SQL injections (PROD 2026-12-01), counted per address too (no penalty in the score):
+#   form_views: DISPLAYS of the password reset / sign-up forms (GET), form_posts: their SENDINGS (POST: an e-mail or an account each),
+#   secret_files: requests for secret files (.env, .git/, credentials, id_rsa, AWS / cloud keys...), facets: combinations of filters
+#   of a listing (/event?tags=[7,+3], /blog/tag/a,b), rate_limited: requests refused by the rate limits of nginx (429).
+ACCOUNT_FORM_RE = re.compile(r"^/(?:[a-z]{2}(?:_[A-Z]{2})?/)?web/(?:reset_password|signup)(?:[?]|$)")
+SECRET_FILE_RE = re.compile(r"(?:^|/)(?:\.env\b|\.git/|\.aws/|\.ssh/|id_[rd]sa\b|credentials\b|secrets?\b|wp-config|phpinfo|"
+                            r"(?:aws|gcp|s3|firebase|terraform|app|user)[-_.]?(?:co|cr|config|credentials)|config/(?:env|runtime-env)\.js|"
+                            r"appsettings[^/]*\.json|launchSettings\.json|local\.xml|\.(?:bak|old|sql|swp)$)", re.I)
+FACET_RE = re.compile(r"/blog/tag/[^/?]+(?:,|%2C)|[?&]tags=(?:\[|%5B)[^&]*(?:,|%2C)", re.I)
+ATTACK_COUNTERS = ("form_views", "form_posts", "secret_files", "facets", "rate_limited")
 EXCLUDABLE = ("http5xx", "odoo_5xx", "odoo_slow", "odoo_errors", "pg_errors")    # 0.4: not counted during a stop of Odoo
 LYNIS_INDEX_RE = re.compile(r"^hardening_index=(\d+)")
 COLORS = {"bold": "\x1b[1m", "cyan": "\x1b[36m", "green": "\x1b[32m", "yellow": "\x1b[33m", "red": "\x1b[31m", "off": "\x1b[0m"}
@@ -223,7 +233,8 @@ def file_lines(path):
 def new_day():
     return collections.Counter({"requests": 0, "http5xx": 0, "probes444": 0, "attacks": 0, "bans": 0, "ssh_fail": 0, "sys_err": 0,
                                 "odoo_5xx": 0, "odoo_slow": 0, "odoo_errors": 0, "pg_errors": 0,
-                                "odoo_stops": 0, "odoo_down_s": 0, "not_counted": 0})
+                                "odoo_stops": 0, "odoo_down_s": 0, "not_counted": 0,
+                                "form_views": 0, "form_posts": 0, "secret_files": 0, "facets": 0, "rate_limited": 0})
 
 
 def local_dt(text_date, hour, minute, second):
@@ -253,7 +264,8 @@ class HostState:
         self.days = collections.defaultdict(new_day)
         self.details = collections.defaultdict(lambda: {"families": collections.Counter(), "attack_ips": collections.Counter(),
                                                         "banned": [], "errors": [], "odoo_samples": [], "slow": 0,
-                                                        "outages": [], "not_counted": collections.Counter(), "not_counted_samples": []})
+                                                        "outages": [], "not_counted": collections.Counter(), "not_counted_samples": [],
+                                                        "by_ip": collections.defaultdict(collections.Counter)})
         self.files = collections.Counter()
         self.seen = {}                  # (kind, line) -> file: the same line in two files (two archives, default and vhost logs) counts once
         self.events = []                # 0.4: (day, key, local time or None, sample or None, PostgreSQL?): counted after the stops are known
@@ -307,6 +319,20 @@ class HostState:
             self._event(day, "http5xx", when)
         if status == 444:
             counter["probes444"] += 1
+        url, method, address = match.group("url"), match.group("method"), match.group("ip")
+        path = url.split("?", 1)[0]
+        found = []
+        if ACCOUNT_FORM_RE.match(url):
+            found.append("form_posts" if method == "POST" else "form_views")
+        if SECRET_FILE_RE.search(path):
+            found.append("secret_files")
+        if method == "GET" and FACET_RE.search(url):
+            found.append("facets")
+        if status == 429:
+            found.append("rate_limited")
+        for key in found:
+            counter[key] += 1
+            self.details[day]["by_ip"][key][address] += 1
         decoded = urllib.parse.unquote_plus(match.group("url"))
         families = [name for name, pattern in ATTACK_FAMILIES if pattern.search(decoded)]
         if families:
@@ -618,9 +644,16 @@ def band(score):
 def write_tsv(path, rows):
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("host\tdate\tscore\trequests\tnginx_5xx\tattacks\tbans\tssh_fail\tsys_err\tprobes_444\t"
-                     "odoo_5xx\todoo_slow\todoo_errors\tpg_errors\todoo_stops\todoo_down_s\tnot_counted\n")
+                     "odoo_5xx\todoo_slow\todoo_errors\tpg_errors\todoo_stops\todoo_down_s\tnot_counted\t"
+                     "form_views\tform_posts\tsecret_files\tfacets\trate_limited\n")
         for row in rows:
             handle.write("\t".join(str(value) for value in row) + "\n")
+
+
+def attack_day(counter):
+    """0.5: a day worth a detail for the attacks that are not SQL injections: sendings of account forms, secret files, many filter
+    combinations."""
+    return counter["form_posts"] > 0 or counter["secret_files"] >= 20 or counter["facets"] >= 100
 
 
 def build_html(hosts, lynis, period, generated, year_used, margin_s=OUTAGE_MARGIN_S):
@@ -675,23 +708,27 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
         out.append("<table><tr><th class='l'>Jour</th><th>Pointage</th><th>Requêtes</th><th>5xx nginx</th><th>Attaques</th>"
                    "<th>Bannissements</th><th>Échecs SSH</th><th>Erreurs système</th><th>Sondes 444</th>"
                    "<th>Odoo 5xx</th><th>Odoo lentes</th><th>Odoo erreurs</th><th>PostgreSQL erreurs</th>"
-                   "<th>Arrêts d'Odoo</th><th>Arrêt (s)</th><th>Non comptées (arrêt)</th></tr>")
+                   "<th>Arrêts d'Odoo</th><th>Arrêt (s)</th><th>Non comptées (arrêt)</th>"
+                   "<th>Formulaires de compte affichés</th><th>Formulaires de compte envoyés</th><th>Fichiers secrets</th>"
+                   "<th>Combinaisons de filtres</th><th>Refusées 429</th></tr>")
         for day in period:
             counter = state.days.get(day)
             row_id = anchor("d", name, day)
             if not counter:
-                out.append(f"<tr id='{row_id}'><td class='l'>{day}</td><td>{cell(None)}</td><td colspan='14'></td></tr>")
+                out.append(f"<tr id='{row_id}'><td class='l'>{day}</td><td>{cell(None)}</td><td colspan='19'></td></tr>")
                 continue
             out.append(f"<tr id='{row_id}'><td class='l'><a href='#{row_id}'>{day}</a></td><td>{cell(score_of(counter))}</td>"
                        f"<td>{counter['requests']}</td><td>{counter['http5xx']}</td><td>{counter['attacks']}</td>"
                        f"<td>{counter['bans']}</td><td>{counter['ssh_fail']}</td><td>{counter['sys_err']}</td>"
                        f"<td>{counter['probes444']}</td><td>{counter['odoo_5xx']}</td><td>{counter['odoo_slow']}</td>"
                        f"<td>{counter['odoo_errors']}</td><td>{counter['pg_errors']}</td><td>{counter['odoo_stops']}</td>"
-                       f"<td>{counter['odoo_down_s']}</td><td>{counter['not_counted']}</td></tr>")
+                       f"<td>{counter['odoo_down_s']}</td><td>{counter['not_counted']}</td>"
+                       + "".join(("<td class='warn'>" if counter[k] and k in ("form_posts", "secret_files") else "<td>") + f"{counter[k]}</td>"
+                                 for k in ATTACK_COUNTERS) + "</tr>")
         out.append("</table>")
 
         for day in reversed([d for d in period if state.days.get(d) and (score_of(state.days[d]) < 100 or state.days[d]["odoo_stops"]
-                                                                          or state.days[d]["not_counted"])]):
+                                                                          or state.days[d]["not_counted"] or attack_day(state.days[d]))]):
             detail = state.details.get(day, {})
             causes = ", ".join(f"{key} -{value:.1f}" for key, value in penalties(state.days[day]).items() if value > 0)
             out.append(f"<h3 id='{anchor('d', name, day)}-detail'><a href='#{anchor('d', name, day)}'>{day}</a> : {html.escape(causes)}</h3>")
@@ -707,6 +744,20 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
                     ", ".join(f"{labels.get(k, k)} {v}" for k, v in detail["not_counted"].most_common())) + "</p>")
                 if detail.get("not_counted_samples"):
                     out.append("<pre>" + html.escape("\n".join(detail["not_counted_samples"])) + "</pre>")
+            labels_attack = {"form_views": "Formulaires de compte affichés (GET : lecture de la page, pas une attaque des comptes)",
+                             "form_posts": "Formulaires de compte ENVOYÉS (POST : un courriel ou un compte chacun)",
+                             "secret_files": "Fichiers secrets demandés (.env, .git/, clés, id_rsa...)",
+                             "facets": "Combinaisons de filtres (/event?tags=[..], /blog/tag/a,b)",
+                             "rate_limited": "Requêtes refusées par les limites de débit de nginx (429)"}
+            for key in ATTACK_COUNTERS:
+                by_ip = detail.get("by_ip", {}).get(key)
+                if not by_ip:
+                    continue
+                links = [f"<a href='https://rdap.org/ip/{urllib.parse.quote(ip)}' rel='noopener'>{html.escape(ip)}</a> ({n})"
+                         for ip, n in by_ip.most_common(5)]
+                out.append(f"<p class='small'>{labels_attack[key]} : {sum(by_ip.values())} requête(s) de {len(by_ip)} adresse(s)"
+                           + (" (réseau distribué : peu de requêtes par adresse)" if len(by_ip) >= 20 and sum(by_ip.values()) < 3 * len(by_ip) else "")
+                           + " — " + ", ".join(links) + "</p>")
             if detail.get("families"):
                 out.append("<p class='small'>Familles d'attaque : " + html.escape(", ".join(
                     f"{k} ({v})" for k, v in detail["families"].most_common())) + "</p>")
@@ -740,6 +791,11 @@ connexions refusées par Odoo vues par nginx, regroupées comme dans app-log-liv
 plusieurs fois). Les 5xx nginx, 5xx Odoo, requêtes lentes, erreurs d'Odoo et erreurs PostgreSQL écrites pendant un arrêt, ou dans les
 {margin_s} s qui suivent, ne sont pas comptées dans le pointage : elles sont l'effet de l'arrêt (mise à jour, redémarrage) et sont
 montrées à part (colonne « Non comptées (arrêt) »). Un arrêt n'enlève aucun point par lui-même.</p>
+<p class="small">Compteurs des autres attaques (0.5, sans effet sur le pointage) : formulaires « mot de passe oublié » et d'inscription
+AFFICHÉS (GET : lecture de la page) et ENVOYÉS (POST : un courriel ou un compte chacun ; jail fail2ban odoo-account-forms), fichiers
+secrets demandés (.env, .git/, clés...), combinaisons de filtres d'une liste (/event?tags=[7,+3], /blog/tag/a,b ; jail
+odoo-facet-sweep, limites nginx odoo_facets et odoo_facets_all) et requêtes refusées en 429 ; le détail du jour donne les adresses les
+plus actives et signale un réseau distribué (beaucoup d'adresses, peu de requêtes chacune).</p>
 </body></html>""")
     return "".join(out)
 
@@ -923,7 +979,8 @@ def main(argv=None):
             rows.append((name, day, score_of(counter), counter["requests"], counter["http5xx"], counter["attacks"], counter["bans"],
                          counter["ssh_fail"], counter["sys_err"], counter["probes444"], counter["odoo_5xx"], counter["odoo_slow"],
                          counter["odoo_errors"], counter["pg_errors"], counter["odoo_stops"], counter["odoo_down_s"],
-                         counter["not_counted"]))
+                         counter["not_counted"], counter["form_views"], counter["form_posts"], counter["secret_files"],
+                         counter["facets"], counter["rate_limited"]))
     tsv_path = os.path.join(output_dir, "scores.tsv")
     write_tsv(tsv_path, rows)
     generated = dt.datetime.now().strftime("%Y-%m-%d %H:%M")

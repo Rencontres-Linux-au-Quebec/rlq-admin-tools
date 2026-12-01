@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.93.20261129.210614"
+__version__ = "2.94.20261201.091500"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -684,6 +684,8 @@ def do_run(dry_run):
         report.insert(1, f"Tools missing from {SCRIPT_DIR} (ignored): {', '.join(missing)}")
 
     # --- Decision et envoi (anti-rafale : alerte identique renvoyee apres 24 h seulement) ---
+    if alerts and not dry_run:
+        record_alert_history(now, alerts)                   # 2.94: every alert kept (e-mail or not), shown by --alert-history
     alert_file = os.path.join(STATE_DIR, "last-alert.json")
     if not dry_run or SAVE_RECO:
         remember_recommendations(now)
@@ -4730,6 +4732,83 @@ def _age(seconds):
     return "just now"
 
 
+ALERT_HISTORY_FILE = "alert-history.tsv"     # 2.94: in STATE_DIR: date time | title | first detail line (6 months kept)
+ALERT_HISTORY_KEEP_DAYS = 183
+
+
+def record_alert_history(now, alerts):
+    """2.94: every alert of a run goes to STATE_DIR/alert-history.tsv, whether an e-mail is sent or not (rule of the project since
+    2026-12-01: the automatic bans need no e-mail, but every decision is kept). Lines older than 6 months are dropped. Never an error."""
+    path = os.path.join(STATE_DIR, ALERT_HISTORY_FILE)
+    clean = lambda t: re.sub(r"[\t\r\n]+", " ", str(t)).strip()[:300]
+    stamp = now.strftime("%Y-%m-%d %H:%M")
+    limit = (now - datetime.timedelta(days=ALERT_HISTORY_KEEP_DAYS)).strftime("%Y-%m-%d")
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        kept = []
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                kept = [l for l in f if l[:10] >= limit]
+        kept += [f"{stamp}\t{clean(title)}\t{clean(lines[0]) if lines else '-'}\n" for title, lines, _ in alerts]
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.writelines(kept)
+        os.chmod(tmp, 0o640)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def alert_history_events(days):
+    """2.94: the events of the last `days` days, oldest first: (date time, kind, subject, detail). Kinds: "alert" (web-monitor.py),
+    "ban" / "lift" (ban journal of nginx-log-audit.sh, manual and automatic: the reason of an automatic ban is "fail2ban <jail>"),
+    "refused" (automatic ban refused by the gate of nginx-log-audit.sh: score, protected address)."""
+    limit = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
+    events = []
+
+    def rows(path):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                return [l.rstrip("\n").split("\t") for l in f if l.strip()]
+        except OSError:
+            return []
+    for c in rows(os.path.join(STATE_DIR, ALERT_HISTORY_FILE)):
+        if len(c) >= 2:
+            events.append((c[0], "alert", c[1], c[2] if len(c) > 2 else ""))
+    for c in rows(os.path.join(CHK_STATE, "bans.tsv")):
+        if len(c) >= 3:
+            kind = "ban" if c[1].startswith("bann") else "lift" if c[1].startswith("lev") else c[1]
+            reason = c[3] if len(c) > 3 else ""
+            origin = c[4] if len(c) > 4 else ""
+            events.append((c[0], kind, c[2], " ; ".join(x for x in (reason, origin) if x and x != "-")))
+    for c in rows(os.path.join(CHK_STATE, "gate-refusals.tsv")):
+        if len(c) >= 3:
+            events.append((c[0], "refused", c[2], f"{c[1]} : {c[3] if len(c) > 3 else ''}"))
+    return sorted(e for e in events if e[0] >= limit)
+
+
+def show_alert_history(days):
+    """2.94: --alert-history: alerts of web-monitor.py, bans and lifts (manual and automatic by fail2ban through the gate), automatic
+    bans refused by the gate; oldest first, with a count per kind."""
+    events = alert_history_events(days)
+    labels = {"alert": TR("ALERT"), "ban": TR("BANNED"), "lift": TR("LIFTED"), "refused": TR("REFUSED")}
+    print(TR("Alert history of {host}: last {days} days (alerts: {alerts}; bans and lifts: {bans})").format(
+        host=socket.gethostname(), days=days, alerts=os.path.join(STATE_DIR, ALERT_HISTORY_FILE), bans=os.path.join(CHK_STATE, "bans.tsv")))
+    if not events:
+        print("  " + TR("nothing recorded in this period"))
+        return 0
+    counts = collections.Counter(k for _, k, _, _ in events)
+    for when, kind, subject, detail in events:
+        tag = labels.get(kind, kind)
+        color = BAD if kind in ("alert", "ban") else ""
+        print(f"  {when}  {color}{tag:<8}{END_BAD if color else ''}  {subject}" + (f"  — {detail}" if detail else ""))
+    print()
+    print(TR("Total: {alerts} alert(s), {bans} ban(s) ({auto} automatic by fail2ban), {lifts} lift(s), {refused} automatic ban(s) refused by the gate").format(
+        alerts=counts["alert"], bans=counts["ban"], lifts=counts["lift"], refused=counts["refused"],
+        auto=sum(1 for _, k, _, d in events if k == "ban" and "fail2ban " in d)))
+    return 0
+
+
 def show_status():
     """Review of the monitoring: timer (installed, active, interval, next and last run), last run
     (age, delay), last alert (elements, next possible e-mail), e-mail (configured or not), reports."""
@@ -4997,6 +5076,7 @@ MENU_ENTREES = [
     ([], 'Monitoring (one pass)', 'Monitoring (one pass)', False),
     (['--summary'], 'Numeric summary', 'Numeric summary', False),
     (['--status'], 'Timer and last pass status', 'Timer and last pass status', False),
+    (['--alert-history'], 'Alert history (alerts, bans, refusals)', 'Alert history (alerts, bans, refusals)', False),
     (['--list-users'], 'List Odoo connections', 'List Odoo connections', False),
     (['--suspect-users'], 'Accounts with suspicious activity', 'Accounts with suspicious activity', False),
     (['--dry-run'], 'Run without e-mail or change', 'Run without e-mail or change', False),
@@ -5020,6 +5100,8 @@ def main():
                         help="With --install-timer: interval in hours, 1 to 24 (default: 1)")
     parser.add_argument("--uninstall-timer", action="store_true", help="Remove the systemd timer")
     parser.add_argument("--status", action="store_true", help="Timer state, last pass, last alert")
+    parser.add_argument("--alert-history", action="store_true",
+                        help="Alert history: alerts of the runs, bans and lifts (manual and automatic), automatic bans refused by the gate (--days N, default 30)")
     parser.add_argument("--lang", choices=AVAILABLE_LANGUAGES, metavar="LANG",
                         help="Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)")
     parser.add_argument("--list-users", action="store_true",
@@ -5150,13 +5232,13 @@ def main():
     user_reading = args.suspect_users or args.investigate_user              # read-only (the ban / watch offered at the end checks root itself)
     user_writing = args.ban_odoo_user or args.unban_odoo_user or args.watch_odoo_user or args.unwatch_odoo_user
     plain_run = not (args.install_timer or args.uninstall_timer or args.apply or args.ban_recommended or user_writing or args.dry_run or args.summary or args.hourly
-                     or args.list_users or args.unban_check or args.status or user_reading)
+                     or args.list_users or args.unban_check or args.status or args.alert_history or user_reading)
     if plain_run and not _load_module("_config").est_root():
         # 2.88: a plain run without root becomes a --dry-run (the report, nothing changed) instead of a refusal
         eprint("Without root: --dry-run mode (nothing is changed: no run recorded, no ban, no timer, no correction); sudo web-monitor.py for a real run.")
         args.dry_run = True
     modifying = args.install_timer or args.uninstall_timer or args.apply or args.ban_recommended or user_writing or not (
-        args.dry_run or args.summary or args.hourly or args.list_users or args.unban_check or args.status or user_reading)
+        args.dry_run or args.summary or args.hourly or args.list_users or args.unban_check or args.status or args.alert_history or user_reading)
     if modifying and not _load_module("_config").est_root():
         eprint("ERROR: root required (sudo) to change anything (run, bans, timer, fixes) — only --dry-run, --list-users, --status, --summary and --unban-check work without privileges.")
         return 2
@@ -5165,6 +5247,8 @@ def main():
         eprint(notice)
     if args.status:
         return show_status()
+    if args.alert_history:
+        return show_alert_history(args.days or 30)
     if args.summary or not (args.install_timer or args.uninstall_timer):
         try:
             PROFILE = load_profile(args.app)

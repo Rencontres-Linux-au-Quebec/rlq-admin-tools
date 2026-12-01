@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.213.20261130.223108"
+__version__ = "1.214.20261201.091500"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5380,7 +5380,7 @@ IP_URL_MAX = 200000                        # 1.178: (address, page) pairs counte
 class Stats:
     """What happened during the session, for the summary (Ctrl-C, --summary) and the dashboard (Ctrl-G, Ctrl-T): most active addresses, suspicious requests,
     5xx and 4xx errors, slow requests, banned addresses, pages per language, most requested URLs, Odoo errors. Counts only the DISPLAYED lines (after --only and --suspect)."""
-    COUNTERS = ("par_ip", "by_name", "suspect_ips", "suspect_urls", "account_ips", "account_urls", "urls", "languages", "statuses", "odoo_errors", "pages", "pages_per_ip", "visits", "probes", "local_tests", "browser_404", "not_found", "gone_404", "unknown_404", "preview_404", "disabled_404", "conflict_codes", "failure_codes", "nginx_errors", "ip_url", "worker_recycles", "user_refusal_kinds", "user_refusal_messages", "local_names")
+    COUNTERS = ("par_ip", "by_name", "suspect_ips", "suspect_urls", "account_ips", "account_urls", "account_posts", "urls", "languages", "statuses", "odoo_errors", "pages", "pages_per_ip", "visits", "probes", "local_tests", "browser_404", "not_found", "gone_404", "unknown_404", "preview_404", "disabled_404", "conflict_codes", "failure_codes", "nginx_errors", "ip_url", "worker_recycles", "user_refusal_kinds", "user_refusal_messages", "local_names")
     VISIT_PAUSE = 1800                                 # seconds without a page view after which the return of an address is a NEW visit
 
     def __init__(self, slowest):
@@ -5417,6 +5417,7 @@ class Stats:
         self.local_names = Counter()                                              # 1.203: (address of this server, program that made the request) -> requests
         self.suspect_ips, self.suspect_urls = Counter(), Counter()
         self.account_ips, self.account_urls = Counter(), Counter()                 # 1.157: requests to the password reset and sign-up forms, per address and per page
+        self.account_posts = Counter()                                            # 1.214: their SENDINGS (POST: an e-mail or an account each), per address
         self.list_404 = False                                                      # --not-found: the summary lists ALL the 404 pages
         self.not_found = Counter()                                               # URL -> number of 404 responses
         self.gone_404 = Counter()                 # 1.142 --sitemap: URL listed in sitemap.xml that answers 404 (important: counted in the health)
@@ -5759,6 +5760,8 @@ class Stats:
         if ACCOUNT_FORM_RE.search(url) and not (ip in self.server or local_address(ip)):
             self.account_ips[ip] += 1
             self.account_urls[url.split("?", 1)[0]] += 1
+            if L.text[r.start():r.start() + 6] == '"POST ':                    # 1.214: a sending, not the display of the page
+                self.account_posts[ip] += 1
         if code >= 400 and not ((probe or local) and code < 500):      # 1.207: nor the 4xx of the local tests                # 1.173: the 404 of the security tests of this server (app-health-check.py) are expected
             self.errors[5 if code >= 500 else 4][url] += 1
             self.http_errors.append((L.instant or time.time(), code, url, ip))
@@ -6327,6 +6330,11 @@ class Stats:
         if self.account_ips:                                                      # 1.157: password reset and sign-up forms (a robot that follows the links, or an attempt)
             blocks.append((4, color_code(STYLES["account"], " Account forms ") + " " + TR("requests: {n} · addresses: {k} (password reset, sign-up) — ").format(n=sum(self.account_urls.values()), k=len(self.account_ips))
                           + self.top(self.account_urls)))
+            # 1.214: displays (GET: a page read, a robot that follows the links) and sendings (POST: an e-mail or an account each) apart
+            posts = sum(self.account_posts.values())
+            blocks.append((4, "      " + TR("sent (POST: an e-mail or an account each): {p} · displayed only (GET): {g}").format(
+                p=color_code(STYLES["account"], str(posts)) if posts else "0", g=sum(self.account_ips.values()) - posts)
+                + ("" if not posts else " — " + " ; ".join(f"{self.who_country(ip)} ×{n}" for ip, n in self.account_posts.most_common(5)))))
             blocks.append((4, "      by address: " + " ; ".join(f"{self.who_country(ip)} " + color_code("1;36", f"×{n}") + (color_code(STYLES["banned"], f" [banned: {self.banned[ip]}]") if ip in self.banned else "")
                                                                for ip, n in self.account_ips.most_common(5))))
         if self.suspect_ips:

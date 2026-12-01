@@ -7,6 +7,9 @@
 # booléens : yes / no (true / false, 1 / 0) - valeurs en anglais seulement (oui / non : lus, avec un avertissement). Ce fichier est LU, jamais exécuté.
 
 # --- Options (ordre alphabétique / alphabetical order) ---
+# --account-form-posts (2.102) : envois des formulaires « mot de passe oublié » et d'inscription d'une même adresse à partir desquels
+# l'indice compte comme un signe fort (une personne en envoie un ou deux ; l'affichage de ces pages ne compte pas)
+#ACCOUNT_FORM_POSTS=5
 # --anonymize : anonymiser ce que le programme affiche (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables (IP-4f2a9c, usager-9c1e03@anonyme.invalid) ; clé ANONYMIZE
 # (la même clé dans app-default.conf vaut pour tous les programmes ; appliquée seulement quand la sortie est un terminal ; pour cron : --anonymize ou NGINX_TOOLS_ANONYMIZE=1).
 #ANONYMIZE=no
@@ -24,6 +27,9 @@
 #BAN_THRESHOLD=3
 # --bot-exempt-days (2.97) : durée en jours d'une exemption du refus par User-Agent écrite par --bot-exempt ou --verify-bots (0 : sans fin)
 #BOT_EXEMPT_DAYS=30
+# --facet-sweep (2.102) : combinaisons de filtres d'une liste (/event?tags=[7,+3], /blog/tag/a,b) d'une même adresse à partir desquelles
+# l'indice est retenu ; 5 fois ce nombre : signe fort (énumération massive)
+#FACET_SWEEP=60
 # en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG). Ordre de choix : --lang, NGINX_TOOLS_LANG, NGINX_LOG_AUDIT_LANG, cette clé, LC_ALL, LC_MESSAGES, LANG.
 # Ajouter une langue = ajouter le fichier lang/nginx-log-audit.XX.po (format PO : Poedit, Weblate...) - voir lang/README.md.
 #LANGUAGE=auto

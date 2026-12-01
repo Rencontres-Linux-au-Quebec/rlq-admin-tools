@@ -1,8 +1,9 @@
 """nginx-hardening.sh 2.128 : aucune jail fail2ban ne bannit directement.
 
 Chaque bannissement demandé par une jail (nginx-blocked-probes, nginx-catchall) passe par l'action nginx-gate-ban,
-qui appelle nginx-log-audit.sh --ban (enquete, score >= 3, liste blanche, relais CDN). Sans notifications courriel
-configurees (SMTP_HOST et NOTIFY_EMAIL_TO), l'action ne fait que journaliser : aucun blocage.
+qui appelle nginx-log-audit.sh --ban (enquete, score >= 3, liste blanche, relais CDN). 2.133 (regle du projet changee le
+2026-12-01) : plus besoin des notifications courriel ; chaque bannissement est consigne dans bans.tsv (--ban-history), chaque
+refus de la porte dans gate-refusals.tsv, et les deux sont montres par web-monitor.py --alert-history.
 
 Limite : pas de pare-feu reel ici. Les tests lisent le code et executent la generation de l'action (sans root).
 """
@@ -55,21 +56,29 @@ class PorteFail2ban(unittest.TestCase):
         self.assertNotIn("iptables-multiport", jail)
 
     def test_action_appelle_la_porte_avec_duree_de_la_jail(self):
-        """Quand SMTP est configure, l'action appelle nginx-log-audit.sh --ban, sans --yes qui sauterait l'enquete,
-        avec --ban-days 1 (duree de la jail, pas la duree par origine de 365 jours)."""
+        """L'action appelle nginx-log-audit.sh --ban avec --ban-days 1 (duree de la jail), avec ou sans SMTP (2.133), et le HOME de root
+        (fail2ban n'en donne pas : bans.tsv irait dans /.local/state, invisible de --ban-history)."""
         action = generer_action()
-        if "actionban = logger" in action:
-            self.skipTest("SMTP non configure sur cette machine : le mode journal seulement est verifie plus bas")
-        self.assertRegex(action, r'actionban = ".*nginx-log-audit\.sh" --ban <ip> --yes --no-prompt --ban-days 1')
+        self.assertRegex(action, r'actionban = HOME="[^"]+" ".*nginx-log-audit\.sh" --ban <ip> --yes --no-prompt --ban-days 1')
         self.assertIn("--reason \"fail2ban <name>\"", action)
+        self.assertNotIn("actionban = logger", action)
 
-    def test_sans_smtp_journal_seulement(self):
-        """Sans SMTP_HOST et NOTIFY_EMAIL_TO, l'action ne bannit jamais : elle journalise seulement."""
-        if os.path.exists("/etc/default/app-health-check.conf"):
-            self.skipTest("fichier de configuration present : le test sans SMTP ne s'applique pas")
-        action = generer_action()
-        self.assertIn("actionban = logger -t nginx-gate-ban", action)
-        self.assertNotIn('actionban = "', action)   # aucune commande de bannissement, seulement le journal
+    def test_nouvelles_jails_passent_par_la_porte(self):
+        """2.133 : odoo-account-forms et odoo-facet-sweep passent par la porte et sont installees par nginx-hardening.sh."""
+        s = lire("nginx-hardening.sh")
+        for nom in ("odoo-account-forms", "odoo-facet-sweep"):
+            with self.subTest(jail=nom):
+                jail = lire(f"nginx/fail2ban/{nom}.jail.conf")
+                self.assertIn(f"action   = nginx-gate-ban[name={nom}]", jail)
+                self.assertNotIn("iptables", jail)
+                self.assertIn(f"installer_jail_copie {nom} ", s)
+                self.assertIn(f"fail2ban/{nom}.filter.conf fail2ban/{nom}.jail.conf", s)
+
+    def test_refus_de_la_porte_consignes(self):
+        """2.102 (nginx-log-audit.sh) : un bannissement automatique refuse par la porte est consigne dans gate-refusals.tsv."""
+        s = lire("nginx-log-audit.sh")
+        self.assertIn('GATE_REFUSALS_LOG="$(dirname "$BAN_LOG")/gate-refusals.tsv"', s)
+        self.assertEqual(s.count("note_gate_refusal \"$BAN_IP\""), 2)
 
     def test_jail_copie_remplacee_si_differente(self):
         """Un serveur installe avant 2.128 (jail differente du depot) est migre par --update, pas seulement installe."""

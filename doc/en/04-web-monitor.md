@@ -5,6 +5,7 @@ Runs the suite's tools on a schedule, **alerts only when action is needed**, and
 ```bash
 web-monitor.py --install-timer --interval-hours 1   # systemd timer, one pass per hour
 web-monitor.py --status                             # timer state, last pass, last alert
+web-monitor.py --alert-history --days 30            # alert history: alerts, bans and lifts (manual and automatic), refusals of the gate
 web-monitor.py --summary --days 7                   # traffic, blocks and attacks, errors, requests per DNS name, highlights, log coverage
 web-monitor.py --hourly --days 14                   # visitors, pages and requests per hour of the day (average and today), calmest hours
 web-monitor.py --apply                              # make the recommended fixes, one question per fix
@@ -12,6 +13,17 @@ web-monitor.py --apply --yes                        # same, without questions
 web-monitor.py --list-users --table --sort last --reverse   # Odoo logins (or BBB participants) with traffic
 web-monitor.py --unban-check                        # re-evaluate manual bans
 ```
+
+## Alert history (2.94)
+
+`web-monitor.py --alert-history` (menu: "Alert history") shows, oldest first, for the last `--days N` days (30 by default):
+
+- the **alerts** of each pass (`/var/lib/web-monitor/alert-history.tsv`, 6 months kept), whether an e-mail was sent or not;
+- the **bans and lifts**, manual and automatic (ban journal `bans.tsv` of `nginx-log-audit.sh`, also readable with
+  `nginx-log-audit.sh --ban-history`); an automatic ban has the reason "fail2ban <jail>";
+- the **automatic bans refused** by the gate of `nginx-log-audit.sh` (score under 3, protected address): `gate-refusals.tsv`.
+
+Since 2026-12-01, the automatic bans no longer wait for the e-mail notifications: every decision is kept in this history.
 
 ## What a pass does
 

@@ -3697,3 +3697,6 @@ msgstr "404 d'icônes de modules sans code sur le disque (menu Applications d'Od
 
 msgid "modules listed in the database whose folder is missing: Apps > Update Apps List (developer mode), or remove them"
 msgstr "modules inscrits dans la base dont le dossier manque : Applications > Mettre à jour la liste des applications (mode développeur), ou les retirer"
+
+msgid "sent (POST: an e-mail or an account each): {p} · displayed only (GET): {g}"
+msgstr "envoyés (POST : un courriel ou un compte chacun) : {p} · seulement affichés (GET) : {g}"

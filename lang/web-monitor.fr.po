@@ -2859,3 +2859,30 @@ msgstr "(moy.)"
 
 msgid "Pages (avg.)"
 msgstr "Pages (moy.)"
+
+msgid "Alert history (alerts, bans, refusals)"
+msgstr "Historique des alertes (alertes, bannissements, refus)"
+
+msgid "Alert history: alerts of the runs, bans and lifts (manual and automatic), automatic bans refused by the gate (--days N, default 30)"
+msgstr "Historique des alertes : alertes des passages, bannissements et levées (manuels et automatiques), bannissements automatiques refusés par la porte (--days N, 30 par défaut)"
+
+msgid "ALERT"
+msgstr "ALERTE"
+
+msgid "BANNED"
+msgstr "BANNIE"
+
+msgid "LIFTED"
+msgstr "LEVÉE"
+
+msgid "REFUSED"
+msgstr "REFUSÉE"
+
+msgid "Alert history of {host}: last {days} days (alerts: {alerts}; bans and lifts: {bans})"
+msgstr "Historique des alertes de {host} : {days} derniers jours (alertes : {alerts} ; bannissements et levées : {bans})"
+
+msgid "nothing recorded in this period"
+msgstr "rien d'enregistré pendant cette période"
+
+msgid "Total: {alerts} alert(s), {bans} ban(s) ({auto} automatic by fail2ban), {lifts} lift(s), {refused} automatic ban(s) refused by the gate"
+msgstr "Total : {alerts} alerte(s), {bans} bannissement(s) ({auto} automatiques par fail2ban), {lifts} levée(s), {refused} bannissement(s) automatique(s) refusé(s) par la porte"

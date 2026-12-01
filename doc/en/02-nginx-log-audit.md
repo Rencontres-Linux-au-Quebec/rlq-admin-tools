@@ -9,12 +9,18 @@ nginx-log-audit.sh --investigate 203.0.113.7   # whole-history investigation + R
 nginx-log-audit.sh --evidence 203.0.113.7      # evidence for/against a ban, read-only
 sudo nginx-log-audit.sh --ban 203.0.113.7      # evidence shown, justification and confirmation asked (--yes to skip)
 sudo nginx-log-audit.sh --ban 203.0.113.7 --yes --reason ".env scanner"   # justification given in advance
-sudo nginx-log-audit.sh --ban-history          # journal of manual bans: date, time, justification, origin
+sudo nginx-log-audit.sh --ban-history          # journal of the bans, manual and automatic (fail2ban): date, time, justification, origin
 nginx-log-audit.sh --export-bans > bans.txt ; nginx-log-audit.sh --import-bans bans.txt
 nginx-log-audit.sh --stats --details       # traffic statistics: codes, IPs, user agents, devices
 ```
 
 ## How a ban is decided
+
+Since 2.102 (night of 2026-12-01), two clues are added: the **sendings** of the password reset and sign-up forms (POST;
+`--account-form-posts`, 5 by default: strong sign, +2, like the sensitive files; the display of these pages in GET never counts) and the
+**enumeration of the filter combinations** of a listing (`/event?tags=[7,+3]`, `/blog/tag/a,b`; `--facet-sweep`, 60 by default, +1;
+5 times this number: strong sign). The score stays out of 7. The fail2ban jails `odoo-account-forms` and `odoo-facet-sweep` go through
+this gate; a refused automatic ban is written in `gate-refusals.tsv` and shown by `web-monitor.py --alert-history`.
 
 Clues are counted per address: sensitive-path probing, page bursts (`--page-burst`: distinct pages in 10 s), parallel dynamic requests in the same second (`--parallel-threshold`, section 11), many robot identities from one address (`--ua-rotation-threshold`). A ban is *suggested* from `--ban-threshold` clues (default 3). Addresses in the white list or in places marked `[protected]` are never proposed. Manual bans are re-evaluated by `--unban-check` (lifting is suggested if no longer justified). When more than 5 IPs are to be lifted, a summary of those IPs is printed after the final tally.
 

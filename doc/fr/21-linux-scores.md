@@ -17,7 +17,7 @@ Résultats, dans `/var/lib/linux-scores/` (défaut) :
 
 - `linux-scores.html` : un seul fichier autonome (résumé, une section par hôte, jours avec pénalités, liens RDAP des adresses
   attaquantes, adresses bannies, suggestions Lynis).
-- `scores.tsv` : une ligne par hôte et par jour (colonnes `odoo_stops`, `odoo_down_s` et `not_counted` ajoutées en 0.4).
+- `scores.tsv` : une ligne par hôte et par jour (colonnes `odoo_stops`, `odoo_down_s` et `not_counted` ajoutées en 0.4 ; `form_views`, `form_posts`, `secret_files`, `facets` et `rate_limited` en 0.5).
 - `lynis/HOTE.dat` : le rapport Lynis de chaque hôte.
 
 ## Pointage
@@ -36,6 +36,13 @@ Chaque jour commence à 100 points ; chaque cause est plafonnée :
 | Requêtes Odoo lentes (temps SQL + temps Python >= 5 s, comme `--slow` d'app-log-live) | 1 par requête, jusqu'à 10 |
 | Lignes ERROR / CRITICAL et tracebacks d'Odoo | 1 par 5, jusqu'à 15 |
 | Lignes ERROR de PostgreSQL | 1 par 10, jusqu'à 10 |
+
+### Compteurs des autres attaques (0.5)
+
+Par jour et par adresse, sans effet sur le pointage : formulaires de compte **affichés** (GET : lecture de la page) et **envoyés**
+(POST : un courriel ou un compte chacun), fichiers secrets demandés (`.env`, `.git/`, clés, `id_rsa`...), combinaisons de filtres
+(`/event?tags=[..]`, `/blog/tag/a,b`) et requêtes refusées en 429. Le détail du jour donne les 5 adresses les plus actives de chaque
+compteur et signale un réseau distribué (beaucoup d'adresses, peu de requêtes chacune).
 
 ### Arrêts d'Odoo
 

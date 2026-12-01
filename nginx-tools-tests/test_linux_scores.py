@@ -110,7 +110,8 @@ class LinuxScoresArretsOdoo(unittest.TestCase):
         self.assertIn("Durée des arrêts (s)", page)
         lignes = open(os.path.join(sortie, "scores.tsv"), encoding="utf-8").read().splitlines()
         entete = lignes[0].split("\t")
-        self.assertEqual(entete[-3:], ["odoo_stops", "odoo_down_s", "not_counted"])
+        self.assertEqual(entete[14:17], ["odoo_stops", "odoo_down_s", "not_counted"])
+        self.assertEqual(entete[17:], ["form_views", "form_posts", "secret_files", "facets", "rate_limited"])      # 0.5
         ligne = dict(zip(entete, lignes[1].split("\t")))
         self.assertEqual((ligne["odoo_stops"], ligne["odoo_down_s"], ligne["not_counted"]), ("1", "1015", "5"))
 
