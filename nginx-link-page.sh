@@ -29,7 +29,17 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.61.20261122.161500"
+readonly SCRIPT_VERSION="1.62.20261129.210614"
+
+# lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
+# The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
+lire_journal() {
+    case "$1" in
+        *.xz) xzcat -- "$1" ;;
+        *.gz) zcat -- "$1" ;;
+        *) cat -- "$1" ;;
+    esac
+}
 readonly SCRIPT_NAME="nginx-link-page"
 # 1.59: first line of EVERY run, even --help: name and version (--version prints it by itself), as the other programs do
 case " $* " in *" --version "*) ;; *) echo "$SCRIPT_NAME.sh v$SCRIPT_VERSION" ;; esac
@@ -1132,7 +1142,7 @@ if [[ "$MODE" == "clicks" ]]; then
         chemin="$(valeur_ou "PAGE_${i}_PATH" "")"
         clics="$(valeur_ou "PAGE_${i}_CLICKS" no)"
         echo "  PAGE_${i} ${chemin} :"
-        resultat="$(zcat -f -- "${journaux[@]}" 2>/dev/null | awk -v p="$chemin" '
+        resultat="$({ for j in "${journaux[@]}"; do lire_journal "$j"; done; } 2>/dev/null | awk -v p="$chemin" '
             BEGIN { mois = "JanFebMarAprMayJunJulAugSepOctNovDec" }
             { nq = split($0, q, "\""); if (nq < 6) next
               split(q[2], req, " "); if (req[1] != "GET" && req[1] != "HEAD") next

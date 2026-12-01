@@ -25,6 +25,7 @@ Every text goes through `tr` (catalogue lang/_advisor.fr.po, the module is writt
 `raw` (never translated). Nothing is modified on the server; the only file written is the history."""
 import calendar
 import gzip
+import lzma
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ import re
 import time
 from collections import Counter
 
-__version__ = "1.18.20261120.082630"
+__version__ = "1.19.20261129.210614"
 
 LOGIN_PATH_RE = re.compile(r"^/(?:[a-z]{2}(?:_[A-Z]{2})?/)?web/login\b")      # 1.17: the sign-in page of Odoo (with or without a language prefix)
 PROBLEM, LOOK, INFO = 2, 1, 0                         # severities: problem, to look at, information
@@ -247,9 +248,9 @@ def _norm(text):
 def read_tail(path, max_bytes=TAIL_BYTES):
     """Lines of the end of a file (max_bytes at most, the first partial line dropped); [] if unreadable.
     1.2: a rotated log compressed with gzip (.gz) is decompressed, and the end of its text is kept the same way."""
-    if path.endswith(".gz"):
+    if path.endswith((".gz", ".xz")):
         try:
-            with gzip.open(path, "rb") as f:
+            with (lzma.open if path.endswith(".xz") else gzip.open)(path, "rb") as f:
                 data = f.read()
         except (OSError, EOFError):
             return []

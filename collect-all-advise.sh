@@ -61,7 +61,7 @@
 #   SQLI_ODOO_DB=               Odoo database for odoo-sql-maint (empty: the -d of the running odoo-bin, then db_name of /etc/odoo/*.conf)
 #   SQLI_ODOO_UNITS=...         systemd units of Odoo whose journal is searched (default: erplibre erplibre_erplibre)
 #   ODOO_SQL_MAINT=PATH         odoo-sql-maint in an Odoo container (default: /opt/rlq-admin-tools/odoo-sql-maint)
-#   SQLI_NGINX_LOGS=...         nginx access logs searched for the injection requests, plain or .gz (default: /var/log/nginx/*access.log*)
+#   SQLI_NGINX_LOGS=...         nginx access logs searched for the injection requests, plain, .gz or .xz (default: /var/log/nginx/*access.log*)
 #   SECURITY=yes                yes or no (--no-security): check of the pending security updates of the host and the guests
 #   SYNC=ask                    ask, yes or no (--sync / --no-sync): update the suite in the guests that are behind, before the collection
 #   DAYS=2                      analysis window in days (--days)
@@ -80,7 +80,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.24.20261129.195104"
+readonly SCRIPT_VERSION="1.26.20261129.214729"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -366,10 +366,15 @@ afficher_changelog() {
 }
 
 # acces_sudo_user DIR: read access (ACL on DIR, and by default on the files created in it) for the user who ran sudo (SUDO_USER),
-# so that the collected logs can be read without root. Without setfacl (package acl) the folder stays root-only, with an [ATTN] line.
+# so that the collected logs can be read without root. Without setfacl, the package acl is installed (apt-get); if that fails the folder stays root-only, with an [ATTN] line.
 acces_sudo_user() {
     local dir="$1"
     [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]] || return 0
+    # the missing tool is installed by default (apt-get), as the other programs do: nothing is asked
+    if ! command -v setfacl >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+        trace "$(t "installation du paquet acl (setfacl)" "installing package acl (setfacl)")"
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q acl >/dev/null 2>&1 || true
+    fi
     if command -v setfacl >/dev/null 2>&1 \
         && setfacl -m "u:$SUDO_USER:rX" "$dir" 2>/dev/null \
         && setfacl -d -m "u:$SUDO_USER:rX" "$dir" 2>/dev/null; then
@@ -541,7 +546,7 @@ signaler_aucune() {
 
 # LXC_LOG_PATHS_DEFAUT: the logs of our programs and the nginx, Odoo and PostgreSQL logs, searched in every running LXC container (paths or globs, see LXC_LOG_PATHS).
 ODOO_SQL_MAINT_DEFAUT="${NGINX_TOOLS_ODOO_SQL_MAINT:-/opt/rlq-admin-tools/odoo-sql-maint}"
-# SQLI_NGINX_LOGS_DEFAUT: nginx access logs (plain or .gz rotations) searched for the injection requests in every running LXC container.
+# SQLI_NGINX_LOGS_DEFAUT: nginx access logs (plain, .gz or .xz rotations) searched for the injection requests in every running LXC container.
 SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/*access.log*}"
 # SQLI_MOTIF: regular expression (case insensitive) of an injection request, used by grep in the containers and by the verdict.
 SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1|%27|'"
@@ -1122,7 +1127,7 @@ collecter_preuves_sqli() {
         done
         # 3. the injection requests of the nginx access logs (raw here, the window is filtered by the verdict)
         brut="$(mktemp "$stage/brut.XXXXXX")"
-        pct exec "$vmid" -- env "LISTE=$SQLI_NGINX_LOGS" "MOTIF=$SQLI_MOTIF" sh -c 'for f in $LISTE; do [ -r "$f" ] && zcat -f "$f" | grep -aiE -- "$MOTIF"; done; true' \
+        pct exec "$vmid" -- env "LISTE=$SQLI_NGINX_LOGS" "MOTIF=$SQLI_MOTIF" sh -c 'for f in $LISTE; do [ -r "$f" ] && case "$f" in *.xz) xzcat "$f" ;; *.gz) zcat "$f" ;; *) cat "$f" ;; esac | grep -aiE -- "$MOTIF"; done; true' \
             </dev/null >"$brut" 2>/dev/null || true
         # 4. the verdict of the three criteria
         if ! resultat="$(python3 -I -c "$PY_SQLI" "$debut_s" "$fin_s" "$cible/odoo-sql-maint.txt" "$cible/odoo-journal.txt" \

@@ -99,6 +99,7 @@ import datetime
 import functools
 import glob
 import gzip
+import lzma
 import importlib.util
 import json
 import ipaddress
@@ -122,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.211.20261127.235500"
+__version__ = "1.212.20261129.210614"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1383,10 +1384,11 @@ def load_agents(agents, files, max_bytes):
     """1.194: first User-Agent of each address, read at once from the access logs (rotated and compressed ones included; the last `max_bytes` of a
     larger file), for the analyses that end before the background reader (read_agents) has caught up."""
     import gzip
+    import lzma
     for path in files:
         try:
-            if path.endswith(".gz"):
-                handle = gzip.open(path, "rt", encoding="utf-8", errors="replace")
+            if path.endswith(".gz") or path.endswith(".xz"):
+                handle = (lzma.open if path.endswith(".xz") else gzip.open)(path, "rt", encoding="utf-8", errors="replace")
             else:
                 handle = open(path, encoding="utf-8", errors="replace")
                 size = os.path.getsize(path)
@@ -5332,7 +5334,7 @@ def sitemap_report(url, folder=NGINX_LOG_DIR, days=0):
     listed, others, refused = Counter(), Counter(), Counter()
     for name in files:
         try:
-            opener = gzip.open(name, "rt", encoding="utf-8", errors="replace") if name.endswith(".gz") else open(name, encoding="utf-8", errors="replace")
+            opener = (lzma.open if name.endswith(".xz") else gzip.open)(name, "rt", encoding="utf-8", errors="replace") if name.endswith((".gz", ".xz")) else open(name, encoding="utf-8", errors="replace")
             with opener as f:
                 for line in f:
                     m = NGINX_REQUEST_RE.search(line)
