@@ -19,6 +19,27 @@ app-log-live.py --summary --no-follow      # print the summary and leave
 * `S`/`I` latest survey / event registrations (30 days), `E` error detail, `D` site diagnostic (why the maintenance page appears), `G` members of each `RLQ*` group, `b` ban the recommended addresses (1.155: only those that `nginx-log-audit.sh --investigate` recommends too: each address is first checked by that program, the one that bans; the others are listed with its verdict).
 * `--hide-addons` (key `q`): hides the INFO lines of the Odoo modules (`odoo.addons.*`: crons, websocket, fetchmail...), and those of `odoo.models.unlink` (records deleted) and `odoo.modules.registry` (cache invalidations). Never hidden: errors (WARNING, ERROR, CRITICAL, traces), e-mails being sent (`mail_mail`, `ir_mail_server`, "successfully sent") and generated files (`ir_actions_report`, PDF...). Pressing `q` again shows how many lines were hidden.
 
+## Alert history (key `!`, option `--alert-history`, 1.215)
+
+While following live, app-log-live writes the problems it sees into `/var/lib/web-monitor/alert-history-app-log-live.tsv`
+(6 months kept), whatever the display filters:
+
+| Kind | What is written |
+|---|---|
+| ATTACK | SQL injection attempt, sensitive files or known flaws, account form **sent** (POST), 60 filter combinations in one hour, rate limit of nginx exceeded (once per hour and per address) |
+| ODOO | stops and starts of the service (systemd lines), Odoo unreachable from nginx (start of each interruption) |
+| NGINX | other nginx errors |
+| POSTGRES | PostgreSQL errors seen by Odoo (`OperationalError`, too many connections, deadlock, lost connection...) |
+| PROBLEM | Odoo errors (ERROR, CRITICAL), 5xx answers |
+| HEALTH | each health alert (`--health`) |
+
+The same problem is written at most once per period (10 minutes; one hour for an attacking address). Several app-log-live open at
+the same time do not write the same line twice. The lines already in the journal at the start and `--advise` are never written.
+
+The `!` key (number of days asked, 7 by default), the option `--alert-history --days N` and the menu entry "Alert history" show
+`web-monitor.py --alert-history`: these problems, the alerts of web-monitor.py, the bans and lifts (manual and automatic) and the
+bans refused by the gate, in time order.
+
 ## Analysis of the problems raised (z key, 1.163)
 
 Press **z** in the live stream: the program analyzes what the dashboard counted since its start and prints, for each problem, the evidence, the probable cause and what to do. You no longer need to copy the logs to have them explained.

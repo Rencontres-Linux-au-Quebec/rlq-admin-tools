@@ -3700,3 +3700,72 @@ msgstr "modules inscrits dans la base dont le dossier manque : Applications > Me
 
 msgid "sent (POST: an e-mail or an account each): {p} · displayed only (GET): {g}"
 msgstr "envoyés (POST : un courriel ou un compte chacun) : {p} · seulement affichés (GET) : {g}"
+
+msgid "Alert history ({days} days): web-monitor.py --alert-history"
+msgstr "Historique des alertes ({days} jours) : web-monitor.py --alert-history"
+
+msgid "{n} problem(s) written by this session"
+msgstr "{n} problème(s) consigné(s) par cette session"
+
+msgid "web-monitor.py not found next to this program: history impossible."
+msgstr "web-monitor.py introuvable à côté de ce programme : historique impossible."
+
+msgid "web-monitor.py --alert-history cannot be run ({e})."
+msgstr "web-monitor.py --alert-history ne peut pas être lancé ({e})."
+
+msgid "Odoo service: {event}"
+msgstr "Service d'Odoo : {event}"
+
+msgid "Odoo unreachable from nginx (stopped, restarting or too busy)"
+msgstr "Odoo injoignable depuis nginx (arrêté, en redémarrage ou trop occupé)"
+
+msgid "Rate limit of nginx exceeded"
+msgstr "Limite de débit de nginx dépassée"
+
+msgid "nginx error"
+msgstr "Erreur de nginx"
+
+msgid "SQL injection attempt"
+msgstr "Tentative d'injection SQL"
+
+msgid "Request for secret files or known flaws"
+msgstr "Tentative d'accès à des fichiers sensibles ou à des failles"
+
+msgid "Account form sent (password reset, sign-up)"
+msgstr "Formulaire de compte envoyé (mot de passe oublié, inscription)"
+
+msgid "Enumeration of filter combinations"
+msgstr "Énumération des combinaisons de filtres"
+
+msgid "Error {code} answered"
+msgstr "Erreur {code} répondue"
+
+msgid "PostgreSQL error seen by Odoo"
+msgstr "Erreur PostgreSQL vue par Odoo"
+
+msgid "Odoo error ({logger})"
+msgstr "Erreur d'Odoo ({logger})"
+
+msgid "Health alert since {since}"
+msgstr "Alerte santé depuis {since}"
+
+msgid "Alert history: number of days (Enter = 7, Ctrl-C = cancel): "
+msgstr "Historique des alertes : nombre de jours (Entrée = 7, Ctrl-C = annuler) : "
+
+msgid "alert history (web-monitor.py --alert-history): attacks, stops of Odoo, nginx, PostgreSQL and problems seen live, alerts of web-monitor.py, bans and lifts, refusals of the gate"
+msgstr "historique des alertes (web-monitor.py --alert-history) : attaques, arrêts d'Odoo, nginx, PostgreSQL et problèmes vus en direct, alertes de web-monitor.py, bannissements et levées, refus de la porte"
+
+msgid "kept in {path}"
+msgstr "consigné dans {path}"
+
+msgid "not kept: no right to write {path}"
+msgstr "non consigné : pas le droit d'écrire {path}"
+
+msgid "Alert history: attacks, stops of Odoo, nginx, PostgreSQL, problems, bans"
+msgstr "Historique des alertes : attaques, arrêts d'Odoo, nginx, PostgreSQL, problèmes, bannissements"
+
+msgid "Alert history of the last --days days (default 7), by web-monitor.py --alert-history: attacks, stops of Odoo, nginx, PostgreSQL and problems seen live by this program (key !), alerts of web-monitor.py, bans and lifts, refusals of the gate; then exit"
+msgstr "Historique des alertes des --days derniers jours (7 par défaut), par web-monitor.py --alert-history : attaques, arrêts d'Odoo, nginx, PostgreSQL et problèmes vus en direct par ce programme (touche !), alertes de web-monitor.py, bannissements et levées, refus de la porte ; puis quitte"
+
+msgid "{n} in one hour, e.g. {url}"
+msgstr "{n} en une heure, par exemple {url}"

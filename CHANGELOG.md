@@ -1179,6 +1179,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.215.20261201.113000 - Alert history: problems seen live kept, key !, option --alert-history and menu entry
+
+- Reason for the request: the administrator wants the alert history of web-monitor.py --alert-history in the menu of app-log-live.py, as a history of the attacks, stops of Odoo, nginx, PostgreSQL and problems detected.
+- Changes: new class LiveHistory: the lines of the live stream are examined (emit, whatever the display filters) and the problems are appended to /var/lib/web-monitor/alert-history-app-log-live.tsv (date time, title, detail, kind): attack (SQL injection, sensitive files or known flaws, account form sent in POST, FACET_LIVE_N = 60 filter combinations in one hour, rate limit of nginx exceeded), odoo (systemd Stopping / Started / Stopped / Failed / restart lines of the service, Odoo unreachable from nginx at the start of each interruption), nginx (other errors), postgresql (OperationalError, too many connections, deadlock, lost connection... in the Odoo log), problem (Odoo ERROR / CRITICAL, 5xx answers), health (each health alert of check_health). New functions alert_history_lines (runs web-monitor.py --alert-history --days N) and lock_file. New key ! (number of days asked, 7 by default), listed in the menu with the file where the problems are kept (or "not kept" without the right to write). New option --alert-history (with --days, 7 by default), then exit; new entry of the program menu. New messages in lang/app-log-live.fr.po; doc/en and doc/fr 07-app-log-live.md and app-log-live.conf.example; doc/conf-history. __version__ set to 1.215.20261201.113000.
+- Bugs fixed: none.
+- Safeguards and edge cases: only the live lines (instant after the start of the program): the history read at the start and --advise never write; the same problem at most once per 10 minutes (one hour per attacking address); several app-log-live.py at once: the file is locked (flock) and a line already in its last 64 KB is not written again; lines older than 6 months dropped at the start; without the right to write (not root), nothing is kept and the menu says so; the display of an account form (GET) is not an attack.
+- Checks performed: py_compile; test_app_log_live.AppLogLive215 (5 new tests: events written and limited, no line twice with two sessions, no right to write, reading by web-monitor.py --alert-history, key and menu entry); --alert-history run on test files: French labels, time order, count of the live problems.
+- Action required: none (app-log-live.py run as root, like the timer of web-monitor.py, writes into /var/lib/web-monitor).
+
 ### 1.214.20261201.091500 - Account forms: sendings (POST) counted apart from the displays (GET)
 
 - Reason for the request: summary of the night of 2026-12-01: « Formulaires de compte requêtes : 153 · adresses : 14 », of which 138 from 67.9.63.157, all displays (GET) and no sending: the count did not say whether an e-mail was sent or an account created.
@@ -4557,6 +4566,15 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.9.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## web-monitor.py
+
+### 2.95.20261201.113000 - --alert-history also shows the problems seen live by app-log-live.py
+
+- Reason for the request: the alert history must hold the attacks, stops of Odoo, nginx, PostgreSQL and problems detected live (app-log-live.py 1.215).
+- Changes: alert_history_events reads every alert-history*.tsv of STATE_DIR (ALERT_HISTORY_GLOB): the 4th column gives the kind (ALERT_KINDS: attack, odoo, nginx, postgresql, problem, health), without it the line is an alert of web-monitor.py as before; show_alert_history: labels ATTAQUE, ODOO, NGINX, POSTGRES, PROBLÈME, SANTÉ, and a line « Vus en direct par app-log-live.py » with the count per kind; the header names the files alert-history*.tsv. Messages in lang/web-monitor.fr.po; doc/en and doc/fr 04-web-monitor.md. __version__ set to 2.95.20261201.113000.
+- Bugs fixed: none.
+- Safeguards and edge cases: a 4th column with an unknown kind is read as an alert; the temporary file of record_alert_history (.tsv.tmp) is not read; web-monitor.py never rewrites the file of app-log-live.py.
+- Checks performed: py_compile; test_app_log_live.AppLogLive215.test_web_monitor_lit_l_historique_en_direct.
+- Action required: none.
 
 ### 2.94.20261201.091500 - Alert history (--alert-history): alerts, bans and lifts, refusals of the gate
 

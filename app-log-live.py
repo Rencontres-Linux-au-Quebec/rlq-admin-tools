@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.214.20261201.091500"
+__version__ = "1.215.20261201.113000"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6489,6 +6489,152 @@ def service_started_at(service):
     return epoch
 
 
+# ------------------------------------------------------------------------------------------------------------------
+# 1.215: history of the problems seen live (shown with the alerts and bans by web-monitor.py --alert-history, key ! and --alert-history)
+# ------------------------------------------------------------------------------------------------------------------
+ALERT_HISTORY_DIR = os.environ.get("WEB_MONITOR_STATE_DIR", "/var/lib/web-monitor")
+ALERT_HISTORY_LIVE = "alert-history-app-log-live.tsv"          # date time | title | detail | kind
+ALERT_HISTORY_KEEP_DAYS = 183
+SERVICE_LIVE_RE = re.compile(r"\b(Stopping|Started|Stopped|Scheduled restart job|Failed with result|Main process exited)\b")
+POSTGRES_LIVE_RE = re.compile(r"OperationalError|too many (?:clients|connections)|deadlock detected|could not connect to server|"
+                              r"terminating connection|server closed the connection|FATAL:|connection to server .* failed|PoolError", re.I)
+NGINX_LIMIT_RE = re.compile(r"limiting (?:requests|connections)")
+ACCOUNT_POST_LIVE_RE = re.compile(r'"POST /(?:[a-z]{2}(?:_[A-Z]{2})?/)?web/(?:reset_password|signup)[?\s]')
+FACET_LIVE_RE = re.compile(r'"GET [^"\s]*(?:/blog/tag/[^/?"\s]+(?:,|%2C)|[?&]tags=(?:\[|%5B)[^&"\s]*(?:,|%2C))', re.I)
+FACET_LIVE_N = 60                                               # combinations of filters from one address in one hour: written once
+
+
+def alert_history_lines(days, live=None):
+    """1.215: the alert history of the last `days` days, by web-monitor.py --alert-history (same folder), as lines to show."""
+    tool = os.path.join(SCRIPT_DIR, "web-monitor.py")
+    head = [color_code(STYLES["title"], "──── " + TR("Alert history ({days} days): web-monitor.py --alert-history").format(days=days) + " ────")]
+    if live is not None and live.written:
+        head.append("  " + TR("{n} problem(s) written by this session").format(n=live.written))
+    if not os.path.isfile(tool):
+        return head + ["  " + TR("web-monitor.py not found next to this program: history impossible.")]
+    try:
+        r = subprocess.run([sys.executable, tool, "--alert-history", "--days", str(days)], capture_output=True, text=True, timeout=120,
+                           env=dict(os.environ, NGINX_TOOLS_CONFIG_CREER="0"))
+        return head + (r.stdout + r.stderr).rstrip("\n").split("\n")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return head + [color_code(STYLES["error"], "  " + TR("web-monitor.py --alert-history cannot be run ({e}).").format(e=e))]
+
+
+def lock_file(f):
+    """1.215: exclusive lock of an open file (released when it is closed); without fcntl (not Linux), no lock."""
+    try:
+        import fcntl
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+    except (ImportError, OSError):
+        pass
+
+
+class LiveHistory:
+    """1.215: the problems seen LIVE go to ALERT_HISTORY_DIR/alert-history-app-log-live.tsv, next to the alerts of web-monitor.py and
+    shown with them (and with the bans) by web-monitor.py --alert-history: attacks (SQL injection, secret files, account forms sent,
+    enumeration of filters, rate limits of nginx), stops and starts of the Odoo service, Odoo unreachable from nginx, other nginx errors,
+    PostgreSQL errors, Odoo errors, 5xx answers, health alerts. Only the lines of the live stream (not the history read at the start, not
+    --advise); the same problem is written at most once per period (10 minutes, one hour for an attacking address); the same line already
+    in the file (several app-log-live.py at once) is not written twice. Never an error: without the right to write, nothing is kept."""
+
+    def __init__(self, directory=ALERT_HISTORY_DIR):
+        self.path = os.path.join(directory, ALERT_HISTORY_LIVE)
+        self.start = time.time()
+        self.last = {}                                          # key -> instant of the last record
+        self.facets = collections.defaultdict(list)             # address -> instants of its filter combinations (last hour)
+        self.refused_at = 0.0                                   # last connection refused by Odoo (start of an interruption: 5 min apart)
+        self.writable = None
+        self.written = 0
+
+    def prune(self):
+        """Lines older than 6 months are dropped (at the start, once)."""
+        limit = (datetime.datetime.now() - datetime.timedelta(days=ALERT_HISTORY_KEEP_DAYS)).strftime("%Y-%m-%d")
+        try:
+            with open(self.path, "r+", encoding="utf-8", errors="replace") as f:
+                lock_file(f)
+                lines = f.readlines()
+                kept = [l for l in lines if l[:10] >= limit]
+                if len(kept) != len(lines):
+                    f.seek(0)
+                    f.writelines(kept)
+                    f.truncate()
+        except OSError:
+            pass
+
+    def record(self, kind, title, detail="", key=None, every=600, when=None):
+        when = when or time.time()
+        key = key or (kind, title)
+        if when - self.last.get(key, -1e12) < every:
+            return False
+        self.last[key] = when
+        clean = lambda t: re.sub(r"[\t\r\n]+", " ", ANSI_RE.sub("", str(t))).strip()[:300]
+        line = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(when))}\t{clean(title)}\t{clean(detail) or '-'}\t{kind}\n"
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, "a+", encoding="utf-8") as f:
+                lock_file(f)
+                f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
+                if line in f.read()[-65536:].splitlines(keepends=True):
+                    return False
+                f.write(line)
+            self.writable, self.written = True, self.written + 1
+            return True
+        except OSError:
+            self.writable = False
+            return False
+
+    def observe(self, L):
+        """One line of the live stream: written in the history if it is one of the problems above."""
+        if L.instant is None or L.instant < self.start - 5:
+            return
+        text = ANSI_RE.sub("", L.text or "")
+        when = L.instant
+        if L.program_name == "systemd" or (".service" in text and SERVICE_LIVE_RE.search(text) and not L.database):
+            m = SERVICE_LIVE_RE.search(text)
+            if m:
+                self.record("odoo", TR("Odoo service: {event}").format(event=m.group(1)), text, key=("svc", text), every=0, when=when)
+            return
+        ips = find_ips(text)
+        ip = ips[0][2] if ips else "?"
+        if L.database == "nginx" and L.logger == "error":
+            if UPSTREAM_ERROR_RE.search(text):
+                if when - self.refused_at > 300:                # start of an interruption (cut 5 minutes apart, as the health summary)
+                    self.record("odoo", TR("Odoo unreachable from nginx (stopped, restarting or too busy)"), text, every=0, when=when)
+                self.refused_at = when
+            elif NGINX_LIMIT_RE.search(text):
+                client = re.search(r"client: (\S+?),", text)
+                self.record("attack", TR("Rate limit of nginx exceeded"), text, key=("limit", client.group(1) if client else ip), every=3600, when=when)
+            elif L.level in ("ERROR", "CRITICAL"):
+                self.record("nginx", TR("nginx error"), text, key=("nginx", re.sub(r"\d+", "N", text)[:120]), when=when)
+            return
+        if L.database == "nginx":
+            request = REQUEST_RE.search(text)
+            if not request:
+                return
+            url, code = request.group(1), int(request.group(2))
+            if SQLI_RE.search(unquote(url)):
+                self.record("attack", TR("SQL injection attempt"), f"{ip} {url}", key=("sqli", ip), every=3600, when=when)
+            elif SUSPECT_RE.search(url):
+                self.record("attack", TR("Request for secret files or known flaws"), f"{ip} {url}", key=("suspect", ip), every=3600, when=when)
+            if ACCOUNT_POST_LIVE_RE.search(text):
+                self.record("attack", TR("Account form sent (password reset, sign-up)"), f"{ip} {url}", key=("form", ip), every=3600, when=when)
+            if FACET_LIVE_RE.search(text):
+                times = [t for t in self.facets[ip] if when - t < 3600] + [when]
+                self.facets[ip] = times
+                if len(times) >= FACET_LIVE_N:
+                    self.record("attack", TR("Enumeration of filter combinations"), f"{ip} " + TR("{n} in one hour, e.g. {url}").format(n=len(times), url=url),
+                                key=("facets", ip), every=3600, when=when)
+            if code >= 500:
+                self.record("problem", TR("Error {code} answered").format(code=code), f"{ip} {url}", key=("5xx", url.split("?", 1)[0]), when=when)
+            return
+        if L.level in ("ERROR", "CRITICAL"):
+            if POSTGRES_LIVE_RE.search(text):
+                self.record("postgresql", TR("PostgreSQL error seen by Odoo"), text, key=("pg", re.sub(r"\d+", "N", text)[:120]), when=when)
+            else:
+                self.record("problem", TR("Odoo error ({logger})").format(logger=L.logger or "?"), text,
+                            key=("odoo", L.logger, re.sub(r"\d+", "N", text)[:120]), when=when)
+
+
 ODOO_JOURNAL_LINE_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d+ \d+ (?:DEBUG|INFO|WARNING|ERROR|CRITICAL) \S+ (\S+): (.*)$")
 
 
@@ -7382,7 +7528,7 @@ MENU_KEYS = {b"?": "legend", b"h": "help", b"i": "i", b"m": "m", b"n": "n", b"r"
                 b"S": "S", b"I": "I", b"b": "b", b"a": "accent", b"c": "chime", b"e": "exclude", b"T": "report", b"E": "E", b"w": "watch", b"D": "D", b"l": "highlight", b"M": "modules", b"W": "save", b"L": "recent",
                 b"G": "G", b"Y": "latency", b"P": "print", b"f": "refresh", b"A": "anonymize", b"R": "record", b"N": "step", b"F": "steps_line", b"q": "addons", b"U": "underline", b"x": "lognginx", b"u": "hideua", b"j": "reqlen", b"k": "hostshow", b"X": "errors", b"z": "advise",
              b"J": "logmerge", b"B": "statusheader", b"C": "truncate", b"O": "utc", b"Q": "slow", b"Z": "statusevery", b"K": "banprompt", b"y": "sitemap",
-             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors"}      # 1.191      # 1.170
+             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory"}      # 1.191      # 1.170
 MENU_KEYS.update({str(n).encode(): f"level{n}" for n in range(1, LEVEL_MAX + 1)})   # 1 to 9: dashboard at the chosen level
 KEYS.update(MENU_KEYS)
 
@@ -7564,6 +7710,9 @@ def follow(cmd, people, resolver, options, output):
         output.flush()
     ip_state = {"next_one": 0.0}
     alert = {"stats": stats.snapshot(), "res": resources0, "next_one": time.time() + options["health"] * 60}
+    live_history = LiveHistory()                     # 1.215: problems seen live, kept for web-monitor.py --alert-history (key !)
+    if not output.muted:
+        live_history.prune()
     keys = Keyboard(file) if options["keys"] else None
     tail_agents = read_agents(stats.agents, options.get("acces_logs"), NGINX_DIR) if options.get("agents") else None
     beep = {"last": 0.0, "mode": "bel"}
@@ -7908,6 +8057,8 @@ def follow(cmd, people, resolver, options, output):
             error_buffer.append((L, renderings, benign, inputs))
         if options.get("errors_only") and state.get("errors_hold") and L.instant is not None and L.instant < state["errors_start"]:
             return                                        # 1.158: history: shown (the last ERRORS_SHOWN errors) by flush_errors_history
+        if not output.muted:                              # 1.215: kept in the alert history whatever the display filters
+            live_history.observe(L)
         if not keep(L, ANSI_RE.sub("", text)):
             return
         stats.ajouter(L, renderings, source, benign)
@@ -8117,6 +8268,9 @@ def follow(cmd, people, resolver, options, output):
         if level:
             since = time.strftime("%H:%M:%S", time.localtime(alert["stats"].end))
             output.write(color_code(STYLES["title"], f"──── Health alert ({os.path.basename(__file__)} v{__version__}) : since {since} ────") + "\n" + "\n".join(lines) + "\n")
+            first = next((ANSI_RE.sub("", x).strip() for x in lines if ANSI_RE.sub("", x).strip()), "")
+            live_history.record("health", TR("Health alert since {since}").format(since=since),       # 1.215: kept in the alert history
+                                " · ".join(ANSI_RE.sub("", x).strip() for x in lines[:4] if ANSI_RE.sub("", x).strip()) or first, every=0)
             output.flush()
         alert.update(stats=instant, res=res, next_one=now_dt + options["health"] * 60)
 
@@ -8579,6 +8733,10 @@ def follow(cmd, people, resolver, options, output):
         lines.append(f"    {bold('S')}  survey registrations of the last 30 days")
         lines.append(f"    {bold('I')}  event registrations of the last 30 days, per event and ticket, with the survey of each ticket (answers to another survey pointed out)")
         lines.append(f"    {bold('E')}  error details: app-log-check.py --errors-only, and odoo-mail-retry.py if there are failed e-mails")
+        lines.append(f"    {bold('!')}  " + TR("alert history (web-monitor.py --alert-history): attacks, stops of Odoo, nginx, PostgreSQL and problems seen live, "
+                                             "alerts of web-monitor.py, bans and lifts, refusals of the gate")
+                     + " [" + (TR("kept in {path}").format(path=live_history.path) if live_history.writable is not False
+                               else TR("not kept: no right to write {path}").format(path=live_history.path)) + "]")
         lines.append(f"    {bold('D')}  site diagnosis: why the maintenance page shows (service, Odoo ports, nginx upstream, firewall) and what to do")
         lines.append(f"    {bold('R')}  record a test: R starts (a label is asked), R again stops; « REC » at the end of each line meanwhile; a .tar.xz archive "
                      f"to send for analysis (logs of the window without the noise, raw nginx / Odoo / fail2ban extracts, network and PostgreSQL samples, addresses and names anonymized)"
@@ -9631,6 +9789,12 @@ def follow(cmd, people, resolver, options, output):
             write_out(module_lines(people.odoo_db, options["profile"].get("ODOO_CONF"), databases_seen, (MODULES_SORT_DEFAULT, False, options["modules_sort"][2]), 10))
         elif key_value == "E":
             error_details(False)
+        elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
+            answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
+            if answer is None:
+                return
+            days = int(answer) if answer.strip().isdigit() and int(answer) > 0 else 7
+            write_out(alert_history_lines(days, live_history))
         elif key_value == "advise":                          # 1.163: z key - analysis of the problems raised, with recommendations and history
             advise()
         elif key_value == "record":                          # 1.93: R key - start / stop a test recording
@@ -9965,6 +10129,7 @@ class LocalizedArgumentParser(argparse.ArgumentParser):
 
 MENU_ENTREES = [
     ([], 'Live follow', 'Live follow', False),
+    (['--alert-history'], 'Alert history: attacks, stops of Odoo, nginx, PostgreSQL, problems, bans', 'Alert history: attacks, stops of Odoo, nginx, PostgreSQL, problems, bans', False),
     (['--diagnose'], 'Site diagnosis (maintenance page)', 'Site diagnosis (maintenance page)', False),
     (['--modules', '--modules-sort', 'date'], 'Odoo modules table (sorted by date)', 'Odoo modules table (sorted by date)', False),
     (['--modules', '--modules-sort', 'name'], 'Odoo modules table (sorted by name)', 'Odoo modules table (sorted by name)', False),
@@ -9978,6 +10143,9 @@ def main():
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
         description="Real-time application log: local ISO time without duplicates, each IP address replaced by the name of the person already signed in (otherwise DNS name, otherwise owner of the address block), presence of people, colors.")
     parser.add_argument("--app", metavar="NAME", help="Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected automatically by default")
+    parser.add_argument("--alert-history", action="store_true",
+                        help="Alert history of the last --days days (default 7), by web-monitor.py --alert-history: attacks, stops of Odoo, nginx, PostgreSQL "
+                             "and problems seen live by this program (key !), alerts of web-monitor.py, bans and lifts, refusals of the gate; then exit")
     parser.add_argument("--accentuate-group", default=None, metavar="NAME",
                         help="Odoo contacts with the contact TAG NAME (e.g. Staff-2026) shown in bold white on dark blue; the tag must exist, otherwise stop")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
@@ -10230,6 +10398,9 @@ def main():
         parser.error(f"--country / --exclude-country: invalid country codes: {', '.join(invalid_countries)}")
     if args.changelog:
         return show_changelog()
+    if args.alert_history:                                   # 1.215: alert history, then exit (also key ! and the menu)
+        print("\n".join(alert_history_lines(int(args.days) if args.days and args.days > 0 else 7)))
+        return 0
     if args.config_merge:
         return config_merge(args.config)
     if args.ack or args.unack or args.ack_list:                       # 1.180: findings checked by an administrator, then exits
