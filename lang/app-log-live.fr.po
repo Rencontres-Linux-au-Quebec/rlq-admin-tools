@@ -3128,6 +3128,9 @@ msgstr "interruption de {first} à {last} ({span}) : Odoo arrêté, en redémarr
 msgid "Odoo started at {when}"
 msgstr "Odoo démarré à {when}"
 
+msgid "Odoo started at {when} (restart: {seconds} s after the first refused connection)"
+msgstr "Odoo démarré à {when} (redémarrage : {seconds} s après la première connexion refusée)"
+
 msgid "interruptions: {k}"
 msgstr "interruptions : {k}"
 

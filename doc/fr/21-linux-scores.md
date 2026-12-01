@@ -17,7 +17,7 @@ Résultats, dans `/var/lib/linux-scores/` (défaut) :
 
 - `linux-scores.html` : un seul fichier autonome (résumé, une section par hôte, jours avec pénalités, liens RDAP des adresses
   attaquantes, adresses bannies, suggestions Lynis).
-- `scores.tsv` : une ligne par hôte et par jour.
+- `scores.tsv` : une ligne par hôte et par jour (colonnes `odoo_stops`, `odoo_down_s` et `not_counted` ajoutées en 0.4).
 - `lynis/HOTE.dat` : le rapport Lynis de chaque hôte.
 
 ## Pointage
@@ -36,6 +36,18 @@ Chaque jour commence à 100 points ; chaque cause est plafonnée :
 | Requêtes Odoo lentes (temps SQL + temps Python >= 5 s, comme `--slow` d'app-log-live) | 1 par requête, jusqu'à 10 |
 | Lignes ERROR / CRITICAL et tracebacks d'Odoo | 1 par 5, jusqu'à 15 |
 | Lignes ERROR de PostgreSQL | 1 par 10, jusqu'à 10 |
+
+### Arrêts d'Odoo
+
+Les arrêts d'Odoo sont lus dans les journaux d'app-log-live : lignes systemd « Stopping » puis « Started » du service d'Odoo, et
+connexions refusées par Odoo vues par NGINX (regroupées comme dans app-log-live : moins de 5 minutes d'écart). Deux arrêts à moins
+de 120 s d'écart n'en font qu'un : une mise à jour redémarre souvent Odoo plusieurs fois. Le rapport montre, par jour et pour la
+période, le **nombre d'arrêts et leur durée en secondes** (exemple : mise à jour du 27 novembre, de 03:11:26 à 03:28:21, 1015 s,
+2 démarrages du service).
+
+Les 5xx NGINX, 5xx Odoo, requêtes lentes, erreurs d'Odoo et erreurs PostgreSQL écrites pendant un arrêt, ou dans les
+`OUTAGE_MARGIN` secondes qui suivent (120 par défaut), **ne sont pas comptées** dans le pointage : elles sont l'effet de l'arrêt.
+Elles restent visibles à part (colonne « Non comptées (arrêt) » et détail du jour). Un arrêt n'enlève aucun point par lui-même.
 
 Un jour sans journal pour un hôte affiche **n/d**. Un jour avec des journaux et sans événement affiche 100. Le dernier jour de la
 collecte peut être partiel.
@@ -58,6 +70,7 @@ avec toutes les options en commentaire (leur valeur par défaut). Voir `linux-sc
 | `HTML` | `--html FICHIER` | `/var/lib/linux-scores/linux-scores.html` |
 | `INPUT` | `--input CHEMIN` | `/var/lib/collect-all-advise` |
 | `LANGUAGE` | `--lang fr\|en` | fr |
+| `OUTAGE_MARGIN` | `--outage-margin SECONDES` | 120 (erreurs non comptées pendant un arrêt d'Odoo et ces secondes après) |
 | `OUTPUT` | `--output DOSSIER` | `/var/lib/linux-scores` |
 | `YEAR` | `--year AAAA` | année courante (les lignes syslog n'ont pas d'année) |
 

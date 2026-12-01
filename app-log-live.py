@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.212.20261129.210614"
+__version__ = "1.213.20261130.223108"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6059,11 +6059,18 @@ class Stats:
                     cuts.append([t, t])
             long_one = any(last - first > 900 for first, last in cuts)
             level = 2 if len(cuts) > 1 or long_one else 1
+            # 1.213: the length also in seconds (« 15 min 34 s = 934 s »), and the seconds of the restart of Odoo when it started during or
+            # just after the last interruption (PROD 2026-11-27: update, 03:11:34 to 03:28:21 = 1007 s)
             detail = [TR("interruption from {first} to {last} ({span}): Odoo stopped, restarting or too busy").format(
-                first=clock_of(first), last=clock_of(last), span=clock_span(last - first)) for first, last in cuts[-3:]]
+                first=clock_of(first), last=clock_of(last), span=clock_span_seconds(last - first)) for first, last in cuts[-3:]]
             started = self.service_start() if self.service_start else None
             if started:
-                detail.append(TR("Odoo started at {when}").format(when=clock_of(started)))
+                first, last = cuts[-1]
+                if first <= started <= last + 600:
+                    detail.append(TR("Odoo started at {when} (restart: {seconds} s after the first refused connection)").format(
+                        when=clock_of(started), seconds=int(started - first)))
+                else:
+                    detail.append(TR("Odoo started at {when}").format(when=clock_of(started)))
             indicator(level, TR("Odoo unreachable from nginx (upstream errors): ") + f"{nu} · " + TR("interruptions: {k}").format(k=len(cuts)), detail, (10 ** 9, 10 ** 9), nu)
         severe = Counter({k: v for k, v in self.odoo_errors.items() if k[0] in ("ERROR", "CRITICAL")})
         ng = sum(severe.values())
@@ -6877,6 +6884,12 @@ def clock_span(seconds):
     if seconds < 3600:
         return f"{seconds // 60} min {seconds % 60:02d} s"
     return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+
+
+def clock_span_seconds(seconds):
+    """1.213: clock_span with the seconds when it is one minute or more: "45 s", "15 min 34 s = 934 s", "1 h 02 min = 3720 s"."""
+    seconds = int(max(0, seconds))
+    return clock_span(seconds) + (f" = {seconds} s" if seconds >= 60 else "")
 
 
 class AdviseProgress:

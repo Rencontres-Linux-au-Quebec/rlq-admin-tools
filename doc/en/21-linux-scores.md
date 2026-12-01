@@ -17,7 +17,7 @@ Results, in `/var/lib/linux-scores/` (default):
 
 - `linux-scores.html`: one self-contained file (summary, a section per host, days with penalties, links to RDAP for the attacking
   addresses, banned addresses, Lynis suggestions).
-- `scores.tsv`: one line per host and day.
+- `scores.tsv`: one line per host and day (columns `odoo_stops`, `odoo_down_s` and `not_counted` added in 0.4).
 - `lynis/HOST.dat`: the Lynis report of each host.
 
 ## Score
@@ -36,6 +36,17 @@ Each day starts at 100 points; each cause is capped:
 | Odoo slow requests (SQL time + Python time >= 5 s, as `--slow` of app-log-live) | 1 per request, up to 10 |
 | Odoo ERROR / CRITICAL lines and tracebacks | 1 per 5, up to 15 |
 | PostgreSQL ERROR lines | 1 per 10, up to 10 |
+
+### Stops of Odoo
+
+The stops of Odoo are read in the app-log-live logs: systemd "Stopping" then "Started" lines of the Odoo service, and connections
+refused by Odoo as seen by NGINX (grouped as in app-log-live: less than 5 minutes apart). Two stops less than 120 s apart are one
+stop: an update often restarts Odoo several times. The report shows, per day and for the period, the **number of stops and their
+length in seconds** (example: update of November 27, from 03:11:26 to 03:28:21, 1015 s, 2 starts of the service).
+
+The NGINX 5xx, Odoo 5xx, slow requests, Odoo errors and PostgreSQL errors written during a stop, or in the `OUTAGE_MARGIN` seconds
+after it (120 by default), **are not counted** in the score: they are the effect of the stop. They stay visible apart (column
+"Non comptées (arrêt)" and the detail of the day). A stop removes no point by itself.
 
 A day with no log of a host shows **n/d**. A day with logs and no event shows 100. The last day of the collection can be partial.
 
@@ -57,6 +68,7 @@ every option commented (its default value). See `linux-scores.conf.example`.
 | `HTML` | `--html FILE` | `/var/lib/linux-scores/linux-scores.html` |
 | `INPUT` | `--input PATH` | `/var/lib/collect-all-advise` |
 | `LANGUAGE` | `--lang fr\|en` | fr |
+| `OUTAGE_MARGIN` | `--outage-margin SECONDS` | 120 (errors not counted during a stop of Odoo and these seconds after it) |
 | `OUTPUT` | `--output DIR` | `/var/lib/linux-scores` |
 | `YEAR` | `--year YYYY` | current year (syslog lines have no year) |
 

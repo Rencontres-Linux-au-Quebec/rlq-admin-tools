@@ -21,6 +21,10 @@
 # Language of the messages: fr or en (default: fr)
 # LANGUAGE=fr
 
+# Errors not counted after a stop of Odoo: the 5xx, slow requests and Odoo or PostgreSQL errors written during a stop of Odoo
+# (update, restart) and this many seconds after it do not count in the score (default: 120)
+# OUTAGE_MARGIN=120
+
 # Folder of the results: scores.tsv, linux-scores.html, lynis/ (default: /var/lib/linux-scores)
 # OUTPUT=/var/lib/linux-scores
 

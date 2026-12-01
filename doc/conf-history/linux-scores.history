@@ -1,0 +1,43 @@
+# Comment lines of every shipped version of the template linux-scores.conf.example (sha1 of the stripped line, 16 hex).
+# Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
+# administrator. Updated by: python3 apps/_config.py --history linux-scores
+08f80a70761d0f81
+0d2d3e71dd16fc0b
+0f2ef450940c9a3d
+171e8e418a8e9bd0
+1d7260b72ed46429
+250d1031892292ba
+2768057ce9833e28
+2fa1ababd35c7c71
+30b12f3d40f21347
+368bda4aa53ff478
+377e72dd17653224
+438700b6540da5bc
+47dc57202f8688aa
+4a46e8362fec1e09
+566aea472d0ee7d3
+5bd5573d5ed3ea10
+70cc8929db35dd05
+7723c8a0e7116ce6
+7efb80db6961f433
+8067c670069a636d
+834b11b5e042f36c
+852e3685fcf85ede
+8718eec0beb86b5d
+9353f99316b5c0dd
+9773508e4346b77d
+97776791b3cabd37
+996c319885a52dc0
+a9f2f14239c0d66f
+aae19199a6cdcf9f
+b0a9dd63bdeb258c
+b7de059255bf22db
+c0e5725269286bbd
+c4784f3ba26aed90
+ca4db6c75fe1d4f4
+cb7647a195f9bbed
+dfd72b7c587eade4
+e62cf73ada07f4f8
+e95cd9fc3ac76817
+f99fc0f5f22c6237
+fa52889ea6c33739
