@@ -6485,3 +6485,65 @@ class NomsDeFonctions(unittest.TestCase):
         self.assertEqual(doublons, [])
         reseau = next(n for n in arbre.body if isinstance(n, ast.FunctionDef) and n.name == "local_request")
         self.assertIn("delay", [a.arg for a in reseau.args.args])                     # the network helper keeps its signature
+
+
+class AppLogLive217(unittest.TestCase):
+    """1.217 : lien fixe app-log-live-HOTE-current.log vers le journal du jour (tail -F suit le changement de jour)."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ["APP_LOG_LIVE_LANG"] = "fr"
+        spec = importlib.util.spec_from_file_location("live_217", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="test-rlq-217-")
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def sortie(self, suffixe=""):
+        o = self.m.Output(io.StringIO(), self.d, keep_days=0, suffix=suffixe)
+        o.html = False
+        return o
+
+    def test_lien_suit_le_changement_de_jour(self):
+        o = self.sortie()
+        o._open("2026-12-01")
+        lien = o.current_link_path()
+        self.assertTrue(os.path.islink(lien))
+        self.assertEqual(os.readlink(lien), os.path.basename(o.path))
+        o.close()
+        o._open("2026-12-02")
+        self.assertTrue(os.readlink(lien).endswith("-2026-12-02.log"))
+        self.assertFalse(os.path.isabs(os.readlink(lien)))
+        o.close()
+        self.assertEqual([n for n in os.listdir(self.d) if n.endswith(".tmp")], [])
+
+    def test_fichier_ordinaire_jamais_remplace(self):
+        o = self.sortie()
+        with open(o.current_link_path(), "w") as f:
+            f.write("a moi")
+        o._open("2026-12-01")
+        o.close()
+        self.assertFalse(os.path.islink(o.current_link_path()))
+        with open(o.current_link_path()) as f:
+            self.assertEqual(f.read(), "a moi")
+
+    def test_journal_filtre_a_son_propre_lien(self):
+        o = self.sortie("-filter")
+        o._open("2026-12-01")
+        o.close()
+        self.assertTrue(o.current_link_path().endswith("-current-filter.log"))
+        self.assertTrue(os.readlink(o.current_link_path()).endswith("-2026-12-01-filter.log"))
+
+    def test_purge_ignore_le_lien(self):
+        o = self.m.Output(io.StringIO(), self.d, keep_days=1)
+        o.html = False
+        o._open("2026-11-01")
+        o.close()
+        o._open("2026-12-01")
+        o.close()
+        self.assertTrue(os.path.islink(o.current_link_path()))
+        self.assertTrue(os.path.exists(o.current_link_path()))

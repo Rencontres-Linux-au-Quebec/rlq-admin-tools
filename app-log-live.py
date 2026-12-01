@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.216.20261201.121500"
+__version__ = "1.217.20261201.145500"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7357,11 +7357,34 @@ class Output:
         descriptor = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
         self.file_path = os.fdopen(descriptor, "a", encoding="utf-8", errors="replace")
         self.day = day
+        self.link_current()
         if self.html:
             self._open_html(day)
         self.file_path.write(color_code(STYLES["title"], TR("──── {name}.py v{version} : log of {day}, opened at {time} ────").format(name=SCRIPT_NAME, version=__version__, day=day, time=time.strftime('%H:%M:%S'))
                                         + " " + TR("server {host}").format(host=os.uname().nodename if hasattr(os, "uname") else host_name())) + "\n")
         self.purge(day)
+
+    def current_link_path(self):
+        """1.217: fixed name of the link to the journal of the day (FOLDER/app-log-live-HOST-current.log)."""
+        return os.path.join(self.folder, f"{SCRIPT_NAME}-{host_name()}-current{self.suffix}.log")
+
+    def link_current(self):
+        """1.217: points the fixed link to the journal just opened (relative target, replaced atomically), so that "tail -F" on the link follows
+        the new file by itself at midnight. A regular file or a folder with that name is never replaced; a failure never stops the journal."""
+        link = self.current_link_path()
+        target = os.path.basename(self.path)
+        try:
+            if os.path.lexists(link) and not os.path.islink(link):
+                return
+            if os.path.islink(link) and os.readlink(link) == target:
+                return
+            temporary = f"{link}.{os.getpid()}.tmp"
+            if os.path.lexists(temporary):
+                os.unlink(temporary)
+            os.symlink(target, temporary)
+            os.replace(temporary, link)
+        except OSError:
+            pass
 
     def _open_html(self, day):
         """1.120: the HTML copy of the day (same folder, mode 600); the page head is written only once, when the file is created."""
@@ -10835,10 +10858,16 @@ def main():
     if SERVICE_WRITES[0]:
         eprint(color_code("1;36", TR("Service app-log-live active: it writes the daily log and the alert history; this session only shows "
                                      "(key #: the log of a day with its colors; key !: the alert history)")))
+        service_folder = journal_folder(args.log_dir, False)
+        if service_folder:                            # 1.217: the fixed link of the service follows the day change
+            eprint(TR("Follow the log of the service without this program: tail -F {link}").format(
+                link=os.path.join(service_folder, f"{SCRIPT_NAME}-{host_name()}-current.log")))
     if folder:
         COLOR = True                                  # the daily journal keeps the colors; the screen removes them if it is not a terminal (Output.write)
         eprint(f"Daily log (colors kept, permissions 600, {args.log_keep_days or 'all the'} days kept): {folder}/{SCRIPT_NAME}-{host_name()}-YYYY-MM-DD{'-filter' if args.only else ''}.log — "
                f"read with: less -R FILE or tail -f FILE")
+        eprint(TR("Log of the day, followed across midnight: tail -F {link}").format(
+            link=os.path.join(folder, f"{SCRIPT_NAME}-{host_name()}-current{'-filter' if args.only else ''}.log")))      # 1.217
     options["anonymize"] = output.anonymize is not None              # 1.91: A key and C key (ANONYMIZE saved like the other settings)
     if STARTUP_LINES is not None:                               # 1.160: end of the capture; no pointer line (the "Keys:" line names the ? key)
         STARTUP_INFO[:] = STARTUP_LINES

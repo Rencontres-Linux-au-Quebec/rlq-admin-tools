@@ -38,6 +38,14 @@ sudo app-log-live.py --uninstall-service   # arrête et retire le service
 - **Journal d'un jour** : `--show-day [DATE]`, la touche `#` d'une session en direct (le jour est demandé) ou le menu du programme.
   Il s'ouvre avec `less -R`, qui garde les couleurs. `less -r` les garde aussi, mais affiche aussi les autres caractères de contrôle
   tels quels. La commande se change avec `--day-pager` ou `DAY_PAGER`. Dans un tube, le fichier est copié tel quel.
+- **Suivre sans le programme** : `sudo tail -F /var/log/app-log-live/app-log-live-$(hostname)-current.log`. Ce lien fixe
+  pointe toujours vers le journal du jour (1.217) : `tail -F` (F majuscule) passe tout seul au nouveau fichier à minuit.
+  `tail -f` (f minuscule) resterait sur celui de la veille. Le programme reste utile pour les filtres, les actions (bannir, erreurs,
+  historique) et l'anonymisation à l'écran.
+- **Cache des adresses** : les noms DNS et les propriétaires RDAP sont gardés dans `/var/lib/nginx-tools/ip-cache.sqlite`, partagé
+  par le service, les sessions manuelles lancées avec `sudo`, web-monitor.py et nginx-log-audit.sh. Une adresse n'est cherchée
+  qu'une fois (nom DNS 30 jours, « pas de nom » 3 jours, RDAP et pays 90 jours ; adresses non revues effacées après 180 jours).
+  Lancé sans `sudo`, le programme utilise un autre cache, `~/.cache/nginx-tools/ip-cache.sqlite`. Contenu : `python3 apps/_cache_ip.py --stats`.
 - Espace disque : avec les requêtes nginx, compter environ 10 Mo par jour sur la PROD, gardés `LOG_KEEP_DAYS` jours (180 par défaut).
 
 ## Historique des alertes (touche `!`, option `--alert-history`, 1.215)

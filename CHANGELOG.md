@@ -1179,6 +1179,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.217.20261201.145500 - Fixed link to the log of the day (tail -F follows the day change)
+
+- Reason for the request: the administrator follows the log of the service with tail -f; at midnight the name of the file changes and tail stays on the previous day's file.
+- Changes: Output.current_link_path() and Output.link_current(): each time the log of a day is opened (start, then each day change), the symbolic link FOLDER/app-log-live-HOST-current.log (current-filter.log for a launch with --only) points to it. The startup lines show the tail -F command: on the link of the folder written by this session, or on the link of the service when the service is active. lang/app-log-live.fr.po: 2 entries. doc/en and doc/fr 07-app-log-live.md: follow without the program, address cache (shared file, validity periods, root and non-root files). __version__ set to 1.217.20261201.145500.
+- Bugs fixed: tests of 1.216. Symptom: test_journal_quotidien_avec_couleurs and test_lancement_filtre_a_son_propre_journal_quotidien failed (no daily log written). Diagnosis: the simulated systemctl of the tests exits 0 for every command, so service_running() saw the service as active and the session wrote nothing; on a real server systemctl answers correctly. Fix: nginx-tools-tests/helpers.py sets APP_LOG_LIVE_SERVICE_ACTIVE=0 in the environment of every test (a test can still set 1).
+- Safeguards and edge cases: relative target (the folder can be moved or mounted elsewhere); replaced atomically (a temporary link, then rename), so tail -F never sees a missing link; a regular file or a folder with the same name is never replaced; a failure (read-only folder) never stops the log; the purge of the old logs does not match the link name.
+- Checks performed: py_compile; new test class AppLogLive217 (4 tests: day change, regular file kept, filtered log with its own link, purge keeps the link), AppLogLive216 and the daily log tests of AppLogLive OK (13 tests); test_i18n and test_conventions: same failures as origin/main, none new.
+- Action required: none. After the update: sudo systemctl restart app-log-live (the link is created when the service opens its log), then sudo tail -F /var/log/app-log-live/app-log-live-$(hostname)-current.log.
+
 ### 1.216.20261201.121500 - Service always running (--install-service, --daemon), --live, log of a day with its colors (--show-day, key #)
 
 - Reason for the request: the administrator wants app-log-live.py always running, started as a service with the server; started by hand with --live it must show the requests live, and the history of each day must be readable with its colors (less).
