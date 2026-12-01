@@ -237,6 +237,7 @@ class EnvTest(unittest.TestCase):
         os.makedirs(os.path.join(self.racine_systeme, "var", "tmp"))       # "${TMPDIR:-/var/tmp}": must exist
         self.env = dict(os.environ, PATH=f"{self.bin}:{chemin_sans_commandes_systeme()}", LC_ALL="C.UTF-8", APP_PROFILE="odoo", **{v: os.environ[v] for v in VARIABLES_LANGUE},
                         NGINX_TOOLS_TESTS="1", APP_DETECT_ROOT=os.path.join(self.d, "racine-vide"),
+                        APP_LOG_LIVE_SERVICE_ACTIVE="0",          # app-log-live 1.216: the simulated systemctl answers 0 to is-active; never the service of the test machine
                         NGINX_TOOLS_TEST_EUID="0" if ROOT_SIMULE else "",
                         NGINX_TOOLS_LOCK_DIR=os.path.join(self.d, "racine-vide"), NGINX_TOOLS_LOCK_WAIT="2",
                         HOME=os.path.join(self.d, "home-vide"), NGINX_TOOLS_ETC_DEFAULT=os.path.join(self.d, "etc-default-vide"),
