@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.215.20261201.113000"
+__version__ = "1.216.20261201.121500"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -262,7 +262,7 @@ UNDERLINE_DEFAULT = 10                                                # --underl
 
 SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime", _chime_config), "DNS_MAX_TRUNCATE": ("dns_max_truncate", int), "EXCLUDE_IP": ("exclude_ip", _comma_list), "EXPORT_AI": ("export_ai", str), "ACK_DAYS": ("ack_days", int), "COUNTRY": ("country", _comma_list), "EXCLUDE_COUNTRY": ("exclude_country", _comma_list), "UTC": ("utc", bool), "NO_HOSTNAME": ("no_hostname", bool), "NO_HTML_JOURNAL": ("no_html_journal", bool),
                  "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
-                 "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float),"DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
+                 "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
                  "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
                  "NO_ISP": ("no_isp", bool), "NO_KEYS": ("no_keys", bool), "NO_LOG_FILE": ("no_log_file", bool), "NO_PRESENCE": ("no_presence", bool),
@@ -7463,6 +7463,141 @@ class Output:
             self.file_path = None
 
 
+# ------------------------------------------------------------------------------------------------------------------
+# 1.216: service app-log-live (--daemon, started with the server) and daily log of a day (--show-day, key #)
+# ------------------------------------------------------------------------------------------------------------------
+SERVICE_UNIT = "app-log-live.service"
+SERVICE_UNIT_PATH = os.path.join(os.environ.get("APP_LOG_LIVE_SYSTEMD_DIR", "/etc/systemd/system"), SERVICE_UNIT)
+DAY_PAGER_DEFAULT = "less -R"                       # -R: the colors kept, the other control characters shown (less -r: raw)
+SERVICE_WRITES = [False]                            # the service runs: this session writes neither the daily log nor the alert history
+
+
+def service_running():
+    """1.216: True when the service app-log-live runs (it writes the daily log and the alert history: a manual session only shows)."""
+    if os.environ.get("APP_LOG_LIVE_SERVICE_ACTIVE") is not None:            # tests
+        return os.environ["APP_LOG_LIVE_SERVICE_ACTIVE"] == "1"
+    if os.environ.get("INVOCATION_ID") and "--daemon" in sys.argv:         # the service itself
+        return False
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", SERVICE_UNIT], timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def service_unit_text(config=None):
+    """1.216: the systemd unit of the service: --daemon, started with the server (after the network and nginx), restarted when it stops."""
+    command = [sys.executable, os.path.realpath(__file__), "--daemon"] + (["-c", os.path.abspath(config)] if config else [])
+    return "\n".join([
+        "# Written by app-log-live.py --install-service (rlq-admin-tools); removed by --uninstall-service",
+        "[Unit]",
+        "Description=app-log-live: daily log of the requests and alert history of the application (rlq-admin-tools)",
+        "Wants=network-online.target",
+        "After=network-online.target nginx.service",
+        "",
+        "[Service]",
+        "Type=simple",
+        "ExecStart=" + " ".join(shlex.quote(c) for c in command),
+        "Restart=always",
+        "RestartSec=30",
+        "Nice=10",
+        "Environment=PYTHONUNBUFFERED=1",
+        "",
+        "[Install]",
+        "WantedBy=multi-user.target",
+        ""])
+
+
+def install_service(remove=False, config=None):
+    """1.216: --install-service: writes the unit, systemctl daemon-reload, enable --now (started now and with the server).
+    --uninstall-service: disable --now, unit removed, daemon-reload. Root only. 0 = done."""
+    if os.geteuid() != 0 and not os.environ.get("APP_LOG_LIVE_SYSTEMD_DIR"):
+        eprint(TR("--install-service / --uninstall-service: root only (sudo)."))
+        return 1
+    def systemctl(*arguments):
+        try:
+            r = subprocess.run(["systemctl", *arguments], capture_output=True, text=True, timeout=60)
+            if r.returncode:
+                eprint(f"  systemctl {' '.join(arguments)}: {(r.stderr or r.stdout).strip()}")
+            return r.returncode == 0
+        except (OSError, subprocess.TimeoutExpired) as e:
+            eprint(f"  systemctl {' '.join(arguments)}: {e}")
+            return False
+    if remove:
+        if os.path.exists(SERVICE_UNIT_PATH):
+            systemctl("disable", "--now", SERVICE_UNIT)
+            os.unlink(SERVICE_UNIT_PATH)
+            systemctl("daemon-reload")
+            print(TR("Service {unit} stopped and removed.").format(unit=SERVICE_UNIT))
+        else:
+            print(TR("Service {unit} not installed: nothing to remove.").format(unit=SERVICE_UNIT))
+        return 0
+    text = service_unit_text(config)
+    try:
+        with open(SERVICE_UNIT_PATH, encoding="utf-8") as f:
+            same = f.read() == text
+    except OSError:
+        same = False
+    if not same:
+        with open(SERVICE_UNIT_PATH, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(SERVICE_UNIT_PATH, 0o644)
+        systemctl("daemon-reload")
+    ok = systemctl("enable", "--now", SERVICE_UNIT)
+    if not same:
+        systemctl("restart", SERVICE_UNIT)
+    print(TR("Service {unit} {state}: started with the server, restarted if it stops; daily log in {folder}, alert history in {history}.").format(
+        unit=SERVICE_UNIT, state=TR("installed and started") if ok else TR("written, but not started (see systemctl status)"),
+        folder=journal_folder(None, False), history=os.path.join(ALERT_HISTORY_DIR, ALERT_HISTORY_LIVE)))
+    print(TR("Read: app-log-live.py --show-day (today, colors kept), --show-day 1 (yesterday), key # in a live session; systemctl status {unit}.").format(unit=SERVICE_UNIT))
+    return 0 if ok else 1
+
+
+def day_journal(day, folder=None):
+    """1.216: the daily log of `day` (YYYY-MM-DD, or N = N days ago): (date, path or None). The log of the service (not "-filter"); of this
+    server first, else of any server name."""
+    day = (day or "0").strip()
+    if re.fullmatch(r"\d{1,4}", day):
+        day = (datetime.date.today() - datetime.timedelta(days=int(day))).isoformat()
+    try:
+        datetime.date.fromisoformat(day)
+    except ValueError:
+        return day, None
+    folders = [f for f in OrderedDict.fromkeys([folder, journal_folder(None, False), f"/var/log/{SCRIPT_NAME}"]) if f]
+    for where in folders:                               # the folder asked, the one of this user, the one of the service (root)
+        for name in (f"{SCRIPT_NAME}-{host_name()}-{day}.log", f"{SCRIPT_NAME}-{day}.log"):
+            if os.path.isfile(os.path.join(where, name)):
+                return day, os.path.join(where, name)
+        found = sorted(glob.glob(os.path.join(glob.escape(where), f"{SCRIPT_NAME}-*-{day}.log")))
+        if found:
+            return day, found[0]
+    return day, None
+
+
+def show_day(day, folder=None, pager=None):
+    """1.216: --show-day / key #: the daily log of a day with its colors (less -R by default, --day-pager / DAY_PAGER). 0 = shown."""
+    date, path = day_journal(day, os.path.abspath(os.path.expanduser(folder)) if folder else None)
+    if not path:
+        where = os.path.abspath(os.path.expanduser(folder)) if folder else journal_folder(None, False)
+        days = sorted({m.group(1) for n in (os.listdir(where) if where and os.path.isdir(where) else [])
+                       for m in [re.search(r"-(\d{4}-\d{2}-\d{2})\.log$", n)] if m}, reverse=True)[:10]
+        eprint(TR("No daily log for {day} in {folder}.").format(day=date, folder=where)
+               + (" " + TR("Days available: {days}").format(days=", ".join(days)) if days else ""))
+        if not SERVICE_WRITES[0] and not service_running():
+            eprint(TR("The daily log is written while app-log-live.py runs: app-log-live.py --install-service writes it all the time."))
+        return 1
+    command = shlex.split(pager or DAY_PAGER_DEFAULT) + [path]
+    if not sys.stdout.isatty():                         # a pipe: the file as it is (colors kept)
+        with open(path, encoding="utf-8", errors="replace") as f:
+            shutil.copyfileobj(f, sys.stdout)
+        return 0
+    try:
+        subprocess.run(command)
+        return 0
+    except OSError as e:
+        eprint(TR("{cmd}: cannot be run ({e}).").format(cmd=command[0], e=e))
+        return 1
+
+
 def journal_folder(option, no_log_file):
     """Folder of the daily journals: --log-dir, otherwise APP_LOG_LIVE_LOG_DIR ("off": none), otherwise /var/log/app-log-live (root) or ~/.local/state/app-log-live. None: none."""
     if no_log_file:
@@ -7528,7 +7663,7 @@ MENU_KEYS = {b"?": "legend", b"h": "help", b"i": "i", b"m": "m", b"n": "n", b"r"
                 b"S": "S", b"I": "I", b"b": "b", b"a": "accent", b"c": "chime", b"e": "exclude", b"T": "report", b"E": "E", b"w": "watch", b"D": "D", b"l": "highlight", b"M": "modules", b"W": "save", b"L": "recent",
                 b"G": "G", b"Y": "latency", b"P": "print", b"f": "refresh", b"A": "anonymize", b"R": "record", b"N": "step", b"F": "steps_line", b"q": "addons", b"U": "underline", b"x": "lognginx", b"u": "hideua", b"j": "reqlen", b"k": "hostshow", b"X": "errors", b"z": "advise",
              b"J": "logmerge", b"B": "statusheader", b"C": "truncate", b"O": "utc", b"Q": "slow", b"Z": "statusevery", b"K": "banprompt", b"y": "sitemap",
-             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory"}      # 1.191      # 1.170
+             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday"}      # 1.191      # 1.170
 MENU_KEYS.update({str(n).encode(): f"level{n}" for n in range(1, LEVEL_MAX + 1)})   # 1 to 9: dashboard at the chosen level
 KEYS.update(MENU_KEYS)
 
@@ -7711,7 +7846,9 @@ def follow(cmd, people, resolver, options, output):
     ip_state = {"next_one": 0.0}
     alert = {"stats": stats.snapshot(), "res": resources0, "next_one": time.time() + options["health"] * 60}
     live_history = LiveHistory()                     # 1.215: problems seen live, kept for web-monitor.py --alert-history (key !)
-    if not output.muted:
+    if SERVICE_WRITES[0]:
+        live_history.writable = False                # 1.216: the service app-log-live writes them; this session only shows
+    elif not output.muted:
         live_history.prune()
     keys = Keyboard(file) if options["keys"] else None
     tail_agents = read_agents(stats.agents, options.get("acces_logs"), NGINX_DIR) if options.get("agents") else None
@@ -8057,7 +8194,7 @@ def follow(cmd, people, resolver, options, output):
             error_buffer.append((L, renderings, benign, inputs))
         if options.get("errors_only") and state.get("errors_hold") and L.instant is not None and L.instant < state["errors_start"]:
             return                                        # 1.158: history: shown (the last ERRORS_SHOWN errors) by flush_errors_history
-        if not output.muted:                              # 1.215: kept in the alert history whatever the display filters
+        if not output.muted and not SERVICE_WRITES[0]:   # 1.215: kept in the alert history whatever the display filters
             live_history.observe(L)
         if not keep(L, ANSI_RE.sub("", text)):
             return
@@ -8733,6 +8870,7 @@ def follow(cmd, people, resolver, options, output):
         lines.append(f"    {bold('S')}  survey registrations of the last 30 days")
         lines.append(f"    {bold('I')}  event registrations of the last 30 days, per event and ticket, with the survey of each ticket (answers to another survey pointed out)")
         lines.append(f"    {bold('E')}  error details: app-log-check.py --errors-only, and odoo-mail-retry.py if there are failed e-mails")
+        lines.append(f"    {bold('#')}  " + TR("daily log of a day (today, N days ago or a date) with its colors (less -R): the history of the requests and of the problems"))
         lines.append(f"    {bold('!')}  " + TR("alert history (web-monitor.py --alert-history): attacks, stops of Odoo, nginx, PostgreSQL and problems seen live, "
                                              "alerts of web-monitor.py, bans and lifts, refusals of the gate")
                      + " [" + (TR("kept in {path}").format(path=live_history.path) if live_history.writable is not False
@@ -9789,6 +9927,15 @@ def follow(cmd, people, resolver, options, output):
             write_out(module_lines(people.odoo_db, options["profile"].get("ODOO_CONF"), databases_seen, (MODULES_SORT_DEFAULT, False, options["modules_sort"][2]), 10))
         elif key_value == "E":
             error_details(False)
+        elif key_value == "showday":                         # 1.216: # key - the daily log of a day, with its colors (less -R)
+            answer = ask(TR("Daily log of which day? (Enter = today, N = N days ago, or YYYY-MM-DD; Ctrl-C = cancel): "))
+            if answer is None:
+                return
+            with keys.interactive():
+                output.flush()
+                code = show_day(answer.strip() or "0", options.get("log_dir_option"), options.get("day_pager"))
+            if code:
+                write_out(["  " + TR("No daily log for this day (key #).")])
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
             answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
             if answer is None:
@@ -10130,6 +10277,9 @@ class LocalizedArgumentParser(argparse.ArgumentParser):
 MENU_ENTREES = [
     ([], 'Live follow', 'Live follow', False),
     (['--alert-history'], 'Alert history: attacks, stops of Odoo, nginx, PostgreSQL, problems, bans', 'Alert history: attacks, stops of Odoo, nginx, PostgreSQL, problems, bans', False),
+    (['--show-day'], 'Daily log of today (colors, less -R)', 'Daily log of today (colors, less -R)', False),
+    (['--show-day', '1'], 'Daily log of yesterday (colors, less -R)', 'Daily log of yesterday (colors, less -R)', False),
+    (['--install-service'], 'Install the service app-log-live (started with the server)', 'Install the service app-log-live (started with the server)', True),
     (['--diagnose'], 'Site diagnosis (maintenance page)', 'Site diagnosis (maintenance page)', False),
     (['--modules', '--modules-sort', 'date'], 'Odoo modules table (sorted by date)', 'Odoo modules table (sorted by date)', False),
     (['--modules', '--modules-sort', 'name'], 'Odoo modules table (sorted by name)', 'Odoo modules table (sorted by name)', False),
@@ -10143,6 +10293,19 @@ def main():
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
         description="Real-time application log: local ISO time without duplicates, each IP address replaced by the name of the person already signed in (otherwise DNS name, otherwise owner of the address block), presence of people, colors.")
     parser.add_argument("--app", metavar="NAME", help="Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected automatically by default")
+    parser.add_argument("--daemon", action="store_true",
+                        help="Service mode (started by the systemd service app-log-live, see --install-service): no screen and no keyboard, the live stream "
+                             "(with the nginx logs) is written to the daily log and the problems to the alert history, whatever the display filters")
+    parser.add_argument("--day-pager", default=None, metavar="CMD",
+                        help="Command that shows a daily log with its colors (--show-day, key #; default: less -R; less -r also keeps the colors)")
+    parser.add_argument("--install-service", action="store_true",
+                        help="Install and start the systemd service app-log-live (--daemon, started with the server, restarted if it stops), then exit; root")
+    parser.add_argument("--live", action="store_true",
+                        help="Live follow on screen (the default); while the service app-log-live runs, it writes the daily log and the alert history, "
+                             "this session only shows (key #: the log of a day)")
+    parser.add_argument("--show-day", nargs="?", const="0", default=None, metavar="DATE",
+                        help="Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default: today) with --day-pager (less -R), colors kept, then exit")
+    parser.add_argument("--uninstall-service", action="store_true", help="Stop, disable and remove the systemd service app-log-live, then exit; root")
     parser.add_argument("--alert-history", action="store_true",
                         help="Alert history of the last --days days (default 7), by web-monitor.py --alert-history: attacks, stops of Odoo, nginx, PostgreSQL "
                              "and problems seen live by this program (key !), alerts of web-monitor.py, bans and lifts, refusals of the gate; then exit")
@@ -10401,6 +10564,27 @@ def main():
     if args.alert_history:                                   # 1.215: alert history, then exit (also key ! and the menu)
         print("\n".join(alert_history_lines(int(args.days) if args.days and args.days > 0 else 7)))
         return 0
+    if args.install_service or args.uninstall_service:       # 1.216: systemd service app-log-live (--daemon), then exit
+        return install_service(args.uninstall_service, args.config)
+    if args.show_day is not None:                            # 1.216: daily log of a day with its colors (less -R), then exit
+        return show_day(args.show_day, args.log_dir, args.day_pager)
+    if args.live:                                            # 1.216: live follow asked explicitly (even if NO_FOLLOW is configured)
+        args.no_follow = False
+    if args.daemon:                                          # 1.216: service mode: everything written, nothing shown, never a question
+        args.no_keys = True
+        args.no_follow = False
+        args.log_nginx = True                                 # the requests too: the daily log is the history of the day
+        args.only, args.suspect, args.errors_only, args.not_found, args.min = None, False, False, False, False
+        args.hide_bots = args.accounts_only = False
+        args.anonymize = False
+        args.truncate = None
+        args.no_log_file = False
+        args.no_html_journal = True                           # less -R reads the .log; the HTML copy would double the disk used by the service
+        if not args.days and args.since is None:
+            args.days = 7                                     # sign-ins read at the start: one week, not the whole journal
+    elif not args.no_follow and service_running():          # 1.216: the service writes the daily log and the alert history: this session only shows
+        args.no_log_file = True
+        SERVICE_WRITES[0] = True
     if args.config_merge:
         return config_merge(args.config)
     if args.ack or args.unack or args.ack_list:                       # 1.180: findings checked by an administrator, then exits
@@ -10618,13 +10802,14 @@ def main():
     filters = [f"--only {', '.join(options['only'])}"] if options["only"] else []
     filters += [name for name, active in (("--suspect", args.suspect), ("--errors-only", args.errors_only), ("--not-found", args.not_found), ("--min", args.min), ("--hide-addons", args.hide_addons)) if active]
     options.update(record_max=args.record_max or 0.0, record_test_log=args.record_test_log, namespace=ns, record_ports=record_ports, filters_text=" ".join(filters),
-                   record_logs=[f for f in OrderedDict.fromkeys(record_logs) if f and os.path.isfile(f)], journal_folder=journal_folder(args.log_dir, False))
+                   record_logs=[f for f in OrderedDict.fromkeys(record_logs) if f and os.path.isfile(f)], journal_folder=journal_folder(args.log_dir, False),
+                   log_dir_option=args.log_dir, day_pager=args.day_pager)
     if args.record_test_log:
         record_module = load_module("_record")
         eprint(TR("Test recording (--record-test-log): starts with the live stream, stops after {minutes} min, then the program exits; archive in {folder}").format(
             minutes=f"{args.record_test_log:g}", folder=record_module.default_folder(options["journal_folder"]) if record_module else "?"))
     folder = None if args.no_follow else journal_folder(args.log_dir, args.no_log_file)
-    output = Output(sys.stdout, folder, args.log_keep_days, COLOR, "-filter" if args.only else "")        # a filtered launch (--only) has its own journal: several simultaneous launches do not mix their lines
+    output = Output(open(os.devnull, "w") if args.daemon else sys.stdout, folder, args.log_keep_days, COLOR, "-filter" if args.only else "")        # a filtered launch (--only) has its own journal: several simultaneous launches do not mix their lines
     # 1.88: by default (and from the configuration file) only on a TERMINAL - a program that reads this output (pipe, tests) gets the real lines; an explicit
     # --truncate / --anonymize on the command line always applies
     on_terminal = sys.stdout.isatty()
@@ -10647,6 +10832,9 @@ def main():
                          if output.truncate is not None else "whole log lines (--truncate: shortened)")
            + " · " + ("addresses, e-mails and names anonymized (--no-anonymize: real values)" if output.anonymize else "real addresses, e-mails and names (--anonymize: pseudonyms)")
            + (" · " + TR("one log line out of {n} underlined (--underline N, --no-underline: none)").format(n=output.underline) if output.underline else ""))
+    if SERVICE_WRITES[0]:
+        eprint(color_code("1;36", TR("Service app-log-live active: it writes the daily log and the alert history; this session only shows "
+                                     "(key #: the log of a day with its colors; key !: the alert history)")))
     if folder:
         COLOR = True                                  # the daily journal keeps the colors; the screen removes them if it is not a terminal (Output.write)
         eprint(f"Daily log (colors kept, permissions 600, {args.log_keep_days or 'all the'} days kept): {folder}/{SCRIPT_NAME}-{host_name()}-YYYY-MM-DD{'-filter' if args.only else ''}.log — "

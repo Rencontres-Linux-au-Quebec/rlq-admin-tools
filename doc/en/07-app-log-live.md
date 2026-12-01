@@ -19,6 +19,27 @@ app-log-live.py --summary --no-follow      # print the summary and leave
 * `S`/`I` latest survey / event registrations (30 days), `E` error detail, `D` site diagnostic (why the maintenance page appears), `G` members of each `RLQ*` group, `b` ban the recommended addresses (1.155: only those that `nginx-log-audit.sh --investigate` recommends too: each address is first checked by that program, the one that bans; the others are listed with its verdict).
 * `--hide-addons` (key `q`): hides the INFO lines of the Odoo modules (`odoo.addons.*`: crons, websocket, fetchmail...), and those of `odoo.models.unlink` (records deleted) and `odoo.modules.registry` (cache invalidations). Never hidden: errors (WARNING, ERROR, CRITICAL, traces), e-mails being sent (`mail_mail`, `ir_mail_server`, "successfully sent") and generated files (`ir_actions_report`, PDF...). Pressing `q` again shows how many lines were hidden.
 
+## Service always running and log of each day (1.216)
+
+```bash
+sudo app-log-live.py --install-service     # systemd service app-log-live: started now and at each start of the server, restarted if it stops
+sudo app-log-live.py --live                # live follow on screen (as without option)
+sudo app-log-live.py --show-day            # log of today with its colors (less -R)
+sudo app-log-live.py --show-day 1          # yesterday's; --show-day 2026-12-01: a given day
+sudo app-log-live.py --uninstall-service   # stops and removes the service
+```
+
+- The **service** runs `app-log-live.py --daemon`: no screen nor keyboard. It writes the whole live stream, **nginx requests
+  included**, to the daily log `/var/log/app-log-live/app-log-live-SERVER-YYYY-MM-DD.log`, and the problems to the alert history.
+  The display filters of the configuration (ONLY, SUSPECT, ERRORS_ONLY...) do not apply to the service. It writes no HTML copy.
+  At the start it reads the sign-ins of the last 7 days (names of the people).
+- A session started by hand (`--live` or no option) **while the service runs** only shows. It writes neither the daily log nor the
+  alert history, since the service already writes them: no line is written twice.
+- **Log of a day**: `--show-day [DATE]`, the `#` key of a live session (the day is asked) or the program menu. It opens with
+  `less -R`, which keeps the colors. `less -r` keeps them too, but also shows the other control characters as they are. The command
+  is changed with `--day-pager` or `DAY_PAGER`. In a pipe, the file is copied as it is.
+- Disk space: with the nginx requests, count about 10 MB per day on PROD, kept `LOG_KEEP_DAYS` days (180 by default).
+
 ## Alert history (key `!`, option `--alert-history`, 1.215)
 
 While following live, app-log-live writes the problems it sees into `/var/lib/web-monitor/alert-history-app-log-live.tsv`

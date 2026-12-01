@@ -32,6 +32,8 @@
 #COUNTRY=
 # --days (défaut : 0 = tout l'historique du journal)
 #DAYS=0
+# --day-pager : commande qui affiche un journal quotidien avec ses couleurs (--show-day, touche #) ; less -r garde aussi les couleurs
+#DAY_PAGER=less -R
 # --disk-min : Go libres sous lesquels un WARNING d'espace disque s'affiche (partition des journaux ; 0 = jamais) (défaut : 5 Go ; 0 = jamais)
 #DISK_MIN=5
 # --display-host : afficher l'hôte des lignes nginx (host=...) en fin de ligne (touche k à la volée)
@@ -190,6 +192,11 @@
 #   --ack-note TEXT          Avec --ack : pourquoi c'est correct
 #   --alert-history          Historique des alertes des --days derniers jours (7 par défaut) : attaques, arrêts d'Odoo, nginx, PostgreSQL,
 #                            problèmes vus en direct (touche !), alertes de web-monitor.py, bannissements et levées, refus de la porte ; puis quitte
+#   --daemon                 Mode service (service systemd app-log-live) : ni écran ni clavier, tout est écrit dans le journal quotidien et l'historique des alertes
+#   --install-service        Installe et démarre le service systemd app-log-live (démarré avec le serveur), puis quitte ; root
+#   --live                   Suivi en direct à l'écran (par défaut) ; pendant que le service tourne, cette session ne fait qu'afficher
+#   --show-day [DATE]        Journal quotidien de DATE (AAAA-MM-JJ ou il y a N jours ; défaut aujourd'hui) avec ses couleurs (less -R), puis quitte
+#   --uninstall-service      Arrête et retire le service systemd app-log-live, puis quitte ; root
 #   --unack CODE             Retire la vérification d'un constat, puis quitte
 #   --profile [SECONDES]     Échantillonne le Python d'Odoo avec py-spy (60 s par défaut), montre où va le temps, puis quitte
 #   --warmup-lines           Chaque requête d'odoo-warmup.py une par une (défaut : une ligne de résumé par préchauffage)
