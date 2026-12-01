@@ -3769,3 +3769,75 @@ msgstr "Historique des alertes des --days derniers jours (7 par défaut), par we
 
 msgid "{n} in one hour, e.g. {url}"
 msgstr "{n} en une heure, par exemple {url}"
+
+msgid "--install-service / --uninstall-service: root only (sudo)."
+msgstr "--install-service / --uninstall-service : root seulement (sudo)."
+
+msgid "Service {unit} stopped and removed."
+msgstr "Service {unit} arrêté et retiré."
+
+msgid "Service {unit} not installed: nothing to remove."
+msgstr "Service {unit} non installé : rien à retirer."
+
+msgid "Service {unit} {state}: started with the server, restarted if it stops; daily log in {folder}, alert history in {history}."
+msgstr "Service {unit} {state} : démarré avec le serveur, relancé s'il s'arrête ; journal quotidien dans {folder}, historique des alertes dans {history}."
+
+msgid "installed and started"
+msgstr "installé et démarré"
+
+msgid "written, but not started (see systemctl status)"
+msgstr "écrit, mais non démarré (voir systemctl status)"
+
+msgid "Read: app-log-live.py --show-day (today, colors kept), --show-day 1 (yesterday), key # in a live session; systemctl status {unit}."
+msgstr "Lire : app-log-live.py --show-day (aujourd'hui, couleurs gardées), --show-day 1 (hier), touche # dans une session en direct ; systemctl status {unit}."
+
+msgid "No daily log for {day} in {folder}."
+msgstr "Aucun journal quotidien pour le {day} dans {folder}."
+
+msgid "Days available: {days}"
+msgstr "Jours disponibles : {days}"
+
+msgid "The daily log is written while app-log-live.py runs: app-log-live.py --install-service writes it all the time."
+msgstr "Le journal quotidien n'est écrit que pendant qu'app-log-live.py tourne : app-log-live.py --install-service l'écrit en tout temps."
+
+msgid "{cmd}: cannot be run ({e})."
+msgstr "{cmd} : ne peut pas être lancé ({e})."
+
+msgid "Service app-log-live active: it writes the daily log and the alert history; this session only shows (key #: the log of a day with its colors; key !: the alert history)"
+msgstr "Service app-log-live actif : il écrit le journal quotidien et l'historique des alertes ; cette session ne fait qu'afficher (touche # : le journal d'un jour avec ses couleurs ; touche ! : l'historique des alertes)"
+
+msgid "Daily log of which day? (Enter = today, N = N days ago, or YYYY-MM-DD; Ctrl-C = cancel): "
+msgstr "Journal quotidien de quel jour ? (Entrée = aujourd'hui, N = il y a N jours, ou AAAA-MM-JJ ; Ctrl-C = annuler) : "
+
+msgid "No daily log for this day (key #)."
+msgstr "Aucun journal quotidien pour ce jour (touche #)."
+
+msgid "daily log of a day (today, N days ago or a date) with its colors (less -R): the history of the requests and of the problems"
+msgstr "journal quotidien d'un jour (aujourd'hui, il y a N jours ou une date) avec ses couleurs (less -R) : l'historique des requêtes et des problèmes"
+
+msgid "Daily log of today (colors, less -R)"
+msgstr "Journal d'aujourd'hui (couleurs, less -R)"
+
+msgid "Daily log of yesterday (colors, less -R)"
+msgstr "Journal d'hier (couleurs, less -R)"
+
+msgid "Install the service app-log-live (started with the server)"
+msgstr "Installer le service app-log-live (démarré avec le serveur)"
+
+msgid "Service mode (started by the systemd service app-log-live, see --install-service): no screen and no keyboard, the live stream (with the nginx logs) is written to the daily log and the problems to the alert history, whatever the display filters"
+msgstr "Mode service (lancé par le service systemd app-log-live, voir --install-service) : ni écran ni clavier, le flux en direct (avec les journaux nginx) est écrit dans le journal quotidien et les problèmes dans l'historique des alertes, quels que soient les filtres d'affichage"
+
+msgid "Command that shows a daily log with its colors (--show-day, key #; default: less -R; less -r also keeps the colors)"
+msgstr "Commande qui affiche un journal quotidien avec ses couleurs (--show-day, touche # ; défaut : less -R ; less -r garde aussi les couleurs)"
+
+msgid "Install and start the systemd service app-log-live (--daemon, started with the server, restarted if it stops), then exit; root"
+msgstr "Installe et démarre le service systemd app-log-live (--daemon, démarré avec le serveur, relancé s'il s'arrête), puis quitte ; root"
+
+msgid "Live follow on screen (the default); while the service app-log-live runs, it writes the daily log and the alert history, this session only shows (key #: the log of a day)"
+msgstr "Suivi en direct à l'écran (par défaut) ; pendant que le service app-log-live tourne, c'est lui qui écrit le journal quotidien et l'historique des alertes, cette session ne fait qu'afficher (touche # : le journal d'un jour)"
+
+msgid "Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default: today) with --day-pager (less -R), colors kept, then exit"
+msgstr "Affiche le journal quotidien de DATE (AAAA-MM-JJ, ou N = il y a N jours ; défaut : aujourd'hui) avec --day-pager (less -R), couleurs gardées, puis quitte"
+
+msgid "Stop, disable and remove the systemd service app-log-live, then exit; root"
+msgstr "Arrête, désactive et retire le service systemd app-log-live, puis quitte ; root"
