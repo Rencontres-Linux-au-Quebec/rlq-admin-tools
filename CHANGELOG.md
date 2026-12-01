@@ -28,6 +28,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sqli-investigate.py
 
+### 0.4.20261129.210614 - Reads the rotations compressed with xz (.xz) as well as gzip (.gz)
+
+- Reason: the logrotate rules now compress the rotations with xz; the older rotations stay in gzip. The investigation must read both, or the injection requests of the rotations in xz would be missed without an error.
+- Changes: open_log reads .xz with lzma (in addition to .gz and plain files); help text of --access-log: rotated files, .gz and .xz included. __version__ set to 0.4.20261129.210614.
+- Bugs fixed: none.
+- Safeguards and edge cases: a plain file is read as before; the other suffixes are unchanged.
+- Checks performed: python3 -m py_compile; test_logs_xz (plain, .gz and .xz give the same text); test_sqli_investigate OK (15 tests).
+- Action required: none.
+
+
 ### 0.3.20261127.090500 - Results written to /var/lib/sqli-investigate/ instead of the home folder
 
 - Title: the default folder of the results is now /var/lib/sqli-investigate/YYYYMMDD-HHMMSS
@@ -653,6 +663,25 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.26.20261129.214729 - Installs the package acl by default when setfacl is missing
+
+- Reason: the user who runs sudo must read the collected logs. Without setfacl the ACL cannot be set; the program printed an [ATTN] line and asked to install acl by hand. The missing tools are installed by default, as in the other programs.
+- Changes: acces_sudo_user installs the package acl with apt-get (DEBIAN_FRONTEND=noninteractive, quietly) when setfacl is missing and apt-get exists, then sets the ACL. The [ATTN] line now only appears when the installation or the ACL fails. SCRIPT_VERSION set to 1.26.20261129.214729.
+- Bugs fixed: the [ATTN] line asked the user to act on a tool the program could install itself.
+- Safeguards and edge cases: no installation without SUDO_USER (root or no sudo: nothing is done); the installation output is not shown (trace line only); a failed installation keeps the folder root-only with the [ATTN] line.
+- Checks performed: bash -n; test_collect_all_advise OK (38 tests). Not checked: the installation itself on a host (apt-get is not run in this environment).
+- Action required: none on the hosts; the next run of collect-all-advise.sh installs acl.
+
+### 1.25.20261129.210614 - Logs of the host and of the containers read in xz (.xz) as well as gzip (.gz)
+
+- Reason: the logrotate rules will compress the rotations with xz (smaller), while the older rotations stay in gzip. The archives of the collection and the injection search in the containers must read both.
+- Changes: the search for injection requests in the containers reads each file by its suffix (xzcat for .xz, zcat for .gz, cat otherwise) instead of zcat -f; the glob of the nginx logs and the help texts mention .xz. SCRIPT_VERSION set to 1.25.20261129.210614 (then 1.26, see above).
+- Bugs fixed: zcat -f on an xz file would pass binary data to grep and find nothing.
+- Safeguards and edge cases: the containers need xzcat (package xz-utils, present on Debian); without it, the xz rotations give no result in the search, and the injection search still reports the other files.
+- Checks performed: bash -n; test_collect_all_advise OK (38 tests).
+- Action required: none on the hosts; xz-utils is needed in the containers (it is part of the Debian base system).
+
+
 ### 1.24.20261129.195104 - Logs folder readable by the user who ran sudo (ACL)
 
 - Reason: the raw logs of /var/lib/collect-all-advise/ were readable by root only; the user who runs sudo must be able to read them and to send them, without copying them by hand with root.
@@ -1100,6 +1129,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.212.20261129.210614 - Reads the rotations compressed with xz (.xz)
+
+- Reason: the logrotate rules compress the rotations with xz; the older rotations stay in gzip. The reader of the nginx logs and the sitemap check must read both.
+- Changes: load_agents and the --log-chk-sitemap reader open .xz with lzma, .gz with gzip, others as before; lzma imported at module level. __version__ set to 1.212.20261129.210614.
+- Bugs fixed: none.
+- Safeguards and edge cases: a plain file keeps its seek to the end of large files; only the compressed branches changed.
+- Checks performed: python3 -m py_compile; test_logs_xz. The module test_app_log_live shows failures that also exist on main (environment: commands missing from the test PATH).
+- Action required: none.
+
 
 ### 1.211.20261127.235500 - SQL injection attempts are shown in inverse video, with one pattern list
 
@@ -4452,6 +4491,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.93.20261129.210614 - Reads the rotations compressed with xz (.xz)
+
+- Reason: same as the other readers: the rotations are now compressed with xz, the older ones with gzip.
+- Changes: _open_log opens .xz with lzma; the three direct gzip.open calls (nginx rotations, fail2ban, catch-all) now use _open_log; lzma imported. __version__ set to 2.93.20261129.210614.
+- Bugs fixed: none.
+- Safeguards and edge cases: unreadable files still give OSError and are skipped as before.
+- Checks performed: py_compile; test_logs_xz; test_web_monitor OK (87 tests).
+- Action required: none.
+
+
 ### 2.92.20261118.215549 - Visitors and requests per hour (--hourly)
 
 - Title: new option --hourly: visitors, page views and requests per hour of the day, averaged over the past days, and today.
@@ -5347,6 +5396,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.132.20261129.210614 - Logrotate rules compress with xz; Odoo rule kept 6 months
+
+- Reason: the rotations must be smaller (xz), and the retention of 6 months must apply to every log, Odoo included.
+- Changes: step 11 adds to /etc/logrotate.d/nginx and fail2ban (and to any rule which is not nocompress) compresscmd /usr/bin/xz, uncompresscmd /usr/bin/unxz and compressext .xz, plus "compress" when the rule had none; a rule with nocompress is left alone (warning in --check). The early exit of step 11 no longer skips a rule that still lacks xz. The rule created for the Odoo log (step 11b) is weekly with the number of copies for the target (26 for 6 months, was 13) and compresses with xz. SCRIPT_VERSION set to 2.132.20261129.210614.
+- Bugs fixed: none.
+- Safeguards and edge cases: each rule is copied before the change and checked with logrotate -d (restored on error), as before; the rotations already compressed in .gz are kept and read by every program. An Odoo rule created by 2.131 or earlier is not rewritten by this version: it stays weekly, 13 copies, gzip, until it is changed by hand.
+- Checks performed: bash -n; the sed transformations tested on sample rule files (with and without a compress line, and with nocompress); test_nginx_hardening: the same 3 failures as on main (postgres journal tests).
+- Action required: run nginx-hardening.sh --update on each machine. logrotate is not installed in the development environment: check with logrotate -d /etc/logrotate.d/nginx on a host. For the Odoo rule created earlier, change /etc/logrotate.d/odoo by hand: rotate 26 and compresscmd /usr/bin/xz, uncompresscmd /usr/bin/unxz, compressext .xz.
+
 
 ### 2.131.20261129.195104 - Default log retention of 6 months (was 3)
 
@@ -6527,6 +6586,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.62.20261129.210614 - Reads the rotations compressed with xz (.xz)
+
+- Reason: the click counts read the nginx logs, rotated ones included; the rotations are now compressed with xz.
+- Changes: the count reads the files one by one with lire_journal (xzcat, zcat or cat) instead of zcat -f on the whole list. SCRIPT_VERSION set to 1.62.20261129.210614.
+- Bugs fixed: zcat -f would not decompress an xz rotation.
+- Safeguards and edge cases: the list of files and the awk program are unchanged.
+- Checks performed: bash -n; test_logs_xz; test_nginx_link_page OK (91 tests).
+- Action required: none.
+
+
 ### 1.61.20261122.161500 - Absolute "nofollow" links for the Theme menu and the other theme
 
 - Reason for the request: output of app-log-live.py sent by the administrator on 2026-11-22 at 16:00 (odoo18): about 30 404 answers in one second on /es/website/social/theme-tux.html, theme-quebec.html, theme-ls-dark.html, index.html... from about 30 addresses of proxy networks (steel-axis, truview, cleardocks), each one followed by the JavaScript files of Odoo: a headless browser that read the link page and resolved its relative links from the URL it asked before the redirection (/es/website/social/facebook, 303), not from the address of the page.
@@ -7275,6 +7344,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.101.20261129.210614 - Reads the rotations compressed with xz (.xz)
+
+- Reason: the logrotate rules compress the rotations with xz; the older rotations stay in gzip. The audit of the nginx logs and the investigation of an address must read both, without missing the requests of the xz rotations.
+- Changes: new function lire_journal (xzcat for .xz, zcat for .gz, cat otherwise) replaces zcat -f in the progress reader, the rate-limit reader and the merge of all the rotations (which now also lists the .N.xz files). Help texts: zgrep and xzgrep for the .gz and .xz rotations. SCRIPT_VERSION set to 2.101.20261129.210614.
+- Bugs fixed: zcat -f on an xz file would have passed the binary data through, and the requests of the rotation would have been silently ignored.
+- Safeguards and edge cases: compressed files are detected by their suffix; a plain file is read as before.
+- Checks performed: bash -n; the lire_journal function tested on plain, .gz and .xz files (test_logs_xz). The module test_nginx_log_audit shows failures that also exist on main: the sandbox PATH lacks rm (environment).
+- Action required: none.
+
 
 ### 2.100.20261122.170000 - 404 on static files of Odoo no longer counted in the error rate
 
@@ -8461,6 +8540,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## apps/_advisor.py
 
+### 1.19.20261129.210614 - Reads .xz rotations as well as .gz
+
+- Reason: the tail of the rotated logs is read by the advisor; the rotations are now compressed with xz.
+- Changes: read_tail opens .xz with lzma (and .gz as before). __version__ set to 1.19.20261129.210614.
+- Bugs fixed: none.
+- Safeguards and edge cases: plain files are read as before.
+- Checks performed: py_compile; test_logs_xz (read_tail of an xz rotation gives the last request).
+- Action required: none.
+
+
 ### 1.18.20261120.082630 - Odoo errors over before the last start: information
 
 - Reason for the request: export of odoo-dev, 2026-11-20 06:47: "[problem] Odoo ERROR: OperationalError [recurring: 3 analyses in a row]" for 58 errors of 2026-11-19 12:55 (PostgreSQL stopped), 18 h earlier, while Odoo had started again at 13:02 and nothing happened since: every analysis of a 24 h window read the same event again.
@@ -9174,6 +9263,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.18.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_limites.py
+
+### 1.4.20261129.210614 - Reads .xz rotations as well as .gz
+
+- Reason: the rate-limit reader reads the nginx access logs and their rotations; the rotations are now compressed with xz.
+- Changes: _ouvrir opens .xz with lzma (and .gz as before). __version__ set to 1.4.20261129.210614.
+- Bugs fixed: none.
+- Safeguards and edge cases: plain files are read as before.
+- Checks performed: py_compile.
+- Action required: none.
+
 
 ### 1.3.20261030.153422 - No plural marker "(s)" in the displayed texts
 

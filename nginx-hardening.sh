@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.131.20261129.195104"
+readonly SCRIPT_VERSION="2.132.20261129.210614"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -3720,8 +3720,16 @@ for lr_nom in nginx fail2ban; do
     fi
     lr_su=0
     if [[ "$lr_err" == *"insecure permissions"* ]] && ! grep_q -E '^[[:space:]]*su[[:space:]]' "$lr_f"; then lr_su=1; fi
-    if (( lr_jours >= RETENTION_CIBLE && lr_su == 0 )); then
-        pass "$lr_nom : rotation $lr_fr, $lr_n conservés ≈ $lr_jours jours ($lr_f)"
+    # 1.25 (script 2.131 -> next): the rotations are compressed with xz (.xz). Rotations already kept in .gz stay readable:
+    # every program reads .gz and .xz. A file with "nocompress" is left alone (its compression is a choice of the owner).
+    lr_xz=0
+    if grep_q -E '^[[:space:]]*compresscmd[[:space:]]+/usr/bin/xz' "$lr_f"; then
+        lr_xz=0
+    elif ! grep_q -E '^[[:space:]]*nocompress' "$lr_f"; then
+        lr_xz=1
+    fi
+    if (( lr_jours >= RETENTION_CIBLE && lr_su == 0 && lr_xz == 0 )); then
+        pass "$lr_nom : rotation $lr_fr, $lr_n conservés ≈ $lr_jours jours, compression xz ($lr_f)"
         continue
     fi
     lr_cible=$(( (RETENTION_CIBLE + lr_m - 1) / lr_m ))
@@ -3729,11 +3737,20 @@ for lr_nom in nginx fail2ban; do
     if [[ "$CHECK_ONLY" == "1" ]]; then
         (( lr_su )) && warn "$lr_nom : NE TOURNE PAS — logrotate refuse ($lr_err) ; --update ajoutera la directive « su » à $lr_f."
         (( lr_jours < RETENTION_CIBLE )) && warn "$lr_nom : ≈ $lr_jours jours seulement (rotation $lr_fr, rotate $lr_n) — --update passera à « rotate $lr_cible » (≈ $LOG_RETENTION_MONTHS mois)."
+        (( lr_xz )) && warn "$lr_nom : compression gzip (ou autre) — --update passera à xz (.xz) ; les anciennes rotations .gz restent lisibles."
         continue
     fi
     mkdir -p "$LR_COPIES_DIR"
     [[ -e "$lr_copie" ]] || cp -p "$lr_f" "$lr_copie"
     lr_fait=()
+    if (( lr_xz )); then
+        if grep_q -E '^[[:space:]]*compress[[:space:]]*$' "$lr_f"; then
+            sed -i -E "0,/^([[:space:]]*)compress[[:space:]]*\$/s//\1compress\n\1compresscmd \/usr\/bin\/xz\n\1uncompresscmd \/usr\/bin\/unxz\n\1compressext .xz/" "$lr_f"
+        else
+            sed -i -E "0,/\{[[:space:]]*\$/s//{\n    compress\n    compresscmd \/usr\/bin\/xz\n    uncompresscmd \/usr\/bin\/unxz\n    compressext .xz/" "$lr_f"
+        fi
+        lr_fait+=("compression xz (.xz)")
+    fi
     if (( lr_cible != lr_n )); then
         sed -i -E "0,/^([[:space:]]*)rotate[[:space:]]+[0-9]+/s//\1rotate $lr_cible/" "$lr_f"
         lr_fait+=("« rotate $lr_n » → « rotate $lr_cible » (≈ $LOG_RETENTION_MONTHS mois)")
@@ -3897,23 +3914,24 @@ if [[ "${ODOO_SPECIFIC_STEPS:-yes}" == "yes" && -n "$ODOO_LOGFILE" ]]; then
         pass "Rotation : $ODOO_LOGFILE est couvert par logrotate."
     else
         if [[ "$CHECK_ONLY" == "1" ]]; then
-            warn "Aucune règle logrotate ne mentionne $ODOO_LOGFILE : il grossira sans fin — --update crée $LOGROTATE_DIR/odoo (weekly, rotate 13, compress, copytruncate, missingok, notifempty)."
+            warn "Aucune règle logrotate ne mentionne $ODOO_LOGFILE : il grossira sans fin — --update crée $LOGROTATE_DIR/odoo (weekly, rotate N, compresscmd xz, copytruncate, missingok, notifempty)."
         else
             lr_odoo="$LOGROTATE_DIR/odoo"                              # 2.51: directory of NGINX_HARDENING_LOGROTATE_DIR (was hard-coded /etc/logrotate.d)
             [[ -e "$lr_odoo" ]] && lr_odoo="$LOGROTATE_DIR/odoo-nginx-hardening"       # an "odoo" file already exists (other content): never overwritten
             lr_su=""
+            lr_odoo_n=$(( (RETENTION_CIBLE + 6) / 7 ))                  # weekly rotation: copies needed for the retention target (183 days -> 26)
             lr_proprio=$(stat -c '%U %G' "$ODOO_LOGFILE" 2>/dev/null) || lr_proprio=""
             [[ -n "$lr_proprio" && "$lr_proprio" != "root root" ]] && lr_su="    su $lr_proprio"$'\n'
             if printf '%s\n' "# Généré par nginx-hardening.sh : rotation du journal d'Odoo (logfile de sa configuration)." \
-                    "$ODOO_LOGFILE {" "    weekly" "    rotate 13" "    compress" "    delaycompress" "    copytruncate" "    missingok" "    notifempty" \
+                    "$ODOO_LOGFILE {" "    weekly" "    rotate $lr_odoo_n" "    compress" "    compresscmd /usr/bin/xz" "    uncompresscmd /usr/bin/unxz" "    compressext .xz" "    delaycompress" "    copytruncate" "    missingok" "    notifempty" \
                     "${lr_su%$'\n'}" "}" | grep -v '^$' > "$lr_odoo" 2>/dev/null; then
                 if lr_err3=$(run logrotate -d "$lr_odoo" 2>&1 | grep -m1 -iE '^error:') && [[ -n "$lr_err3" ]]; then
                     warn "$lr_odoo créé mais logrotate -d signale : $lr_err3"
                 else
-                    pass "$lr_odoo créé : $ODOO_LOGFILE tourné chaque semaine, 13 copies compressées conservées (≈ 3 mois)."
+                    pass "$lr_odoo créé : $ODOO_LOGFILE tourné chaque semaine, $lr_odoo_n copies compressées en xz conservées (≈ $LOG_RETENTION_MONTHS mois)."
                 fi
             else
-                warn "Impossible de créer $lr_odoo — à faire à la main (weekly, rotate 13, compress, copytruncate, missingok, notifempty)."
+                warn "Impossible de créer $lr_odoo — à faire à la main (weekly, rotate N, compresscmd xz, copytruncate, missingok, notifempty)."
             fi
         fi
     fi

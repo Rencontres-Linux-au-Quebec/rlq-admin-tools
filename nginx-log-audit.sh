@@ -146,7 +146,17 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.100.20261122.170000"
+readonly SCRIPT_VERSION="2.101.20261129.210614"
+
+# lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
+# The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
+lire_journal() {
+    case "$1" in
+        *.xz) xzcat -- "$1" ;;
+        *.gz) zcat -- "$1" ;;
+        *) cat -- "$1" ;;
+    esac
+}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 # theme_sgr CODE (2.86) : the SGR code as the color theme shows it (--theme N, THEME, NGINX_TOOLS_THEME; apps/_theme.py). Theme 0, no module or no python3: unchanged.
 theme_sgr() {
@@ -955,7 +965,7 @@ lire_chrono() {
     fi
     # shellcheck disable=SC2012  # noms de fichiers de journaux maitrises (pas d'espaces) : ls -tr suffit
     ls -1tr -- "$@" 2>/dev/null | while IFS= read -r f; do
-        if [[ -r "$f" ]]; then progres_detail "  lecture de $(basename "$f") ($(taille_lisible "$f"))"; zcat -f -- "$f"; fi
+        if [[ -r "$f" ]]; then progres_detail "  lecture de $(basename "$f") ($(taille_lisible "$f"))"; lire_journal "$f"; fi
     done 2>/dev/null || true
 }
 
@@ -1361,7 +1371,7 @@ limites_debit_ip() {
     [[ -n "${ERROR_LOG:-}" ]] || return 0
     for f in "$ERROR_LOG"*; do
         [[ -r "$f" ]] || continue
-        zcat -f -- "$f" 2>/dev/null
+        lire_journal "$f" 2>/dev/null
     done | grep -F "client: $ip," | grep -F 'limiting requests' \
          | sed -nE 's/.*by zone "([^"]+)".*/\1/p' | sort | uniq -c | sort -rn \
          | awk '{ printf "%s refus par la zone %s\n", $1, $2 }' || true
@@ -1468,7 +1478,7 @@ merge_all_rotations() {
     dir=$(dirname "$base")
     base_name=$(basename "$base")
     shopt -s nullglob
-    local raw_files=("$dir/$base_name" "$dir/$base_name".[0-9]* "$dir/$base_name".[0-9]*.gz)
+    local raw_files=("$dir/$base_name" "$dir/$base_name".[0-9]* "$dir/$base_name".[0-9]*.gz "$dir/$base_name".[0-9]*.xz)
     shopt -u nullglob
     local files=()
     if [[ ${#raw_files[@]} -gt 0 ]]; then
@@ -1480,13 +1490,9 @@ merge_all_rotations() {
     for f in "${files[@]}"; do
         [[ -f "$f" ]] || continue
         n_f=$((n_f + 1))
-        gz=""; if [[ "$f" == *.gz ]]; then gz=", compressé"; fi
+        gz=""; if [[ "$f" == *.gz || "$f" == *.xz ]]; then gz=", compressé"; fi
         progres_detail "Lecture du journal $n_f/$total_f : $(basename "$f") ($(taille_lisible "$f")$gz)"
-        if [[ "$f" == *.gz ]]; then
-            zcat "$f" >> "$out" 2>/dev/null || true
-        else
-            cat "$f" >> "$out" 2>/dev/null || true
-        fi
+        lire_journal "$f" >> "$out" 2>/dev/null || true
         progres_point "$n_f"
         printf '%s\n' "$f"
     done
@@ -3741,7 +3747,7 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     fi
     inv_portee="dans tout l'historique disponible"
     (( INV_REFUS > 0 )) && inv_portee="$inv_portee, dont $INV_REFUS refusées par nginx (blocked-probes.log)"
-    investigate_and_propose "$INV_REC" "$(dirname "${ORIG_ACCESS_LOG:-$ACCESS_LOG}")/$(basename "${ORIG_ACCESS_LOG:-$ACCESS_LOG}")*  (zgrep pour les .gz)" "$inv_portee"
+    investigate_and_propose "$INV_REC" "$(dirname "${ORIG_ACCESS_LOG:-$ACCESS_LOG}")/$(basename "${ORIG_ACCESS_LOG:-$ACCESS_LOG}")*  (zgrep et xzgrep pour les .gz et .xz)" "$inv_portee"
     if [[ "$ENQUETE_INCOHERENTE" != "1" ]]; then recommander; fi
     # The question only in a terminal, as root, without --no-prompt (otherwise the advice already gives the command).
     if [[ "$INV_PROPOSER" == "1" && "$INV_VERDICT" == BANNIR && "$NO_PROMPT" != "1" && -t 0 && -t 1 && "$EUID" -eq 0 ]]; then confirm_and_ban "$INVESTIGATE_IP"; fi
