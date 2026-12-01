@@ -19,12 +19,16 @@
 #       fail2ban : bans; Linux : failed SSH logins, system errors (out of memory, I/O errors, segfaults, failed units);
 #       Odoo (logic of app-log-live.py) : HTTP 5xx answers of Odoo, slow requests (SQL time + Python time >= 5 s, as --slow of
 #       app-log-live), ERROR / CRITICAL / tracebacks; PostgreSQL : ERROR lines. A day without any log of a host is "n/d", never 100.
+#   * Stops of Odoo (0.4): read in the app-log-live logs (systemd "Stopping" / "Started" lines of the Odoo service, and the
+#     refused connections of nginx to Odoo, cut 5 minutes apart as in app-log-live.py). Each stop is shown with its length in seconds; the nginx 5xx, Odoo 5xx, slow requests, Odoo
+#     errors and PostgreSQL errors written during a stop (and OUTAGE_MARGIN seconds after it) are not counted in the score: they are
+#     the effect of the stop (an update, a restart), shown apart in the report.
 #   * Lynis (lynis audit system) runs on every host of HOSTS by default: local, LXC (pct exec) or VM (ssh with sudo -n). Lynis is
 #     installed on the host when it is missing (--no-install refuses). The hardening index is a static state, shown beside the scores.
 #   * Writes, only in --output (default /var/lib/linux-scores): scores.tsv, linux-scores.html (one self-contained file with links),
 #     lynis/HOST.dat. Never bans, never restarts a service, never changes the configuration of a server.
 # Configuration (common rule): /etc/default/linux-scores.conf THEN ~/.linux-scores.conf (the last one wins; keys DAYS, HOSTS, HTML,
-# INPUT, LANGUAGE, OUTPUT, YEAR); -c/--config: that file ALONE; the command line takes priority.
+# INPUT, LANGUAGE, OUTAGE_MARGIN, OUTPUT, YEAR); -c/--config: that file ALONE; the command line takes priority.
 #
 # Usage:
 #   linux-scores.py                                      after collect-all-advise.sh: archives of /var/lib/collect-all-advise
@@ -32,7 +36,7 @@
 #   linux-scores.py --no-lynis                           without the Lynis audit (the stored reports are read)
 #   linux-scores.py --config-merge                       rewrite the configuration file from the new default, keeping the values
 #   --changelog, --config FILE, --config-merge, --days N, --html FILE, --input PATH, --lang fr|en, --no-color, --no-install,
-#   --no-lynis, --output DIR, --version, --year YYYY
+#   --no-lynis, --outage-margin SECONDS, --output DIR, --version, --year YYYY
 
 import argparse
 import collections
@@ -52,7 +56,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.3.20261129.215500"
+__version__ = "0.4.20261130.223108"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -64,6 +68,8 @@ LYNIS_LOG = "/var/log/lynis.log"
 LYNIS_TIMEOUT_S = 1200
 ARCHIVE_MAX_AGE_H = 36              # older collection: a warning (run collect-all-advise.sh first)
 ODOO_SLOW_S = 5.0                   # same default as app-log-live.py --slow
+OUTAGE_MARGIN_S = 120               # 0.4: errors of the first seconds after a stop of Odoo are not counted either (cold start)
+OUTAGE_MERGE_S = 120                # 0.4: two stops less than this apart are one stop (an update restarts Odoo several times)
 TRUE_WORDS = ("1", "true", "yes", "oui", "on", "vrai")
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -84,11 +90,24 @@ SSH_FAIL_RE = re.compile(r"Failed password|Invalid user|authentication failure",
 SYS_ERR_RE = re.compile(r"out of memory|killed process|i/o error|buffer i/o error|ext4-fs error|\bbug:|soft lockup|hung task|"
                         r"segfault|kernel panic|failed with result|failed to start", re.I)
 SYSTEM_NAME_RE = re.compile(r"^(syslog|auth\.log|kern\.log|messages)(\.|$)")
-ODOO_NAME_RE = re.compile(r"^app-log-live-(?:[a-z0-9]+-)?\d{4}-\d{2}-\d{2}\.log(?:\.gz|\.xz)?$")   # not the -print-* files
-ODOO_HTTP_RE = re.compile(r"HTTP/\d\.\d (\d{3})\s+\S+\s+(\d+)\s+([\d.]+)\s+([\d.]+)")           # code, size, SQL s, Python s
+ODOO_NAME_RE = re.compile(r"^app-log-live-(?:[a-z0-9]+-)?(\d{4}-\d{2}-\d{2})\.log(?:\.gz|\.xz)?$")   # not the -print-* files
+# request line: "HTTP/1.1 CODE SIZE QUERIES SQL-s PYTHON-s" (before 2026-11-09) or "H1.1 CODE SIZE QUERIES SQL-s PYTHON-s" (since)
+ODOO_HTTP_RE = re.compile(r"(?:HTTP/|\bH)\d(?:\.\d)? (\d{3})\s+\S+\s+(\d+)\s+([\d.]+)\s+([\d.]+)(?:\s|$)")
 ODOO_ERROR_RE = re.compile(r"\s(?:ERROR|CRITICAL)\s|Traceback \(most recent call last\)")
+# 0.4: lines of app-log-live since 2026-11-09 carry only the time, the day is the one of the file name: "03:11:26.13 odoo  ERR  ..."
+CLOCK_LINE_RE = re.compile(r"^(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?\s+(\S+?):?\s+(\S+)")
+CLOCK_ERROR_LEVELS = ("ERR", "ERROR", "CRIT", "CRITICAL")
 PG_ERROR_RE = re.compile(r" ERROR: ")
 DATE_START_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[ T]")
+DATE_TIME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
+NGINX_TIME_RE = re.compile(r"^(\d{2})/([A-Z][a-z]{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})")
+SERVICE_EVENT_RE = re.compile(r"systemd: (Stopping|Started) \S+\.service")
+WERKZEUG_RUNNING_RE = re.compile(r"HTTP service \(werkzeug\) running")
+# nginx could not reach Odoo (same rule as app-log-live.py): each refused connection, cut into interruptions 5 minutes apart (1.187)
+UPSTREAM_ERROR_RE = re.compile(r"while connecting to upstream|upstream timed out|no live upstreams|upstream prematurely closed|"
+                               r"while reading response header from upstream")
+INTERRUPTION_GAP_S = 300
+EXCLUDABLE = ("http5xx", "odoo_5xx", "odoo_slow", "odoo_errors", "pg_errors")    # 0.4: not counted during a stop of Odoo
 LYNIS_INDEX_RE = re.compile(r"^hardening_index=(\d+)")
 COLORS = {"bold": "\x1b[1m", "cyan": "\x1b[36m", "green": "\x1b[32m", "yellow": "\x1b[33m", "red": "\x1b[31m", "off": "\x1b[0m"}
 SCHEMA = {                          # configuration key: (argparse destination, type)
@@ -97,6 +116,7 @@ SCHEMA = {                          # configuration key: (argparse destination, 
     "HTML": ("html", str),
     "INPUT": ("input", str),
     "LANGUAGE": ("lang", str),
+    "OUTAGE_MARGIN": ("outage_margin", int),
     "OUTPUT": ("output", str),
     "YEAR": ("year", int),
 }
@@ -175,6 +195,12 @@ def classify(rel):
     return None
 
 
+def file_day(rel):
+    """0.4: the day of an app-log-live file, from its name (app-log-live-odoo18-2026-11-27.log -> 2026-11-27), or None."""
+    match = ODOO_NAME_RE.match(os.path.basename(rel))
+    return match.group(1) if match else None
+
+
 def read_lines(opener_source, label):
     """Lines of a file object (plain or gzip, text mode is decided by the caller); an unreadable file gives a note."""
     try:
@@ -196,7 +222,27 @@ def file_lines(path):
 
 def new_day():
     return collections.Counter({"requests": 0, "http5xx": 0, "probes444": 0, "attacks": 0, "bans": 0, "ssh_fail": 0, "sys_err": 0,
-                                "odoo_5xx": 0, "odoo_slow": 0, "odoo_errors": 0, "pg_errors": 0})
+                                "odoo_5xx": 0, "odoo_slow": 0, "odoo_errors": 0, "pg_errors": 0,
+                                "odoo_stops": 0, "odoo_down_s": 0, "not_counted": 0})
+
+
+def local_dt(text_date, hour, minute, second):
+    """Naive local date and time (every log of a host writes its local time), or None."""
+    try:
+        return dt.datetime.fromisoformat(f"{text_date}T{int(hour):02d}:{int(minute):02d}:{int(second):02d}")
+    except ValueError:
+        return None
+
+
+def merge_outages(intervals, gap_s=OUTAGE_MERGE_S):
+    """[(start, end)] -> the stops of Odoo, merged when they overlap or are less than gap_s apart, sorted."""
+    merged = []
+    for start, end in sorted(intervals):
+        if merged and (start - merged[-1][1]).total_seconds() <= gap_s:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [(start, end) for start, end in merged]
 
 
 class HostState:
@@ -206,9 +252,14 @@ class HostState:
         self.name = name
         self.days = collections.defaultdict(new_day)
         self.details = collections.defaultdict(lambda: {"families": collections.Counter(), "attack_ips": collections.Counter(),
-                                                        "banned": [], "errors": [], "odoo_samples": [], "slow": 0})
+                                                        "banned": [], "errors": [], "odoo_samples": [], "slow": 0,
+                                                        "outages": [], "not_counted": collections.Counter(), "not_counted_samples": []})
         self.files = collections.Counter()
         self.seen = {}                  # (kind, line) -> file: the same line in two files (two archives, default and vhost logs) counts once
+        self.events = []                # 0.4: (day, key, local time or None, sample or None, PostgreSQL?): counted after the stops are known
+        self.service = []               # 0.4: (local time, "stop" | "start") of the Odoo service (systemd lines of app-log-live)
+        self.refused = []               # 0.4: local times when nginx could not reach Odoo (app-log-live lines of the nginx error log)
+        self.outages = []               # 0.4: the merged stops of Odoo (finish)
 
     def take(self, kind, line, file_key):
         key = hash((kind, line))
@@ -217,8 +268,8 @@ class HostState:
         self.seen.setdefault(key, file_key)
         return True
 
-    def feed(self, kind, line, file_key, year):
-        """One line of a log of this host (kind given by classify)."""
+    def feed(self, kind, line, file_key, year, file_date=None):
+        """One line of a log of this host (kind given by classify; file_date: the day of an app-log-live file, from its name)."""
         if not line or not self.take(kind, line, file_key):
             return
         if kind == "nginx":
@@ -228,26 +279,32 @@ class HostState:
         elif kind == "system":
             self._system(line, year)
         elif kind == "odoo":
-            self._odoo(ANSI_RE.sub("", line))
+            self._odoo(ANSI_RE.sub("", line), file_date)
         elif kind == "pg":
             self._pg(line)
+
+    def _event(self, day, key, when, sample=None, pg=False):
+        self.days[day]
+        self.events.append((day, key, when, sample, pg))
 
     def _nginx(self, line):
         match = ACCESS_RE.match(line)
         if not match:
             return
-        day_part = match.group("ts").split(":", 1)[0].split("/")          # "29/Nov/2026", English month names read by hand
-        if len(day_part) != 3 or day_part[1] not in MONTHS:
+        clock = NGINX_TIME_RE.match(match.group("ts"))                 # "29/Nov/2026:01:35:45 -0500", English month names read by hand
+        if not clock or clock.group(2) not in MONTHS:
             return
         try:
-            day = dt.date(int(day_part[2]), MONTHS[day_part[1]], int(day_part[0])).isoformat()
+            when = dt.datetime(int(clock.group(3)), MONTHS[clock.group(2)], int(clock.group(1)),
+                               int(clock.group(4)), int(clock.group(5)), int(clock.group(6)))
         except ValueError:
             return
+        day = when.date().isoformat()
         counter = self.days[day]
         status = int(match.group("status"))
         counter["requests"] += 1
         if 500 <= status <= 599:
-            counter["http5xx"] += 1
+            self._event(day, "http5xx", when)
         if status == 444:
             counter["probes444"] += 1
         decoded = urllib.parse.unquote_plus(match.group("url"))
@@ -285,36 +342,101 @@ class HostState:
             if len(self.details[day]["errors"]) < 10:
                 self.details[day]["errors"].append(line[:300])
 
-    def _odoo(self, line):
-        """app-log-live logic: a request line "HTTP/1.1 CODE - SIZE SQL-s PYTHON-s", an ERROR / CRITICAL line, a traceback."""
-        stamp = DATE_START_RE.match(line)
-        if not stamp:
+    def _odoo(self, line, file_date=None):
+        """app-log-live logic: a request line "HTTP/1.1 CODE - SIZE SQL-s PYTHON-s" (or "H1.1 ..."), an ERROR / CRITICAL line, a
+        traceback; 0.4: the start and stop lines of the Odoo service and the refused connections of nginx (stops of Odoo). The
+        summary lines of app-log-live (« interruption de ... à ... ») are not read: before its 1.187 they joined several restarts."""
+        stamp = DATE_TIME_RE.match(line)
+        clock = None if stamp else CLOCK_LINE_RE.match(line)
+        if stamp:                                                       # before 2026-11-09: "2026-10-13 00:00:16.88 odoo18 odoo INFO ..."
+            when = local_dt(f"{stamp.group(1)}-{stamp.group(2)}-{stamp.group(3)}", stamp.group(4), stamp.group(5), stamp.group(6))
+            error = ODOO_ERROR_RE.search(line)
+        elif clock and file_date:                                       # since 2026-11-09: "03:11:26.13 odoo  ERR ..." (day of the file)
+            when = local_dt(file_date, clock.group(1), clock.group(2), clock.group(3))
+            error = clock.group(4) == "odoo" and clock.group(5) in CLOCK_ERROR_LEVELS
+        else:
             return
-        day = stamp.group(1)
+        if when is None:
+            return
+        day = when.date().isoformat()
         self.days[day]
+        event = SERVICE_EVENT_RE.search(line)
+        if event:
+            self.service.append((when, "stop" if event.group(1) == "Stopping" else "start"))
+            return
+        if UPSTREAM_ERROR_RE.search(line):
+            self.refused.append(when)
+            return
+        if WERKZEUG_RUNNING_RE.search(line):                            # Odoo answers again (also when no "Started" line was logged)
+            self.service.append((when, "running"))
         match = ODOO_HTTP_RE.search(line)
         if match:
             code = int(match.group(1))
             if 500 <= code <= 599:
-                self.days[day]["odoo_5xx"] += 1
-                self._sample(day, line)
+                self._event(day, "odoo_5xx", when, "Odoo: " + line[:300])
             if float(match.group(3)) + float(match.group(4)) >= ODOO_SLOW_S:
-                self.days[day]["odoo_slow"] += 1
-                self.details[day]["slow"] += 1
-        elif ODOO_ERROR_RE.search(line):
-            self.days[day]["odoo_errors"] += 1
-            self._sample(day, line)
+                self._event(day, "odoo_slow", when)
+        elif error:
+            self._event(day, "odoo_errors", when, "Odoo: " + line[:300])
 
     def _pg(self, line):
-        stamp = DATE_START_RE.match(line)
+        stamp = DATE_TIME_RE.match(line)
         if stamp and PG_ERROR_RE.search(line):
-            self.days[stamp.group(1)]["pg_errors"] += 1
-            self._sample(stamp.group(1), line, pg=True)
+            day = f"{stamp.group(1)}-{stamp.group(2)}-{stamp.group(3)}"
+            self._event(day, "pg_errors", local_dt(day, stamp.group(4), stamp.group(5), stamp.group(6)), "PostgreSQL: " + line[:300], True)
 
-    def _sample(self, day, line, pg=False):
+    def _sample(self, day, line):
         samples = self.details[day]["odoo_samples"]
         if len(samples) < 10:
-            samples.append(("PostgreSQL: " if pg else "Odoo: ") + line[:300])
+            samples.append(line)
+
+    def finish(self, margin_s=OUTAGE_MARGIN_S):
+        """0.4: the stops of Odoo (service stopped until it starts again, interruptions seen by nginx), merged; then the counts: an
+        nginx 5xx, Odoo 5xx, slow request, Odoo error or PostgreSQL error written during a stop or margin_s seconds after it is not
+        counted in the score (it is the effect of the stop: an update, a restart), only shown apart."""
+        intervals = []
+        for when in sorted(self.refused):
+            if intervals and (when - intervals[-1][1]).total_seconds() <= INTERRUPTION_GAP_S:
+                intervals[-1][1] = when
+            else:
+                intervals.append([when, when])
+        intervals = [tuple(pair) for pair in intervals]
+        stopped_at = None
+        starts = []
+        for when, what in sorted(self.service):
+            if what == "stop":
+                stopped_at = stopped_at or when
+            else:
+                if what == "start":
+                    starts.append(when)
+                if stopped_at is not None:
+                    intervals.append((stopped_at, when))
+                    stopped_at = None
+        if stopped_at is not None:                                      # still stopped at the end of the logs: a stop of 0 s, shown
+            intervals.append((stopped_at, stopped_at))
+        self.outages = merge_outages(intervals)
+        for start, end in self.outages:
+            day = start.date().isoformat()
+            counter = self.days[day]
+            counter["odoo_stops"] += 1
+            counter["odoo_down_s"] += int((end - start).total_seconds())
+            self.details[day]["outages"].append((start, end, sum(1 for s in starts if start <= s <= end)))
+        self.refused = []
+        margin = dt.timedelta(seconds=max(0, margin_s))
+        for day, key, when, sample, _pg in self.events:
+            stopped = when is not None and any(start <= when <= end + margin for start, end in self.outages)
+            if stopped:
+                self.days[day]["not_counted"] += 1
+                self.details[day]["not_counted"][key] += 1
+                if sample and len(self.details[day]["not_counted_samples"]) < 5:
+                    self.details[day]["not_counted_samples"].append(sample)
+                continue
+            self.days[day][key] += 1
+            if key == "odoo_slow":
+                self.details[day]["slow"] += 1
+            if sample:
+                self._sample(day, sample)
+        self.events = []
 
 
 def penalties(counter):
@@ -404,8 +526,9 @@ def ingest_archives(archives, hosts, year, warnings):
                         stream = lzma.LZMAFile(stream)
                     lines = (raw.decode("utf-8", "replace").rstrip("\n") for raw in stream)
                     file_key = (file_index, member.name)
+                    file_date = file_day(rel) if kind == "odoo" else None
                     for line in read_lines(lines, f"{archive}:{member.name}"):
-                        state.feed(kind, line, file_key, year)
+                        state.feed(kind, line, file_key, year, file_date)
         except (tarfile.TarError, OSError, EOFError) as error:
             warnings.append(say(f"archive illisible : {archive} ({error})", f"unreadable archive: {archive} ({error})"))
 
@@ -429,8 +552,9 @@ def ingest_folders(root, hosts, year, warnings):
                 if kind is None:
                     continue
                 state.files[kind] += 1
+                file_date = file_day(rel) if kind == "odoo" else None
                 for line in file_lines(full):
-                    state.feed(kind, line, full, year)
+                    state.feed(kind, line, full, year, file_date)
     if not candidates:
         warnings.append(say(f"aucun dossier d'hôte dans {root}", f"no host folder in {root}"))
 
@@ -494,12 +618,12 @@ def band(score):
 def write_tsv(path, rows):
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("host\tdate\tscore\trequests\tnginx_5xx\tattacks\tbans\tssh_fail\tsys_err\tprobes_444\t"
-                     "odoo_5xx\todoo_slow\todoo_errors\tpg_errors\n")
+                     "odoo_5xx\todoo_slow\todoo_errors\tpg_errors\todoo_stops\todoo_down_s\tnot_counted\n")
         for row in rows:
             handle.write("\t".join(str(value) for value in row) + "\n")
 
 
-def build_html(hosts, lynis, period, generated, year_used):
+def build_html(hosts, lynis, period, generated, year_used, margin_s=OUTAGE_MARGIN_S):
     """One self-contained HTML file: summary, a section per host with its days, the details of the days with penalties, links."""
     def cell(score):
         if score is None:
@@ -529,7 +653,8 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
     out.append("</nav>")
 
     out.append("<h2>Résumé du dernier jour</h2><table><tr><th class='l'>Hôte</th><th>Pointage</th><th>Indice Lynis</th>"
-               "<th>Avertissements Lynis</th><th>Jours sans données</th></tr>")
+               "<th>Avertissements Lynis</th><th>Jours sans données</th><th>Arrêts d'Odoo (période)</th>"
+               "<th>Durée des arrêts (s)</th></tr>")
     for name, state in hosts.items():
         last = next((d for d in reversed(period) if state.days.get(d)), None)
         lynis_info = lynis.get(name)
@@ -537,8 +662,10 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
         index = lynis_info["index"] if lynis_info and lynis_info["index"] is not None else "n/d"
         warnings_count = len(lynis_info["warnings"]) if lynis_info else "n/d"
         score = score_of(state.days[last]) if last else None
+        stops = sum(state.days[d]["odoo_stops"] for d in period if state.days.get(d))
+        down = sum(state.days[d]["odoo_down_s"] for d in period if state.days.get(d))
         out.append(f"<tr><td class='l'><a href='#{anchor('h', name)}'>{html.escape(name)}</a></td><td>{cell(score)}</td>"
-                   f"<td>{index}</td><td>{warnings_count}</td><td>{missing}</td></tr>")
+                   f"<td>{index}</td><td>{warnings_count}</td><td>{missing}</td><td>{stops}</td><td>{down}</td></tr>")
     out.append("</table>")
 
     for name, state in hosts.items():
@@ -547,24 +674,39 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
             f"{kind} {count}" for kind, count in sorted(state.files.items())) + "</p>")
         out.append("<table><tr><th class='l'>Jour</th><th>Pointage</th><th>Requêtes</th><th>5xx nginx</th><th>Attaques</th>"
                    "<th>Bannissements</th><th>Échecs SSH</th><th>Erreurs système</th><th>Sondes 444</th>"
-                   "<th>Odoo 5xx</th><th>Odoo lentes</th><th>Odoo erreurs</th><th>PostgreSQL erreurs</th></tr>")
+                   "<th>Odoo 5xx</th><th>Odoo lentes</th><th>Odoo erreurs</th><th>PostgreSQL erreurs</th>"
+                   "<th>Arrêts d'Odoo</th><th>Arrêt (s)</th><th>Non comptées (arrêt)</th></tr>")
         for day in period:
             counter = state.days.get(day)
             row_id = anchor("d", name, day)
             if not counter:
-                out.append(f"<tr id='{row_id}'><td class='l'>{day}</td><td>{cell(None)}</td><td colspan='11'></td></tr>")
+                out.append(f"<tr id='{row_id}'><td class='l'>{day}</td><td>{cell(None)}</td><td colspan='14'></td></tr>")
                 continue
             out.append(f"<tr id='{row_id}'><td class='l'><a href='#{row_id}'>{day}</a></td><td>{cell(score_of(counter))}</td>"
                        f"<td>{counter['requests']}</td><td>{counter['http5xx']}</td><td>{counter['attacks']}</td>"
                        f"<td>{counter['bans']}</td><td>{counter['ssh_fail']}</td><td>{counter['sys_err']}</td>"
                        f"<td>{counter['probes444']}</td><td>{counter['odoo_5xx']}</td><td>{counter['odoo_slow']}</td>"
-                       f"<td>{counter['odoo_errors']}</td><td>{counter['pg_errors']}</td></tr>")
+                       f"<td>{counter['odoo_errors']}</td><td>{counter['pg_errors']}</td><td>{counter['odoo_stops']}</td>"
+                       f"<td>{counter['odoo_down_s']}</td><td>{counter['not_counted']}</td></tr>")
         out.append("</table>")
 
-        for day in reversed([d for d in period if state.days.get(d) and score_of(state.days[d]) < 100]):
+        for day in reversed([d for d in period if state.days.get(d) and (score_of(state.days[d]) < 100 or state.days[d]["odoo_stops"]
+                                                                          or state.days[d]["not_counted"])]):
             detail = state.details.get(day, {})
             causes = ", ".join(f"{key} -{value:.1f}" for key, value in penalties(state.days[day]).items() if value > 0)
             out.append(f"<h3 id='{anchor('d', name, day)}-detail'><a href='#{anchor('d', name, day)}'>{day}</a> : {html.escape(causes)}</h3>")
+            for start, end, starts in detail.get("outages", ()):
+                seconds = int((end - start).total_seconds())
+                end_text = f"{end:%H:%M:%S}" if end.date() == start.date() else f"{end:%Y-%m-%d %H:%M:%S}"
+                out.append(f"<p class='small'>Arrêt d'Odoo : de {start:%H:%M:%S} à {end_text}, <b>{seconds} s</b>"
+                           + (f", {starts} démarrage(s) du service" if starts else "") + "</p>")
+            if detail.get("not_counted"):
+                labels = {"http5xx": "5xx nginx", "odoo_5xx": "5xx Odoo", "odoo_slow": "Odoo lentes", "odoo_errors": "erreurs Odoo",
+                          "pg_errors": "erreurs PostgreSQL"}
+                out.append(f"<p class='small'>Non comptées dans le pointage (pendant un arrêt d'Odoo ou {margin_s} s après) : " + html.escape(
+                    ", ".join(f"{labels.get(k, k)} {v}" for k, v in detail["not_counted"].most_common())) + "</p>")
+                if detail.get("not_counted_samples"):
+                    out.append("<pre>" + html.escape("\n".join(detail["not_counted_samples"])) + "</pre>")
             if detail.get("families"):
                 out.append("<p class='small'>Familles d'attaque : " + html.escape(", ".join(
                     f"{k} ({v})" for k, v in detail["families"].most_common())) + "</p>")
@@ -585,7 +727,7 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
             out.append("<h3>Suggestions Lynis</h3><ul class='small'>" + "".join(
                 f"<li>{html.escape(s)}</li>" for s in lynis_info["suggestions"][:40]) + "</ul>")
 
-    out.append("""<h2>Méthode</h2>
+    out.append(f"""<h2>Méthode</h2>
 <p class="small">Pénalités par jour, chacune plafonnée (le total ramené à 0 au minimum) : 5xx nginx (25 points au plus, seulement à partir de
 20 requêtes) ; requêtes d'injection (3 points chacune, 30 au plus) ; bannissements fail2ban (3 chacun, 15 au plus) ; échecs SSH
 (1 point par 20, 15 au plus) ; erreurs système (5 chacune, 20 au plus) ; sondes 444 (1 point par 100, 10 au plus) ;
@@ -593,6 +735,11 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
 erreurs ERROR / CRITICAL d'Odoo (1 point par 5, 15 au plus) ; erreurs PostgreSQL (1 point par 10, 10 au plus).
 Une requête d'injection est une requête dont l'URL décodée contient une famille connue (union, error, order-by, boolean, time, schema).
 Un pointage élevé ne prouve pas l'absence d'injection : seul le côté PostgreSQL peut le montrer (sqli-investigate, odoo-sql-maint).</p>
+<p class="small">Arrêts d'Odoo : lus dans les journaux d'app-log-live (lignes systemd « Stopping » puis « Started » du service d'Odoo, et
+connexions refusées par Odoo vues par nginx, regroupées comme dans app-log-live : moins de 5 minutes d'écart) ; deux arrêts à moins de {OUTAGE_MERGE_S} s d'écart n'en font qu'un (une mise à jour redémarre Odoo
+plusieurs fois). Les 5xx nginx, 5xx Odoo, requêtes lentes, erreurs d'Odoo et erreurs PostgreSQL écrites pendant un arrêt, ou dans les
+{margin_s} s qui suivent, ne sont pas comptées dans le pointage : elles sont l'effet de l'arrêt (mise à jour, redémarrage) et sont
+montrées à part (colonne « Non comptées (arrêt) »). Un arrêt n'enlève aucun point par lui-même.</p>
 </body></html>""")
     return "".join(out)
 
@@ -659,6 +806,9 @@ def build_parser():
     parser.add_argument("--no-color", action="store_true", help="No colours in the terminal output")
     parser.add_argument("--no-install", action="store_true", help="Never install Lynis on a host where it is missing")
     parser.add_argument("--no-lynis", action="store_true", help="No Lynis audit: the reports stored in the output folder are read")
+    parser.add_argument("--outage-margin", type=int, default=None, metavar="SECONDS",
+                        help=f"Errors written during a stop of Odoo and this many seconds after it are not counted in the score "
+                             f"(default: OUTAGE_MARGIN of the configuration, else {OUTAGE_MARGIN_S})")
     parser.add_argument("--output", default=None, metavar="DIR", help=f"Folder of the results (default: {DEFAULT_OUTPUT})")
     parser.add_argument("--version", action="version", version=f"{SCRIPT_NAME}.py version {__version__}")
     parser.add_argument("--year", type=int, default=None, metavar="YYYY",
@@ -747,9 +897,17 @@ def main(argv=None):
     if not hosts:
         eprint(say("[FAIL] Aucun journal lisible dans la collecte.", "[FAIL] No readable log in the collection."))
         return 1
+    margin = OUTAGE_MARGIN_S if args.outage_margin is None else max(0, args.outage_margin)
     for name, state in sorted(hosts.items()):
+        state.finish(margin)
         print(f"  {status_tag('trace')} {name}: " + say(f"{len(state.days)} jour(s) avec données",
                                                        f"{len(state.days)} day(s) with data"))
+        if state.outages:
+            down = sum(int((end - start).total_seconds()) for start, end in state.outages)
+            ignored = sum(c["not_counted"] for c in state.days.values())
+            print(f"  {status_tag('attn')} {name}: " + say(
+                f"{len(state.outages)} arrêt(s) d'Odoo, {down} s en tout ; {ignored} erreur(s) pendant les arrêts (+{margin} s) non comptées",
+                f"{len(state.outages)} stop(s) of Odoo, {down} s in all; {ignored} error(s) during the stops (+{margin} s) not counted"))
 
     period = sorted({day for state in hosts.values() for day in state.days})
     if args.days and period:
@@ -764,11 +922,12 @@ def main(argv=None):
                 continue
             rows.append((name, day, score_of(counter), counter["requests"], counter["http5xx"], counter["attacks"], counter["bans"],
                          counter["ssh_fail"], counter["sys_err"], counter["probes444"], counter["odoo_5xx"], counter["odoo_slow"],
-                         counter["odoo_errors"], counter["pg_errors"]))
+                         counter["odoo_errors"], counter["pg_errors"], counter["odoo_stops"], counter["odoo_down_s"],
+                         counter["not_counted"]))
     tsv_path = os.path.join(output_dir, "scores.tsv")
     write_tsv(tsv_path, rows)
     generated = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-    report = build_html(hosts, lynis_results, period, generated, year)
+    report = build_html(hosts, lynis_results, period, generated, year, margin)
     os.makedirs(os.path.dirname(os.path.abspath(html_path)), exist_ok=True)
     with open(html_path, "w", encoding="utf-8") as handle:
         handle.write(report)

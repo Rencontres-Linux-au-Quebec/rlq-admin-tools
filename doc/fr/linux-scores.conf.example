@@ -21,6 +21,10 @@
 # Langue des messages : fr ou en (défaut : fr)
 # LANGUAGE=fr
 
+# Erreurs non comptées après un arrêt d'Odoo : les 5xx, requêtes lentes et erreurs d'Odoo ou de PostgreSQL écrites pendant un arrêt
+# d'Odoo (mise à jour, redémarrage) et ce nombre de secondes après ne comptent pas dans le pointage (défaut : 120)
+# OUTAGE_MARGIN=120
+
 # Dossier des résultats : scores.tsv, linux-scores.html, lynis/ (défaut : /var/lib/linux-scores)
 # OUTPUT=/var/lib/linux-scores
 

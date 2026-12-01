@@ -5096,11 +5096,30 @@ class AppLogLive169(unittest.TestCase):
         _n, lignes = s.health()
         texte = T(ANSI.sub("", "\n".join(lignes)))
         self.assertIn("⚠ Odoo injoignable depuis nginx (erreurs upstream) : 26 · interruptions : 1", texte)
-        self.assertIn("(4 min 46 s)", texte)
+        self.assertIn("(4 min 46 s = 286 s)", texte)                                 # 1.213: the seconds too
         s.nginx_errors[("ERROR", refus + " y")] = 3
         s.nginx_errors_time[("ERROR", refus + " y")] = [t + 3000, t + 3010]
         _n, lignes = s.health()
         self.assertIn("✖ Odoo injoignable depuis nginx (erreurs upstream) : 29 · interruptions : 2", T(ANSI.sub("", "\n".join(lignes))))
+
+    def test_213_secondes_de_l_interruption_et_du_redemarrage(self):
+        """1.213 (PROD 2026-11-27, mise à jour d'Odoo) : la durée aussi en secondes, et les secondes du redémarrage d'Odoo."""
+        self.assertEqual(self.m.clock_span_seconds(45), "45 s")
+        self.assertEqual(self.m.clock_span_seconds(934), "15 min 34 s = 934 s")
+        s = self.m.Stats(5.0)
+        t = time.time() - 7200
+        refus = "[error] N#N: *N connect() failed (N: Connection refused) while connecting to upstream, client: N.N.N.N, request: \"GET / HTTP/N.N\""
+        s.nginx_errors[("ERROR", refus)] = 48
+        s.nginx_errors_time[("ERROR", refus)] = [t, t + 240, t + 500, t + 760, t + 934]
+        s.service_start = lambda: t + 1007
+        _n, lignes = s.health()
+        texte = T(ANSI.sub("", "\n".join(lignes)))
+        self.assertIn("(15 min 34 s = 934 s)", texte)
+        self.assertIn("redémarrage : 1007 s après la première connexion refusée", texte)
+        s.service_start = lambda: t - 5000                                              # started long before: no restart seconds
+        _n, lignes = s.health()
+        texte = T(ANSI.sub("", "\n".join(lignes)))
+        self.assertNotIn("redémarrage :", texte)
 
     def test_169_surveillance_arretee(self):
         with tempfile.TemporaryDirectory() as d:

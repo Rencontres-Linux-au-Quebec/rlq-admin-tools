@@ -62,6 +62,10 @@
 #   SQLI_ODOO_UNITS=...         systemd units of Odoo whose journal is searched (default: erplibre erplibre_erplibre)
 #   ODOO_SQL_MAINT=PATH         odoo-sql-maint in an Odoo container (default: /opt/rlq-admin-tools/odoo-sql-maint)
 #   SQLI_NGINX_LOGS=...         nginx access logs searched for the injection requests, plain, .gz or .xz (default: /var/log/nginx/*access.log*)
+#   SQLI_RESTART_MARGIN=120     seconds after a start of the Odoo service still counted as stopped: a row modified only while Odoo was
+#                               stopped (update) is not counted in criterion 1 (CRITERE1A_ARRET)
+#   ODOO_GIT_DIRS=              git folders of the Odoo code, separated by spaces, read as the Odoo user (commits of the window, last
+#                               commits, git status) into odoo-git.txt (empty: the working folder of the running odoo-bin)
 #   SECURITY=yes                yes or no (--no-security): check of the pending security updates of the host and the guests
 #   SYNC=ask                    ask, yes or no (--sync / --no-sync): update the suite in the guests that are behind, before the collection
 #   DAYS=2                      analysis window in days (--days)
@@ -80,7 +84,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.26.20261129.214729"
+readonly SCRIPT_VERSION="1.27.20261130.223108"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -266,6 +270,10 @@ SQLI_FROM=
 SQLI_TO=
 # odoo-sql-maint in the Odoo containers.
 ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint
+# seconds after a start of the Odoo service still counted as stopped: a row modified only while Odoo was stopped (update) is not counted.
+SQLI_RESTART_MARGIN=120
+# git folders of the Odoo code, separated by spaces (empty: the working folder of the running odoo-bin, e.g. /opt/odoo/erplibre).
+ODOO_GIT_DIRS=
 # analysis window in days, from 1 to 366.
 DAYS=$jours
 # folder of the reports and of the archive.
@@ -552,11 +560,15 @@ SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/*access.lo
 SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1|%27|'"
 # PY_SQLI: the verdict of the three criteria (run with python3 -I, never from a file of the containers). Arguments: window start
 # and end (epoch seconds, UTC), odoo-sql-maint output, Odoo journal lines, raw nginx lines, file for the window injection lines,
-# injection regular expression. Standard output: key=value lines. Criteria: 1 = (a) a row of xss-persistence (users, server actions,
+# injection regular expression, starts and stops of the Odoo service (journal lines), seconds counted as stopped after a start.
+# Standard output: key=value lines. Criteria: 1 = (a) a row of xss-persistence (users, server actions,
 # scheduled actions, API keys, views) with a script pattern created or modified in the window, + (b) an account created in the window
 # whose e-mail domain is in no account created before the window (CRITERE1A and CRITERE1B are printed); 2 = SQL errors or
 # tracebacks in the Odoo journal of the window; 3 = an injection request of the window answered with a 5xx. VERDICT=REEL when at least
-# one criterion holds (rule to be confirmed by the administrator).
+# one criterion holds (rule to be confirmed by the administrator). 1.27: a row of (a) modified ONLY while the Odoo service was stopped
+# (from "Stopping" to "Started" + SQLI_RESTART_MARGIN s) is not counted: no HTTP request reaches a stopped Odoo, the row was written by
+# an update (odoo-bin -u), not by an injection (PROD 2026-11-27: 350 views, server and scheduled actions rewritten from 03:13 to
+# 03:20 made three verdicts REEL); they are printed apart (CRITERE1A_ARRET), with the number of stops (ARRETS_ODOO).
 read -r -d '' PY_SQLI <<'PY' || true
 import datetime
 import re
@@ -564,6 +576,8 @@ import sys
 
 debut, fin = int(sys.argv[1]), int(sys.argv[2])
 sql_fichier, journal_fichier, brut_fichier, sortie_fichier, motif = sys.argv[3:8]
+arrets_fichier = sys.argv[8] if len(sys.argv) > 8 else ""
+marge = int(sys.argv[9]) if len(sys.argv) > 9 else 120
 ts_sql = re.compile(r"(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
 erreurs_sql = re.compile(r"psycopg|programmingerror|syntax error|traceback", re.IGNORECASE)
 acces = re.compile(r'\[(\d{2}/[A-Za-z]{3}/\d{4}:\d{2}:\d{2}:\d{2}) ([+-]\d{4})\] "([A-Z]+ [^"]*)" (\d{3})')
@@ -572,11 +586,45 @@ injection = re.compile(motif, re.IGNORECASE)
 def dans_fenetre(epoque):
     return debut <= epoque <= fin
 
+# 1.27: the stops of the Odoo service, from its journal ("2026-11-27T03:11:26-05:00 host systemd[1]: Stopping erplibre.service ...")
+service = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:[.,]\d+)?([+-]\d{2}:?\d{2}|Z)?\s.*?systemd\[\d+\]: (Stopping|Started) ")
+evenements = []
+if arrets_fichier:
+    try:
+        with open(arrets_fichier, encoding="utf-8", errors="replace") as f:
+            for ligne in f:
+                m = service.match(ligne.strip())
+                if not m:
+                    continue
+                instant = datetime.datetime.fromisoformat(m.group(1))
+                decalage = (m.group(2) or "").replace("Z", "+00:00")
+                if decalage:
+                    if ":" not in decalage:
+                        decalage = decalage[:3] + ":" + decalage[3:]
+                    instant = datetime.datetime.fromisoformat(m.group(1) + decalage)
+                evenements.append((instant.timestamp(), m.group(3)))
+    except OSError:
+        pass
+arrets = []
+arret = None
+for instant, quoi in sorted(evenements):
+    if quoi == "Stopping":
+        arret = instant if arret is None else arret
+    elif arret is not None:
+        arrets.append((arret, instant + marge))
+        arret = None
+if arret is not None:
+    arrets.append((arret, fin))
+
+def pendant_arret(epoque):
+    return any(a <= epoque <= b for a, b in arrets)
+
 # criterion 1 = (a) a row of xss-persistence with a script pattern, in the window, + (b) an account created in the window whose
 # e-mail domain appears in no account created before the window (the accounts of the last 90 days of xss-persistence).
 suspect = re.compile(r"<script|onerror|onload|onmouseover|javascript:|<iframe|<img|<svg|eval\(|document\.cookie|alert\(", re.IGNORECASE)
 section = None
 suspects_fenetre = 0
+suspects_arret = 0
 comptes_fenetre = []
 domaines_avant = set()
 with open(sql_fichier, encoding="utf-8", errors="replace") as f:
@@ -589,7 +637,10 @@ with open(sql_fichier, encoding="utf-8", errors="replace") as f:
             continue
         moments = [datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc).timestamp() for m in ts_sql.finditer(ligne)]
         if suspect.search(ligne) and any(dans_fenetre(t) for t in moments):
-            suspects_fenetre += 1
+            if any(dans_fenetre(t) and not pendant_arret(t) for t in moments):
+                suspects_fenetre += 1
+            else:
+                suspects_arret += 1
         champs = [c.strip() for c in ligne.split("|")]
         if len(champs) == 5 and champs[0].isdigit() and "@" in champs[1] and moments:
             domaine = champs[1].rsplit("@", 1)[-1].lower()
@@ -624,6 +675,8 @@ print("CRITERE1A=%d" % suspects_fenetre)
 print("CRITERE1B=%d" % nouveaux_domaines)
 for i, valeur in enumerate(criteres, 1):
     print("CRITERE%d=%d" % (i, valeur))
+print("CRITERE1A_ARRET=%d" % suspects_arret)
+print("ARRETS_ODOO=%d" % len(arrets))
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
 LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/collect-all-advise}"
@@ -1051,6 +1104,45 @@ collecter_journaux_lxc() {
     return 1
 }
 
+# historique_git VMID NAME USER FILE (1.27): the recent changes of the code of Odoo in a container, read with git as the Odoo user:
+# the commits of the attack window, the last 20 commits and the files changed but not committed (git status), for each folder of
+# ODOO_GIT_DIRS (empty: the working folder of the running odoo-bin, e.g. /opt/odoo/erplibre). One summary line per folder.
+historique_git() {
+    local vmid="$1" name="$2" user_odoo="$3" fichier="$4" dossier racine n dernier
+    local -a dossiers=()
+    : > "$fichier"
+    read -r -a dossiers <<< "$ODOO_GIT_DIRS"
+    if (( ${#dossiers[@]} == 0 )); then
+        dossier="$(pct exec "$vmid" -- sh -c 'p=$(ps -eo pid=,args= | grep -v grep | grep odoo-bin | head -n 1 | awk "{print \$1}"); [ -n "$p" ] && readlink "/proc/$p/cwd"' </dev/null 2>/dev/null | tr -d '\n' || true)"
+        [[ -n "$dossier" ]] && dossiers=("$dossier")
+    fi
+    if (( ${#dossiers[@]} == 0 )); then
+        trace "LXC $vmid $name : $(t "dossier du code d'Odoo inconnu : pas d'historique git (réglez ODOO_GIT_DIRS)" "folder of the Odoo code unknown: no git history (set ODOO_GIT_DIRS)")"
+        return 0
+    fi
+    for dossier in "${dossiers[@]}"; do
+        racine="$(pct exec "$vmid" -- sudo -u "$user_odoo" git -C "$dossier" rev-parse --show-toplevel </dev/null 2>/dev/null | tr -d '\n' || true)"
+        if [[ -z "$racine" ]]; then
+            printf '=== %s : %s\n' "$dossier" "$(t "pas un dépôt git (ou illisible par $user_odoo)" "not a git repository (or not readable by $user_odoo)")" >> "$fichier"
+            trace "LXC $vmid $name : $dossier : $(t "pas un dépôt git" "not a git repository")"
+            continue
+        fi
+        {
+            printf '=== %s (%s)\n' "$racine" "$(t "commits de la fenêtre" "commits of the window")"
+            pct exec "$vmid" -- sudo -u "$user_odoo" git -C "$racine" log --since="$SQLI_DEBUT" --until="$SQLI_FIN" --date=iso-local \
+                --format='%cd %h %an : %s' </dev/null 2>&1 || true
+            printf '=== %s (%s)\n' "$racine" "$(t "20 derniers commits" "last 20 commits")"
+            pct exec "$vmid" -- sudo -u "$user_odoo" git -C "$racine" log -n 20 --date=iso-local --format='%cd %h %an : %s' </dev/null 2>&1 || true
+            printf '=== %s (git status)\n' "$racine"
+            pct exec "$vmid" -- sudo -u "$user_odoo" git -C "$racine" status --short </dev/null 2>&1 | head -n 200 || true
+        } >> "$fichier"
+        n="$(pct exec "$vmid" -- sudo -u "$user_odoo" git -C "$racine" log --since="$SQLI_DEBUT" --until="$SQLI_FIN" --format=%h </dev/null 2>/dev/null | wc -l | tr -d ' ' || true)"
+        dernier="$(pct exec "$vmid" -- sudo -u "$user_odoo" git -C "$racine" log -n 1 --date=format-local:'%Y-%m-%d %H:%M' --format='%cd %h %s' </dev/null 2>/dev/null | head -n 1 || true)"
+        printf '%s\n' "LXC $vmid $name : $(t "code d'Odoo" "Odoo code") $racine : ${n:-0} $(t "commit(s) dans la fenêtre ; dernier" "commit(s) in the window; last") : ${dernier:-$(t "aucun" "none")}"
+    done
+    return 0
+}
+
 # valeur_sqli KEY TEXT: the value of KEY=VALUE in the output of PY_SQLI.
 valeur_sqli() {
     printf '%s\n' "$2" | sed -n "s/^$1=//p"
@@ -1064,7 +1156,7 @@ valeur_sqli() {
 # per container to RACINE_VAR/collect-all-advise/sqli-verdict.txt.
 collecter_preuves_sqli() {
     local hote date_jour dossier stage base archive tmp n=2 vmid status name cible rc=0 brut resultat verdict
-    local trouves=0 erreurs=0 conteneurs=0 maintenant unite debut_s fin_s requetes c1 c2 c3
+    local trouves=0 erreurs=0 conteneurs=0 maintenant unite debut_s fin_s requetes c1 c2 c3 c1_arret arrets
     local -a unites=()
     command -v pct >/dev/null 2>&1 || { trace "$(t "pct introuvable : pas de preuves SQL" "pct not found: no SQL evidence")"; return 0; }
     hote="$(uname -n)"
@@ -1125,13 +1217,21 @@ collecter_preuves_sqli() {
             pct exec "$vmid" -- journalctl -u "$unite" --since "$SQLI_DEBUT" --until "$SQLI_FIN" --no-pager </dev/null 2>/dev/null \
                 | grep -iE "psycopg|syntax|traceback|error" | sed "s/^/[$unite] /" >> "$cible/odoo-journal.txt" || true
         done
+        # 1.27: the starts and stops of the Odoo service in the window (a row rewritten while Odoo was stopped is an update, not an injection)
+        : > "$cible/odoo-restarts.txt"
+        for unite in "${unites[@]}"; do
+            pct exec "$vmid" -- journalctl -u "$unite" --since "$SQLI_DEBUT" --until "$SQLI_FIN" --no-pager -o short-iso </dev/null 2>/dev/null \
+                | grep -E "systemd\[[0-9]+\]: (Stopping|Started|Stopped) " >> "$cible/odoo-restarts.txt" || true
+        done
+        # 1.27: the recent changes of the code of Odoo (git, as the Odoo user): commits of the window, last commits, local changes
+        historique_git "$vmid" "$name" "$user_odoo" "$cible/odoo-git.txt"
         # 3. the injection requests of the nginx access logs (raw here, the window is filtered by the verdict)
         brut="$(mktemp "$stage/brut.XXXXXX")"
         pct exec "$vmid" -- env "LISTE=$SQLI_NGINX_LOGS" "MOTIF=$SQLI_MOTIF" sh -c 'for f in $LISTE; do [ -r "$f" ] && case "$f" in *.xz) xzcat "$f" ;; *.gz) zcat "$f" ;; *) cat "$f" ;; esac | grep -aiE -- "$MOTIF"; done; true' \
             </dev/null >"$brut" 2>/dev/null || true
         # 4. the verdict of the three criteria
         if ! resultat="$(python3 -I -c "$PY_SQLI" "$debut_s" "$fin_s" "$cible/odoo-sql-maint.txt" "$cible/odoo-journal.txt" \
-                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" 2>&1)"; then
+                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" "$cible/odoo-restarts.txt" "$SQLI_RESTART_MARGIN" 2>&1)"; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "analyse des preuves impossible" "evidence analysis failed") : $resultat"
             erreurs=$((erreurs + 1))
             rm -f -- "$brut"
@@ -1147,8 +1247,13 @@ collecter_preuves_sqli() {
         c1="$(valeur_sqli CRITERE1 "$resultat")"
         c2="$(valeur_sqli CRITERE2 "$resultat")"
         c3="$(valeur_sqli CRITERE3 "$resultat")"
-        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s\n' \
-            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" >> "$dossier/sqli-verdict.txt"
+        c1_arret="$(valeur_sqli CRITERE1A_ARRET "$resultat")"
+        arrets="$(valeur_sqli ARRETS_ODOO "$resultat")"
+        if [[ "${c1_arret:-0}" != "0" ]]; then
+            printf '%s\n' "[OK] LXC $vmid $name : $(t "$c1_arret ligne(s) modifiée(s) pendant un arrêt d'Odoo ($arrets arrêt(s) : mise à jour), non comptée(s) dans le critère 1" "$c1_arret row(s) modified while Odoo was stopped ($arrets stop(s): update), not counted in criterion 1")"
+        fi
+        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s\n' \
+            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" >> "$dossier/sqli-verdict.txt"
         trouves=$((trouves + 1))
         if [[ "$verdict" == "REEL" ]]; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "preuves d'une VRAIE ATTAQUE" "evidence of a REAL ATTACK") ($(t "requêtes d'injection" "injection requests") : $requetes ; $(t "critères 1, 2, 3" "criteria 1, 2, 3") : $c1, $c2, $c3)"
@@ -1223,6 +1328,9 @@ SQLI_ODOO_USER="${CFG[SQLI_ODOO_USER]:-}"
 SQLI_ODOO_DB="${CFG[SQLI_ODOO_DB]:-}"
 SQLI_ODOO_UNITS="${CFG[SQLI_ODOO_UNITS]:-erplibre erplibre_erplibre}"
 SQLI_NGINX_LOGS="${CFG[SQLI_NGINX_LOGS]:-$SQLI_NGINX_LOGS_DEFAUT}"
+ODOO_GIT_DIRS="${CFG[ODOO_GIT_DIRS]:-}"
+SQLI_RESTART_MARGIN="${CFG[SQLI_RESTART_MARGIN]:-120}"
+[[ "$SQLI_RESTART_MARGIN" =~ ^[0-9]+$ ]] || SQLI_RESTART_MARGIN=120
 ODOO_SQL_MAINT="${CFG[ODOO_SQL_MAINT]:-$ODOO_SQL_MAINT_DEFAUT}"
 LXC_LOG_PATHS="${CFG[LXC_LOG_PATHS]:-$LXC_LOG_PATHS_DEFAUT}"
 SECURITY=1

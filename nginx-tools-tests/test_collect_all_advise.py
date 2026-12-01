@@ -379,6 +379,60 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("critere1=1", verdicts)
         self.assertIn("VRAIE ATTAQUE", r.stdout)
 
+    def test_preuves_sqli_lignes_reecrites_pendant_un_arret_d_odoo(self):
+        """1.27 (PROD 2026-11-27, mise à jour d'Odoo) : une vue réécrite SEULEMENT pendant que le service d'Odoo était arrêté n'est pas
+        comptée dans le critère 1 (aucune requête HTTP n'atteint un Odoo arrêté) ; elle est comptée à part (CRITERE1A_ARRET)."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        local = datetime.datetime.now().astimezone()
+        arret = (local - datetime.timedelta(minutes=10)).isoformat(timespec="seconds")
+        depart = (local + datetime.timedelta(minutes=10)).isoformat(timespec="seconds")
+        sortie = ["=== xss-persistence (2/3) ===",
+                  " 991 | iframefallback | <iframe src=x> | qweb | t | 2024-05-22 23:48:59.666845 | " + maintenant.strftime("%Y-%m-%d %H:%M:%S.%f")]
+        journal = [arret + " odoo18 systemd[1]: Stopping erplibre.service - ERPLibre odoo 18...",
+                   depart + " odoo18 systemd[1]: Started erplibre.service - ERPLibre odoo 18."]
+        config = self._preuves_sqli(sortie, journal, ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertNotIn("VRAIE ATTAQUE", r.stdout)
+        self.assertIn("modifiée(s) pendant un arrêt d'Odoo", r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        archives = [n for n in os.listdir(racine) if n.endswith(".sqli-evidence.tar.xz")]
+        with tarfile.open(os.path.join(racine, archives[0]), "r:xz") as t:
+            membres = {os.path.basename(m.name): t.extractfile(m).read().decode() for m in t.getmembers() if m.isfile()}
+        self.assertIn("CRITERE1A=0", membres["verdict.txt"])
+        self.assertIn("CRITERE1A_ARRET=1", membres["verdict.txt"])
+        self.assertIn("ARRETS_ODOO=1", membres["verdict.txt"])
+        self.assertIn("Stopping erplibre.service", membres["odoo-restarts.txt"])
+        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        self.assertIn(" AUCUN ", verdicts)
+        self.assertIn("exclus_arret=1", verdicts)
+        # the same row with Odoo running (no stop in the journal): counted, as before
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive",
+                        config=self._preuves_sqli(sortie, [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")]))
+        self.assertIn("VRAIE ATTAQUE", r.stdout)
+
+    def test_preuves_sqli_historique_git_du_code_d_odoo(self):
+        """1.27 : les changements récents du code d'Odoo (git, comme l'utilisateur d'Odoo) vont dans odoo-git.txt, avec un sommaire."""
+        if not shutil.which("git"):
+            self.skipTest("git absent")
+        depot = os.path.join(self.d, "erplibre")
+        os.makedirs(depot)
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org")
+        for commande in (["git", "init", "-q"], ["git", "commit", "-q", "--allow-empty", "-m", "Update Odoo 18 modules"]):
+            subprocess.run(commande, cwd=depot, env=env, check=True)
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        config = self._preuves_sqli(["no row"], [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config + "ODOO_GIT_DIRS=%s\n" % depot)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("1 commit(s) dans la fenêtre ; dernier :", r.stdout)
+        self.assertIn("Update Odoo 18 modules", r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        archives = [n for n in os.listdir(racine) if n.endswith(".sqli-evidence.tar.xz")]
+        with tarfile.open(os.path.join(racine, archives[0]), "r:xz") as t:
+            membres = {os.path.basename(m.name): t.extractfile(m).read().decode() for m in t.getmembers() if m.isfile()}
+        self.assertIn("Update Odoo 18 modules", membres["odoo-git.txt"])
+        self.assertIn("(git status)", membres["odoo-git.txt"])
+
     def test_preuves_sqli_requete_non_executee_nest_pas_aucune(self):
         """1.20: odoo-sql-maint that fails (exit code not 0) gives NON_VERIFIE, never AUCUN."""
         maintenant = datetime.datetime.now(datetime.timezone.utc)

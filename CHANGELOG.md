@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.4.20261130.223108 - Stops of Odoo in the report (number and seconds), errors during a stop not counted, app-log-live format since 2026-11-09
+
+- Title: the HTML report shows the stops of Odoo (number and length in seconds); the errors written while Odoo was stopped are not counted in the score.
+- Reason for the request: on 2026-11-27 Odoo was updated by hand (odoo-bin -u with an ERPLibre script) from 03:11 to 03:28 on PROD (105). The administrator wants to see in the HTML report how many times Odoo stopped and for how many seconds, and the errors of that time must not lower the score.
+- Changes: HostState: the nginx 5xx, Odoo 5xx, slow requests, Odoo errors and PostgreSQL errors are kept as timed events and counted in finish(), after the stops are known; the stops come from the app-log-live logs: the systemd "Stopping" / "Started" lines of the Odoo service (an "HTTP service (werkzeug) running" line also ends a stop) and the connections refused by Odoo seen by nginx (cut 5 minutes apart, as app-log-live.py 1.187); stops less than 120 s apart are merged (an update restarts Odoo several times). New functions local_dt, merge_outages, file_day; new day counters odoo_stops, odoo_down_s, not_counted (scores.tsv: three new columns at the end). HTML: summary table with the stops of the period and their seconds; day table with the columns "Arrêts d'Odoo", "Arrêt (s)", "Non comptées (arrêt)"; detail of each day with a stop (start, end, seconds, number of starts of the service, errors not counted with up to 5 samples); method paragraph. New option --outage-margin SECONDS and key OUTAGE_MARGIN (default 120): the errors of the first seconds after a stop (cold start) are not counted either. doc/en and doc/fr: 21-linux-scores.md and linux-scores.conf.example. __version__ set to 0.4.20261130.223108.
+- Bugs fixed: since 2026-11-09 the app-log-live logs (app-log-live-odoo18-AAAA-MM-JJ.log) write only the time ("03:11:26.13 odoo  ERR ..."), the day is in the file name, and the requests are written "H1.1 CODE SIZE QUERIES SQL PYTHON". Symptom: the Odoo columns (5xx, slow, errors) of 105 were 0 every day of November. Diagnosis: DATE_START_RE needed a date at the start of the line, ODOO_HTTP_RE needed "HTTP/1.1", ODOO_ERROR_RE needed "ERROR". Fix: the day comes from the file name for these lines, the request pattern accepts "H1.1", and the levels ERR / CRIT of the source odoo are errors. The scores of November are lower than before for 105: they now include the Odoo errors.
+- Safeguards and edge cases: the summary lines of app-log-live (« interruption de ... à ... ») are not read: before app-log-live 1.187 they joined several restarts into one interruption of hours (PROD 2026-11-09: 19:23 to 22:55); a service still stopped at the end of the logs gives a stop of 0 s (shown, nothing excluded after it); the events are counted once per line as before (same line in two files); a stop removes no point by itself; the margin cannot be negative.
+- Checks performed: py_compile; new test module nginx-tools-tests/test_linux_scores.py (4 tests: merge of the two restarts of 2026-11-27 into one stop of 1015 s with 2 starts, errors not counted, margin 0, HTML and TSV); run on the real collection of 2026-11-29: 105-odoo18 2026-11-27 = 1 stop, 1015 s, 2 starts, 1 PostgreSQL error not counted; the November Odoo columns of 105 are no longer all 0.
+- Action required: none (the next run of linux-scores.py after collect-all-advise.sh shows the stops). Optional: OUTAGE_MARGIN in /etc/default/linux-scores.conf (linux-scores.py --config-merge adds the key).
+
 ### 0.3.20261129.215500 - Reads the rotations compressed with xz (.xz) as well as gzip (.gz)
 
 - Title: the rotated logs of the nginx, Odoo and other logs are compressed with xz (logrotate, see nginx-hardening.sh 2.132); linux-scores reads them, as well as the older .gz rotations.
@@ -674,6 +684,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.27.20261130.223108 - Rows rewritten while Odoo was stopped are not an injection; git history of the Odoo code collected
+
+- Reason for the request: three verdicts REEL on PROD (105) on 2026-11-28 and 2026-11-29 (critere1 = 361, 357, then 6) came from the update of Odoo of 2026-11-27 (odoo-bin -u by hand, Odoo stopped from 03:12:59 to 03:28:21): 350 rows of xss-persistence (199 views, 128 server actions, 23 scheduled actions) were rewritten from 03:13 to 03:20, and the QWeb views hold <img, <svg or <iframe by nature, so CRITERE1A counted them. The administrator also wants the collection to see the latest changes of the Odoo code with git (as the Odoo user, in /opt/odoo/erplibre).
+- Changes: collecter_preuves_sqli: the starts and stops of the Odoo units of SQLI_ODOO_UNITS in the window (journalctl -o short-iso, systemd "Stopping" / "Started" / "Stopped" lines) go to odoo-restarts.txt in the evidence archive and to PY_SQLI; PY_SQLI: a row of criterion 1 (a) modified ONLY while the Odoo service was stopped (from "Stopping" to "Started" + SQLI_RESTART_MARGIN seconds) is not counted (no HTTP request reaches a stopped Odoo): new output keys CRITERE1A_ARRET and ARRETS_ODOO, an [OK] line when rows are excluded, and exclus_arret=N at the end of each line of sqli-verdict.txt. New function historique_git: for each folder of ODOO_GIT_DIRS (empty: the working folder of the running odoo-bin, /opt/odoo/erplibre on PROD), as the Odoo user: the commits of the window, the last 20 commits and git status, in odoo-git.txt of the evidence archive, and one summary line per folder (commits of the window, last commit). New keys SQLI_RESTART_MARGIN (default 120) and ODOO_GIT_DIRS (default empty), in the header, in the created configuration file and read from the configuration. SCRIPT_VERSION set to 1.27.20261130.223108.
+- Bugs fixed: false verdict REEL after an update of Odoo. Symptom: "preuves d'une VRAIE ATTAQUE" with critere1 = 361 and no injection request (requetes=0). Diagnosis: the write_date (UTC) of the rewritten rows, 08:13 to 08:20 UTC = 03:13 to 03:20 local time, fell inside the stop of the update (journal of erplibre.service and app-log-live). Fix: these rows are counted apart.
+- Safeguards and edge cases: a row with another modification in the window while Odoo was running is still counted; a service still stopped at the end of the window counts as stopped until the end; without a stop in the journal nothing changes (same counts as 1.26); journal times with or without a colon in the offset are read; the git commands only read (log, status, rev-parse), as the Odoo user, never as root; a folder that is not a git repository gives one line in odoo-git.txt and no error; git status is limited to 200 lines.
+- Checks performed: bash -n; test_collect_all_advise: 40 tests OK, including 2 new ones (a view rewritten during a stop gives CRITERE1A=0, CRITERE1A_ARRET=1, AUCUN, and the same row without a stop still gives REEL; the git history of a test repository with its summary line and odoo-git.txt). Not checked on PROD: the journal of erplibre.service read with -o short-iso and git run as the odoo user on 105.
+- Action required: none for the default behaviour. Optional: ODOO_GIT_DIRS and SQLI_RESTART_MARGIN in /etc/default/collect-all-advise.conf.
+
 ### 1.26.20261129.214729 - Installs the package acl by default when setfacl is missing
 
 - Reason: the user who runs sudo must read the collected logs. Without setfacl the ACL cannot be set; the program printed an [ATTN] line and asked to install acl by hand. The missing tools are installed by default, as in the other programs.
@@ -1140,6 +1159,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.213.20261130.223108 - Seconds of the interruptions and of the restart of Odoo in the summary
+
+- Reason for the request: the administrator wants the number of seconds of the restart of Odoo in the summary (update of 2026-11-27: « 15 min 34 s » had to be converted by hand).
+- Changes: new function clock_span_seconds: the length of each interruption also in seconds when it is one minute or more (« 15 min 34 s = 934 s »); the line « Odoo démarré à ... » gives the seconds of the restart (from the first refused connection of the last interruption to the start of the service) when the service started during it or at most 10 minutes after its end. New message in lang/app-log-live.fr.po. __version__ set to 1.213.20261130.223108.
+- Bugs fixed: none.
+- Safeguards and edge cases: under one minute the length stays « 45 s » (no « = 45 s »); a service started before the interruption (or long after) gives the old line without seconds.
+- Checks performed: py_compile; test_app_log_live.AppLogLive169 (6 tests, one new: 934 s and 1007 s of the update of 2026-11-27, and no seconds for a service started long before); the existing test of the grouped interruptions now expects « (4 min 46 s = 286 s) ».
+- Action required: none.
 
 ### 1.212.20261129.210614 - Reads the rotations compressed with xz (.xz)
 
