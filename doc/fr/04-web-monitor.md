@@ -20,6 +20,7 @@ web-monitor.py --unban-check                        # réévalue les bannissemen
 derniers jours (30 par défaut) :
 
 - les **alertes** de chaque passage (`/var/lib/web-monitor/alert-history.tsv`, 6 mois gardés), qu'un courriel soit parti ou non ;
+- les **problèmes vus en direct par app-log-live.py** (2.95 : attaques, arrêts d'Odoo, nginx, PostgreSQL, erreurs, 5xx, alertes santé ; `alert-history-app-log-live.tsv`) ;
 - les **bannissements et levées**, manuels et automatiques (journal `bans.tsv` de `nginx-log-audit.sh`, aussi lisible avec
   `nginx-log-audit.sh --ban-history`) ; un bannissement automatique a pour justification « fail2ban <jail> » ;
 - les **bannissements automatiques refusés** par la porte de `nginx-log-audit.sh` (score sous 3, adresse protégée) : `gate-refusals.tsv`.

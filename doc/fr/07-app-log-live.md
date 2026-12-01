@@ -19,6 +19,28 @@ app-log-live.py --summary --no-follow      # affiche le résumé et quitte
 * `S`/`I` dernières inscriptions aux sondages / événements (30 jours), `E` détail des erreurs, `D` diagnostic du site (pourquoi la page de maintenance s'affiche), `G` membres de chaque groupe `RLQ*`, `b` bannir les adresses recommandées (1.155 : seulement celles que `nginx-log-audit.sh --investigate` recommande lui aussi : chaque adresse est d'abord vérifiée par ce programme, celui qui bannit ; les autres sont listées avec son verdict).
 * `--hide-addons` (touche `q`) : cache les lignes INFO des modules d'Odoo (`odoo.addons.*` : tâches planifiées, websocket, fetchmail...), et celles de `odoo.models.unlink` (enregistrements supprimés) et `odoo.modules.registry` (invalidations de cache). Jamais cachées : les erreurs (WARNING, ERROR, CRITICAL, traces), les courriels envoyés (`mail_mail`, `ir_mail_server`, « successfully sent ») et les fichiers générés (`ir_actions_report`, PDF...). Appuyer de nouveau sur `q` affiche le nombre de lignes cachées.
 
+## Historique des alertes (touche `!`, option `--alert-history`, 1.215)
+
+Pendant le suivi en direct, app-log-live consigne les problèmes qu'il voit dans
+`/var/lib/web-monitor/alert-history-app-log-live.tsv` (6 mois gardés), quels que soient les filtres d'affichage :
+
+| Sorte | Ce qui est consigné |
+|---|---|
+| ATTAQUE | tentative d'injection SQL, fichiers sensibles ou failles connues, formulaire de compte **envoyé** (POST), 60 combinaisons de filtres en une heure, limite de débit de nginx dépassée (une fois par heure et par adresse) |
+| ODOO | arrêts et démarrages du service (lignes systemd), Odoo injoignable depuis nginx (début de chaque interruption) |
+| NGINX | autres erreurs de nginx |
+| POSTGRES | erreurs PostgreSQL vues par Odoo (`OperationalError`, trop de connexions, interblocage, connexion perdue...) |
+| PROBLÈME | erreurs d'Odoo (ERROR, CRITICAL), réponses 5xx |
+| SANTÉ | chaque alerte santé (`--health`) |
+
+Le même problème n'est consigné qu'une fois par période (10 minutes ; une heure pour une adresse qui attaque). Plusieurs
+app-log-live ouverts en même temps n'écrivent pas deux fois la même ligne. Les lignes déjà dans le journal au démarrage et
+`--advise` ne sont jamais consignées.
+
+La touche `!` (nombre de jours demandé, 7 par défaut), l'option `--alert-history --days N` et l'entrée « Historique des alertes »
+du menu affichent `web-monitor.py --alert-history` : ces problèmes, les alertes de web-monitor.py, les bannissements et levées
+(manuels et automatiques) et les bannissements refusés par la porte, dans l'ordre chronologique.
+
 ## Analyse des problèmes soulevés (touche z, 1.163)
 
 Appuyer sur **z** dans le flux en direct : le programme analyse ce que le tableau de bord a compté depuis son démarrage et affiche, pour chaque problème, les preuves, la cause probable et quoi faire. Plus besoin de copier les journaux pour les faire expliquer.

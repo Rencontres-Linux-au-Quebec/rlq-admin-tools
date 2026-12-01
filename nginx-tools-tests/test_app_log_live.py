@@ -6306,6 +6306,92 @@ class AppLogLive208(unittest.TestCase):
         self.assertGreaterEqual(len(s.ip_not_found.get("203.0.113.9", ())), m.THRESHOLD_404 - 1)
 
 
+class AppLogLive215(unittest.TestCase):
+    """1.215 : les problèmes vus EN DIRECT (attaques, arrêts d'Odoo, nginx, PostgreSQL, erreurs, 5xx, alertes santé) vont dans
+    alert-history-app-log-live.tsv, montré par web-monitor.py --alert-history (touche ! et option --alert-history)."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ["APP_LOG_LIVE_LANG"] = "fr"
+        spec = importlib.util.spec_from_file_location("live_215", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="test-rlq-215-")
+        self.h = self.m.LiveHistory(self.d)
+        self.t = self.h.start + 10
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def ligne(self, text, program="odoo", database=None, logger=None, level=None, dt=0):
+        import types
+        return types.SimpleNamespace(text=text, program_name=program, database=database, logger=logger, level=level, instant=self.t + dt)
+
+    def lignes(self):
+        if not os.path.exists(self.h.path):
+            return []
+        with open(self.h.path, encoding="utf-8") as f:
+            return [l.rstrip("\n").split("\t") for l in f]
+
+    def test_evenements_consignes_et_limites(self):
+        acces = '67.9.63.157 - - [01/Dec/2026:02:39:36 -0500] "{} HTTP/1.1" {} 1 "-" "x"'
+        L = self.ligne
+        self.h.observe(L("Stopping erplibre.service - ERPLibre odoo 18...", program="systemd"))
+        self.h.observe(L("Started erplibre.service - ERPLibre odoo 18.", program="systemd", dt=60))
+        refus = '[error] 1#1: *1 connect() failed (111: Connection refused) while connecting to upstream, client: 1.2.3.4, server: w'
+        self.h.observe(L(refus, "http", "nginx", "error", "ERROR", dt=1))
+        self.h.observe(L(refus, "http", "nginx", "error", "ERROR", dt=200))                     # same interruption: not twice
+        self.h.observe(L(acces.format("GET /es/shop?order=1%20union%20select%201,2", 200), "http", "nginx", "request", "INFO", dt=2))
+        self.h.observe(L(acces.format("GET /es/shop?order=2%20union%20select%203,4", 200), "http", "nginx", "request", "INFO", dt=3))   # same address, same hour
+        self.h.observe(L(acces.format("POST /es/web/signup", 200), "http", "nginx", "request", "INFO", dt=4))
+        self.h.observe(L(acces.format("GET /es/web/signup", 200), "http", "nginx", "request", "INFO", dt=5))     # a display: nothing
+        self.h.observe(L(acces.format("GET /es/event", 500), "http", "nginx", "request", "INFO", dt=6))
+        self.h.observe(L("psycopg2.OperationalError: FATAL: too many connections", "odoo", "db", "odoo.sql_db", "ERROR", dt=7))
+        self.h.observe(L("Request timed out", "odoo", "db", "werkzeug", "ERROR", dt=8))
+        for i in range(self.m.FACET_LIVE_N):
+            self.h.observe(L(acces.format(f"GET /es/event?tags=[{i},+3]", 301), "http", "nginx", "request", "INFO", dt=10 + i))
+        self.h.observe(L("Stopping erplibre.service", program="systemd", dt=-3600))                 # history read at the start: never
+        sortes = [c[3] for c in self.lignes()]
+        self.assertEqual(sortes.count("odoo"), 3, self.lignes())                                     # Stopping, Started, unreachable
+        self.assertEqual(sortes.count("attack"), 3, self.lignes())                                   # SQL injection, form sent, filters
+        self.assertEqual(sortes.count("problem"), 2, self.lignes())                                  # 500, Odoo error
+        self.assertEqual(sortes.count("postgresql"), 1, self.lignes())
+        titres = " | ".join(c[1] for c in self.lignes())
+        self.assertIn("Tentative d'injection SQL", titres)
+        self.assertIn("Énumération des combinaisons de filtres", titres)
+
+    def test_meme_ligne_jamais_deux_fois(self):
+        """Deux app-log-live.py en même temps : la même ligne n'est écrite qu'une fois."""
+        autre = self.m.LiveHistory(self.d)
+        for h in (self.h, autre):
+            h.observe(self.ligne("Stopping erplibre.service", program="systemd"))
+        self.assertEqual(len(self.lignes()), 1)
+
+    def test_sans_droit_d_ecrire(self):
+        h = self.m.LiveHistory("/proc/aucun-droit")
+        self.assertFalse(h.record("problem", "x"))
+        self.assertIs(h.writable, False)
+
+    def test_web_monitor_lit_l_historique_en_direct(self):
+        with open(os.path.join(self.d, "alert-history-app-log-live.tsv"), "w", encoding="utf-8") as f:
+            f.write("2099-01-01 03:12\tService d'Odoo : Stopping\tStopping erplibre.service\todoo\n")
+        with open(os.path.join(self.d, "alert-history.tsv"), "w", encoding="utf-8") as f:
+            f.write("2099-01-01 03:13\tune alerte\tdétail\n")
+        r = subprocess.run([__import__("sys").executable, script_path("web-monitor.py"), "--alert-history", "--days", "30", "--lang", "fr"],
+                           capture_output=True, text=True, timeout=120,
+                           env=dict(os.environ, WEB_MONITOR_STATE_DIR=self.d, NGINX_LOG_AUDIT_STATE_DIR=self.d, NGINX_TOOLS_CONFIG_CREER="0"))
+        self.assertIn("ODOO", r.stdout, r.stderr)
+        self.assertIn("Service d'Odoo : Stopping", r.stdout)
+        self.assertIn("une alerte", r.stdout)
+        self.assertIn("Vus en direct par app-log-live.py : ODOO 1", r.stdout)
+
+    def test_touche_et_menu(self):
+        self.assertEqual(self.m.MENU_KEYS[b"!"], "alerthistory")
+        self.assertIn(["--alert-history"], [e[0] for e in self.m.MENU_ENTREES])
+
+
 class NomsDeFonctions(unittest.TestCase):
     def test_une_seule_definition_par_nom_au_niveau_du_module(self):
         """1.210: two top-level functions with the same name (local_request defined twice) made the network calls use the wrong one."""

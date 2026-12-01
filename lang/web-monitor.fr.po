@@ -2886,3 +2886,15 @@ msgstr "rien d'enregistré pendant cette période"
 
 msgid "Total: {alerts} alert(s), {bans} ban(s) ({auto} automatic by fail2ban), {lifts} lift(s), {refused} automatic ban(s) refused by the gate"
 msgstr "Total : {alerts} alerte(s), {bans} bannissement(s) ({auto} automatiques par fail2ban), {lifts} levée(s), {refused} bannissement(s) automatique(s) refusé(s) par la porte"
+
+msgid "ATTACK"
+msgstr "ATTAQUE"
+
+msgid "PROBLEM"
+msgstr "PROBLÈME"
+
+msgid "HEALTH"
+msgstr "SANTÉ"
+
+msgid "Seen live by app-log-live.py: {detail}"
+msgstr "Vus en direct par app-log-live.py : {detail}"

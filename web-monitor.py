@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.94.20261201.091500"
+__version__ = "2.95.20261201.113000"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4734,6 +4734,10 @@ def _age(seconds):
 
 ALERT_HISTORY_FILE = "alert-history.tsv"     # 2.94: in STATE_DIR: date time | title | first detail line (6 months kept)
 ALERT_HISTORY_KEEP_DAYS = 183
+# 2.95: app-log-live.py writes the problems it sees live (attacks, stops of Odoo, nginx, PostgreSQL, Odoo errors, health alerts) into
+# alert-history-app-log-live.tsv, next to this file: date time | title | detail | kind (attack, odoo, nginx, postgresql, problem, health).
+ALERT_HISTORY_GLOB = "alert-history*.tsv"
+ALERT_KINDS = ("alert", "attack", "odoo", "nginx", "postgresql", "problem", "health")
 
 
 def record_alert_history(now, alerts):
@@ -4772,9 +4776,11 @@ def alert_history_events(days):
                 return [l.rstrip("\n").split("\t") for l in f if l.strip()]
         except OSError:
             return []
-    for c in rows(os.path.join(STATE_DIR, ALERT_HISTORY_FILE)):
-        if len(c) >= 2:
-            events.append((c[0], "alert", c[1], c[2] if len(c) > 2 else ""))
+    for path in sorted(glob.glob(os.path.join(STATE_DIR, ALERT_HISTORY_GLOB))):
+        for c in rows(path):
+            if len(c) >= 2:
+                kind = c[3] if len(c) > 3 and c[3] in ALERT_KINDS else "alert"
+                events.append((c[0], kind, c[1], c[2] if len(c) > 2 else ""))
     for c in rows(os.path.join(CHK_STATE, "bans.tsv")):
         if len(c) >= 3:
             kind = "ban" if c[1].startswith("bann") else "lift" if c[1].startswith("lev") else c[1]
@@ -4791,21 +4797,25 @@ def show_alert_history(days):
     """2.94: --alert-history: alerts of web-monitor.py, bans and lifts (manual and automatic by fail2ban through the gate), automatic
     bans refused by the gate; oldest first, with a count per kind."""
     events = alert_history_events(days)
-    labels = {"alert": TR("ALERT"), "ban": TR("BANNED"), "lift": TR("LIFTED"), "refused": TR("REFUSED")}
+    labels = {"alert": TR("ALERT"), "ban": TR("BANNED"), "lift": TR("LIFTED"), "refused": TR("REFUSED"), "attack": TR("ATTACK"),
+              "odoo": "ODOO", "nginx": "NGINX", "postgresql": "POSTGRES", "problem": TR("PROBLEM"), "health": TR("HEALTH")}
     print(TR("Alert history of {host}: last {days} days (alerts: {alerts}; bans and lifts: {bans})").format(
-        host=socket.gethostname(), days=days, alerts=os.path.join(STATE_DIR, ALERT_HISTORY_FILE), bans=os.path.join(CHK_STATE, "bans.tsv")))
+        host=socket.gethostname(), days=days, alerts=os.path.join(STATE_DIR, ALERT_HISTORY_GLOB), bans=os.path.join(CHK_STATE, "bans.tsv")))
     if not events:
         print("  " + TR("nothing recorded in this period"))
         return 0
     counts = collections.Counter(k for _, k, _, _ in events)
     for when, kind, subject, detail in events:
         tag = labels.get(kind, kind)
-        color = BAD if kind in ("alert", "ban") else ""
+        color = BAD if kind in ("alert", "ban", "attack", "odoo", "postgresql") else ""
         print(f"  {when}  {color}{tag:<8}{END_BAD if color else ''}  {subject}" + (f"  — {detail}" if detail else ""))
     print()
     print(TR("Total: {alerts} alert(s), {bans} ban(s) ({auto} automatic by fail2ban), {lifts} lift(s), {refused} automatic ban(s) refused by the gate").format(
         alerts=counts["alert"], bans=counts["ban"], lifts=counts["lift"], refused=counts["refused"],
         auto=sum(1 for _, k, _, d in events if k == "ban" and "fail2ban " in d)))
+    live = [k for k in ("attack", "odoo", "nginx", "postgresql", "problem", "health") if counts[k]]
+    if live:                                                # 2.95: seen live by app-log-live.py
+        print(TR("Seen live by app-log-live.py: {detail}").format(detail=" · ".join(f"{labels[k]} {counts[k]}" for k in live)))
     return 0
 
 

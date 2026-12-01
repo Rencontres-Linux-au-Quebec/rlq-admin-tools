@@ -188,6 +188,8 @@
 #   --ack CODE               Marque un constat de l'analyse comme vérifié par un administrateur (code affiché après son titre), puis quitte
 #   --ack-list               Liste les constats vérifiés, puis quitte
 #   --ack-note TEXT          Avec --ack : pourquoi c'est correct
+#   --alert-history          Historique des alertes des --days derniers jours (7 par défaut) : attaques, arrêts d'Odoo, nginx, PostgreSQL,
+#                            problèmes vus en direct (touche !), alertes de web-monitor.py, bannissements et levées, refus de la porte ; puis quitte
 #   --unack CODE             Retire la vérification d'un constat, puis quitte
 #   --profile [SECONDES]     Échantillonne le Python d'Odoo avec py-spy (60 s par défaut), montre où va le temps, puis quitte
 #   --warmup-lines           Chaque requête d'odoo-warmup.py une par une (défaut : une ligne de résumé par préchauffage)
