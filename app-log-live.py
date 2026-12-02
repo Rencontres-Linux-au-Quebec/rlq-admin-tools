@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.217.20261201.145500"
+__version__ = "1.218.20261202.153857"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1340,6 +1340,30 @@ def cut_words(text, limit):
 def clock_of(instant):
     """Local date and time of a journal line, to the second (2026-10-20 23:50:37): the slow requests show it (1.94)."""
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(instant))
+
+
+# 1.212: why each fail2ban jail bans an address, and how long the ban lasts, shown on the lines of a banned address (the dashboard
+# used to say only "[banned: fail2ban 16:15:42]"). Unknown jails: their name only. The duration is the bantime of the jail as configured
+# on the servers (odoo-auth: 3600 s); a jail with another bantime shows the wrong end time until this table is updated.
+JAIL_BAN_REASONS = {
+    "odoo-auth": "failed Odoo logins",
+    "nginx-sqli": "SQL injection attempts",
+    "nginx-catchall": "probes of the catch-all sensor",
+    "nginx-blocked-probes": "requests refused by nginx",
+    "nginx-badreq": "bad requests",
+    "nginx-sensitive": "requests for sensitive files",
+    "odoo-account-forms": "account form sendings",
+    "odoo-facet-sweep": "enumeration of filter combinations",
+    "recidive": "repeated bans (recidive)",
+    "sshd": "failed SSH logins",
+}
+JAIL_BANTIME_DEFAULT = 3600
+
+
+def ban_label(jail, epoch):
+    """1.212: "[banned: fail2ban odoo-auth 20:52:22 until 21:52:22, failed Odoo logins]" for a ban at this instant."""
+    reason = TR(JAIL_BAN_REASONS.get(jail, f"jail {jail}"))
+    return (f"[banned: fail2ban {jail} {clock_of(epoch)} until {clock_of(epoch + JAIL_BANTIME_DEFAULT)}, {reason}]")
 
 
 def clock_or_date(instant):
@@ -8168,7 +8192,7 @@ def follow(cmd, people, resolver, options, output):
                 history = banned_ips.ban_before(ips0[0][2], L.instant)      # 1.151: banned by fail2ban after this request (fail2ban journal), still within its window
                 if history:
                     source = "fail2ban"
-                    label = TR("[BANNED]") if L.database == "nginx" else f"[banned: fail2ban {clock_of(history[0])}]"
+                    label = TR("[BANNED]") if L.database == "nginx" else ban_label(history[1], history[0])
                     text += " " + color_code(STYLES["banned"], label)
         return base, text, ips0, source
 

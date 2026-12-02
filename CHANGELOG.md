@@ -1179,6 +1179,17 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.218.20261202.153857 - Fail2ban bans labelled with their jail, reason and end time
+
+- Reason for the request: on 2026-12-01 the dashboard showed only "[banned: fail2ban 20:52:22]" on the lines of a banned address: no jail,
+  no reason, no duration. The administrator could not tell why the address was blocked or until when.
+- Changes: new JAIL_BAN_REASONS table and ban_label(jail, epoch) (label: jail, start, end, reason); the fail2ban label of Odoo lines
+  uses it (history[1] is the jail, history[0] the start). The duration is the jail bantime of the servers (JAIL_BANTIME_DEFAULT, 3600 s).
+- Bugs fixed: the label showed the start only; a jail's name and reason were missing.
+- Safeguards and edge cases: an unknown jail shows its name; a different bantime on a server shows a wrong end time until the table is updated.
+- Checks performed: py_compile; see the test run of this branch.
+- Action required: none.
+
 ### 1.217.20261201.145500 - Fixed link to the log of the day (tail -F follows the day change)
 
 - Reason for the request: the administrator follows the log of the service with tail -f; at midnight the name of the file changes and tail stays on the previous day's file.

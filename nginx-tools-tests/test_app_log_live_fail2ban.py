@@ -55,7 +55,8 @@ class LectureJournalFail2banStatique(unittest.TestCase):
     def test_etiquette_fail2ban_sur_les_lignes_bannies_apres_la_requete(self):
         """Une ligne d'une adresse bannie après cette requête reçoit « [banned: fail2ban HEURE] » (ou [BANNIE] pour nginx)."""
         self.assertIn("history = banned_ips.ban_before(ips0[0][2], L.instant)", self.source)
-        self.assertIn('f"[banned: fail2ban {clock_of(history[0])}]"', self.source)
+        self.assertIn('ban_label(history[1], history[0])', self.source)   # 1.212: jail, start, end and reason on the line
+        self.assertIn('"[banned: fail2ban {jail} {clock_of(epoch)} until', self.source)
 
     def test_resume_des_adresses_suspectes_indique_le_bannissement(self):
         """Le résumé « by address » indique l'heure et les jails du bannissement fail2ban."""
