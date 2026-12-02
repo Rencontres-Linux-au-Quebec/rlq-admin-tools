@@ -84,7 +84,18 @@ class BanGate(unittest.TestCase):
         self.assertIn('grep_q "Score [0-9]/7 : bannissement recommandé"', bloc)
 
     def test_version_dynamique(self):
-        self.assertIn('readonly SCRIPT_VERSION="2.91.20261103.133244"', script())
+        # 2.103 : numero de version non fige (l'ancienne valeur 2.91 etait perimee depuis plusieurs versions)
+        self.assertRegex(script(), r'readonly SCRIPT_VERSION="2\.\d+\.\d{8}\.\d{6}"')
+
+    def test_echecs_odoo_visibles_sans_bannissement(self):
+        """2.103 : les échecs de connexion à Odoo sont lus par compte dans --investigate (information seulement :
+        le jail odoo-auth est désactivé, aucun bannissement automatique ; le score de l'enquête décide)."""
+        s = script()
+        self.assertIn("charger_echecs()", s)
+        self.assertIn("echecs_odoo()", s)
+        self.assertIn('-g "Login failed for"', s)
+        self.assertIn("4b) 2.103", s)
+        self.assertIn("seul le score de l'enquête décide", s)
 
 
 if __name__ == "__main__":

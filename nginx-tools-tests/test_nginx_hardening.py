@@ -1030,12 +1030,10 @@ class SetupNginxOdoo(BaseNginxHardening):
         self.exiger_modeles()
         self.assertIn("Jail odoo-auth absent", self.etape(self.setup(), 9))
         out = self.setup("--update")
-        self.assertIn("Jail odoo-auth : chargé et actif", out)
-        # 1.20: "systemd-journal[journalmatch=...]" made fail2ban-regex crash - journalmatch goes through -m
-        self.assertIn('journalctl -u erplibre.service --since "10 min ago" --no-pager > /tmp/odoo-journal.txt', out)   # 2.26 : test sur texte
-        self.assertRegex(out, r"fail2ban-regex /tmp/odoo-journal\.txt \S+/filter\.d/odoo-auth\.conf")
-        self.assertIn("IGNORÉE par fail2ban", out)                                                                   # the team's address is never counted
-        self.assertIn("MAUVAIS mot de passe", out)                    # 1.21: procedure explained
+        # 2.134 (2026-12-02) : le jail est généré DÉSACTIVÉ : aucun bannissement automatique pour les échecs de connexion
+        self.assertIn("Jail odoo-auth installé DÉSACTIVÉ", out)
+        self.assertNotIn("chargé et actif", out)
+        self.assertNotIn("fail2ban-regex /tmp/odoo-journal", out, "procédure de test du jail désactivé : inutile")
         self.assertNotIn("[journalmatch", out)
         jail = open(os.path.join(self.f2b, "jail.d", "odoo-auth.conf")).read()
         self.assertIn("journalmatch = _SYSTEMD_UNIT=erplibre.service", jail)
@@ -1064,11 +1062,16 @@ class SetupNginxOdoo(BaseNginxHardening):
         self.assertNotIn("journalmatch", jail)
         self.assertIn("11b)", out)
 
-    def test_jail_non_charge_signale(self):
+    def test_jail_odoo_auth_desactive_par_defaut(self):
+        """2.134 : le jail odoo-auth est installé avec enabled = false : aucun bannissement automatique pour un mot de passe
+        erroné (réseau partagé : une université entière derrière une adresse). Un jail désactivé n'est pas vérifié « chargé »."""
         self.exiger_modeles()
-        open(self.path("casse"), "w").close()
         out = self.setup("--update")
-        self.assertIn("Jail odoo-auth : NON chargé", out)
+        jail = open(os.path.join(self.f2b, "jail.d", "odoo-auth.conf")).read()
+        self.assertRegex(jail, r"(?m)^enabled\s+= false$")
+        self.assertNotRegex(jail, r"(?m)^enabled\s+= true$")
+        self.assertNotIn("NON chargé", out)
+        self.assertIn("DÉSACTIVÉ", out)
 
     def test_namespace_de_journal(self):
         self.exiger_modeles()

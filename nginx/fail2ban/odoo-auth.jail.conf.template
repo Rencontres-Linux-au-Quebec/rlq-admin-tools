@@ -7,12 +7,17 @@
 # namespace de journal éventuel, IP à ne jamais bannir reprises de la liste blanche nginx) et l'installe vers
 # /etc/fail2ban/jail.d/odoo-auth.conf.
 #
-# Seuils : 5 échecs en 10 minutes → bannissement 1 heure, sur les ports web. Un humain qui se trompe de mot de passe
-# n'atteint pas ce seuil ; un robot qui essaie des mots de passe, si. La limite de débit nginx (zone odoo_login, 5
-# tentatives/min) ralentit déjà l'attaque ; ce jail la bloque ensuite complètement au pare-feu.
+# Depuis le 2026-12-02 : CE JAIL EST DÉSACTIVÉ. Il ne bannit plus d'adresse automatiquement : un réseau partagé (université,
+# entreprise, NAT d'un FAI) envoie des échecs de connexion pour plusieurs personnes à travers une seule adresse, et
+# 5 échecs en 10 minutes bloquaient tout le réseau (ÉTS, 2026-12-01, banni 1 heure pendant une présentation).
+# Les échecs de connexion restent surveillés : nginx-log-audit.sh --investigate lit le journal d'Odoo (échecs par adresse
+# et par compte) et la décision de bannissement passe par son score (seuil 3/7), comme tout autre bannissement.
+# Les réglages ci-dessous ne servent que si quelqu'un réactive volontairement ce jail (enabled = true).
+#
+# Seuils de référence (non utilisés tant que enabled = false) : 5 échecs en 10 minutes → bannissement 1 heure.
 
 [odoo-auth]
-enabled      = true
+enabled      = false
 filter       = odoo-auth
 backend      = @BACKEND@
 journalmatch = _SYSTEMD_UNIT=@ODOO_UNIT@
