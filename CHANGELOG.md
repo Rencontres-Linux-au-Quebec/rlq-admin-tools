@@ -5518,6 +5518,25 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.134.20261202.114533 - odoo-auth jail generated disabled: no automatic ban for failed Odoo passwords
+
+- Reason for the request: on 2026-12-01 at the ETS (university, shared public address 142.137.177.52), the odoo-auth jail banned the
+  address for 1 hour during a Linux presentation: 5 failed logins in about one minute, from several people behind the same address
+  (the failed attempts were on one account, raph0707@hotmail.com). Automatic bans of this kind must not cut off a whole campus or
+  company. The jail's comment assumed a human never reaches 5 failures in 10 minutes; that is false behind a shared address.
+- Changes: step 9b generates the odoo-auth jail with enabled = false (template nginx/fail2ban/odoo-auth.jail.conf.template, comment
+  updated). The filter (odoo-auth.filter.conf) is still installed. The jail is no longer counted as "loaded" in step 9c, and the
+  check mode no longer fails when the jail is absent (warning instead). The failed logins stay visible in nginx-log-audit.sh --investigate
+  (version 2.103, see its changelog entry). Affected: nginx-hardening.sh (step 9b, messages), nginx/fail2ban/odoo-auth.jail.conf.template.
+- Bugs fixed: none in the code itself; the policy was wrong for shared networks (see reason).
+- Safeguards and edge cases: an odoo-auth jail already loaded on a server is removed by the restart of fail2ban that --update
+  performs (NEED_FAIL2BAN_RESTART). Existing bans of the jail expire on their own (bantime); nothing is unbanned by this change.
+  The verification block for odoo-auth (fail2ban-regex procedure, step 9 summary) is now unreachable and is kept for a later cleanup.
+- Checks performed: bash -n on nginx-hardening.sh; tests test_jail_odoo_auth_genere_charge_puis_difference_detectee (updated),
+  test_jail_odoo_auth_desactive_par_defaut (new, replaces test_jail_non_charge_signale), test_modele_jail_odoo_auth (asserts enabled = false).
+- Action required: run nginx-hardening.sh --update on each server (PROD and DEV) so the disabled jail replaces the active one, then
+  check with fail2ban-client status that odoo-auth is not running. Decide whether account-level limits are wanted (see nginx-log-audit.sh 2.103).
+
 ### 2.133.20261201.091500 - Automatic bans without e-mail (kept in the history); jails odoo-account-forms and odoo-facet-sweep
 
 - Reason for the request: the administrator changed the rule of the project on 2026-12-01: an automatic ban no longer waits for SMTP_HOST and NOTIFY_EMAIL_TO if every decision is kept in the alert history. Night of 2026-12-01: account forms and enumeration of filters (see nginx configuration 1.35).
@@ -7474,6 +7493,21 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.103.20261202.114533 - Failed logins to Odoo shown by account in --investigate (no automatic ban from them)
+
+- Reason for the request: the odoo-auth fail2ban jail is disabled (see nginx-hardening.sh 2.134) because it banned a whole shared
+  address for failed passwords. The failed logins must still be visible to the administrator, by account, before any decision.
+- Changes: new functions charger_echecs (reads the Odoo journal once per run, "Login failed for" lines of the last 100 days) and
+  echecs_odoo IP (accounts that failed from the address, count and last date). New section "4b" in --investigate, after the system
+  log section: lists the failed accounts of the address, states that no automatic ban results from them, and adds a weak indicator
+  (never sufficient alone) when there is at least one failure. The score and the gate are unchanged.
+- Bugs fixed: none.
+- Safeguards and edge cases: the failures are read from the same units as the successful logins (ERPlibre or Odoo, PostgreSQL excluded);
+  the journal is read outside any sub-shell so it is read once; the failure counts are information only.
+- Checks performed: bash -n; test_ban_gate.py test_echecs_odoo_visibles_sans_bannissement (new); full run-all.sh (see report).
+- Action required: none for this program. The account-level limit (per Odoo or BigBlueButton account rather than per address) is not
+  implemented here: it needs a decision on the enforcement (existing --ban-odoo-user registry, or a lock in Odoo).
 
 ### 2.102.20261201.091500 - Sendings of the account forms and enumeration of filters in the score; refusals of the gate kept
 

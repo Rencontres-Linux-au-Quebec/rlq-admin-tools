@@ -349,6 +349,9 @@ class ConfigNginx(unittest.TestCase):
         t = lire("fail2ban/odoo-auth.jail.conf.template")
         self.assertEqual(set(re.findall(r"@[A-Z_]+@", t)), {"@ODOO_UNIT@", "@BACKEND@", "@IGNOREIP@"})
         self.assertNotRegex(t, r"systemd\[[^\]]*journalmatch")
+        # 2.134 : aucun bannissement automatique pour les mots de passe erronés (réseau partagé) : le jail est désactivé
+        self.assertRegex(t, r"(?m)^enabled\s+= false$")
+        self.assertNotRegex(t, r"(?m)^enabled\s+= true$")
         self.assertNotRegex(lire("fail2ban/odoo-auth.filter.conf"), r"systemd-journal\[[^\]]*journalmatch",
                             "commande fail2ban-regex erronée dans le commentaire (journalmatch passe par -m)")
 

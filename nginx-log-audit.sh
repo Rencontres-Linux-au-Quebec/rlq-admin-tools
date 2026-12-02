@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.102.20261201.091500"
+readonly SCRIPT_VERSION="2.103.20261202.114533"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1166,6 +1166,23 @@ preuves_ip() {
             echo "    aucune ligne (journal peut-être plus court que l'historique de fail2ban)"
         fi
     fi
+    # --- 4b) 2.103: failed logins to Odoo, by account (information: never a reason alone, the score decides) ---
+    if command -v journalctl >/dev/null 2>&1; then
+        charger_echecs                       # outside any sub-shell: the journal is read once
+        local echecs_ip
+        echecs_ip=$(echecs_odoo "$ip")
+        echo
+        echo "  Échecs de connexion à Odoo (journal d'Odoo, 100 jours)"
+        if [[ -n "$echecs_ip" ]]; then
+            printf '%s\n' "$echecs_ip" | sed 's/^/    /'
+            local n_echecs
+            n_echecs=$(printf '%s\n' "$echecs_ip" | awk '{ s += substr($0, index($0, "(") + 1) + 0 } END { print s + 0 }')
+            echo "    Pas de bannissement automatique pour ces échecs (jail odoo-auth désactivé) : seul le score de l'enquête décide."
+            (( n_echecs >= 1 )) && faible+=("$n_echecs échec(s) de connexion à Odoo dans le journal (à lire par compte : un seul compte, ou plusieurs personnes ?)")
+        else
+            echo "    aucun échec de connexion depuis cette adresse dans le journal"
+        fi
+    fi
     # --- 5) Synthese ---
     echo
     echo "  Synthèse"
@@ -1381,6 +1398,28 @@ logins_odoo() {       # "account (N login(s), last YYYY-MM-DDTHH:MM)" for each a
     [[ -z "$LOGINS_TABLE" ]] && return 0
     printf '%s\n' "$LOGINS_TABLE" | awk -v ip="$1" '$1 == ip { n[$2]++; d[$2] = $3 }
         END { for (l in n) printf "%s (%d connexions, dernière %s)\n", l, n[l], substr(d[l], 1, 16) }'
+}
+
+# 2.103: FAILED logins to Odoo ("Login failed for db:BASE login:ACCOUNT from IP"), read ONCE per execution (100 days).
+# They replace the fail2ban odoo-auth jail as the signal: the jail is now disabled (no automatic ban for failed passwords).
+ECHECS_CHARGES=0
+ECHECS_TABLE=""
+charger_echecs() {
+    (( ECHECS_CHARGES )) && return 0
+    ECHECS_CHARGES=1
+    local unites=() u
+    for u in ${SERVICES:-erplibre.service erplibre_erplibre.service odoo.service}; do
+        [[ "$u" == postgresql* ]] || unites+=(-u "$u")
+    done
+    command -v journalctl >/dev/null 2>&1 || return 0
+    ECHECS_TABLE=$(timeout --foreground 60 journalctl "${unites[@]}" -q --no-pager -o short-iso --since "-100 days" \
+                   -g "Login failed for" 2>/dev/null \
+                   | sed -nE 's/^([0-9T:-]+).* login:([^ ]+) from ([0-9a-fA-F:.]+).*/\3 \2 \1/p') || ECHECS_TABLE=""
+}
+echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for each account that failed to log in from the IP
+    [[ -z "$ECHECS_TABLE" ]] && return 0
+    printf '%s\n' "$ECHECS_TABLE" | awk -v ip="$1" '$1 == ip { n[$2]++; d[$2] = $3 }
+        END { for (l in n) printf "%s (%d échec(s), dernier %s)\n", l, n[l], substr(d[l], 1, 16) }'
 }
 
 # limites_debit_ip IP (2.65) : zones de limitation nginx ("limiting requests") qui ont refusé l'IP, lues dans error.log et ses rotations

@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.133.20261201.091500"
+readonly SCRIPT_VERSION="2.134.20261202.114533"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -3243,17 +3243,19 @@ else
                 auth_state="différent"
             fi
         fi
+        # 2026-12-02 : le jail est généré DÉSACTIVÉ (enabled = false) : aucun bannissement automatique par fail2ban pour les
+        # échecs de connexion (réseau partagé = plusieurs personnes derrière une adresse). Les échecs restent surveillés :
+        # nginx-log-audit.sh --investigate lit le journal d'Odoo, et le bannissement passe par son score (seuil 3/7).
+        # Le jail n'est donc PAS ajouté à F2B_INSTALLED_JAILS (rien à vérifier comme « chargé »).
         case "$auth_state" in
             "à jour")
-                pass "Jail odoo-auth à jour (service $odoo_service, backend $auth_backend, $(wc -w <<< "$auth_ignore") IP jamais bannies)."
-                F2B_INSTALLED_JAILS+=(odoo-auth) ;;
+                pass "Jail odoo-auth à jour, DÉSACTIVÉ (aucun bannissement automatique ; échecs surveillés par nginx-log-audit.sh --investigate)." ;;
             *)
                 if [[ "$CHECK_ONLY" == "1" ]]; then
                     if [[ "$auth_state" == "absent" ]]; then
-                        fail "Jail odoo-auth absent — la force brute sur la page de connexion d'Odoo n'est détectée par rien (relancer avec --update)."
+                        warn "Jail odoo-auth absent : pas de bannissement automatique pour les échecs de connexion (relancer avec --update pour installer le jail désactivé)."
                     else
                         warn "Jail odoo-auth différent de ce qui serait généré aujourd'hui (service, liste blanche nginx ou filtre modifiés) — relancer avec --update pour le régénérer."
-                        F2B_INSTALLED_JAILS+=(odoo-auth)
                     fi
                 else
                     mkdir -p /etc/fail2ban/filter.d /etc/fail2ban/jail.d 2>/dev/null || true
@@ -3261,9 +3263,8 @@ else
                     [[ -f "$AUTH_JAIL_DST" ]] && run cp -p "$AUTH_JAIL_DST" "$AUTH_JAIL_DST.before-setup" 2>/dev/null
                     if run cp "$F2B_SRC_DIR/odoo-auth.filter.conf" "$AUTH_FILTER_DST" 2>/dev/null && printf '%s\n' "$auth_generated" > "$AUTH_JAIL_DST"; then
                         if [[ "$auth_state" == "absent" ]]; then auth_verbe="installé"; else auth_verbe="régénéré"; fi
-                        pass "Jail odoo-auth $auth_verbe (service $odoo_service, backend $auth_backend, IP jamais bannies : $auth_ignore)."
+                        pass "Jail odoo-auth $auth_verbe DÉSACTIVÉ (service $odoo_service, backend $auth_backend ; aucun bannissement automatique)."
                         NEED_FAIL2BAN_RESTART=1
-                        F2B_INSTALLED_JAILS+=(odoo-auth)
                     else
                         warn "Impossible d'écrire le jail odoo-auth (permissions ?)."
                     fi
