@@ -8556,6 +8556,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.36.20261202.233836 - Reverse DNS name shown for each blocked address in --blocked
+
+- Reason for the request: the administrator asked for the DNS name of the addresses of the CrowdSec list shown by --blocked (PROD, 2026-12-02). The DNS name is only a hint: a PTR record can be set by anyone and whois gives only the owner of the address block.
+- Changes: new function nom_dns_ip (reverse lookup with python3 socket.gethostbyaddr, 3 s timeout) and a column "NOM DNS (indice)" at the end of the --blocked table, for the displayed rows only. For Googlebot, Bingbot and Applebot names (googlebot.com, google.com, search.msn.com, applebot.apple.com), a forward lookup must give back the same address to be shown as "bot vérifié"; otherwise "bot NON vérifié". A note under the table gives the same warning. New cache file $STATE_DIR/noms-dns.tsv: a name is kept 7 days, "no name" 1 day.
+- Bugs fixed: none.
+- Safeguards and edge cases: a dead or slow DNS only makes the report slower (3 s per address at most, and the cache avoids repeating it); the table, the counts and the ban decisions do not use the name. The nginx-log-audit.sh section calls --blocked --top 20 every hour: the cache keeps that cheap. The first 4 lines (header) are unchanged, so the cut done by nginx-log-audit.sh still works.
+- Checks performed: bash -n; test_sync_crowdsec_tube (7 tests in total: "no name" written to the cache, verified bot, unverified bot, ordinary name, fresh cache used, expired cache looked up again). The DNS is not reachable from the development machine: the real names must be checked on the server.
+- Action required: none. On the server, sudo sync-crowdsec-blocklist.sh --blocked --top 20 shows the names (the first run is slower because of the lookups).
+
 ### 1.35.20261202.230218 - No "Broken pipe" message in the list of blocked addresses
 
 - Reason for the request: the report of nginx-log-audit.sh (section CrowdSec, 2026-12-02) showed "sync-crowdsec-blocklist.sh: line 900: printf: write error: Broken pipe" on each run. The run itself was correct (the summary said nothing suspicious).
