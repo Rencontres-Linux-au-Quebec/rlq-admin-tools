@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.35.20261202.230218"
+readonly SCRIPT_VERSION="1.36.20261202.233836"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -109,6 +109,7 @@ readonly CACHE_LIST="$STATE_DIR/last-list.txt"
 readonly CACHE_SHA="$STATE_DIR/last-list.sha256"
 readonly CACHE_COUNT="$STATE_DIR/last-list.count"      # 1.30: number of valid entries of the last ACCEPTED list (--max-drop)
 readonly BLOCKED_DB="$STATE_DIR/blocked-ips.tsv"
+readonly DNS_CACHE_FILE="$STATE_DIR/noms-dns.tsv"      # 1.36: reverse DNS names of the displayed addresses (ip, epoch, name or "-")
 readonly LAST_SYNC_FILE="$STATE_DIR/last-sync"
 readonly FAILURE_FILE="$STATE_DIR/last-failure"   # consecutive failures in progress (erased at the first success)
 readonly LAST_CHANGE_FILE="$STATE_DIR/last-list-change"   # epoch du dernier changement REEL de la liste
@@ -864,6 +865,46 @@ if [[ "$DO_STATUS" == "1" ]]; then
     exit 0
 fi
 
+# 1.36: reverse DNS name (PTR) of an address, a HINT only: anyone can set a PTR record, and whois only gives the owner of the
+# address block. For search engine bots (Googlebot, Bingbot, Applebot) the name counts only when a normal forward lookup of that
+# name gives back the same address. Cache in $DNS_CACHE_FILE: a name is kept 7 days, "no name" 1 day. Each lookup has a 3 s
+# timeout, so a dead DNS makes the report slower but never blocks it. Prints the text for the column.
+nom_dns_ip() {
+    local ip="$1" ligne epoch nom="" age limite verif="" now re='(^|\.)(googlebot\.com|google\.com|search\.msn\.com|applebot\.apple\.com)\.?$'
+    now=$(date +%s)
+    ligne=""
+    [[ -r "$DNS_CACHE_FILE" ]] && ligne=$(awk -F'\t' -v ip="$ip" '$1 == ip { l = $0 } END { if (l != "") print l }' "$DNS_CACHE_FILE")
+    if [[ -n "$ligne" ]]; then
+        epoch=$(printf '%s' "$ligne" | cut -f2)
+        nom=$(printf '%s' "$ligne" | cut -f3)
+        limite=$((7 * 86400)); [[ "$nom" == "-" ]] && limite=86400
+        age=$((now - epoch))
+        if (( age < 0 || age >= limite )); then ligne=""; fi
+    fi
+    if [[ -z "$ligne" ]]; then
+        nom=$(timeout 3 python3 -c 'import socket, sys
+try:
+    print(socket.gethostbyaddr(sys.argv[1])[0])
+except OSError:
+    pass' "$ip" 2>/dev/null) || true
+        [[ -z "$nom" ]] && nom="-"
+        printf '%s\t%s\t%s\n' "$ip" "$now" "$nom" >> "$DNS_CACHE_FILE" 2>/dev/null || true
+    fi
+    if [[ "$nom" == "-" ]]; then
+        printf '%s' "(aucun nom)"
+        return 0
+    fi
+    if [[ "$nom" =~ $re ]]; then
+        if timeout 3 python3 -c 'import socket, sys
+sys.exit(0 if sys.argv[2] in socket.gethostbyname_ex(sys.argv[1])[2] else 1)' "${nom%.}" "$ip" 2>/dev/null; then
+            verif=" (bot vérifié : le nom renvoie cette IP)"
+        else
+            verif=" (bot NON vérifié : le nom ne renvoie pas cette IP, probablement un faux)"
+        fi
+    fi
+    printf '%s%s' "$nom" "$verif"
+}
+
 # --- --blocked : IP reellement bloquees, cumul historique + compteurs depuis la derniere synchronisation --------------
 if [[ "$DO_BLOCKED" == "1" ]]; then
     require_root "--blocked"
@@ -895,14 +936,18 @@ if [[ "$DO_BLOCKED" == "1" ]]; then
     echo "$n_total IP distinctes bloquées à ce jour. Dernière synchronisation : $last_sync"
     echo
     # 1.25: accented header completed in COLUMNS (bash's printf counts bytes: "PREMIERE DETECTION" was 2 columns too short)
-    printf '%-40s %10s %12s  %s %s\n' "IP" "PAQUETS" "OCTETS" "$(pad_cols "PREMIÈRE DÉTECTION" 38)" "DERNIÈRE DÉTECTION"
+    printf '%-40s %10s %12s  %s %s  %s\n' "IP" "PAQUETS" "OCTETS" "$(pad_cols "PREMIÈRE DÉTECTION" 38)" "DERNIÈRE DÉTECTION" "NOM DNS (indice)"
     if [[ "$TOP_N" -gt 0 ]]; then
         # 1.35: awk reads all its input; "| head -n" closed the pipe early and printf printed "write error: Broken pipe" in the report
         shown=$(awk -v n="$TOP_N" 'NR<=n' <<< "$merged") || true
     else
         shown="$merged"
     fi
-    printf '%s\n' "$shown" | awk -F'\t' '{ printf "%-40s %10s %12s  %-38s %s\n", $3, $1, $2, $4, $5 }'
+    # 1.36: the DNS name is looked up for the displayed rows only (see nom_dns_ip); "read" keeps the whole row
+    printf '%s\n' "$shown" | while IFS=$'\t' read -r paq oct ip first last; do
+        [[ -z "$ip" ]] && continue
+        printf '%-40s %10s %12s  %-38s %s  %s\n' "$ip" "$paq" "$oct" "$first" "$last" "$(nom_dns_ip "$ip")"
+    done
     if [[ "$TOP_N" -gt 0 && "$n_total" -gt "$TOP_N" ]]; then
         echo "(… $((n_total - TOP_N)) autres — --top 0 pour tout afficher)"
     fi
@@ -910,6 +955,8 @@ if [[ "$DO_BLOCKED" == "1" ]]; then
     echo "Note : les dates sont celles de la synchronisation qui a constaté l'activité (un compteur ipset ne"
     echo "donne pas l'heure exacte de chaque paquet). Une IP bloquée n'atteint jamais nginx : elle n'apparaît"
     echo "donc dans AUCUN journal nginx — ce rapport est la seule trace de ces blocages."
+    echo "Nom DNS : indice seulement (un PTR peut être posé par n'importe qui, whois ne donne que le propriétaire du bloc)."
+    echo "Pour Googlebot/Bingbot/Applebot, seul un nom qui renvoie la même IP en DNS direct est retenu comme « vérifié »."
     exit 0
 fi
 
