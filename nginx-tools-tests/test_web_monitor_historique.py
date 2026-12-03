@@ -1,0 +1,99 @@
+"""web-monitor.py 2.97 et 2.98 : l'historique des alertes (--alert-history, touche ! d'app-log-live.py) : fenêtre affichée et exacte (2.97),
+singulier pour un jour (2.97), couleur par type d'événement : rouge, jaune, vert (2.98). Les fichiers sont des fichiers temporaires."""
+import contextlib
+import datetime
+import importlib.util
+import io
+import os
+import tempfile
+import unittest
+
+from helpers import script_path
+
+ENVIRONNEMENT = "commun"
+
+
+def charger():
+    os.environ.setdefault("NGINX_TOOLS_CONFIG_CREER", "0")
+    spec = importlib.util.spec_from_file_location("web_monitor_historique", script_path("web-monitor.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class HistoriqueDesAlertes(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def setUp(self):
+        self.dossier = tempfile.TemporaryDirectory()
+        self.m = self.module
+        self.origine = (self.m.STATE_DIR, self.m.CHK_STATE, self.m.colors_on)
+        self.m.STATE_DIR = self.m.CHK_STATE = self.dossier.name
+        self.couleur = False
+        self.m.colors_on = lambda: self.couleur
+
+    def tearDown(self):
+        self.m.STATE_DIR, self.m.CHK_STATE, self.m.colors_on = self.origine
+        self.dossier.cleanup()
+
+    def ecrire(self, lignes):
+        with open(os.path.join(self.dossier.name, "alert-history.tsv"), "w", encoding="utf-8") as f:
+            for when, title, detail in lignes:
+                f.write(f"{when:%Y-%m-%d %H:%M}\t{title}\t{detail}\n")
+
+    def sortie(self, jours):
+        tampon = io.StringIO()
+        with contextlib.redirect_stdout(tampon):
+            self.m.show_alert_history(jours)
+        return tampon.getvalue()
+
+    def test_une_journee_n_affiche_que_les_dernieres_24_heures(self):
+        maintenant = datetime.datetime.now()
+        self.ecrire([(maintenant - datetime.timedelta(hours=1), "recente", "d"),
+                     (maintenant - datetime.timedelta(days=3), "ancienne", "d")])
+        texte = self.sortie(1)
+        self.assertIn("recente", texte)
+        self.assertNotIn("ancienne", texte)
+
+    def test_la_periode_affichee_est_la_fenetre_exacte(self):
+        texte = self.sortie(1)
+        self.assertTrue("the last day" in texte or "la dernière journée" in texte, texte)
+        self.assertTrue("Period:" in texte or "Période :" in texte, texte)
+
+    def test_plusieurs_jours_gardent_le_pluriel(self):
+        texte = self.sortie(7)
+        self.assertTrue("the last 7 days" in texte or "les 7 derniers jours" in texte, texte)
+
+    def test_sans_couleur_aucune_sequence_ansi(self):
+        self.ecrire([(datetime.datetime.now(), "BANNIE", "1.2.3.4")])
+        self.assertNotIn("\x1b[", self.sortie(1))
+
+    def test_couleur_par_type(self):
+        self.couleur = True
+        maintenant = datetime.datetime.now()
+        self.ecrire([(maintenant, "alerte", "d"), (maintenant, "x", "d")])
+        with open(os.path.join(self.dossier.name, "alert-history-app-log-live.tsv"), "w", encoding="utf-8") as f:
+            f.write(f"{maintenant:%Y-%m-%d %H:%M}\tAttaque\tdétail\tattack\n")
+            f.write(f"{maintenant:%Y-%m-%d %H:%M}\tService stopped\tdétail\todoo\n")
+            f.write(f"{maintenant:%Y-%m-%d %H:%M}\tPROBLEME\tdétail\tproblem\n")
+        with open(os.path.join(self.dossier.name, "bans.tsv"), "w", encoding="utf-8") as f:
+            f.write(f"{maintenant:%Y-%m-%d %H:%M:%S}\tbannie\t1.2.3.4\tfail2ban nginx-catchall\n")
+            f.write(f"{maintenant:%Y-%m-%d %H:%M:%S}\tlevee\t1.2.3.4\tmanuel\n")
+        texte = self.sortie(1)
+        self.assertIn("\x1b[1;31m", texte)                  # rouge : attaque, arrêt, bannissement
+        self.assertIn("\x1b[1;33m", texte)                  # jaune : alerte, problème
+        self.assertIn("\x1b[1;32m", texte)                  # vert : levée
+
+    def test_regles_des_couleurs(self):
+        self.assertEqual(self.m.alert_colour("attack", ""), "31")
+        self.assertEqual(self.m.alert_colour("ban", ""), "31")
+        self.assertEqual(self.m.alert_colour("health", ""), "31")
+        self.assertEqual(self.m.alert_colour("alert", ""), "33")
+        self.assertEqual(self.m.alert_colour("refused", ""), "33")
+        self.assertEqual(self.m.alert_colour("lift", ""), "32")
+        self.assertEqual(self.m.alert_colour("nginx", "[warn] 1#1: x"), "33")
+        self.assertEqual(self.m.alert_colour("nginx", "[crit] 3025910#3025910: SSL"), "31")
+        self.assertEqual(self.m.alert_colour("inconnu", ""), "")

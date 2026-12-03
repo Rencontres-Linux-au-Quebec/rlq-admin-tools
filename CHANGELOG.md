@@ -1179,6 +1179,24 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.229.20261203.102511 - Alert history: "1 day" in the title, and the exact window shown
+
+- Reason for the request: the administrator asked for one day in the alert history (key !) but the title printed "(1 days)" and he read the list as seven days. The reading of the window could not be reproduced here (see the checks), so the window is now printed by web-monitor.py 2.97 ("Period: from ... to ...").
+- Changes: alert_history_lines(days) uses the singular title for one day ("Alert history (1 day): web-monitor.py --alert-history"; French "Historique des alertes (1 jour) : ..."). The number of days is still sent as --days N to web-monitor.py. Files: app-log-live.py, lang/app-log-live.fr.po.
+- Bugs fixed: symptom: "Historique des alertes (1 jours)" in French. Diagnosis: the title was built from "({days} days)" for every number. Fix: singular for one day.
+- Safeguards and edge cases: the typed number is checked as before (digits, greater than 0, otherwise 7); the window itself is not changed here.
+- Checks performed: py_compile; the window was tested with web-monitor.py --alert-history --days 1 and with alert_history_lines(1) on a file of alerts from 1 hour to 8 days old: only the last 24 hours are kept.
+- Action required: none. If a list still shows events older than the "Period" line printed under the title, send that output.
+
+### 1.228.20261203.102346 - Owner (ISP) and country under each new ban of the banner
+
+- Reason for the request: the banner shows each banned address with its jail, its dates and its reason, but not who owns the address (ISP, "FAI") nor its country; the administrator asked for the address block of the banned addresses.
+- Changes: Bans(resolver): main() passes the Resolver already used for the log lines. Bans.provider_futures() starts, in the background, the owner lookup (RDAP, block owner) and the country lookup of a new ban. Bans.provider_lines() writes one line "ISP : <owner> (organisation, network name or unknown) · country : <code>" under each new ban, once both lookups are done, with the colour of its ban state (1.226). Files: app-log-live.py (Bans.__init__, banner_lines, provider_futures, provider_lines, main), lang/app-log-live.fr.po (ISP, organisation, network name, unknown), nginx-tools-tests/test_app_log_live_services.py (class FournisseurDesBannis, 5 tests).
+- Bugs fixed: none.
+- Safeguards and edge cases: the stream never waits for a lookup: the line appears only when the answers are there; --no-isp: no RDAP request (owner "unknown"), the country still comes from the local GeoIP database as before; no resolver: no line; one line per address even when it has several bans. The owner is information for reading the banner, not a decision: no ban is taken from it, the gate of nginx-log-audit.sh is unchanged, and an address whose owner is a CDN (Cloudflare, Akamai...) is still never banned on that name alone.
+- Checks performed: py_compile; test_app_log_live_services: 30 tests OK, including the 5 new ones (line after the lookup, no line before it, no RDAP request with --no-isp, no line without resolver, state colour of the line). test_app_log_live and test_i18n: only the failures already known on this environment (8 and 8); test_flux_jamais_bloque_par_une_recherche_lente (time limit 1.9 s) also fails on the previous commit at the moment of the run (2.3 to 2.6 s measured): a timing test sensitive to the load of the machine, not to this change.
+- Action required: none. On a server, the ISP line appears on the next log line after a new ban (the banner is refreshed with the lines of the stream).
+
 ### 1.227.20261203.100215 - History of the health percentage: date, time and cause of each change (key *)
 
 - Reason for the request: the health percentage of the status bar drops (services stopped, errors, bans...), but nothing tells when it
@@ -4781,6 +4799,24 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.9.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## web-monitor.py
+
+### 2.98.20261203.102536 - Colours of the alert history: red for attacks, bans and stops, yellow for alerts, green for lifts
+
+- Reason for the request: the alert history (--alert-history, key ! of app-log-live.py) showed only a few alerts in colour; the administrator asked for yellow and red alerts to read them at a glance.
+- Changes: alert_colour(kind, text) gives the colour of the tag of each event: red (31) for attack, ban, odoo, postgresql (stopped services) and health (drops of the health percentage); yellow (33) for alert, problem, refused and nginx; a critical nginx message ([crit], [alert], [emerg]) is red; green (32) for lift. The tags are coloured with color_code(), and a legend line is printed on a terminal only. Files: web-monitor.py (ALERT_COLOURS, alert_colour, show_alert_history), lang/web-monitor.fr.po (legend), nginx-tools-tests/test_web_monitor_historique.py (6 tests).
+- Bugs fixed: none.
+- Safeguards and edge cases: no colour code in a pipe, a file or an e-mail (colors_on(): terminal only, NO_COLOR respected); the text of the events is unchanged, only the tag is coloured.
+- Checks performed: py_compile; test_web_monitor_historique: 6 tests OK (colours by kind, critical nginx message, no colour outside a terminal, window and singular).
+- Action required: none.
+
+### 2.97.20261203.102500 - Alert history: exact window shown, "1 day" in the title
+
+- Reason for the request: the administrator asked for one day in the alert history and read the list as seven days; the title printed "1 derniers jours" in French.
+- Changes: show_alert_history(days) uses one end time for the events and for the period, and prints "Period: from <start> to <end>" (French "Période : du ... au ..."). The title says "the last day" (French "la dernière journée") for one day and "the last N days" otherwise. alert_history_events(days, now) takes the end time and drops events written after it. Files: web-monitor.py, lang/web-monitor.fr.po, nginx-tools-tests/test_web_monitor_historique.py.
+- Bugs fixed: symptom: "1 derniers jours" for one day. Diagnosis: the title was built with "{days} derniers jours" for every number. Fix: singular for one day, and the exact window printed.
+- Safeguards and edge cases: the window is counted back from one end time, the same for the title, the period line and the events; the window is the same for the command line and for app-log-live.py (1.229). Events dated after that end time are still listed, as before (no change for files with a wrong clock).
+- Checks performed: py_compile; test_web_monitor_historique: events 3 days old are not shown with one day, events 1 hour old are shown; with seven days the period line and title say seven days.
+- Action required: none. If the "Period" line does not match the list shown, send the output of web-monitor.py --alert-history --days 1.
 
 ### 2.96.20261202.205403 - Investigation of an account: ISP and login dates per address, malicious URLs in detail, no verdict "ban justified" for an internal account
 

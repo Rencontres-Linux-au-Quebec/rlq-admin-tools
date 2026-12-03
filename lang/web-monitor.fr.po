@@ -2872,8 +2872,8 @@ msgstr "LEVÉE"
 msgid "REFUSED"
 msgstr "REFUSÉE"
 
-msgid "Alert history of {host}: last {days} days (alerts: {alerts}; bans and lifts: {bans})"
-msgstr "Historique des alertes de {host} : {days} derniers jours (alertes : {alerts} ; bannissements et levées : {bans})"
+msgid "Alert history of {host}: {period} (alerts: {alerts}; bans and lifts: {bans})"
+msgstr "Historique des alertes de {host} : {period} (alertes : {alerts} ; bannissements et levées : {bans})"
 
 msgid "nothing recorded in this period"
 msgstr "rien d'enregistré pendant cette période"
@@ -2948,3 +2948,17 @@ msgstr "requête proxy"
 
 msgid "CGI"
 msgstr "CGI"
+
+# 2.97: the window and the day count of the alert history (singular for one day)
+msgid "the last day"
+msgstr "la dernière journée"
+
+msgid "the last {days} days"
+msgstr "les {days} derniers jours"
+
+msgid "Period: from {start} to {end}"
+msgstr "Période : du {start} au {end}"
+
+# 2.98: colours of the alert history (terminal only)
+msgid "Colours: red = attack, ban, stopped service, health drop; yellow = alert, problem, refusal, nginx message; green = lift"
+msgstr "Couleurs : rouge = attaque, bannissement, service arrêté, baisse de la santé ; jaune = alerte, problème, refus, message nginx ; vert = levée"
