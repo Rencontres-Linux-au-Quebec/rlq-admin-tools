@@ -1179,6 +1179,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.221.20261202.215647 - Our own probes (loopback, test User-Agent) are no longer recorded as attacks
+
+- Reason for the request: the alert history showed attacks "Request for secret files or known flaws" from 127.0.0.1 on /web/database/manager every hour. These were the health probes of app-health-check.py, which check that Odoo's database manager stays refused. The administrator wants only real attacks in the history.
+- Changes: LiveHistory.observe(): a request from the loopback address (127.0.0.1, ::1), with the User-Agent of our tests (OWN_PROBE_UA_RE: app-health-check/, sanity-check-odoo/), or recognized by local_program(), is skipped before any attack record. The request still appears in the live stream. New module nginx-tools-tests/test_app_log_live_propres_sondes.py (3 tests).
+- Bugs fixed: symptom: attacks from 127.0.0.1 in the alert history every hour. Diagnosis: the observer tested only the URL and never the source of the request; the probes of app-health-check.py come from the server itself. Fix: the source and the User-Agent are checked first.
+- Safeguards and edge cases: an external address is never exempted (test_requete_exterieure_reste_une_attaque); a request with an empty User-Agent from loopback is also not an attack, since only this server can send it; nothing changes in nginx-log-audit.sh and web-monitor.py, which already exclude these requests.
+- Checks performed: see the test run of this branch (test_app_log_live_propres_sondes, test_app_log_live_fail2ban, test_app_log_live_ban, test_app_log_live).
+- Action required: none. The entries already written in alert-history-app-log-live.tsv stay as they are.
+
 ### 1.220.20261202.195922 - Banner of the fail2ban bans in columns, with a header line
 
 - Reason for the request: the banner of 1.219 put the fields in one long sentence, which was hard to read when several bans were

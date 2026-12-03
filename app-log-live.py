@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.220.20261202.195922"
+__version__ = "1.221.20261202.215647"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1622,6 +1622,9 @@ def ip_change_message(old_one, new_one):
 LOCAL_PROGRAMS = [(re.compile(r'"GET /\S*[?&]probe=nginx-hardening\S* HTTP|"HEAD /mass_mailing_themes(?:\?\S*)? HTTP'), "nginx-hardening.sh"),
                   (re.compile(r'"(?:GET|POST) (?:/web/health|/web/webclient/version_info|/)(?:\?\S*)? HTTP'), "app-health-check.py")]
 
+
+# 1.221: the User-Agents of our own tests (app-health-check.py, sanity-check-odoo): their requests are never attacks, whatever the page asked.
+OWN_PROBE_UA_RE = re.compile(r"app-health-check/|sanity-check-odoo/")
 
 # 1.199: odoo-warmup.py. The Odoo log (werkzeug) has no User-Agent: its requests are known by the time of the line, inside one of the runs that
 # odoo-warmup.py 1.43 writes in /var/lib/odoo-warmup/runs (apps/_warmup_runs.py); through nginx, its User-Agent « odoo-warmup » is enough.
@@ -6675,6 +6678,10 @@ class LiveHistory:
             if not request:
                 return
             url, code = request.group(1), int(request.group(2))
+            # 1.221: our own probes are not attacks: loopback, and the User-Agent of our tests (app-health-check.py probes
+            # /web/database/manager every hour and expects a refusal; it used to be written as an attack from 127.0.0.1)
+            if ip in ("127.0.0.1", "::1") or OWN_PROBE_UA_RE.search(text) or local_program(text) is not None:
+                return
             if SQLI_RE.search(unquote(url)):
                 self.record("attack", TR("SQL injection attempt"), f"{ip} {url}", key=("sqli", ip), every=3600, when=when)
             elif SUSPECT_RE.search(url):
