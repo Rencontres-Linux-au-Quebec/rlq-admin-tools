@@ -1,0 +1,121 @@
+"""app-log-live.py 1.222 : l'état des services importants dans la santé du tableau de bord. Serveur Odoo : nginx, l'unité Odoo et les
+grappes PostgreSQL (systemctl), depuis quand ; BigBlueButton : les lignes de bbb-conf --status. Les commandes sont simulées."""
+import importlib.util
+import unittest
+
+from helpers import script_path
+
+ENVIRONNEMENT = "commun"
+
+
+def charger():
+    spec = importlib.util.spec_from_file_location("app_log_live_services", script_path("app-log-live.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Commandes:
+    """Remplace lancer() : renvoie la sortie prévue pour la commande (première correspondance du préfixe)."""
+
+    def __init__(self, reponses):
+        self.reponses = reponses
+
+    def __call__(self, cmd, delay=10):
+        for prefixe, (code, sortie) in self.reponses.items():
+            if " ".join(cmd).startswith(prefixe):
+                return code, sortie
+        return 127, ""
+
+
+ACTIF = ("LoadState=loaded\nActiveState=active\nSubState=running\n"
+         "ActiveEnterTimestamp=Wed 2026-12-02 08:00:00 EST\nActiveExitTimestamp=n/a\n")
+ARRETE = ("LoadState=loaded\nActiveState=inactive\nSubState=dead\n"
+          "ActiveEnterTimestamp=Wed 2026-12-02 07:00:00 EST\nActiveExitTimestamp=Wed 2026-12-02 08:30:00 EST\n")
+
+
+class ServicesSante(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def setUp(self):
+        self.lancer_origine = self.module.lancer
+        self.module.SERVICES_WATCH.update(units=[], bbb=False)
+
+    def tearDown(self):
+        self.module.lancer = self.lancer_origine
+
+    def simuler(self, **reponses):
+        self.module.lancer = Commandes(reponses)
+
+    def test_serveur_odoo_nginx_odoo_postgresql(self):
+        self.simuler(**{"systemctl list-units": (0, "")})
+        self.assertEqual(self.module.services_to_watch({"APP_NAME": "odoo"}, "erplibre.service"),
+                         [("nginx", "nginx.service"), ("Odoo", "erplibre.service"), ("PostgreSQL", "postgresql.service")])
+
+    def test_grappes_postgresql_une_ligne_par_version(self):
+        sortie = "● postgresql@16-main.service loaded failed failed PostgreSQL Cluster 16-main\npostgresql@14-main.service loaded active running\n"
+        self.simuler(**{"systemctl list-units": (0, sortie)})
+        noms = [label for label, _ in self.module.services_to_watch({"APP_NAME": "odoo"}, None)]
+        self.assertEqual(noms, ["nginx", "PostgreSQL 14-main", "PostgreSQL 16-main"])
+
+    def test_bbb_n_a_pas_d_unites_systemd(self):
+        self.assertEqual(self.module.services_to_watch({"APP_NAME": "bbb"}, None), [])
+
+    def test_unite_active_niveau_zero(self):
+        self.simuler(**{"systemctl show": (0, ACTIF)})
+        niveau, texte, detail = self.module.unit_health("nginx", "nginx.service")
+        self.assertEqual(niveau, 0)
+        self.assertEqual(detail, [])
+        self.assertIn("2026-12-02 08:00:00", texte)
+
+    def test_unite_arretee_niveau_deux_avec_depuis_quand(self):
+        self.simuler(**{"systemctl show": (0, ARRETE)})
+        niveau, texte, detail = self.module.unit_health("Odoo", "erplibre.service")
+        self.assertEqual(niveau, 2)
+        self.assertIn("08:30:00", texte)                           # depuis l'arrêt, pas depuis le démarrage précédent
+        self.assertIn("erplibre.service", " ".join(detail))
+
+    def test_unite_introuvable_avertissement(self):
+        self.simuler(**{"systemctl show": (0, "LoadState=not-found\nActiveState=inactive\n")})
+        self.assertEqual(self.module.unit_health("PostgreSQL", "postgresql.service")[0], 1)
+
+    def test_bbb_service_arrete_compte_et_niveau_deux(self):
+        sortie = "bbb-web : running\nfreeswitch : not running\nredis : running\n"
+        self.simuler(**{"bbb-conf --status": (0, sortie), "systemctl show": (0, ARRETE)})
+        niveau, texte, detail = self.module.bbb_status_health()[0]
+        self.assertEqual(niveau, 2)
+        self.assertIn("1", texte)
+        self.assertEqual(len(detail), 1)
+
+    def test_bbb_tout_en_marche(self):
+        self.simuler(**{"bbb-conf --status": (0, "bbb-web : running\nredis : active\n")})
+        self.assertEqual(self.module.bbb_status_health()[0][0], 0)
+
+    def test_bbb_sans_reponse_avertissement(self):
+        self.simuler(**{"bbb-conf --status": (127, "")})
+        self.assertEqual(self.module.bbb_status_health()[0][0], 1)
+
+    def test_rafraichissement_garde_le_resultat(self):
+        self.simuler(**{"systemctl show": (0, ARRETE)})
+        self.module.SERVICES_WATCH.update(units=[("Odoo", "erplibre.service")], bbb=False)
+        self.module._refresh_services_health()
+        rangees = self.module._SERVICES_HEALTH["value"]
+        self.assertEqual([niveau for niveau, _, _ in rangees], [2])
+        self.assertFalse(self.module._SERVICES_HEALTH["busy"])
+
+    def test_erreur_de_lecture_devient_un_avertissement(self):
+        def casse(cmd, delay=10):
+            raise RuntimeError("panne simulee")
+        self.module.lancer = casse
+        self.module.SERVICES_WATCH.update(units=[("Odoo", "erplibre.service")], bbb=False)
+        self.module._refresh_services_health()
+        rangees = self.module._SERVICES_HEALTH["value"]
+        self.assertEqual(rangees[0][0], 1)
+        self.assertFalse(self.module._SERVICES_HEALTH["busy"])
+
+
+if __name__ == "__main__":
+    unittest.main()

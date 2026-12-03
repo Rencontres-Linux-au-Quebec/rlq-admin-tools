@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.221.20261202.215647"
+__version__ = "1.222.20261203.081412"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6090,6 +6090,8 @@ class Stats:
                 lines.extend("        " + d for d in detail)
         n5 = sum(self.errors[5].values())
         indicator(0, "HTTP 5xx errors: " + (f"{n5}" if n5 else none_fem()), ["URL: " + self.top(self.errors[5], 5)] + self.http_error_detail(5) if n5 else (), (1, 5), n5)
+        for level_s, text_s, detail_s in services_health():     # 1.222: the important services, since when a service is stopped
+            indicator(level_s, text_s, detail_s, (1, 5), 0)
         if SITEMAP is not None:                                 # 1.142 --sitemap: the two kinds of 404
             if SITEMAP.paths is None:
                 indicator(1, TR("Sitemap not read yet: ") + (SITEMAP.error or TR("waiting for the first read")) + f" ({SITEMAP.url})", (), (1, 5), 0)
@@ -6740,6 +6742,99 @@ def unit_state(service):
         return ""
     state = f"{values['ActiveState']} ({values.get('SubState', '?')})"
     return TR("{svc}, started on {when}").format(svc=state, when=values["ActiveEnterTimestamp"]) if values.get("ActiveEnterTimestamp") else state
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# 1.222: the important services in the health of the dashboard, with since when a service is stopped.
+# Odoo server: nginx, the Odoo unit and the PostgreSQL clusters (systemctl). BigBlueButton: the lines of bbb-conf --status; the units
+# they name are then read with systemctl for the time of their last change. The reads run in a thread: the dashboard never waits for them.
+# ------------------------------------------------------------------------------------------------------------------
+SERVICES_WATCH = {"units": [], "bbb": False}          # set by main() from the profile and the Odoo unit found
+SERVICES_TTL = 30                                     # seconds between two reads (the dashboard is redrawn often)
+BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
+SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
+BBB_DOWN_RE = re.compile(r"\b(not running|inactive|failed|dead|stopped|down|not active)\b", re.I)
+BBB_UP_RE = re.compile(r"\b(running|active|up)\b", re.I)
+_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock()}
+
+
+def services_to_watch(profile, service):
+    """1.222: [(label, unit)] of the systemd units of an Odoo server: nginx, the Odoo unit, the PostgreSQL clusters (postgresql@VERSION-NAME.service).
+    BigBlueButton has none: its services are read with bbb-conf --status."""
+    if profile.get("APP_NAME") == "bbb":
+        return []
+    watched = [("nginx", "nginx.service")]
+    if service:
+        watched.append(("Odoo", service))
+    clusters = sorted({m.group(1) for m in SERVICE_UNIT_RE.finditer(lancer(["systemctl", "list-units", "postgresql@*.service", "--all", "--no-legend", "--plain"], 10)[1])
+                       if m.group(1).startswith("postgresql@")})
+    if clusters:
+        watched += [(f"PostgreSQL {name[len('postgresql@'):-len('.service')]}", name) for name in clusters]
+    else:
+        watched.append(("PostgreSQL", "postgresql.service"))
+    return watched
+
+
+def unit_health(label, unit):
+    """1.222: (level, text, detail) of a systemd unit. Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when."""
+    values = dict(l.split("=", 1) for l in lancer(["systemctl", "show", unit, "-p", "LoadState", "-p", "ActiveState", "-p", "SubState",
+                                                  "-p", "ActiveEnterTimestamp", "-p", "ActiveExitTimestamp"], 10)[1].splitlines() if "=" in l)
+    state = values.get("ActiveState", "")
+    if not state or values.get("LoadState") == "not-found":
+        return 1, TR("{label}: unit not found ({unit})").format(label=label, unit=unit), []
+    if state == "active":
+        when = values.get("ActiveEnterTimestamp") or ""
+        return 0, TR("{label}: running since {when}").format(label=label, when=when if when and when != "n/a" else TR("date unknown")), []
+    when = values.get("ActiveExitTimestamp") or values.get("ActiveEnterTimestamp") or ""
+    when = when if when and when != "n/a" else TR("date unknown")
+    level = 2 if state in ("inactive", "failed", "deactivating") else 1
+    detail = [TR("restart: systemctl start {unit} ; cause: journalctl -u {unit} -n 50 --no-pager").format(unit=unit)] if level == 2 else []
+    return level, TR("{label}: {state} since {when}").format(label=label, state=f"{state} ({values.get('SubState', '?')})", when=when), detail
+
+
+def bbb_status_health():
+    """1.222: [(level, text, detail)] read in the lines of bbb-conf --status. A line that says a service is not running is a problem; the unit it
+    names (if any) gives its time of stop. A command that does not answer, or no service state read, is a warning."""
+    code, output = lancer(["bbb-conf", "--status"], BBB_STATUS_TIMEOUT)
+    lines = [ANSI_RE.sub("", l).strip() for l in output.splitlines() if l.strip()]
+    if not lines:
+        return [(1, TR("bbb-conf --status did not answer (time limit exceeded or command missing)"), [])]
+    down = [l for l in lines if BBB_DOWN_RE.search(l)]
+    rows = []
+    if down:
+        detail = [l[:150] for l in down[:8]]
+        for unit in sorted({u for l in down for u in SERVICE_UNIT_RE.findall(l)})[:5]:
+            detail.append(unit_health(unit, unit)[1])
+        rows.append((2, TR("bbb-conf --status: {n} service(s) not running").format(n=len(down)), detail))
+    elif any(BBB_UP_RE.search(l) for l in lines):
+        rows.append((0, TR("bbb-conf --status: all the services listed are running"), []))
+    else:
+        rows.append((1, TR("bbb-conf --status: no service state read in its answer"), []))
+    return rows
+
+
+def _refresh_services_health():
+    """1.222: reads the services again (in a thread) and keeps the result for the dashboard."""
+    rows = []
+    try:
+        if SERVICES_WATCH["bbb"]:
+            rows = bbb_status_health()
+        else:
+            rows = [unit_health(label, unit) for label, unit in SERVICES_WATCH["units"]]
+    except Exception as problem:                              # the dashboard keeps running; the reason is shown as a warning
+        rows = [(1, TR("services not read: {reason}").format(reason=problem), [])]
+    finally:
+        with _SERVICES_HEALTH["lock"]:
+            _SERVICES_HEALTH.update(at=time.time(), value=rows, busy=False)
+
+
+def services_health():
+    """1.222: [(level, text, detail)] of the important services, as read by the last refresh (a new one starts every SERVICES_TTL seconds)."""
+    with _SERVICES_HEALTH["lock"]:
+        if (SERVICES_WATCH["units"] or SERVICES_WATCH["bbb"]) and not _SERVICES_HEALTH["busy"] and time.time() - _SERVICES_HEALTH["at"] >= SERVICES_TTL:
+            _SERVICES_HEALTH["busy"] = True
+            threading.Thread(target=_refresh_services_health, daemon=True).start()
+        return list(_SERVICES_HEALTH["value"])
 
 
 ODOO_PERF_KEYS = ("workers", "max_cron_threads", "limit_time_cpu", "limit_time_real", "limit_memory_soft", "limit_memory_hard", "limit_memory_soft_gevent",
@@ -10779,6 +10874,7 @@ def main():
             return 2
     elif service and args.namespace is None:
         ns = lancer(["systemctl", "show", "-p", "LogNamespace", "--value", service], 10)[1].strip()
+    SERVICES_WATCH.update(units=services_to_watch(profile, service), bbb=profile.get("APP_NAME") == "bbb")      # 1.222: services of the health
     cmd = stream_command(args, profile, service, ns)
     if cmd is None:
         eprint("ERROR: no log to follow (application log files missing).")
