@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.229.20261203.102511"
+__version__ = "1.230.20261203.114150"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4416,7 +4416,7 @@ class Bans:
     def __init__(self, resolver=None):
         self.lock = threading.Lock()
         self.resolver = resolver             # 1.228: Resolver (owner of the address block, country) for the ISP lines of the banner; None = no line
-        self.provider_pending = []           # 1.228: (address, ban state, owner Future, country Future) of the new bans, lines not written yet
+        self.owner_lookups = {}              # 1.230: (address, epoch, jail) -> (first seen, owner Future, country Future) of the bans not yet announced
         self.f2b = None                      # set of ipaddress, or None (unreadable source)
         self.cs = None                       # (addresses, networks, exceptions), or None
         self.pf = None                       # addresses blocked by a firewall rule (iptables / ip6tables / ufw: nginx-log-audit.sh --ban), or None (unreadable)
@@ -4470,28 +4470,50 @@ class Bans:
                   and not any(j == jail and epoch <= u <= instant for u, j in lifted)]
         return max(active) if active else None
 
-    BANNER_COLUMNS = (39, 20, 19, 36)    # 1.220: widths of the address (39 = longest IPv6), jail, start and end columns of the banner
+    BANNER_COLUMNS = (39, 26, 20, 19, 36)    # 1.220: widths of the address (39 = longest IPv6), owner (1.230), jail, start and end columns of the banner
+    BANNER_ISP_WAIT = 12                     # 1.230: seconds a new ban waits for its owner and country (RDAP answers within 10 s), then is shown anyway
 
     @classmethod
-    def banner_row(cls, tag, address, jail, start, end, reason):
-        """1.220: one line of the banner, in columns; the titles of the header use the same widths, so they line up with the rows."""
-        wa, wj, ws, we = cls.BANNER_COLUMNS
-        return f"{tag} {str(address):<{wa}} {str(jail):<{wj}} {str(start):<{ws}} {str(end):<{we}} {reason}"
+    def banner_row(cls, tag, address, owner, jail, start, end, reason):
+        """1.220: one line of the banner, in columns; the titles of the header use the same widths, so they line up with the rows.
+        1.230: the owner of the address (ISP, country) is in the column right after the address."""
+        wa, wo, wj, ws, we = cls.BANNER_COLUMNS
+        return f"{tag} {str(address):<{wa}} {str(owner)[:wo]:<{wo}} {str(jail):<{wj}} {str(start):<{ws}} {str(end):<{we}} {reason}"
+
+    def banner_owner(self, address, owner, country):
+        """1.230: "Name (CC)" for the column of the owner: the registered organisation or network name, then the country; "-" while unknown."""
+        if self.resolver is None:
+            return "-"
+        kind, name = self.resolver.block_name(owner.result() if owner is not None and owner.done() else None, str(address))[:2]
+        name = name if kind in ("org", "reseau") else "-"
+        pays = (country.result() if country is not None and country.done() else None) or ""
+        if name == "-":
+            return f"- ({pays})" if pays else "-"
+        return f"{name} ({pays})" if pays else name
 
     def banner_lines(self, now):
         """1.213: banner lines, one per fail2ban ban of the journal within BAN_LABEL_WINDOW that has not been announced yet (the first call announces
-        all of them): address, jail, start, end (the jail bantime, or the earlier lift of the same jail) and the reason. Returned, not written.
+        all of them): address, owner (1.230), jail, start, end (the jail bantime, or the earlier lift of the same jail) and the reason. Returned, not written.
         1.226: each line comes with its ban state ("active", "lifted"; None for the header).
-        1.220: the lines are in columns, under one header line written before the first ban."""
+        1.220: the lines are in columns, under one header line written before the first ban.
+        1.230: a new ban waits up to BANNER_ISP_WAIT seconds for its owner and country, so that the owner is written on the SAME line as its address."""
         with self.lock:
             journal = {a: list(v) for a, v in (self.journal or {}).items()}
             unbans = {a: list(v) for a, v in self.unbans.items()}
         found = []
         for address, events in journal.items():
             for epoch, jail in events:
-                if now - epoch > self.BAN_LABEL_WINDOW or (str(address), epoch, jail) in self.announced:
+                key = (str(address), epoch, jail)
+                if now - epoch > self.BAN_LABEL_WINDOW or key in self.announced:
                     continue
-                self.announced.add((str(address), epoch, jail))
+                if key not in self.owner_lookups:                              # 1.230: the lookups start at the first sight of the ban
+                    self.owner_lookups[key] = (now,) + (self.provider_futures(address) if self.resolver is not None else (None, None))
+                first_seen, owner, country = self.owner_lookups[key]
+                ready = (owner is None or owner.done()) and (country is None or country.done())
+                if not ready and now - first_seen < self.BANNER_ISP_WAIT:
+                    continue                                                  # 1.230: shown on the next call, with its owner
+                self.announced.add(key)
+                self.owner_lookups.pop(key, None)
                 lifts = sorted(u for u, j in unbans.get(address, ()) if j == jail and u >= epoch)
                 planned = epoch + JAIL_BANTIME_DEFAULT
                 note = ""
@@ -4502,20 +4524,18 @@ class Bans:
                     end = f"{TR('until')} {clock_of(planned)}"
                 reason = TR(JAIL_BAN_REASONS.get(jail, f"jail {jail}")) + note
                 state = "lifted" if lifts and lifts[0] < planned or planned <= now else "active"      # 1.226: lifted early or expired: no longer banned
-                found.append((epoch, self.banner_row("[BAN]", address, jail, clock_of(epoch), end, reason), state))
-                if self.resolver is not None and not any(a == address for a, _, _, _ in self.provider_pending):
-                    self.provider_pending.append((address, state) + self.provider_futures(address))     # 1.228: ISP line, when the lookups are done
+                owner_text = self.banner_owner(address, owner, country)
+                found.append((epoch, self.banner_row("[BAN]", address, owner_text, jail, clock_of(epoch), end, reason), state))
         lines = [(line, state) for _, line, state in sorted(found, key=lambda item: item[0])]
         if lines and not self.banner_header_shown:
             self.banner_header_shown = True
-            lines.insert(0, (self.banner_row("     ", TR("address"), TR("jail"), TR("start"), TR("end"), TR("reason")), None))
-        return lines + self.provider_lines()
+            lines.insert(0, (self.banner_row("     ", TR("address"), TR("ISP"), TR("jail"), TR("start"), TR("end"), TR("reason")), None))
+        return lines
 
     def provider_futures(self, address):
         """1.228: (owner Future, country Future) of an address, both started in the background (the stream never waits). Without outside requests
         (--no-isp), the owner is not looked up: the Future is resolved at once with None. A Future of None when the country is not known."""
         resolver = self.resolver
-        owner = None
         if resolver.with_isp and resolver.reseau is not None:
             owner = resolver.rdap(str(address))
         else:
@@ -4526,24 +4546,6 @@ class Bans:
             country = Future()
             country.set_result(None)
         return owner, country
-
-    def provider_lines(self):
-        """1.228: one line under each new ban, with its owner (ISP, or the name of the network) and its country, once both lookups are done.
-        The lines stay pending until then; the stream is never delayed by a slow RDAP answer."""
-        with self.lock:
-            pending = list(self.provider_pending)
-        lines, waiting = [], []
-        for address, state, owner, country in pending:
-            if not (owner.done() and country.done()):
-                waiting.append((address, state, owner, country))
-                continue
-            kind, name = self.resolver.block_name(owner.result(), str(address))[:2]
-            label = {"org": TR("organisation"), "reseau": TR("network name")}.get(kind, TR("unknown"))
-            pays = country.result() or "-"
-            lines.append((f"    {TR('ISP')} : {name} ({label}) · {TR('country')} : {pays}", state))
-        with self.lock:
-            self.provider_pending = waiting
-        return lines
 
     def ban_after(self, ip, instant):
         """1.171: epoch of the first fail2ban ban of this address AFTER the instant (journal), or None. A request made before its ban was not blocked."""

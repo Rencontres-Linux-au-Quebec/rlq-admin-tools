@@ -264,7 +264,7 @@ if __name__ == "__main__":
 
 
 class FauxResolveur:
-    """1.228 : remplace Resolver pour la ligne FAI : propriétaire du bloc (RDAP) et pays, résolus à la demande des tests."""
+    """1.228 et 1.230 : remplace Resolver pour la colonne FAI : propriétaire du bloc (RDAP) et pays, résolus à la demande des tests."""
 
     def __init__(self, module, isp=True):
         from concurrent.futures import Future
@@ -289,8 +289,8 @@ class FauxResolveur:
 
 
 class FournisseurDesBannis(unittest.TestCase):
-    """1.228 : une ligne « FAI » sous chaque nouveau bannissement, quand la recherche du propriétaire du bloc et du pays est finie ; sans
-    recherche extérieure (--no-isp), pas de requête RDAP."""
+    """1.230 : le FAI est sur la MÊME ligne que l'adresse bannie. Un bannissement attend son propriétaire (au plus BANNER_ISP_WAIT
+    secondes) avant d'être annoncé ; sans recherche extérieure (--no-isp), pas de requête RDAP."""
 
     @classmethod
     def setUpClass(cls):
@@ -303,46 +303,48 @@ class FournisseurDesBannis(unittest.TestCase):
         bans.journal = {ipaddress.ip_address("1.2.3.4"): [(maintenant - 60, "nginx-catchall")]}
         return bans, maintenant
 
-    def test_ligne_fai_apres_la_recherche(self):
-        from concurrent.futures import Future
+    def test_fai_sur_la_meme_ligne_que_l_adresse(self):
         resolveur = FauxResolveur(self.module)
         bans, maintenant = self.bannissement(resolveur)
-        bans.banner_lines(maintenant)                                # ligne du bannissement ; recherche lancée
+        self.assertEqual(bans.banner_lines(maintenant), [])          # le propriétaire n'est pas encore connu : on attend
         resolveur.proprietaire.set_result({"organisation": "Exemple Telecom", "reseau": "EXT-1", "plage": "1.0.0.0/8"})
-        lignes = bans.banner_lines(maintenant)
-        textes = [t for t, _ in lignes]
-        fai = [t for t in textes if "FAI" in t or "ISP" in t]
-        self.assertEqual(len(fai), 1, textes)
-        self.assertIn("Exemple Telecom", fai[0])
-        self.assertIn("CA", fai[0])
+        lignes = bans.banner_lines(maintenant + 1)
+        self.assertEqual(len(lignes), 2, lignes)                     # titres, puis UNE ligne par bannissement
+        ligne = lignes[1][0]
+        self.assertIn("1.2.3.4", ligne)
+        self.assertIn("Exemple Telecom (CA)", ligne)
+        self.assertLess(ligne.index("1.2.3.4"), ligne.index("Exemple Telecom"))
+        self.assertLess(ligne.index("Exemple Telecom"), ligne.index("nginx-catchall"))
         self.assertEqual(resolveur.rdap_appels, ["1.2.3.4"])
+        self.assertEqual(bans.banner_lines(maintenant + 2), [])      # annoncé une seule fois
 
-    def test_pas_de_ligne_tant_que_la_recherche_n_est_pas_finie(self):
+    def test_attente_limitee_puis_affichage_sans_proprietaire(self):
         resolveur = FauxResolveur(self.module)
         bans, maintenant = self.bannissement(resolveur)
-        lignes = bans.banner_lines(maintenant)
-        self.assertFalse(any("ISP" in t or "FAI" in t for t, _ in lignes))
-        lignes = bans.banner_lines(maintenant)                       # toujours pas : rien de nouveau
-        self.assertFalse(any("ISP" in t or "FAI" in t for t, _ in lignes))
+        self.assertEqual(bans.banner_lines(maintenant), [])
+        self.assertEqual(bans.banner_lines(maintenant + 5), [])      # toujours pas : encore dans le délai
+        lignes = bans.banner_lines(maintenant + bans.BANNER_ISP_WAIT + 1)
+        self.assertEqual(len(lignes), 2)
+        self.assertIn("1.2.3.4", lignes[1][0])
+        self.assertIn("(CA)", lignes[1][0])                          # pays connu, propriétaire inconnu
 
     def test_sans_recherche_exterieure_pas_de_rdap(self):
         resolveur = FauxResolveur(self.module, isp=False)
         bans, maintenant = self.bannissement(resolveur)
-        lignes = bans.banner_lines(maintenant) + bans.banner_lines(maintenant)
+        lignes = bans.banner_lines(maintenant)
         self.assertEqual(resolveur.rdap_appels, [])
-        self.assertTrue(any("ISP" in t or "FAI" in t for t, _ in lignes))   # la ligne existe, le propriétaire est inconnu
+        self.assertEqual(len(lignes), 2)
+        self.assertIn("1.2.3.4", lignes[1][0])
 
-    def test_sans_resolveur_aucune_ligne_fai(self):
+    def test_sans_resolveur_colonne_vide(self):
         bans, maintenant = self.bannissement(None)
         lignes = bans.banner_lines(maintenant)
-        lignes = bans.banner_lines(maintenant)
-        self.assertFalse(any("ISP" in t or "FAI" in t for t, _ in lignes))
+        self.assertEqual(len(lignes), 2)
+        self.assertIn(" - ", lignes[1][0])
 
-    def test_la_ligne_fai_prend_l_etat_du_bannissement(self):
+    def test_la_ligne_garde_l_etat_du_bannissement(self):
         resolveur = FauxResolveur(self.module)
         bans, maintenant = self.bannissement(resolveur)
-        bans.banner_lines(maintenant)
         resolveur.proprietaire.set_result(None)
         lignes = bans.banner_lines(maintenant)
-        fai = [etat for t, etat in lignes if "ISP" in t or "FAI" in t]
-        self.assertEqual(fai, ["active"])
+        self.assertEqual(lignes[1][1], "active")
