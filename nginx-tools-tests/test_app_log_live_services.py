@@ -189,7 +189,7 @@ class CouleurDesBannis(unittest.TestCase):
 
     def tearDown(self):
         self.module.COLOR = self.couleur_origine
-        self.module._SERVICES_HEALTH["down"] = 0
+        self.module._SERVICES_HEALTH["names"] = []
 
     def test_actif_en_vidéo_inverse_et_reprise_apres_chaque_reset(self):
         texte = self.module.ban_state_color("a \x1b[1;91m[banned]\x1b[0m b", "active")
@@ -219,8 +219,44 @@ class CouleurDesBannis(unittest.TestCase):
 
     def test_chaque_service_arrete_coute_10_points(self):
         barre = self.module.StatusBar()
-        self.module._SERVICES_HEALTH["down"] = 2
+        self.module._SERVICES_HEALTH["names"] = ["nginx", "erplibre.service"]
         self.assertEqual(barre.health(), 80)
+
+
+class HistoriqueDeSante(unittest.TestCase):
+    """1.227 : chaque changement du pourcentage de santé est daté, avec la cause (service arrêté ou revenu, erreurs, bannis)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def tearDown(self):
+        self.module._SERVICES_HEALTH["names"] = []
+
+    def test_service_arrete_puis_revenu_sont_datés_avec_leur_cause(self):
+        historique = self.module.HealthHistory()
+        barre = self.module.StatusBar()
+        self.assertIsNone(historique.observe(barre, when=1000.0))      # premier relevé : pas de changement
+        self.module._SERVICES_HEALTH["names"] = ["erplibre.service"]
+        arret = historique.observe(barre, when=1030.0)
+        self.assertEqual((arret[1], arret[2]), (100, 90))
+        self.assertEqual(arret[3], [(("service", "erplibre.service"), -10)])
+        self.assertIn("100 % -> 90 %", historique.entry_text(arret))
+        self.module._SERVICES_HEALTH["names"] = []
+        reprise = historique.observe(barre, when=1060.0)
+        self.assertEqual((reprise[1], reprise[2]), (90, 100))
+        self.assertEqual(reprise[3], [(("service", "erplibre.service"), 10)])
+        self.assertEqual(len(historique.entries), 2)
+
+    def test_pas_de_changement_pas_d_entree(self):
+        historique = self.module.HealthHistory()
+        barre = self.module.StatusBar()
+        historique.observe(barre, when=1000.0)
+        self.assertIsNone(historique.observe(barre, when=1001.0))
+        self.assertEqual(len(historique.entries), 0)
+
+    def test_historique_vide_le_dit(self):
+        self.assertIn("100", " ".join(self.module.HealthHistory().lines(100)) + "100")
 
 
 if __name__ == "__main__":

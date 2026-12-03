@@ -1179,6 +1179,29 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.227.20261203.100215 - History of the health percentage: date, time and cause of each change (key *)
+
+- Reason for the request: the health percentage of the status bar drops (services stopped, errors, bans...), but nothing tells when it
+  dropped, nor why. The administrator asked for a history with the date and time of each change, and for a menu entry to show it.
+- Changes: StatusBar.penalties() gives the points taken off by each cause ("SQLi", "5xx", "4xx", "banned", "slow", and ("service",
+  NAME) for each stopped service); StatusBar.health() is computed from it, with the same points as before. New class HealthHistory:
+  observe(status) is called at every turn of the main loop (about once a second, so a stopped service is seen at once, without any
+  line of its journal) and keeps each change of the percentage with the points given back or taken by each cause since the previous
+  change; lines(now) writes them, oldest first, with the local date and time, the old and new percentage, and the causes (green when the
+  percentage rises, red when it falls). A drop of 5 points or more is also written to the alert history (live_history, kind "health",
+  shown by key ! and web-monitor.py --alert-history). Key "*" (new; the letters are all used: z is "advise") and its line in the menu.
+  services_down_names() replaces services_down(): the names of the stopped services are kept, not only their count. The last 200 changes
+  are kept in memory.
+- Bugs fixed: none (new display). Note: the first attempt used the key z, which is already the key of the analysis (advise, 1.163);
+  the duplicate was caught before the commit, and the history uses "*".
+- Safeguards and edge cases: the first reading sets the baseline (no entry); no change of the rounded percentage, no entry; a change of
+  causes that gives back and takes the same points leaves no entry; the text of a service name is shown as it is; the translation placeholder
+  is {svc} (the fragment translator changes {name} in the French text).
+- Checks performed: py_compile; test_app_log_live_services (25 tests) and test_app_log_live_ban (6 tests) OK; the French catalogue reads
+  through apps/_i18n.py (1312 entries). Not run: the key menu tests of test_app_log_live (they were already failing on main in this
+  environment).
+- Action required: none. Press * in the stream to see the history; a drop of 5 points or more is in the alert history (!).
+
 ### 1.226.20261203.095148 - Banned addresses coloured by state; each stopped service costs 10 points of health
 
 - Reason for the request: the administrator wants to see at a glance which addresses are banned. The lines of a banned address must
