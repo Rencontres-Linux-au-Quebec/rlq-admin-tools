@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.222.20261203.081412"
+__version__ = "1.223.20261203.091617"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6758,29 +6758,38 @@ BBB_UP_RE = re.compile(r"\b(running|active|up)\b", re.I)
 _SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock()}
 
 
+def unit_installed(unit):
+    """1.222: True when systemd knows the unit file (installed, enabled or not): a server without nginx gets no warning for nginx."""
+    code, output = lancer(["systemctl", "list-unit-files", unit, "--no-legend"], 10)
+    return code == 0 and any(l.split()[:1] == [unit] for l in output.splitlines())
+
+
 def services_to_watch(profile, service):
-    """1.222: [(label, unit)] of the systemd units of an Odoo server: nginx, the Odoo unit, the PostgreSQL clusters (postgresql@VERSION-NAME.service).
-    BigBlueButton has none: its services are read with bbb-conf --status."""
+    """1.222: [(label, unit)] of the systemd units of an Odoo server that are installed: nginx, the Odoo unit (given), the PostgreSQL clusters
+    (postgresql@VERSION-NAME.service). BigBlueButton has none: its services are read with bbb-conf --status."""
     if profile.get("APP_NAME") == "bbb":
         return []
-    watched = [("nginx", "nginx.service")]
-    if service:
+    watched = [("nginx", "nginx.service")] if unit_installed("nginx.service") else []
+    if service and unit_installed(service):
         watched.append(("Odoo", service))
     clusters = sorted({m.group(1) for m in SERVICE_UNIT_RE.finditer(lancer(["systemctl", "list-units", "postgresql@*.service", "--all", "--no-legend", "--plain"], 10)[1])
                        if m.group(1).startswith("postgresql@")})
     if clusters:
         watched += [(f"PostgreSQL {name[len('postgresql@'):-len('.service')]}", name) for name in clusters]
-    else:
+    elif unit_installed("postgresql.service"):
         watched.append(("PostgreSQL", "postgresql.service"))
     return watched
 
 
 def unit_health(label, unit):
-    """1.222: (level, text, detail) of a systemd unit. Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when."""
+    """1.222: (level, text, detail) of a systemd unit, or None when systemd gives no state at all (nothing to show, as before 1.222).
+    Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when."""
     values = dict(l.split("=", 1) for l in lancer(["systemctl", "show", unit, "-p", "LoadState", "-p", "ActiveState", "-p", "SubState",
                                                   "-p", "ActiveEnterTimestamp", "-p", "ActiveExitTimestamp"], 10)[1].splitlines() if "=" in l)
     state = values.get("ActiveState", "")
-    if not state or values.get("LoadState") == "not-found":
+    if not state:
+        return None
+    if values.get("LoadState") == "not-found":
         return 1, TR("{label}: unit not found ({unit})").format(label=label, unit=unit), []
     if state == "active":
         when = values.get("ActiveEnterTimestamp") or ""
@@ -6804,7 +6813,9 @@ def bbb_status_health():
     if down:
         detail = [l[:150] for l in down[:8]]
         for unit in sorted({u for l in down for u in SERVICE_UNIT_RE.findall(l)})[:5]:
-            detail.append(unit_health(unit, unit)[1])
+            info = unit_health(unit, unit)
+            if info:
+                detail.append(info[1])
         rows.append((2, TR("bbb-conf --status: {n} service(s) not running").format(n=len(down)), detail))
     elif any(BBB_UP_RE.search(l) for l in lines):
         rows.append((0, TR("bbb-conf --status: all the services listed are running"), []))
@@ -6820,7 +6831,7 @@ def _refresh_services_health():
         if SERVICES_WATCH["bbb"]:
             rows = bbb_status_health()
         else:
-            rows = [unit_health(label, unit) for label, unit in SERVICES_WATCH["units"]]
+            rows = [info for info in (unit_health(label, unit) for label, unit in SERVICES_WATCH["units"]) if info]
     except Exception as problem:                              # the dashboard keeps running; the reason is shown as a warning
         rows = [(1, TR("services not read: {reason}").format(reason=problem), [])]
     finally:

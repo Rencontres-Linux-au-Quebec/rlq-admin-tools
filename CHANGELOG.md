@@ -1179,6 +1179,30 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.223.20261203.091617 - Services health: only the units installed on the server, silent when systemd does not answer
+
+- Reason for the request: the tests of the dashboard (test_tableau_de_bord_ctrl_g_puis_changements_ctrl_t, test_alerte_de_sante_automatique_avec_detail)
+  failed on 1.222: the health showed "Odoo: unit not found" and "nginx: unit not found" as warnings on a machine that has no nginx and
+  no PostgreSQL, and the dashboard turned to "to look at" on a development machine. A server that does not run nginx should not be
+  in alert for it.
+- Changes: unit_installed(unit) (systemctl list-unit-files, like detect_service) decides which units services_to_watch() keeps: nginx,
+  the Odoo unit given by --service or detected, and postgresql.service only when no PostgreSQL cluster is listed. unit_health() returns
+  None when systemctl gives no ActiveState (systemd does not answer): nothing is shown, as before 1.222. A unit that systemd does not know
+  (LoadState=not-found) is still a warning. bbb_status_health() and _refresh_services_health() skip the None values.
+  Tests: nginx-tools-tests/test_app_log_live_services.py now has 14 tests (absent Odoo unit, server without nginx or PostgreSQL,
+  systemd that does not answer).
+- Bugs fixed: symptom: "Santé : à regarder" with "unité introuvable" for nginx, PostgreSQL and the Odoo unit on a machine where they are not
+  installed, and two tests of the dashboard failing. Diagnosis: services_to_watch() listed nginx and PostgreSQL without checking they exist,
+  and the tests mock systemctl with list-unit-files but not with show (empty answer read as "unit not found"). Fix: as above.
+- Safeguards and edge cases: an installed unit whose state cannot be read is not a stop (no line); a stopped unit is still a cross; a
+  unit that is not installed is not watched at all, so a removed nginx does not cause an alert forever.
+- Checks performed: py_compile; test_app_log_live_services (14 tests) OK. test_app_log_live (357 tests) run on the branch: the 10 tests
+  that failed on 1.222 are now the same 8 failures as on a clean checkout of origin/main (test_157, test_adresses_a_bannir,
+  test_colonnes_jamais_tassees, test_ctrl_c_affiche, test_ctrl_c_demande, test_legende_au_demarrage, test_menu_des_touches,
+  test_menu_exclure_groupe): they come from the environment of this machine, not from the health block. test_i18n: the same 8 failures
+  on main (other programs). Not checked: a real Odoo server, a real BigBlueButton server.
+- Action required: none. The 8 failures above exist on main and should be looked at separately.
+
 ### 1.222.20261203.081412 - Dashboard health: important services stopped, and since when
 
 - Reason for the request: the dashboard (Ctrl-G, level 1 to 9) said nothing about the services the server depends on. The administrator asked

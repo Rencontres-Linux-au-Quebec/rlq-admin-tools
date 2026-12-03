@@ -51,15 +51,26 @@ class ServicesSante(unittest.TestCase):
         self.module.lancer = Commandes(reponses)
 
     def test_serveur_odoo_nginx_odoo_postgresql(self):
-        self.simuler(**{"systemctl list-units": (0, "")})
+        self.simuler(**{"systemctl list-unit-files nginx": (0, "nginx.service enabled enabled\n"),
+                        "systemctl list-unit-files erplibre": (0, "erplibre.service enabled enabled\n"),
+                        "systemctl list-unit-files postgresql": (0, "postgresql.service enabled enabled\n"),
+                        "systemctl list-units": (0, "")})
         self.assertEqual(self.module.services_to_watch({"APP_NAME": "odoo"}, "erplibre.service"),
                          [("nginx", "nginx.service"), ("Odoo", "erplibre.service"), ("PostgreSQL", "postgresql.service")])
 
+    def test_unite_odoo_absente_n_est_pas_surveillee(self):
+        self.simuler(**{"systemctl list-unit-files erplibre": (0, ""), "systemctl list-units": (0, "")})
+        self.assertEqual(self.module.services_to_watch({"APP_NAME": "odoo"}, "erplibre.service"), [])
+
+    def test_serveur_sans_nginx_ni_postgresql_rien_a_surveiller_en_plus(self):
+        self.simuler(**{"systemctl list-unit-files": (0, ""), "systemctl list-units": (0, "")})
+        self.assertEqual(self.module.services_to_watch({"APP_NAME": "odoo"}, None), [])
+
     def test_grappes_postgresql_une_ligne_par_version(self):
         sortie = "● postgresql@16-main.service loaded failed failed PostgreSQL Cluster 16-main\npostgresql@14-main.service loaded active running\n"
-        self.simuler(**{"systemctl list-units": (0, sortie)})
+        self.simuler(**{"systemctl list-unit-files nginx": (0, ""), "systemctl list-units": (0, sortie)})
         noms = [label for label, _ in self.module.services_to_watch({"APP_NAME": "odoo"}, None)]
-        self.assertEqual(noms, ["nginx", "PostgreSQL 14-main", "PostgreSQL 16-main"])
+        self.assertEqual(noms, ["PostgreSQL 14-main", "PostgreSQL 16-main"])
 
     def test_bbb_n_a_pas_d_unites_systemd(self):
         self.assertEqual(self.module.services_to_watch({"APP_NAME": "bbb"}, None), [])
@@ -77,6 +88,13 @@ class ServicesSante(unittest.TestCase):
         self.assertEqual(niveau, 2)
         self.assertIn("08:30:00", texte)                           # depuis l'arrêt, pas depuis le démarrage précédent
         self.assertIn("erplibre.service", " ".join(detail))
+
+    def test_systemd_muet_n_affiche_rien(self):
+        self.simuler(**{"systemctl show": (1, "")})
+        self.assertIsNone(self.module.unit_health("nginx", "nginx.service"))
+        self.module.SERVICES_WATCH.update(units=[("nginx", "nginx.service")], bbb=False)
+        self.module._refresh_services_health()
+        self.assertEqual(self.module._SERVICES_HEALTH["value"], [])
 
     def test_unite_introuvable_avertissement(self):
         self.simuler(**{"systemctl show": (0, "LoadState=not-found\nActiveState=inactive\n")})
