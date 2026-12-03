@@ -151,5 +151,28 @@ class ServicesSante(unittest.TestCase):
         self.assertFalse(self.module._SERVICES_HEALTH["busy"])
 
 
+class BarreDeStatut(unittest.TestCase):
+    """1.225 : la barre de statut d'un serveur BigBlueButton ne parle pas d'Odoo (erreurs du journal, pas d'erreurs Odoo ni de SQL)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def tearDown(self):
+        self.module.APP_FLAGS["bbb"] = False
+
+    def texte(self, bbb):
+        self.module.APP_FLAGS["bbb"] = bbb
+        barre = self.module.StatusBar()
+        barre.codes[404] = 3
+        return "".join(morceau for morceau, _ in barre.pieces())
+
+    def test_serveur_odoo_garde_ses_libelles(self):
+        self.assertIn("Odoo", self.texte(False))
+
+    def test_serveur_bbb_ne_mentionne_pas_odoo(self):
+        self.assertNotIn("Odoo", self.texte(True))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1179,6 +1179,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.225.20261203.093432 - BigBlueButton: status bar and health without Odoo wording
+
+- Reason for the request: on a BigBlueButton server the status bar (and the health) showed Odoo labels: "Odoo errors", "max SQL" and the
+  404 split "404s / 404b / 404o" (Odoo's own 404 page, and the sitemap of the site). These lines come from the bbb-web log and the
+  nginx log of BigBlueButton, not from Odoo, so the labels were wrong.
+- Changes: APP_FLAGS["bbb"] (new, set by main() from the profile, like SERVICES_WATCH). On BigBlueButton: StatusBar.pieces() omits
+  "max SQL" and shows "log errors" (the ERROR lines of the log) instead of "Odoo errors"; StatusBar.codes_pieces() does not split the 4xx
+  into 404s / 404b / 404o (no sitemap on BigBlueButton); Stats.health() labels the indicator "log errors (ERROR / CRITICAL)". On an Odoo
+  server nothing changes. Translations: "log errors" and "log errors (ERROR / CRITICAL): " in lang/app-log-live.fr.po (section 1.225).
+  Tests: nginx-tools-tests/test_app_log_live_services.py, class BarreDeStatut (2 tests: no "Odoo" in the BigBlueButton bar, "Odoo" kept
+  for an Odoo server).
+- Bugs fixed: symptom: the BigBlueButton status bar read "Odoo errors 0 · max SQL 0 · 404o=10" on a server without Odoo. Diagnosis: the
+  bar and the health used the Odoo profile for every server; the profile of BigBlueButton (APP_NAME="bbb") was not used for the labels.
+  Fix: the labels follow APP_FLAGS["bbb"].
+- Safeguards and edge cases: the counts are unchanged (only the labels and the omitted groups change); the health penalty is unchanged;
+  an Odoo server is not affected (test_serveur_odoo_garde_ses_libelles).
+- Checks performed: py_compile; test_app_log_live_services (17 tests) OK; the French catalogue reads through apps/_i18n.py (1303 entries).
+- Not checked: the rest of the BigBlueButton output on a live server (per port, bots refused, slow requests): these lines were not
+  changed.
+- Action required: none. If another line of the BigBlueButton bar still speaks of Odoo, send the line and it will be relabelled.
+
 ### 1.224.20261203.092810 - BigBlueButton: services read in the exact format of bbb-conf --status
 
 - Reason for the request: the administrator pointed to the BigBlueButton source code (github.com/bigbluebutton/bigbluebutton). The
