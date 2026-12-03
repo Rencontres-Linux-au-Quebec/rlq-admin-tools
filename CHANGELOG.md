@@ -8556,6 +8556,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.35.20261202.230218 - No "Broken pipe" message in the list of blocked addresses
+
+- Reason for the request: the report of nginx-log-audit.sh (section CrowdSec, 2026-12-02) showed "sync-crowdsec-blocklist.sh: line 900: printf: write error: Broken pipe" on each run. The run itself was correct (the summary said nothing suspicious).
+- Changes: line 900 (list of blocked addresses, --top N): "printf | head -n N" replaced by "awk -v n=N 'NR<=n'" on a here-string. Output unchanged.
+- Bugs fixed: symptom: the message above in the report. Diagnosis: head stops after N lines and closes the pipe; printf, still writing the whole list, receives SIGPIPE and reports the write error. Fix: awk reads its whole input, so no pipe is closed early.
+- Safeguards and edge cases: "|| true" is kept; the N lines are the same as before (--top 0 still shows all lines). Other "printf | head" pipelines in nginx-log-audit.sh are not changed: they show the message only when their list is large, and none was reported.
+- Checks performed: bash -n; test_sync_crowdsec_tube (2 tests: no printf | head left on the line, awk keeps 3 of 200000 lines with an empty error output).
+- Action required: none.
+
 ### 1.34.20261117.143528 - HNE / HAE in the date of the run
 
 - Title: HNE / HAE in the date of the run.

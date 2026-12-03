@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.34.20261117.143528"
+readonly SCRIPT_VERSION="1.35.20261202.230218"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -897,7 +897,8 @@ if [[ "$DO_BLOCKED" == "1" ]]; then
     # 1.25: accented header completed in COLUMNS (bash's printf counts bytes: "PREMIERE DETECTION" was 2 columns too short)
     printf '%-40s %10s %12s  %s %s\n' "IP" "PAQUETS" "OCTETS" "$(pad_cols "PREMIÈRE DÉTECTION" 38)" "DERNIÈRE DÉTECTION"
     if [[ "$TOP_N" -gt 0 ]]; then
-        shown=$(printf '%s\n' "$merged" | head -n "$TOP_N") || true
+        # 1.35: awk reads all its input; "| head -n" closed the pipe early and printf printed "write error: Broken pipe" in the report
+        shown=$(awk -v n="$TOP_N" 'NR<=n' <<< "$merged") || true
     else
         shown="$merged"
     fi
