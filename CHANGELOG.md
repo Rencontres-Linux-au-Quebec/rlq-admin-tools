@@ -1179,6 +1179,28 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.226.20261203.095148 - Banned addresses coloured by state; each stopped service costs 10 points of health
+
+- Reason for the request: the administrator wants to see at a glance which addresses are banned. The lines of a banned address must
+  stand out, and the lines of an address that is no longer banned must look different. The health percentage of the status bar stayed
+  at 100 % while nginx, Odoo or PostgreSQL were stopped: each stopped service must lower it.
+- Changes: BAN_STATE_SGR and ban_state_color(text, state): the whole line in reverse video ("active": the address is banned now) or in
+  red on black ("lifted": banned at the time of the line, no longer banned now). The resets of the line are followed by the same
+  colour, so the colours of its labels do not cancel it. Bans.banner_lines() returns (line, state) pairs: "active" for a ban still
+  running, "lifted" for a ban lifted early (nginx-log-audit.sh --unban, end of a jail) or expired; the header has no state. The
+  banner is painted with it; compose() in the stream paints the active and lifted labels. StatusBar.health() takes 10 points per
+  stopped service, read by services_down() (refresh of the services every SERVICES_TTL = 30 s, as before): for a BigBlueButton
+  server, each service listed by bbb-conf --status that is not active counts. _SERVICES_HEALTH["down"] and _BBB_STATUS are new.
+- Bugs fixed: none (new display). The status bar health was not sensitive to the services before this version.
+- Safeguards and edge cases: without colours (output to a pipe or a file, where COLOR is off) the text is unchanged (test_sans_couleur_le_texte_ne_change_pas);
+  a banner line is painted once, at its announcement, so its colour is the state at that moment; a line whose address was never banned
+  is not coloured; the health never goes below 0.
+- Checks performed: py_compile; test_app_log_live_services (22 tests) and test_app_log_live_ban (6 tests) OK.
+- Not checked: the colours on a real terminal with the active theme (theme_sgr is not used for these two colours, on purpose, so they
+  stay reverse video and red on black whatever the theme).
+- Action required: none. If a line is painted with a colour that hides its text on your terminal, send a sample line and the colour
+  will be adjusted.
+
 ### 1.225.20261203.093432 - BigBlueButton: status bar and health without Odoo wording
 
 - Reason for the request: on a BigBlueButton server the status bar (and the health) showed Odoo labels: "Odoo errors", "max SQL" and the
