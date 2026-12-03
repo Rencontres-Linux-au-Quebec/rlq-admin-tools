@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.232.20261203.124224"
+__version__ = "1.234.20261203.154445"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7794,12 +7794,78 @@ DAY_PAGER_DEFAULT = "less -R"                       # -R: the colors kept, the o
 SERVICE_WRITES = [False]                            # the service runs: this session writes neither the daily log nor the alert history
 
 
+SERVICE_STATE_FILE = "service-status.json"      # 1.233: written by the service when it starts (its process, its version), read by the sessions started by hand
+
+
+def service_state_path():
+    """1.233: where the service writes its state: the state folder of external_ip_file() (shared by the root sessions and the service)."""
+    folder = os.path.dirname(external_ip_file() or "")
+    return os.path.join(folder, SERVICE_STATE_FILE) if folder else None
+
+
+def write_service_state():
+    """1.233: the service writes its pid, its version and its start time; a failure to write is not an error (the sessions then show the version as unknown)."""
+    path = service_state_path()
+    if not path:
+        return
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "version": __version__, "started": time.time(), "script": os.path.realpath(__file__)}, f)
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def running_services(proc="/proc"):
+    """1.233: the service app-log-live (--daemon) running now, whether it was started by systemd or by hand: [{pid, version, script}],
+    version None when the service has no state file (an older program). Scans the processes of proc (/proc by default); this process is not listed."""
+    found = []
+    if not os.path.isdir(proc):
+        return found
+    state = {}
+    path = service_state_path()
+    if path and os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            state = {}
+    for name in sorted(os.listdir(proc)):
+        if not name.isdigit() or int(name) == os.getpid():
+            continue
+        try:
+            with open(os.path.join(proc, name, "cmdline"), "rb") as f:
+                argv = [a.decode("utf-8", "replace") for a in f.read().split(b"\0") if a]
+        except OSError:
+            continue
+        script = next((a for a in argv if os.path.basename(a) == os.path.basename(__file__)), None)
+        if script and "--daemon" in argv:
+            version = state.get("version") if state.get("pid") == int(name) else None
+            found.append({"pid": int(name), "version": version, "script": script})
+    return found
+
+
+def service_versions_notice(services, mine=None):
+    """1.233: lines to show when the service runs a version other than this program's (or an unknown one): restart it after an update."""
+    mine = mine or __version__
+    lines = []
+    for s in services:
+        if s["version"] is None:
+            lines.append(TR("Version of the service (pid {pid}) unknown: it runs an older program. Restart it to see its version.").format(pid=s["pid"]))
+        elif s["version"] != mine:
+            lines.append(TR("Version of the service (pid {pid}): {version}, this program: {mine}. Restart the service after an update so that both are the same.")
+                         .format(pid=s["pid"], version=s["version"], mine=mine))
+    return lines
+
+
 def service_running():
-    """1.216: True when the service app-log-live runs (it writes the daily log and the alert history: a manual session only shows)."""
+    """1.216: True when the service app-log-live runs (it writes the daily log and the alert history: a manual session only shows).
+    1.233: also when the service runs by hand (--daemon in a process, without systemd)."""
     if os.environ.get("APP_LOG_LIVE_SERVICE_ACTIVE") is not None:            # tests
         return os.environ["APP_LOG_LIVE_SERVICE_ACTIVE"] == "1"
     if os.environ.get("INVOCATION_ID") and "--daemon" in sys.argv:         # the service itself
         return False
+    if running_services():
+        return True
     try:
         return subprocess.run(["systemctl", "is-active", "--quiet", SERVICE_UNIT], timeout=10).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -10961,6 +11027,7 @@ def main():
     if args.live:                                            # 1.216: live follow asked explicitly (even if NO_FOLLOW is configured)
         args.no_follow = False
     if args.daemon:                                          # 1.216: service mode: everything written, nothing shown, never a question
+        write_service_state()                                 # 1.233: pid and version, for the sessions started by hand
         args.no_keys = True
         args.no_follow = False
         args.log_nginx = True                                 # the requests too: the daily log is the history of the day
@@ -11227,6 +11294,8 @@ def main():
     if SERVICE_WRITES[0]:
         eprint(color_code("1;36", TR("Service app-log-live active: it writes the daily log and the alert history; this session only shows "
                                      "(key #: the log of a day with its colors; key !: the alert history)")))
+        for line in service_versions_notice(running_services()):             # 1.233: a service of another version (or unknown): say so
+            eprint(color_code("1;33", line))
         service_folder = journal_folder(args.log_dir, False)
         if service_folder:                            # 1.217: the fixed link of the service follows the day change
             eprint(TR("Follow the log of the service without this program: tail -F {link}").format(
