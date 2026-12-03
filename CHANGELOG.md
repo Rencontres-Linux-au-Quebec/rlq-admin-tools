@@ -1179,6 +1179,54 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.225.20261203.093432 - BigBlueButton: status bar and health without Odoo wording
+
+- Reason for the request: on a BigBlueButton server the status bar (and the health) showed Odoo labels: "Odoo errors", "max SQL" and the
+  404 split "404s / 404b / 404o" (Odoo's own 404 page, and the sitemap of the site). These lines come from the bbb-web log and the
+  nginx log of BigBlueButton, not from Odoo, so the labels were wrong.
+- Changes: APP_FLAGS["bbb"] (new, set by main() from the profile, like SERVICES_WATCH). On BigBlueButton: StatusBar.pieces() omits
+  "max SQL" and shows "log errors" (the ERROR lines of the log) instead of "Odoo errors"; StatusBar.codes_pieces() does not split the 4xx
+  into 404s / 404b / 404o (no sitemap on BigBlueButton); Stats.health() labels the indicator "log errors (ERROR / CRITICAL)". On an Odoo
+  server nothing changes. Translations: "log errors" and "log errors (ERROR / CRITICAL): " in lang/app-log-live.fr.po (section 1.225).
+  Tests: nginx-tools-tests/test_app_log_live_services.py, class BarreDeStatut (2 tests: no "Odoo" in the BigBlueButton bar, "Odoo" kept
+  for an Odoo server).
+- Bugs fixed: symptom: the BigBlueButton status bar read "Odoo errors 0 · max SQL 0 · 404o=10" on a server without Odoo. Diagnosis: the
+  bar and the health used the Odoo profile for every server; the profile of BigBlueButton (APP_NAME="bbb") was not used for the labels.
+  Fix: the labels follow APP_FLAGS["bbb"].
+- Safeguards and edge cases: the counts are unchanged (only the labels and the omitted groups change); the health penalty is unchanged;
+  an Odoo server is not affected (test_serveur_odoo_garde_ses_libelles).
+- Checks performed: py_compile; test_app_log_live_services (17 tests) OK; the French catalogue reads through apps/_i18n.py (1303 entries).
+- Not checked: the rest of the BigBlueButton output on a live server (per port, bots refused, slow requests): these lines were not
+  changed.
+- Action required: none. If another line of the BigBlueButton bar still speaks of Odoo, send the line and it will be relabelled.
+
+### 1.224.20261203.092810 - BigBlueButton: services read in the exact format of bbb-conf --status
+
+- Reason for the request: the administrator pointed to the BigBlueButton source code (github.com/bigbluebutton/bigbluebutton). The
+  1.222 parser for BigBlueButton guessed the words used for a stopped service (not running, inactive, failed...). The source shows the
+  real format, so the guess is replaced.
+- What the source does (bigbluebutton-config/bin/bbb-conf, function display_bigbluebutton_status, branch v3.0.x-release and develop):
+  it prints one line per service, the name followed by a line of dashes, then a check mark or a cross and the state, for example
+  "nginx ... [check - active]" when systemctl is-active answers "active", and "[cross - <state>]" otherwise. The names have no ".service"
+  suffix. The unit list starts with nginx, freeswitch, redis, bbb-apps-akka, bbb-fsesl-akka and postgresql, and adds other units only
+  when their unit file exists (bbb-rap-starter, bbb-transcription-controller, livekit-server, bbb-shared-notes-server in v3.0.x). The
+  header and the firewall lines of the same command carry no state in brackets.
+- Changes: BBB_STATUS_LINE_RE reads "NAME ... [... - STATE]" on each line (the symbol is not used, only the state word); bbb_status_health()
+  keeps every line whose state is not "active" as a problem (activating, failed, inactive...), gives the time of its last change with
+  unit_health(NAME, NAME.service) (systemctl show), and adds one line with bbb-conf --restart and the journalctl command for the first
+  one. The BBB_DOWN_RE and BBB_UP_RE keyword patterns are removed. The header and the firewall lines are ignored.
+- Bugs fixed: symptom (risk): a BigBlueButton service in an unexpected state, for example "activating", was not reported unless the word
+  matched the guessed list. Diagnosis: the guessed words did not match the real output. Fix: the state word of each line decides.
+- Safeguards and edge cases: no service line at all is a warning (empty answer = did not answer; otherwise no state read); a service
+  whose unit name is unknown to systemctl shows its state from bbb-conf only; at most 8 lines are shown; the since text comes from systemctl
+  and is not invented.
+- Checks performed: py_compile; test_app_log_live_services (15 tests) OK, including the real output format (healthy, one stopped service,
+  activating, firewall and header lines ignored, command without answer). The French catalogue reads through apps/_i18n.py (1301 entries).
+- Not checked: a live BigBlueButton 3.0 server. The full unit list depends on the installed version, and the firewall line of
+  pull request 24665 was not confirmed on a server.
+- Action required: none. On the next check on a real BigBlueButton server, the dashboard lines "bbb-conf --status" should match what
+  bbb-conf --status prints there.
+
 ### 1.223.20261203.091617 - Services health: only the units installed on the server, silent when systemd does not answer
 
 - Reason for the request: the tests of the dashboard (test_tableau_de_bord_ctrl_g_puis_changements_ctrl_t, test_alerte_de_sante_automatique_avec_detail)

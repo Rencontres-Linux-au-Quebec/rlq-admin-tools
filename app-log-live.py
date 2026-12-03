@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.223.20261203.091617"
+__version__ = "1.225.20261203.093432"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6146,7 +6146,7 @@ class Stats:
         severe = Counter({k: v for k, v in self.odoo_errors.items() if k[0] in ("ERROR", "CRITICAL")})
         ng = sum(severe.values())
         detail = [f"{k[0]} {k[1]} ×{v} : {k[2]}" + self.odoo_error_times(k) for k, v in severe.most_common(3)]
-        indicator(0, "Odoo errors (ERROR / CRITICAL): " + (f"{ng}" if ng else none_fem()), detail, (1, 5), ng)
+        indicator(0, ("log errors (ERROR / CRITICAL): " if APP_FLAGS["bbb"] else "Odoo errors (ERROR / CRITICAL): ") + (f"{ng}" if ng else none_fem()), detail, (1, 5), ng)     # 1.225
         # Concurrent update conflicts: Odoo starts over by itself (up to 5 tries); only the final failure is a real problem
         final_detail = [f"{code} ×{n} : Odoo gave up after 5 tries, the user's request failed (see the traceback that follows in the log)" for code, n in self.failure_codes.most_common(3)]
         indicator(0, "Final failures of concurrent updates: " + (f"{self.final_failures}" if self.final_failures else "none"), final_detail, (1, 3), self.final_failures)
@@ -6750,11 +6750,11 @@ def unit_state(service):
 # they name are then read with systemctl for the time of their last change. The reads run in a thread: the dashboard never waits for them.
 # ------------------------------------------------------------------------------------------------------------------
 SERVICES_WATCH = {"units": [], "bbb": False}          # set by main() from the profile and the Odoo unit found
+APP_FLAGS = {"bbb": False}                            # 1.225: BigBlueButton profile (set by main()): its lines have no Odoo SQL, Odoo 404 or Odoo errors
 SERVICES_TTL = 30                                     # seconds between two reads (the dashboard is redrawn often)
 BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
 SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
-BBB_DOWN_RE = re.compile(r"\b(not running|inactive|failed|dead|stopped|down|not active)\b", re.I)
-BBB_UP_RE = re.compile(r"\b(running|active|up)\b", re.I)
+BBB_STATUS_LINE_RE = re.compile(r"^([\w@.-]+)\s.*\[[^\]]*-\s*([\w-]+)\]$")     # 1.224: "nginx ----> [✔ - active]" (bbb-conf display_bigbluebutton_status)
 _SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock()}
 
 
@@ -6802,26 +6802,28 @@ def unit_health(label, unit):
 
 
 def bbb_status_health():
-    """1.222: [(level, text, detail)] read in the lines of bbb-conf --status. A line that says a service is not running is a problem; the unit it
-    names (if any) gives its time of stop. A command that does not answer, or no service state read, is a warning."""
+    """1.224: [(level, text, detail)] read in the lines of bbb-conf --status. Each service line of bbb-conf is "NAME ----> [✔ - STATE]" (or ✘),
+    STATE being the answer of systemctl is-active. Any state other than active is a problem: its time of last change comes from
+    systemctl show NAME.service. A command that does not answer, or no service line, is a warning."""
     code, output = lancer(["bbb-conf", "--status"], BBB_STATUS_TIMEOUT)
-    lines = [ANSI_RE.sub("", l).strip() for l in output.splitlines() if l.strip()]
-    if not lines:
-        return [(1, TR("bbb-conf --status did not answer (time limit exceeded or command missing)"), [])]
-    down = [l for l in lines if BBB_DOWN_RE.search(l)]
-    rows = []
-    if down:
-        detail = [l[:150] for l in down[:8]]
-        for unit in sorted({u for l in down for u in SERVICE_UNIT_RE.findall(l)})[:5]:
-            info = unit_health(unit, unit)
-            if info:
-                detail.append(info[1])
-        rows.append((2, TR("bbb-conf --status: {n} service(s) not running").format(n=len(down)), detail))
-    elif any(BBB_UP_RE.search(l) for l in lines):
-        rows.append((0, TR("bbb-conf --status: all the services listed are running"), []))
-    else:
-        rows.append((1, TR("bbb-conf --status: no service state read in its answer"), []))
-    return rows
+    found = []
+    for raw in output.splitlines():
+        match = BBB_STATUS_LINE_RE.match(ANSI_RE.sub("", raw).strip())
+        if match:
+            found.append((match.group(1), match.group(2)))
+    if not found:
+        if not output.strip():
+            return [(1, TR("bbb-conf --status did not answer (time limit exceeded or command missing)"), [])]
+        return [(1, TR("bbb-conf --status: no service state read in its answer"), [])]
+    down = [(name, state) for name, state in found if state != "active"]
+    if not down:
+        return [(0, TR("bbb-conf --status: all the services listed are running"), [])]
+    detail = []
+    for name, state in down[:8]:
+        info = unit_health(name, name + ".service")
+        detail.append(info[1] if info else f"{name} : {state}")
+    detail.append(TR("restart: bbb-conf --restart ; cause: journalctl -u {unit} -n 50 --no-pager").format(unit=down[0][0] + ".service"))
+    return [(2, TR("bbb-conf --status: {n} service(s) not running").format(n=len(down)), detail)]
 
 
 def _refresh_services_health():
@@ -7416,8 +7418,8 @@ class StatusBar:
             [(TR("banned") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],
             ([(TR("bots refused (403)") + " ", None), (f"{self.bots403}", None)] if self.bots403 else []),
             [(TR("slow") + " ", None), (f"{self.slow}", criticite(self.slow, 5, 20))] + ([(f" (max {self.slow_max:.1f} s)", None)] if self.slow else []),
-            [(TR("max SQL") + " ", None), (f"{self.sql_max}", criticite(self.sql_max, 300, 1000))],
-            [(TR("Odoo errors") + " ", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],
+            *([] if APP_FLAGS["bbb"] else [[(TR("max SQL") + " ", None), (f"{self.sql_max}", criticite(self.sql_max, 300, 1000))]]),     # 1.225: no SQL time in the BigBlueButton lines
+            [(TR("log errors" if APP_FLAGS["bbb"] else "Odoo errors") + " ", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],     # 1.225
         ]
         if self.refusals:                                     # 1.202: shown only when there is one, never coloured as a problem
             groups.append([(TR("refusals shown to the user") + " ", None), (f"{self.refusals}", None)])
@@ -7473,7 +7475,7 @@ class StatusBar:
         thresholds = (20, 100) if first == 400 else (1, 5)
         codes = [(code, n) for code, n in sorted(self.codes.items()) if first <= code < first + 100]
         out = [(f"{first // 100}xx ", None), (f"{total}", criticite(total, *thresholds))]
-        split = self.kinds_404() if first == 400 else None                 # 1.147: the 404s by kind when every 404 is classified
+        split = self.kinds_404() if first == 400 and not APP_FLAGS["bbb"] else None      # 1.147: the 404s by kind when every 404 is classified (1.225: not for BigBlueButton, no sitemap there)
         if split is not None:
             codes = [(code, n) for code, n in codes if code != 404]
         if codes or split:
@@ -10886,6 +10888,7 @@ def main():
     elif service and args.namespace is None:
         ns = lancer(["systemctl", "show", "-p", "LogNamespace", "--value", service], 10)[1].strip()
     SERVICES_WATCH.update(units=services_to_watch(profile, service), bbb=profile.get("APP_NAME") == "bbb")      # 1.222: services of the health
+    APP_FLAGS["bbb"] = profile.get("APP_NAME") == "bbb"                                                            # 1.225: BigBlueButton lines
     cmd = stream_command(args, profile, service, ns)
     if cmd is None:
         eprint("ERROR: no log to follow (application log files missing).")

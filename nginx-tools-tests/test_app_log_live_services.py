@@ -100,17 +100,33 @@ class ServicesSante(unittest.TestCase):
         self.simuler(**{"systemctl show": (0, "LoadState=not-found\nActiveState=inactive\n")})
         self.assertEqual(self.module.unit_health("PostgreSQL", "postgresql.service")[0], 1)
 
+    SORTIE_BBB = ("BigBlueButton Server 3.0.16 (3080)\n"
+                  "nginx \u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u25ba [\u2714 - active]\n"
+                  "freeswitch \u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u25ba [\u2718 - inactive]\n"
+                  "redis-server \u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u25ba [\u2714 - active]\n"
+                  "postgresql \u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u25ba [\u2714 - active]\n"
+                  "Firewall: ufw\n"
+                  "  \u2514\u2500 Status: active\n")
+
     def test_bbb_service_arrete_compte_et_niveau_deux(self):
-        sortie = "bbb-web : running\nfreeswitch : not running\nredis : running\n"
-        self.simuler(**{"bbb-conf --status": (0, sortie), "systemctl show": (0, ARRETE)})
+        self.simuler(**{"bbb-conf --status": (0, self.SORTIE_BBB), "systemctl show": (0, ARRETE)})
         niveau, texte, detail = self.module.bbb_status_health()[0]
         self.assertEqual(niveau, 2)
-        self.assertIn("1", texte)
-        self.assertEqual(len(detail), 1)
+        self.assertIn("1", texte)                                  # un seul service arrêté : freeswitch
+        self.assertTrue(any("freeswitch" in d for d in detail))
+        self.assertFalse(any("Firewall" in d or "BigBlueButton Server" in d for d in detail))
 
     def test_bbb_tout_en_marche(self):
-        self.simuler(**{"bbb-conf --status": (0, "bbb-web : running\nredis : active\n")})
+        sortie = "nginx \u2014\u2014\u25ba [\u2714 - active]\nredis-server \u2014\u2014\u25ba [\u2714 - active]\n"
+        self.simuler(**{"bbb-conf --status": (0, sortie)})
         self.assertEqual(self.module.bbb_status_health()[0][0], 0)
+
+    def test_bbb_activating_compte_comme_arret(self):
+        sortie = "bbb-apps-akka \u2014\u2014\u25ba [\u2718 - activating]\n"
+        self.simuler(**{"bbb-conf --status": (0, sortie), "systemctl show": (1, "")})
+        niveau, texte, detail = self.module.bbb_status_health()[0]
+        self.assertEqual(niveau, 2)
+        self.assertIn("bbb-apps-akka : activating", " ".join(detail))
 
     def test_bbb_sans_reponse_avertissement(self):
         self.simuler(**{"bbb-conf --status": (127, "")})
@@ -133,6 +149,29 @@ class ServicesSante(unittest.TestCase):
         rangees = self.module._SERVICES_HEALTH["value"]
         self.assertEqual(rangees[0][0], 1)
         self.assertFalse(self.module._SERVICES_HEALTH["busy"])
+
+
+class BarreDeStatut(unittest.TestCase):
+    """1.225 : la barre de statut d'un serveur BigBlueButton ne parle pas d'Odoo (erreurs du journal, pas d'erreurs Odoo ni de SQL)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def tearDown(self):
+        self.module.APP_FLAGS["bbb"] = False
+
+    def texte(self, bbb):
+        self.module.APP_FLAGS["bbb"] = bbb
+        barre = self.module.StatusBar()
+        barre.codes[404] = 3
+        return "".join(morceau for morceau, _ in barre.pieces())
+
+    def test_serveur_odoo_garde_ses_libelles(self):
+        self.assertIn("Odoo", self.texte(False))
+
+    def test_serveur_bbb_ne_mentionne_pas_odoo(self):
+        self.assertNotIn("Odoo", self.texte(True))
 
 
 if __name__ == "__main__":
