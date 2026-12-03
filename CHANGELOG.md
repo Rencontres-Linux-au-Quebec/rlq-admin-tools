@@ -1179,6 +1179,25 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.220.20261202.195922 - Banner of the fail2ban bans in columns, with a header line
+
+- Reason for the request: the banner of 1.219 put the fields in one long sentence, which was hard to read when several bans were
+  announced in a row. The administrator asked for the information in columns.
+- Changes: Bans.banner_row(tag, address, jail, start, end, reason) writes one line with fixed widths (Bans.BANNER_COLUMNS: address 39,
+  jail 20, start 19, end 36); Bans.banner_lines(now) writes a header line (address, jail, start, end, reason) before the first ban,
+  once (Bans.banner_header_shown). The end column holds "until" with the planned end, or "lifted early" with the lift time; the note
+  "by hand, or by nginx-log-audit.sh --unban" follows the reason when the ban was lifted early. The word "banned" is no longer used
+  in the banner (its French translation "bannies" did not agree with an address). New messages in lang/app-log-live.fr.po (section 1.220):
+  column titles, until, lifted early, and the reasons of the jails.
+- Bugs fixed: the banner mixed French and English in the same line when the new messages had no translation (symptom: "bannies ...
+  until ... lifted early at"). Diagnosis: the catalogue had no entry for these messages. Fix: entries added to the French catalogue.
+- Safeguards and edge cases: the address column is 39 characters wide, the width of the longest IPv6 address, so the IPv4 and IPv6 rows
+  stay aligned; a longer French end label ("levée anticipée") fits in 36 columns. The header is shown once per session, not once per ban.
+  The banner is still not written in --advise mode.
+- Checks performed: py_compile; test_app_log_live_fail2ban (banner: header, one row per ban, start column at column 67, announced once);
+  test_app_log_live_ban; test_i18n.
+- Action required: none.
+
 ### 1.219.20261202.190427 - Banner of the fail2ban bans: jail, start, end and reason, shown once per ban
 
 - Reason for the request: the administrator must see at once which address is banned, by which jail, why and until when, not only on the

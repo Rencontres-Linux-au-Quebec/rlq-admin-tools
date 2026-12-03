@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.219.20261202.190427"
+__version__ = "1.220.20261202.195922"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4406,6 +4406,7 @@ class Bans:
         self.journal = None                  # 1.151: {ipaddress: [(epoch, jail), ...]} of the bans in the fail2ban journal, or None (unreadable)
         self.unbans = {}                     # 1.205: {ipaddress: [(epoch, jail), ...]} of the "Unban" lines of the same journal
         self.announced = set()               # 1.213: bans already shown in the banner: (address, epoch, jail)
+        self.banner_header_shown = False     # 1.220: the column titles of the banner are written once, before the first ban
 
     @classmethod
     def read_fail2ban_journal(cls, unbans=None):
@@ -4452,9 +4453,18 @@ class Bans:
                   and not any(j == jail and epoch <= u <= instant for u, j in lifted)]
         return max(active) if active else None
 
+    BANNER_COLUMNS = (39, 20, 19, 36)    # 1.220: widths of the address (39 = longest IPv6), jail, start and end columns of the banner
+
+    @classmethod
+    def banner_row(cls, tag, address, jail, start, end, reason):
+        """1.220: one line of the banner, in columns; the titles of the header use the same widths, so they line up with the rows."""
+        wa, wj, ws, we = cls.BANNER_COLUMNS
+        return f"{tag} {str(address):<{wa}} {str(jail):<{wj}} {str(start):<{ws}} {str(end):<{we}} {reason}"
+
     def banner_lines(self, now):
         """1.213: banner lines, one per fail2ban ban of the journal within BAN_LABEL_WINDOW that has not been announced yet (the first call announces
-        all of them): address, jail, start, end (the jail bantime, or the earlier lift of the same jail) and the reason. Returned, not written."""
+        all of them): address, jail, start, end (the jail bantime, or the earlier lift of the same jail) and the reason. Returned, not written.
+        1.220: the lines are in columns, under one header line written before the first ban."""
         with self.lock:
             journal = {a: list(v) for a, v in (self.journal or {}).items()}
             unbans = {a: list(v) for a, v in self.unbans.items()}
@@ -4466,13 +4476,19 @@ class Bans:
                 self.announced.add((str(address), epoch, jail))
                 lifts = sorted(u for u, j in unbans.get(address, ()) if j == jail and u >= epoch)
                 planned = epoch + JAIL_BANTIME_DEFAULT
+                note = ""
                 if lifts and lifts[0] < planned:
-                    end = f"{TR('lifted early at')} {clock_of(lifts[0])} ({TR('by hand, or by nginx-log-audit.sh --unban')})"
+                    end = f"{TR('lifted early')} {clock_of(lifts[0])}"
+                    note = f" ({TR('by hand, or by nginx-log-audit.sh --unban')})"
                 else:
                     end = f"{TR('until')} {clock_of(planned)}"
-                reason = TR(JAIL_BAN_REASONS.get(jail, f"jail {jail}"))
-                found.append((epoch, f"[BAN] {address} fail2ban {jail}: {TR('banned')} {clock_of(epoch)}, {end} ({reason})"))
-        return [line for _, line in sorted(found)]
+                reason = TR(JAIL_BAN_REASONS.get(jail, f"jail {jail}")) + note
+                found.append((epoch, self.banner_row("[BAN]", address, jail, clock_of(epoch), end, reason)))
+        lines = [line for _, line in sorted(found)]
+        if lines and not self.banner_header_shown:
+            self.banner_header_shown = True
+            lines.insert(0, self.banner_row("     ", TR("address"), TR("jail"), TR("start"), TR("end"), TR("reason")))
+        return lines
 
     def ban_after(self, ip, instant):
         """1.171: epoch of the first fail2ban ban of this address AFTER the instant (journal), or None. A request made before its ban was not blocked."""

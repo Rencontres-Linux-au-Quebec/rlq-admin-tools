@@ -3847,3 +3847,59 @@ msgstr "Suivre le journal du service sans ce programme : tail -F {link}"
 
 msgid "Log of the day, followed across midnight: tail -F {link}"
 msgstr "Journal du jour, suivi même après minuit : tail -F {link}"
+
+# 1.220: banner of the fail2ban bans, in columns
+
+msgid "address"
+msgstr "adresse"
+
+msgid "jail"
+msgstr "jail"
+
+msgid "start"
+msgstr "début"
+
+msgid "end"
+msgstr "fin"
+
+msgid "reason"
+msgstr "raison"
+
+msgid "until"
+msgstr "jusqu'à"
+
+msgid "lifted early"
+msgstr "levée anticipée"
+
+msgid "by hand, or by nginx-log-audit.sh --unban"
+msgstr "à la main, ou par nginx-log-audit.sh --unban"
+
+msgid "failed Odoo logins"
+msgstr "connexions Odoo échouées"
+
+msgid "SQL injection attempts"
+msgstr "tentatives d'injection SQL"
+
+msgid "probes of the catch-all sensor"
+msgstr "sondes du capteur attrape-tout"
+
+msgid "requests refused by nginx"
+msgstr "requêtes refusées par nginx"
+
+msgid "bad requests"
+msgstr "requêtes mal formées"
+
+msgid "requests for sensitive files"
+msgstr "demandes de fichiers sensibles"
+
+msgid "account form sendings"
+msgstr "envois de formulaires de compte"
+
+msgid "enumeration of filter combinations"
+msgstr "énumération de combinaisons de filtres"
+
+msgid "repeated bans (recidive)"
+msgstr "bannissements répétés (récidive)"
+
+msgid "failed SSH logins"
+msgstr "connexions SSH échouées"

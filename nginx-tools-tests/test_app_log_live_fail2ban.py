@@ -199,11 +199,14 @@ class BandeauBannissements(unittest.TestCase):
             banned.unbans = unbans
             now = time.mktime(time.strptime("2026-12-01 21:10:00", "%Y-%m-%d %H:%M:%S"))
             lignes = banned.banner_lines(now)
-            self.assertEqual(len(lignes), 1)
-            self.assertIn("142.137.177.52", lignes[0])
-            self.assertIn("odoo-auth", lignes[0])
-            self.assertIn("20:52:22", lignes[0])
-            self.assertIn("21:06:05", lignes[0])                 # levée anticipée
-            self.assertEqual(banned.banner_lines(now), [])       # déjà annoncé
+            self.assertEqual(len(lignes), 2)                     # 1.220: une ligne de titres, puis le bannissement
+            entete, ligne = lignes
+            self.assertIn("142.137.177.52", ligne)
+            self.assertIn("odoo-auth", ligne)
+            self.assertIn("20:52:22", ligne)
+            self.assertIn("21:06:05", ligne)                     # levée anticipée
+            self.assertEqual(ligne.index("2026-12-01"), 67)      # "[BAN] " + adresse (39) + jail (20) : la colonne du début
+            self.assertNotEqual(entete[67], " ")                 # le titre de cette colonne est au même endroit
+            self.assertEqual(banned.banner_lines(now), [])       # déjà annoncé, pas de nouveau titre
         finally:
             os.unlink(chemin)
