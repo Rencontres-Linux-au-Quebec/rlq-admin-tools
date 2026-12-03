@@ -2137,17 +2137,11 @@ msgstr "Avec --apply, --ban-odoo-user, --unban-odoo-user : sans question (--susp
 msgid "malicious URLs requested: "
 msgstr "URL malveillantes demandées : "
 
-msgid " (sensitive files, injections, PHP…)"
-msgstr " (fichiers sensibles, injections, PHP…)"
-
 msgid "burst: "
 msgstr "rafale : "
 
 msgid " pages in "
 msgstr " pages en "
-
-msgid ") — a person reads one page at a time"
-msgstr ") — une personne lit une page à la fois"
 
 msgid "scripting tool in the User-Agent: "
 msgstr "outil de script dans le User-Agent : "
@@ -2898,3 +2892,59 @@ msgstr "SANTÉ"
 
 msgid "Seen live by app-log-live.py: {detail}"
 msgstr "Vus en direct par app-log-live.py : {detail}"
+
+# 2.96: investigation of an account (--investigate-user): ISP of the addresses, login dates, malicious URLs in detail, internal accounts
+
+msgid "      ISP: "
+msgstr "      FAI : "
+
+msgid "      ISP: unknown (no RDAP or whois answer for this address)"
+msgstr "      FAI : inconnu (pas de réponse RDAP ni whois pour cette adresse)"
+
+msgid "block "
+msgstr "bloc "
+
+msgid ", last login "
+msgstr ", dernière connexion : "
+
+msgid "  Malicious URLs requested: "
+msgstr "  URL malveillantes demandées : "
+
+msgid " different URL(s)):"
+msgstr " URL différente(s)) :"
+
+msgid "      (+"
+msgstr "      (+"
+
+msgid " other URL(s))"
+msgstr " autre(s) URL)"
+
+msgid "(internal account: not scored)"
+msgstr "(compte interne : non compté)"
+
+msgid ": a fast reader or a tool, not necessarily an attack"
+msgstr " : lecteur rapide ou outil, pas forcément une attaque"
+
+msgid "internal account: review by hand, never banned by this program"
+msgstr "compte interne : à examiner à la main, jamais banni par ce programme"
+
+msgid "sensitive file"
+msgstr "fichier sensible"
+
+msgid "PHP file"
+msgstr "fichier PHP"
+
+msgid "injection"
+msgstr "injection"
+
+msgid "path traversal"
+msgstr "parcours de répertoires"
+
+msgid "WordPress file"
+msgstr "fichier WordPress"
+
+msgid "proxy request"
+msgstr "requête proxy"
+
+msgid "CGI"
+msgstr "CGI"
