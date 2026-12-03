@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.225.20261203.093432"
+__version__ = "1.226.20261203.095148"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -608,6 +608,18 @@ def theme_sgr(code):
 
 def color_code(code, text):
     return f"\x1b[{theme_sgr(code)}m{text}\x1b[0m" if COLOR and code else text
+
+
+BAN_STATE_SGR = {"active": "7", "lifted": "31;40"}      # 1.226: active ban = reverse video; ban no longer active = red on black
+
+
+def ban_state_color(text, state):
+    """1.226: the whole line of a banned address in the colour of its ban state (reverse video while banned, red on black once lifted).
+    The resets inside the line (colours of its labels) are followed by the same colour, so the whole line keeps it."""
+    if not COLOR:
+        return text
+    sgr = BAN_STATE_SGR[state]
+    return f"\x1b[{sgr}m" + text.replace("\x1b[0m", f"\x1b[0m\x1b[{sgr}m") + "\x1b[0m"
 
 
 NUMBER_RE = re.compile(r"(?<![\w.])\d+(?!\w)(?: %)?")
@@ -4467,6 +4479,7 @@ class Bans:
     def banner_lines(self, now):
         """1.213: banner lines, one per fail2ban ban of the journal within BAN_LABEL_WINDOW that has not been announced yet (the first call announces
         all of them): address, jail, start, end (the jail bantime, or the earlier lift of the same jail) and the reason. Returned, not written.
+        1.226: each line comes with its ban state ("active", "lifted"; None for the header).
         1.220: the lines are in columns, under one header line written before the first ban."""
         with self.lock:
             journal = {a: list(v) for a, v in (self.journal or {}).items()}
@@ -4486,11 +4499,12 @@ class Bans:
                 else:
                     end = f"{TR('until')} {clock_of(planned)}"
                 reason = TR(JAIL_BAN_REASONS.get(jail, f"jail {jail}")) + note
-                found.append((epoch, self.banner_row("[BAN]", address, jail, clock_of(epoch), end, reason)))
-        lines = [line for _, line in sorted(found)]
+                state = "lifted" if lifts and lifts[0] < planned or planned <= now else "active"      # 1.226: lifted early or expired: no longer banned
+                found.append((epoch, self.banner_row("[BAN]", address, jail, clock_of(epoch), end, reason), state))
+        lines = [(line, state) for _, line, state in sorted(found, key=lambda item: item[0])]
         if lines and not self.banner_header_shown:
             self.banner_header_shown = True
-            lines.insert(0, self.banner_row("     ", TR("address"), TR("jail"), TR("start"), TR("end"), TR("reason")))
+            lines.insert(0, (self.banner_row("     ", TR("address"), TR("jail"), TR("start"), TR("end"), TR("reason")), None))
         return lines
 
     def ban_after(self, ip, instant):
@@ -6755,7 +6769,8 @@ SERVICES_TTL = 30                                     # seconds between two read
 BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
 SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
 BBB_STATUS_LINE_RE = re.compile(r"^([\w@.-]+)\s.*\[[^\]]*-\s*([\w-]+)\]$")     # 1.224: "nginx ----> [✔ - active]" (bbb-conf display_bigbluebutton_status)
-_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock()}
+_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock(), "down": 0}      # down: services stopped (health penalty, 1.226)
+_BBB_STATUS = {"down": 0}                             # 1.226: services of bbb-conf --status not active, as read by the last check
 
 
 def unit_installed(unit):
@@ -6816,6 +6831,7 @@ def bbb_status_health():
             return [(1, TR("bbb-conf --status did not answer (time limit exceeded or command missing)"), [])]
         return [(1, TR("bbb-conf --status: no service state read in its answer"), [])]
     down = [(name, state) for name, state in found if state != "active"]
+    _BBB_STATUS["down"] = len(down)
     if not down:
         return [(0, TR("bbb-conf --status: all the services listed are running"), [])]
     detail = []
@@ -6837,8 +6853,18 @@ def _refresh_services_health():
     except Exception as problem:                              # the dashboard keeps running; the reason is shown as a warning
         rows = [(1, TR("services not read: {reason}").format(reason=problem), [])]
     finally:
+        if SERVICES_WATCH["bbb"]:
+            down = _BBB_STATUS["down"]                  # BigBlueButton: each service of bbb-conf --status counts
+        else:
+            down = sum(1 for level, _, _ in rows if level == 2)
         with _SERVICES_HEALTH["lock"]:
-            _SERVICES_HEALTH.update(at=time.time(), value=rows, busy=False)
+            _SERVICES_HEALTH.update(at=time.time(), value=rows, busy=False, down=down)
+
+
+def services_down():
+    """1.226: number of stopped services of the health, as read by the last refresh (0 when none is watched or none has been read yet)."""
+    with _SERVICES_HEALTH["lock"]:
+        return _SERVICES_HEALTH["down"]
 
 
 def services_health():
@@ -7458,9 +7484,10 @@ class StatusBar:
     def health(self):
         """1.120: health of the bar, out of 100 %: SQL injection attempts (3 points), 5xx (2), banned addresses (2 each), 4xx (0.1 each) and
         connections slower than 9 s (1 each) take points off. 1.130: the 403 answered to the bots refused by policy take none (counted apart).
+        1.226: each stopped service of the health (nginx, Odoo, PostgreSQL, BigBlueButton services) takes 10 points, read every SERVICES_TTL seconds.
         Reset by Ctrl-T and g, like the other counters."""
         never = self.unknown_404 + self.disabled_404 + self.preview_404     # 1.142: 404 on URLs never in the sitemap (attacks), 1.143: refused on purpose, 1.206: link previews: no penalty
-        penalty = 3 * self.sqli + 2 * self.e5 + 0.1 * (self.e4 - never) + 2 * len(self.banned) + self.slow
+        penalty = 3 * self.sqli + 2 * self.e5 + 0.1 * (self.e4 - never) + 2 * len(self.banned) + self.slow + 10 * services_down()     # 1.226: 10 points per stopped service
         return max(0, round(100 - penalty))
 
     def top_ips(self):
@@ -8341,13 +8368,13 @@ def follow(cmd, people, resolver, options, output):
                 source = None                                                # not a request of a banned address: not counted as one
             elif source:
                 label = TR("[BANNED]") if L.database == "nginx" else f"[banned: {source}]"      # 1.119: nginx lines: [BANNIE] at the end
-                text += " " + color_code(STYLES["banned"], label)
+                text = ban_state_color(text + " " + color_code(STYLES["banned"], label), "active")      # 1.226: still banned now
             else:
                 history = banned_ips.ban_before(ips0[0][2], L.instant)      # 1.151: banned by fail2ban after this request (fail2ban journal), still within its window
                 if history:
                     source = "fail2ban"
                     label = TR("[BANNED]") if L.database == "nginx" else ban_label(history[1], history[0])
-                    text += " " + color_code(STYLES["banned"], label)
+                    text = ban_state_color(text + " " + color_code(STYLES["banned"], label), "lifted")      # 1.226: banned at that time, no longer now
         return base, text, ips0, source
 
     wide_state = {"on": False}                            # 1.146: an Odoo warning or error in progress (its continuation lines follow it)
@@ -8406,8 +8433,8 @@ def follow(cmd, people, resolver, options, output):
             return
         if banned_ips is not None and time.time() - state.get("banner_at", 0) >= 5:       # 1.213: the banner of the fail2ban bans, new ones
             state["banner_at"] = time.time()
-            for line in banned_ips.banner_lines(time.time()):
-                output.write(color_code(STYLES["banned"], "  " + line) + "\n")
+            for line, ban_state in banned_ips.banner_lines(time.time()):
+                output.write((ban_state_color("  " + line, ban_state) if ban_state else color_code(STYLES["banned"], "  " + line)) + "\n")     # 1.226
         watch_repeat(ips0[0][2] if ips0 else None, L)
         state["emitted"] = state.get("emitted", 0) + 1
         if L.ts_txt:
