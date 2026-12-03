@@ -180,3 +180,30 @@ class LeveeDeBannissement1205(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BandeauBannissements(unittest.TestCase):
+    """1.213: un bandeau par bannissement du journal fail2ban, une seule fois, avec la jail, le début, la fin (ou la levée anticipée) et la raison."""
+
+    def test_bandeau_annonce_chaque_bannissement_une_fois(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False, encoding="utf-8") as f:
+            f.write("2026-12-01 20:52:22,781 fail2ban.actions [115]: NOTICE  [odoo-auth] Ban 142.137.177.52\n")
+            f.write("2026-12-01 21:06:05,329 fail2ban.actions [115]: NOTICE  [odoo-auth] Unban 142.137.177.52\n")
+            chemin = f.name
+        try:
+            module = charger_programme(chemin)
+            unbans = {}
+            banned = module.Bans()
+            banned.journal = module.Bans.read_fail2ban_journal(unbans)
+            banned.unbans = unbans
+            now = time.mktime(time.strptime("2026-12-01 21:10:00", "%Y-%m-%d %H:%M:%S"))
+            lignes = banned.banner_lines(now)
+            self.assertEqual(len(lignes), 1)
+            self.assertIn("142.137.177.52", lignes[0])
+            self.assertIn("odoo-auth", lignes[0])
+            self.assertIn("20:52:22", lignes[0])
+            self.assertIn("21:06:05", lignes[0])                 # levée anticipée
+            self.assertEqual(banned.banner_lines(now), [])       # déjà annoncé
+        finally:
+            os.unlink(chemin)
