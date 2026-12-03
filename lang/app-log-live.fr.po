@@ -3938,3 +3938,10 @@ msgstr "services non lus : {reason}"
 # 1.224: BigBlueButton: restart and journal of the first service not running (bbb-conf --status)
 msgid "restart: bbb-conf --restart ; cause: journalctl -u {unit} -n 50 --no-pager"
 msgstr "redémarrer : bbb-conf --restart ; cause : journalctl -u {unit} -n 50 --no-pager"
+
+# 1.225: BigBlueButton status bar and health: the lines of bbb-web are not Odoo lines
+msgid "log errors"
+msgstr "erreurs du journal"
+
+msgid "log errors (ERROR / CRITICAL): "
+msgstr "erreurs du journal (ERROR / CRITICAL) : "
