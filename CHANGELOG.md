@@ -1179,6 +1179,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.230.20261203.114150 - Owner (ISP) written on the same line as the banned address
+
+- Reason for the request: the owner lines of 1.228 were written under the ban lines, without the address, so it was impossible to tell which banned address each owner belonged to. The administrator asked for the ISP next to the IP.
+- Changes: the banner has an ISP column right after the address (BANNER_COLUMNS, banner_row, banner_owner: "Name (CC)", or "-" while unknown), with the ISP title in the header. A new ban waits up to BANNER_ISP_WAIT (12 seconds, the RDAP timeout) for its owner and country (owner_lookups) and is then written on one line. The separate ISP lines and the pending list of 1.228 are removed. Files: app-log-live.py, nginx-tools-tests/test_app_log_live_services.py (class FournisseurDesBannis rewritten, 5 tests), nginx-tools-tests/test_app_log_live_fail2ban.py (start column computed from BANNER_COLUMNS).
+- Bugs fixed: symptom: owner lines printed after the ban lines, without the address (1.228). Diagnosis: 1.228 wrote them as separate lines. Fix: one line per ban, owner in the address column. Also: test_bandeau_annonce_chaque_bannissement_une_fois compared the couple (text, state) with the address since 1.226, so it could not pass; it now reads the text.
+- Safeguards and edge cases: a ban never waits more than 12 seconds; bans already in the journal at startup wait the same way; with --no-isp no RDAP request is made (country from the local GeoIP database only); without a resolver the column shows "-"; the owner is cut at 26 characters; it is information for reading the banner only, no ban decision uses it.
+- Checks performed: py_compile; test_app_log_live_services and test_app_log_live_fail2ban: 49 tests OK; the full test_app_log_live module: 9 failures, all already known on this environment (8 plus the timing test test_flux_jamais_bloque_par_une_recherche_lente); test_i18n: the 8 known failures; 441 tests run, no new failure.
+- Action required: none.
+
 ### 1.229.20261203.102511 - Alert history: "1 day" in the title, and the exact window shown
 
 - Reason for the request: the administrator asked for one day in the alert history (key !) but the title printed "(1 days)" and he read the list as seven days. The reading of the window could not be reproduced here (see the checks), so the window is now printed by web-monitor.py 2.97 ("Period: from ... to ...").
