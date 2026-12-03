@@ -1179,6 +1179,14 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.231.20261203.120817 - Alert history (key !) shows its colours on the terminal
+
+- Reason for the request: the alert history opened with the key ! of app-log-live.py has still no colour, although web-monitor.py 2.98 colours it.
+- Changes: alert_history_lines() passes WEB_MONITOR_COLOR=yes to web-monitor.py when the screen of app-log-live.py is in colour (COLOR), and no otherwise. Files: app-log-live.py.
+- Bugs fixed: symptom: no colour in the list of key !. Diagnosis: app-log-live.py runs web-monitor.py with its output captured, so web-monitor.py (which colours only a terminal) saw no terminal and printed plain text. Fix: the caller says whether its own screen is in colour (2.99).
+- Safeguards and edge cases: NO_COLOR and TERM=dumb still turn the colours off; a pipe or a file of app-log-live.py (COLOR off) gets no colour code; web-monitor.py run alone keeps its rule (terminal only).
+- Checks performed: py_compile; test_web_monitor_historique: 9 tests OK, including the colours asked by WEB_MONITOR_COLOR=yes, no colours without it, and NO_COLOR winning.
+- Action required: none.
 ### 1.230.20261203.114150 - Owner (ISP) written on the same line as the banned address
 
 - Reason for the request: the owner lines of 1.228 were written under the ban lines, without the address, so it was impossible to tell which banned address each owner belonged to. The administrator asked for the ISP next to the IP.
@@ -4808,6 +4816,15 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.9.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## web-monitor.py
+
+### 2.99.20261203.120817 - Colours of the alert history when the caller shows them (WEB_MONITOR_COLOR)
+
+- Reason for the request: the colours of 2.98 did not appear in the key ! of app-log-live.py.
+- Changes: colors_on() accepts WEB_MONITOR_COLOR=yes, set by app-log-live.py for the screen it shows; NO_COLOR and TERM=dumb still win; without the variable, the terminal rule is unchanged. Files: web-monitor.py, nginx-tools-tests/test_web_monitor_historique.py (class CouleursDeLAppli, 3 tests).
+- Bugs fixed: symptom: no colour for --alert-history called by app-log-live.py. Diagnosis: the output is captured by the caller, so the terminal test was false. Fix: explicit permission from the caller.
+- Safeguards and edge cases: an e-mail, a report or a file never gets colour codes unless a caller explicitly asks and its screen is in colour.
+- Checks performed: py_compile; test_web_monitor_historique: 9 OK.
+- Action required: none.
 
 ### 2.98.20261203.102536 - Colours of the alert history: red for attacks, bans and stops, yellow for alerts, green for lifts
 

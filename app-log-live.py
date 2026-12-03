@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.230.20261203.114150"
+__version__ = "1.231.20261203.120817"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6638,7 +6638,7 @@ def alert_history_lines(days, live=None):
         return head + ["  " + TR("web-monitor.py not found next to this program: history impossible.")]
     try:
         r = subprocess.run([sys.executable, tool, "--alert-history", "--days", str(days)], capture_output=True, text=True, timeout=120,
-                           env=dict(os.environ, NGINX_TOOLS_CONFIG_CREER="0"))
+                           env=dict(os.environ, NGINX_TOOLS_CONFIG_CREER="0", WEB_MONITOR_COLOR="yes" if COLOR else "no"))     # 1.231: the colours of this screen
         return head + (r.stdout + r.stderr).rstrip("\n").split("\n")
     except (OSError, subprocess.TimeoutExpired) as e:
         return head + [color_code(STYLES["error"], "  " + TR("web-monitor.py --alert-history cannot be run ({e}).").format(e=e))]
