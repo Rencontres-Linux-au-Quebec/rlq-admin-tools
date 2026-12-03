@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.95.20261201.113000"
+__version__ = "2.96.20261202.205403"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -811,7 +811,7 @@ ACCESS_RE = re.compile(r'^(\S+) \S+ \S+ \[(\d{2}/\w{3}/\d{4}):[^\]]*\] "(\S+) (\
 CATCHALL_RE = re.compile(r'^(\S+) - \[(\d{2}/\w{3}/\d{4}):[^\]]*\](?: "\S+ (\S+))?')
 FAIL2BAN_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2}) .*\[([^\]]+)\] Ban (\S+)")
 ASSET_RE = re.compile(r"^/web/(assets|image|static|content|binary)/|/static/|/websocket|/longpolling|"
-                      r"\.(js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|map)(\?|$)")
+                      r"\.(js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|map|webmanifest)(\?|$)")      # 2.96: manifests (PWA, read by the browser, not pages)
 SENSITIVE_BASE = (r"\.env|\.git/|phpmyadmin|\.aws/|\.ssh/|\.(bak|old|sql|swp)(\?|$)|"
                  r"/config\.(php|json|yml)|/server-status|/_ignition|/debug/default")
 SENSITIVE_WP = r"/wp-|wp-login|xmlrpc\.php|/wp(/|\?|$)|/wordpress(/|\?|$)"      # sensitive on an Odoo site ONLY (normal pages under WordPress: apps/_profile.py cms())
@@ -864,6 +864,18 @@ SERVER_TESTS = ("app-health-check/", "sanity-check-odoo/")     # User-Agents of 
 
 def malicious(url):
     return bool(SENSITIVE_RE.search(url) or OTHER_BAD_RE.search(url))
+
+
+BAD_KINDS = ((r"\.\./|%2e%2e", "path traversal"), (r"union(\s|%20|\+)+select|<script|%3cscript", "injection"),
+             (SENSITIVE_WP, "WordPress file"), (r"\.php(\?|$)", "PHP file"), (r"/cgi-bin/", "CGI"), (r"^https?://|^[a-z0-9.-]+\.[a-z]{2,}:\d+$", "proxy request"))
+
+
+def malicious_kind(url):
+    """2.96: what a malicious URL asks for, in words (the first shape that matches): sensitive file, PHP, injection, traversal, proxy…"""
+    for pattern, label in BAD_KINDS:
+        if re.search(pattern, url, re.I):
+            return label
+    return "sensitive file"
 
 
 def client_family(ua):
@@ -2089,7 +2101,7 @@ def accumulate_ip(stats, ip, method, url, code, d, idx, ua="", second=None):
     2.65 (suspicious activity of logged-in users): form submissions, malicious URLs, scripting tools, distinct User-Agents, and the largest
     burst of pages (number of pages within BURST_WINDOW_S seconds; `second` = epoch second of the request, None if unknown)."""
     v = stats.setdefault(ip, {"req": [0] * Periods.N, "pages": [0] * Periods.N, "err": {}, "days": {}, "modules": {}, "urls": {},
-                              "posts": {}, "bad": 0, "tools": 0, "uas": set(), "burst": 0, "burst_when": "", "_win": []})
+                              "posts": {}, "bad": 0, "bad_urls": {}, "tools": 0, "uas": set(), "burst": 0, "burst_when": "", "_win": []})
     page = method == "GET" and code[0] == "2" and not ASSET_RE.search(url)
     for i in idx:
         v["req"][i] += 1
@@ -2122,6 +2134,16 @@ def accumulate_ip(stats, ip, method, url, code, d, idx, ua="", second=None):
         v["posts"][kind] = v["posts"].get(kind, 0) + 1
     if malicious(url):
         v["bad"] += 1
+        key = url.split("?")[0][:80]                  # 2.96: each malicious URL on its own (investigation): count, codes, first and last, kind
+        rec = v["bad_urls"].get(key)
+        if rec is None and len(v["bad_urls"]) < 200:
+            rec = v["bad_urls"][key] = {"n": 0, "codes": {}, "first": "", "last": "", "kind": malicious_kind(url)}
+        if rec is not None:
+            when = (datetime.datetime.fromtimestamp(second).strftime("%Y-%m-%d %H:%M:%S") if second is not None else f"{d:%Y-%m-%d}")
+            rec["n"] += 1
+            rec["codes"][code] = rec["codes"].get(code, 0) + 1
+            rec["first"] = min(rec["first"] or when, when)
+            rec["last"] = max(rec["last"] or when, when)
     if ua and OUTIL_RE.search(ua):
         v["tools"] += 1
     if ua and len(v["uas"]) < 20:
@@ -2143,7 +2165,8 @@ def request_second(text_line):
 
 def aggregate_ips(stats, ips, i=2):
     """Cumulation of the statistics of several IP addresses (those of an account), period i (2: 30 days / all)."""
-    a = {"req": 0, "pages": 0, "err": {}, "days": {}, "modules": {}, "urls": {}, "posts": {}, "bad": 0, "tools": 0, "uas": set(), "burst": 0, "burst_when": ""}
+    a = {"req": 0, "pages": 0, "err": {}, "days": {}, "modules": {}, "urls": {}, "posts": {}, "bad": 0, "bad_urls": {}, "tools": 0, "uas": set(),
+         "burst": 0, "burst_when": ""}
     for ip in ips:
         v = stats.get(ip)
         if not v:
@@ -2153,6 +2176,13 @@ def aggregate_ips(stats, ips, i=2):
         for key_value in ("err", "days", "modules", "urls", "posts"):
             for k, n in v.get(key_value, {}).items():
                 a[key_value][k] = a[key_value].get(k, 0) + n
+        for key, rec in v.get("bad_urls", {}).items():                 # 2.96: the malicious URLs of all the addresses, merged
+            m = a["bad_urls"].setdefault(key, {"n": 0, "codes": {}, "first": "", "last": "", "kind": rec["kind"]})
+            m["n"] += rec["n"]
+            for c, n in rec["codes"].items():
+                m["codes"][c] = m["codes"].get(c, 0) + n
+            m["first"] = min(x for x in (m["first"], rec["first"]) if x)
+            m["last"] = max(m["last"], rec["last"])
         a["bad"] += v.get("bad", 0)
         a["tools"] += v.get("tools", 0)
         a["uas"] |= v.get("uas", set())
@@ -3184,6 +3214,7 @@ LOGIN_HISTORY_CACHE = {}
 SUSPICION_WEIGHTS = {"malicious": 3, "burst": 2, "tool": 2, "denied": 2, "posts": 2, "farm": 2, "banned_ip": 2, "disposable": 2,
                      "failures": 1, "resets": 1, "many_ips": 1, "errors": 1, "new": 1, "email": 1}
 WATCH_LEVEL, SUSPECT_LEVEL = 2, 4
+STAFF_UNSCORED = {"burst", "posts", "many_ips", "errors"}      # 2.96: signs of an internal account (employee, volunteer with back-office access) shown, not scored
 NEW_ACCOUNT_DAYS = 7
 DENIED_MIN, POSTS_PER_DAY_MIN, FAILURES_MIN, RESETS_MIN, MANY_IPS_MIN, FARM_ACCOUNTS_MIN = 3, 20, 5, 3, 6, 3
 
@@ -3236,6 +3267,8 @@ def login_history():
         v = res.setdefault(m.group(2), {"bases": set(), "ips": {}, "first": when, "last": when, "n": 0})
         v["bases"].add(m.group(1))
         v["ips"][m.group(3)] = v["ips"].get(m.group(3), 0) + 1
+        dates = v.setdefault("ip_dates", {}).setdefault(m.group(3), [when, when])          # 2.96: first and last login from each address
+        dates[0], dates[1] = min(dates[0], when), max(dates[1], when)
         v["first"], v["last"], v["n"] = min(v["first"], when), max(v["last"], when), v["n"] + 1
     return res
 
@@ -3246,14 +3279,22 @@ def suspicion(login, acc, facts, user, history, shared, banned_ips):
     a = aggregate_ips(facts.get("stats_ip", {}), acc["ips"])
     reasons, score = [], 0
 
+    staff = (user or {}).get("type") == "interne"      # 2.96: an employee (back-office) edits many pages and forms: these signs are shown, not scored
+
     def add(key, text):
         nonlocal score
+        if staff and key in STAFF_UNSCORED:
+            reasons.append(f"+0 {text} (internal account: not scored)")
+            return
         score += SUSPICION_WEIGHTS[key]
         reasons.append(f"+{SUSPICION_WEIGHTS[key]} {text}")
     if a["bad"]:
-        add("malicious", f"malicious URLs requested: {a['bad']} (sensitive files, injections, PHP…)")
+        kinds = {}
+        for rec in a["bad_urls"].values():
+            kinds[rec["kind"]] = kinds.get(rec["kind"], 0) + rec["n"]
+        add("malicious", f"malicious URLs requested: {a['bad']} ({', '.join(f'{k} ×{n}' for k, n in sorted(kinds.items(), key=lambda x: -x[1])[:3])})")
     if a["burst"] >= BURST_PAGES:
-        add("burst", f"burst: {a['burst']} pages in {BURST_WINDOW_S} s ({a['burst_when']}) — a person reads one page at a time")
+        add("burst", f"burst: {a['burst']} pages in {BURST_WINDOW_S} s ({a['burst_when']}): a fast reader or a tool, not necessarily an attack")
     if a["tools"]:
         add("tool", f"scripting tool in the User-Agent: {a['tools']} requests (curl, python-requests…)")
     uid = str((user or {}).get("uid", ""))
@@ -3496,7 +3537,7 @@ def investigate_user(login, ask=True, internet=None, offer_actions=True):
         print(f"  event registrations: {detail['registration_count']}" + (" — " + "; ".join(f"{_ts(t)[:10]} {ev} ({st})" for t, ev, st in regs[:4]) if regs else ""))
         if detail["messages_30d"] is not None:
             print(f"  messages posted (30 days): {detail['messages_30d']}" + ("  ⚠ many" if detail["messages_30d"] >= 20 else ""))
-            if detail["messages_30d"] >= 20:
+            if detail["messages_30d"] >= 20 and detail["share"]:        # 2.96: an employee's messages are shown, not scored
                 sign(2, f"{detail['messages_30d']} messages posted in 30 days")
         if detail["survey_answers"] is not None:
             print(f"  survey answers: {detail['survey_answers']}")
@@ -3510,27 +3551,47 @@ def investigate_user(login, ask=True, internet=None, offer_actions=True):
     hist_all = login_history()
     for ip in ips:
         others[ip] = sorted(l for l, v in hist_all.items() if l != login and ip in v["ips"])
+    owners = ip_owners(ips[:10])                          # 2.96: the owner (ISP) of each address block, RDAP or whois, cached
     for i, ip in enumerate(ips[:10], 1):
         if VERBOSE or sys.stderr.isatty():
             eprint(f"  … {i}/{min(len(ips), 10)} : nginx-log-audit.sh --investigate {ip}")
         verdict, recommended = investigate_ip(ip)
         extra = f" — also used by: {', '.join(others[ip][:4])}" + (f" (+{len(others[ip]) - 4})" if len(others[ip]) > 4 else "") if others[ip] else ""
         place = lists().lieu(ip)
+        team = in_whitelist(ip) or bool(place and (place.partagee or place.protegee))     # 2.96: a protected place (team address) is not a farm either
         tag = " (whitelist)" if in_whitelist(ip) else f" ({place.libelle})" if place else ""
         print(f"  {ip}{tag} — {history['ips'][ip]} logins{extra}")
+        dates = (history.get("ip_dates") or {}).get(ip)
+        if dates:
+            print(f"      first login {dates[0]}, last login {dates[1]}")
+        owner = owners.get(ip)
+        if owner:
+            print("      ISP: " + " · ".join(x for x in (owner.get("organisation") or owner.get("reseau") or "?", owner.get("plage") and f"block {owner['plage']}",
+                                                       owner.get("pays")) if x))
+        else:
+            print("      ISP: unknown (no RDAP or whois answer for this address)")
         if verdict:
             print(f"      {verdict}")
         if recommended:
             sign(2, f"{ip}: ban recommended by the investigation of the address")
-        if len(others[ip]) >= FARM_ACCOUNTS_MIN - 1 and not in_whitelist(ip) and not (place and place.partagee):
+        if len(others[ip]) >= FARM_ACCOUNTS_MIN - 1 and not team:
             sign(2, f"{ip}: {len(others[ip]) + 1} accounts on the same address")
     if len(ips) > 10:
         print(f"  (+{len(ips) - 10} other address(es) not investigated)")
     print()
     print("[2b] Its activity on the site (nginx logs and Odoo journal, whole history kept)")
     stats, act_facts = account_activity(login, ips, (detail or {}).get("uid"))
-    for text_line in detail_lines(aggregate_ips(stats, ips), day_count=5):
+    agg = aggregate_ips(stats, ips)
+    for text_line in detail_lines(agg, day_count=5):
         print(f"  {text_line}")
+    if agg["bad_urls"]:                                   # 2.96: each malicious URL, what it asks for, when, and the answer of nginx
+        listed = sorted(agg["bad_urls"].items(), key=lambda x: (-x[1]["n"], x[0]))
+        print(f"  Malicious URLs requested: {agg['bad']} ({len(listed)} different URL(s)):")
+        for key, rec in listed[:15]:
+            codes = ", ".join(f"{c} ×{n}" for c, n in sorted(rec["codes"].items()))
+            print(f"      {key} ×{rec['n']} · {codes} · {rec['first']} to {rec['last']} · {rec['kind']}")
+        if len(listed) > 15:
+            print(f"      (+{len(listed) - 15} other URL(s))")
     banned_now = set()
     user_row = {"uid": (detail or {}).get("uid", ""), "type": "interne" if detail and not detail["share"] else "portail/public"} if detail else None
     a_score, a_reasons = suspicion(login, {"ips": {ip: 1 for ip in ips}, "n": [0] * Periods.N}, act_facts, user_row,
@@ -3605,10 +3666,13 @@ def investigate_user(login, ask=True, internet=None, offer_actions=True):
     print("[5] Verdict")
     for n, text in notes:
         print(f"  +{n} {text}")
+    internal = bool(detail) and not detail["share"]
     verdict = "ban justified" if points >= 5 else "to watch" if points >= 2 else "no sign of misuse"
     style = "31" if points >= 5 else "33" if points >= 2 else "32"
+    if internal:                                          # 2.96: never "ban justified" for an internal account: the program never bans one
+        verdict = "internal account: review by hand, never banned by this program"
+        style = "33"
     print(f"  → {color_code(style, f'score {points} — {verdict}')}" + ("" if points else " (the account behaves like a normal user)"))
-    internal = bool(detail) and not detail["share"]
     res = {"login": login, "db": database, "uid": (detail or {}).get("uid"), "type": "internal" if internal else "portal", "ips": ips, "points": points,
            "verdict": verdict, "internal": internal, "active": (detail or {}).get("active", True), "others": others}
     if offer_actions and ask and sys.stdin.isatty() and sys.stdout.isatty() and not NO_PROMPT:

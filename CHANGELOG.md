@@ -4628,6 +4628,32 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.96.20261202.205403 - Investigation of an account: ISP and login dates per address, malicious URLs in detail, no verdict "ban justified" for an internal account
+
+- Reason for the request: on 2026-12-02 the investigation of a volunteer with back-office access (internal account) ended with "score 16 - ban
+  justified". The administrator found the verdict wrong: Odoo back-office pages are loaded in bursts when editing, the internal account is
+  never banned by this program, and the team addresses counted as a farm. He also asked for the owner (ISP) of each address, the dates of
+  connection on each address, and the detail of the malicious URLs (the report only said "4 (sensitive files, injections, PHP...)").
+- Changes: investigate_user(): [2] each address shows its ISP (owner of the address block, RDAP or whois, cached: ip_owners) and its first and
+  last login (login_history(): new "ip_dates" per address, from the Odoo journal); [2b] lists each malicious URL with its count, the HTTP codes
+  received, the first and last time and its kind (new malicious_kind() and BAD_KINDS: sensitive file, PHP file, injection, path traversal,
+  WordPress file, proxy request, CGI); [5] an internal account gets the verdict "review by hand, never banned by this program" instead of
+  "ban justified". accumulate_ip() records the malicious URLs per address (bad_urls, at most 200 per address, query string removed);
+  aggregate_ips() merges them. suspicion(): the signs burst, posts, many_ips and errors of an internal account are shown with +0 (STAFF_UNSCORED);
+  the reasons of malicious URLs name the kinds. ASSET_RE: .webmanifest files (PWA manifests read by the browser) are no longer counted as
+  pages, which was the cause of the bursts of 74 pages in 10 s. The address of a protected place (team address, place.protegee) is no
+  longer a farm sign (team and partagee).
+- Bugs fixed: symptom: "ban justified" for an internal account, and "+2 4 accounts on the same address" for team addresses. Diagnosis:
+  the internal test was only used for the ban refusal, the team test only checked place.partagee, and the manifests of the Odoo site counted
+  as pages. Fix: see above.
+- Safeguards and edge cases: no ban decision changed (the ban stays refused for internal accounts in ban_user); a portal account is scored
+  as before; an address without owner answer shows "unknown"; the malicious URL list is capped at 200 per address and 15 lines in the report.
+- Checks performed: py_compile; new tests nginx-tools-tests/test_web_monitor_enquete.py (kinds of malicious URLs, manifests not pages,
+  malicious URLs merged, internal account not scored); test_web_monitor (87 OK); test_odoo_users (18 OK, 1 skipped; the time of the
+  burst test is checked to the minute, the hour depends on the time zone of the process); test_i18n: the 7 failures of the other programs
+  already exist on main, the catalogue of web-monitor is consistent.
+- Action required: none. The internal account of the report now shows the signs with +0 and the verdict "review by hand".
+
 ### 2.95.20261201.113000 - --alert-history also shows the problems seen live by app-log-live.py
 
 - Reason for the request: the alert history must hold the attacks, stops of Odoo, nginx, PostgreSQL and problems detected live (app-log-live.py 1.215).
