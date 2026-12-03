@@ -1,6 +1,7 @@
 """app-log-live.py 1.222 : l'état des services importants dans la santé du tableau de bord. Serveur Odoo : nginx, l'unité Odoo et les
 grappes PostgreSQL (systemctl), depuis quand ; BigBlueButton : les lignes de bbb-conf --status. Les commandes sont simulées."""
 import importlib.util
+import time
 import unittest
 
 from helpers import script_path
@@ -172,6 +173,54 @@ class BarreDeStatut(unittest.TestCase):
 
     def test_serveur_bbb_ne_mentionne_pas_odoo(self):
         self.assertNotIn("Odoo", self.texte(True))
+
+
+class CouleurDesBannis(unittest.TestCase):
+    """1.226 : lignes d'adresses bannies (vidéo inverse tant que le bannissement est actif, rouge sur fond noir une fois levé) et
+    pénalité de la santé pour chaque service arrêté."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def setUp(self):
+        self.couleur_origine = self.module.COLOR
+        self.module.COLOR = True
+
+    def tearDown(self):
+        self.module.COLOR = self.couleur_origine
+        self.module._SERVICES_HEALTH["down"] = 0
+
+    def test_actif_en_vidéo_inverse_et_reprise_apres_chaque_reset(self):
+        texte = self.module.ban_state_color("a \x1b[1;91m[banned]\x1b[0m b", "active")
+        self.assertTrue(texte.startswith("\x1b[7m"))
+        self.assertEqual(texte.count("\x1b[7m"), 2)                 # au début et après le reset de l'étiquette
+        self.assertTrue(texte.endswith("\x1b[0m"))
+
+    def test_levee_en_rouge_sur_fond_noir(self):
+        self.assertTrue(self.module.ban_state_color("x", "lifted").startswith("\x1b[31;40m"))
+
+    def test_sans_couleur_le_texte_ne_change_pas(self):
+        self.module.COLOR = False
+        self.assertEqual(self.module.ban_state_color("x", "active"), "x")
+
+    def test_bannière_donne_l_état_de_chaque_ligne(self):
+        import ipaddress
+        maintenant = time.time()
+        bans = self.module.Bans()
+        bans.journal = {ipaddress.ip_address("1.2.3.4"): [(maintenant - 60, "nginx-catchall")],
+                        ipaddress.ip_address("5.6.7.8"): [(maintenant - 120, "nginx-catchall")]}
+        bans.unbans = {ipaddress.ip_address("5.6.7.8"): [(maintenant - 60, "nginx-catchall")]}
+        lignes = bans.banner_lines(maintenant)                       # une seule fois : chaque bannissement n'est annoncé qu'à son premier appel
+        etats = [etat for _, etat in lignes]
+        self.assertIsNone(etats[0])                                  # l'en-tête
+        self.assertIn("active", etats)
+        self.assertIn("lifted", etats)
+
+    def test_chaque_service_arrete_coute_10_points(self):
+        barre = self.module.StatusBar()
+        self.module._SERVICES_HEALTH["down"] = 2
+        self.assertEqual(barre.health(), 80)
 
 
 if __name__ == "__main__":
