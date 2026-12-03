@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.98.20261203.102536"
+__version__ = "2.99.20261203.120817"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -786,8 +786,14 @@ BAD, END_BAD = ("\x1b[1;35m", "\x1b[0m") if sys.stdout.isatty() else ("", "")
 
 
 def colors_on():
-    """ANSI codes allowed: the output is a terminal at display time (never in a captured report or one sent by e-mail), without NO_COLOR nor TERM=dumb."""
-    return sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+    """ANSI codes allowed: the output is a terminal at display time (never in a captured report or one sent by e-mail), without NO_COLOR nor TERM=dumb.
+    2.99: WEB_MONITOR_COLOR=yes (set by app-log-live.py for its key ! when its own screen is in colour) allows them although the output is captured
+    by the caller, which displays it on its terminal; NO_COLOR and TERM=dumb still win."""
+    if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
+        return False
+    if os.environ.get("WEB_MONITOR_COLOR") == "yes":
+        return True
+    return sys.stdout.isatty()
 
 
 THEME_MODULE = None     # 2.87: apps/_theme.py once the theme is chosen (--theme); None = the colors of the terminal

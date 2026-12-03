@@ -5,6 +5,8 @@ import datetime
 import importlib.util
 import io
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -97,3 +99,30 @@ class HistoriqueDesAlertes(unittest.TestCase):
         self.assertEqual(self.m.alert_colour("nginx", "[warn] 1#1: x"), "33")
         self.assertEqual(self.m.alert_colour("nginx", "[crit] 3025910#3025910: SSL"), "31")
         self.assertEqual(self.m.alert_colour("inconnu", ""), "")
+
+
+class CouleursDeLAppli(unittest.TestCase):
+    """2.99 : app-log-live.py lance web-monitor.py avec une sortie capturée ; WEB_MONITOR_COLOR=yes (son écran est en couleur) rend les couleurs
+    de l'historique des alertes, sans NO_COLOR ; sans cette variable, la sortie capturée reste sans couleur."""
+
+    def lancer(self, couleur, extra=None):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        with open(os.path.join(dossier.name, "alert-history-app-log-live.tsv"), "w", encoding="utf-8") as f:
+            f.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M}\tAttaque\tdétail\tattack\n")
+        env = dict(os.environ, WEB_MONITOR_STATE_DIR=dossier.name, NGINX_LOG_AUDIT_STATE_DIR=dossier.name, NGINX_TOOLS_CONFIG_CREER="0",
+                   WEB_MONITOR_COLOR=couleur)
+        env.pop("NO_COLOR", None)
+        env.pop("TERM", None)
+        env.update(extra or {})
+        return subprocess.run([sys.executable, script_path("web-monitor.py"), "--alert-history", "--days", "1", "--lang", "fr"],
+                              capture_output=True, text=True, timeout=120, env=env).stdout
+
+    def test_couleur_demandee_par_app_log_live(self):
+        self.assertIn("\x1b[1;31m", self.lancer("yes"))
+
+    def test_sans_demande_la_sortie_capturee_reste_sans_couleur(self):
+        self.assertNotIn("\x1b[", self.lancer("no"))
+
+    def test_no_color_reste_prioritaire(self):
+        self.assertNotIn("\x1b[", self.lancer("yes", {"NO_COLOR": "1"}))
