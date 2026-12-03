@@ -1179,6 +1179,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.234.20261203.154445 - A session started by hand shows the service running in the background, and its version
+
+- Reason for the request: a session started as root by hand ("python3 app-log-live.py") did not say that the service (--daemon) was running in the background, so it wrote nothing and the administrator did not know which version wrote the daily log and the alert history. The service was started by hand from /opt, not by systemd, and systemctl did not show it. Two versions shared the same state folder and the same IP cache without anyone seeing it.
+- Changes: running_services() finds the service by its process (a command line with --daemon and this program's name), whether it runs under systemd or by hand; service_running() uses it before systemctl. write_service_state() writes the pid, version, start time and script path of the service to service-status.json in the state folder, at its start. service_versions_notice() gives a line when the service runs another version, or a version unknown (an older program without that file): the session then asks to restart the service after an update. The notice is shown with the "Service app-log-live active" line. Files: app-log-live.py, lang/app-log-live.fr.po (2 messages), nginx-tools-tests/test_app_log_live_service_en_fond.py (7 tests).
+- Bugs fixed: symptom: no message about the running service when the session was started by hand; two different versions could run without warning. Diagnosis: service_running() only asked systemctl, which does not know a service started by hand. Fix: the processes are read, and the version is compared with that of the session.
+- Safeguards and edge cases: this process is never listed as a service; a grep or a shell that mentions the program is not a service (it needs --daemon as an argument); a state file written by another process (another pid) is ignored, so the version shown is unknown rather than wrong; a state file that cannot be written does not stop the service; the version of a running service that was updated on disk but not restarted stays the old one (the state file keeps the version in memory).
+- Checks performed: py_compile; test_app_log_live_service_en_fond: 7 tests OK (service found, grep ignored, version unknown, version read for the same pid only, notice for the same, another or unknown version, no service).
+- Action required: restart the service once after updating: it then writes its version. On the server where the service runs from /opt, run git pull there, then restart it.
+
 ### 1.232.20261203.124224 - Health falls 10 points every 30 seconds while a service stays stopped; the stop time is shown
 
 - Reason for the request: the dashboard did not show since when Odoo was stopped ("inactive (dead) since date unknown"), and the health stayed at 90 % although Odoo had been down for hours. The administrator wants the health to fall to 0 % after a few minutes of stop, as asked for in 1.226 ("10 % every 30 seconds").
