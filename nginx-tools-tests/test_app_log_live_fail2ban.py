@@ -55,7 +55,8 @@ class LectureJournalFail2banStatique(unittest.TestCase):
     def test_etiquette_fail2ban_sur_les_lignes_bannies_apres_la_requete(self):
         """Une ligne d'une adresse bannie après cette requête reçoit « [banned: fail2ban HEURE] » (ou [BANNIE] pour nginx)."""
         self.assertIn("history = banned_ips.ban_before(ips0[0][2], L.instant)", self.source)
-        self.assertIn('f"[banned: fail2ban {clock_of(history[0])}]"', self.source)
+        self.assertIn('ban_label(history[1], history[0])', self.source)   # 1.212: jail, start, end and reason on the line
+        self.assertIn('"[banned: fail2ban {jail} {clock_of(epoch)} until', self.source)
 
     def test_resume_des_adresses_suspectes_indique_le_bannissement(self):
         """Le résumé « by address » indique l'heure et les jails du bannissement fail2ban."""
@@ -179,3 +180,30 @@ class LeveeDeBannissement1205(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BandeauBannissements(unittest.TestCase):
+    """1.213: un bandeau par bannissement du journal fail2ban, une seule fois, avec la jail, le début, la fin (ou la levée anticipée) et la raison."""
+
+    def test_bandeau_annonce_chaque_bannissement_une_fois(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False, encoding="utf-8") as f:
+            f.write("2026-12-01 20:52:22,781 fail2ban.actions [115]: NOTICE  [odoo-auth] Ban 142.137.177.52\n")
+            f.write("2026-12-01 21:06:05,329 fail2ban.actions [115]: NOTICE  [odoo-auth] Unban 142.137.177.52\n")
+            chemin = f.name
+        try:
+            module = charger_programme(chemin)
+            unbans = {}
+            banned = module.Bans()
+            banned.journal = module.Bans.read_fail2ban_journal(unbans)
+            banned.unbans = unbans
+            now = time.mktime(time.strptime("2026-12-01 21:10:00", "%Y-%m-%d %H:%M:%S"))
+            lignes = banned.banner_lines(now)
+            self.assertEqual(len(lignes), 1)
+            self.assertIn("142.137.177.52", lignes[0])
+            self.assertIn("odoo-auth", lignes[0])
+            self.assertIn("20:52:22", lignes[0])
+            self.assertIn("21:06:05", lignes[0])                 # levée anticipée
+            self.assertEqual(banned.banner_lines(now), [])       # déjà annoncé
+        finally:
+            os.unlink(chemin)

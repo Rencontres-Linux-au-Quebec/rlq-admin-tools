@@ -1179,6 +1179,30 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.219.20261202.190427 - Banner of the fail2ban bans: jail, start, end and reason, shown once per ban
+
+- Reason for the request: the administrator must see at once which address is banned, by which jail, why and until when, not only on the
+  lines of that address. On 2026-12-01 nothing in the dashboard explained the ban of the ETS address.
+- Changes: Bans.banner_lines(now) returns one line per fail2ban ban of the journal within BAN_LABEL_WINDOW that is not announced yet
+  (Bans.announced); the stream writes these lines, in red, before the request lines, at most every 5 seconds. The first call announces
+  every ban of the window at startup. A ban lifted before its end is shown as "lifted early".
+- Bugs fixed: none.
+- Safeguards and edge cases: the banner is never written in --advise (muted) mode; the announced set grows with the bans of the window only
+  (one per ban); the durations come from JAIL_BANTIME_DEFAULT (3600 s).
+- Checks performed: py_compile; test_app_log_live_fail2ban (new test of the banner on a test journal).
+- Action required: none.
+
+### 1.218.20261202.153857 - Fail2ban bans labelled with their jail, reason and end time
+
+- Reason for the request: on 2026-12-01 the dashboard showed only "[banned: fail2ban 20:52:22]" on the lines of a banned address: no jail,
+  no reason, no duration. The administrator could not tell why the address was blocked or until when.
+- Changes: new JAIL_BAN_REASONS table and ban_label(jail, epoch) (label: jail, start, end, reason); the fail2ban label of Odoo lines
+  uses it (history[1] is the jail, history[0] the start). The duration is the jail bantime of the servers (JAIL_BANTIME_DEFAULT, 3600 s).
+- Bugs fixed: the label showed the start only; a jail's name and reason were missing.
+- Safeguards and edge cases: an unknown jail shows its name; a different bantime on a server shows a wrong end time until the table is updated.
+- Checks performed: py_compile; see the test run of this branch.
+- Action required: none.
+
 ### 1.217.20261201.145500 - Fixed link to the log of the day (tail -F follows the day change)
 
 - Reason for the request: the administrator follows the log of the service with tail -f; at midnight the name of the file changes and tail stays on the previous day's file.
