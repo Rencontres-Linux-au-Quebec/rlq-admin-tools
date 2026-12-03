@@ -3945,3 +3945,31 @@ msgstr "erreurs du journal"
 
 msgid "log errors (ERROR / CRITICAL): "
 msgstr "erreurs du journal (ERROR / CRITICAL) : "
+
+# 1.227: history of the health percentage (key *) and its causes
+msgid "health history: date and time of each change of the health percentage, and what caused it (services stopped, errors, bans...)"
+msgstr "historique de la santé : date et heure de chaque changement du pourcentage de santé, et ce qui l'a causé (services arrêtés, erreurs, bannis...)"
+
+msgid "──── Health history of this session (percentage now: {now} %) ────"
+msgstr "──── Historique de la santé de cette session (pourcentage maintenant : {now} %) ────"
+
+msgid "No change of the health percentage since the start of this session."
+msgstr "Aucun changement du pourcentage de santé depuis le début de cette session."
+
+msgid "service {svc}"
+msgstr "service {svc}"
+
+msgid "5xx answers"
+msgstr "réponses 5xx"
+
+msgid "4xx answers"
+msgstr "réponses 4xx"
+
+msgid "banned addresses"
+msgstr "adresses bannies"
+
+msgid "slow requests"
+msgstr "requêtes lentes"
+
+msgid "Health {old} % -> {new} %"
+msgstr "Santé {old} % -> {new} %"

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.226.20261203.095148"
+__version__ = "1.227.20261203.100215"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6769,8 +6769,8 @@ SERVICES_TTL = 30                                     # seconds between two read
 BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
 SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
 BBB_STATUS_LINE_RE = re.compile(r"^([\w@.-]+)\s.*\[[^\]]*-\s*([\w-]+)\]$")     # 1.224: "nginx ----> [✔ - active]" (bbb-conf display_bigbluebutton_status)
-_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock(), "down": 0}      # down: services stopped (health penalty, 1.226)
-_BBB_STATUS = {"down": 0}                             # 1.226: services of bbb-conf --status not active, as read by the last check
+_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock(), "names": []}      # names: services stopped (health penalty, 1.226)
+_BBB_STATUS = {"names": []}                           # 1.226: services of bbb-conf --status not active, as read by the last check
 
 
 def unit_installed(unit):
@@ -6821,6 +6821,7 @@ def bbb_status_health():
     STATE being the answer of systemctl is-active. Any state other than active is a problem: its time of last change comes from
     systemctl show NAME.service. A command that does not answer, or no service line, is a warning."""
     code, output = lancer(["bbb-conf", "--status"], BBB_STATUS_TIMEOUT)
+    _BBB_STATUS["names"] = []
     found = []
     for raw in output.splitlines():
         match = BBB_STATUS_LINE_RE.match(ANSI_RE.sub("", raw).strip())
@@ -6831,7 +6832,7 @@ def bbb_status_health():
             return [(1, TR("bbb-conf --status did not answer (time limit exceeded or command missing)"), [])]
         return [(1, TR("bbb-conf --status: no service state read in its answer"), [])]
     down = [(name, state) for name, state in found if state != "active"]
-    _BBB_STATUS["down"] = len(down)
+    _BBB_STATUS["names"] = [name for name, _ in down]
     if not down:
         return [(0, TR("bbb-conf --status: all the services listed are running"), [])]
     detail = []
@@ -6844,27 +6845,29 @@ def bbb_status_health():
 
 def _refresh_services_health():
     """1.222: reads the services again (in a thread) and keeps the result for the dashboard."""
-    rows = []
+    rows, names = [], []
     try:
         if SERVICES_WATCH["bbb"]:
             rows = bbb_status_health()
+            names = list(_BBB_STATUS["names"])
         else:
-            rows = [info for info in (unit_health(label, unit) for label, unit in SERVICES_WATCH["units"]) if info]
+            for label, unit in SERVICES_WATCH["units"]:
+                info = unit_health(label, unit)
+                if info:
+                    rows.append(info)
+                    if info[0] == 2:
+                        names.append(label)
     except Exception as problem:                              # the dashboard keeps running; the reason is shown as a warning
-        rows = [(1, TR("services not read: {reason}").format(reason=problem), [])]
+        rows, names = [(1, TR("services not read: {reason}").format(reason=problem), [])], []
     finally:
-        if SERVICES_WATCH["bbb"]:
-            down = _BBB_STATUS["down"]                  # BigBlueButton: each service of bbb-conf --status counts
-        else:
-            down = sum(1 for level, _, _ in rows if level == 2)
         with _SERVICES_HEALTH["lock"]:
-            _SERVICES_HEALTH.update(at=time.time(), value=rows, busy=False, down=down)
+            _SERVICES_HEALTH.update(at=time.time(), value=rows, busy=False, names=names)
 
 
-def services_down():
-    """1.226: number of stopped services of the health, as read by the last refresh (0 when none is watched or none has been read yet)."""
+def services_down_names():
+    """1.226: names of the stopped services of the health, as read by the last refresh ([] when none is watched or none has been read yet)."""
     with _SERVICES_HEALTH["lock"]:
-        return _SERVICES_HEALTH["down"]
+        return list(_SERVICES_HEALTH["names"])
 
 
 def services_health():
@@ -7485,10 +7488,18 @@ class StatusBar:
         """1.120: health of the bar, out of 100 %: SQL injection attempts (3 points), 5xx (2), banned addresses (2 each), 4xx (0.1 each) and
         connections slower than 9 s (1 each) take points off. 1.130: the 403 answered to the bots refused by policy take none (counted apart).
         1.226: each stopped service of the health (nginx, Odoo, PostgreSQL, BigBlueButton services) takes 10 points, read every SERVICES_TTL seconds.
+        1.227: the causes and their points are listed by penalties().
         Reset by Ctrl-T and g, like the other counters."""
+        return max(0, round(100 - sum(self.penalties().values())))
+
+    def penalties(self):
+        """1.227: the points taken off the health, by cause: {"SQLi": ..., "5xx": ..., "4xx": ..., "banned": ..., "slow": ..., ("service", NAME): 10}.
+        The same causes and the same points as before 1.227 (the services: 1.226)."""
         never = self.unknown_404 + self.disabled_404 + self.preview_404     # 1.142: 404 on URLs never in the sitemap (attacks), 1.143: refused on purpose, 1.206: link previews: no penalty
-        penalty = 3 * self.sqli + 2 * self.e5 + 0.1 * (self.e4 - never) + 2 * len(self.banned) + self.slow + 10 * services_down()     # 1.226: 10 points per stopped service
-        return max(0, round(100 - penalty))
+        out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow}
+        for name in services_down_names():                                  # 1.226: 10 points per stopped service
+            out[("service", name)] = 10
+        return out
 
     def top_ips(self):
         """1.114: the addresses with the most problem lines, as "ip (count)", or the text saying they are hidden (--hide-ip)."""
@@ -7891,7 +7902,7 @@ MENU_KEYS = {b"?": "legend", b"h": "help", b"i": "i", b"m": "m", b"n": "n", b"r"
                 b"S": "S", b"I": "I", b"b": "b", b"a": "accent", b"c": "chime", b"e": "exclude", b"T": "report", b"E": "E", b"w": "watch", b"D": "D", b"l": "highlight", b"M": "modules", b"W": "save", b"L": "recent",
                 b"G": "G", b"Y": "latency", b"P": "print", b"f": "refresh", b"A": "anonymize", b"R": "record", b"N": "step", b"F": "steps_line", b"q": "addons", b"U": "underline", b"x": "lognginx", b"u": "hideua", b"j": "reqlen", b"k": "hostshow", b"X": "errors", b"z": "advise",
              b"J": "logmerge", b"B": "statusheader", b"C": "truncate", b"O": "utc", b"Q": "slow", b"Z": "statusevery", b"K": "banprompt", b"y": "sitemap",
-             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday"}      # 1.191      # 1.170
+             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday", b"*": "healthhistory"}      # 1.191      # 1.170
 MENU_KEYS.update({str(n).encode(): f"level{n}" for n in range(1, LEVEL_MAX + 1)})   # 1 to 9: dashboard at the chosen level
 KEYS.update(MENU_KEYS)
 
@@ -7976,6 +7987,62 @@ class Keyboard:
                 termios.tcsetattr(self.fd, termios.TCSADRAIN, old)
             except (ImportError, OSError, ValueError):
                 pass
+
+
+def health_cause_text(cause):
+    """1.227: the text of a cause of the health (see StatusBar.penalties)."""
+    if isinstance(cause, tuple):
+        return TR("service {svc}").format(svc=cause[1])
+    return {"SQLi": TR("SQL injection attempts"), "5xx": TR("5xx answers"), "4xx": TR("4xx answers"),
+            "banned": TR("banned addresses"), "slow": TR("slow requests")}.get(cause, str(cause))
+
+
+class HealthHistory:
+    """1.227: every change of the health percentage of the status bar, with the points each cause gave or took since the previous change:
+    (epoch, old percentage, new percentage, [(cause, points)]). follow() reads it every second, so a service that stops (no line in its
+    journal) shows at once. Kept in memory for the session (key z); a drop of DROP_RECORD points or more is also written to the alert
+    history (key !, web-monitor.py --alert-history)."""
+    MAX = 200
+    DROP_RECORD = 5
+
+    def __init__(self):
+        self.entries = collections.deque(maxlen=self.MAX)
+        self.health = None
+        self.causes = {}
+
+    def observe(self, status, when=None):
+        """The entry written by this change, or None when the percentage did not change."""
+        when = when or time.time()
+        current, health = status.penalties(), status.health()
+        if self.health is None or health == self.health:
+            self.health = health if self.health is None else self.health
+            self.causes = current
+            return None
+        changes = []
+        for cause in list(current) + [c for c in self.causes if c not in current]:
+            gained = self.causes.get(cause, 0) - current.get(cause, 0)          # points given back (+) or taken (-) since the last change
+            if abs(gained) >= 0.05:
+                changes.append((cause, round(gained, 1)))
+        entry = (when, self.health, health, changes)
+        self.entries.append(entry)
+        self.health, self.causes = health, current
+        return entry
+
+    @staticmethod
+    def entry_text(entry):
+        """1.227: "old % -> new %" and the causes of one change, with their points."""
+        when, old, new, changes = entry
+        causes = ", ".join(f"{health_cause_text(cause)} {delta:+g}" for cause, delta in changes) or "-"
+        return f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(when))}  {old} % -> {new} %  {causes}"
+
+    def lines(self, now):
+        """1.227: the lines of the z key: date and time (local) of each change, the old and new percentage and the causes, oldest first."""
+        out = [color_code("1;36", TR("──── Health history of this session (percentage now: {now} %) ────").format(now=now))]
+        if not self.entries:
+            return out + ["  " + TR("No change of the health percentage since the start of this session.")]
+        for entry in self.entries:
+            out.append("  " + color_code("1;31" if entry[2] < entry[1] else "32", self.entry_text(entry)))
+        return out
 
 
 def follow(cmd, people, resolver, options, output):
@@ -8350,6 +8417,7 @@ def follow(cmd, people, resolver, options, output):
         return "kept"
 
     status = StatusBar(show_ips=bool(options.get("keep_ip")))      # 1.113: counters of the status bar (reset by Ctrl-T and g); 1.114: top addresses if shown
+    health_history = HealthHistory()                                # 1.227: changes of the health percentage (key z)
     line_memory = collections.deque(maxlen=max(0, options.get("buffer", BUFFER_DEFAULT)))      # 1.113: last displayed lines (f and P keys)
 
     def compose(L, renderings, benign):
@@ -9102,6 +9170,7 @@ def follow(cmd, people, resolver, options, output):
         lines.append(f"    {bold('S')}  survey registrations of the last 30 days")
         lines.append(f"    {bold('I')}  event registrations of the last 30 days, per event and ticket, with the survey of each ticket (answers to another survey pointed out)")
         lines.append(f"    {bold('E')}  error details: app-log-check.py --errors-only, and odoo-mail-retry.py if there are failed e-mails")
+        lines.append(f"    {bold('*')}  " + TR("health history: date and time of each change of the health percentage, and what caused it (services stopped, errors, bans...)"))     # 1.227
         lines.append(f"    {bold('#')}  " + TR("daily log of a day (today, N days ago or a date) with its colors (less -R): the history of the requests and of the problems"))
         lines.append(f"    {bold('!')}  " + TR("alert history (web-monitor.py --alert-history): attacks, stops of Odoo, nginx, PostgreSQL and problems seen live, "
                                              "alerts of web-monitor.py, bans and lifts, refusals of the gate")
@@ -10168,6 +10237,8 @@ def follow(cmd, people, resolver, options, output):
                 code = show_day(answer.strip() or "0", options.get("log_dir_option"), options.get("day_pager"))
             if code:
                 write_out(["  " + TR("No daily log for this day (key #).")])
+        elif key_value == "healthhistory":                   # 1.227: z key - the changes of the health percentage, with the date, time and causes
+            write_out(health_history.lines(status.health()))
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
             answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
             if answer is None:
@@ -10260,6 +10331,10 @@ def follow(cmd, people, resolver, options, output):
             if sig["requested"]:
                 sig["requested"] = False
                 confirm_exit()
+            health_entry = health_history.observe(status)          # 1.227: a change of the health percentage (a service stopped: no line says so)
+            if health_entry and health_entry[1] - health_entry[2] >= HealthHistory.DROP_RECORD:
+                live_history.record("health", TR("Health {old} % -> {new} %").format(old=health_entry[1], new=health_entry[2]),
+                                    detail=HealthHistory.entry_text(health_entry), key=("healthdrop", health_entry[0]), every=0, when=health_entry[0])
             check_health(time.time())                   # 1.135: the periodic checks also run while the stream is busy (lines discarded by --min
             check_disk(time.time())                     # and the filters never reached them: the health alert came hours late); each one
             check_connections(time.time())              # returns at once when not due
