@@ -3990,3 +3990,7 @@ msgstr "inconnu"
 # 1.229: singular of the alert history title (one day)
 msgid "Alert history (1 day): web-monitor.py --alert-history"
 msgstr "Historique des alertes (1 jour) : web-monitor.py --alert-history"
+
+# 1.232: time of a stop when systemd gives none
+msgid "(first seen here)"
+msgstr "(vu ici pour la première fois)"
