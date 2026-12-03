@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.223.20261203.091617"
+__version__ = "1.224.20261203.092810"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6753,8 +6753,7 @@ SERVICES_WATCH = {"units": [], "bbb": False}          # set by main() from the p
 SERVICES_TTL = 30                                     # seconds between two reads (the dashboard is redrawn often)
 BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
 SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
-BBB_DOWN_RE = re.compile(r"\b(not running|inactive|failed|dead|stopped|down|not active)\b", re.I)
-BBB_UP_RE = re.compile(r"\b(running|active|up)\b", re.I)
+BBB_STATUS_LINE_RE = re.compile(r"^([\w@.-]+)\s.*\[[^\]]*-\s*([\w-]+)\]$")     # 1.224: "nginx ----> [✔ - active]" (bbb-conf display_bigbluebutton_status)
 _SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock()}
 
 
@@ -6802,26 +6801,28 @@ def unit_health(label, unit):
 
 
 def bbb_status_health():
-    """1.222: [(level, text, detail)] read in the lines of bbb-conf --status. A line that says a service is not running is a problem; the unit it
-    names (if any) gives its time of stop. A command that does not answer, or no service state read, is a warning."""
+    """1.224: [(level, text, detail)] read in the lines of bbb-conf --status. Each service line of bbb-conf is "NAME ----> [✔ - STATE]" (or ✘),
+    STATE being the answer of systemctl is-active. Any state other than active is a problem: its time of last change comes from
+    systemctl show NAME.service. A command that does not answer, or no service line, is a warning."""
     code, output = lancer(["bbb-conf", "--status"], BBB_STATUS_TIMEOUT)
-    lines = [ANSI_RE.sub("", l).strip() for l in output.splitlines() if l.strip()]
-    if not lines:
-        return [(1, TR("bbb-conf --status did not answer (time limit exceeded or command missing)"), [])]
-    down = [l for l in lines if BBB_DOWN_RE.search(l)]
-    rows = []
-    if down:
-        detail = [l[:150] for l in down[:8]]
-        for unit in sorted({u for l in down for u in SERVICE_UNIT_RE.findall(l)})[:5]:
-            info = unit_health(unit, unit)
-            if info:
-                detail.append(info[1])
-        rows.append((2, TR("bbb-conf --status: {n} service(s) not running").format(n=len(down)), detail))
-    elif any(BBB_UP_RE.search(l) for l in lines):
-        rows.append((0, TR("bbb-conf --status: all the services listed are running"), []))
-    else:
-        rows.append((1, TR("bbb-conf --status: no service state read in its answer"), []))
-    return rows
+    found = []
+    for raw in output.splitlines():
+        match = BBB_STATUS_LINE_RE.match(ANSI_RE.sub("", raw).strip())
+        if match:
+            found.append((match.group(1), match.group(2)))
+    if not found:
+        if not output.strip():
+            return [(1, TR("bbb-conf --status did not answer (time limit exceeded or command missing)"), [])]
+        return [(1, TR("bbb-conf --status: no service state read in its answer"), [])]
+    down = [(name, state) for name, state in found if state != "active"]
+    if not down:
+        return [(0, TR("bbb-conf --status: all the services listed are running"), [])]
+    detail = []
+    for name, state in down[:8]:
+        info = unit_health(name, name + ".service")
+        detail.append(info[1] if info else f"{name} : {state}")
+    detail.append(TR("restart: bbb-conf --restart ; cause: journalctl -u {unit} -n 50 --no-pager").format(unit=down[0][0] + ".service"))
+    return [(2, TR("bbb-conf --status: {n} service(s) not running").format(n=len(down)), detail)]
 
 
 def _refresh_services_health():
