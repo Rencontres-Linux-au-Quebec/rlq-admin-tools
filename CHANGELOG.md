@@ -1179,6 +1179,58 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.223.20261203.091617 - Services health: only the units installed on the server, silent when systemd does not answer
+
+- Reason for the request: the tests of the dashboard (test_tableau_de_bord_ctrl_g_puis_changements_ctrl_t, test_alerte_de_sante_automatique_avec_detail)
+  failed on 1.222: the health showed "Odoo: unit not found" and "nginx: unit not found" as warnings on a machine that has no nginx and
+  no PostgreSQL, and the dashboard turned to "to look at" on a development machine. A server that does not run nginx should not be
+  in alert for it.
+- Changes: unit_installed(unit) (systemctl list-unit-files, like detect_service) decides which units services_to_watch() keeps: nginx,
+  the Odoo unit given by --service or detected, and postgresql.service only when no PostgreSQL cluster is listed. unit_health() returns
+  None when systemctl gives no ActiveState (systemd does not answer): nothing is shown, as before 1.222. A unit that systemd does not know
+  (LoadState=not-found) is still a warning. bbb_status_health() and _refresh_services_health() skip the None values.
+  Tests: nginx-tools-tests/test_app_log_live_services.py now has 14 tests (absent Odoo unit, server without nginx or PostgreSQL,
+  systemd that does not answer).
+- Bugs fixed: symptom: "Santé : à regarder" with "unité introuvable" for nginx, PostgreSQL and the Odoo unit on a machine where they are not
+  installed, and two tests of the dashboard failing. Diagnosis: services_to_watch() listed nginx and PostgreSQL without checking they exist,
+  and the tests mock systemctl with list-unit-files but not with show (empty answer read as "unit not found"). Fix: as above.
+- Safeguards and edge cases: an installed unit whose state cannot be read is not a stop (no line); a stopped unit is still a cross; a
+  unit that is not installed is not watched at all, so a removed nginx does not cause an alert forever.
+- Checks performed: py_compile; test_app_log_live_services (14 tests) OK. test_app_log_live (357 tests) run on the branch: the 10 tests
+  that failed on 1.222 are now the same 8 failures as on a clean checkout of origin/main (test_157, test_adresses_a_bannir,
+  test_colonnes_jamais_tassees, test_ctrl_c_affiche, test_ctrl_c_demande, test_legende_au_demarrage, test_menu_des_touches,
+  test_menu_exclure_groupe): they come from the environment of this machine, not from the health block. test_i18n: the same 8 failures
+  on main (other programs). Not checked: a real Odoo server, a real BigBlueButton server.
+- Action required: none. The 8 failures above exist on main and should be looked at separately.
+
+### 1.222.20261203.081412 - Dashboard health: important services stopped, and since when
+
+- Reason for the request: the dashboard (Ctrl-G, level 1 to 9) said nothing about the services the server depends on. The administrator asked
+  that it shows whether the important services are stopped and since when: nginx, Odoo and PostgreSQL on an Odoo server; the services
+  listed by bbb-conf --status on a BigBlueButton server.
+- Changes: new section "1.222" in app-log-live.py (after unit_state): services_to_watch(profile, service) lists the watched units
+  (nginx.service, the Odoo unit found, one line per PostgreSQL cluster postgresql@VERSION-NAME.service, or postgresql.service when no
+  cluster is listed; nothing for BigBlueButton); unit_health(label, unit) reads LoadState, ActiveState, SubState, ActiveEnterTimestamp and
+  ActiveExitTimestamp with systemctl show and gives the level (0 running, 1 starting or unknown, 2 stopped or failed), the text "since"
+  (the time of the last start while running, the time of the stop when stopped) and the command to restart it; bbb_status_health() reads
+  the lines of bbb-conf --status (timeout 60 s), flags the lines that say "not running", "inactive", "failed", "dead", "stopped", "down"
+  and gives the systemctl time of the units named on those lines; services_health() returns the last values read, and a thread
+  refreshes them every 30 s (SERVICES_TTL) so that the dashboard never waits for systemctl or bbb-conf. Stats.health() shows these
+  indicators after the HTTP 5xx line (a check mark when all is well, a warning or a cross otherwise), so they appear in the verdict of
+  levels 1 and 3 and in the alert history like the other indicators. main() sets SERVICES_WATCH once the Odoo unit is known.
+  Translations: 10 new messages in lang/app-log-live.fr.po (section 1.222). New test module nginx-tools-tests/test_app_log_live_services.py
+  (11 tests, the commands are simulated). No new option: the behaviour follows the profile (apps/odoo.conf, apps/bbb.conf).
+- Bugs fixed: none (new indicators).
+- Safeguards and edge cases: a read failure is shown as a warning, never as a stop (an exception in the thread is caught and the dashboard
+  keeps running); a unit that does not exist is a warning ("unit not found"), not a stop; a stop whose time is unknown says "date unknown";
+  a bbb-conf --status that does not answer is a warning; the lines of bbb-conf are cut at 150 characters and the colour codes are removed;
+  the thread is started only once per refresh (busy flag, cleared in every case, including an error).
+- Checks performed: py_compile of app-log-live.py; test_app_log_live_services (11 tests) OK; the French catalogue is read by apps/_i18n.py
+  (1300 entries). Not checked on a real BigBlueButton server: the exact text of bbb-conf --status (the keywords of the BBB_DOWN_RE and
+  BBB_UP_RE patterns are assumed); the first run on a BigBlueButton server should show the lines it reads in the dashboard.
+- Action required: none. On a BigBlueButton server, check once that the "bbb-conf --status" indicator matches the real output; if a
+  service is shown with the wrong state, send the output of bbb-conf --status and the keywords will be adjusted.
+
 ### 1.221.20261202.215647 - Our own probes (loopback, test User-Agent) are no longer recorded as attacks
 
 - Reason for the request: the alert history showed attacks "Request for secret files or known flaws" from 127.0.0.1 on /web/database/manager every hour. These were the health probes of app-health-check.py, which check that Odoo's database manager stays refused. The administrator wants only real attacks in the history.

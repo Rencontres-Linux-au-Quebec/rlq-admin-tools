@@ -3903,3 +3903,34 @@ msgstr "bannissements répétés (récidive)"
 
 msgid "failed SSH logins"
 msgstr "connexions SSH échouées"
+
+# 1.222: important services in the health (Odoo server: nginx, Odoo, PostgreSQL; BigBlueButton: bbb-conf --status)
+msgid "{label}: unit not found ({unit})"
+msgstr "{label} : unité introuvable ({unit})"
+
+msgid "{label}: running since {when}"
+msgstr "{label} : en marche depuis {when}"
+
+msgid "date unknown"
+msgstr "date inconnue"
+
+msgid "{label}: {state} since {when}"
+msgstr "{label} : {state} depuis {when}"
+
+msgid "restart: systemctl start {unit} ; cause: journalctl -u {unit} -n 50 --no-pager"
+msgstr "redémarrer : systemctl start {unit} ; cause : journalctl -u {unit} -n 50 --no-pager"
+
+msgid "bbb-conf --status did not answer (time limit exceeded or command missing)"
+msgstr "bbb-conf --status n'a pas répondu (délai dépassé ou commande absente)"
+
+msgid "bbb-conf --status: {n} service(s) not running"
+msgstr "bbb-conf --status : {n} service(s) non démarré(s)"
+
+msgid "bbb-conf --status: all the services listed are running"
+msgstr "bbb-conf --status : tous les services listés sont en marche"
+
+msgid "bbb-conf --status: no service state read in its answer"
+msgstr "bbb-conf --status : aucun état de service lu dans sa réponse"
+
+msgid "services not read: {reason}"
+msgstr "services non lus : {reason}"
