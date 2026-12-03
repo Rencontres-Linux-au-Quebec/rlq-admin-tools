@@ -3934,3 +3934,7 @@ msgstr "bbb-conf --status : aucun état de service lu dans sa réponse"
 
 msgid "services not read: {reason}"
 msgstr "services non lus : {reason}"
+
+# 1.224: BigBlueButton: restart and journal of the first service not running (bbb-conf --status)
+msgid "restart: bbb-conf --restart ; cause: journalctl -u {unit} -n 50 --no-pager"
+msgstr "redémarrer : bbb-conf --restart ; cause : journalctl -u {unit} -n 50 --no-pager"

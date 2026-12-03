@@ -1179,6 +1179,33 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.224.20261203.092810 - BigBlueButton: services read in the exact format of bbb-conf --status
+
+- Reason for the request: the administrator pointed to the BigBlueButton source code (github.com/bigbluebutton/bigbluebutton). The
+  1.222 parser for BigBlueButton guessed the words used for a stopped service (not running, inactive, failed...). The source shows the
+  real format, so the guess is replaced.
+- What the source does (bigbluebutton-config/bin/bbb-conf, function display_bigbluebutton_status, branch v3.0.x-release and develop):
+  it prints one line per service, the name followed by a line of dashes, then a check mark or a cross and the state, for example
+  "nginx ... [check - active]" when systemctl is-active answers "active", and "[cross - <state>]" otherwise. The names have no ".service"
+  suffix. The unit list starts with nginx, freeswitch, redis, bbb-apps-akka, bbb-fsesl-akka and postgresql, and adds other units only
+  when their unit file exists (bbb-rap-starter, bbb-transcription-controller, livekit-server, bbb-shared-notes-server in v3.0.x). The
+  header and the firewall lines of the same command carry no state in brackets.
+- Changes: BBB_STATUS_LINE_RE reads "NAME ... [... - STATE]" on each line (the symbol is not used, only the state word); bbb_status_health()
+  keeps every line whose state is not "active" as a problem (activating, failed, inactive...), gives the time of its last change with
+  unit_health(NAME, NAME.service) (systemctl show), and adds one line with bbb-conf --restart and the journalctl command for the first
+  one. The BBB_DOWN_RE and BBB_UP_RE keyword patterns are removed. The header and the firewall lines are ignored.
+- Bugs fixed: symptom (risk): a BigBlueButton service in an unexpected state, for example "activating", was not reported unless the word
+  matched the guessed list. Diagnosis: the guessed words did not match the real output. Fix: the state word of each line decides.
+- Safeguards and edge cases: no service line at all is a warning (empty answer = did not answer; otherwise no state read); a service
+  whose unit name is unknown to systemctl shows its state from bbb-conf only; at most 8 lines are shown; the since text comes from systemctl
+  and is not invented.
+- Checks performed: py_compile; test_app_log_live_services (15 tests) OK, including the real output format (healthy, one stopped service,
+  activating, firewall and header lines ignored, command without answer). The French catalogue reads through apps/_i18n.py (1301 entries).
+- Not checked: a live BigBlueButton 3.0 server. The full unit list depends on the installed version, and the firewall line of
+  pull request 24665 was not confirmed on a server.
+- Action required: none. On the next check on a real BigBlueButton server, the dashboard lines "bbb-conf --status" should match what
+  bbb-conf --status prints there.
+
 ### 1.223.20261203.091617 - Services health: only the units installed on the server, silent when systemd does not answer
 
 - Reason for the request: the tests of the dashboard (test_tableau_de_bord_ctrl_g_puis_changements_ctrl_t, test_alerte_de_sante_automatique_avec_detail)
