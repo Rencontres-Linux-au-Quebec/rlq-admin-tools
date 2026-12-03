@@ -348,3 +348,70 @@ class FournisseurDesBannis(unittest.TestCase):
         resolveur.proprietaire.set_result(None)
         lignes = bans.banner_lines(maintenant)
         self.assertEqual(lignes[1][1], "active")
+
+
+class DetailDuPourcentage(unittest.TestCase):
+    """1.233 : chaque baisse de l'historique de la santé (touche z) dit quelles adresses bannies, quels codes 4xx ou 5xx et quelles URL l'ont causée."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def setUp(self):
+        self.origine = dict(self.module._SERVICES_HEALTH)
+        self.module._SERVICES_HEALTH["names"] = []
+        self.module._SERVICES_HEALTH["since"] = {}
+
+    def tearDown(self):
+        self.module._SERVICES_HEALTH.update(self.origine)
+
+    def test_adresse_bannie_nommee_dans_la_baisse(self):
+        barre, historique = self.module.StatusBar(), self.module.HealthHistory()
+        historique.observe(barre)
+        barre.note_cause("banned", "1.2.3.4")
+        barre.banned.add("1.2.3.4")
+        entree = historique.observe(barre)
+        self.assertEqual((entree[1], entree[2]), (100, 98))
+        self.assertEqual(entree[4], {"banned": ["1.2.3.4"]})
+        lignes = self.module.HealthHistory.entry_text(entree).split("\n")
+        self.assertIn("1.2.3.4", lignes[1])
+
+    def test_seules_les_nouvelles_causes_a_chaque_baisse(self):
+        barre, historique = self.module.StatusBar(), self.module.HealthHistory()
+        historique.observe(barre)
+        barre.note_cause("banned", "1.2.3.4")
+        barre.banned.add("1.2.3.4")
+        historique.observe(barre)
+        barre.e5 += 1
+        barre.note_cause("5xx", "500 /api/x 9.9.9.9")
+        entree = historique.observe(barre)
+        self.assertEqual((entree[1], entree[2]), (98, 96))
+        self.assertEqual(entree[4], {"5xx": ["500 /api/x 9.9.9.9"]})
+        self.assertIsNone(historique.observe(barre))
+
+    def test_cinq_derniers_seulement(self):
+        barre, historique = self.module.StatusBar(), self.module.HealthHistory()
+        historique.observe(barre)
+        barre.e5 += 1
+        for n in range(7):
+            barre.note_cause("5xx", f"500 /page/{n} 9.9.9.9")
+        entree = historique.observe(barre)
+        self.assertEqual(entree[4]["5xx"], [f"500 /page/{n} 9.9.9.9" for n in range(2, 7)])
+
+    def test_lignes_du_z_montrent_le_detail(self):
+        barre, historique = self.module.StatusBar(), self.module.HealthHistory()
+        historique.observe(barre)
+        barre.note_cause("banned", "1.2.3.4")
+        barre.banned.add("1.2.3.4")
+        historique.observe(barre)
+        texte = "\n".join(historique.lines(98))
+        self.assertIn("1.2.3.4", texte)
+        self.assertIn("98 %", texte)
+
+    def test_une_baisse_sans_detail_reste_sans_detail(self):
+        barre, historique = self.module.StatusBar(), self.module.HealthHistory()
+        historique.observe(barre)
+        barre.e5 += 1
+        entree = historique.observe(barre)
+        self.assertEqual(entree[4], {})
+        self.assertEqual(self.module.HealthHistory.entry_text(entree).count("\n"), 0)
