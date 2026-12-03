@@ -1179,6 +1179,14 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.232.20261203.124224 - Health falls 10 points every 30 seconds while a service stays stopped; the stop time is shown
+
+- Reason for the request: the dashboard did not show since when Odoo was stopped ("inactive (dead) since date unknown"), and the health stayed at 90 % although Odoo had been down for hours. The administrator wants the health to fall to 0 % after a few minutes of stop, as asked for in 1.226 ("10 % every 30 seconds").
+- Changes: penalties(): a stopped service takes 10 points at the stop, then 10 more every SERVICE_STEP (30) seconds it stays stopped (10 * (1 + elapsed // 30)). unit_health(): the stop time is read from InactiveEnterTimestamp, then ActiveExitTimestamp; when systemd gives neither, the time this program first saw the unit stopped is shown with "(first seen here)" and used for the decrease (_UNIT_FIRST_DOWN, _UNIT_STOP). _refresh_services_health() keeps the stop time of each stopped service (_SERVICES_HEALTH["since"], services_down_since()). A service that comes back clears its stop time. Files: app-log-live.py, lang/app-log-live.fr.po (first seen here), nginx-tools-tests/test_app_log_live_services.py (class DeclinDeLaSante, 5 tests).
+- Bugs fixed: symptom: "depuis date inconnue" and a health of 90 % for a stopped Odoo. Diagnosis: the stop time was read only from ActiveExitTimestamp, which systemd left empty here; the penalty was a fixed 10 points, never growing. Fix: InactiveEnterTimestamp, the observed time as a last resort, and a penalty growing with time.
+- Safeguards and edge cases: a unit whose stop time is far in the past (stopped for days) gives 0 % at once, as the rule says; a unit without any time is counted from the first time this program saw it stopped (so the decline starts at the start of this program in that case); an unparseable systemd time (other locale or format) is treated as unknown, the day name is not used; the health never goes below 0 %. Each 10-point step is one change of the health: the history of the health (key *) lists them, and a drop of at least 5 points goes to the alert history (key !), so an outage of five minutes writes about ten lines there.
+- Checks performed: py_compile; test_app_log_live_services: 35 tests OK (including the decline at 0, 29, 31, 61 and 299 seconds, the systemd time, the fallback time, and the end of the stop).
+- Action required: none. To see the time of the stop, the unit must have a stop time in systemd (InactiveEnterTimestamp); otherwise the line shows the time this program saw it stopped.
 ### 1.231.20261203.120817 - Alert history (key !) shows its colours on the terminal
 
 - Reason for the request: the alert history opened with the key ! of app-log-live.py has still no colour, although web-monitor.py 2.98 colours it.

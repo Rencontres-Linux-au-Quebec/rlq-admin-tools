@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.231.20261203.120817"
+__version__ = "1.232.20261203.124224"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6811,8 +6811,11 @@ SERVICES_TTL = 30                                     # seconds between two read
 BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
 SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
 BBB_STATUS_LINE_RE = re.compile(r"^([\w@.-]+)\s.*\[[^\]]*-\s*([\w-]+)\]$")     # 1.224: "nginx ----> [✔ - active]" (bbb-conf display_bigbluebutton_status)
-_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock(), "names": []}      # names: services stopped (health penalty, 1.226)
+_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock(), "names": [], "since": {}}      # names: services stopped (health penalty, 1.226); since: name -> epoch of the stop (1.232)
 _BBB_STATUS = {"names": []}                           # 1.226: services of bbb-conf --status not active, as read by the last check
+SERVICE_STEP = 30                                    # 1.232: a stopped service takes 10 points at once, then 10 more every SERVICE_STEP seconds it stays stopped
+_UNIT_STOP = {}                                      # 1.232: unit -> epoch of its last stop (systemd time, or the first time it was seen stopped here)
+_UNIT_FIRST_DOWN = {}                                # 1.232: unit -> epoch it was first seen stopped by this program (when systemd gives no time)
 
 
 def unit_installed(unit):
@@ -6838,21 +6841,44 @@ def services_to_watch(profile, service):
     return watched
 
 
+def systemd_epoch(text_value):
+    """1.232: epoch of a systemd timestamp such as "Wed 2026-12-02 08:30:00 EST" (the day name and the zone are not needed; the locale is not used), or None."""
+    match = re.search(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})", text_value or "")
+    if not match:
+        return None
+    try:
+        return time.mktime(time.strptime(" ".join(match.groups()), "%Y-%m-%d %H:%M:%S"))
+    except (OverflowError, ValueError):
+        return None
+
+
 def unit_health(label, unit):
     """1.222: (level, text, detail) of a systemd unit, or None when systemd gives no state at all (nothing to show, as before 1.222).
-    Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when."""
+    Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when.
+    1.232: the time of the stop comes from InactiveEnterTimestamp, then ActiveExitTimestamp; when systemd gives neither, the time this program
+    first saw the unit stopped is shown (marked "first seen here") and used for the health decrease. The stop time is kept in _UNIT_STOP."""
     values = dict(l.split("=", 1) for l in lancer(["systemctl", "show", unit, "-p", "LoadState", "-p", "ActiveState", "-p", "SubState",
-                                                  "-p", "ActiveEnterTimestamp", "-p", "ActiveExitTimestamp"], 10)[1].splitlines() if "=" in l)
+                                                  "-p", "ActiveEnterTimestamp", "-p", "ActiveExitTimestamp", "-p", "InactiveEnterTimestamp"],
+                                                 10)[1].splitlines() if "=" in l)
     state = values.get("ActiveState", "")
     if not state:
         return None
     if values.get("LoadState") == "not-found":
         return 1, TR("{label}: unit not found ({unit})").format(label=label, unit=unit), []
     if state == "active":
+        _UNIT_FIRST_DOWN.pop(unit, None)
+        _UNIT_STOP.pop(unit, None)
         when = values.get("ActiveEnterTimestamp") or ""
         return 0, TR("{label}: running since {when}").format(label=label, when=when if when and when != "n/a" else TR("date unknown")), []
-    when = values.get("ActiveExitTimestamp") or values.get("ActiveEnterTimestamp") or ""
-    when = when if when and when != "n/a" else TR("date unknown")
+    stopped_text = values.get("InactiveEnterTimestamp") or values.get("ActiveExitTimestamp") or ""
+    epoch = systemd_epoch(stopped_text)
+    if epoch is None:
+        epoch = _UNIT_FIRST_DOWN.setdefault(unit, time.time())
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch)) + " " + TR("(first seen here)")
+    else:
+        when = stopped_text
+    _UNIT_FIRST_DOWN.setdefault(unit, epoch)
+    _UNIT_STOP[unit] = epoch
     level = 2 if state in ("inactive", "failed", "deactivating") else 1
     detail = [TR("restart: systemctl start {unit} ; cause: journalctl -u {unit} -n 50 --no-pager").format(unit=unit)] if level == 2 else []
     return level, TR("{label}: {state} since {when}").format(label=label, state=f"{state} ({values.get('SubState', '?')})", when=when), detail
@@ -6886,12 +6912,14 @@ def bbb_status_health():
 
 
 def _refresh_services_health():
-    """1.222: reads the services again (in a thread) and keeps the result for the dashboard."""
-    rows, names = [], []
+    """1.222: reads the services again (in a thread) and keeps the result for the dashboard.
+    1.232: keeps, for each stopped service, the epoch of its stop (the health falls every SERVICE_STEP seconds from there)."""
+    rows, names, stops = [], [], {}
     try:
         if SERVICES_WATCH["bbb"]:
             rows = bbb_status_health()
             names = list(_BBB_STATUS["names"])
+            stops = {name: _UNIT_STOP.get(name + ".service") for name in names}
         else:
             for label, unit in SERVICES_WATCH["units"]:
                 info = unit_health(label, unit)
@@ -6899,17 +6927,27 @@ def _refresh_services_health():
                     rows.append(info)
                     if info[0] == 2:
                         names.append(label)
+                        stops[label] = _UNIT_STOP.get(unit)
     except Exception as problem:                              # the dashboard keeps running; the reason is shown as a warning
         rows, names = [(1, TR("services not read: {reason}").format(reason=problem), [])], []
     finally:
         with _SERVICES_HEALTH["lock"]:
-            _SERVICES_HEALTH.update(at=time.time(), value=rows, busy=False, names=names)
+            before = _SERVICES_HEALTH.get("since", {})
+            now = time.time()
+            since = {name: stops.get(name) or before.get(name) or now for name in names}       # 1.232: the systemd time, else the time already kept
+            _SERVICES_HEALTH.update(at=now, value=rows, busy=False, names=names, since=since)
 
 
 def services_down_names():
     """1.226: names of the stopped services of the health, as read by the last refresh ([] when none is watched or none has been read yet)."""
     with _SERVICES_HEALTH["lock"]:
         return list(_SERVICES_HEALTH["names"])
+
+
+def services_down_since():
+    """1.232: {name: epoch of the stop} of the stopped services, as read by the last refresh (a name without a time is counted from now)."""
+    with _SERVICES_HEALTH["lock"]:
+        return dict(_SERVICES_HEALTH.get("since", {}))
 
 
 def services_health():
@@ -7529,7 +7567,8 @@ class StatusBar:
     def health(self):
         """1.120: health of the bar, out of 100 %: SQL injection attempts (3 points), 5xx (2), banned addresses (2 each), 4xx (0.1 each) and
         connections slower than 9 s (1 each) take points off. 1.130: the 403 answered to the bots refused by policy take none (counted apart).
-        1.226: each stopped service of the health (nginx, Odoo, PostgreSQL, BigBlueButton services) takes 10 points, read every SERVICES_TTL seconds.
+        1.226: each stopped service of the health (nginx, Odoo, PostgreSQL, BigBlueButton services) takes points, read every SERVICES_TTL seconds.
+        1.232: 10 points at the stop, then 10 more every SERVICE_STEP seconds it stays stopped (see penalties()).
         1.227: the causes and their points are listed by penalties().
         Reset by Ctrl-T and g, like the other counters."""
         return max(0, round(100 - sum(self.penalties().values())))
@@ -7539,8 +7578,10 @@ class StatusBar:
         The same causes and the same points as before 1.227 (the services: 1.226)."""
         never = self.unknown_404 + self.disabled_404 + self.preview_404     # 1.142: 404 on URLs never in the sitemap (attacks), 1.143: refused on purpose, 1.206: link previews: no penalty
         out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow}
-        for name in services_down_names():                                  # 1.226: 10 points per stopped service
-            out[("service", name)] = 10
+        since, now = services_down_since(), time.time()
+        for name in services_down_names():                                  # 1.226: 10 points per stopped service; 1.232: 10 more every SERVICE_STEP s
+            elapsed = max(0.0, now - since.get(name, now))
+            out[("service", name)] = 10 * (1 + int(elapsed // SERVICE_STEP))
         return out
 
     def top_ips(self):

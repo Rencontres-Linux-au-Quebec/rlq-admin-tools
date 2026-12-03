@@ -348,3 +348,71 @@ class FournisseurDesBannis(unittest.TestCase):
         resolveur.proprietaire.set_result(None)
         lignes = bans.banner_lines(maintenant)
         self.assertEqual(lignes[1][1], "active")
+
+
+class DeclinDeLaSante(unittest.TestCase):
+    """1.232 : un service arrêté fait baisser la santé de 10 points à l'arrêt, puis de 10 points de plus toutes les 30 secondes ; la date
+    d'arrêt vient de systemd (InactiveEnterTimestamp), sinon de l'heure où ce programme l'a vu arrêté."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def setUp(self):
+        self.origine = dict(self.module._SERVICES_HEALTH)
+        self.module._SERVICES_HEALTH["names"] = []
+        self.module._SERVICES_HEALTH["since"] = {}
+        self.module._UNIT_FIRST_DOWN.clear()
+
+    def tearDown(self):
+        self.module._SERVICES_HEALTH.update(self.origine)
+        self.module._UNIT_FIRST_DOWN.clear()
+
+    def test_baisse_toutes_les_30_secondes(self):
+        barre = self.module.StatusBar()
+        maintenant = time.time()
+        self.module._SERVICES_HEALTH["names"] = ["Odoo"]
+        for ecoule, attendu in ((0, 90), (29, 90), (31, 80), (61, 70), (299, 0)):
+            self.module._SERVICES_HEALTH["since"] = {"Odoo": maintenant - ecoule}
+            self.assertEqual(barre.health(), attendu, ecoule)
+
+    def test_date_systemd_inactive_enter(self):
+        self.module.SERVICES_WATCH.update(units=[], bbb=False)
+        sortie = ("LoadState=loaded\nActiveState=inactive\nSubState=dead\n"
+                  "InactiveEnterTimestamp=Wed 2026-12-02 07:37:00 EST\n")
+        original = self.module.lancer
+        self.module.lancer = lambda cmd, delay=10: (0, sortie)
+        try:
+            niveau, texte, _ = self.module.unit_health("Odoo", "erplibre.service")
+        finally:
+            self.module.lancer = original
+        self.assertEqual(niveau, 2)
+        self.assertIn("2026-12-02 07:37:00", texte)
+        self.assertEqual(self.module._UNIT_STOP["erplibre.service"], self.module.systemd_epoch("2026-12-02 07:37:00"))
+
+    def test_sans_date_systemd_heure_de_premiere_observation(self):
+        sortie = "LoadState=loaded\nActiveState=inactive\nSubState=dead\nActiveExitTimestamp=n/a\n"
+        original = self.module.lancer
+        self.module.lancer = lambda cmd, delay=10: (0, sortie)
+        try:
+            avant = time.time()
+            niveau, texte, _ = self.module.unit_health("Odoo", "erplibre.service")
+        finally:
+            self.module.lancer = original
+        self.assertEqual(niveau, 2)
+        self.assertRegex(texte, r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+        self.assertGreaterEqual(self.module._UNIT_STOP["erplibre.service"], avant - 1)
+
+    def test_retour_en_marche_efface_l_arret(self):
+        self.module._UNIT_STOP["erplibre.service"] = 1.0
+        original = self.module.lancer
+        self.module.lancer = lambda cmd, delay=10: (0, ACTIF)
+        try:
+            self.module.unit_health("Odoo", "erplibre.service")
+        finally:
+            self.module.lancer = original
+        self.assertNotIn("erplibre.service", self.module._UNIT_STOP)
+
+    def test_date_systemd_avec_jour_francais(self):
+        self.assertIsNotNone(self.module.systemd_epoch("mer. 2026-12-02 07:37:00 EST"))
+        self.assertIsNone(self.module.systemd_epoch("n/a"))
