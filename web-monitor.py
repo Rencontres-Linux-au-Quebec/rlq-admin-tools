@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.96.20261202.205403"
+__version__ = "2.98.20261203.102536"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4827,11 +4827,12 @@ def record_alert_history(now, alerts):
         pass
 
 
-def alert_history_events(days):
-    """2.94: the events of the last `days` days, oldest first: (date time, kind, subject, detail). Kinds: "alert" (web-monitor.py),
-    "ban" / "lift" (ban journal of nginx-log-audit.sh, manual and automatic: the reason of an automatic ban is "fail2ban <jail>"),
+def alert_history_events(days, now=None):
+    """2.94: the events of the last `days` days (counted back from `now`, default: the present), oldest first: (date time, kind, subject, detail). Kinds: "alert"
+    (web-monitor.py), "ban" / "lift" (ban journal of nginx-log-audit.sh, manual and automatic: the reason of an automatic ban is "fail2ban <jail>"),
     "refused" (automatic ban refused by the gate of nginx-log-audit.sh: score, protected address)."""
-    limit = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
+    now = now or datetime.datetime.now()
+    limit = (now - datetime.timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
     events = []
 
     def rows(path):
@@ -4857,22 +4858,41 @@ def alert_history_events(days):
     return sorted(e for e in events if e[0] >= limit)
 
 
+ALERT_COLOURS = {"alert": "33", "problem": "33", "refused": "33", "nginx": "33",          # 2.98: yellow: warnings
+                 "attack": "31", "ban": "31", "odoo": "31", "postgresql": "31", "health": "31",   # red: attacks, bans, stopped services, health drops
+                 "lift": "32"}                                                        # green: a ban lifted
+
+
+def alert_colour(kind, text_value):
+    """2.98: colour (SGR code) of the tag of an event of the alert history: red for attacks, bans, stopped services and drops of the health
+    percentage; yellow for alerts, problems, refusals and nginx messages; a critical nginx message ([crit], [alert], [emerg]) is red; green for a lift."""
+    if kind == "nginx" and re.search(r"\[(?:crit|alert|emerg)\]", text_value):
+        return "31"
+    return ALERT_COLOURS.get(kind, "")
+
+
 def show_alert_history(days):
     """2.94: --alert-history: alerts of web-monitor.py, bans and lifts (manual and automatic by fail2ban through the gate), automatic
     bans refused by the gate; oldest first, with a count per kind."""
-    events = alert_history_events(days)
+    now = datetime.datetime.now()                       # 2.97: the same end for the events and for the period shown
+    events = alert_history_events(days, now)
     labels = {"alert": TR("ALERT"), "ban": TR("BANNED"), "lift": TR("LIFTED"), "refused": TR("REFUSED"), "attack": TR("ATTACK"),
               "odoo": "ODOO", "nginx": "NGINX", "postgresql": "POSTGRES", "problem": TR("PROBLEM"), "health": TR("HEALTH")}
-    print(TR("Alert history of {host}: last {days} days (alerts: {alerts}; bans and lifts: {bans})").format(
-        host=socket.gethostname(), days=days, alerts=os.path.join(STATE_DIR, ALERT_HISTORY_GLOB), bans=os.path.join(CHK_STATE, "bans.tsv")))
+    period = TR("the last day") if days == 1 else TR("the last {days} days").format(days=days)      # 2.97: "1 day", not "1 days"
+    print(TR("Alert history of {host}: {period} (alerts: {alerts}; bans and lifts: {bans})").format(
+        host=socket.gethostname(), period=period, alerts=os.path.join(STATE_DIR, ALERT_HISTORY_GLOB), bans=os.path.join(CHK_STATE, "bans.tsv")))
+    start = now - datetime.timedelta(days=days)         # 2.97: the exact window, so that the number of days shown can be checked
+    print("  " + TR("Period: from {start} to {end}").format(start=f"{start:%Y-%m-%d %H:%M}", end=f"{now:%Y-%m-%d %H:%M}"))
     if not events:
         print("  " + TR("nothing recorded in this period"))
         return 0
     counts = collections.Counter(k for _, k, _, _ in events)
+    if colors_on():                                     # 2.98: the colours explained (terminal only)
+        print("  " + TR("Colours: red = attack, ban, stopped service, health drop; yellow = alert, problem, refusal, nginx message; green = lift"))
     for when, kind, subject, detail in events:
         tag = labels.get(kind, kind)
-        color = BAD if kind in ("alert", "ban", "attack", "odoo", "postgresql") else ""
-        print(f"  {when}  {color}{tag:<8}{END_BAD if color else ''}  {subject}" + (f"  — {detail}" if detail else ""))
+        code = alert_colour(kind, f"{subject} {detail}")                       # 2.98: coloured by kind (red, yellow, green)
+        print(f"  {when}  {color_code(code, f'{tag:<8}') if code else f'{tag:<8}'}  {subject}" + (f"  — {detail}" if detail else ""))
     print()
     print(TR("Total: {alerts} alert(s), {bans} ban(s) ({auto} automatic by fail2ban), {lifts} lift(s), {refused} automatic ban(s) refused by the gate").format(
         alerts=counts["alert"], bans=counts["ban"], lifts=counts["lift"], refused=counts["refused"],

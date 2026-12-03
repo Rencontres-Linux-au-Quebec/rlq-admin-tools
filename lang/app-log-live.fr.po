@@ -3973,3 +3973,20 @@ msgstr "requêtes lentes"
 
 msgid "Health {old} % -> {new} %"
 msgstr "Santé {old} % -> {new} %"
+
+# 1.228: owner (ISP) and country lines under each new fail2ban ban of the banner
+msgid "ISP"
+msgstr "FAI"
+
+msgid "organisation"
+msgstr "organisation"
+
+msgid "network name"
+msgstr "nom du réseau"
+
+msgid "unknown"
+msgstr "inconnu"
+
+# 1.229: singular of the alert history title (one day)
+msgid "Alert history (1 day): web-monitor.py --alert-history"
+msgstr "Historique des alertes (1 jour) : web-monitor.py --alert-history"

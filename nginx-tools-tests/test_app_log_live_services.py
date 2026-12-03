@@ -261,3 +261,88 @@ class HistoriqueDeSante(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FauxResolveur:
+    """1.228 : remplace Resolver pour la ligne FAI : propriétaire du bloc (RDAP) et pays, résolus à la demande des tests."""
+
+    def __init__(self, module, isp=True):
+        from concurrent.futures import Future
+        self.Future = Future
+        self.module = module
+        self.with_isp = isp
+        self.reseau = object() if isp else None
+        self.rdap_appels = []
+        self.proprietaire = Future()
+        self.pays = Future()
+        self.pays.set_result("CA")
+
+    def rdap(self, ip):
+        self.rdap_appels.append(ip)
+        return self.proprietaire
+
+    def country_future(self, ip):
+        return self.pays
+
+    def block_name(self, r, ip):
+        return self.module.Resolver.block_name(r, ip)
+
+
+class FournisseurDesBannis(unittest.TestCase):
+    """1.228 : une ligne « FAI » sous chaque nouveau bannissement, quand la recherche du propriétaire du bloc et du pays est finie ; sans
+    recherche extérieure (--no-isp), pas de requête RDAP."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def bannissement(self, resolveur):
+        import ipaddress
+        maintenant = time.time()
+        bans = self.module.Bans(resolveur)
+        bans.journal = {ipaddress.ip_address("1.2.3.4"): [(maintenant - 60, "nginx-catchall")]}
+        return bans, maintenant
+
+    def test_ligne_fai_apres_la_recherche(self):
+        from concurrent.futures import Future
+        resolveur = FauxResolveur(self.module)
+        bans, maintenant = self.bannissement(resolveur)
+        bans.banner_lines(maintenant)                                # ligne du bannissement ; recherche lancée
+        resolveur.proprietaire.set_result({"organisation": "Exemple Telecom", "reseau": "EXT-1", "plage": "1.0.0.0/8"})
+        lignes = bans.banner_lines(maintenant)
+        textes = [t for t, _ in lignes]
+        fai = [t for t in textes if "FAI" in t or "ISP" in t]
+        self.assertEqual(len(fai), 1, textes)
+        self.assertIn("Exemple Telecom", fai[0])
+        self.assertIn("CA", fai[0])
+        self.assertEqual(resolveur.rdap_appels, ["1.2.3.4"])
+
+    def test_pas_de_ligne_tant_que_la_recherche_n_est_pas_finie(self):
+        resolveur = FauxResolveur(self.module)
+        bans, maintenant = self.bannissement(resolveur)
+        lignes = bans.banner_lines(maintenant)
+        self.assertFalse(any("ISP" in t or "FAI" in t for t, _ in lignes))
+        lignes = bans.banner_lines(maintenant)                       # toujours pas : rien de nouveau
+        self.assertFalse(any("ISP" in t or "FAI" in t for t, _ in lignes))
+
+    def test_sans_recherche_exterieure_pas_de_rdap(self):
+        resolveur = FauxResolveur(self.module, isp=False)
+        bans, maintenant = self.bannissement(resolveur)
+        lignes = bans.banner_lines(maintenant) + bans.banner_lines(maintenant)
+        self.assertEqual(resolveur.rdap_appels, [])
+        self.assertTrue(any("ISP" in t or "FAI" in t for t, _ in lignes))   # la ligne existe, le propriétaire est inconnu
+
+    def test_sans_resolveur_aucune_ligne_fai(self):
+        bans, maintenant = self.bannissement(None)
+        lignes = bans.banner_lines(maintenant)
+        lignes = bans.banner_lines(maintenant)
+        self.assertFalse(any("ISP" in t or "FAI" in t for t, _ in lignes))
+
+    def test_la_ligne_fai_prend_l_etat_du_bannissement(self):
+        resolveur = FauxResolveur(self.module)
+        bans, maintenant = self.bannissement(resolveur)
+        bans.banner_lines(maintenant)
+        resolveur.proprietaire.set_result(None)
+        lignes = bans.banner_lines(maintenant)
+        fai = [etat for t, etat in lignes if "ISP" in t or "FAI" in t]
+        self.assertEqual(fai, ["active"])
