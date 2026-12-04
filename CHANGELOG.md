@@ -10387,3 +10387,24 @@ Earlier history was archived outside this repository when this file was created.
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
+
+## nginx-tools-tests/test_cles_modeles.py
+
+### 0.2.20261204.020250 - Three more keys in the alphabetical order of nginx-hardening models
+
+- Title: ODOO_LIST_DB_OFF, ODOO_PRELOAD_STATICS and ODOO_REPORT_URL moved to their alphabetical place in doc/en and doc/fr nginx-hardening.conf.example.
+- Reason: after 0.1, test_cles_modeles still failed on the nginx-hardening models: these three keys were still out of order.
+- Changes: only the order of the lines, each key with its comment lines. No value or program code changed.
+- Bugs fixed: none in code.
+- Checks performed: python3 -m unittest test_cles_modeles: 6 tests OK.
+- Action required: none.
+
+### 0.1.20261204.015721 - Option keys in the order of the alphabet in two configuration models
+
+- Title: BADREQUESTS_GATE (nginx-hardening) and INTERVAL (odoo-mail-retry) are moved to their alphabetical place in the example models, in English and French.
+- Reason: test_cles_modeles (test "modeles en ordre alphabetique") failed on four models: the keys were out of order in the example files, not in the programs.
+- Changes: doc/en/nginx-hardening.conf.example and doc/fr/nginx-hardening.conf.example: the block "#BADREQUESTS_GATE=no" (its comment lines included) moves after "#APP=". doc/en/odoo-mail-retry.conf.example and doc/fr/odoo-mail-retry.conf.example: the block "#INTERVAL=0" moves after "#DETAILS=no". Only the order of the lines changed; no value, no comment text, no program code.
+- Bugs fixed: none in code. The example files did not follow the alphabetical rule stated in their own headers.
+- Safeguards and edge cases: each key keeps its comment lines. The test still checks that no French yes/no value is used.
+- Checks performed: python3 -m unittest test_cles_modeles (the modeles test passes for the four files).
+- Action required: none.

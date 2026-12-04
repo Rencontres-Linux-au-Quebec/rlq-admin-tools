@@ -12,14 +12,14 @@
 #ANONYMIZE=no
 # --batch : taille du lot (nombre positif) (défaut : 10)
 #BATCH=10
-# INTERVAL: seconds between two e-mails when they are resent ONE at a time (--interval): each one waits until Odoo has sent it, then INTERVAL s. 0: all at once.
-#INTERVAL=0
 # --days : jours examinés (défaut : 30)
 #DAYS=30
 # --db : base de données (défaut : toutes les bases qui ont des courriels)
 #DB=
 # --details
 #DETAILS=no
+# INTERVAL: seconds between two e-mails when they are resent ONE at a time (--interval): each one waits until Odoo has sent it, then INTERVAL s. 0: all at once.
+#INTERVAL=0
 # en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG). Ordre de choix : --lang, NGINX_TOOLS_LANG, ODOO_MAIL_RETRY_LANG, cette clé, LC_ALL, LC_MESSAGES, LANG.
 # Ajouter une langue = ajouter le fichier lang/odoo-mail-retry.XX.po (format PO : Poedit, Weblate...) - voir lang/README.md.
 #LANGUAGE=auto
