@@ -5864,6 +5864,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.141.20261204.112244 - Step 5 ter: active firewall checked for every application, red banner when nothing filters the input
+
+- Reason for the request: the administrator asked that an inactive firewall be shown in red in nginx-hardening.sh, as in
+  system-hardening.sh. Step 5 only handles the Odoo ports, and step 5 bis (2.140) only YunoHost: an Odoo or BigBlueButton
+  server with no firewall was never reported.
+- Changes: new functions banniere_rouge and pare_feu_actif (step 5 ter), called for every application after step 5 bis.
+  Active: ufw "Status: active", an INPUT policy DROP or REJECT, an INPUT rule DROP, REJECT, YNH_INPUT or ufw-before-input
+  (iptables), or an nftables input hook with policy drop. Otherwise: a red banner and [FAIL] with the commands to run.
+  SCRIPT_VERSION set to 2.141.20261204.112244.
+- Bugs fixed: symptom: no firewall on a server and the script did not say so; diagnosis: no general firewall check; fix: step 5 ter.
+- Safeguards and edge cases: check only (no ufw enable, no iptables or nft rule): a wrong rule can cut SSH. A fail2ban chain alone is
+  not counted as a firewall. Without root, unreadable rules give [ATTN] (not verified), never a false [FAIL].
+- Checks performed: bash -n; --version; no forbidden character in the new block; test_nginx_hardening_pare_feu_actif.py: 8 tests OK;
+  test_nginx_hardening, test_multi_app, test_bbb, test_nginx_hardening_update_yes, test_correctifs, test_fail2ban_sshd_increment,
+  test_nginx_hardening_yunohost_pare_feu: same 9 failures as on main, no new one.
+- Action required: git pull, then nginx-hardening.sh --update on each server; fix each red [FAIL] with an SSH session open.
+
 ### 2.140.20261204.104031 - YunoHost: check the firewall and the ports exposed to every address
 
 - Reason for the request: on a YunoHost server, the administrator ran the script and found that no firewall was active

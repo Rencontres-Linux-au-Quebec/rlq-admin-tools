@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+ENVIRONNEMENT = "commun"   # option of nginx-hardening.sh; the test itself runs on any server (fake commands only)
+NATURE_TESTS = "conformité"   # runs the function only, with fake ufw, iptables and nft (nothing is written)
+# Tests of nginx-hardening.sh 2.141: function pare_feu_actif (step 5 ter). The real function text is extracted from the script and run
+# in bash with fake commands. Covered: no firewall (red banner and [FAIL]), ufw active, YNH_INPUT jump, fail2ban chain alone (not a
+# firewall), nftables policy drop, no root (not verified), read-only code.
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEXTE = open(os.path.join(ROOT, "nginx-hardening.sh"), encoding="utf-8").read()
+
+PRELUDE = """
+C_RED=""; C_RESET=""
+grep_q() { grep "$@" >/dev/null; }
+pass() { echo "[OK] $1"; }
+fail() { echo "[FAIL] $1"; }
+warn() { echo "[ATTN] $1"; }
+sans_root_verif() { warn "$1 : non verifie"; }
+set -euo pipefail
+"""
+
+
+def extraire():
+    debut = TEXTE.index("banniere_rouge() {")
+    fin = TEXTE.index('\nif [[ "$APP_NAME" == "yunohost" ]]; then\n    yunohost_pare_feu', debut)
+    return TEXTE[debut:fin]
+
+
+class TestPareFeuActif(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="test-rlq-pare-feu-actif-")
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        self.script = os.path.join(self.tmp, "f.sh")
+        with open(self.script, "w", encoding="utf-8") as f:
+            f.write(PRELUDE + extraire() + "\npare_feu_actif\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def stub(self, nom, sortie, code=0):
+        chemin = os.path.join(self.bin, nom)
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write("#!/bin/bash\ncat <<'EOF'\n" + sortie + f"\nEOF\nexit {code}\n")
+        os.chmod(chemin, 0o755)
+
+    def lancer(self, euid_root=True):
+        # Only the fake commands and the basic tools (grep, cat) are reachable: never the real ufw or iptables
+        base = os.path.join(self.tmp, "base")
+        os.makedirs(base, exist_ok=True)
+        for outil in ("grep", "cat", "printf", "bash"):
+            cible = shutil.which(outil)
+            if cible and not os.path.exists(os.path.join(base, outil)):
+                os.symlink(cible, os.path.join(base, outil))
+        # The real EUID of the test is replaced: 0 (root) or 1 (an ordinary account)
+        with open(self.script, encoding="utf-8") as f:
+            texte = f.read().replace('"$EUID" -ne 0', ('0' if euid_root else '1') + ' -ne 0')
+        script = self.script + (".root" if euid_root else ".user")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(texte)
+        env = {"PATH": self.bin + ":" + base, "LANG": "C"}
+        return subprocess.run([shutil.which("bash"), script], capture_output=True, text=True, timeout=60, env=env).stdout
+
+    def test_aucun_pare_feu_bandeau_rouge(self):
+        self.stub("iptables", "-P INPUT ACCEPT")
+        sortie = self.lancer()
+        self.assertIn("AUCUN PARE-FEU ACTIF", sortie)
+        self.assertIn("[FAIL] aucun pare-feu actif", sortie)
+
+    def test_ufw_actif(self):
+        self.stub("ufw", "Status: active")
+        self.assertIn("[OK] pare-feu actif (ufw)", self.lancer())
+
+    def test_chaine_yunohost(self):
+        self.stub("iptables", "-P INPUT ACCEPT\n-A INPUT -j YNH_INPUT")
+        self.assertIn("[OK] pare-feu actif (iptables", self.lancer())
+
+    def test_fail2ban_seul_n_est_pas_un_pare_feu(self):
+        self.stub("iptables", "-P INPUT ACCEPT\n-A INPUT -p tcp -j f2b-sshd")
+        self.assertIn("AUCUN PARE-FEU ACTIF", self.lancer())
+
+    def test_nftables_policy_drop(self):
+        self.stub("nft", "table inet filter {\n chain input {\n  type filter hook input priority 0; policy drop;\n }\n}")
+        self.assertIn("[OK] pare-feu actif (nftables)", self.lancer())
+
+    def test_sans_root_non_verifie(self):
+        self.stub("iptables", "", code=4)
+        sortie = self.lancer(euid_root=False)
+        self.assertIn("[ATTN]", sortie)
+        self.assertNotIn("[FAIL]", sortie)
+
+    def test_appele_pour_toutes_les_applications(self):
+        self.assertIn("fi\npare_feu_actif\n", TEXTE)
+
+    def test_sans_ecriture(self):
+        corps = extraire()
+        for commande in ("ufw enable\n", "ufw --force", "iptables -A", "iptables -I", "nft add"):
+            self.assertNotIn(commande, corps)
+
+
+if __name__ == "__main__":
+    unittest.main()
