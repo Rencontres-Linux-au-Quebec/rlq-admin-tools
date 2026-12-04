@@ -57,7 +57,7 @@ class CdnRealIp(unittest.TestCase):
 
     def test_fichier_liste_dans_les_fragments_generes(self):
         """Le fichier est cree vide par fragments_generes_assurer : nginx -t ne refuse jamais la configuration a cause de lui."""
-        self.assertRegex(lire("nginx-hardening.sh"), r"for f in [^;]*cdn-realip\.conf; do")
+        self.assertRegex(lire("nginx-hardening.sh"), r"for f in [^;]*cdn-realip\.conf[^;]*; do")  # la liste continue après cdn-realip.conf
 
     def test_option_cdn_documentee_et_lue(self):
         """L'option --cdn est lue, documentee dans l'aide et dans l'en-tete, et valeur inconnue refusee."""
