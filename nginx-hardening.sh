@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.136.20261203.212500"
+readonly SCRIPT_VERSION="2.137.20261203.222500"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -154,6 +154,7 @@ DNS_RAFRAICHIR=0            # --dns-refresh: resolve the DNS names of the white 
 DISABLE_URI_LIST=()     # --disable-uri CHEMIN (repeatable): refused with 404 in the Odoo site, every language
 ENABLE_URI_LIST=()      # --enable-uri CHEMIN (repeatable): the refusal is removed
 IPV6_ACTION=""          # 2.135: --disable-ipv6 or --enable-ipv6 (system-wide IPv6, see ipv6_appliquer)
+NFS_ACTION=""           # 2.137: --disable-nfs or --enable-nfs (rpcbind, see nfs_appliquer)
 ODOO_HTTP_PORT=""      # empty: read from the Odoo configuration ("configuration" step), otherwise 10000 / 10002
 ODOO_GEVENT_PORT=""
 ODOO_CONF_PATHS="${ODOO_CONF_PATHS:-}"
@@ -260,9 +261,11 @@ while [[ $# -gt 0 ]]; do
         --revert-base) REVERT_BASE=1; shift ;;
         --rollback) ROLLBACK=1; shift ;;
         --disable-ipv6) [[ -n "$IPV6_ACTION" && "$IPV6_ACTION" != disable ]] && { echo "ERREUR: --disable-ipv6 et --enable-ipv6 sont incompatibles." >&2; exit 1; }; IPV6_ACTION=disable; shift ;;
+        --disable-nfs) [[ -n "$NFS_ACTION" && "$NFS_ACTION" != disable ]] && { echo "ERREUR: --disable-nfs et --enable-nfs sont incompatibles." >&2; exit 1; }; NFS_ACTION=disable; shift ;;
         --disable-uri) DISABLE_URI_LIST+=("${2:-}"); shift 2 ;;
         --dns-refresh) DNS_RAFRAICHIR=1; shift ;;
         --enable-ipv6) [[ -n "$IPV6_ACTION" && "$IPV6_ACTION" != enable ]] && { echo "ERREUR: --disable-ipv6 et --enable-ipv6 sont incompatibles." >&2; exit 1; }; IPV6_ACTION=enable; shift ;;
+        --enable-nfs) [[ -n "$NFS_ACTION" && "$NFS_ACTION" != enable ]] && { echo "ERREUR: --disable-nfs et --enable-nfs sont incompatibles." >&2; exit 1; }; NFS_ACTION=enable; shift ;;
         --enable-uri) ENABLE_URI_LIST+=("${2:-}"); shift 2 ;;
         --yes) ROLLBACK_YES=1; shift ;;
         --app) APP_FORCE="${2:-}"; shift 2 ;;
@@ -329,9 +332,11 @@ Options (par ordre alphabétique) :
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --cron-threads N             tâches planifiées d'Odoo (max_cron_threads) pour la suggestion de limites mémoire de l'étape 6 (défaut : odoo.conf ou run.sh, sinon 2)
   --disable-ipv6               désactive IPv6 (sysctl, ufw IPV6=no, écoutes [::] de nginx retirées) selon l'application ; refusé si IPv6 est utilisé ; avec --update ; --yes sans question
+  --disable-nfs                arrête rpcbind (seul NFS en a besoin) ; refusé si un montage NFS est actif ; avec --update ; --yes sans question
   --disable-uri CHEMIN         refuse (404) ce chemin dans le site Odoo, toutes les langues (ex. /shop) : fichier snippets/uri-desactivees.conf ; répétable
   --dns-refresh                résout les noms DNS de la liste blanche (adresses dynamiques) ; --update seulement si une adresse a changé (cron toutes les 15 min)
   --enable-ipv6                réactive IPv6 (annule --disable-ipv6 : sysctl, ufw IPV6=yes, fichiers nginx restaurés) ; avec --update ; --yes sans question
+  --enable-nfs                 remet rpcbind en service (annule --disable-nfs) ; avec --update ; --yes sans question
   --enable-uri CHEMIN          rétablit un chemin refusé par --disable-uri ; répétable
   -h, --help                   affiche cette aide et quitte
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
@@ -811,6 +816,65 @@ EOF
     echo "Action requise / action required : redémarrer le serveur ou les services IPv6 (HAProxy, coturn) pour refaire leurs sockets. / restart the server, or HAProxy and coturn, to rebuild their sockets."
     exit 0
 }
+
+
+# --- --disable-nfs / --enable-nfs (2.137): stops rpcbind (only NFS needs it). Refused while an NFS mount is active (it would hang).
+# --disable-nfs: systemctl disable --now rpcbind.service rpcbind.socket. --enable-nfs: systemctl enable --now rpcbind.socket rpcbind.service.
+nfs_appliquer() {    # nfs_appliquer disable|enable
+    local action="$1" montages reponse
+    echo "=============================================================="
+    echo " NFS : $([[ "$action" == "disable" ]] && echo "désactivation / disable" || echo "réactivation / enable")  (--${action}-nfs)"
+    echo "=============================================================="
+    echo "Etat actuel / current state : rpcbind $(systemctl is-active rpcbind.service 2>/dev/null || echo "absent / absent")"
+    if [[ "$action" == "disable" ]]; then
+        montages=$(findmnt -rn -t nfs,nfs4 -o TARGET 2>/dev/null || true)
+        if [[ -n "$montages" ]]; then
+            echo "ERREUR / ERROR: des montages NFS sont actifs, désactivation refusée / NFS mounts are active, refused :" >&2
+            sed 's/^/  - /' <<<"$montages" >&2
+            exit 1
+        fi
+        echo "Plan / plan : systemctl disable --now rpcbind.service rpcbind.socket"
+    else
+        echo "Plan / plan : systemctl enable --now rpcbind.socket rpcbind.service"
+    fi
+    if [[ "$CHECK_ONLY" == "1" ]]; then
+        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer. / Check only: nothing changed. Add --update to apply."
+        exit 0
+    fi
+    if [[ "$EUID" -ne 0 ]]; then
+        echo "ERREUR / ERROR: --update avec --${action}-nfs nécessite root (sudo). / needs root (sudo)." >&2
+        exit 1
+    fi
+    if [[ "$ROLLBACK_YES" != "1" ]]; then
+        if [[ -t 0 ]]; then
+            read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé / cancelled."; exit 0 ;; esac
+        else
+            echo "Pas de terminal : rien modifié. Ajoutez --yes pour confirmer sans question. / No terminal: nothing changed. Add --yes to confirm." >&2
+            exit 1
+        fi
+    fi
+    if [[ "$action" == "disable" ]]; then
+        systemctl disable --now rpcbind.service rpcbind.socket >/dev/null 2>&1 || true
+        if systemctl is-active --quiet rpcbind.service; then
+            echo "[FAIL] rpcbind est encore actif / rpcbind is still active" >&2
+            exit 1
+        fi
+        echo "[OK]   rpcbind désactivé / disabled (retour / undo : --enable-nfs)"
+    else
+        systemctl enable --now rpcbind.socket rpcbind.service >/dev/null 2>&1 || true
+        if ! systemctl is-active --quiet rpcbind.service && ! systemctl is-active --quiet rpcbind.socket; then
+            echo "[FAIL] rpcbind n'a pas démarré / rpcbind did not start" >&2
+            exit 1
+        fi
+        echo "[OK]   rpcbind réactivé / enabled"
+    fi
+    exit 0
+}
+
+if [[ -n "$NFS_ACTION" ]]; then
+    nfs_appliquer "$NFS_ACTION"
+fi
 
 # --- Application derriere nginx : profil apps/<nom>.conf, detecte ou force (--app=NOM, ou variable APP_PROFILE) ------
 APPS_DIR="$SCRIPT_DIR/apps"
