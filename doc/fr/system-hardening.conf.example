@@ -8,6 +8,8 @@
 #AUDIT_WATCH_CONTAINERS=yes     # sur un hôte Proxmox : surveiller aussi les fichiers sensibles des conteneurs LXC en marche
 #AUTOMATIC_REBOOT=no            # yes : redémarre tout seul quand un correctif l'exige (coupe Odoo, les conférences BigBlueButton...)
 #AUTOMATIC_REBOOT_TIME=03:30    # heure de ce redémarrage (HH:MM, heure locale)
+#FAIL2BAN=yes                   # conteneur LXC : fail2ban installé et démarré (--update), jails chargées, adresses bannies vraiment dans le pare-feu
+#FIREWALL=yes                   # conteneur LXC : son propre pare-feu ; --update l'applique si rien ne filtre (YunoHost : yunohost firewall reload ; sinon iptables : SSH, 80, 443, politique DROP)
 #LANGUAGE=auto                  # en, fr ou auto (auto : LC_ALL, puis LC_MESSAGES, puis LANG) ; --lang
 #NOTIFY=yes                     # sommaire quotidien par courriel (system-hardening-notify.timer, réglages de nginx-tools-mail.conf)
 #NOTIFY_ALWAYS=no               # yes : envoyer le sommaire chaque jour, même s'il n'y a rien à signaler
