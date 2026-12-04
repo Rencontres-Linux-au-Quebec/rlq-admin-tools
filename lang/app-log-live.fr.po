@@ -3917,8 +3917,8 @@ msgstr "date inconnue"
 msgid "{label}: {state} since {when}"
 msgstr "{label} : {state} depuis {when}"
 
-msgid "restart: systemctl start {unit} ; cause: journalctl -u {unit} -n 50 --no-pager"
-msgstr "redémarrer : systemctl start {unit} ; cause : journalctl -u {unit} -n 50 --no-pager"
+msgid "restart: {command} ; cause: {cause}"
+msgstr "redémarrer : {command} ; cause : {cause}"
 
 msgid "bbb-conf --status did not answer (time limit exceeded or command missing)"
 msgstr "bbb-conf --status n'a pas répondu (délai dépassé ou commande absente)"
@@ -3936,9 +3936,6 @@ msgid "services not read: {reason}"
 msgstr "services non lus : {reason}"
 
 # 1.224: BigBlueButton: restart and journal of the first service not running (bbb-conf --status)
-msgid "restart: bbb-conf --restart ; cause: journalctl -u {unit} -n 50 --no-pager"
-msgstr "redémarrer : bbb-conf --restart ; cause : journalctl -u {unit} -n 50 --no-pager"
-
 # 1.225: BigBlueButton status bar and health: the lines of bbb-web are not Odoo lines
 msgid "log errors"
 msgstr "erreurs du journal"

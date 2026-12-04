@@ -90,6 +90,33 @@ class ServicesSante(unittest.TestCase):
         self.assertIn("08:30:00", texte)                           # depuis l'arrêt, pas depuis le démarrage précédent
         self.assertIn("erplibre.service", " ".join(detail))
 
+    def test_240_commande_de_redemarrage_jamais_traduite(self):
+        """1.240 : « redémarrer : systemctl start X » passe deux fois par le traducteur (TR, puis Output.write) : le mot « start » restait
+        « start » au premier passage et devenait « début » au second. Les commandes sont protégées : elles restent exactes."""
+        import io
+        import os
+        ancienne = os.environ.get("APP_LOG_LIVE_LANG")
+        os.environ["APP_LOG_LIVE_LANG"] = "fr"
+        try:
+            fr = charger()
+        finally:
+            if ancienne is None:
+                os.environ.pop("APP_LOG_LIVE_LANG", None)
+            else:
+                os.environ["APP_LOG_LIVE_LANG"] = ancienne
+        fr.lancer = Commandes({"systemctl show": (0, ARRETE)})
+        detail = fr.unit_health("Odoo", "erplibre_erplibre.service")[2]
+        ecran = io.StringIO()
+        sortie = fr.Output(ecran, None, 0, False)
+        sortie.write("\n".join(detail) + "\n")
+        texte = fr.ANSI_RE.sub("", ecran.getvalue())
+        self.assertIn("redémarrer : systemctl start erplibre_erplibre.service ; cause : "
+                      "journalctl -u erplibre_erplibre.service -n 50 --no-pager", texte)
+        self.assertNotIn("début", texte)
+        self.assertNotIn("\ue001", texte)
+        bbb = fr.ANSI_RE.sub("", fr.translate_protected(fr.restart_hint("bbb-conf --restart", "bbb-web.service")))
+        self.assertEqual(bbb, "redémarrer : bbb-conf --restart ; cause : journalctl -u bbb-web.service -n 50 --no-pager")
+
     def test_systemd_muet_n_affiche_rien(self):
         self.simuler(**{"systemctl show": (1, "")})
         self.assertIsNone(self.module.unit_health("nginx", "nginx.service"))

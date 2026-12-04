@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.239.20261204.153228"
+__version__ = "1.240.20261204.154017"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6876,6 +6876,13 @@ def systemd_epoch(text_value):
         return None
 
 
+def restart_hint(command, unit):
+    """1.240: "restart: COMMAND ; cause: journalctl -u UNIT -n 50 --no-pager". The two commands are marked raw(): the health line is translated
+    again by Output.write, and that second pass turned "systemctl start" into "systemctl début" (the word "start" alone is in the catalogue),
+    a command that does not exist."""
+    return TR("restart: {command} ; cause: {cause}").format(command=raw(command), cause=raw(f"journalctl -u {unit} -n 50 --no-pager"))
+
+
 def unit_health(label, unit):
     """1.222: (level, text, detail) of a systemd unit, or None when systemd gives no state at all (nothing to show, as before 1.222).
     Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when.
@@ -6904,7 +6911,7 @@ def unit_health(label, unit):
     _UNIT_FIRST_DOWN.setdefault(unit, epoch)
     _UNIT_STOP[unit] = epoch
     level = 2 if state in ("inactive", "failed", "deactivating") else 1
-    detail = [TR("restart: systemctl start {unit} ; cause: journalctl -u {unit} -n 50 --no-pager").format(unit=unit)] if level == 2 else []
+    detail = [restart_hint(f"systemctl start {unit}", unit)] if level == 2 else []
     return level, TR("{label}: {state} since {when}").format(label=label, state=f"{state} ({values.get('SubState', '?')})", when=when), detail
 
 
@@ -6931,7 +6938,7 @@ def bbb_status_health():
     for name, state in down[:8]:
         info = unit_health(name, name + ".service")
         detail.append(info[1] if info else f"{name} : {state}")
-    detail.append(TR("restart: bbb-conf --restart ; cause: journalctl -u {unit} -n 50 --no-pager").format(unit=down[0][0] + ".service"))
+    detail.append(restart_hint("bbb-conf --restart", down[0][0] + ".service"))
     return [(2, TR("bbb-conf --status: {n} service(s) not running").format(n=len(down)), detail)]
 
 

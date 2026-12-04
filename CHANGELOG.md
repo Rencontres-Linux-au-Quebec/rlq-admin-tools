@@ -1189,6 +1189,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.240.20261204.154017 - Health: the restart command is shown exactly ("systemctl start", never "systemctl début")
+
+- Title: the commands of the "restart: ... ; cause: ..." hint are protected from the second translation.
+- Reason for the request: in a health alert, the administrator saw "redémarrer : systemctl début erplibre_erplibre.service", a command
+  that does not exist, and asked for the fix.
+- Changes: new function restart_hint(command, unit): TR("restart: {command} ; cause: {cause}") with both commands marked raw().
+  unit_health() (stopped systemd unit) and bbb_status_health() (BigBlueButton) use it. lang/app-log-live.fr.po: the two old messages
+  "restart: systemctl start {unit} ..." and "restart: bbb-conf --restart ..." replaced by "restart: {command} ; cause: {cause}".
+  Test: nginx-tools-tests/test_app_log_live_services.py (new test_240_commande_de_redemarrage_jamais_traduite). __version__ set to 1.240.20261204.154017.
+- Bugs fixed: symptom: "systemctl début UNIT" in the health of the dashboard and of the health alerts. Diagnosis: the hint was translated
+  by TR() (the whole message is in the catalogue, "start" kept), then the health line was translated AGAIN by Output.write; at that
+  second pass the message no longer matched and the single word "start" of the catalogue (msgstr "début") replaced the systemctl
+  verb. Fix: the commands are marked raw(), which translate_protected() never translates and whose markers it removes.
+- Safeguards and edge cases: the unit name is inside the protected part too (a unit named after a catalogue word stays intact); the
+  markers are removed before display, in the daily journal and in the alert history (ANSI_RE); English display unchanged.
+- Checks performed: python3 -m py_compile; the new test reproduces "systemctl début" without the fix and passes with it (French display
+  through Output.write, and the BigBlueButton hint); test_app_log_live_services.py: 41 tests pass (one older test,
+  test_seules_les_nouvelles_causes_a_chaque_baisse, fails about one run in three, also before this change: the firewall penalty of 1.237
+  arrives during the test).
+- Action required: git pull on the servers, then restart app-log-live.py.
+
 ### 1.239.20261204.153228 - Alert history: no more crash when the read of its end starts inside an accented character
 
 - Title: LiveHistory.record() reads the end of alert-history-app-log-live.tsv without UnicodeDecodeError.
