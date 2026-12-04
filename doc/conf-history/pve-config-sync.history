@@ -1,0 +1,40 @@
+# Comment lines of every shipped version of the template pve-config-sync.conf.example (sha1 of the stripped line, 16 hex).
+# Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
+# administrator. Updated by: python3 apps/_config.py --history pve-config-sync
+0763888276e3ba6f
+078d15a7b0919514
+0cae7a9270cef071
+0da3ae03bbe90b82
+0df2da9738251981
+34827c34993b0992
+3b71d95db50ae104
+465c417ead6d194d
+51b4439fc1649745
+557b57d24cf09bcd
+577339be49ea3252
+5d10db21397fa7db
+5f0d240713027f36
+62c8e06f153070e5
+681fa3b1ffe98440
+6a394a267bc4dbf3
+768c729888c98c61
+80e74620f8676140
+81eefc0a6671a159
+875cc2c7f9d9e50f
+882c7d380fb52c46
+8b9936ded19889db
+9a1bdaafa511f762
+a23f99add0dcc346
+a7d6855d831b84f0
+a8e08abcd29bef41
+b344da059d1135e2
+c01ae79418e02998
+c3f880f650596232
+c54fcc9eb689a744
+cde25033db244475
+d389771bfe19c5c2
+d74e155fc529c4ff
+dd8f76d80c69afa4
+e24e181cb90e4fef
+f27240b6b084ce73
+f635220a5b21bb1e

@@ -1,0 +1,55 @@
+# Configuration file of pve-watch.py (example: every key, commented out = default value).
+# Fichier de configuration de pve-watch.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# The following files are READ IN THIS ORDER (the last one wins); the command line takes priority over the files:
+#   1. /etc/default/pve-watch.conf    (system file)
+#   2. ~/.pve-watch.conf               (if it exists: settings of the user)
+# -c/--config FILE: that file ALONE. The program always shows which file(s) it reads, then a line with the important options.
+# Format: KEY=value, one per line; # = comment; quotes optional. This file is READ, never executed.
+# METRICS_TOKEN gives write access to InfluxDB: keep this file in mode 600 (chmod 600 /etc/default/pve-watch.conf).
+# Important: BACKUP_EXCLUDE (guests saved another way), CHAT_THREAD and MAIL_TO (where the alerts go), METRICS_* (graphs in Grafana).
+
+# --- Options (alphabetical order / ordre alphabétique) ---
+# --backup-exclude: guests saved another way (odoo-backup.sh...): no alert on their Proxmox backups, by number: 105
+#BACKUP_EXCLUDE=
+# --backup-max-age: alert when the last backup of a guest is older than this many hours (0: no check)
+#BACKUP_MAX_AGE=36
+# --chat-thread: with --notify, Odoo discussion thread of the alerts, through odoo-chat-post.py (configured on the host); empty: none
+#CHAT_THREAD=Odoo-Erreurs/Linux
+# --disk-warn: a disk of a guest is almost full from this use, in % (97 %: problem)
+#DISK_WARN=90
+# --exclude: guests left out of the overview, by number
+#EXCLUDE=
+# --guests: only these containers and VMs, by number (101,105,433), or all
+#GUESTS=all
+# en, fr or auto (follow LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --mail-to: with --notify, recipient of the e-mail (root: forwarded by Proxmox to the address of root@pam)
+#MAIL_TO=root
+# --mem-warn: memory of the host or of a guest almost full from this use, in %
+#MEM_WARN=90
+# --metrics-bucket: with --metrics-setup, InfluxDB bucket
+#METRICS_BUCKET=proxmox
+# --metrics-id: with --metrics-setup, name of the metric server in Proxmox (Datacenter -> Metric Server)
+#METRICS_ID=pve-watch-influxdb
+# --metrics-org: with --metrics-setup, InfluxDB organization
+#METRICS_ORG=proxmox
+# --metrics-port: with --metrics-setup, port of InfluxDB
+#METRICS_PORT=8086
+# --metrics-proto: with --metrics-setup, http or https
+#METRICS_PROTO=http
+# --metrics-server: with --metrics-setup, address of InfluxDB (an LXC container of the host, for example 10.0.0.50)
+#METRICS_SERVER=
+# With --metrics-setup: InfluxDB token allowed to WRITE in the bucket (never on the command line)
+#METRICS_TOKEN=
+# --no-config-check: do not check the common files of /etc/default in the guests (pve-config-sync.py --check)
+#NO_CONFIG_CHECK=no
+# --no-host-health: do not run host-perf-audit.py --health (SMART counters, kernel messages)
+#NO_HOST_HEALTH=no
+# --no-inside: do not look inside the guests (only what Proxmox knows of them)
+#NO_INSIDE=no
+# --storage-warn: a storage of Proxmox is almost full from this use, in % (95 %: problem)
+#STORAGE_WARN=85
+# --tasks-hours: failed Proxmox tasks of the last HOURS hours
+#TASKS_HOURS=24
+# --verbose: show each command run
+#VERBOSE=no

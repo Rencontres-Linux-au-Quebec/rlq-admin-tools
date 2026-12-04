@@ -1,0 +1,184 @@
+# French translation of the messages of pve-config-sync (msgid = English text of the code, msgstr = French translation).
+# Standard PO format (Poedit, Weblate, Crowdin...). Empty msgstr = untranslated (English stays); identical to the msgid = valid in both languages.
+# Messages are sentence FRAGMENTS (the code assembles sentences with variables): keep leading/trailing spaces and the order of the pieces.
+msgid ""
+msgstr ""
+"Project-Id-Version: pve-config-sync\n"
+"Language: fr\n"
+"Source-Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Installs the common configuration files of /etc/default of the Proxmox host in every LXC container and VM where they are missing, and merges them where they exist (the entries of the host are added, the values of the guest are kept)."
+msgstr "Installe les fichiers de configuration communs de /etc/default de l'hôte Proxmox dans chaque conteneur LXC et VM où ils manquent, et les fusionne là où ils existent (les entrées de l'hôte sont ajoutées, les valeurs de l'invité sont gardées)."
+
+msgid "Command run in a guest whose lists of nginx-tools changed (white list, places, bots, CMS) when its program is there; empty: none "
+msgstr "Commande lancée dans un invité dont les listes de nginx-tools ont changé (liste blanche, lieux, robots, CMS) quand son programme y est ; vide : aucune "
+
+msgid "Show the change log"
+msgstr "Afficher le journal des modifications"
+
+msgid "Report only, write nothing; exit code 1 when a guest lacks a file or entries of the host (for pve-watch.py)"
+msgstr "Rapport seulement, rien n'est écrit ; code de sortie 1 quand un invité n'a pas un fichier ou des entrées de l'hôte (pour pve-watch.py)"
+
+msgid "Show the differences between each file of a guest and the one of the host (passwords, tokens and keys hidden)"
+msgstr "Afficher les différences entre chaque fichier d'un invité et celui de l'hôte (mots de passe, jetons et clés masqués)"
+
+msgid "Guests never touched, by number: 120,430; key EXCLUDE"
+msgstr "Invités jamais touchés, par numéro : 120,430 ; clé EXCLUDE"
+
+msgid "Names of the files of /etc/default to send (default: "
+msgstr "Noms des fichiers de /etc/default à envoyer (défaut : "
+
+msgid "Replace a file that differs by the one of the host (the old one kept as FILE.bak-DATE) instead of merging it"
+msgstr "Remplacer un fichier différent par celui de l'hôte (l'ancien gardé en FICHIER.bak-DATE) au lieu de le fusionner"
+
+msgid "The containers and VMs, by number (101,105,433) or « all » (default: every running guest); key GUESTS"
+msgstr "Les conteneurs et VM, par numéro (101,105,433) ou « all » (défaut : tous les invités en marche) ; clé GUESTS"
+
+msgid "Show the changes made in the guests during the last DAYS days (default: 30), then exit"
+msgstr "Afficher les changements faits dans les invités pendant les DAYS derniers jours (défaut : 30), puis quitter"
+
+msgid "Install a systemd timer that merges every day at 04:41 (--yes), then exit (root)"
+msgstr "Installer une minuterie systemd qui fusionne chaque jour à 4 h 41 (--yes), puis quitter (root)"
+
+msgid "Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)"
+msgstr "Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)"
+
+msgid "Do not run APPLY_COMMAND in the guests whose lists changed"
+msgstr "Ne pas lancer APPLY_COMMAND dans les invités dont les listes ont changé"
+
+msgid "Print at the end an error report to copy and paste (program, version, server, failures, warnings)"
+msgstr "Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)"
+
+msgid "Folder of the files to send (default: /etc/default); key SOURCE"
+msgstr "Dossier des fichiers à envoyer (défaut : /etc/default) ; clé SOURCE"
+
+msgid "Remove the timer of --install-timer, then exit"
+msgstr "Retirer la minuterie de --install-timer, puis quitter"
+
+msgid "Show each command run"
+msgstr "Afficher chaque commande lancée"
+
+msgid "Write without a question (scheduled tasks)"
+msgstr "Écrire sans question (tâches planifiées)"
+
+msgid "Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit"
+msgstr "Réécrire le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis quitter"
+
+msgid "\nCONFIGURATION FILES OF THE HOST "
+msgstr "\nFICHIERS DE CONFIGURATION DE L'HÔTE "
+
+msgid " -> GUESTS (source "
+msgstr " -> INVITÉS (source "
+
+msgid "check only"
+msgstr "vérification seulement"
+
+msgid "replace: --force"
+msgstr "remplacement : --force"
+
+msgid "merge"
+msgstr "fusion"
+
+msgid "  files: "
+msgstr "  fichiers : "
+
+msgid "not on the host"
+msgstr "absent de l'hôte"
+
+msgid "  Nothing to send: none of the files of the list exists on the host (key FILES, --files)."
+msgstr "  Rien à envoyer : aucun fichier de la liste n'existe sur l'hôte (clé FILES, --files)."
+
+msgid "left out: "
+msgstr "laissé de côté : "
+
+
+
+
+
+
+msgid "identical"
+msgstr "identique"
+
+msgid "missing: will be installed (mode "
+msgstr "absent : sera installé (mode "
+
+msgid "differs: will be REPLACED by the file of the host (--force; the old one kept as .bak)"
+msgstr "différent : sera REMPLACÉ par le fichier de l'hôte (--force ; l'ancien gardé en .bak)"
+
+msgid " entries of the host missing: will be added at the end (local values kept)"
+msgstr " entrées de l'hôte absentes : seront ajoutées à la fin (valeurs locales gardées)"
+
+msgid "differs, every entry of the host is there (local values kept)"
+msgstr "différent, toutes les entrées de l'hôte y sont (valeurs locales gardées)"
+
+msgid "unreadable in the guest: "
+msgstr "illisible dans l'invité : "
+
+msgid "  Summary: "
+msgstr "  Sommaire : "
+
+msgid " files to install or merge in "
+msgstr " fichiers à installer ou fusionner dans "
+
+msgid " guests"
+msgstr " invités"
+
+msgid " unreadable"
+msgstr " illisibles"
+
+msgid " guests left out"
+msgstr " invités laissés de côté"
+
+msgid "  Nothing to change."
+msgstr "  Rien à changer."
+
+msgid "  Not done: no terminal to confirm it (add --yes)."
+msgstr "  Non fait : pas de terminal pour confirmer (ajouter --yes)."
+
+msgid "(each changed file kept first as .bak)? [y/N]: "
+msgstr "(chaque fichier modifié d'abord gardé en .bak) ? [o/N] : "
+
+msgid "  Write these "
+msgstr "  Écrire ces "
+
+msgid "  Not done."
+msgstr "  Non fait."
+
+msgid "written"
+msgstr "écrit"
+
+msgid ", old one kept: "
+msgstr ", ancien gardé : "
+
+msgid "not written: "
+msgstr "non écrit : "
+
+msgid "\nCHANGES OF THE LAST "
+msgstr "\nCHANGEMENTS DES "
+
+msgid " DAYS ("
+msgstr " DERNIERS JOURS ("
+
+msgid "  none"
+msgstr "  aucun"
+
+msgid "Timer installed and active: "
+msgstr "Minuterie installée et active : "
+
+msgid "Timer removed: "
+msgstr "Minuterie retirée : "
+
+msgid "ERROR: this program needs root on the Proxmox host (pct exec, qm guest exec)."
+msgstr "ERREUR : ce programme exige root sur l'hôte Proxmox (pct exec, qm guest exec)."
+
+msgid "\nInterrupted (Ctrl-C)."
+msgstr "\nInterrompu (Ctrl-C)."
+
+msgid " is not there (nothing to apply in this guest)"
+msgstr " n'y est pas (rien à appliquer dans cet invité)"
+
+msgid ": applied"
+msgstr " : appliqué"

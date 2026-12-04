@@ -1,0 +1,24 @@
+# Fichier de configuration de pve-config-sync.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Configuration file of pve-config-sync.py (example: every key, commented out = default value).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est prioritaire sur les fichiers :
+#   1. /etc/default/pve-config-sync.conf    (fichier du système)
+#   2. ~/.pve-config-sync.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
+# Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
+# Important : FILES (ce qui est envoyé), GUESTS et EXCLUDE (où), APPLY_COMMAND (ce qui applique les listes de nginx-tools dans un invité).
+
+# --- Options (ordre alphabétique / alphabetical order) ---
+# --apply-command : commande lancée dans un invité dont les listes de nginx-tools ont changé (liste blanche, lieux, robots, CMS), si son programme y est ; vide : aucune
+#APPLY_COMMAND=/opt/rlq-admin-tools/nginx-hardening.sh --update --yes
+# --exclude : invités jamais touchés, par numéro (une VM Windows, un invité d'une autre équipe) : 120,430
+#EXCLUDE=
+# --files : noms des fichiers de /etc/default envoyés aux invités (installés s'ils manquent, fusionnés s'ils existent)
+#FILES=app-default.conf nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf
+# --guests : les conteneurs et VM, par numéro (101,105,433) ou all (tous les invités en marche, modèles exclus)
+#GUESTS=all
+# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --source : dossier des fichiers envoyés
+#SOURCE=/etc/default
+# --verbose : afficher chaque commande lancée (pct exec, qm guest exec)
+#VERBOSE=no
