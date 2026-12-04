@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.143.20261204.162922"
+readonly SCRIPT_VERSION="2.144.20261204.165308"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -631,6 +631,7 @@ revert_base_executer() {
         exit 1
     fi
     if [[ -e "${APP_DETECT_ROOT:-}/etc/yunohost/current_host" ]]; then
+        rm -rf -- "${NGINX_HARDENING_YNH_PENDING:-/var/cache/yunohost/regenconf/pending}/nginx" 2>/dev/null || true   # 2.144: stale folder stops YunoHost 12.1
         if run yunohost tools regen-conf nginx; then
             echo "  [OK]   YunoHost : configuration nginx régénérée (yunohost tools regen-conf nginx)."
         else
@@ -1331,6 +1332,17 @@ ws_config_aplatie() {
 # then "regen-conf nginx --force" is run ONLY if every pending difference is the buffer= flush= suffix of an access_log
 # line or the final newline (the changes made by this program). Any other difference (a real change made by hand): no
 # --force, the files are listed. ACCESS_LOG_BUFFER=off: the hook is removed (only if it is ours) and the same check runs.
+# ynh_regen_nginx ARGS... (2.144): "yunohost tools regen-conf nginx ARGS"; the pending folder of the nginx category is removed
+# before (YunoHost 12.1 stops with "Folder .../pending/nginx already exists" when a previous dry run left it) and after a dry
+# run (so that a later regen-conf by hand does not stop on it). It only holds temporary copies made by YunoHost.
+ynh_regen_nginx() {
+    local attente="${NGINX_HARDENING_YNH_PENDING:-/var/cache/yunohost/regenconf/pending}/nginx" rc=0
+    rm -rf -- "$attente" 2>/dev/null || true
+    run yunohost tools regen-conf nginx "$@" || rc=$?
+    [[ " $* " == *" --dry-run "* ]] && { rm -rf -- "$attente" 2>/dev/null || true; }
+    return "$rc"
+}
+
 YNH_HOOK_MARQUE="# nginx-hardening.sh: buffered access_log hook (ACCESS_LOG_BUFFER, ACCESS_LOG_FLUSH)"
 
 # ynh_hook_contenu: text of the conf_regen hook, with the values of ACCESS_LOG_BUFFER and ACCESS_LOG_FLUSH.
@@ -1445,8 +1457,8 @@ ynh_journaux_tampon() {
         sans_root_verif "YunoHost : yunohost tools regen-conf nginx --dry-run"
         return 0
     fi
-    json=$(run yunohost tools regen-conf nginx --dry-run --with-diff --output-as json 2>/dev/null) || {
-        warn "YunoHost : yunohost tools regen-conf nginx --dry-run a échoué / failed."
+    json=$(ynh_regen_nginx --dry-run --with-diff --output-as json 2>/dev/null) || {
+        warn "YunoHost : yunohost tools regen-conf nginx --dry-run a échoué (relancer à la main pour voir l'erreur) / failed (run it by hand to see the error)."
         return 0
     }
     while IFS=$'\t' read -r etat chemin; do
@@ -1469,7 +1481,7 @@ ynh_journaux_tampon() {
         warn "YunoHost : nginx -t échoue déjà : regen-conf nginx --force non lancé (corriger d'abord nginx -t) / nginx -t already fails: regen-conf not forced."
         return 0
     fi
-    if run yunohost tools regen-conf nginx --force >/dev/null 2>&1 && run nginx -t >/dev/null 2>&1; then
+    if ynh_regen_nginx --force >/dev/null 2>&1 && run nginx -t >/dev/null 2>&1; then
         nginx_appliquer || true
         pass "YunoHost : ${#notres[@]} fichier(s) rendus à regen-conf (yunohost tools regen-conf nginx --force), buffer= conservé par le hook ; nginx -t réussi / files given back to regen-conf : ${notres[*]}"
     else
@@ -3177,13 +3189,65 @@ ssh_ports_ecoute() {
     [[ -n "$ports" ]] || ports=22
     printf '%s\n' "$ports"
 }
+# ynh_ports_autorises (2.144): TCP ports allowed by YunoHost, one per line (a range stays "first:last"). Reads the JSON of
+# "yunohost firewall list --output-as json": 12.x {"tcp": [25, 80]} (or {"tcp": {"25": {"open": true}}}), 11.x
+# {"opened_ports": [...]}. The plain text output depends on the terminal (a pipe is not a tty): never parsed when JSON works.
+ynh_ports_autorises() {
+    local json ports_tcp=""
+    json=$(yunohost firewall list --output-as json 2>/dev/null || true)
+    if [[ -n "$json" ]] && command -v python3 >/dev/null 2>&1; then
+        ports_tcp=$(printf '%s' "$json" | python3 -c '
+import json, re, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+d = d if isinstance(d, dict) else {}
+def ports(v):
+    if isinstance(v, dict):
+        for k, i in v.items():
+            if not isinstance(i, dict) or i.get("open", True):
+                yield k
+    elif isinstance(v, list):
+        for p in v:
+            yield p
+cles = [k for k in d if str(k).lower() == "tcp"]
+source = [p for k in cles for p in ports(d[k])] if cles else list(ports(d.get("opened_ports") or []))
+for p in source:
+    p = str(p).strip()
+    if re.fullmatch(r"[0-9]+(:[0-9]+)?", p):
+        print(p)
+' 2>/dev/null || true)
+    fi
+    if [[ -n "$ports_tcp" ]]; then
+        printf '%s\n' "$ports_tcp"
+        return 0
+    fi
+    yunohost firewall list 2>/dev/null | awk 'tolower($0) ~ /^ *tcp:/ {t = 1; next} /^ *[A-Za-z_]+:/ {t = 0} t && /^ *- [0-9]+/ {print $2}' || true
+}
+
+# ynh_port_dans_liste PORT LIST (2.144): true when PORT is in LIST (one port or "first:last" range per line).
+ynh_port_dans_liste() {
+    printf '%s\n' "$2" | awk -v p="$1" '
+        $0 == p { found = 1 }
+        index($0, ":") { split($0, r, ":"); if (p + 0 >= r[1] + 0 && p + 0 <= r[2] + 0) found = 1 }
+        END { exit !found }'
+}
+
+# ynh_pare_feu_charge (2.144): true when the YunoHost firewall filters the input: YNH_INPUT chain of iptables (YunoHost
+# 11 and 12.0), or an nftables input hook with policy drop or reject (YunoHost 12.1 and later: nftables.service).
+ynh_pare_feu_charge() {
+    iptables -S 2>/dev/null | grep_q '^-N YNH_INPUT$' && return 0
+    command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep_q -E 'hook input .*policy (drop|reject)'
+}
+
 # yunohost_pare_feu_activer (2.142, --update): SSH ports allowed in the YunoHost firewall, then "yunohost firewall reload";
-# true when the YNH_INPUT chain is there afterwards. A port that cannot be allowed stops it before the reload (SSH never cut).
+# true when the firewall filters the input afterwards (ynh_pare_feu_charge, 2.144). A port that cannot be allowed stops it before the reload (SSH never cut).
 yunohost_pare_feu_activer() {
     local deja port
-    deja=$(yunohost firewall list 2>/dev/null | awk 'tolower($0) ~ /^ *tcp:/ {t = 1; next} /^ *[A-Za-z_]+:/ {t = 0} t && /^ *- [0-9]+/ {print $2}' || true)
+    deja=$(ynh_ports_autorises)
     for port in $(ssh_ports_ecoute); do
-        printf '%s\n' "$deja" | grep_q -x "$port" && continue
+        ynh_port_dans_liste "$port" "$deja" && continue
         if run yunohost firewall allow TCP "$port" --no-reload >/dev/null 2>&1; then
             pass "port SSH $port/tcp autorisé dans le pare-feu YunoHost / SSH port $port/tcp allowed in the YunoHost firewall."
         else
@@ -3192,7 +3256,7 @@ yunohost_pare_feu_activer() {
         fi
     done
     run yunohost firewall reload >/dev/null 2>&1 || { fail "yunohost firewall reload a échoué (yunohost firewall reload --debug) / yunohost firewall reload failed."; return 1; }
-    iptables -S 2>/dev/null | grep_q '^-N YNH_INPUT$'
+    ynh_pare_feu_charge
 }
 yunohost_pare_feu() {
     local regles politique autorises ecoutes port nom chaine_ok=0 exposes=0 bloques=0
@@ -3204,7 +3268,7 @@ yunohost_pare_feu() {
     fi
     regles=$(iptables -S 2>/dev/null || true)
     if [[ -z "$regles" && "$EUID" -ne 0 ]]; then
-        sans_root_verif "pare-feu YunoHost (iptables -S)"
+        sans_root_verif "pare-feu YunoHost (iptables -S, nft list ruleset)"
         echo
         return 0
     fi
@@ -3212,20 +3276,23 @@ yunohost_pare_feu() {
     if printf '%s\n' "$regles" | grep_q '^-N YNH_INPUT$'; then
         pass "pare-feu YunoHost actif : chaîne YNH_INPUT présente / YunoHost firewall active: YNH_INPUT chain present."
         chaine_ok=1
+    elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep_q -E 'hook input .*policy (drop|reject)'; then
+        pass "pare-feu YunoHost actif : nftables, entrée en politique drop (YunoHost 12.1 et plus) / YunoHost firewall active: nftables, input policy drop (YunoHost 12.1 and later)."
+        chaine_ok=1
     elif [[ "$CHECK_ONLY" != "1" && "$EUID" -eq 0 ]] && yunohost_pare_feu_activer; then
-        pass "pare-feu YunoHost activé (yunohost firewall reload) : chaîne YNH_INPUT présente / YunoHost firewall enabled (yunohost firewall reload): YNH_INPUT chain present."
+        pass "pare-feu YunoHost activé (yunohost firewall reload) : l'entrée est filtrée / YunoHost firewall enabled (yunohost firewall reload): input filtered."
         chaine_ok=1
     else
-        fail "pare-feu YunoHost inactif : aucune chaîne YNH_INPUT, politique INPUT = ${politique:-inconnue} / YunoHost firewall inactive: no YNH_INPUT chain, INPUT policy = ${politique:-unknown}. Relancer avec --update (ports SSH autorisés, puis 'yunohost firewall reload'), en gardant une session SSH ouverte / run again with --update (SSH ports allowed, then 'yunohost firewall reload'), keeping an SSH session open."
+        fail "pare-feu YunoHost inactif : ni chaîne YNH_INPUT (iptables) ni entrée nftables en politique drop, politique INPUT = ${politique:-inconnue} / YunoHost firewall inactive: no YNH_INPUT chain (iptables) and no nftables input with policy drop, INPUT policy = ${politique:-unknown}. Relancer avec --update (ports SSH autorisés, puis 'yunohost firewall reload'), en gardant une session SSH ouverte / run again with --update (SSH ports allowed, then 'yunohost firewall reload'), keeping an SSH session open."
     fi
-    autorises=$(yunohost firewall list 2>/dev/null | awk '/^tcp:/ {t = 1; next} /^[a-z]+:/ {t = 0} t && /^ - [0-9]+/ {print $2}' || true)
+    autorises=$(ynh_ports_autorises)
     if [[ -z "$autorises" ]]; then
         warn "liste des ports autorisés vide ou illisible (yunohost firewall list) / allowed ports list empty or unreadable (yunohost firewall list)."
     fi
     # Ports bound to every address (0.0.0.0, [::] or *): loopback-only services are not reachable from outside.
     ecoutes=$(ss -tlnH 2>/dev/null | awk '$4 ~ /^(0\.0\.0\.0|\*|\[::\]):/ {p = $4; sub(/.*:/, "", p); print p}' | sort -un || true)
     for port in $ecoutes; do
-        if printf '%s\n' "$autorises" | awk -v p="$port" '$0 == p {found = 1} END {exit !found}'; then
+        if ynh_port_dans_liste "$port" "$autorises"; then
             continue
         fi
         if [[ "$chaine_ok" == "1" ]]; then
@@ -4184,8 +4251,12 @@ echo
 # ou sans HSTS. Le test empirique voit exactement ce qu'un navigateur recevrait, include() et heritage compris.
 # Diagnostic seulement, jamais d'edition de la config.
 else
-    sans_objet "jails du capteur catch-all et des connexions Odoo (capteur : HAProxy aiguille le port 443 de BBB)"
-    durcir_bbb
+    if [[ "$APP_NAME" == "bbb" ]]; then
+        sans_objet "jails du capteur catch-all et des connexions Odoo (capteur : HAProxy aiguille le port 443 de BBB)"
+        durcir_bbb
+    else
+        sans_objet "jails du capteur catch-all et des connexions Odoo (Odoo seulement)"     # 2.144: no BBB rules on YunoHost
+    fi
     nginx_journaux_tampon                                # 2.110: the access_log of BigBlueButton written by blocks too
     # Team addresses ignored by fail2ban: also applies to BigBlueButton (sshd jail in particular).
     if command -v fail2ban-client >/dev/null 2>&1; then verifier_ignoreip; verifier_sshd_increment; fi
