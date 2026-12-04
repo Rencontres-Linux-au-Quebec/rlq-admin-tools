@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.141.20261204.112244"
+readonly SCRIPT_VERSION="2.142.20261204.161315"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -2997,11 +2997,45 @@ elif command -v iptables >/dev/null 2>&1; then
 else
     warn "Ni ufw ni iptables trouvés — impossible de vérifier/ajouter les règles de pare-feu automatiquement."
 fi
+else
+    # 2.142: this else closed the block only after the resolution of the Odoo service (before step 6): steps 5 bis and 5 ter,
+    # meant for every application, never ran on YunoHost or BigBlueButton.
+    sans_objet "ports du serveur d'application Odoo (pare-feu de BBB : ufw, géré par son installateur)"
+fi
 echo
 
 # --- 5 bis) YunoHost (2.140): YunoHost firewall loaded, and ports listening on every address allowed ---
-# Check only, nothing is written: YunoHost owns its rules (yunohost firewall). A wrong reload can cut SSH,
-# so the command to run is printed and left to the administrator.
+# YunoHost owns its rules (yunohost firewall). 2.142: with --update (root), an inactive YunoHost firewall is loaded: the SSH
+# port(s) are allowed in it first (listening sshd sockets, sshd -T, port of the current SSH session), then "yunohost firewall
+# reload". Without --update, check only.
+# ssh_ports_ecoute: TCP ports of sshd (listening sockets, sshd -T, port of the current SSH session); 22 when nothing is found.
+ssh_ports_ecoute() {
+    local ports
+    ports=$({
+        ss -H -tlnp 2>/dev/null | awk '/users:\(\("sshd"/ { n = split($4, a, ":"); print a[n] }' || true
+        sshd -T 2>/dev/null | awk '$1 == "port" {print $2}' || true
+        if [[ -n "${SSH_CONNECTION:-}" ]]; then awk '{print $4}' <<<"$SSH_CONNECTION"; fi
+    } | grep -E '^[0-9]+$' | sort -un || true)
+    [[ -n "$ports" ]] || ports=22
+    printf '%s\n' "$ports"
+}
+# yunohost_pare_feu_activer (2.142, --update): SSH ports allowed in the YunoHost firewall, then "yunohost firewall reload";
+# true when the YNH_INPUT chain is there afterwards. A port that cannot be allowed stops it before the reload (SSH never cut).
+yunohost_pare_feu_activer() {
+    local deja port
+    deja=$(yunohost firewall list 2>/dev/null | awk 'tolower($0) ~ /^ *tcp:/ {t = 1; next} /^ *[A-Za-z_]+:/ {t = 0} t && /^ *- [0-9]+/ {print $2}' || true)
+    for port in $(ssh_ports_ecoute); do
+        printf '%s\n' "$deja" | grep_q -x "$port" && continue
+        if run yunohost firewall allow TCP "$port" --no-reload >/dev/null 2>&1; then
+            pass "port SSH $port/tcp autorisé dans le pare-feu YunoHost / SSH port $port/tcp allowed in the YunoHost firewall."
+        else
+            fail "port SSH $port/tcp non autorisé dans YunoHost : pare-feu non rechargé (yunohost firewall allow TCP $port) / SSH port $port/tcp not allowed in YunoHost: firewall not reloaded."
+            return 1
+        fi
+    done
+    run yunohost firewall reload >/dev/null 2>&1 || { fail "yunohost firewall reload a échoué (yunohost firewall reload --debug) / yunohost firewall reload failed."; return 1; }
+    iptables -S 2>/dev/null | grep_q '^-N YNH_INPUT$'
+}
 yunohost_pare_feu() {
     local regles politique autorises ecoutes port nom chaine_ok=0 exposes=0 bloques=0
     echo "--- 5 bis) Pare-feu YunoHost et ports exposés / YunoHost firewall and exposed ports ---"
@@ -3020,8 +3054,11 @@ yunohost_pare_feu() {
     if printf '%s\n' "$regles" | grep_q '^-N YNH_INPUT$'; then
         pass "pare-feu YunoHost actif : chaîne YNH_INPUT présente / YunoHost firewall active: YNH_INPUT chain present."
         chaine_ok=1
+    elif [[ "$CHECK_ONLY" != "1" && "$EUID" -eq 0 ]] && yunohost_pare_feu_activer; then
+        pass "pare-feu YunoHost activé (yunohost firewall reload) : chaîne YNH_INPUT présente / YunoHost firewall enabled (yunohost firewall reload): YNH_INPUT chain present."
+        chaine_ok=1
     else
-        fail "pare-feu YunoHost inactif : aucune chaîne YNH_INPUT, politique INPUT = ${politique:-inconnue} / YunoHost firewall inactive: no YNH_INPUT chain, INPUT policy = ${politique:-unknown}. Vérifier 'yunohost firewall list', puis lancer 'yunohost firewall reload' (garder une session SSH ouverte) / check 'yunohost firewall list', then run 'yunohost firewall reload' (keep an SSH session open)."
+        fail "pare-feu YunoHost inactif : aucune chaîne YNH_INPUT, politique INPUT = ${politique:-inconnue} / YunoHost firewall inactive: no YNH_INPUT chain, INPUT policy = ${politique:-unknown}. Relancer avec --update (ports SSH autorisés, puis 'yunohost firewall reload'), en gardant une session SSH ouverte / run again with --update (SSH ports allowed, then 'yunohost firewall reload'), keeping an SSH session open."
     fi
     autorises=$(yunohost firewall list 2>/dev/null | awk '/^tcp:/ {t = 1; next} /^[a-z]+:/ {t = 0} t && /^ - [0-9]+/ {print $2}' || true)
     if [[ -z "$autorises" ]]; then
@@ -3087,7 +3124,7 @@ pare_feu_actif() {
         echo; return 0
     fi
     banniere_rouge "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES / NO ACTIVE FIREWALL: EVERY LISTENING PORT CAN BE REACHED"
-    fail "aucun pare-feu actif : avec une session SSH ouverte, autoriser SSH, 80 et 443 puis activer (ufw enable ; YunoHost : yunohost firewall reload ; voir aussi system-hardening.sh) / no active firewall: with an SSH session open, allow SSH, 80 and 443, then enable it (ufw enable; YunoHost: yunohost firewall reload; see also system-hardening.sh)."
+    fail "aucun pare-feu actif : conteneur LXC -> system-hardening.sh --update (iptables : SSH, 80, 443) ; YunoHost -> nginx-hardening.sh --update ; VM -> avec une session SSH ouverte, autoriser SSH, 80 et 443 puis ufw enable / no active firewall: LXC container -> system-hardening.sh --update (iptables: SSH, 80, 443); YunoHost -> nginx-hardening.sh --update; VM -> with an SSH session open, allow SSH, 80 and 443, then ufw enable."
     echo
 }
 if [[ "$APP_NAME" == "yunohost" ]]; then
@@ -3205,9 +3242,6 @@ odoo_worker_memory() {
 # Never applied automatically (odoo.conf or run.sh are never modified) - only displays the calculation and a
 # comparaison avec la valeur actuelle si elle est trouvable, pour eviter de deviner un chiffre a l'aveugle (voir
 # l'incident evite : un chiffre choisi sans connaitre le nombre de workers reel aurait pu causer un OOM en PROD).
-else
-    sans_objet "ports du serveur d'application Odoo (pare-feu de BBB : ufw, géré par son installateur)"
-fi
 U_MEM="Mo"; [[ "${NGINX_TOOLS_I18N_LANGUE:-fr}" != "fr" ]] && U_MEM="MB"       # memory unit displayed (MB in French)
 echo "--- 6) Suggestion de limites mémoire Odoo (workers + cron + gevent, mémoire disponible) ---"
 if [[ "${ODOO_SPECIFIC_STEPS:-yes}" == "yes" ]]; then

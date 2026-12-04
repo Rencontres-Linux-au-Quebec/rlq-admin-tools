@@ -5968,6 +5968,33 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.142.20261204.161315 - Steps 5 bis and 5 ter run on YunoHost and BigBlueButton; --update loads the YunoHost firewall
+
+- Title: the firewall checks of 2.140 and 2.141 were never run outside Odoo; with --update, an inactive YunoHost firewall is loaded.
+- Reason for the request: on the YunoHost container, "nginx-hardening.sh --update" showed no firewall step at all ("5) Not applicable
+  for YunoHost") although no firewall was active; the administrator asked that iptables (and fail2ban) be made active in the LXC
+  containers (the Proxmox firewall is not used): a critical security problem.
+- Changes: step 5: the "else sans_objet ... fi" of the Odoo block now closes right after the ufw / iptables rules of the Odoo ports;
+  the resolution of the Odoo service and of odoo.conf (before step 6) is no longer inside that block. New functions ssh_ports_ecoute
+  and yunohost_pare_feu_activer; yunohost_pare_feu (5 bis) calls the latter with --update as root. Message of pare_feu_actif (5 ter)
+  now names the command per case (container: system-hardening.sh --update). Tests:
+  nginx-tools-tests/test_nginx_hardening_yunohost_pare_feu.py (3 new tests, helpers extracted with the function, no-write test
+  adapted) and test_nginx_hardening_pare_feu_actif.py (2 new tests on the structure of step 5).
+- Bugs fixed: symptom: on YunoHost (and BigBlueButton) neither "5 bis) YunoHost firewall and exposed ports" nor "5 ter) Active
+  firewall" was ever printed, even with no firewall at all. Diagnosis: the "else" of the Odoo-only "if" of step 5 had been placed
+  just before step 6, so the functions and calls of 5 bis and 5 ter added in 2.140 / 2.141 were inside the Odoo branch. Fix: the
+  block is closed right after the Odoo port rules.
+- Safeguards and edge cases: with --update, the SSH port(s) (listening sshd sockets, sshd -T, port of the current SSH session; 22
+  when nothing is found) are allowed in YunoHost BEFORE the reload; a port that cannot be allowed stops it before the reload (SSH is
+  never cut); without --update or without root, check only, as before; an active YunoHost firewall is not reloaded; the Odoo service
+  resolution now also runs on other applications (it finds nothing there; steps 6 to 8 stay "not applicable").
+- Checks performed: bash -n; shellcheck -S warning; the 2 structure tests fail on the previous version and pass now; the YunoHost
+  tests (allow 2222 then reload, refused port: no reload, no --update: nothing changed) and the 5 ter tests pass; all
+  test_nginx_hardening*.py, test_conventions.py, test_i18n.py, test_odoo_conf.py: same failures as main on the test machine, none added.
+- Action required: git pull, then on the YunoHost container, with an SSH session kept open: nginx-hardening.sh --update; check that
+  5 bis shows "YunoHost firewall active" and 5 ter "firewall active"; open a second SSH session to confirm SSH still answers. On the
+  Odoo container: system-hardening.sh --update (separate pull request).
+
 ### 2.141.20261204.112244 - Step 5 ter: active firewall checked for every application, red banner when nothing filters the input
 
 - Reason for the request: the administrator asked that an inactive firewall be shown in red in nginx-hardening.sh, as in
