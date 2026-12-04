@@ -5864,6 +5864,37 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.140.20261204.104031 - YunoHost: check the firewall and the ports exposed to every address
+
+- Reason for the request: on a YunoHost server, the administrator ran the script and found that no firewall was active
+  (iptables -nL: all three chains with policy ACCEPT, no rule). The script did not check this. Its step 5 only handles the
+  Odoo ports (ufw or iptables), and it is silent on YunoHost. The commands run on the server showed that YunoHost's own
+  firewall is not loaded (no YNH_INPUT chain, no yunohost-firewall unit), while "yunohost firewall list" allows only
+  25, 80, 443, 587, 993 and 51969. Several services listen on every address and are not in that list: 53 (DNS), 143 (IMAP
+  without TLS), 636 (LDAPS), 3306 (MariaDB), 4190 (ManageSieve), 8443.
+- Diagnosis: nothing blocks these ports from outside. The script never compared the listening ports with the ports allowed
+  by YunoHost.
+- Changes: new function yunohost_pare_feu (step 5 bis), called only when APP_NAME is yunohost. It checks, in this order:
+  (1) the chain YNH_INPUT exists in iptables -S, and the INPUT policy is shown; (2) the ports listed by
+  "yunohost firewall list" are read; (3) the ports listening on 0.0.0.0, [::] or * (ss -tlnH) are compared with that list.
+  Without the chain, each listening port missing from the list is a [FAIL] (exposed). With the chain, these ports are
+  counted as blocked. A missing yunohost command, an empty list or a missing root right give [ATTN] or [--], never [FAIL].
+  SCRIPT_VERSION set to 2.140.20261204.104031.
+- Bugs fixed: symptom: the script reported nothing about the firewall on YunoHost. Diagnosis: step 5 is limited to Odoo and
+  has no YunoHost branch. Fix: the check above. Nothing is changed on the server: the firewall is not reloaded automatically,
+  because a wrong rule can cut SSH.
+- Safeguards and edge cases: read-only (no iptables, ss or yunohost write, no reload, no firewall.yml change). The command to
+  run is printed ("yunohost firewall reload", keep an SSH session open), not executed. Loopback-only services (127.0.0.1,
+  ::1) are ignored. Without root, iptables -S gives an empty answer and the check is shown as [ATTN] (not verified without
+  root). The pipelines use "|| true" so that a missing or empty output does not stop the script under "set -e".
+- Checks performed: bash -n nginx-hardening.sh; --version shows 2.140.20261204.104031; no forbidden character in the new
+  block; test_nginx_hardening_yunohost_pare_feu.py: 6 tests OK, with fake iptables, ss and yunohost (inactive firewall with
+  exposed ports, active firewall, allowed port without alert, yunohost absent, read-only code).
+- Action required: on the YunoHost server: cd /opt/rlq-admin-tools && git pull, then ./nginx-hardening.sh --update. The new
+  step 5 bis then shows the [FAIL] lines for 53, 143, 636, 3306, 4190 and 8443 until the firewall is loaded. Decide first
+  on each port (MariaDB 3306 on every address is the most serious: check its bind-address and that nothing needs it from
+  outside), then run "yunohost firewall reload" with an SSH session open, and check the output again.
+
 ### 2.139.20261204.075338 - Step 9c: 404 on legal-notice pages that do not exist never counted by the jail nginx-badrequests
 
 - Reason for the request: on 2026-12-04 at 04:10, the address 2.31.194.11 (Hetzner, a rented server in Germany, no Referer, no
