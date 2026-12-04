@@ -14,7 +14,7 @@
 # shellcheck shell=bash
 
 JOURNAL_FICHIER="${NGINX_TOOLS_JOURNAL:-/var/lib/nginx-tools/installed-files.tsv}"
-JOURNAL_RACINES="${NGINX_TOOLS_JOURNAL_ROOTS:-/etc/nginx /etc/fail2ban /etc/logrotate.d /etc/systemd}"
+JOURNAL_RACINES="${NGINX_TOOLS_JOURNAL_ROOTS:-/etc/nginx /etc/fail2ban /etc/logrotate.d /etc/systemd /etc/yunohost/hooks.d}"
 JOURNAL_SAUVEGARDES="${NGINX_TOOLS_JOURNAL_BACKUPS:-/var/lib/nginx-tools/journal-backups}"
 
 journal_sous_racine_autorisee() {       # $1 file : 0 if it is under one of the allowed roots
