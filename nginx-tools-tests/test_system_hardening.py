@@ -56,6 +56,7 @@ class SystemHardening(EnvTest):
         self.mock("aide", f'echo "$@" >> {self.d}/aide.log; case " $* " in *" --update "*) echo nouvelle > {self.chemins["SYSTEM_HARDENING_AIDE_DB"]}/aide.db.new; exit 5;; esac; exit 0')
         self.mock("aideinit", f'echo "$@" >> {self.d}/aideinit.log; echo base > {self.chemins["SYSTEM_HARDENING_AIDE_DB"]}/aide.db')
         self.mock("python3", f'echo "$@" >> {self.d}/mail.log; exit 0')          # only the mail call of the program goes through python3
+        self.mock("iptables", 'echo "-P INPUT DROP"')                       # 1.7: an active firewall by default (step 7)
 
     def machine(self, os_name, virt):
         """virt: lxc (container), kvm (VM), proxmox (host: pveversion present, no virtualization)."""
@@ -409,6 +410,65 @@ class SystemHardening(EnvTest):
         self.assertEqual(rc, 2)
         self.assertIn("vont ensemble", err)
 
+
+    # --- 1.7 : pare-feu (étape 7), affiché en rouge s'il est inactif, jamais modifié par le programme ----------------
+    def test_pare_feu_inactif_sur_vm_en_rouge(self):
+        self.machine("debian12", "kvm")
+        self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n"')
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("AUCUN PARE-FEU ACTIF", out)
+        self.assertIn("aucun pare-feu actif sur cette machine", out)
+
+    def test_pare_feu_ufw_actif_sur_vm(self):
+        self.machine("debian12", "kvm")
+        self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n"')
+        self.mock("ufw", 'echo "Status: active"')
+        rc, out, err = self.lancer()
+        self.assertIn("pare-feu actif", out, out + err)
+        self.assertNotIn("AUCUN PARE-FEU ACTIF", out)
+
+    def test_pare_feu_chaine_yunohost_compte_comme_actif(self):
+        self.machine("debian12", "kvm")
+        self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n-A INPUT -j YNH_INPUT\\n"')
+        rc, out, err = self.lancer()
+        self.assertNotIn("AUCUN PARE-FEU ACTIF", out, out + err)
+
+    def test_pare_feu_fail2ban_seul_n_est_pas_un_pare_feu(self):
+        self.machine("debian12", "kvm")
+        self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n-A INPUT -p tcp -j f2b-sshd\\n"')
+        rc, out, err = self.lancer()
+        self.assertIn("AUCUN PARE-FEU ACTIF", out, out + err)
+
+    def test_pare_feu_conteneur_renvoie_a_l_hote(self):
+        self.machine("debian12", "lxc")
+        self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n"')
+        rc, out, err = self.lancer()
+        self.assertIn("aucun pare-feu dans ce conteneur", out, out + err)
+        self.assertNotIn("AUCUN PARE-FEU ACTIF", out)
+
+    def test_pare_feu_proxmox_inactif_et_invites_sans_firewall(self):
+        self.machine("debian13", "proxmox")
+        self.mock("pve-firewall", 'echo "Status: disabled/running"')
+        self.mock("pct", 'case "$1" in list) printf "VMID Status Lock Name\\n101 running  web\\n";; config) echo "net0: name=eth0,bridge=vmbr0,ip=dhcp";; esac')
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("PARE-FEU DE PROXMOX INACTIF", out)
+        self.assertIn("pct 101 net0", out)
+
+    def test_pare_feu_proxmox_actif(self):
+        self.machine("debian13", "proxmox")
+        self.mock("pve-firewall", 'echo "Status: enabled/running"')
+        self.mock("pct", 'case "$1" in list) printf "VMID Status Lock Name\\n101 running  web\\n";; config) echo "net0: name=eth0,bridge=vmbr0,firewall=1";; esac')
+        rc, out, err = self.lancer()
+        self.assertIn("pare-feu de Proxmox actif", out, out + err)
+        self.assertNotIn("sans firewall=1", out)
+
+    def test_pare_feu_jamais_modifie(self):
+        texte = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "system-hardening.sh"), encoding="utf-8").read()
+        corps = texte[texte.index("firewall_check() {"):texte.index("\ncase \"$MODE\" in")]
+        for commande in ("ufw enable\n", "iptables -A", "iptables -I", "pve-firewall start", "pct set", "qm set"):
+            self.assertNotIn(commande, corps)
 
     # --- 1.5 : connexion SSH par mot de passe, signalée en évidence (jamais modifiée par le programme) ----------------
     def test_ssh_mots_de_passe_acceptes_signales_en_evidence(self):
