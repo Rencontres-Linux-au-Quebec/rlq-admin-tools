@@ -1,58 +1,94 @@
-## User conventions (to be followed for every program)
+# Conventions utilisateur (à respecter pour tous les programmes)
 
-### Language
-- Program code (comments, program names, options, arguments, messages, CHANGELOG file) follows the language rules of the repository:
-  see the note below.
-- Everything visible to a user is multilingual, mainly French and English.
-- In the CHANGELOG.md file and in git commit messages (read with `git log`), avoid characters typical of language models:
-  no em dash, en dash, ellipsis character, curly quotes, arrow characters, check marks (ok/x symbols) or decorative symbols.
-  Use `-`, `...`, `"`, `->`, `[OK]`, `[FAIL]`, `[ATTN]` instead. Accents and French guillemets are kept.
-- Program output and user documentation (man pages, README, `doc/`, help texts, translation catalogues) are not subject to
-  this rule: they may use any character that serves the reader. Accents and French guillemets are always allowed.
+Ce fichier s'applique à tout programme du dépôt et à tout texte écrit par Claude dans ce dépôt (code, commentaires, messages, CHANGELOG, commits, PR, documentation). Une demande ponctuelle peut déroger à une règle pour un seul changement ; sinon, cette règle s'applique.
 
-### Versions
-- Format: `MAJOR.MINOR.YYYYMMDD.HHMMSS`, local date and time.
-- MINOR +0.1 for EACH requested change, even a small one.
-- MAJOR only when explicitly requested, or in case of a breaking compatibility change.
-- `__version__` (or `SCRIPT_VERSION`) kept up to date; the `--version` option displays it dynamically, never a hard-coded string.
+## 1. Caractères interdits
 
-### Files and publication
-- CHANGELOG.md: most recent version FIRST. Version header: `### MAJOR.MINOR.YYYYMMDD.HHMMSS - Short title`
-  (the version number is always followed by the title). For each version: reason for the request,
-  details of the changes (functions, options, files), bugs fixed (symptom, diagnosis, fix), safeguards and edge cases,
-  checks performed, action required from the user (or "none").
-- `--changelog` option on every program: displays only the program's changes, read from CHANGELOG.md;
-  version numbers in colour; colours disabled when the output is redirected; a closed pipe is handled cleanly.
+Ne jamais écrire dans les textes produits par Claude les caractères typiques des modèles de langage :
 
-### Configuration
-- Read `/etc/default/program.conf`, then `~/.program.conf` if it exists; the last one read wins.
-- Command-line options take priority.
-- The program states which files were read, with a summary of one or two lines of the important options.
-- The derived name (`program`) does not contain the version suffix.
+- tiret cadratin et tiret demi-cadratin : utiliser `-`
+- points de suspension en un seul caractère : utiliser `...`
+- guillemets typographiques courbes : utiliser `"` et `'`
+- flèches : utiliser `->`
+- coches, croix et symboles décoratifs : utiliser `[OK]`, `[FAIL]`, `[ATTN]`
 
-### Options
-- Always in English, sorted alphabetically in the help output.
-- Options are displayed in colour.
+Les accents et les guillemets français « » sont permis.
 
-### Bans and CDNs
-- Behind Cloudflare, nginx sees the address of the CDN node, not the visitor's. Never ban an address whose DNS or RDAP name
-  designates a CDN (cloudflare, akamai, fastly, incapsula, imperva, bunnycdn) without a clear attack signature.
-- An automatic ban must go through the score of nginx-log-audit.sh (threshold 3). No ban without checking the white list first.
-- Every fail2ban rule must have a test in `nginx-tools-tests/` before it is proposed.
-- Automatic bans do not wait for the mail notifications (SMTP_HOST, NOTIFY_EMAIL_TO are optional, rule changed on 2026-12-01):
-  every automatic decision must be kept in the alert history instead - bans and lifts in the ban journal of nginx-log-audit.sh
-  (`--ban-history`), bans refused by the gate in `gate-refusals.tsv`, alerts of web-monitor.py in `alert-history.tsv`; all of them
-  shown by `web-monitor.py --alert-history`.
+Les programmes existants qui contiennent de tels caractères seront corrigés au fil des changements qui touchent ces zones.
 
-## Pull requests
+## 2. Langue
 
-Create them and give the link. Never merge or approve them: the user validates them.
+- Le code est en anglais : commentaires, noms des programmes, options, arguments, chaînes sources des messages, fichier CHANGELOG et messages de commit.
+- Tout texte visible par l'utilisateur est multilingue, principalement en français et en anglais, par les catalogues de traduction (`lang/`) ou par des chaînes bilingues.
+- Les commentaires et l'aide en français des programmes existants seront traduits lors des changements qui touchent ces zones.
 
-## Tests: as few tokens as possible
+## 3. Versions
 
-- To run or check the tests, delegate to the `testeur` agent (`.claude/agents/testeur.md`: Claude Haiku 5.5, effort low). It runs
-  `nginx-tools-tests/run-all.sh` (or only the named modules) and reports only the verdict, the failures and the statistics. Never re-read the
-  full output of run-all.sh in the main conversation.
-- To fix a failure: do it in the main conversation. A simple, well-localized failure may be handed to Claude Sonnet 5.5, effort medium.
-- Only one run of run-all.sh at a time on a given machine (each run deletes the `test-rlq-*` temporary folders created while it runs).
-- The user may also run run-all.sh themselves and paste only the lines `[ÉCHEC]` and `FAIL`.
+- Format : `MAJEUR.MINEUR.AAAAMMJJ.HHMMSS`, par exemple `4.0.20260819.205129`.
+- L'heure est toujours l'heure locale du fuseau `America/Toronto`. Obtenir la valeur avec `TZ=America/Toronto date +%Y%m%d.%H%M%S`, et non avec l'heure UTC de la machine.
+- MINEUR : +0.1 pour CHAQUE changement demandé, même petit. Le MAJEUR reste inchangé et le MINEUR repart de 0 quand le MAJEUR change.
+- MAJEUR : seulement sur demande explicite, ou en cas de rupture de compatibilité.
+- La variable `SCRIPT_VERSION` (Bash) ou `__version__` (Python) est tenue à jour. L'option `--version` l'affiche dynamiquement, jamais une chaîne figée.
+
+## 4. Noms
+
+- Le nom du programme, utilisé pour le fichier de configuration et les chemins, ne contient jamais le numéro de version. Exemple : `nginx-hardening.sh`, et non `nginx-hardening-2.136.sh`.
+
+## 5. Configuration
+
+- Lecture dans cet ordre : `/etc/default/PROGRAMME.conf`, puis `~/.PROGRAMME.conf` s'il existe. Le dernier fichier lu l'emporte.
+- Les options de la ligne de commande sont prioritaires sur les fichiers.
+- Au démarrage, le programme indique exactement quels fichiers il lit (ligne « Configuration lue : ... »).
+- L'aide ou la documentation résume en une ou deux lignes les options importantes du fichier.
+
+## 6. Options
+
+- Toujours en anglais, triées par ordre alphabétique dans l'aide.
+- Affichées en couleur dans l'aide, sauf si la sortie est redirigée.
+- Chaque nouvelle option est insérée au bon rang alphabétique dans l'aide.
+
+## 7. Options --version et --changelog
+
+- `--version` affiche le nom du programme et sa version, lue depuis la variable de version.
+- `--changelog` affiche uniquement la section du programme dans CHANGELOG.md, avec les numéros de version en couleur. Les couleurs sont désactivées si la sortie est redirigée. L'interruption d'un tube (`| head`) est gérée sans message d'erreur.
+
+## 8. CHANGELOG.md
+
+- Un seul fichier, une section par programme (`## nom-du-programme`). Dans chaque section, la version la plus récente vient EN PREMIER.
+- En-tête de version : `### MAJEUR.MINEUR.AAAAMMJJ.HHMMSS - Titre court`.
+- Pour chaque version, dans cet ordre :
+  - Titre court du changement
+  - Motif de la demande
+  - Détail des modifications : fonctions, options, fichiers touchés
+  - Bugs corrigés : symptôme, diagnostic, correction (ou « aucun »)
+  - Garde-fous et cas limites traités
+  - Vérifications effectuées
+  - Action requise de l'utilisateur (ou « aucune »)
+- L'entrée du CHANGELOG est écrite dans le même commit que le changement.
+
+## 9. Git, GitHub et Pull requests
+
+- Chaque changement est publié sur GitHub : commit, push, puis PR vers `main`. Un changement = une branche = une PR.
+- La branche est créée à partir de `main` à jour (`git fetch`, puis branche depuis `origin/main`).
+- Pas d'empilement : une PR ne dépend d'aucune autre PR ouverte. Si un changement dépend d'une PR non fusionnée, on attend la fusion ou on demande à l'utilisateur.
+- Pas de doublon : avant de créer une PR, vérifier qu'aucune PR ouverte ne porte déjà ce changement. Si elle existe, ne pas en créer une autre : le signaler et demander.
+- Avant chaque push, rebaser sur `origin/main`. Si `main` a changé, recalculer le numéro de version (MINEUR +0.1 par rapport à la version actuelle de `main`) et l'entrée du CHANGELOG dans le même commit.
+- Pousser une branche rebasée avec `git push --force-with-lease=BRANCHE:SHA_ATTENDU origin BRANCHE`. Ne jamais utiliser `--force` seul.
+- Une PR n'est signalée comme prête que si elle est mergeable : `gh api repos/OWNER/REPO/pulls/N --jq .mergeable` doit renvoyer `true`.
+- Messages de commit et descriptions de PR : sans les caractères interdits de la section 1, avec les lignes d'attribution demandées par l'environnement (`Co-Authored-By` et `Claude-Session` pour les commits, lien de session pour les PR).
+- Donner le lien de chaque PR. Ne jamais fusionner ni approuver une PR : c'est l'utilisateur qui valide.
+- Ne pas générer de fichier `.zip` pour livrer un changement.
+
+## 10. Bans et CDN
+
+- Derrière Cloudflare, nginx voit l'adresse du nœud CDN, pas celle du visiteur. Ne jamais bannir une adresse dont le nom DNS ou RDAP désigne un CDN (cloudflare, akamai, fastly, incapsula, imperva, bunnycdn) sans signature d'attaque claire.
+- Un bannissement automatique passe par le score de `nginx-log-audit.sh` (seuil 3). Aucun bannissement sans vérification préalable de la liste blanche.
+- Toute règle fail2ban a un test dans `nginx-tools-tests/` avant d'être proposée.
+- Les bannissements automatiques n'attendent pas les notifications par courriel (`SMTP_HOST` et `NOTIFY_EMAIL_TO` sont facultatifs, règle modifiée le 2026-12-01). Chaque décision automatique est conservée dans l'historique d'alertes : bannissements et levées dans le journal de `nginx-log-audit.sh` (`--ban-history`), bannissements refusés par la porte dans `gate-refusals.tsv`, alertes de `web-monitor.py` dans `alert-history.tsv`. Tous sont affichés par `web-monitor.py --alert-history`.
+
+## 11. Tests : le moins de jetons possible
+
+- Pour lancer ou vérifier les tests, déléguer à l'agent `testeur` (`.claude/agents/testeur.md`, Claude Haiku 5.5, effort faible). Il lance `nginx-tools-tests/run-all.sh` (ou seulement les modules nommés) et ne rapporte que le verdict, les échecs et les statistiques. Ne jamais relire toute la sortie de `run-all.sh` dans la conversation principale.
+- Pour corriger un échec, travailler dans la conversation principale. Un échec simple et localisé peut être confié à Claude Sonnet 5.5, effort moyen.
+- Une seule exécution de `run-all.sh` à la fois sur une machine donnée : chaque exécution supprime les dossiers temporaires `test-rlq-*` créés pendant qu'elle tourne.
+- L'utilisateur peut aussi lancer `run-all.sh` lui-même et ne coller que les lignes `[ÉCHEC]` et `FAIL`.
