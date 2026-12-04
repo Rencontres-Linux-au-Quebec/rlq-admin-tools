@@ -10390,6 +10390,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools-tests/test_cles_modeles.py
 
+### 0.2.20261204.020250 - Three more keys in the alphabetical order of nginx-hardening models
+
+- Title: ODOO_LIST_DB_OFF, ODOO_PRELOAD_STATICS and ODOO_REPORT_URL moved to their alphabetical place in doc/en and doc/fr nginx-hardening.conf.example.
+- Reason: after 0.1, test_cles_modeles still failed on the nginx-hardening models: these three keys were still out of order.
+- Changes: only the order of the lines, each key with its comment lines. No value or program code changed.
+- Bugs fixed: none in code.
+- Checks performed: python3 -m unittest test_cles_modeles: 6 tests OK.
+- Action required: none.
+
 ### 0.1.20261204.015721 - Option keys in the order of the alphabet in two configuration models
 
 - Title: BADREQUESTS_GATE (nginx-hardening) and INTERVAL (odoo-mail-retry) are moved to their alphabetical place in the example models, in English and French.
