@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.104.20261204.083127"
+readonly SCRIPT_VERSION="2.105.20261204.100655"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2548,7 +2548,7 @@ investigate_and_propose() {
     local etapes="DNS inverse, connexions Odoo, capteur catch-all"
     if [[ -n "$INVESTIGATE_IP" ]]; then etapes="$etapes, propriétaire du bloc d'adresses"; fi
     progres "Enquête sur $ip : $etapes"
-    local score=0 ok="${C_RED}[✓]${C_RESET}" no="[ ]" verified_engine=0 ptr fwd engines
+    local score=0 score_brut=0 ok="${C_RED}[✓]${C_RESET}" no="[ ]" verified_engine=0 ptr fwd engines
     local -a motifs=()                 # clues retained: justification proposed if the ban is accepted (2.40)
     echo
     echo "  ▶ ${C_YELLOW}$ip${C_RESET} — $total requêtes $scope"
@@ -2760,6 +2760,7 @@ investigate_and_propose() {
     echo
 
     # 2.78: the facts of the investigation, for the advice (recommander) printed by --investigate after this function.
+    score_brut=$score
     (( score > 7 )) && score=7          # 2.102: the scale stays N/7 (read as "Score N/7" by --ban, --unban-check, app-log-live.py)
     INV_IP="$ip"; INV_TOTAL="$total"; INV_SCORE="$score"; INV_HOSTILE="$hostile"; INV_ENGINE="$verified_engine"; INV_LOGINS="$logins"
     INV_SWEEP="${INV_SWEEP:-0}"
@@ -2797,7 +2798,22 @@ investigate_and_propose() {
     # ressources, fichiers sensibles, erreurs en masse, faux moteur). Faux positif reel en PROD : 11.68.110.86, 3/7 avec
     # seulement des signes d'automatisation pour 3 visites de /events. Proposition de bannissement : seuil atteint ET
     # au moins un signe d'hostilite.
-    echo "      Signes d'hostilité : $hostile (fichiers sensibles, erreurs, faux moteur, catch-all, balayage) ; d'automatisation : $((score - hostile)) (rafale, script, double identité, hébergeur)"
+    # 2.105: the two lists name only the indicators that fired (they were fixed texts before, shown whatever the evidence).
+    # Automation signs: burst, script tool, double identity, rented server. Everything else in motifs is a sign of hostility.
+    local -a sig_hostile=() sig_auto=()
+    local motif_sig
+    for motif_sig in "${motifs[@]}"; do
+        case "$motif_sig" in
+            rafale*|"outil de script"*|"double identité"*|"serveur loué"*) sig_auto+=("$motif_sig") ;;
+            *) sig_hostile+=("$motif_sig") ;;
+        esac
+    done
+    local liste_hostile liste_auto
+    liste_hostile=$(IFS='; '; printf '%s' "${sig_hostile[*]:-aucun}")
+    liste_auto=$(IFS='; '; printf '%s' "${sig_auto[*]:-aucun}")
+    echo "      Signes d'hostilité : $hostile ($liste_hostile)"
+    echo "      Signes d'automatisation : ${#sig_auto[@]} ($liste_auto)"
+    if (( score_brut > 7 )); then echo "      Score : $score_brut points pondérés, ramené à 7/7 (échelle fixe N/7 ; le seuil s'applique à 7)"; fi
     if (( score < BAN_THRESHOLD )); then
         echo "      → Score $score/7 (seuil de proposition : $BAN_THRESHOLD) — à surveiller, pas de bannissement proposé."
         return 0
