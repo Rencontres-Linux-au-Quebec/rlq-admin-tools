@@ -18,6 +18,8 @@
 #      BigBlueButton recordings, Proxmox storage), baseline created once, checked every day.
 #   4. A daily summary by e-mail (--notify, systemd timer), sent with the mail settings of the suite (apps/_courriel.py):
 #      security updates installed, reboot pending, AIDE differences, audit events.
+#   7. Firewall (check only, shown in red when inactive): pve-firewall and guest cards with firewall=1 on a Proxmox host,
+#      ufw / iptables / nftables on a VM, local rules or the host's filtering for an LXC container.
 #
 # NO DANGER BY DEFAULT: without --update, it ONLY checks and changes nothing. --update installs the packages and writes ONLY files
 # of its own (52rlq-unattended-upgrades, 60-rlq-hardening.rules, 99_rlq_exclusions, system-hardening-notify.*), plus ONE line of
@@ -62,7 +64,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.6.20261203.225101"
+readonly SCRIPT_VERSION="1.7.20261204.112117"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1356,13 +1358,96 @@ ssh_check() {
     esac
 }
 
+# --- 7. Firewall (1.7): an active firewall on every kind of machine. Check only, nothing is written: a wrong rule on a remote ---
+# machine can cut SSH, so the commands to run are printed and left to the administrator.
+#   Proxmox host: pve-firewall enabled, and the network cards of the guests (pct/qm config) with firewall=1.
+#   VM or physical server: ufw active, or an INPUT chain that filters (iptables or nftables).
+#   LXC container: its own rules if any; otherwise the filtering belongs to the Proxmox host (firewall=1 on its card): [ATTN].
+# local_firewall_state: "active", "inactive" or "unknown" (the rules cannot be read without root).
+local_firewall_state() {
+    local regles
+    if have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then echo active; return 0; fi
+    if have iptables; then
+        if ! regles="$(iptables -S INPUT 2>/dev/null)"; then
+            is_root || { echo unknown; return 0; }
+            regles=""
+        fi
+        # A fail2ban chain (f2b-*) alone is not a firewall: it only blocks the banned addresses, so it is not listed here.
+        if grep -Eq '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)' <<<"$regles"; then echo active; return 0; fi
+    fi
+    if have nft && nft list ruleset 2>/dev/null | grep -Eq 'hook input .*policy (drop|reject)'; then echo active; return 0; fi
+    echo inactive
+}
+firewall_banner() {
+    echo "${C_RED}  ==============================================================================================${C_RESET}"
+    echo "${C_RED}  !! $1 !!${C_RESET}"
+    echo "${C_RED}  ==============================================================================================${C_RESET}"
+}
+# guests_without_firewall: "pct 101 net0" or "qm 200 net1" for each network card of a guest without firewall=1 (Proxmox host only).
+guests_without_firewall() {
+    local outil id ligne
+    for outil in pct qm; do
+        have "$outil" || continue
+        for id in $("$outil" list 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9]+$/ {print $1}'); do
+            while IFS= read -r ligne; do
+                [[ "$ligne" =~ ^(net[0-9]+):\  ]] || continue
+                [[ "$ligne" == *firewall=1* ]] || echo "$outil $id ${BASH_REMATCH[1]}"
+            done < <("$outil" config "$id" 2>/dev/null || true)
+        done
+    done
+}
+firewall_check() {
+    title "7. $(t "Pare-feu" "Firewall")"
+    local etat statut sans
+    case "$MACHINE" in
+        proxmox)
+            if ! have pve-firewall; then
+                warn "$(t "pve-firewall introuvable : pare-feu de Proxmox non vérifié" "pve-firewall not found: Proxmox firewall not checked")"
+            else
+                statut="$(pve-firewall status 2>/dev/null || true)"
+                if grep -q 'enabled' <<<"$statut"; then
+                    pass "$(t "pare-feu de Proxmox actif" "Proxmox firewall active") ($(head -n 1 <<<"$statut"))"
+                elif [[ -z "$statut" ]] && ! is_root; then
+                    warn "$(t "pare-feu de Proxmox non vérifié sans root (pve-firewall status)" "Proxmox firewall not checked without root (pve-firewall status)")"
+                else
+                    firewall_banner "$(t "PARE-FEU DE PROXMOX INACTIF : L'HÔTE ET SES INVITÉS NE SONT PAS FILTRÉS" "PROXMOX FIREWALL INACTIVE: THE HOST AND ITS GUESTS ARE NOT FILTERED")"
+                    echo "  $(t "À faire : interface web, Centre de données -> Pare-feu -> Options -> Pare-feu : Oui, puis le nœud ; garder une session SSH ouverte. Vérifier : pve-firewall status" \
+                        "To do: web interface, Datacenter -> Firewall -> Options -> Firewall: Yes, then the node; keep an SSH session open. Check: pve-firewall status")"
+                    fail "$(t "pare-feu de Proxmox inactif" "Proxmox firewall inactive") (${statut:-$(t "aucune réponse" "no answer")})"
+                fi
+            fi
+            sans="$(guests_without_firewall)"
+            if [[ -n "$sans" ]]; then
+                warn "$(t "cartes réseau d'invités sans firewall=1 (le pare-feu de Proxmox ne les filtre pas) :" "guest network cards without firewall=1 (the Proxmox firewall does not filter them):") $(tr '\n' ',' <<<"$sans" | sed 's/,$//; s/,/, /g')"
+            fi ;;
+        container:*)
+            etat="$(local_firewall_state)"
+            if [[ "$etat" == active ]]; then
+                pass "$(t "pare-feu actif dans ce conteneur" "firewall active in this container")"
+            else
+                warn "$(t "aucun pare-feu dans ce conteneur : le filtrage doit se faire sur" "no firewall in this container: the filtering must be done on") $(host_word) ($(t "carte réseau avec firewall=1, et pve-firewall actif : system-hardening.sh sur l'hôte le vérifie" "network card with firewall=1, and pve-firewall active: system-hardening.sh on the host checks it"))"
+            fi ;;
+        *)
+            etat="$(local_firewall_state)"
+            case "$etat" in
+                active) pass "$(t "pare-feu actif (ufw, iptables ou nftables filtre l'entrée)" "firewall active (ufw, iptables or nftables filters the input)")" ;;
+                unknown) warn "$(t "pare-feu non vérifié sans root (iptables -S INPUT)" "firewall not checked without root (iptables -S INPUT)")" ;;
+                *)
+                    firewall_banner "$(t "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES" "NO ACTIVE FIREWALL: EVERY LISTENING PORT CAN BE REACHED")"
+                    echo "  $(t "À faire, avec une session SSH ouverte : ufw allow PORT_SSH/tcp ; ufw allow 80,443/tcp ; ufw enable ; puis ufw status (YunoHost : yunohost firewall reload)" \
+                        "To do, with an SSH session open: ufw allow SSH_PORT/tcp ; ufw allow 80,443/tcp ; ufw enable ; then ufw status (YunoHost: yunohost firewall reload)")"
+                    fail "$(t "aucun pare-feu actif sur cette machine" "no active firewall on this machine")" ;;
+            esac ;;
+    esac
+}
+
 case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; ssh_check ;;
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; ssh_check; firewall_check ;;
     rollback) rollback ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; ssh_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; ssh_check; firewall_check ;;
 esac
 
 echo

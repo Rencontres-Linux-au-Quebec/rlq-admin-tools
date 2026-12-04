@@ -9132,6 +9132,29 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.7.20261204.112117 - Step 7: firewall checked on every kind of machine, shown in red when inactive
+
+- Reason for the request: a YunoHost server ran with no active firewall and no program said so. The administrator asked that the
+  firewall be checked on every environment (Proxmox host, LXC container, VM) and shown in red when it is not active.
+- Changes: new functions local_firewall_state, firewall_banner, guests_without_firewall and firewall_check (step 7), called by the
+  check mode and by --update (check only in both). Header comment lists step 7. SCRIPT_VERSION set to 1.7.20261204.112117.
+  Proxmox host: "pve-firewall status" must say enabled, otherwise a red banner and [FAIL]; the network cards of the guests
+  (pct config, qm config) without firewall=1 are listed as [ATTN]. VM or physical server: ufw active, or an INPUT policy DROP or
+  REJECT, or an INPUT rule DROP, REJECT, YNH_INPUT or ufw-before-input (iptables), or an nftables input hook with policy drop;
+  otherwise a red banner and [FAIL]. LXC container: its own rules give [OK]; without them, [ATTN] pointing to the host, which
+  filters the containers (firewall=1 on the card).
+- Bugs fixed: symptom: no firewall on a server, and no program said so; diagnosis: system-hardening.sh had no firewall step (only
+  --ipv6-drop); fix: step 7.
+- Safeguards and edge cases: nothing is written (no ufw enable, no iptables rule, no pve-firewall start, no pct or qm set): a wrong
+  rule on a remote machine can cut SSH, so the commands are printed. A fail2ban chain (f2b-*) alone is not counted as a firewall.
+  Without root, unreadable rules give [ATTN] (not verified), never a false [FAIL]. A container is never [FAIL]: its filtering is
+  seen only from the host.
+- Checks performed: bash -n; test_system_hardening.py: 8 new tests OK (VM without firewall in red, ufw active, YNH_INPUT, fail2ban
+  alone, container, Proxmox inactive with a guest card without firewall=1, Proxmox active, read-only code). The 4 other failures
+  (collect account, notify, rollback) exist on main too (tools missing in the test machine). A default fake iptables (policy DROP)
+  is added to the test setUp so that the other tests keep their result.
+- Action required: git pull, then system-hardening.sh on each machine (Proxmox host first). Fix each red [FAIL] with an SSH session open.
+
 ### 1.6.20261203.225101 - IPv6 firewall: --ipv6-drop and --ipv6-accept
 
 - Title: new options that block incoming IPv6 on a host (ip6tables INPUT policy DROP) while keeping the administrator's access, and drop IPv6 fragments before conntrack (CVE-2026-139281).
