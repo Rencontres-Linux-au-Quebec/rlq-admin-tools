@@ -6405,6 +6405,29 @@ class AppLogLive215(unittest.TestCase):
             h.observe(self.ligne("Stopping erplibre.service", program="systemd"))
         self.assertEqual(len(self.lignes()), 1)
 
+    def test_239_lecture_coupee_dans_un_caractere_accentue(self):
+        """1.239 : le fichier fait plus de 64 Kio et la lecture de sa fin commence au milieu d'un caractère de plusieurs octets
+        (« ✔ » = E2 9C 94) : plus de UnicodeDecodeError (le programme s'arrêtait sur une alerte santé) ; la ligne coupée n'est jamais comparée,
+        une ligne déjà présente n'est pas écrite deux fois."""
+        ligne = "2026-12-04 10:07\tAlerte santé\t✔ nginx\thealth\n".encode("utf-8")
+        with open(self.h.path, "wb") as f:
+            f.write(b"x" * 1000 + b"\n")
+            while f.tell() < 70000:
+                f.write(ligne)
+        with open(self.h.path, "rb") as f:
+            donnees = f.read()
+        cible = donnees.index(b"\x94", len(donnees) - 65536 + 100)              # final size = cible + 65536: the read starts on 0x94
+        with open(self.h.path, "ab") as f:
+            f.write(b"y" * (cible + 65536 - len(donnees) - 1) + b"\n")
+        with open(self.h.path, "rb") as f:
+            f.seek(os.path.getsize(self.h.path) - 65536)
+            self.assertEqual(f.read(1), b"\x94")                                  # the read starts inside "✔"
+        when = time.time()
+        self.assertTrue(self.h.record("health", "Alerte santé depuis 10:07:45", "✔ Odoo", every=0, when=when))
+        avant = os.path.getsize(self.h.path)
+        self.assertFalse(self.m.LiveHistory(self.d).record("health", "Alerte santé depuis 10:07:45", "✔ Odoo", every=0, when=when))
+        self.assertEqual(os.path.getsize(self.h.path), avant)                     # same line: not written twice
+
     def test_sans_droit_d_ecrire(self):
         h = self.m.LiveHistory("/proc/aucun-droit")
         self.assertFalse(h.record("problem", "x"))
