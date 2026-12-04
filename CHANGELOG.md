@@ -1189,6 +1189,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.237.20261204.110738 - Health: an inactive firewall takes 10 points at once, then 10 more every 30 seconds
+
+- Reason for the request: on the YunoHost server, no firewall was active and nothing in the dashboard said so. The administrator asked
+  that an inactive firewall lower the health percentage by 10 points every 30 seconds, as a stopped service does.
+- Changes: new constants FIREWALL_TTL (30 s between two reads) and FIREWALL_STEP (30 s), new regex FIREWALL_RULE_RE, new state
+  _FIREWALL and functions firewall_state, _refresh_firewall and firewall_down_since (read in a thread, the display never waits).
+  StatusBar.penalties adds the cause ("firewall", "inactive"): 10 points at once, then 10 more every FIREWALL_STEP seconds.
+  health_cause_text names it "firewall inactive". Stats.health shows a red indicator "Firewall inactive since DATE" with the commands
+  to check. Three strings added to lang/app-log-live.fr.po. __version__ set to 1.237.20261204.110738.
+- Bugs fixed: symptom: a server with no firewall had a health of 100 %; diagnosis: the firewall was never read; fix: see above.
+- Safeguards and edge cases: active when ufw says "Status: active", or the INPUT policy is DROP or REJECT, or an INPUT rule drops,
+  rejects or jumps to YNH_INPUT (YunoHost). Read with "sudo -n" when not root (privileged()); when neither ufw nor iptables can be
+  read (no root, no sudo rule), the state is unknown and NO point is taken (never a false alarm). The time of the stop is kept between
+  two reads, so the penalty keeps growing; it goes back to zero as soon as the firewall is active again. Read-only: nothing is changed.
+- Checks performed: python3 -m py_compile; test_app_log_live_pare_feu.py: 9 tests OK (ufw active, ufw inactive with iptables open,
+  YNH_INPUT jump, DROP policy, unknown without rights, 10 then 30 points after 65 s, no penalty when active, cause text);
+  test_app_log_live_services.py: 40 tests OK; test_i18n: no failure for app-log-live (the 8 failures are on other programs, already on main).
+- Action required: git pull on the servers. On YunoHost, the health drops until "yunohost firewall reload" is run. A volunteer
+  without root needs a sudo rule for "ufw status" and "iptables -S INPUT", otherwise the state is unknown (no penalty).
+
 ### 1.236.20261203.194624 - Test suite: the French prompts and the fake ban script are fixed for the app-log-live tests
 
 - Title: the time-report prompt is translated; the ban-summary test and the chime/report menu test pass again; the Ctrl-C and ban tests are checked against the current behaviour.
