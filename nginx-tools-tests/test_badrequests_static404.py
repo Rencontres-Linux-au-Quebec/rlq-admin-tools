@@ -132,6 +132,29 @@ class Static404Ignored(unittest.TestCase):
         self.assertFalse(ignoree(ligne("GET /.git/config HTTP/1.1"), self.motifs))
         self.assertFalse(ignoree(ligne("GET / HTTP/1.1", statut=403), self.motifs))
 
+    def test_pages_legales_inexistantes_2_139(self):
+        # 2.139, 2.31.194.11 (2026-12-04, 04:10:42 to 04:10:56): 17 requests for legal-notice names that do not exist,
+        # no Referer, banned 24 h by nginx-badrequests. Exactly the 17 lines of the access log: none is counted any more.
+        chemins = ["/cgv", "/conditions-generales", "/conditions-generales-de-vente", "/impressum", "/informations-legales",
+                   "/infos-legales", "/legal", "/legal", "/legal-notice", "/mentions", "/mentions-legales", "/mentions-legales",
+                   "/mentions-legales-2", "/mentions-legales.html", "/mentions_legales", "/mentions_legales.html", "/mentionslegales"]
+        self.assertEqual(len(chemins), 17)
+        lignes = [directe(f"GET {c} HTTP/1.1") for c in chemins]
+        self.assertEqual(sum(ignoree(x, self.motifs) for x in lignes), 17)
+        for url in ("/mentions-legales.php", "/mentions_legales.php", "/mentions-legales/", "/cgv/", "/legal/", "/en_CA/mentions-legales"):
+            with self.subTest(url=url):
+                self.assertTrue(ignoree(directe(f"GET {url} HTTP/1.1"), self.motifs), url)
+                self.assertTrue(ignoree(directe(f"HEAD {url} HTTP/1.1"), self.motifs), url)
+
+    def test_pages_legales_gardent_les_refus_et_les_sondes(self):
+        for req in ("GET /mentions-legales/../../etc/passwd HTTP/1.1", "GET /legal/.env HTTP/1.1", "GET /cgv/.git/config HTTP/1.1",
+                    "GET /mentions/wp-login.php HTTP/1.1", "POST /mentions-legales HTTP/1.1", "GET /legal-notice/x/.env HTTP/1.1"):
+            with self.subTest(req=req):
+                self.assertFalse(ignoree(directe(req), self.motifs), req)
+        for statut in (400, 403, 405):
+            with self.subTest(statut=statut):
+                self.assertFalse(ignoree(directe("GET /mentions-legales HTTP/1.1", statut), self.motifs))
+
     def test_pas_de_pourcent(self):
         # a "%" alone is an interpolation error in a fail2ban configuration file
         r = bash("f2b_static404_regex")
