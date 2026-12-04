@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.236.20261203.194624"
+__version__ = "1.237.20261204.110738"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6146,6 +6146,10 @@ class Stats:
         indicator(0, "HTTP 5xx errors: " + (f"{n5}" if n5 else none_fem()), ["URL: " + self.top(self.errors[5], 5)] + self.http_error_detail(5) if n5 else (), (1, 5), n5)
         for level_s, text_s, detail_s in services_health():     # 1.222: the important services, since when a service is stopped
             indicator(level_s, text_s, detail_s, (1, 5), 0)
+        fw_since = firewall_down_since()                        # 1.237: a firewall that is not active is a problem (red), since when
+        if fw_since is not None:
+            indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
+                      [TR("check: ufw status ; iptables -S INPUT (sudo -n if not root)")], (1, 5), 1)
         if SITEMAP is not None:                                 # 1.142 --sitemap: the two kinds of 404
             if SITEMAP.paths is None:
                 indicator(1, TR("Sitemap not read yet: ") + (SITEMAP.error or TR("waiting for the first read")) + f" ({SITEMAP.url})", (), (1, 5), 0)
@@ -6950,6 +6954,55 @@ def services_down_since():
         return dict(_SERVICES_HEALTH.get("since", {}))
 
 
+# --- Pare-feu (1.237): a firewall that is not active costs health points, like a stopped service (see StatusBar.penalties) ---
+FIREWALL_TTL = 30                                      # seconds between two reads of the firewall rules
+FIREWALL_STEP = 30                                     # 10 points at once, then 10 more every FIREWALL_STEP s it stays inactive (as SERVICE_STEP)
+FIREWALL_RULE_RE = re.compile(r"^-A INPUT .*-j (DROP|REJECT|YNH_INPUT)\b")        # an INPUT rule that filters (YunoHost: a jump to YNH_INPUT)
+_FIREWALL = {"at": 0.0, "busy": False, "lock": threading.Lock(), "state": None, "since": None}
+
+
+def firewall_state():
+    """1.237: "active", "inactive", or None when unknown (neither ufw nor iptables can be read: no root and no "sudo -n" rule).
+    Active: ufw says "Status: active", or the INPUT policy is DROP or REJECT, or an INPUT rule drops, rejects or jumps to YNH_INPUT."""
+    code, output = lancer_root(["ufw", "status"], 10)
+    if code == 0 and "Status: active" in output:
+        return "active"
+    code, output = lancer_root(["iptables", "-S", "INPUT"], 10)
+    if code != 0:
+        return None
+    lines = [line.strip() for line in output.splitlines()]
+    if "-P INPUT DROP" in lines or "-P INPUT REJECT" in lines:
+        return "active"
+    if any(FIREWALL_RULE_RE.match(line) for line in lines):
+        return "active"
+    return "inactive"
+
+
+def _refresh_firewall():
+    """1.237: reads the firewall again (in a thread) and keeps the epoch since which it is inactive (None when active or unknown)."""
+    state = None
+    try:
+        state = firewall_state()
+    finally:
+        with _FIREWALL["lock"]:
+            now = time.time()
+            if state == "inactive":
+                kept = _FIREWALL["since"] if _FIREWALL["state"] == "inactive" else None
+                since = kept if kept is not None else now
+            else:
+                since = None
+            _FIREWALL.update(at=now, busy=False, state=state, since=since)
+
+
+def firewall_down_since():
+    """1.237: epoch since which the firewall is seen inactive, or None (active or unknown). Read in a thread every FIREWALL_TTL seconds."""
+    with _FIREWALL["lock"]:
+        if not _FIREWALL["busy"] and time.time() - _FIREWALL["at"] >= FIREWALL_TTL:
+            _FIREWALL["busy"] = True
+            threading.Thread(target=_refresh_firewall, daemon=True).start()
+        return _FIREWALL["since"]
+
+
 def services_health():
     """1.222: [(level, text, detail)] of the important services, as read by the last refresh (a new one starts every SERVICES_TTL seconds)."""
     with _SERVICES_HEALTH["lock"]:
@@ -7598,6 +7651,9 @@ class StatusBar:
         for name in services_down_names():                                  # 1.226: 10 points per stopped service; 1.232: 10 more every SERVICE_STEP s
             elapsed = max(0.0, now - since.get(name, now))
             out[("service", name)] = 10 * (1 + int(elapsed // SERVICE_STEP))
+        fw_since = firewall_down_since()                                    # 1.237: inactive firewall: 10 points at once, then 10 more every FIREWALL_STEP s
+        if fw_since is not None:
+            out[("firewall", "inactive")] = 10 * (1 + int(max(0.0, now - fw_since) // FIREWALL_STEP))
         return out
 
     def top_ips(self):
@@ -8156,6 +8212,8 @@ class Keyboard:
 
 def health_cause_text(cause):
     """1.227: the text of a cause of the health (see StatusBar.penalties)."""
+    if isinstance(cause, tuple) and cause[0] == "firewall":                  # 1.237
+        return TR("firewall inactive")
     if isinstance(cause, tuple):
         return TR("service {svc}").format(svc=cause[1])
     return {"SQLi": TR("SQL injection attempts"), "5xx": TR("5xx answers"), "4xx": TR("4xx answers"),

@@ -3959,6 +3959,15 @@ msgstr "Aucun changement du pourcentage de santé depuis le début de cette sess
 msgid "service {svc}"
 msgstr "service {svc}"
 
+msgid "firewall inactive"
+msgstr "pare-feu inactif"
+
+msgid "Firewall inactive since {when}"
+msgstr "Pare-feu inactif depuis {when}"
+
+msgid "check: ufw status ; iptables -S INPUT (sudo -n if not root)"
+msgstr "vérifier : ufw status ; iptables -S INPUT (sudo -n si pas root)"
+
 msgid "5xx answers"
 msgstr "réponses 5xx"
 
