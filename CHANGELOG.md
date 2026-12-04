@@ -5854,6 +5854,32 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.139.20261204.075338 - Step 9c: 404 on legal-notice pages that do not exist never counted by the jail nginx-badrequests
+
+- Reason for the request: on 2026-12-04 at 04:10, the address 2.31.194.11 (Hetzner, a rented server in Germany, no Referer, no
+  Odoo session) was banned 24 h by the jail nginx-badrequests. nginx-log-audit.sh --investigate gave a score of 2/7 and the verdict
+  "lift the ban". The administrator asked why the ban happened and what should change so that it does not happen again.
+- Diagnosis: the 17 counted hits are 404 answers to 15 guessed names of legal-notice pages (/mentions-legales, /mentions_legales,
+  /mentions-legales.html, /legal-notice, /impressum, /cgv, /conditions-generales-de-vente...), 16 distinct pages in 10 seconds. The
+  filter of nginx-badrequests (written by hand on the server) counts every 404 with maxretry 10 in 60 seconds. The rule of 2.122
+  ignores a 404 only when a Referer names the site itself, and these requests have none, so nothing exempted them. The two ".php"
+  requests of the same visitor are answered by nginx itself and are written only to blocked-probes.log, which the jail does not read.
+- Changes: f2b_static404_regex (step 9c) adds one line for the legal-notice names: GET or HEAD, status 404, first segment one of
+  mentions, mentionslegales, legal, cgv, conditions-generales, impressum, informations-legales, infos-legales (optional language
+  prefix, optional suffix and trailing slash). f2b_static404_local: header comment updated. SCRIPT_VERSION set to 2.139.20261204.075338.
+  The file filter.d/nginx-badrequests.local is rewritten by --update (it is generated, the hand-written filter is still not touched).
+- Bugs fixed: symptom: an address with no account on the site banned 24 h for 17 guessed page names; diagnosis: see above; fix: those
+  404 are ignored by the .local file, the other statuses and the probes (dot files, "..", POST, other names) still count.
+- Safeguards and edge cases: only GET and HEAD, only 404 (a 400, 403 or 405 still counts), never ".." in the path, never a name
+  starting with a dot, never a POST (form sendings are counted as before). The names are fixed: /wp-login.php, /.env, /.git/config
+  and /phpmyadmin still count. Limit: a robot that tests other names (for example /contact-us) is still banned after 10 errors in
+  60 seconds; a higher maxretry is a separate decision, not part of this change.
+- Checks performed: bash -n nginx-hardening.sh; test_badrequests_static404.py: 15 tests OK, including the 17 lines of 2026-12-04
+  (all ignored), the probes and other statuses (still counted), and the Odoo cases of 2.120 to 2.122.
+- Action required: on the Odoo PROD server: cd /opt/rlq-admin-tools && git pull, then nginx-hardening.sh --update; check with
+  fail2ban-regex /var/log/nginx/rencontres_linux_quebec_prod-access.log /etc/fail2ban/filter.d/nginx-badrequests.conf (the "Ignored"
+  count goes up by 17 for that log). Then decide on the unban of 2.31.194.11 (nginx-log-audit.sh --unban 2.31.194.11).
+
 ### 2.138.20261203.223000 - Options --ipv6-drop and --ipv6-accept: block incoming IPv6 from outside, keep lo open
 
 - Reason for the request: the administrator wants the incoming IPv6 traffic from outside blocked, to neutralise the path of CVE-2026-139281,

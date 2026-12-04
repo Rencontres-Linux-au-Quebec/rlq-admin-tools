@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.138.20261203.223000"
+readonly SCRIPT_VERSION="2.139.20261204.075338"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -3787,18 +3787,24 @@ f2b_static404_regex() {   # ignoreregex lines (one per line): 404 on static reso
     # a published one, a page reserved to signed-in members. Never ".." nor a name starting with a dot.
     local nodot='(?:\.\.|/\.)'
     local routes='chat|discuss|event|shop|blog|forum|slides|survey|my|odoo|mail|calendar|appointment|jobs|profile'
+    # 2.139: legal-notice pages that do not exist on the site (2026-12-04, 2.31.194.11: 17 requests in 14 s for /mentions-legales,
+    # /mentions_legales.html, /cgv, /legal-notice, /impressum... with no Referer, so the rule of 2.122 did not apply). A visitor
+    # who types or guesses such a name is not a probe. Only GET/HEAD, only status 404, never ".." nor a name starting with a dot.
+    local legal='mentions|mentionslegales|legal|cgv|conditions-generales|impressum|informations-legales|infos-legales'
     printf '%s\n' \
         "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/[A-Za-z0-9_]+/static/(?:$seg/)*$seg\\.$ext$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/web/(?:image|assets)(?:/[^\" ?]*)?$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/website/image(?:/[^\" ?]*)?$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*$nodot)$lang/(?:$routes)(?:/[^\" ?]*)?$tail" \
+        "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/(?:$legal)[^\" ?/]*/?$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*$nodot)/[^\" ]* HTTP/[0-9.]+\" 404 [0-9-]+ \"https?://([^/\"]+)(?:/[^\"]*)?\" \"[^\"]*\" host=\"\\1\""
 }
 f2b_static404_local() {   # $1 filter .conf of the jail: content of the .local file (stdout)
     echo "$F2B_BADREQ_MARK"
     echo "# 404 answered to a browser of Odoo on static files (icons of modules missing on the disk, deleted images,"
     echo "# bundles of a previous version), pages hidden to this visitor (unpublished, members only, /chat/ links of internal"
-    echo "# users) and 404 reached from a link of the site itself: never a probe, never counted. See CHANGELOG.md, nginx-hardening.sh 2.120-2.122."
+    echo "# users), 404 reached from a link of the site itself, and legal-notice pages that do not exist (2.139): never a probe,"
+    echo "# never counted. See CHANGELOG.md, nginx-hardening.sh 2.120-2.139."
     echo "[Definition]"
     if grep -Eq '^[[:space:]]*ignoreregex[[:space:]]*=' "$1" 2>/dev/null; then
         echo "ignoreregex = %(known/ignoreregex)s"
