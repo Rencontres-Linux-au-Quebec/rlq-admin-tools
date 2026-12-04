@@ -57,6 +57,10 @@ class SystemHardening(EnvTest):
         self.mock("aideinit", f'echo "$@" >> {self.d}/aideinit.log; echo base > {self.chemins["SYSTEM_HARDENING_AIDE_DB"]}/aide.db')
         self.mock("python3", f'echo "$@" >> {self.d}/mail.log; exit 0')          # only the mail call of the program goes through python3
         self.mock("iptables", 'echo "-P INPUT DROP"')                       # 1.7: an active firewall by default (step 7)
+        self.mock("fail2ban-client", 'case "$1" in ping) echo pong;; status) if [ -z "${2:-}" ]; then printf "Status\\n|- Number of jail:\\t1\\n|- Jail list:\\tsshd\\n"; '
+                                     'else printf "   |- Banned IP list:\\t\\n"; fi;; esac')   # 1.9: fail2ban running with the sshd jail
+        self.chemins["SYSTEM_HARDENING_IPTABLES_DIR"] = self.path("iptables", "x")[:-2]
+        self.chemins["SYSTEM_HARDENING_STATE_DIR"] = self.path("state-sh", "x")[:-2]
 
     def machine(self, os_name, virt):
         """virt: lxc (container), kvm (VM), proxmox (host: pveversion present, no virtualization)."""
@@ -440,12 +444,135 @@ class SystemHardening(EnvTest):
         rc, out, err = self.lancer()
         self.assertIn("AUCUN PARE-FEU ACTIF", out, out + err)
 
-    def test_pare_feu_conteneur_renvoie_a_l_hote(self):
+    def test_pare_feu_conteneur_absent_en_rouge(self):
+        """1.9 : le conteneur doit se filtrer lui-même (le pare-feu de Proxmox n'est pas utilisé) : bannière rouge et ÉCHEC."""
         self.machine("debian12", "lxc")
         self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n"')
         rc, out, err = self.lancer()
-        self.assertIn("aucun pare-feu dans ce conteneur", out, out + err)
-        self.assertNotIn("AUCUN PARE-FEU ACTIF", out)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("AUCUN PARE-FEU DANS CE CONTENEUR", out)
+        self.assertIn("[ÉCHEC] aucun pare-feu actif dans ce conteneur : system-hardening.sh --update", out)
+        self.assertNotIn("firewall=1", out)
+
+    # --- 1.9 : pare-feu du conteneur appliqué par --update, fail2ban vérifié --------------------------------------------
+    def faux_iptables(self, refuser=""):
+        """iptables / ip6tables simulés avec un état : politique, chaînes, saut depuis INPUT ; chaque appel dans iptables.log."""
+        for cmd in ("iptables", "ip6tables"):
+            etat = os.path.join(self.d, f"{cmd}.etat")
+            self.write(f"{cmd}.etat", "-P INPUT ACCEPT\n")
+            self.mock(cmd, f'''echo "{cmd} $*" >> {self.d}/iptables.log
+e={etat}
+case "$*" in
+  {refuser or "__rien__"}) exit 1;;
+  "-S INPUT") cat "$e";;
+  "-S") cat "$e"; [ -f {self.d}/bannis ] && cat {self.d}/bannis;;
+  "-S RLQ_INPUT") grep -q "^-N RLQ_INPUT" "$e" || exit 1; grep "RLQ_INPUT" "$e";;
+  "-N RLQ_INPUT") grep -q "^-N RLQ_INPUT" "$e" && exit 1; echo "-N RLQ_INPUT" >> "$e";;
+  "-F RLQ_INPUT") sed -i "/^-A RLQ_INPUT/d" "$e";;
+  "-P INPUT DROP") sed -i "s/^-P INPUT .*/-P INPUT DROP/" "$e";;
+  "-P INPUT ACCEPT") sed -i "s/^-P INPUT .*/-P INPUT ACCEPT/" "$e";;
+  "-C "*) a="$*"; r="${{a#-C }}"; grep -qxF -- "-A $r" "$e" || exit 1;;
+  "-A "*) echo "$*" >> "$e";;
+  "-D "*) a="$*"; r="${{a#-D }}"; grep -vxF -- "-A $r" "$e" > "$e.t"; mv "$e.t" "$e";;
+  "-X RLQ_INPUT") sed -i "/RLQ_INPUT/d" "$e";;
+esac
+exit 0''')
+            self.mock(f"{cmd}-save", f'cat {etat}')
+            self.mock(f"{cmd}-restore", f'cat > {etat}; echo "{cmd}-restore" >> {self.d}/iptables.log')
+        self.mock("ss", 'echo "LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:((\\"sshd\\",pid=1,fd=3))"')
+        self.mock("sshd", 'echo "port 2222"')
+        regles = self.path("iptables", "rules.v4")
+        self.mock("netfilter-persistent", f'echo "save" >> {self.d}/iptables.log; cat {self.d}/iptables.etat > {regles}; echo ":f2b-sshd - [0:0]" >> {regles}')
+
+    def test_19_update_conteneur_applique_iptables(self):
+        self.machine("debian12", "lxc")
+        self.faux_iptables()
+        rc, out, err = self.lancer("--update", "--yes")
+        log = self.lire(os.path.join(self.d, "iptables.log"))
+        self.assertIn("iptables -A RLQ_INPUT -p tcp --dport 2222 -j ACCEPT", log, out + err)
+        self.assertIn("iptables -A RLQ_INPUT -p tcp --dport 80 -j ACCEPT", log)
+        self.assertIn("iptables -A RLQ_INPUT -p tcp --dport 443 -j ACCEPT", log)
+        self.assertIn("ip6tables -A RLQ_INPUT -p ipv6-icmp -j ACCEPT", log)
+        self.assertLess(log.index("iptables -A RLQ_INPUT -p tcp --dport 2222"), log.index("iptables -P INPUT DROP"))   # SSH open BEFORE the DROP
+        self.assertIn("iptables -A INPUT -j RLQ_INPUT", log)
+        self.assertIn("pare-feu actif dans ce conteneur ; ports ouverts : 80 443 2222", out)
+        regles = self.lire(self.path("iptables", "rules.v4"))
+        self.assertIn("-P INPUT DROP", regles)
+        self.assertNotIn("f2b-", regles)                                        # fail2ban recreates its chains itself
+        self.assertTrue(any(n.startswith("iptables-before-") for n in os.listdir(self.chemins["SYSTEM_HARDENING_STATE_DIR"])))
+        self.assertEqual(rc, 0, out + err)
+        rc, out, err = self.lancer("--update", "--yes")                       # second run: already active, nothing applied again
+        self.assertIn("[OK] pare-feu actif dans ce conteneur", out)
+        rc, out, err = self.lancer("--rollback")
+        self.assertIn("chaîne RLQ_INPUT retirée, politique INPUT ACCEPT", out, out + err)
+        self.assertIn("-P INPUT ACCEPT", self.lire(os.path.join(self.d, "iptables.etat")))
+
+    def test_19_update_sans_terminal_ni_yes_ne_change_rien(self):
+        self.machine("debian12", "lxc")
+        self.faux_iptables()
+        rc, out, err = self.lancer("--update")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("pas de terminal pour confirmer ; relancer avec --update --yes", out)
+        self.assertNotIn("-P INPUT DROP", self.lire(os.path.join(self.d, "iptables.log")) if os.path.exists(os.path.join(self.d, "iptables.log")) else "")
+
+    def test_19_iptables_refuse_regles_remises(self):
+        self.machine("debian12", "lxc")
+        self.faux_iptables(refuser="-A RLQ_INPUT -m conntrack*")
+        rc, out, err = self.lancer("--update", "--yes")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("iptables a refusé une règle dans ce conteneur", out)
+        self.assertIn("iptables-restore", self.lire(os.path.join(self.d, "iptables.log")))
+        self.assertNotIn("-P INPUT DROP", self.lire(os.path.join(self.d, "iptables.etat")))
+
+    def test_19_yunohost_reload_apres_port_ssh(self):
+        self.machine("debian12", "lxc")
+        self.faux_iptables()
+        etat = os.path.join(self.d, "iptables.etat")
+        self.mock("yunohost", f'''echo "yunohost $*" >> {self.d}/yunohost.log
+case "$*" in
+  "firewall list") printf "opened_ports:\\n  tcp:\\n    - 22\\n    - 80\\n    - 443\\n  udp:\\n    - 53\\n";;
+  "firewall reload") echo "-A INPUT -j YNH_INPUT" >> {etat};;
+esac''')
+        rc, out, err = self.lancer("--update", "--yes")
+        log = self.lire(os.path.join(self.d, "yunohost.log"))
+        self.assertIn("yunohost firewall allow TCP 2222 --no-reload", log, out + err)
+        self.assertLess(log.index("allow TCP 2222"), log.index("firewall reload"))
+        self.assertNotIn("RLQ_INPUT", self.lire(etat))                        # YunoHost owns its rules
+        self.assertIn("pare-feu actif dans ce conteneur", out)
+        self.assertEqual(rc, 0, out + err)
+
+    def test_19_bigbluebutton_jamais_modifie(self):
+        self.machine("debian12", "lxc")
+        self.faux_iptables()
+        self.mock("bbb-conf", "exit 0")
+        rc, out, err = self.lancer("--update", "--yes")
+        self.assertIn("serveur BigBlueButton, non modifié", out, out + err)
+        self.assertNotIn("-P INPUT DROP", self.lire(os.path.join(self.d, "iptables.etat")))
+
+    def test_19_fail2ban_bannis_absents_du_pare_feu(self):
+        self.machine("debian12", "lxc")
+        self.mock("fail2ban-client", 'case "$1" in ping) echo pong;; status) if [ -z "${2:-}" ]; then printf "|- Jail list:\\tsshd, nginx-blocked-probes\\n"; '
+                                     'elif [ "$2" = sshd ]; then printf "   |- Banned IP list:\\t1.2.3.4 5.6.7.8\\n"; else printf "   |- Banned IP list:\\t\\n"; fi;; esac')
+        self.mock("iptables", 'case "$*" in "-S INPUT") echo "-P INPUT DROP";; "-S") printf -- "-P INPUT DROP\\n-A f2b-sshd -s 1.2.3.4/32 -j REJECT\\n";; esac')
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fail2ban actif : 2 jail(s) (sshd nginx-blocked-probes)", out)
+        self.assertIn("absentes du pare-feu (le bannissement ne bloque rien) : 5.6.7.8 (sshd)", out)
+        self.assertNotIn("1.2.3.4 (sshd)", out)
+
+    def test_19_fail2ban_absent_installe_par_update(self):
+        self.machine("debian12", "lxc")
+        os.remove(os.path.join(self.bin, "fail2ban-client"))
+        rc, out, err = self.lancer()
+        self.assertIn("[ÉCHEC] fail2ban absent : system-hardening.sh --update", out, out + err)
+        self.lancer("--update", "--yes")
+        self.assertIn("fail2ban", self.lire(self.installed).split())
+
+    def test_19_fail2ban_hors_conteneur_non_verifie(self):
+        self.machine("debian12", "kvm")
+        os.remove(os.path.join(self.bin, "fail2ban-client"))
+        rc, out, err = self.lancer()
+        self.assertNotIn("fail2ban absent", out, out + err)
 
     def test_pare_feu_proxmox_inactif_et_invites_sans_firewall(self):
         self.machine("debian13", "proxmox")

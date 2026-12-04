@@ -18,8 +18,11 @@
 #      BigBlueButton recordings, Proxmox storage), baseline created once, checked every day.
 #   4. A daily summary by e-mail (--notify, systemd timer), sent with the mail settings of the suite (apps/_courriel.py):
 #      security updates installed, reboot pending, AIDE differences, audit events.
-#   7. Firewall (check only, shown in red when inactive): pve-firewall and guest cards with firewall=1 on a Proxmox host,
-#      ufw / iptables / nftables on a VM, local rules or the host's filtering for an LXC container.
+#   7. Firewall (shown in red when inactive): pve-firewall and guest cards with firewall=1 on a Proxmox host, ufw / iptables /
+#      nftables on a VM (check only). 1.9: an LXC container needs its OWN firewall (the Proxmox firewall is not used): with
+#      --update, "yunohost firewall reload" on YunoHost, otherwise iptables rules (lo, replies, ICMP, SSH, 80, 443; policy DROP)
+#      saved by iptables-persistent. Never on a BigBlueButton server (its installer manages ufw).
+#   8. fail2ban (1.9), in a container: installed, started, jails loaded, and every banned address really in the firewall.
 #
 # NO DANGER BY DEFAULT: without --update, it ONLY checks and changes nothing. --update installs the packages and writes ONLY files
 # of its own (52rlq-unattended-upgrades, 60-rlq-hardening.rules, 99_rlq_exclusions, system-hardening-notify.*), plus ONE line of
@@ -32,6 +35,10 @@
 # /etc/sudoers.d/rlq-* (one per role, password kept 10 minutes); --rollback removes the files. See roles_apply.
 #
 # --ipv6-drop / --ipv6-accept change the IPv6 firewall (ip6tables): only with --update, see ipv6fw_appliquer.
+#
+# 1.9, only in a container and with --update (FIREWALL=yes): the iptables chain RLQ_INPUT, the INPUT policy DROP and
+# /etc/iptables/rules.v4 (rules.v6), after a copy of the previous rules in /var/lib/system-hardening; --rollback removes the
+# chain and puts the policy back to ACCEPT. FAIL2BAN=yes: fail2ban installed and started.
 #
 # Usage : system-hardening.sh [OPTION]...
 #
@@ -67,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.8.20261204.142142"
+readonly SCRIPT_VERSION="1.9.20261204.160157"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -93,6 +100,8 @@ HOME_ROOT="${SYSTEM_HARDENING_HOME_ROOT:-/home}"
 ROOT_HOME="${SYSTEM_HARDENING_ROOT_HOME:-/root}"
 MAIL_CONF="${NGINX_TOOLS_MAIL_CONF:-/etc/default/nginx-tools-mail.conf}"
 ODOO_CONF_CANDIDATES="${SYSTEM_HARDENING_ODOO_CONFS:-/etc/odoo/*.conf /opt/odoo/erplibre/config.conf /home/*/git/erplibre/config.conf}"
+IPTABLES_DIR="${SYSTEM_HARDENING_IPTABLES_DIR:-/etc/iptables}"          # 1.9: rules.v4 / rules.v6 of iptables-persistent
+STATE_DIR="${SYSTEM_HARDENING_STATE_DIR:-/var/lib/system-hardening}"    # 1.9: copies of the firewall rules before a change
 
 # Files written by this program (and only these: --rollback removes them).
 UU_FILE="$APT_CONF_DIR/52rlq-unattended-upgrades"
@@ -208,17 +217,17 @@ usage() {
     opt "--rollback" "$(t "retire les fichiers écrits par --update (les paquets restent installés)" "remove the files written by --update (packages stay installed)")"
     opt "--sudo-roles" "$(t "rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes, rlq-role-run et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min)" \
         "sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups, rlq-role-run and /etc/sudoers.d/rlq-* (password kept 10 min)")"
-    opt "--update" "$(t "applique : paquets, configuration, règles d'audit, référence d'AIDE, minuteur quotidien (root)" \
-        "apply: packages, configuration, audit rules, AIDE baseline, daily timer (root)")"
+    opt "--update" "$(t "applique : paquets, configuration, règles d'audit, référence d'AIDE, minuteur quotidien, pare-feu du conteneur, fail2ban (root)" \
+        "apply: packages, configuration, audit rules, AIDE baseline, daily timer, container firewall, fail2ban (root)")"
     opt "-v, --verbose" "$(t "affiche chaque commande système" "print each system command")"
     opt "--version" "$(t "affiche la version et quitte" "show the version and exit")"
-    opt "--yes" "$(t "avec --update : confirme --ipv6-drop / --ipv6-accept sans question" "with --update: confirms --ipv6-drop / --ipv6-accept without asking")"
+    opt "--yes" "$(t "avec --update : confirme --ipv6-drop / --ipv6-accept et le pare-feu du conteneur sans question" "with --update: confirms --ipv6-drop / --ipv6-accept and the container firewall without asking")"
     echo
     printf '%s\n' "$(t "Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.example) :" \
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -226,10 +235,10 @@ usage() {
 # load_settings: values of the configuration file(s), defaults otherwise (the command line has priority, read afterwards).
 load_settings() {
     VERBOSE=0; yes_value "${CFG[VERBOSE]:-no}" && VERBOSE=1
-    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1
+    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1
     local key var
     for key in UNATTENDED_UPGRADES:DO_UU AUDITD:DO_AUDIT AIDE:DO_AIDE NOTIFY:DO_NOTIFY_TIMER AUTOMATIC_REBOOT:AUTO_REBOOT \
-               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS; do
+               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN; do
         var="${key#*:}"; key="${key%%:*}"
         [[ -n "${CFG[$key]:-}" ]] || continue
         if yes_value "${CFG[$key]}"; then printf -v "$var" '%s' 1
@@ -261,7 +270,7 @@ show_config() {
         if (( ${#CFG_FICHIERS[@]} > 1 )); then read_files+=" ($(t "le dernier l'emporte" "the last one wins"))"; fi
     fi
     echo "$(t "Configuration lue :" "Configuration read:") $read_files"
-    echo "  $(t "Options :" "Options:") --lang $UI_LANG · unattended-upgrades $(onoff "$DO_UU") · $(t "redémarrage automatique" "automatic reboot") $(onoff "$AUTO_REBOOT")$( (( AUTO_REBOOT == 1 )) && echo " ($REBOOT_TIME)") · auditd $(onoff "$DO_AUDIT") · AIDE $(onoff "$DO_AIDE") ($AIDE_SUMS)${AIDE_EXTRA:+ (+$AIDE_EXTRA)} · $(t "courriel quotidien" "daily mail") $(onoff "$DO_NOTIFY_TIMER") ($NOTIFY_TIME) · $(t "ligne de commande prioritaire" "command line has priority")"
+    echo "  $(t "Options :" "Options:") --lang $UI_LANG · unattended-upgrades $(onoff "$DO_UU") · $(t "redémarrage automatique" "automatic reboot") $(onoff "$AUTO_REBOOT")$( (( AUTO_REBOOT == 1 )) && echo " ($REBOOT_TIME)") · auditd $(onoff "$DO_AUDIT") · AIDE $(onoff "$DO_AIDE") ($AIDE_SUMS)${AIDE_EXTRA:+ (+$AIDE_EXTRA)} · $(t "courriel quotidien" "daily mail") $(onoff "$DO_NOTIFY_TIMER") ($NOTIFY_TIME) · $(t "pare-feu du conteneur" "container firewall") $(onoff "$DO_FIREWALL") · fail2ban $(onoff "$DO_FAIL2BAN") · $(t "ligne de commande prioritaire" "command line has priority")"
     for f in ${CFG_PROBLEMES[@]+"${CFG_PROBLEMES[@]}"}; do
         echo "  [ATTN] $(t "valeur de configuration ignorée :" "configuration value ignored:") $f" >&2
     done
@@ -362,6 +371,28 @@ write_if_changed() {
 }
 
 systemd_running() { [[ -d /run/systemd/system ]] || [[ -n "${NGINX_TOOLS_TESTS:-}" ]]; }
+
+# local_firewall_state: "active", "inactive" or "unknown" (the rules cannot be read without root). Defined here: --notify uses it (1.9).
+local_firewall_state() {
+    local regles
+    if have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then echo active; return 0; fi
+    if have iptables; then
+        if ! regles="$(iptables -S INPUT 2>/dev/null)"; then
+            is_root || { echo unknown; return 0; }
+            regles=""
+        fi
+        # A fail2ban chain (f2b-*) alone is not a firewall: it only blocks the banned addresses, so it is not listed here.
+        if grep -Eq '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)' <<<"$regles"; then echo active; return 0; fi
+    fi
+    if have nft && nft list ruleset 2>/dev/null | grep -Eq 'hook input .*policy (drop|reject)'; then echo active; return 0; fi
+    echo inactive
+}
+# fail2ban_running: fail2ban installed and its server answering (1.9; used by --notify and step 8).
+fail2ban_running() {
+    have fail2ban-client || return 1
+    if have systemctl && systemd_running; then systemctl is-active --quiet fail2ban 2>/dev/null && return 0; fi
+    fail2ban-client ping >/dev/null 2>&1
+}
 
 # ------------------------------------------------------------------------------------------------------------------------
 # 1. unattended-upgrades: security updates only
@@ -946,6 +977,14 @@ notify() {
         if [[ -n "$alert_counts" ]]; then add "[ATTN] $(t "audit, changements sensibles depuis hier :" "audit, sensitive changes since yesterday:") $alert_counts : ausearch -k CLE -i --start yesterday"; attention=1
         elif [[ -n "$counts" ]]; then add "[INFO] $(t "audit, événements depuis hier :" "audit, events since yesterday:") $counts"; fi
     fi
+    if in_container && is_root; then                                     # 1.9: the container filters itself (no Proxmox firewall)
+        if (( DO_FIREWALL == 1 )) && [[ "$(local_firewall_state)" == inactive ]]; then
+            add "[FAIL] $(t "aucun pare-feu actif dans ce conteneur : system-hardening.sh --update" "no active firewall in this container: system-hardening.sh --update")"; attention=1
+        fi
+        if (( DO_FAIL2BAN == 1 )) && ! fail2ban_running; then
+            add "[FAIL] $(t "fail2ban arrêté ou absent : system-hardening.sh --update" "fail2ban stopped or missing: system-hardening.sh --update")"; attention=1
+        fi
+    fi
     if (( attention == 0 )); then add "[OK] $(t "rien à signaler" "nothing to report")"; fi
     printf '%s' "$body"
     if (( attention == 0 && NOTIFY_ALWAYS == 0 )); then return 0; fi
@@ -987,6 +1026,7 @@ rollback() {
     collect_rollback
     roles_rollback
     if (( ROLLBACK_COLLECT == 1 )); then removed=1; fi
+    if fw_rollback; then removed=1; fi
     for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
         if [[ -f "$f" ]]; then rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; removed=1; fi
     done
@@ -1484,26 +1524,12 @@ ssh_check() {
     esac
 }
 
-# --- 7. Firewall (1.7): an active firewall on every kind of machine. Check only, nothing is written: a wrong rule on a remote ---
-# machine can cut SSH, so the commands to run are printed and left to the administrator.
+# --- 7. Firewall (1.7): an active firewall on every kind of machine. firewall_check only reads; a wrong rule on a remote ---
+# machine can cut SSH, so on a VM or a host the commands to run are printed and left to the administrator.
 #   Proxmox host: pve-firewall enabled, and the network cards of the guests (pct/qm config) with firewall=1.
 #   VM or physical server: ufw active, or an INPUT chain that filters (iptables or nftables).
-#   LXC container: its own rules if any; otherwise the filtering belongs to the Proxmox host (firewall=1 on its card): [ATTN].
-# local_firewall_state: "active", "inactive" or "unknown" (the rules cannot be read without root).
-local_firewall_state() {
-    local regles
-    if have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then echo active; return 0; fi
-    if have iptables; then
-        if ! regles="$(iptables -S INPUT 2>/dev/null)"; then
-            is_root || { echo unknown; return 0; }
-            regles=""
-        fi
-        # A fail2ban chain (f2b-*) alone is not a firewall: it only blocks the banned addresses, so it is not listed here.
-        if grep -Eq '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)' <<<"$regles"; then echo active; return 0; fi
-    fi
-    if have nft && nft list ruleset 2>/dev/null | grep -Eq 'hook input .*policy (drop|reject)'; then echo active; return 0; fi
-    echo inactive
-}
+#   LXC container (1.9): its OWN rules, in red when there are none (the Proxmox firewall is not used to filter the containers);
+#   --update applies them (firewall_apply, below).
 firewall_banner() {
     echo "${C_RED}  ==============================================================================================${C_RESET}"
     echo "${C_RED}  !! $1 !!${C_RESET}"
@@ -1548,11 +1574,14 @@ firewall_check() {
             fi ;;
         container:*)
             etat="$(local_firewall_state)"
-            if [[ "$etat" == active ]]; then
-                pass "$(t "pare-feu actif dans ce conteneur" "firewall active in this container")"
-            else
-                warn "$(t "aucun pare-feu dans ce conteneur : le filtrage doit se faire sur" "no firewall in this container: the filtering must be done on") $(host_word) ($(t "carte réseau avec firewall=1, et pve-firewall actif : system-hardening.sh sur l'hôte le vérifie" "network card with firewall=1, and pve-firewall active: system-hardening.sh on the host checks it"))"
-            fi ;;
+            case "$etat" in
+                active) pass "$(t "pare-feu actif dans ce conteneur" "firewall active in this container")" ;;
+                unknown) warn "$(t "pare-feu non vérifié sans root (iptables -S INPUT)" "firewall not checked without root (iptables -S INPUT)")" ;;
+                *)
+                    firewall_banner "$(t "AUCUN PARE-FEU DANS CE CONTENEUR : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES" "NO FIREWALL IN THIS CONTAINER: EVERY LISTENING PORT CAN BE REACHED")"
+                    echo "  $(t "Le conteneur doit filtrer lui-même son entrée (le pare-feu de Proxmox n'est pas utilisé)." "The container must filter its own input (the Proxmox firewall is not used).")"
+                    fail "$(t "aucun pare-feu actif dans ce conteneur : system-hardening.sh --update" "no active firewall in this container: system-hardening.sh --update")" ;;
+            esac ;;
         *)
             etat="$(local_firewall_state)"
             case "$etat" in
@@ -1567,13 +1596,218 @@ firewall_check() {
     esac
 }
 
+# --- 7 (apply). Firewall of a container (1.9): with --update, an LXC container gets its own firewall when nothing filters its ---
+# input. YunoHost: its own firewall ("yunohost firewall reload"), after allowing the SSH port(s) in it. Otherwise: the iptables
+# chain RLQ_INPUT (lo, ESTABLISHED,RELATED, ICMP, TCP SSH ports, 80, 443), jumped to at the END of INPUT (the fail2ban chains,
+# inserted at the top, keep blocking first), then the policy DROP; the same in IPv6 unless its policy is already DROP
+# (--ipv6-drop). The previous rules are copied to STATE_DIR first and restored if a command fails. Saved by iptables-persistent
+# (netfilter-persistent save), without the f2b-* lines (fail2ban creates its chains itself at start). A BigBlueButton server is
+# never touched (its installer manages ufw and its UDP media ports). Confirmation asked unless --yes.
+FW_CHAIN="RLQ_INPUT"
+
+# fw_ssh_ports: TCP ports of sshd (listening sockets, sshd -T, the port of the current SSH session); 22 when nothing is found.
+fw_ssh_ports() {
+    local ports
+    ports="$({
+        ss -H -tlnp 2>/dev/null | awk '/users:\(\("sshd"/ { n = split($4, a, ":"); print a[n] }' || true
+        sshd -T 2>/dev/null | awk '$1 == "port" {print $2}' || true
+        if [[ -n "${SSH_CONNECTION:-}" ]]; then awk '{print $4}' <<<"$SSH_CONNECTION"; fi
+    } | grep -E '^[0-9]+$' | sort -un || true)"
+    [[ -n "$ports" ]] || ports=22
+    printf '%s\n' "$ports"
+}
+fw_open_ports() { { fw_ssh_ports; echo 80; echo 443; } | sort -un; }
+
+# fw_fill iptables|ip6tables PORT...: the chain RLQ_INPUT (emptied first), the jump from INPUT, then the policy DROP.
+fw_fill() {
+    local cmd="$1" port
+    shift
+    "$cmd" -N "$FW_CHAIN" 2>/dev/null || "$cmd" -F "$FW_CHAIN" || return 1
+    "$cmd" -A "$FW_CHAIN" -i lo -j ACCEPT || return 1
+    "$cmd" -A "$FW_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || return 1
+    if [[ "$cmd" == ip6tables ]]; then "$cmd" -A "$FW_CHAIN" -p ipv6-icmp -j ACCEPT || return 1
+    else "$cmd" -A "$FW_CHAIN" -p icmp -j ACCEPT || return 1; fi
+    for port in "$@"; do "$cmd" -A "$FW_CHAIN" -p tcp --dport "$port" -j ACCEPT || return 1; done
+    "$cmd" -C INPUT -j "$FW_CHAIN" 2>/dev/null || "$cmd" -A INPUT -j "$FW_CHAIN" || return 1
+    for port in "$@"; do "$cmd" -C "$FW_CHAIN" -p tcp --dport "$port" -j ACCEPT 2>/dev/null || return 1; done    # SSH really open before DROP
+    "$cmd" -P INPUT DROP || return 1
+}
+
+# fw_save: iptables-persistent installed, rules saved, f2b-* lines removed from the saved files.
+fw_save() {
+    local f
+    if ! have netfilter-persistent; then
+        if have debconf-set-selections; then
+            printf '%s\n' "iptables-persistent iptables-persistent/autosave_v4 boolean false" \
+                          "iptables-persistent iptables-persistent/autosave_v6 boolean false" | debconf-set-selections 2>/dev/null || true
+        fi
+        pkg_install iptables-persistent || { warn "$(t "règles actives, mais non sauvegardées : elles disparaîtront au redémarrage" "rules active, but not saved: they will be lost at the next reboot")"; return 0; }
+    fi
+    if ! run netfilter-persistent save >/dev/null 2>&1; then
+        warn "$(t "netfilter-persistent save a échoué : règles actives jusqu'au redémarrage" "netfilter-persistent save failed: rules active until reboot")"
+        return 0
+    fi
+    for f in "$IPTABLES_DIR/rules.v4" "$IPTABLES_DIR/rules.v6"; do
+        if [[ -f "$f" ]] && grep -q 'f2b-' "$f"; then sed -i '/f2b-/d' "$f"; fi
+    done
+    pass "$(t "règles sauvegardées pour le redémarrage :" "rules saved for the next reboot:") $IPTABLES_DIR/rules.v4 (netfilter-persistent)"
+}
+
+# fw_confirm TEXT: true when the change may be applied (--yes, or "yes" typed on a terminal).
+fw_confirm() {
+    local reponse
+    (( YES_CONFIRM == 1 )) && return 0
+    if [[ ! -t 0 ]]; then
+        fail "$(t "pare-feu non appliqué : pas de terminal pour confirmer ; relancer avec --update --yes" "firewall not applied: no terminal to confirm; run again with --update --yes")"
+        return 1
+    fi
+    read -r -p "  $1 [$(t "o/N" "y/N")] " reponse || reponse=""
+    case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) return 0 ;; esac
+    fail "$(t "pare-feu non appliqué (réponse non)" "firewall not applied (answer no)")"
+    return 1
+}
+
+# fw_yunohost_allowed: TCP ports allowed by the YunoHost firewall (yunohost firewall list), one per line.
+fw_yunohost_allowed() {
+    yunohost firewall list 2>/dev/null | awk 'tolower($0) ~ /^ *tcp:/ {t = 1; next} /^ *[A-Za-z_]+:/ {t = 0} t && /^ *- [0-9]+/ {print $2}' || true
+}
+
+firewall_apply() {
+    local etat ports port v6 copie stamp ok=1 allowed
+    if ! in_container; then firewall_check; return 0; fi
+    title "7. $(t "Pare-feu du conteneur" "Container firewall")"
+    etat="$(local_firewall_state)"
+    if [[ "$etat" == active ]]; then pass "$(t "pare-feu actif dans ce conteneur" "firewall active in this container")"; return 0; fi
+    if (( DO_FIREWALL == 0 )); then
+        fail "$(t "aucun pare-feu actif dans ce conteneur (FIREWALL=no : rien n'est appliqué)" "no active firewall in this container (FIREWALL=no: nothing is applied)")"
+        return 0
+    fi
+    if have bbb-conf; then
+        fail "$(t "aucun pare-feu actif : serveur BigBlueButton, non modifié (son installateur gère ufw et les ports UDP) ; bbb-install.sh ou ufw enable" \
+            "no active firewall: BigBlueButton server, not changed (its installer manages ufw and the UDP ports); bbb-install.sh or ufw enable")"
+        return 0
+    fi
+    ports="$(fw_open_ports | tr '\n' ' ' | sed 's/ $//')"
+    if have yunohost; then
+        allowed="$(fw_yunohost_allowed)"
+        echo "  $(t "Plan : pare-feu de YunoHost (yunohost firewall reload) ; ports SSH autorisés d'abord :" "Plan: YunoHost firewall (yunohost firewall reload); SSH ports allowed first:") $(fw_ssh_ports | tr '\n' ' ')"
+        fw_confirm "$(t "Activer le pare-feu de YunoHost ?" "Enable the YunoHost firewall?")" || return 0
+        for port in $(fw_ssh_ports); do
+            if ! grep -qx "$port" <<<"$allowed"; then
+                if run yunohost firewall allow TCP "$port" --no-reload >/dev/null 2>&1; then pass "$(t "port SSH autorisé dans YunoHost :" "SSH port allowed in YunoHost:") $port/tcp"
+                else fail "$(t "port SSH non autorisé dans YunoHost : pare-feu non rechargé (yunohost firewall allow TCP $port)" "SSH port not allowed in YunoHost: firewall not reloaded (yunohost firewall allow TCP $port)")"; return 0; fi
+            fi
+        done
+        if ! run yunohost firewall reload >/dev/null 2>&1; then
+            fail "$(t "yunohost firewall reload a échoué : voir yunohost firewall reload --debug" "yunohost firewall reload failed: see yunohost firewall reload --debug")"
+            return 0
+        fi
+    else
+        have iptables || pkg_install iptables || return 0
+        v6=0
+        if have ip6tables && [[ "$(ip6tables -S INPUT 2>/dev/null | head -n 1)" != "-P INPUT DROP" ]]; then v6=1; fi
+        echo "  $(t "Plan : chaîne $FW_CHAIN (lo, réponses, ICMP, ports TCP" "Plan: chain $FW_CHAIN (lo, replies, ICMP, TCP ports") $ports$(t ") puis politique INPUT DROP" ") then INPUT policy DROP")$( (( v6 == 1 )) && echo " (IPv4 + IPv6)" || echo " (IPv4)")"
+        fw_confirm "$(t "Appliquer ce pare-feu ?" "Apply this firewall?")" || return 0
+        stamp="$(date +%Y%m%d-%H%M%S)"
+        mkdir -p "$STATE_DIR"
+        copie="$STATE_DIR/iptables-before-$stamp"
+        iptables-save > "$copie.v4" 2>/dev/null || true
+        if (( v6 == 1 )); then ip6tables-save > "$copie.v6" 2>/dev/null || true; fi
+        # shellcheck disable=SC2086  # one port per word
+        fw_fill iptables $ports || ok=0
+        if (( ok == 1 && v6 == 1 )); then
+            # shellcheck disable=SC2086  # one port per word
+            fw_fill ip6tables $ports || ok=0
+        fi
+        if (( ok == 0 )); then
+            [[ -s "$copie.v4" ]] && iptables-restore < "$copie.v4" 2>/dev/null || iptables -P INPUT ACCEPT 2>/dev/null || true
+            if (( v6 == 1 )); then [[ -s "$copie.v6" ]] && ip6tables-restore < "$copie.v6" 2>/dev/null || ip6tables -P INPUT ACCEPT 2>/dev/null || true; fi
+            fail "$(t "iptables a refusé une règle dans ce conteneur : règles d'avant remises ($copie.v4). L'hôte doit permettre netfilter au conteneur (modules du noyau chargés sur l'hôte)" \
+                "iptables refused a rule in this container: previous rules restored ($copie.v4). The host must allow netfilter in the container (kernel modules loaded on the host)")"
+            return 0
+        fi
+        pass "$(t "règles d'avant copiées :" "previous rules copied:") $copie.v4"
+    fi
+    if [[ "$(local_firewall_state)" != active ]]; then
+        fail "$(t "le pare-feu n'est toujours pas actif après le changement (iptables -S INPUT)" "the firewall is still not active after the change (iptables -S INPUT)")"
+        return 0
+    fi
+    pass "$(t "pare-feu actif dans ce conteneur ; ports ouverts :" "firewall active in this container; open ports:") $(if have yunohost; then fw_yunohost_allowed | tr '\n' ' '; else echo "$ports"; fi)"
+    have yunohost || fw_save
+}
+
+# fw_rollback: chain RLQ_INPUT removed and INPUT policy ACCEPT (IPv4, and IPv6 when the chain is there); true when something changed.
+fw_rollback() {
+    local cmd changed=1
+    for cmd in iptables ip6tables; do
+        have "$cmd" || continue
+        "$cmd" -S "$FW_CHAIN" >/dev/null 2>&1 || continue
+        "$cmd" -D INPUT -j "$FW_CHAIN" 2>/dev/null || true
+        "$cmd" -F "$FW_CHAIN" 2>/dev/null || true
+        "$cmd" -X "$FW_CHAIN" 2>/dev/null || true
+        "$cmd" -P INPUT ACCEPT 2>/dev/null || true
+        pass "$cmd : $(t "chaîne $FW_CHAIN retirée, politique INPUT ACCEPT (le conteneur n'est plus filtré)" "chain $FW_CHAIN removed, INPUT policy ACCEPT (the container is no longer filtered)")"
+        changed=0
+    done
+    if (( changed == 0 )) && have netfilter-persistent; then
+        run netfilter-persistent save >/dev/null 2>&1 || true
+        local f
+        for f in "$IPTABLES_DIR/rules.v4" "$IPTABLES_DIR/rules.v6"; do
+            if [[ -f "$f" ]] && grep -q 'f2b-' "$f"; then sed -i '/f2b-/d' "$f"; fi
+        done
+    fi
+    return "$changed"
+}
+
+# --- 8. fail2ban (1.9), in a container (like step 7): installed, started, jails loaded, and each banned address present in the firewall (a ban that does not ---
+# reach iptables / nftables blocks nothing: iptables refused in a container, wrong banaction). At most 20 addresses per jail are
+# checked. --update installs fail2ban and starts it (its jails are set by nginx-hardening.sh; Debian enables the sshd jail).
+fail2ban_check() {
+    local jails jail banned ip total=0 fw_text not_found=""
+    (( DO_FAIL2BAN == 1 )) && in_container || return 0
+    title "8. fail2ban"
+    if ! have fail2ban-client; then fail "$(t "fail2ban absent : system-hardening.sh --update" "fail2ban missing: system-hardening.sh --update")"; return 0; fi
+    if ! fail2ban_running; then fail "$(t "fail2ban arrêté : les attaques ne sont pas bannies (system-hardening.sh --update)" "fail2ban stopped: attacks are not banned (system-hardening.sh --update)")"; return 0; fi
+    if ! is_root; then warn "$(t "jails de fail2ban non vérifiées sans root (fail2ban-client status)" "fail2ban jails not checked without root (fail2ban-client status)")"; return 0; fi
+    jails="$(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' ' ' | xargs || true)"
+    if [[ -z "$jails" ]]; then fail "$(t "fail2ban tourne sans aucune jail : rien n'est surveillé (nginx-hardening.sh --update)" "fail2ban runs without any jail: nothing is watched (nginx-hardening.sh --update)")"; return 0; fi
+    pass "$(t "fail2ban actif :" "fail2ban active:") $(wc -w <<<"$jails") jail(s) ($jails)"
+    fw_text="$({ iptables -S 2>/dev/null; ip6tables -S 2>/dev/null; have ipset && ipset list 2>/dev/null; have nft && nft list ruleset 2>/dev/null; } || true)"
+    for jail in $jails; do
+        banned="$(fail2ban-client status "$jail" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p' | tr ' ' '\n' | sed '/^$/d' | head -n 20 || true)"
+        for ip in $banned; do
+            total=$((total + 1))
+            grep -qF -- "$ip" <<<"$fw_text" || not_found+="${not_found:+, }$ip ($jail)"
+        done
+    done
+    if [[ -n "$not_found" ]]; then
+        fail "$(t "adresses bannies par fail2ban mais absentes du pare-feu (le bannissement ne bloque rien) :" "addresses banned by fail2ban but missing from the firewall (the ban blocks nothing):") $not_found ; $(t "vérifier : fail2ban-client get JAIL actions, iptables -S" "check: fail2ban-client get JAIL actions, iptables -S")"
+    elif (( total > 0 )); then
+        pass "$(t "adresses bannies présentes dans le pare-feu :" "banned addresses present in the firewall:") $total"
+    else
+        info "$(t "aucune adresse bannie en ce moment" "no address banned right now")"
+    fi
+}
+fail2ban_apply() {
+    (( DO_FAIL2BAN == 1 )) && in_container || return 0
+    if ! have fail2ban-client; then
+        title "8. fail2ban"
+        pkg_install fail2ban || return 0
+    fi
+    if ! fail2ban_running && have systemctl && systemd_running; then
+        if run systemctl enable --now fail2ban >/dev/null 2>&1; then echo "  $(t "fail2ban activé et démarré (systemctl enable --now fail2ban)" "fail2ban enabled and started (systemctl enable --now fail2ban)")"
+        else echo "  $(t "fail2ban n'a pas démarré : journalctl -u fail2ban -n 30" "fail2ban did not start: journalctl -u fail2ban -n 30")"; fi
+    fi
+    fail2ban_check
+}
+
 case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; firewall_check ;;
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; firewall_apply; fail2ban_apply ;;
     rollback) rollback ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; firewall_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; firewall_check; fail2ban_check ;;
 esac
 
 echo

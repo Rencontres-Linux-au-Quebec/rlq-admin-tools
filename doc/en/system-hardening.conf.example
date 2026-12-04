@@ -8,6 +8,8 @@
 #AUDIT_WATCH_CONTAINERS=yes     # on a Proxmox host: also watch the sensitive files of the running LXC containers
 #AUTOMATIC_REBOOT=no            # yes: reboot by itself when an update needs it (stops Odoo, BigBlueButton meetings...)
 #AUTOMATIC_REBOOT_TIME=03:30    # time of that reboot (HH:MM, local time)
+#FAIL2BAN=yes                   # LXC container: fail2ban installed and started (--update), jails loaded, banned addresses really in the firewall
+#FIREWALL=yes                   # LXC container: its own firewall; --update applies it when nothing filters (YunoHost: yunohost firewall reload; otherwise iptables: SSH, 80, 443, policy DROP)
 #LANGUAGE=auto                  # en, fr or auto (auto: LC_ALL, then LC_MESSAGES, then LANG); --lang
 #NOTIFY=yes                     # daily summary by e-mail (system-hardening-notify.timer, mail settings of nginx-tools-mail.conf)
 #NOTIFY_ALWAYS=no               # yes: send the summary every day, even when there is nothing to report

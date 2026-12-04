@@ -9215,6 +9215,49 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.9.20261204.160157 - Container: its own firewall applied by --update (iptables or YunoHost), fail2ban checked
+
+- Title: an LXC container must filter its own input; --update applies the firewall and starts fail2ban.
+- Reason for the request: on the YunoHost container (Debian 12, LXC), system-hardening.sh only said "[ATTN] no firewall in this
+  container: the filtering must be done on the Proxmox host". The administrator does NOT use the Proxmox firewall: iptables and
+  fail2ban must be active inside the Odoo and YunoHost containers, and a missing firewall is a critical security problem.
+- Changes:
+  - firewall_check (step 7), container: no firewall is now a red banner and a FAIL ("system-hardening.sh --update"), no longer
+    a reference to the Proxmox host. VM, physical server and Proxmox host: unchanged (check only).
+  - New firewall_apply (step 7 with --update, container only, FIREWALL=yes): YunoHost -> the SSH port(s) allowed in it first
+    (yunohost firewall allow TCP PORT --no-reload), then yunohost firewall reload. Otherwise -> iptables chain RLQ_INPUT (lo,
+    ESTABLISHED,RELATED, ICMP, TCP SSH ports, 80, 443) jumped to at the end of INPUT, then policy DROP; same in IPv6 unless its
+    policy is already DROP (--ipv6-drop). Previous rules copied to /var/lib/system-hardening/iptables-before-DATE.v4 (.v6).
+    Saved by iptables-persistent (installed if missing, netfilter-persistent save), without the f2b-* lines.
+  - New functions fw_ssh_ports, fw_open_ports, fw_fill, fw_save, fw_confirm, fw_yunohost_allowed, fw_rollback.
+  - New step 8 fail2ban (container, FAIL2BAN=yes): fail2ban_check (installed, running, jails loaded, each banned address present in
+    iptables / ip6tables / ipset / nftables, at most 20 per jail) and fail2ban_apply (--update: apt install fail2ban, systemctl
+    enable --now fail2ban). fail2ban_running and local_firewall_state moved before the --notify dispatch.
+  - notify (--notify, daily mail): in a container, [FAIL] lines for no firewall and for fail2ban stopped or missing.
+  - rollback: fw_rollback removes RLQ_INPUT and puts the INPUT policy back to ACCEPT (the container is then no longer filtered).
+  - New configuration keys FIREWALL=yes and FAIL2BAN=yes (doc/en and doc/fr/system-hardening.conf.example, conf-history),
+    shown on the "Options" line and in --help; --update and --yes help texts updated.
+  - Tests: nginx-tools-tests/test_system_hardening.py (test_pare_feu_conteneur_absent_en_rouge replaces
+    test_pare_feu_conteneur_renvoie_a_l_hote; 8 new tests test_19_*).
+- Bugs fixed: symptom: a YunoHost or Odoo container without any firewall was reported only as "[ATTN]" and never fixed.
+  Diagnosis: 1.7 assumed the containers were filtered by the Proxmox firewall (firewall=1 on their card), which is not the case
+  here. Fix: the container is checked and protected by itself.
+- Safeguards and edge cases: the SSH ports come from the listening sshd sockets, sshd -T and the port of the current SSH session
+  (22 when nothing is found), and each SSH ACCEPT rule is checked (iptables -C) BEFORE the policy DROP; a command refused by iptables
+  (netfilter not allowed in the container) restores the copied rules and ends in FAIL; confirmation asked on a terminal, --yes
+  otherwise (without a terminal and without --yes: nothing changed, FAIL); the fail2ban chains stay first (the jump to RLQ_INPUT is
+  appended); a BigBlueButton server (bbb-conf) is never touched (its UDP media ports, ufw managed by its installer); an already
+  active firewall (ufw, iptables, nftables, YNH_INPUT) is left as it is; a second --update changes nothing; FIREWALL=no or
+  FAIL2BAN=no turn each part off; VMs and the Proxmox host are not changed.
+- Checks performed: bash -n; shellcheck -S warning; test_system_hardening.py: the 16 firewall and fail2ban tests pass (rules and
+  order, SSH 2222 + 80 + 443, IPv6, rules.v4 without f2b-*, rollback, no terminal, iptables refused and restored, YunoHost allow then
+  reload, BigBlueButton untouched, banned address missing from the firewall, fail2ban installed by --update, no fail2ban check on a
+  VM); test_system_hardening.py, test_system_hardening_ipv6.py, test_config_commune.py, test_conventions.py, test_docs.py,
+  test_i18n.py: same failures as main (environment of the test machine), none added.
+- Action required: git pull, then in each container (Odoo, YunoHost), with an SSH session kept open: system-hardening.sh --update
+  (answer yes), then system-hardening.sh to check. Then open a SECOND SSH session to confirm that SSH still answers. If SSH uses
+  another port than the one listening now, add it first.
+
 ### 1.8.20261204.142142 - Option --sudo-roles: sudo roles for the volunteers, password kept 10 minutes
 
 - Reason for the request: the administrator wants to let volunteers run some programs: first app-log-live.py with their own
