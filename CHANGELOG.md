@@ -5854,6 +5854,20 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.137.20261203.222500 - Options --disable-nfs and --enable-nfs: stop or start rpcbind
+
+- Reason for the request: the administrator wants rpcbind off on the servers, since only NFS uses it, to reduce the exposed services.
+- Changes: new options --disable-nfs and --enable-nfs (help list, alphabetical order), new variable NFS_ACTION, new function nfs_appliquer,
+  handled before the application detection. --disable-nfs runs systemctl disable --now rpcbind.service rpcbind.socket; --enable-nfs runs
+  systemctl enable --now rpcbind.socket rpcbind.service. The two options are refused together. Without --update: the plan only (no root).
+  With --update: root required, confirmation unless --yes, no terminal and no --yes: nothing changed.
+- Bugs fixed: none.
+- Safeguards and edge cases: --disable-nfs is refused while an NFS or NFS4 mount is active (findmnt), since stopping rpcbind would
+  leave those mounts hanging. The result is checked: rpcbind must be inactive after the change.
+- Checks performed: bash -n; --version; --help lists both options; both options together refused (exit 1); check mode prints the plan
+  without writing; test_nginx_hardening_nfs.py: 4 tests OK.
+- Action required: none. Run nginx-hardening.sh --disable-nfs --update on the servers without NFS mounts.
+
 ### 2.136.20261203.212500 - --disable-ipv6 adapted to the application (Odoo, BigBlueButton) and refused while IPv6 is in use
 
 - Reason for the request: the administrator wants the option to choose the right change by itself: on Odoo and on BigBlueButton the nginx
