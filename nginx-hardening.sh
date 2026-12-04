@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.137.20261203.222500"
+readonly SCRIPT_VERSION="2.138.20261203.223000"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -155,6 +155,7 @@ DISABLE_URI_LIST=()     # --disable-uri CHEMIN (repeatable): refused with 404 in
 ENABLE_URI_LIST=()      # --enable-uri CHEMIN (repeatable): the refusal is removed
 IPV6_ACTION=""          # 2.135: --disable-ipv6 or --enable-ipv6 (system-wide IPv6, see ipv6_appliquer)
 NFS_ACTION=""           # 2.137: --disable-nfs or --enable-nfs (rpcbind, see nfs_appliquer)
+IPV6FW_ACTION=""        # 2.138: --ipv6-drop or --ipv6-accept (ip6tables, see ipv6fw_appliquer)
 ODOO_HTTP_PORT=""      # empty: read from the Odoo configuration ("configuration" step), otherwise 10000 / 10002
 ODOO_GEVENT_PORT=""
 ODOO_CONF_PATHS="${ODOO_CONF_PATHS:-}"
@@ -266,6 +267,8 @@ while [[ $# -gt 0 ]]; do
         --dns-refresh) DNS_RAFRAICHIR=1; shift ;;
         --enable-ipv6) [[ -n "$IPV6_ACTION" && "$IPV6_ACTION" != enable ]] && { echo "ERREUR: --disable-ipv6 et --enable-ipv6 sont incompatibles." >&2; exit 1; }; IPV6_ACTION=enable; shift ;;
         --enable-nfs) [[ -n "$NFS_ACTION" && "$NFS_ACTION" != enable ]] && { echo "ERREUR: --disable-nfs et --enable-nfs sont incompatibles." >&2; exit 1; }; NFS_ACTION=enable; shift ;;
+        --ipv6-drop) [[ -n "$IPV6FW_ACTION" && "$IPV6FW_ACTION" != drop ]] && { echo "ERREUR: --ipv6-drop et --ipv6-accept sont incompatibles." >&2; exit 1; }; IPV6FW_ACTION=drop; shift ;;
+        --ipv6-accept) [[ -n "$IPV6FW_ACTION" && "$IPV6FW_ACTION" != accept ]] && { echo "ERREUR: --ipv6-drop et --ipv6-accept sont incompatibles." >&2; exit 1; }; IPV6FW_ACTION=accept; shift ;;
         --enable-uri) ENABLE_URI_LIST+=("${2:-}"); shift 2 ;;
         --yes) ROLLBACK_YES=1; shift ;;
         --app) APP_FORCE="${2:-}"; shift 2 ;;
@@ -339,6 +342,8 @@ Options (par ordre alphabétique) :
   --enable-nfs                 remet rpcbind en service (annule --disable-nfs) ; avec --update ; --yes sans question
   --enable-uri CHEMIN          rétablit un chemin refusé par --disable-uri ; répétable
   -h, --help                   affiche cette aide et quitte
+  --ipv6-accept               ouvre à nouveau le trafic IPv6 entrant (annule --ipv6-drop) ; avec --update ; --yes sans question
+  --ipv6-drop                  bloque le trafic IPv6 entrant de l extérieur (lo reste ouvert, fragments IPv6 rejetés avant conntrack) ; refusé si une session SSH IPv6 est ouverte ; avec --update ; --yes sans question
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
   --log-retention-months N     durée de conservation des journaux visée par l'étape 11 (1 à 24 mois, défaut : 6)
   --mail-from ADDRESS          expéditeur des courriels de la suite (défaut : l'identifiant du relais)
@@ -874,6 +879,89 @@ nfs_appliquer() {    # nfs_appliquer disable|enable
 
 if [[ -n "$NFS_ACTION" ]]; then
     nfs_appliquer "$NFS_ACTION"
+fi
+
+# --- --ipv6-drop / --ipv6-accept (2.138): blocks the IPv6 traffic that comes from outside, the local loopback stays open.
+# --ipv6-drop: ip6tables INPUT policy DROP, with lo, ESTABLISHED,RELATED and ICMPv6 accepted, plus a raw PREROUTING rule that drops
+# fragmented IPv6 packets BEFORE conntrack: conntrack reassembles fragments before the INPUT chain runs, so an INPUT rule alone does not
+# stop the path of CVE-2026-139281. Refused while an IPv6 SSH session is open. Persisted with netfilter-persistent when it is installed.
+# --ipv6-accept: policy ACCEPT, and the rules added by --ipv6-drop are removed. Services are not restarted.
+ipv6fw_politique() { ip6tables -S INPUT 2>/dev/null | head -n 1 || true; }
+
+ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
+    local action="$1" sessions externes reponse
+    echo "=============================================================="
+    echo " IPv6 pare-feu : $([[ "$action" == "drop" ]] && echo "blocage entrant / block incoming" || echo "ouverture / accept")  (--ipv6-${action})"
+    echo "=============================================================="
+    echo "Etat actuel / current state (politique INPUT) : $(ipv6fw_politique)"
+    if ! command -v ip6tables >/dev/null 2>&1; then
+        echo "ERREUR / ERROR: ip6tables absent. / ip6tables is missing." >&2
+        exit 1
+    fi
+    if [[ "$action" == "drop" ]]; then
+        sessions=$(ss -H -tn state established '( sport = :22 )' 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]/' || true)
+        if [[ -n "$sessions" ]]; then
+            echo "ERREUR / ERROR: une session SSH IPv6 est ouverte, blocage refusé (vous seriez coupé) / an IPv6 SSH session is open, refused (you would be cut off) :" >&2
+            sed 's/^/  - /' <<<"$sessions" >&2
+            exit 1
+        fi
+        externes=$(ss -H -tn state established 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]/' | wc -l || true)
+        echo "Connexions IPv6 externes actuelles, coupées par le blocage / external IPv6 connections now, cut by the block : $externes"
+        echo "Plan / plan :"
+        echo "  - INPUT : lo, ESTABLISHED,RELATED et ICMPv6 acceptés, politique DROP / accepted, policy DROP"
+        echo "  - raw PREROUTING : fragments IPv6 rejetés avant conntrack (CVE-2026-139281) / IPv6 fragments dropped before conntrack"
+        echo "  - netfilter-persistent save si installé / if installed"
+        if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+            echo "  [ATTN] ufw est actif : un 'ufw reload' peut réécrire la politique INPUT ; vérifiez-la après. / ufw is active: a reload may rewrite the INPUT policy; check it after."
+        fi
+    else
+        echo "Plan / plan : politique INPUT ACCEPT ; règles de --ipv6-drop retirées / INPUT policy ACCEPT ; rules added by --ipv6-drop removed"
+    fi
+    if [[ "$CHECK_ONLY" == "1" ]]; then
+        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer. / Check only: nothing changed. Add --update to apply."
+        exit 0
+    fi
+    if [[ "$EUID" -ne 0 ]]; then
+        echo "ERREUR / ERROR: --update avec --ipv6-${action} nécessite root (sudo). / needs root (sudo)." >&2
+        exit 1
+    fi
+    if [[ "$ROLLBACK_YES" != "1" ]]; then
+        if [[ -t 0 ]]; then
+            read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé / cancelled."; exit 0 ;; esac
+        else
+            echo "Pas de terminal : rien modifié. Ajoutez --yes pour confirmer sans question. / No terminal: nothing changed. Add --yes to confirm." >&2
+            exit 1
+        fi
+    fi
+    if [[ "$action" == "drop" ]]; then
+        ip6tables -C INPUT -i lo -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -i lo -j ACCEPT
+        ip6tables -C INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || ip6tables -I INPUT 2 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+        ip6tables -C INPUT -p ipv6-icmp -j ACCEPT 2>/dev/null || ip6tables -I INPUT 3 -p ipv6-icmp -j ACCEPT
+        ip6tables -t raw -C PREROUTING -m frag -j DROP 2>/dev/null || ip6tables -t raw -I PREROUTING 1 -m frag -j DROP
+        ip6tables -P INPUT DROP
+    else
+        ip6tables -P INPUT ACCEPT
+        ip6tables -D INPUT -i lo -j ACCEPT 2>/dev/null || true
+        ip6tables -D INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
+        ip6tables -D INPUT -p ipv6-icmp -j ACCEPT 2>/dev/null || true
+        ip6tables -t raw -D PREROUTING -m frag -j DROP 2>/dev/null || true
+    fi
+    if [[ "$action" == "drop" && "$(ipv6fw_politique)" != "-P INPUT DROP" ]] || [[ "$action" == "accept" && "$(ipv6fw_politique)" != "-P INPUT ACCEPT" ]]; then
+        echo "[FAIL] la politique INPUT n'a pas changé / INPUT policy not changed" >&2
+        exit 1
+    fi
+    if command -v netfilter-persistent >/dev/null 2>&1; then
+        netfilter-persistent save >/dev/null 2>&1 && echo "[OK]   règles sauvegardées (netfilter-persistent) / rules saved" || echo "[ATTN] netfilter-persistent save a échoué : règles actives jusqu'au redémarrage / save failed: active until reboot" >&2
+    else
+        echo "[ATTN] netfilter-persistent absent : les règles ne survivront pas au redémarrage / not installed: rules do not survive a reboot" >&2
+    fi
+    echo "[OK]   IPv6 pare-feu : $(ipv6fw_politique)"
+    exit 0
+}
+
+if [[ -n "$IPV6FW_ACTION" ]]; then
+    ipv6fw_appliquer "$IPV6FW_ACTION"
 fi
 
 # --- Application derriere nginx : profil apps/<nom>.conf, detecte ou force (--app=NOM, ou variable APP_PROFILE) ------
