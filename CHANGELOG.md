@@ -5854,6 +5854,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.138.20261203.223000 - Options --ipv6-drop and --ipv6-accept: block incoming IPv6 from outside, keep lo open
+
+- Reason for the request: the administrator wants the incoming IPv6 traffic from outside blocked, to neutralise the path of CVE-2026-139281,
+  while BigBlueButton keeps working on IPv4 and on the local loopback.
+- Changes: new options --ipv6-drop and --ipv6-accept (help list), new variable IPV6FW_ACTION, new functions ipv6fw_politique and
+  ipv6fw_appliquer, handled before the application detection. --ipv6-drop adds, in order, ip6tables -I INPUT rules for lo,
+  ESTABLISHED,RELATED and ipv6-icmp, then a raw PREROUTING rule dropping fragmented IPv6 packets (-m frag), and only then sets the INPUT
+  policy to DROP. --ipv6-accept sets the policy back to ACCEPT and removes those rules. The result is saved with netfilter-persistent when
+  it is installed.
+- Bugs fixed: none.
+- Safeguards and edge cases: the INPUT policy alone does not stop the path of CVE-2026-139281: conntrack reassembles the fragments in
+  PREROUTING, before the INPUT chain runs. That is why the raw fragment rule is added. Side effect: fragmented IPv6 packets are dropped
+  everywhere (rare on IPv6 in practice). Refused while an IPv6 SSH session (port 22) is open, so the administrator is not cut off. The
+  external IPv6 connections are counted and shown in the plan. When ufw is active, a ufw reload may rewrite the INPUT policy: the plan
+  warns and the result must be checked after a reload. The policy and the save are checked; a save failure is shown as [ATTN].
+- Checks performed: bash -n; --version (2.138.20261203.223000); --help lists both options; both options together refused (exit 1); check
+  mode prints the plan without writing; test_nginx_hardening_ipv6_pare_feu.py: 5 tests OK (rule order before the DROP policy, SSH refusal).
+  The application itself was not run as root on a server.
+- Action required: on each server, after --ipv6-drop --update, check with ip6tables -S INPUT and ip6tables -t raw -S PREROUTING, and
+  after each ufw reload. Note that the IPv6 clients of BigBlueButton and Odoo will no longer reach the server over IPv6 (only IPv4 works).
+
 ### 2.137.20261203.222500 - Options --disable-nfs and --enable-nfs: stop or start rpcbind
 
 - Reason for the request: the administrator wants rpcbind off on the servers, since only NFS uses it, to reduce the exposed services.
