@@ -11,6 +11,9 @@
 
   stats_runner.py --run STATS.json MODULE…   like « python3 -m unittest -v MODULE… » (same output, read by run-all.sh), and writes for each
                                              test: module, program, kind, duration, result; plus the resources of the pass (CPU, memory, I/O)
+  stats_runner.py --run STATS.json --jobs N [--history FILE] MODULE...
+                                             the same, in N worker processes at the same time (chunks of tests, longest first; a chunk
+                                             never mixes two modules). FILE keeps the duration of each test between runs, to plan the next one
   stats_runner.py [--total SECONDS] --report STATS.json…
                                              the statistics table (one file per awk pass), in the display language (NGINX_TOOLS_I18N_LANGUE)
 
@@ -23,14 +26,17 @@ Kind of a test, measured while it runs (never declared by hand):
 import json
 import os
 import pty
+import re
 import resource
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 import unittest
 
-__version__ = "1.1.20261022.231529"
+__version__ = "1.2.20261204.164124"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROG_DIR = os.environ.get("TEST_SCRIPTS_DIR") or os.path.dirname(HERE)
 KINDS = ("unit", "functional", "interactive", "conformity")
@@ -41,14 +47,14 @@ TEXTS = {
            "skipped": "désactivés", "failed": "échecs", "total": "TOTAL", "slowest": "Les plus lents", "kinds": "Nature",
            "legend": "unitaires = fonctions appelées sans lancer de programme · fonctionnels = programme lancé, sortie vérifiée · "
                      "interactifs = vrai pseudo-terminal (questions, Ctrl-C) · conformité = fichiers vérifiés sans exécution",
-           "transversal": "(transversal)", "none": "aucune statistique (passe interrompue ?)"},
+           "transversal": "(transversal)", "parallel": "en parallèle", "none": "aucune statistique (passe interrompue ?)"},
     "en": {"title": "Test statistics", "duration": "Duration", "whole": "Total duration of run-all.sh", "of_tests": "of which tests", "passes": "awk pass(es)", "cpu": "CPU", "user": "user", "system": "system",
            "memory": "Max. memory of one process", "io": "Disk", "read": "read", "written": "written", "processes": "Programs launched",
            "tests": "tests", "program": "Program", "unit": "unit", "functional": "functional", "interactive": "interactive", "conformity": "conformity",
            "skipped": "skipped", "failed": "failed", "total": "TOTAL", "slowest": "Slowest", "kinds": "Kind",
            "legend": "unit = functions called without launching a program · functional = program launched, output checked · "
                      "interactive = real pseudo-terminal (questions, Ctrl-C) · conformity = files checked without running anything",
-           "transversal": "(cross-cutting)", "none": "no statistics (interrupted pass?)"},
+           "transversal": "(cross-cutting)", "parallel": "in parallel", "none": "no statistics (interrupted pass?)"},
 }
 
 
@@ -181,6 +187,172 @@ def run(stats_path, modules):
     return 0 if result.wasSuccessful() else 1
 
 
+MODULE_ENV = "RLQ_TEST_MODULE"          # set in each worker: name of the test module it runs (read by the awk wrapper of run-all.sh)
+SUMMARY_RE = re.compile(r"\n?-{70}\nRan (\d+) tests? in [0-9.]+s\n\n(OK|FAILED)(?: \(([^)]*)\))?\s*\Z")
+DEFAULT_ESTIMATE = 2.0                   # seconds assumed for a test never measured before
+
+
+def _flatten(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _flatten(item)
+        else:
+            yield item
+
+
+def load_history(path):
+    """{test id: seconds} measured by the previous runs (empty if absent or unreadable)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return {k: float(v) for k, v in data.items()} if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def save_history(path, history, records):
+    """Updates the durations of the tests that ran (the others are kept); atomic write, errors ignored (cache only)."""
+    history = dict(history)
+    for r in records:
+        if r.get("result") != "skipped":
+            history[r["id"]] = r["seconds"]
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(history, f, sort_keys=True)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def plan(modules, jobs, history):
+    """Splits the tests into chunks: [(module, [names], estimated seconds)]. A chunk never mixes two modules (the worker announces
+    its module to the awk wrapper). A small module is one chunk (setUpModule once); a long one is cut by class, a long class by
+    slices of methods (setUpClass then runs once per slice). Target size: about a third of the share of one job."""
+    suite = unittest.defaultTestLoader.loadTestsFromNames(modules)
+    known = sorted(history.values())
+    default = known[len(known) // 2] if known else DEFAULT_ESTIMATE
+    per_module = {}                                              # module -> {class -> [(id, estimate)]}, in loading order
+    for test in _flatten(suite):
+        cls = type(test)
+        if cls.__module__.startswith("unittest"):                # import error or module skipped: _FailedTest / ModuleSkipped named after the module
+            name = getattr(test, "_testMethodName", "") or test.id()
+            per_module.setdefault(name, {}).setdefault("", []).append((name, default))
+            continue
+        per_module.setdefault(cls.__module__, {}).setdefault(cls.__qualname__, []).append((test.id(), history.get(test.id(), default)))
+    total = sum(e for classes in per_module.values() for tests in classes.values() for _, e in tests)
+    target = max(total / (max(jobs, 1) * 3), 20.0)
+    chunks = []
+    for module, classes in per_module.items():
+        module_est = sum(e for tests in classes.values() for _, e in tests)
+        if module_est <= target or jobs <= 1:
+            chunks.append((module, [module], module_est))
+            continue
+        names, est = [], 0.0
+        for cls, tests in classes.items():
+            cls_est = sum(e for _, e in tests)
+            if cls and cls_est > target:                         # a long class: slices of consecutive methods
+                part, part_est = [], 0.0
+                for tid, e in tests:
+                    if part and part_est + e > target:
+                        chunks.append((module, part, part_est))
+                        part, part_est = [], 0.0
+                    part.append(tid)
+                    part_est += e
+                if part:
+                    chunks.append((module, part, part_est))
+                continue
+            if names and est + cls_est > target:
+                chunks.append((module, names, est))
+                names, est = [], 0.0
+            names.append(f"{module}.{cls}" if cls else module)
+            est += cls_est
+        if names:
+            chunks.append((module, names, est))
+    return chunks
+
+
+def _merge_summary(text, counts):
+    """Removes the final summary of a worker's output and adds its counters to `counts`; None if the summary is missing (crash)."""
+    m = SUMMARY_RE.search(text)
+    if not m:
+        return text, None
+    counts["ran"] += int(m.group(1))
+    for pair in (m.group(3) or "").split(","):
+        key, _, value = pair.strip().partition("=")
+        if key and value.isdigit():
+            counts[key] = counts.get(key, 0) + int(value)
+    return text[:m.start()], m.group(2) == "OK"
+
+
+def run_parallel(stats_path, modules, jobs, history_path=None):
+    """Same output and statistics file as run(), but the chunks of plan() run in `jobs` worker processes at the same time
+    (longest first). The tests mostly wait (pauses, delays, pseudo-terminals): running several at once saves most of the time."""
+    t0 = time.monotonic()
+    history = load_history(history_path) if history_path else {}
+    chunks = plan(modules, jobs, history)
+    work = tempfile.mkdtemp(prefix="rlq-runner-")
+    order = {id(c): i for i, c in enumerate(chunks)}
+    pending = sorted(chunks, key=lambda c: -c[2])
+    running, done = [], []
+    try:
+        while pending or running:
+            while pending and len(running) < max(jobs, 1):
+                chunk = pending.pop(0)
+                i = order[id(chunk)]
+                out = open(os.path.join(work, f"{i}.out"), "w", encoding="utf-8")
+                env = dict(os.environ, **{MODULE_ENV: chunk[0]})
+                proc = subprocess.Popen([sys.executable, "-W", "ignore", os.path.abspath(__file__), "--worker", os.path.join(work, f"{i}.json"), *chunk[1]],
+                                        stdout=out, stderr=subprocess.STDOUT, env=env, cwd=os.getcwd())
+                running.append((proc, out, i, chunk))
+            time.sleep(0.2)
+            for item in list(running):
+                if item[0].poll() is not None:
+                    item[1].close()
+                    running.remove(item)
+                    done.append(item)
+        counts, ok, records = {"ran": 0}, True, []
+        data = {"version": __version__, "awk": os.path.basename(os.environ.get("TEST_AWK", "awk")), "jobs": jobs, "cpu_user": 0.0, "cpu_system": 0.0,
+                "max_rss_kb": 0, "processes": 0, "read_bytes": 0, "write_bytes": 0}
+        for proc, _, i, chunk in sorted(done, key=lambda d: d[2]):
+            with open(os.path.join(work, f"{i}.out"), encoding="utf-8", errors="replace") as f:
+                text, chunk_ok = _merge_summary(f.read(), counts)
+            sys.stdout.write(text.rstrip("\n") + "\n" if text.strip() else "")
+            if chunk_ok is None:                                             # worker stopped without its summary (crash, killed)
+                counts["errors"] = counts.get("errors", 0) + 1
+                sys.stdout.write(f"ERROR: worker of {chunk[0]} stopped without a result (exit code {proc.returncode}) : {' '.join(chunk[1])}\n")
+            ok = ok and bool(chunk_ok)
+            try:
+                with open(os.path.join(work, f"{i}.json"), encoding="utf-8") as f:
+                    part = json.load(f)
+            except (OSError, ValueError):
+                continue
+            records += part.get("tests", [])
+            for key in ("cpu_user", "cpu_system", "processes", "read_bytes", "write_bytes"):
+                data[key] += part.get(key, 0)
+            data["max_rss_kb"] = max(data["max_rss_kb"], part.get("max_rss_kb", 0))
+        seconds = time.monotonic() - t0
+        details = [f"{k}={v}" for k, v in counts.items() if k != "ran" and v]
+        sys.stdout.write("\n" + "-" * 70 + f"\nRan {counts['ran']} test{'s' if counts['ran'] != 1 else ''} in {seconds:.3f}s\n\n"
+                         + ("OK" if ok else "FAILED") + (f" ({', '.join(details)})" if details else "") + "\n")
+        sys.stdout.flush()
+        data.update(seconds=round(seconds, 2), cpu_user=round(data["cpu_user"], 2), cpu_system=round(data["cpu_system"], 2), tests=records)
+        try:
+            with open(stats_path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+        except OSError as e:
+            print(f"stats_runner.py: {e}", file=sys.stderr)
+        if history_path:
+            save_history(history_path, history, records)
+        return 0 if ok else 1
+    finally:
+        for proc, out, _, _ in running:                      # interrupted (Ctrl+C, TERM): no orphan worker
+            proc.kill()
+            out.close()
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def _io():
     """(bytes read, bytes written) on disk by this process and its finished children (/proc/self/io; children: rusage blocks × 512)."""
     try:
@@ -207,6 +379,13 @@ def duration(s):
     return f"{h} h {m:02d} min {s:02d} s" if h else f"{m} min {s:02d} s" if m else f"{s} s"
 
 
+def pass_details(p, t):
+    """« (812 tests, 4 en parallèle) » for a pass run by run_parallel(); nothing for an old statistics file (one process, all tests)."""
+    if not p.get("jobs"):
+        return ""
+    return f" ({len(p.get('tests', []))} {t['tests']}, {p['jobs']} {t['parallel']})"
+
+
 def report(paths, lang=None, color=None, whole=None):
     lang = lang or ("en" if os.environ.get("NGINX_TOOLS_I18N_LANGUE", "fr").startswith("en") else "fr")
     t = TEXTS[lang]
@@ -227,7 +406,7 @@ def report(paths, lang=None, color=None, whole=None):
         return 0
     total_s = sum(p["seconds"] for p in passes)
     rows = ([(t["whole"], duration(whole))] if whole else []) + [
-            (t["of_tests"] if whole else t["duration"], f"{duration(total_s)} — {len(passes)} {t['passes']} (" + ", ".join(f"{p['awk']} {duration(p['seconds'])}" for p in passes) + ")"),
+            (t["of_tests"] if whole else t["duration"], f"{duration(total_s)} - {len(passes)} {t['passes']} (" + ", ".join(f"{p['awk']} {duration(p['seconds'])}" + pass_details(p, t) for p in passes) + ")"),
             (t["cpu"], f"{sum(p['cpu_user'] for p in passes):.1f} s {t['user']}, {sum(p['cpu_system'] for p in passes):.1f} s {t['system']}"),
             (t["memory"], size(max(p["max_rss_kb"] for p in passes) * 1024)),
             (t["io"], f"{size(sum(p['read_bytes'] for p in passes))} {t['read']}, {size(sum(p['write_bytes'] for p in passes))} {t['written']}"),
@@ -270,8 +449,21 @@ def main(argv):
     if argv[1:2] == ["--version"]:
         print(f"stats_runner.py version {__version__}")
         return 0
+    if len(argv) >= 4 and argv[1] == "--worker":                                   # one chunk of run_parallel(), in its own process
+        return run(argv[2], argv[3:])
     if len(argv) >= 4 and argv[1] == "--run":
-        return run(argv[2], [a for a in argv[3:] if not a.startswith("-")])          # '-v' of the former command line: the output is always verbose
+        jobs, history, names, rest = 0, None, [], argv[3:]
+        while rest:
+            a = rest.pop(0)
+            if a == "--jobs" and rest:
+                jobs = int(rest.pop(0)) if rest[0].isdigit() else 0
+            elif a == "--history" and rest:
+                history = rest.pop(0)
+            elif not a.startswith("-"):                                            # '-v' of the former command line: the output is always verbose
+                names.append(a)
+        if jobs >= 1:
+            return run_parallel(argv[2], names, jobs, history)
+        return run(argv[2], names)
     whole = None
     if len(argv) >= 3 and argv[1] == "--total":
         try:

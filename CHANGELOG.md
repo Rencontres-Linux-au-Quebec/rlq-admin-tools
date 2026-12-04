@@ -10662,6 +10662,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.206.20261204.164124 - Faster test suite: tests in parallel, second awk pass reduced
+
+- Title: the tests run several at a time, and the passes with the other awks only rerun the modules that run awk.
+- Reason: a run took 1 h 32 min (two awk passes of about 45 min each). The statistics show 3064 s of CPU for 5380 s of tests: the tests mostly wait (pauses, delays, pseudo-terminals), so running several at once saves most of the time; and the gawk pass reran all 85 modules although most of them never execute awk.
+- Changes:
+  - New option --jobs N and configuration key JOBS (default 0 = automatic: number of processors, at most 8; 1 = no parallelism). The help, the configuration template nginx-tools-tests/doc/run-all.conf.example and lang/run-all.en.po are updated.
+  - Each awk pass is launched with stats_runner.py --run FILE --jobs N --history FILE (stats_runner.py 1.2). The durations of each test are kept in ${XDG_CACHE_HOME:-~/.cache}/rlq-admin-tools/test-durations.json to plan the next run (longest chunks first).
+  - First pass: TEST_AWK points to a small wrapper with the same name as the real awk, which writes the module announced by stats_runner.py (RLQ_TEST_MODULE) before running the real awk. The following passes (gawk, BusyBox...) only run the modules recorded by the wrapper; a call without a known module ("?") or an empty record keeps all the modules, as before. A line [INFO] gives the number of modules kept.
+  - Files: nginx-tools-tests/run-all.sh, nginx-tools-tests/doc/run-all.conf.example, lang/run-all.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases:
+  - The failed tests are still rerun ALONE, one after the other, with the real awk: an unstable test (fails only in the suite, for example because of the load) is still reported [INSTABLE], never hidden.
+  - A chunk never mixes two modules; a worker that stops without its summary (crash, killed) counts as an error with its module and tests named.
+  - Ctrl+C: the workers belong to the process group of the pass, stopped by run-all.sh as before; the parallel runner also kills its workers if it is interrupted.
+  - The wrapper directory and its record are deleted at the end; the run-all.sh output keeps the same lines (Ran, OK / FAILED, FAIL:, skipped) read by the rest of the script.
+- Checks:
+  - bash -n, ShellCheck 0.11 on run-all.sh: no report.
+  - Full run on a 2-processor machine (as root) with --jobs 4: tests 25 min 38 s instead of 89 min 43 s on the user's server (mawk 20 min 56 s for 2011 tests, gawk 4 min 42 s for 14 modules out of 90). Only 1 test unstable; every other failure also fails when rerun alone (environment of the test machine), no worker crash.
+  - test_i18n: run-all.sh catalogue complete.
+- Action required: none. Optional: --jobs N (or JOBS=N in ~/.run-all.conf) to choose the number of tests at the same time; the second run is better balanced (durations measured by the first).
+
 ### 1.205.20261027.203437 - Test runner: WordPress probes and curl burst 10
 
 - Title: test runner follows the generic nginx configuration 1.14.
@@ -10752,6 +10773,24 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none.
 
 ## nginx-tools-tests/stats_runner.py
+
+### 1.2.20261204.164124 - Parallel runner (--jobs) for run-all.sh
+
+- Title: stats_runner.py --run FILE --jobs N [--history FILE] runs the tests in N worker processes at the same time.
+- Reason: the tests mostly wait (3064 s of CPU for 5380 s of tests on the user's server); running them one after the other made run-all.sh last 1 h 32 min.
+- Changes:
+  - plan(): loads the tests, cuts them into chunks (a small module = one chunk; a long module by class; a long class by slices of methods), about a third of the share of one job, never two modules in one chunk; estimated with the durations of the previous run (load_history, save_history).
+  - run_parallel(): starts the chunks longest first in up to N workers (stats_runner.py --worker, internal), each with RLQ_TEST_MODULE set to its module (read by the awk wrapper of run-all.sh); merges their outputs in loading order with ONE final summary (Ran N tests, OK / FAILED (failures=..., errors=..., skipped=...)) and ONE statistics file (CPU, memory, I/O, processes summed; field "jobs").
+  - report(): each pass shows its number of tests and of parallel jobs, for example « mawk 20 min 56 s (2011 tests, 4 en parallèle) ».
+  - Without --jobs, --run behaves exactly as before (one process), as used by the testeur agent.
+  - Files: nginx-tools-tests/stats_runner.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases:
+  - A module that fails to import or is skipped is a chunk of its own (named after the module), so its error is still reported.
+  - A worker without summary adds one error with its module and test names; interrupted runner: no orphan worker, temporary folder removed.
+  - The history file is a cache: unreadable or not writable is ignored (default estimate: median of the known durations, otherwise 2 s).
+- Checks: py_compile; test_alignement (statistics table aligned in French and English); full run-all.sh run with --jobs 4 (see run-all.sh 1.206).
+- Action required: none.
 
 ### 1.1.20261022.231529 - Code comments translated to English
 
