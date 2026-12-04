@@ -104,3 +104,30 @@ class TestPareFeuActif(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEtapes5TousLesProduits(unittest.TestCase):
+    """2.142 : les étapes 5 bis et 5 ter ne sont plus enfermées dans le bloc réservé à Odoo de l'étape 5 (elles ne tournaient jamais sur
+    YunoHost ni sur BigBlueButton) : entre le début de l'étape 5 et l'appel de pare_feu_actif, chaque « if » du premier niveau est fermé."""
+
+    def test_appel_hors_du_bloc_odoo(self):
+        debut = TEXTE.index('echo "--- 5) Pare-feu (ports')
+        fin = TEXTE.index("\npare_feu_actif\n", debut)
+        lignes = TEXTE[debut:fin].split("\n")
+        ouverts = sum(1 for l in lignes if l.startswith("if "))
+        fermes = sum(1 for l in lignes if l == "fi")
+        self.assertEqual(ouverts, fermes, "un bloc « if » du premier niveau entoure encore les étapes 5 bis et 5 ter")
+        self.assertLess(TEXTE.index("pare-feu de BBB : ufw, géré par son installateur", debut), TEXTE.index("# --- 5 bis) YunoHost", debut))
+
+    def test_lance_pour_yunohost(self):
+        """Le bloc de l'étape 5, exécuté avec ODOO_SPECIFIC_STEPS=no (YunoHost), atteint les étapes 5 bis et 5 ter."""
+        debut = TEXTE.index('echo "--- 5) Pare-feu (ports')
+        fin = TEXTE.index("\npare_feu_actif\n", debut) + len("\npare_feu_actif\n")
+        bloc = TEXTE[debut:fin]
+        prelude = ('ODOO_SPECIFIC_STEPS=no; APP_NAME=yunohost; ODOO_HTTP_PORT=10000; ODOO_GEVENT_PORT=10002; APP_LABEL=YunoHost\n'
+                   'sans_objet() { echo "[--] $1"; }\nyunohost_pare_feu() { echo "ETAPE 5 BIS"; }\npare_feu_actif() { echo "ETAPE 5 TER"; }\n')
+        corps = bloc.replace("yunohost_pare_feu() {", "_inutile_5bis() {").replace("pare_feu_actif() {", "_inutile_5ter() {")
+        r = subprocess.run(["bash", "-c", prelude + corps], capture_output=True, text=True, timeout=60)
+        self.assertIn("ETAPE 5 BIS", r.stdout, r.stdout + r.stderr)
+        self.assertIn("ETAPE 5 TER", r.stdout)
+        self.assertIn("[--] ports du serveur d'application Odoo", r.stdout)

@@ -4,11 +4,14 @@ NATURE_TESTS = "conformité"   # runs the function only, with fake iptables, ss 
 # Tests of nginx-hardening.sh 2.140: function yunohost_pare_feu (step 5 bis). The real function text is extracted from the
 # script and run in bash with fake iptables, ss and yunohost commands. Covered: firewall inactive (no YNH_INPUT chain),
 # firewall active, a public port missing from "yunohost firewall list", loopback-only ports ignored, yunohost absent.
+# 2.142: with --update (root), the SSH port is allowed first, then "yunohost firewall reload"; a refused port stops before it.
 import os
 import shutil
 import subprocess
 import tempfile
 import unittest
+
+from helpers import simuler_root
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "nginx-hardening.sh")
@@ -20,12 +23,14 @@ pass() { echo "[OK] $1"; }
 fail() { echo "[FAIL] $1"; }
 warn() { echo "[ATTN] $1"; }
 sans_root_verif() { warn "$1 : non verifie"; }
+run() { "$@"; }
+CHECK_ONLY="${CHECK_ONLY:-1}"
 set -euo pipefail
 """
 
 
 def extraire_fonction():
-    debut = TEXTE.index("yunohost_pare_feu() {")
+    debut = TEXTE.index("ssh_ports_ecoute() {")          # 2.142: its helpers come just before it
     fin = TEXTE.index('\nif [[ "$APP_NAME" == "yunohost" ]]; then\n    yunohost_pare_feu', debut)
     return TEXTE[debut:fin]
 
@@ -37,7 +42,7 @@ class TestPareFeuYunohost(unittest.TestCase):
         os.makedirs(self.bin)
         self.script = os.path.join(self.tmp, "fonction.sh")
         with open(self.script, "w", encoding="utf-8") as f:
-            f.write(PRELUDE + extraire_fonction() + "\nyunohost_pare_feu\n")
+            f.write(PRELUDE + simuler_root(extraire_fonction()) + "\nyunohost_pare_feu\n")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -48,16 +53,20 @@ class TestPareFeuYunohost(unittest.TestCase):
             f.write("#!/bin/bash\ncat <<'EOF'\n" + sortie + "\nEOF\n")
         os.chmod(chemin, 0o755)
 
-    def lancer(self, iptables, ss, autorises, yunohost=True):
+    def lancer(self, iptables, ss, autorises, yunohost=True, env_extra=None, yunohost_script=None):
         self.stub("iptables", iptables)
         self.stub("ss", ss)
-        if yunohost:
+        if yunohost_script:
+            with open(os.path.join(self.bin, "yunohost"), "w", encoding="utf-8") as f:
+                f.write("#!/bin/bash\n" + yunohost_script + "\n")
+            os.chmod(os.path.join(self.bin, "yunohost"), 0o755)
+        elif yunohost:
             self.stub("yunohost", "")
             # yunohost firewall list: a stub that prints the same block as the real command
             with open(os.path.join(self.bin, "yunohost"), "w", encoding="utf-8") as f:
                 f.write("#!/bin/bash\ncat <<'EOF'\ntcp:\n" + "".join(f" - {p}\n" for p in autorises) + "udp:\n - 53\nEOF\n")
             os.chmod(os.path.join(self.bin, "yunohost"), 0o755)
-        env = {"PATH": self.bin + ":" + os.environ.get("PATH", ""), "LANG": "C"}
+        env = {"PATH": self.bin + ":" + os.environ.get("PATH", ""), "LANG": "C", **(env_extra or {})}
         return subprocess.run(["bash", self.script], capture_output=True, text=True, timeout=60, env=env).stdout
 
     def test_pare_feu_inactif_signale_et_ports_exposes(self):
@@ -105,10 +114,76 @@ class TestPareFeuYunohost(unittest.TestCase):
         self.assertIn('if [[ "$APP_NAME" == "yunohost" ]]; then\n    yunohost_pare_feu', TEXTE)
 
     def test_fonction_sans_ecriture(self):
-        corps = extraire_fonction()
-        for commande in ("iptables -I", "iptables -A", "iptables -D", "yunohost firewall allow", "systemctl restart"):
+        """La vérification n'écrit rien ; 2.142 : seule yunohost_pare_feu_activer écrit, appelée seulement avec --update (CHECK_ONLY != 1) et root."""
+        texte = extraire_fonction()
+        corps = texte[texte.index("yunohost_pare_feu() {"):]
+        for commande in ("iptables -I", "iptables -A", "iptables -D", "run yunohost firewall", "systemctl restart"):
             self.assertNotIn(commande, corps)
+        self.assertIn('elif [[ "$CHECK_ONLY" != "1" && "$EUID" -eq 0 ]] && yunohost_pare_feu_activer; then', corps)
+        for commande in ("iptables -I", "iptables -A", "iptables -D", "systemctl restart"):
+            self.assertNotIn(commande, texte)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPareFeuYunohostUpdate(TestPareFeuYunohost):
+    """2.142 : --update charge le pare-feu YunoHost inactif, après avoir autorisé le port SSH."""
+
+    def iptables_avec_etat(self):
+        etat = os.path.join(self.tmp, "ipt.etat")
+        with open(etat, "w", encoding="utf-8") as f:
+            f.write("-P INPUT ACCEPT\n")
+        with open(os.path.join(self.bin, "iptables"), "w", encoding="utf-8") as f:
+            f.write(f"#!/bin/bash\ncat {etat}\n")
+        os.chmod(os.path.join(self.bin, "iptables"), 0o755)
+        return etat
+
+    def yunohost(self, etat, refuser_allow=False):
+        journal = os.path.join(self.tmp, "yunohost.log")
+        return journal, f'''echo "$*" >> {journal}
+case "$*" in
+  "firewall list") printf "tcp:\\n - 22\\n - 80\\n - 443\\nudp:\\n - 53\\n";;
+  "firewall allow"*) {"exit 1" if refuser_allow else "exit 0"};;
+  "firewall reload") printf -- "-N YNH_INPUT\\n-A INPUT -j YNH_INPUT\\n" >> {etat};;
+esac'''
+
+    def test_update_autorise_ssh_puis_recharge(self):
+        etat = self.iptables_avec_etat()
+        journal, script = self.yunohost(etat)
+        self.stub("sshd", "port 2222")
+        sortie = subprocess.run(["bash", self.script], capture_output=True, text=True, timeout=60,
+                                env=self.env_update(script)).stdout
+        lignes = open(journal, encoding="utf-8").read()
+        self.assertIn("firewall allow TCP 2222 --no-reload", lignes, sortie)
+        self.assertLess(lignes.index("allow TCP 2222"), lignes.index("firewall reload"))
+        self.assertNotIn("allow TCP 22 ", lignes)                                 # already allowed
+        self.assertIn("[OK] pare-feu YunoHost activé (yunohost firewall reload)", sortie)
+        self.assertNotIn("[FAIL] pare-feu YunoHost inactif", sortie)
+
+    def test_update_port_ssh_refuse_pas_de_rechargement(self):
+        etat = self.iptables_avec_etat()
+        journal, script = self.yunohost(etat, refuser_allow=True)
+        self.stub("sshd", "port 2222")
+        sortie = subprocess.run(["bash", self.script], capture_output=True, text=True, timeout=60,
+                                env=self.env_update(script)).stdout
+        self.assertNotIn("firewall reload", open(journal, encoding="utf-8").read(), sortie)
+        self.assertIn("[FAIL] port SSH 2222/tcp non autorisé dans YunoHost", sortie)
+        self.assertIn("[FAIL] pare-feu YunoHost inactif", sortie)
+
+    def test_sans_update_rien_n_est_change(self):
+        etat = self.iptables_avec_etat()
+        journal, script = self.yunohost(etat)
+        env = self.env_update(script)
+        env["CHECK_ONLY"] = "1"
+        sortie = subprocess.run(["bash", self.script], capture_output=True, text=True, timeout=60, env=env).stdout
+        self.assertNotIn("allow", open(journal, encoding="utf-8").read())
+        self.assertIn("[FAIL] pare-feu YunoHost inactif", sortie)
+
+    def env_update(self, script):
+        with open(os.path.join(self.bin, "yunohost"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/bash\n" + script + "\n")
+        os.chmod(os.path.join(self.bin, "yunohost"), 0o755)
+        self.stub("ss", "")
+        return {"PATH": self.bin + ":" + os.environ.get("PATH", ""), "LANG": "C", "CHECK_ONLY": "0", "NGINX_TOOLS_TEST_EUID": "0"}
