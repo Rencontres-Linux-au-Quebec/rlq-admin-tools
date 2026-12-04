@@ -1179,6 +1179,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.235.20261203.183541 - Health history (key z) shows which addresses, codes and URLs caused each drop
+
+- Reason for the request: the health history showed "99 % -> 97 %  banned addresses -2" or "4xx answers -0.1", but not which addresses or requests caused the drop. The administrator wants the detail of each change.
+- Changes: StatusBar.note_cause() keeps the problems that cost points (sequence number, cause, text) in causes_log: the banned addresses (with the address), the 4xx counted in the health (code, URL, address), the 5xx (code, URL, address), the SQL injection attempts (URL, address), the slow requests (duration, address). HealthHistory.observe() stores, for each change, the problems read since the previous change, per cause, the last 5 only (DETAILS_PER_CAUSE). HealthHistory.entry_text() and HealthHistory.lines() write one more line per cause with details, under the change. The same text goes to the alert history (key !) with the drop. Files: app-log-live.py, nginx-tools-tests/test_app_log_live_services.py (class DetailDuPourcentage, 5 tests).
+- Bugs fixed: symptom: a drop of the health could not be explained (only the cause name and the points). Diagnosis: the bar counted the problems but did not keep them. Fix: the problems are kept with their text, and each change takes those read since the previous one.
+- Safeguards and edge cases: a 404 that costs no points (never listed in the sitemap, refused on purpose, link preview) is not shown as a cause, since it did not lower the health; an address already banned is not listed twice; the detail is limited to 5 per cause and 120 characters per line; Ctrl-T and g reset the counters but not the sequence, so the next change still lists only the problems after the previous change; a service stop has no detail line (its name and points are already shown, with the stop time of 1.232).
+- Checks performed: py_compile; test_app_log_live_services: 40 tests OK after the merge with main 1.234 and 1.232 (including the banned address shown in the drop, only the new causes in each drop, the last 5 only, the z lines showing the detail, a drop without detail).
+- Action required: none. Old entries of the history (before this version) keep their text without detail.
+
 ### 1.234.20261203.154445 - A session started by hand shows the service running in the background, and its version
 
 - Reason for the request: a session started as root by hand ("python3 app-log-live.py") did not say that the service (--daemon) was running in the background, so it wrote nothing and the administrator did not know which version wrote the daily log and the alert history. The service was started by hand from /opt, not by systemd, and systemctl did not show it. Two versions shared the same state folder and the same IP cache without anyone seeing it.

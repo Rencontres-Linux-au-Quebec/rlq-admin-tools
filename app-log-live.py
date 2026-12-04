@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.234.20261203.154445"
+__version__ = "1.235.20261203.183541"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7434,7 +7434,13 @@ class StatusBar:
 
     def __init__(self, show_ips=False):
         self.show_ips = show_ips
+        self.causes_log, self.cause_seq = collections.deque(maxlen=300), 0     # 1.233: the problems that cost points, for the health history (key z)
         self.reset()
+
+    def note_cause(self, cause, text):
+        """1.233: one problem that costs points (cause as in penalties(), text: the address, the code and the URL...), numbered for HealthHistory."""
+        self.cause_seq += 1
+        self.causes_log.append((self.cause_seq, cause, str(text)[:120]))
 
     def reset(self):
         self.sql_max = self.odoo_err = 0                 # 1.120: most SQL queries of one request; Odoo ERROR and CRITICAL lines
@@ -7456,6 +7462,7 @@ class StatusBar:
         """Counts one displayed line (banned_ip: its address, when the line carries a [banned: ...] label; ip: its first address; benign: an error
         without severity, 1.178: retried conflict or push duplicate, not counted as an Odoo error, as in the summary)."""
         problem = False
+        counted = False                                                 # 1.233: a 4xx that costs points (not a never-listed 404)
         werk = WERKZEUG_RE.search(L.text or "")
         if werk and werk.group(5):
             self.sql_max = max(self.sql_max, int(werk.group(5)))           # 1.120: the most SQL queries of one request (its "transaction")
@@ -7488,26 +7495,34 @@ class StatusBar:
             elif 400 <= code < 500:
                 self.e4 += 1
                 self.codes[code] += 1
-                problem = True
+                problem = counted = True
                 if code == 404 and request:
                     if is_disabled(request.group(1)):                                 # 1.143: refused on purpose: no penalty
                         self.disabled_404 += 1
+                        counted = False
                     elif SITEMAP is not None and SITEMAP.paths is not None:          # 1.142: listed = important; any other = never existed
                         if SITEMAP.listed(request.group(1)):
                             self.gone_404 += 1
                         elif link_preview(L):                                        # 1.206: a link preview walk (Telegram...): no penalty, not a problem address
                             self.preview_404 += 1
-                            problem = False
+                            problem = counted = False
                         else:
                             self.unknown_404 += 1
+                            counted = False
+                if counted:
+                    self.note_cause("4xx", f"{code} {request.group(1)} {ip or '-'}")  # 1.233: shown by the health history (key z)
             elif code >= 500:
                 self.e5 += 1
                 self.codes[code] += 1
                 problem = True
+                self.note_cause("5xx", f"{code} {request.group(1)} {ip or '-'}")
             if SQLI_RE.search(unquote(request.group(1))):
                 self.sqli += 1
                 problem = True
+                self.note_cause("SQLi", f"{request.group(1)} {ip or '-'}")
         if banned_ip:
+            if banned_ip not in self.banned:
+                self.note_cause("banned", banned_ip)
             self.banned.add(banned_ip)
             problem = True
         if ip and problem:
@@ -7516,6 +7531,7 @@ class StatusBar:
         if total is not None and total > STATUS_SLOW_S:               # 1.119: the bar counts only the slow connections of more than 9 s
             self.slow += 1
             self.slow_max = max(self.slow_max, total)
+            self.note_cause("slow", f"{total:.1f} s {ip or '-'}")
 
     def pieces(self, users=None, ssh=None, who=None):
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar."""
@@ -8158,11 +8174,16 @@ class HealthHistory:
         self.entries = collections.deque(maxlen=self.MAX)
         self.health = None
         self.causes = {}
+        self.seen_seq = 0                                                       # 1.233: last problem number read from the status bar
+    DETAILS_PER_CAUSE = 5
 
     def observe(self, status, when=None):
-        """The entry written by this change, or None when the percentage did not change."""
+        """The entry written by this change, or None when the percentage did not change.
+        1.233: each entry also has the problems read since the previous change, by cause (the addresses, the codes and URLs...)."""
         when = when or time.time()
         current, health = status.penalties(), status.health()
+        if self.health is None:
+            self.seen_seq = status.cause_seq
         if self.health is None or health == self.health:
             self.health = health if self.health is None else self.health
             self.causes = current
@@ -8172,17 +8193,28 @@ class HealthHistory:
             gained = self.causes.get(cause, 0) - current.get(cause, 0)          # points given back (+) or taken (-) since the last change
             if abs(gained) >= 0.05:
                 changes.append((cause, round(gained, 1)))
-        entry = (when, self.health, health, changes)
+        found = {}
+        for seq, cause, text in status.causes_log:
+            if seq > self.seen_seq:
+                found.setdefault(cause, []).append(text)
+        details = {cause: texts[-self.DETAILS_PER_CAUSE:] for cause, texts in found.items() if cause in {c for c, _ in changes}}
+        self.seen_seq = status.cause_seq
+        entry = (when, self.health, health, changes, details)
         self.entries.append(entry)
         self.health, self.causes = health, current
         return entry
 
     @staticmethod
     def entry_text(entry):
-        """1.227: "old % -> new %" and the causes of one change, with their points."""
-        when, old, new, changes = entry
+        """1.227: "old % -> new %" and the causes of one change, with their points. 1.233: one more line per cause that has details
+        (the addresses banned, the 4xx and 5xx answers with their URL, the slow requests), joined by newlines."""
+        when, old, new, changes, details = entry
         causes = ", ".join(f"{health_cause_text(cause)} {delta:+g}" for cause, delta in changes) or "-"
-        return f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(when))}  {old} % -> {new} %  {causes}"
+        out = [f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(when))}  {old} % -> {new} %  {causes}"]
+        for cause, delta in changes:
+            if details.get(cause):
+                out.append(f"      {health_cause_text(cause)} {delta:+g} : " + " ; ".join(details[cause]))
+        return "\n".join(out)
 
     def lines(self, now):
         """1.227: the lines of the z key: date and time (local) of each change, the old and new percentage and the causes, oldest first."""
@@ -8190,7 +8222,9 @@ class HealthHistory:
         if not self.entries:
             return out + ["  " + TR("No change of the health percentage since the start of this session.")]
         for entry in self.entries:
-            out.append("  " + color_code("1;31" if entry[2] < entry[1] else "32", self.entry_text(entry)))
+            first, *others = self.entry_text(entry).split("\n")                 # 1.233: the details come on the following lines
+            out.append("  " + color_code("1;31" if entry[2] < entry[1] else "32", first))
+            out.extend("  " + line for line in others)
         return out
 
 
