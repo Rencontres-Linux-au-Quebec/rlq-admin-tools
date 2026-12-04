@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.139.20261204.075338"
+readonly SCRIPT_VERSION="2.140.20261204.104031"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -2998,6 +2998,68 @@ else
     warn "Ni ufw ni iptables trouvés — impossible de vérifier/ajouter les règles de pare-feu automatiquement."
 fi
 echo
+
+# --- 5 bis) YunoHost (2.140): YunoHost firewall loaded, and ports listening on every address allowed ---
+# Check only, nothing is written: YunoHost owns its rules (yunohost firewall). A wrong reload can cut SSH,
+# so the command to run is printed and left to the administrator.
+yunohost_pare_feu() {
+    local regles politique autorises ecoutes port nom chaine_ok=0 exposes=0 bloques=0
+    echo "--- 5 bis) Pare-feu YunoHost et ports exposés / YunoHost firewall and exposed ports ---"
+    if ! command -v yunohost >/dev/null 2>&1; then
+        warn "commande yunohost introuvable : pare-feu YunoHost non vérifié / yunohost command not found: YunoHost firewall not checked."
+        echo
+        return 0
+    fi
+    regles=$(iptables -S 2>/dev/null || true)
+    if [[ -z "$regles" && "$EUID" -ne 0 ]]; then
+        sans_root_verif "pare-feu YunoHost (iptables -S)"
+        echo
+        return 0
+    fi
+    politique=$(printf '%s\n' "$regles" | awk '$1 == "-P" && $2 == "INPUT" {print $3}' || true)
+    if printf '%s\n' "$regles" | grep_q '^-N YNH_INPUT$'; then
+        pass "pare-feu YunoHost actif : chaîne YNH_INPUT présente / YunoHost firewall active: YNH_INPUT chain present."
+        chaine_ok=1
+    else
+        fail "pare-feu YunoHost inactif : aucune chaîne YNH_INPUT, politique INPUT = ${politique:-inconnue} / YunoHost firewall inactive: no YNH_INPUT chain, INPUT policy = ${politique:-unknown}. Vérifier 'yunohost firewall list', puis lancer 'yunohost firewall reload' (garder une session SSH ouverte) / check 'yunohost firewall list', then run 'yunohost firewall reload' (keep an SSH session open)."
+    fi
+    autorises=$(yunohost firewall list 2>/dev/null | awk '/^tcp:/ {t = 1; next} /^[a-z]+:/ {t = 0} t && /^ - [0-9]+/ {print $2}' || true)
+    if [[ -z "$autorises" ]]; then
+        warn "liste des ports autorisés vide ou illisible (yunohost firewall list) / allowed ports list empty or unreadable (yunohost firewall list)."
+    fi
+    # Ports bound to every address (0.0.0.0, [::] or *): loopback-only services are not reachable from outside.
+    ecoutes=$(ss -tlnH 2>/dev/null | awk '$4 ~ /^(0\.0\.0\.0|\*|\[::\]):/ {p = $4; sub(/.*:/, "", p); print p}' | sort -un || true)
+    for port in $ecoutes; do
+        if printf '%s\n' "$autorises" | awk -v p="$port" '$0 == p {found = 1} END {exit !found}'; then
+            continue
+        fi
+        if [[ "$chaine_ok" == "1" ]]; then
+            bloques=$((bloques + 1))
+            continue
+        fi
+        case "$port" in
+            53) nom="DNS" ;;
+            143) nom="IMAP sans TLS / IMAP without TLS" ;;
+            389) nom="LDAP" ;;
+            636) nom="LDAPS" ;;
+            3306) nom="MariaDB" ;;
+            4190) nom="ManageSieve" ;;
+            5432) nom="PostgreSQL" ;;
+            6379) nom="Redis" ;;
+            8443) nom="HTTPS alternatif / alternate HTTPS" ;;
+            *) nom="service inconnu / unknown service" ;;
+        esac
+        exposes=$((exposes + 1))
+        fail "port $port/tcp ($nom) en écoute sur toutes les adresses, absent de 'yunohost firewall list' : exposé sans pare-feu / port $port/tcp ($nom) listens on every address, not in 'yunohost firewall list': exposed without a firewall."
+    done
+    if [[ "$bloques" -gt 0 ]]; then
+        pass "$bloques port(s) en écoute non autorisés, bloqués par le pare-feu YunoHost / $bloques listening port(s) not allowed, blocked by the YunoHost firewall."
+    fi
+    echo
+}
+if [[ "$APP_NAME" == "yunohost" ]]; then
+    yunohost_pare_feu
+fi
 
 # --- Resolution of the Odoo service (steps 6-8): same auto-detection logic as app-log-check.py ---
 odoo_service="$ODOO_SERVICE"
