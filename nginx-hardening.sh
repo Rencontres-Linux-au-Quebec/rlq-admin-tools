@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.140.20261204.104031"
+readonly SCRIPT_VERSION="2.141.20261204.112244"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -3057,9 +3057,43 @@ yunohost_pare_feu() {
     fi
     echo
 }
+# --- 5 ter) Firewall active (2.141), every application: a red banner when nothing filters the input ---
+# Check only. Active: ufw "Status: active", an INPUT policy DROP or REJECT, an INPUT rule DROP, REJECT, YNH_INPUT or
+# ufw-before-input, or an nftables input hook with policy drop. A fail2ban chain (f2b-*) alone is not a firewall.
+banniere_rouge() {
+    echo "  ${C_RED}==============================================================================================${C_RESET}"
+    echo "  ${C_RED}!! $1 !!${C_RESET}"
+    echo "  ${C_RED}==============================================================================================${C_RESET}"
+}
+pare_feu_actif() {
+    local regles
+    echo "--- 5 ter) Pare-feu actif / Active firewall ---"
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep_q '^Status: active'; then
+        pass "pare-feu actif (ufw) / firewall active (ufw)."
+        echo; return 0
+    fi
+    if command -v iptables >/dev/null 2>&1; then
+        if ! regles=$(iptables -S INPUT 2>/dev/null); then
+            if [[ "$EUID" -ne 0 ]]; then sans_root_verif "pare-feu actif (iptables -S INPUT)"; echo; return 0; fi
+            regles=""
+        fi
+        if printf '%s\n' "$regles" | grep_q -E '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)'; then
+            pass "pare-feu actif (iptables : l'entrée est filtrée) / firewall active (iptables: the input is filtered)."
+            echo; return 0
+        fi
+    fi
+    if command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep_q -E 'hook input .*policy (drop|reject)'; then
+        pass "pare-feu actif (nftables) / firewall active (nftables)."
+        echo; return 0
+    fi
+    banniere_rouge "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES / NO ACTIVE FIREWALL: EVERY LISTENING PORT CAN BE REACHED"
+    fail "aucun pare-feu actif : avec une session SSH ouverte, autoriser SSH, 80 et 443 puis activer (ufw enable ; YunoHost : yunohost firewall reload ; voir aussi system-hardening.sh) / no active firewall: with an SSH session open, allow SSH, 80 and 443, then enable it (ufw enable; YunoHost: yunohost firewall reload; see also system-hardening.sh)."
+    echo
+}
 if [[ "$APP_NAME" == "yunohost" ]]; then
     yunohost_pare_feu
 fi
+pare_feu_actif
 
 # --- Resolution of the Odoo service (steps 6-8): same auto-detection logic as app-log-check.py ---
 odoo_service="$ODOO_SERVICE"
