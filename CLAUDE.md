@@ -92,3 +92,4 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 - Pour corriger un échec, travailler dans la conversation principale. Un échec simple et localisé peut être confié à Claude Sonnet 5.5, effort moyen.
 - Une seule exécution de `run-all.sh` à la fois sur une machine donnée : chaque exécution supprime les dossiers temporaires `test-rlq-*` créés pendant qu'elle tourne.
 - L'utilisateur peut aussi lancer `run-all.sh` lui-même et ne coller que les lignes `[ÉCHEC]` et `FAIL`.
+- Avant de lancer `run-all.sh`, vérifier que `shellcheck` est disponible : dans le PATH ou dans `nginx-tools-tests/tools/`. S'il manque, le récupérer depuis le fichier `shellcheck-v0.11.0.linux.x86_64.tar.xz` des fichiers du projet Odoo-NGINX (`project_read`), l'extraire dans un dossier neuf, copier l'exécutable dans `nginx-tools-tests/tools/` et vérifier qu'il répond à `--version`. Un contrôle ShellCheck marqué « [IGNORÉ] » n'est jamais compté comme réussi.

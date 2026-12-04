@@ -125,6 +125,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Repository conventions (CLAUDE.md)
 
+### 0.3.20261204.082759 - ShellCheck must be available before the tests
+
+- Title: CLAUDE.md, section 11: check that shellcheck is available before run-all.sh, and never count an ignored ShellCheck step as a pass.
+- Reason: run-all.sh checks the Bash scripts with shellcheck only when it is found in the PATH or in nginx-tools-tests/tools/. Without it, the step was reported as ignored, so the Bash scripts were never checked.
+- Changes: CLAUDE.md, section 11 (Tests): one new bullet describing how to obtain shellcheck from the project files (shellcheck-v0.11.0.linux.x86_64.tar.xz) and place it in nginx-tools-tests/tools/. No program or test code changed.
+- Bugs fixed: none in code.
+- Safeguards and edge cases: a bullet only; the tools folder is not changed, so no binary is added to the repository.
+- Checks performed: text review of CLAUDE.md; the file has no forbidden characters in the added line (ASCII quotes and dashes only, accents kept).
+- Action required: none. Update the same rule in the instructions of the claude.ai project "Odoo-NGINX" if it is kept there.
+
 ### 0.2.20261201.091500 - Automatic bans without e-mail, every decision kept in the alert history
 
 - Title: the rule "mail notifications before any automatic ban" is replaced by "every automatic decision kept in the alert history".
