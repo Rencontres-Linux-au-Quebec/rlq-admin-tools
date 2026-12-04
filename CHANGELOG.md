@@ -9030,6 +9030,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.6.20261203.225101 - IPv6 firewall: --ipv6-drop and --ipv6-accept
+
+- Title: new options that block incoming IPv6 on a host (ip6tables INPUT policy DROP) while keeping the administrator's access, and drop IPv6 fragments before conntrack (CVE-2026-139281).
+- Reason for the request: the Proxmox host proxmox1 uses IPv6 only for outgoing connections; the IPv6 firewall option of nginx-hardening.sh (2.138) did not exist here. Disabling IPv6 was rejected: it would cut those outgoing connections.
+- Details of the changes: system-hardening.sh: options --ipv6-drop, --ipv6-accept and --yes; functions ipv6fw_politique, ipv6fw_tailscale, ipv6fw_ports_ssh, ipv6fw_bloques and ipv6fw_appliquer. The block runs after the support check and exits before the other checks, so --ipv6-* change nothing else. Help and header updated.
+- Bugs fixed: none.
+- Safeguards and edge cases: accepted after the DROP policy: lo, ESTABLISHED,RELATED, ICMPv6, interface tailscale0 (when present) and every TCP port where sshd listens (not only port 22). Other IPv6 listeners are listed before the change and then refused from IPv6 peers; loopback listeners are not listed. Without --update nothing changes; with --update a confirmation is asked unless --yes; without a terminal and without --yes the program refuses; root is required; a missing ip6tables stops the change; the INPUT policy is checked after the change. In a container, a warning says the rule only applies to that container. ufw reload is reported as a risk. Rules saved with netfilter-persistent when installed. --ipv6-accept removes the rules it added; a leftover ACCEPT rule is harmless.
+- Checks performed: bash -n; new module test_system_hardening_ipv6.py (9 tests: option conflict, check mode without writes, DROP with exceptions and listed services, no tailscale0 rule, ACCEPT removal, confirmation without terminal, refusal without root, fragment rule before the DROP policy, help); test_system_hardening.py unchanged and run again; see the pull request for the testeur results.
+- Action required: on each IPv6 host, run system-hardening.sh --ipv6-drop (check only), read the list of refused IPv6 services, then run it with --update while a console or a second session is open. Services such as SMTP (port 25 over IPv6) and rpcbind (port 111) become unreachable from IPv6 peers.
+
 ### 1.5.20261127.192600 - Visible warning when SSH accepts passwords
 
 - Title: section 5 of the check reports, in red and with the steps to follow, a server where SSH accepts passwords
