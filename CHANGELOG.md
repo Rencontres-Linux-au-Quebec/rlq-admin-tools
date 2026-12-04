@@ -1189,6 +1189,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.239.20261204.153228 - Alert history: no more crash when the read of its end starts inside an accented character
+
+- Title: LiveHistory.record() reads the end of alert-history-app-log-live.tsv without UnicodeDecodeError.
+- Reason for the request: the administrator sent a crash of app-log-live.py right after a health alert ("Health alert since 10:07:45"):
+  UnicodeDecodeError: 'utf-8' codec can't decode byte 0x94 in position 0, in LiveHistory.record().
+- Changes: LiveHistory.record(): the file is opened with errors="replace"; the first line read is dropped when the read does not start
+  at the beginning of the file; ValueError (UnicodeDecodeError) is caught like OSError. Tests:
+  nginx-tools-tests/test_app_log_live.py (new test_239_lecture_coupee_dans_un_caractere_accentue). __version__ set to 1.239.20261204.153228.
+- Bugs fixed: symptom: app-log-live.py stopped with a traceback when a health alert was recorded. Diagnosis: to find an identical
+  line, record() reads the last 64 KiB of the history: f.seek(size - 65536) is an offset in BYTES, and once the file is larger than
+  64 KiB it can land in the middle of a multibyte character (byte 0x94 is the last byte of "✔", E2 9C 94, written in every health
+  alert); the text read then failed, and the exception was not caught (only OSError was). Fix: undecodable bytes are replaced, and the
+  cut first line is never compared (it could not match a whole line anyway).
+- Safeguards and edge cases: a file smaller than 64 KiB is read from its start (no line dropped); a history written by another
+  program with invalid bytes no longer stops the program; any decoding problem leaves the line unwritten instead of crashing (the
+  stream continues); the duplicate check (several app-log-live.py at once) still works.
+- Checks performed: python3 -m py_compile; the new test reproduces the exact error without the fix (read starting on byte 0x94) and
+  passes with it; AppLogLive215 (7 tests) and the 1.238 test pass.
+- Action required: git pull on the servers, then restart app-log-live.py (it stopped on this error).
+
 ### 1.238.20261204.145935 - Screen width read from the terminal first: long lines no longer wrap after a resize
 
 - Title: the terminal width is asked to the terminal on every line, before $COLUMNS; the f key no longer freezes $COLUMNS.

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.238.20261204.145935"
+__version__ = "1.239.20261204.153228"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6715,15 +6715,19 @@ class LiveHistory:
         line = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(when))}\t{clean(title)}\t{clean(detail) or '-'}\t{kind}\n"
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path, "a+", encoding="utf-8") as f:
+            with open(self.path, "a+", encoding="utf-8", errors="replace") as f:
                 lock_file(f)
-                f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
-                if line in f.read()[-65536:].splitlines(keepends=True):
+                offset = max(0, os.fstat(f.fileno()).st_size - 65536)
+                f.seek(offset)
+                recent = f.read().splitlines(keepends=True)
+                if offset and recent:                           # 1.239: the first line read is cut (the offset is in bytes): never compared
+                    recent = recent[1:]
+                if line in recent:
                     return False
                 f.write(line)
             self.writable, self.written = True, self.written + 1
             return True
-        except OSError:
+        except (OSError, ValueError):                           # 1.239: ValueError covers UnicodeDecodeError (file written by another program)
             self.writable = False
             return False
 
