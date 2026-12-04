@@ -10407,4 +10407,26 @@ Earlier history was archived outside this repository when this file was created.
 - Bugs fixed: none in code. The example files did not follow the alphabetical rule stated in their own headers.
 - Safeguards and edge cases: each key keeps its comment lines. The test still checks that no French yes/no value is used.
 - Checks performed: python3 -m unittest test_cles_modeles (the modeles test passes for the four files).
+## nginx-tools-tests/test_cdn_config.py
+
+### 0.1.20261204.072140 - Version test follows the CHANGELOG instead of a fixed number
+
+- Title: test_version_dynamique_et_a_jour no longer expects a fixed version of nginx-hardening.sh.
+- Reason: the test hard-coded "2.74.20261101.231500", a version that nginx-hardening.sh has passed since (now 2.138). Every change of the program made the test fail.
+- Changes: nginx-tools-tests/test_cdn_config.py: the test reads readonly SCRIPT_VERSION in nginx-hardening.sh, checks the MAJOR.MINOR.AAAAMMJJ.HHMMSS format, and checks that it equals the version of the most recent entry of the nginx-hardening.sh section of CHANGELOG.md. The module imports re.
+- Bugs fixed: none in code; the test was stale.
+- Safeguards and edge cases: the test still fails if the header and the CHANGELOG disagree, or if the format is wrong.
+- Checks performed: python3 -m unittest test_cdn_config test_cdn_realip: 12 tests OK.
+- Action required: none.
+
+## nginx-tools-tests/test_cdn_realip.py
+
+### 0.1.20261204.072140 - Fragment loop test accepts the files listed after cdn-realip.conf
+
+- Title: the regex for the list of fragments created by --update accepts further files after cdn-realip.conf.
+- Reason: since the list gained liens-publics.conf and bot-exempt-geo.conf after cdn-realip.conf, the pattern "cdn-realip.conf; do" no longer matched.
+- Changes: nginx-tools-tests/test_cdn_realip.py: the regex is "for f in [^;]*cdn-realip\.conf[^;]*; do".
+- Bugs fixed: none in code; the test was stale.
+- Safeguards and edge cases: the test still requires the file to be in the loop of fragments_generes_assurer.
+- Checks performed: python3 -m unittest test_cdn_config test_cdn_realip: 12 tests OK.
 - Action required: none.

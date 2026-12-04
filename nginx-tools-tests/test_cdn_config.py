@@ -6,6 +6,7 @@ config_defaut) dans un répertoire temporaire, sans toucher à nginx ni à /etc/
 """
 ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -63,7 +64,16 @@ class CdnConfigFile(unittest.TestCase):
         self.assertIn('echo "CDN=$CDN_A_ENREGISTRER"', script)
 
     def test_version_dynamique_et_a_jour(self):
-        self.assertIn('readonly SCRIPT_VERSION="2.74.20261101.231500"', lire("nginx-hardening.sh"))
+        """La version de nginx-hardening.sh a le format MAJEUR.MINEUR.AAAAMMJJ.HHMMSS et est celle de la dernière entrée de CHANGELOG.md
+        (pas de numéro figé ici : chaque modification du programme change la version)."""
+        m = re.search(r'^readonly SCRIPT_VERSION="([^"]+)"', lire("nginx-hardening.sh"), re.M)
+        self.assertIsNotNone(m, "readonly SCRIPT_VERSION introuvable")
+        self.assertRegex(m.group(1), r"^\d+\.\d+\.\d{8}\.\d{6}$")
+        section = re.search(r"^## nginx-hardening\.sh\n(.*?)(?=^## |\Z)", lire("CHANGELOG.md"), re.M | re.S)
+        self.assertIsNotNone(section, "section nginx-hardening.sh introuvable dans CHANGELOG.md")
+        derniere = re.search(r"^### (\S+) ", section.group(1), re.M)
+        self.assertIsNotNone(derniere)
+        self.assertEqual(derniere.group(1), m.group(1))
 
 
 if __name__ == "__main__":
