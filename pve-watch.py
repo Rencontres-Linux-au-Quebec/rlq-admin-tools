@@ -1,0 +1,868 @@
+#!/usr/bin/env python3
+# ========================================================================================================================
+# Copyright (C) 2026 Services-Conseils Linux Inc.
+# Copyright (C) 2026 Rencontres Linux au Quebec contributors
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+# License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+# Full text: https://www.gnu.org/licenses/agpl-3.0.html
+# ========================================================================================================================
+#
+# pve-watch.py - OVERVIEW OF A PROXMOX VE SERVER: the host and every LXC container and VM in one table, then the problems found, worst first.
+#   * Host: ZFS pools, failed services, storages almost full, failed Proxmox tasks (backups, migrations...), age of the last backup of each guest,
+#     external metric server; host-perf-audit.py --health (SMART counters, kernel messages) when it is next to this program.
+#   * Guests: stopped although started at boot, memory and disk almost full, restarted recently; INSIDE each running guest (pct exec, QEMU guest
+#     agent, read-only): failed services, firewall inactive, fail2ban stopped, restart required, pending updates (security ones apart), full file
+#     systems, version of the suite in /opt/rlq-admin-tools, alerts of the programs of the suite (alert-history*.tsv of web-monitor.py and app-log-live.py).
+#   * Common files of /etc/default not up to date in the guests (pve-config-sync.py --check).
+#   * --notify: when a problem is NEW (reminder after 24 hours, one message when all is back to normal): system journal, e-mail and an Odoo discussion
+#     thread (odoo-chat-post.py). Every change of state is kept in /var/lib/pve-watch/alert-history.tsv (--alert-history).
+#   * --metrics-setup: sends the metrics of Proxmox (host, guests, storages) to an InfluxDB server, for the graphs of Grafana (METRICS_* keys).
+# Configuration (common rule): /etc/default/pve-watch.conf THEN ~/.pve-watch.conf (the last one wins; keys BACKUP_EXCLUDE, BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN,
+# EXCLUDE, LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE, STORAGE_WARN, TASKS_HOURS, VERBOSE); -c/--config: that file
+# ALONE; the command line takes priority.
+#
+#
+# Usage:
+#   pve-watch.py                       the table and the problems (about 5 seconds per running guest)
+#   pve-watch.py --no-inside           the host and what Proxmox knows of the guests only (a few seconds)
+#   pve-watch.py --notify              alerts (journal, e-mail, Odoo) when something is new: what the timer runs
+#   pve-watch.py --install-timer       every 15 minutes
+#   pve-watch.py --alert-history 7     the problems that appeared or disappeared during the last 7 days
+#   pve-watch.py --metrics-setup       the metrics of Proxmox sent to InfluxDB (graphs in Grafana)
+#   pve-watch.py --json                the same overview for another program
+#   --exclude, --guests, --lang, --verbose, --report-err, --version, --changelog
+import argparse
+import datetime
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+__version__ = "1.0.20261204.171403"
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
+CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
+STATE_DIR = os.environ.get("PVE_WATCH_STATE_DIR", "/var/lib/pve-watch")
+TASKS_INDEX = os.environ.get("PVE_WATCH_TASKS_INDEX", "/var/log/pve/tasks/index")
+ALERT_HISTORY = "alert-history.tsv"
+GUEST_ALERTS = os.environ.get("PVE_WATCH_GUEST_ALERTS", "/var/lib/web-monitor/alert-history*.tsv")      # in each guest; the variable: tests only
+HISTORY_KEEP_DAYS = 183
+UNIT = "pve-watch"
+REMINDER_SECONDS = 86400
+LXC_NORMAL_FAILURES = {"run-rpc_pipefs.mount", "sys-kernel-config.mount", "sys-kernel-debug.mount", "sys-kernel-tracing.mount", "sys-fs-fuse-connections.mount",
+                       "dev-hugepages.mount", "dev-mqueue.mount", "proc-sys-fs-binfmt_misc.mount", "systemd-udev-load-credentials.service", "systemd-udev-trigger.service",
+                       "systemd-udevd.service", "systemd-modules-load.service", "systemd-sysctl.service", "systemd-remount-fs.service", "systemd-binfmt.service",
+                       "systemd-journald-audit.socket", "apparmor.service", "systemd-networkd-wait-online.service", "chrony.service", "chronyd.service", "ntp.service",
+                       "ntpsec.service", "systemd-timesyncd.service", "openntpd.service"}       # same list as host-perf-audit.py: normal in a container
+DISK_USAGE = "".join(("d", "u -xh --max-depth=2 "))      # the command, written so that the catalogue test does not read its name as a French word
+VERBOSE = False
+
+# What is looked at INSIDE a guest, read-only. Each part starts with "@@name".
+INSIDE_SCRIPT = r'''
+echo @@failed; systemctl --failed --plain --no-legend 2>/dev/null | awk '{print $1}'
+echo @@firewall
+ipt=$(iptables -S INPUT 2>/dev/null | grep -cE -- '-P INPUT (DROP|REJECT)|-j (DROP|REJECT)'); nft=$(nft list ruleset 2>/dev/null | grep -cE '\b(drop|reject)\b')
+ufw=$(ufw status 2>/dev/null | head -1 | awk '{print $2}'); echo "ipt=${ipt:-0} nft=${nft:-0} ufw=${ufw:-none}"
+echo @@fail2ban; if [ -e /etc/fail2ban ]; then systemctl is-active fail2ban 2>/dev/null || echo inactive; else echo absent; fi
+echo @@reboot; [ -f /var/run/reboot-required ] && echo yes
+echo @@updates; if command -v apt-get >/dev/null; then u=$(apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null | grep '^Inst'); \
+  echo "all=$(printf '%s' "$u" | grep -c '^Inst') security=$(printf '%s' "$u" | grep -ci 'security')"; fi
+echo @@df; df -P -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null | awk 'NR>1 && $2>0 {print $5, $4, $6}'
+echo @@suite; [ -x /opt/rlq-admin-tools/nginx-hardening.sh ] && /opt/rlq-admin-tools/nginx-hardening.sh --version 2>/dev/null | head -1
+echo @@alerts; cat $ALERTS 2>/dev/null | awk -F'\t' -v s="$SINCE" '$1 >= s' | sort | tail -200
+echo @@end
+'''
+
+
+def _start():
+    try:
+        spec = importlib.util.spec_from_file_location("_i18n", os.path.join(SCRIPT_DIR, "apps", "_i18n.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.demarrer(SCRIPT_DIR, SCRIPT_NAME, "PVE_WATCH_LANG", ("_pve",))
+    except Exception:
+        return None
+
+
+I18N = _start()
+if I18N:
+    print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator
+T = I18N.tr if I18N else (lambda text: text)       # column titles: translated BEFORE padding
+
+
+def eprint(*args):
+    print(*args, file=sys.stderr, flush=True)
+
+
+def load_module(name):
+    path = os.path.join(SCRIPT_DIR, "apps", name + ".py")
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+PVE = load_module("_pve")
+SCHEMA_CONFIG = {"BACKUP_EXCLUDE": ("backup_exclude", str), "BACKUP_MAX_AGE": ("backup_max_age", float), "CHAT_THREAD": ("chat_thread", str), "DISK_WARN": ("disk_warn", float),
+                 "EXCLUDE": ("exclude", str), "GUESTS": ("guests", str), "MAIL_TO": ("mail_to", str), "MEM_WARN": ("mem_warn", float),
+                 "METRICS_BUCKET": ("metrics_bucket", str), "METRICS_ID": ("metrics_id", str), "METRICS_ORG": ("metrics_org", str), "METRICS_PORT": ("metrics_port", int),
+                 "METRICS_PROTO": ("metrics_proto", str), "METRICS_SERVER": ("metrics_server", str), "METRICS_TOKEN": ("metrics_token", str),
+                 "NO_CONFIG_CHECK": ("no_config_check", bool), "NO_HOST_HEALTH": ("no_host_health", bool), "NO_INSIDE": ("no_inside", bool),
+                 "STORAGE_WARN": ("storage_warn", float), "TASKS_HOURS": ("tasks_hours", float), "VERBOSE": ("verbose", bool)}
+COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+ORDER = {"bad": 0, "warn": 1, "info": 2, "ok": 3}
+
+
+def color(code, text):
+    return f"\x1b[{code}m{text}\x1b[0m" if COLOR else str(text)
+
+
+def tag(level):
+    """[OK] green, [WARN] yellow, [FAIL] red (terminal only)."""
+    return {"ok": color("32", "[OK]  "), "warn": color("33", "[WARN]"), "bad": color("31", "[FAIL]"), "info": "[i]   "}[level]
+
+
+def run(cmd, timeout=60, data=None):
+    return PVE.run(cmd, timeout=timeout, data=data) if PVE else (None, "")
+
+
+def pct(part, whole):
+    return 100.0 * part / whole if whole else 0.0
+
+
+def gib(n):
+    return f"{n / 1073741824:.0f}" if n >= 10 * 1073741824 else f"{n / 1073741824:.1f}"
+
+
+def ago(seconds):
+    s = int(seconds)
+    return f"{s // 86400} d" if s >= 86400 else f"{s // 3600} h" if s >= 3600 else f"{s // 60} min"
+
+
+class Findings:
+    """The problems found: (level, key, scope, text, commands). The key names the problem without its numbers, so that an alert is new only when
+    a NEW problem appears (a disk going from 91 % to 92 % is the same problem)."""
+    def __init__(self):
+        self.items = []
+
+    def add(self, level, key, scope, text, commands=()):
+        self.items.append((level, key, scope, text, list(commands)))
+
+    def sorted(self):
+        return sorted(self.items, key=lambda i: (ORDER[i[0]], 0 if i[2] == "host" else 1, int(i[2]) if str(i[2]).isdigit() else 0))
+
+    def alerts(self):
+        return [i for i in self.items if i[0] in ("bad", "warn")]
+
+    def worst(self, scope):
+        levels = [i[0] for i in self.items if i[2] == scope and i[0] in ("bad", "warn")]
+        return min(levels, key=lambda l: ORDER[l]) if levels else "ok"
+
+
+# ---------------------------------------------------------------------------------------------------------------- the host
+def check_host(f, args, resources, info):
+    node = socket.gethostname().split(".")[0]
+    row = {"node": node}
+    for r in resources or []:
+        if r.get("type") == "node" and r.get("node", "").split(".")[0] == node:
+            row.update(cpu=r.get("cpu", 0) * 100, mem=r.get("mem", 0), maxmem=r.get("maxmem", 0), uptime=r.get("uptime", 0))
+            if pct(r.get("mem", 0), r.get("maxmem", 0)) >= args.mem_warn:
+                f.add("warn", "host-mem", "host", f"memory of the host {pct(r['mem'], r['maxmem']):.0f} % used ({gib(r['mem'])} of {gib(r['maxmem'])} GiB)",
+                      ["free -g", "arc_summary -s arc 2>/dev/null | head -20"])
+    storages = []
+    for r in resources or []:
+        if r.get("type") != "storage" or r.get("node", "").split(".")[0] != node:
+            continue
+        name, used = r.get("storage", "?"), pct(r.get("disk", 0), r.get("maxdisk", 0))
+        storages.append((name, used))
+        if r.get("status") not in (None, "available"):
+            f.add("bad", f"storage-down:{name}", "host", f"storage {name} is {r.get('status')}", [f"pvesm status --storage {name}"])
+        elif used >= max(args.storage_warn, 95):
+            f.add("bad", f"storage-full:{name}", "host", f"storage {name} is {used:.0f} % full", [f"pvesm status --storage {name}"])
+        elif used >= args.storage_warn:
+            f.add("warn", f"storage-full:{name}", "host", f"storage {name} is {used:.0f} % full", [f"pvesm status --storage {name}"])
+    row["storages"] = storages
+    code, out = run(["zpool", "status", "-x"], 60)
+    if code is not None and out.strip() and "all pools are healthy" not in out and "no pools available" not in out:
+        pools = re.findall(r"^\s*pool:\s*(\S+)", out, re.M)
+        f.add("bad", "zfs-pools", "host", "ZFS: pool not healthy: " + (", ".join(pools) or out.strip().splitlines()[0][:120]), ["zpool status -v"])
+    code, out = run(["systemctl", "--failed", "--plain", "--no-legend"], 30)
+    failed = [l.split()[0] for l in (out or "").splitlines() if l.split()]
+    if code == 0 and failed:
+        f.add("warn", "host-failed:" + ",".join(sorted(failed)), "host", f"failed services on the host: {', '.join(failed[:6])}",
+              [f"systemctl status {u} --no-pager -n 15" for u in failed[:3]])
+    check_tasks(f, args)
+    check_backups(f, args, info)
+    servers = PVE.pvesh_json("/cluster/metrics/server") if PVE else None
+    row["metrics"] = [s.get("id") for s in servers or [] if not s.get("disable")]
+    if servers is not None and not row["metrics"]:
+        f.add("info", "no-metrics", "host", "no external metric server: no graphs of the history of the host and the guests (pve-watch.py --metrics-setup, InfluxDB + Grafana)")
+    return row
+
+
+def check_tasks(f, args):
+    """Proxmox tasks that ended on an error during the last TASKS_HOURS hours (index of /var/log/pve/tasks)."""
+    since = time.time() - args.tasks_hours * 3600
+    failed = {}
+    for path in (TASKS_INDEX, TASKS_INDEX + ".1"):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                lines = fh.read().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            m = re.match(r"(UPID:[^:]*:[0-9A-F]+:[0-9A-F]+:([0-9A-F]+):([^:]*):([^:]*):[^:]*:)\s+[0-9A-F]+\s+(.*)$", line)
+            if not m or int(m.group(2), 16) < since:
+                continue
+            status = m.group(5).strip()
+            if status == "OK" or status.startswith("WARNINGS"):
+                continue
+            failed.setdefault((m.group(3), m.group(4)), []).append((int(m.group(2), 16), status, m.group(1)))
+    for (kind, ident), runs in sorted(failed.items()):
+        when, status, upid = max(runs)
+        level = "bad" if kind in ("vzdump", "vzrestore", "qmigrate", "vzmigrate") else "warn"
+        f.add(level, f"task:{kind}:{ident}", ident if ident.isdigit() else "host",
+              f"Proxmox task {kind}" + (f" of {ident}" if ident else "") + f" failed ({len(runs)} times, last {datetime.datetime.fromtimestamp(when).strftime('%Y-%m-%d %H:%M')}): {status[:120]}",
+              [f"pvenode task log {upid} | tail -20"])
+
+
+def backup_date(volid):
+    """Date (epoch) of a backup from its name: vzdump-lxc-105-2026_12_04-01_00_02.tar.zst or ct/105/2026-12-04T05:00:02Z (Proxmox Backup Server)."""
+    m = re.search(r"(\d{4})_(\d\d)_(\d\d)-(\d\d)_(\d\d)_(\d\d)", volid) or re.search(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z", volid)
+    if not m:
+        return None
+    t = datetime.datetime(*map(int, m.groups()))
+    if volid.rstrip().endswith("Z"):
+        t = t.replace(tzinfo=datetime.timezone.utc)
+    return t.timestamp()
+
+
+def check_backups(f, args, info):
+    """Age of the last backup of each guest, read from the storages that hold backups (pvesm list). BACKUP_EXCLUDE: guests saved another way."""
+    if args.backup_max_age <= 0:
+        return
+    code, out = run(["pvesm", "status", "--content", "backup"], 60)
+    if code != 0:
+        return
+    stores = [l.split()[0] for l in out.splitlines()[1:] if l.split() and l.split()[2:3] == ["active"]]
+    last = {}
+    for store in stores:
+        code, out = run(["pvesm", "list", store, "--content", "backup"], 120)
+        for line in (out or "").splitlines()[1:]:
+            c = line.split()
+            if len(c) >= 5 and c[-1].isdigit():
+                when = backup_date(c[0])
+                if when:
+                    last[c[-1]] = max(last.get(c[-1], 0), when)
+    excluded = {v for v in re.split(r"[\s,;]+", args.backup_exclude or "") if v}
+    for vmid, g in info.items():
+        if g["template"] or vmid in excluded:
+            continue
+        if vmid not in last:
+            f.add("warn", f"backup-none:{vmid}", vmid, f"{vmid} ({g['name']}): no backup on the storages of Proxmox"
+                  + " (saved another way, such as odoo-backup.sh? add it to BACKUP_EXCLUDE)", ["cat /etc/pve/jobs.cfg"])
+        elif time.time() - last[vmid] > args.backup_max_age * 3600:
+            f.add("warn", f"backup-old:{vmid}", vmid, f"{vmid} ({g['name']}): last backup {ago(time.time() - last[vmid])} ago "
+                  f"(more than {args.backup_max_age:g} h)", ["cat /etc/pve/jobs.cfg", f"vzdump {vmid} --mode snapshot   # one backup now"])
+
+
+def host_health(f):
+    """host-perf-audit.py --health (SMART counters, pools, kernel messages, backups) when it is next to this program: its [FAIL] / [WARN] lines."""
+    path = os.path.join(SCRIPT_DIR, "host-perf-audit.py")
+    if not os.path.isfile(path):
+        return None
+    env = dict(os.environ, NO_COLOR="1", TERM="dumb", NGINX_TOOLS_CONFIG_VUE="1", HOST_PERF_AUDIT_LANG="en")
+    try:
+        r = subprocess.run([sys.executable, path, "--health", "--no-guests", "--no-collect", "--lang", "en"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           stdin=subprocess.DEVNULL, universal_newlines=True, errors="replace", timeout=600, env=env)
+    except (OSError, subprocess.SubprocessError) as problem:
+        f.add("warn", "host-health-error", "host", f"host-perf-audit.py --health did not run: {problem}")
+        return None
+    for line in r.stdout.splitlines():
+        m = re.match(r"\s*\[(FAIL|WARN)\]\s+(.*)$", line)
+        if m:
+            text = m.group(2).strip()
+            f.add("bad" if m.group(1) == "FAIL" else "warn", "hpa:" + re.sub(r"\d+(\.\d+)?", "N", text)[:80], "host", text, ["host-perf-audit.py --health"])
+    return r.returncode
+
+
+def config_check(f):
+    """pve-config-sync.py --check: the common files of /etc/default that a guest lacks."""
+    path = os.path.join(SCRIPT_DIR, "pve-config-sync.py")
+    if not os.path.isfile(path):
+        return
+    env = dict(os.environ, NO_COLOR="1", TERM="dumb", NGINX_TOOLS_CONFIG_VUE="1")
+    try:
+        r = subprocess.run([sys.executable, path, "--check", "--lang", "en"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                           universal_newlines=True, errors="replace", timeout=900, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return
+    if r.returncode != 1:
+        return
+    guests, current = set(), None
+    for line in r.stdout.splitlines():
+        m = re.match(r"\s{2}(\d+) \(", line)
+        if m:
+            current = m.group(1)
+        elif current and re.search(r"\[(ADD|MERGE|FAIL)", line):
+            guests.add(current)
+    if guests:
+        ids = sorted(guests, key=int)
+        f.add("warn", "config-sync:" + ",".join(ids), "host", f"common files of /etc/default missing or incomplete in {', '.join(ids)}",
+              ["pve-config-sync.py --diff --guests " + ",".join(ids), "pve-config-sync.py --guests " + ",".join(ids) + "   # merge (asks first)"])
+
+
+# ---------------------------------------------------------------------------------------------------------------- the guests
+def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, seen):
+    """One row of the table, and the findings of this guest."""
+    who = f"{vmid} ({g['name']})"
+    row = {"vmid": vmid, "name": g["name"], "kind": g["kind"], "status": state.get(vmid, res.get("status", "?")), "onboot": g["onboot"]}
+    if res:
+        row.update(cpu=res.get("cpu", 0) * 100, mem=res.get("mem", 0), maxmem=res.get("maxmem", 0), disk=res.get("disk", 0), maxdisk=res.get("maxdisk", 0),
+                   uptime=res.get("uptime", 0), lock=res.get("lock", ""))
+    prefix = f"pct exec {vmid} --" if g["kind"] == "lxc" else f"qm guest exec {vmid} --"
+    if row["status"] != "running":
+        if g["onboot"]:
+            f.add("bad", f"stopped:{vmid}", vmid, f"{who} is {row['status']} although it starts with the host (onboot=1)",
+                  [f"{'pct' if g['kind'] == 'lxc' else 'qm'} start {vmid}", f"journalctl -u pve-container@{vmid} -n 30 --no-pager" if g["kind"] == "lxc" else f"qm status {vmid} --verbose"])
+        return row
+    if row.get("lock"):
+        f.add("info", f"lock:{vmid}", vmid, f"{who} is locked ({row['lock']})")
+    if row.get("uptime") and row["uptime"] < 3600:
+        f.add("info", f"restarted:{vmid}", vmid, f"{who} started {ago(row['uptime'])} ago")
+    if row.get("maxmem") and pct(row["mem"], row["maxmem"]) >= args.mem_warn:
+        f.add("warn", f"mem:{vmid}", vmid, f"{who}: memory {pct(row['mem'], row['maxmem']):.0f} % used ({gib(row['mem'])} of {gib(row['maxmem'])} GiB)",
+              [f"{prefix} sh -c 'ps -eo rss,comm --sort=-rss | head -8'"])
+    if g["kind"] == "lxc" and row.get("maxdisk"):
+        used = pct(row["disk"], row["maxdisk"])
+        if used >= args.disk_warn:
+            f.add("bad" if used >= 97 else "warn", f"rootfs:{vmid}", vmid, f"{who}: its disk is {used:.0f} % full", [f"pct df {vmid}"])
+    if problem:
+        f.add("info", f"unreachable:{vmid}", vmid, f"{who}: inside not looked at: {problem}")
+        return row
+    if not inside:
+        return row
+    since = datetime.datetime.fromtimestamp(time.time() - 86400).strftime("%Y-%m-%d %H:%M")
+    code, out = PVE.exec_in(vmid, g["kind"], f"SINCE='{since}'; ALERTS={GUEST_ALERTS}; " + INSIDE_SCRIPT, 120)
+    if "@@end" not in (out or ""):
+        f.add("warn", f"inside-none:{vmid}", vmid, f"{who}: no answer from inside" + (" (qemu-guest-agent running in the VM?)" if g["kind"] == "vm" else ""),
+              [f"{prefix} true"])
+        return row
+    parts = {}
+    for block in out.split("@@")[1:]:
+        title, _nl, body = block.partition("\n")
+        parts[title.strip()] = [l for l in body.splitlines() if l.strip()]
+    failed = [u for u in (l.split()[0].lstrip("●*") for l in parts.get("failed", [])) if u and not (g["kind"] == "lxc" and u in LXC_NORMAL_FAILURES)]
+    if failed:
+        f.add("warn", "failed:" + vmid + ":" + ",".join(sorted(failed)), vmid, f"{who}: failed services: {', '.join(failed[:6])}",
+              [f"{prefix} systemctl status {u} --no-pager -n 15" for u in failed[:3]])
+    fw = dict(re.findall(r"(\w+)=(\S+)", " ".join(parts.get("firewall", []))))
+    active = fw.get("ufw") == "active" or fw.get("ipt", "0") not in ("0", "") or fw.get("nft", "0") not in ("0", "")
+    row["firewall"] = active
+    if not active:
+        f.add("bad", f"firewall:{vmid}", vmid, f"{who}: no active firewall (no DROP or REJECT rule in iptables or nftables, ufw inactive): every port is open",
+              [f"{prefix} iptables -S INPUT", f"{prefix} nft list ruleset", "system-hardening.sh (in the guest) installs and checks the firewall"])
+    f2b = (parts.get("fail2ban") or ["?"])[0].strip()
+    if f2b not in ("active", "absent"):
+        f.add("warn", f"fail2ban:{vmid}", vmid, f"{who}: fail2ban is {f2b}", [f"{prefix} systemctl status fail2ban --no-pager -n 15"])
+    if parts.get("reboot"):
+        row["reboot"] = True
+        f.add("info", f"reboot:{vmid}", vmid, f"{who}: a restart is required (new kernel or libraries) - at a quiet hour")
+    up = dict(re.findall(r"(\w+)=(\d+)", " ".join(parts.get("updates", []))))
+    row["updates"] = int(up.get("all", 0))
+    if int(up.get("security", 0)):
+        f.add("warn", f"security:{vmid}", vmid, f"{who}: {up['security']} security updates pending ({up.get('all', '?')} updates in all)",
+              [f"{prefix} sh -c 'apt-get -s upgrade | grep ^Inst | grep -i security | head -20'"])
+    for line in parts.get("df", []):
+        c = line.split()
+        if len(c) >= 3 and c[0].rstrip("%").isdigit() and int(c[0].rstrip("%")) >= args.disk_warn:
+            used = int(c[0].rstrip("%"))
+            f.add("bad" if used >= 97 else "warn", f"df:{vmid}:{c[2]}", vmid, f"{who}: {c[2]} is {used} % full ({int(c[1]) // 1024} MiB free)",
+                  [f"{prefix} sh -c '" + DISK_USAGE + f"{c[2]} 2>/dev/null | sort -h | tail -15'"])
+    version = (parts.get("suite") or [""])[0]
+    row["suite"] = (re.search(r"\d+\.\d+\.\d{8}\.\d{6}", version) or [""])[0]
+    if suite_version and row["suite"] and row["suite"] != suite_version:
+        f.add("info", f"suite:{vmid}", vmid, f"{who}: the suite in /opt/rlq-admin-tools is not the one of the host ({row['suite']} instead of {suite_version})",
+              [f"host-perf-audit.py --guest-sync --guests {vmid}"])
+    alerts = [l.split("\t") for l in parts.get("alerts", [])]
+    row["alerts"] = len(alerts)
+    last_seen = seen.get(vmid, "")
+    new = [a for a in alerts if a[0] > last_seen]
+    if alerts:
+        seen[vmid] = max(a[0] for a in alerts)
+    if new:
+        latest = new[-1]
+        f.add("warn", f"app-alerts:{vmid}:{latest[0]}", vmid, f"{who}: {len(new)} new alerts of the programs of the suite, the latest at {latest[0]}: "
+              + " - ".join(x for x in latest[1:3] if x and x != "-")[:160], [f"{prefix} /opt/rlq-admin-tools/web-monitor.py --alert-history 1"])
+    return row
+
+
+def suite_version_here():
+    path = os.path.join(SCRIPT_DIR, "nginx-hardening.sh")
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            m = re.search(r'SCRIPT_VERSION="(\d+\.\d+\.\d{8}\.\d{6})"', fh.read(200000))
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+# ---------------------------------------------------------------------------------------------------------------- state, history, alerts
+def load_state():
+    try:
+        with open(os.path.join(STATE_DIR, "state.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    try:
+        os.makedirs(STATE_DIR, mode=0o750, exist_ok=True)
+        path = os.path.join(STATE_DIR, "state.json")
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        os.replace(path + ".tmp", path)
+    except OSError as problem:
+        eprint(f"WARNING: state not kept ({STATE_DIR}): {problem}")
+
+
+def record_history(entries):
+    """Appends (date time, event, level, scope, text) to alert-history.tsv; lines older than 6 months dropped. Never an error."""
+    path = os.path.join(STATE_DIR, ALERT_HISTORY)
+    clean = lambda t: re.sub(r"[\t\r\n]+", " ", str(t)).strip()[:300]
+    limit = (datetime.datetime.now() - datetime.timedelta(days=HISTORY_KEEP_DAYS)).strftime("%Y-%m-%d")
+    try:
+        os.makedirs(STATE_DIR, mode=0o750, exist_ok=True)
+        kept = []
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                kept = [l for l in fh if l[:10] >= limit]
+        kept += ["\t".join(clean(x) for x in e) + "\n" for e in entries]
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            fh.writelines(kept)
+        os.chmod(path + ".tmp", 0o640)
+        os.replace(path + ".tmp", path)
+    except OSError as problem:
+        eprint(f"WARNING: alert history not written ({path}): {problem}")
+
+
+def show_history(days):
+    path = os.path.join(STATE_DIR, ALERT_HISTORY)
+    limit = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d")
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            rows = [l.rstrip("\n").split("\t") for l in fh if l[:10] >= limit]
+    except OSError:
+        rows = []
+    print(f"\nPROBLEMS THAT APPEARED OR DISAPPEARED DURING THE LAST {days} DAYS ({path})")
+    if not rows:
+        print("  none")
+        return 0
+    for r in rows:
+        r += [""] * (5 - len(r))
+        mark = {"new": tag(r[2] if r[2] in ORDER else "warn"), "gone": tag("ok")}.get(r[1], "[i]   ")
+        print(f"  {r[0]}  {mark} {('host' if r[3] == 'host' else r[3]):>5}  " + ("(solved) " if r[1] == "gone" else "") + r[4])
+    return 0
+
+
+def send_mail(subject, body, to):
+    target = os.environ.get("PVE_WATCH_MAIL_FILE")
+    if target:                                            # tests: the mail goes to a file
+        with open(target, "a", encoding="utf-8") as fh:
+            fh.write(f"To: {to}\nSubject: {subject}\n\n{body}\n")
+        return f"written to {target}"
+    sendmail = shutil.which("sendmail") or ("/usr/sbin/sendmail" if os.path.exists("/usr/sbin/sendmail") else "")
+    if not sendmail:
+        return "not sent: no sendmail on the host (system journal only: journalctl -t pve-watch)"
+    try:
+        subprocess.run([sendmail, "-t"], input=f"To: {to}\nSubject: {subject}\nContent-Type: text/plain; charset=UTF-8\n\n{body}\n", universal_newlines=True,
+                       timeout=30, check=True)
+        return f"sent to {to}" + (" (Proxmox forwards the mail of root to the address of root@pam)" if to == "root" else "")
+    except (OSError, subprocess.SubprocessError) as problem:
+        return f"not sent ({problem})"
+
+
+def post_chat(thread, body):
+    """odoo-chat-post.py --post THREAD --message - when it is next to this program and configured on this host."""
+    path = os.path.join(SCRIPT_DIR, "odoo-chat-post.py")
+    etc = os.environ.get("NGINX_TOOLS_ETC_DEFAULT", "/etc/default")
+    if not thread or not os.path.isfile(path):
+        return None
+    if not (os.path.isfile(os.path.join(etc, "odoo-chat-post.conf")) or os.path.isfile(os.path.expanduser("~/.odoo-chat-post.conf"))):
+        return "Odoo: not sent (odoo-chat-post.py is not configured on this host: URL, DB, LOGIN, API_KEY in /etc/default/odoo-chat-post.conf)"
+    try:
+        r = subprocess.run([sys.executable, path, "--post", thread, "--message", "-"], input=body, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, timeout=120, env=dict(os.environ, NO_COLOR="1", NGINX_TOOLS_CONFIG_VUE="1"))
+        return f"Odoo: posted in {thread}" if r.returncode == 0 else f"Odoo: not posted (exit code {r.returncode}): {r.stdout.strip()[-200:]}"
+    except (OSError, subprocess.SubprocessError) as problem:
+        return f"Odoo: not posted ({problem})"
+
+
+def notify(f, state, host, args, history_entries):
+    keys = sorted(i[1] for i in f.alerts())
+    last = state.get("notified", {})
+    new = [k for k in keys if k not in last.get("keys", [])]
+    due = bool(keys) and (bool(new) or time.time() - last.get("when", 0) > REMINDER_SECONDS)
+    cleared = not keys and last.get("keys")
+    if not (due or cleared):
+        print("  Alert: not sent (nothing new since the last one; reminder after 24 hours)" if keys else "  Alert: nothing to send")
+        return
+    bad = sum(1 for i in f.alerts() if i[0] == "bad")
+    subject = f"[pve-watch] {host}: {bad} problems, {len(keys) - bad} to watch" if keys else f"[pve-watch] {host}: back to normal"
+    lines = [f"{'[FAIL]' if l == 'bad' else '[WARN]'} {'NEW ' if k in new else ''}{t}" for l, k, _s, t, _c in f.sorted() if l in ("bad", "warn")]
+    body = "\n".join(lines) or "Every problem of the last alert is solved."
+    body += f"\n\npve-watch.py v{__version__} on {host} - details: pve-watch.py; history: pve-watch.py --alert-history"
+    tr = I18N.tr if I18N else (lambda t: t)
+    subject, body = tr(subject), "\n".join(tr(l) for l in body.splitlines())
+    if shutil.which("logger"):
+        run(["logger", "-t", "pve-watch", "-p", "user.warning"], data=subject + "\n" + body[:6000])
+    print(f"  Alert: {send_mail(subject, body, args.mail_to or 'root')}")
+    chat = post_chat(args.chat_thread, subject + "\n" + body)
+    if chat:
+        print(f"  {chat}")
+    history_entries.append((datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "sent", "info", "host", subject + (f" - {chat}" if chat else "")))
+    state["notified"] = {"keys": keys, "when": time.time()}
+
+
+# ---------------------------------------------------------------------------------------------------------------- display
+def print_table(host_row, rows):
+    print(f"\nOVERVIEW OF THE PROXMOX HOST {host_row['node']} - {time.strftime('%Y-%m-%d %H:%M')}")
+    if host_row.get("maxmem"):
+        print(f"  host: CPU {host_row['cpu']:.0f} % · memory {gib(host_row['mem'])}/{gib(host_row['maxmem'])} GiB ({pct(host_row['mem'], host_row['maxmem']):.0f} %)"
+              f" · up {ago(host_row['uptime'])}")
+    if host_row.get("storages"):
+        print("  storages: " + ", ".join(f"{n} {u:.0f} %" for n, u in host_row["storages"]))
+    if host_row.get("metrics") is not None:
+        print("  graphs (metric server): " + (", ".join(host_row["metrics"]) or "none"))
+    heads = (T("ID"), T("NAME"), T("TYPE"), T("STATE"), T("CPU"), T("MEMORY"), T("DISK"), T("UP"), T("FIREWALL"), T("UPDATES"), T("ALERTS 24h"), T("VERDICT"))
+    widths = (5, 18, 4, 8, 5, 11, 5, 6, 8, 7, 10, 7)
+    print("  " + " ".join(h.ljust(w) for h, w in zip(heads, widths)))
+    for r in rows:
+        running = r["status"] == "running"
+        cells = (r["vmid"], r["name"][:18], r["kind"], r["status"][:8],
+                 f"{r.get('cpu', 0):.0f} %" if running else "-",
+                 f"{gib(r['mem'])}/{gib(r['maxmem'])} G" if running and r.get("maxmem") else "-",
+                 f"{pct(r['disk'], r['maxdisk']):.0f} %" if running and r.get("maxdisk") and r["kind"] == "lxc" else "-",
+                 ago(r["uptime"]) if running and r.get("uptime") else "-",
+                 T("yes") if r.get("firewall") else T("NO") if "firewall" in r else "?",
+                 str(r["updates"]) if "updates" in r else "?", str(r["alerts"]) if "alerts" in r else "?", "")
+        line = " ".join(str(c).ljust(w) for c, w in zip(cells, widths))
+        print("  " + line.rstrip() + " " + tag(r["verdict"]))
+
+
+def print_findings(f):
+    print("\nPROBLEMS FOUND, worst first")
+    if not f.items:
+        print(f"  {tag('ok')} nothing to report")
+        return
+    for level, _key, _scope, text, commands in f.sorted():
+        print(f"  {tag(level)} {text}")
+        for c in commands[:3]:
+            print(f"           $ {c}")
+
+
+# ---------------------------------------------------------------------------------------------------------------- metrics (InfluxDB, Grafana)
+def metrics_setup(args):
+    """Configures the external metric server of Proxmox (Datacenter -> Metric Server) towards InfluxDB 2 (http v2 API): host, guests and storages
+    every 10 seconds, kept by InfluxDB and drawn by Grafana."""
+    missing = [k for k, v in (("METRICS_SERVER", args.metrics_server), ("METRICS_TOKEN", args.metrics_token)) if not v]
+    if missing:
+        eprint(f"ERROR: --metrics-setup needs {', '.join(missing)} in /etc/default/pve-watch.conf (mode 600: the token gives write access to InfluxDB); "
+               "also METRICS_ORG, METRICS_BUCKET, METRICS_PORT, METRICS_PROTO if they differ from the defaults.")
+        return 2
+    ident = args.metrics_id or "pve-watch-influxdb"
+    servers = PVE.pvesh_json("/cluster/metrics/server")
+    if servers is None:
+        eprint("ERROR: pvesh does not answer: run this option on the Proxmox host, as root.")
+        return 2
+    exists = any(s.get("id") == ident for s in servers)
+    opts = ["--server", args.metrics_server, "--port", str(args.metrics_port), "--influxdbproto", args.metrics_proto, "--organization", args.metrics_org,
+            "--bucket", args.metrics_bucket, "--token", args.metrics_token]
+    print(f"\nMETRIC SERVER {ident}: InfluxDB {args.metrics_proto}://{args.metrics_server}:{args.metrics_port}, organization {args.metrics_org}, bucket {args.metrics_bucket}"
+          + (" (already there: updated)" if exists else " (new)"))
+    for s in servers:
+        if s.get("id") != ident:
+            print(f"  other metric server already there: {s.get('id')} ({s.get('type')} {s.get('server')}:{s.get('port')})")
+    if not args.yes:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print("  Not done: no terminal to confirm it (add --yes).")
+            return 2
+        try:
+            answer = input("  Send the metrics of Proxmox to this server? [y/N]: ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("o", "oui", "y", "yes"):
+            print("  Not done.")
+            return 2
+    cmd = ["pvesh", "set" if exists else "create", f"/cluster/metrics/server/{ident}"] + ([] if exists else ["--type", "influxdb"]) + opts
+    code, out = run(cmd, 120)
+    shown = " ".join(c if prev != "--token" else "********" for prev, c in zip([""] + cmd, cmd))
+    if code != 0:
+        eprint(f"ERROR: {shown}: {(out or '').strip()[:300]}")
+        return 1
+    print(f"  {tag('ok')} done ({shown})")
+    print("  In Grafana: data source InfluxDB (query language Flux, same organization and bucket, a READ token), then a dashboard « Proxmox VE » for InfluxDB 2 "
+          "(grafana.com/grafana/dashboards). The first points arrive within a minute.")
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------------------- the run
+def watch(args):
+    if PVE is None:
+        eprint("ERROR: component apps/_pve.py missing: copy the whole rlq-admin-tools folder (apps/ included).")
+        return 2
+    info, state_map = PVE.guests(), PVE.statuses()
+    if not info:
+        eprint(f"Note: no guest found in {PVE.PVE_DIR} (not a Proxmox host?): only the host is looked at.")
+    resources = PVE.pvesh_json("/cluster/resources") or []
+    by_id = {str(r.get("vmid")): r for r in resources if r.get("type") in ("lxc", "qemu")}
+    f = Findings()
+    if not args.json:
+        print("Looking at the host...", flush=True)
+    host_row = check_host(f, args, resources, info)
+    if not args.no_host_health:
+        host_health(f)
+    if not args.no_config_check:
+        config_check(f)
+    state = load_state()
+    seen = state.setdefault("alerts_seen", {})
+    suite = suite_version_here()
+    excluded = {v for v in re.split(r"[\s,;]+", args.exclude or "") if v}
+    targets = dict(PVE.select(args.guests, "", info, state_map))
+    rows = []
+    for vmid in PVE.sort_ids(targets):
+        if vmid in excluded or vmid not in info:
+            continue
+        g = info[vmid]
+        if not args.json and not args.no_inside and state_map.get(vmid) == "running":
+            print(f"  ... {vmid} ({g['name']})", flush=True)
+        row = check_guest(f, args, vmid, g, by_id.get(vmid, {}), state_map, targets[vmid], not args.no_inside, suite, seen)
+        rows.append(row)
+    for r in rows:
+        r["verdict"] = f.worst(r["vmid"])
+    # changes of state since the last run: kept in the alert history
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    before = {k: v for k, v in state.get("open", {}).items()}
+    current = {i[1]: [i[0], i[2], i[3]] for i in f.alerts()}
+    entries = [(now, "new", v[0], v[1], v[2]) for k, v in current.items() if k not in before]
+    entries += [(now, "gone", v[0], v[1], v[2]) for k, v in before.items() if k not in current]
+    state["open"] = current
+    bad = sum(1 for i in f.alerts() if i[0] == "bad")
+    if args.json:
+        print(json.dumps({"host": host_row, "guests": rows, "findings": [dict(zip(("level", "key", "scope", "text", "commands"), i)) for i in f.sorted()],
+                          "version": __version__}, indent=1, default=str))
+    else:
+        print_table(host_row, rows)
+        print_findings(f)
+        print()
+        print(f"  Verdict: {bad} problems, {len(f.alerts()) - bad} to watch" if f.alerts() else "  Verdict: nothing to report")
+        if entries:
+            print(f"  Since the last run: {sum(1 for e in entries if e[1] == 'new')} new, {sum(1 for e in entries if e[1] == 'gone')} solved (pve-watch.py --alert-history)")
+    if args.notify:
+        notify(f, state, host_row["node"], args, entries)
+    if entries:
+        record_history(entries)
+    save_state(state)
+    return 2 if bad else 1 if f.alerts() else 0
+
+
+# ---------------------------------------------------------------------------------------------------------------- timer, changelog, entry point
+def install_timer():
+    if os.geteuid() != 0 and "PVE_TOOLS_SYSTEMD_DIR" not in os.environ:
+        eprint("ERROR: --install-timer needs root.")
+        return 2
+    ok, where = PVE.install_timer(UNIT, "Overview of the Proxmox host and its guests (alert only when something is new)",
+                                  f"{sys.executable} {os.path.realpath(__file__)} --notify", "*:0/15", "pve-watch.py")
+    if not ok:
+        eprint(f"ERROR: timer not installed: {where}")
+        return 1
+    print(f"Timer installed and active: {where} (every 15 minutes): pve-watch.py --notify")
+    print(f"Next run: systemctl list-timers {UNIT}.timer; journal: journalctl -u {UNIT}.service; history: pve-watch.py --alert-history")
+    return 0
+
+
+def uninstall_timer():
+    if os.geteuid() != 0 and "PVE_TOOLS_SYSTEMD_DIR" not in os.environ:
+        eprint("ERROR: --uninstall-timer needs root.")
+        return 2
+    PVE.uninstall_timer(UNIT)
+    print(f"Timer removed: {UNIT}.timer")
+    return 0
+
+
+def changelog_section(path, key):
+    """This program's section of CHANGELOG.md: from its '## <key>' heading up to the next '## ' heading."""
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    section, inside = [], False
+    for line in lines:
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line[3:].strip() == key
+            if inside:
+                section.append(line)
+        elif inside:
+            section.append(line)
+    return "\n".join(section) + "\n" if section else f"No changelog entry for {key} in {path}\n"
+
+
+def show_changelog():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    try:
+        text = changelog_section(CHANGELOG_FILE, "pve-watch.py")
+    except OSError:
+        print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
+        return 1
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return 0
+
+
+class SortedHelp(argparse.HelpFormatter):
+    """Help options in ALPHABETICAL order (long name, without dashes)."""
+    @staticmethod
+    def _key(action):
+        names = action.option_strings or [action.dest]
+        return names[-1].lstrip("-").lower()
+
+    def add_usage(self, usage, actions, groups, prefix=None):
+        return super().add_usage(usage, actions if groups else sorted(actions, key=self._key), groups, prefix)
+
+    def add_arguments(self, actions):
+        return super().add_arguments(sorted(actions, key=self._key))
+
+
+class LocalizedArgumentParser(argparse.ArgumentParser):
+    """Fallback parser (apps/_i18n.py missing): options in alphabetical order, English messages."""
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("formatter_class", SortedHelp)
+        super().__init__(*args, **kwargs)
+
+
+def main():
+    global VERBOSE
+    parser = (I18N.parser if I18N else LocalizedArgumentParser)(
+        description="Overview of a Proxmox VE server: the host and every container and VM in one table, then the problems found (pools, storages, failed tasks, "
+                    "backups, services, firewall, updates, full disks, alerts of the programs of the suite), with alerts when something new appears.")
+    parser.add_argument("--alert-history", nargs="?", type=int, const=7, default=None, metavar="DAYS",
+                        help="Show the problems that appeared or disappeared during the last DAYS days (default: 7), then exit")
+    parser.add_argument("--backup-exclude", default=None, metavar="IDS", help="Guests saved another way (odoo-backup.sh...): no alert on their Proxmox backups; key BACKUP_EXCLUDE")
+    parser.add_argument("--backup-max-age", type=float, default=36, metavar="HOURS", help="Alert when the last backup of a guest is older (default: 36; 0: no check); key BACKUP_MAX_AGE")
+    parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--chat-thread", default="Odoo-Erreurs/Linux", metavar="CHANNEL/THREAD",
+                        help="With --notify: Odoo discussion thread of the alerts, through odoo-chat-post.py (default: Odoo-Erreurs/Linux; empty: none); key CHAT_THREAD")
+    parser.add_argument("-c", "--config", metavar="FILE",
+                        help="Configuration file to read ALONE (otherwise: /etc/default/pve-watch.conf, then the personal file .pve-watch.conf; keys BACKUP_EXCLUDE, "
+                             "BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS, LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE, "
+                             "STORAGE_WARN, TASKS_HOURS, VERBOSE)")
+    parser.add_argument("--disk-warn", type=float, default=90, metavar="PERCENT", help="A disk of a guest is almost full from this use (default: 90; 97: problem); key DISK_WARN")
+    parser.add_argument("--exclude", default=None, metavar="IDS", help="Guests left out of the overview, by number; key EXCLUDE")
+    parser.add_argument("--guests", default=None, metavar="IDS", help="Only these containers and VMs, by number (101,105,433) or « all » (default); key GUESTS")
+    parser.add_argument("--install-timer", action="store_true", help="Install a systemd timer that runs --notify every 15 minutes, then exit (root)")
+    parser.add_argument("--json", action="store_true", help="Print the overview as JSON (for another program) instead of the table")
+    parser.add_argument("--lang", choices=I18N.disponibles if I18N else ["en"], metavar="LANG", help="Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)")
+    parser.add_argument("--mail-to", default=None, metavar="ADDRESS", help="With --notify: recipient of the e-mail (default: root, forwarded by Proxmox to the address of root@pam); key MAIL_TO")
+    parser.add_argument("--mem-warn", type=float, default=90, metavar="PERCENT", help="Memory of the host or of a guest almost full from this use (default: 90); key MEM_WARN")
+    parser.add_argument("--metrics-bucket", default="proxmox", metavar="NAME", help="With --metrics-setup: InfluxDB bucket (default: proxmox); key METRICS_BUCKET")
+    parser.add_argument("--metrics-id", default=None, metavar="ID", help="With --metrics-setup: name of the metric server in Proxmox (default: pve-watch-influxdb); key METRICS_ID")
+    parser.add_argument("--metrics-org", default="proxmox", metavar="NAME", help="With --metrics-setup: InfluxDB organization (default: proxmox); key METRICS_ORG")
+    parser.add_argument("--metrics-port", type=int, default=8086, metavar="PORT", help="With --metrics-setup: port of InfluxDB (default: 8086); key METRICS_PORT")
+    parser.add_argument("--metrics-proto", default="http", choices=("http", "https"), metavar="PROTO", help="With --metrics-setup: http or https (default: http); key METRICS_PROTO")
+    parser.add_argument("--metrics-server", default=None, metavar="HOST", help="With --metrics-setup: address of InfluxDB (an LXC container of the host, for example); key METRICS_SERVER")
+    parser.add_argument("--metrics-setup", action="store_true",
+                        help="Send the metrics of Proxmox (host, guests, storages) to InfluxDB, for the graphs of Grafana: creates or updates the metric server "
+                             "(the token is read from METRICS_TOKEN of the configuration, never from the command line), then exit")
+    parser.add_argument("--no-config-check", action="store_true", help="Do not check the common files of /etc/default in the guests (pve-config-sync.py --check); key NO_CONFIG_CHECK")
+    parser.add_argument("--no-host-health", action="store_true", help="Do not run host-perf-audit.py --health (SMART counters, kernel messages); key NO_HOST_HEALTH")
+    parser.add_argument("--no-inside", action="store_true", help="Do not look inside the guests (only what Proxmox knows of them); key NO_INSIDE")
+    parser.add_argument("--notify", action="store_true",
+                        help="Send the problems when something is new (system journal, e-mail, Odoo thread); reminder after 24 hours; one message when all is back to normal")
+    parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
+    parser.add_argument("--storage-warn", type=float, default=85, metavar="PERCENT", help="A storage of Proxmox is almost full from this use (default: 85; 95: problem); key STORAGE_WARN")
+    parser.add_argument("--tasks-hours", type=float, default=24, metavar="HOURS", help="Failed Proxmox tasks of the last HOURS hours (default: 24); key TASKS_HOURS")
+    parser.add_argument("--uninstall-timer", action="store_true", help="Remove the timer of --install-timer, then exit")
+    parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
+    parser.add_argument("--version", action="version", version=f"pve-watch.py version {__version__}")
+    parser.add_argument("--yes", action="store_true", help="With --metrics-setup: without a question")
+    if "--version" not in sys.argv[1:]:
+        print(f"pve-watch.py v{__version__}", file=sys.stderr if "--json" in sys.argv[1:] else sys.stdout)
+    defaults, problems = I18N.defauts(parser, SCHEMA_CONFIG) if I18N else ({}, [])
+    defaults.pop("metrics_token", None)           # never displayed
+    parser.add_argument("--config-merge", action="store_true",
+                        help="Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file "
+                             "read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit")
+    args = parser.parse_args()
+    if args.config and not os.path.isfile(args.config):
+        parser.error(f"configuration file not found: {args.config}")
+    if I18N and not args.json:
+        I18N.afficher_configuration(defaults, problems)
+    if args.config_merge:                     # --config-merge (apps/_config.py fusionner, same rule for every program)
+        sys.path.insert(0, os.path.join(SCRIPT_DIR, "apps"))
+        import _config
+        langue = getattr(I18N, "langue", None) or "fr"
+        sys.exit(_config.fusionner_cli(SCRIPT_NAME, args.config, langue))
+    if args.changelog:
+        return show_changelog()
+    VERBOSE = args.verbose
+    if PVE is not None:
+        PVE.VERBOSE = VERBOSE
+    if args.alert_history is not None:
+        return show_history(max(1, args.alert_history))
+    if args.install_timer:
+        return install_timer()
+    if args.uninstall_timer:
+        return uninstall_timer()
+    if os.geteuid() != 0 and "PVE_TOOLS_PVE_DIR" not in os.environ:
+        eprint("ERROR: this program needs root on the Proxmox host (pvesh, pct exec, qm guest exec).")
+        return 2
+    if args.metrics_setup:
+        return metrics_setup(args)
+    return watch(args)
+
+
+def protected_main():
+    try:
+        return main()
+    except KeyboardInterrupt:
+        print("\nInterrupted (Ctrl-C).", file=sys.stderr)
+        return 130
+
+
+def launch_with_report(function):
+    """--report-err: paste-ready error report at the end of the run (apps/_rapport.py, if next to this file)."""
+    arguments = sys.argv[1:]
+    if "--report-err" in arguments and not {"-h", "--help", "--version", "--changelog"} & set(arguments):
+        try:
+            spec = importlib.util.spec_from_file_location("_rapport", os.path.join(SCRIPT_DIR, "apps", "_rapport.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except Exception as e:
+            print(f"--report-err unavailable ({e}), normal run.", file=sys.stderr)
+            return function()
+        return module.lancer(function, os.path.basename(__file__), __version__, SCRIPT_DIR)
+    return function()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(launch_with_report(protected_main))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)

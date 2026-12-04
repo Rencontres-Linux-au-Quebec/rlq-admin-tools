@@ -1,0 +1,26 @@
+# French translation of the messages of _pve (msgid = English text of the code, msgstr = French translation).
+# Standard PO format (Poedit, Weblate, Crowdin...). Empty msgstr = untranslated (English stays); identical to the msgid = valid in both languages.
+# Messages are sentence FRAGMENTS (the code assembles sentences with variables): keep leading/trailing spaces and the order of the pieces.
+msgid ""
+msgstr ""
+"Project-Id-Version: _pve\n"
+"Language: fr\n"
+"Source-Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "no such container or VM"
+msgstr "conteneur ou VM inexistant"
+
+msgid "template"
+msgstr "modèle"
+
+msgid "not running"
+msgstr "arrêté"
+
+msgid "QEMU guest agent not enabled (qm set ID --agent enabled=1, qemu-guest-agent in the VM, then stop and start it)"
+msgstr "agent invité QEMU non activé (qm set ID --agent enabled=1, qemu-guest-agent dans la VM, puis l'arrêter et la démarrer)"
+
+msgid "Windows VM (no /etc/default)"
+msgstr "VM Windows (pas de /etc/default)"

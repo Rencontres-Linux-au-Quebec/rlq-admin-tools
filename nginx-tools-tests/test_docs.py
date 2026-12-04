@@ -16,7 +16,7 @@ except ImportError:
     markdown = None
 
 PROGRAMMES = ("nginx-hardening", "nginx-log-audit", "sync-crowdsec-blocklist", "web-monitor", "app-health-check", "app-log-check", "app-log-live", "odoo-backup",
-              "odoo-update-module", "odoo-warmup", "odoo-mail-retry", "odoo-chat-post", "odoo-docs", "zip-versions", "host-perf-audit")
+              "odoo-update-module", "odoo-warmup", "odoo-mail-retry", "odoo-chat-post", "odoo-docs", "zip-versions", "host-perf-audit", "pve-config-sync", "pve-watch")
 def _termes_personnels():
     """run-all 1.188 : termes personnels (noms, pseudonymes de l'équipe) HORS du dépôt public — NGINX_TOOLS_PERSONAL_TERMS (virgules), sinon
     /etc/default/nginx-tools-personal-terms.conf (NGINX_TOOLS_ETC_DEFAULT), un terme par ligne (# : commentaire) ; s'ajoutent aux termes génériques."""

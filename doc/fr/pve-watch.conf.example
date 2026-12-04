@@ -1,0 +1,55 @@
+# Fichier de configuration de pve-watch.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Configuration file of pve-watch.py (example: every key, commented out = default value).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est prioritaire sur les fichiers :
+#   1. /etc/default/pve-watch.conf    (fichier du système)
+#   2. ~/.pve-watch.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
+# Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
+# METRICS_TOKEN donne le droit d'écrire dans InfluxDB : garder ce fichier en mode 600 (chmod 600 /etc/default/pve-watch.conf).
+# Important : BACKUP_EXCLUDE (invités sauvegardés autrement), CHAT_THREAD et MAIL_TO (où vont les alertes), METRICS_* (graphiques dans Grafana).
+
+# --- Options (ordre alphabétique / alphabetical order) ---
+# --backup-exclude : invités sauvegardés autrement (odoo-backup.sh...) : aucune alerte sur leurs sauvegardes Proxmox, par numéro : 105
+#BACKUP_EXCLUDE=
+# --backup-max-age : alerte quand la dernière sauvegarde d'un invité a plus de ce nombre d'heures (0 : aucune vérification)
+#BACKUP_MAX_AGE=36
+# --chat-thread : avec --notify, fil de discussion Odoo des alertes, par odoo-chat-post.py (configuré sur l'hôte) ; vide : aucun
+#CHAT_THREAD=Odoo-Erreurs/Linux
+# --disk-warn : un disque d'invité est presque plein à partir de cette utilisation, en % (97 % : problème)
+#DISK_WARN=90
+# --exclude : invités laissés hors de la vue d'ensemble, par numéro
+#EXCLUDE=
+# --guests : seulement ces conteneurs et VM, par numéro (101,105,433), ou all
+#GUESTS=all
+# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --mail-to : avec --notify, destinataire du courriel (root : transmis par Proxmox à l'adresse de root@pam)
+#MAIL_TO=root
+# --mem-warn : mémoire de l'hôte ou d'un invité presque pleine à partir de cette utilisation, en %
+#MEM_WARN=90
+# --metrics-bucket : avec --metrics-setup, bucket InfluxDB
+#METRICS_BUCKET=proxmox
+# --metrics-id : avec --metrics-setup, nom du serveur de métriques dans Proxmox (Centre de données -> Serveur de métriques)
+#METRICS_ID=pve-watch-influxdb
+# --metrics-org : avec --metrics-setup, organisation InfluxDB
+#METRICS_ORG=proxmox
+# --metrics-port : avec --metrics-setup, port d'InfluxDB
+#METRICS_PORT=8086
+# --metrics-proto : avec --metrics-setup, http ou https
+#METRICS_PROTO=http
+# --metrics-server : avec --metrics-setup, adresse d'InfluxDB (un conteneur LXC de l'hôte, par exemple 10.0.0.50)
+#METRICS_SERVER=
+# Avec --metrics-setup : jeton InfluxDB autorisé à ÉCRIRE dans le bucket (jamais sur la ligne de commande)
+#METRICS_TOKEN=
+# --no-config-check : ne pas vérifier les fichiers communs de /etc/default dans les invités (pve-config-sync.py --check)
+#NO_CONFIG_CHECK=no
+# --no-host-health : ne pas lancer host-perf-audit.py --health (compteurs SMART, messages du noyau)
+#NO_HOST_HEALTH=no
+# --no-inside : ne pas regarder dans les invités (seulement ce que Proxmox en sait)
+#NO_INSIDE=no
+# --storage-warn : un stockage de Proxmox est presque plein à partir de cette utilisation, en % (95 % : problème)
+#STORAGE_WARN=85
+# --tasks-hours : tâches Proxmox en échec des HEURES dernières heures
+#TASKS_HOURS=24
+# --verbose : afficher chaque commande lancée
+#VERBOSE=no

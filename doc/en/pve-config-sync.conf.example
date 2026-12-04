@@ -1,0 +1,24 @@
+# Configuration file of pve-config-sync.py (example: every key, commented out = default value).
+# Fichier de configuration de pve-config-sync.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# The following files are READ IN THIS ORDER (the last one wins); the command line takes priority over the files:
+#   1. /etc/default/pve-config-sync.conf    (system file)
+#   2. ~/.pve-config-sync.conf               (if it exists: settings of the user)
+# -c/--config FILE: that file ALONE. The program always shows which file(s) it reads, then a line with the important options.
+# Format: KEY=value, one per line; # = comment; quotes optional. This file is READ, never executed.
+# Important: FILES (what is sent), GUESTS and EXCLUDE (where), APPLY_COMMAND (what applies the lists of nginx-tools in a guest).
+
+# --- Options (alphabetical order / ordre alphabétique) ---
+# --apply-command: command run in a guest whose lists of nginx-tools changed (white list, places, bots, CMS), when its program is there; empty: none
+#APPLY_COMMAND=/opt/rlq-admin-tools/nginx-hardening.sh --update --yes
+# --exclude: guests never touched, by number (a Windows VM, a guest of another team): 120,430
+#EXCLUDE=
+# --files: names of the files of /etc/default sent to the guests (installed where missing, merged where they exist)
+#FILES=app-default.conf nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf
+# --guests: the containers and VMs, by number (101,105,433) or all (every running guest, templates left out)
+#GUESTS=all
+# en, fr or auto (follow LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --source: folder of the files sent
+#SOURCE=/etc/default
+# --verbose: show each command run (pct exec, qm guest exec)
+#VERBOSE=no
