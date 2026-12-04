@@ -1189,6 +1189,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.238.20261204.145935 - Screen width read from the terminal first: long lines no longer wrap after a resize
+
+- Title: the terminal width is asked to the terminal on every line, before $COLUMNS; the f key no longer freezes $COLUMNS.
+- Reason for the request: on a 362-column terminal, a shortened nginx error line ("limiting requests ... host: \"www.RLQ\"") was
+  363 columns wide: its last character (the closing quote) went alone to the next screen row. The administrator asked why the line
+  was not on one row, then asked for the fix.
+- Changes: new function terminal_size() (columns, lines): os.get_terminal_size() on standard output, error output, then input; then
+  shutil.get_terminal_size() ($COLUMNS / $LINES, then 100 x 24). terminal_columns() and terminal_rows() use it.
+  reload_terminal_size() (f key) no longer writes os.environ["COLUMNS"] and os.environ["LINES"]; it only says whether a terminal
+  answers. Tests: nginx-tools-tests/test_app_log_live.py (new test_238_largeur_lue_au_terminal_avant_columns; the --truncate test now
+  simulates "no terminal" before setting $COLUMNS). __version__ set to 1.238.20261204.145935.
+- Bugs fixed: symptom: after a window resize (or a font change), long lines were cut for the OLD width and their last characters
+  wrapped to the next row. Diagnosis: shutil.get_terminal_size() reads $COLUMNS before the terminal, and the f key wrote the size of
+  that moment into $COLUMNS: the width stayed frozen until the next f key (same effect when the shell exports COLUMNS). The line was cut
+  to 364 - 1 = 363 columns on a 362-column terminal. shorten_line itself was correct. Fix: the terminal is asked first, on every call.
+- Safeguards and edge cases: a pseudo-terminal that answers 0 columns or 0 lines (tests, some multiplexers) falls back to $COLUMNS /
+  $LINES for that dimension only; no terminal at all (pipe, cron, service): $COLUMNS, then 100 x 24 as before; ValueError and OSError
+  of os.get_terminal_size() are caught. One ioctl per displayed line: negligible. The address column width is still recomputed only by
+  the f key (unchanged).
+- Checks performed: python3 -m py_compile; the shortening of the reported line reproduced (361 columns asked -> 361 given);
+  test_app_log_live.py: new test (terminal 362 with a stale COLUMNS=364 -> 362, f key leaves the environment alone, no terminal ->
+  $COLUMNS, terminal answering 0 -> $COLUMNS / $LINES, nothing -> 100 x 24) and the whole module (see the PR).
+- Action required: git pull on the servers. If your shell exports COLUMNS (export COLUMNS in ~/.bashrc), it no longer has any effect
+  inside a terminal; nothing else.
+
 ### 1.237.20261204.110738 - Health: an inactive firewall takes 10 points at once, then 10 more every 30 seconds
 
 - Reason for the request: on the YunoHost server, no firewall was active and nothing in the dashboard said so. The administrator asked

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.237.20261204.110738"
+__version__ = "1.238.20261204.145935"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -3538,20 +3538,37 @@ def size_text(value):
     return f"{min(n // 1000000000, 999)}G"
 
 
+def terminal_size():
+    """1.238: (columns, lines) of the terminal. The terminal itself is asked FIRST (standard output, then error output, then input): a window resized
+    while the program runs is seen on the next line. $COLUMNS / $LINES only when no terminal answers or it answers 0 (pipe, pseudo-terminal without
+    a size); 100 x 24 when nothing is known. Before 1.238, $COLUMNS came first and the f key wrote it into the environment: after a resize the
+    lines were still cut for the old width and the last characters wrapped to the next screen row."""
+    columns = lines = 0
+    for fd in (1, 2, 0):
+        try:
+            size = os.get_terminal_size(fd)
+        except (OSError, ValueError):
+            continue
+        columns, lines = size.columns, size.lines
+        break
+    if columns <= 0 or lines <= 0:
+        try:
+            fallback = shutil.get_terminal_size((100, 24))      # $COLUMNS / $LINES, then the default
+        except (OSError, ValueError):
+            fallback = os.terminal_size((100, 24))
+        columns = columns if columns > 0 else fallback.columns
+        lines = lines if lines > 0 else fallback.lines
+    return columns, lines
+
+
 def terminal_rows():
-    """1.120: height of the terminal in lines ($LINES first, then the terminal itself; 24 when unknown)."""
-    try:
-        return max(10, shutil.get_terminal_size((100, 24)).lines)
-    except (OSError, ValueError):
-        return 24
+    """1.120: height of the terminal in lines (1.238: the terminal itself first, then $LINES; 24 when unknown)."""
+    return max(10, terminal_size()[1])
 
 
 def terminal_columns():
-    """Width of the terminal in columns ($COLUMNS first, then the terminal itself; 100 when unknown)."""
-    try:
-        return max(20, shutil.get_terminal_size((100, 24)).columns)
-    except (OSError, ValueError):
-        return 100
+    """Width of the terminal in columns (1.238: the terminal itself first, then $COLUMNS; 100 when unknown)."""
+    return max(20, terminal_size()[0])
 
 
 ANSI_SPLIT_RE = re.compile(r"(\x1b\[[0-9;]*m)")
@@ -5226,15 +5243,14 @@ def is_disabled(url):
 
 
 def reload_terminal_size():
-    """1.143 f key: $COLUMNS and $LINES are read again from the terminal (the window may have been resized since the start). Returns False when no
-    terminal answers (the sizes already known stay)."""
+    """1.143 f key: True when a terminal answers with its size, False otherwise. 1.238: the size is no longer written into $COLUMNS / $LINES (that
+    froze the width until the next f key); terminal_columns() and terminal_rows() ask the terminal on every call."""
     for fd in (1, 2, 0):
         try:
             size = os.get_terminal_size(fd)
-        except OSError:
+        except (OSError, ValueError):
             continue
-        os.environ["COLUMNS"], os.environ["LINES"] = str(size.columns), str(size.lines)
-        return True
+        return size.columns > 0
     return False
 
 
@@ -10206,7 +10222,7 @@ def follow(cmd, people, resolver, options, output):
             write_out([status_line(now_stamp=True)])
         elif key_value == "refresh":                        # 1.113: f key - last lines displayed again with the current options
             columns_before = terminal_columns()
-            reload_terminal_size()                          # 1.143: $COLUMNS and $LINES read again (the window may have been resized)
+            reload_terminal_size()                          # 1.143: the terminal is asked again (1.238: every line already does)
             if terminal_columns() != columns_before:
                 state["header_shown"] = False               # the labels are measured again on the next request line
                 form.width = address_width()

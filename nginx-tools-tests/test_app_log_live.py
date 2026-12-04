@@ -3662,7 +3662,8 @@ class AppLogLive(EnvTest):
         self.assertEqual(live.truncate_line("court", 60), "court")
         os.environ["COLUMNS"] = "40"
         try:
-            self.assertEqual(live.truncate_text("a" * 200 + "\nb", 0), "a" * 79 + "…\nb")
+            with unittest.mock.patch.object(live.os, "get_terminal_size", side_effect=OSError):      # 1.238: no terminal -> $COLUMNS
+                self.assertEqual(live.truncate_text("a" * 200 + "\nb", 0), "a" * 79 + "…\nb")
         finally:
             del os.environ["COLUMNS"]
         ecran = io.StringIO()
@@ -3943,6 +3944,36 @@ class AppLogLive120(unittest.TestCase):
     def test_120_lignes_de_statut_automatiques(self):
         self.assertGreaterEqual(self.m.terminal_rows(), 10)
         self.assertEqual(self.m.STATUS_EVERY_DEFAULT, -1)
+
+    def test_238_largeur_lue_au_terminal_avant_columns(self):
+        """1.238 : la largeur vient du terminal lui-même, avant $COLUMNS (une fenêtre redimensionnée est suivie, la touche f ne fige plus
+        $COLUMNS) ; $COLUMNS seulement sans terminal ou si le terminal répond 0 ; 100 x 24 sans rien."""
+        m = self.m
+        ancien = {k: os.environ.get(k) for k in ("COLUMNS", "LINES")}
+        try:
+            os.environ["COLUMNS"], os.environ["LINES"] = "364", "60"                      # valeur périmée : l'ancienne largeur
+            with unittest.mock.patch.object(m.os, "get_terminal_size", return_value=os.terminal_size((362, 40))):
+                self.assertEqual(m.terminal_columns(), 362)
+                self.assertEqual(m.terminal_rows(), 40)
+                self.assertTrue(m.reload_terminal_size())
+                self.assertEqual(os.environ["COLUMNS"], "364")                         # [1] la touche f n'écrit plus dans l'environnement
+                ligne = "x" * 200 + ' request: "GET /?link=http://a/latest/meta-data/iam HTTP/1.1", host: "www.RLQ"' + "y" * 200
+                coupee = m.shorten_line(ligne, m.terminal_columns() - 1)
+                self.assertLessEqual(m.display_width(coupee), 361)                   # [2] la ligne tient sur une rangée de 362
+            with unittest.mock.patch.object(m.os, "get_terminal_size", side_effect=OSError):
+                self.assertEqual(m.terminal_columns(), 364)                             # [3] pas de terminal : $COLUMNS
+                self.assertFalse(m.reload_terminal_size())
+            with unittest.mock.patch.object(m.os, "get_terminal_size", return_value=os.terminal_size((0, 0))):
+                self.assertEqual((m.terminal_columns(), m.terminal_rows()), (364, 60))   # [4] pseudo-terminal sans taille : $COLUMNS / $LINES
+            del os.environ["COLUMNS"], os.environ["LINES"]
+            with unittest.mock.patch.object(m.os, "get_terminal_size", side_effect=OSError):
+                self.assertEqual((m.terminal_columns(), m.terminal_rows()), (100, 24))   # [5] rien de connu
+        finally:
+            for k, v in ancien.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
 
 def _charger_live_123():
