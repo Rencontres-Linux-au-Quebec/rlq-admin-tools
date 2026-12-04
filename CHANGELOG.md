@@ -5854,6 +5854,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.135.20261203.205946 - Options --disable-ipv6 and --enable-ipv6: IPv6 off or on for the whole server
+
+- Reason for the request: the administrator asked for a way to turn IPv6 off because of CVE-2026-139281, a Linux kernel flaw in the
+  connection tracking of netfilter (conntrack): per the public summary, an IPv6 fragment can make conntrack record a different
+  transport port from the one the packet is delivered to. The kernel update remains the real fix; turning IPv6 off only removes the
+  path on a server that does not use it. The CVE was checked on a public summary (securityonline.info), not on the NVD record.
+- Changes: nginx-hardening.sh 2.135: new options --disable-ipv6 and --enable-ipv6 (help list, alphabetical order), new variable
+  IPV6_ACTION, new functions ipv6_fichiers_ecoutants, ipv6_etat and ipv6_appliquer, handled before the detection of the application so
+  they also work on a server without nginx profile. --disable-ipv6 writes /etc/sysctl.d/99-disable-ipv6.conf (all and default at 1) and
+  sets IPV6=no in /etc/default/ufw, then runs ufw reload. --enable-ipv6 removes that file (only if it was written by this script) and sets
+  all and default back to 0 and IPV6=yes. Both options are refused together. Without --update: the plan only (check mode, no root needed).
+  With --update: root required, confirmation unless --yes, no terminal and no --yes: nothing changed. New test module
+  nginx-tools-tests/test_nginx_hardening_ipv6.py (4 tests).
+- Bugs fixed: none.
+- Safeguards and edge cases: --disable-ipv6 refuses while a file of /etc/nginx, /etc/haproxy, /etc/bigbluebutton/nginx or
+  /etc/turnserver.conf still has an IPv6 address ([::], listen ::, bind :::), because nginx, HAProxy or coturn would fail to start; the
+  message lists the files. Each changed file is copied to FILE.bak-AAAAMMJJ-HHMMSS first. An already-applied state exits with [OK] and
+  changes nothing. The services are NOT restarted: IPv6 sockets already open stay open until a restart. The loopback interface is left
+  alone (local services bound to ::1 keep working).
+- Checks performed: bash -n; --version (2.135.20261203.205946); --help lists both options; --disable-ipv6 with --enable-ipv6 refused
+  (exit 1); check mode prints the plan without writing; test_nginx_hardening_ipv6.py: 4 tests OK.
+- Action required: install the kernel update that fixes CVE-2026-139281 on each server (uname -r, then apt upgrade of the linux-image
+  package) and reboot; then optionally run nginx-hardening.sh --disable-ipv6 --update (if no service needs IPv6), and restart nginx,
+  HAProxy and coturn afterwards.
+
 ### 2.134.20261202.114533 - odoo-auth jail generated disabled: no automatic ban for failed Odoo passwords
 
 - Reason for the request: on 2026-12-01 at the ETS (university, shared public address 142.137.177.52), the odoo-auth jail banned the

@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.134.20261202.114533"
+readonly SCRIPT_VERSION="2.135.20261203.205946"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -153,6 +153,7 @@ ROLLBACK_YES=0                 # --yes: no question for --rollback, --disable-ur
 DNS_RAFRAICHIR=0            # --dns-refresh: resolve the DNS names of the white list; full --update only if an address changed (cron every 15 min)
 DISABLE_URI_LIST=()     # --disable-uri CHEMIN (repeatable): refused with 404 in the Odoo site, every language
 ENABLE_URI_LIST=()      # --enable-uri CHEMIN (repeatable): the refusal is removed
+IPV6_ACTION=""          # 2.135: --disable-ipv6 or --enable-ipv6 (system-wide IPv6, see ipv6_appliquer)
 ODOO_HTTP_PORT=""      # empty: read from the Odoo configuration ("configuration" step), otherwise 10000 / 10002
 ODOO_GEVENT_PORT=""
 ODOO_CONF_PATHS="${ODOO_CONF_PATHS:-}"
@@ -258,8 +259,10 @@ while [[ $# -gt 0 ]]; do
         --backup) ROLLBACK_BACKUP="${2:-}"; shift 2 ;;
         --revert-base) REVERT_BASE=1; shift ;;
         --rollback) ROLLBACK=1; shift ;;
+        --disable-ipv6) [[ -n "$IPV6_ACTION" && "$IPV6_ACTION" != disable ]] && { echo "ERREUR: --disable-ipv6 et --enable-ipv6 sont incompatibles." >&2; exit 1; }; IPV6_ACTION=disable; shift ;;
         --disable-uri) DISABLE_URI_LIST+=("${2:-}"); shift 2 ;;
         --dns-refresh) DNS_RAFRAICHIR=1; shift ;;
+        --enable-ipv6) [[ -n "$IPV6_ACTION" && "$IPV6_ACTION" != enable ]] && { echo "ERREUR: --disable-ipv6 et --enable-ipv6 sont incompatibles." >&2; exit 1; }; IPV6_ACTION=enable; shift ;;
         --enable-uri) ENABLE_URI_LIST+=("${2:-}"); shift 2 ;;
         --yes) ROLLBACK_YES=1; shift ;;
         --app) APP_FORCE="${2:-}"; shift 2 ;;
@@ -325,8 +328,10 @@ Options (par ordre alphabétique) :
   -c, --config FILE            fichier de configuration à lire SEUL (défaut : /etc/default/nginx-hardening.conf puis ~/.nginx-hardening.conf)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --cron-threads N             tâches planifiées d'Odoo (max_cron_threads) pour la suggestion de limites mémoire de l'étape 6 (défaut : odoo.conf ou run.sh, sinon 2)
+  --disable-ipv6               désactive IPv6 sur le serveur (sysctl, ufw IPV6=no) ; refusé si nginx, HAProxy ou coturn écoutent encore sur IPv6 ; avec --update ; --yes sans question
   --disable-uri CHEMIN         refuse (404) ce chemin dans le site Odoo, toutes les langues (ex. /shop) : fichier snippets/uri-desactivees.conf ; répétable
   --dns-refresh                résout les noms DNS de la liste blanche (adresses dynamiques) ; --update seulement si une adresse a changé (cron toutes les 15 min)
+  --enable-ipv6                réactive IPv6 sur le serveur (supprime le réglage de --disable-ipv6, ufw IPV6=yes) ; avec --update ; --yes sans question
   --enable-uri CHEMIN          rétablit un chemin refusé par --disable-uri ; répétable
   -h, --help                   affiche cette aide et quitte
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
@@ -635,6 +640,98 @@ revert_base_executer() {
 
 if [[ "$REVERT_BASE" == "1" ]]; then
     revert_base_executer
+fi
+
+# --- --disable-ipv6 / --enable-ipv6 (2.135): IPv6 off or on for the whole server. Files written: /etc/sysctl.d/99-disable-ipv6.conf
+# (created by --disable-ipv6, removed by --enable-ipv6) and the IPV6 line of /etc/default/ufw. Each changed file is copied to
+# FILE.bak-AAAAMMJJ-HHMMSS first. Services are NOT restarted: the IPv6 sockets already open stay open until a restart.
+IPV6_SYSCTL="/etc/sysctl.d/99-disable-ipv6.conf"
+IPV6_UFW="/etc/default/ufw"
+
+# Configuration files that still ask for an IPv6 address (nginx, HAProxy, coturn/TURN, BigBlueButton's nginx): they fail to start without IPv6.
+ipv6_fichiers_ecoutants() {
+    grep -rlE '\[::\]|listen[[:space:]]+::|bind[[:space:]]+:::' /etc/nginx /etc/haproxy /etc/bigbluebutton/nginx /etc/turnserver.conf 2>/dev/null || true
+}
+
+ipv6_etat() { sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null || echo "?"; }   # 0 = IPv6 on, 1 = off
+
+ipv6_appliquer() {    # ipv6_appliquer disable|enable
+    local action="$1" etat cible fichiers ufw_valeur stamp reponse
+    etat=$(ipv6_etat)
+    if [[ "$action" == "disable" ]]; then cible=1; ufw_valeur=no; else cible=0; ufw_valeur=yes; fi
+    echo "=============================================================="
+    echo " IPv6 : $([[ "$action" == "disable" ]] && echo "désactivation / disable" || echo "réactivation / enable")  (--${action}-ipv6)"
+    echo "=============================================================="
+    echo "Etat actuel / current state (net.ipv6.conf.all.disable_ipv6) : $etat  (0 = actif / on, 1 = désactivé / off)"
+    if [[ "$action" == "disable" ]]; then
+        fichiers=$(ipv6_fichiers_ecoutants)
+        if [[ -n "$fichiers" ]]; then
+            echo "ERREUR / ERROR: des configurations demandent encore une adresse IPv6 ; sans IPv6 leur démarrage échouerait :" >&2
+            printf '  %s\n' $fichiers >&2
+            echo "Retirez ces écoutes [::] (ou passez-les en IPv4), puis relancez. / Remove these IPv6 listen lines first, then retry." >&2
+            exit 1
+        fi
+    fi
+    if [[ "$etat" == "$cible" && -f "$IPV6_UFW" ]] && grep -q "^IPV6=$ufw_valeur\$" "$IPV6_UFW" && { [[ "$action" == "enable" ]] || [[ -f "$IPV6_SYSCTL" ]]; }; then
+        echo "[OK]   Déjà dans l'état demandé / already in the requested state : rien à changer / nothing to change."
+        exit 0
+    fi
+    echo "Plan / plan :"
+    echo "  - $( [[ "$action" == "disable" ]] && echo "écrire $IPV6_SYSCTL (all et default à 1)" || echo "supprimer $IPV6_SYSCTL et remettre all/default à 0" )"
+    echo "  - IPV6=$ufw_valeur dans $IPV6_UFW, puis ufw reload"
+    if [[ "$CHECK_ONLY" == "1" ]]; then
+        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer. / Check only: nothing changed. Add --update to apply."
+        exit 0
+    fi
+    if [[ "$EUID" -ne 0 ]]; then
+        echo "ERREUR / ERROR: --update avec --${action}-ipv6 nécessite root (sudo). / needs root (sudo)." >&2
+        exit 1
+    fi
+    if [[ "$ROLLBACK_YES" != "1" ]]; then
+        if [[ -t 0 ]]; then
+            read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé / cancelled."; exit 0 ;; esac
+        else
+            echo "Pas de terminal : rien modifié. Ajoutez --yes pour confirmer sans question. / No terminal: nothing changed. Add --yes to confirm." >&2
+            exit 1
+        fi
+    fi
+    stamp=$(date +%Y%m%d-%H%M%S)
+    if [[ "$action" == "disable" ]]; then
+        [[ -e "$IPV6_SYSCTL" ]] && cp -p "$IPV6_SYSCTL" "$IPV6_SYSCTL.bak-$stamp"
+        cat > "$IPV6_SYSCTL" <<'EOF'
+# Written by nginx-hardening.sh --disable-ipv6 (do not edit: nginx-hardening.sh --enable-ipv6 removes it)
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+EOF
+        sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+    else
+        if [[ -f "$IPV6_SYSCTL" ]] && grep -q 'nginx-hardening.sh --disable-ipv6' "$IPV6_SYSCTL"; then
+            mv "$IPV6_SYSCTL" "$IPV6_SYSCTL.bak-$stamp"
+        fi
+        sysctl -q -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0
+    fi
+    if [[ -f "$IPV6_UFW" ]]; then
+        cp -p "$IPV6_UFW" "$IPV6_UFW.bak-$stamp"
+        if grep -q '^IPV6=' "$IPV6_UFW"; then
+            sed -i "s/^IPV6=.*/IPV6=$ufw_valeur/" "$IPV6_UFW"
+        else
+            echo "IPV6=$ufw_valeur" >> "$IPV6_UFW"
+        fi
+        if command -v ufw >/dev/null 2>&1; then ufw reload >/dev/null 2>&1 || echo "[ATTN] ufw reload a échoué / ufw reload failed" >&2; fi
+    fi
+    if [[ "$(ipv6_etat)" == "$cible" ]]; then
+        echo "[OK]   IPv6 $([[ "$action" == "disable" ]] && echo "désactivé / disabled" || echo "réactivé / enabled") : $IPV6_SYSCTL, $IPV6_UFW (sauvegardes / backups : *.bak-$stamp)"
+    else
+        echo "[FAIL] l'état IPv6 n'a pas changé (net.ipv6.conf.all.disable_ipv6 = $(ipv6_etat)) / IPv6 state not changed" >&2
+        exit 1
+    fi
+    echo "Action requise / action required : redémarrer nginx, HAProxy et coturn (ou le serveur) pour que leurs sockets IPv6 soient refaites. / restart nginx, HAProxy and coturn (or the server)."
+    exit 0
+}
+
+if [[ -n "$IPV6_ACTION" ]]; then
+    ipv6_appliquer "$IPV6_ACTION"
 fi
 
 # --- Application derriere nginx : profil apps/<nom>.conf, detecte ou force (--app=NOM, ou variable APP_PROFILE) ------
