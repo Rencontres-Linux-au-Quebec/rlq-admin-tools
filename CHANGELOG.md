@@ -10387,3 +10387,15 @@ Earlier history was archived outside this repository when this file was created.
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
+
+## nginx-tools-tests/test_cles_modeles.py
+
+### 0.1.20261204.015721 - Option keys in the order of the alphabet in two configuration models
+
+- Title: BADREQUESTS_GATE (nginx-hardening) and INTERVAL (odoo-mail-retry) are moved to their alphabetical place in the example models, in English and French.
+- Reason: test_cles_modeles (test "modeles en ordre alphabetique") failed on four models: the keys were out of order in the example files, not in the programs.
+- Changes: doc/en/nginx-hardening.conf.example and doc/fr/nginx-hardening.conf.example: the block "#BADREQUESTS_GATE=no" (its comment lines included) moves after "#APP=". doc/en/odoo-mail-retry.conf.example and doc/fr/odoo-mail-retry.conf.example: the block "#INTERVAL=0" moves after "#DETAILS=no". Only the order of the lines changed; no value, no comment text, no program code.
+- Bugs fixed: none in code. The example files did not follow the alphabetical rule stated in their own headers.
+- Safeguards and edge cases: each key keeps its comment lines. The test still checks that no French yes/no value is used.
+- Checks performed: python3 -m unittest test_cles_modeles (the modeles test passes for the four files).
+- Action required: none.
