@@ -344,3 +344,30 @@ msgstr " system files (they name a test folder) — to delete:"
 
 msgid " fichiers de /etc ou /var/backups modifiés pendant la suite, sans lien avec un test (un service de la machine) : "
 msgstr " files of /etc or /var/backups modified during the suite, not related to a test (a service of the machine): "
+
+msgid "--jobs attend un nombre (0 = automatique)"
+msgstr "--jobs expects a number (0 = automatic)"
+
+msgid "  --jobs N                     nombre de tests exécutés en même temps (défaut 0 = automatique : nombre de processeurs, au plus 8 ;"
+msgstr "  --jobs N                     number of tests run at the same time (default 0 = automatic: number of processors, at most 8;"
+
+msgid "                               1 = un seul processus par lot, sans parallélisme)"
+msgstr "                               1 = one process per chunk, no parallelism)"
+
+msgid "  Tests en parallèle : "
+msgstr "  Tests in parallel: "
+
+msgid " (--jobs ; durées mémorisées pour répartir les lots : "
+msgstr " (--jobs; durations kept to share out the chunks: "
+
+msgid " : tous les modules (awk appelé hors d'un module connu pendant la première passe)"
+msgstr ": all the modules (awk called outside a known module during the first pass)"
+
+msgid " modules sur "
+msgstr " modules out of "
+
+msgid " (seuls ceux qui ont exécuté awk pendant la première passe)"
+msgstr " (only those that ran awk during the first pass)"
+
+msgid " : aucun module n'exécute awk"
+msgstr ": no module runs awk"

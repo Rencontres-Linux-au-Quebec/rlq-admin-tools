@@ -20,6 +20,8 @@
 #APP=
 # --install-missing : installer ShellCheck et ruff s'ils sont absents (root)
 #INSTALL_MISSING=non
+# --jobs : nombre de tests exécutés en même temps (0 = automatique : nombre de processeurs, au plus 8 ; 1 = sans parallélisme)
+#JOBS=0
 # --verbose : détail de chaque vérification
 #VERBOSE=non
 

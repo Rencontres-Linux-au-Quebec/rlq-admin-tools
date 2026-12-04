@@ -49,7 +49,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.205.20261027.203437"
+readonly SCRIPT_VERSION="1.206.20261204.164124"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -61,7 +61,7 @@ readonly CHANGELOG_FILE
 changelog_section() {
     awk -v cle="${BASH_SOURCE[0]##*/}" '/^## /{dans=($0 == "## " cle); if (dans) print; next} dans' "$CHANGELOG_FILE"
 }
-VERBOSE=0; APP_FORCE=""; TOUS_ENVIRONNEMENTS=0; LISTE_SEULE=0; INSTALLER_MANQUANTS=0
+VERBOSE=0; APP_FORCE=""; TOUS_ENVIRONNEMENTS=0; LISTE_SEULE=0; INSTALLER_MANQUANTS=0; JOBS=""
 
 # Display language (en or fr): --lang, RUN_ALL_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
 if [[ -r "$PROG_DIR/apps/_i18n.sh" ]]; then
@@ -77,6 +77,7 @@ if [[ -r "$PROG_DIR/apps/_i18n.sh" ]]; then
     config_defaut TOUS_ENVIRONNEMENTS ALL_ENVIRONMENTS --all-environments booleen
     config_defaut APP_FORCE APP --app texte
     config_defaut INSTALLER_MANQUANTS INSTALL_MISSING --install-missing booleen
+    config_defaut JOBS JOBS --jobs nombre
     config_defaut VERBOSE VERBOSE --verbose booleen
 fi
 
@@ -101,6 +102,8 @@ while [[ $# -gt 0 ]]; do
         --config=*|--lang=*) shift ;;
         --lang) shift 2 ;;
         --install-missing) INSTALLER_MANQUANTS=1; shift ;;
+        --jobs) JOBS="${2:-}"; [[ "$JOBS" =~ ^[0-9]+$ ]] || { echo "--jobs attend un nombre (0 = automatique)" >&2; exit 1; }; shift 2 ;;
+        --jobs=*) JOBS="${1#--jobs=}"; [[ "$JOBS" =~ ^[0-9]+$ ]] || { echo "--jobs attend un nombre (0 = automatique)" >&2; exit 1; }; shift ;;
         --list) LISTE_SEULE=1; shift ;;
         --version) echo "run-all.sh version $SCRIPT_VERSION"; exit 0 ;;
         --changelog)
@@ -123,6 +126,8 @@ Options (par ordre alphabétique) :
   -c, --config FILE            fichier de configuration à lire SEUL (défaut : /etc/default/run-all.conf puis ~/.run-all.conf)
   -h, --help                   affiche cette aide et quitte
   --install-missing            installer les logiciels de validation absents (ShellCheck par apt-get, ruff par apt-get ou pip) ; il faut être root
+  --jobs N                     nombre de tests exécutés en même temps (défaut 0 = automatique : nombre de processeurs, au plus 8 ;
+                               1 = un seul processus par lot, sans parallélisme)
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
   --list                       affiche l'environnement détecté et les modules de test retenus, sans rien exécuter
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
@@ -333,18 +338,50 @@ if command -v busybox >/dev/null 2>&1 && busybox awk 'BEGIN{}' 2>/dev/null; then
     BB_WRAP="$(mktemp -d)/awk-busybox"; printf '#!/bin/sh\nexec busybox awk "$@"\n' > "$BB_WRAP"; chmod +x "$BB_WRAP"; AWKS+=("$BB_WRAP")
 fi
 [[ ${#AWKS[@]} -eq 0 ]] && AWKS+=("$(command -v awk)")
+# 1.206: the tests mostly WAIT (pauses, delays, pseudo-terminals: 3000 s of CPU for 5400 s of tests): several chunks of tests run at the
+# same time (stats_runner.py --jobs). 0 or empty = automatic: number of processors, at most 8.
+if [[ -z "$JOBS" || "$JOBS" == "0" ]]; then
+    JOBS=$(nproc 2>/dev/null || echo 2); [[ "$JOBS" =~ ^[0-9]+$ ]] || JOBS=2
+    (( JOBS > 8 )) && JOBS=8
+    (( JOBS < 1 )) && JOBS=1
+fi
+echo "  Tests en parallèle : $JOBS (--jobs ; durées mémorisées pour répartir les lots : ${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/rlq-admin-tools/test-durations.json)"
+HISTORIQUE_DUREES="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/rlq-admin-tools/test-durations.json"
+# 1.206: the passes with the OTHER awks only rerun the modules that really EXECUTED awk during the first pass: an awk wrapper
+# writes the module announced by stats_runner.py (RLQ_TEST_MODULE). A call without this variable ("?": environment built from
+# scratch) = all the modules again, as before.
+SONDE_AWK_DIR=$(mktemp -d); SONDE_AWK_LOG="$SONDE_AWK_DIR/awk-calls.log"; : > "$SONDE_AWK_LOG"
 STATS_DIR=$(mktemp -d); STATS_FICHIERS=()                    # 1.188: statistics of each pass (stats_runner.py), displayed at the end
 LANCEUR=(python3 -W ignore -m unittest)                         # fallback without stats_runner.py (old suite): same tests, without statistics
+PASSE=0
 for a in "${AWKS[@]}"; do
     rc=0
     nom=$(basename "$a"); nom=${nom#awk-}
+    awk_passe="$a"; MODULES_PASSE=("${MODULES[@]}")
     if [[ -r "$TESTS_DIR/stats_runner.py" ]]; then
         STATS_FICHIERS+=("$STATS_DIR/passe-${#STATS_FICHIERS[@]}-$nom.json")
-        LANCEUR=(python3 -W ignore "$TESTS_DIR/stats_runner.py" --run "${STATS_FICHIERS[-1]}")
+        LANCEUR=(python3 -W ignore "$TESTS_DIR/stats_runner.py" --run "${STATS_FICHIERS[-1]}" --jobs "$JOBS" --history "$HISTORIQUE_DUREES")
+        if (( PASSE == 0 && ${#AWKS[@]} > 1 )); then
+            # Wrapper named like the real awk (the tests display basename/realpath of TEST_AWK).
+            awk_passe="$SONDE_AWK_DIR/$(basename "$a")"
+            # shellcheck disable=SC2016  # $@ and ${RLQ_TEST_MODULE} are expanded by the wrapper, not here
+            printf '#!/bin/sh\nprintf "%%s\\n" "${RLQ_TEST_MODULE:-?}" >> "%s"\nexec "%s" "$@"\n' "$SONDE_AWK_LOG" "$a" > "$awk_passe"
+            chmod +x "$awk_passe"
+        elif (( PASSE > 0 )); then
+            if grep -qx '?' "$SONDE_AWK_LOG" || [[ ! -s "$SONDE_AWK_LOG" ]]; then
+                echo "  ${C_CYAN}[INFO]${C_RESET}  passe $nom : tous les modules (awk appelé hors d'un module connu pendant la première passe)"
+            else
+                MODULES_PASSE=()
+                for m in "${MODULES[@]}"; do grep -qxF "$m" "$SONDE_AWK_LOG" && MODULES_PASSE+=("$m"); done
+                echo "  ${C_CYAN}[INFO]${C_RESET}  passe $nom : ${#MODULES_PASSE[@]} modules sur ${#MODULES[@]} (seuls ceux qui ont exécuté awk pendant la première passe)"
+            fi
+        fi
     fi
+    PASSE=$((PASSE + 1))
+    if (( ${#MODULES_PASSE[@]} == 0 )); then ok "tests sous $nom : aucun module n'exécute awk"; continue; fi
     # The pass runs in ITS OWN session (setsid): the terminal's Ctrl+C does not reach it, run-all's confirmation decides (no -> the pass continues, without a false test).
     sortie_passe=$(mktemp)
-    (cd "$TESTS_DIR" && TEST_AWK="$a" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid "${LANCEUR[@]}" "${MODULES[@]}" -v >"$sortie_passe" 2>&1) &
+    (cd "$TESTS_DIR" && TEST_AWK="$awk_passe" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid "${LANCEUR[@]}" "${MODULES_PASSE[@]}" -v >"$sortie_passe" 2>&1) &
     JOB_PID=$!
     while :; do
         wait "$JOB_PID" && rc=0 || rc=$?
@@ -396,6 +433,7 @@ for a in "${AWKS[@]}"; do
     fi
 done
 [[ -n "$BB_WRAP" ]] && rm -rf "$(dirname "$BB_WRAP")"
+rm -rf "$SONDE_AWK_DIR"
 # Filet de securite : repertoires temporaires des tests restes dans /tmp (test interrompu, processus tue...). Seuls
 # those CREATED DURING THIS PASS are deleted - never those of another running pass or of another user.
 TMP_APRES=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'test-rlq-*' 2>/dev/null | sort) || true
