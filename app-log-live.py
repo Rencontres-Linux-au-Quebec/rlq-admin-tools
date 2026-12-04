@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.233.20261203.144015"
+__version__ = "1.235.20261203.183541"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6811,8 +6811,11 @@ SERVICES_TTL = 30                                     # seconds between two read
 BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
 SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
 BBB_STATUS_LINE_RE = re.compile(r"^([\w@.-]+)\s.*\[[^\]]*-\s*([\w-]+)\]$")     # 1.224: "nginx ----> [✔ - active]" (bbb-conf display_bigbluebutton_status)
-_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock(), "names": []}      # names: services stopped (health penalty, 1.226)
+_SERVICES_HEALTH = {"at": 0.0, "value": [], "busy": False, "lock": threading.Lock(), "names": [], "since": {}}      # names: services stopped (health penalty, 1.226); since: name -> epoch of the stop (1.232)
 _BBB_STATUS = {"names": []}                           # 1.226: services of bbb-conf --status not active, as read by the last check
+SERVICE_STEP = 30                                    # 1.232: a stopped service takes 10 points at once, then 10 more every SERVICE_STEP seconds it stays stopped
+_UNIT_STOP = {}                                      # 1.232: unit -> epoch of its last stop (systemd time, or the first time it was seen stopped here)
+_UNIT_FIRST_DOWN = {}                                # 1.232: unit -> epoch it was first seen stopped by this program (when systemd gives no time)
 
 
 def unit_installed(unit):
@@ -6838,21 +6841,44 @@ def services_to_watch(profile, service):
     return watched
 
 
+def systemd_epoch(text_value):
+    """1.232: epoch of a systemd timestamp such as "Wed 2026-12-02 08:30:00 EST" (the day name and the zone are not needed; the locale is not used), or None."""
+    match = re.search(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})", text_value or "")
+    if not match:
+        return None
+    try:
+        return time.mktime(time.strptime(" ".join(match.groups()), "%Y-%m-%d %H:%M:%S"))
+    except (OverflowError, ValueError):
+        return None
+
+
 def unit_health(label, unit):
     """1.222: (level, text, detail) of a systemd unit, or None when systemd gives no state at all (nothing to show, as before 1.222).
-    Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when."""
+    Level 0 running, 1 starting or unknown, 2 stopped or failed; the text says since when.
+    1.232: the time of the stop comes from InactiveEnterTimestamp, then ActiveExitTimestamp; when systemd gives neither, the time this program
+    first saw the unit stopped is shown (marked "first seen here") and used for the health decrease. The stop time is kept in _UNIT_STOP."""
     values = dict(l.split("=", 1) for l in lancer(["systemctl", "show", unit, "-p", "LoadState", "-p", "ActiveState", "-p", "SubState",
-                                                  "-p", "ActiveEnterTimestamp", "-p", "ActiveExitTimestamp"], 10)[1].splitlines() if "=" in l)
+                                                  "-p", "ActiveEnterTimestamp", "-p", "ActiveExitTimestamp", "-p", "InactiveEnterTimestamp"],
+                                                 10)[1].splitlines() if "=" in l)
     state = values.get("ActiveState", "")
     if not state:
         return None
     if values.get("LoadState") == "not-found":
         return 1, TR("{label}: unit not found ({unit})").format(label=label, unit=unit), []
     if state == "active":
+        _UNIT_FIRST_DOWN.pop(unit, None)
+        _UNIT_STOP.pop(unit, None)
         when = values.get("ActiveEnterTimestamp") or ""
         return 0, TR("{label}: running since {when}").format(label=label, when=when if when and when != "n/a" else TR("date unknown")), []
-    when = values.get("ActiveExitTimestamp") or values.get("ActiveEnterTimestamp") or ""
-    when = when if when and when != "n/a" else TR("date unknown")
+    stopped_text = values.get("InactiveEnterTimestamp") or values.get("ActiveExitTimestamp") or ""
+    epoch = systemd_epoch(stopped_text)
+    if epoch is None:
+        epoch = _UNIT_FIRST_DOWN.setdefault(unit, time.time())
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch)) + " " + TR("(first seen here)")
+    else:
+        when = stopped_text
+    _UNIT_FIRST_DOWN.setdefault(unit, epoch)
+    _UNIT_STOP[unit] = epoch
     level = 2 if state in ("inactive", "failed", "deactivating") else 1
     detail = [TR("restart: systemctl start {unit} ; cause: journalctl -u {unit} -n 50 --no-pager").format(unit=unit)] if level == 2 else []
     return level, TR("{label}: {state} since {when}").format(label=label, state=f"{state} ({values.get('SubState', '?')})", when=when), detail
@@ -6886,12 +6912,14 @@ def bbb_status_health():
 
 
 def _refresh_services_health():
-    """1.222: reads the services again (in a thread) and keeps the result for the dashboard."""
-    rows, names = [], []
+    """1.222: reads the services again (in a thread) and keeps the result for the dashboard.
+    1.232: keeps, for each stopped service, the epoch of its stop (the health falls every SERVICE_STEP seconds from there)."""
+    rows, names, stops = [], [], {}
     try:
         if SERVICES_WATCH["bbb"]:
             rows = bbb_status_health()
             names = list(_BBB_STATUS["names"])
+            stops = {name: _UNIT_STOP.get(name + ".service") for name in names}
         else:
             for label, unit in SERVICES_WATCH["units"]:
                 info = unit_health(label, unit)
@@ -6899,17 +6927,27 @@ def _refresh_services_health():
                     rows.append(info)
                     if info[0] == 2:
                         names.append(label)
+                        stops[label] = _UNIT_STOP.get(unit)
     except Exception as problem:                              # the dashboard keeps running; the reason is shown as a warning
         rows, names = [(1, TR("services not read: {reason}").format(reason=problem), [])], []
     finally:
         with _SERVICES_HEALTH["lock"]:
-            _SERVICES_HEALTH.update(at=time.time(), value=rows, busy=False, names=names)
+            before = _SERVICES_HEALTH.get("since", {})
+            now = time.time()
+            since = {name: stops.get(name) or before.get(name) or now for name in names}       # 1.232: the systemd time, else the time already kept
+            _SERVICES_HEALTH.update(at=now, value=rows, busy=False, names=names, since=since)
 
 
 def services_down_names():
     """1.226: names of the stopped services of the health, as read by the last refresh ([] when none is watched or none has been read yet)."""
     with _SERVICES_HEALTH["lock"]:
         return list(_SERVICES_HEALTH["names"])
+
+
+def services_down_since():
+    """1.232: {name: epoch of the stop} of the stopped services, as read by the last refresh (a name without a time is counted from now)."""
+    with _SERVICES_HEALTH["lock"]:
+        return dict(_SERVICES_HEALTH.get("since", {}))
 
 
 def services_health():
@@ -7545,7 +7583,8 @@ class StatusBar:
     def health(self):
         """1.120: health of the bar, out of 100 %: SQL injection attempts (3 points), 5xx (2), banned addresses (2 each), 4xx (0.1 each) and
         connections slower than 9 s (1 each) take points off. 1.130: the 403 answered to the bots refused by policy take none (counted apart).
-        1.226: each stopped service of the health (nginx, Odoo, PostgreSQL, BigBlueButton services) takes 10 points, read every SERVICES_TTL seconds.
+        1.226: each stopped service of the health (nginx, Odoo, PostgreSQL, BigBlueButton services) takes points, read every SERVICES_TTL seconds.
+        1.232: 10 points at the stop, then 10 more every SERVICE_STEP seconds it stays stopped (see penalties()).
         1.227: the causes and their points are listed by penalties().
         Reset by Ctrl-T and g, like the other counters."""
         return max(0, round(100 - sum(self.penalties().values())))
@@ -7555,8 +7594,10 @@ class StatusBar:
         The same causes and the same points as before 1.227 (the services: 1.226)."""
         never = self.unknown_404 + self.disabled_404 + self.preview_404     # 1.142: 404 on URLs never in the sitemap (attacks), 1.143: refused on purpose, 1.206: link previews: no penalty
         out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow}
-        for name in services_down_names():                                  # 1.226: 10 points per stopped service
-            out[("service", name)] = 10
+        since, now = services_down_since(), time.time()
+        for name in services_down_names():                                  # 1.226: 10 points per stopped service; 1.232: 10 more every SERVICE_STEP s
+            elapsed = max(0.0, now - since.get(name, now))
+            out[("service", name)] = 10 * (1 + int(elapsed // SERVICE_STEP))
         return out
 
     def top_ips(self):
@@ -7769,12 +7810,78 @@ DAY_PAGER_DEFAULT = "less -R"                       # -R: the colors kept, the o
 SERVICE_WRITES = [False]                            # the service runs: this session writes neither the daily log nor the alert history
 
 
+SERVICE_STATE_FILE = "service-status.json"      # 1.233: written by the service when it starts (its process, its version), read by the sessions started by hand
+
+
+def service_state_path():
+    """1.233: where the service writes its state: the state folder of external_ip_file() (shared by the root sessions and the service)."""
+    folder = os.path.dirname(external_ip_file() or "")
+    return os.path.join(folder, SERVICE_STATE_FILE) if folder else None
+
+
+def write_service_state():
+    """1.233: the service writes its pid, its version and its start time; a failure to write is not an error (the sessions then show the version as unknown)."""
+    path = service_state_path()
+    if not path:
+        return
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "version": __version__, "started": time.time(), "script": os.path.realpath(__file__)}, f)
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def running_services(proc="/proc"):
+    """1.233: the service app-log-live (--daemon) running now, whether it was started by systemd or by hand: [{pid, version, script}],
+    version None when the service has no state file (an older program). Scans the processes of proc (/proc by default); this process is not listed."""
+    found = []
+    if not os.path.isdir(proc):
+        return found
+    state = {}
+    path = service_state_path()
+    if path and os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            state = {}
+    for name in sorted(os.listdir(proc)):
+        if not name.isdigit() or int(name) == os.getpid():
+            continue
+        try:
+            with open(os.path.join(proc, name, "cmdline"), "rb") as f:
+                argv = [a.decode("utf-8", "replace") for a in f.read().split(b"\0") if a]
+        except OSError:
+            continue
+        script = next((a for a in argv if os.path.basename(a) == os.path.basename(__file__)), None)
+        if script and "--daemon" in argv:
+            version = state.get("version") if state.get("pid") == int(name) else None
+            found.append({"pid": int(name), "version": version, "script": script})
+    return found
+
+
+def service_versions_notice(services, mine=None):
+    """1.233: lines to show when the service runs a version other than this program's (or an unknown one): restart it after an update."""
+    mine = mine or __version__
+    lines = []
+    for s in services:
+        if s["version"] is None:
+            lines.append(TR("Version of the service (pid {pid}) unknown: it runs an older program. Restart it to see its version.").format(pid=s["pid"]))
+        elif s["version"] != mine:
+            lines.append(TR("Version of the service (pid {pid}): {version}, this program: {mine}. Restart the service after an update so that both are the same.")
+                         .format(pid=s["pid"], version=s["version"], mine=mine))
+    return lines
+
+
 def service_running():
-    """1.216: True when the service app-log-live runs (it writes the daily log and the alert history: a manual session only shows)."""
+    """1.216: True when the service app-log-live runs (it writes the daily log and the alert history: a manual session only shows).
+    1.233: also when the service runs by hand (--daemon in a process, without systemd)."""
     if os.environ.get("APP_LOG_LIVE_SERVICE_ACTIVE") is not None:            # tests
         return os.environ["APP_LOG_LIVE_SERVICE_ACTIVE"] == "1"
     if os.environ.get("INVOCATION_ID") and "--daemon" in sys.argv:         # the service itself
         return False
+    if running_services():
+        return True
     try:
         return subprocess.run(["systemctl", "is-active", "--quiet", SERVICE_UNIT], timeout=10).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -10954,6 +11061,7 @@ def main():
     if args.live:                                            # 1.216: live follow asked explicitly (even if NO_FOLLOW is configured)
         args.no_follow = False
     if args.daemon:                                          # 1.216: service mode: everything written, nothing shown, never a question
+        write_service_state()                                 # 1.233: pid and version, for the sessions started by hand
         args.no_keys = True
         args.no_follow = False
         args.log_nginx = True                                 # the requests too: the daily log is the history of the day
@@ -11220,6 +11328,8 @@ def main():
     if SERVICE_WRITES[0]:
         eprint(color_code("1;36", TR("Service app-log-live active: it writes the daily log and the alert history; this session only shows "
                                      "(key #: the log of a day with its colors; key !: the alert history)")))
+        for line in service_versions_notice(running_services()):             # 1.233: a service of another version (or unknown): say so
+            eprint(color_code("1;33", line))
         service_folder = journal_folder(args.log_dir, False)
         if service_folder:                            # 1.217: the fixed link of the service follows the day change
             eprint(TR("Follow the log of the service without this program: tail -F {link}").format(

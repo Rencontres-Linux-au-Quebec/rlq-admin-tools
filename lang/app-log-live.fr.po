@@ -3990,3 +3990,14 @@ msgstr "inconnu"
 # 1.229: singular of the alert history title (one day)
 msgid "Alert history (1 day): web-monitor.py --alert-history"
 msgstr "Historique des alertes (1 jour) : web-monitor.py --alert-history"
+
+# 1.232: time of a stop when systemd gives none
+msgid "(first seen here)"
+msgstr "(vu ici pour la première fois)"
+
+# 1.234: service running by hand, its version
+msgid "Version of the service (pid {pid}) unknown: it runs an older program. Restart it to see its version."
+msgstr "Version du service (pid {pid}) inconnue : il tourne avec un ancien programme. Redémarrez-le pour voir sa version."
+
+msgid "Version of the service (pid {pid}): {version}, this program: {mine}. Restart the service after an update so that both are the same."
+msgstr "Version du service (pid {pid}) : {version}, ce programme : {mine}. Redémarrez le service après une mise à jour pour que les deux versions soient les mêmes."
