@@ -7952,6 +7952,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.104.20261204.083127 - ShellCheck warnings fixed (unused variables, read field)
+
+- Reason for the request: the ShellCheck step of run-all.sh reports 8 warnings (SC2034) on this script. The step was ignored in the
+  test session (shellcheck not installed there); the warnings are findings to clear.
+- Changes: vpn_lire: the trailing field of the read of the apps/_vpn.py line is read into _ (it was an unused local named label; the
+  value and the behaviour are the same). The state that is set for other code and read by no caller in this version is kept and
+  annotated with a shellcheck directive giving the reason: VPN_TOR (vpn_lire), ENQUETE_VERDICT_OF (2.81), and the investigation
+  values INV_FAMS, INV_NSCRIPT, INV_NPROBE, INV_NERR, INV_NSESSION (--investigate). The defaults line of --investigate is split into
+  one statement per annotated variable; no value changes. SCRIPT_VERSION updated.
+- Bugs fixed: none in the program output. The warnings were the only findings.
+- Safeguards and edge cases: no logic changed. Removing the state would have changed the output contract of vpn_lire and the reserved
+  fields of --investigate, so it was not done here; a later version may delete it once no reader is planned.
+- Checks performed: shellcheck 0.11.0 (the project's copy): 0 finding on nginx-log-audit.sh; bash -n OK.
+- Action required: none.
+
 ### 2.103.20261202.114533 - Failed logins to Odoo shown by account in --investigate (no automatic ban from them)
 
 - Reason for the request: the odoo-auth fail2ban jail is disabled (see nginx-hardening.sh 2.134) because it banned a whole shared

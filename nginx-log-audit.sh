@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.103.20261202.114533"
+readonly SCRIPT_VERSION="2.104.20261204.083127"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -737,7 +737,7 @@ GENERIC_ORG_RE='^[^[:alnum:]]*(admin(istrator)?|abuse|noc|hostmaster|network( op
 # vpn_lire IP (2.75, 2.76): VPN, Tor, relay or hosting provider behind the address, through apps/_vpn.py (owner read by reseau_lire, official
 # list of the Tor exits cached one day). Sets VPN_TYPE (VPN, Tor, Relay, Hosting or empty), VPN_NOM, VPN_TOR (1/0), VPN_TOR_DATE. Never an error.
 vpn_lire() {
-    local ip="$1" ligne="" vpn_py="${APPS_DIR:-$SCRIPT_DIR/apps}/_vpn.py" label
+    local ip="$1" ligne="" vpn_py="${APPS_DIR:-$SCRIPT_DIR/apps}/_vpn.py"
     VPN_TYPE=""; VPN_NOM=""; VPN_TOR=0; VPN_TOR_DATE=""
     if [[ -r "$vpn_py" ]] && command -v python3 >/dev/null 2>&1; then
         if [[ "$VERBOSE" == "1" ]]; then
@@ -747,7 +747,8 @@ vpn_lire() {
         fi
     fi
     [[ -n "$ligne" ]] || return 0
-    IFS=$'\037' read -r VPN_TYPE VPN_NOM VPN_TOR VPN_TOR_DATE label <<< "$ligne"
+    # shellcheck disable=SC2034  # 2.75: VPN_TOR (1/0) is part of the output of vpn_lire, read by no caller in this version
+    IFS=$'\037' read -r VPN_TYPE VPN_NOM VPN_TOR VPN_TOR_DATE _ <<< "$ligne"
     return 0
 }
 # reseau_hebergeur (2.72): 0 when the owner read by reseau_lire is a hosting provider (CLOUD_ORG_RE on the organisation, the network name
@@ -3047,6 +3048,7 @@ enquetes_compactes() {
     for ip in "${ips[@]}"; do
         ligne=$(grep -F "|$ip|" "$resume" | tail -1)
         IFS='|' read -r _ _ verdict raison _ <<< "$ligne"
+        # shellcheck disable=SC2034  # 2.81: kept per investigated address for the verdict summary; no reader in this version
         ENQUETE_VERDICT_OF["$ip"]="$verdict"
         printf '     %-40s %-30s %s\n' "$ip" "${verdict:-(enquête incomplète)}" "$(printf '%s' "${raison%% ; *}" | cut -c1-90)"
     done
@@ -3817,8 +3819,19 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         echo "celles du capteur catch-all n'y sont pas — voir « Bannissements » ci-dessus, ou : nginx-log-audit.sh --evidence $INVESTIGATE_IP"
         # 2.78: the advice still uses what is known - the bans, the catch-all sensor, the owner of the block.
         read -r INV_NCA _ <<< "$(compter_catchall "$INVESTIGATE_IP")"
-        INV_IP="$INVESTIGATE_IP"; INV_TOTAL=0; INV_SCORE=0; INV_HOSTILE=0; INV_ENGINE=0; INV_LOGINS=""; INV_FAMS=""; INV_UAS=""; INV_URLS=""
-        INV_NSCRIPT=0; INV_MAXP=0; INV_NPROBE=0; INV_NERR=0; INV_NSESSION=0; INV_MOTIFS=""; SIGNE_FORT=0; INV_SWEEP=0
+        INV_IP="$INVESTIGATE_IP"; INV_TOTAL=0; INV_SCORE=0; INV_HOSTILE=0; INV_ENGINE=0; INV_LOGINS=""; INV_UAS=""; INV_URLS=""
+        # shellcheck disable=SC2034  # investigation values: always defined here, read by no one in this version
+        INV_FAMS=""
+        # shellcheck disable=SC2034  # investigation values: always defined here, read by no one in this version
+        INV_NSCRIPT=0
+        INV_MAXP=0
+        # shellcheck disable=SC2034  # investigation values: always defined here, read by no one in this version
+        INV_NPROBE=0
+        # shellcheck disable=SC2034  # investigation values: always defined here, read by no one in this version
+        INV_NERR=0
+        # shellcheck disable=SC2034  # investigation values: always defined here, read by no one in this version
+        INV_NSESSION=0
+        INV_MOTIFS=""; SIGNE_FORT=0; INV_SWEEP=0
         INV_PTR=$(run timeout --foreground 3 host "$INVESTIGATE_IP" 2>/dev/null | awk '/pointer/{print $NF}' | sed 's/\.$//' | head -1) || INV_PTR=""
         reseau_lire "$INVESTIGATE_IP" || true
         vpn_lire "$INVESTIGATE_IP"
