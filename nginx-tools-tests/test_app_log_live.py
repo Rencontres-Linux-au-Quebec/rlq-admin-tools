@@ -1185,7 +1185,7 @@ class AppLogLive(EnvTest):
         self.assertNotEqual(live.STYLES["blanche"], live.STYLES["place_ip"])
 
     def test_legende_au_demarrage_et_aucune_sequence_dans_un_tube(self):
-        text = self.en_couleur()
+        text = self.en_couleur("--no-keys")      # 1.160: on a terminal, the legends are kept for the ? key; --no-keys prints them at startup as before
         self.assertIn("Vidéo inverse : ", text)
         for caption in ("URL suspect", "URL en erreur 5xx", "URL en erreur 4xx", "adresse de la liste blanche", "adresse d'un lieu"):
             self.assertIn(caption, text)
@@ -2211,7 +2211,8 @@ class AppLogLive(EnvTest):
 
     def test_ctrl_c_affiche_le_resume_de_la_session_puis_s_arrete_proprement(self):
         self.journal_resume("sleep 60")                                                 # the stream stays open (sleep 60): only Ctrl-C stops it
-        text, _ = self.run_pty(["python3", self.prog, "--no-history", "--no-isp", "--no-presence", "--no-banned"], [(b"/event", b"\x03", 0.6)], timeout=40)
+        text, _ = self.run_pty(["python3", self.prog, "--no-history", "--no-isp", "--no-presence", "--no-banned"],
+                               [(b"/event", b"\x03", 0.6), (b"Quitter app-log-live.py ?", b"o\r", 0.3)], timeout=40)     # 1.18: Ctrl-C asks first; "o" confirms
         self.assertNotIn("Traceback", text, text)
         r = " ".join(text.split())
         self.assertIn("Résumé de la session", T(r))
@@ -2353,11 +2354,13 @@ class AppLogLive(EnvTest):
         self.assertIn("werkzeug Étienne Dupont", T(lines[2]))                               # after: the person
 
     def test_flux_jamais_bloque_par_une_recherche_lente(self):
-        """Une recherche DNS de 2 s : la ligne attend au plus APP_LOG_LIVE_WAIT, garde l'adresse, et l'ordre est conservé."""
+        """Une recherche DNS de 6 s : la ligne attend au plus APP_LOG_LIVE_WAIT, garde l'adresse, et l'ordre est conservé.
+        1.234: 6 s (et non 2 s) pour la recherche, et moins de 4 s pour tout le programme : le démarrage de Python seul dépasse 1.9 s quand la machine est chargée."""
         self.journal([werkzeug(LENT, "/lente"), werkzeug(DNS, "/rapide")])
+        self.mock("getent", f'case "$2" in {DNS}) echo "{DNS} srv.exemple.org"; exit 0;; {LENT}) sleep 6; echo "{LENT} lent.exemple.org"; exit 0;; esac; exit 2')
         start = time.time()
         rc, out, err = self.lancer("--no-history", "--no-isp", "--no-presence", env_extra={"APP_LOG_LIVE_WAIT": "0.4"})
-        self.assertLess(time.time() - start, 1.9, "le flux a attendu la recherche lente")
+        self.assertLess(time.time() - start, 4.0, "le flux a attendu la recherche lente (6 s)")
         lines = out.splitlines()
         self.assertRegex(T(lines[0]), rf"werkzeug {re.escape(LENT)}\s+")
         self.assertIn("/lente", T(lines[0]))
@@ -2600,7 +2603,8 @@ class AppLogLive(EnvTest):
         """[6] Le sommaire compte les adresses à bannir (requêtes suspectes, ni bannies ni protégées) ; la touche b demande, puis appelle nginx-log-audit.sh --ban."""
         faux = os.path.join(os.path.dirname(self.prog), "nginx-log-audit.sh")
         with open(faux, "w") as f:
-            f.write(f'#!/usr/bin/env bash\necho "$@" >> {self.d}/ban.log\necho "Règle ajoutée"\nexit 0\n')
+            f.write(f'#!/usr/bin/env bash\necho "$@" >> {self.d}/ban.log\ncase "$1" in --investigate)\n'
+                    f'  echo "  RÉSUMÉ|$2|BANNIR|sondes 404 répétées|0" >> "$INV_RESUME_FILE" ;;\n--ban) echo "Règle ajoutée" ;;\nesac\nexit 0\n')
         os.chmod(faux, 0o755)
         self.journal([werkzeug(PERSONNE, "/event"), werkzeug(DNS, "/wp-login.php", 404), werkzeug(DNS, "/.env", 404), werkzeug(PERSONNE, "/wp-admin/", 404)], after="sleep 12")
         wm = os.path.join(os.path.dirname(self.prog), "web-monitor.py")                  # faux web-monitor.py : note chaque lancement
@@ -3642,7 +3646,7 @@ class AppLogLive(EnvTest):
         debut_message = [v.index("User #1") for v in visibles[4:]]
         self.assertEqual(debut_message, [visibles[0].index('GET')], "\n".join(visibles))                 # Odoo message cut, logger not squeezed
         self.assertEqual([l.startswith("\x1b[4m") for l in lignes], [False, True, False, True, False])
-        self.assertEqual(live_width(lignes[1]), 230, lignes[1])                                             # underlined to the end of the screen
+        self.assertEqual(live_width(lignes[1]), int(230 * self.module_live().UNDERLINE_RATIO), lignes[1])    # 1.107: underlined to 80 % of the width (1.91 said the whole screen)
         rc, aide, err = self.run_cmd(["python3", self.prog, "--help"], {"APP_LOG_LIVE_LANG": "fr"})
         self.assertIn("--underline [N]", aide)
 
@@ -4766,11 +4770,12 @@ class AppLogLive157(unittest.TestCase):
         self.assertEqual(self.m.STYLES["account"], "7;31")
 
     def test_157_la_ligne_rendue_colore_l_url_en_rouge_inverse(self):
+        # 1.234: the source text moved with 1.174 (account_form_repeated): the red URL is still painted BEFORE the login loop, so that it wins
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
             src = f.read()
-        bloc = src[src.index('if r and ACCOUNT_FORM_RE.search(r.group(1)):'):src.index("for m in LOGIN_PATH_RE.finditer(text):")]
-        self.assertIn('STYLES["account"]', bloc)                                   # before the login style, so that it wins
-        self.assertLess(src.index('STYLES["account"], shown_url'), src.index('color_code(STYLES["connection"], m.group(1)))\n        if r and 400'))
+        bloc = src[src.index("if r and ACCOUNT_FORM_RE.search(r.group(1))"):src.index("for m in LOGIN_PATH_RE.finditer(text):")]
+        self.assertIn('STYLES["account"], shown_url', bloc)
+        self.assertLess(src.index('STYLES["account"], shown_url'), src.index("for m in LOGIN_PATH_RE.finditer(text):"))
 
     def test_157_statistiques_par_adresse(self):
         st = self.m.Stats(5.0)

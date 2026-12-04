@@ -617,8 +617,8 @@ msgstr "(bip d'essai envoyé)"
 msgid "» : 0, 1, 2 or n."
 msgstr "» : 0, 1, 2 ou n."
 
-msgid "--time-report MIN (report like Ctrl-T every MIN minutes, 0 = never; current "
-msgstr "--time-report MIN (rapport comme Ctrl-T toutes les MIN minutes, 0 = jamais ; actuel "
+msgid "--time-report MIN (report like Ctrl-T every MIN minutes, 0 = never; current {current:g}, Enter = {default:g}) : "
+msgstr "--time-report MIN (rapport comme Ctrl-T toutes les MIN minutes, 0 = jamais ; actuel {current:g}, Entrée = {default:g}) : "
 
 msgid "(periodic reports stopped)"
 msgstr "(rapports périodiques arrêtés)"
@@ -4001,3 +4001,13 @@ msgstr "Version du service (pid {pid}) inconnue : il tourne avec un ancien progr
 
 msgid "Version of the service (pid {pid}): {version}, this program: {mine}. Restart the service after an update so that both are the same."
 msgstr "Version du service (pid {pid}) : {version}, ce programme : {mine}. Redémarrez le service après une mise à jour pour que les deux versions soient les mêmes."
+
+# 1.234: legend of the reverse video (key ?)
+msgid "URL suspect"
+msgstr "URL suspecte"
+
+msgid " ? [y] yes  [N] no, continue  (Ctrl-C again = quit): "
+msgstr " ? [o] oui  [N] non, le suivi continue  (Ctrl-C à nouveau = quitter) : "
+
+msgid " » : 0, 1, 2 or n."
+msgstr " » : 0, 1, 2 ou n."
