@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.135.20261203.205946"
+readonly SCRIPT_VERSION="2.136.20261203.212500"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -328,10 +328,10 @@ Options (par ordre alphabétique) :
   -c, --config FILE            fichier de configuration à lire SEUL (défaut : /etc/default/nginx-hardening.conf puis ~/.nginx-hardening.conf)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --cron-threads N             tâches planifiées d'Odoo (max_cron_threads) pour la suggestion de limites mémoire de l'étape 6 (défaut : odoo.conf ou run.sh, sinon 2)
-  --disable-ipv6               désactive IPv6 sur le serveur (sysctl, ufw IPV6=no) ; refusé si nginx, HAProxy ou coturn écoutent encore sur IPv6 ; avec --update ; --yes sans question
+  --disable-ipv6               désactive IPv6 (sysctl, ufw IPV6=no, écoutes [::] de nginx retirées) selon l'application ; refusé si IPv6 est utilisé ; avec --update ; --yes sans question
   --disable-uri CHEMIN         refuse (404) ce chemin dans le site Odoo, toutes les langues (ex. /shop) : fichier snippets/uri-desactivees.conf ; répétable
   --dns-refresh                résout les noms DNS de la liste blanche (adresses dynamiques) ; --update seulement si une adresse a changé (cron toutes les 15 min)
-  --enable-ipv6                réactive IPv6 sur le serveur (supprime le réglage de --disable-ipv6, ufw IPV6=yes) ; avec --update ; --yes sans question
+  --enable-ipv6                réactive IPv6 (annule --disable-ipv6 : sysctl, ufw IPV6=yes, fichiers nginx restaurés) ; avec --update ; --yes sans question
   --enable-uri CHEMIN          rétablit un chemin refusé par --disable-uri ; répétable
   -h, --help                   affiche cette aide et quitte
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
@@ -642,43 +642,103 @@ if [[ "$REVERT_BASE" == "1" ]]; then
     revert_base_executer
 fi
 
-# --- --disable-ipv6 / --enable-ipv6 (2.135): IPv6 off or on for the whole server. Files written: /etc/sysctl.d/99-disable-ipv6.conf
-# (created by --disable-ipv6, removed by --enable-ipv6) and the IPV6 line of /etc/default/ufw. Each changed file is copied to
-# FILE.bak-AAAAMMJJ-HHMMSS first. Services are NOT restarted: the IPv6 sockets already open stay open until a restart.
+# --- --disable-ipv6 / --enable-ipv6 (2.136): IPv6 off or on for the whole server, adapted to the application (APP_NAME, apps/*.conf) ---
+# --disable-ipv6 is refused while IPv6 is USED: a global IPv6 address exists AND an IPv6 connection is open, or an IPv6 client is in the
+# current nginx access log. A service that merely listens on [::] is not a use: its listen lines are removed. HAProxy binds on IPv6 are
+# refused (changed by hand). Otherwise: the IPv6 listen lines of the nginx files are removed (copy FILE.ipv6-avant-AAAAMMJJ-HHMMSS, nginx -t,
+# reload; restored when nginx -t refuses), /etc/sysctl.d/99-disable-ipv6.conf is written and IPV6=no is set in /etc/default/ufw.
+# --enable-ipv6 undoes it: sysctl file and IPV6=yes, nginx files put back from their newest FILE.ipv6-avant-* copy.
+# Services are reloaded (nginx) only, never restarted here; HAProxy and coturn are not changed.
 IPV6_SYSCTL="/etc/sysctl.d/99-disable-ipv6.conf"
 IPV6_UFW="/etc/default/ufw"
-
-# Configuration files that still ask for an IPv6 address (nginx, HAProxy, coturn/TURN, BigBlueButton's nginx): they fail to start without IPv6.
-ipv6_fichiers_ecoutants() {
-    grep -rlE '\[::\]|listen[[:space:]]+::|bind[[:space:]]+:::' /etc/nginx /etc/haproxy /etc/bigbluebutton/nginx /etc/turnserver.conf 2>/dev/null || true
-}
+IPV6_NGINX_DIRS="/etc/nginx /etc/bigbluebutton/nginx"
 
 ipv6_etat() { sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null || echo "?"; }   # 0 = IPv6 on, 1 = off
 
+# nginx files with a listen line on [::] or [::1] (regular files only: the sites-enabled links are followed through sites-available).
+ipv6_fichiers_nginx() {
+    grep -rlE '^[[:space:]]*listen[[:space:]]+\[::1?\]' $IPV6_NGINX_DIRS 2>/dev/null | sort -u || true
+}
+
+# HAProxy binds on IPv6 (bind :::443 or bind [::]:443): not changed by this script.
+ipv6_fichiers_haproxy() {
+    grep -lE '^[[:space:]]*bind[[:space:]]+(:::|\[::\])' /etc/haproxy/haproxy.cfg 2>/dev/null || true
+}
+
+# Why IPv6 is used (one line per reason). Nothing printed = not used. Loopback (::1) is never a use.
+ipv6_utilisation() {
+    ip -6 addr show scope global 2>/dev/null | grep -q 'inet6' || return 0
+    if ss -H -tn state established 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]:/ {found=1} END {exit !found}'; then
+        echo "une connexion IPv6 est ouverte / an IPv6 connection is open"
+    fi
+    if cat /var/log/nginx/*access*.log 2>/dev/null | grep -qE '^[0-9a-fA-F]*:[0-9a-fA-F:]*[[:space:]]'; then
+        echo "des clients IPv6 figurent dans le journal d'accès nginx courant / IPv6 clients are in the current nginx access log"
+    fi
+}
+
+# Newest copy FILE.ipv6-avant-* of each nginx file changed by --disable-ipv6 (used by --enable-ipv6).
+ipv6_copies_nginx() {
+    find $IPV6_NGINX_DIRS -type f -name '*.ipv6-avant-*' 2>/dev/null | sed 's/\.ipv6-avant-.*$//' | sort -u | while read -r original; do
+        ls -1t "$original".ipv6-avant-* 2>/dev/null | head -n 1 | sed "s|^|$original |"
+    done
+}
+
 ipv6_appliquer() {    # ipv6_appliquer disable|enable
-    local action="$1" etat cible fichiers ufw_valeur stamp reponse
+    local action="$1" etat cible ufw_valeur stamp reponse raisons fichiers f copie changes=()
     etat=$(ipv6_etat)
     if [[ "$action" == "disable" ]]; then cible=1; ufw_valeur=no; else cible=0; ufw_valeur=yes; fi
     echo "=============================================================="
     echo " IPv6 : $([[ "$action" == "disable" ]] && echo "désactivation / disable" || echo "réactivation / enable")  (--${action}-ipv6)"
     echo "=============================================================="
+    echo "Application / application : $APP_LABEL (profil / profile $APP_NAME)"
     echo "Etat actuel / current state (net.ipv6.conf.all.disable_ipv6) : $etat  (0 = actif / on, 1 = désactivé / off)"
+    if [[ "$APP_NAME" == "yunohost" ]]; then
+        echo "ERREUR / ERROR: YunoHost regénère sa configuration nginx (yunohost tools regen-conf) : traitement manuel. / manual change required." >&2
+        exit 1
+    fi
     if [[ "$action" == "disable" ]]; then
-        fichiers=$(ipv6_fichiers_ecoutants)
-        if [[ -n "$fichiers" ]]; then
-            echo "ERREUR / ERROR: des configurations demandent encore une adresse IPv6 ; sans IPv6 leur démarrage échouerait :" >&2
-            printf '  %s\n' $fichiers >&2
-            echo "Retirez ces écoutes [::] (ou passez-les en IPv4), puis relancez. / Remove these IPv6 listen lines first, then retry." >&2
+        raisons=$(ipv6_utilisation)
+        if [[ -n "$raisons" ]]; then
+            echo "ERREUR / ERROR: IPv6 est utilisé, désactivation refusée / IPv6 is in use, refused :" >&2
+            sed 's/^/  - /' <<<"$raisons" >&2
             exit 1
         fi
+        if [[ -n "$(ipv6_fichiers_haproxy)" ]]; then
+            echo "ERREUR / ERROR: HAProxy écoute sur IPv6 (bind :::) : à modifier à la main, puis relancez. / HAProxy binds on IPv6: change it by hand first." >&2
+            exit 1
+        fi
+        fichiers=$(ipv6_fichiers_nginx)
+    else
+        fichiers=""
+        copie=$(ipv6_copies_nginx)
     fi
-    if [[ "$etat" == "$cible" && -f "$IPV6_UFW" ]] && grep -q "^IPV6=$ufw_valeur\$" "$IPV6_UFW" && { [[ "$action" == "enable" ]] || [[ -f "$IPV6_SYSCTL" ]]; }; then
+    if [[ "$action" == "disable" ]]; then
+        echo "Plan / plan :"
+        if [[ -n "$fichiers" ]]; then
+            while read -r f; do echo "  - supprimer les lignes listen [::] / [::1] de / remove IPv6 listen lines from $f"; done <<<"$fichiers"
+        else
+            echo "  - aucune ligne IPv6 listen dans nginx / no IPv6 listen line in nginx"
+        fi
+        echo "  - écrire $IPV6_SYSCTL (all et default à 1) / write it (all and default at 1)"
+        echo "  - IPV6=no dans $IPV6_UFW, puis ufw reload"
+        echo "  - nginx -t puis reload de nginx (si modifié) / nginx -t then reload (if changed)"
+        if [[ "$APP_NAME" == "bbb" ]]; then
+            echo "  [ATTN] fichiers gérés par BBB : une mise à jour de BBB les réécrit ; relancez --disable-ipv6 après. / BBB-managed files: an update of BBB rewrites them; run this again after."
+        fi
+    else
+        echo "Plan / plan :"
+        if [[ -n "$copie" ]]; then
+            while read -r f c; do echo "  - restaurer / restore $f depuis / from $c"; done <<<"$copie"
+        else
+            echo "  - aucune copie nginx à restaurer / no nginx copy to restore"
+        fi
+        echo "  - supprimer $IPV6_SYSCTL (s'il vient de ce script) et remettre all/default à 0 / remove it (if written by this script) and set all/default to 0"
+        echo "  - IPV6=yes dans $IPV6_UFW, puis ufw reload"
+    fi
+    if [[ "$etat" == "$cible" && -f "$IPV6_UFW" ]] && grep -q "^IPV6=$ufw_valeur\$" "$IPV6_UFW" && { [[ "$action" == "enable" ]] || [[ -f "$IPV6_SYSCTL" && -z "$fichiers" ]]; }; then
         echo "[OK]   Déjà dans l'état demandé / already in the requested state : rien à changer / nothing to change."
         exit 0
     fi
-    echo "Plan / plan :"
-    echo "  - $( [[ "$action" == "disable" ]] && echo "écrire $IPV6_SYSCTL (all et default à 1)" || echo "supprimer $IPV6_SYSCTL et remettre all/default à 0" )"
-    echo "  - IPV6=$ufw_valeur dans $IPV6_UFW, puis ufw reload"
     if [[ "$CHECK_ONLY" == "1" ]]; then
         echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer. / Check only: nothing changed. Add --update to apply."
         exit 0
@@ -698,6 +758,12 @@ ipv6_appliquer() {    # ipv6_appliquer disable|enable
     fi
     stamp=$(date +%Y%m%d-%H%M%S)
     if [[ "$action" == "disable" ]]; then
+        while read -r f; do
+            [[ -n "$f" ]] || continue
+            cp -p "$f" "$f.ipv6-avant-$stamp"
+            sed -i -E '/^[[:space:]]*listen[[:space:]]+\[::1?\]/d' "$f"
+            changes+=("$f")
+        done <<<"$fichiers"
         [[ -e "$IPV6_SYSCTL" ]] && cp -p "$IPV6_SYSCTL" "$IPV6_SYSCTL.bak-$stamp"
         cat > "$IPV6_SYSCTL" <<'EOF'
 # Written by nginx-hardening.sh --disable-ipv6 (do not edit: nginx-hardening.sh --enable-ipv6 removes it)
@@ -706,6 +772,11 @@ net.ipv6.conf.default.disable_ipv6 = 1
 EOF
         sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
     else
+        while read -r f c; do
+            [[ -n "$f" ]] || continue
+            cp -p "$c" "$f"
+            changes+=("$f")
+        done <<<"$copie"
         if [[ -f "$IPV6_SYSCTL" ]] && grep -q 'nginx-hardening.sh --disable-ipv6' "$IPV6_SYSCTL"; then
             mv "$IPV6_SYSCTL" "$IPV6_SYSCTL.bak-$stamp"
         fi
@@ -720,19 +791,26 @@ EOF
         fi
         if command -v ufw >/dev/null 2>&1; then ufw reload >/dev/null 2>&1 || echo "[ATTN] ufw reload a échoué / ufw reload failed" >&2; fi
     fi
+    if (( ${#changes[@]} > 0 )) && command -v nginx >/dev/null 2>&1; then
+        if nginx -t >/dev/null 2>&1; then
+            systemctl reload nginx >/dev/null 2>&1 || echo "[ATTN] reload de nginx a échoué / nginx reload failed" >&2
+        else
+            echo "[FAIL] nginx -t refuse la configuration : fichiers restaurés / nginx -t refuses the configuration: files restored" >&2
+            for f in "${changes[@]}"; do
+                if [[ "$action" == "disable" ]]; then cp -p "$f.ipv6-avant-$stamp" "$f"; fi
+            done
+            exit 1
+        fi
+    fi
     if [[ "$(ipv6_etat)" == "$cible" ]]; then
-        echo "[OK]   IPv6 $([[ "$action" == "disable" ]] && echo "désactivé / disabled" || echo "réactivé / enabled") : $IPV6_SYSCTL, $IPV6_UFW (sauvegardes / backups : *.bak-$stamp)"
+        echo "[OK]   IPv6 $([[ "$action" == "disable" ]] && echo "désactivé / disabled" || echo "réactivé / enabled") : $IPV6_SYSCTL, $IPV6_UFW, nginx (sauvegardes / backups : *.ipv6-avant-$stamp, *.bak-$stamp)"
     else
         echo "[FAIL] l'état IPv6 n'a pas changé (net.ipv6.conf.all.disable_ipv6 = $(ipv6_etat)) / IPv6 state not changed" >&2
         exit 1
     fi
-    echo "Action requise / action required : redémarrer nginx, HAProxy et coturn (ou le serveur) pour que leurs sockets IPv6 soient refaites. / restart nginx, HAProxy and coturn (or the server)."
+    echo "Action requise / action required : redémarrer le serveur ou les services IPv6 (HAProxy, coturn) pour refaire leurs sockets. / restart the server, or HAProxy and coturn, to rebuild their sockets."
     exit 0
 }
-
-if [[ -n "$IPV6_ACTION" ]]; then
-    ipv6_appliquer "$IPV6_ACTION"
-fi
 
 # --- Application derriere nginx : profil apps/<nom>.conf, detecte ou force (--app=NOM, ou variable APP_PROFILE) ------
 APPS_DIR="$SCRIPT_DIR/apps"
@@ -745,6 +823,9 @@ else
     APP_DETECTION="par défaut (dossier apps/ absent à côté du programme)"
 fi
 echo "Application : $APP_LABEL ($APP_DETECTION)"
+if [[ -n "$IPV6_ACTION" ]]; then
+    ipv6_appliquer "$IPV6_ACTION"
+fi
 echo
 
 # --- --test-rules (2.65) : test en lecture seule, depuis ce serveur, que les règles nginx répondent comme prévu ---
