@@ -43,6 +43,7 @@ class TestPareFeuYunohost(unittest.TestCase):
         self.script = os.path.join(self.tmp, "fonction.sh")
         with open(self.script, "w", encoding="utf-8") as f:
             f.write(PRELUDE + simuler_root(extraire_fonction()) + "\nyunohost_pare_feu\n")
+        self.stub("nft", "")    # 2.144: never the nftables rules of the test machine
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -104,6 +105,34 @@ class TestPareFeuYunohost(unittest.TestCase):
         self.assertNotIn("[FAIL] port", sortie)
         self.assertNotIn("blocked", sortie)
 
+    NFT_121 = ("table inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter; policy drop;\n"
+               "\t\ttcp dport { 25, 80, 443, 587, 993, 51969 } counter accept\n\t}\n}")
+
+    def test_2144_yunohost_121_nftables_et_liste_json(self):
+        """2.144: YunoHost 12.1 filters with nftables (no YNH_INPUT) and its list is read as JSON (the text depends on the terminal)."""
+        self.stub("nft", self.NFT_121)
+        sortie = self.lancer("-P INPUT ACCEPT\n-P FORWARD ACCEPT\n-P OUTPUT ACCEPT",
+                             "LISTEN 0 100 0.0.0.0:25 0.0.0.0:*\nLISTEN 0 100 0.0.0.0:3306 0.0.0.0:*\n"
+                             "LISTEN 0 100 0.0.0.0:51969 0.0.0.0:*\nLISTEN 0 100 0.0.0.0:8443 0.0.0.0:*\n",
+                             [], yunohost_script='if [[ "$*" == *--output-as\ json* ]]; then echo \'{"tcp": [25, 80, 443, 587, 993, 51969]}\'; '
+                                                 'else printf "#tcp\\n25\\n"; fi')
+        self.assertIn("[OK] pare-feu YunoHost actif : nftables", sortie)
+        self.assertNotIn("[FAIL]", sortie)
+        self.assertNotIn("illisible", sortie)
+        self.assertIn("2 port(s) en écoute non autorisés, bloqués", sortie)    # 3306 and 8443
+
+    def test_2144_plage_de_ports_et_format_dictionnaire(self):
+        self.stub("nft", self.NFT_121)
+        sortie = self.lancer("-P INPUT ACCEPT", "LISTEN 0 100 0.0.0.0:6005 0.0.0.0:*\nLISTEN 0 100 0.0.0.0:22 0.0.0.0:*\n", [],
+                             yunohost_script='echo \'{"tcp": {"6000:6010": {"open": true}, "22": {"open": false}}}\'')
+        self.assertIn("1 port(s) en écoute non autorisés, bloqués", sortie)    # 22 is closed, 6005 is in the range
+
+    def test_2144_inactif_sans_nftables_ni_ynh_input(self):
+        self.stub("nft", "table inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter; policy accept;\n\t}\n}")
+        sortie = self.lancer("-P INPUT ACCEPT", "LISTEN 0 100 0.0.0.0:3306 0.0.0.0:*\n", [25])
+        self.assertIn("[FAIL] pare-feu YunoHost inactif", sortie)
+        self.assertIn("port 3306/tcp (MariaDB)", sortie)
+
     def test_yunohost_absent_non_verifie(self):
         sortie = self.lancer("-P INPUT ACCEPT", "", [], yunohost=False)
         self.assertIn("commande yunohost introuvable", sortie)
@@ -144,7 +173,7 @@ class TestPareFeuYunohostUpdate(TestPareFeuYunohost):
         journal = os.path.join(self.tmp, "yunohost.log")
         return journal, f'''echo "$*" >> {journal}
 case "$*" in
-  "firewall list") printf "tcp:\\n - 22\\n - 80\\n - 443\\nudp:\\n - 53\\n";;
+  "firewall list"*) printf "tcp:\\n - 22\\n - 80\\n - 443\\nudp:\\n - 53\\n";;
   "firewall allow"*) {"exit 1" if refuser_allow else "exit 0"};;
   "firewall reload") printf -- "-N YNH_INPUT\\n-A INPUT -j YNH_INPUT\\n" >> {etat};;
 esac'''

@@ -5968,6 +5968,43 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.144.20261204.165308 - YunoHost 12.1: nftables firewall recognized, allowed ports read as JSON, stale regen-conf folder removed
+
+- Title: step 5 bis works with the nftables firewall of YunoHost 12.1; the regen-conf dry run of 2.143 no longer fails; no BBB
+  rules checked on YunoHost.
+- Reason for the request: on the YunoHost container (YunoHost 12.1.43), "nginx-hardening.sh --update" reported "YunoHost
+  firewall inactive: no YNH_INPUT chain", "allowed ports list empty or unreadable" and 12 ports "exposed without a firewall",
+  while step 5 ter saw nftables active ("table inet filter", input policy drop, tcp dport { 25, 80, 443, 587, 993, 51969 }).
+  "regen-conf nginx --dry-run" failed, and step 9 warned about /etc/bigbluebutton/nginx.
+- Changes: nginx-hardening.sh: new functions ynh_ports_autorises (TCP ports allowed by YunoHost, from "yunohost firewall list
+  --output-as json": 12.x list or dictionary with "open", 11.x "opened_ports", ranges "first:last"; the old text parsing stays
+  as a fallback), ynh_port_dans_liste (port or range), ynh_pare_feu_charge, ynh_regen_nginx. yunohost_pare_feu: the firewall is
+  active when the YNH_INPUT chain exists OR an nftables input hook has policy drop or reject; ports compared with
+  ynh_port_dans_liste. yunohost_pare_feu_activer: uses ynh_ports_autorises and ynh_pare_feu_charge. ynh_journaux_tampon and
+  --revert-base: regen-conf through ynh_regen_nginx (or the same removal). Step 9 (non-Odoo branch): durcir_bbb only when the
+  application is bbb. Tests: test_nginx_hardening_yunohost_pare_feu.py (3 new tests, nft stubbed in every test),
+  test_nginx_hardening_yunohost_tampon.py (2 new tests; the fake yunohost now refuses an existing pending folder, as 12.1 does;
+  the pending folder is redirected with NGINX_HARDENING_YNH_PENDING, test-only variable). SCRIPT_VERSION set to 2.144.20261204.165308.
+- Bugs fixed:
+  - Symptom: false "firewall inactive" and "port exposed" failures on YunoHost 12.1. Diagnosis: YunoHost 12.1 replaced the iptables
+    chain YNH_INPUT by nftables.service; and "yunohost firewall list" prints another text when its output is a pipe, so the awk
+    parsing found no port. Fix: nftables detection and JSON output.
+  - Symptom: "[ATTN] YunoHost : yunohost tools regen-conf nginx --dry-run a échoué". Diagnosis: YunoHost 12.1 stops with
+    "Folder /var/cache/yunohost/regenconf/pending/nginx already exists" when an earlier dry run left that folder. Fix: the folder
+    (temporary copies made by YunoHost) is removed before each regen-conf of the nginx category and after a dry run.
+  - Symptom: "The BBB nginx configuration does not include /etc/bigbluebutton/nginx/*.nginx" on YunoHost. Diagnosis: durcir_bbb
+    ran in the branch of every non-Odoo application. Fix: called on BigBlueButton only.
+- Safeguards and edge cases: a port marked "open": false is not counted as allowed; unreadable JSON falls back to the text
+  parsing; only the nginx category of the pending folder is removed, and only the folder under NGINX_HARDENING_YNH_PENDING
+  (default /var/cache/yunohost/regenconf/pending); an nftables input hook with policy accept is still "inactive".
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); the 3 tests on the outputs sent by the administrator
+  (JSON list, nft ruleset of 12.1) and the stale-folder test pass; test_nginx_hardening_yunohost_pare_feu (13),
+  test_nginx_hardening_yunohost_tampon (9), test_nginx_hardening_pare_feu_actif, test_journal_revert OK; test_conventions: no new
+  failure.
+- Action required: git pull in /opt/rlq-admin-tools on the YunoHost container, then "sudo nginx-hardening.sh --update": step 5 bis
+  must show "pare-feu YunoHost actif : nftables" and 9 the files "rendus à regen-conf"; then "yunohost tools regen-conf nginx
+  --dry-run --with-diff" must show no pending nginx file.
+
 ### 2.143.20261204.162922 - YunoHost: buffered access_log through a regen-conf hook, files given back to regen-conf
 
 - Title: on YunoHost, buffer= and flush= of the access_log are added by a conf_regen hook, never by editing the files of regen-conf.

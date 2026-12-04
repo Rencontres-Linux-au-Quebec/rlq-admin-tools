@@ -41,7 +41,7 @@ def fonctions():
     for nom in ("ws_lire_fichier() {", "ws_config_aplatie() {"):
         debut = TEXTE.index(nom)
         morceaux.append(TEXTE[debut:TEXTE.index("\n}\n", debut) + 3])
-    debut = TEXTE.index("YNH_HOOK_MARQUE=")
+    debut = TEXTE.index("ynh_regen_nginx() {")          # 2.144: helper just before the hook text
     fin = TEXTE.index("# creer_modele DESTINATION", debut)
     morceaux.append(TEXTE[debut:fin])
     return "\n".join(morceaux)
@@ -63,6 +63,8 @@ class TestYunohostTampon(unittest.TestCase):
         # fake yunohost: --dry-run prints pending.json; --force is recorded in appels
         self.ecrire("bin/yunohost", "#!/bin/bash\n"
                     f"echo \"$*\" >> {self.tmp}/appels\n"
+                    f"if [[ -d {self.tmp}/pending/nginx ]]; then echo 'Folder pending/nginx already exists' >&2; exit 1; fi\n"
+                    f"mkdir -p {self.tmp}/pending/nginx\n"
                     f"if [[ \"$*\" == *--dry-run* ]]; then cat {self.tmp}/pending.json; fi\nexit 0\n", 0o755)
         self.script = os.path.join(self.tmp, "fonctions.sh")
         with open(self.script, "w", encoding="utf-8") as f:
@@ -96,6 +98,7 @@ class TestYunohostTampon(unittest.TestCase):
                "NGINX_HARDENING_NGINX_DIR": self.nginx, "NGINX_HARDENING_BBB_NGINX_DIR": os.path.join(self.tmp, "bbb"),
                "NGINX_HARDENING_BACKUP_DIR": os.path.join(self.tmp, "sauv"), "NGINX_HARDENING_YNH_HOOK": self.hook,
                "NGINX_HARDENING_YNH_REGENCONF": os.path.join(self.tmp, "regenconf.yml"),
+               "NGINX_HARDENING_YNH_PENDING": os.path.join(self.tmp, "pending"),   # never /var/cache/yunohost
                "ACCESS_LOG_BUFFER": buffer, "ACCESS_LOG_FLUSH": "10s", "CHECK_ONLY": check, "NGINX_TOOLS_TEST_EUID": euid}
         return subprocess.run(["bash", self.script], capture_output=True, text=True, timeout=60, env=env).stdout
 
@@ -104,6 +107,14 @@ class TestYunohostTampon(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.hook), sortie)
         self.assertTrue(os.access(self.hook, os.X_OK))
         self.assertIn("buffer=64k flush=10s", self.lire("hooks.d/conf_regen/99-nginx"))
+        self.assertIn("regen-conf nginx --force", self.appels())
+        self.assertIn("1 fichier(s) rendus à regen-conf", sortie)
+
+    def test_2144_dossier_en_attente_perime_retire(self):
+        """2.144: YunoHost 12.1 stops on a pending/nginx folder left by an earlier dry run: it is removed first, and after the dry run."""
+        os.makedirs(os.path.join(self.tmp, "pending", "nginx", "etc"))
+        sortie = self.lancer({"/etc/nginx/conf.d/equipe.conf": {"status": "modified", "diff": DIFF_NOTRE}})
+        self.assertNotIn("a échoué", sortie)
         self.assertIn("regen-conf nginx --force", self.appels())
         self.assertIn("1 fichier(s) rendus à regen-conf", sortie)
 
@@ -159,6 +170,12 @@ class TestYunohostTampon(unittest.TestCase):
         self.assertIn("blocked-probes.log;", texte)
         self.assertEqual(texte.count("buffer="), 2)
         subprocess.run(["bash", self.hook, "post", "0", "1", attente], check=True, timeout=30)
+
+    def test_2144_regles_bbb_seulement_sur_bbb(self):
+        """2.144: the BigBlueButton rules (durcir_bbb) are no longer checked on YunoHost (warning about /etc/bigbluebutton/nginx)."""
+        self.assertIn('if [[ "$APP_NAME" == "bbb" ]]; then\n        sans_objet', TEXTE)
+        bloc = TEXTE[TEXTE.index('if [[ "$APP_NAME" == "bbb" ]]; then\n        sans_objet'):]
+        self.assertLess(bloc.index("durcir_bbb"), bloc.index("    else\n"))
 
 
 if __name__ == "__main__":
