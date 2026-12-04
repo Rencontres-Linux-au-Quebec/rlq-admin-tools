@@ -7952,6 +7952,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.105.20261204.100655 - Signal lists show only the indicators that fired
+
+- Reason for the request: in an investigation of a BigBlueButton address, the summary printed "Signes d'hostilité : 2 (fichiers sensibles,
+  erreurs, faux moteur, catch-all, balayage)" and "d'automatisation : 2 (rafale, script, double identité, hébergeur)" although only
+  some of these indicators had fired. The two lists were fixed texts, so they did not match the count.
+- Changes: the summary of --investigate builds the two lists from the indicators that fired (motifs): automation signs are the burst,
+  the script tool, the double identity and the rented server; every other fired indicator is a sign of hostility. The number of
+  automation signs is now the number of listed items, not the score minus the hostility count. When the raw points exceed 7, a line
+  gives the raw total and says that it is capped to 7/7 (the scale stays N/7). Score values, thresholds and verdicts are unchanged.
+- Bugs fixed: the summary listed indicators that were absent (symptom: "erreurs, catch-all, balayage" listed with the checkboxes at
+  "no"). Diagnosis: fixed strings in the echo at the end of the investigation. Correction: lists built from the fired indicators.
+- Safeguards and edge cases: no indicator is added or removed, so no ban decision changes; the 7 cap is kept and made visible.
+- Checks performed: bash -n nginx-log-audit.sh; shellcheck 0.11.0 on nginx-log-audit.sh: no finding. Full run-all.sh: 10 failures, none
+  in nginx-log-audit.sh (web-monitor.py changelog parsing, docs XML, environment labels, psql and rm absent, other scripts' ShellCheck,
+  ruff on web-monitor.py); the same failures are expected on main, which this change does not touch. Full baseline not re-run.
+- Action required: none.
+
 ### 2.104.20261204.083127 - ShellCheck warnings fixed (unused variables, read field)
 
 - Reason for the request: the ShellCheck step of run-all.sh reports 8 warnings (SC2034) on this script. The step was ignored in the
