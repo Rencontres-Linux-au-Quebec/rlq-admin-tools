@@ -4,13 +4,15 @@ Ce fichier s'applique à tout programme du dépôt et à tout texte écrit par C
 
 ## 1. Caractères interdits
 
-Ne jamais écrire dans les textes produits par Claude les caractères typiques des modèles de langage :
+Ne jamais écrire, dans les textes produits par Claude (CHANGELOG, commentaires, documentation, messages de commit, descriptions de PR), les caractères typiques des modèles de langage :
 
-- tiret cadratin et tiret demi-cadratin : utiliser `-`
+- tiret cadratin et tiret demi-cadratin : utiliser `-`. Interdit partout, y compris dans l'affichage des programmes.
 - points de suspension en un seul caractère : utiliser `...`
 - guillemets typographiques courbes : utiliser `"` et `'`
 - flèches : utiliser `->`
 - coches, croix et symboles décoratifs : utiliser `[OK]`, `[FAIL]`, `[ATTN]`
+
+Dans l'affichage à l'écran des programmes (sortie utilisateur), les points de suspension, les guillemets courbes, les flèches, les coches et les croix sont permis. Seul le tiret cadratin reste interdit.
 
 Les accents et les guillemets français « » sont permis.
 
@@ -36,7 +38,7 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 
 ## 5. Configuration
 
-- Lecture dans cet ordre : `/etc/default/PROGRAMME.conf`, puis `~/.PROGRAMME.conf` s'il existe. Le dernier fichier lu l'emporte.
+- Lecture dans cet ordre : `/etc/default/app-default.conf` (fichier commun à tous les programmes, Bash et Python, lu en premier), puis `/etc/default/PROGRAMME.conf`, puis `~/.PROGRAMME.conf` s'il existe. Le dernier fichier lu l'emporte. Une clé définie dans le fichier propre au programme remplace la valeur du fichier commun.
 - Les options de la ligne de commande sont prioritaires sur les fichiers.
 - Au démarrage, le programme indique exactement quels fichiers il lit (ligne « Configuration lue : ... »).
 - L'aide ou la documentation résume en une ou deux lignes les options importantes du fichier.
