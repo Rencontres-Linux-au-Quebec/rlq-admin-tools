@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.142.20261204.161315"
+readonly SCRIPT_VERSION="2.143.20261204.162922"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1323,6 +1323,161 @@ ws_config_aplatie() {
     return 0
 }
 
+# --- YunoHost (2.143): buffered access_log through a conf_regen hook, never by editing the files of regen-conf ---
+# YunoHost regenerates /etc/nginx/conf.d/<domain>.conf and yunohost_*.conf.inc ("yunohost tools regen-conf nginx"): a file
+# changed by hand is reported as "manually modified" and no longer updated. Since 2.109 nginx_journaux_tampon added
+# buffer= and flush= directly to these files. Now, on YunoHost: the hook /etc/yunohost/hooks.d/conf_regen/99-nginx (the
+# name must be "<priority>-nginx" to run with the nginx category) adds them to the pending files that YunoHost generates;
+# then "regen-conf nginx --force" is run ONLY if every pending difference is the buffer= flush= suffix of an access_log
+# line or the final newline (the changes made by this program). Any other difference (a real change made by hand): no
+# --force, the files are listed. ACCESS_LOG_BUFFER=off: the hook is removed (only if it is ours) and the same check runs.
+YNH_HOOK_MARQUE="# nginx-hardening.sh: buffered access_log hook (ACCESS_LOG_BUFFER, ACCESS_LOG_FLUSH)"
+
+# ynh_hook_contenu: text of the conf_regen hook, with the values of ACCESS_LOG_BUFFER and ACCESS_LOG_FLUSH.
+ynh_hook_contenu() {
+    cat <<HOOK
+#!/bin/bash
+$YNH_HOOK_MARQUE
+# Written by nginx-hardening.sh --update: do not edit, set ACCESS_LOG_BUFFER / ACCESS_LOG_FLUSH and run it again.
+# Adds "buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH}" to the access_log of the nginx files that YunoHost generates
+# (pending files, before they are compared and applied). Arguments: \$1 = pre|post, \$2 = force, \$3 = dry_run, \$4 = pending folder.
+[[ "\${1:-}" == "pre" && -n "\${4:-}" ]] || exit 0
+d="\$4/../nginx/etc/nginx"
+[[ -d "\$d" ]] || exit 0
+find "\$d" -type f \\( -name '*.conf' -o -name '*.inc' \\) -print0 | xargs -0 -r sed -i -E \\
+    -e '/blocked-probes\\.log|buffer=|syslog:|\\\$/b' \\
+    -e 's#^([[:space:]]*access_log[[:space:]]+/[^[:space:];]+)[[:space:]]*;#\\1 combined buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH};#' \\
+    -e 's#^([[:space:]]*access_log[[:space:]]+/[^[:space:];]+[[:space:]]+[A-Za-z_][A-Za-z0-9_]*)[[:space:]]*;#\\1 buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH};#'
+exit 0
+HOOK
+}
+
+# ynh_diff_analyse: reads the JSON of "yunohost tools regen-conf nginx --dry-run --with-diff --output-as json" on stdin;
+# prints "NOTRE<TAB>file" when the only differences are the buffer= flush= suffix of access_log lines or blank/final newline
+# changes, otherwise "AUTRE<TAB>file". Unreadable JSON: exit 2.
+ynh_diff_analyse() {
+    python3 -c '
+import json, re, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(2)
+pending = ((data.get("nginx") or {}).get("pending") or {})
+suffixe = re.compile(r"^(\s*access_log\s+\S+)(?:\s+combined)?\s+buffer=\S+\s+flush=[^;\s]+\s*;")
+def norm(l):
+    l = l.rstrip()
+    m = suffixe.match(l)
+    if m:
+        return m.group(1) + ";"
+    return re.sub(r"^(\s*access_log\s+\S+)\s+combined\s*;", r"\1;", l)
+for chemin, info in sorted(pending.items()):
+    info = info or {}
+    diff = info.get("diff")
+    if info.get("status") != "modified" or not isinstance(diff, str):
+        print("AUTRE\t" + chemin)
+        continue
+    moins, plus = [], []
+    for l in diff.splitlines():
+        if l.startswith(("---", "+++", "@@")):
+            continue
+        if l.startswith("-"):
+            moins.append(norm(l[1:]))
+        elif l.startswith("+"):
+            plus.append(norm(l[1:]))
+    moins = sorted(x for x in moins if x.strip())
+    plus = sorted(x for x in plus if x.strip())
+    print(("NOTRE" if moins == plus else "AUTRE") + "\t" + chemin)
+'
+}
+
+# ynh_journaux_tampon (2.143, YunoHost only, called by nginx_journaux_tampon): hook, then regen-conf. Sets NJT_YNH_GERES
+# (files managed by regen-conf, mapped to NGINX_HARDENING_NGINX_DIR): nginx_journaux_tampon never edits them.
+ynh_journaux_tampon() {
+    local dir="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}" hook="${NGINX_HARDENING_YNH_HOOK:-/etc/yunohost/hooks.d/conf_regen/99-nginx}"
+    local regen="${NGINX_HARDENING_YNH_REGENCONF:-/etc/yunohost/regenconf.yml}" f contenu="" json etat chemin
+    local actif=1 hook_ok=1 racine="$EUID"
+    local -a notres=() autres=()
+    NJT_YNH_GERES=()
+    for f in "$dir"/conf.d/*.conf "$dir"/conf.d/*.inc "$dir"/nginx.conf; do
+        [[ -f "$f" ]] && NJT_YNH_GERES["$f"]=1
+    done
+    if [[ -r "$regen" ]]; then
+        while IFS= read -r f; do
+            NJT_YNH_GERES["$dir/${f#/etc/nginx/}"]=1
+        done < <(sed -nE 's#^[[:space:]]+(/etc/nginx/[^:[:space:]]+):.*#\1#p' "$regen")
+    fi
+    case "${ACCESS_LOG_BUFFER:-off},${ACCESS_LOG_FLUSH:-off}" in off,*|0,*|*,off|*,0) actif=0 ;; esac
+    if (( actif )); then
+        contenu=$(ynh_hook_contenu)
+        if [[ -f "$hook" && "$(cat "$hook" 2>/dev/null)" == "$contenu" ]]; then
+            pass "YunoHost : hook $hook à jour (buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH} ajoutés par regen-conf) / hook up to date."
+        elif [[ -f "$hook" ]] && ! grep -qF "$YNH_HOOK_MARQUE" "$hook" 2>/dev/null; then
+            warn "YunoHost : $hook existe et n'a pas été écrit par ce programme : non modifié ; buffer= non géré par regen-conf / $hook exists and was not written by this program: left alone."
+            hook_ok=0
+        elif [[ "${CHECK_ONLY:-0}" == "1" || "$racine" -ne 0 ]]; then
+            warn "YunoHost : hook $hook $([[ -f "$hook" ]] && echo différent || echo absent) : --update l'installe (buffer= et flush= ajoutés par regen-conf, sans modifier les fichiers de YunoHost à la main) / --update installs the hook."
+            hook_ok=0
+        else
+            if declare -F journal_preparer >/dev/null; then
+                journal_preparer "$hook" || warn "Journal : $hook non consigné (--revert-base ne le retirera pas)."
+            fi
+            if mkdir -p "$(dirname "$hook")" 2>/dev/null && printf '%s\n' "$contenu" > "$hook.tmp.$$" && chmod 755 "$hook.tmp.$$" && mv -f "$hook.tmp.$$" "$hook"; then
+                pass "YunoHost : hook $hook installé : regen-conf ajoute buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH} aux access_log / hook installed."
+            else
+                rm -f "$hook.tmp.$$"
+                fail "YunoHost : écriture de $hook impossible : regen-conf non lancé / cannot write $hook: regen-conf not run."
+                return 0
+            fi
+        fi
+    elif [[ -f "$hook" ]] && grep -qF "$YNH_HOOK_MARQUE" "$hook" 2>/dev/null; then
+        if [[ "${CHECK_ONLY:-0}" == "1" || "$racine" -ne 0 ]]; then
+            warn "YunoHost : ACCESS_LOG_BUFFER=off mais le hook $hook est présent : --update le retire / --update removes it."
+            hook_ok=0
+        elif rm -f "$hook"; then
+            pass "YunoHost : ACCESS_LOG_BUFFER=off : hook $hook retiré / hook removed."
+        fi
+    fi
+    if ! command -v yunohost >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+        warn "YunoHost : commande yunohost ou python3 introuvable : regen-conf nginx non vérifié / yunohost or python3 not found."
+        return 0
+    fi
+    if [[ "$racine" -ne 0 ]]; then
+        sans_root_verif "YunoHost : yunohost tools regen-conf nginx --dry-run"
+        return 0
+    fi
+    json=$(run yunohost tools regen-conf nginx --dry-run --with-diff --output-as json 2>/dev/null) || {
+        warn "YunoHost : yunohost tools regen-conf nginx --dry-run a échoué / failed."
+        return 0
+    }
+    while IFS=$'\t' read -r etat chemin; do
+        [[ -n "$chemin" ]] || continue
+        if [[ "$etat" == "NOTRE" ]]; then notres+=("$chemin"); else autres+=("$chemin"); fi
+    done < <(printf '%s' "$json" | ynh_diff_analyse) || true
+    if (( ${#notres[@]} == 0 && ${#autres[@]} == 0 )); then
+        pass "YunoHost : configuration nginx identique à celle de regen-conf (aucun fichier « manually modified ») / same as regen-conf."
+        return 0
+    fi
+    if (( ${#autres[@]} > 0 )); then
+        warn "YunoHost : ${#autres[@]} fichier(s) avec des changements faits à la main autres que buffer= : regen-conf NON forcé, à examiner avec « yunohost tools regen-conf nginx --dry-run --with-diff » / hand-made changes other than buffer=: regen-conf not forced : ${autres[*]}"
+        return 0
+    fi
+    if (( ! hook_ok )) || [[ "${CHECK_ONLY:-0}" == "1" ]]; then
+        warn "YunoHost : ${#notres[@]} fichier(s) « manually modified » par buffer= (ajouté par ce programme) : --update installe le hook puis lance « yunohost tools regen-conf nginx --force » / --update repairs them : ${notres[*]}"
+        return 0
+    fi
+    if ! run nginx -t >/dev/null 2>&1; then
+        warn "YunoHost : nginx -t échoue déjà : regen-conf nginx --force non lancé (corriger d'abord nginx -t) / nginx -t already fails: regen-conf not forced."
+        return 0
+    fi
+    if run yunohost tools regen-conf nginx --force >/dev/null 2>&1 && run nginx -t >/dev/null 2>&1; then
+        nginx_appliquer || true
+        pass "YunoHost : ${#notres[@]} fichier(s) rendus à regen-conf (yunohost tools regen-conf nginx --force), buffer= conservé par le hook ; nginx -t réussi / files given back to regen-conf : ${notres[*]}"
+    else
+        fail "YunoHost : yunohost tools regen-conf nginx --force ou nginx -t a échoué : vérifier avec « yunohost tools regen-conf nginx --dry-run --with-diff » et « nginx -t » / regen-conf --force or nginx -t failed."
+    fi
+    return 0
+}
+
 # nginx_journaux_tampon (2.109, --update; Odoo and BBB since 2.110): every access_log of the configuration in effect (files of NGINX_HARDENING_NGINX_DIR
 # and of the nginx folder of BBB, flattened) gets « buffer=ACCESS_LOG_BUFFER flush=ACCESS_LOG_FLUSH »: nginx writes the lines by blocks (64 KiB, at
 # least every 10 s) instead of one small write per request. A directive without a format gets « combined » first (nginx reads the 2nd word as the
@@ -1334,6 +1489,8 @@ nginx_journaux_tampon() {
     local dir="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}" bbb="${NGINX_HARDENING_BBB_NGINX_DIR:-/etc/bigbluebutton/nginx}"
     local lieu texte fic num sauv copie fichiers="" n=0 f args chemin ligne m nouveau sortie
     local re='(^|[{;])[[:space:]]*access_log[[:space:]]+([^;]*);'
+    declare -gA NJT_YNH_GERES=()
+    if [[ "${APP_NAME:-}" == "yunohost" ]]; then ynh_journaux_tampon; fi    # 2.143: files of regen-conf through a hook
     case "${ACCESS_LOG_BUFFER:-off},${ACCESS_LOG_FLUSH:-off}" in off,*|0,*|*,off|*,0) return 0 ;; esac
     local -A copies=() deja=()
     local -a a_faire=() w=()
@@ -1355,6 +1512,7 @@ nginx_journaux_tampon() {
         [[ -n "${deja[$chemin]:-}" || "$args" == *gzip* || "$args" == *flush=* ]] && continue
         fic="${lieu%:*}"; num="${lieu##*:}"
         [[ ( "$fic" == "$dir"/* || "$fic" == "$bbb"/* ) && -f "$fic" && "$num" =~ ^[0-9]+$ ]] || continue
+        [[ -n "${NJT_YNH_GERES[$fic]:-}" ]] && continue      # 2.143: YunoHost regen-conf file, handled by the hook
         a_faire+=("$fic:$num")
     done <<< "$plat"
     if (( ${#a_faire[@]} == 0 )); then
