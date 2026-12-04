@@ -26,6 +26,8 @@
 # rule /etc/sudoers.d/rlq-collect-NAME, for collect-all-advise.sh on the Proxmox host (ssh). --rollback removes the rule and the key
 # line, the account stays. LXC containers and the host need none (collect-all-advise.sh uses pct exec there).
 #
+# --ipv6-drop / --ipv6-accept change the IPv6 firewall (ip6tables): only with --update, see ipv6fw_appliquer.
+#
 # Usage : system-hardening.sh [OPTION]...
 #
 # Options (sorted alphabetically):
@@ -36,6 +38,8 @@
 #   --collect-key FILE  public key file of that account (one line: ssh-ed25519 AAAA... comment)
 #   -c, --config FILE  this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
 #   -h, --help         show this help and exit
+#   --ipv6-accept      open incoming IPv6 (INPUT policy ACCEPT) and remove the rules of --ipv6-drop
+#   --ipv6-drop        block incoming IPv6 (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open
 #   --lang LANG        fr or en
 #   --menu             menu of the usual operations (dialog if installed)
 #   --notify           daily summary: printed, and sent by e-mail when something needs attention (used by the timer)
@@ -44,6 +48,7 @@
 #   --update           apply: packages, configuration, audit rules, AIDE baseline, daily timer
 #   -v, --verbose      print each system command
 #   --version          show the version and exit
+#   --yes              with --update: confirm --ipv6-drop / --ipv6-accept without asking
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
@@ -57,7 +62,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.5.20261127.192600"
+readonly SCRIPT_VERSION="1.6.20261203.225101"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -188,6 +193,8 @@ usage() {
     opt "--config-merge" "$(t "réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte" \
         "rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit")"
     opt "-h, --help" "$(t "affiche cette aide et quitte" "show this help and exit")"
+    opt "--ipv6-accept" "$(t "ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop" "open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop")"
+    opt "--ipv6-drop" "$(t "bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts" "block incoming IPv6 traffic (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open")"
     opt "--lang LANG" "$(t "langue des messages : fr ou en" "language of the messages: fr or en")"
     opt "--menu" "$(t "menu des opérations courantes (dialog s'il est installé)" "menu of the usual operations (dialog if installed)")"
     opt "--notify" "$(t "sommaire quotidien : affiché, et envoyé par courriel s'il y a quelque chose à voir (utilisé par le minuteur)" \
@@ -198,6 +205,7 @@ usage() {
         "apply: packages, configuration, audit rules, AIDE baseline, daily timer (root)")"
     opt "-v, --verbose" "$(t "affiche chaque commande système" "print each system command")"
     opt "--version" "$(t "affiche la version et quitte" "show the version and exit")"
+    opt "--yes" "$(t "avec --update : confirme --ipv6-drop / --ipv6-accept sans question" "with --update: confirms --ipv6-drop / --ipv6-accept without asking")"
     echo
     printf '%s\n' "$(t "Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.example) :" \
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
@@ -1119,6 +1127,7 @@ MENU_ENTREES=(
 )
 if declare -F menu_si_demande >/dev/null; then menu_si_demande "$SCRIPT_DIR/$SCRIPT_FILE" "$@"; fi
 
+IPV6FW_ACTION=""; YES_CONFIRM=0
 MODE="check"; DO_CHANGELOG=0; DO_HELP=0; DO_VERSION=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1138,6 +1147,12 @@ while [[ $# -gt 0 ]]; do
             shift 2 ;;                                  # read before (apps/_i18n.sh)
         --config=*) shift ;;
         -h|--help) DO_HELP=1; shift ;;
+        --ipv6-accept)
+            if [[ -n "$IPV6FW_ACTION" && "$IPV6FW_ACTION" != accept ]]; then { t "--ipv6-drop et --ipv6-accept sont incompatibles" "--ipv6-drop and --ipv6-accept cannot be used together"; echo; } >&2; exit 2; fi
+            IPV6FW_ACTION=accept; shift ;;
+        --ipv6-drop)
+            if [[ -n "$IPV6FW_ACTION" && "$IPV6FW_ACTION" != drop ]]; then { t "--ipv6-drop et --ipv6-accept sont incompatibles" "--ipv6-drop and --ipv6-accept cannot be used together"; echo; } >&2; exit 2; fi
+            IPV6FW_ACTION=drop; shift ;;
         --lang)
             if [[ $# -lt 2 ]]; then { t "option --lang : fr ou en attendu" "option --lang: fr or en expected"; echo; } >&2; exit 2; fi
             shift 2 ;;                                  # read before (choose_language)
@@ -1149,6 +1164,7 @@ while [[ $# -gt 0 ]]; do
         --update) MODE="update"; shift ;;
         -v|--verbose) VERBOSE=1; shift ;;
         --version) DO_VERSION=1; shift ;;
+        --yes) YES_CONFIRM=1; shift ;;
         *)
             echo "$(t "Option inconnue : " "Unknown option: ")$1" >&2
             usage >&2
@@ -1186,6 +1202,117 @@ if (( SUPPORTED == 0 )); then
     echo "  ${C_YELLOW}[ATTN]${C_RESET} $(t "système non prévu (Debian 12 et plus, Ubuntu 20.04 et plus, Proxmox VE 9) : vérification seulement" \
         "system not supported (Debian 12 and later, Ubuntu 20.04 and later, Proxmox VE 9): check only")"
     if [[ "$MODE" != check ]]; then exit 1; fi
+fi
+
+# 1.6: --ipv6-drop / --ipv6-accept (incoming IPv6; CVE-2026-139281, conntrack and IPv6 fragments).
+# --ipv6-drop: ip6tables INPUT policy DROP. Accepted: lo, ESTABLISHED,RELATED, ICMPv6, the interface tailscale0 (when present)
+# and the TCP ports where sshd listens (the administrator is not cut off). Any other IPv6 listener (SMTP, rpcbind, performance
+# counters...) is listed and then refused from IPv6 peers. A raw PREROUTING rule drops IPv6 fragments BEFORE conntrack: conntrack
+# reassembles them before the INPUT chain runs, so an INPUT rule alone does not stop the path of the CVE. Outgoing IPv6 is not blocked.
+# --ipv6-accept: policy ACCEPT, the rules of --ipv6-drop removed (leftover ACCEPT rules are harmless). Saved with netfilter-persistent when installed.
+# Nothing changes without --update (root); --update asks for confirmation unless --yes.
+ipv6fw_politique() { ip6tables -S INPUT 2>/dev/null | head -n 1 || true; }
+ipv6fw_tailscale() { ip link show tailscale0 >/dev/null 2>&1; }
+ipv6fw_ports_ssh() { ss -H -tlnp 2>/dev/null | awk '/users:\(\("sshd"/ { n = split($4, a, ":"); print a[n] }' | sort -un || true; }
+ipv6fw_bloques() { ss -H -tlnp 2>/dev/null | awk '$4 ~ /^\[/ && $4 !~ /^\[::1\]/ && $4 !~ /%tailscale0:/ && !/users:\(\("sshd"/' || true; }
+
+ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
+    local action="$1" ports="" port pos reponse externes blocage attendu
+    ports="$(ipv6fw_ports_ssh)"
+    title "6. $(t "Pare-feu IPv6 (CVE-2026-139281)" "IPv6 firewall (CVE-2026-139281)") (--ipv6-$action)"
+    if in_container; then
+        warn "$(t "conteneur : la règle ne vaut que pour ce conteneur, pas pour l'hôte" "container: the rule only applies to this container, not to the host")"
+    fi
+    echo "  $(t "Politique INPUT actuelle :" "Current INPUT policy:") $(ipv6fw_politique)"
+    if [[ "$action" == drop ]]; then
+        local ts_txt="" ports_txt
+        if ipv6fw_tailscale; then ts_txt=", tailscale0"; fi
+        ports_txt="${ports//$'\n'/, }"
+        [[ -n "$ports_txt" ]] || ports_txt="$(t "aucun trouvé" "none found")"
+        echo "  $(t "Plan :" "Plan:")"
+        echo "    - INPUT : lo, ESTABLISHED,RELATED, ICMPv6${ts_txt}, TCP sshd ($ports_txt) ; $(t "politique DROP" "policy DROP")"
+        echo "    - raw PREROUTING : $(t "fragments IPv6 rejetés avant conntrack" "IPv6 fragments dropped before conntrack")"
+        externes="$(ss -H -tn state established 2>/dev/null | awk '$5 ~ /^\[/' | wc -l || true)"
+        echo "  $(t "Connexions IPv6 établies, conservées par la règle ESTABLISHED :" "IPv6 established connections, kept by the ESTABLISHED rule:") ${externes:-0}"
+        blocage="$(ipv6fw_bloques)"
+        if [[ -n "$blocage" ]]; then
+            warn "$(t "services IPv6 à l'écoute qui seront refusés depuis l'extérieur :" "IPv6 listening services that will be refused from outside:")"
+            sed 's/^/      /' <<<"$blocage"
+        fi
+        if have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then
+            warn "$(t "ufw est actif : un rechargement peut réécrire la politique INPUT ; la vérifier ensuite." "ufw is active: a reload may rewrite the INPUT policy; check it afterwards.")"
+        fi
+    else
+        echo "  $(t "Plan :" "Plan:") $(t "politique INPUT ACCEPT ; règles de --ipv6-drop retirées" "INPUT policy ACCEPT; rules of --ipv6-drop removed")"
+    fi
+    if [[ "$MODE" != update ]]; then
+        echo "  $(t "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer." "Check only: nothing changed. Add --update to apply.")"
+        return 0
+    fi
+    if ! is_root; then
+        echo "${C_RED}$(t "ERREUR : --update avec --ipv6-$action demande root (sudo)." "ERROR: --update with --ipv6-$action needs root (sudo).")${C_RESET}" >&2
+        exit 1
+    fi
+    if ! have ip6tables; then
+        echo "${C_RED}$(t "ERREUR : ip6tables absent." "ERROR: ip6tables is missing.")${C_RESET}" >&2
+        exit 1
+    fi
+    if (( YES_CONFIRM == 0 )); then
+        if [[ -t 0 ]]; then
+            read -r -p "$(t "Appliquer ce changement ? [o/N] " "Apply this change? [y/N] ")" reponse || reponse=""
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "$(t "Annulé." "Cancelled.")"; exit 0 ;; esac
+        else
+            echo "${C_RED}$(t "ERREUR : pas de terminal ; rien modifié. Ajoutez --yes pour confirmer sans question." "ERROR: no terminal; nothing changed. Add --yes to confirm without asking.")${C_RESET}" >&2
+            exit 1
+        fi
+    fi
+    if [[ "$action" == drop ]]; then
+        ip6tables -C INPUT -i lo -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -i lo -j ACCEPT
+        ip6tables -C INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || ip6tables -I INPUT 2 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+        ip6tables -C INPUT -p ipv6-icmp -j ACCEPT 2>/dev/null || ip6tables -I INPUT 3 -p ipv6-icmp -j ACCEPT
+        pos=4
+        if ipv6fw_tailscale; then
+            ip6tables -C INPUT -i tailscale0 -j ACCEPT 2>/dev/null || ip6tables -I INPUT "$pos" -i tailscale0 -j ACCEPT
+            pos=$((pos + 1))
+        fi
+        for port in $ports; do
+            ip6tables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null || ip6tables -I INPUT "$pos" -p tcp --dport "$port" -j ACCEPT
+            pos=$((pos + 1))
+        done
+        ip6tables -t raw -C PREROUTING -m frag -j DROP 2>/dev/null || ip6tables -t raw -I PREROUTING 1 -m frag -j DROP
+        ip6tables -P INPUT DROP
+        attendu="-P INPUT DROP"
+    else
+        ip6tables -P INPUT ACCEPT
+        ip6tables -D INPUT -i lo -j ACCEPT 2>/dev/null || true
+        ip6tables -D INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
+        ip6tables -D INPUT -p ipv6-icmp -j ACCEPT 2>/dev/null || true
+        if ipv6fw_tailscale; then ip6tables -D INPUT -i tailscale0 -j ACCEPT 2>/dev/null || true; fi
+        for port in $ports; do ip6tables -D INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null || true; done
+        ip6tables -t raw -D PREROUTING -m frag -j DROP 2>/dev/null || true
+        attendu="-P INPUT ACCEPT"
+    fi
+    if [[ "$(ipv6fw_politique)" != "$attendu" ]]; then
+        echo "${C_RED}$(t "[ÉCHEC] la politique INPUT n'a pas changé." "[FAIL] the INPUT policy did not change.")${C_RESET}" >&2
+        exit 1
+    fi
+    if have netfilter-persistent; then
+        if netfilter-persistent save >/dev/null 2>&1; then
+            pass "$(t "règles sauvegardées (netfilter-persistent)" "rules saved (netfilter-persistent)")"
+        else
+            warn "$(t "netfilter-persistent save a échoué : règles actives jusqu'au redémarrage" "netfilter-persistent save failed: rules active until reboot")"
+        fi
+    else
+        warn "$(t "netfilter-persistent absent : les règles ne survivent pas au redémarrage" "netfilter-persistent not installed: the rules do not survive a reboot")"
+    fi
+    pass "IPv6 : $(ipv6fw_politique)"
+    return 0
+}
+
+# Dispatch: after the support check, before the other checks (--ipv6-* change nothing else).
+if [[ -n "$IPV6FW_ACTION" ]]; then
+    ipv6fw_appliquer "$IPV6FW_ACTION"
+    exit 0
 fi
 
 # 1.5: SSH password logins (check, never changed here). A password can be guessed by a robot: the machine then accepts an account without a key.
