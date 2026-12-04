@@ -28,3 +28,19 @@ PostgreSQL est lu par le compte `postgres` (`runuser`) : tout ce qui touche aux 
 * `--anonymize` (voir *Vue d'ensemble*) rend n'importe quelle sortie partageable.
 * **Ctrl+C demande toujours confirmation avant d'arrêter**, dans tous les programmes, et répond tout de suite même pendant une commande longue (`timeout --foreground`, `run_interruptible`) ; quand un programme en lance un autre, seul celui de devant pose la question.
 * Le cache des IP contient des données personnelles : mode 600, purgé après 180 jours.
+
+## Rôles sudo des bénévoles (system-hardening.sh --sudo-roles)
+
+`system-hardening.sh --update --sudo-roles` crée un groupe et une règle `/etc/sudoers.d/rlq-*` par rôle. Le mot de passe est demandé, puis gardé 10 minutes (`timestamp_timeout=10`). Toute action en root passe par `/usr/local/sbin/rlq-role-run`, qui fixe les options et vérifie l'adresse IP et la raison : une règle sur `nginx-log-audit.sh --ban *` permettrait d'ajouter `--config` ou `--export-bans`, donc de devenir root.
+
+| Rôle (groupe) | Ce qu'il permet |
+|---|---|
+| `rlq-logs` | `app-log-live.py` : lectures sans mot de passe (`ufw status`, `iptables -S INPUT`, `fail2ban-client status`) ; ajouter aussi `adm` et `systemd-journal` |
+| `rlq-ban` | `sudo rlq-role-run ban IP RAISON`, `unban IP RAISON`, `investigate IP`, `ban-history` |
+| `rlq-check-hardening` | `hardening-check`, `linux-check` (vérifications seulement) |
+| `rlq-upd-hardening` | `hardening-update` (nginx-hardening.sh --update) |
+| `rlq-upd-linux` | `linux-update` (system-hardening.sh --update) |
+| `rlq-rollback` | `hardening-rollback`, `linux-rollback` |
+| `rlq-admin-all` | tout (root complet) : l'administrateur seulement |
+
+Ajouter un bénévole : `usermod -aG rlq-logs,adm,systemd-journal NOM`, puis un rôle : `usermod -aG rlq-ban NOM`. Le dossier des outils doit appartenir à root, sans écriture pour le groupe ni les autres, sinon `rlq-role-run` refuse d'agir. Chaque action est consignée (`logger -t rlq-role-run`, et le journal de sudo).

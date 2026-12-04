@@ -9149,6 +9149,38 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.8.20261204.142142 - Option --sudo-roles: sudo roles for the volunteers, password kept 10 minutes
+
+- Reason for the request: the administrator wants to let volunteers run some programs: first app-log-live.py with their own
+  account, then sudo to ban or unban. Roles proposed and accepted: rlq-logs, rlq-ban, rlq-check-hardening, rlq-upd-hardening,
+  rlq-upd-linux, rlq-rollback, rlq-admin-all. The password must be kept 10 minutes, so that sudo does not ask it again each time.
+- Changes: new option --sudo-roles (help list, in alphabetical order). New variables SUDO_ROLES, ROLE_RUN
+  (SYSTEM_HARDENING_ROLE_RUN for the tests), SUDO_TIMEOUT_MIN=10, ROLES; new functions role_sudoers, role_text, role_rules,
+  role_content, role_run_content, roles_check (check mode), roles_apply (--update) and roles_rollback (--rollback). New file
+  apps/_role-run.sh, installed as /usr/local/sbin/rlq-role-run (root, 0755) with the tools folder written in it. Each role:
+  a system group (groupadd --system, created once) and /etc/sudoers.d/ROLE, checked with visudo before it is installed (0440),
+  with "Defaults:%ROLE timestamp_timeout=10". Documentation: section added to doc/fr and doc/en 15-permissions-and-security.md.
+  SCRIPT_VERSION set to 1.8.20261204.142142.
+- Bugs fixed: none (new feature). Rebased on main after 1.7 (step 7, firewall): version renumbered to 1.8.20261204.142142. During the work: getent answers 2 for a group not created yet, which stopped the check under
+  "set -e" and "pipefail"; fixed with "|| true" before the first commit.
+- Safeguards and edge cases: no rule names nginx-log-audit.sh or the hardening programs with a "*": their options --config,
+  --export-bans and --import-bans read or write a file as root. rlq-role-run accepts only its fixed actions, an IPv4 (parts 0 to 255)
+  or IPv6 address, and a reason of printable characters (200 at most, the leading dashes removed, so never an option); it refuses to
+  act when the tools folder or the program does not belong to root or is writable by the group or others; fixed PATH, HOME=/root,
+  current folder /, each action logged (logger -t rlq-role-run, plus the sudo log); the reason is signed with SUDO_USER. The ban
+  still runs the investigation and the gate of nginx-log-audit.sh (no --yes). Only rlq-logs has NOPASSWD, for read-only commands
+  (ufw status, iptables -S INPUT, fail2ban-client status, fail2ban-client banned): app-log-live.py runs them with "sudo -n". "ipset list"
+  is not allowed: ipset can write a file (-file). rlq-admin-all asks the password like the others. --rollback removes only the files
+  that carry the "Written by system-hardening.sh --update --sudo-roles" line, and rlq-role-run; the groups and their members stay.
+- Checks performed: bash -n; ShellCheck 0.11.0 on apps/_role-run.sh: no warning; the 7 sudoers files accepted by the real visudo -cf;
+  test_role_run.py: 9 tests (8 OK, 1 skipped as root: the refusal without sudo); test_system_hardening.py: 3 new tests OK (roles missing,
+  install with timestamp_timeout=10 then check then rollback, a hand-written rule kept); the 4 other failures exist on main too (rm hidden
+  from the PATH of this test machine). test_docs fails on main too (XML error at line 630, not in the new section).
+- Action required: git pull; check that /opt/rlq-admin-tools belongs to root and is not writable by the group or others
+  (chown -R root:root /opt/rlq-admin-tools ; chmod -R go-w /opt/rlq-admin-tools); then system-hardening.sh --update --sudo-roles.
+  Add a volunteer: usermod -aG rlq-logs,adm,systemd-journal NAME, then a role, for example usermod -aG rlq-ban NAME. The volunteer
+  logs in again, then runs: sudo rlq-role-run ban IP REASON.
+
 ### 1.7.20261204.112117 - Step 7: firewall checked on every kind of machine, shown in red when inactive
 
 - Reason for the request: a YunoHost server ran with no active firewall and no program said so. The administrator asked that the

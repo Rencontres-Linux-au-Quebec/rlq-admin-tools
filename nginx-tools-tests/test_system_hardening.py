@@ -470,6 +470,59 @@ class SystemHardening(EnvTest):
         for commande in ("ufw enable\n", "iptables -A", "iptables -I", "pve-firewall start", "pct set", "qm set"):
             self.assertNotIn(commande, corps)
 
+    # --- 1.7 : rôles sudo (--sudo-roles), mot de passe gardé 10 minutes, tout passe par rlq-role-run ----------------
+    def preparer_roles(self):
+        self.machine("debian12", "kvm")
+        self.mock("rm", 'exec /bin/rm "$@"')                                   # rm can be hidden from the PATH of the test machine
+        self.mock("groupadd", f'echo "$@" >> {self.d}/groupadd.log; exit 0')
+        self.mock("getent", 'exit 2')
+        self.mock("visudo", f'echo "$@" >> {self.d}/visudo.log; exit 0')
+        self.sudoers_roles = self.path("sudoers-roles", "x")[:-2]
+        os.makedirs(self.sudoers_roles, exist_ok=True)
+        self.role_run = os.path.join(self.d, "sbin", "rlq-role-run")
+        return {"SYSTEM_HARDENING_SUDOERS_DIR": self.sudoers_roles, "SYSTEM_HARDENING_ROLE_RUN": self.role_run}
+
+    def test_roles_absents_signales(self):
+        env = self.preparer_roles()
+        rc, out, err = self.lancer("--sudo-roles", env_extra=env)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("rlq-ban", out)
+        self.assertIn("règle absente ou ancienne", out)
+
+    def test_roles_installes_avec_delai_de_10_minutes(self):
+        if not ROOT_SIMULE and os.geteuid() != 0:
+            self.skipTest("--update demande root")
+        env = self.preparer_roles()
+        rc, out, err = self.lancer("--update", "--sudo-roles", env_extra=env)
+        for role in ("rlq-logs", "rlq-ban", "rlq-check-hardening", "rlq-upd-hardening", "rlq-upd-linux", "rlq-rollback", "rlq-admin-all"):
+            regle = self.lire(os.path.join(self.sudoers_roles, role))
+            self.assertIn(f"Defaults:%{role} timestamp_timeout=10", regle, out + err)
+        ban = self.lire(os.path.join(self.sudoers_roles, "rlq-ban"))
+        self.assertIn(f"{self.role_run} ban *", ban)
+        self.assertNotIn("nginx-log-audit.sh", ban)                           # never the program itself: its options give root
+        self.assertNotIn("NOPASSWD", ban)
+        self.assertIn("NOPASSWD", self.lire(os.path.join(self.sudoers_roles, "rlq-logs")))
+        wrapper = self.lire(self.role_run)
+        self.assertNotIn("@RLQ_TOOLS_DIR@", wrapper)
+        self.assertIn("rlq-logs", self.lire(os.path.join(self.d, "groupadd.log")))
+        # then the check finds every role up to date
+        rc, out, err = self.lancer("--sudo-roles", env_extra=env)
+        self.assertNotIn("règle absente ou ancienne", out, out + err)
+        # and --rollback removes the files, the groups stay
+        rc, out, err = self.lancer("--rollback", env_extra=env)
+        self.assertFalse(os.path.exists(os.path.join(self.sudoers_roles, "rlq-ban")), out + err)
+        self.assertFalse(os.path.exists(self.role_run))
+
+    def test_rollback_ne_touche_pas_une_regle_ecrite_a_la_main(self):
+        if not ROOT_SIMULE and os.geteuid() != 0:
+            self.skipTest("--rollback demande root")
+        env = self.preparer_roles()
+        main = os.path.join(self.sudoers_roles, "rlq-ban")
+        with open(main, "w", encoding="utf-8") as f:
+            f.write("# written by hand\n%rlq-ban ALL=(root) /bin/true\n")
+        self.lancer("--rollback", env_extra=env)
+        self.assertTrue(os.path.exists(main))
+
     # --- 1.5 : connexion SSH par mot de passe, signalée en évidence (jamais modifiée par le programme) ----------------
     def test_ssh_mots_de_passe_acceptes_signales_en_evidence(self):
         self.machine("debian12", "lxc")
