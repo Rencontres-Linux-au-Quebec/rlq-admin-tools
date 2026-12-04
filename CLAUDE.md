@@ -70,10 +70,13 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 
 ## 9. Git, GitHub et Pull requests
 
-- Chaque changement est publié sur GitHub : commit, push, puis PR vers `main`. Un changement = une branche = une PR.
+- Chaque changement est publié sur GitHub : commit, push, puis PR vers `main`. Un changement = un commit, avec sa version et son entrée du CHANGELOG. Une nouvelle branche et une nouvelle PR, sauf si le programme a déjà une PR ouverte (voir « Une seule PR ouverte par programme »).
 - La branche est créée à partir de `main` à jour (`git fetch`, puis branche depuis `origin/main`).
 - Pas d'empilement : une PR ne dépend d'aucune autre PR ouverte. Si un changement dépend d'une PR non fusionnée, on attend la fusion ou on demande à l'utilisateur.
 - Pas de doublon : avant de créer une PR, vérifier qu'aucune PR ouverte ne porte déjà ce changement. Si elle existe, ne pas en créer une autre : le signaler et demander.
+- Une seule PR ouverte par programme. Deux PR ouvertes sur le même programme partent de la même version et modifient les mêmes lignes (version, haut de la section du CHANGELOG, souvent les tests) : la seconde est en conflit dès que la première est fusionnée. Avant de créer une branche, chercher les PR ouvertes qui modifient déjà ce programme (`gh api "repos/OWNER/REPO/pulls?state=open"`, puis `gh api repos/OWNER/REPO/pulls/N/files`). S'il y en a une, ajouter le changement à cette PR : un nouveau commit sur la même branche, MINEUR +0.1 par rapport à la version de la branche, une nouvelle entrée en tête de la section du CHANGELOG. Mettre à jour le titre et la description de la PR pour lister tous ses changements. Exception : l'utilisateur demande une PR séparée.
+- Une demande qui touche plusieurs programmes : chaque programme qui a déjà une PR ouverte va dans cette PR ; les autres programmes vont dans une nouvelle PR.
+- Au début de chaque travail sur le dépôt, lister les PR ouvertes. Si l'une n'est plus mergeable parce que `main` a changé, la rebaser et la renuméroter avant toute autre chose, puis le signaler à l'utilisateur.
 - Avant chaque push, rebaser sur `origin/main`. Si `main` a changé, recalculer le numéro de version (MINEUR +0.1 par rapport à la version actuelle de `main`) et l'entrée du CHANGELOG dans le même commit.
 - Pousser une branche rebasée avec `git push --force-with-lease=BRANCHE:SHA_ATTENDU origin BRANCHE`. Ne jamais utiliser `--force` seul.
 - Une PR n'est signalée comme prête que si elle est mergeable : `gh api repos/OWNER/REPO/pulls/N --jq .mergeable` doit renvoyer `true`.

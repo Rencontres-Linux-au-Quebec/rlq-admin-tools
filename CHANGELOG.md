@@ -125,6 +125,24 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Repository conventions (CLAUDE.md)
 
+### 0.4.20261204.143435 - One open pull request per program
+
+- Title: CLAUDE.md, section 9: one open pull request per program; a new change on a program that already has one is added to it.
+- Reason: conflicts came back often. Two open pull requests on the same program (for example #434 and #436 on system-hardening.sh)
+  both started from the same version and changed the same lines (version, top of the CHANGELOG section, tests): the second one was
+  in conflict as soon as the first one was merged, even when the two changes were independent. The rule "no stacking" did not cover
+  this case.
+- Changes: CLAUDE.md, section 9: first bullet reworded (one change = one commit with its version and CHANGELOG entry; a new branch
+  and pull request unless the program already has one open); three new bullets: one open pull request per program (how to find it,
+  new commit on the same branch, MINOR +0.1, new CHANGELOG entry, title and description updated; exception when the user asks for a
+  separate pull request), a request that touches several programs, and the check of the open pull requests at the start of each work
+  (rebase and renumber the ones that are no longer mergeable).
+- Bugs fixed: none in code.
+- Safeguards and edge cases: a file shared by several programs (helpers.py, lang/) can still cause a conflict between pull requests
+  of different programs; the rebase rule handles it.
+- Checks performed: text review; no forbidden character in the added text.
+- Action required: none. Update the same rule in the instructions of the claude.ai project "Odoo-NGINX" if it is kept there.
+
 ### 0.3.20261204.082759 - ShellCheck must be available before the tests
 
 - Title: CLAUDE.md, section 11: check that shellcheck is available before run-all.sh, and never count an ignored ShellCheck step as a pass.
