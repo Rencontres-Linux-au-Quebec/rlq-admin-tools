@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.235.20261203.183541"
+__version__ = "1.236.20261203.194624"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6512,7 +6512,7 @@ class Stats:
         total = sum(self.statuses.values())
         if total:
             blocks.append((7, "  HTTP codes: " + " · ".join(color_code(http_style(int(k) * 100), f"{k}xx {percent_text(self.statuses[k], total)} %") for k in sorted(self.statuses))))
-        blocks.append((8, "  Top 10 URLs (all requests, errors included):"))
+        blocks.append((8, "  " + TR("Top 10 URLs (all requests, errors included):")))     # 1.234: translated
         for url, n in self.urls.most_common(10):
             blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {short_url(url, 90)}"))
         if self.nginx_errors:                                                       # 1.167: the nginx error log, apart from Odoo
@@ -8572,7 +8572,7 @@ def follow(cmd, people, resolver, options, output):
             return
         nla = os.path.join(SCRIPT_DIR, "nginx-log-audit.sh")
         if not os.path.isfile(nla):
-            write_out(["  nginx-log-audit.sh not found next to this program: banning impossible."])
+            write_out(["  " + TR("nginx-log-audit.sh not found next to this program: banning impossible.")])
             return
         app = ["--app", options["app"]] if options.get("app") else []
         why = ["--reason", f"app-log-live.py: address often banned ({n} fail2ban bans), investigation verdict: ban"]   # 1.87: kept in the ban journal
@@ -9061,10 +9061,10 @@ def follow(cmd, people, resolver, options, output):
     def confirm_exit():
         """Ctrl-C: "Quit?" — No: the tracking resumes; Yes, or a second Ctrl-C during the question: stop and summary."""
         write_out([status_line()])                          # 1.121: Ctrl-C shows the status bar before the question
-        rep = ask("\nQuit " + os.path.basename(__file__) + " ? [y] yes  [N] no, continue  (Ctrl-C again = quit): ")
+        rep = ask(TR("\nQuit ") + os.path.basename(__file__) + TR(" ? [y] yes  [N] no, continue  (Ctrl-C again = quit): "))     # 1.234: translated fragments
         if rep is None or rep.strip().lower() in ("o", "oui", "y", "yes"):
             raise KeyboardInterrupt
-        write_out(["  Monitoring continues."])
+        write_out(["  " + TR("Monitoring continues.")])
 
     def error_details(ask_first):
         """Error detail: app-log-check.py --errors-only (traces and ERROR / CRITICAL messages over the period seen) and, if there are failed e-mails, odoo-mail-retry.py
@@ -9075,7 +9075,7 @@ def follow(cmd, people, resolver, options, output):
                 write_out(["  No error (ERROR / CRITICAL) or failed e-mail to detail."])
             return
         if ask_first:
-            rep = ask(f"{severe} Odoo errors, {stats.mails} failed e-mails. More details on the errors? [y] yes  [N] no: ")
+            rep = ask(f"{severe} " + TR("Odoo errors, ") + f"{stats.mails} " + TR("failed e-mails. More details on the errors? [y] yes  [N] no: "))     # 1.234: translated fragments
             if (rep or "").strip().lower() not in ("o", "oui", "y", "yes"):
                 return
         hour_values = max(1, math.ceil((time.time() - (stats.first or stats.start)) / 3600))
@@ -9458,12 +9458,12 @@ def follow(cmd, people, resolver, options, output):
                   + (f" — {TR('investigation')}: {stats.audit_fresh(ip)[2]}" if stats.audit_fresh(ip) and stats.audit_fresh(ip)[2] else "") for ip, n in candidates])
         nla = os.path.join(SCRIPT_DIR, "nginx-log-audit.sh")
         if not os.path.isfile(nla):
-            write_out(["  nginx-log-audit.sh not found next to this program: banning impossible."])
+            write_out(["  " + TR("nginx-log-audit.sh not found next to this program: banning impossible.")])
             return
         if keys is None or not sys.stdin.isatty():      # 1.148: no bulk ban, no --yes: a terminal is needed for each investigation and its BANNIR gate
-            write_out(["  No terminal: the addresses are banned one by one, on a terminal (nginx-log-audit.sh --ban IP, each with its investigation)."])
+            write_out(["  " + TR("No terminal: the addresses are banned one by one, on a terminal (nginx-log-audit.sh --ban IP, each with its investigation).")])
             return
-        rep = ask("Ban now, one by one (detailed investigation for each)? [c] yes  [N] none: ")
+        rep = ask(TR("Ban now, one by one (detailed investigation for each)? [c] yes  [N] none: "))
         rep = (rep or "").strip().lower()
         if rep not in ("c", "o", "oui", "y", "yes", "choisir", "choose"):
             write_out(["  No address banned."])
@@ -10277,12 +10277,13 @@ def follow(cmd, people, resolver, options, output):
             VERBOSE = not VERBOSE
             write_out([f"  --verbose : {yes_no(VERBOSE)}"])
         elif key_value == "dns":
-            n = requested_int(f"--dns-max N (names column, never cut; current {NAME_WIDTH}, Enter = {DNS_MAX_DEFAULT}) : ", DNS_MAX_DEFAULT, 4, 200)
+            n = requested_int(TR("--dns-max N (names column, never cut; current ") + f"{NAME_WIDTH}" + TR(", Enter = ") + f"{DNS_MAX_DEFAULT}) : ", DNS_MAX_DEFAULT, 4, 200)     # 1.234: translated fragments
             if n is not None:
                 NAME_WIDTH, NAME_TRUNCATE = n, 0
                 write_out([f"  --dns-max {n} (the following lines)"])
         elif key_value == "dnst":
-            n = requested_int(f"--dns-max-truncate N (names column, cut at N; current {NAME_TRUNCATE or 'no cutting'}, Enter = {DNS_TRUNCATE_DEFAULT}) : ", DNS_TRUNCATE_DEFAULT, 4, 200)
+            n = requested_int(TR("--dns-max-truncate N (names column, cut at N; current ") + (f"{NAME_TRUNCATE}" if NAME_TRUNCATE else TR("no cutting"))
+                              + TR(", Enter = ") + f"{DNS_TRUNCATE_DEFAULT}) : ", DNS_TRUNCATE_DEFAULT, 4, 200)     # 1.234: translated fragments
             if n is not None:
                 NAME_WIDTH = NAME_TRUNCATE = n
                 write_out([f"  --dns-max-truncate {n} (the following lines)"])
@@ -10306,7 +10307,7 @@ def follow(cmd, people, resolver, options, output):
                 state["keep_going"] = True
                 write_out(["  --only : " + (", ".join(options["only"]) if options["only"] else "no filter") + " (the following lines)"])
         elif key_value == "exclude":
-            rep = ask(f"--exclude-ip IP,IP… (addresses or networks such as 10.0.0.0/8 separated by commas, empty = none; current: {', '.join(str(r) for r in options['exclude']) or TR('no address')}) : ")
+            rep = ask(TR("--exclude-ip IP,IP… (addresses or networks such as 10.0.0.0/8 separated by commas, empty = none; current: ") + (', '.join(str(r) for r in options['exclude']) or TR('no address')) + ") : ")     # 1.234: translated fragments
             if rep is not None:
                 networks, invalid = read_exclusions(rep)
                 if invalid:
@@ -10316,7 +10317,7 @@ def follow(cmd, people, resolver, options, output):
                     state["keep_going"] = True
                     write_out(["  --exclude-ip : " + (", ".join(str(r) for r in networks) if networks else none_fem()) + " (the following lines)"])
         elif key_value == "accent":
-            rep = ask(f"--accentuate-group NAME (Odoo contact tag, empty = none; current: {options['group'] or TR('no tag')}) : ")
+            rep = ask(TR("--accentuate-group NAME (Odoo contact tag, empty = none; current: ") + (options['group'] or TR('no tag')) + ") : ")     # 1.234: translated fragments
             if rep is not None:
                 name = rep.strip()
                 if not name:
@@ -10340,9 +10341,9 @@ def follow(cmd, people, resolver, options, output):
                     options["chime"] = int(rep or 0)
                     beep["mode"], advices = prepare_beep()
                     sonner(beep["mode"], output.screen)
-                    write_out([f"  --chime {options['chime']} (test beep sent)"] + [color_code(ORANGE, "  ⚠ " + c) for c in advices])
+                    write_out([f"  --chime {options['chime']} " + TR("(test beep sent)")] + [color_code(ORANGE, "  ⚠ " + c) for c in advices])
                 else:
-                    write_out([color_code(STYLES["error"], f"  Value refused « {rep} » : 0, 1, 2 or n.")])
+                    write_out([color_code(STYLES["error"], "  " + TR("Value refused « ") + rep + TR(" » : 0, 1, 2 or n."))])
         elif key_value == "underline":                       # 1.102: U key - one log line out of N underlined (0 = none), saved by C
             n = requested_int(TR("--underline N (one log line out of N underlined, 0 = none; current: {current}, Enter = {default}): ").format(
                                   current=output.underline, default=UNDERLINE_DEFAULT), UNDERLINE_DEFAULT, 0, 1000)
@@ -10350,7 +10351,7 @@ def follow(cmd, people, resolver, options, output):
                 output.underline = options["underline"] = n
                 write_out([f"  --underline {n}" + ("" if n else " (none)")])
         elif key_value == "report":
-            n = requested_int(f"--time-report MIN (report like Ctrl-T every MIN minutes, 0 = never; current {options['report_min']:g}, Enter = {REPORT_DEFAULT:g}) : ", int(REPORT_DEFAULT), 0, 1440)
+            n = requested_int(TR("--time-report MIN (report like Ctrl-T every MIN minutes, 0 = never; current {current:g}, Enter = {default:g}) : ").format(current=options['report_min'], default=REPORT_DEFAULT), int(REPORT_DEFAULT), 0, 1440)
             if n is not None:
                 options["report_min"] = float(n)
                 periodic["next_report"] = time.time() + n * 60
@@ -10383,7 +10384,7 @@ def follow(cmd, people, resolver, options, output):
                 write_out([f"  No setting changed since startup: nothing to save into {target}."])
             else:
                 write_out([f"  Settings changed since startup (to write into {target}):"] + [f"    {color_code('1;36', k)}={v}   (before: {config_at_start.get(k)})" for k, v in sorted(changes.items())])
-                rep = ask("Save? [o] yes  [p] in my personal file " + f"~/.{SCRIPT_NAME}.conf" + "  [N] no: ")
+                rep = ask(TR("Save? [o] yes  [p] in my personal file ") + f"~/.{SCRIPT_NAME}.conf" + TR("  [N] no: "))
                 choice = (rep or "").strip().lower()
                 if choice in ("o", "oui", "y", "yes", "p"):
                     target = os.path.join(os.path.expanduser("~"), f".{SCRIPT_NAME}.conf") if choice == "p" else target
@@ -10396,8 +10397,8 @@ def follow(cmd, people, resolver, options, output):
                     write_out(["  Nothing is written."])
         elif key_value == "modules":
             current = options["modules_sort"]
-            rep = ask("Modules sort: n name · d modification date · c creation · v version · a author · e state; capital letter or leading - = reverse order; "
-                           f"p = non-Odoo S.A. only, all = all (current: {current[0]}{' reversed' if current[1] else ''}{', non-Odoo S.A.' if current[2] else ''}, Enter = keep): ")
+            rep = ask(TR("Modules sort: n name · d modification date · c creation · v version · a author · e state; capital letter or leading - = reverse order; "
+                         "p = non-Odoo S.A. only, all = all (current: ") + f"{current[0]}{' reversed' if current[1] else ''}{', non-Odoo S.A.' if current[2] else ''}, Enter = keep): ")
             if rep is not None:
                 new = read_modules_sort(rep, current)
                 if new is None:
@@ -11229,10 +11230,10 @@ def main():
            + (" — no outside request (--no-isp)" if args.no_isp else
               " — addresses without a known name are sent to rdap.org to find their provider (--no-isp: never)"))
     if COLOR:
-        eprint("Reverse video: " + ", ".join([color_code(STYLES["suspect"], "URL suspect"), color_code(STYLES["url_critical"], "5xx error URL"),
-                                               color_code(STYLES["url_warning"], "4xx error URL"), color_code(STYLES["blanche"], "allow-list address"),
-                                               color_code(STYLES["place_ip"], "address of a place")]) + " · " + color_code(STYLES["banned"], "[banned: …]") + " · "
-               + color_code(STYLES["slow_request"], "slow duration"))
+        eprint(TR("Reverse video: ") + ", ".join([color_code(STYLES["suspect"], TR("URL suspect")), color_code(STYLES["url_critical"], TR("5xx error URL")),
+                                                   color_code(STYLES["url_warning"], TR("4xx error URL")), color_code(STYLES["blanche"], TR("allow-list address")),
+                                                   color_code(STYLES["place_ip"], TR("address of a place"))]) + " · " + color_code(STYLES["banned"], "[banned: …]") + " · "
+               + color_code(STYLES["slow_request"], TR("slow duration")))           # 1.234: the legend is translated (it was English in French mode)
     eprint("Figures after the HTTP code — Odoo: « 200 - 105 0.046 0.426 » = response size in bytes (« - »: unknown) · number of SQL queries · SQL time s · Python time s; websocket: « 101 494 14.602 » = size · connection duration (s, long by nature)")
     if args.slow > 0:
         eprint("  Colors: " + ", ".join([color_code(STYLES["slow_request"], f"time ≥ {args.slow:g} s"), color_code(STYLES["slow_request"], f"SQL queries ≥ {SQL_HIGH}"),
@@ -11353,7 +11354,7 @@ def protected_main():
         return main()
     except KeyboardInterrupt:
         with contextlib.suppress(KeyboardInterrupt, OSError):
-            eprint("\nInterrupted (Ctrl-C).")
+            eprint(TR("\nInterrupted (Ctrl-C)."))     # 1.234: translated
         return 130
 
 

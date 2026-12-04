@@ -1179,6 +1179,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.236.20261203.194624 - Test suite: the French prompts and the fake ban script are fixed for the app-log-live tests
+
+- Title: the time-report prompt is translated; the ban-summary test and the chime/report menu test pass again; the Ctrl-C and ban tests are checked against the current behaviour.
+- Reason for the request: the administrator asked for complete tests with no errors left ("Peux-tu faire des tests complets afin qu'il n'y ait plus d'erreurs"). On the branch fix/known-test-failures, nine app-log-live tests were failing.
+- Changes:
+  - app-log-live.py: the --time-report MIN prompt (key T and option --time-report) goes through TR() with named placeholders {current} and {default}, so it is in French in French mode (it was always in English).
+  - lang/app-log-live.fr.po: msgid "--time-report MIN (report like Ctrl-T every MIN minutes, 0 = never; current {current:g}, Enter = {default:g}) : " added with its French translation.
+  - nginx-tools-tests/test_app_log_live.py: test_adresses_a_bannir_dans_le_sommaire_et_touche_b: the fake nginx-log-audit.sh now answers --investigate with a summary line "RÉSUMÉ|ip|BANNIR|...|0" written to $INV_RESUME_FILE, as the real script does; before, every address was "enquête inconclusive" and nothing was proposed.
+  - Also part of this version (translation work of the same branch): the French catalogue entries for the reverse-video legend, the Ctrl-C question, the Monitoring continues line, the error question, the --dns-max and --exclude-ip and --accentuate-group prompts, the Save prompt, the Modules sort prompt, the Top 10 heading, the Interrupted message and the chime test text; tests test_157, test_colonnes, test_flux_jamais_bloque and test_legende updated to the current behaviour.
+- Bugs fixed:
+  - Symptom: test_adresses_a_bannir_dans_le_sommaire_et_touche_b failed with "2 != 6": the b key showed "Adresses à bannir : aucune" although one address had 2 suspicious requests.
+    Diagnosis: the fake nginx-log-audit.sh did not handle --investigate, so audit_verdict() read no summary line and returned verdict None ("enquête inconclusive"); the address was listed under "Non proposées" and never offered.
+    Fix: the test fake returns the same summary line format as the real script.
+  - Symptom: test_menu_exclure_groupe_bip_et_rapport failed with "12 != 14" at the step waiting for "Entrée = 60".
+    Diagnosis: the --time-report prompt was an f-string, not TR(), so in French mode it showed "Enter = 60" in English and the expected text was not found.
+    Fix: the prompt is translated and its catalogue entry added.
+- Safeguards and edge cases: the French catalogue has no duplicate msgid (checked by script after the merge with main); the placeholders {current} and {default} are formatted with the same values as before (a 0 or a default of 60 keeps its display); the version is read from __version__ (--version prints it).
+- Checks performed:
+  - py_compile app-log-live.py; app-log-live.py --version prints 1.236.20261203.194624.
+  - Targeted unittest runs OK: test_adresses_a_bannir_dans_le_sommaire_et_touche_b, test_menu_exclure_groupe_bip_et_rapport, test_ctrl_c_demande_confirmation_puis_detail_des_erreurs, test_ctrl_c_affiche_le_resume_de_la_session_puis_s_arrete_proprement.
+  - Full run-all, first pass (mawk): test_app_log_live no longer appears among the failures. The other failures are in other programs (32 modules, 150 tests: test_nginx_log_audit, test_config_nginx, test_nginx_hardening, ...); they are not changed by this version and are tracked separately.
+  - test_i18n: the app-log-live catalogue checks pass; test_conventions: the CHANGELOG order check for app-log-live.py passes with this entry (it failed before it).
+  - Not checked yet: the second pass (gawk) of run-all; it was interrupted by an environment restart.
+- Action required: none.
+
 ### 1.235.20261203.183541 - Health history (key z) shows which addresses, codes and URLs caused each drop
 
 - Reason for the request: the health history showed "99 % -> 97 %  banned addresses -2" or "4xx answers -0.1", but not which addresses or requests caused the drop. The administrator wants the detail of each change.
