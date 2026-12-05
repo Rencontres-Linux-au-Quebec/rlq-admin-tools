@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.10.20261204.192351"
+readonly SCRIPT_VERSION="1.11.20261204.231717"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1147,7 +1147,7 @@ ROLES="rlq-logs rlq-ban rlq-check-hardening rlq-upd-hardening rlq-upd-linux rlq-
 role_sudoers() { printf '%s/%s' "$SUDOERS_DIR" "$1"; }
 role_text() {        # role_text ROLE: what the role may do (shown by the check)
     case "$1" in
-        rlq-logs) t "app-log-live.py : lectures sans mot de passe (ufw status, iptables -S INPUT, fail2ban-client status)" "app-log-live.py: read-only commands without password (ufw status, iptables -S INPUT, fail2ban-client status)" ;;
+        rlq-logs) t "app-log-live.py : lectures sans mot de passe (ufw status, iptables -S INPUT, nft list ruleset, fail2ban-client status)" "app-log-live.py: read-only commands without password (ufw status, iptables -S INPUT, nft list ruleset, fail2ban-client status)" ;;
         rlq-ban) t "bannir, débannir, enquêter, historique (nginx-log-audit.sh)" "ban, unban, investigate, history (nginx-log-audit.sh)" ;;
         rlq-check-hardening) t "vérifications seulement (nginx-hardening.sh --check, system-hardening.sh --check)" "checks only (nginx-hardening.sh --check, system-hardening.sh --check)" ;;
         rlq-upd-hardening) t "nginx-hardening.sh --update" "nginx-hardening.sh --update" ;;
@@ -1158,13 +1158,14 @@ role_text() {        # role_text ROLE: what the role may do (shown by the check)
 }
 # role_rules ROLE: the sudoers lines of the role (paths written in full: a rule never matches a relative name).
 role_rules() {
-    local r="$1" run="$ROLE_RUN" ufw iptables f2b
+    local r="$1" run="$ROLE_RUN" ufw iptables f2b nft
     ufw="$(command -v ufw 2>/dev/null || echo /usr/sbin/ufw)"
+    nft="$(command -v nft 2>/dev/null || echo /usr/sbin/nft)"     # 1.11: app-log-live.py 1.242 reads the nftables firewall (YunoHost 12.1)
     iptables="$(command -v iptables 2>/dev/null || echo /usr/sbin/iptables)"
     f2b="$(command -v fail2ban-client 2>/dev/null || echo /usr/bin/fail2ban-client)"
     echo "Defaults:%$r timestamp_timeout=$SUDO_TIMEOUT_MIN"
     case "$r" in
-        rlq-logs) echo "%$r ALL=(root) NOPASSWD: $ufw status, $iptables -S INPUT, $f2b status, $f2b status *, $f2b banned" ;;
+        rlq-logs) echo "%$r ALL=(root) NOPASSWD: $ufw status, $iptables -S INPUT, $nft list ruleset, $f2b status, $f2b status *, $f2b banned" ;;
         rlq-ban) echo "%$r ALL=(root) $run ban *, $run unban *, $run investigate *, $run ban-history" ;;
         rlq-check-hardening) echo "%$r ALL=(root) $run hardening-check, $run linux-check" ;;
         rlq-upd-hardening) echo "%$r ALL=(root) $run hardening-check, $run hardening-update" ;;

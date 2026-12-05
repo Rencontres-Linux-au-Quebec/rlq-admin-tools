@@ -35,7 +35,7 @@ PostgreSQL is read through the `postgres` account (`runuser`): anything involvin
 
 | Role (group) | What it allows |
 |---|---|
-| `rlq-logs` | `app-log-live.py`: read-only commands without password (`ufw status`, `iptables -S INPUT`, `fail2ban-client status`); also add `adm` and `systemd-journal` |
+| `rlq-logs` | `app-log-live.py`: read-only commands without password (`ufw status`, `iptables -S INPUT`, `nft list ruleset`, `fail2ban-client status`); also add `adm` and `systemd-journal` |
 | `rlq-ban` | `sudo rlq-role-run ban IP REASON`, `unban IP REASON`, `investigate IP`, `ban-history` |
 | `rlq-check-hardening` | `hardening-check`, `linux-check` (checks only) |
 | `rlq-upd-hardening` | `hardening-update` (nginx-hardening.sh --update) |

@@ -35,7 +35,7 @@ PostgreSQL est lu par le compte `postgres` (`runuser`) : tout ce qui touche aux 
 
 | Rôle (groupe) | Ce qu'il permet |
 |---|---|
-| `rlq-logs` | `app-log-live.py` : lectures sans mot de passe (`ufw status`, `iptables -S INPUT`, `fail2ban-client status`) ; ajouter aussi `adm` et `systemd-journal` |
+| `rlq-logs` | `app-log-live.py` : lectures sans mot de passe (`ufw status`, `iptables -S INPUT`, `nft list ruleset`, `fail2ban-client status`) ; ajouter aussi `adm` et `systemd-journal` |
 | `rlq-ban` | `sudo rlq-role-run ban IP RAISON`, `unban IP RAISON`, `investigate IP`, `ban-history` |
 | `rlq-check-hardening` | `hardening-check`, `linux-check` (vérifications seulement) |
 | `rlq-upd-hardening` | `hardening-update` (nginx-hardening.sh --update) |
