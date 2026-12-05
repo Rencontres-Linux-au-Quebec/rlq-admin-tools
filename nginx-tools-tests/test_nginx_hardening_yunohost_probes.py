@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+ENVIRONNEMENT = "commun"   # YunoHost profile of nginx-hardening.sh; the test itself runs on any server (fake nginx only)
+NATURE_TESTS = "conformité"   # runs the generated rules with Python regular expressions and the functions with fake commands
+# Tests of nginx-hardening.sh 2.146: on YunoHost, the attack probes are refused in 404 BEFORE the SSO and written to
+# blocked-probes.log (jail nginx-blocked-probes, bans through the gate of nginx-log-audit.sh). Covered: the probes seen on
+# the server on 2026-12-04 are refused; the paths of YunoHost, Nextcloud (WebDAV included), Mattermost, Tiki and
+# diagrams.net are not; the server itself is never refused; the files written in conf.d/ and conf.d/<domain>.d/; check
+# mode; nginx -t refusing the rules (previous files restored); the filter of the jail reads the "combined" format.
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from helpers import simuler_root
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(ROOT, "nginx-hardening.sh")
+TEXTE = open(SCRIPT, encoding="utf-8").read()
+
+
+def fonction(nom):
+    debut = TEXTE.index(nom + "() {")
+    entete = TEXTE[debut:TEXTE.index("\n", debut + len(nom) + 5) + 200]
+    m = re.search(r"<<'([A-Z]+)'", entete)                     # a heredoc may hold a "}" line: end after its terminator
+    fin = TEXTE.index("\n" + m.group(1) + "\n}\n", debut) + len(m.group(1)) + 3 if m else TEXTE.index("\n}\n", debut) + 3
+    return TEXTE[debut:fin]
+
+
+def sortie_bash(nom):
+    script = fonction(nom) + "\n" + nom + "\n"
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=True).stdout
+
+
+CARTE = sortie_bash("generer_ynh_probes_map")
+SERVEUR = sortie_bash("generer_ynh_probes_server")
+
+
+def lire_map(nom):
+    """[(regex, value)] of the map whose result variable is NOM, in the order of the file (first match wins)."""
+    bloc = re.search(r"\nmap \S+ \$" + nom + r" \{\n(.*?)\n\}", CARTE, re.S).group(1)
+    regles, defaut = [], None
+    for ligne in bloc.splitlines():
+        ligne = ligne.strip()
+        if ligne.startswith("default"):
+            defaut = ligne.split()[1].rstrip(";")
+            continue
+        m = re.match(r'^"(~\*?)(.*)" (\S+);$', ligne)
+        if m:
+            regles.append((re.compile(m.group(2), re.I if m.group(1) == "~*" else 0), m.group(3)))
+        else:
+            m = re.match(r'^"([^"~]*)" (\S+);$', ligne)
+            if m:
+                regles.append((re.compile("^" + re.escape(m.group(1)) + "$"), m.group(2)))
+    return regles, defaut
+
+
+def evaluer(nom, valeur):
+    regles, defaut = lire_map(nom)
+    for rx, v in regles:
+        if rx.search(valeur):
+            return v
+    return defaut
+
+
+def sonde(request_uri, local=False):
+    """Value of $nh_probe for a request (request_uri = raw path and query; $uri = decoded path, without the query)."""
+    from urllib.parse import unquote
+    uri = re.sub(r"/+", "/", unquote(request_uri.split("?", 1)[0]))
+    cle = ("1" if local else "0") + evaluer("nh_probe_path", uri) + evaluer("nh_probe_query", request_uri)
+    return evaluer("nh_probe", cle)
+
+
+# Seen on the YunoHost server on 2026-12-04 (app-log-live), plus the usual probes of the same kind.
+ATTAQUES = [
+    "/.env", "/.env.production.local", "/.env.old", "/api/.env", "/.git/HEAD", "/.git/config", "/.docker/config.json",
+    "/.pypirc", "/.netrc", "/.aws/credentials", "/.DS_Store", "/config.yml", "/config.yaml", "/config.json", "/secrets.yml",
+    "/docker-compose.yml", "/backup.sql.gz", "/site.bak", "/db.sql",
+    "/index.php?columns=id%2Cname&ctrl=frontentityselect&option=com_acym&task=loadEntityFront",
+    "/wp-login.php", "/wp-admin/", "/wp-content/plugins/x/readme.txt", "/xmlrpc.php", "/wordpress/",
+    "/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php", "/index.php?s=/index/think&a=pearcmd",
+    "/localstart.cgi", "/localstart.jhtml", "/indice.html", "/cgi-bin/luci", "/HNAP1/", "/boaform/admin/formLogin",
+    "/server-status", "/actuator/env", "/phpinfo.php", "/awsconfiguration.json",
+    "/..%2f..%2fetc/passwd", "/static/../../etc/passwd",
+]
+# Paths that the applications of the server serve (or that a member reaches): never refused.
+LEGITIMES = [
+    "/", "/login", "/dashboard", "/settings", "/app", "/favicon.ico", "/robots.txt",
+    "/yunohost/sso/", "/yunohost/sso/?r=aHR0cHM6Ly9lcXVpcGU=", "/yunohost/sso/assets/BQcoiuAR.js", "/yunohost/admin/",
+    "/yunohost/api/firewall?raw", "/yunohost/portalapi/public", "/yunohost/sso/customassets/custom.css",
+    "/.well-known/acme-challenge/abc", "/.well-known/ynh-diagnosis/74a3748ca603f86a", "/.well-known/caldav",
+    "/.well-known/carddav", "/.well-known/autoconfig/mail/config-v1.1.xml",
+    # Nextcloud (synchronized folders may hold .git and .env files)
+    "/remote.php/dav/files/alice/projet/.git/HEAD", "/remote.php/dav/files/alice/.env", "/public.php/webdav/.env",
+    "/remote.php/webdav/Documents/config.yml", "/index.php/apps/files/?dir=/.git", "/status.php",
+    "/ocs/v2.php/apps/notifications/api/v2/notifications", "/apps/files/js/main.js", "/core/img/favicon.ico",
+    "/index.php/login", "/ocm-provider/", "/index.php/apps/files/ajax/download.php?files=backup.sql",
+    # Mattermost
+    "/api/v4/users/me", "/api/v4/config/client?format=old", "/static/main.js", "/plugins/focalboard/",
+    # Tiki
+    "/tiki-index.php", "/tiki-download_file.php?fileId=3", "/vendor_bundled/vendor/jquery/jquery.min.js",
+    "/lib/jquery_tiki/tiki-jquery.js", "/tiki-login.php",
+    # diagrams.net
+    "/js/app.min.js", "/index.html?offline=1", "/mxgraph/css/common.css",
+]
+
+
+class ReglesDesSondes(unittest.TestCase):
+
+    def test_attaques_refusees(self):
+        for u in ATTAQUES:
+            self.assertEqual(sonde(u), "1", u)
+
+    def test_chemins_des_applications_jamais_refuses(self):
+        for u in LEGITIMES:
+            self.assertEqual(sonde(u), "0", u)
+
+    def test_le_serveur_lui_meme_jamais_refuse(self):
+        for u in ("/.env", "/wp-login.php", "/index.php?option=com_x"):
+            self.assertEqual(sonde(u, local=True), "0", u)
+
+    def test_fichier_serveur(self):
+        self.assertIn("access_log /var/log/nginx/blocked-probes.log combined if=$nh_probe;", SERVEUR)
+        self.assertIn("if ($nh_probe) {\n    return 404;\n}", SERVEUR)
+        self.assertNotIn("buffer=", SERVEUR)                          # fail2ban must see the refusals at once
+        self.assertIn("geo $nh_local", CARTE)
+        self.assertIn("127.0.0.0/8 1;", CARTE)
+
+    def test_filtre_de_la_jail_lit_le_format_combined(self):
+        """The jail nginx-blocked-probes reads blocked-probes.log: on YunoHost its lines are in the "combined" format."""
+        filtre = fonction("filtre_blocked_probes")
+        rx = re.search(r"failregex = (.*)", filtre).group(1).strip().replace("<HOST>", r"(?P<host>\S+)")
+        ligne = '45.148.10.187 - - [04/Dec/2026:07:34:40 -0500] "GET /.env HTTP/1.1" 404 146 "-" "Mozilla/5.0"'
+        m = re.match(rx, ligne)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group("host"), "45.148.10.187")
+
+
+PRELUDE = """
+pass() { echo "[OK] $1"; }
+fail() { echo "[FAIL] $1"; }
+warn() { echo "[ATTN] $1"; }
+run() { "$@"; }
+nginx_appliquer() { echo "RECHARGE"; }
+jail_blocked_probes_installer() { echo "JAIL"; }
+YNH_PROBES_MAP_NAME="zz-nginx-hardening-probes.conf"
+YNH_PROBES_SERVER_NAME="000-nginx-hardening-probes.conf"
+"""
+
+
+class InstallationYunohost(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="test-rlq-yunohost-probes-")
+        self.nginx = os.path.join(self.tmp, "nginx")
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        for d in ("equipe.exemple.org", "nuage.exemple.org", "default"):
+            os.makedirs(os.path.join(self.nginx, "conf.d", d + ".d"))
+            with open(os.path.join(self.nginx, "conf.d", d + ".conf"), "w", encoding="utf-8") as f:
+                f.write("server {}\n")
+        os.makedirs(os.path.join(self.nginx, "conf.d", "orphelin.d"))   # a folder without its domain file: ignored
+        # fake nginx: -T shows the includes of equipe and nuage (as YunoHost writes them); -t fails when NGINX_T_ECHEC=1
+        with open(os.path.join(self.bin, "nginx"), "w", encoding="utf-8") as f:
+            f.write('#!/bin/bash\nif [[ "$1" == "-T" ]]; then\n'
+                    '  echo "    include /etc/nginx/conf.d/equipe.exemple.org.d/*.conf;"\n'
+                    '  echo "    include /etc/nginx/conf.d/nuage.exemple.org.d/*.conf;"\n'
+                    '  echo "    include /etc/nginx/conf.d/default.d/*.conf;"\n  exit 0\nfi\n'
+                    '[[ "${NGINX_T_ECHEC:-0}" == "1" ]] && exit 1\nexit 0\n')
+        os.chmod(os.path.join(self.bin, "nginx"), 0o755)
+        corps = "\n".join(fonction(n) for n in ("generer_ynh_probes_map", "generer_ynh_probes_server",
+                                                 "ynh_domaines_inclus", "durcir_yunohost"))
+        self.script = os.path.join(self.tmp, "f.sh")
+        with open(self.script, "w", encoding="utf-8") as f:
+            f.write(PRELUDE + simuler_root(corps) + "\ndurcir_yunohost\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def lancer(self, check="0", echec="0"):
+        env = {"PATH": self.bin + ":" + os.environ.get("PATH", ""), "LANG": "C", "CHECK_ONLY": check,
+               "NGINX_HARDENING_NGINX_DIR": self.nginx, "NGINX_T_ECHEC": echec, "NGINX_TOOLS_TEST_EUID": "0",
+               "NGINX_HARDENING_PROBES_LOG": os.path.join(self.tmp, "blocked-probes.log")}
+        return subprocess.run(["bash", self.script], capture_output=True, text=True, timeout=60, env=env).stdout
+
+    def chemin(self, *parties):
+        return os.path.join(self.nginx, "conf.d", *parties)
+
+    def test_installation_sur_chaque_domaine(self):
+        sortie = self.lancer()
+        self.assertIn("RECHARGE", sortie)
+        self.assertIn("2 domaine(s)", sortie)
+        self.assertTrue(os.path.isfile(self.chemin("zz-nginx-hardening-probes.conf")))
+        for d in ("equipe.exemple.org", "nuage.exemple.org"):
+            with open(self.chemin(d + ".d", "000-nginx-hardening-probes.conf"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), SERVEUR)
+        self.assertFalse(os.path.exists(self.chemin("default.d", "000-nginx-hardening-probes.conf")))
+        self.assertFalse(os.path.exists(self.chemin("orphelin.d", "000-nginx-hardening-probes.conf")))
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "blocked-probes.log")))
+        self.assertIn("JAIL", sortie)
+        self.assertIn("[OK] YunoHost : sondes d'attaque refusées avant le SSO", self.lancer())   # second run: up to date
+
+    def test_verification_seulement(self):
+        sortie = self.lancer(check="1")
+        self.assertIn("[ATTN] YunoHost : sondes d'attaque", sortie)
+        self.assertFalse(os.path.exists(self.chemin("zz-nginx-hardening-probes.conf")))
+        self.assertNotIn("RECHARGE", sortie)
+
+    def test_nginx_t_refuse_fichiers_restaures(self):
+        ancien = self.chemin("equipe.exemple.org.d", "000-nginx-hardening-probes.conf")
+        with open(ancien, "w", encoding="utf-8") as f:
+            f.write("# ancienne version\n")
+        sortie = self.lancer(echec="1")
+        self.assertIn("[FAIL] YunoHost : nginx -t refuse", sortie)
+        self.assertNotIn("RECHARGE", sortie)
+        with open(ancien, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "# ancienne version\n")
+        self.assertFalse(os.path.exists(self.chemin("nuage.exemple.org.d", "000-nginx-hardening-probes.conf")))
+        self.assertFalse(os.path.exists(self.chemin("zz-nginx-hardening-probes.conf")))
+
+    def test_appel_dans_l_etape_9(self):
+        self.assertIn('if [[ "$APP_NAME" == "yunohost" ]]; then durcir_yunohost; fi', TEXTE)
+
+
+if __name__ == "__main__":
+    unittest.main()

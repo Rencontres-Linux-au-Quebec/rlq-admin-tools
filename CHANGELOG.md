@@ -6058,6 +6058,47 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.146.20261204.233628 - YunoHost: attack probes refused before the SSO and written to blocked-probes.log
+
+- Title: on YunoHost, step 9 refuses the attack probes in 404 before the SSO redirection, writes them to blocked-probes.log, and
+  keeps the jail nginx-blocked-probes (bans through the gate of nginx-log-audit.sh) in place.
+- Reason for the request: on the YunoHost container (2026-12-04), the 11 fail2ban jails had 0 failure and blocked-probes.log was
+  empty since 2026-11-25, while app-log-live showed clear attacks (/.git/HEAD, /.env.production.local, /.docker/config.json,
+  /config.yml, the Joomla com_acym exploit, 26 localstart.* scripts in one second). YunoHost redirects every unknown URL to its
+  SSO (302, then the login page in 200): nothing leaked, but no 404 and no refusal, so no jail could see them. The administrator
+  chose "block and ban".
+- Changes: nginx-hardening.sh: new functions generer_ynh_probes_map (http level: geo $nh_local, maps $nh_probe_path on $uri,
+  $nh_probe_query on $request_uri, $nh_probe), generer_ynh_probes_server (server level: access_log blocked-probes.log combined
+  if=$nh_probe; if ($nh_probe) { return 404; }), ynh_domaines_inclus (domains whose 443 block includes conf.d/<domain>.d/*.conf,
+  read with nginx -T), durcir_yunohost (writes conf.d/zz-nginx-hardening-probes.conf and conf.d/<domain>.d/000-nginx-hardening-
+  probes.conf, recorded in the journal for --revert-base, nginx -t, reload). The jail part of durcir_bbb becomes
+  jail_blocked_probes_installer, called for BigBlueButton and YunoHost. Step 9 calls durcir_yunohost when the application is
+  yunohost. Test-only variable NGINX_HARDENING_PROBES_LOG. apps/yunohost.conf: comment of HARDENING_CONFIG. New test file
+  nginx-tools-tests/test_nginx_hardening_yunohost_probes.py (9 tests). SCRIPT_VERSION set to 2.146.20261204.233628.
+- Bugs fixed: symptom: no attack ever banned on YunoHost. Diagnosis: no nginx rule wrote to blocked-probes.log (HARDENING_CONFIG
+  and CATCHALL_LOG empty in the YunoHost profile); and since 2.144 the jail nginx-blocked-probes was no longer maintained on
+  YunoHost (it was installed by durcir_bbb). Fix: the rules and the jail above.
+- Safeguards and edge cases: the refusal is in the server rewrite phase (before the choice of a location, so a "location ^~ /" of
+  an application does not hide it, and before ssowat); refused only: hidden files (.env, .git, .docker, .aws, .ssh...), WordPress,
+  phpunit/pearcmd/eval-stdin, devices (boaform, HNAP1, cgi-bin...), localstart/indice scans, server-status/actuator/phpinfo,
+  backups and configuration files at the root, credentials JSON, Joomla com_ and PHP framework exploits in the query, path
+  traversal. Never refused: /.well-known/ (ACME, ynh-diagnosis, caldav), the Nextcloud WebDAV paths (remote.php, public.php:
+  synchronized folders may hold .git or .env), the server itself (127.0.0.0/8, ::1). blocked-probes.log is not buffered. Only the
+  domains whose 443 block really includes their .d folder get the file (default.d and folders without a domain are left alone).
+  nginx -t refusing the rules: the previous files are restored (new ones removed), nginx not reloaded. Check mode or not root:
+  nothing written. Bans still need the gate of nginx-log-audit.sh (score 3, white list, CDN check, alert history).
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); YunoHost 12.1.43 template read (server.tpl.conf: include of
+  conf.d/<domain>.d/*.conf in the 443 server block, ssowat in the access phase, real IP with proxy_protocol); the maps run with
+  Python regular expressions: 39 attacks from the log of the server and similar refused, 43 paths of YunoHost, Nextcloud (WebDAV
+  included), Mattermost, Tiki and diagrams.net allowed, the server itself never refused; filter of the jail checked on a "combined"
+  line; installation, check mode, second run up to date, nginx -t refusal with restoration. test_nginx_hardening_yunohost_tampon,
+  test_nginx_hardening_yunohost_pare_feu, test_journal_revert OK; test_multi_app: the same 6 failures as main on the test machine.
+  nginx itself is not available on the test machine: nginx -t on the server is the real check.
+- Action required: git pull in /opt/rlq-admin-tools on the YunoHost container, then "sudo nginx-hardening.sh --update"; check that
+  step 9 shows the domains protected and nginx reloaded. Then "curl -s -o /dev/null -w '%{http_code}\n'
+  https://equipe.rencontres-linux.quebec/.env" from outside must give 404 and add a line to /var/log/nginx/blocked-probes.log.
+  In case of trouble: "sudo nginx-hardening.sh --revert-base" removes the files.
+
 ### 2.145.20261204.222316 - YunoHost: hook renamed 99-nginx_buffer, the hook 99-nginx made every regen-conf nginx fail
 
 - Title: the conf_regen hook is now /etc/yunohost/hooks.d/conf_regen/99-nginx_buffer; the hook 99-nginx of 2.143 is removed.
