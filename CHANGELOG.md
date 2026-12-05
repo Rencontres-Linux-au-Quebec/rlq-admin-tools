@@ -6021,6 +6021,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.145.20261204.222316 - YunoHost: hook renamed 99-nginx_buffer, the hook 99-nginx made every regen-conf nginx fail
+
+- Title: the conf_regen hook is now /etc/yunohost/hooks.d/conf_regen/99-nginx_buffer; the hook 99-nginx of 2.143 is removed.
+- Reason for the request: after 2.144, "yunohost tools regen-conf nginx --dry-run" still stopped with "Folder
+  /var/cache/yunohost/regenconf/pending/nginx already exists", even after removing that folder by hand.
+- Changes: nginx-hardening.sh: ynh_journaux_tampon: default hook NGINX_HARDENING_YNH_HOOK = .../conf_regen/99-nginx_buffer;
+  the hook .../conf_regen/99-nginx carrying the marker of this program is removed by --update (FAIL in check mode or without
+  root); comments of the hook section and of ynh_regen_nginx corrected. nginx-tools-tests/test_nginx_hardening_yunohost_tampon.py:
+  the fake yunohost now fails like YunoHost 12.1 when a second hook named "nginx" exists; 4 new tests. SCRIPT_VERSION set to 2.145.20261204.222316.
+- Bugs fixed: symptom: every "regen-conf nginx" failed on YunoHost 12.1 (by hand, and also those run by YunoHost itself for a new
+  domain or a certificate), since the hook 99-nginx was installed by 2.143. Diagnosis (YunoHost 12.1.43 source, hook.py and
+  regenconf.py): hooks are indexed by priority and name; 15-nginx (YunoHost) and 99-nginx (ours) are two hooks named "nginx", and
+  _pre_call creates pending/<name> for EACH hook with a mkdir that refuses an existing folder: the second one stops the run.
+  YunoHost empties pending/<name> at the start of each run, so the 2.144 diagnosis (folder left by a previous dry run) was wrong.
+  Fix: a hook named "nginx_buffer"; hook_callback runs the hooks whose name starts with "nginx_" with the nginx category, in their
+  own folder pending/nginx_buffer (removed by YunoHost when empty); the hook reads the nginx files in "$4/../nginx".
+- Safeguards and edge cases: only a 99-nginx carrying the marker of this program is removed; a 99-nginx written by someone else
+  is left alone; the cleanup of ynh_regen_nginx (2.144) is kept, it is harmless.
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); YunoHost 12.1.43 source read (hook_list, hook_callback,
+  regen_conf, _get_pending_conf, mkdir); test_nginx_hardening_yunohost_tampon 13/13 (the test of the old hook fails on 2.144: dry run
+  stopped), test_nginx_hardening_yunohost_pare_feu and test_journal_revert OK.
+- Action required: right away, without waiting for the merge: "sudo mv /etc/yunohost/hooks.d/conf_regen/99-nginx
+  /etc/yunohost/hooks.d/conf_regen/99-nginx_buffer" (regen-conf nginx works again). After the merge: git pull in
+  /opt/rlq-admin-tools, then "sudo nginx-hardening.sh --update".
+
 ### 2.144.20261204.165308 - YunoHost 12.1: nftables firewall recognized, allowed ports read as JSON, stale regen-conf folder removed
 
 - Title: step 5 bis works with the nftables firewall of YunoHost 12.1; the regen-conf dry run of 2.143 no longer fails; no BBB

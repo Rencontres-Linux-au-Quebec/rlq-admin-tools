@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.144.20261204.165308"
+readonly SCRIPT_VERSION="2.145.20261204.222316"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1327,14 +1327,18 @@ ws_config_aplatie() {
 # --- YunoHost (2.143): buffered access_log through a conf_regen hook, never by editing the files of regen-conf ---
 # YunoHost regenerates /etc/nginx/conf.d/<domain>.conf and yunohost_*.conf.inc ("yunohost tools regen-conf nginx"): a file
 # changed by hand is reported as "manually modified" and no longer updated. Since 2.109 nginx_journaux_tampon added
-# buffer= and flush= directly to these files. Now, on YunoHost: the hook /etc/yunohost/hooks.d/conf_regen/99-nginx (the
-# name must be "<priority>-nginx" to run with the nginx category) adds them to the pending files that YunoHost generates;
+# buffer= and flush= directly to these files. Now, on YunoHost: the hook /etc/yunohost/hooks.d/conf_regen/99-nginx_buffer
+# adds them to the pending files that YunoHost generates. 2.145: its name is "<priority>-nginx_<suffix>": hook_callback runs
+# the hooks named "nginx_*" with the nginx category, in their own pending folder (pending/nginx_buffer, removed by YunoHost
+# when empty). The name "99-nginx" of 2.143 was a second hook of the nginx category: YunoHost 12.1 creates
+# pending/<name> once per hook and stopped on the second one ("Folder .../pending/nginx already exists"), so EVERY
+# "regen-conf nginx" failed (also those run by YunoHost: new domain, certificate). That hook is removed by --update;
 # then "regen-conf nginx --force" is run ONLY if every pending difference is the buffer= flush= suffix of an access_log
 # line or the final newline (the changes made by this program). Any other difference (a real change made by hand): no
 # --force, the files are listed. ACCESS_LOG_BUFFER=off: the hook is removed (only if it is ours) and the same check runs.
-# ynh_regen_nginx ARGS... (2.144): "yunohost tools regen-conf nginx ARGS"; the pending folder of the nginx category is removed
-# before (YunoHost 12.1 stops with "Folder .../pending/nginx already exists" when a previous dry run left it) and after a dry
-# run (so that a later regen-conf by hand does not stop on it). It only holds temporary copies made by YunoHost.
+# ynh_regen_nginx ARGS... (2.144): "yunohost tools regen-conf nginx ARGS"; the pending folder of the nginx category (temporary
+# copies made by YunoHost) is removed before and after a dry run. 2.145: not the cause of "Folder .../pending/nginx already
+# exists" (YunoHost empties it at the start of each run; the cause was the hook name 99-nginx, see above); kept as cleanup.
 ynh_regen_nginx() {
     local attente="${NGINX_HARDENING_YNH_PENDING:-/var/cache/yunohost/regenconf/pending}/nginx" rc=0
     rm -rf -- "$attente" 2>/dev/null || true
@@ -1405,7 +1409,7 @@ for chemin, info in sorted(pending.items()):
 # ynh_journaux_tampon (2.143, YunoHost only, called by nginx_journaux_tampon): hook, then regen-conf. Sets NJT_YNH_GERES
 # (files managed by regen-conf, mapped to NGINX_HARDENING_NGINX_DIR): nginx_journaux_tampon never edits them.
 ynh_journaux_tampon() {
-    local dir="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}" hook="${NGINX_HARDENING_YNH_HOOK:-/etc/yunohost/hooks.d/conf_regen/99-nginx}"
+    local dir="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}" hook="${NGINX_HARDENING_YNH_HOOK:-/etc/yunohost/hooks.d/conf_regen/99-nginx_buffer}"
     local regen="${NGINX_HARDENING_YNH_REGENCONF:-/etc/yunohost/regenconf.yml}" f contenu="" json etat chemin
     local actif=1 hook_ok=1 racine="$EUID"
     local -a notres=() autres=()
@@ -1419,6 +1423,17 @@ ynh_journaux_tampon() {
         done < <(sed -nE 's#^[[:space:]]+(/etc/nginx/[^:[:space:]]+):.*#\1#p' "$regen")
     fi
     case "${ACCESS_LOG_BUFFER:-off},${ACCESS_LOG_FLUSH:-off}" in off,*|0,*|*,off|*,0) actif=0 ;; esac
+    # 2.145: the hook 99-nginx written by 2.143 and 2.144 makes every "regen-conf nginx" fail on YunoHost 12.1: removed (if ours)
+    local ancien
+    ancien="$(dirname "$hook")/99-nginx"
+    if [[ "$ancien" != "$hook" && -f "$ancien" ]] && grep -qF "$YNH_HOOK_MARQUE" "$ancien" 2>/dev/null; then
+        if [[ "${CHECK_ONLY:-0}" == "1" || "$racine" -ne 0 ]]; then
+            fail "YunoHost : l'ancien hook $ancien (2.143) fait échouer tout « regen-conf nginx » (« Folder .../pending/nginx already exists ») : --update le remplace par $(basename "$hook") / the old hook makes every regen-conf nginx fail: --update replaces it."
+            hook_ok=0
+        elif rm -f "$ancien"; then
+            pass "YunoHost : ancien hook $ancien retiré (il faisait échouer « regen-conf nginx ») / old hook removed (it made regen-conf nginx fail)."
+        fi
+    fi
     if (( actif )); then
         contenu=$(ynh_hook_contenu)
         if [[ -f "$hook" && "$(cat "$hook" 2>/dev/null)" == "$contenu" ]]; then
