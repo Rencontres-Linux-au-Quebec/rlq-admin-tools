@@ -53,8 +53,28 @@ class PareFeu(unittest.TestCase):
         self.module.privileged = self.privileged_origine
         self.module._FIREWALL.update(self.etat_origine)
 
-    def simuler(self, ufw=(127, ""), iptables=(127, "")):
-        self.module.lancer = Commandes({"ufw status": ufw, "iptables -S INPUT": iptables})
+    def simuler(self, ufw=(127, ""), iptables=(127, ""), nft=(127, "")):
+        self.module.lancer = Commandes({"ufw status": ufw, "iptables -S INPUT": iptables, "nft list ruleset": nft})
+
+    NFT_YNH_121 = ("table inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter; policy drop;\n"
+                   "\t\ttcp dport { 25, 80, 443, 587, 993, 51969 } counter packets 857 bytes 50024 accept\n\t}\n}\n")
+
+    def test_1242_yunohost_121_nftables_actif(self):
+        """1.242: YunoHost 12.1 filters with nftables; "iptables -S INPUT" only shows "-P INPUT ACCEPT"."""
+        self.simuler(iptables=(0, IPT_OUVERT), nft=(0, self.NFT_YNH_121))
+        self.assertEqual(self.module.firewall_state(), "active")
+
+    def test_1242_nftables_seul_lisible(self):
+        self.simuler(nft=(0, self.NFT_YNH_121))
+        self.assertEqual(self.module.firewall_state(), "active")
+
+    def test_1242_nftables_politique_accept_inactif(self):
+        self.simuler(iptables=(0, IPT_OUVERT), nft=(0, self.NFT_YNH_121.replace("policy drop", "policy accept")))
+        self.assertEqual(self.module.firewall_state(), "inactive")
+
+    def test_1242_rien_de_lisible_inconnu(self):
+        self.simuler()
+        self.assertIsNone(self.module.firewall_state())
 
     def test_ufw_actif(self):
         self.simuler(ufw=(0, UFW_ACTIF))
