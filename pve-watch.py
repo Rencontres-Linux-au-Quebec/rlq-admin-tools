@@ -45,7 +45,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.0.20261204.171403"
+__version__ = "1.1.20261204.223448"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -96,6 +96,7 @@ I18N = _start()
 if I18N:
     print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator
 T = I18N.tr if I18N else (lambda text: text)       # column titles: translated BEFORE padding
+LANG = (getattr(I18N, "langue", None) or "en") if I18N else "en"    # language passed to host-perf-audit.py
 
 
 def eprint(*args):
@@ -132,6 +133,20 @@ def tag(level):
     return {"ok": color("32", "[OK]  "), "warn": color("33", "[WARN]"), "bad": color("31", "[FAIL]"), "info": "[i]   "}[level]
 
 
+STATES = {"running": "[state] running", "stopped": "[state] stopped", "paused": "[state] paused", "suspended": "[state] suspended"}
+
+
+def label(key):
+    """A short word translated by the catalogue under a prefixed key ("[fw] yes", "[state] running"), so that a bare word such as « yes » is never
+    replaced inside other texts (« --yes »); without translation, the prefix is dropped."""
+    text = T(key)
+    return re.sub(r"^\[\w+\] ", "", text)
+
+
+def state_label(status):
+    return label(STATES[status]) if status in STATES else status
+
+
 def run(cmd, timeout=60, data=None):
     return PVE.run(cmd, timeout=timeout, data=data) if PVE else (None, "")
 
@@ -146,7 +161,7 @@ def gib(n):
 
 def ago(seconds):
     s = int(seconds)
-    return f"{s // 86400} d" if s >= 86400 else f"{s // 3600} h" if s >= 3600 else f"{s // 60} min"
+    return f"{s // 86400} " + label("[unit] d") if s >= 86400 else f"{s // 3600} h" if s >= 3600 else f"{s // 60} min"
 
 
 class Findings:
@@ -186,11 +201,11 @@ def check_host(f, args, resources, info):
         name, used = r.get("storage", "?"), pct(r.get("disk", 0), r.get("maxdisk", 0))
         storages.append((name, used))
         if r.get("status") not in (None, "available"):
-            f.add("bad", f"storage-down:{name}", "host", f"storage {name} is {r.get('status')}", [f"pvesm status --storage {name}"])
+            f.add("bad", f"storage-down:{name}", "host", f"storage {name}: state {r.get('status')}", [f"pvesm status --storage {name}"])
         elif used >= max(args.storage_warn, 95):
-            f.add("bad", f"storage-full:{name}", "host", f"storage {name} is {used:.0f} % full", [f"pvesm status --storage {name}"])
+            f.add("bad", f"storage-full:{name}", "host", f"storage {name}: used {used:.0f} %", [f"pvesm status --storage {name}"])
         elif used >= args.storage_warn:
-            f.add("warn", f"storage-full:{name}", "host", f"storage {name} is {used:.0f} % full", [f"pvesm status --storage {name}"])
+            f.add("warn", f"storage-full:{name}", "host", f"storage {name}: used {used:.0f} %", [f"pvesm status --storage {name}"])
     row["storages"] = storages
     code, out = run(["zpool", "status", "-x"], 60)
     if code is not None and out.strip() and "all pools are healthy" not in out and "no pools available" not in out:
@@ -281,9 +296,9 @@ def host_health(f):
     path = os.path.join(SCRIPT_DIR, "host-perf-audit.py")
     if not os.path.isfile(path):
         return None
-    env = dict(os.environ, NO_COLOR="1", TERM="dumb", NGINX_TOOLS_CONFIG_VUE="1", HOST_PERF_AUDIT_LANG="en")
+    env = dict(os.environ, NO_COLOR="1", TERM="dumb", NGINX_TOOLS_CONFIG_VUE="1", HOST_PERF_AUDIT_LANG=LANG)
     try:
-        r = subprocess.run([sys.executable, path, "--health", "--no-guests", "--no-collect", "--lang", "en"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        r = subprocess.run([sys.executable, path, "--health", "--no-guests", "--no-collect", "--lang", LANG], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            stdin=subprocess.DEVNULL, universal_newlines=True, errors="replace", timeout=600, env=env)
     except (OSError, subprocess.SubprocessError) as problem:
         f.add("warn", "host-health-error", "host", f"host-perf-audit.py --health did not run: {problem}")
@@ -291,7 +306,7 @@ def host_health(f):
     for line in r.stdout.splitlines():
         m = re.match(r"\s*\[(FAIL|WARN)\]\s+(.*)$", line)
         if m:
-            text = m.group(2).strip()
+            text = m.group(2).strip().replace("\u2014", "-").replace("\u2013", "-")      # long dashes of the output of host-perf-audit.py: never shown
             f.add("bad" if m.group(1) == "FAIL" else "warn", "hpa:" + re.sub(r"\d+(\.\d+)?", "N", text)[:80], "host", text, ["host-perf-audit.py --health"])
     return r.returncode
 
@@ -333,15 +348,15 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
     prefix = f"pct exec {vmid} --" if g["kind"] == "lxc" else f"qm guest exec {vmid} --"
     if row["status"] != "running":
         if g["onboot"]:
-            f.add("bad", f"stopped:{vmid}", vmid, f"{who} is {row['status']} although it starts with the host (onboot=1)",
+            f.add("bad", f"stopped:{vmid}", vmid, f"{who}: state {state_label(row['status'])} although it starts with the host (onboot=1)",
                   [f"{'pct' if g['kind'] == 'lxc' else 'qm'} start {vmid}", f"journalctl -u pve-container@{vmid} -n 30 --no-pager" if g["kind"] == "lxc" else f"qm status {vmid} --verbose"])
         return row
     if row.get("lock"):
-        f.add("info", f"lock:{vmid}", vmid, f"{who} is locked ({row['lock']})")
+        f.add("info", f"lock:{vmid}", vmid, f"{who}: locked ({row['lock']})")
     if row.get("uptime") and row["uptime"] < 3600:
-        f.add("info", f"restarted:{vmid}", vmid, f"{who} started {ago(row['uptime'])} ago")
+        f.add("info", f"restarted:{vmid}", vmid, f"{who}: restarted, up for {ago(row['uptime'])}")
     if row.get("maxmem") and pct(row["mem"], row["maxmem"]) >= args.mem_warn:
-        f.add("warn", f"mem:{vmid}", vmid, f"{who}: memory {pct(row['mem'], row['maxmem']):.0f} % used ({gib(row['mem'])} of {gib(row['maxmem'])} GiB)",
+        f.add("warn", f"mem:{vmid}", vmid, f"{who}: memory {pct(row['mem'], row['maxmem']):.0f} % used ({gib(row['mem'])}/{gib(row['maxmem'])} GiB)",
               [f"{prefix} sh -c 'ps -eo rss,comm --sort=-rss | head -8'"])
     if g["kind"] == "lxc" and row.get("maxdisk"):
         used = pct(row["disk"], row["maxdisk"])
@@ -381,13 +396,13 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
     up = dict(re.findall(r"(\w+)=(\d+)", " ".join(parts.get("updates", []))))
     row["updates"] = int(up.get("all", 0))
     if int(up.get("security", 0)):
-        f.add("warn", f"security:{vmid}", vmid, f"{who}: {up['security']} security updates pending ({up.get('all', '?')} updates in all)",
+        f.add("warn", f"security:{vmid}", vmid, f"{who}: security updates pending: {up['security']} ({up.get('all', '?')} updates in all)",
               [f"{prefix} sh -c 'apt-get -s upgrade | grep ^Inst | grep -i security | head -20'"])
     for line in parts.get("df", []):
         c = line.split()
         if len(c) >= 3 and c[0].rstrip("%").isdigit() and int(c[0].rstrip("%")) >= args.disk_warn:
             used = int(c[0].rstrip("%"))
-            f.add("bad" if used >= 97 else "warn", f"df:{vmid}:{c[2]}", vmid, f"{who}: {c[2]} is {used} % full ({int(c[1]) // 1024} MiB free)",
+            f.add("bad" if used >= 97 else "warn", f"df:{vmid}:{c[2]}", vmid, f"{who}: file system {c[2]} {used} % full ({int(c[1]) // 1024} MiB free)",
                   [f"{prefix} sh -c '" + DISK_USAGE + f"{c[2]} 2>/dev/null | sort -h | tail -15'"])
     version = (parts.get("suite") or [""])[0]
     row["suite"] = (re.search(r"\d+\.\d+\.\d{8}\.\d{6}", version) or [""])[0]
@@ -402,7 +417,7 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
         seen[vmid] = max(a[0] for a in alerts)
     if new:
         latest = new[-1]
-        f.add("warn", f"app-alerts:{vmid}:{latest[0]}", vmid, f"{who}: {len(new)} new alerts of the programs of the suite, the latest at {latest[0]}: "
+        f.add("warn", f"app-alerts:{vmid}:{latest[0]}", vmid, f"{who}: new alerts of the programs of the suite: {len(new)}, the latest at {latest[0]}: "
               + " - ".join(x for x in latest[1:3] if x and x != "-")[:160], [f"{prefix} /opt/rlq-admin-tools/web-monitor.py --alert-history 1"])
     return row
 
@@ -539,26 +554,30 @@ def notify(f, state, host, args, history_entries):
 def print_table(host_row, rows):
     print(f"\nOVERVIEW OF THE PROXMOX HOST {host_row['node']} - {time.strftime('%Y-%m-%d %H:%M')}")
     if host_row.get("maxmem"):
-        print(f"  host: CPU {host_row['cpu']:.0f} % · memory {gib(host_row['mem'])}/{gib(host_row['maxmem'])} GiB ({pct(host_row['mem'], host_row['maxmem']):.0f} %)"
+        print(f"  host: CPU {host_row['cpu']:.0f} % · memory {gib(host_row['mem'])}/{gib(host_row['maxmem'])} GiB · {pct(host_row['mem'], host_row['maxmem']):.0f} %"
               f" · up {ago(host_row['uptime'])}")
     if host_row.get("storages"):
         print("  storages: " + ", ".join(f"{n} {u:.0f} %" for n, u in host_row["storages"]))
     if host_row.get("metrics") is not None:
-        print("  graphs (metric server): " + (", ".join(host_row["metrics"]) or "none"))
+        print("  graphs (metric server): " + ", ".join(host_row["metrics"]) if host_row["metrics"] else "  graphs (metric server): none")
     heads = (T("ID"), T("NAME"), T("TYPE"), T("STATE"), T("CPU"), T("MEMORY"), T("DISK"), T("UP"), T("FIREWALL"), T("UPDATES"), T("ALERTS 24h"), T("VERDICT"))
-    widths = (5, 18, 4, 8, 5, 11, 5, 6, 8, 7, 10, 7)
-    print("  " + " ".join(h.ljust(w) for h, w in zip(heads, widths)))
+    rows_cells = []
     for r in rows:
         running = r["status"] == "running"
-        cells = (r["vmid"], r["name"][:18], r["kind"], r["status"][:8],
-                 f"{r.get('cpu', 0):.0f} %" if running else "-",
-                 f"{gib(r['mem'])}/{gib(r['maxmem'])} G" if running and r.get("maxmem") else "-",
-                 f"{pct(r['disk'], r['maxdisk']):.0f} %" if running and r.get("maxdisk") and r["kind"] == "lxc" else "-",
-                 ago(r["uptime"]) if running and r.get("uptime") else "-",
-                 T("yes") if r.get("firewall") else T("NO") if "firewall" in r else "?",
-                 str(r["updates"]) if "updates" in r else "?", str(r["alerts"]) if "alerts" in r else "?", "")
-        line = " ".join(str(c).ljust(w) for c, w in zip(cells, widths))
-        print("  " + line.rstrip() + " " + tag(r["verdict"]))
+        rows_cells.append((r["vmid"], r["name"][:18], r["kind"], state_label(r["status"]),
+                           f"{r.get('cpu', 0):.0f} %" if running else "-",
+                           f"{gib(r['mem'])}/{gib(r['maxmem'])} G" if running and r.get("maxmem") else "-",
+                           f"{pct(r['disk'], r['maxdisk']):.0f} %" if running and r.get("maxdisk") and r["kind"] == "lxc" else "-",
+                           ago(r["uptime"]) if running and r.get("uptime") else "-",
+                           label("[fw] yes") if r.get("firewall") else label("[fw] NO") if "firewall" in r else "?",
+                           str(r["updates"]) if "updates" in r else "?", str(r["alerts"]) if "alerts" in r else "?"))
+    # every column as wide as its title or its widest cell (titles change with the language): the columns stay aligned
+    widths = [max([len(h)] + [len(str(c[k])) for c in rows_cells]) for k, h in enumerate(heads[:-1])]
+    print("  " + " ".join(h.ljust(w) for h, w in zip(heads, widths)) + " " + heads[-1])
+    for r, cells in zip(rows, rows_cells):
+        numbers = {0, 4, 6, 9, 10}                         # ID, CPU, DISK, UPDATES, ALERTS: right-aligned
+        line = " ".join(str(c).rjust(w) if k in numbers else str(c).ljust(w) for k, (c, w) in enumerate(zip(cells, widths)))
+        print("  " + line + " " + tag(r["verdict"]))
 
 
 def print_findings(f):
@@ -569,7 +588,7 @@ def print_findings(f):
     for level, _key, _scope, text, commands in f.sorted():
         print(f"  {tag(level)} {text}")
         for c in commands[:3]:
-            print(f"           $ {c}")
+            print(f"         $ {c}")
 
 
 # ---------------------------------------------------------------------------------------------------------------- metrics (InfluxDB, Grafana)

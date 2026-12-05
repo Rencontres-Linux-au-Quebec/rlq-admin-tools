@@ -35,6 +35,18 @@ PCT = r'''case "$1" in
 esac'''
 
 
+class RepairUtf8(unittest.TestCase):
+    """qm guest exec gives the UTF-8 output of a VM read as Latin-1: apps/_pve.py reads it again."""
+    def test_repair(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_pve", script_path("apps/_pve.py"))
+        pve = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pve)
+        self.assertEqual(pve.repair_utf8("R\u00c3\u00a9cidivistes fail2ban \u00c3\u00a0 surveiller"), "Récidivistes fail2ban à surveiller")
+        self.assertEqual(pve.repair_utf8("Récidivistes"), "Récidivistes")
+        self.assertEqual(pve.repair_utf8("plain ✔ text"), "plain ✔ text")
+
+
 class PveConfigSync(EnvTest):
     def setUp(self):
         super().setUp()
