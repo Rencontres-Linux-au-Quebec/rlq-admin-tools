@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.240.20261204.154017"
+__version__ = "1.241.20261204.193346"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4487,7 +4487,9 @@ class Bans:
                   and not any(j == jail and epoch <= u <= instant for u, j in lifted)]
         return max(active) if active else None
 
-    BANNER_COLUMNS = (39, 26, 20, 19, 36)    # 1.220: widths of the address (39 = longest IPv6), owner (1.230), jail, start and end columns of the banner
+    BANNER_COLUMNS = (39, 40, 22, 19, 36)    # 1.220: widths of the address (39 = longest IPv6), owner (1.230), jail, start and end columns of the banner
+    #                                          1.241: owner 26 -> 40 ("DigitalOcean, LLC (DE)" and the long names of the registries), jail 20 -> 22
+    #                                          ("nginx-sensitive-files" is 21 characters: it pushed the start column of its line)
     BANNER_ISP_WAIT = 12                     # 1.230: seconds a new ban waits for its owner and country (RDAP answers within 10 s), then is shown anyway
 
     @classmethod
@@ -4495,7 +4497,12 @@ class Bans:
         """1.220: one line of the banner, in columns; the titles of the header use the same widths, so they line up with the rows.
         1.230: the owner of the address (ISP, country) is in the column right after the address."""
         wa, wo, wj, ws, we = cls.BANNER_COLUMNS
-        return f"{tag} {str(address):<{wa}} {str(owner)[:wo]:<{wo}} {str(jail):<{wj}} {str(start):<{ws}} {str(end):<{we}} {reason}"
+        owner = str(owner)
+        if len(owner) > wo:                  # 1.241: a cut name ends with an ellipsis (U+2026, not mistaken for the whole name); the country stays
+            pays = re.search(r" \([A-Z]{2}\)$", owner)
+            fin = pays.group(0) if pays else ""
+            owner = owner[:wo - 1 - len(fin)].rstrip() + "\u2026" + fin
+        return f"{tag} {str(address):<{wa}} {owner:<{wo}} {str(jail):<{wj}} {str(start):<{ws}} {str(end):<{we}} {reason}"
 
     def banner_owner(self, address, owner, country):
         """1.230: "Name (CC)" for the column of the owner: the registered organisation or network name, then the country; "-" while unknown."""
