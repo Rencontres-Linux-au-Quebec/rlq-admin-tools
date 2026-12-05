@@ -178,6 +178,30 @@ class LeveeDeBannissement1205(unittest.TestCase):
         self.assertEqual(len(journal[self.programme.ipaddress.ip_address("198.51.100.7")]), 2)
 
 
+class ColonnesDuBandeau1241(unittest.TestCase):
+    """1.241: the owner column is 40 wide (it cut "Digital Ocean Inc administ"), the jail column 22 ("nginx-sensitive-files", 21
+    characters, pushed the start column); a cut owner ends with an ellipsis (U+2026) and keeps its country."""
+
+    def test_colonnes(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+            chemin = f.name
+        try:
+            module = charger_programme(chemin)
+            ligne = module.Bans.banner_row
+            courte = ligne("[BAN]", "45.148.10.187", "ABUSE DEP (AD)", "nginx-sensitive-files", "2026-12-04 07:34:50", "e", "r")
+            longue = ligne("[BAN]", "139.59.27.160", "Digital Ocean Inc administrative contact for network (US)", "nginx-catchall",
+                           "2026-12-04 11:46:45", "e", "r")
+            debut = len("[BAN] ") + sum(module.Bans.BANNER_COLUMNS[:3]) + 3
+            self.assertEqual(courte.index("2026-12-04"), debut)
+            self.assertEqual(longue.index("2026-12-04"), debut)
+            self.assertGreaterEqual(module.Bans.BANNER_COLUMNS[1], 40)
+            self.assertIn("Digital Ocean Inc administrative", longue)
+            self.assertIn("\u2026 (US) nginx-catchall", longue)
+            self.assertIn("UCLOUD INFORMATION TECHNOLOGY", ligne("[BAN]", "1.1.1.1", "UCLOUD INFORMATION TECHNOLOGY (HK)", "j", "s", "e", "r"))
+        finally:
+            os.unlink(chemin)
+
+
 if __name__ == "__main__":
     unittest.main()
 

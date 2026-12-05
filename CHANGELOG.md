@@ -1207,6 +1207,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.241.20261204.193346 - Ban banner: wider owner column (40) and jail column (22)
+
+- Title: the owner of a banned address is shown on 40 characters instead of 26; the jail column is 22 wide.
+- Reason for the request: in the ban banner, the third column (owner of the address) cut the names ("Digital Ocean Inc
+  administ", "UCLOUD INFORMATION TECHNOL"), and "nginx-sensitive-files" (21 characters) pushed the start column of its line.
+- Changes: app-log-live.py: Bans.BANNER_COLUMNS (39, 26, 20, 19, 36) -> (39, 40, 22, 19, 36); Bans.banner_row: a name longer than
+  the column ends with an ellipsis (one character, U+2026, on screen) and keeps its country " (CC)". The header line uses the same widths. New test class
+  ColonnesDuBandeau1241 in nginx-tools-tests/test_app_log_live_fail2ban.py. __version__ set to 1.241.20261204.193346.
+- Bugs fixed: symptom: owner names cut without a mark, country lost, start column shifted on nginx-sensitive-files lines.
+  Diagnosis: columns too narrow. Fix: wider columns, cut names marked with an ellipsis and the country kept.
+- Safeguards and edge cases: a name without a country only gets the ellipsis; short names are unchanged; the line is 16 characters
+  longer.
+- Checks performed: py_compile; the rows of the report rebuilt with the new widths (start column at the same place for every
+  jail); test_app_log_live_fail2ban, test_app_log_live_ban, test_app_log_live_pare_feu, test_app_log_live_propres_sondes,
+  test_app_log_live_service_en_fond, test_app_log_live_services OK; ruff: no new finding.
+- Action required: git pull in /opt/rlq-admin-tools, then restart the service of app-log-live (or its --live session).
+
 ### 1.240.20261204.154017 - Health: the restart command is shown exactly ("systemctl start", never "systemctl début")
 
 - Title: the commands of the "restart: ... ; cause: ..." hint are protected from the second translation.
