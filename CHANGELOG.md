@@ -3659,6 +3659,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-watch.py
 
+### 1.1.20261204.223448 - Table columns aligned, French messages consistent, VM text readable
+
+- Title: the columns of the table of the guests stay aligned in every language; the messages of the problems all read « guest : text » in French; host-perf-audit.py speaks the language of pve-watch.py; accents of a VM no longer garbled.
+- Reason for the request: on the server proxmox1, the administrator saw alignment problems: the verdict of each row did not fall under the title VERDICT (title ALERTES 24h wider than its column, padding of the last column removed), « 102 (yuno): » next to « 100 (tailscale) : », « est stopped », « host: », « none », lines of host-perf-audit.py in English with long dashes, and « RÃ©cidivistes » in the alerts of the VM 430.
+- Changes: print_table (each column as wide as its translated title or its widest cell, numbers right-aligned, verdict always in its own column); new label and state_label (short words translated under a prefixed key: « [state] running », « [fw] yes », « [unit] d », so that a bare word such as « yes » never changes « --yes »); messages of check_guest and check_host rewritten so that the colon after the guest is part of a translated fragment (« : state », « : locked (», « : restarted, up for », « : security updates pending: », « : file system », « : new alerts of the programs of the suite: », « storage X: used N % », « storage X: state »); memory shown as 19/20 GiB; host line and « graphs (metric server): none » translatable; ago() shows days as « j » in French; host_health runs host-perf-audit.py in the display language (LANG) and replaces its long dashes by « - »; command lines under a problem aligned with its text. lang/pve-watch.fr.po updated; nginx-tools-tests/test_pve_watch.py (alignment checked in English and in French, French messages, --yes kept in the French help).
+- Bugs fixed: (1) symptom: verdicts shifted in the table; diagnosis: fixed widths smaller than the French titles and rstrip() of the row before the verdict; fix: widths computed from the titles and the cells. (2) symptom: « 102 (yuno): 52 nouvelles alertes » next to « 101 (...) : services en échec »; diagnosis: some messages started with a number right after « : », a fragment the catalogue could not translate; fix: the colon is always followed by fixed words. (3) symptom: « est stopped », « host: », « none »; diagnosis: values not passed to the catalogue; fix: label / state_label and full translatable strings. (4) symptom: English lines with long dashes from host-perf-audit.py; diagnosis: it was forced to --lang en; fix: same language as pve-watch.py, long dashes replaced. (5) symptom: « RÃ©cidivistes » for the VM 430; diagnosis: qm guest exec returns UTF-8 read as Latin-1; fix: apps/_pve.py repair_utf8.
+- Safeguards and edge cases: a long name is still cut at 18 characters; a problem already notified with its old wording comes back once as new (its key now depends on the language of host-perf-audit.py for the lines of that program).
+- Checks performed: py_compile; nginx-tools-tests/test_pve_watch.py (6 tests, new test_table_aligned_in_french) and test_pve_config_sync.py (7 tests, new RepairUtf8); test_i18n without pve failure.
+- Action required: update the suite on the host (git pull), run pve-watch.py again; a few problems may be announced once more as new because of their new wording.
+
 ### 1.0.20261204.171403 - Overview of the Proxmox host and of all its containers and VMs, alerts when a problem is new, metrics for Grafana
 
 - Title: new program run on the Proxmox host: one table for the host and every guest, the problems found worst first, alerts (journal, e-mail, Odoo thread) when something is new, history of the problems, and the configuration of the metric server of Proxmox towards InfluxDB for the graphs of Grafana.
@@ -3670,6 +3680,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: on the Proxmox host, run pve-watch.py once and read the problems; put the guests saved another way in BACKUP_EXCLUDE (/etc/default/pve-watch.conf); then pve-watch.py --install-timer. For the graphs: install InfluxDB 2 and Grafana in a container (doc/fr/pve-tools.md), write METRICS_SERVER and METRICS_TOKEN in /etc/default/pve-watch.conf (mode 600), then pve-watch.py --metrics-setup.
 
 ## apps/_pve.py
+
+### 1.1.20261204.223448 - Text of a VM read again as UTF-8
+
+- Title: the output of a command run in a VM (qm guest exec) keeps its accents.
+- Reason for the request: pve-watch.py showed « RÃ©cidivistes fail2ban Ã  surveiller » for the VM 430 (bbb30.dev).
+- Changes: new function repair_utf8, used by exec_in for the answers of the QEMU guest agent.
+- Bugs fixed: symptom: accents garbled in what comes from a VM (pve-watch.py), and the same would have happened to a file of /etc/default read from a VM by pve-config-sync.py (a merge could then have written the garbled text back); diagnosis: the agent returns the UTF-8 bytes of the VM as Latin-1 characters in its JSON; fix: those characters are read again as UTF-8, text that is not in that state is left unchanged.
+- Safeguards and edge cases: plain ASCII and text with real accents unchanged; containers (pct exec) not concerned.
+- Checks performed: nginx-tools-tests/test_pve_config_sync.py RepairUtf8.
+- Action required: none.
 
 ### 1.0.20261204.171403 - Shared helpers of the programs that run on the Proxmox host
 

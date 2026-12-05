@@ -151,11 +151,7 @@ msgstr "ALERTES 24h"
 msgid "VERDICT"
 msgstr "VERDICT"
 
-msgid "yes"
-msgstr "oui"
 
-msgid "NO"
-msgstr "NON"
 
 msgid "\nPROBLEMS FOUND, worst first"
 msgstr "\nPROBLÈMES TROUVÉS, les plus graves d'abord"
@@ -193,8 +189,6 @@ msgstr "  Alerte : rien à envoyer"
 msgid "  Alert: "
 msgstr "  Alerte : "
 
-msgid " although it starts with the host (onboot=1)"
-msgstr " alors qu'il démarre avec l'hôte (onboot=1)"
 
 msgid ": no active firewall (no DROP or REJECT rule in iptables or nftables, ufw inactive): every port is open"
 msgstr " : aucun pare-feu actif (aucune règle DROP ou REJECT dans iptables ou nftables, ufw inactif) : tous les ports sont ouverts"
@@ -208,14 +202,10 @@ msgstr " : fail2ban est "
 msgid ": a restart is required (new kernel or libraries) - at a quiet hour"
 msgstr " : un redémarrage est requis (nouveau noyau ou bibliothèques) - à une heure calme"
 
-msgid " security updates pending ("
-msgstr " mises à jour de sécurité en attente ("
 
 msgid " updates in all)"
 msgstr " mises à jour en tout)"
 
-msgid " % full ("
-msgstr " % plein ("
 
 msgid " MiB free)"
 msgstr " Mio libres)"
@@ -235,8 +225,6 @@ msgstr " % utilisée ("
 msgid " GiB)"
 msgstr " Gio)"
 
-msgid " new alerts of the programs of the suite, the latest at "
-msgstr " nouvelles alertes des programmes de la suite, la dernière à "
 
 msgid ": no answer from inside"
 msgstr " : aucune réponse de l'intérieur"
@@ -244,17 +232,9 @@ msgstr " : aucune réponse de l'intérieur"
 msgid ": inside not looked at: "
 msgstr " : intérieur non examiné : "
 
-msgid " started "
-msgstr " démarré il y a "
 
-msgid " ago"
-msgstr ""
 
-msgid "storage "
-msgstr "stockage "
 
-msgid " is "
-msgstr " est "
 
 msgid "ZFS: pool not healthy: "
 msgstr "ZFS : pool en mauvais état : "
@@ -333,3 +313,69 @@ msgstr "  Non fait."
 
 msgid "back to normal"
 msgstr "retour à la normale"
+
+msgid " although it starts with the host (onboot=1)"
+msgstr " alors qu'il démarre avec l'hôte (onboot=1)"
+
+msgid ": locked ("
+msgstr " : verrouillé ("
+
+msgid ": restarted, up for "
+msgstr " : redémarré, en marche depuis "
+
+msgid ": security updates pending: "
+msgstr " : mises à jour de sécurité en attente : "
+
+msgid ": file system "
+msgstr " : système de fichiers "
+
+msgid " % full ("
+msgstr " % plein ("
+
+msgid ": new alerts of the programs of the suite: "
+msgstr " : nouvelles alertes des programmes de la suite : "
+
+msgid ", the latest at "
+msgstr ", la dernière à "
+
+msgid "storage "
+msgstr "stockage "
+
+msgid "  host: CPU "
+msgstr "  hôte : CPU "
+
+msgid " GiB · "
+msgstr " Gio · "
+
+msgid "  graphs (metric server): none"
+msgstr "  graphiques (serveur de métriques) : aucun"
+
+msgid "[fw] yes"
+msgstr "oui"
+
+msgid "[fw] NO"
+msgstr "NON"
+
+msgid "[state] running"
+msgstr "en marche"
+
+msgid "[state] stopped"
+msgstr "arrêté"
+
+msgid "[state] paused"
+msgstr "en pause"
+
+msgid "[state] suspended"
+msgstr "suspendu"
+
+msgid ": state "
+msgstr " : état "
+
+msgid ": used "
+msgstr " : utilisé à "
+
+msgid "[unit] d"
+msgstr "j"
+
+msgid " ago (more than "
+msgstr " (plus de "

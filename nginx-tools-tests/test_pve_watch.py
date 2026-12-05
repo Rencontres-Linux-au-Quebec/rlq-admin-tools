@@ -75,26 +75,50 @@ class PveWatch(EnvTest):
     def test_overview_and_problems(self):
         code, out = self.watch()
         self.assertEqual(code, 2, out)
-        self.assertRegex(out, r"(?m)^  105 +odoo18 +lxc +running .* yes ")
-        self.assertIn("106 (dev) is stopped although it starts with the host (onboot=1)", out)
+        self.assertRegex(out, r"(?m)^  +105 +odoo18 +lxc +running .* yes ")
+        self.assertIn("106 (dev): state stopped although it starts with the host (onboot=1)", out)
         self.assertIn("433 (bbb3): no active firewall", out)
-        self.assertIn("storage local-zfs is 97 % full", out)
-        self.assertNotIn("storage local is", out)
+        self.assertIn("storage local-zfs: used 97 %", out)
+        self.assertNotIn("storage local:", out)
         self.assertIn("Proxmox task vzdump failed (1 times", out)
         self.assertNotIn("qmstart", out)                                  # older than 24 hours
         self.assertIn("433 (bbb3): last backup", out)
         self.assertNotIn("105 (odoo18): last backup", out)
         self.assertIn("106 (dev): no backup", out)
-        self.assertIn("433 (bbb3): memory 94 % used", out)
-        self.assertIn("105 (odoo18): / is 96 % full (39 MiB free)", out)
-        self.assertIn("1 new alerts of the programs of the suite", out)
+        self.assertIn("433 (bbb3): memory 94 % used (7.5/8.0 GiB)", out)
+        self.assertIn("105 (odoo18): file system / 96 % full (39 MiB free)", out)
+        self.assertIn("new alerts of the programs of the suite: 1,", out)
         self.assertIn("Attack: 40 attempts", out)
+        # aligned columns: every row of the table has its verdict at the same column as the title VERDICT
+        table = out.split("OVERVIEW OF THE PROXMOX HOST", 1)[1].split("PROBLEMS FOUND", 1)[0].splitlines()
+        head = next(l for l in table if "VERDICT" in l)
+        rows = [l for l in table if l.rstrip().endswith(("[OK]", "[WARN]", "[FAIL]"))]
+        self.assertEqual(len(rows), 3, table)
+        self.assertEqual({l.index("[") for l in rows}, {head.index("VERDICT")}, "\n".join(table))
+
         self.assertIn("no external metric server", out)
         # BACKUP_EXCLUDE: saved another way
         code, out = self.watch("--backup-exclude", "106,433")
         self.assertNotIn("no backup", out)
         self.assertNotIn("last backup", out)
         self.assertNotIn("new alerts of the programs", out)                # already seen at the previous run
+
+    def test_table_aligned_in_french(self):
+        r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", "fr", "--no-host-health", "--no-config-check", "--chat-thread", ""],
+                           capture_output=True, text=True, env=self.env, timeout=180, stdin=subprocess.DEVNULL)
+        out = r.stdout
+        table = out.split("VUE D'ENSEMBLE", 1)[1].split("PROBLÈMES TROUVÉS", 1)[0].splitlines()
+        head = next(l for l in table if "VERDICT" in l)
+        rows = [l for l in table if l.rstrip().endswith(("[OK]", "[WARN]", "[FAIL]"))]
+        self.assertEqual({l.index("[") for l in rows}, {head.index("VERDICT")}, "\n".join(table))
+        self.assertIn("en marche", out)
+        self.assertIn("106 (dev) : état arrêté alors qu'il démarre avec l'hôte", out)
+        self.assertIn("433 (bbb3) : aucun pare-feu actif", out)
+        self.assertIn("stockage local-zfs : utilisé à 97 %", out)
+        self.assertRegex(out, r"433 \(bbb3\) : dernière sauvegarde il y a \d+ j \(plus de 36 h\)")
+        r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", "fr", "--help"], capture_output=True, text=True, env=self.env, timeout=60)
+        self.assertIn("--yes", r.stdout)                                  # a translated short word never changes an option
+        self.assertNotIn("--oui", r.stdout)
 
     def test_alert_only_when_new_then_back_to_normal(self):
         mail = self.env["PVE_WATCH_MAIL_FILE"]
@@ -113,8 +137,8 @@ class PveWatch(EnvTest):
         self.assertEqual(code, 0, out)
         self.assertIn("back to normal", open(mail, encoding="utf-8").read())
         code, out = self.watch("--alert-history", "1")
-        self.assertIn("(solved) 106 (dev) is stopped", out)
-        self.assertIn("storage local-zfs is 97 % full", out)
+        self.assertIn("(solved) 106 (dev): state stopped", out)
+        self.assertIn("storage local-zfs: used 97 %", out)
 
     def test_json(self):
         r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", "en", "--no-host-health", "--no-config-check", "--json", "--no-inside"],

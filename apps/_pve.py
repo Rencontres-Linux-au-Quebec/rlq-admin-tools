@@ -20,7 +20,7 @@ import re
 import shutil
 import subprocess
 
-__version__ = "1.0.20261204.171403"
+__version__ = "1.1.20261204.223448"
 
 PVE_DIR = os.environ.get("PVE_TOOLS_PVE_DIR", "/etc/pve")         # the variable: tests only
 VM_STDIN_MAX = 960 * 1024        # bytes per "qm guest exec --pass-stdin" (the agent takes at most 1 MiB of input)
@@ -119,10 +119,19 @@ def exec_in(vmid, kind, script, timeout=120, data=None):
         answer = json.loads(out)
     except ValueError:
         return code if code != 0 else None, out
-    text = (answer.get("out-data") or "") + (answer.get("err-data") or "")
+    text = repair_utf8((answer.get("out-data") or "") + (answer.get("err-data") or ""))
     if answer.get("exited") in (0, False):
         return None, text + "\n(still running when the agent stopped waiting)"
     return answer.get("exitcode", code), text
+
+
+def repair_utf8(text):
+    """qm guest exec returns the output of the VM with its UTF-8 bytes read as Latin-1 (« RÃ©cidivistes »): read them again as UTF-8.
+    Text that is not in that state (plain ASCII, real Latin-1 accents) is returned unchanged."""
+    try:
+        return text.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return text
 
 
 def read_file(vmid, kind, path):
