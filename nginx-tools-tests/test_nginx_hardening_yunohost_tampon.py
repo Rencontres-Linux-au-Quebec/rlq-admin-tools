@@ -2,7 +2,7 @@
 ENVIRONNEMENT = "commun"   # YunoHost profile of nginx-hardening.sh; the test itself runs on any server (fake commands only)
 NATURE_TESTS = "conformité"   # runs the functions only, in a test folder, with fake yunohost and nginx commands
 # Tests of nginx-hardening.sh 2.143: on YunoHost, buffer= and flush= of the access_log go through the conf_regen hook
-# /etc/yunohost/hooks.d/conf_regen/99-nginx, never by editing the files of regen-conf. "regen-conf nginx --force" runs
+# /etc/yunohost/hooks.d/conf_regen/99-nginx_buffer (2.145; 99-nginx before), never by editing the files of regen-conf. "regen-conf nginx --force" runs
 # only when every pending difference is the buffer= flush= suffix added by this program (or the final newline).
 # Covered: hook installed then --force, hand-made change (no --force), check mode, foreign hook left alone,
 # ACCESS_LOG_BUFFER=off (our hook removed), files of regen-conf never edited while application files are,
@@ -52,7 +52,7 @@ class TestYunohostTampon(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="test-rlq-yunohost-tampon-")
         self.bin = os.path.join(self.tmp, "bin")
         self.nginx = os.path.join(self.tmp, "nginx")
-        self.hook = os.path.join(self.tmp, "hooks.d", "conf_regen", "99-nginx")
+        self.hook = os.path.join(self.tmp, "hooks.d", "conf_regen", "99-nginx_buffer")
         os.makedirs(self.bin)
         os.makedirs(os.path.join(self.nginx, "conf.d", "equipe.d"))
         self.ecrire("nginx/nginx.conf", "http {\n include conf.d/*.conf;\n}\n")
@@ -63,7 +63,8 @@ class TestYunohostTampon(unittest.TestCase):
         # fake yunohost: --dry-run prints pending.json; --force is recorded in appels
         self.ecrire("bin/yunohost", "#!/bin/bash\n"
                     f"echo \"$*\" >> {self.tmp}/appels\n"
-                    f"if [[ -d {self.tmp}/pending/nginx ]]; then echo 'Folder pending/nginx already exists' >&2; exit 1; fi\n"
+                    f"for h in {self.tmp}/hooks.d/conf_regen/[0-9]*-nginx; do [[ -e $h ]] && "
+                    "{ echo 'Folder pending/nginx already exists' >&2; exit 1; }; done\n"
                     f"mkdir -p {self.tmp}/pending/nginx\n"
                     f"if [[ \"$*\" == *--dry-run* ]]; then cat {self.tmp}/pending.json; fi\nexit 0\n", 0o755)
         self.script = os.path.join(self.tmp, "fonctions.sh")
@@ -106,17 +107,50 @@ class TestYunohostTampon(unittest.TestCase):
         sortie = self.lancer({"/etc/nginx/conf.d/equipe.conf": {"status": "modified", "diff": DIFF_NOTRE}})
         self.assertTrue(os.path.isfile(self.hook), sortie)
         self.assertTrue(os.access(self.hook, os.X_OK))
-        self.assertIn("buffer=64k flush=10s", self.lire("hooks.d/conf_regen/99-nginx"))
+        self.assertIn("buffer=64k flush=10s", self.lire("hooks.d/conf_regen/99-nginx_buffer"))
         self.assertIn("regen-conf nginx --force", self.appels())
         self.assertIn("1 fichier(s) rendus à regen-conf", sortie)
 
     def test_2144_dossier_en_attente_perime_retire(self):
-        """2.144: YunoHost 12.1 stops on a pending/nginx folder left by an earlier dry run: it is removed first, and after the dry run."""
+        """2.144: a pending/nginx folder left by a dry run is removed (2.145: harmless cleanup, it was not the cause of the failure)."""
         os.makedirs(os.path.join(self.tmp, "pending", "nginx", "etc"))
         sortie = self.lancer({"/etc/nginx/conf.d/equipe.conf": {"status": "modified", "diff": DIFF_NOTRE}})
         self.assertNotIn("a échoué", sortie)
         self.assertIn("regen-conf nginx --force", self.appels())
         self.assertIn("1 fichier(s) rendus à regen-conf", sortie)
+
+    def test_2145_ancien_hook_99_nginx_remplace(self):
+        """2.145: the hook 99-nginx of 2.143 made every "regen-conf nginx" fail on YunoHost 12.1 (pending/nginx created twice):
+        --update removes it and installs 99-nginx_buffer; the dry run then works."""
+        ancien = os.path.join(self.tmp, "hooks.d", "conf_regen", "99-nginx")
+        self.lancer({})                                                    # writes 99-nginx_buffer with the marker
+        shutil.copy(self.hook, ancien)
+        sortie = self.lancer({"/etc/nginx/conf.d/equipe.conf": {"status": "modified", "diff": DIFF_NOTRE}})
+        self.assertFalse(os.path.exists(ancien), sortie)
+        self.assertTrue(os.path.isfile(self.hook))
+        self.assertIn("ancien hook", sortie)
+        self.assertNotIn("a échoué", sortie)
+        self.assertIn("regen-conf nginx --force", self.appels())
+
+    def test_2145_ancien_hook_signale_en_verification(self):
+        ancien = os.path.join(self.tmp, "hooks.d", "conf_regen", "99-nginx")
+        self.lancer({})
+        shutil.copy(self.hook, ancien)
+        sortie = self.lancer({}, check="1")
+        self.assertTrue(os.path.exists(ancien))
+        self.assertIn("[FAIL] YunoHost : l'ancien hook", sortie)
+
+    def test_2145_hook_etranger_99_nginx_laisse(self):
+        ancien = os.path.join(self.tmp, "hooks.d", "conf_regen", "99-nginx")
+        self.ecrire("hooks.d/conf_regen/99-nginx", "#!/bin/bash\n# mine\nexit 0\n", 0o755)
+        self.lancer({})
+        self.assertEqual(self.lire("hooks.d/conf_regen/99-nginx"), "#!/bin/bash\n# mine\nexit 0\n")
+        self.assertTrue(os.path.exists(ancien))
+
+    def test_2145_nom_du_hook_par_defaut(self):
+        """The default name must be "<priority>-nginx_<suffix>": a second hook named "nginx" stops YunoHost 12.1."""
+        self.assertIn("/etc/yunohost/hooks.d/conf_regen/99-nginx_buffer}", TEXTE)
+        self.assertNotIn("/etc/yunohost/hooks.d/conf_regen/99-nginx}", TEXTE)
 
     def test_changement_a_la_main_pas_de_force(self):
         sortie = self.lancer({"/etc/nginx/conf.d/equipe.conf": {"status": "modified", "diff": DIFF_NOTRE},
@@ -133,9 +167,9 @@ class TestYunohostTampon(unittest.TestCase):
         self.assertIn("--update installe le hook puis lance", sortie)
 
     def test_hook_etranger_laisse(self):
-        self.ecrire("hooks.d/conf_regen/99-nginx", "#!/bin/bash\n# mine\nexit 0\n", 0o755)
+        self.ecrire("hooks.d/conf_regen/99-nginx_buffer", "#!/bin/bash\n# mine\nexit 0\n", 0o755)
         sortie = self.lancer({"/etc/nginx/conf.d/equipe.conf": {"status": "modified", "diff": DIFF_NOTRE}})
-        self.assertEqual(self.lire("hooks.d/conf_regen/99-nginx"), "#!/bin/bash\n# mine\nexit 0\n")
+        self.assertEqual(self.lire("hooks.d/conf_regen/99-nginx_buffer"), "#!/bin/bash\n# mine\nexit 0\n")
         self.assertNotIn("--force", self.appels())
         self.assertIn("n'a pas été écrit par ce programme", sortie)
 
