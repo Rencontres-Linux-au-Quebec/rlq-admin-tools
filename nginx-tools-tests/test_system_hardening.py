@@ -541,6 +541,43 @@ esac''')
         self.assertIn("pare-feu actif dans ce conteneur", out)
         self.assertEqual(rc, 0, out + err)
 
+    def test_110_yunohost_121_nftables_long_compte_comme_actif(self):
+        """1.10: YunoHost 12.1 filters with nftables (policy drop, no YNH_INPUT). A long ruleset made "nft list ruleset | grep -q"
+        false under pipefail (SIGPIPE): the firewall was reported inactive, and --update reloaded it then reported a failure."""
+        self.machine("debian12", "lxc")
+        self.faux_iptables()
+        self.mock("nft", 'echo "table inet filter {"; echo "  chain input {"; '
+                         'echo "    type filter hook input priority filter; policy drop;"; '
+                         'seq 1 300000 | sed "s/^/      elements = { 10.0.0./"')
+        self.mock("yunohost", f'echo "yunohost $*" >> {self.d}/yunohost.log; exit 0')
+        rc, out, err = self.lancer("--update", "--yes")
+        self.assertIn("pare-feu actif dans ce conteneur", out, out + err)
+        self.assertNotIn("toujours pas actif", out)
+        self.assertNotIn("firewall reload", self.lire(os.path.join(self.d, "yunohost.log")) if os.path.exists(os.path.join(self.d, "yunohost.log")) else "")
+
+    def test_110_ports_yunohost_lus_en_json(self):
+        """1.10: fw_yunohost_allowed reads "yunohost firewall list --output-as json" (12.x list or dictionary, 11.x opened_ports)."""
+        import subprocess
+        texte = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), PROGRAMME), encoding="utf-8").read()
+        debut = texte.index("fw_yunohost_allowed() {")
+        fonction = texte[debut:texte.index("\n}\n", debut) + 3]
+        cas = {
+            '{"tcp": [25, 80, 443, 51969]}': ["25", "80", "443", "51969"],
+            '{"tcp": {"22": {"open": false}, "6000:6010": {"open": true}}}': ["6000:6010"],
+            '{"opened_ports": [22, 80]}': ["22", "80"],
+        }
+        for json_texte, attendu in cas.items():
+            script = ("have() { command -v \"$1\" >/dev/null 2>&1; }\n"
+                      f"yunohost() {{ case \"$*\" in *--output-as*) echo '{json_texte}';; *) printf 'tcp:\\n  - 9\\n';; esac; }}\n"
+                      + fonction + "\nfw_yunohost_allowed\n")
+            r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.stdout.split(), attendu, json_texte + r.stderr)
+        script = ("have() { command -v \"$1\" >/dev/null 2>&1; }\n"
+                  "yunohost() { case \"$*\" in *--output-as*) echo 'pas du json';; *) printf 'tcp:\\n  - 22\\n  - 80\\n';; esac; }\n"
+                  + fonction + "\nfw_yunohost_allowed\n")
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.stdout.split(), ["22", "80"])                       # text fallback
+
     def test_19_bigbluebutton_jamais_modifie(self):
         self.machine("debian12", "lxc")
         self.faux_iptables()

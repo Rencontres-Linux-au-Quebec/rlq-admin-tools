@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.9.20261204.160157"
+readonly SCRIPT_VERSION="1.10.20261204.192351"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -338,7 +338,11 @@ describe_machine() {
 # ------------------------------------------------------------------------------------------------------------------------
 # Packages
 # ------------------------------------------------------------------------------------------------------------------------
-pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+# grep_q (1.10): "grep -q" WITHOUT the SIGPIPE race. Under "set -o pipefail", "cmd | grep -q pattern" can be false while
+# the pattern is there: grep -q stops at the first match and closes the pipe, the writer still writing gets SIGPIPE, and
+# pipefail reports its failure (seen with "nft list ruleset" on YunoHost 12.1). grep without -q reads the whole input.
+grep_q() { grep "$@" >/dev/null; }
+pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep_q "install ok installed"; }
 
 APT_UPDATED=0
 pkg_install() {
@@ -375,7 +379,7 @@ systemd_running() { [[ -d /run/systemd/system ]] || [[ -n "${NGINX_TOOLS_TESTS:-
 # local_firewall_state: "active", "inactive" or "unknown" (the rules cannot be read without root). Defined here: --notify uses it (1.9).
 local_firewall_state() {
     local regles
-    if have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then echo active; return 0; fi
+    if have ufw && ufw status 2>/dev/null | grep_q '^Status: active'; then echo active; return 0; fi
     if have iptables; then
         if ! regles="$(iptables -S INPUT 2>/dev/null)"; then
             is_root || { echo unknown; return 0; }
@@ -384,7 +388,11 @@ local_firewall_state() {
         # A fail2ban chain (f2b-*) alone is not a firewall: it only blocks the banned addresses, so it is not listed here.
         if grep -Eq '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)' <<<"$regles"; then echo active; return 0; fi
     fi
-    if have nft && nft list ruleset 2>/dev/null | grep -Eq 'hook input .*policy (drop|reject)'; then echo active; return 0; fi
+    # 1.10: the ruleset is read first, then searched: neither SIGPIPE nor an exit code of nft (pipefail) can hide a policy drop.
+    if have nft; then
+        regles="$(nft list ruleset 2>/dev/null || true)"
+        if grep -Eq 'hook input .*policy (drop|reject)' <<<"$regles"; then echo active; return 0; fi
+    fi
     echo inactive
 }
 # fail2ban_running: fail2ban installed and its server answering (1.9; used by --notify and step 8).
@@ -1407,7 +1415,7 @@ ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
             warn "$(t "services IPv6 à l'écoute qui seront refusés depuis l'extérieur :" "IPv6 listening services that will be refused from outside:")"
             sed 's/^/      /' <<<"$blocage"
         fi
-        if have ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then
+        if have ufw && ufw status 2>/dev/null | grep_q '^Status: active'; then
             warn "$(t "ufw est actif : un rechargement peut réécrire la politique INPUT ; la vérifier ensuite." "ufw is active: a reload may rewrite the INPUT policy; check it afterwards.")"
         fi
     else
@@ -1576,7 +1584,7 @@ firewall_check() {
             etat="$(local_firewall_state)"
             case "$etat" in
                 active) pass "$(t "pare-feu actif dans ce conteneur" "firewall active in this container")" ;;
-                unknown) warn "$(t "pare-feu non vérifié sans root (iptables -S INPUT)" "firewall not checked without root (iptables -S INPUT)")" ;;
+                unknown) warn "$(t "pare-feu non vérifié sans root (iptables -S INPUT, nft list ruleset)" "firewall not checked without root (iptables -S INPUT, nft list ruleset)")" ;;
                 *)
                     firewall_banner "$(t "AUCUN PARE-FEU DANS CE CONTENEUR : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES" "NO FIREWALL IN THIS CONTAINER: EVERY LISTENING PORT CAN BE REACHED")"
                     echo "  $(t "Le conteneur doit filtrer lui-même son entrée (le pare-feu de Proxmox n'est pas utilisé)." "The container must filter its own input (the Proxmox firewall is not used).")"
@@ -1586,7 +1594,7 @@ firewall_check() {
             etat="$(local_firewall_state)"
             case "$etat" in
                 active) pass "$(t "pare-feu actif (ufw, iptables ou nftables filtre l'entrée)" "firewall active (ufw, iptables or nftables filters the input)")" ;;
-                unknown) warn "$(t "pare-feu non vérifié sans root (iptables -S INPUT)" "firewall not checked without root (iptables -S INPUT)")" ;;
+                unknown) warn "$(t "pare-feu non vérifié sans root (iptables -S INPUT, nft list ruleset)" "firewall not checked without root (iptables -S INPUT, nft list ruleset)")" ;;
                 *)
                     firewall_banner "$(t "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES" "NO ACTIVE FIREWALL: EVERY LISTENING PORT CAN BE REACHED")"
                     echo "  $(t "À faire, avec une session SSH ouverte : ufw allow PORT_SSH/tcp ; ufw allow 80,443/tcp ; ufw enable ; puis ufw status (YunoHost : yunohost firewall reload)" \
@@ -1667,8 +1675,37 @@ fw_confirm() {
     return 1
 }
 
-# fw_yunohost_allowed: TCP ports allowed by the YunoHost firewall (yunohost firewall list), one per line.
+# fw_yunohost_allowed: TCP ports allowed by the YunoHost firewall (yunohost firewall list), one per line. 1.10: read from
+# "--output-as json" first (12.x {"tcp": [25, 80]} or {"tcp": {"25": {"open": true}}}, 11.x "opened_ports"): the text output
+# depends on the terminal; the text parsing stays as a fallback.
 fw_yunohost_allowed() {
+    local json ports_tcp=""
+    json="$(yunohost firewall list --output-as json 2>/dev/null || true)"
+    if [[ -n "$json" ]] && have python3; then
+        ports_tcp="$(printf '%s' "$json" | python3 -c '
+import json, re, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+d = d if isinstance(d, dict) else {}
+def ports(v):
+    if isinstance(v, dict):
+        for k, i in v.items():
+            if not isinstance(i, dict) or i.get("open", True):
+                yield k
+    elif isinstance(v, list):
+        for p in v:
+            yield p
+cles = [k for k in d if str(k).lower() == "tcp"]
+source = [p for k in cles for p in ports(d[k])] if cles else list(ports(d.get("opened_ports") or []))
+for p in source:
+    p = str(p).strip()
+    if re.fullmatch(r"[0-9]+(:[0-9]+)?", p):
+        print(p)
+' 2>/dev/null || true)"
+    fi
+    if [[ -n "$ports_tcp" ]]; then printf '%s\n' "$ports_tcp"; return 0; fi
     yunohost firewall list 2>/dev/null | awk 'tolower($0) ~ /^ *tcp:/ {t = 1; next} /^ *[A-Za-z_]+:/ {t = 0} t && /^ *- [0-9]+/ {print $2}' || true
 }
 
@@ -1729,7 +1766,7 @@ firewall_apply() {
         pass "$(t "règles d'avant copiées :" "previous rules copied:") $copie.v4"
     fi
     if [[ "$(local_firewall_state)" != active ]]; then
-        fail "$(t "le pare-feu n'est toujours pas actif après le changement (iptables -S INPUT)" "the firewall is still not active after the change (iptables -S INPUT)")"
+        fail "$(t "le pare-feu n'est toujours pas actif après le changement (iptables -S INPUT, nft list ruleset)" "the firewall is still not active after the change (iptables -S INPUT, nft list ruleset)")"
         return 0
     fi
     pass "$(t "pare-feu actif dans ce conteneur ; ports ouverts :" "firewall active in this container; open ports:") $(if have yunohost; then fw_yunohost_allowed | tr '\n' ' '; else echo "$ports"; fi)"

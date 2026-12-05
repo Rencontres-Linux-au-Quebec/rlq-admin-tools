@@ -9387,6 +9387,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.10.20261204.192351 - Firewall detection: no more SIGPIPE race on nftables, YunoHost ports read as JSON
+
+- Title: the nftables firewall of YunoHost 12.1 is seen as active; "--update" no longer reloads it and reports a failure.
+- Reason for the request: on the YunoHost container (YunoHost 12.1.43, nftables input policy drop), "system-hardening.sh --update"
+  proposed to enable the YunoHost firewall, ran "yunohost firewall reload", then reported "[FAIL] le pare-feu n'est toujours pas
+  actif après le changement (iptables -S INPUT)". The trace showed "nft list ruleset | grep -Eq 'hook input .*policy (drop|reject)'"
+  answering false.
+- Changes: system-hardening.sh: new function grep_q (grep without -q, output thrown away); local_firewall_state reads
+  "nft list ruleset" into a variable first, then searches it; the ufw and dpkg-query pipelines use grep_q. fw_yunohost_allowed
+  reads "yunohost firewall list --output-as json" first (12.x list or dictionary with "open", 11.x "opened_ports", ranges), the
+  text parsing stays as a fallback. Messages "(iptables -S INPUT)" now name "nft list ruleset" too. Tests: 2 new tests in
+  nginx-tools-tests/test_system_hardening.py. SCRIPT_VERSION set to 1.10.20261204.192351.
+- Bugs fixed: symptom: firewall reported inactive on YunoHost 12.1 while nftables drops the input, then a useless
+  "yunohost firewall reload" and a false failure. Diagnosis: under "set -o pipefail", "nft list ruleset | grep -Eq" stops reading
+  at the first match; when nft is still writing (long ruleset), it gets SIGPIPE and pipefail makes the test false (reproduced:
+  5 false answers out of 5 with a long ruleset, 0 out of 5 after the fix). Fix: output read whole, then searched.
+- Safeguards and edge cases: an exit code of nft no longer hides a policy drop it printed; a port marked "open": false is not
+  counted as allowed; unreadable JSON or python3 missing: text parsing as before; the confirmation before enabling stays.
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); the new nftables test fails on the previous version and passes
+  now; the JSON test covers the 12.x list, the dictionary with a closed port and a range, 11.x and the text fallback;
+  test_system_hardening and test_system_hardening_ipv6: the same 4 failures as main on the test machine (collection account,
+  notify e-mail, rollback), none added.
+- Action required: git pull in /opt/rlq-admin-tools on the YunoHost container, then "sudo system-hardening.sh": step 7 must show
+  the firewall active, with nothing to apply.
+
 ### 1.9.20261204.160157 - Container: its own firewall applied by --update (iptables or YunoHost), fail2ban checked
 
 - Title: an LXC container must filter its own input; --update applies the firewall and starts fail2ban.
