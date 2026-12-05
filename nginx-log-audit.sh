@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.105.20261204.100655"
+readonly SCRIPT_VERSION="2.106.20261205.095611"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1427,8 +1427,11 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
 # (.gz compris). Dit QUELLE règle a produit le 429 avant de conclure à une attaque.
 limites_debit_ip() {
     local ip="$1" f
+    local -a fs=()
     [[ -n "${ERROR_LOG:-}" ]] || return 0
-    for f in "$ERROR_LOG"*; do
+    # shellcheck disable=SC2206  # 2.106: the pattern of the profile (YunoHost) must be expanded
+    if [[ -n "${ERROR_GLOB:-}" ]]; then fs=($ERROR_GLOB*); else fs=("$ERROR_LOG"*); fi
+    for f in "${fs[@]}"; do
         [[ -r "$f" ]] || continue
         lire_journal "$f" 2>/dev/null
     done | grep -F "client: $ip," | grep -F 'limiting requests' \
@@ -1538,6 +1541,10 @@ merge_all_rotations() {
     base_name=$(basename "$base")
     shopt -s nullglob
     local raw_files=("$dir/$base_name" "$dir/$base_name".[0-9]* "$dir/$base_name".[0-9]*.gz "$dir/$base_name".[0-9]*.xz)
+    if [[ "$base_name" == *[*?]* ]]; then       # 2.106: a pattern of the profile (YunoHost: one log per domain)
+        # shellcheck disable=SC2206  # the pattern must be expanded
+        raw_files=($dir/$base_name $dir/$base_name.[0-9]* $dir/$base_name.[0-9]*.gz $dir/$base_name.[0-9]*.xz)
+    fi
     shopt -u nullglob
     local files=()
     if [[ ${#raw_files[@]} -gt 0 ]]; then
@@ -2050,6 +2057,46 @@ if [[ -n "$PROFIL_CATCHALL" ]]; then CATCHALL_LOG="/var/log/nginx/$PROFIL_CATCHA
 STATE_DIR="${NGINX_LOG_AUDIT_STATE_DIR:-$HOME/.local/state/nginx-log-audit}"
 mkdir -p "$STATE_DIR"
 
+# 2.106: a profile pattern with a wildcard (YunoHost: one log per domain, "*-access.log", "*-error.log") was taken as a file
+# name ("ERREUR: impossible de lire /var/log/nginx/*-access.log"). The matching active logs are now read: ACCESS_LOG and
+# ERROR_LOG become a snapshot of them in STATE_DIR (access sorted by time), the new lines are tracked per file, and the
+# rotations (--init-all, investigations) are read through the pattern (ACCESS_GLOB, ERROR_GLOB).
+ACCESS_GLOB=""; ERROR_GLOB=""
+MULTI_ACCESS=(); MULTI_ERROR=()
+# journaux_combines OUT FILE...: the access lines of FILE... sorted by their nginx time ([dd/Mon/yyyy:HH:MM:SS]), stable.
+journaux_combines() {
+    local out="$1"; shift
+    awk 'BEGIN { split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", m, " "); for (i = 1; i <= 12; i++) mo[m[i]] = sprintf("%02d", i) }
+        { k = "00000000000000"
+          if (match($0, /\[[0-9][0-9]\/[A-Za-z][A-Za-z][A-Za-z]\/[0-9][0-9][0-9][0-9]:[0-9][0-9]:[0-9][0-9]:[0-9][0-9]/)) {
+              s = substr($0, RSTART + 1, 20)
+              k = substr(s, 8, 4) mo[substr(s, 4, 3)] substr(s, 1, 2) substr(s, 13, 2) substr(s, 16, 2) substr(s, 19, 2) }
+          print k "\t" $0 }' "$@" 2>/dev/null | sort -s -t "$(printf '\t')" -k1,1 | cut -f2- > "$out"
+}
+if [[ "$APP_NAME" != "odoo" && "$ACCESS_LOG" == *[*?]* ]]; then
+    ACCESS_GLOB="$ACCESS_LOG"
+    shopt -s nullglob
+    # shellcheck disable=SC2206  # the pattern of the profile must be expanded
+    MULTI_ACCESS=($ACCESS_GLOB)
+    shopt -u nullglob
+    if (( ${#MULTI_ACCESS[@]} == 0 )); then
+        echo "ERREUR: aucun journal ne correspond à $ACCESS_GLOB" >&2
+        exit 1
+    fi
+    ACCESS_LOG="$STATE_DIR/${ENV}-access.combined"
+    journaux_combines "$ACCESS_LOG" "${MULTI_ACCESS[@]}"
+    log "Journaux d'accès lus (${#MULTI_ACCESS[@]}) : ${MULTI_ACCESS[*]}"
+fi
+if [[ "$APP_NAME" != "odoo" && "$ERROR_LOG" == *[*?]* ]]; then
+    ERROR_GLOB="$ERROR_LOG"
+    shopt -s nullglob
+    # shellcheck disable=SC2206  # the pattern of the profile must be expanded
+    MULTI_ERROR=($ERROR_GLOB)
+    shopt -u nullglob
+    ERROR_LOG="$STATE_DIR/${ENV}-error.combined"
+    if (( ${#MULTI_ERROR[@]} > 0 )); then cat "${MULTI_ERROR[@]}" > "$ERROR_LOG" 2>/dev/null || : > "$ERROR_LOG"; else : > "$ERROR_LOG"; fi
+fi
+
 if [[ ! -r "$ACCESS_LOG" ]]; then
     echo "ERREUR: impossible de lire $ACCESS_LOG" >&2
     exit 1
@@ -2325,7 +2372,7 @@ if [[ "$DO_BAN_SQLI" == "1" ]]; then
     echo "$n_ok adresses bannies maintenant, $n_deja déjà bannies (ignorées), $n_normal avec activité Odoo normale (non bannies), $n_ko non bannies. Levée : nginx-log-audit.sh --unban IP"
     exit 0
 fi
-ORIG_ACCESS_LOG="$ACCESS_LOG"
+ORIG_ACCESS_LOG="${ACCESS_GLOB:-$ACCESS_LOG}"          # 2.106: the pattern of the profile when there is one (rotations)
 INIT_ALL_TMP_FILES=()
 if [[ "$DO_INIT_ALL" == "1" ]]; then
     echo "--init-all : fusion de tous les fichiers de log disponibles (actifs + tournés + compressés) —"
@@ -2333,7 +2380,7 @@ if [[ "$DO_INIT_ALL" == "1" ]]; then
     echo
 
     MERGED_ACCESS="$STATE_DIR/.init-all-access.$$"
-    mapfile -t ACCESS_FILES_USED < <(merge_all_rotations "$ACCESS_LOG" "$MERGED_ACCESS")
+    mapfile -t ACCESS_FILES_USED < <(merge_all_rotations "$ORIG_ACCESS_LOG" "$MERGED_ACCESS")
     INIT_ALL_TMP_FILES+=("$MERGED_ACCESS")
     if [[ ${#ACCESS_FILES_USED[@]} -eq 0 ]]; then
         echo "ERREUR: aucun fichier access log trouvé pour $ENV (même pas le fichier actif attendu)." >&2
@@ -2345,7 +2392,7 @@ if [[ "$DO_INIT_ALL" == "1" ]]; then
 
     if [[ -r "$ERROR_LOG" || -r "$ERROR_LOG.1" ]]; then
         MERGED_ERROR="$STATE_DIR/.init-all-error.$$"
-        mapfile -t ERROR_FILES_USED < <(merge_all_rotations "$ERROR_LOG" "$MERGED_ERROR")
+        mapfile -t ERROR_FILES_USED < <(merge_all_rotations "${ERROR_GLOB:-$ERROR_LOG}" "$MERGED_ERROR")
         INIT_ALL_TMP_FILES+=("$MERGED_ERROR")
         if [[ ${#ERROR_FILES_USED[@]} -gt 0 ]]; then
             echo "Error log — ${#ERROR_FILES_USED[@]} fichiers fusionnés :"
@@ -4257,7 +4304,11 @@ if [[ -n "$LAST_HOURS" ]]; then
     INIT_ALL_TMP_FILES+=("$STATS_SOURCE_FILE")
     trap 'rm -f "${INIT_ALL_TMP_FILES[@]}"' EXIT
 else
-    ACCESS_NEW=$(new_lines "$ACCESS_LOG" "$STATE_DIR/${ENV}-access.pos")
+    if (( ${#MULTI_ACCESS[@]} > 0 )); then       # 2.106: new lines tracked per file (one log per domain)
+        ACCESS_NEW=$(for f in "${MULTI_ACCESS[@]}"; do new_lines "$f" "$STATE_DIR/${ENV}-access.$(basename "$f").pos"; done)
+    else
+        ACCESS_NEW=$(new_lines "$ACCESS_LOG" "$STATE_DIR/${ENV}-access.pos")
+    fi
     STATS_SOURCE_FILE="$ACCESS_LOG"
 fi
 N_NOS_PROGRAMMES=$(printf '%s\n' "$ACCESS_NEW" | compter_nos_programmes)
@@ -4331,7 +4382,11 @@ echo "--- [7] Erreurs upstream (error.log) ---"
 UPSTREAM_DOWN=""
 if [[ -r "$ERROR_LOG" ]]; then
     log "tail incrémental sur $ERROR_LOG, recherche de 'connect() failed'"
-    ERROR_NEW=$(new_lines "$ERROR_LOG" "$STATE_DIR/${ENV}-error.pos")
+    if (( ${#MULTI_ERROR[@]} > 0 )); then        # 2.106: new lines tracked per file (one log per domain)
+        ERROR_NEW=$(for f in "${MULTI_ERROR[@]}"; do new_lines "$f" "$STATE_DIR/${ENV}-error.$(basename "$f").pos"; done)
+    else
+        ERROR_NEW=$(new_lines "$ERROR_LOG" "$STATE_DIR/${ENV}-error.pos")
+    fi
     UPSTREAM_DOWN=$(printf '%s\n' "$ERROR_NEW" | grep "connect() failed" || true)
     if [[ -n "$UPSTREAM_DOWN" ]]; then
         echo "${C_RED}ATTENTION — upstream injoignable (Odoo ou son worker gevent down au moment de la requête) :${C_RESET}"

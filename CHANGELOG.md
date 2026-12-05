@@ -8361,6 +8361,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.106.20261205.095611 - YunoHost: the logs of every domain are read (pattern of the profile)
+
+- Title: the profiles that name their logs with a pattern (YunoHost: "*-access.log", "*-error.log", one log per domain) are read.
+- Reason for the request: on the YunoHost container, "nginx-log-audit.sh prod --unban-low-score" stopped with "ERROR: cannot read
+  /var/log/nginx/*-access.log".
+- Changes: nginx-log-audit.sh: new function journaux_combines (access lines of several logs sorted by their nginx time); new
+  variables ACCESS_GLOB, ERROR_GLOB, MULTI_ACCESS, MULTI_ERROR. For a non-Odoo profile whose pattern has a wildcard, ACCESS_LOG
+  becomes STATE_DIR/<env>-access.combined (snapshot of the matching active logs, sorted by time) and ERROR_LOG
+  STATE_DIR/<env>-error.combined; the new lines are tracked per file (STATE_DIR/<env>-access.<file>.pos); merge_all_rotations
+  expands a pattern (--init-all, investigations, rotations .N, .gz, .xz); ORIG_ACCESS_LOG keeps the pattern; limites_debit_ip
+  reads the error logs through the pattern. New test file nginx-tools-tests/test_nginx_log_audit_yunohost.py (3 tests).
+  SCRIPT_VERSION set to 2.106.20261205.095611.
+- Bugs fixed: symptom: "cannot read /var/log/nginx/*-access.log" on YunoHost, no report, no investigation, no lift of low scores.
+  Diagnosis: for the profiles other than Odoo, the first pattern of ACCESS_LOGS was used as a file name, quoted, so never
+  expanded. Fix: the pattern is expanded and its logs are read together.
+- Safeguards and edge cases: Odoo (one log per environment) and BigBlueButton (a plain file name) are unchanged; no matching log:
+  clear error; an empty error log is fine; a log rotated by logrotate is read again from the start (per-file position larger than
+  the file); an address that probes several domains is seen with all its requests (the gate scores it whole).
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); run on fake per-domain logs: report produced, 3 sensitive-file
+  requests of one address spread over two domains counted together, snapshot sorted by time, new lines read once per file,
+  --unban-low-score runs; the 3 new tests fail on 2.105 and pass on 2.106.20261205.095611; test_nginx_log_audit: the same failures as main on the test
+  machine, none added.
+- Action required: git pull in /opt/rlq-admin-tools, then run again "nginx-log-audit.sh prod --unban-low-score" on YunoHost. The
+  first normal run reads the whole active logs once (new position files).
+
 ### 2.105.20261204.100655 - Signal lists show only the indicators that fired
 
 - Reason for the request: in an investigation of a BigBlueButton address, the summary printed "Signes d'hostilité : 2 (fichiers sensibles,
