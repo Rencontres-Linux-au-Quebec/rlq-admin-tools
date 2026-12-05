@@ -121,20 +121,23 @@ class ReglesDesSondes(unittest.TestCase):
             self.assertEqual(sonde(u, local=True), "0", u)
 
     def test_fichier_serveur(self):
-        self.assertIn("access_log /var/log/nginx/blocked-probes.log combined if=$nh_probe;", SERVEUR)
+        self.assertIn("access_log /var/log/nginx/blocked-probes.log nh_combined_host if=$nh_probe;", SERVEUR)
+        self.assertIn('host="$host"', CARTE)                          # 2.147: the domain of the URL is in the line
         self.assertIn("if ($nh_probe) {\n    return 404;\n}", SERVEUR)
         self.assertNotIn("buffer=", SERVEUR)                          # fail2ban must see the refusals at once
         self.assertIn("geo $nh_local", CARTE)
         self.assertIn("127.0.0.0/8 1;", CARTE)
 
     def test_filtre_de_la_jail_lit_le_format_combined(self):
-        """The jail nginx-blocked-probes reads blocked-probes.log: on YunoHost its lines are in the "combined" format."""
+        """The jail nginx-blocked-probes reads blocked-probes.log: "combined" (2.146) and "nh_combined_host" (2.147, with the domain)."""
         filtre = fonction("filtre_blocked_probes")
         rx = re.search(r"failregex = (.*)", filtre).group(1).strip().replace("<HOST>", r"(?P<host>\S+)")
-        ligne = '45.148.10.187 - - [04/Dec/2026:07:34:40 -0500] "GET /.env HTTP/1.1" 404 146 "-" "Mozilla/5.0"'
-        m = re.match(rx, ligne)
-        self.assertIsNotNone(m)
-        self.assertEqual(m.group("host"), "45.148.10.187")
+        for ligne in ('45.148.10.187 - - [04/Dec/2026:07:34:40 -0500] "GET /.env HTTP/1.1" 404 146 "-" "Mozilla/5.0"',
+                      '45.148.10.187 - - [05/Dec/2026:09:10:00 -0500] "GET /.env HTTP/1.1" 404 146 "-" "curl/8.5.0" '
+                      'host="equipe.rencontres-linux.quebec" rl=85 rt=0.000 urt="-" us=-'):
+            m = re.match(rx, ligne)
+            self.assertIsNotNone(m, ligne)
+            self.assertEqual(m.group("host"), "45.148.10.187")
 
 
 PRELUDE = """

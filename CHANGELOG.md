@@ -6058,6 +6058,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.147.20261205.092249 - YunoHost: domain of the URL written in blocked-probes.log
+
+- Title: the lines of blocked-probes.log written on YunoHost carry the domain (host="...").
+- Reason for the request: after 2.146 the refusals worked on YunoHost, but the lines of blocked-probes.log did not tell which
+  domain (equipe, nuage, tiki, yuno) the probe was sent to.
+- Changes: nginx-hardening.sh: generer_ynh_probes_map defines log_format nh_combined_host (same layout as combined_host of the
+  Odoo servers: combined, then host="$host" rl= rt= urt= us=); generer_ynh_probes_server writes blocked-probes.log with it.
+  nginx-tools-tests/test_nginx_hardening_yunohost_probes.py: format checked, jail filter checked on both formats.
+  SCRIPT_VERSION set to 2.147.20261205.092249.
+- Bugs fixed: symptom: no domain in the refusals of YunoHost. Diagnosis: 2.146 used the "combined" format (no host). Fix: the
+  layout of combined_host, under its own name nh_combined_host (no collision with a combined_host defined elsewhere).
+- Safeguards and edge cases: the line still starts with the address, so the filter of nginx-blocked-probes is unchanged; the tools
+  that read host="..." on the Odoo servers read these lines the same way.
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); test_nginx_hardening_yunohost_probes 9/9.
+- Action required: git pull in /opt/rlq-admin-tools on the YunoHost container, then "sudo nginx-hardening.sh --update" (the two
+  generated files are rewritten, nginx -t, reload).
+
 ### 2.146.20261204.233628 - YunoHost: attack probes refused before the SSO and written to blocked-probes.log
 
 - Title: on YunoHost, step 9 refuses the attack probes in 404 before the SSO redirection, writes them to blocked-probes.log, and
