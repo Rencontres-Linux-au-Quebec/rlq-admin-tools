@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.241.20261204.193346"
+__version__ = "1.242.20261204.231717"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6172,7 +6172,7 @@ class Stats:
         fw_since = firewall_down_since()                        # 1.237: a firewall that is not active is a problem (red), since when
         if fw_since is not None:
             indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
-                      [TR("check: ufw status ; iptables -S INPUT (sudo -n if not root)")], (1, 5), 1)
+                      [TR("check: ufw status ; iptables -S INPUT ; nft list ruleset (sudo -n if not root)")], (1, 5), 1)
         if SITEMAP is not None:                                 # 1.142 --sitemap: the two kinds of 404
             if SITEMAP.paths is None:
                 indicator(1, TR("Sitemap not read yet: ") + (SITEMAP.error or TR("waiting for the first read")) + f" ({SITEMAP.url})", (), (1, 5), 0)
@@ -6992,23 +6992,31 @@ def services_down_since():
 FIREWALL_TTL = 30                                      # seconds between two reads of the firewall rules
 FIREWALL_STEP = 30                                     # 10 points at once, then 10 more every FIREWALL_STEP s it stays inactive (as SERVICE_STEP)
 FIREWALL_RULE_RE = re.compile(r"^-A INPUT .*-j (DROP|REJECT|YNH_INPUT)\b")        # an INPUT rule that filters (YunoHost: a jump to YNH_INPUT)
+FIREWALL_NFT_RE = re.compile(r"hook input\b.*\bpolicy (drop|reject)\b")          # 1.242: an nftables input chain that drops by default (YunoHost 12.1)
 _FIREWALL = {"at": 0.0, "busy": False, "lock": threading.Lock(), "state": None, "since": None}
 
 
 def firewall_state():
-    """1.237: "active", "inactive", or None when unknown (neither ufw nor iptables can be read: no root and no "sudo -n" rule).
-    Active: ufw says "Status: active", or the INPUT policy is DROP or REJECT, or an INPUT rule drops, rejects or jumps to YNH_INPUT."""
+    """1.237: "active", "inactive", or None when unknown (neither ufw, iptables nor nft can be read: no root and no "sudo -n" rule).
+    Active: ufw says "Status: active", or the INPUT policy is DROP or REJECT, or an INPUT rule drops, rejects or jumps to YNH_INPUT,
+    or (1.242) an nftables input chain has policy drop or reject. YunoHost 12.1 writes its rules in nftables ("table inet filter"):
+    "iptables -S INPUT" then only shows "-P INPUT ACCEPT", and the firewall was reported inactive while it drops the input."""
     code, output = lancer_root(["ufw", "status"], 10)
     if code == 0 and "Status: active" in output:
         return "active"
     code, output = lancer_root(["iptables", "-S", "INPUT"], 10)
-    if code != 0:
+    iptables_lu = code == 0
+    if iptables_lu:
+        lines = [line.strip() for line in output.splitlines()]
+        if "-P INPUT DROP" in lines or "-P INPUT REJECT" in lines:
+            return "active"
+        if any(FIREWALL_RULE_RE.match(line) for line in lines):
+            return "active"
+    code, output = lancer_root(["nft", "list", "ruleset"], 10)
+    if code == 0 and FIREWALL_NFT_RE.search(output):
+        return "active"
+    if not iptables_lu and code != 0:
         return None
-    lines = [line.strip() for line in output.splitlines()]
-    if "-P INPUT DROP" in lines or "-P INPUT REJECT" in lines:
-        return "active"
-    if any(FIREWALL_RULE_RE.match(line) for line in lines):
-        return "active"
     return "inactive"
 
 

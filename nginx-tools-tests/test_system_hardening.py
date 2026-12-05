@@ -666,6 +666,7 @@ esac''')
         self.assertNotIn("nginx-log-audit.sh", ban)                           # never the program itself: its options give root
         self.assertNotIn("NOPASSWD", ban)
         self.assertIn("NOPASSWD", self.lire(os.path.join(self.sudoers_roles, "rlq-logs")))
+        self.assertRegex(self.lire(os.path.join(self.sudoers_roles, "rlq-logs")), r"/nft list ruleset, ")   # 1.11: nftables of YunoHost 12.1
         wrapper = self.lire(self.role_run)
         self.assertNotIn("@RLQ_TOOLS_DIR@", wrapper)
         self.assertIn("rlq-logs", self.lire(os.path.join(self.d, "groupadd.log")))

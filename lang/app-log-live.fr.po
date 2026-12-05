@@ -3962,8 +3962,8 @@ msgstr "pare-feu inactif"
 msgid "Firewall inactive since {when}"
 msgstr "Pare-feu inactif depuis {when}"
 
-msgid "check: ufw status ; iptables -S INPUT (sudo -n if not root)"
-msgstr "vérifier : ufw status ; iptables -S INPUT (sudo -n si pas root)"
+msgid "check: ufw status ; iptables -S INPUT ; nft list ruleset (sudo -n if not root)"
+msgstr "vérifier : ufw status ; iptables -S INPUT ; nft list ruleset (sudo -n si pas root)"
 
 msgid "5xx answers"
 msgstr "réponses 5xx"

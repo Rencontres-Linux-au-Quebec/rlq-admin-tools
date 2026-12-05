@@ -1207,6 +1207,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.242.20261204.231717 - Health: the nftables firewall of YunoHost 12.1 is seen as active
+
+- Title: firewall_state reads "nft list ruleset" too; an nftables input chain with policy drop or reject is an active firewall.
+- Reason for the request: on the YunoHost container (YunoHost 12.1.43), the health showed "Firewall inactive since 2026-12-04
+  22:35:32" (health 0 %), while "nft list chain inet filter input" shows "policy drop" and nftables.service is active.
+- Changes: app-log-live.py: new constant FIREWALL_NFT_RE; firewall_state: after ufw and "iptables -S INPUT", reads "nft list
+  ruleset" (through lancer_root, sudo -n when not root); the hint of the health line names "nft list ruleset";
+  lang/app-log-live.fr.po updated. nginx-tools-tests/test_app_log_live_pare_feu.py: 4 new tests. __version__ set to 1.242.20261204.231717.
+- Bugs fixed: symptom: "Firewall inactive" and a health penalty on YunoHost 12.1. Diagnosis: YunoHost 12.1 writes its rules in
+  nftables ("table inet filter", input policy drop); "iptables -S INPUT" only shows "-P INPUT ACCEPT". Fix: nftables read too.
+- Safeguards and edge cases: an nftables input chain with policy accept stays "inactive"; unknown (None) only when ufw, iptables and
+  nft can all not be read; a volunteer of the rlq-logs role needs the sudo rule of system-hardening.sh 1.11 for "nft list ruleset".
+- Checks performed: py_compile; test_app_log_live_pare_feu 13/13 (with the exact chain sent by the administrator); ruff: no new
+  finding.
+- Action required: git pull in /opt/rlq-admin-tools, then restart the app-log-live service; for the volunteers of rlq-logs, run
+  "sudo system-hardening.sh --update --sudo-roles" (rule updated by system-hardening.sh 1.11).
+
 ### 1.241.20261204.193346 - Ban banner: wider owner column (40) and jail column (22)
 
 - Title: the owner of a banned address is shown on 40 characters instead of 26; the jail column is 22 wide.
@@ -9448,6 +9465,20 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.11.20261204.231717 - Role rlq-logs: "nft list ruleset" allowed without password
+
+- Title: the sudo rule of the rlq-logs role also allows "nft list ruleset".
+- Reason for the request: app-log-live.py 1.242 reads the nftables firewall of YunoHost 12.1; a volunteer of rlq-logs runs it with
+  "sudo -n", which needs that rule, otherwise the firewall state is unknown for that volunteer.
+- Changes: system-hardening.sh: role_rules (rlq-logs line, path of nft found with command -v, /usr/sbin/nft by default) and the
+  description of the role. doc/en and doc/fr 15-permissions-and-security.md. nginx-tools-tests/test_system_hardening.py: one more
+  assertion in test_roles_installes_avec_delai_de_10_minutes. SCRIPT_VERSION set to 1.11.20261204.231717.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only command with fixed arguments; the other roles are unchanged.
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); test_system_hardening: the same 4 failures as main on the test
+  machine, the roles test passes.
+- Action required: "sudo system-hardening.sh --update --sudo-roles" on the servers that use the roles.
 
 ### 1.10.20261204.192351 - Firewall detection: no more SIGPIPE race on nftables, YunoHost ports read as JSON
 
