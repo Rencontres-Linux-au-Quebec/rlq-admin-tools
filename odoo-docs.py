@@ -25,7 +25,7 @@ import stat
 import sys
 import xmlrpc.client
 
-__version__ = "1.10.20261205.212854"
+__version__ = "1.11.20261205.220745"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -244,8 +244,8 @@ def publish_website(odoo, builder, pages, dry_run):
         for page in plist:
             slug = page["slug"]
             key = f"{module}.{lang}_{slug.replace('-', '_')}"
-            body = builder.to_html(page["expanded"])
-            arch = (f'<t t-name="{key}"><t t-call="website.layout"><div id="wrap" class="oe_structure"><section class="container py-4"><div class="row">'
+            body = builder.to_html(page["expanded"], lang)
+            arch =(f'<t t-name="{key}"><t t-call="website.layout"><div id="wrap" class="oe_structure"><section class="container py-4"><div class="row">'
                     f'<div class="col-lg-3">{builder.nav(lang, slug, plist)}</div><div class="col-lg-9">{body}</div></div></section></div></t></t>')
             url = f"/docs/{lang}/{slug}"
             existing = odoo.call("website.page", "search_read", [[("url", "=", url)]], {"fields": ["view_id"], "limit": 1})
@@ -268,7 +268,7 @@ def publish_markdown(pages, output_dir, dry_run):
     for lang, plist in pages.items():
         folder = os.path.join(output_dir, lang)
         for page in plist:
-            path = os.path.join(folder, f"{page['slug']}.md")
+            path = os.path.join(folder, f"{page['order']}-{page['slug']}.md")       # same names as the sources: the links between pages keep working
             if not dry_run:
                 os.makedirs(folder, exist_ok=True)
                 with open(path, "w", encoding="utf-8") as f:
@@ -359,7 +359,7 @@ def run(args, parser):
         eprint(f"WARNING: {open_file} contains the API key and is readable by other accounts: chmod 600 {open_file}")
     if not (args.api_url and args.db and args.login and key):
         missing = [n for n, v in (("URL", args.api_url), ("DB", args.db), ("LOGIN", args.login), ("API_KEY (or the ODOO_API_KEY variable)", key)) if not v]
-        eprint("ERROR: missing settings: " + ", ".join(missing) + " — write them in /etc/default/odoo-docs.conf (see doc/en/odoo-docs.conf.example).")
+        eprint("ERROR: missing settings: " + ", ".join(missing) + " - write them in /etc/default/odoo-docs.conf (see doc/en/odoo-docs.conf.example).")
         return 2
     try:
         odoo = Odoo(args.api_url, args.db, args.login, key)
@@ -371,7 +371,7 @@ def run(args, parser):
         if target == "website" or (args.check and not target):
             checks.append(("site web", lambda: check_website(odoo)))
         for name, fn in checks:
-            print(f"Validation — {name} :")
+            print(f"Validation - {name} :")
             for line in fn():
                 print(f"  ✔ {line}")
         if args.check:
@@ -380,7 +380,7 @@ def run(args, parser):
         builder = load_builder(docs_dir)
         langs = tuple(builder.LANGS)
         pages = load_pages(builder, langs)
-        print(f"Publishing {sum(len(v) for v in pages.values())} pages ({', '.join(langs)}) — target: {target}" + (" [simulation]" if args.dry_run else "") + " :")
+        print(f"Publishing {sum(len(v) for v in pages.values())} pages ({', '.join(langs)}) - target: {target}" + (" [simulation]" if args.dry_run else "") + " :")
         lines = publish_wiki(odoo, builder, pages, args.root or ROOT_DEFAULT, args.dry_run) if target == "wiki" else publish_website(odoo, builder, pages, args.dry_run)
         for line in lines:
             print("  " + line)
@@ -468,7 +468,7 @@ def launch_with_report(function):
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
         except Exception as e:
-            print(f"--report-err indisponible ({e}) — normal run.", file=sys.stderr)
+            print(f"--report-err indisponible ({e}) - normal run.", file=sys.stderr)
             return function()
         return module.lancer(function, os.path.basename(__file__), __version__, SCRIPT_DIR)
     return function()

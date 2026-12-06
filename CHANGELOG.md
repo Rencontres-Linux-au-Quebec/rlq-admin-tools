@@ -4318,6 +4318,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-docs.py
 
+### 1.11.20261205.220745 - Markdown files with NN-slug names, links between pages, French pages for non-root users
+
+- Title: --target markdown writes NN-slug.md files, the links between pages work on the site, and the French pages are rewritten for non-root users first, then advanced options with the sudo role.
+- Reason: request of the administrator on 2026-12-05: each French page starts with a beginner section for a user who is not root, then the advanced options with the sudo role needed; no more version history in the pages; app-log-live.py title "journal d'Odoo/BBB/Yunohost"; a table of contents at the top of each page; the page 00-overview.md links to every other page; question about the {{HELP}} marker in the pages.
+- Changes:
+  - odoo-docs.py: --target markdown writes OUTPUT/<lang>/NN-slug.md (the order prefix of the source file, so the files sort as on GitHub) instead of OUTPUT/<lang>/slug.md; the website target calls to_html(page, lang) so the links between pages point to /docs/<lang>/<slug>; the wiki target is unchanged (no language).
+  - doc/build_docs.py 1.8: Markdown table of contents extension (toc) with slugify ancre(), which reproduces the GitHub anchors (accents kept, punctuation removed, spaces replaced by hyphens); to_html(markdown, lang) rewrites href="NN-slug.md#x" to /docs/<lang>/slug#x.
+  - doc/fr/00-overview.md to 23-pve-watch.md (24 pages): table of contents at the top of each page; section "Pour commencer (sans root)"; section "Options avancées (root ou rôle sudo)" naming the role; examples; "Toutes les options" followed by {{HELP}}; version history sections removed; 00-overview.md links to every page and gives the rights of each program.
+  - doc/fr/04-web-monitor.md and doc/en/04-web-monitor.md: the placeholder of the fail2ban jail is written between backticks.
+- Bugs fixed:
+  - Symptom: build_docs.py and test_docs stopped with "ExpatError: mismatched tag" at line 641 of docs_pages.xml.
+  - Diagnosis: the text "fail2ban <jail>" was written outside a code span in 04-web-monitor.md (English and French); the Markdown converter read <jail> as an HTML tag that was never closed.
+  - Correction: the placeholder is between backticks in both languages.
+- Safeguards and edge cases: the Markdown target writes only into the chosen folder and only replaces files with the same name; --dry-run lists the files without writing; the wiki and website targets keep their behaviour apart from the links; no Odoo settings are needed for the Markdown target. Table of contents anchors checked on the 24 French pages with a script: every anchor exists, every link between pages resolves. No forbidden typographic character (em dash, curly quotes, arrows, ellipsis character) in the changed pages.
+- Checks performed: python3 doc/build_docs.py --check: 48 pages validated; odoo-docs.py --target markdown --dry-run; nginx-tools-tests/test_odoo_docs.py: 10 tests OK; nginx-tools-tests/test_docs.py: 16 tests run, 2 failures (see action required).
+- Action required: test_docs.py test_aucune_donnee_personnelle_dans_les_pages reports the public site domain, written in the default --sitemap URL of app-log-live.py (program code, unchanged by this version). The administrator must decide whether the public site domain is allowed in the documentation (change the test pattern) or whether the default is written differently (change the program).
+
 ### 1.10.20261205.212854 - Target markdown (files) and French pages of three administration tools
 
 - Title: --target markdown writes the documentation as Markdown files, and the French pages of app-log-live.py, web-monitor.py and nginx-log-audit.sh are rewritten to follow the same plan.
