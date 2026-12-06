@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.6.20261206.130148"
+__version__ = "1.7.20261206.131819"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -164,6 +164,12 @@ ODOO_PROBE = ("p=$(ps -eo args= 2>/dev/null | grep -o '/[^ ]*o[d]oo-bin' | head 
               "elif [ -x /opt/odoo/odoo-bin ]; then python3 /opt/odoo/odoo-bin --version 2>/dev/null; fi; true")
 
 MESSAGES = {
+    "usage": ("Utilisation", "Usage"),
+    "options_title": ("Options", "Options"),
+    "show_language": ("Langue : %s (source : %s)", "Language: %s (source: %s)"),
+    "src_cli": ("ligne de commande", "command line"),
+    "src_config": ("fichiers de configuration", "configuration files"),
+    "src_env": ("variable LANG", "LANG variable"),
     "description": ("Audit de sécurité et de mises à jour : hôte Proxmox, conteneurs LXC, VM KVM",
                     "Security and update audit: Proxmox host, LXC containers, KVM virtual machines"),
     "epilog": ("Codes de sortie : 0 à jour, 1 mise à jour recommandée, 2 cible injoignable ou usage, 3 configuration invalide.",
@@ -328,25 +334,34 @@ def load_module(name):
 
 
 CONFIG = load_module("_config")          # shared configuration reader of the suite (apps/_config.py)
-LANG = "fr"
+LANGUAGES = ("fr", "en", "both")
+LANG = "both"
+LANGUAGE_SOURCE = "src_env"             # where LANG came from, for --show-config: src_cli, src_config or src_env
 USE_COLOR = False
 
 
-def tr(key, *args):
-    """Return the message in the configured language(s), formatted with args."""
-    fr, en = MESSAGES[key]
+def language_from_environment():
+    """Language given by the LANG variable: fr_* gives fr, en_* gives en, anything else (C, POSIX, other locales) gives both."""
+    prefix = os.environ.get("LANG", "").strip().split(".")[0].split("_")[0].lower()
+    return prefix if prefix in ("fr", "en") else "both"
+
+
+def pick(pair):
+    """Text of a (French, English) pair in the configured language(s)."""
+    fr, en = pair
     if LANG == "fr":
-        text = fr
-    elif LANG == "en":
-        text = en
-    else:
-        text = fr if fr == en else fr + " / " + en
-    return text % args if args else text
+        return fr
+    if LANG == "en":
+        return en
+    return fr if fr == en else fr + " / " + en
 
 
-def bi(pair):
-    """Bilingual help text, independent of the configured language."""
-    return pair[0] if pair[0] == pair[1] else pair[0] + " / " + pair[1]
+def tr(key, *args):
+    """Return the message in the configured language(s), formatted with args (each language is formatted on its own)."""
+    fr, en = MESSAGES[key]
+    if args:
+        fr, en = fr % args, en % args
+    return pick((fr, en))
 
 
 def paint(text, *styles):
@@ -464,7 +479,7 @@ class Settings:
     def __init__(self, cfg, files):
         self.cfg = cfg
         self.files = files
-        self.language = cfg.get("LANGUAGE", "fr").strip().lower() or "fr"
+        self.language = cfg.get("LANGUAGE", language_from_environment()).strip().lower() or language_from_environment()
         if self.language not in ("fr", "en", "both"):
             raise ConfigError("LANGUAGE must be fr, en or both")
         self.apt_refresh = CONFIG.booleen(cfg.get("APT_REFRESH", "yes"), True)
@@ -1319,6 +1334,7 @@ def show_changelog():
 
 def print_effective_config(settings):
     print(CONFIG.ligne_configuration(settings.files, None, SCRIPT_NAME))
+    print(tr("show_language", settings.language, tr(LANGUAGE_SOURCE)))
     for key in sorted(settings.cfg):
         print("  %-24s = %s" % (key, settings.cfg[key]))
 
@@ -1341,34 +1357,66 @@ class ColorHelpAction(argparse.Action):
         super().__init__(option_strings=option_strings, dest=dest, default=default, nargs=0, help=help)
 
     def __call__(self, parser, namespace, values, option_string=None):
-        print(colorize_help(parser.format_help()))
+        # argparse writes "usage: " itself; replace it with the language of the messages
+        text = parser.format_help().replace("usage: ", pick(MESSAGES["usage"]) + ": ", 1)
+        print(colorize_help(text))
         parser.exit()
 
 
 def build_parser():
     parser = argparse.ArgumentParser(prog=SCRIPT_NAME, add_help=False, usage="%(prog)s [options]",
-                                     description=bi(MESSAGES["description"]), epilog=bi(MESSAGES["epilog"]))
-    parser.add_argument("--apply-security", action="store_true", help=bi(HELP["apply-security"]))
-    parser.add_argument("--changelog", action="store_true", help=bi(HELP["changelog"]))
-    parser.add_argument("-c", "--config", metavar="FILE", help=bi(HELP["config"]))
-    parser.add_argument("--format", choices=["text", "json"], default=None, help=bi(HELP["format"]))
-    parser.add_argument("-h", "--help", action=ColorHelpAction, help=bi(HELP["help"]))
-    parser.add_argument("--language", choices=["fr", "en", "both"], default=None, help=bi(HELP["language"]))
-    parser.add_argument("--no-apt-refresh", action="store_true", help=bi(HELP["no-apt-refresh"]))
-    parser.add_argument("--no-email", action="store_true", help=bi(HELP["no-email"]))
-    parser.add_argument("--no-report", action="store_true", help=bi(HELP["no-report"]))
-    parser.add_argument("--offline", action="store_true", help=bi(HELP["offline"]))
-    parser.add_argument("--only", metavar="VMID", action="append", default=[], help=bi(HELP["only"]))
-    parser.add_argument("--quiet", action="store_true", help=bi(HELP["quiet"]))
-    parser.add_argument("--report-dir", metavar="DIR", default=None, help=bi(HELP["report-dir"]))
-    parser.add_argument("--show-config", action="store_true", help=bi(HELP["show-config"]))
-    parser.add_argument("--version", action="store_true", help=bi(HELP["version"]))
-    parser.add_argument("--window-days", metavar="N", type=int, default=None, help=bi(HELP["window-days"]))
+                                     description=pick(MESSAGES["description"]), epilog=pick(MESSAGES["epilog"]))
+    group = parser.add_argument_group(pick(MESSAGES["options_title"]))
+    group.add_argument("--apply-security", action="store_true", help=pick(HELP["apply-security"]))
+    group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
+    group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
+    group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
+    group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
+    group.add_argument("--language", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
+    group.add_argument("--no-apt-refresh", action="store_true", help=pick(HELP["no-apt-refresh"]))
+    group.add_argument("--no-email", action="store_true", help=pick(HELP["no-email"]))
+    group.add_argument("--no-report", action="store_true", help=pick(HELP["no-report"]))
+    group.add_argument("--offline", action="store_true", help=pick(HELP["offline"]))
+    group.add_argument("--only", metavar="VMID", action="append", default=[], help=pick(HELP["only"]))
+    group.add_argument("--quiet", action="store_true", help=pick(HELP["quiet"]))
+    group.add_argument("--report-dir", metavar="DIR", default=None, help=pick(HELP["report-dir"]))
+    group.add_argument("--show-config", action="store_true", help=pick(HELP["show-config"]))
+    group.add_argument("--version", action="store_true", help=pick(HELP["version"]))
+    group.add_argument("--window-days", metavar="N", type=int, default=None, help=pick(HELP["window-days"]))
     return parser
+
+
+def select_language(argv):
+    """Set LANG before the parser is built, since the help text depends on it.
+
+    Order, the first that is set wins: --language on the command line, LANGUAGE in the configuration files
+    (read here with the options that select them), the LANG variable. Returns the configuration read, and the error if it is invalid.
+    """
+    global LANG, LANGUAGE_SOURCE
+    early = argparse.ArgumentParser(add_help=False)
+    early.add_argument("-c", "--config")
+    early.add_argument("--language", choices=list(LANGUAGES))
+    early_args, _ = early.parse_known_args(argv)
+    try:
+        cfg, files = CONFIG.lire(SCRIPT_NAME, early_args.config)
+        error = None
+    except (ConfigError, OSError, ValueError) as exc:
+        cfg, files, error = {}, [], exc
+    if early_args.language:
+        cfg["LANGUAGE"] = early_args.language
+        LANGUAGE_SOURCE = "src_cli"
+    elif cfg.get("LANGUAGE", "").strip().lower() in LANGUAGES:
+        LANGUAGE_SOURCE = "src_config"
+    else:
+        LANGUAGE_SOURCE = "src_env"
+    LANG = language_from_environment() if LANGUAGE_SOURCE == "src_env" else cfg["LANGUAGE"].strip().lower()
+    return cfg, files, error
 
 
 def main(argv=None):
     global LANG, USE_COLOR
+    argv = sys.argv[1:] if argv is None else list(argv)
+    cfg, files, config_error = select_language(argv)
     args = build_parser().parse_args(argv)
     if args.version:
         print("%s %s" % (SCRIPT_NAME, __version__))
@@ -1379,8 +1427,10 @@ def main(argv=None):
     if args.config and not os.path.isfile(args.config):
         print(tr("config_file_missing", args.config), file=sys.stderr)
         return 3
+    if config_error is not None:
+        print(tr("err_config", config_error), file=sys.stderr)
+        return 3
     try:
-        cfg, files = CONFIG.lire(SCRIPT_NAME, args.config)
         if args.language:
             cfg["LANGUAGE"] = args.language
         if args.report_dir:

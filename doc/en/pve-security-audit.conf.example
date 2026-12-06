@@ -16,7 +16,8 @@
 #
 # Secrets are never written here: GITHUB_TOKEN_FILE, NVD_API_KEY_FILE and SMTP_PASSWORD_FILE name files that hold them.
 
-LANGUAGE=fr
+# Message language: fr, en or both. Commented: the LANG variable chooses (fr_* gives fr, en_* gives en, other locales give both).
+#LANGUAGE=fr
 APT_REFRESH=yes
 DOCKER_SCAN=yes
 TRIVY_INSTALL=yes
