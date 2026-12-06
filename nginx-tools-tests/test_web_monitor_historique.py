@@ -126,3 +126,45 @@ class CouleursDeLAppli(unittest.TestCase):
 
     def test_no_color_reste_prioritaire(self):
         self.assertNotIn("\x1b[", self.lancer("yes", {"NO_COLOR": "1"}))
+
+
+class DetailJamaisTraduit(unittest.TestCase):
+    """2.100 : le détail d'un événement (ligne d'un journal ou d'un outil) est affiché tel quel ; le traducteur changeait des mots dedans
+    (« No such fichier or directory », « limiting requêtes », « HTTP erreurs 5xx »). Le titre d'une alerte de web-monitor.py reste traduit."""
+
+    def setUp(self):
+        self.ancienne = os.environ.get("WEB_MONITOR_LANG")
+        os.environ["WEB_MONITOR_LANG"] = "fr"
+        self.m = charger()
+        self.dossier = tempfile.TemporaryDirectory()
+        self.origine = (self.m.STATE_DIR, self.m.CHK_STATE)
+        self.m.STATE_DIR = self.m.CHK_STATE = self.dossier.name
+        self.m.colors_on = lambda: False
+
+    def tearDown(self):
+        self.m.STATE_DIR, self.m.CHK_STATE = self.origine
+        self.dossier.cleanup()
+        if self.ancienne is None:
+            os.environ.pop("WEB_MONITOR_LANG", None)
+        else:
+            os.environ["WEB_MONITOR_LANG"] = self.ancienne
+
+    def test_message_de_nginx_tel_quel(self):
+        maintenant = datetime.datetime.now() - datetime.timedelta(minutes=5)
+        nginx = ('[error] 1951575#1951575: *72215 open() "/var/www/q/null" failed (2: No such file or directory), client: 57.141.0.70, '
+                 'server: www.rencontres-linux.quebec, request: "GET /q/null HTTP/1.1"')
+        limite = '[error] 231271#231271: *27585 limiting requests, excess: 60.310 by zone "odoo_general", client: 35.225.108.166'
+        with open(os.path.join(self.dossier.name, "alert-history.tsv"), "w", encoding="utf-8") as f:
+            f.write(f"{maintenant:%Y-%m-%d %H:%M}\tErreur de nginx\t{nginx}\tnginx\n")
+            f.write(f"{maintenant:%Y-%m-%d %H:%M}\tLimite de débit de nginx dépassée\t{limite}\tattack\n")
+            f.write(f"{maintenant:%Y-%m-%d %H:%M}\tnginx-log-audit.sh: repeat offenders to watch\t--- 3 IP ---\n")
+        tampon = io.StringIO()
+        with contextlib.redirect_stdout(tampon):
+            self.m.show_alert_history(1)
+        texte = tampon.getvalue()
+        self.assertIn("No such file or directory", texte)
+        self.assertNotIn("fichier or directory", texte)
+        self.assertIn("limiting requests, excess", texte)
+        self.assertIn("nginx-log-audit.sh : récidivistes à surveiller", texte)          # the title of an alert is still translated
+        self.assertNotIn("", texte)
+        self.assertNotIn(" — ", texte)                                             # no em dash any more before the detail
