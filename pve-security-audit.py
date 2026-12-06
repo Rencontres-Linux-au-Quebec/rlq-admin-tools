@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.2.20261205.233201"
+__version__ = "1.3.20261206.112041"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -77,6 +77,9 @@ CRITICAL_SOURCE_RE = re.compile(r"^(linux|openssl|openssh|python3|openjdk|php)")
 INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
 ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36"}
 MAX_FINDINGS = 30
+MAX_PENDING = 60
+NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/%s"
+RANGE_KEYS = ("versionStartIncluding", "versionStartExcluding", "versionEndIncluding", "versionEndExcluding")
 KIND_KEYS = {"host": "kind_host", "ct": "kind_ct", "vm": "kind_vm"}
 
 OS_PROBE = "\n".join([
@@ -142,10 +145,26 @@ MESSAGES = {
     "more_items": ("... %d autre(s) entrée(s), voir --format json", "... %d more item(s), see --format json"),
     "unsupported_os": ("OS non couvert par les bases Debian ou Ubuntu : audit des failles ignoré",
                        "OS not covered by the Debian or Ubuntu databases: vulnerability audit skipped"),
-    "watch_title": ("Veille CVE récente (NVD, %d derniers jours, gravité haute ou critique)",
-                    "Recent CVE watch (NVD, last %d days, high or critical severity)"),
-    "watch_none": ("Aucune CVE haute ou critique trouvée sur la période.",
-                   "No high or critical CVE found in the period."),
+    "watch_title": ("Veille CVE récente (NVD, %d derniers jours, gravité haute ou critique, logiciels installés seulement)",
+                    "Recent CVE watch (NVD, last %d days, high or critical severity, installed software only)"),
+    "watch_none": ("Aucune CVE haute ou critique touchant les logiciels installés sur la période.",
+                   "No high or critical CVE affecting the installed software in the period."),
+    "watch_stats": ("Écartées (ne touchent pas les logiciels installés) : %d ; sans configuration NVD (pas encore analysées, à surveiller) : %d",
+                    "Dropped (not affecting installed software): %d; without NVD configuration (not analysed yet, to watch): %d"),
+    "label_pending_list": ("Mises à jour en attente", "Pending updates"),
+    "score_title": ("Pointages de sécurité (100 % = tout est sécuritaire)", "Security scores (100 % = everything is secure)"),
+    "label_score": ("Pointage de sécurité", "Security score"),
+    "score_global": ("Pointage global", "Global score"),
+    "score_not_audited": ("non audité", "not audited"),
+    "score_unavailable": ("n/a (injoignable)", "n/a (unreachable)"),
+    "score_reason": ("%s : %d x %d = -%d points", "%s: %d x %d = -%d points"),
+    "score_security_pending": ("MAJ de sécurité en attente", "pending security updates"),
+    "score_regular_pending": ("autres MAJ en attente", "other pending updates"),
+    "score_fixable": ("failles corrigeables par APT", "vulnerabilities fixable by APT"),
+    "score_waiting": ("correctifs publiés, non proposés par APT", "published fixes not offered by APT"),
+    "score_open_high": ("failles haute ou critique sans correctif", "high or critical vulnerabilities without fix"),
+    "score_apps": ("application en retard", "outdated application"),
+    "score_reboot": ("redémarrage requis", "reboot required"),
     "global_summary": ("Machines auditées : %d, à mettre à jour : %d, injoignables : %d",
                        "Machines audited: %d, needing updates: %d, unreachable: %d"),
     "scan_start": ("Audit démarré le %s (heure locale)", "Audit started on %s (local time)"),
@@ -492,6 +511,26 @@ class Target:
     def outdated_apps(self):
         return [app for app in self.apps if app["outdated"]]
 
+    def security_score(self):
+        """Score from 0 to 100 (100 = nothing to do) and the deductions; (None, []) when not audited."""
+        if self.skipped or not self.reachable:
+            return None, []
+        open_high = [f for f in self.open_items() if urgency_rank(f["urgency"]) >= URGENCY_RANK["high"]]
+        rules = [
+            ("score_security_pending", self.security_pending(), 5, 30),
+            ("score_regular_pending", len(self.pending) - self.security_pending(), 1, 10),
+            ("score_fixable", len(self.fixable()), 10, 40),
+            ("score_waiting", len(self.published_not_offered()), 3, 15),
+            ("score_open_high", len(open_high), 3, 15),
+            ("score_apps", len(self.outdated_apps()), 15, 15),
+            ("score_reboot", 1 if self.reboot else 0, 5, 5),
+        ]
+        deductions = []
+        for key, count, points, cap in rules:
+            if count:
+                deductions.append((key, count, points, min(count * points, cap)))
+        return max(0, 100 - sum(item[3] for item in deductions)), deductions
+
     def needs_update(self):
         return self.reachable and bool(self.security_pending() or self.fixable() or self.outdated_apps())
 
@@ -504,6 +543,7 @@ class Target:
             "apt_security_pending": self.security_pending(), "findings": self.findings,
             "apps": self.apps, "odoo_version": self.odoo_version,
             "pve_version": self.pve_version, "update_recommended": self.needs_update(),
+            "security_score": self.security_score()[0],
         }
 
 
@@ -673,12 +713,74 @@ def cvss_severity(cve):
     return "", None
 
 
-def nvd_watch(settings, warnings):
-    """Recent high or critical CVE for each watched keyword (NVD)."""
+def nvd_product(source):
+    """NVD product name of an installed source package."""
+    if source.startswith("python3"):
+        return "python"
+    return re.sub(r"-\d+$", "", source)
+
+
+def installed_products(targets):
+    """Software installed on the reachable machines: {NVD product: [(machine, version), ...]}."""
+    products = {}
+    for target in targets:
+        if not target.reachable:
+            continue
+        label = "%s %s" % (target.vmid, target.name)
+        if target.kernel:
+            products.setdefault("linux_kernel", []).append((label, target.kernel))
+        for source, record in installed_sources(target.packages).items():
+            if source.startswith("linux"):
+                continue                                  # the running kernel is listed above
+            products.setdefault(nvd_product(source), []).append((label, record["version"]))
+    return products
+
+
+def cpe_applies(match, exact, version):
+    """True when an installed version falls in one NVD CPE match (exact version or range)."""
+    installed = version_key(version)
+    if not installed:
+        return False
+    if exact not in ("", "*", "-"):
+        return installed == version_key(exact)
+    if not any(key in match for key in RANGE_KEYS):
+        return True                                       # product only: any version
+    if "versionStartIncluding" in match and installed < version_key(match["versionStartIncluding"]):
+        return False
+    if "versionStartExcluding" in match and installed <= version_key(match["versionStartExcluding"]):
+        return False
+    if "versionEndIncluding" in match and installed > version_key(match["versionEndIncluding"]):
+        return False
+    if "versionEndExcluding" in match and installed >= version_key(match["versionEndExcluding"]):
+        return False
+    return True
+
+
+def affected_by(cve, products):
+    """Installed software a CVE's NVD configurations affect, as 'product version (machines)'."""
+    hits = {}
+    for config in cve.get("configurations", []) or []:
+        for node in config.get("nodes", []) or []:
+            for match in node.get("cpeMatch", []) or []:
+                parts = (match.get("criteria") or "").split(":")
+                if not match.get("vulnerable") or len(parts) < 6:
+                    continue
+                product, exact = parts[4], parts[5]
+                for label, version in products.get(product, []):
+                    if cpe_applies(match, exact, version):
+                        hits.setdefault((product, version), set()).add(label)
+    return sorted("%s %s (%s)" % (product, version, ", ".join(sorted(labels)))
+                  for (product, version), labels in hits.items())
+
+
+def nvd_watch(settings, warnings, products):
+    """High or critical CVE of the period that affect software installed on the audited machines (NVD)."""
     end = dt.datetime.now(dt.timezone.utc)
     start = end - dt.timedelta(days=settings.window_days)
     headers = {"apiKey": settings.nvd_key} if settings.nvd_key else {}
     seen = {}
+    rejected = set()
+    stats = {"unrelated": 0, "unanalysed": 0}
     for keyword in settings.keywords:
         query = urllib.parse.urlencode({
             "keywordSearch": keyword,
@@ -698,14 +800,21 @@ def nvd_watch(settings, warnings):
             cve = item.get("cve", {})
             cve_id = cve.get("id", "")
             severity, score = cvss_severity(cve)
-            if not cve_id or severity not in ("HIGH", "CRITICAL") or cve_id in seen:
+            if not cve_id or severity not in ("HIGH", "CRITICAL") or cve_id in seen or cve_id in rejected:
+                continue
+            hits = affected_by(cve, products)
+            if not hits:
+                rejected.add(cve_id)
+                stats["unanalysed" if not cve.get("configurations") else "unrelated"] += 1
                 continue
             summary = next((text.get("value", "") for text in cve.get("descriptions", [])
                             if text.get("lang") == "en"), "")
-            seen[cve_id] = {"id": cve_id, "keyword": keyword, "published": cve.get("published", "")[:10],
-                            "severity": severity, "score": score, "summary": summary[:150]}
+            summary = " ".join(summary.split())
+            seen[cve_id] = {"id": cve_id, "url": NVD_DETAIL_URL % cve_id, "keyword": keyword,
+                            "published": cve.get("published", "")[:10], "severity": severity,
+                            "score": score, "affects": hits, "summary": summary[:150]}
     ordered = sorted(seen.values(), key=lambda item: item["published"], reverse=True)
-    return sorted(ordered, key=lambda item: 0 if item["severity"] == "CRITICAL" else 1)
+    return sorted(ordered, key=lambda item: 0 if item["severity"] == "CRITICAL" else 1), stats
 
 
 def list_guests(command, kind):
@@ -783,6 +892,12 @@ def render_target(target):
     lines.append(row(tr("label_packages"), str(len(target.packages))))
     lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
         len(target.pending), tr("label_security"), target.security_pending())))
+    ordered = sorted(target.pending, key=lambda item: (not item["security"], item["name"]))
+    for item in ordered[:MAX_PENDING]:
+        lines.append("    - %s %s -> %s%s" % (item["name"], item["current"], item["new"],
+                                              " [%s]" % tr("label_security") if item["security"] else ""))
+    if len(ordered) > MAX_PENDING:
+        lines.append("    " + tr("more_items", len(ordered) - MAX_PENDING))
     if target.apt_warning:
         lines.append("  ! " + target.apt_warning)
     if target.os_id not in ("debian", "ubuntu"):
@@ -819,6 +934,10 @@ def render_target(target):
         lines.append(row(tr("label_pve"), target.pve_version))
     if target.reboot:
         lines.append(row(tr("label_reboot"), tr("yes")))
+    score, deductions = target.security_score()
+    lines.append(row(tr("label_score"), "%d %%" % score))
+    for key, count, points, total in deductions:
+        lines.append("    - " + tr("score_reason", tr(key), count, points, total))
     lines.append(row(tr("verdict_machine"), tr("verdict_update") if target.needs_update() else tr("verdict_ok")))
     if target.needs_update():
         actions = []
@@ -833,21 +952,47 @@ def render_target(target):
     return lines
 
 
-def render_report(targets, watch, settings, warnings, update_needed, unreachable):
+def global_score(targets):
+    """Mean security score of the audited machines (None when none was audited)."""
+    scores = [target.security_score()[0] for target in targets if target.reachable]
+    return round(sum(scores) / len(scores)) if scores else None
+
+
+def render_scores(targets):
+    lines = ["=== %s ===" % tr("score_title")]
+    for target in targets:
+        label = "  %-4s %-28s : " % (target.vmid, target.name)
+        if target.skipped:
+            lines.append(label + tr("score_not_audited"))
+        elif not target.reachable:
+            lines.append(label + tr("score_unavailable"))
+        else:
+            lines.append(label + "%d %%" % target.security_score()[0])
+    overall = global_score(targets)
+    lines.append("  %-33s : %s" % (tr("score_global"), "%d %%" % overall if overall is not None else tr("score_unavailable")))
+    lines.append("")
+    return lines
+
+
+def render_report(targets, watch, watch_stats, settings, warnings, update_needed, unreachable):
     now = dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
     lines = ["%s %s" % (SCRIPT_NAME, __version__), tr("scan_start", now),
              CONFIG.ligne_configuration(settings.files, None, SCRIPT_NAME),
              tr("targets_found", ", ".join("%s %s" % (t.vmid, t.name) for t in targets)), ""]
+    lines.extend(render_scores(targets))
     for target in targets:
         lines.extend(render_target(target))
         lines.append("")
     lines.append("=== %s ===" % tr("watch_title", settings.window_days))
     if watch:
         for cve in watch[:50]:
-            lines.append("  %s [%s %s] (%s) %s" % (
-                cve["id"], cve["severity"], cve["score"], cve["keyword"], cve["summary"]))
+            lines.append("  %s" % cve["id"])
+            lines.append("      %s" % cve["url"])
+            lines.append("      [%s %s] %s : %s" % (cve["severity"], cve["score"],
+                                                    "; ".join(cve["affects"][:3]), cve["summary"]))
     else:
         lines.append("  " + tr("watch_none"))
+    lines.append("  " + tr("watch_stats", watch_stats["unrelated"], watch_stats["unanalysed"]))
     lines.append("")
     if warnings:
         lines.append("=== %s ===" % tr("label_warnings"))
@@ -1031,11 +1176,12 @@ def main(argv=None):
             warnings.append(tr("err_target", target.name, exc))
     run_vulnerability_matching(targets, settings, warnings)
     run_app_versions(targets, settings, warnings)
-    watch = nvd_watch(settings, warnings) if settings.keywords else []
+    products = installed_products(targets)
+    watch, watch_stats = nvd_watch(settings, warnings, products) if settings.keywords else ([], {"unrelated": 0, "unanalysed": 0})
 
     update_needed = any(target.needs_update() for target in targets)
     unreachable = sum(1 for target in targets if not target.skipped and not target.reachable)
-    text = render_report(targets, watch, settings, warnings, update_needed, unreachable)
+    text = render_report(targets, watch, watch_stats, settings, warnings, update_needed, unreachable)
 
     report_path = ""
     if not args.no_report:
@@ -1061,6 +1207,7 @@ def main(argv=None):
             "verdict": "UPDATE_RECOMMENDED" if update_needed else "UP_TO_DATE",
             "unreachable": unreachable, "report_file": report_path,
             "targets": [target.to_dict() for target in targets],
+            "global_security_score": global_score(targets),
             "cve_watch": watch, "warnings": warnings,
         }
         print(json.dumps(document, ensure_ascii=False, indent=2))
