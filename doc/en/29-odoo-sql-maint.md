@@ -1,0 +1,71 @@
+# odoo-sql-maint - maintenance queries for the Odoo database
+
+A menu of **maintenance SQL queries** for an Odoo database: check the connection, the state of the push and VAPID keys, find orphan tables, the scheduled backups made inside Odoo, and the traces of an XSS. Some queries **change** the database: they are marked `[destructive]`.
+
+- **Simulation**: with `--dry-run`, a query that writes is rolled back at the end.
+- **Audit log**: each run is recorded in `LOG_FILE`.
+- **Protection**: a database that matches `PROD_PATTERN` requires `--yes` for a destructive query.
+- **Exports before deletion**: `--export-drop-table` exports an orphan table into `EXPORT_DIR`, then drops it.
+- **Language**: French or English (`UI_LANG`, `--language`).
+
+> **Rights**: the program connects to PostgreSQL with the `PG_*` parameters. It needs an account that can read and change the target database; on a production server, every destructive action also needs confirmation.
+
+## Contents
+
+- [Getting started](#getting-started)
+- [Available queries](#available-queries)
+- [Running without the menu](#running-without-the-menu)
+- [Configuration](#configuration)
+- [All options](#all-options)
+
+## Getting started
+
+```bash
+odoo-sql-maint --list                          # available queries
+odoo-sql-maint --database my_db                # opens the menu on this database
+odoo-sql-maint --run connection-test           # one query without the menu (read only)
+```
+
+The first run creates the personal configuration file (`~/.odoo-sql-maint.conf`): set `PG_DATABASE` before any use.
+
+## Available queries
+
+| Query | What it does |
+|---|---|
+| `connection-test` | tests the connection and shows the server version |
+| `vapid-status` | state of the VAPID keys (length and first six characters only) |
+| `push-count` | counts the push subscriptions |
+| `push-purge` | deletes all push subscriptions (production copies) `[destructive]` |
+| `vapid-neutralize` | deletes the VAPID keys (Odoo regenerates them when needed) `[destructive]` |
+| `orphan-tables` | tables that no Odoo model uses, the largest first |
+| `backup-crons` | scheduled backups made inside Odoo (modules `auto_backup`, `auto_database_backup`) |
+| `backup-crons-disable` | disables the backups made inside Odoo, reversible `[destructive]` |
+| `backup-crons-enable` | enables them again `[destructive]` |
+| `xss-content` | searches for XSS patterns (`<script`, `onerror=`, `javascript:`) in messages, the chatter, Live Chat and HTML fields |
+| `xss-persistence` | searches for traces of an XSS: administrators, server actions, scheduled tasks, API keys, views, parameters (last 90 days) |
+
+To remove an orphan table you no longer need: `--export-drop-table NAME` exports it first into `EXPORT_DIR`. Try with `--dry-run` first.
+
+## Running without the menu
+
+```bash
+odoo-sql-maint --run connection-test,vapid-status            # several queries, in order
+odoo-sql-maint --run backup-crons-disable --dry-run          # simulation: everything is rolled back
+odoo-sql-maint --run push-purge --yes                        # destructive: confirmation given in advance
+```
+
+## Configuration
+
+Files read, in this order (the last one wins): `/etc/default/odoo-sql-maint.conf`, then `~/.odoo-sql-maint.conf`. The command line wins over both.
+
+Main keys:
+
+- `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_DATABASE`: connection and target database.
+- `LOG_FILE`: audit log of the runs.
+- `PROD_PATTERN`: pattern of the production databases; a destructive query there requires `--yes`.
+- `UI_LANG`: `fr` or `en`.
+- `EXPORT_DIR`: folder of the exports made by `--export-drop-table`.
+
+## All options
+
+Run `odoo-sql-maint --help` for the full list of options, sorted alphabetically.

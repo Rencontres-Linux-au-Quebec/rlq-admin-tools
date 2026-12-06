@@ -11462,6 +11462,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## doc/build_docs.py
 
+### 1.10.20261206.184256 - Documentation for five programs that had no page, overview completed
+
+- Title: Pages for admin-menu.sh, nginx-link-page.sh, collect-all-advise.sh, odoo-sql-maint and yunohost-check.sh, in French and English; overview tables completed; help blocks resynchronised.
+- Reason: five programs of the repository had no documentation page on GitHub and were missing from the overview table, so a volunteer could not find them. The help blocks of two pages (02 and 24) were behind their programs.
+- Changes:
+  - New pages doc/fr/26-admin-menu.md, 27-nginx-link-page.md, 28-collect-all-advise.md, 29-odoo-sql-maint.md, 30-yunohost-check.md, and the same five in doc/en/. Each page gives the purpose, the rights, the first commands, the configuration keys and the help block (AIDE markers), except odoo-sql-maint, which has no program file named after its page: it refers to --help instead.
+  - doc/fr/00-overview.md and doc/en/00-overview.md: the five programs added to the table (alphabetical order in French; appended at the end of the table in English).
+  - doc/fr/02-nginx-log-audit.md and doc/en/02-nginx-log-audit.md: help block synchronised with the program (option --script-sweep was missing).
+  - doc/fr/24-pve-security-audit.md and doc/en/24-pve-security-audit.md: help block synchronised with the program (options of release 1.9).
+  - `__version__` set to 1.10.20261206.184256.
+- Bugs fixed: symptom: the programs above were absent from the overview and had no page. Diagnosis: the pages were never written when the programs were added. Correction: pages added; the overview lists them.
+- Garde-fous et cas limites traités: build_docs.py --check refuses a help block that is out of date; odoo-sql-maint has no help block because build_docs.py needs a program file named after the page; no personal data is added to the pages.
+- Verifications effectuees: build_docs.py --sync-help then build_docs.py --check (62 pages validated, help blocks up to date); scan of the new text for the characters forbidden by the conventions.
+- Action required: aucune.
+
 ### 1.7.20261022.231529 - Code comments translated to English
 
 - Title: Code comments translated to English (repository convention).

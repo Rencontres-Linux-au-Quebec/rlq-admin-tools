@@ -33,7 +33,7 @@ import xml.dom.minidom
 
 import markdown
 
-__version__ = "1.9.20261205.223257"
+__version__ = "1.10.20261206.184256"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 LANGS = ("en", "fr")

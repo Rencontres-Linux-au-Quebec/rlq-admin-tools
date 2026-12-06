@@ -96,4 +96,45 @@ To receive the report by e-mail, set `MAIL_TO` and `EMAIL_POLICY=issues` so that
 
 ## Options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Audit de sécurité et de mises à jour : hôte Proxmox, conteneurs LXC, VM KVM / Security and update
+audit: Proxmox host, LXC containers, KVM virtual machines
+
+Options:
+  --apply-security      Installe les mises à jour de sécurité en attente sur les cibles auditées
+                        (apt-get install --only-upgrade) ; l'hôte Proxmox n'est mis à jour que
+                        s'il est nommé avec --only 0 ; ne redémarre aucun service ni machine /
+                        Install the pending security updates on the audited targets (apt-get
+                        install --only-upgrade); the Proxmox host is upgraded only when named with
+                        --only 0; restarts no service and no machine
+  --changelog           Affiche la section du journal des versions de ce programme, puis quitte /
+                        Show this program's section of the change log, then exit
+  -c, --config FILE     Fichier de configuration unique à lire (remplace les deux fichiers de la
+                        règle) / Single configuration file to read (replaces the two standard
+                        files)
+  --format {text,json}  Format de la sortie sur stdout / Output format on stdout
+  -h, --help            Affiche cette aide / Show this help
+  --language {fr,en,both}
+                        Langue des messages : fr, en ou both / Message language: fr, en or both
+  --no-apt-refresh      Ne pas exécuter apt-get update (clé APT_REFRESH) / Do not run apt-get
+                        update (key APT_REFRESH)
+  --no-email            Ne pas envoyer de courriel / Do not send email
+  --no-report           Ne pas écrire de fichier rapport / Do not write a report file
+  --offline             Utiliser uniquement le cache, sans téléchargement / Use the cache only,
+                        without download
+  --only VMID           Limiter l'audit à ce VMID (répétable) / Audit only this VMID (repeatable)
+  --quiet               Sortie minimale pour cron : verdict et chemin du rapport / Minimal output
+                        for cron: verdict and report path
+  --report-dir DIR      Dossier des rapports (clé REPORT_DIR) / Report directory (key REPORT_DIR)
+  --show-config         Affiche les fichiers lus et la configuration effective / Show the files
+                        read and the effective configuration
+  --version             Affiche la version / Show the version
+  --window-days N       Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS) / CVE watch
+                        window in days, 1 to 120 (key WINDOW_DAYS)
+
+Codes de sortie : 0 à jour, 1 mise à jour recommandée, 2 cible injoignable ou usage, 3
+configuration invalide. / Exit codes: 0 up to date, 1 update recommended, 2 unreachable target or
+usage error, 3 invalid configuration.
+```
+<!-- AIDE:FIN -->

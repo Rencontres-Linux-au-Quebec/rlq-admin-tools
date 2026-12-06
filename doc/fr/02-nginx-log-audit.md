@@ -228,6 +228,7 @@ Options (par ordre alphabétique) :
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
                                échecs, avertissements) ; désactive couleurs et questions interactives
+  --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
   --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --ua-rotation-threshold N    identités de robots différentes pour l'indice « double identité »
