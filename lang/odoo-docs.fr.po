@@ -130,11 +130,14 @@ msgstr "mise à jour : "
 msgid "created: "
 msgstr "créée : "
 
-msgid "--target must be wiki or website"
-msgstr "--target doit valoir wiki ou website"
+msgid "--target must be wiki, website or markdown"
+msgstr "--target doit valoir wiki, website ou markdown"
 
-msgid "choose where to write the documentation: --target wiki (document_page module) or --target website (website pages), or --check"
-msgstr "choisir où écrire la documentation : --target wiki (module document_page) ou --target website (pages du site), ou --check"
+msgid "choose where to write the documentation: --target wiki (document_page module), --target website (website pages) or --target markdown (files), or --check"
+msgstr "choisir où écrire la documentation : --target wiki (module document_page), --target website (pages du site) ou --target markdown (fichiers), ou --check"
+
+msgid "--check validates the Odoo connection: it cannot be combined with --target markdown"
+msgstr "--check valide la connexion à Odoo : il ne peut pas être combiné avec --target markdown"
 
 msgid " contains the API key and is readable by other accounts: chmod 600 "
 msgstr " contient la clé API et est lisible par d'autres comptes : chmod 600 "

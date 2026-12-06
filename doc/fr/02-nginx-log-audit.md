@@ -14,6 +14,69 @@ nginx-log-audit.sh --export-bans > bans.txt ; nginx-log-audit.sh --import-bans b
 nginx-log-audit.sh --stats --details       # statistiques : codes, IP, agents utilisateurs, appareils
 ```
 
+## Quand et pourquoi l'utiliser
+
+- **Après une attaque ou une activité bizarre sur le site** : le rapport montre les adresses qui ont cherché des fichiers sensibles (`.env`, `.git/`), tenté des injections SQL ou enchaîné des rafales de pages, et `--investigate` dit si une adresse mérite d'être bannie.
+- **Chaque jour, en tâche planifiée** (`--unban-check`, voir plus bas) : pour réévaluer les bannissements manuels et repérer les refus qui touchent des personnes légitimes.
+- **Avant tout bannissement** : `--evidence` et `--investigate` montrent les preuves pour et contre. Un bannissement ne se fait jamais sans vérifier la liste blanche, et jamais contre un CDN (Cloudflare, Akamai...) sans signature d'attaque claire, car nginx voit alors l'adresse du nœud et non celle du visiteur.
+
+## Options les plus utiles
+
+| Option | À quoi elle sert |
+|---|---|
+| `prod`, `dev`, `lab` | choisit le journal du site à lire |
+| `--last HOURS` | limite toutes les sections aux N dernières heures |
+| `--investigate IP` | enquête complète sur une adresse : historique, propriétaire du bloc, VPN ou Tor, puis verdict et commande recommandée |
+| `--evidence IP` | preuves pour et contre un bannissement, en lecture seule |
+| `--ban IP` | bannit au pare-feu, après affichage des preuves et confirmation |
+| `--reason TEXTE` | justification enregistrée dans le journal des bannissements |
+| `--unban IP` | lève tous les bannissements de l'adresse (pare-feu, fail2ban, CrowdSec) |
+| `--ban-history` | journal des bannissements, manuels et automatiques |
+| `--stats --details` | statistiques du trafic : codes, adresses, identités des robots |
+| `--no-prompt` | ne propose pas de bannir à la fin du rapport (utile en tâche planifiée) |
+| `--yes` | répond oui aux confirmations (à réserver aux scripts) |
+
+## Exemples d'utilisation
+
+### Scénario 1 : enquête après une attaque sur le site
+
+1. Voir ce qui s'est passé pendant les dernières 24 heures, sans proposer de bannissement :
+   ```bash
+   nginx-log-audit.sh prod --last 24 --no-prompt
+   ```
+2. Repérer les adresses qui reviennent dans les sections « attaques » ou « fichiers sensibles », par exemple `203.0.113.7`.
+3. Enquêter sur l'adresse (tout l'historique, propriétaire du bloc RDAP, VPN ou Tor) :
+   ```bash
+   nginx-log-audit.sh --investigate 203.0.113.7
+   ```
+   Si l'enquête montre des comptes Odoo connectés depuis cette adresse, la page de `web-monitor.py` (section « Un utilisateur connecté n'est pas digne de confiance d'office ») explique comment enquêter sur le compte, jusqu'à son courriel, avec `--investigate-user`.
+4. Relire les preuves avant de décider :
+   ```bash
+   nginx-log-audit.sh --evidence 203.0.113.7
+   ```
+5. Si le verdict est « BANNIR », bannir avec une justification écrite, qui restera dans le journal :
+   ```bash
+   sudo nginx-log-audit.sh --ban 203.0.113.7 --reason "scanner de fichiers .env"
+   ```
+
+### Scénario 2 : revue quotidienne des bannissements
+
+Chaque matin, en root, ce qui n'est plus justifié est signalé (la levée reste une question, rien n'est levé sans confirmation) :
+
+```bash
+nginx-log-audit.sh prod --unban-check --no-prompt
+sudo nginx-log-audit.sh --ban-history       # qui a banni quoi, quand et pourquoi
+```
+
+### Scénario 3 : une personne légitime est bloquée
+
+Une adresse bannie se plaint de ne plus accéder au site. Retrouver la justification et l'historique, puis lever seulement si le verdict le permet :
+
+```bash
+nginx-log-audit.sh --investigate 198.51.100.4    # l'enquête dit si la levée est justifiée
+sudo nginx-log-audit.sh --unban 198.51.100.4 --reason "vérifié : navigation normale d'un membre"
+```
+
 ## Comment un bannissement est décidé
 
 Depuis 2.102 (nuit du 2026-12-01), deux indices s'ajoutent : les **envois** des formulaires « mot de passe oublié » et d'inscription
@@ -94,7 +157,7 @@ Un bannissement au pare-feu n'est plus permanent : une adresse change de main av
 
 `--ban` et `--unban-expired` écrivent `/etc/cron.d/nginx-log-audit-expiry`, qui lance `--unban-expired --yes` chaque jour à 4 h 23 (journal : `/var/log/nginx-log-audit-expiry.log`).
 
-## Options
+## Toutes les options (aide du programme)
 {{HELP}}
 
 `--theme N` (2.86) choisit un thème de couleurs (0 = couleurs du terminal, 1 fond sombre, 2 fond clair, 3 et 4 : contraste élevé) ; `THEME` dans la configuration ; voir `00-overview.md`.
