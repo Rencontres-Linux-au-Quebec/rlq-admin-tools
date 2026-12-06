@@ -8550,6 +8550,32 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.108.20261206.120855 - Standard discovery files (gpc.json, ai-plugin.json, ucp, ads.txt, llms.txt, security.txt) no longer evidence of an attack
+
+- Title: --investigate, --unban-check and --unban-low-score no longer count the discovery files of the site as refusals or sensitive files.
+- Reason for the request: --unban-low-score proposed a durable ban with the evidence "/.well-known/ai-plugin.json, gpc.json, security.txt,
+  ucp, /ads.txt, /llms.txt", one request each: public files that the robots of search engines, AI agents and advertising ask for on every
+  site. The administrator asked whether they were really malicious (no), for the fix, and how to find the addresses banned by mistake.
+- Changes: new variable DECOUVERTE_RE (robots.txt, ads.txt, app-ads.txt, llms.txt, llms-full.txt, humans.txt at the root; /.well-known/
+  security.txt, gpc.json, ai-plugin.json, ucp, assetlinks.json, apple-app-site-association, change-password, traffic-advice,
+  openid-configuration, host-meta, webfinger, nodeinfo, mta-sts.txt, trust.txt); sans_robots_txt renamed sans_decouverte and extended to
+  these names (case ignored), used by urls_refusees (list of the suspicious URLs), the evidence section 3b and the count INV_REFUS of
+  --investigate. SENSITIVE_BASE: /\.well-known/security removed. Tests: nginx-tools-tests/test_nginx_log_audit.py (2 new tests
+  test_108_*). SCRIPT_VERSION set to 2.108.20261206.120855.
+- Bugs fixed: symptom: a crawler reached "BANNIR" with 5 or 6 "requests refused by the security rules of nginx" that were only discovery
+  files, and security.txt counted as a sensitive-file probe. Diagnosis: the nginx configuration before 1.36 refused these files and wrote
+  them in blocked-probes.log, and 3 refusals or more is a strong sign; SENSITIVE_BASE contained /.well-known/security. Fix: these exact
+  names are removed before counting (also from the past lines still in the rotated blocked-probes.log), and security.txt is no longer
+  sensitive.
+- Safeguards and edge cases: exact names only, followed by "?" or the end of the URL: /.well-known/ucp.php, /ads.txt.bak and /x/llms.txt
+  are still counted (test); the other refusals and sensitive files are unchanged; the past bans are not lifted automatically: run
+  --unban-low-score to review them.
+- Checks performed: bash -n; shellcheck -S warning; the new test fails on 2.107 (6 refusals counted) and passes now; the look-alike test
+  passes; test_nginx_log_audit.py, test_debannir_connexions.py, test_fail2ban_porte.py, test_conventions.py: same failures as main on the
+  test machine (environment), none added.
+- Action required: git pull, then sudo nginx-log-audit.sh --unban-low-score to review the addresses banned now: the ones banned only on
+  these files get the verdict LEVER LE BANNISSEMENT and are offered for a lift.
+
 ### 2.107.20261205.211747 - Report: no more "sort: write failed: Broken pipe", no em dash in the statistics
 
 - Title: the statistics report (--stats and the end of the normal report) no longer prints "sort: write failed: 'standard output': Broken pipe" before the Top 15 / Top 10 sections, and its lines no longer contain em dashes.
