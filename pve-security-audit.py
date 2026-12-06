@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.8.20261206.162708"
+__version__ = "1.9.20261206.164121"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -96,6 +96,19 @@ APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
 APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get -y -q "
                         "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
                         "install --only-upgrade %s 2>&1; echo APT_INSTALL_RC=$?")
+# unattended-upgrades: state, automatic reboot, the end of the APT history and the packages waiting for a reboot.
+UPDATES_PROBE = r'''
+echo "UU=$(systemctl is-enabled unattended-upgrades 2>/dev/null || echo absent)"
+echo "UU_REBOOT=$(apt-config dump 2>/dev/null | sed -n 's/^Unattended-Upgrade::Automatic-Reboot "\(.*\)";$/\1/p' | head -n 1)"
+echo "UU_REBOOT_TIME=$(apt-config dump 2>/dev/null | sed -n 's/^Unattended-Upgrade::Automatic-Reboot-Time "\(.*\)";$/\1/p' | head -n 1)"
+echo "HISTORY_BEGIN"
+tail -n 400 /var/log/apt/history.log 2>/dev/null
+echo "HISTORY_END"
+echo "REBOOT_PKGS_BEGIN"
+cat /var/run/reboot-required.pkgs 2>/dev/null
+echo "REBOOT_PKGS_END"
+true
+'''
 # Docker: docker present and running, trivy present (1 = yes), then the running images.
 DOCKER_PROBE = ("if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then "
                 "echo DOCKER=1; if command -v trivy >/dev/null 2>&1; then echo TRIVY=1; else echo TRIVY=0; fi; "
@@ -191,6 +204,20 @@ MESSAGES = {
     "label_fixable": ("Failles corrigeables", "Fixable vulnerabilities"),
     "label_open": ("Failles ouvertes (pas de correctif)", "Open vulnerabilities (no fix)"),
     "label_reboot": ("Redémarrage requis", "Reboot required"),
+    "label_uu": ("Mises à jour automatiques (unattended-upgrades)", "Automatic updates (unattended-upgrades)"),
+    "uu_enabled": ("active", "enabled"),
+    "uu_disabled": ("désactivées", "disabled"),
+    "uu_absent": ("non installées", "not installed"),
+    "label_uu_reboot": ("Redémarrage automatique", "Automatic reboot"),
+    "uu_reboot_on": ("oui, à %s", "yes, at %s"),
+    "uu_reboot_off": ("non", "no"),
+    "label_last_auto": ("Dernière mise à jour automatique", "Last automatic update"),
+    "label_last_apt": ("Dernière installation APT", "Last APT installation"),
+    "history_line": ("%s : %d paquet(s) (%s)", "%s: %d package(s) (%s)"),
+    "history_none": ("aucune trace dans l'historique APT", "no entry in the APT history"),
+    "reboot_manual": ("redémarrage manuel requis : les mises à jour automatiques ne redémarrent pas la machine",
+                      "manual reboot required: automatic updates do not reboot the machine"),
+    "reboot_auto": ("redémarrage automatique prévu à %s", "automatic reboot planned at %s"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
     "label_docker": ("Docker", "Docker"),
     "urgency_unknown": ("urgence non précisée", "urgency not given"),
@@ -445,6 +472,39 @@ def parse_agent_output(code, out, err):
     return int(data.get("exitcode", 1)), data.get("out-data", ""), data.get("err-data", "")
 
 
+def parse_updates_output(text):
+    """unattended-upgrades state, automatic reboot, APT history blocks and packages waiting for a reboot."""
+    info = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
+    section = ""
+    current = None
+    for line in text.splitlines():
+        if line in ("HISTORY_BEGIN", "REBOOT_PKGS_BEGIN"):
+            section = line[:-6]
+            continue
+        if line in ("HISTORY_END", "REBOOT_PKGS_END"):
+            section = ""
+            continue
+        if section == "HISTORY":
+            if line.startswith("Start-Date:"):
+                current = {"date": line[len("Start-Date:"):].strip(), "command": "", "names": []}
+                info["history"].append(current)
+            elif current is not None and line.startswith("Commandline:"):
+                current["command"] = line[len("Commandline:"):].strip()
+            elif current is not None and line.startswith(("Install:", "Upgrade:", "Remove:")):
+                current["names"] += re.findall(r"([^\s,()]+):[^\s,()]+ \(", line)
+        elif section == "REBOOT_PKGS":
+            if line.strip():
+                info["reboot_pkgs"].append(line.strip())
+        elif line.startswith("UU="):
+            info["uu"] = line[3:].strip()
+        elif line.startswith("UU_REBOOT="):
+            info["reboot"] = line[len("UU_REBOOT="):].strip()
+        elif line.startswith("UU_REBOOT_TIME="):
+            info["reboot_time"] = line[len("UU_REBOOT_TIME="):].strip()
+    info["uu"] = {"enabled": "enabled"}.get(info["uu"], "disabled" if info["uu"] in ("disabled", "static", "masked") else "absent")
+    return info
+
+
 def parse_restart_output(text):
     """Services or processes to restart, from RESTART_PROBE: [(kind, name, state or pid), ...]."""
     items = []
@@ -548,6 +608,7 @@ class Target:
         self.pve_version = ""
         self.findings = []
         self.restart = []
+        self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": []}
         self.notes = []
@@ -604,6 +665,8 @@ class Target:
         self.pending = parse_apt_simulation(out)
         _, out, _ = self.run(RESTART_PROBE, 300)
         self.restart = parse_restart_output(out)
+        _, out, _ = self.run(UPDATES_PROBE, 120)
+        self.updates = parse_updates_output(out)
 
         self.apps = []
         for package, (label, _repo, _pattern) in TRACKED_APPS.items():
@@ -732,6 +795,7 @@ class Target:
             "pve_version": self.pve_version, "update_recommended": self.needs_update(),
             "security_score": self.security_score()[0],
             "services_to_restart": self.restart, "applied_security": self.applied, "docker": self.docker,
+            "unattended_upgrades": self.updates,
         }
 
 
@@ -1151,8 +1215,31 @@ def render_target(target):
         lines.append(row(tr("label_odoo"), target.odoo_version))
     if target.pve_version:
         lines.append(row(tr("label_pve"), target.pve_version))
+    uu = target.updates
+    lines.append(row(tr("label_uu"), tr({"enabled": "uu_enabled", "disabled": "uu_disabled"}.get(uu["uu"], "uu_absent"))))
+    if uu["uu"] == "enabled":
+        if uu["reboot"] == "true":
+            reboot_value = tr("uu_reboot_on", uu["reboot_time"] or "?")
+        else:
+            reboot_value = tr("uu_reboot_off")
+        lines.append(row(tr("label_uu_reboot"), reboot_value))
+    auto = [item for item in uu["history"] if "unattended" in item["command"]]
+    if auto:
+        last = auto[-1]
+        lines.append(row(tr("label_last_auto"), tr("history_line", last["date"], len(last["names"]), last["command"])))
+    else:
+        lines.append(row(tr("label_last_auto"), tr("history_none")))
+    if uu["history"]:
+        last = uu["history"][-1]
+        lines.append(row(tr("label_last_apt"), tr("history_line", last["date"], len(last["names"]), last["command"])))
     if target.reboot:
         lines.append(row(tr("label_reboot"), tr("yes")))
+        for name in uu["reboot_pkgs"][:10]:
+            lines.append("    - " + name)
+        if uu["reboot"] == "true":
+            lines.append("    " + tr("reboot_auto", uu["reboot_time"] or "?"))
+        else:
+            lines.append("    " + tr("reboot_manual"))
     if target.applied is not None:
         count, code = target.applied
         lines.append(row(tr("label_applied"), tr("applied_result", count, code) if count else tr("applied_none")))

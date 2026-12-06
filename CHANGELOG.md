@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.9.20261206.164121 - unattended-upgrades state, last updates and reboot needs per machine
+
+- Reason for the request: the report had to say whether unattended-upgrades is active, what it installed last, and whether the machine must be restarted.
+- Changes: new `UPDATES_PROBE` and `parse_updates_output()`: service state (`systemctl is-enabled`, normalised to enabled, disabled or absent), `Automatic-Reboot` and its time (`apt-config dump`), the last 400 lines of `/var/log/apt/history.log` (blocks with date, command and package names) and `/var/run/reboot-required.pkgs`. Each machine gets rows for the state, the automatic reboot, the last automatic update and the last APT installation; a required reboot lists its packages and says whether the reboot is automatic (time) or manual. `Target.updates` is reset at each collection and included in the JSON output. `__version__` set to 1.9.20261206.164121.
+- Bugs fixed: none; this is a new display.
+- Garde-fous et cas limites traités: a missing unit (`not-found`) is shown as not installed, not as disabled; a missing history or reboot list is shown as no trace; the probe never changes anything; the program never reboots.
+- Vérifications effectuées: py_compile; `--version`; the probe run locally (shell syntax and exit code); parsing of unattended-upgrades states (enabled, disabled, not-found); parsing of the history blocks and of the package list; rendering of the automatic reboot time and of the manual reboot note.
+- Action required: aucune. Sur l'hôte, le redémarrage est manuel (`Automatic-Reboot "false"`) : le noyau `linux-image-7.0.14-32-pve` attend donc un redémarrage à planifier.
+
 ### 1.8.20261206.162708 - --only limits the host, and --apply-security never upgrades the host by default
 
 - Reason for the request: `pve-security-audit.py --apply-security --only 104` audited the Proxmox host as well, and the report showed the host with its services to restart; the user saw the host being updated and asked why.
