@@ -9909,6 +9909,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.12.20261206.172243 - fail2ban: refused or lifted addresses are not failures
+
+- Title: an address banned by fail2ban and missing from the firewall is no longer a failure when nginx-log-audit.sh explains why.
+- Reason for the request: on a container, "system-hardening.sh --update" reported ECHEC for addresses that fail2ban still listed but
+  that had no firewall rule on purpose: the gate of nginx-log-audit.sh refused the ban (score, white list or CDN), or the address
+  had been lifted by --unban-expired while fail2ban kept it. The message was wrong, not the firewall.
+- Changes: system-hardening.sh: new function fail2ban_ban_explique (reads gate-refusals.tsv, column 3, then the last entry of
+  bans.tsv for the address; state folder NGINX_LOG_AUDIT_STATE_DIR, default ~/.local/state/nginx-log-audit). fail2ban_check
+  classifies each address missing from iptables/ip6tables/ipset/nft: refused -> WARN (expected, no action); lifted -> WARN with the
+  command fail2ban-client set JAIL unbanip IP; anything else -> FAIL as before. SCRIPT_VERSION set to 1.12.20261206.172243.
+  nginx-tools-tests/test_system_hardening.py: test_1_12_fail2ban_refuse_par_la_porte_et_levee_ne_sont_pas_des_echecs.
+- Bugs fixed: symptom: five ECHEC lines "adresses bannies par fail2ban mais absentes du pare-feu" on a container running
+  nginx-catchall. Diagnosis: both jails use the nginx-gate-ban action; the gate refused those bans (gate-refusals.tsv) or
+  --unban-expired lifted them (bans.tsv, last entry "leve"). Correction: classification above.
+- Safeguards and edge cases: an address is only excused when a log says so; an unknown address still fails; a missing or empty
+  log changes nothing; the check reads files only (no ban, no unban, no firewall change). The message suggests unbanip, it does
+  not run it.
+- Checks performed: bash -n; test_system_hardening: the same failures as main on the test machine (4 known, pre-existing), new
+  test passes; the classification checked by hand with a temporary state folder (refused, lifted, unknown).
+- Action required: none. To clear the lifted addresses, run the command shown by the warning (fail2ban-client set JAIL unbanip IP).
+
 ### 1.11.20261204.231717 - Role rlq-logs: "nft list ruleset" allowed without password
 
 - Title: the sudo rule of the rlq-logs role also allows "nft list ruleset".

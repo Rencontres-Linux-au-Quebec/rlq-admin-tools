@@ -597,6 +597,26 @@ esac''')
         self.assertIn("absentes du pare-feu (le bannissement ne bloque rien) : 5.6.7.8 (sshd)", out)
         self.assertNotIn("1.2.3.4 (sshd)", out)
 
+    def test_1_12_fail2ban_refuse_par_la_porte_et_levee_ne_sont_pas_des_echecs(self):
+        # 1.12: an address refused by the gate of nginx-log-audit.sh (gate-refusals.tsv) or lifted in bans.tsv is not a failure;
+        # an address with no known reason stays a failure.
+        self.machine("debian12", "lxc")
+        self.mock("fail2ban-client", 'case "$1" in ping) echo pong;; status) if [ -z "${2:-}" ]; then printf "|- Jail list:\\tnginx-catchall\\n"; '
+                                     'elif [ "$2" = nginx-catchall ]; then printf "   |- Banned IP list:\\t5.6.7.8 9.9.9.9 7.7.7.7\\n"; else printf "   |- Banned IP list:\\t\\n"; fi;; esac')
+        self.mock("iptables", 'case "$*" in "-S INPUT") echo "-P INPUT DROP";; "-S") printf -- "-P INPUT DROP\\n";; esac')
+        etat = os.path.join(self.d, "state-nginx-log-audit")
+        os.makedirs(etat)
+        self.write("state-nginx-log-audit/gate-refusals.tsv", "2026-12-06 10:00\tnginx-catchall\t5.6.7.8\tscore 2/7\n")
+        self.write("state-nginx-log-audit/bans.tsv", "2026-12-03 21:45\tbanni\t9.9.9.9\tx\n2026-12-05 04:23\tleve\t9.9.9.9\tlevé\n")
+        rc, out, err = self.lancer(env_extra={"NGINX_LOG_AUDIT_STATE_DIR": etat})
+        self.assertIn("refusées par la porte de nginx-log-audit.sh", out, out + err)
+        self.assertIn("5.6.7.8 (nginx-catchall)", out)
+        self.assertIn("levées par nginx-log-audit.sh, encore listées par fail2ban", out)
+        self.assertIn("9.9.9.9 (nginx-catchall)", out)
+        self.assertIn("absentes du pare-feu (le bannissement ne bloque rien) : 7.7.7.7 (nginx-catchall)", out)
+        self.assertNotIn("5.6.7.8 (nginx-catchall) ;", out)
+        self.assertEqual(rc, 1, out + err)
+
     def test_19_fail2ban_absent_installe_par_update(self):
         self.machine("debian12", "lxc")
         os.remove(os.path.join(self.bin, "fail2ban-client"))

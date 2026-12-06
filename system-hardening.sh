@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.11.20261204.231717"
+readonly SCRIPT_VERSION="1.12.20261206.172243"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1800,8 +1800,23 @@ fw_rollback() {
 # --- 8. fail2ban (1.9), in a container (like step 7): installed, started, jails loaded, and each banned address present in the firewall (a ban that does not ---
 # reach iptables / nftables blocks nothing: iptables refused in a container, wrong banaction). At most 20 addresses per jail are
 # checked. --update installs fail2ban and starts it (its jails are set by nginx-hardening.sh; Debian enables the sshd jail).
+# fail2ban_ban_explique IP: why a banned address is missing from the firewall, when nginx-log-audit.sh says so. Prints "refused"
+# (the gate of nginx-log-audit.sh refused the ban: gate-refusals.tsv, column 3) or "lifted" (its last entry in bans.tsv is a
+# lift: fail2ban still lists it). Prints nothing and returns 1 when neither is known.
+fail2ban_ban_explique() {
+    local ip="$1" etat="${NGINX_LOG_AUDIT_STATE_DIR:-${HOME:-/root}/.local/state/nginx-log-audit}" dernier
+    if [[ -s "$etat/gate-refusals.tsv" ]] && awk -F'\t' -v ip="$ip" '$3 == ip { trouve = 1 } END { exit !trouve }' "$etat/gate-refusals.tsv"; then
+        echo refused; return 0
+    fi
+    if [[ -s "$etat/bans.tsv" ]]; then
+        dernier="$(awk -F'\t' -v ip="$ip" '$3 == ip { dernier = $2 } END { print dernier }' "$etat/bans.tsv")"
+        if [[ "$dernier" == leve ]]; then echo lifted; return 0; fi
+    fi
+    return 1
+}
+
 fail2ban_check() {
-    local jails jail banned ip total=0 fw_text not_found=""
+    local jails jail banned ip total=0 fw_text not_found="" refused="" levees=""
     (( DO_FAIL2BAN == 1 )) && in_container || return 0
     title "8. fail2ban"
     if ! have fail2ban-client; then fail "$(t "fail2ban absent : system-hardening.sh --update" "fail2ban missing: system-hardening.sh --update")"; return 0; fi
@@ -1815,12 +1830,25 @@ fail2ban_check() {
         banned="$(fail2ban-client status "$jail" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p' | tr ' ' '\n' | sed '/^$/d' | head -n 20 || true)"
         for ip in $banned; do
             total=$((total + 1))
-            grep -qF -- "$ip" <<<"$fw_text" || not_found+="${not_found:+, }$ip ($jail)"
+            if ! grep -qF -- "$ip" <<<"$fw_text"; then
+                case "$(fail2ban_ban_explique "$ip" || true)" in
+                    refused) refused+="${refused:+, }$ip ($jail)" ;;
+                    lifted) levees+="${levees:+, }$ip ($jail)" ;;
+                    *) not_found+="${not_found:+, }$ip ($jail)" ;;
+                esac
+            fi
         done
     done
     if [[ -n "$not_found" ]]; then
         fail "$(t "adresses bannies par fail2ban mais absentes du pare-feu (le bannissement ne bloque rien) :" "addresses banned by fail2ban but missing from the firewall (the ban blocks nothing):") $not_found ; $(t "vérifier : fail2ban-client get JAIL actions, iptables -S" "check: fail2ban-client get JAIL actions, iptables -S")"
-    elif (( total > 0 )); then
+    fi
+    if [[ -n "$refused" ]]; then
+        warn "$(t "refusées par la porte de nginx-log-audit.sh (score, liste blanche ou CDN) : fail2ban les garde en mémoire, sans règle au pare-feu, normal :" "refused by the gate of nginx-log-audit.sh (score, white list or CDN): fail2ban keeps them in memory, with no firewall rule, expected:") $refused"
+    fi
+    if [[ -n "$levees" ]]; then
+        warn "$(t "levées par nginx-log-audit.sh, encore listées par fail2ban (fail2ban-client set JAIL unbanip IP pour les retirer) :" "lifted by nginx-log-audit.sh, still listed by fail2ban (fail2ban-client set JAIL unbanip IP to remove them):") $levees"
+    fi
+    if [[ -z "$not_found" && -z "$refused" && -z "$levees" ]] && (( total > 0 )); then
         pass "$(t "adresses bannies présentes dans le pare-feu :" "banned addresses present in the firewall:") $total"
     else
         info "$(t "aucune adresse bannie en ce moment" "no address banned right now")"
