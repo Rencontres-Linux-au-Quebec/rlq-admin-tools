@@ -93,7 +93,13 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.148.20261206.132139"
+# nginx_erreur_test SORTIE (2.149): shows the error lines of a refused "nginx -t" (its output, stderr included), indented, so that the
+# cause is in the report. "syntax is ok" and "test is successful" are not errors and are left out. Never an error itself.
+nginx_erreur_test() {
+    printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
+}
+
+readonly SCRIPT_VERSION="2.149.20261206.181731"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1723,12 +1729,13 @@ durcir_bbb() {
         [[ -f "$fichier" ]] && ancien=$(cat "$fichier")
         mkdir -p "$dir"; tmp=$(mktemp "$dir/.zz-nginx-hardening.XXXXXX")
         printf '%s\n' "$contenu" > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$fichier"
-        if run nginx -t >/dev/null 2>&1; then
+        if sortie_t=$(run nginx -t 2>&1); then
             nginx_appliquer || true
             pass "Règles de sécurité BBB installées ($fichier) ; nginx -t réussi, nginx rechargé."
         else
             if [[ -n "$ancien" ]]; then printf '%s\n' "$ancien" > "$fichier"; else rm -f "$fichier"; fi
-            fail "nginx -t refuse les règles de sécurité BBB — ancienne version restaurée, nginx NON rechargé (nginx -t pour le détail)."
+            fail "nginx -t refuse les règles de sécurité BBB : ancienne version restaurée, nginx NON rechargé (détail ci-dessous / details below)."
+            nginx_erreur_test "$sortie_t"
         fi
     fi
     jail_blocked_probes_installer
@@ -1972,7 +1979,7 @@ durcir_yunohost() {
         done
         local journal="${NGINX_HARDENING_PROBES_LOG:-/var/log/nginx/blocked-probes.log}"
         [[ -e "$journal" ]] || { touch "$journal" 2>/dev/null && chown --reference="$(dirname "$journal")" "$journal" 2>/dev/null; } || true
-        if run nginx -t >/dev/null 2>&1; then
+        if sortie_t=$(run nginx -t 2>&1); then
             nginx_appliquer || true
             pass "YunoHost : sondes d'attaque refusées en 404 avant le SSO sur ${#domaines[@]} domaine(s) (${domaines[*]}), écrites dans blocked-probes.log ; nginx -t réussi, nginx rechargé / probes refused, nginx reloaded."
             ynh_probes_port80 "${domaines[@]}"
@@ -1981,7 +1988,8 @@ durcir_yunohost() {
                 if [[ "${anciens[$n]}" == $'\001' ]]; then rm -f "$f"; else printf '%s\n' "${anciens[$n]}" > "$f"; fi
                 n=$((n + 1))
             done
-            fail "YunoHost : nginx -t refuse le refus des sondes : fichiers d'avant restaurés, nginx NON rechargé (nginx -t pour le détail) / nginx -t refuses the rules: previous files restored, nginx not reloaded."
+            fail "YunoHost : nginx -t refuse le refus des sondes : fichiers d'avant restaurés, nginx NON rechargé (détail ci-dessous / details below) / nginx -t refuses the rules: previous files restored, nginx not reloaded."
+            nginx_erreur_test "$sortie_t"
         fi
     fi
     jail_blocked_probes_installer

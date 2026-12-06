@@ -6308,6 +6308,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.149.20261206.181731 - Show the nginx -t error when a refusal is not applied
+
+- Title: when "nginx -t" refuses the attack-probe rules (YunoHost) or the BBB security rules, the report now shows the error lines.
+- Reason for the request: on YunoHost, "--update" reported "nginx -t refuse le refus des sondes ... (nginx -t pour le détail)",
+  but the detail was not shown, and running "nginx -t" afterwards passes (the previous files are restored). The cause could not be found.
+- Changes: nginx-hardening.sh: new helper nginx_erreur_test (indented error lines of nginx -t, "syntax is ok" and "test is
+  successful" left out). Used after the failure of the probe rules (YunoHost, step 9) and of the BBB security rules (BBB). The nginx -t
+  output is now captured (sortie_t) instead of discarded. The two messages now say "(détail ci-dessous / details below)". The BBB
+  failure message no longer uses an em dash. SCRIPT_VERSION set to 2.149.20261206.181731.
+  nginx-tools-tests/test_nginx_hardening_yunohost_probes.py: the fake nginx prints an [emerg] error, and the test checks it is shown.
+- Bugs fixed: symptom: the failure line said the detail was in nginx -t, which the administrator could not see in the report.
+  Diagnosis: the output of nginx -t was sent to /dev/null. Correction: the output is kept and its error lines are printed.
+- Safeguards and edge cases: no change to what is written or restored; a successful nginx -t prints nothing extra; an empty error
+  output prints nothing; the helper cannot fail the program (|| true).
+- Checks performed: bash -n; the probe test module (testeur agent). shellcheck not run (binary not available in this session).
+- Action required: none. Rerun "nginx-hardening.sh --update" on the YunoHost server to see the cause of the current refusal.
+
 ### 2.148.20261206.132139 - YunoHost: attack probes refused on port 80 too
 
 - Title: the refusal of the attack probes (2.146) also covers the port 80 block of each YunoHost domain.
