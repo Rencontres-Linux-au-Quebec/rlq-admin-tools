@@ -4,6 +4,18 @@ Version numbers follow `MAJOR.MINOR.YYYYMMDD.HHMMSS` (local time of the change).
 Each program has its own section; the most recent version comes first.
 Earlier history was archived outside this repository when this file was created.
 
+## pve-security-audit.py
+
+### 1.0.20261205.225446 - Initial release: security and update audit of the Proxmox VE host, its LXC containers and KVM guests
+
+- Title: new program pve-security-audit.py, a security and update audit of the Proxmox host, of the running containers and of the running VMs, with a verdict per machine and a global verdict (MISE A JOUR RECOMMANDEE / SYSTEMES A JOUR).
+- Reason for the request: the administrator wants to decide when to schedule the security updates of the Proxmox VE 9.2.20 host (Debian 13 trixie), of the Odoo 18.0 CE container (trixie), of the YunoHost 12.1 container (bookworm) and of the BigBlueButton 3.0.42 VM (Ubuntu 22.04 jammy), from a cron task with an e-mail.
+- Changes: new file pve-security-audit.py, doc/en/pve-security-audit.conf.example. Targets: the host (local), running LXC containers (pct list, pct exec), running KVM guests (qm list, then qm guest exec or SSH per guest). Per target: distribution and codename from /etc/os-release, kernel, reboot required, pending APT upgrades (apt-get -s upgrade, after apt-get update unless APT_REFRESH=no; security suites counted apart), installed packages (dpkg-query) checked against the Debian Security Tracker (urgency from SEVERITY_MIN, and the kernel, OpenSSL, OpenSSH, Python, OpenJDK and PHP sources always) or the Ubuntu USN database, comparisons with dpkg --compare-versions. BigBlueButton and YunoHost compared with their latest GitHub release; Odoo (odoo --version or ODOO_BIN_<VMID>) and Proxmox (pveversion) reported locally. NVD watch for WATCH_KEYWORDS over WINDOW_DAYS, high and critical only. Options: --changelog, -c/--config, --format, -h/--help, --language, --no-apt-refresh, --no-email, --no-report, --offline, --only, --quiet, --report-dir, --show-config, --version, --window-days. Configuration: KEY=VALUE through apps/_config.py (/etc/default/pve-security-audit.conf, then ~/.pve-security-audit.conf, or -c alone).
+- Bugs fixed: none, initial release.
+- Safeguards and edge cases: stopped containers and VMs are listed as not audited, never as errors; an unreachable target is reported and gives exit code 2 while the other targets are still audited; missing commands, unavailable sources and a failing apt-get update become warnings; the Debian tracker has no publication date, so its findings are matched on the installed version (the window applies to the NVD watch); secrets are read from files (GITHUB_TOKEN_FILE, NVD_API_KEY_FILE, SMTP_PASSWORD_FILE); remote commands are fixed strings, the only values inserted are a numeric VMID and a quoted Odoo binary path; cache files are written atomically; the cache TTL is CACHE_TTL_HOURS (6 by default).
+- Checks performed: py_compile; --version, -h/--help (options in alphabetical order, coloured when a terminal), --changelog, --show-config, --only and --offline run without network; parsing of apt-get -s output and dpkg version comparison checked by hand. Not yet run on a live Proxmox host, and the qm guest exec syntax is not yet verified on PVE 9.2.
+- Action required: on the Proxmox host, run it once as root, check the output, then install the cron task. Known gaps before a full suite registration: no --report-err option, no doc/fr example, no lang/ catalogue, not yet listed in nginx-tools-tests/test_conventions.py.
+
 ## linux-scores.py
 
 ### 0.5.20261201.091500 - Daily counters of the attacks that are not SQL injections, per address

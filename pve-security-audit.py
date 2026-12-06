@@ -1,0 +1,1061 @@
+#!/usr/bin/env python3
+# ========================================================================================================================
+# Copyright (C) 2026 Services-Conseils Linux Inc.
+# Copyright (C) 2026 Rencontres Linux au Quebec contributors
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+# License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+# Full text: https://www.gnu.org/licenses/agpl-3.0.html
+# ========================================================================================================================
+#
+# pve-security-audit.py - security and update audit of a Proxmox VE server: the host, its running LXC containers and its running KVM virtual machines.
+#   * Operating system of each target (debian or ubuntu, codename), kernel, reboot required.
+#   * Pending APT upgrades (apt-get -s upgrade, after apt-get update unless APT_REFRESH=no); the security ones are counted apart.
+#   * Installed packages checked against the Debian Security Tracker (Debian) or the Ubuntu USN database (Ubuntu): only the fixable ones are
+#     reported as actions (apt upgrade), plus the vulnerabilities still open upstream.
+#   * BigBlueButton and YunoHost compared with their latest GitHub release; Odoo and Proxmox versions reported locally.
+#   * CVE watch: recent high or critical CVE for each keyword (NVD), over WINDOW_DAYS days.
+#   * Verdict per machine and a global verdict: MISE À JOUR RECOMMANDÉE (update recommended) or SYSTÈMES À JOUR (systems up to date).
+#   * Targets: the host (local), containers with pct exec (TRANSPORT_<VMID>=pct), VMs with the QEMU guest agent (TRANSPORT_<VMID>=agent,
+#     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
+# Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, CACHE_DIR,
+# CACHE_TTL_HOURS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
+# SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
+# ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
+#
+#
+# Usage:
+#   pve-security-audit.py                 audit of all the running guests and of the host (report on stdout and in REPORT_DIR)
+#   pve-security-audit.py --quiet         cron mode: the global verdict and the report path only
+#   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable)
+#   pve-security-audit.py --format json   the same result as JSON, for another program
+#   pve-security-audit.py --show-config   the files read and the effective configuration
+#   --changelog, --format, --language, --no-apt-refresh, --no-email, --no-report, --offline, --only, --quiet, --report-dir, --show-config,
+#   --version, --window-days (and -c/--config, -h/--help)
+#
+# Exit codes: 0 all systems up to date, 1 update recommended, 2 at least one target unreachable or usage error, 3 invalid configuration.
+
+import argparse
+import bz2
+import datetime as dt
+import email.message
+import functools
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import smtplib
+import socket
+import ssl
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
+__version__ = "1.0.20261205.225446"
+CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
+
+DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
+USN_DB_URL = "https://usn.ubuntu.com/usn-db/database.json.bz2"
+NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+GITHUB_RELEASES_URL = "https://api.github.com/repos/{repo}/releases?per_page=50"
+
+# dpkg package name: (label, GitHub repository, accepted release tag pattern)
+TRACKED_APPS = {
+    "bigbluebutton": ("BigBlueButton", "bigbluebutton/bigbluebutton", r"^v?3\.0\.\d+$"),
+    "yunohost": ("YunoHost", "YunoHost/yunohost", r"^v?12\.\d+(\.\d+)*$"),
+}
+URGENCY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+CRITICAL_SOURCE_RE = re.compile(r"^(linux|openssl|openssh|python3|openjdk|php)")
+INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
+ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36"}
+MAX_FINDINGS = 30
+KIND_KEYS = {"host": "kind_host", "ct": "kind_ct", "vm": "kind_vm"}
+
+OS_PROBE = "\n".join([
+    ". /etc/os-release 2>/dev/null",
+    'printf "ID=%s\\nCODENAME=%s\\nPRETTY=%s\\n" "$ID" "${VERSION_CODENAME:-}" "${PRETTY_NAME:-}"',
+    'printf "KERNEL=%s\\n" "$(uname -r)"',
+    "if [ -f /var/run/reboot-required ]; then echo REBOOT=1; else echo REBOOT=0; fi",
+])
+PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Package}\\t"
+             "${source:Version}\\n' 2>/dev/null")
+APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
+APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
+ODOO_PROBE = ("(command -v odoo >/dev/null 2>&1 && odoo --version 2>/dev/null) || "
+              "([ -x /opt/odoo/odoo-bin ] && python3 /opt/odoo/odoo-bin --version 2>/dev/null) || true")
+
+MESSAGES = {
+    "description": ("Audit de sécurité et de mises à jour : hôte Proxmox, conteneurs LXC, VM KVM",
+                    "Security and update audit: Proxmox host, LXC containers, KVM virtual machines"),
+    "epilog": ("Codes de sortie : 0 à jour, 1 mise à jour recommandée, 2 cible injoignable ou usage, 3 configuration invalide.",
+               "Exit codes: 0 up to date, 1 update recommended, 2 unreachable target or usage error, 3 invalid configuration."),
+    "verdict_update": ("MISE À JOUR RECOMMANDÉE", "UPDATE RECOMMENDED"),
+    "verdict_ok": ("SYSTÈMES À JOUR", "SYSTEMS UP TO DATE"),
+    "verdict_global": ("VERDICT GLOBAL", "GLOBAL VERDICT"),
+    "verdict_machine": ("Verdict de la machine", "Machine verdict"),
+    "kind_host": ("Hôte Proxmox", "Proxmox host"),
+    "kind_ct": ("Conteneur LXC", "LXC container"),
+    "kind_vm": ("Machine virtuelle KVM", "KVM virtual machine"),
+    "status_stopped": ("Arrêtée : non auditée", "Stopped: not audited"),
+    "unreachable": ("INJOIGNABLE", "UNREACHABLE"),
+    "label_os": ("Système", "System"),
+    "label_kernel": ("Noyau", "Kernel"),
+    "label_packages": ("Paquets installés", "Installed packages"),
+    "label_apt_pending": ("MAJ APT en attente", "Pending APT upgrades"),
+    "label_security": ("sécurité", "security"),
+    "label_fixable": ("Failles corrigeables", "Fixable vulnerabilities"),
+    "label_open": ("Failles ouvertes (pas de correctif)", "Open vulnerabilities (no fix)"),
+    "label_reboot": ("Redémarrage requis", "Reboot required"),
+    "label_apps": ("Application", "Application"),
+    "label_latest": ("dernière version", "latest version"),
+    "label_odoo": ("Odoo (local)", "Odoo (local)"),
+    "label_pve": ("Proxmox (local)", "Proxmox (local)"),
+    "label_actions": ("Actions recommandées", "Recommended actions"),
+    "label_warnings": ("Avertissements", "Warnings"),
+    "outdated": ("en retard", "outdated"),
+    "current": ("à jour", "up to date"),
+    "yes": ("oui", "yes"),
+    "action_upgrade": ("Appliquer les mises à jour (sécurité en premier) : apt-get upgrade",
+                       "Apply the updates (security first): apt-get upgrade"),
+    "action_reboot": ("Planifier un redémarrage", "Schedule a reboot"),
+    "action_app": ("Mettre à jour l'application en retard", "Update the outdated application"),
+    "note_apt_ready": ("apt upgrade disponible", "available with apt upgrade"),
+    "note_no_candidate": ("correctif publié, pas encore proposé par APT",
+                          "fix published, not yet offered by APT"),
+    "note_open": ("pas encore de correctif en amont", "no upstream fix yet"),
+    "more_items": ("... %d autre(s) entrée(s), voir --format json", "... %d more item(s), see --format json"),
+    "unsupported_os": ("OS non couvert par les bases Debian ou Ubuntu : audit des failles ignoré",
+                       "OS not covered by the Debian or Ubuntu databases: vulnerability audit skipped"),
+    "watch_title": ("Veille CVE récente (NVD, %d derniers jours, gravité haute ou critique)",
+                    "Recent CVE watch (NVD, last %d days, high or critical severity)"),
+    "watch_none": ("Aucune CVE haute ou critique trouvée sur la période.",
+                   "No high or critical CVE found in the period."),
+    "global_summary": ("Machines auditées : %d, à mettre à jour : %d, injoignables : %d",
+                       "Machines audited: %d, needing updates: %d, unreachable: %d"),
+    "scan_start": ("Audit démarré le %s (heure locale)", "Audit started on %s (local time)"),
+    "targets_found": ("Cibles : %s", "Targets: %s"),
+    "config_none": ("aucun fichier (valeurs intégrées)", "no file (built-in defaults)"),
+    "report_written": ("Rapport écrit dans : %s", "Report written to: %s"),
+    "email_sent": ("Courriel envoyé à %s", "Email sent to %s"),
+    "email_failed": ("Échec de l'envoi du courriel : %s", "Email delivery failed: %s"),
+    "err_config": ("Configuration invalide : %s", "Invalid configuration: %s"),
+    "err_missing": ("Commande absente : %s", "Missing command: %s"),
+    "err_target": ("Erreur sur %s : %s", "Error on %s: %s"),
+    "err_no_packages": ("Aucun paquet listé sur %s", "No package listed on %s"),
+    "err_transport": ("Transport inconnu pour %s : %s", "Unknown transport for %s: %s"),
+    "warn_source": ("Source indisponible (%s) : %s", "Source unavailable (%s): %s"),
+    "warn_apt_update": ("apt update a échoué sur %s (code %s) : résultats possiblement obsolètes",
+                        "apt update failed on %s (exit %s): results may be stale"),
+    "warn_ssh_target": ("SSH_TARGET_%s absent : VM ignorée (transport ssh)",
+                        "SSH_TARGET_%s missing: VM skipped (ssh transport)"),
+    "offline_missing": ("Mode hors ligne : aucune copie en cache pour %s", "Offline mode: no cached copy for %s"),
+    "config_file_missing": ("Fichier de configuration introuvable : %s", "Configuration file not found: %s"),
+}
+
+HELP = {
+    "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
+                  "Show this program's section of the change log, then exit"),
+    "config": ("Fichier de configuration unique à lire (remplace les deux fichiers de la règle)",
+               "Single configuration file to read (replaces the two standard files)"),
+    "format": ("Format de la sortie sur stdout", "Output format on stdout"),
+    "help": ("Affiche cette aide", "Show this help"),
+    "language": ("Langue des messages : fr, en ou both", "Message language: fr, en or both"),
+    "no-apt-refresh": ("Ne pas exécuter apt-get update (clé APT_REFRESH)",
+                       "Do not run apt-get update (key APT_REFRESH)"),
+    "no-email": ("Ne pas envoyer de courriel", "Do not send email"),
+    "no-report": ("Ne pas écrire de fichier rapport", "Do not write a report file"),
+    "offline": ("Utiliser uniquement le cache, sans téléchargement", "Use the cache only, without download"),
+    "only": ("Limiter l'audit à ce VMID (répétable)", "Audit only this VMID (repeatable)"),
+    "quiet": ("Sortie minimale pour cron : verdict et chemin du rapport",
+              "Minimal output for cron: verdict and report path"),
+    "report-dir": ("Dossier des rapports (clé REPORT_DIR)", "Report directory (key REPORT_DIR)"),
+    "show-config": ("Affiche les fichiers lus et la configuration effective",
+                    "Show the files read and the effective configuration"),
+    "version": ("Affiche la version", "Show the version"),
+    "window-days": ("Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS)",
+                    "CVE watch window in days, 1 to 120 (key WINDOW_DAYS)"),
+}
+
+
+class ConfigError(Exception):
+    """The configuration is invalid."""
+
+
+class CommandError(Exception):
+    """A local or remote command could not be run."""
+
+
+class SourceError(Exception):
+    """A remote vulnerability or version source could not be used."""
+
+
+def load_module(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPT_DIR, "apps", name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CONFIG = load_module("_config")          # shared configuration reader of the suite (apps/_config.py)
+LANG = "fr"
+USE_COLOR = False
+
+
+def tr(key, *args):
+    """Return the message in the configured language(s), formatted with args."""
+    fr, en = MESSAGES[key]
+    if LANG == "fr":
+        text = fr
+    elif LANG == "en":
+        text = en
+    else:
+        text = fr if fr == en else fr + " / " + en
+    return text % args if args else text
+
+
+def bi(pair):
+    """Bilingual help text, independent of the configured language."""
+    return pair[0] if pair[0] == pair[1] else pair[0] + " / " + pair[1]
+
+
+def paint(text, *styles):
+    """Wrap text in ANSI codes when colour output is enabled."""
+    if not USE_COLOR:
+        return text
+    return "\033[" + ";".join(ANSI[s] for s in styles) + "m" + text + "\033[0m"
+
+
+def urgency_rank(urgency):
+    return URGENCY_RANK.get((urgency or "").lower(), 0)
+
+
+def version_key(text):
+    """First dotted numeric version of text as a tuple, for comparisons."""
+    match = re.search(r"\d+(?:\.\d+)+", text or "")
+    return tuple(int(part) for part in match.group(0).split(".")) if match else ()
+
+
+def split_list(value):
+    return [item for item in re.split(r"[,\s]+", value.strip()) if item]
+
+
+def read_secret(path):
+    if not path:
+        return ""
+    with open(os.path.expanduser(path), encoding="utf-8") as handle:
+        return handle.read().strip()
+
+
+def parse_kv(text):
+    result = {}
+    for line in text.splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            result[key.strip()] = value.strip()
+    return result
+
+
+def run_cmd(argv, timeout=600):
+    """Run argv without a shell and return (exit code, stdout, stderr)."""
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, errors="replace",
+                              timeout=timeout, check=False)
+    except FileNotFoundError:
+        raise CommandError(tr("err_missing", argv[0]))
+    except subprocess.TimeoutExpired:
+        raise CommandError("timeout after %d s: %s" % (timeout, argv[0]))
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+@functools.lru_cache(maxsize=None)
+def dpkg_lt(left, right):
+    """True when the Debian version left is strictly lower than right."""
+    if not left or not right:
+        return False
+    code, _, _ = run_cmd(["dpkg", "--compare-versions", left, "lt", right], 30)
+    return code == 0
+
+
+def parse_apt_simulation(text):
+    """Pending upgrades from 'apt-get -s upgrade' output."""
+    pending = []
+    for line in text.splitlines():
+        match = INST_RE.match(line)
+        if match:
+            name, current, new, repo = match.groups()
+            pending.append({"name": name, "current": current, "new": new,
+                            "security": "security" in repo.lower()})
+    return pending
+
+
+def parse_agent_output(code, out, err):
+    """Decode the JSON printed by qm guest exec."""
+    if code != 0:
+        raise CommandError(err.strip() or out.strip() or "qm guest exec failed")
+    try:
+        data = json.loads(out)
+    except ValueError:
+        raise CommandError("invalid qm guest exec output")
+    return int(data.get("exitcode", 1)), data.get("out-data", ""), data.get("err-data", "")
+
+
+def installed_sources(packages):
+    """Installed binary packages grouped by source package."""
+    sources = {}
+    for name, info in packages.items():
+        record = sources.setdefault(info["source"], {"version": info["source_version"], "binaries": []})
+        record["binaries"].append(name)
+    return sources
+
+
+def apt_ready(binaries, fixed, pending_map):
+    """True when APT already proposes a version at or above the fixed one."""
+    for name in binaries:
+        pending = pending_map.get(name)
+        if pending and not dpkg_lt(pending["new"], fixed):
+            return True
+    return False
+
+
+class Settings:
+    """Typed view of the merged configuration (keys of apps/_config.py, KEY=VALUE)."""
+
+    def __init__(self, cfg, files):
+        self.cfg = cfg
+        self.files = files
+        self.language = cfg.get("LANGUAGE", "fr").strip().lower() or "fr"
+        if self.language not in ("fr", "en", "both"):
+            raise ConfigError("LANGUAGE must be fr, en or both")
+        self.apt_refresh = CONFIG.booleen(cfg.get("APT_REFRESH", "yes"), True)
+        self.cache_dir = cfg.get("CACHE_DIR", "/var/cache/pve-security-audit")
+        self.ttl = int(float(cfg.get("CACHE_TTL_HOURS", "6")) * 3600)
+        self.email_from = cfg.get("EMAIL_FROM", "pve-security-audit@localhost")
+        self.email_to = cfg.get("MAIL_TO", "").strip()
+        self.email_policy = cfg.get("EMAIL_POLICY", "always").strip().lower()
+        if self.email_policy not in ("always", "issues"):
+            raise ConfigError("EMAIL_POLICY must be always or issues")
+        self.exclude = split_list(cfg.get("EXCLUDE", ""))
+        self.keywords = [item.strip() for item in cfg.get("WATCH_KEYWORDS", "").split(",") if item.strip()]
+        self.report_dir = cfg.get("REPORT_DIR", "/var/log/pve-security-audit")
+        self.severity_min = cfg.get("SEVERITY_MIN", "high").strip().lower()
+        if self.severity_min not in URGENCY_RANK:
+            raise ConfigError("SEVERITY_MIN must be low, medium, high or critical")
+        self.smtp_host = cfg.get("SMTP_HOST", "localhost")
+        self.smtp_port = int(cfg.get("SMTP_PORT", "25"))
+        self.smtp_starttls = CONFIG.booleen(cfg.get("SMTP_STARTTLS", "no"), False)
+        self.smtp_user = cfg.get("SMTP_USER", "")
+        self.window_days = int(cfg.get("WINDOW_DAYS", "90"))
+        if not 1 <= self.window_days <= 120:
+            raise ConfigError("WINDOW_DAYS must be between 1 and 120")
+        self.offline = False
+        self.github_token = read_secret(cfg.get("GITHUB_TOKEN_FILE", ""))
+        self.nvd_key = read_secret(cfg.get("NVD_API_KEY_FILE", ""))
+        self.smtp_password = read_secret(cfg.get("SMTP_PASSWORD_FILE", ""))
+
+    def guest(self, vmid, name, default_transport):
+        """Transport and connection keys of one guest (TRANSPORT_<VMID>, SSH_TARGET_<VMID>, ...)."""
+        return {
+            "transport": self.cfg.get("TRANSPORT_" + vmid, default_transport).strip(),
+            "ssh_target": self.cfg.get("SSH_TARGET_" + vmid, "").strip(),
+            "ssh_key": self.cfg.get("SSH_KEY_" + vmid, "").strip(),
+            "ssh_port": self.cfg.get("SSH_PORT_" + vmid, "22").strip(),
+            "odoo_bin": self.cfg.get("ODOO_BIN_" + vmid, "").strip(),
+        }
+
+
+class Target:
+    """One machine: the host, an LXC container or a KVM virtual machine."""
+
+    def __init__(self, kind, vmid, name, transport, ssh=None, odoo_bin="", status="running"):
+        self.kind = kind
+        self.vmid = vmid
+        self.name = name
+        self.transport = transport
+        self.ssh = ssh or {}
+        self.odoo_bin = odoo_bin
+        self.status = status
+        self.skipped = kind != "host" and status != "running"
+        self.reachable = False
+        self.error = ""
+        self.os_id = ""
+        self.codename = ""
+        self.os_pretty = ""
+        self.kernel = ""
+        self.reboot = False
+        self.packages = {}
+        self.pending = []
+        self.apt_warning = ""
+        self.apps = []
+        self.odoo_version = ""
+        self.pve_version = ""
+        self.findings = []
+
+    def run(self, command, timeout=600):
+        """Run a shell command on the target; return (exit code, stdout, stderr)."""
+        if self.transport == "local":
+            argv = ["/bin/sh", "-c", command]
+        elif self.transport == "pct":
+            argv = ["pct", "exec", self.vmid, "--", "/bin/sh", "-c", command]
+        elif self.transport == "agent":
+            argv = ["qm", "guest", "exec", self.vmid, "--", "/bin/sh", "-c", command]
+        elif self.transport == "ssh":
+            argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+                    "-o", "StrictHostKeyChecking=accept-new", "-p", self.ssh.get("port", "22")]
+            if self.ssh.get("key"):
+                argv += ["-i", self.ssh["key"]]
+            argv += [self.ssh["target"], command]
+        else:
+            raise CommandError(tr("err_transport", self.name, self.transport))
+        code, out, err = run_cmd(argv, timeout)
+        if self.transport == "agent":
+            return parse_agent_output(code, out, err)
+        return code, out, err
+
+    def collect(self, settings):
+        """Gather OS, packages, pending APT upgrades and application versions."""
+        _, out, _ = self.run(OS_PROBE, 120)
+        info = parse_kv(out)
+        self.os_id = info.get("ID", "").lower()
+        self.codename = info.get("CODENAME", "").lower()
+        self.os_pretty = info.get("PRETTY", "") or self.os_id
+        self.kernel = info.get("KERNEL", "")
+        self.reboot = info.get("REBOOT") == "1"
+
+        _, out, _ = self.run(PKG_QUERY, 300)
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if len(parts) != 4 or not parts[0]:
+                continue
+            name, version, source, source_version = parts
+            self.packages[name] = {"version": version, "source": source or name,
+                                   "source_version": source_version or version}
+        if not self.packages:
+            raise CommandError(tr("err_no_packages", self.name))
+
+        if settings.apt_refresh:
+            _, out, _ = self.run(APT_UPDATE, 900)
+            code = parse_kv(out).get("APT_UPDATE_RC", "1")
+            if code != "0":
+                self.apt_warning = tr("warn_apt_update", self.name, code)
+        _, out, _ = self.run(APT_SIMULATE, 900)
+        self.pending = parse_apt_simulation(out)
+
+        for package, (label, _repo, _pattern) in TRACKED_APPS.items():
+            if package in self.packages:
+                self.apps.append({"key": package, "label": label,
+                                  "installed": self.packages[package]["version"],
+                                  "latest": "", "outdated": False})
+        self.odoo_version = self.detect_odoo()
+        if self.kind == "host":
+            _, out, _ = self.run("pveversion 2>/dev/null | head -n 1", 60)
+            self.pve_version = out.strip()
+
+    def detect_odoo(self):
+        if self.odoo_bin:
+            command = "python3 %s --version 2>/dev/null" % shlex.quote(self.odoo_bin)
+        else:
+            command = ODOO_PROBE
+        _, out, _ = self.run(command, 120)
+        match = re.search(r"Odoo\D*(\d+\.\d+)", out)
+        return match.group(1) if match else ""
+
+    def security_pending(self):
+        return sum(1 for item in self.pending if item["security"])
+
+    def fixable(self):
+        return [finding for finding in self.findings if finding["fixable"]]
+
+    def open_items(self):
+        return [finding for finding in self.findings if not finding["fixable"]]
+
+    def outdated_apps(self):
+        return [app for app in self.apps if app["outdated"]]
+
+    def needs_update(self):
+        return self.reachable and bool(self.security_pending() or self.fixable() or self.outdated_apps())
+
+    def to_dict(self):
+        return {
+            "kind": self.kind, "vmid": self.vmid, "name": self.name, "status": self.status,
+            "reachable": self.reachable, "error": self.error, "os": self.os_pretty,
+            "codename": self.codename, "kernel": self.kernel, "reboot_required": self.reboot,
+            "packages": len(self.packages), "apt_pending": len(self.pending),
+            "apt_security_pending": self.security_pending(), "findings": self.findings,
+            "apps": self.apps, "odoo_version": self.odoo_version,
+            "pve_version": self.pve_version, "update_recommended": self.needs_update(),
+        }
+
+
+def fetch(url, settings, headers=None):
+    """(bytes, from_cache) for url, with a TTL cache in CACHE_DIR (written atomically)."""
+    key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+    path = os.path.join(settings.cache_dir, "fetch-" + key)
+    if os.path.isfile(path):
+        age = time.time() - os.path.getmtime(path)
+        if settings.offline or age < settings.ttl:
+            with open(path, "rb") as handle:
+                return handle.read(), True
+    if settings.offline:
+        raise SourceError(tr("offline_missing", url))
+    request_headers = {"User-Agent": SCRIPT_NAME + "/" + __version__}
+    request_headers.update(headers or {})
+    request = urllib.request.Request(url, headers=request_headers)
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            data = response.read()
+    except (OSError, ValueError) as exc:
+        raise SourceError(str(exc))
+    os.makedirs(settings.cache_dir, mode=0o750, exist_ok=True)
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "wb") as handle:
+        handle.write(data)
+    os.replace(tmp_path, path)
+    return data, False
+
+
+def load_database(name, url, settings, warnings):
+    """Download (or read from cache) a JSON vulnerability database."""
+    try:
+        raw, _ = fetch(url, settings)
+        if url.endswith(".bz2"):
+            raw = bz2.decompress(raw)
+        return json.loads(raw.decode("utf-8"))
+    except (SourceError, OSError, ValueError) as exc:
+        warnings.append(tr("warn_source", name, exc))
+        return None
+
+
+def match_debian(target, database, min_rank, pending_map):
+    """Installed source packages against the Debian Security Tracker."""
+    findings = []
+    for source, record in installed_sources(target.packages).items():
+        entries = database.get(source)
+        if not entries:
+            continue
+        critical = bool(CRITICAL_SOURCE_RE.match(source))
+        grouped = {}
+        for cve_id, data in entries.items():
+            release = (data.get("releases") or {}).get(target.codename)
+            if not release:
+                continue
+            urgency = (release.get("urgency") or "").lower()
+            if not critical and urgency_rank(urgency) < min_rank:
+                continue
+            status = release.get("status", "")
+            fixed = release.get("fixed_version") or ""
+            if status == "resolved" and fixed:
+                if not dpkg_lt(record["version"], fixed):
+                    continue
+                key = ("fix", fixed)
+            elif status in ("open", "undetermined"):
+                key = ("open", "")
+            else:
+                continue
+            finding = grouped.get(key)
+            if finding is None:
+                finding = grouped[key] = {
+                    "package": source, "installed": record["version"], "fixed": fixed,
+                    "ids": [], "urgency": urgency, "fixable": key[0] == "fix",
+                    "apt_ready": key[0] == "fix" and apt_ready(record["binaries"], fixed, pending_map),
+                }
+            finding["ids"].append(cve_id)
+            if urgency_rank(urgency) > urgency_rank(finding["urgency"]):
+                finding["urgency"] = urgency
+        findings.extend(grouped.values())
+    return findings
+
+
+def match_usn(target, database, pending_map):
+    """Installed binary packages against the Ubuntu USN database (every fix newer than the installed version)."""
+    grouped = {}
+    for usn_id, entry in database.items():
+        for item in (entry.get("release_packages") or {}).get(target.codename, []) or []:
+            name, fixed = item.get("name"), item.get("version")
+            if not name or not fixed or name not in target.packages:
+                continue
+            current = target.packages[name]["version"]
+            if not dpkg_lt(current, fixed):
+                continue
+            finding = grouped.get((name, fixed))
+            if finding is None:
+                finding = grouped[(name, fixed)] = {
+                    "package": name, "installed": current, "fixed": fixed, "ids": [],
+                    "urgency": "usn", "fixable": True, "apt_ready": apt_ready([name], fixed, pending_map),
+                }
+            finding["ids"].append(usn_id)
+    return list(grouped.values())
+
+
+def run_vulnerability_matching(targets, settings, warnings):
+    reachable = [target for target in targets if target.reachable]
+    databases = {}
+    if any(target.os_id == "debian" for target in reachable):
+        databases["debian"] = load_database("Debian Security Tracker", DEBIAN_TRACKER_URL, settings, warnings)
+    if any(target.os_id == "ubuntu" for target in reachable):
+        databases["ubuntu"] = load_database("Ubuntu USN", USN_DB_URL, settings, warnings)
+    min_rank = URGENCY_RANK[settings.severity_min]
+    for target in reachable:
+        pending_map = {item["name"]: item for item in target.pending}
+        if target.os_id == "debian" and databases.get("debian") is not None:
+            target.findings = match_debian(target, databases["debian"], min_rank, pending_map)
+        elif target.os_id == "ubuntu" and databases.get("ubuntu") is not None:
+            target.findings = match_usn(target, databases["ubuntu"], pending_map)
+
+
+def latest_github_tag(repo, pattern, settings):
+    headers = {"Accept": "application/vnd.github+json"}
+    if settings.github_token:
+        headers["Authorization"] = "Bearer " + settings.github_token
+    raw, _ = fetch(GITHUB_RELEASES_URL.format(repo=repo), settings, headers)
+    releases = json.loads(raw.decode("utf-8"))
+    if not isinstance(releases, list):
+        raise SourceError("unexpected GitHub answer for " + repo)
+    best = None
+    for release in releases:
+        tag = release.get("tag_name", "")
+        if release.get("draft") or release.get("prerelease") or not re.match(pattern, tag):
+            continue
+        key = version_key(tag)
+        if key and (best is None or key > best[0]):
+            best = (key, tag)
+    return best[1] if best else ""
+
+
+def run_app_versions(targets, settings, warnings):
+    latest_by_app = {}
+    for target in targets:
+        if not target.reachable:
+            continue
+        for app in target.apps:
+            key = app["key"]
+            if key not in latest_by_app:
+                label, repo, pattern = TRACKED_APPS[key]
+                try:
+                    latest_by_app[key] = latest_github_tag(repo, pattern, settings)
+                except (SourceError, OSError, ValueError) as exc:
+                    warnings.append(tr("warn_source", label, exc))
+                    latest_by_app[key] = ""
+            app["latest"] = latest_by_app[key]
+            app["outdated"] = bool(app["latest"]) and version_key(app["installed"]) < version_key(app["latest"])
+
+
+def cvss_severity(cve):
+    metrics = cve.get("metrics", {})
+    for key in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+        for metric in metrics.get(key, []):
+            data = metric.get("cvssData", {})
+            severity = data.get("baseSeverity") or metric.get("baseSeverity")
+            if severity:
+                return severity.upper(), data.get("baseScore")
+    return "", None
+
+
+def nvd_watch(settings, warnings):
+    """Recent high or critical CVE for each watched keyword (NVD)."""
+    end = dt.datetime.now(dt.timezone.utc)
+    start = end - dt.timedelta(days=settings.window_days)
+    headers = {"apiKey": settings.nvd_key} if settings.nvd_key else {}
+    seen = {}
+    for keyword in settings.keywords:
+        query = urllib.parse.urlencode({
+            "keywordSearch": keyword,
+            "pubStartDate": start.strftime("%Y-%m-%dT00:00:00.000"),
+            "pubEndDate": end.strftime("%Y-%m-%dT23:59:59.000"),
+            "resultsPerPage": "100",
+        })
+        try:
+            raw, cached = fetch(NVD_URL + "?" + query, settings, headers)
+            if not cached:
+                time.sleep(0.8 if settings.nvd_key else 6.5)          # NVD rate limit
+            data = json.loads(raw.decode("utf-8"))
+        except (SourceError, ValueError) as exc:
+            warnings.append(tr("warn_source", "NVD " + keyword, exc))
+            continue
+        for item in data.get("vulnerabilities", []):
+            cve = item.get("cve", {})
+            cve_id = cve.get("id", "")
+            severity, score = cvss_severity(cve)
+            if not cve_id or severity not in ("HIGH", "CRITICAL") or cve_id in seen:
+                continue
+            summary = next((text.get("value", "") for text in cve.get("descriptions", [])
+                            if text.get("lang") == "en"), "")
+            seen[cve_id] = {"id": cve_id, "keyword": keyword, "published": cve.get("published", "")[:10],
+                            "severity": severity, "score": score, "summary": summary[:150]}
+    ordered = sorted(seen.values(), key=lambda item: item["published"], reverse=True)
+    return sorted(ordered, key=lambda item: 0 if item["severity"] == "CRITICAL" else 1)
+
+
+def list_guests(command, kind):
+    """(vmid, name, status) for every guest listed by pct or qm."""
+    code, out, err = run_cmd([command, "list"], 120)
+    if code != 0:
+        raise CommandError(err.strip() or command + " list failed")
+    guests = []
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) < 2 or not fields[0].isdigit():
+            continue
+        status = next((field for field in fields if field in ("running", "stopped", "paused")), "unknown")
+        name = fields[-1] if kind == "ct" else fields[1]
+        guests.append((fields[0], name, status))
+    return guests
+
+
+def discover_targets(settings, only, warnings):
+    targets = [Target("host", "0", socket.gethostname(), "local")]
+    for command, kind in (("pct", "ct"), ("qm", "vm")):
+        if not shutil.which(command):
+            continue
+        try:
+            guests = list_guests(command, kind)
+        except CommandError as exc:
+            warnings.append(tr("warn_source", command, exc))
+            continue
+        for vmid, name, status in guests:
+            if vmid in settings.exclude or (only and vmid not in only):
+                continue
+            guest = settings.guest(vmid, name, "pct" if kind == "ct" else "agent")
+            if guest["transport"] == "skip":
+                continue
+            if guest["transport"] not in ("agent", "pct", "ssh"):
+                warnings.append(tr("err_transport", vmid, guest["transport"]))
+                continue
+            ssh = {}
+            if guest["transport"] == "ssh":
+                if not guest["ssh_target"]:
+                    warnings.append(tr("warn_ssh_target", vmid))
+                    continue
+                ssh = {"target": guest["ssh_target"], "key": guest["ssh_key"], "port": guest["ssh_port"]}
+            targets.append(Target(kind, vmid, name, guest["transport"], ssh=ssh,
+                                  odoo_bin=guest["odoo_bin"], status=status))
+    return targets
+
+
+def describe_finding(finding):
+    if finding["fixable"]:
+        target = "%s -> %s" % (finding["installed"], finding["fixed"])
+        note = tr("note_apt_ready") if finding["apt_ready"] else tr("note_no_candidate")
+    else:
+        target = finding["installed"]
+        note = tr("note_open")
+    ids = ", ".join(finding["ids"][:4]) + (" ..." if len(finding["ids"]) > 4 else "")
+    return "%s %s [%s] %s : %s" % (finding["package"], target, finding["urgency"], ids, note)
+
+
+def render_target(target):
+    lines = ["=== %s %s : %s ===" % (tr(KIND_KEYS[target.kind]), target.vmid, target.name)]
+    if target.skipped:
+        lines.append("  " + tr("status_stopped"))
+        return lines
+    if not target.reachable:
+        lines.append("  %s : %s" % (tr("unreachable"), target.error))
+        return lines
+
+    def row(label, value):
+        return "  %-36s: %s" % (label, value)
+
+    lines.append(row(tr("label_os"), "%s (%s)" % (target.os_pretty, target.codename or "?")))
+    lines.append(row(tr("label_kernel"), target.kernel or "?"))
+    lines.append(row(tr("label_packages"), str(len(target.packages))))
+    lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
+        len(target.pending), tr("label_security"), target.security_pending())))
+    if target.apt_warning:
+        lines.append("  ! " + target.apt_warning)
+    if target.os_id not in ("debian", "ubuntu"):
+        lines.append("  ! " + tr("unsupported_os"))
+    fixable = target.fixable()
+    lines.append(row(tr("label_fixable"), str(len(fixable))))
+    for finding in fixable[:MAX_FINDINGS]:
+        lines.append("    - " + describe_finding(finding))
+    if len(fixable) > MAX_FINDINGS:
+        lines.append("    " + tr("more_items", len(fixable) - MAX_FINDINGS))
+    opened = target.open_items()
+    lines.append(row(tr("label_open"), str(len(opened))))
+    for finding in opened[:MAX_FINDINGS]:
+        lines.append("    - " + describe_finding(finding))
+    if len(opened) > MAX_FINDINGS:
+        lines.append("    " + tr("more_items", len(opened) - MAX_FINDINGS))
+    for app in target.apps:
+        state = tr("outdated") if app["outdated"] else tr("current")
+        lines.append(row(tr("label_apps"), "%s %s (%s %s : %s)" % (
+            app["label"], app["installed"], tr("label_latest"), app["latest"] or "?", state)))
+    if target.odoo_version:
+        lines.append(row(tr("label_odoo"), target.odoo_version))
+    if target.pve_version:
+        lines.append(row(tr("label_pve"), target.pve_version))
+    if target.reboot:
+        lines.append(row(tr("label_reboot"), tr("yes")))
+    lines.append(row(tr("verdict_machine"), tr("verdict_update") if target.needs_update() else tr("verdict_ok")))
+    if target.needs_update():
+        actions = []
+        if target.security_pending() or fixable:
+            actions.append(tr("action_upgrade"))
+        if target.reboot:
+            actions.append(tr("action_reboot"))
+        if target.outdated_apps():
+            actions.append(tr("action_app"))
+        lines.append("  " + tr("label_actions") + " :")
+        lines.extend("    * " + action for action in actions)
+    return lines
+
+
+def render_report(targets, watch, settings, warnings, update_needed, unreachable):
+    now = dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+    lines = ["%s %s" % (SCRIPT_NAME, __version__), tr("scan_start", now),
+             CONFIG.ligne_configuration(settings.files, None, SCRIPT_NAME),
+             tr("targets_found", ", ".join("%s %s" % (t.vmid, t.name) for t in targets)), ""]
+    for target in targets:
+        lines.extend(render_target(target))
+        lines.append("")
+    lines.append("=== %s ===" % tr("watch_title", settings.window_days))
+    if watch:
+        for cve in watch[:50]:
+            lines.append("  %s [%s %s] (%s) %s" % (
+                cve["id"], cve["severity"], cve["score"], cve["keyword"], cve["summary"]))
+    else:
+        lines.append("  " + tr("watch_none"))
+    lines.append("")
+    if warnings:
+        lines.append("=== %s ===" % tr("label_warnings"))
+        lines.extend("  - " + warning for warning in warnings)
+        lines.append("")
+    verdict = tr("verdict_update") if update_needed else tr("verdict_ok")
+    lines.append("=== %s : %s ===" % (tr("verdict_global"), verdict))
+    lines.append(tr("global_summary", len([t for t in targets if t.reachable]),
+                    sum(1 for t in targets if t.needs_update()), unreachable))
+    return "\n".join(lines) + "\n"
+
+
+def colorize_report(text):
+    """Colour headings and verdicts for a terminal."""
+    red = (MESSAGES["verdict_update"][0], MESSAGES["verdict_update"][1],
+           MESSAGES["unreachable"][0], MESSAGES["unreachable"][1])
+    green = (MESSAGES["verdict_ok"][0], MESSAGES["verdict_ok"][1])
+    out = []
+    for line in text.splitlines():
+        if line.startswith("=== "):
+            line = paint(line, "bold", "cyan")
+        for word in red:
+            line = line.replace(word, paint(word, "red", "bold"))
+        for word in green:
+            line = line.replace(word, paint(word, "green", "bold"))
+        out.append(line)
+    return "\n".join(out)
+
+
+def write_report(settings, text):
+    os.makedirs(settings.report_dir, mode=0o750, exist_ok=True)
+    stamp = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(settings.report_dir, "%s-%s.txt" % (SCRIPT_NAME, stamp))
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return path
+
+
+def send_mail(settings, subject, body):
+    message = email.message.EmailMessage()
+    message["From"] = settings.email_from
+    message["To"] = settings.email_to
+    message["Subject"] = subject
+    message.set_content(body)
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=60) as smtp:
+        if settings.smtp_starttls:
+            smtp.starttls(context=ssl.create_default_context())
+        if settings.smtp_user:
+            smtp.login(settings.smtp_user, settings.smtp_password)
+        smtp.send_message(message)
+
+
+def changelog_section(path, key):
+    """This program's section of CHANGELOG.md: from its '## <key>' heading up to the next '## ' heading."""
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    section, inside = [], False
+    for line in lines:
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line[3:].strip() == key
+            if inside:
+                section.append(line)
+        elif inside:
+            section.append(line)
+    return "\n".join(section) + "\n" if section else "No changelog entry for %s in %s\n" % (key, path)
+
+
+def show_changelog():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    try:
+        text = changelog_section(CHANGELOG_FILE, os.path.basename(__file__))
+    except OSError:
+        print("Changelog not found: %s" % CHANGELOG_FILE, file=sys.stderr)
+        return 1
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return 0
+
+
+def print_effective_config(settings):
+    print(CONFIG.ligne_configuration(settings.files, None, SCRIPT_NAME))
+    for key in sorted(settings.cfg):
+        print("  %-24s = %s" % (key, settings.cfg[key]))
+
+
+def colorize_help(text):
+    """Colour the option names of an argparse help text, keeping the alignment."""
+    out = []
+    for line in text.splitlines():
+        match = re.match(r"^(  )(-\S.*?)(  .*)?$", line)
+        if match:
+            line = match.group(1) + paint(match.group(2), "cyan") + (match.group(3) or "")
+        out.append(line)
+    return "\n".join(out)
+
+
+class ColorHelpAction(argparse.Action):
+    """Help action printing the coloured help text."""
+
+    def __init__(self, option_strings, dest=argparse.SUPPRESS, default=argparse.SUPPRESS, help=None):
+        super().__init__(option_strings=option_strings, dest=dest, default=default, nargs=0, help=help)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(colorize_help(parser.format_help()))
+        parser.exit()
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog=SCRIPT_NAME, add_help=False, usage="%(prog)s [options]",
+                                     description=bi(MESSAGES["description"]), epilog=bi(MESSAGES["epilog"]))
+    parser.add_argument("--changelog", action="store_true", help=bi(HELP["changelog"]))
+    parser.add_argument("-c", "--config", metavar="FILE", help=bi(HELP["config"]))
+    parser.add_argument("--format", choices=["text", "json"], default=None, help=bi(HELP["format"]))
+    parser.add_argument("-h", "--help", action=ColorHelpAction, help=bi(HELP["help"]))
+    parser.add_argument("--language", choices=["fr", "en", "both"], default=None, help=bi(HELP["language"]))
+    parser.add_argument("--no-apt-refresh", action="store_true", help=bi(HELP["no-apt-refresh"]))
+    parser.add_argument("--no-email", action="store_true", help=bi(HELP["no-email"]))
+    parser.add_argument("--no-report", action="store_true", help=bi(HELP["no-report"]))
+    parser.add_argument("--offline", action="store_true", help=bi(HELP["offline"]))
+    parser.add_argument("--only", metavar="VMID", action="append", default=[], help=bi(HELP["only"]))
+    parser.add_argument("--quiet", action="store_true", help=bi(HELP["quiet"]))
+    parser.add_argument("--report-dir", metavar="DIR", default=None, help=bi(HELP["report-dir"]))
+    parser.add_argument("--show-config", action="store_true", help=bi(HELP["show-config"]))
+    parser.add_argument("--version", action="store_true", help=bi(HELP["version"]))
+    parser.add_argument("--window-days", metavar="N", type=int, default=None, help=bi(HELP["window-days"]))
+    return parser
+
+
+def main(argv=None):
+    global LANG, USE_COLOR
+    args = build_parser().parse_args(argv)
+    if args.version:
+        print("%s %s" % (SCRIPT_NAME, __version__))
+        return 0
+    if args.changelog:
+        return show_changelog()
+    USE_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    if args.config and not os.path.isfile(args.config):
+        print(tr("config_file_missing", args.config), file=sys.stderr)
+        return 3
+    try:
+        cfg, files = CONFIG.lire(SCRIPT_NAME, args.config)
+        if args.language:
+            cfg["LANGUAGE"] = args.language
+        if args.report_dir:
+            cfg["REPORT_DIR"] = args.report_dir
+        if args.window_days is not None:
+            cfg["WINDOW_DAYS"] = str(args.window_days)
+        if args.no_apt_refresh:
+            cfg["APT_REFRESH"] = "no"
+        if args.no_email:
+            cfg["MAIL_TO"] = ""
+        settings = Settings(cfg, files)
+    except (ConfigError, OSError, ValueError) as exc:
+        print(tr("err_config", exc), file=sys.stderr)
+        return 3
+    settings.offline = args.offline
+    LANG = settings.language
+
+    if args.show_config:
+        print_effective_config(settings)
+        return 0
+
+    warnings = []
+    targets = discover_targets(settings, args.only, warnings)
+    for target in targets:
+        if target.skipped:
+            continue
+        try:
+            target.collect(settings)
+            target.reachable = True
+        except (CommandError, OSError) as exc:
+            target.error = str(exc)
+            warnings.append(tr("err_target", target.name, exc))
+    run_vulnerability_matching(targets, settings, warnings)
+    run_app_versions(targets, settings, warnings)
+    watch = nvd_watch(settings, warnings) if settings.keywords else []
+
+    update_needed = any(target.needs_update() for target in targets)
+    unreachable = sum(1 for target in targets if not target.skipped and not target.reachable)
+    text = render_report(targets, watch, settings, warnings, update_needed, unreachable)
+
+    report_path = ""
+    if not args.no_report:
+        try:
+            report_path = write_report(settings, text)
+        except OSError as exc:
+            warnings.append(str(exc))
+
+    if settings.email_to and (settings.email_policy == "always" or update_needed or unreachable):
+        verdict = tr("verdict_update") if update_needed else tr("verdict_ok")
+        subject = "[%s] %s - %s" % (socket.gethostname(), verdict, dt.date.today().isoformat())
+        try:
+            send_mail(settings, subject, text)
+        except (OSError, smtplib.SMTPException, ssl.SSLError) as exc:
+            warnings.append(tr("email_failed", exc))
+
+    for warning in warnings:
+        print("WARNING: " + warning, file=sys.stderr)
+
+    if args.format == "json":
+        document = {
+            "program": SCRIPT_NAME, "version": __version__,
+            "verdict": "UPDATE_RECOMMENDED" if update_needed else "UP_TO_DATE",
+            "unreachable": unreachable, "report_file": report_path,
+            "targets": [target.to_dict() for target in targets],
+            "cve_watch": watch, "warnings": warnings,
+        }
+        print(json.dumps(document, ensure_ascii=False, indent=2))
+    elif args.quiet:
+        verdict = tr("verdict_update") if update_needed else tr("verdict_ok")
+        print("%s: %s | %s" % (tr("verdict_global"), verdict, report_path or "-"))
+    else:
+        print(colorize_report(text) if USE_COLOR else text, end="")
+        if report_path:
+            print(tr("report_written", report_path))
+
+    if unreachable:
+        return 2
+    return 1 if update_needed else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)
+    except KeyboardInterrupt:
+        sys.exit(130)
