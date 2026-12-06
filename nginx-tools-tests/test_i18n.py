@@ -414,6 +414,27 @@ class MecanismeTraduire(EnvTest):
         rc, out, _ = self.run_cmd(["bash", self.script], {"FAKE_LANG": "en"}, input_text="o\n")
         self.assertIn("Bonjour le monde", out)
 
+    def test_sigpipe_par_defaut_pour_le_programme_lance(self):
+        """_traduire.py 1.7: Python IGNORES SIGPIPE and an ignored signal survives exec (bash cannot reset it). In French with a
+        configuration file or --lang fr, the program used to run with SIGPIPE ignored: every "sort | head" on more than 64 KiB
+        (pipe buffer) printed « sort: write failed: 'standard output': Broken pipe » (nginx-log-audit.sh, Top 10 sections of a
+        real log). The small logs of the tests never filled the pipe: a large output is needed here."""
+        script = os.path.join(os.path.dirname(self.script), "fake-pipe.sh")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write('#!/bin/bash\n. "$(dirname "$0")/apps/_i18n.sh"; i18n_relancer fake FAKE_LANG "$0" "$@"\n'
+                    'seq 300000 | sort -n | head -1\n'
+                    'awk \'/^SigIgn:/ { print index("13579bdfBDF", substr($2, length($2) - 3, 1)) ? "PIPE-IGNORE" : "PIPE-DEFAUT" }\' /proc/self/status 2>/dev/null\n')
+        for langue, args in (("en", ["--lang", "fr"]), ("en", [])):
+            with self.subTest(args=args):
+                for v in ("NGINX_TOOLS_LANG", "NGINX_TOOLS_I18N", "LANG", "LC_ALL", "LC_MESSAGES"):
+                    self.env.pop(v, None)
+                rc, out, err = self.run_cmd(["bash", script, *args], {"FAKE_LANG": langue})
+                self.assertEqual(rc, 0, err)
+                self.assertNotIn("Broken pipe", err)
+                self.assertNotIn("write failed", err)
+                self.assertTrue(out.startswith("1\n"), out)
+                self.assertNotIn("PIPE-IGNORE", out)
+
     def test_flux_confondus_ordre_conserve(self):
         """Avec 2>&1 (un seul tube), l'ordre des lignes de sortie et d'erreur est conservé."""
         rc, out, _ = self.run_cmd(["bash", "-c", f'bash "{self.script}" 2>&1'], {"FAKE_LANG": "en"}, input_text="o\n")

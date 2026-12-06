@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.106.20261205.095611"
+readonly SCRIPT_VERSION="2.107.20261205.211747"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -4605,7 +4605,7 @@ if [[ "$DO_STATS" == "1" ]]; then
     # Description courte, en francais, des codes HTTP les plus frequemment rencontres dans ces logs. Un code
     # absent from this list (rare) simply displays "(undocumented)" rather than making the script fail.
     declare -A HTTP_DESC=(
-        [101]="Changement de protocole (upgrade — ex. passage en websocket)"
+        [101]="Changement de protocole (upgrade, ex. passage en websocket)"
         [200]="OK"
         [301]="Redirection permanente"
         [302]="Redirection temporaire"
@@ -4639,12 +4639,12 @@ if [[ "$DO_STATS" == "1" ]]; then
 
     echo
     echo "=============================================================="
-    echo " STATISTIQUES — $STATS_SOURCE_FILE"
+    echo " STATISTIQUES : $STATS_SOURCE_FILE"
     if [[ -n "$LAST_HOURS" ]]; then
         echo " Fenêtre : dernières ${LAST_HOURS}h seulement (--last), pas le fichier complet."
     else
         echo " ATTENTION : couvre TOUT l'historique du fichier, y compris les entrées antérieures à un correctif"
-        echo " récent. Un chemin qui apparaît ici comme 'bloqué' peut très bien ne plus l'être depuis — vérifiez la"
+        echo " récent. Un chemin qui apparaît ici comme 'bloqué' peut très bien ne plus l'être depuis : vérifiez la"
         echo " date des lignes concernées, ou relancez avec --last pour restreindre à une fenêtre récente."
     fi
     echo "=============================================================="
@@ -4663,7 +4663,7 @@ if [[ "$DO_STATS" == "1" ]]; then
     # shellcheck disable=SC2016  # affiche la commande awk TELLE QUELLE : ses $ ne doivent pas etre remplaces
     log 'awk -F"\"" '"'"'{print $3}'"'"' | awk '"'"'{print $1}'"'"' | sort | uniq -c | sort -rn'
     while read -r count code; do
-        printf "%6d (%5.1f%%) %s — %s\n" "$count" "$(awk -v c="$count" -v t="$TOTAL" 'BEGIN{print (t>0)?(c/t)*100:0}')" "$code" "$(describe_status "$code")"
+        printf "%6d (%5.1f%%) %s - %s\n" "$count" "$(awk -v c="$count" -v t="$TOTAL" 'BEGIN{print (t>0)?(c/t)*100:0}')" "$code" "$(describe_status "$code")"
     done < <(awk -F'"' '{print $3}' "$STATS_SOURCE_FILE" | awk '{print $1}' | sort | uniq -c | sort -rn)
 
     BLOCKED=$(awk -F'"' '$3 ~ /^ (403|404|405|429|444) /' "$STATS_SOURCE_FILE" | grep -c . || true)
@@ -4674,7 +4674,7 @@ if [[ "$DO_STATS" == "1" ]]; then
     echo
     echo "--- Requêtes bloquées (403/404/405/429/444) : $BLOCKED / $TOTAL (${PCT}%) ---"
     echo "Attention : 403/405/429/444 sont de vrais blocages nginx. Un 404 dans ce total est presque toujours"
-    echo "Odoo qui répond normalement \"introuvable\" (route inexistante, mauvaise méthode) — pas un blocage nginx."
+    echo "Odoo qui répond normalement \"introuvable\" (route inexistante, mauvaise méthode), pas un blocage nginx."
     echo "Relancez avec --details pour voir le statut exact par IP et lever le doute au cas par cas."
     echo "Top 15 chemins bloqués (méthode + chemin), % relatif au total de requêtes bloquées :"
     BLOCKED_TOP=$(awk -F'"' '$3 ~ /^ (403|404|405|429|444) /{print $2}' "$STATS_SOURCE_FILE" | sort | uniq -c | sort -rn | head -15) || true
@@ -4684,7 +4684,7 @@ if [[ "$DO_STATS" == "1" ]]; then
         echo
         echo "--- Détail par IP (statut + User-Agent) de chaque chemin bloqué ci-dessus (--details, top 3) ---"
         echo "    Rappel : 403/405/429/444 sont de vrais blocages nginx. Un 404 est presque toujours Odoo qui"
-        echo "    répond normalement \"introuvable\" (route inexistante ou mauvaise méthode) — PAS un blocage nginx."
+        echo "    répond normalement \"introuvable\" (route inexistante ou mauvaise méthode), PAS un blocage nginx."
         while IFS= read -r topline; do
             req=$(printf '%s\n' "$topline" | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]*//')
             echo "  $req :"
@@ -4719,7 +4719,7 @@ if [[ "$DO_STATS" == "1" ]]; then
             printf "%6d (%5.1f%%) %s%s\n" "$count" "$pct" "$ip" "$marque"
         done < <(awk '{print $1}' "$STATS_SOURCE_FILE" | sort | uniq -c | sort -rn | head -10) || true
     else
-        echo "(nginx -T indisponible ou aucune règle 'allow' trouvée — annotation ignorée)"
+        echo "(nginx -T indisponible ou aucune règle 'allow' trouvée : annotation ignorée)"
         awk '{print $1}' "$STATS_SOURCE_FILE" | sort | uniq -c | sort -rn | head -10 | with_pct "$TOTAL" || true
     fi
 

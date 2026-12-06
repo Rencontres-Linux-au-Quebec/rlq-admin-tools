@@ -1221,8 +1221,8 @@ msgstr "WARNING: this IP also appears in the default_server sensor (unrecognised
 msgid "Info : cette IP apparaît dans conf.d/odoo-global.conf (probablement $is_trusted_ip ou une liste similaire)."
 msgstr "Info: this IP appears in conf.d/odoo-global.conf (probably $is_trusted_ip or a similar list)."
 
-msgid "Changement de protocole (upgrade — ex. passage en websocket)"
-msgstr "Protocol change (upgrade — e.g. switch to websocket)"
+msgid "Changement de protocole (upgrade, ex. passage en websocket)"
+msgstr "Protocol change (upgrade, e.g. switch to websocket)"
 
 msgid "Non modifie (cache navigateur)"
 msgstr "Not modified (browser cache)"
@@ -1260,8 +1260,8 @@ msgstr "Bad gateway (upstream unreachable or in error)"
 msgid "Delai d'attente upstream depasse"
 msgstr "Upstream timeout exceeded"
 
-msgid " STATISTIQUES — "
-msgstr " STATISTICS — "
+msgid " STATISTIQUES : "
+msgstr " STATISTICS: "
 
 msgid " Fenêtre : dernières "
 msgstr " Window: last "
@@ -1272,8 +1272,8 @@ msgstr "h only (--last), not the whole file."
 msgid " ATTENTION : couvre TOUT l'historique du fichier, y compris les entrées antérieures à un correctif"
 msgstr " WARNING: covers the WHOLE history of the file, including entries older than a recent"
 
-msgid " récent. Un chemin qui apparaît ici comme 'bloqué' peut très bien ne plus l'être depuis — vérifiez la"
-msgstr " fix. A path shown here as 'blocked' may well no longer be — check the"
+msgid " récent. Un chemin qui apparaît ici comme 'bloqué' peut très bien ne plus l'être depuis : vérifiez la"
+msgstr " fix. A path shown here as 'blocked' may well no longer be, check the"
 
 msgid " date des lignes concernées, ou relancez avec --last pour restreindre à une fenêtre récente."
 msgstr " date of the lines concerned, or rerun with --last to restrict to a recent window."
@@ -1293,8 +1293,8 @@ msgstr "--- Blocked requests (403/404/405/429/444): "
 msgid "Attention : 403/405/429/444 sont de vrais blocages nginx. Un 404 dans ce total est presque toujours"
 msgstr "Note: 403/405/429/444 are real nginx blocks. A 404 in this total is almost always"
 
-msgid "Odoo qui répond normalement \"introuvable\" (route inexistante, mauvaise méthode) — pas un blocage nginx."
-msgstr "Odoo answering normally \"not found\" (non-existent route, wrong method) — not an nginx block."
+msgid "Odoo qui répond normalement \"introuvable\" (route inexistante, mauvaise méthode), pas un blocage nginx."
+msgstr "Odoo answering normally \"not found\" (non-existent route, wrong method), not an nginx block."
 
 msgid "Relancez avec --details pour voir le statut exact par IP et lever le doute au cas par cas."
 msgstr "Rerun with --details to see the exact status per IP and clear up doubt case by case."
@@ -1308,8 +1308,8 @@ msgstr "--- Detail per IP (status + User-Agent) of each blocked path above (--de
 msgid "    Rappel : 403/405/429/444 sont de vrais blocages nginx. Un 404 est presque toujours Odoo qui"
 msgstr "    Reminder: 403/405/429/444 are real nginx blocks. A 404 is almost always Odoo"
 
-msgid "    répond normalement \"introuvable\" (route inexistante ou mauvaise méthode) — PAS un blocage nginx."
-msgstr "    answering normally \"not found\" (non-existent route or wrong method) — NOT an nginx block."
+msgid "    répond normalement \"introuvable\" (route inexistante ou mauvaise méthode), PAS un blocage nginx."
+msgstr "    answering normally \"not found\" (non-existent route or wrong method), NOT an nginx block."
 
 msgid "--- Top 10 chemins demandés (tous statuts confondus), % relatif au total ---"
 msgstr "--- Top 10 requested paths (all statuses combined), % relative to the total ---"
@@ -1320,8 +1320,8 @@ msgstr "--- Top 10 IPs (all statuses combined), % relative to the total ---"
 msgid "(*) = IP présente dans au moins une règle 'allow' de la config nginx active (nginx -T)"
 msgstr "(*) = IP present in at least one 'allow' rule of the active nginx config (nginx -T)"
 
-msgid "(nginx -T indisponible ou aucune règle 'allow' trouvée — annotation ignorée)"
-msgstr "(nginx -T unavailable or no 'allow' rule found — annotation ignored)"
+msgid "(nginx -T indisponible ou aucune règle 'allow' trouvée : annotation ignorée)"
+msgstr "(nginx -T unavailable or no 'allow' rule found, annotation ignored)"
 
 msgid "--- Appareils des visiteurs (humains probables) ---"
 msgstr "--- Visitors' devices (probable humans) ---"

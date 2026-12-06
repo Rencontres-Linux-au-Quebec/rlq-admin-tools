@@ -28,7 +28,7 @@ import subprocess
 import sys
 import termios
 
-__version__ = "1.6.20261022.231529"
+__version__ = "1.7.20261205.211747"
 DOSSIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUPPLEMENTAIRES = ("_listes", "_profile", "_rapport", "_bbb", "_reseau", "_cache_ip", "_odoo_db")
 # Programs whose output contains that of another program (displayed as is): their catalogue is completed with the other's.
@@ -192,11 +192,13 @@ def main(argv):
             print("ERREUR : anonymisation demandée mais apps/_anonymiser.py est illisible : rien n'est affiché.", file=sys.stderr)
             return 2
     traduit = not (langue == "fr" or tr is None or not tr)
+    # 1.7: BEFORE exec. Python starts with SIGPIPE ignored and an ignored signal survives exec (bash cannot reset it): the bash
+    # program then ran with SIGPIPE ignored and every "sort | head" over 64 KiB printed "sort: write failed: Broken pipe".
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     if not traduit and anonymiseur is None:
         os.environ["NGINX_TOOLS_I18N"] = "1"
         os.environ["NGINX_TOOLS_I18N_LANGUE"] = "fr"
         os.execvp(commande[0], commande)
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     if anonymiseur is None:
         return lancer(commande, tr, langue)
     return lancer(commande, (lambda ligne: anonymiseur(tr(ligne) if traduit else ligne)), langue, anonymiser=True)
