@@ -6308,6 +6308,25 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.150.20261206.183411 - YunoHost: log_format moved to its own file (nginx -t "unknown log format")
+
+- Title: the log_format of blocked-probes.log is written in 000-nginx-hardening-log-format.conf, not in zz-nginx-hardening-probes.conf.
+- Reason for the request: on YunoHost, nginx -t refused the probe rules with "unknown log format "nh_combined_host"" in
+  conf.d/equipe.rencontres-linux.quebec.d/000-nginx-hardening-probes.conf:4 (the detail shown by 2.149).
+- Changes: nginx-hardening.sh: new function generer_ynh_probes_format and variable YNH_PROBES_FORMAT_NAME; the log_format lines leave
+  generer_ynh_probes_map. durcir_yunohost writes the format file first (fichiers, a_jour check and write loop), so it is restored with
+  the others when nginx -t refuses. Header comment lists three generated files. SCRIPT_VERSION set to 2.150.20261206.183411.
+  nginx-tools-tests/test_nginx_hardening_yunohost_probes.py: FORMAT extraction; new test
+  test_format_du_journal_dans_son_propre_fichier_lu_avant_les_domaines; test_fichier_serveur reads host="$host" from FORMAT.
+- Bugs fixed: symptom: nginx -t refuses the probe rules on YunoHost (unknown log format). Diagnosis: nginx reads the domain files
+  (equipe..., nuage...) included in the server blocks before zz-*.conf, and a log_format must be known when it is read. Correction:
+  the log_format is in 000-*.conf, which sorts before every domain file.
+- Safeguards and edge cases: the format file is restored or removed like the others when nginx -t refuses; a missing format file
+  is created (previous content "absent" is removed on restore); the content is compared, so an up-to-date server changes nothing.
+- Checks performed: bash -n; test_nginx_hardening_yunohost_probes and test_nginx_hardening_update_yes: 19 tests OK (testeur agent,
+  then rerun after the test extraction fix). shellcheck not run (binary not available in this session).
+- Action required: none. Rerun nginx-hardening.sh --update on the YunoHost server.
+
 ### 2.149.20261206.181731 - Show the nginx -t error when a refusal is not applied
 
 - Title: when "nginx -t" refuses the attack-probe rules (YunoHost) or the BBB security rules, the report now shows the error lines.
