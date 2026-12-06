@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.107.20261205.211747"
+readonly SCRIPT_VERSION="2.108.20261206.120855"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -994,13 +994,18 @@ lire_chrono() {
 # write there instead of the site log). One line per page, most frequent first: "<count><TAB><page> (<code>)".
 # 2.93: a request for /robots.txt refused by nginx is NOT evidence of an attack: a robot reads robots.txt first, and a refusal of it
 # (securite-commune.conf, rule 5, before 1.27) was counted as a sensitive-file probe. Removed from the refusals counted as evidence.
-sans_robots_txt() { grep -vE '"(GET|HEAD) /robots\.txt[? ]' || true; }
+# 2.108: the same for the standard DISCOVERY files that the robots of search engines, AI agents and advertising ask for on every site
+# (/.well-known/ gpc.json, ai-plugin.json, ucp, security.txt...; /ads.txt, /llms.txt, /humans.txt...): refused by the nginx configuration
+# before 1.36, they are still in the kept blocked-probes.log, and 5 of them (one each) banned a crawler. Exact names only, as in
+# securite-commune.conf: /.well-known/ucp.php or /ads.txt.bak are still evidence.
+DECOUVERTE_RE='/(robots|ads|app-ads|llms|llms-full|humans)\.txt|/\.well-known/(security\.txt|gpc\.json|ai-plugin\.json|ucp|assetlinks\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\.txt|trust\.txt)'
+sans_decouverte() { grep -viE "\"(GET|HEAD) ($DECOUVERTE_RE)[? ]" || true; }
 
 urls_refusees() {
     local ip="$1" n="${2:-5}" ipre
     ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
     compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null || return 0
-    lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$ipre " || true; } | sans_robots_txt \
+    lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$ipre " || true; } | sans_decouverte \
         | awk '{ u = $7; sub(/\?.*/, "", u); c[u " (" $9 ")"]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }' \
         | sort -t"$(printf '\t')" -k1,1nr -k2,2 | awk -v n="$n" 'NR <= n'
 }
@@ -1140,7 +1145,7 @@ preuves_ip() {
     # --- 3b) Requests REFUSED by nginx: blocked-probes.log, what the nginx-blocked-probes jail reads ---
     local refus n_refus=0 jours_refus
     progres "Preuves pour $ip : requêtes refusées par nginx (blocked-probes.log)"
-    refus=$(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | { grep -E "^$ipre " || true; } | sans_robots_txt)
+    refus=$(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | { grep -E "^$ipre " || true; } | sans_decouverte)
     [[ -n "$refus" ]] && n_refus=$(printf '%s\n' "$refus" | wc -l)
     if (( n_refus > 0 )); then
         jours_refus=$(printf '%s\n' "$refus" | grep -oE '\[[0-9]{2}/[A-Za-z]{3}/[0-9]{4}' | tr -d '[' | awk '!vu[$0]++' | paste -sd' ' | sed 's/ /, /g') || jours_refus=""
@@ -2455,7 +2460,9 @@ cms_wordpress() {
     done
     return 1
 }
-SENSITIVE_BASE='\.env|\.git/|phpmyadmin|\.aws/|\.ssh/|\.(bak|old|sql|swp)(\?|$)|/config\.(php|json|yml)|/server-status|/\.well-known/security|/_ignition|/debug/default'
+# 2.108: /.well-known/security is no longer in this list: security.txt (RFC 9116) is the address to report a security flaw, a public
+# file that crawlers read; it counted as a sensitive-file probe.
+SENSITIVE_BASE='\.env|\.git/|phpmyadmin|\.aws/|\.ssh/|\.(bak|old|sql|swp)(\?|$)|/config\.(php|json|yml)|/server-status|/_ignition|/debug/default'
 SENSITIVE_WP='/wp-|wp-login|xmlrpc\.php|/wp(/|\?|$)|/wordpress(/|\?|$)'
 # 2.99: Odoo runs no PHP, ASP, JSP or CGI script: asking for one is a probe (167.172.73.52 on 2026-11-20: //images/images/cache.php,
 # //cgi-bin/cgi-bin/cache.php... scored 0 sensitive requests). Not used when a WordPress is installed on the server (its .php are real pages).
@@ -3865,7 +3872,7 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     INV_REFUS=0
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null; then
         inv_ipre=$(printf '%s' "$INVESTIGATE_IP" | sed 's/[.]/\\./g')
-        INV_REFUS=$(lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$inv_ipre " || true; } | tee -a "$INV_SRC" | sans_robots_txt | wc -l)
+        INV_REFUS=$(lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$inv_ipre " || true; } | tee -a "$INV_SRC" | sans_decouverte | wc -l)
     fi
     CATCHALL_MERGED="$STATE_DIR/.investigate-catchall.$$"
     INIT_ALL_TMP_FILES+=("$CATCHALL_MERGED")

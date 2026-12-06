@@ -565,6 +565,32 @@ class ChkNginxLogs(EnvTest):
         self.assertNotIn("Requêtes REFUSÉES par nginx : 3", out)
         self.assertNotIn("bannissement recommandé", out)
 
+    def test_108_fichiers_de_decouverte_ne_sont_pas_des_preuves(self):
+        """2.108 : le robot banni le 2026-12-06 : ai-plugin.json, gpc.json, ucp, ads.txt, llms.txt refusés par nginx (avant la configuration 1.36)
+        et security.txt dans le journal du site. Ni refus comptés, ni fichiers sensibles, ni bannissement recommandé."""
+        ip = "198.51.100.72"
+        refus = ("/.well-known/ai-plugin.json", "/.well-known/gpc.json", "/.well-known/ucp", "/ads.txt", "/llms.txt", "/HUMANS.TXT")
+        with open(os.path.join(self.logs, "blocked-probes.log"), "w") as f:
+            f.writelines(f'{ip} - - [06/Dec/2026:09:00:0{i} +0000] "GET {p} HTTP/1.1" 404 146 "-" "Mozilla/5.0 (compatible; Bot)" host="www.exemple.org"\n'
+                         for i, p in enumerate(refus))
+        self.add(acc(ip, "06/Dec/2026", "09:00:10", "/.well-known/security.txt", 404, "Mozilla/5.0 (compatible; Bot)"),
+                 acc(ip, "06/Dec/2026", "09:00:11", "/.well-known/security.txt", 301, "Mozilla/5.0 (compatible; Bot)"))
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+        self.assertIn("Refusées par les règles de sécurité de nginx : 0 requêtes", out)
+        self.assertIn("Recherche de fichiers sensibles : 0 requêtes", out)
+        self.assertNotIn("bannissement recommandé", out)
+        self.assertNotIn("Verdict : BANNIR", out)
+
+    def test_108_les_imitations_restent_des_preuves(self):
+        """2.108 : seuls les noms exacts sont exclus : /.well-known/ucp.php, /ads.txt.bak et /x/llms.txt restent des refus comptés."""
+        ip = "198.51.100.73"
+        refus = ("/.well-known/ucp.php", "/ads.txt.bak", "/x/llms.txt")
+        with open(os.path.join(self.logs, "blocked-probes.log"), "w") as f:
+            f.writelines(f'{ip} - - [06/Dec/2026:09:00:0{i} +0000] "GET {p} HTTP/1.1" 404 146 "-" "curl/8.5.0" host="www.exemple.org"\n'
+                         for i, p in enumerate(refus))
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+        self.assertIn("Refusées par les règles de sécurité de nginx : 3 requêtes", out)
+
     # --- 2.1: reasoning before --ban, airy output, color of malicious elements ---------------------------------
     def _robot_et_scanner(self):
         self.mock("host", '[[ "$1" == 11.68.110.86 ]] && echo "x pointer 86.110.68.11.bc.googleusercontent.com."; exit 0')
