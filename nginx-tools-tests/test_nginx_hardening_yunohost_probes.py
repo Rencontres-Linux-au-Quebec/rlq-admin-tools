@@ -171,9 +171,9 @@ class InstallationYunohost(unittest.TestCase):
                     '  echo "    include /etc/nginx/conf.d/equipe.exemple.org.d/*.conf;"\n'
                     '  echo "    include /etc/nginx/conf.d/nuage.exemple.org.d/*.conf;"\n'
                     '  echo "    include /etc/nginx/conf.d/default.d/*.conf;"\n  exit 0\nfi\n'
-                    '[[ "${NGINX_T_ECHEC:-0}" == "1" ]] && exit 1\nexit 0\n')
+                    '[[ "${NGINX_T_ECHEC:-0}" == "1" ]] && { echo "nginx: [emerg] unknown directive \\"nh_teste\\" in /etc/nginx/conf.d/equipe.exemple.org.d/000-nginx-hardening-probes.conf:3" >&2; exit 1; }\nexit 0\n')
         os.chmod(os.path.join(self.bin, "nginx"), 0o755)
-        corps = "\n".join(fonction(n) for n in ("generer_ynh_probes_map", "generer_ynh_probes_server",
+        corps = "\n".join(fonction(n) for n in ("nginx_erreur_test", "generer_ynh_probes_map", "generer_ynh_probes_server",
                                                  "ynh_domaines_inclus", "durcir_yunohost"))
         self.script = os.path.join(self.tmp, "f.sh")
         with open(self.script, "w", encoding="utf-8") as f:
@@ -218,6 +218,8 @@ class InstallationYunohost(unittest.TestCase):
             f.write("# ancienne version\n")
         sortie = self.lancer(echec="1")
         self.assertIn("[FAIL] YunoHost : nginx -t refuse", sortie)
+        self.assertIn('nginx -t : nginx: [emerg] unknown directive "nh_teste"', sortie)   # 2.149: the cause is shown
+        self.assertNotIn("syntax is ok", sortie)
         self.assertNotIn("RECHARGE", sortie)
         with open(ancien, encoding="utf-8") as f:
             self.assertEqual(f.read(), "# ancienne version\n")
