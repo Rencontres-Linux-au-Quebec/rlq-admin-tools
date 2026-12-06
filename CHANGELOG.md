@@ -1207,6 +1207,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.243.20261205.193110 - Health history (z key): each address with its DNS name or its block, requests grouped by address
+
+- Title: the details of a health drop name each address ("DNS name [address]" or "block (org) [address]") and group its requests.
+- Reason for the request: in the health history of the dashboard, the lines only gave bare addresses ("adresses bannies -2 :
+  35.225.108.166", "429 /aws_credentials 34.76.15.11" five times); the administrator asked for the DNS name or the IP block, as in the
+  rest of the report.
+- Changes: new HealthHistory.detail_text(texts, name_of): the details of one cause grouped by address (the last word of each detail),
+  "label : request, request ; label : request"; HealthHistory.entry_text(entry, name_of=None) and HealthHistory.lines(now, name_of=None)
+  use it. New function health_name(ip) inside follow(): Stats.who() (names of the lines already shown), then the done lookup of the
+  resolver (DNS name or block owner); the address alone while unknown. The z key and the record of a drop in the alert history
+  (web-monitor.py --alert-history) pass it. StatusBar.note_cause(): a detail longer than 120 characters is cut in its middle, before
+  the address. Tests: nginx-tools-tests/test_app_log_live_services.py (3 new tests test_243_*). __version__ set to 1.243.20261205.193110.
+- Bugs fixed: symptom: a detail ended with "57." instead of the address 57.141.0.12. Diagnosis: note_cause() cut the whole text at
+  120 characters, address included. Fix: the middle part is cut ("... address"), the address is kept whole.
+- Safeguards and edge cases: never waits for a DNS or RDAP lookup (names already known only; the address alone otherwise); a detail
+  whose last word is not an address is kept as it is; an address banned (detail = the address alone) shows its label alone; the
+  same address several times in one drop is named once; the people, team and this server keep their usual label (Stats.who).
+- Checks performed: python3 -m py_compile; test_app_log_live_services.py: 44 tests pass (grouping and naming, banned address named,
+  address never cut, the former health history tests); test_i18n.py: no failure on app-log-live.py.
+- Action required: git pull on the servers, then restart app-log-live.py.
+
 ### 1.242.20261204.231717 - Health: the nftables firewall of YunoHost 12.1 is seen as active
 
 - Title: firewall_state reads "nft list ruleset" too; an nftables input chain with policy drop or reject is an active firewall.
