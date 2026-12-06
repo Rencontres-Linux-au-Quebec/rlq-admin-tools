@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.108.20261206.120855"
+readonly SCRIPT_VERSION="2.109.20261206.133820"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -232,6 +232,7 @@ NO_PROMPT=0
 BAN_THRESHOLD=3
 THEME=""                    # 2.86: color theme 0 to 4 (--theme, THEME of the configuration, NGINX_TOOLS_THEME, then 0); see apps/_theme.py
 PAGE_BURST=8
+SCRIPT_SWEEP=10              # 2.109: distinct script files (.php, .asp, .jsp, .cgi) not served (not 2xx) from one address: strong sign from this number
 ACCOUNT_FORM_POSTS=5         # 2.102: sendings of the password reset / sign-up forms from one address: strong sign from this number
 FACET_SWEEP_N=60             # 2.102: combinations of filters of a listing from one address: sign from this number (strong sign from 5 times)
 PARALLEL_THRESHOLD=5
@@ -251,7 +252,7 @@ fi
 # --export-bans writes a LIST of addresses meant to be redirected into a file then re-imported: the version goes to the error output.
 case " $* " in *" --version "*) ;; *" --export-bans "*) echo "nginx-log-audit.sh v$SCRIPT_VERSION" >&2 ;; *) echo "nginx-log-audit.sh v$SCRIPT_VERSION" ;; esac
 # Configuration (/etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf; -c/--config: this file ONLY): default values of the options, the command line wins.
-# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
+# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
 if declare -F config_lire >/dev/null; then
     config_lire nginx-log-audit "$@"
     config_defaut ACCOUNT_FORM_POSTS ACCOUNT_FORM_POSTS --account-form-posts nombre
@@ -264,6 +265,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut PAGE_BURST PAGE_BURST --page-burst nombre
     config_defaut FACET_SWEEP_N FACET_SWEEP --facet-sweep nombre
     config_defaut PARALLEL_THRESHOLD PARALLEL_THRESHOLD --parallel-threshold nombre
+    config_defaut SCRIPT_SWEEP SCRIPT_SWEEP --script-sweep nombre
     config_defaut THEME THEME --theme nombre
     config_defaut UA_ROTATION_THRESHOLD UA_ROTATION_THRESHOLD --ua-rotation-threshold nombre
     config_defaut VERIFY_BOTS VERIFY_BOTS --no-verify-bots booleen
@@ -339,6 +341,7 @@ while [[ $# -gt 0 ]]; do
         --theme) THEME="${2:-}"; shift 2 ;;
         --theme=*) THEME="${1#--theme=}"; shift ;;
         --parallel-threshold) PARALLEL_THRESHOLD="${2:-}"; shift 2 ;;
+        --script-sweep) SCRIPT_SWEEP="${2:-}"; shift 2 ;;
         --version) echo "nginx-log-audit.sh version $SCRIPT_VERSION"; exit 0 ;;
         --menu) shift ;;     # --menu (apps/_menu.sh) : traité avant la boucle
         --changelog)
@@ -383,7 +386,7 @@ Options (par ordre alphabétique) :
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
-                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --details                    avec --stats : détail de chaque indicateur
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
@@ -408,6 +411,7 @@ Options (par ordre alphabétique) :
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
                                échecs, avertissements) ; désactive couleurs et questions interactives
+  --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
   --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --ua-rotation-threshold N    identités de robots différentes pour l'indice « double identité »
@@ -458,7 +462,7 @@ if [[ -n "$LAST_HOURS" ]] && ! [[ "$LAST_HOURS" =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
-for pair in "BAN_THRESHOLD:--ban-threshold" "PAGE_BURST:--page-burst" "PARALLEL_THRESHOLD:--parallel-threshold"; do
+for pair in "BAN_THRESHOLD:--ban-threshold" "PAGE_BURST:--page-burst" "PARALLEL_THRESHOLD:--parallel-threshold" "SCRIPT_SWEEP:--script-sweep"; do
     var="${pair%%:*}"; opt="${pair##*:}"
     if ! [[ "${!var}" =~ ^[1-9][0-9]*$ ]]; then
         echo "ERREUR: $opt attend un entier >= 1 (reçu: '${!var}')" >&2
@@ -2644,6 +2648,23 @@ investigate_and_propose() {
     else echo "      $no Double identité : non"; fi
     if (( nprobe >= 3 )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nprobe tentatives d'accès à des fichiers sensibles (ex. $probes)"); echo "      $ok Recherche de fichiers sensibles : $nprobe requêtes (ex. $probes)"
     else echo "      $no Recherche de fichiers sensibles : ${nprobe} requêtes"; fi
+    # 2.109: sweep of script files. A robot looking for a web shell left by someone else asks for dozens of script names that do not exist
+    # (/ors32envu.php, /byypas.php, /6kUgr4yGzxN.php: 20.203.138.156 on YunoHost, 2026-12-06). nginx cannot refuse every unknown .php
+    # (Nextcloud and Tiki are PHP), so they get a redirection (to the SSO, to https) or a 404: never a 2xx. A visitor, even one sent to a
+    # login page, asks for one or two such files. Distinct paths (query string removed), answers other than 2xx only.
+    local n_scripts=0 ex_scripts="" donnees="${INV_SRC:-}"
+    [[ -r "$donnees" ]] || donnees="$ACCESS_LOG"           # --investigate: the whole history; report: the analyzed log
+    IFS=$'\t' read -r n_scripts ex_scripts < <(awk -v ip="$ip" '$1 == ip {
+            p = $7; sub(/[?#].*/, "", p); st = $9
+            if (tolower(p) ~ /\.(php[0-9]?|phtml|asp|aspx|jsp|cgi)$/ && st !~ /^2/ && !(p in vu)) {
+                vu[p] = 1; n++; if (n <= 3) ex = ex (ex == "" ? "" : ", ") p }
+        } END { printf "%d\t%s\n", n + 0, ex }' "$donnees" 2>/dev/null || printf '0\t\n') || true
+    n_scripts=${n_scripts:-0}
+    if (( n_scripts >= SCRIPT_SWEEP )); then
+        score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1
+        motifs+=("balayage de $n_scripts fichiers de script inexistants (ex. $ex_scripts)")
+        echo "      $ok Balayage de scripts : $n_scripts fichiers de script distincts non servis (ex. $ex_scripts) : recherche d'une porte dérobée laissée par un autre pirate"
+    else echo "      $no Balayage de scripts : $n_scripts fichiers de script distincts non servis (seuil : $SCRIPT_SWEEP)"; fi
     # 2.99: the requests REFUSED by the security rules of nginx (blocked-probes.log: hidden files, scripts, frameworks, devices...) are an
     # attack signature by themselves: these rules match nothing that Odoo serves. A strong sign; one more point only when the sensitive files
     # above did not already count them.

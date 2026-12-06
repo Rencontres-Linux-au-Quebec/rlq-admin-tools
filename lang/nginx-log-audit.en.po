@@ -99,6 +99,9 @@ msgstr "  --no-prompt                  do not offer to ban at the end of the rep
 msgid "  --page-burst N               pages distinctes en 10 s à partir desquelles l'indice « rafale » est retenu"
 msgstr "  --page-burst N               distinct pages in 10 s from which the « burst » clue is retained"
 
+msgid "  --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)"
+msgstr "  --script-sweep N             distinct script files (.php, .asp, .jsp, .cgi) not served from which the « script sweep » clue is retained (default: 10)"
+
 msgid "  --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,"
 msgstr "  --report-err                 print at the end an error report to copy and paste (program, version, server,"
 
@@ -782,6 +785,24 @@ msgstr " Double identity: no"
 
 msgid " Recherche de fichiers sensibles : "
 msgstr " Search for sensitive files: "
+
+msgid " Balayage de scripts : "
+msgstr " Sweep of script files: "
+
+msgid " fichiers de script distincts non servis (ex. "
+msgstr " distinct script files not served (e.g. "
+
+msgid ") : recherche d'une porte dérobée laissée par un autre pirate"
+msgstr "): looking for a back door left by another attacker"
+
+msgid " fichiers de script distincts non servis (seuil : "
+msgstr " distinct script files not served (threshold: "
+
+msgid "balayage de "
+msgstr "sweep of "
+
+msgid " fichiers de script inexistants (ex. "
+msgstr " script files that do not exist (e.g. "
 
 msgid " requêtes (ex. "
 msgstr " requests (e.g. "
