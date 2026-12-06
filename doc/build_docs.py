@@ -28,7 +28,7 @@ import xml.dom.minidom
 
 import markdown
 
-__version__ = "1.7.20261022.231529"
+__version__ = "1.8.20261205.220745"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 LANGS = ("en", "fr")
@@ -79,9 +79,22 @@ def expand(page, lang):
     return page["source"]
 
 
-def to_html(md_text):
-    body = markdown.markdown(md_text, extensions=["tables", "fenced_code"], output_format="xhtml")
+LIEN_PAGE = re.compile(r'href="(?:\d\d-)?([A-Za-z0-9_-]+)\.md((?:#[^"]*)?)"')
+
+
+def ancre(valeur, separateur):
+    """Anchor of a heading, computed as GitHub does (accents kept): the table of contents links the same ids on GitHub and on the website."""
+    valeur = re.sub(r"[^\w\s-]", "", valeur.strip().lower())
+    return re.sub(r"\s", separateur, valeur)
+
+
+def to_html(md_text, lang=None):
+    # "toc" gives every heading its id, so the table of contents at the top of each page (and links to a section of another page) work.
+    body = markdown.markdown(md_text, extensions=["tables", "fenced_code", "toc"], output_format="xhtml",
+                             extension_configs={"toc": {"slugify": ancre}})
     body = body.replace("<table>", '<table class="table table-sm table-bordered">')
+    if lang:                                                                 # website: "02-nginx-log-audit.md#x" -> "/docs/fr/nginx-log-audit#x"
+        body = LIEN_PAGE.sub(lambda m: f'href="/docs/{lang}/{m.group(1)}{m.group(2)}"', body)
     return body.replace("&nbsp;", "&#160;")
 
 
@@ -98,7 +111,7 @@ def xml_for(lang, plist):
     for p in plist:
         slug = p["slug"]
         view_id = f"{lang}_{slug.replace('-', '_')}"
-        body = to_html(p["expanded"])
+        body = to_html(p["expanded"], lang)
         arch = (f'<t t-name="{MODULE}.{view_id}"><t t-call="website.layout"><t t-set="pageName" t-value="\'{view_id}\'"/>'
                 f'<div id="wrap" class="oe_structure"><section class="container py-4"><div class="row">'
                 f'<div class="col-lg-3">{nav(lang, slug, plist)}</div><div class="col-lg-9">{body}</div></div></section></div></t></t>')

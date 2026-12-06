@@ -21,7 +21,7 @@ web-monitor.py --unban-check                        # re-evaluate manual bans
 - the **alerts** of each pass (`/var/lib/web-monitor/alert-history.tsv`, 6 months kept), whether an e-mail was sent or not;
 - the **problems seen live by app-log-live.py** (2.95: attacks, stops of Odoo, nginx, PostgreSQL, errors, 5xx, health alerts; `alert-history-app-log-live.tsv`);
 - the **bans and lifts**, manual and automatic (ban journal `bans.tsv` of `nginx-log-audit.sh`, also readable with
-  `nginx-log-audit.sh --ban-history`); an automatic ban has the reason "fail2ban <jail>";
+  `nginx-log-audit.sh --ban-history`); an automatic ban has the reason "fail2ban `<jail>`";
 - the **automatic bans refused** by the gate of `nginx-log-audit.sh` (score under 3, protected address): `gate-refusals.tsv`.
 
 Since 2026-12-01, the automatic bans no longer wait for the e-mail notifications: every decision is kept in this history.

@@ -145,8 +145,8 @@ msgstr " contient la clé API et est lisible par d'autres comptes : chmod 600 "
 msgid "API_KEY (or the ODOO_API_KEY variable)"
 msgstr "API_KEY (ou la variable ODOO_API_KEY)"
 
-msgid " — write them in /etc/default/odoo-docs.conf (see doc/en/odoo-docs.conf.example)."
-msgstr " — les écrire dans /etc/default/odoo-docs.conf (voir doc/en/odoo-docs.conf.example)."
+msgid " - write them in /etc/default/odoo-docs.conf (see doc/en/odoo-docs.conf.example)."
+msgstr " - les écrire dans /etc/default/odoo-docs.conf (voir doc/en/odoo-docs.conf.example)."
 
 msgid "ERROR: missing settings: "
 msgstr "ERREUR : réglages manquants : "
@@ -154,14 +154,14 @@ msgstr "ERREUR : réglages manquants : "
 msgid "Connected to "
 msgstr "Connecté à "
 
-msgid "Validation — "
-msgstr "Validation — "
+msgid "Validation - "
+msgstr "Validation - "
 
 msgid "Publishing "
 msgstr "Publication de "
 
-msgid ") — target: "
-msgstr ") — cible : "
+msgid ") - target: "
+msgstr ") - cible : "
 
 msgid "Publishes the suite's documentation (doc/en, doc/fr) into Odoo: wiki of the document_page module (OCA) or website pages."
 msgstr "Publie la documentation de la suite (doc/en, doc/fr) dans Odoo : wiki du module document_page (OCA) ou pages du site web."
@@ -199,14 +199,14 @@ msgstr "Afficher à la fin un rapport d'erreurs à copier-coller (programme, ver
 msgid "With --target wiki: root category of the wiki (default: "
 msgstr "Avec --target wiki : catégorie racine du wiki (défaut : "
 
-msgid "Where to write: wiki (pages of the document_page module, OCA knowledge) or website (website pages, /docs/<lang>/<page>)"
-msgstr "Où écrire : wiki (pages du module document_page, OCA knowledge) ou website (pages du site web, /docs/<langue>/<page>)"
+msgid "Where to write: wiki (pages of the document_page module, OCA knowledge), website (website pages, /docs/<lang>/<page>) or markdown (Markdown files in a folder, see --output; no Odoo connection)"
+msgstr "Où écrire : wiki (pages du module document_page, OCA knowledge), website (pages du site web, /docs/<langue>/<page>) ou markdown (fichiers Markdown dans un dossier, voir --output ; aucune connexion à Odoo)"
 
 msgid "configuration file not found: "
 msgstr "fichier de configuration introuvable : "
 
-msgid ") — normal run."
-msgstr ") — exécution normale."
+msgid ") - normal run."
+msgstr ") - exécution normale."
 
 msgid "Changelog not found: "
 msgstr "Journal introuvable : "

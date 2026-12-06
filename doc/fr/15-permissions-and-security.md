@@ -1,46 +1,64 @@
 # Qui doit être root, et ce que la suite touche
 
-Règle : un programme qui **modifie** le système (pare-feu, services, fichiers de `/etc`, bases de données) ou qui **ne peut rien lire d'utile** sans root le **refuse dès le début** (avant tout travail ; `--help`, `--version`, `--changelog` exceptés). Un programme de lecture fonctionne sans root mais affiche « Droits limités (pas root) : ... » en disant ce qui sera incomplet.
+Cette page dit, pour chaque programme, ce qui fonctionne **sans root** et ce qui exige **root** ou un **rôle sudo** de bénévole. Règle générale : un programme qui modifie le système (pare-feu, services, fichiers de `/etc`, bases de données) ou qui ne peut rien lire d'utile sans root le **refuse dès le début**, avant tout travail. `--help`, `--version` et `--changelog` restent toujours permis.
+
+Un programme de lecture fonctionne sans root mais affiche « Droits limités (pas root) » en disant ce qui sera incomplet.
 
 PostgreSQL est lu par le compte `postgres` (`runuser`) : tout ce qui touche aux bases d'Odoo (modules, comptes, inscriptions, courriels) exige root.
 
-| Programme | Utilisateur ordinaire | Root requis |
+## Sommaire
+
+- [Qui peut faire quoi, programme par programme](#qui-peut-faire-quoi-programme-par-programme)
+- [Rôles sudo des bénévoles](#rôles-sudo-des-bénévoles)
+- [Propriétés de sécurité](#propriétés-de-sécurité)
+
+## Qui peut faire quoi, programme par programme
+
+| Programme | Utilisateur ordinaire | Root ou rôle requis |
 |---|---|---|
-| `zip-versions.py` | entièrement | jamais |
-| `odoo-warmup.py` | oui (HTTP) | seulement pour écrire `/etc/default/odoo-warmup-pages.conf` (sinon fichier personnel) |
-| `odoo-chat-post.py` | entièrement (API externe + clé) | jamais ; seulement pour lire `/etc/default/odoo-chat-post.conf` (clé d'API, droits 600) |
-| `app-health-check.py` | en partie ; si sa configuration est illisible (600 root), les valeurs détectées maintenant sont utilisées (2.34) | `nginx -t`, PostgreSQL, fail2ban, journaux protégés ; `--create-config` dans `/etc/default` |
-| `app-log-check.py`, `app-log-live.py` | en partie | PostgreSQL (modules, utilisateurs), fail2ban, pare-feu, `nginx -T`, bannissements |
-| `web-monitor.py` | lecture : `--summary`, `--list-users`, `--status`, `--dry-run`, `--unban-check` ; un passage simple devient `--dry-run` (2.88) | minuteries, `--apply`, bannissements, passages enregistrés |
-| `nginx-log-audit.sh` | lecture | `--ban`, `--unban`, `--export-bans`, `--import-bans` |
-| `nginx-hardening.sh` | `--check` | `--update` (refusé avant le verrou) |
-| `odoo-update-module.sh` | `--dry-run` | mise à jour réelle |
-| `odoo-backup.sh` | `--dry-run`, ou déjà le compte PostgreSQL | sauvegarde, minuteries |
-| `sync-crowdsec-blocklist.sh` | `--dry-run`, `--status` sans le contenu des ipset et du pare-feu (1.32) | synchronisation, contenu de l'état, cron, désinstallation, crochet ufw |
-| `odoo-mail-retry.py` | si sudoers permet `sudo -n -u postgres` (1.20) | sinon toujours |
+| [zip-versions.py](13-zip-versions.md) | entièrement | jamais |
+| [odoo-chat-post.py](12-odoo-chat-post.md) | entièrement (API externe et clé) | jamais |
+| [odoo-warmup.py](10-odoo-warmup.md) | oui (requêtes HTTP) | écrire `/etc/default/odoo-warmup-pages.conf` (sinon fichier personnel) |
+| [odoo-docs.py](17-odoo-docs.md) | oui (clé dans le fichier personnel) | fichier de configuration dans `/etc/default` |
+| [app-health-check.py](05-app-health-check.md) | en partie | `nginx -t`, PostgreSQL, fail2ban, journaux protégés ; `--create-config` dans `/etc` |
+| [app-log-check.py](06-app-log-check.md) | en partie | PostgreSQL, fail2ban, journaux illisibles ; rôle `rlq-logs` pour le journal |
+| [app-log-live.py](07-app-log-live.md) | en partie | modules et inscriptions, fail2ban, pare-feu, `nginx -T` ; bannir : rôle `rlq-ban` |
+| [web-monitor.py](04-web-monitor.md) | lecture : `--summary`, `--list-users`, `--status`, `--dry-run`, `--unban-check` | minuteries, `--apply`, bannissements de comptes |
+| [nginx-log-audit.sh](02-nginx-log-audit.md) | lecture (rapport, statistiques, enquêtes) | bannir, lever, exporter, importer : rôle `rlq-ban` |
+| [nginx-hardening.sh](01-nginx-hardening.md) | `--check` | `--update` : rôle `rlq-upd-hardening` ; `--rollback` : rôle `rlq-rollback` |
+| [sync-crowdsec-blocklist.sh](03-sync-crowdsec-blocklist.md) | `--dry-run` | synchronisation, `--status`, cron, crochet ufw |
+| [odoo-backup.sh](08-odoo-backup.md) | `--dry-run` | sauvegarde, restauration, minuteries |
+| [odoo-update-module.sh](09-odoo-update-module.md) | `--dry-run` | mise à jour réelle, redémarrage |
+| [odoo-mail-retry.py](11-odoo-mail-retry.md) | refusé (sauf accès `sudo -n -u postgres`) | toujours root |
+| [system-hardening.sh](19-system-hardening.md) | `--check` | `--update` : rôle `rlq-upd-linux` ; `--rollback` : rôle `rlq-rollback` |
+| [sqli-investigate.py](20-sqli-investigate.md) | en partie | journaux nginx (groupe `adm`), fail2ban |
+| [linux-scores.py](21-linux-scores.md) | lecture d'un dossier de journaux copié | Lynis et les hôtes, configuration dans `/etc` |
+| [host-perf-audit.py](18-host-perf-audit.md) | incomplet | sur l'hôte Proxmox : root |
+| [pve-config-sync.py](22-pve-config-sync.md) | non | root sur l'hôte Proxmox |
+| [pve-watch.py](23-pve-watch.md) | non | root sur l'hôte Proxmox |
 
-## Propriétés de sécurité
+## Rôles sudo des bénévoles
 
-* Les fichiers de configuration sont analysés, jamais exécutés ; les clés inconnues sont ignorées.
-* Les mots de passe ne sont jamais passés en option ni affichés (`--report-err` masque les secrets).
-* Les fichiers contenant des secrets sont créés en mode 600 et les versions précédentes sont sauvegardées.
-* Les lectures PostgreSQL utilisent une transaction en lecture seule (`default_transaction_read_only=on`) ; la seule écriture (renvoi de courriels) est protégée et consignée.
-* `--anonymize` (voir *Vue d'ensemble*) rend n'importe quelle sortie partageable.
-* **Ctrl+C demande toujours confirmation avant d'arrêter**, dans tous les programmes, et répond tout de suite même pendant une commande longue (`timeout --foreground`, `run_interruptible`) ; quand un programme en lance un autre, seul celui de devant pose la question.
-* Le cache des IP contient des données personnelles : mode 600, purgé après 180 jours.
-
-## Rôles sudo des bénévoles (system-hardening.sh --sudo-roles)
-
-`system-hardening.sh --update --sudo-roles` crée un groupe et une règle `/etc/sudoers.d/rlq-*` par rôle. Le mot de passe est demandé, puis gardé 10 minutes (`timestamp_timeout=10`). Toute action en root passe par `/usr/local/sbin/rlq-role-run`, qui fixe les options et vérifie l'adresse IP et la raison : une règle sur `nginx-log-audit.sh --ban *` permettrait d'ajouter `--config` ou `--export-bans`, donc de devenir root.
+`system-hardening.sh --update --sudo-roles` crée un groupe et une règle `/etc/sudoers.d/rlq-*` par rôle. Le mot de passe est demandé, puis gardé 10 minutes. Toute action en root passe par `/usr/local/sbin/rlq-role-run`, qui fixe les options et vérifie l'adresse IP et la raison : une règle qui autoriserait `nginx-log-audit.sh --ban *` permettrait d'ajouter `--config` ou `--export-bans`, donc de devenir root.
 
 | Rôle (groupe) | Ce qu'il permet |
 |---|---|
-| `rlq-logs` | `app-log-live.py` : lectures sans mot de passe (`ufw status`, `iptables -S INPUT`, `nft list ruleset`, `fail2ban-client status`) ; ajouter aussi `adm` et `systemd-journal` |
+| `rlq-logs` | `app-log-live.py` : lectures sans mot de passe (`ufw status`, `iptables -S INPUT`, `nft list ruleset`, `fail2ban-client status`) ; avec les groupes `adm` et `systemd-journal` |
 | `rlq-ban` | `sudo rlq-role-run ban IP RAISON`, `unban IP RAISON`, `investigate IP`, `ban-history` |
 | `rlq-check-hardening` | `hardening-check`, `linux-check` (vérifications seulement) |
-| `rlq-upd-hardening` | `hardening-update` (nginx-hardening.sh --update) |
-| `rlq-upd-linux` | `linux-update` (system-hardening.sh --update) |
+| `rlq-upd-hardening` | `hardening-update` (`nginx-hardening.sh --update`) |
+| `rlq-upd-linux` | `linux-update` (`system-hardening.sh --update`) |
 | `rlq-rollback` | `hardening-rollback`, `linux-rollback` |
-| `rlq-admin-all` | tout (root complet) : l'administrateur seulement |
+| `rlq-admin-all` | tout (root complet) : réservé à l'administrateur |
 
-Ajouter un bénévole : `usermod -aG rlq-logs,adm,systemd-journal NOM`, puis un rôle : `usermod -aG rlq-ban NOM`. Le dossier des outils doit appartenir à root, sans écriture pour le groupe ni les autres, sinon `rlq-role-run` refuse d'agir. Chaque action est consignée (`logger -t rlq-role-run`, et le journal de sudo).
+Ajouter un bénévole aux lectures : `usermod -aG rlq-logs,adm,systemd-journal NOM`. Lui donner un rôle : `usermod -aG rlq-ban NOM`. Le dossier des outils doit appartenir à root, sans écriture pour le groupe ni pour les autres, sinon `rlq-role-run` refuse d'agir. Chaque action est consignée (`logger -t rlq-role-run` et le journal de sudo).
+
+## Propriétés de sécurité
+
+- Les fichiers de configuration sont **analysés, jamais exécutés** ; les clés inconnues sont ignorées.
+- Les mots de passe ne sont jamais passés en option ni affichés ; `--report-err` masque les secrets.
+- Les fichiers qui contiennent des secrets sont créés en mode 600 ; les versions précédentes sont sauvegardées.
+- Les lectures PostgreSQL utilisent une transaction en lecture seule ; la seule écriture (renvoi de courriels) est protégée et consignée.
+- `--anonymize` rend n'importe quelle sortie partageable.
+- **Ctrl+C demande toujours confirmation avant d'arrêter**, dans tous les programmes.
+- Le cache des adresses IP contient des données personnelles : mode 600, purgé après 180 jours (`LOG_KEEP_DAYS` pour les journaux des programmes).

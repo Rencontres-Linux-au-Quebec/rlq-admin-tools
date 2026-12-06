@@ -1,22 +1,47 @@
 # app-log-check.py - analyse du journal d'Odoo
 
-Lit le journal systemd du service Odoo (détecté parmi `erplibre.service`, `erplibre_erplibre.service` ; ou `--service` ; `--namespace` si l'unité utilise `LogNamespace=`) et classe ce qu'il trouve en sections numérotées : attaques de protocole, traces Python regroupées par signature [2], autres erreurs [3], bruit connu, diagnostics [5], courriels non envoyés.
+Lit le journal systemd du service d'Odoo (détecté parmi `erplibre.service` et `erplibre_erplibre.service`, ou `--service`) et classe ce qu'il trouve en sections numérotées : attaques de protocole, traces Python regroupées par signature, autres erreurs, bruit connu, diagnostics, courriels non envoyés.
 
-Par défaut il analyse ce qui est nouveau depuis la dernière exécution ; `--init` prend tout l'historique disponible ; `--last HEURES` limite la fenêtre.
+Par défaut, il n'analyse que ce qui est **nouveau** depuis la dernière exécution. `--init` prend tout l'historique disponible, `--last HEURES` limite la fenêtre.
+
+> **Droits** : un utilisateur ordinaire ne lit que les journaux auxquels il a accès ; le rapport est alors partiel (avis « Droits limités »). Les courriels non envoyés et les données d'Odoo demandent root. Pour lire le journal systemd sans root, le rôle `rlq-logs` ajoute les groupes `adm` et `systemd-journal`.
+
+## Sommaire
+
+- [Pour commencer (sans root)](#pour-commencer-sans-root)
+- [Lire le rapport par heure](#lire-le-rapport-par-heure)
+- [Courriels non envoyés](#courriels-non-envoyés)
+- [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
+- [Toutes les options](#toutes-les-options)
+
+## Pour commencer (sans root)
 
 ```bash
-app-log-check.py                        # nouveautés depuis la dernière exécution
-app-log-check.py --errors-only --full-trace
-app-log-check.py --by-hour --days 7 --top 15   # problèmes par heure et par jour ; n'utilise ni ne déplace la position sauvegardée
+app-log-check.py                                 # ce qui est nouveau depuis la dernière exécution
+app-log-check.py --errors-only --full-trace      # seulement le détail des erreurs, avec toute la trace Python
+app-log-check.py --last 6                        # les 6 dernières heures
+app-log-check.py --by-hour --days 7 --top 15     # problèmes par heure et par jour (n'utilise pas la position mémorisée)
 ```
 
-## Lire `--by-hour`
+## Lire le rapport par heure
 
-Il rapporte erreurs, pages d'erreur et « Session expired » avec leurs pointes. Un flot de milliers de lignes « Session expired » vient généralement d'**un onglet resté ouvert**, pas d'un défaut du serveur : le rapport dit si un client ou plusieurs sont en cause et si les pointes coïncident avec des redémarrages. Deux adresses pour un même compte signifient un compte sur deux postes, pas « plusieurs clients » ; Odoo CE permet plusieurs sessions simultanées par compte : si une connexion sur un poste en invalide une autre, chercher un module.
+`--by-hour` rapporte les erreurs, les pages en erreur et les « Session expired », avec leurs pointes. Un flot de milliers de lignes « Session expired » vient en général d'**un onglet resté ouvert**, pas d'un défaut du serveur. Le rapport indique si un client ou plusieurs sont en cause et si les pointes coïncident avec des redémarrages.
+
+Deux adresses pour un même compte signifient un compte utilisé sur deux postes. Odoo permet plusieurs sessions simultanées par compte.
 
 ## Courriels non envoyés
 
-Causes typiques diagnostiquées (lecture seule ; Odoo n'est jamais modifié) : 452 « Maximum number of messages per session » (réduire `mail.session.batch.size`), 503 « Multiple MAIL commands » (cascade du 452), expéditeur rejeté (serveur sortant avec *Filtre De*, `mail.default.from`, `mail.catchall.domain`). Utiliser `odoo-mail-retry.py` pour les renvoyer.
+Causes typiques repérées par le programme (lecture seule, Odoo n'est jamais modifié) : 452 « Maximum number of messages per session » (réduire `mail.session.batch.size`), 503 « Multiple MAIL commands » (conséquence du 452), expéditeur rejeté par le serveur sortant (filtre d'expéditeur, `mail.default.from`, `mail.catchall.domain`). Pour les renvoyer, voir [odoo-mail-retry.py](11-odoo-mail-retry.md).
 
-## Options
+## Options avancées (root ou rôle sudo)
+
+> **Rôle `rlq-logs`** : lecture du journal systemd (groupes `adm` et `systemd-journal`). Sans rôle, pour la base d'Odoo : root.
+
+```bash
+sudo app-log-check.py --namespace odoo           # si le service est isolé avec LogNamespace=
+sudo app-log-check.py --service erplibre.service # forcer l'unité systemd
+```
+
+## Toutes les options
+
 {{HELP}}
