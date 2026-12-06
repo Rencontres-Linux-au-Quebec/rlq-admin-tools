@@ -147,6 +147,7 @@ warn() { echo "[ATTN] $1"; }
 run() { "$@"; }
 nginx_appliquer() { echo "RECHARGE"; }
 jail_blocked_probes_installer() { echo "JAIL"; }
+ynh_probes_port80() { echo "PORT80 $*"; }
 YNH_PROBES_MAP_NAME="zz-nginx-hardening-probes.conf"
 YNH_PROBES_SERVER_NAME="000-nginx-hardening-probes.conf"
 """
@@ -202,6 +203,7 @@ class InstallationYunohost(unittest.TestCase):
         self.assertFalse(os.path.exists(self.chemin("orphelin.d", "000-nginx-hardening-probes.conf")))
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "blocked-probes.log")))
         self.assertIn("JAIL", sortie)
+        self.assertIn("PORT80 equipe.exemple.org nuage.exemple.org", sortie)       # 2.148: port 80 handled after
         self.assertIn("[OK] YunoHost : sondes d'attaque refusées avant le SSO", self.lancer())   # second run: up to date
 
     def test_verification_seulement(self):
@@ -224,6 +226,55 @@ class InstallationYunohost(unittest.TestCase):
 
     def test_appel_dans_l_etape_9(self):
         self.assertIn('if [[ "$APP_NAME" == "yunohost" ]]; then durcir_yunohost; fi', TEXTE)
+
+
+class Port80(unittest.TestCase):
+    """2.148: the port 80 block of each domain (redirection to https) gets the refusal too, through the conf_regen hook
+    99-nginx_probes (PROD 2026-12-06: ".../.git/config" scans in plain http, all answered 301, never refused)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="test-rlq-yunohost-port80-")
+        self.attente = os.path.join(self.tmp, "pending", "nginx")
+        self.conf = os.path.join(self.attente, "etc", "nginx", "conf.d")
+        self.etc = os.path.join(self.tmp, "etc")
+        os.makedirs(self.conf)
+        os.makedirs(os.path.join(self.etc, "equipe.ex.org.d"))
+        open(os.path.join(self.etc, "equipe.ex.org.d", "000-nginx-hardening-probes.conf"), "w").close()
+        with open(os.path.join(self.conf, "equipe.ex.org.conf"), "w", encoding="utf-8") as f:
+            f.write("server {\n    listen 80;\n    server_name equipe.ex.org;\n\n    location / {\n        return 301 https://$host$request_uri;\n    }\n}\n"
+                    "server {\n    listen 443 ssl;\n    server_name equipe.ex.org;\n    include /etc/nginx/conf.d/equipe.ex.org.d/*.conf;\n}\n")
+        with open(os.path.join(self.conf, "nuage.ex.org.conf"), "w", encoding="utf-8") as f:
+            f.write("server {\n    listen 80;\n    server_name nuage.ex.org;\n}\n")
+        texte = subprocess.run(["bash", "-c", 'YNH_PROBES_SERVER_NAME="000-nginx-hardening-probes.conf"; YNH_PROBES_HOOK_MARQUE="# m"\n'
+                                + fonction("ynh_probes_hook_contenu") + "\nynh_probes_hook_contenu\n"],
+                               capture_output=True, text=True, timeout=30, check=True).stdout
+        self.hook = os.path.join(self.tmp, "99-nginx_probes")
+        with open(self.hook, "w", encoding="utf-8") as f:                  # the test looks for the .d files in its own folder
+            f.write(texte.replace('"/etc/nginx/conf.d/$dom.d/', '"' + self.etc + '/$dom.d/'))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_include_dans_le_bloc_du_port_80_seulement(self):
+        for _ in range(2):                                                 # idempotent
+            subprocess.run(["bash", self.hook, "pre", "0", "1", self.attente], check=True, timeout=30)
+        with open(os.path.join(self.conf, "equipe.ex.org.conf"), encoding="utf-8") as f:
+            texte = f.read()
+        ligne = "include /etc/nginx/conf.d/equipe.ex.org.d/000-nginx-hardening-probes.conf;"
+        self.assertEqual(texte.count(ligne), 1)
+        self.assertLess(texte.index(ligne), texte.index("listen 443"))    # in the first block (port 80)
+        self.assertIn("    server_name equipe.ex.org;\n    " + ligne, texte)
+        with open(os.path.join(self.conf, "nuage.ex.org.conf"), encoding="utf-8") as f:
+            self.assertNotIn("000-nginx-hardening-probes", f.read())      # no refusal file for that domain: untouched
+
+    def test_phase_post_sans_effet(self):
+        subprocess.run(["bash", self.hook, "post", "0", "1", self.attente], check=True, timeout=30)
+        with open(os.path.join(self.conf, "equipe.ex.org.conf"), encoding="utf-8") as f:
+            self.assertNotIn("000-nginx-hardening-probes", f.read())
+
+    def test_appele_apres_le_refus(self):
+        corps = fonction("durcir_yunohost")
+        self.assertEqual(corps.count('ynh_probes_port80 "${domaines[@]}"'), 3)    # up to date, installed, check mode
 
 
 if __name__ == "__main__":

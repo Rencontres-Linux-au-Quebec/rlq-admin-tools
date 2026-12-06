@@ -6290,6 +6290,30 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.148.20261206.132139 - YunoHost: attack probes refused on port 80 too
+
+- Title: the refusal of the attack probes (2.146) also covers the port 80 block of each YunoHost domain.
+- Reason for the request: on 2026-12-06 the address 195.178.110.28 sent 39 requests ".../.git/config" in plain http to the
+  YunoHost container; all were answered 301 (redirection to https), none was refused, so it was not banned.
+- Changes: nginx-hardening.sh: new variable YNH_PROBES_HOOK_MARQUE, new functions ynh_probes_hook_contenu (text of the conf_regen
+  hook /etc/yunohost/hooks.d/conf_regen/99-nginx_probes) and ynh_probes_port80 (writes the hook, recorded in the journal, then a
+  plain "yunohost tools regen-conf nginx", nginx -t, reload; check mode reports only). The hook adds
+  "include /etc/nginx/conf.d/<domain>.d/000-nginx-hardening-probes.conf;" after the first "server_name <domain>;" (port 80 block)
+  of the files that YunoHost generates, for the domains that have that file. durcir_yunohost calls ynh_probes_port80 in its three
+  cases (up to date, installed, check mode). Test-only variable NGINX_HARDENING_YNH_PROBES_HOOK.
+  nginx-tools-tests/test_nginx_hardening_yunohost_probes.py: class Port80 (3 tests) and one more assertion. SCRIPT_VERSION set to 2.148.20261206.132139.
+- Bugs fixed: symptom: scans in plain http never refused nor banned on YunoHost. Diagnosis: the port 80 block of the YunoHost
+  template (server.tpl.conf) includes no conf.d/<domain>.d/ file; only the 443 block does. Fix: the include added by the hook.
+- Safeguards and edge cases: the files stay managed by regen-conf (the hook acts on the pending files, a plain regen-conf applies
+  them, no --force); the hook is idempotent, touches only the first server block and only the domains that have the refusal file;
+  /.well-known/ (ACME, ynh-diagnosis) is never refused; a hook 99-nginx_probes not written by this program is left alone; a domain
+  still without the include after regen-conf (file modified by hand) is reported.
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); the hook run twice on pending files (include once, in the port
+  80 block only, domain without file untouched, post phase without effect); test_nginx_hardening_yunohost_probes 12/12,
+  test_nginx_hardening_yunohost_tampon OK. nginx -t on the server is the real check.
+- Action required: git pull in /opt/rlq-admin-tools on the YunoHost container, then "sudo nginx-hardening.sh --update"; then from
+  another machine "curl -s -o /dev/null -w '%{http_code}\n' http://equipe.rencontres-linux.quebec/.git/config" must give 404.
+
 ### 2.147.20261205.092249 - YunoHost: domain of the URL written in blocked-probes.log
 
 - Title: the lines of blocked-probes.log written on YunoHost carry the domain (host="...").
