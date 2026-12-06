@@ -15,7 +15,7 @@ pve-security-audit.py --show-config    # fichiers lus et configuration effective
 Chaque machine a son verdict. Il est **MISE À JOUR RECOMMANDÉE** dès qu'une de ces conditions est vraie :
 
 * des mises à jour de sécurité attendent dans APT (la suite du dépôt contient `security`) ;
-* une vulnérabilité peut être corrigée maintenant : la version corrigée est publiée et la version installée est plus ancienne ;
+* un correctif est proposé par APT maintenant (`apt upgrade` l'installerait). Un correctif publié en amont que APT ne propose pas encore est listé à part, pour information, et n'est pas une action ;
 * BigBlueButton ou YunoHost est plus ancien que la dernière version publiée sur GitHub.
 
 Sinon, la machine est **SYSTÈMES À JOUR**. Le verdict global est « mise à jour recommandée » dès qu'une machine en a besoin.
@@ -55,7 +55,7 @@ Le programme indique les fichiers lus sur la première ligne de son rapport (« 
 * `SEVERITY_MIN` (`high` par défaut), `WINDOW_DAYS` (90 par défaut, de 1 à 120), `WATCH_KEYWORDS` (séparés par des virgules).
 * `APT_REFRESH` (`yes` par défaut : `apt-get update` avant la simulation), `CACHE_TTL_HOURS` (6 par défaut, pour les bases de failles et les réponses de GitHub et de NVD).
 * `EXCLUDE` (VMID exclus de l'audit, séparés par des virgules ou des espaces).
-* Par invité, avec le VMID à la fin de la clé : `TRANSPORT_<VMID>` (`pct` pour les conteneurs, `agent` pour les VM par défaut, `ssh`, ou `skip`), `SSH_TARGET_<VMID>` (obligatoire avec `ssh`, par exemple `root@bbb.example.org`), `SSH_KEY_<VMID>`, `SSH_PORT_<VMID>`, `ODOO_BIN_<VMID>` (chemin de `odoo-bin` lorsque Odoo n'est pas la commande `odoo`).
+* Par invité, avec le VMID à la fin de la clé : `TRANSPORT_<VMID>` (`pct` pour les conteneurs, `agent` pour les VM par défaut, `ssh`, ou `skip`), `SSH_TARGET_<VMID>` (obligatoire avec `ssh`, par exemple `root@bbb.example.org`), `SSH_KEY_<VMID>`, `SSH_PORT_<VMID>`, `ODOO_BIN_<VMID>` (chemin de `odoo-bin` ; par défaut le programme trouve le processus `odoo-bin` en cours, puis la commande `odoo`).
 
 Les secrets ne sont jamais écrits dans le fichier de configuration. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` et `SMTP_PASSWORD_FILE` désignent des fichiers qui contiennent le jeton, la clé NVD et le mot de passe SMTP. Un jeton GitHub et une clé NVD sont facultatifs, mais ils évitent les limites de requêtes.
 
