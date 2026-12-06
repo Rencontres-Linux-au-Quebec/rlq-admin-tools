@@ -1,0 +1,44 @@
+# pve-security-audit.conf - configuration of pve-security-audit.py (KEY=VALUE, one key per line, # = comment).
+# Read in this order, the last one wins: /etc/default/pve-security-audit.conf, then ~/.pve-security-audit.conf,
+# then the file given with -c/--config (alone). The command line takes priority over every file.
+# Common file read first: /etc/default/app-default.conf (LANGUAGE only, for this program).
+#
+# Most important keys:
+#   MAIL_TO          recipient of the report (empty: no e-mail)
+#   EMAIL_POLICY     always (every run) or issues (only when an update is recommended or a target is unreachable)
+#   SEVERITY_MIN     lowest Debian urgency kept: low, medium, high (default) or critical
+#   WINDOW_DAYS      CVE watch window in days, 1 to 120 (default 90)
+#   APT_REFRESH      yes: apt-get update before the simulation of the upgrades (default)
+#   TRANSPORT_<VMID> per guest: pct (container, default), agent (QEMU guest agent, default for VMs), ssh or skip
+#   SSH_TARGET_<VMID> required with TRANSPORT_<VMID>=ssh, e.g. root@bbb.example.org
+#
+# Secrets are never written here: GITHUB_TOKEN_FILE, NVD_API_KEY_FILE and SMTP_PASSWORD_FILE name files that hold them.
+
+LANGUAGE=fr
+APT_REFRESH=yes
+CACHE_DIR=/var/cache/pve-security-audit
+CACHE_TTL_HOURS=6
+REPORT_DIR=/var/log/pve-security-audit
+SEVERITY_MIN=high
+WINDOW_DAYS=90
+WATCH_KEYWORDS=linux kernel,odoo,bigbluebutton,yunohost,python,openjdk,php,openssl
+EXCLUDE=
+MAIL_TO=
+EMAIL_FROM=pve-security-audit@localhost
+EMAIL_POLICY=always
+SMTP_HOST=localhost
+SMTP_PORT=25
+SMTP_STARTTLS=no
+SMTP_USER=
+SMTP_PASSWORD_FILE=
+GITHUB_TOKEN_FILE=
+NVD_API_KEY_FILE=
+
+# Per guest (VMID = number of the container or VM):
+# TRANSPORT_101=pct
+# ODOO_BIN_101=/opt/odoo/odoo-bin
+# TRANSPORT_201=agent
+# TRANSPORT_202=ssh
+# SSH_TARGET_202=root@bbb.example.org
+# SSH_KEY_202=/root/.ssh/id_ed25519
+# SSH_PORT_202=22

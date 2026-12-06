@@ -1,0 +1,89 @@
+# pve-security-audit.py - audit de sécurité et de mises à jour d'un serveur Proxmox
+
+À lancer **sur l'hôte Proxmox, en root**. Il audite l'hôte, chaque conteneur LXC en marche et chaque machine virtuelle KVM en marche, puis indique pour chaque machine si ses mises à jour doivent être planifiées : **MISE À JOUR RECOMMANDÉE** ou **SYSTÈMES À JOUR**.
+
+```bash
+pve-security-audit.py                  # audit complet : rapport à l'écran et dans REPORT_DIR
+pve-security-audit.py --quiet          # pour cron : le verdict global et le chemin du rapport
+pve-security-audit.py --only 101       # seulement le conteneur 101 (option répétable)
+pve-security-audit.py --format json    # le même résultat en JSON, pour un autre programme
+pve-security-audit.py --show-config    # fichiers lus et configuration effective
+```
+
+## Verdict
+
+Chaque machine a son verdict. Il est **MISE À JOUR RECOMMANDÉE** dès qu'une de ces conditions est vraie :
+
+* des mises à jour de sécurité attendent dans APT (la suite du dépôt contient `security`) ;
+* une vulnérabilité peut être corrigée maintenant : la version corrigée est publiée et la version installée est plus ancienne ;
+* BigBlueButton ou YunoHost est plus ancien que la dernière version publiée sur GitHub.
+
+Sinon, la machine est **SYSTÈMES À JOUR**. Le verdict global est « mise à jour recommandée » dès qu'une machine en a besoin.
+
+| Code de sortie | Signification |
+|---|---|
+| 0 | toutes les machines auditées sont à jour |
+| 1 | au moins une mise à jour est recommandée |
+| 2 | au moins une cible est injoignable (ou une erreur d'usage de la ligne de commande) |
+| 3 | configuration invalide |
+
+## Ce qui est audité
+
+* **Cibles.** L'hôte (en local), chaque conteneur LXC **en marche** (`pct list`, puis `pct exec`), chaque machine virtuelle KVM **en marche** (`qm list`, puis `qm guest exec` par l'agent invité QEMU, ou SSH si la VM est configurée ainsi). Un invité arrêté est listé comme « non audité » : ce n'est pas une erreur.
+* **Système.** Distribution et nom de code lus dans `/etc/os-release` (Debian trixie ou bookworm, Ubuntu jammy...), noyau en cours, et présence d'un redémarrage requis.
+* **APT.** `apt-get update` (sauf si `APT_REFRESH=no`), puis une simulation de `apt-get upgrade` : nombre de mises à jour en attente, et combien sont des mises à jour de sécurité.
+* **Failles connues.** Les paquets installés sont comparés au **Debian Security Tracker** (Debian) ou à la base **USN d'Ubuntu** (Ubuntu). Une faille corrigeable est signalée « apt upgrade disponible » lorsque APT propose déjà une version au moins aussi récente que le correctif, ou « correctif publié, pas encore proposé par APT » dans le cas contraire. Une faille sans correctif encore publié apparaît dans sa propre liste, « failles ouvertes (pas de correctif) », et n'est pas une action à faire.
+  * Debian : seulement les urgences à partir de `SEVERITY_MIN` (`high` par défaut). Les sources noyau, OpenSSL, OpenSSH, Python, OpenJDK et PHP sont toujours retenues.
+  * Ubuntu : chaque correctif plus récent que la version installée est retenu.
+* **Applications.** BigBlueButton et YunoHost sont comparés à leur dernière version publiée sur GitHub. Odoo (version lue avec `odoo --version`, ou avec `ODOO_BIN_<VMID>`) et Proxmox (`pveversion`) sont seulement relevés, sans verdict.
+* **Veille CVE.** La base NVD est interrogée pour chaque mot-clé de `WATCH_KEYWORDS` (noyau Linux, Odoo, BigBlueButton, YunoHost, Python, OpenJDK, PHP, OpenSSL par défaut). Seules les CVE de gravité **haute** ou **critique**, publiées pendant les `WINDOW_DAYS` derniers jours, sont retenues.
+
+## Configuration
+
+Les fichiers sont lus dans cet ordre, le dernier l'emporte. Les options de la ligne de commande l'emportent sur tous.
+
+1. `/etc/default/app-default.conf` : fichier commun, seule la clé `LANGUAGE` est utilisée par ce programme.
+2. `/etc/default/pve-security-audit.conf` : le fichier du système.
+3. `~/.pve-security-audit.conf` : le fichier personnel (`/root/` pour root).
+4. `-c FILE` : ce fichier **seul**, si vous le donnez.
+
+Le programme indique les fichiers lus sur la première ligne de son rapport (« Configuration lue : ... »).
+
+**Les clés importantes, en une ou deux lignes chacune :**
+
+* `MAIL_TO` (destinataire, vide : pas de courriel), `EMAIL_POLICY` (`always`, ou `issues` pour n'envoyer qu'en cas de mise à jour recommandée ou de cible injoignable).
+* `SEVERITY_MIN` (`high` par défaut), `WINDOW_DAYS` (90 par défaut, de 1 à 120), `WATCH_KEYWORDS` (séparés par des virgules).
+* `APT_REFRESH` (`yes` par défaut : `apt-get update` avant la simulation), `CACHE_TTL_HOURS` (6 par défaut, pour les bases de failles et les réponses de GitHub et de NVD).
+* `EXCLUDE` (VMID exclus de l'audit, séparés par des virgules ou des espaces).
+* Par invité, avec le VMID à la fin de la clé : `TRANSPORT_<VMID>` (`pct` pour les conteneurs, `agent` pour les VM par défaut, `ssh`, ou `skip`), `SSH_TARGET_<VMID>` (obligatoire avec `ssh`, par exemple `root@bbb.example.org`), `SSH_KEY_<VMID>`, `SSH_PORT_<VMID>`, `ODOO_BIN_<VMID>` (chemin de `odoo-bin` lorsque Odoo n'est pas la commande `odoo`).
+
+Les secrets ne sont jamais écrits dans le fichier de configuration. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` et `SMTP_PASSWORD_FILE` désignent des fichiers qui contiennent le jeton, la clé NVD et le mot de passe SMTP. Un jeton GitHub et une clé NVD sont facultatifs, mais ils évitent les limites de requêtes.
+
+Un exemple complet se trouve dans `doc/fr/pve-security-audit.conf.example`.
+
+## Planification avec cron
+
+Le programme est conçu pour une tâche cron en root. `--quiet` n'affiche qu'une ligne (verdict et chemin du rapport) ; le rapport complet est conservé dans `REPORT_DIR` :
+
+```bash
+# chaque lundi à 6 h 37 (heure locale), le rapport est écrit dans /var/log/pve-security-audit
+37 6 * * 1 root /usr/local/sbin/pve-security-audit.py --quiet >> /var/log/pve-security-audit/cron.log 2>&1
+```
+
+Pour recevoir le rapport par courriel, renseignez `MAIL_TO` et `EMAIL_POLICY=issues` : seules les exécutions qui demandent une action enverront un message.
+
+## Rapports et cache
+
+* Un rapport texte par exécution dans `REPORT_DIR` (`/var/log/pve-security-audit` par défaut), nommé `pve-security-audit-AAAAMMJJ-HHMMSS.txt`. `--no-report` n'en écrit aucun, `--report-dir` change le dossier.
+* Les bases téléchargées et les réponses de GitHub et de NVD sont gardées dans `CACHE_DIR` pendant `CACHE_TTL_HOURS`. `--offline` n'utilise que ce qui est déjà dans le cache.
+
+## Limites à connaître
+
+* **Dépôt d'abonnement Proxmox.** Sans abonnement, `apt-get update` sur l'hôte échoue avec une erreur d'autorisation pour le dépôt `pve-enterprise`. L'avertissement apparaît dans le rapport, et les mises à jour de Proxmox lui-même sont alors incomplètes. Utilisez le dépôt `pve-no-subscription` si vous n'avez pas d'abonnement.
+* **Agent invité.** Une VM ne peut être auditée par l'agent QEMU (`agent`) que si cet agent est installé et en marche dans la VM. Sinon, utilisez `TRANSPORT_<VMID>=ssh`.
+* **Debian et les dates.** Le Debian Security Tracker ne publie pas de date pour chaque CVE. Ses constats sont comparés à la version installée : une vieille faille encore ouverte est donc signalée. La fenêtre `WINDOW_DAYS` ne s'applique qu'à la veille NVD.
+* **Limites de requêtes.** Sans clé NVD, NVD n'accepte que peu de requêtes par 30 secondes ; le programme attend entre ses requêtes, donc une exécution avec beaucoup de mots-clés prend plus de temps.
+
+## Options
+
+{{HELP}}
