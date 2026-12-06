@@ -10,6 +10,7 @@ Lit les journaux d'accès nginx du site (`dev`, `lab` ou `prod`, par défaut le 
 - [Comment un bannissement est décidé](#comment-un-bannissement-est-décidé)
 - [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
 - [Exemples d'utilisation](#exemples-dutilisation)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -126,6 +127,54 @@ sudo nginx-log-audit.sh --unban 198.51.100.4 --reason "vérifié : navigation no
 ```bash
 sudo nginx-log-audit.sh --ban-history
 ```
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : savoir qui frappe le site, quelles pages sont demandées, et si une adresse se comporte mal. Le rapport ne bannit jamais rien.
+
+**Pas à pas** :
+
+1. Voir les dernières 24 heures sans question :
+   ```bash
+   nginx-log-audit.sh prod --last 24 --no-prompt
+   ```
+2. Repérer les adresses qui reviennent dans les sections « attaques » ou « fichiers sensibles ».
+3. Enquêter sur une adresse, en lecture seule :
+   ```bash
+   nginx-log-audit.sh --investigate 203.0.113.7
+   ```
+   Le verdict en fin d'enquête indique l'action recommandée : « BANNIR », « LAISSER À FAIL2BAN », « AUCUNE ACTION », etc.
+4. Si le verdict est « BANNIR », écrivez à l'administrateur (ou à un bénévole avec le rôle `rlq-ban`) : l'adresse, le verdict, et ce que vous avez vu.
+
+**Comment lire un score** : une adresse reçoit des indices (fichiers sensibles demandés, formulaires envoyés en rafale, identités de robots qui changent...). Un indice seul ne prouve rien ; c'est leur accumulation qui compte. Le seuil est 3 par défaut.
+
+### Administrateur Odoo (root ou rôle `rlq-ban`)
+
+**Bannir** :
+
+```bash
+sudo nginx-log-audit.sh --ban 203.0.113.7 --reason "scanner de fichiers .env"
+```
+
+La justification est obligatoire en pratique : elle reste dans le journal des bannissements et permet d'expliquer la décision plus tard. Avec `--ban-days 30`, la durée est fixée pour ce bannissement seulement.
+
+**Lever un bannissement** :
+
+```bash
+sudo nginx-log-audit.sh --unban 203.0.113.7 --reason "vérifié : navigation normale d'un membre"
+```
+
+Un `--unban` lève **toutes** les règles qui tiennent l'adresse : pare-feu, jails fail2ban et liste CrowdSec. Sans l'exception de la liste CrowdSec, la prochaine synchronisation la rebloquerait.
+
+**Surveillance automatique** : ajouter la revue quotidienne des bannissements manuels dans `/etc/cron.d/` (voir la page) et vérifier que `/var/log/nginx-log-audit-expiry.log` reste vide d'erreurs.
+
+**Garde-fous à connaître** :
+
+- Une adresse de CDN (Cloudflare, Akamai, Fastly) n'est jamais bannie sans signature d'attaque claire : nginx voit le relais, pas le visiteur.
+- Les adresses de la liste blanche ne sont jamais proposées.
+- Les bannissements automatiques passent par la porte du score. Un refus est noté dans `gate-refusals.tsv`.
 
 ## Toutes les options
 

@@ -13,6 +13,7 @@ Télécharge la liste communautaire de CrowdSec et la charge dans **deux ensembl
 - [Pour commencer (sans root)](#pour-commencer-sans-root)
 - [Options avancées (root)](#options-avancées-root)
 - [Ce que voit l'équipe](#ce-que-voit-léquipe)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -38,6 +39,54 @@ sudo sync-crowdsec-blocklist.sh --uninstall              # retire cron, règles 
 ## Ce que voit l'équipe
 
 `app-log-live.py` marque les adresses présentes dans ces ensembles `[banni : CrowdSec]`. Pour lever une adresse bloquée par la liste CrowdSec, `sudo nginx-log-audit.sh --unban IP` ajoute une exception permanente à la liste de synchronisation : sans elle, la prochaine synchronisation la rebloquerait.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : la liste CrowdSec regroupe des adresses signalées par une communauté mondiale comme malveillantes. Le programme les bloque au pare-feu avant même qu'elles n'atteignent nginx. En tant qu'utilisateur normal, vous pouvez seulement voir ce qui serait fait.
+
+**Pas à pas** :
+
+1. Simuler une synchronisation, sans rien changer :
+   ```bash
+   sync-crowdsec-blocklist.sh --dry-run
+   ```
+2. Lire le nombre d'adresses qui seraient chargées. Une liste qui chute brutalement est un signe de problème côté source : signalez-le.
+
+**Pourquoi un bénévole se pose la question** : un visiteur légitime bloqué peut avoir une adresse présente dans la liste. Dans ce cas, transmettez son adresse à l'administrateur, qui pourra l'exempter (voir ci-dessous).
+
+### Administrateur Odoo (root)
+
+**Mise en place** (une seule fois) :
+
+```bash
+sudo sync-crowdsec-blocklist.sh --install-cron --cron-hours 6 --ufw-hook
+```
+
+- `--cron-hours 6` : une synchronisation toutes les six heures.
+- `--ufw-hook` : réinsère les règles à chaque `ufw reload`, sinon un rechargement du pare-feu les efface.
+
+**Surveillance courante** :
+
+```bash
+sudo sync-crowdsec-blocklist.sh --status        # dernière synchronisation, échec éventuel, taille
+sudo sync-crowdsec-blocklist.sh --blocked --top 20   # adresses réellement rejetées par le pare-feu
+```
+
+**Protections du chargement** :
+
+- L'ensemble est remplacé d'un coup : jamais à moitié rempli.
+- `--min-ips` refuse une liste trop petite (source tronquée).
+- `--max-drop` refuse une liste qui a fondu d'un coup. L'ensemble précédent reste alors en place : c'est normal, la synchronisation a simplement été refusée.
+
+**Exempter une adresse légitime** :
+
+```bash
+sudo nginx-log-audit.sh --unban 198.51.100.4 --reason "membre légitime, vérifié"
+```
+
+**Retirer le programme** : `sudo sync-crowdsec-blocklist.sh --uninstall` retire cron, règles et ensembles, sans toucher au reste du pare-feu.
 
 ## Toutes les options
 

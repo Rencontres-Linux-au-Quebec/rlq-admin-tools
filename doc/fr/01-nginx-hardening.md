@@ -11,6 +11,7 @@ Audite le serveur (nginx, pare-feu, Odoo, fail2ban, journaux, courriel) en étap
 - [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
 - [Notes pour les administrateurs](#notes-pour-les-administrateurs)
 - [Exemples d'utilisation](#exemples-dutilisation)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -92,6 +93,60 @@ sudo ./nginx-hardening.sh --update
 ```bash
 sudo ./nginx-hardening.sh --rollback
 ```
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : vérifier que le serveur web est bien durci (pare-feu, en-têtes de sécurité, Odoo non exposé directement, fail2ban). Vous pouvez le lancer sans rien risquer : `--check` ne modifie rien.
+
+**Pas à pas** :
+
+1. Lancer l'audit :
+   ```bash
+   ./nginx-hardening.sh --check --app odoo
+   ```
+2. Lire le résultat de haut en bas. `[OK]` est bon, `[ATTN]` demande un regard, `[FAIL]` doit être corrigé.
+3. Sans root, certains contrôles sont marqués « droits insuffisants ». Ce n'est pas une erreur : demandez à l'administrateur de les lancer.
+4. Transmettez la liste des `[FAIL]` à l'administrateur, avec la date de l'audit.
+
+**À ne pas faire** : lancer `--update` ou `--rollback` sans accord. Ces commandes changent la configuration du serveur.
+
+### Administrateur Odoo (root)
+
+**Quand l'utiliser** : après l'installation d'un nouveau serveur, après une mise à jour de nginx ou d'Odoo, et après tout changement de nom de domaine.
+
+**Procédure recommandée** :
+
+1. Audit d'abord, pour voir l'écart :
+   ```bash
+   ./nginx-hardening.sh --check --app odoo
+   ```
+2. Copie de sécurité des fichiers de nginx (le programme en fait une aussi, mais une copie manuelle vous rassure).
+3. Application. Le premier passage pose quelques questions (fuseau horaire, relais de courriel) :
+   ```bash
+   sudo ./nginx-hardening.sh --update
+   ```
+4. Vérifier les règles par des requêtes réelles :
+   ```bash
+   ./nginx-hardening.sh --test-rules
+   ```
+5. Si le site est cassé, revenir en arrière immédiatement :
+   ```bash
+   sudo ./nginx-hardening.sh --rollback
+   ```
+
+**Réglages utiles** :
+
+- `--disable-uri /shop` refuse un chemin du site (404), toutes langues confondues. `--enable-uri /shop` le rétablit.
+- `--rename-to nouveau.example.org` gère un changement de nom DNS et demande un nouveau certificat.
+- Après `--odoo-list-db-off`, `--odoo-trim-addons-path` ou `--odoo-preload-statics`, redémarrer Odoo.
+
+**Points de vigilance** :
+
+- Ne jamais modifier à la main `/etc/default/nginx-hardening.conf` : le programme y écrit ses réponses.
+- Avec Cloudflare, préciser `--cdn cloudflare` : l'adresse réelle du visiteur vient alors de `CF-Connecting-IP`.
+- Un `--update` sur un serveur BigBlueButton doit suivre la procédure de `doc/bbb-upgrade.md`, sinon la mise à jour de BBB efface le durcissement.
 
 ## Toutes les options
 

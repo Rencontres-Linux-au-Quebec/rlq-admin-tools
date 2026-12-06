@@ -9,6 +9,7 @@ Lit des archives `.zip` **sans les extraire** et indique les versions des progra
 - [Pour commencer (sans root)](#pour-commencer-sans-root)
 - [Nom des archives](#nom-des-archives)
 - [Comparer avec ce qui est installé](#comparer-avec-ce-qui-est-installé)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -31,6 +32,46 @@ zip-versions.py --installed /root/scripts --nginx-dir /etc/nginx
 ```
 
 Le programme compare les versions installées avec celles des archives, pour voir ce qui reste à mettre à jour.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : avant d'envoyer une archive au serveur, vérifier que vous envoyez les bons fichiers, au bon numéro de version. Le programme lit les archives sans les extraire.
+
+**Pas à pas** :
+
+1. Placer les archives téléchargées dans un dossier (par exemple `~/Téléchargements`), puis lancer :
+   ```bash
+   zip-versions.py ~/Téléchargements
+   ```
+2. Lire la section « ARCHIVES À JOINDRE » : c'est la liste de ce qu'il faut transmettre à l'administrateur.
+3. Vérifier que le nom et le contenu d'une archive concordent. Un écart est signalé.
+
+**Règle à retenir** : les archives des programmes et celles des tests se déploient **ensemble**, avec le même majeur et le même mineur. Une suite de tests ancienne ne doit jamais tester de nouveaux programmes.
+
+### Administrateur Odoo (root)
+
+**Comparer avec ce qui est installé** :
+
+```bash
+zip-versions.py --installed /root/scripts --nginx-dir /etc/nginx
+```
+
+Le programme indique quels programmes sont en retard par rapport aux archives reçues.
+
+**Procédure de mise à jour** :
+
+1. Lire la section « ARCHIVES À JOINDRE » et vérifier le majeur et le mineur de chaque archive.
+2. Sauvegarder l'installation actuelle (`odoo-backup.sh` pour Odoo, et une copie de `/root/scripts`).
+3. Copier les programmes et les tests dans le même dossier, puis relancer le contrôle :
+   ```bash
+   cd /root/scripts
+   unzip -o nginx-tools.<VERSION>.zip && cp -r nginx-tools/* . && rm -rf nginx-tools
+   ```
+4. Lancer les tests avant de mettre en service.
+
+**Pourquoi c'est important** : une archive de programmes plus récente que sa suite de tests est un piège silencieux. Tout passe, mais rien ne vérifie vraiment le nouveau code.
 
 ## Toutes les options
 

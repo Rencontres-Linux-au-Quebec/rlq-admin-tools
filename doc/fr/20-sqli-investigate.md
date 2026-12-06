@@ -20,6 +20,7 @@ Relit les journaux d'accès nginx (fichiers courants, rotations et fichiers comp
 - [Ce que le programme ne fait pas](#ce-que-le-programme-ne-fait-pas)
 - [Pourquoi pas collect-all-advise.sh](#pourquoi-pas-collect-all-advisesh)
 - [Options avancées (root)](#options-avancées-root)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -55,6 +56,45 @@ Seulement dans le dossier de sortie (`--output`, mode 700 ; fichiers en mode 600
 ## Pourquoi pas collect-all-advise.sh
 
 `collect-all-advise.sh` anonymise par défaut, ne lit que les détails des codes 4xx, ne relit pas la prison fail2ban et ne voit pas les requêtes SQL elles-mêmes. Ce programme répond aux questions de l'enquête : qui a tenté quoi, quand, avec quelle réponse, et ce qui s'est passé après le bannissement.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : savoir si quelqu'un a tenté d'injecter du code SQL dans le site, combien de fois, depuis quelles adresses, et si les tentatives ont réussi à obtenir une réponse. C'est une enquête **en lecture seule** : le programme ne bannit rien et ne modifie aucune configuration.
+
+**Pas à pas** :
+
+1. Lancer l'enquête dans votre dossier personnel :
+   ```bash
+   sqli-investigate.py --output ~/enquete-sqli
+   ```
+2. Ouvrir `sqli-summary.txt` : adresses les plus actives, réponses obtenues, agents utilisés, bannissements et réponses reçues après chaque bannissement.
+3. Consulter `sqli-requests.tsv` pour le détail ligne par ligne (heure, adresse, famille d'attaque, URL décodée).
+
+**Comprendre les familles** : `union`, `error`, `order-by`, `boolean`, `time`, `schema` (voir la page). La famille `boolean` est heuristique : relisez les lignes avant de conclure.
+
+**Ce qu'il ne faut pas conclure** : une réponse 200 ne prouve pas l'absence d'injection. Seules les requêtes exécutées dans PostgreSQL le prouvent, et c'est le rôle de l'administrateur.
+
+**Droits** : lire les journaux nginx demande le groupe `adm` (rôle `rlq-logs`). Sans ce droit, l'enquête est incomplète, et le programme l'indique.
+
+### Administrateur Odoo (root)
+
+**Enquête complète**, avec les erreurs d'Odoo autour de chaque tentative :
+
+```bash
+sudo sqli-investigate.py --odoo-log /chemin/vers/odoo.log
+```
+
+Le programme regarde 60 secondes autour de chaque tentative, ce qui permet de voir si Odoo a répondu par une erreur.
+
+**Cibler la prison fail2ban** : `sudo sqli-investigate.py --jail nginx-sqli --top 10` relit la prison et affiche les dix adresses les plus actives.
+
+**Rapport à transmettre** : `sudo sqli-investigate.py --report-err` produit un rapport à copier-coller en cas de problème du programme lui-même.
+
+**Protéger les résultats** : le dossier de sortie par défaut est dans `/var/lib/sqli-investigate/AAAAMMJJ-HHMMSS`, en mode 700, et les fichiers en 600. Ne les copiez pas hors du serveur sans les anonymiser (`--anonymize` existe pour les rapports partagés).
+
+**Après l'enquête** : si une adresse doit être bannie, utilisez `nginx-log-audit.sh --investigate` puis `--ban` avec une justification (voir [nginx-log-audit.sh](02-nginx-log-audit.md)). Ce programme ne bannit jamais lui-même.
 
 ## Toutes les options
 

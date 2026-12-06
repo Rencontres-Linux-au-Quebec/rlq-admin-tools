@@ -10,6 +10,7 @@ Crée dans Discuss, par l'API externe d'Odoo, les **canaux et fils d'alertes** d
 - [Accès des canaux](#accès-des-canaux)
 - [Le compte robot](#le-compte-robot)
 - [Options avancées](#options-avancées)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -43,6 +44,52 @@ odoo-chat-post.py --create --members vous@example.org,tux-bot
 ```
 
 Pour écrire dans `/etc/default` plutôt que dans le dossier personnel, lancer le programme en root.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : les alertes de l'équipe arrivent dans Discuss, la messagerie interne d'Odoo, dans des canaux thématiques (sécurité, courriels, sauvegardes, mises à jour, jour d'événement). Vous n'avez rien à installer : vous lisez les canaux dans Odoo.
+
+**Ce que vous pouvez faire depuis le terminal** :
+
+```bash
+odoo-chat-post.py --list                      # les canaux présents ou manquants dans Odoo
+odoo-chat-post.py --post "Odoo-Erreurs/HTTP 5xx" --message "Rafale de 5xx à 14 h 02"
+```
+
+Le programme ne crée que ce qui manque, et ne modifie jamais un canal existant.
+
+**Bon réflexe** : si une alerte mérite une suite, la noter dans le canal concerné, pour que les autres bénévoles sachent qu'elle est prise en charge.
+
+### Administrateur Odoo (root)
+
+**Créer le compte robot** : un utilisateur interne qui n'a d'autre droit que d'écrire dans ces canaux, sans accès à la base de données :
+
+```bash
+odoo-chat-post.py --create-bot
+```
+
+Au premier lancement, le programme crée aussi la clé d'API et l'écrit dans la configuration (droits 600, version précédente sauvegardée). Odoo ne permet pas de créer une clé par l'API externe : le programme rejoue donc l'assistant « Clé d'API » dans une session web. Si votre version diffère, créez la clé à la main dans *Préférences > Sécurité du compte*, puis placez-la dans le fichier.
+
+**Créer les canaux** :
+
+```bash
+odoo-chat-post.py --create --dry-run --suggested     # aperçu
+odoo-chat-post.py --create --suggested               # création
+```
+
+**Restreindre l'accès** : par défaut, les canaux sont visibles de tous les utilisateurs internes. Pour limiter aux comptes listés :
+
+```bash
+odoo-chat-post.py --create --members vous@example.org,tux-bot
+```
+
+Cela crée un groupe restreint « Alertes équipe (odoo-chat-post) ».
+
+**Renouveler la clé** : `odoo-chat-post.py --renew-key`. L'ancienne clé reste valide jusqu'à son échéance, ce qui laisse le temps de mettre à jour la configuration.
+
+**Fils d'un événement** : `--event JPOL26` crée les fils `JPOL26-Inscriptions` et `JPOL26-Sondages`.
 
 ## Toutes les options
 

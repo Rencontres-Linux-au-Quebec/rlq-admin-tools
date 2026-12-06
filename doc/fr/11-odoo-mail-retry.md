@@ -9,6 +9,7 @@ Lit la base d'Odoo et liste les courriels à l'état **exception** (échec d'env
 - [Ce que fait le programme](#ce-que-fait-le-programme)
 - [Options avancées (root)](#options-avancées-root)
 - [Adresses invalides des inscriptions](#adresses-invalides-des-inscriptions)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Ce que fait le programme
@@ -33,6 +34,43 @@ Note pour les administrateurs : `mail.mail` hérite de `mail.message`, donc le *
 Avant les courriels en échec, le programme liste les inscriptions aux événements dont l'adresse est invalide, avec la correction suggérée (par exemple `marie@hotmail'com` devient `marie@hotmail.com`). Le menu les corrige toutes (`a`) ou une à une (`c`). `--invalid-emails` ne montre que celles-ci ; `--fix --yes` applique les suggestions sans question.
 
 Une correction modifie, en une seule transaction, l'inscription, son contact (seulement s'il avait la même adresse erronée) et les courriels en échec de cette inscription, qui repassent « En attente ». L'identifiant d'un compte Odoo n'est jamais modifié.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : quand un courriel part de la plateforme sans arriver (confirmations d'inscription, rappels d'événement), il reste en échec dans Odoo. Ce programme les liste et explique pourquoi, pour que vous puissiez dire à l'administrateur quoi faire.
+
+**Ce que vous pouvez faire** :
+
+- Vous ne pouvez pas lancer le programme : il lit la base de données et refuse sans root. Demandez à l'administrateur la liste des échecs.
+- Dans Odoo même, vous pouvez corriger l'adresse d'une inscription, si vous en avez le droit. Le module `rlq_survey_report` signale les adresses invalides avec une correction suggérée (voir [rlq_survey_report](14-rlq_survey_report.md)).
+
+**Comment transmettre un problème** : indiquer le sujet du courriel, la date, et la cause affichée. Une cause *transitoire* (serveur de courriel momentanément indisponible) se règle souvent en renvoyant. Une cause *PERMANENTE* (adresse invalide, expéditeur refusé) ne se règle pas en renvoyant : il faut corriger la donnée.
+
+### Administrateur Odoo (root)
+
+**Lister les échecs** :
+
+```bash
+sudo odoo-mail-retry.py --db mabase --days 30
+```
+
+Les destinataires sont masqués, sauf avec `--details`.
+
+**Renvoyer** : au menu, choisir tous les courriels, un lot des plus anciens, ou une sélection. Sans question (cron, script) :
+
+```bash
+sudo odoo-mail-retry.py --resend --yes --batch 10
+```
+
+Le courriel repasse à l'état *sortant* (comme le bouton « Réessayer » d'Odoo) : l'action planifiée d'Odoo l'envoie ensuite. Chaque action est consignée dans `/var/lib/nginx-tools/mail-retry.log`.
+
+**Contrôler l'envoi récent** : `sudo odoo-mail-retry.py --sent 20` montre les vingt derniers courriels partis.
+
+**Adresses invalides des inscriptions** : le programme liste d'abord les inscriptions dont l'adresse est mal écrite, avec une correction suggérée (par exemple `marie@hotmail'com` devient `marie@hotmail.com`). `--fix --yes` applique toutes les suggestions. Une correction met à jour l'inscription, son contact (seulement si l'adresse y était identique), et ses courriels en échec. L'identifiant d'un compte n'est jamais modifié.
+
+**Règle de prudence** : le programme est le seul de la suite qui écrit dans la base d'Odoo. Ne lui faire écrire que sur une copie testée, et jamais en changeant un paramètre par une écriture SQL directe : le cache des paramètres d'Odoo ne serait pas vidé.
 
 ## Toutes les options
 

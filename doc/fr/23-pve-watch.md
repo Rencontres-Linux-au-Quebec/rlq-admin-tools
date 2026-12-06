@@ -11,6 +11,7 @@ Affiche un tableau pour l'hôte et chaque conteneur ou VM, puis les problèmes t
 - [Alertes](#alertes)
 - [Graphiques : InfluxDB et Grafana](#graphiques-influxdb-et-grafana)
 - [Options avancées](#options-avancées)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer
@@ -47,6 +48,36 @@ Avec `--notify` (lancé par la minuterie), une alerte part seulement quand un pr
 sudo pve-watch.py --install-timer       # toutes les 15 minutes, alertes quand quelque chose est nouveau
 sudo pve-watch.py --json                # la même vue, au format JSON pour un autre programme
 ```
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : c'est la vue d'ensemble de l'hôte Proxmox et de tous ses invités : ce qui tourne, ce qui est arrêté, ce qui manque (sauvegardes, pare-feu). Vous ne pouvez pas le lancer sur l'hôte, mais l'administrateur peut vous transmettre son rapport.
+
+**Ce que vous pouvez demander** : le rapport, avec la liste des problèmes les plus graves et la commande prévue pour chacun. Un problème marqué « pare-feu inactif » ou « sauvegarde ancienne » est à signaler tout de suite.
+
+**Les alertes** : le programme n'envoie une alerte que pour un problème nouveau, avec un rappel après 24 heures et un message quand tout est revenu à la normale. Un silence signifie donc que rien de nouveau n'est apparu, pas que tout a été vérifié à la minute.
+
+### Administrateur Odoo (root sur l'hôte Proxmox)
+
+**Lancer la vue** :
+
+```bash
+sudo pve-watch.py                       # tableau et problèmes (environ 5 secondes par invité en marche)
+sudo pve-watch.py --no-inside           # seulement ce que Proxmox sait : rapide
+sudo pve-watch.py --alert-history 7     # ce qui est apparu ou disparu pendant 7 jours
+```
+
+`--no-inside` ne regarde pas dans les invités, donc il ne voit pas un pare-feu inactif ou un service en échec à l'intérieur. Utilisez-le pour un contrôle rapide seulement.
+
+**Automatiser** : `sudo pve-watch.py --install-timer` lance une vérification toutes les 15 minutes, avec alertes sur les nouveautés.
+
+**Ce que le programme surveille dans chaque invité en marche (en lecture seule)** : services en échec, pare-feu inactif, fail2ban arrêté, redémarrage requis, mises à jour de sécurité en attente, systèmes de fichiers pleins, version de la suite comparée à celle de l'hôte.
+
+**Graphiques historiques** (InfluxDB et Grafana) : le programme dit ce qui ne va pas maintenant ; l'historique se regarde dans Grafana. La mise en place se fait en quatre étapes décrites dans la section « Graphiques » de la page : conteneur dédié, jetons d'écriture et de lecture, `METRICS_SERVER` et `METRICS_TOKEN` dans `/etc/default/pve-watch.conf` (mode 600), puis `sudo pve-watch.py --metrics-setup`.
+
+**Quand s'inquiéter** : une sauvegarde ancienne de plus de 36 heures, un pool ZFS dégradé, un disque SMART en échec, ou une tâche Proxmox en échec dans les dernières 24 heures.
 
 ## Toutes les options
 

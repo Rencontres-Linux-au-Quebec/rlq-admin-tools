@@ -10,6 +10,7 @@ Suit le journal de l'application (Odoo, BigBlueButton ou YunoHost) en direct et 
 - [Les touches](#les-touches)
 - [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
 - [Exemples d'utilisation](#exemples-dutilisation)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -98,6 +99,69 @@ app-log-live.py --advise 7
 ```bash
 app-log-live.py --anonymize
 ```
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : voir ce qui se passe sur le site en temps réel. C'est l'outil à ouvrir quand une personne dit « ça rame » ou « la page ne charge pas ». Chaque ligne indique qui est connecté, d'où vient la requête, et si l'adresse est bannie.
+
+**Pas à pas** :
+
+1. Ouvrir l'affichage en direct :
+   ```bash
+   app-log-live.py
+   ```
+2. Repérer les lignes lentes (en rouge ou marquées) et les erreurs. Appuyer sur `?` pour voir toutes les touches.
+3. Filtrer ce qui compte : `s` pour les lignes suspectes, `o` pour un texte précis, `n` pour les adresses inconnues.
+4. Relire une journée passée :
+   ```bash
+   app-log-live.py --show-day 2026-12-04
+   ```
+5. Préparer une capture d'écran sans révéler les personnes :
+   ```bash
+   app-log-live.py --anonymize
+   ```
+
+**Limite à connaître** : sans les droits `adm` et `systemd-journal` (ou le rôle `rlq-logs`), l'affichage est incomplet et le programme l'indique en tête. Ce n'est pas une panne.
+
+**Quand prévenir l'administrateur** : une erreur 5xx qui se répète, un arrêt d'Odoo, ou une adresse qui inonde le site.
+
+### Administrateur Odoo (root)
+
+**Tourner en permanence** : installer le service, qui redémarre tout seul :
+
+```bash
+sudo app-log-live.py --install-service
+```
+
+Le journal quotidien est gardé `LOG_KEEP_DAYS` jours dans le dossier de `--log-dir`.
+
+**Analyser une période et proposer des corrections** :
+
+```bash
+app-log-live.py --advise 7                    # problèmes des 7 derniers jours, avec causes probables
+sudo app-log-live.py --apply --advise 7       # propose les corrections une à une
+```
+
+Le bannissement passe toujours par `nginx-log-audit.sh`, qui vérifie la liste blanche et le score avant d'agir.
+
+**Marquer un constat comme vérifié**, pour qu'il ne revienne pas sans raison :
+
+```bash
+app-log-live.py --ack ABC123 --ack-note "bénévole, boucle du client web corrigée"
+app-log-live.py --ack-list                    # constats vérifiés et leur échéance
+```
+
+**Diagnostiquer le site vu d'Internet** (certificat, page de maintenance) :
+
+```bash
+app-log-live.py --diagnose --diagnose-host www.example.org
+```
+
+**Historique des alertes** : `app-log-live.py --alert-history --days 7`. Les alertes sont aussi visibles dans `web-monitor.py --alert-history`.
+
+**Astuce** : `--chime 2` fait sonner le terminal pour chaque erreur 5xx et 4xx. Pratique pendant une conférence, mais désactivez-le ailleurs.
 
 ## Toutes les options
 

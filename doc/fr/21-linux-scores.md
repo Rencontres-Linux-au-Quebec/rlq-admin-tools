@@ -14,6 +14,7 @@ Donne à chaque serveur Linux (hôte Proxmox, conteneur LXC, VM) un **pointage d
 - [Lynis](#lynis)
 - [Options avancées (root)](#options-avancées-root)
 - [Limites](#limites)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -74,6 +75,51 @@ La configuration se trouve dans `/etc/default/linux-scores.conf`, puis `~/.linux
 - NGINX tourne ses journaux environ tous les 18 jours ; les autres journaux gardent davantage, selon la collecte.
 - Un pointage élevé ne prouve pas qu'une application n'est pas vulnérable à l'injection : seul le côté PostgreSQL (`sqli-investigate.py`, `odoo-sql-maint`) peut le montrer.
 - Les pénalités sont une heuristique : elles sont écrites dans le code et dans la méthode du rapport.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : une note quotidienne de santé pour chaque serveur Linux, sur une échelle de 100. Une note basse un jour donné indique une journée à regarder, pas nécessairement une faille.
+
+**Pas à pas** :
+
+1. Calculer les notes à partir d'un dossier de journaux copié (lisible par vous) :
+   ```bash
+   linux-scores.py --input DIR --days 14
+   ```
+2. Ouvrir le rapport HTML produit : résumé, une section par serveur, jours avec pénalités, adresses bannies et suggestions Lynis.
+3. Lire les jours avec pénalités : chacun indique la cause (erreurs 5xx, attaques, erreurs système...).
+
+**Comment lire** :
+
+- `n/d` : pas de journal ce jour-là. Ce n'est pas un zéro.
+- `100` : des journaux existent et aucun événement n'a été compté.
+- Le dernier jour de la collecte peut être partiel.
+
+**Ce que la note ne prouve pas** : un 100 ne garantit pas qu'une application n'est pas vulnérable à l'injection SQL. Pour cela, voir [sqli-investigate.py](20-sqli-investigate.md).
+
+### Administrateur Odoo (root)
+
+**Collecter et calculer** : `collect-all-advise.sh` collecte les journaux, puis `linux-scores.py` calcule les notes. Les archives se trouvent dans `/var/lib/collect-all-advise`.
+
+```bash
+sudo linux-scores.py --days 14 --output /var/lib/linux-scores
+```
+
+**Lynis** : l'audit tourne sur chaque hôte de `HOSTS` et est installé s'il manque. `--no-install` l'interdit, et l'hôte est alors signalé. `--no-lynis` lit seulement les rapports déjà gardés. L'indice de durcissement s'affiche à côté des notes, sans les modifier.
+
+**Configuration** : `/etc/default/linux-scores.conf`, puis `~/.linux-scores.conf`, puis la ligne de commande. Clés principales : `DAYS`, `HOSTS`, `HTML`, `INPUT`, `LANGUAGE`, `OUTAGE_MARGIN` (120 secondes), `OUTPUT`, `YEAR`.
+
+**Fusionner une ancienne configuration** avec le nouveau modèle, en gardant vos valeurs :
+
+```bash
+sudo linux-scores.py -c /etc/default/linux-scores.conf --config-merge
+```
+
+**Arrêts d'Odoo** : les erreurs écrites pendant un arrêt d'Odoo (ou dans les 120 secondes suivantes) ne sont pas comptées. Elles restent visibles à part. Un arrêt de mise à jour ne fait donc pas baisser la note.
+
+**Limites** : NGINX tourne ses journaux environ tous les 18 jours ; les pénalités sont une heuristique, écrite dans le code et expliquée dans la méthode du rapport.
 
 ## Toutes les options
 

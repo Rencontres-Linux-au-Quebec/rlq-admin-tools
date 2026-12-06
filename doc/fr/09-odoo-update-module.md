@@ -12,6 +12,7 @@ Met à jour des modules Odoo (`rlq_*` par défaut) de façon sûre : décompress
 - [Retour arrière](#retour-arrière)
 - [Liste des applications](#liste-des-applications)
 - [Configuration](#configuration)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -77,6 +78,49 @@ Le journal de la mise à jour est gardé `LOG_KEEP_DAYS` jours ; son chemin est 
 ## Configuration
 
 Fichier : `/etc/default/odoo-update-module.conf`, puis `~/.odoo-update-module.conf`. Clés principales : `ADDONS_DIR`, `BACKUP`, `MODULES`, `ZIP`, `ROLLBACK`, `WARMUP`, `TIMEOUT` (1800 secondes), `VISITOR_WINDOW` (5 minutes), `WAIT_QUIET`, `FORCE_BUSY`, `LANGUAGE`.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : mettre à jour les modules Odoo sans interrompre les personnes connectées et avec un retour arrière possible. Vous ne faites rien d'autre qu'observer et prévenir.
+
+**Pas à pas** :
+
+1. Simuler la mise à jour, sans rien arrêter :
+   ```bash
+   odoo-update-module.sh --dry-run --zip ~/Téléchargements
+   ```
+2. Lire la liste des modules qui seraient mis à jour et les commandes prévues.
+3. Vérifier l'activité du site (sans rien changer) :
+   ```bash
+   odoo-update-module.sh --check-activity
+   ```
+
+**Ce que le programme fait avant d'arrêter Odoo** : il attend que le site soit calme. Si des personnes sont connectées, il attend jusqu'à `--wait-quiet` minutes puis annule, sans avoir rien arrêté.
+
+### Administrateur Odoo (root)
+
+**Procédure complète** :
+
+```bash
+odoo-update-module.sh --dry-run --zip ~/Téléchargements                 # 1. simulation
+sudo odoo-update-module.sh --backup --zip ~/Téléchargements --addons-dir /opt/odoo/addons   # 2. sauvegarde puis mise à jour
+```
+
+Étapes automatiques : vérification du calme, sauvegarde (avec `--backup`, annulée en cas d'échec), copie des modules en `.tar.gz` dans `/var/backups/odoo-update-module`, arrêt d'Odoo, mise à jour, redémarrage, attente qu'il réponde, préchauffage du cache.
+
+**Retour arrière** : si la mise à jour échoue, le programme remet les dossiers des modules dans leur version précédente et redémarre Odoo. Sur un terminal, il demande d'abord confirmation (Entrée = oui). Sans personne devant (cron, systemd), il le fait seul. `--no-rollback` l'interdit.
+
+**Les commandes utiles** :
+
+- `--restart-only` : redémarrer Odoo sans mettre à jour (après un changement de configuration).
+- `--update-list` : mettre à jour la liste des applications, sans arrêter Odoo.
+- `--remove-missing --yes` : retirer de la base les modules dont le code n'est plus sur le disque (icônes en 404 dans le menu).
+
+**Vérifier le succès** : le préchauffage qui se termine proprement et les pages qui répondent sont le vrai signe de réussite. Gardez le chemin du journal affiché à la fin.
+
+**À éviter** : `--force-busy` fait la mise à jour même si le site est occupé. Réservé aux cas d'urgence, jamais en production un jour de rencontre.
 
 ## Toutes les options
 

@@ -12,6 +12,7 @@ Module Odoo 18 Community (dépend de `survey`, `mail` et `event`) pour les sonda
 - [Paramètres système](#paramètres-système)
 - [Tâches planifiées](#tâches-planifiées)
 - [Mise à jour du module](#mise-à-jour-du-module)
+- [Guide par profil](#guide-par-profil)
 
 ## Pour commencer (utilisateurs Odoo)
 
@@ -63,6 +64,44 @@ Réglés par un administrateur Odoo (*Paramètres > Technique > Paramètres syst
 ## Mise à jour du module
 
 Voir [odoo-update-module.sh](09-odoo-update-module.md) pour la procédure contrôlée avec sauvegarde et retour arrière.
+
+## Guide par profil
+
+### Utilisateur normal (utilisateur Odoo)
+
+**À quoi ça sert** : le module gère les sondages après chaque rencontre, les rapports, les avertissements d'inscriptions et les adresses de courriel invalides. Vous l'utilisez dans Odoo, pas dans le terminal.
+
+**Tâches courantes** :
+
+1. **Consulter un rapport** : menu des rapports, synthèse de toutes les rencontres, détail par rencontre ou fiche par participant. La section « À surveiller » liste ce qui demande une attention.
+2. **Exporter** : les exports HTML, PDF et Excel sont protégés par mot de passe. Demandez le mot de passe à l'administrateur, il n'est pas écrit dans ce guide.
+3. **Corriger une adresse invalide** : menu *Événements > Courriels invalides*. Le bouton **Corriger et renvoyer** corrige l'inscription et renvoie la confirmation.
+4. **Groupes et étiquettes** : chaque type de billet crée un groupe `RLQ-<PRÉFIXE>-<billet>`. L'assistant « Vérifier les groupes et étiquettes » montre un aperçu avant d'appliquer quoi que ce soit.
+5. **Aide complète** : le guide utilisateur est servi dans Odoo à `/rlq_survey_report/aide`.
+
+### Administrateur Odoo (root ou rôle sudo)
+
+**Paramètres à régler après l'installation** (*Paramètres > Technique > Paramètres système*) :
+
+- `rlq_survey_report.mot_de_passe_defaut` : mot de passe proposé pour les exports. **À définir dès l'installation.**
+- `rlq_survey_report.courriel_inscriptions` : adresse des avertissements d'inscriptions, quand l'événement n'en a pas.
+- `rlq_survey_report.registration_email_autofix` : `syntax` (défaut), `off`, ou `typos` (corrige aussi un domaine courant mal écrit).
+
+**Tâches planifiées** : purge quotidienne des copies non anonymisées de plus de 3 jours ; synchronisation quotidienne des étiquettes ; synchronisation périodique des sondages et événements cochés (désactivée tant qu'aucune case n'est cochée).
+
+**Mise à jour du module** : toujours avec sauvegarde et retour arrière.
+
+```bash
+sudo odoo-update-module.sh --backup --zip rlq_survey_report.18.0.1.N.0.zip
+```
+
+**Avant de passer en production** : essayer sur une base de développement. Le fichier `doc/NOTES_VALIDATION.md` du dépôt du module liste, version par version, ce qu'il faut confirmer. Les tests Odoo se lancent ainsi :
+
+```bash
+odoo-bin -d BASE_DE_TEST -i rlq_survey_report --test-enable --test-tags rlq_survey_report --stop-after-init
+```
+
+**Règle de prudence** : un utilisateur Odoo agit selon ses groupes dans Odoo, pas selon le système. Vérifiez les groupes avant de donner un accès aux rapports.
 
 ## Toutes les options
 

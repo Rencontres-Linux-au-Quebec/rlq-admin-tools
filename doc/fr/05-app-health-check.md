@@ -10,6 +10,7 @@ Sonde la pile web et affiche un état par contrôle : `[OK]`, `[ATTN]` ou `[FAIL
 - [Configuration](#configuration)
 - [Options avancées (root)](#options-avancées-root)
 - [Exemples d'utilisation](#exemples-dutilisation)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -50,6 +51,56 @@ Le rapport liste les contrôles en échec. Le joindre à la demande d'aide avec 
 app-health-check.py --check-email-dns
 sudo app-health-check.py --test-email
 ```
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : répondre à la question « le site fonctionne-t-il pour un visiteur ? ». Le programme se comporte comme un visiteur, puis vérifie le certificat, les pages clés et les fichiers qui doivent rester cachés.
+
+**Pas à pas** :
+
+1. Quand un membre signale un problème, vérifier le site comme un visiteur :
+   ```bash
+   app-health-check.py --target external
+   ```
+2. Si un problème apparaît, produire un rapport à transmettre :
+   ```bash
+   app-health-check.py --target external --report-err
+   ```
+   Avant de publier ce rapport, ajoutez `--anonymize`.
+3. Si les courriels d'alerte n'arrivent pas, vérifier les enregistrements DNS du courriel (lecture seule) :
+   ```bash
+   app-health-check.py --check-email-dns
+   ```
+
+**Comment lire** : `[OK]` est bon, `[ATTN]` demande une vérification, `[FAIL]` est une panne ou une faille.
+
+### Administrateur Odoo (root)
+
+**Vérifications locales**, qui voient ce que le visiteur ne voit pas (nginx, PostgreSQL, fail2ban) :
+
+```bash
+sudo app-health-check.py --target local
+```
+
+**Recréer la configuration** après un changement important (nouveau nom de domaine, nouvelle application) :
+
+```bash
+sudo app-health-check.py --create-config --force
+```
+
+Une copie de sauvegarde est faite avant l'écriture. Le fichier dans `/etc/default` est partagé par la suite de programmes : vérifiez ensuite les autres programmes.
+
+**Tester le courriel d'alerte** :
+
+```bash
+sudo app-health-check.py --test-email
+```
+
+Attention : cette commande envoie un vrai courriel d'essai à l'adresse configurée. Prévenez l'équipe avant de la lancer, pour ne pas alarmer tout le monde.
+
+**Bonne pratique** : après un changement de DNS ou de certificat, lancer `--target external` immédiatement, puis `--target local`.
 
 ## Toutes les options
 

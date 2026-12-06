@@ -25,7 +25,7 @@ import stat
 import sys
 import xmlrpc.client
 
-__version__ = "1.12.20261205.223257"
+__version__ = "1.13.20261205.224631"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]

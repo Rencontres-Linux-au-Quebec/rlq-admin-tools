@@ -12,6 +12,7 @@
 - [Réglages](#réglages)
 - [Santé, invités et alertes](#santé-invités-et-alertes)
 - [Options avancées](#options-avancées)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer
@@ -62,6 +63,46 @@ sudo host-perf-audit.py --guest-sync --guest-run --guests 101,104,105   # copie 
 
 - Les commandes **modifiantes** (`[modif.]` dans le rapport) ne sont lancées qu'après un « y », en root, dans un terminal.
 - `--guest-sync` copie le dossier de la suite dans `/opt/rlq-admin-tools` de chaque invité ; l'ancienne copie reste en `/opt/rlq-admin-tools.previous`.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : comprendre pourquoi le serveur ralentit, et si l'achat de disques SSD est justifié, avant de dépenser. Le programme tourne sur l'hôte Proxmox et ne peut pas être utilisé sans root. Votre rôle : savoir le lancer, lire le verdict et poser les bonnes questions.
+
+**Ce que vous pouvez faire** :
+
+- Demander à l'administrateur un rapport sur une durée représentative (une journée complète, sauvegardes comprises).
+- Lire la section « Des disques SSD sont-ils justifiés ? » du rapport : elle indique si les disques sont vraiment le goulot.
+- Noter la date et l'heure de la lenteur ressentie, pour la comparer avec la mesure.
+
+### Administrateur Odoo (root)
+
+**Choisir la durée de mesure** :
+
+```bash
+sudo host-perf-audit.py                                   # une minute : un instantané
+sudo host-perf-audit.py --duration 4h                     # heures chargées : un échantillon par minute
+sudo host-perf-audit.py --duration 24h --csv /root/perf.csv   # une journée complète, tableur
+```
+
+Une mesure courte ne montre pas les pointes. Pour trancher une question matérielle, mesurez une journée entière.
+
+**Vérification rapide sans mesure** : `sudo host-perf-audit.py --health --inside`. Son code de sortie vaut 0 (rien), 1 (à surveiller) ou 2 (problème), ce qui le rend utilisable dans un script.
+
+**Appliquer les réglages sans risque** :
+
+```bash
+sudo host-perf-audit.py --apply
+```
+
+Chaque réglage est proposé un par un (par exemple `compression=lz4` ou `atime=off` sur un dataset ZFS, la taille maximale de l'ARC, `vm.swappiness`). Les conseils matériels et les réglages des disques des VM ne sont jamais appliqués automatiquement : ils demandent une décision et un redémarrage de la VM.
+
+**Surveillance continue** : `sudo host-perf-audit.py --install-timer` lance la vérification chaque heure, avec une alerte par courriel quand il y a du nouveau.
+
+**Les commandes qui modifient un invité** (`--guest-run`, `--guest-sync`) demandent une confirmation explicite. Ne les lancez qu'après avoir lu le rapport, et seulement sur les invités listés.
+
+**Lecture de l'ARC et du SLOG** : un SLOG (SSD de journal) n'accélère que les écritures synchrones, comme celles de PostgreSQL. Le rapport l'indique seulement si la mesure le justifie.
 
 ## Toutes les options
 

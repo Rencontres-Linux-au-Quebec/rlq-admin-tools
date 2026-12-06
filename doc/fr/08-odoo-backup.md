@@ -11,6 +11,7 @@ Sauvegarde chaque base configurée (ou détectée) au format de la page *Gérer 
 - [Options avancées (root)](#options-avancées-root)
 - [Configuration](#configuration)
 - [Exemples d'utilisation](#exemples-dutilisation)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -62,6 +63,56 @@ sudo odoo-backup.sh --db mabase
 ```
 
 Ou directement avec la mise à jour : `sudo odoo-update-module.sh --backup` (voir [odoo-update-module.sh](09-odoo-update-module.md)).
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : une sauvegarde est une assurance. Ce programme fabrique, pour chaque base Odoo, une archive complète (base, fichiers joints et métadonnées) que la page *Gérer les bases de données* d'Odoo sait relire. Vous ne restaurez rien vous-même : votre rôle est de savoir qu'elles existent.
+
+**Pas à pas** :
+
+1. Voir ce qui serait sauvegardé, sans rien écrire :
+   ```bash
+   odoo-backup.sh --dry-run
+   ```
+2. Demander à l'administrateur l'état réel (dernière sauvegarde, copie hors du serveur) :
+   ```bash
+   sudo odoo-backup.sh --status
+   ```
+   Cette commande demande root ; sans root, demandez-la à l'administrateur.
+
+**À retenir** : une sauvegarde qui reste uniquement sur le serveur ne protège pas contre la perte du serveur. Vérifiez que la ligne « copie distante » de `--status` est remplie.
+
+### Administrateur Odoo (root)
+
+**Mise en place automatique** :
+
+```bash
+sudo odoo-backup.sh --install-timer --times "09:00 16:00 23:00"
+```
+
+**Configuration à vérifier** dans `/etc/default/odoo-backup.conf` :
+
+- `DEST` : dossier des sauvegardes (mode 700).
+- `REMOTE=utilisateur@hôte:/chemin` : copie hors du serveur, avec `rsync`. Sans elle, une panne disque emporte la base et ses sauvegardes.
+- `KEEP_RECENT_DAYS`, `KEEP_DAILY`, `KEEP_WEEKLY`, `KEEP_MONTHLY` : durée de conservation.
+
+**Tester une restauration** : une sauvegarde qui n'a jamais été restaurée n'est pas prouvée. Faire le test une fois par mois :
+
+```bash
+sudo odoo-backup.sh --test-restore
+```
+
+Le programme restaure la dernière sauvegarde dans une base temporaire, la contrôle, puis la supprime.
+
+**Restaurer pour de vrai** : la restauration n'écrase jamais une base existante. Elle se fait sous un nouveau nom, puis vous basculez :
+
+```bash
+sudo odoo-backup.sh --restore /var/backups/odoo/mabase_2026-10-14.zip --db mabase_copie
+```
+
+**Avant une mise à jour**, faire une sauvegarde manuelle nommée : `sudo odoo-backup.sh --db mabase`. Ou laisser `odoo-update-module.sh --backup` le faire.
 
 ## Toutes les options
 
