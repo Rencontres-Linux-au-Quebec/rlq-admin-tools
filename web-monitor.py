@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.99.20261203.120817"
+__version__ = "2.100.20261205.204137"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4898,7 +4898,10 @@ def show_alert_history(days):
     for when, kind, subject, detail in events:
         tag = labels.get(kind, kind)
         code = alert_colour(kind, f"{subject} {detail}")                       # 2.98: coloured by kind (red, yellow, green)
-        print(f"  {when}  {color_code(code, f'{tag:<8}') if code else f'{tag:<8}'}  {subject}" + (f"  — {detail}" if detail else ""))
+        # 2.100: the detail is shown AS IS (literal): it is a line of a journal or of a tool, already in its own language; the
+        # translator changed words inside it ("No such file or directory" -> "No such fichier or directory", "limiting requests" ->
+        # "limiting requêtes", "HTTP 5xx errors" -> "HTTP erreurs 5xx"). The subject (title of an alert of this program) is still translated.
+        print(f"  {when}  {color_code(code, f'{tag:<8}') if code else f'{tag:<8}'}  {subject}" + (f"  - {literal(detail)}" if detail else ""))
     print()
     print(TR("Total: {alerts} alert(s), {bans} ban(s) ({auto} automatic by fail2ban), {lifts} lift(s), {refused} automatic ban(s) refused by the gate").format(
         alerts=counts["alert"], bans=counts["ban"], lifts=counts["lift"], refused=counts["refused"],

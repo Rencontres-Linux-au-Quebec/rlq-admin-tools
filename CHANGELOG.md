@@ -5109,6 +5109,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.100.20261205.204137 - Alert history: the detail of an event is shown as it is (never translated word by word)
+
+- Title: --alert-history no longer translates words inside the lines of the journals and of the tools.
+- Reason for the request: the alert history showed nginx messages with French words inside the English text of nginx:
+  'open() "/var/www/q/null" failed (2: No such fichier or directory)', "limiting requêtes", "HTTP erreurs 5xx".
+- Changes: show_alert_history(): the detail of each event goes through literal() (shown as it is); the subject is still translated
+  (the titles of the alerts of web-monitor.py are kept in English in alert-history.tsv and translated at display). The separator
+  before the detail is " - " (no more em dash). Test: nginx-tools-tests/test_web_monitor_historique.py (new class
+  DetailJamaisTraduit). __version__ set to 2.100.20261205.204137.
+- Bugs fixed: symptom: "No such fichier or directory" in the alert history. Diagnosis: every line printed by web-monitor.py goes
+  through the translator, which also replaces single words of its catalogue ("file" -> "fichier", "requests" -> "requêtes",
+  "errors" -> "erreurs") inside the raw text of nginx, Odoo and the tools stored in the history. Fix: the detail is marked literal.
+- Safeguards and edge cases: the detail is already in the language of the program that wrote it (nginx and Odoo messages in English,
+  nginx-log-audit.sh and app-log-live.py texts in their display language); the literal markers never reach the screen; English
+  display unchanged.
+- Checks performed: python3 -m py_compile; the new test fails on 2.99 and passes now (nginx message intact, title of an alert still
+  translated, no em dash); test_web_monitor_historique.py, test_web_monitor.py, test_i18n.py: same failures as main (1, unrelated),
+  test_fail2ban_porte.py and test_pve_watch.py pass.
+- Action required: git pull on the servers.
+
 ### 2.99.20261203.120817 - Colours of the alert history when the caller shows them (WEB_MONITOR_COLOR)
 
 - Reason for the request: the colours of 2.98 did not appear in the key ! of app-log-live.py.
