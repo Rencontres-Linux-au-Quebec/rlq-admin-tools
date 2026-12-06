@@ -6,6 +6,24 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.9.20261206.164121 - unattended-upgrades state, last updates and reboot needs per machine
+
+- Reason for the request: the report had to say whether unattended-upgrades is active, what it installed last, and whether the machine must be restarted.
+- Changes: new `UPDATES_PROBE` and `parse_updates_output()`: service state (`systemctl is-enabled`, normalised to enabled, disabled or absent), `Automatic-Reboot` and its time (`apt-config dump`), the last 400 lines of `/var/log/apt/history.log` (blocks with date, command and package names) and `/var/run/reboot-required.pkgs`. Each machine gets rows for the state, the automatic reboot, the last automatic update and the last APT installation; a required reboot lists its packages and says whether the reboot is automatic (time) or manual. `Target.updates` is reset at each collection and included in the JSON output. `__version__` set to 1.9.20261206.164121.
+- Bugs fixed: none; this is a new display.
+- Garde-fous et cas limites traités: a missing unit (`not-found`) is shown as not installed, not as disabled; a missing history or reboot list is shown as no trace; the probe never changes anything; the program never reboots.
+- Vérifications effectuées: py_compile; `--version`; the probe run locally (shell syntax and exit code); parsing of unattended-upgrades states (enabled, disabled, not-found); parsing of the history blocks and of the package list; rendering of the automatic reboot time and of the manual reboot note.
+- Action required: aucune. Sur l'hôte, le redémarrage est manuel (`Automatic-Reboot "false"`) : le noyau `linux-image-7.0.14-32-pve` attend donc un redémarrage à planifier.
+
+### 1.8.20261206.162708 - --only limits the host, and --apply-security never upgrades the host by default
+
+- Reason for the request: `pve-security-audit.py --apply-security --only 104` audited the Proxmox host as well, and the report showed the host with its services to restart; the user saw the host being updated and asked why.
+- Changes: `discover_targets()` adds the host only when `--only` is absent or names `0`; `main()` runs `--apply-security` on the host only when `--only 0` is given. The `--apply-security` help and the documentation say so. `__version__` set to 1.8.20261206.162708.
+- Bugs fixed: symptom: `--only 104` also audited (and, with `--apply-security`, could upgrade) the Proxmox host. Diagnosis: the host was always the first target, before the `--only` filter that applied to the guests only. Correction: the host follows the same filter as the guests.
+- Garde-fous et cas limites traités: the host is never upgraded by `--apply-security` unless it is named with `--only 0`; without `--only`, the host is audited and, with `--apply-security`, upgraded only for its security upgrades as before; the other targets are unchanged.
+- Vérifications effectuées: py_compile; `--version`; `discover_targets()` with a fake guest list: `--only 104` gives 104 only, `--only 0` gives the host only, no `--only` gives the host and the guests.
+- Action required: sur le Proxmox, vérifier `/var/log/apt/history.log` pour savoir ce qui a été mis à jour sur l'hôte à 13h18 (le programme n'a installé aucun paquet sur l'hôte dans cette exécution : « aucune »). Relancer avec `--only 104` ne touchera plus l'hôte.
+
 ### 1.7.20261206.131819 - Help and messages follow LANG, the configuration and --language
 
 - Reason for the request: the help showed French and English mixed, whatever the configuration; the LANG variable was ignored, and the help was built before the configuration was read, so LANGUAGE in /etc/default had no effect on it.
