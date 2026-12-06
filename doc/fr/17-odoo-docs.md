@@ -47,4 +47,51 @@ Le programme ne demande aucun rôle sudo. Pour publier dans le wiki, le compte O
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : odoo-docs.py [--anonymize] [--api-url URL] [--changelog] [--check] [-c FILE]
+                    [--config-merge] [--db NAME] [--docs-dir DIR] [--dry-run] [-h] [--lang LANG]
+                    [--login USER] [--menu] [--output DIR] [--report-err] [--root NAME]
+                    [--target wiki|website|markdown] [--version]
+
+Publie la documentation de la suite (doc/en, doc/fr) dans Odoo : wiki du module document_page
+(OCA) ou pages du site web.
+
+options :
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --api-url URL         Adresse d'Odoo (ex. https://erp.exemple.org) ; clé URL du fichier de
+                        configuration
+  --changelog           Affiche le journal des modifications
+  --check               Valide seulement : connexion, module installé et FONCTIONNEL (essai réel
+                        de création, relecture et suppression d'une page temporaire), sans rien
+                        publier
+  -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/odoo-docs.conf,
+                        puis le fichier personnel .odoo-docs.conf ; options en MAJUSCULES :
+                        API_KEY, DB, DOCS_DIR, LANGUAGE, LOGIN, ROOT, TARGET, URL)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        of the current language), keeping the values set in the file read until
+                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                        that file only). Then exit
+  --db NAME             Base de données d'Odoo
+  --docs-dir DIR        Dossier des sources de la documentation (défaut : /home/claude/rlq-admin-
+                        tools/doc)
+  --dry-run             Valide et montre ce qui serait créé ou mis à jour, sans rien écrire (pas
+                        d'essai d'écriture)
+  -h, --help            affiche cette aide et quitte
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --login USER          Compte Odoo propriétaire de la clé API
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --output DIR          With --target markdown: folder receiving the Markdown files, one sub-
+                        folder per language (default: ./odoo-docs-markdown)
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --root NAME           Avec --target wiki : catégorie racine du wiki (défaut : nginx-tools)
+  --target wiki|website|markdown
+                        Où écrire : wiki (pages du module document_page, OCA knowledge), website
+                        (pages du site web, /docs/<langue>/<page>) ou markdown (fichiers Markdown
+                        dans un dossier, voir --output ; aucune connexion à Odoo)
+  --version             affiche la version et quitte
+```
+<!-- AIDE:FIN -->

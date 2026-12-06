@@ -19,4 +19,37 @@ sync-crowdsec-blocklist.sh --uninstall        # remove cron, rules and ipsets
 `app-log-live.py` marks addresses present in these sets as `[banned: CrowdSec]` (a `nomatch` entry is an exception).
 
 ## Options
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage: sync-crowdsec-blocklist.sh [OPTION]...
+Imports the CrowdSec community list into two ipsets (IPv4, IPv6) blocked at the firewall.
+
+Options (in alphabetical order):
+  --anonymize                  anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE
+  --blocked                    list IPs actually blocked (firewall counters)
+  --changelog                  show the change log
+  -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/sync-crowdsec-blocklist.conf, then ~/.sync-crowdsec-blocklist.conf;
+                               keys: CRON_HOURS, LANGUAGE, MAX_DROP, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)
+  --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+  --cron-hours N               with --install-cron: interval in hours
+  --dry-run                    download and analyse the list, change nothing
+  -h, --help                   show this help and exit
+  --install-cron               automatic synchronisation (cron file)
+  --lang LANG                  display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --max-drop PCT               refuse a list smaller by more than PCT % than the last accepted one (default 50; 0 = no check)
+  --menu    interactive menu of the common operations (dialog if installed; terminal required)
+  --min-ips N                  minimum accepted list size (protection against a truncated list)
+  --report-err                 print at the end an error report to copy and paste (program, version, server,
+                               failures, warnings); disables colours and interactive questions
+  --source URL                 alternative list source
+  --stale-days N               age beyond which the list is reported as stale
+  --status                     status: last synchronisation, current failure, size, protected IPs
+  --top N                      with --blocked: number of IPs shown
+  --ufw-hook                   install the ufw hook (rules reinserted at every ufw reload)
+  --ufw-hook-remove            remove the ufw hook
+  --ufw-start                  (internal) called by the ufw hook
+  --uninstall                  remove cron, rules and ipsets
+  -v, --verbose                show every command run
+  --version                    show the version and exit
+```
+<!-- AIDE:FIN -->

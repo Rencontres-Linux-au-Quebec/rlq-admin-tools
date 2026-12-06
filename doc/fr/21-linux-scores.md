@@ -77,4 +77,36 @@ La configuration se trouve dans `/etc/default/linux-scores.conf`, puis `~/.linux
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+                       [--input PATH] [--lang {fr,en}] [--no-color] [--no-install] [--no-lynis]
+                       [--outage-margin SECONDS] [--output DIR] [--version] [--year YYYY]
+
+Daily health score (100 % to 0 %) of the Linux servers, from the logs collected by collect-all-
+advise.sh, with the Lynis hardening index.
+
+options:
+  --changelog           Display the changelog of this program
+  -c, --config FILE     Read this configuration file ALONE
+  --config-merge        Rewrite the configuration file from the new default configuration, keeping
+                        the values already set; the old file is first copied to FILE.bak-YYYYMMDD-
+                        HHMMSS. Then exit
+  --days N              Only the last N days of the logs (default: all)
+  -h, --help            show this help message and exit
+  --html FILE           HTML report (default: /var/lib/linux-scores/linux-scores.html)
+  --input PATH          Archives of the collection, or a folder of extracted logs (default:
+                        /var/lib/collect-all-advise)
+  --lang {fr,en}        Language of the messages (fr or en)
+  --no-color            No colours in the terminal output
+  --no-install          Never install Lynis on a host where it is missing
+  --no-lynis            No Lynis audit: the reports stored in the output folder are read
+  --outage-margin SECONDS
+                        Errors written during a stop of Odoo and this many seconds after it are
+                        not counted in the score (default: OUTAGE_MARGIN of the configuration,
+                        else 120)
+  --output DIR          Folder of the results (default: /var/lib/linux-scores)
+  --version             show program's version number and exit
+  --year YYYY           Year of the syslog lines, which carry none (default: YEAR of the
+                        configuration, else this year)
+```
+<!-- AIDE:FIN -->

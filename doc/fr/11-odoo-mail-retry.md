@@ -36,4 +36,53 @@ Une correction modifie, en une seule transaction, l'inscription, son contact (se
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : odoo-mail-retry.py [--anonymize] [--batch N] [--changelog] [-c FILE] [--config-merge]
+                          [--days N] [--db NAME] [--details] [--fix] [-h] [--interval SECONDS]
+                          [--invalid-emails] [--lang LANG] [--menu] [--no-prompt] [--report-err]
+                          [--resend] [--sent N] [-v] [--version] [--yes]
+
+Liste des courriels d'Odoo non envoyés (titre, date, destinataires, cause), puis proposition de
+les renvoyer.
+
+options :
+  --anonymize         Anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons)
+                      par des pseudonymes stables ; clé ANONYMIZE
+  --batch N           Taille d'un lot de renvoi (choix « l » du menu : les N plus anciens ; défaut
+                      10) ; avec --resend --yes : renvoie seulement les N plus anciens
+  --changelog         Affiche le journal des modifications
+  -c, --config FILE   Ce fichier de configuration SEUL (défaut : /etc/default/odoo-mail-
+                      retry.conf, puis ~/.odoo-mail-retry.conf ; clés BATCH, DAYS, DB, DETAILS,
+                      LANGUAGE, NO_PROMPT)
+  --config-merge      Rewrite the configuration file from the NEW default configuration (example
+                      of the current language), keeping the values set in the file read until now;
+                      the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file
+                      only). Then exit
+  --days N            Courriels des N derniers jours (défaut : 30)
+  --db NAME           Base Odoo (défaut : toutes les bases qui ont des courriels)
+  --details           Adresses des destinataires en entier (masquées par défaut)
+  --fix               Avec --yes : corriger les adresses invalides des inscriptions avec la
+                      correction SUGGÉRÉE et renvoyer leurs courriels, sans question
+  -h, --help          affiche cette aide et quitte
+  --interval SECONDS  Renvoie UN courriel à la fois, en attendant son envoi par Odoo et SECONDES
+                      entre deux courriels (0 : tous d'un coup, comme avant ; clé INTERVAL)
+  --invalid-emails    Seulement les inscriptions aux événements dont l'adresse courriel est
+                      invalide (marieb.essai@gmail'com, gmial.com…) avec la correction suggérée,
+                      puis l'offre de corriger l'inscription et son contact et de renvoyer le
+                      courriel
+  --lang LANG         Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --menu              menu interactif des opérations courantes (dialog si installé ; terminal
+                      requis)
+  --no-prompt         Liste seulement : aucune question, même sur un terminal
+  --report-err        Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
+                      serveur, échecs, avertissements)
+  --resend            Avec --yes : renvoie sans poser de question
+  --sent N            Affiche les N derniers courriels ENVOYÉS (titre, date, destinataires) et
+                      quitte, sans la liste des échecs
+  -v, --verbose       Affiche chaque commande externe exécutée
+  --version           affiche la version et quitte
+  --yes               Avec --resend : confirme le renvoi (sans cela, jamais de renvoi sans
+                      terminal)
+```
+<!-- AIDE:FIN -->

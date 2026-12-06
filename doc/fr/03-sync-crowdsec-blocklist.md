@@ -41,4 +41,37 @@ sudo sync-crowdsec-blocklist.sh --uninstall              # retire cron, règles 
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage : sync-crowdsec-blocklist.sh [OPTION]...
+Importe la liste communautaire de CrowdSec dans deux ipsets (IPv4, IPv6) bloqués au pare-feu.
+
+Options (par ordre alphabétique) :
+  --anonymize                  anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --blocked                    IP de la liste effectivement bloquées (compteurs du pare-feu)
+  --changelog                  affiche le journal des modifications
+  -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/sync-crowdsec-blocklist.conf, puis ~/.sync-crowdsec-blocklist.conf ;
+                               clés : CRON_HOURS, LANGUAGE, MAX_DROP, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  --cron-hours N               avec --install-cron : intervalle en heures
+  --dry-run                    télécharger et analyser la liste, sans rien modifier
+  -h, --help                   affiche cette aide et quitte
+  --install-cron               synchronisation automatique (fichier cron)
+  --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --max-drop PCT               refuse une liste plus petite de PCT % que la dernière acceptée (défaut 50 ; 0 = pas de contrôle)
+  --menu    menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --min-ips N                  taille minimale acceptée de la liste (protection contre une liste tronquée)
+  --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
+                               échecs, avertissements) ; désactive couleurs et questions interactives
+  --source URL                 autre source de la liste
+  --stale-days N               âge au-delà duquel la liste est signalée périmée
+  --status                     état : dernière synchronisation, échec en cours, taille, IP protégées
+  --top N                      avec --blocked : nombre d'IP affichées
+  --ufw-hook                   installer le crochet ufw (règles réinsérées à chaque rechargement d'ufw)
+  --ufw-hook-remove            retirer le crochet ufw
+  --ufw-start                  (interne) appelé par le crochet ufw
+  --uninstall                  retirer cron, règles et ipsets
+  -v, --verbose                affiche chaque commande lancée
+  --version                    affiche la version et quitte
+```
+<!-- AIDE:FIN -->

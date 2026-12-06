@@ -32,7 +32,96 @@ The program is light by design: a sample reads a few small files of `/proc` and 
 Each suggestion has a priority (HIGH / MEDIUM / LOW). With `--apply`, the **safe and reversible** ones are offered one by one (`--yes` without questions): ZFS `compression=lz4` and `atime=off` of a dataset, `zfs_arc_max` (now, in `/etc/modprobe.d/` and the initramfs), `vm.swappiness` (now and in `/etc/sysctl.d/`). Hardware advice and VM disk options (bus, `iothread`, cache, CPU type) are explained, never changed: they need a decision and a VM restart.
 
 ## Options
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage: host-perf-audit.py [--anonymize] [--apply] [--changelog] [-c FILE] [--config-merge]
+                          [--csv FILE] [--duration TIME] [--export-ai [FILE]]
+                          [--guest-command CMD] [--guest-run] [--guest-sync] [--guests IDS]
+                          [--health] [-h] [--inside] [--install-timer] [--interval SECONDS]
+                          [--io-latency [MS]] [--lang LANG] [--menu] [--no-collect] [--no-guests]
+                          [--notify] [--report-err] [--sync-git MODE] [--sync-source FOLDER]
+                          [--top N] [--uninstall-timer] [-v] [--version] [--yes]
+
+What limits the performance of a Proxmox host (or any Linux server): processor, memory, disks,
+network, ZFS, guests — measured over a chosen duration, with a verdict, the answer to « are SSD
+disks justified? » and the settings to change.
+
+options:
+  --anonymize           Anonymizes what is displayed (IP addresses, emails, identifiers, tokens)
+                        with stable pseudonyms; key ANONYMIZE
+  --apply               After the report, apply the SAFE settings one by one with confirmation
+                        (ZFS compression / atime / recordsize of a dataset, ARC maximum,
+                        vm.swappiness); --yes: without questions
+  --changelog           Show the change log
+  -c, --config FILE     Configuration file to read ALONE (otherwise: /etc/default/host-perf-
+                        audit.conf, then the personal file .host-perf-audit.conf; UPPERCASE
+                        options: CSV, DURATION, EXPORT_AI, GUEST_COMMAND, GUESTS, INSIDE,
+                        INTERVAL, LANGUAGE, NO_GUESTS, SYNC_GIT, SYNC_SOURCE, TOP, VERBOSE)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        of the current language), keeping the values set in the file read until
+                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                        that file only). Then exit
+  --csv FILE            Also write every sample to this CSV file (one line per interval: CPU,
+                        waits, memory, ARC, each disk)
+  --duration TIME       Length of the measurement: 90 (seconds), 10m, 4h, 1h30m… (default: 60
+                        seconds)
+  --export-ai [FILE]    Also write the report and the raw state of the host (pools, datasets,
+                        snapshots, disks, guests, backups, tasks, kernel warnings) to a Markdown
+                        file without colors, to send for verification (default FILE: export-ai-
+                        HOST-YYYYMMDD-HHMMSS.md in /var/lib/host-perf-audit, mode 600; passwords
+                        and keys hidden)
+  --guest-command CMD   With --guest-run: the command to run in the guests (default: /opt/rlq-
+                        admin-tools/nginx-hardening.sh --update)
+  --guest-run           Run a command (--guest-command, default nginx-hardening.sh --update) in
+                        the guests of --guests, one after the other: its program is checked in
+                        each first, the run is confirmed (--yes: without the question), every
+                        output is kept with a report.md to send
+  --guest-sync          Copy the folder of the suite (the folder of this program, or --sync-
+                        source) to /opt/rlq-admin-tools in the guests of --guests, after
+                        confirmation (--yes: without the question); the old copy stays as
+                        /opt/rlq-admin-tools.previous. With --guest-run: the copy first
+  --guests IDS          With --guest-run: the containers and VMs, by number (101,105,433) or « all
+                        » (every running guest); key GUESTS of the configuration
+  --health              Quick check without measurement: SMART counters of each disk (compared
+                        with the previous run), ZFS pools, RAID, kernel messages, space, backups,
+                        alert services; with --inside, the inside of each guest. Exit code 0
+                        (nothing), 1 (to watch), 2 (problem)
+  -h, --help            show this help message and exit
+  --inside              Also look INSIDE each running guest, read-only (pct exec for a container,
+                        the QEMU guest agent for a VM): containers that restart in a loop, failed
+                        services, journal, full disks, processes that write the most (takes 10
+                        seconds per guest)
+  --install-timer       Install a systemd timer that runs --health --inside --notify every hour
+                        (root), then exit
+  --interval SECONDS    Seconds between two samples (default: 5 up to 2 minutes of measurement, 15
+                        up to 30 minutes, 60 beyond)
+  --io-latency [MS]     Also trace WHO waits for the disks: the processes and guests (kernel delay
+                        accounting), the ZFS operations slower than MS milliseconds file by file
+                        (zfsslower of bpfcc-tools) and the ZFS waits of each interval (default: 20
+                        ms; root)
+  --lang LANG           Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --menu                interactive menu of the common operations (dialog if installed; terminal
+                        required)
+  --no-collect          Only list the commands at the end: do not run the read-only ones and do
+                        not offer the changes
+  --no-guests           Do not measure each container / VM (cgroups)
+  --notify              With --health: send the findings by e-mail and to the system journal when
+                        something is new (reminder after 24 hours; one message when all is back to
+                        normal)
+  --report-err          Print at the end an error report to copy and paste (program, version,
+                        server, failures, warnings)
+  --sync-git MODE       With --guest-sync: where the .git folder is copied: all, containers
+                        (default: a VM receives the copy in chunks through its agent, .git makes
+                        it several times longer) or none; key SYNC_GIT
+  --sync-source FOLDER  With --guest-sync: the copy of rlq-admin-tools to send (default: the
+                        folder of this program); key SYNC_SOURCE
+  --top N               Number of guests shown, the busiest on the disks first (default: 8)
+  --uninstall-timer     Remove the timer of --install-timer, then exit
+  -v, --verbose         Show each command run
+  --version             show program's version number and exit
+  --yes                 With --apply or --guest-run: without questions
+```
+<!-- AIDE:FIN -->
 
 ## Space, backups and export (1.10)
 

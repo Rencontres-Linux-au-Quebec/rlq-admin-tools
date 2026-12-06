@@ -65,4 +65,48 @@ Ou directement avec la mise à jour : `sudo odoo-update-module.sh --backup` (voi
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage : odoo-backup.sh [OPTION]...   (sans option : sauvegarder toutes les bases configurées ou détectées)
+
+Options (par ordre alphabétique) :
+  --anonymize                  anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --changelog                  affiche le journal des modifications
+  -c, --config FILE            ce fichier de configuration SEUL (défaut : /etc/default/odoo-backup.conf, puis
+                               ~/.odoo-backup.conf s'il existe ; la ligne de commande est prioritaire)
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  --db NAME                    une seule base (avec --restore : nom de la base créée)
+  --dest DIR                   autre dossier des sauvegardes (DEST= dans la configuration)
+  --dry-run                    montrer ce qui serait fait, sans rien écrire
+  --format zip|tar.xz          format de l'archive (défaut : zip, importable par la page d'Odoo)
+  -h, --help                   affiche cette aide et quitte
+  --install-timer              sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
+  --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
+  --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
+                               échecs, avertissements) ; désactive couleurs et questions interactives
+  --restore FILE               restaurer une archive .zip ou .tar.xz (jamais d'écrasement : base ou filestore
+                               existant = refus)
+  --status                     sauvegardes présentes, âge de la dernière, timer, copie hors du serveur
+  --test-restore               restaurer la dernière sauvegarde dans une base temporaire, contrôler, supprimer
+  --times "HH:MM ..."          heures des sauvegardes automatiques, une ou plusieurs par jour (ex. --times "09:00 16:00 23:00" ;
+                               défaut : TIMER_TIME du fichier) — à utiliser avec --install-timer
+  --uninstall-timer            retirer la sauvegarde automatique
+  -v, --verbose                afficher chaque commande externe exécutée (psql, pg_dump, tar, rsync, systemctl)
+  --version                    affiche la version et quitte
+
+Configuration (/etc/default/odoo-backup.conf, créée au premier lancement, PUIS ~/.odoo-backup.conf s'il existe ; lue sans être
+exécutée : seules les clés ci-dessous sont retenues ; --dest, --format et --db l'emportent sur les fichiers) :
+  DEST=/var/backups/odoo        dossier des sauvegardes (droits 700)
+  FORMAT=zip                    zip (importable par la page d'Odoo) ou tar.xz
+  DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : db_name d'Odoo, sinon toutes)
+  ODOO_CONF=                    configuration d'Odoo (vide : emplacements connus d'ERPLibre)
+  LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
+  FILESTORE_DIR=                dossier contenant les filestores (vide : data_dir d'Odoo, puis emplacements connus)
+  PG_USER=postgres              compte système utilisé pour pg_dump (vide : l'utilisateur courant)
+  KEEP_RECENT_DAYS=2            garder TOUTES les sauvegardes des N derniers jours (utile avec plusieurs sauvegardes par jour)
+  KEEP_DAILY=7 KEEP_WEEKLY=4 KEEP_MONTHLY=6   rétention : ensuite la dernière de chaque jour, semaine ISO, mois
+  REMOTE=                       copie rsync facultative, ex. root@serveur-de-sauvegarde.exemple:/srv/sauvegardes/odoo
+  TIMER_TIME=02:30              heures de la sauvegarde automatique : une ou plusieurs HH:MM (ex. TIMER_TIME=09:00 16:00 23:00)
+```
+<!-- AIDE:FIN -->

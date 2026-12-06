@@ -40,4 +40,91 @@ Update logs are kept `LOG_KEEP_DAYS` days. A successful `-u` followed by a clean
 `ADDONS_DIR`, `BACKUP`, `BUSY_VISITORS` (3), `VISITOR_WINDOW` (5), `WAIT_CONNECTED` (60), `WAIT_CONNECTED_LOW` (3), `WAIT_ANONYMOUS` (30), `WAIT_ANONYMOUS_LOW` (2), `LOW_REQUESTS` (10), `CONNECTED_WINDOW` (15), `COMMAND`, `DATABASE`, `LANGUAGE`, `MODULES`, `MODULES_BACKUP_DIR`, `ODOO_CONF`, `ODOO_DIR`, `ROLLBACK`, `RUN_USER`, `SERVICE`, `ZIP`, `WARMUP`, `TIMEOUT` (1800 s), `WAIT` (90 s), `WAIT_QUIET` (vide : délais selon le profil), `FORCE_BUSY` (no).
 
 ## Options
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage : odoo-update-module.sh [OPTION]...   (no option: update the rlq_* modules of the service's database, then restart)
+
+Options (in alphabetical order):
+  --addons-dir DIR             folder where the modules' .zip archive is unpacked (often an addons folder); default: ADDONS_DIR, else the addons_path folder
+                               that already holds these modules
+  --anonymize                  anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE
+  --backup                     back up the database first (odoo-backup.sh --db DB); failure = abort, nothing is stopped
+  --busy-visitors N            no effect since 1.39: any connected active user delays the update; kept for compatibility (BUSY_VISITORS)
+  --changelog                  show the change log
+  --check-activity             current state of the site (visitors, HTTP writes, PostgreSQL database), changes nothing: 0 = quiet, 3 = busy
+  -c, --config FILE            this configuration file ONLY (default: /etc/default/odoo-update-module.conf, then
+                               ~/.odoo-update-module.conf if it exists; the command line has priority)
+  --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+  --db NAME                    database to update (default: the « -d » of the service command, else Odoo's db_name)
+  --dry-run                    show what would be done (service, database, modules, commands), without stopping or writing anything
+  --force                      carry on despite an Odoo started by hand (it is then ignored, not stopped)
+
+  -h, --help                   show this help and quit
+  --i18n-overwrite             replace the translations already loaded in the database with those of the .po files of the modules (Odoo option --i18n-overwrite);
+                               without it, a translation already loaded is kept even when the module corrects it
+  --lang LANG                  display language: en or fr (default: LANGUAGE of the configuration file, else LC_ALL / LC_MESSAGES / LANG)
+  --menu   interactive menu of the common operations (dialog if installed; terminal required)
+  --module PATTERN             module to update; pattern accepted (« rlq_* »), repeatable option (default: MODULES, i.e. rlq_*)
+  --no-rollback                never an automatic rollback (key ROLLBACK=no); otherwise, after errors (update, start, service log),
+                               the modules are put back in their previous version (copy taken before unpacking), updated again, and Odoo restarted
+  --no-warmup                  do not warm up Odoo's cache after the restart (key WARMUP=non); otherwise odoo-warmup.py loads the public pages,
+                               the latest events and surveys, the administration screens (settings: /etc/default/odoo-warmup.conf)
+  --odoo-conf FILE             Odoo configuration (default: ODOO_CONF, else config.conf of the service folder, else known locations)
+  --remove-missing             like --update-list, then REMOVES from the database the modules not installed whose code is no longer on the disk (their
+                               icon answers 404 in the Apps menu); confirmation [y/N] on a terminal, --yes otherwise; an installed module is never removed
+  --report-err                 show an error report to copy-paste at the end (program, version, server,
+                               failures, warnings); disables colours and interactive questions
+  --restart-only               restart Odoo WITHOUT updating modules: wait for a quiet site, stop, start, first answer,
+                               warm-up, check of the journal, durations (change of odoo.conf or of run.sh, TMPDIR...)
+  --restart-postgresql         like --restart-only, and also restarts PostgreSQL between the stop and the start of Odoo (setting that needs it,
+                               e.g. shared_preload_libraries); waits until it accepts connections before starting Odoo again
+  --service NAME               Odoo systemd service (default: SERVICE, otherwise auto-detected: erplibre* or odoo*)
+  --timeout SECONDS            maximum duration of the update (default: TIMEOUT, i.e. 1800)
+  --update-list                update the list of applications of Odoo (like Apps > Update Apps List), WITHOUT
+                               stopping Odoo: "odoo shell" under the account of the service; shows the modules not installed whose code is no longer on the disk
+  --user NAME                  account the update runs under (default: User= of the service)
+  -v, --verbose                show every external command run (systemctl, runuser, odoo, ss)
+  --version                    show the version and quit
+  --visitor-window MIN         window for counting active visitors, in minutes (default: VISITOR_WINDOW, i.e. 5)
+  --wait-quiet MIN             fixed wait for a quiet site, in minutes (WAIT_QUIET): replaces both delays by profile; 0 = a single check
+  --yes                        confirms --remove-missing without a question (required without a terminal)
+  --zip FILE                   modules' .zip archive to unpack before the update (a file, or a folder: the newest one); repeatable option:
+                               several archives, unpacked in order; a module can be in only one; default: ZIP, else the newest
+                               « MODULE*.zip » of the current folder; « non »: unpack nothing
+
+Configuration (/etc/default/odoo-update-module.conf, created on first run, THEN ~/.odoo-update-module.conf if it exists; read without being
+executed; the command line overrides the files):
+  ADDONS_DIR=                   folder to unpack the .zip archive into (empty: the addons_path folder that already holds the modules)
+  BACKUP=non                    back up first (oui / non)
+  BUSY_VISITORS=3               no effect since 1.39 (any connected active user delays the update); kept for compatibility
+  VISITOR_WINDOW=5              window for counting active visitors, in minutes
+  COMMAND=                      Odoo command (empty: ./odoo_bin.sh of the service folder, else odoo-bin)
+  DATABASE=                     database (empty: the « -d » of the service, else Odoo's db_name)
+  LANGUAGE=auto                 display language: en, fr or auto (follow LC_ALL / LANG)
+  MODULES=rlq_*                 modules to update, separated by spaces (patterns accepted)
+  MODULES_BACKUP_DIR=/var/backups/odoo-update-module   copies of the modules BEFORE the update (.tar.gz, the last 10 kept): basis of the rollback
+  ODOO_CONF=                    Odoo configuration (empty: config.conf of the service folder, else known locations)
+  ODOO_DIR=                     Odoo folder (empty: WorkingDirectory= of the service)
+  ROLLBACK=oui                  rollback of the modules after errors (yes / no); a question on a terminal, automatic otherwise
+  RUN_USER=                     account of the update (empty: User= of the service)
+  SERVICE=                      Odoo systemd service (empty: auto-detected among erplibre* and odoo*, otherwise erplibre_erplibre.service)
+  ZIP=                          modules' .zip archive(s) (file or folder, several separated by spaces; empty: newest « MODULE*.zip » of the current folder; non: none)
+  WARMUP=oui                    warm up Odoo's cache after the restart (odoo-warmup.py); non = same as --no-warmup
+  TIMEOUT=1800                  maximum duration of the update, in seconds
+  WAIT=90                       maximum wait for startup (service active, then port listening), in seconds
+  PG_SERVICE=postgresql         systemd service of PostgreSQL restarted by --restart-postgresql
+  WAIT_QUIET=                   fixed delay, in minutes (empty: delays by profile below; 0 = a single check)
+  WAIT_CONNECTED=60             maximum wait, in minutes, when a logged-in user is active
+  WAIT_CONNECTED_LOW=3          same when activity is low (fewer than LOW_REQUESTS requests)
+anonymous visitors
+  WAIT_ANONYMOUS_LOW=2          same when activity is low
+  LIGHT_WRITES=                 more light HTTP writes (regular expression of the addresses, without the first "/"): like visitors, they do not cancel the update
+  LIGHT_WRITES_WAIT=yes         a light write (chat, presence) delays the update; if it goes on, the update is cancelled (yes / no; no: a note only)
+  READ_REQUESTS=                more read-only POST requests (regular expression of the addresses, without the first "/"): ignored, they neither delay nor cancel the update
+  LOW_REQUESTS=10               low activity: fewer than N requests (robots excluded) in the VISITOR_WINDOW window
+  CONNECTED_WINDOW=15           a logged-in user counts only if active in the last N minutes (a still-valid session is ignored)
+  FORCE_BUSY=non                update anyway if the site stays busy (default: no: the update is cancelled)
+  WRITE_GRACE=60                a write of the Odoo administration (call_kw) over for more than N seconds no longer blocks, unless a form
+                               is being edited again (onchange after it); 0 = every write of the last 5 minutes blocks (as before)
+```
+<!-- AIDE:FIN -->

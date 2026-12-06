@@ -95,6 +95,70 @@ A firewall ban is no longer permanent: an address changes hands over time (a clo
 `--ban` and `--unban-expired` write `/etc/cron.d/nginx-log-audit-expiry`, which runs `--unban-expired --yes` every day at 4:23 (log: `/var/log/nginx-log-audit-expiry.log`).
 
 ## Options
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage: nginx-log-audit.sh [dev|lab|prod] [OPTION]...
+nginx log report: robots, refusals, attacks, investigations of suspicious IPs, bans.
+
+Arguments :
+  dev | lab | prod             environment (site log); default: that of the detected profile
+
+Options (in alphabetical order):
+  --account-form-posts N       sendings of the account forms (password reset, sign-up) from one address from which the clue is a strong sign (default: 5)
+  --anonymize                  anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE
+  --app NAME                   application behind nginx (profile apps/NAME.conf: odoo, bbb…); detected by default
+  --ban IP                     ban IP at the firewall (evidence shown, justification and confirmation asked)
+  --ban-days N                 with --ban: duration of THIS ban in days, whatever the origin (0: no expiry)
+  --ban-days-hosting N         duration of a ban of a hosting or cloud address, in days (default: 365; 0: no expiry)
+  --ban-days-isp N             duration of a ban of an access provider address, in days (default: 90; 0: no expiry)
+  --ban-days-other N           duration of a ban of an address of unknown origin, in days (default: 365; 0: no expiry)
+  --ban-history                journal of the bans and lifts, manual and automatic (fail2ban): date, time, justification, origin (read-only)
+  --ban-sqli                   ban the addresses that sent an SQL injection in the access log (list and confirmation asked, unless --yes)
+  --ban-threshold N            number of clues from which a ban is suggested (default: 3)
+  --bot-exempt IP              exempt IP from the refusal by User-Agent ONLY (bot_blocker.conf) for --bot-exempt-days days: a verified person (confirmation, unless --yes)
+  --bot-exempt-days N          duration of an exemption in days (default: 30; 0: no end); key BOT_EXEMPT_DAYS
+  --changelog                  show the change log
+  --compare [FILE]             compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only
+  -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;
+                               keys: APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+  --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+  --details                    with --stats: detail of each indicator
+  --evidence IP                evidence for or against banning an IP and verdict, asking and banning nothing (read-only)
+  --export-bans [FILE]         export the manual bans (standard output by default)
+  --facet-sweep N              combinations of the filters of a listing (/event?tags=[..], /blog/tag/a,b) from one address from which the clue is retained (default: 60)
+  --fail2ban                   state of the jails and fail2ban ban history
+  -h, --help                   show this help and exit
+  --import-bans FILE|-         import bans (- : standard input); preview, then confirmation
+  --init                       analyse the whole active file (not only what is new since the last run)
+  --init-all                   analyse the whole history, rotations included
+  --investigate IP [IP...]     full investigation (whole history, block owner, VPN or Tor), then verdict and recommendation; several IPs: summary
+                               and the active Odoo accounts during its requests (PostgreSQL database, read-only)
+  --ip ADDRESS                 limit the report to one address
+  --lang LANG                  display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --last HOURS                 limit all sections to the last HOURS hours
+  --menu                       interactive menu of the common operations (dialog if installed; terminal required)
+  --no-lookup                  with --ban-sqli: no DNS or RDAP query (owner, country); only the logs are read
+  --no-prompt                  do not offer to ban at the end of the report
+  --no-verify-bots             the report does not check the robots refused with 403 (section [1 bis]); key VERIFY_BOTS=no
+  --page-burst N               distinct pages in 10 s from which the « burst » clue is retained
+  --parallel-threshold N        dynamic requests from one IP within the same second from which section [11] reports them (default: 5)
+  --reason TEXT                with --ban or --unban: justification recorded in the ban journal
+  --report-err                 print at the end an error report to copy and paste (program, version, server,
+                               failures, warnings); disables colours and interactive questions
+  --stats                      traffic statistics (codes, IPs, User-Agents, visitors' devices)
+  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
+  --ua-rotation-threshold N    different robot identities for the « double identity » clue
+  --unban IP                   lift EVERY ban of IP: firewall, fail2ban jails, CrowdSec list (justification asked)
+  --unban-cdn                  lift the bans of Cloudflare addresses (preview, then confirmation)
+  --unban-check                re-evaluate each manual ban (lifting suggested if unjustified)
+  --unban-expired              lift the manual bans whose expiry date has passed (preview, then confirmation; run every day by cron)
+  --unban-low-score            list banned IPs that --investigate recommends lifting (same verdict as --investigate), and offer to unban them
+  -v, --verbose                show every command run
+  --verify-bots                are the addresses refused with 403 by the User-Agent rule really robots? (team, Odoo account, normal
+                               browsing, verified DNS name of the search engines); exemption offered for a person; whole active log, or --last HOURS
+  --version                    show the version and exit
+  --yes                        with --ban or --unban: without asking (justification: --reason, otherwise automatic)
+```
+<!-- AIDE:FIN -->
 
 `--theme N` (2.86) chooses a color theme (0 = terminal colors, 1 dark background, 2 light background, 3 and 4: high contrast); `THEME` in the configuration; see `00-overview.md`.

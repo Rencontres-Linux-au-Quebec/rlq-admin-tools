@@ -129,4 +129,68 @@ sudo nginx-log-audit.sh --ban-history
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage : nginx-log-audit.sh [dev|lab|prod] [OPTION]...
+Rapport des journaux nginx : robots, refus, attaques, enquêtes sur les IP suspectes, bannissements.
+
+Arguments :
+  dev | lab | prod             environnement (journal du site) ; défaut : celui du profil détecté
+
+Options (par ordre alphabétique) :
+  --account-form-posts N       envois des formulaires de compte (mot de passe oublié, inscription) d'une adresse à partir desquels l'indice est un signe fort (défaut : 5)
+  --anonymize                  anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --app NAME                   application derrière nginx (profil apps/NAME.conf : odoo, bbb…) ; détectée par défaut
+  --ban IP                     bannir IP au pare-feu (preuves affichées, justification et confirmation demandées)
+  --ban-days N                 avec --ban : durée de CE bannissement en jours, quelle que soit la provenance (0 : sans expiration)
+  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 365 ; 0 : sans expiration)
+  --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
+  --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
+  --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
+  --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
+  --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
+  --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
+  --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
+  --changelog                  affiche le journal des modifications
+  --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
+  -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
+                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  --details                    avec --stats : détail de chaque indicateur
+  --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
+  --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
+  --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
+  --fail2ban                   état des jails et historique des bannissements de fail2ban
+  -h, --help                   affiche cette aide et quitte
+  --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
+  --init                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
+  --init-all                   analyser tout l'historique, rotations comprises
+  --investigate IP [IP...]     enquête complète (tout l'historique, propriétaire du bloc, VPN ou Tor), puis verdict et recommandation ; plusieurs IP : synthèse
+                               et les comptes Odoo actifs pendant ses requêtes (base PostgreSQL, lecture seule)
+  --ip ADDRESS                 limiter le rapport à une adresse
+  --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --last HOURS                 limiter toutes les sections aux HOURS dernières heures
+  --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --no-lookup                  avec --ban-sqli : aucune requête DNS ni RDAP (propriétaire, pays) ; seuls les journaux sont lus
+  --no-prompt                  ne pas proposer de bannir en fin de rapport
+  --no-verify-bots             le rapport ne vérifie pas les robots refusés en 403 (section [1 bis]) ; clé VERIFY_BOTS=no
+  --page-burst N               pages distinctes en 10 s à partir desquelles l'indice « rafale » est retenu
+  --parallel-threshold N        requêtes dynamiques d'une même IP dans la même seconde à partir desquelles la section [11] les signale (défaut : 5)
+  --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
+  --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
+                               échecs, avertissements) ; désactive couleurs et questions interactives
+  --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
+  --ua-rotation-threshold N    identités de robots différentes pour l'indice « double identité »
+  --unban IP                   lever TOUS les bannissements de IP : pare-feu, jails fail2ban, liste CrowdSec (justification demandée)
+  --unban-cdn                  lever les bannissements des adresses Cloudflare (aperçu, puis confirmation)
+  --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
+  --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
+  --unban-low-score            lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir
+  -v, --verbose                affiche chaque commande lancée
+  --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
+                               normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS
+  --version                    affiche la version et quitte
+  --yes                        avec --ban ou --unban : sans question (justification : --reason, sinon automatique)
+```
+<!-- AIDE:FIN -->

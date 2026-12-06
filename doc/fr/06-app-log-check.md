@@ -44,4 +44,52 @@ sudo app-log-check.py --service erplibre.service # forcer l'unité systemd
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : app-log-check.py [--anonymize] [--app NAME] [--by-hour] [--changelog] [-c FILE]
+                        [--config-merge] [--days N] [--errors-only] [--full-trace] [-h] [--init]
+                        [--lang LANG] [--last HOURS] [--menu] [--namespace NAMESPACE]
+                        [--report-err] [--service SERVICE] [--top N] [-v] [--version]
+
+Analyse le journal systemd d'Odoo pour attaques protocole et traces Python.
+
+options :
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --app NAME            Application derrière nginx (profil apps/NOM.conf : odoo, bbb…) — détectée
+                        automatiquement par défaut
+  --by-hour             Rapport des problèmes PAR HEURE ET PAR JOUR (erreurs, pages en erreur, «
+                        Session expired » et leurs pics) sur les --days derniers jours ; n'utilise
+                        ni ne modifie la position mémorisée
+  --changelog           Affiche le changelog
+  -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/app-log-
+                        check.conf, puis le fichier personnel .app-log-check.conf ; options en
+                        MAJUSCULES : APP, DAYS, ERRORS_ONLY, FULL_TRACE, LANGUAGE, NAMESPACE,
+                        SERVICE, TOP, VERBOSE)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        of the current language), keeping the values set in the file read until
+                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                        that file only). Then exit
+  --days N              Avec --by-hour : jours analysés (défaut : 7)
+  --errors-only         Seulement le DÉTAIL des erreurs : traces Python [2], autres erreurs [3] et
+                        diagnostics [5] (ni attaques protocole, ni bruit connu, ni sommaire)
+  --full-trace          Affiche la trace complete pour chaque groupe (pas juste un exemple)
+  -h, --help            affiche cette aide et quitte
+  --init                Analyse tout l'historique disponible du journal
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --last HOURS          Restreint aux HEURES dernieres heures
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --namespace NAMESPACE
+                        Namespace de journal a interroger (ex. 'odoo' si le service a ete isole
+                        via LogNamespace=). Sans cette option : namespace par defaut (comportement
+                        d'avant toute isolation).
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --service SERVICE     Unité systemd à interroger (défaut : auto-détection parmi
+                        erplibre.service, erplibre_erplibre.service)
+  --top N               Avec --by-hour : pages et messages affichés (défaut : 15)
+  -v, --verbose         Affiche chaque commande externe executee (journalctl, systemctl)
+  --version             affiche la version et quitte
+```
+<!-- AIDE:FIN -->

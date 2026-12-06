@@ -131,4 +131,135 @@ web-monitor.py --hourly --days 14     # à quelles heures placer une maintenance
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : web-monitor.py [--alert-history] [--anonymize] [--app NAME] [--apply]
+                      [--ban-odoo-user LOGIN] [--ban-recommended] [--changelog] [-c FILE]
+                      [--config-merge] [--csv FILE] [--days N] [--details] [--dry-run]
+                      [--group NAME] [-h] [--hourly] [--install-timer] [--internet]
+                      [--interval-hours N] [--investigate-user LOGIN] [--lang LANG] [--list-users]
+                      [--menu] [--no-pager] [--no-prompt] [--repeat-header] [--report-err]
+                      [--reverse] [--run] [--save-recommended] [--sort KEY] [--stats] [--status]
+                      [--summary] [--suspect-users] [--table] [--table-fields FIELDS] [--theme N]
+                      [--unban-check] [--unban-odoo-user LOGIN] [--uninstall-timer]
+                      [--unwatch-odoo-user LOGIN] [-v] [--version] [--watch-odoo-user LOGIN]
+                      [--yes]
+
+Surveillance automatique nginx + Odoo : lance les outils du projet, alerte seulement si une action
+est nécessaire.
+
+options :
+  --alert-history       Historique des alertes : alertes des passages, bannissements et levées
+                        (manuels et automatiques), bannissements automatiques refusés par la porte
+                        (--days N, 30 par défaut)
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --app NAME            Application derrière nginx (profil apps/NAME.conf : odoo, bbb…) — détectée
+                        automatiquement par défaut
+  --apply               Sommaire, puis le programme fait lui-même les corrections recommandées
+                        (bannissements, rechargement de nginx, nginx-hardening.sh --update,
+                        timer…) : une question par correction, --yes sans question
+  --ban-odoo-user LOGIN
+                        Bannir un compte Odoo après enquête : compte archivé (plus de connexion,
+                        sessions terminées), adresses IP utilisées par aucun autre compte bannies
+                        au pare-feu ; avec confirmation (--yes : sans)
+  --ban-recommended     Bannit les IP recommandées par le dernier passage, UNE PAR UNE sur un
+                        terminal, chacune avec sa propre enquête (pas de --yes, pas de lot)
+  --changelog           Affiche le journal des modifications
+  -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/web-
+                        monitor.conf, puis le fichier personnel .web-monitor.conf ; options en
+                        MAJUSCULES : APP, DAYS, DETAILS, INTERVAL_HOURS, LANGUAGE, NO_PAGER,
+                        NO_PROMPT, REVERSE, SORT, TABLE)
+  --config-merge        Rewrite the configuration fichier from the NEW default configuration
+                        (example of the current language), keeping the values set in the fichier
+                        read until now; the old fichier is copied first to FILE.bak-YYYYMMDD-
+                        HHMMSS (with -c: that fichier only). Then exit
+  --csv FILE            Avec --list-users : écrire aussi toutes les valeurs, jamais coupées, dans
+                        un fichier CSV (séparateur « ; », virgule décimale en français : Excel
+                        l'ouvre directement ; - = sortie standard)
+  --days N              Avec --summary, --hourly ou --list-users : limiter aux N derniers jours (1
+                        à 366 ; sommaire : 30 par défaut)
+  --details             Avec --list-users : ajouter le trafic de chaque compte (plus long à
+                        calculer)
+  --dry-run             Lance les outils et affiche la décision, sans courriel ni modification des
+                        positions de lecture
+  --group NAME          Avec --list-users : seulement les membres de ce groupe Odoo (nom exact,
+                        sinon une partie du nom ; accents et majuscules ignorés)
+  -h, --help            affiche cette aide et quitte
+  --hourly              Visiteurs, pages vues et requêtes par heure de la journée : moyenne des
+                        jours passés (--days N, 30 par défaut) et aujourd'hui ; heures les plus
+                        chargées et les plus calmes
+  --install-timer       Installe et active le timer systemd
+  --internet            Avec --suspect-users, --investigate-user, --ban-odoo-user : chercher le
+                        courriel et les adresses IP sur Internet (StopForumSpam, Gravatar,
+                        DuckDuckGo) sans demander — ils sont envoyés à ces services
+  --interval-hours N    Avec --install-timer : intervalle en heures, 1 à 24 (défaut : 1)
+  --investigate-user LOGIN
+                        Enquête sur UN compte Odoo (toutes ses adresses IP, autres comptes sur ces
+                        adresses, courriel, Internet avec accord), puis l'offre de le bannir ou de
+                        le surveiller
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --list-users          Lister par ordre alphabétique toutes les connexions à Odoo (ou les
+                        participants BigBlueButton)
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --no-pager            Ne pas proposer d'ouvrir le rapport complet dans less en fin de passage
+  --no-prompt           Ne pas proposer de bannir les IP recommandées en fin de passage
+  --repeat-header       Avec --table : les titres des colonnes aussi au bas du tableau
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements) ; sans questions de bannissement
+                        ni pager
+  --reverse             Avec --sort : inverser l'ordre du tri
+  --run                 Lance la surveillance (comportement par défaut)
+  --save-recommended    Avec --dry-run : enregistre quand même les IP recommandées (utilisé par la
+                        touche b d'app-log-live.py)
+  --sort KEY            Avec --list-users : ordre de tri — name (défaut), login, uid, ip, created,
+                        first, last, logins, minutes, type, os, pages, written, received, sent,
+                        events, surveys, seen, vpn ; name, login, ip, uid, first, os : croissant ;
+                        les autres : décroissant
+  --stats               Avec --list-users : statistiques à la fin — membres par groupe et par
+                        étiquette, interne / portail, pays, domaines de courriel, systèmes,
+                        navigateurs, les 10 comptes les plus actifs (connexions, minutes, pages
+                        lues et écrites, Mo, événements, sondages)
+  --status              État du timer, dernier passage, dernière alerte
+  --summary             Sommaire chiffré (aujourd'hui, J-1, J-2, 7 jours, 30 jours ou --days N) :
+                        trafic, blocages et attaques, erreurs, faits marquants, couverture des
+                        journaux
+  --suspect-users       Comptes Odoo connectés dont l'activité est suspecte (score : rafales,
+                        outils, accès refusés, formulaires en masse, URL malveillantes, courriel
+                        jetable…) et comptes surveillés, puis enquête sur chacun (toutes ses
+                        adresses IP, courriel, Internet) avec l'offre de le bannir ou de le
+                        surveiller
+  --table               Avec --list-users : tableau numéroté compact, une colonne par champ
+                        (--table-fields), chacune aussi étroite que son contenu (titres coupés,
+                        sur deux lignes), couleurs pour les connexions d'aujourd'hui et les
+                        comptes les plus actifs
+  --table-fields FIELDS
+                        Avec --table ou --csv : les champs à afficher, dans cet ordre, séparés par
+                        des virgules (all : tous les champs) — num,uid,ip,ipseen,name,login,ipcoun
+                        try,vpn,created,first,last,logins,minutes,type,events,surveys,phone,countr
+                        y,city,groups,tags,systems,browsers,read,written,received,sent,email
+                        (implique --list-users --table)
+  --theme N             Thème de couleurs (2.87) : 0 = les couleurs du terminal (défaut) ; 1 =
+                        fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé. Chaque couleur est remplacée par la plus proche
+                        qui se lit sur ce fond (python3 apps/_theme.py --demo les montre). THEME
+                        dans le fichier de configuration ; aussi dans /etc/default/app-
+                        default.conf pour tous les programmes
+  --unban-check         Réévaluer les bannissements manuels (lance nginx-log-audit.sh --unban-
+                        check)
+  --unban-odoo-user LOGIN
+                        Lever le bannissement d'un compte Odoo : compte rétabli et adresses IP
+                        bannies avec lui débannies
+  --uninstall-timer     Retire le timer systemd
+  --unwatch-odoo-user LOGIN
+                        Ne plus surveiller un compte Odoo
+  -v, --verbose         Affiche chaque commande lancée
+  --version             affiche la version et quitte
+  --watch-odoo-user LOGIN
+                        Surveiller un compte Odoo : toujours listé dans le sommaire (section
+                        ACTIVITÉ SUSPECTE) et marqué dans app-log-live.py
+  --yes                 Avec --apply, --ban-odoo-user, --unban-odoo-user : sans question
+                        (--suspect-users : chaque compte examiné, aucun banni)
+```
+<!-- AIDE:FIN -->

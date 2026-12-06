@@ -58,4 +58,43 @@ Seulement dans le dossier de sortie (`--output`, mode 700 ; fichiers en mode 600
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : sqli-investigate.py [--access-log GLOB] [--anonymize] [--changelog] [-c FILE]
+                           [--config-merge] [--fail2ban-log GLOB] [-h] [--jail NAME] [--lang LANG]
+                           [--no-lookup] [--odoo-log FILE] [--output DIR] [--report-err] [--top N]
+                           [-v] [--version]
+
+Enquête EN LECTURE SEULE sur les tentatives d'injection SQL dans les journaux d'accès nginx :
+chaque tentative, sa réponse, les bannissements fail2ban et les réponses reçues ensuite par les
+adresses bannies.
+
+options :
+  --access-log GLOB    nginx access logs, glob (rotated files, .gz and .xz included; default:
+                       /var/log/nginx/*-access.log*)
+  --anonymize          Anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons)
+                       par des pseudonymes stables ; clé ANONYMIZE
+  --changelog          Affiche le journal des modifications de ce programme
+  -c, --config FILE    Ce fichier de configuration SEUL (défaut : /etc/default/sqli-
+                       investigate.conf, puis ~/.sqli-investigate.conf)
+  --config-merge       Réécrit le fichier de configuration à partir de la NOUVELLE configuration
+                       par défaut, en gardant les valeurs déjà réglées ; l'ancien fichier est
+                       d'abord copié vers FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier
+                       seulement). Puis quitte
+  --fail2ban-log GLOB  journal fail2ban, glob (défaut : /var/log/fail2ban.log*)
+  -h, --help           affiche cette aide et quitte
+  --jail NAME          prison fail2ban à examiner (défaut : nginx-sqli)
+  --lang LANG          Langue d'affichage : en ou fr (défaut : d'après LC_ALL / LC_MESSAGES /
+                       LANG)
+  --no-lookup          Aucune recherche de nom DNS inverse pour les adresses (aucun nom dans le
+                       résumé)
+  --odoo-log FILE      Journal Odoo : compte les erreurs Odoo à 60 s de chaque tentative
+  --output DIR         Dossier des résultats, créé en mode 700 (défaut : /var/lib/sqli-
+                       investigate/YYYYMMDD-HHMMSS)
+  --report-err         Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
+                       serveur, échecs, avertissements)
+  --top N              Nombre d'adresses détaillées dans le résumé (défaut : 20)
+  -v, --verbose        Affiche chaque étape et chaque commande externe lancée
+  --version            affiche la version et quitte
+```
+<!-- AIDE:FIN -->

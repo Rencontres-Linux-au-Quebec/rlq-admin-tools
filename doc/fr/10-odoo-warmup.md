@@ -45,4 +45,71 @@ sudo odoo-warmup.py --systemd-remove
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : odoo-warmup.py [--anonymize] [--changelog] [-c FILE] [--config-merge] [--db NAME]
+                      [--delay SECONDS] [-h] [--lang LANG] [--latest N] [--links N] [--menu]
+                      [--pages-file FILE] [--profile SECONDS] [--repeat N] [--report-err]
+                      [--service UNIT] [--site-languages LIST] [--systemd-install]
+                      [--systemd-remove] [--url URL] [-v] [--version] [--wait SECONDS]
+                      [--worker-lanes N]
+
+Préchauffe le cache d'Odoo (pages publiques, assets, écrans d'administration) après un
+redémarrage.
+
+options :
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --changelog           Affiche le journal des modifications
+  -c, --config FILE     Ce fichier de configuration SEUL (défaut : /etc/default/odoo-warmup.conf,
+                        puis ~/.odoo-warmup.conf ; clés URL, HOST, DB, LOGIN, KEY_FILE, PAGES,
+                        PAGES_FILE, LANGS, MODELS, REPEAT, WAIT, SERVICE, LANGUAGE)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        of the current language), keeping the values set in the file read until
+                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                        that file only). Then exit
+  --db NAME             Base Odoo pour l'administration (obligatoire avec LOGIN si Odoo a
+                        plusieurs bases)
+  --delay SECONDS       With --systemd-install: seconds après the start of the Odoo unit before le
+                        préchauffage s'exécute (default: 120); reinstall to change it
+  -h, --help            affiche cette aide et quitte
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --latest N            Préchauffe aussi les pages publiques des N derniers événements et
+                        sondages, lus avec la session d'administration (défaut : 5 ; 0 : aucun).
+                        Clé LATEST
+  --links N             Charge aussi N pages liées trouvées dans les pages publiques (fiches
+                        d'événements, sondages…) (défaut : 6 ; 0 : aucune). Clé LINKS
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --pages-file FILE     Fichier des pages publiques supplémentaires, un chemin par ligne (défaut :
+                        /etc/default/odoo-warmup-pages.conf, créé au premier lancement). Clé
+                        PAGES_FILE
+  --profile SECONDS     Échantillonne le Python des processus d'Odoo pendant le préchauffage,
+                        SECONDES durant, avec py-spy, installé s'il manque (défaut : 60 ; 0 :
+                        aucun ; root). Clé PROFILE
+  --repeat N            Passages en parallèle de chaque appel d'administration (défaut : 4) :
+                        touche plusieurs processus d'Odoo
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --service UNIT        Unité systemd d'Odoo pour --systemd-install et --systemd-remove (défaut :
+                        the unit that runs the Odoo Python process, else SERVICE of the
+                        configuration)
+  --site-languages LIST
+                        Langues du site préchauffées pour chaque page publique, séparées par des
+                        virgules (défaut : fr,en,es ; aucune : aucune). Clé LANGS
+  --systemd-install     Installe une unité séparée qui lance le préchauffage après chaque
+                        démarrage de l'unité d'Odoo (root ; un ancien fichier .d est retiré)
+  --systemd-remove      Retirer l'unité de préchauffage installée par --systemd-install (et un
+                        ancien fichier .d)
+  --url URL             Adresse d'Odoo (défaut : détection automatique à partir du fichier de
+                        configuration d'Odoo et des processus Odoo en écoute, puis
+                        http://127.0.0.1:8069 ; sans passer par nginx)
+  -v, --verbose         Affiche chaque commande externe exécutée
+  --version             affiche la version et quitte
+  --wait SECONDS        Attend qu'Odoo réponde pendant 20 secondes au plus (défaut) avant de
+                        préchauffer
+  --worker-lanes N      Files en parallèle qui redemandent les pages, pour que plusieurs workers
+                        les compilent (défaut : la moitié des workers d'Odoo ; 0 : aucune). Clé
+                        WORKER_LANES
+```
+<!-- AIDE:FIN -->

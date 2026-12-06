@@ -34,4 +34,40 @@ Le programme compare les versions installées avec celles des archives, pour voi
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : zip-versions.py [--anonymize] [--changelog] [-c FILE] [--config-merge] [-h]
+                       [--installed [DIR]] [--lang LANG] [--menu] [--nginx-dir DIR] [--report-err]
+                       [--version]
+                       [ZIP_OR_DIR ...]
+
+Versions des programmes et de la configuration contenues dans les archives du projet (sans les
+extraire) ; désigne l'archive la plus récente de chaque type, à joindre à la discussion.
+
+arguments :
+  ZIP_OR_DIR         archives .zip, ou répertoires dont les .zip sont examinés (défaut :
+                     répertoire courant)
+
+options :
+  --anonymize        Anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons)
+                     par des pseudonymes stables ; clé ANONYMIZE
+  --changelog        Affiche le journal des modifications
+  -c, --config FILE  Fichier de configuration à lire SEUL (sinon : /etc/default/zip-versions.conf,
+                     puis le fichier personnel .zip-versions.conf ; options en MAJUSCULES :
+                     INSTALLED, LANGUAGE, NGINX_DIR)
+  --config-merge     Rewrite the configuration file from the NEW default configuration (example of
+                     the current language), keeping the values set in the file read until now; the
+                     old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file
+                     only). Then exit
+  -h, --help         affiche cette aide et quitte
+  --installed [DIR]  Compare aussi avec l'installation : programmes de DIR (défaut :
+                     /root/scripts), configuration de --nginx-dir
+  --lang LANG        Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --menu             menu interactif des opérations courantes (dialog si installé ; terminal
+                     requis)
+  --nginx-dir DIR    Avec --installed : configuration nginx déployée (défaut : /etc/nginx)
+  --report-err       Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
+                     serveur, échecs, avertissements)
+  --version          affiche la version et quitte
+```
+<!-- AIDE:FIN -->

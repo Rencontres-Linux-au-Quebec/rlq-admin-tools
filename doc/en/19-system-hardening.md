@@ -30,4 +30,49 @@ The kernel audit cannot run in an unprivileged LXC container: the kernel belongs
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
 
 ## Options
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage: system-hardening.sh [OPTION]...
+System hardening: automatic security updates (unattended-upgrades), audit (auditd), file integrity (AIDE).
+Without --update, it only checks and changes nothing. Proxmox VE 9 host, Ubuntu 20.04+ or Debian 12+ VM, Debian 12+ LXC container.
+
+Options (sorted alphabetically):
+  --baseline-update    accept the current files as the new AIDE baseline (after wanted changes)
+  --changelog          change log of this program
+  --check              check only (default)
+  --collect-account NAME collect account (collect-all-advise.sh) on a VM: key only, sudo without password; with --collect-key
+  --collect-key FILE   public key file of this account (one line: ssh-ed25519 AAAA... comment)
+  -c, --config FILE    this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
+  --config-merge       rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+  -h, --help           show this help and exit
+  --ipv6-accept        open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop
+  --ipv6-drop          block incoming IPv6 traffic (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open
+  --lang LANG          language of the messages: fr or en
+  --menu               menu of the usual operations (dialog if installed)
+  --notify             daily summary: printed, and sent by e-mail when something needs attention (used by the timer)
+  --report-err         error report to copy and paste at the end
+  --rollback           remove the files written by --update (packages stay installed)
+  --sudo-roles         sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups, rlq-role-run and /etc/sudoers.d/rlq-* (password kept 10 min)
+  --update             apply: packages, configuration, audit rules, AIDE baseline, daily timer, container firewall, fail2ban (root)
+  -v, --verbose        print each system command
+  --version            show the version and exit
+  --yes                with --update: confirms --ipv6-drop / --ipv6-accept and the container firewall without asking
+
+Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):
+  LANGUAGE=auto
+  VERBOSE=no
+  UNATTENDED_UPGRADES=yes
+  AUTOMATIC_REBOOT=no
+  AUTOMATIC_REBOOT_TIME=03:30
+  AUDITD=yes
+  AUDIT_WATCH_CONTAINERS=yes
+  AIDE=yes
+  AIDE_CHECKSUMS=sha512
+  AIDE_EXCLUDE=
+  FAIL2BAN=yes
+  FIREWALL=yes
+  NOTIFY=yes
+  NOTIFY_TIME=07:30
+  NOTIFY_ALWAYS=no
+```
+<!-- AIDE:FIN -->

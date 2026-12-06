@@ -101,4 +101,347 @@ app-log-live.py --anonymize
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+                       [--install-service] [--live] [--show-day [DATE]] [--uninstall-service]
+                       [--alert-history] [--accentuate-group NAME] [--changelog] [--ack CODE]
+                       [--ack-days N] [--ack-list] [--ack-note TEXT] [--apply] [--advise [DAYS]]
+                       [--unack CODE] [--cms CMS] [--connections PCT] [-c FILE] [--config-merge]
+                       [--chime [N]] [--days N] [--diagnose] [--diagnose-host NOM] [--disk-min GB]
+                       [--dns-max [N] | --dns-max-truncate [N]] [--exclude-ip IP,IP]
+                       [--export-ai [FILE]] [--health MIN] [--hide-addons] [--hide-ip]
+                       [--highlight WORDS] [--idle MIN] [--lang LANG] [--level N] [-n N]
+                       [--log-dir DIR] [--log-keep-days N] [--log-nginx] [--menu] [--min]
+                       [--modules] [--modules-custom] [--modules-latest [N]] [--modules-startup]
+                       [--modules-sort KEY] [--namespace NAMESPACE] [--no-cache] [--watch [TEXT]]
+                       [--no-ban-prompt] [--errors-only] [--no-banned] [--hide-bots]
+                       [--accounts-only] [--warmup-lines] [--visitor-report MIN] [--only TEXT]
+                       [--profile [SECONDS]] [--show-ip] [--slow SECONDS] [--steps-line]
+                       [--summary] [--not-found] [--suspect] [--no-follow] [--no-history]
+                       [--no-keys] [--no-log-file] [--no-html-journal] [--no-isp]
+                       [--hide-user-agent] [--display-host] [--request-length] [--no-user-agent]
+                       [--no-presence] [--record-max MIN] [--record-test-log MIN]
+                       [--rate-limit IP] [--recap SEC] [--report-err] [--service SERVICE]
+                       [--sitemap URL] [--no-sitemap] [--log-chk-sitemap] [--theme N]
+                       [--time-report [MIN]] [-v] [--truncate [N]] [--no-min] [--no-truncate]
+                       [--no-anonymize] [--no-underline] [--underline [N]] [--buffer N]
+                       [--status-every N] [--country CC,CC] [--exclude-country CC,CC] [-f]
+                       [-g REGEX] [--no-hostname] [--log-merge] [--status-header] [--no-pager]
+                       [-S TIME] [-U TIME] [--utc] [--version]
+
+Journal de l'application en temps réel : heure locale ISO sans doublons, chaque adresse IP
+remplacée par le nom de la personne déjà connectée (sinon nom DNS, sinon propriétaire du bloc
+d'adresses), présence des personnes, couleurs.
+
+options :
+  --accentuate-group NAME
+                        Contacts Odoo de l'ÉTIQUETTE de contact NOM (ex. Collaborateurs-2026)
+                        affichés en blanc gras sur bleu foncé ; l'étiquette doit exister, sinon
+                        arrêt
+  --accounts-only       1.191: only the lines of the adresses depuis which an Odoo account logged
+                        in (history and live); lines without an adresse stay; everything stays
+                        counted; g key to switch; ACCOUNTS_ONLY
+  --ack CODE            Marque un constat de l'analyse comme vérifié par un administrateur (CODE :
+                        les 6 caractères affichés après son titre, ex. [a1b2c3]) ; il est alors
+                        listé à part, hors du sommaire, pendant --ack-days, et revient si son
+                        nombre fait plus que doubler ; répétable ; puis fin du programme
+  --ack-days N          Avec --ack : jours pendant lesquels le constat reste vérifié (défaut : 30)
+  --ack-list            Liste les constats vérifiés par un administrateur (code, note, par qui,
+                        jusqu'à quand), puis fin du programme
+  --ack-note TEXT       Avec --ack : pourquoi c'est correct (ex. 'un bénévole, boucle du client
+                        web d'Odoo')
+  --advise [DAYS]       Analyse des problèmes des DAYS derniers jours (sans valeur : --days s'il
+                        est donné, sinon 14), comme la touche z : les journaux sont lus sans être
+                        affichés, puis les problèmes, leurs causes probables et les solutions
+                        recommandées sont affichés, comparés aux exécutions précédentes de
+                        --advise ; --since / --until choisissent une autre période
+  --alert-history       Historique des alertes des --days derniers jours (7 par défaut), par web-
+                        monitor.py --alert-history : attaques, arrêts d'Odoo, nginx, PostgreSQL et
+                        problèmes vus en direct par ce programme (touche !), alertes de web-
+                        monitor.py, bannissements et levées, refus de la porte ; puis quitte
+  --anonymize           Par défaut dans un terminal : adresses IP, courriels, identifiants et
+                        jetons affichés à l'écran remplacés par des pseudonymes stables
+                        (IP-4f2a9c, usager-9c1e03@anonyme.invalid ; noms des personnes :
+                        membre-4f2a9c, étiquettes de l'équipe : equipe-4f2a9c) ; le journal
+                        quotidien garde tout. Touche A : activer / désactiver en direct ; clé
+                        ANONYMIZE ; --no-anonymize : vraies valeurs
+  --app NAME            Application derrière nginx (profil apps/NOM.conf : odoo, bbb…) — détectée
+                        automatiquement par défaut
+  --apply               Avec --advise : après l'analyse, propose les corrections une à une, une
+                        question chacune (bannir les adresses avec nginx-log-audit.sh --ban, qui
+                        vérifie la liste blanche et son score ; ouvrir odoo-mail-retry.py pour les
+                        courriels en échec ; préchauffer Odoo avec odoo-warmup.py) ; terminal
+                        requis
+  --buffer N            Dernières lignes affichées gardées en mémoire pour la touche f (affichées
+                        de nouveau avec les options courantes) et la touche P (imprimées dans un
+                        fichier) : 0 = aucune (défaut : 200)
+  --changelog           Affiche le journal des modifications
+  --chime [N]           Bip (dans byobu/tmux aussi : voir les conseils affichés) quand une ligne
+                        affichée est une erreur : 0 = toute erreur (4xx, 5xx, ERROR d'Odoo), 1 =
+                        4xx, 2 = 5xx et 4xx (0 sans valeur)
+  --cms CMS             CMS du site : odoo (/wp-admin, xmlrpc.php, *.php… sont suspects),
+                        wordpress (pages normales) ou auto (défaut : un wp-config.php sous
+                        /var/www, /srv, /opt…)
+  -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/app-log-
+                        live.conf, puis le fichier personnel .app-log-live.conf ; options en
+                        MAJUSCULES : APP, CONNECTIONS, DAYS, DNS_MAX, ERRORS_ONLY, HEALTH,
+                        HIDE_IP, IDLE, LANGUAGE, LINES, LOG_DIR, LOG_KEEP_DAYS, LOG_MERGE,
+                        LOG_NGINX, MIN, NAMESPACE, NO_BANNED, NO_BAN_PROMPT, NO_CACHE, NO_HISTORY,
+                        NO_ISP, NO_KEYS, NO_LOG_FILE, NO_PRESENCE, NO_USER_AGENT, RECAP, SERVICE,
+                        SLOW, STATUS_HEADER, THEME, VERBOSE)
+  --config-merge        Réécrit le fichier de configuration à partir de la NOUVELLE configuration
+                        par défaut (exemple de la langue courante), en gardant les valeurs réglées
+                        dans le fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en
+                        FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis fin du
+                        programme
+  --connections PCT     Chaque minute, WARNING dans le flux quand une limite de connexions (chat /
+                        websocket d'Odoo, HTTP, PostgreSQL, nginx) est utilisée à PCT % ou plus,
+                        avec le paramètre à changer (défaut : 80; 0 = jamais)
+  --country CC,CC       N'affiche que les lignes dont la première adresse est dans ces pays (codes
+                        à deux lettres, par exemple CA,FR ; répétable). Les lignes sans adresse
+                        sont cachées
+  --daemon              Mode service (lancé par le service systemd app-log-live, voir --install-
+                        service) : ni écran ni clavier, le flux en direct (avec les journaux
+                        nginx) est écrit dans le journal quotidien et les problèmes dans
+                        l'historique des alertes, quels que soient les filtres d'affichage
+  --day-pager CMD       Commande qui affiche un journal quotidien avec ses couleurs (--show-day,
+                        touche # ; défaut : less -R ; less -r garde aussi les couleurs)
+  --days N              Jours d'historique des connexions lus dans le journal, fractions permises
+                        : 0.1 = 2,4 heures (défaut : 0 = tout l'historique du journal)
+  --diagnose            Diagnostic du site (pourquoi la page de maintenance s'affiche : service,
+                        ports d'Odoo, upstream nginx, pare-feu) et les versions de la
+                        configuration nginx avec leurs dates, puis quitte ; code 1 s'il y a un
+                        problème
+  --diagnose-host NOM   Avec --diagnose (ou la touche D) : vérifier aussi le certificat vu par
+                        Internet de ce nom (répétable), même s'il est servi par un AUTRE serveur
+  --disk-min GB         WARNING dans le flux quand l'espace libre de la partition des journaux
+                        (Odoo, nginx, journal systemd) passe sous GB gigaoctets (défaut : 5 ; 0 =
+                        jamais)
+  --display-host        Affiche l'hôte des lignes nginx (host=...) en fin de ligne (par défaut :
+                        non affiché)
+  --dns-max [N]         Names column (DNS, person, place…) of N characters, never truncating a
+                        longer name (default: 45 ; 20 without a value; by default names are cut at
+                        45: this option removes the cut)
+  --dns-max-truncate [N]
+                        Names column of N characters, longer names are CUT at N (the last
+                        character becomes « … ») (32 without value)
+  --errors-only         Seulement les erreurs et les requêtes suspectes (HTTP 400 et plus, WARNING
+                        / ERROR d'Odoo, traces, connexions échouées), pas les transactions
+                        normales ; commence par les 100 dernières erreurs trouvées dans
+                        l'historique (au moins 3000 lignes lues) ; touche X pour l'activer et la
+                        désactiver en cours d'exécution
+  --exclude-country CC,CC
+                        Cache les lignes dont la première adresse est dans ces pays (codes à deux
+                        lettres, par exemple US,CN ; répétable). Les adresses de pays inconnu sont
+                        gardées
+  --exclude-ip IP,IP    N'affiche pas les lignes de ces adresses ou réseaux (IP1,IP2,10.0.0.0/8) ;
+                        répétable
+  --export-ai [FILE]    Avec --advise (ou la touche z) : écrit aussi le sommaire, l'analyse, la
+                        chronologie de la période et les contrôles de cohérence dans un seul
+                        fichier Markdown, sans couleurs, à envoyer pour vérification (FICHIER par
+                        défaut : export-ai-HÔTE-AAAAMMJJ-HHMMSS.md dans le dossier d'état, mode
+                        600 ; pseudonymes quand --anonymize est actif)
+  -f, --follow          Accepté par compatibilité avec journalctl : le direct est le défaut
+                        (utiliser --no-follow pour s'arrêter après l'historique)
+  -g, --grep REGEX      N'affiche que les lignes dont le message correspond à cette expression
+                        régulière. Sans distinction de casse, sauf si REGEX contient une majuscule
+                        (comme journalctl)
+  --health MIN          Toutes les MIN minutes, SI quelque chose ne va pas (erreurs 5xx ou d'Odoo,
+                        courriels en échec, requêtes lentes, programme gourmand), affiche la santé
+                        et le détail dans le flux (défaut : 10; 0 = jamais)
+  -h, --help            affiche cette aide et quitte
+  --hide-addons         Cache les lignes INFO des modules d'Odoo (odoo.addons.*,
+                        odoo.models.unlink, odoo.modules.registry), sauf les erreurs (WARNING,
+                        ERROR, traces), les courriels envoyés et les fichiers générés (rapports
+                        PDF…) ; touche q à la volée
+  --hide-bots           1.191: hide the lines of the robots (robots.txt or sitemap requested,
+                        robot nom or User-Agent); they stay counted; p key to switch; HIDE_BOTS
+  --hide-ip             N'affiche pas l'adresse IP entre crochets après le nom (par défaut)
+  --hide-user-agent     Ne montre pas le texte du User-Agent des lignes nginx (la colonne du
+                        système d'exploitation reste)
+  --highlight WORDS     Mots surlignés en cyan dans les lignes affichées (virgule = plusieurs ; un
+                        mot tout en MAJUSCULES, comme POST, doit l'être dans la ligne ; les
+                        autres, sans tenir compte de la casse) ; « none » : aucun ; « +mot »
+                        ajoute un mot à la liste par défaut, « -mot » l'enlève
+                        (--highlight=+odoo,-POST). Défaut :
+                        POST,webclient,discuss,avatar,20-ans,21-ans,portes,ouvertes,-2026-. Clé
+                        HIGHLIGHT du fichier de configuration ; touche l du menu
+  --idle MIN            Minutes sans activité avant « plus d'activité » (défaut : 15)
+  --install-service     Installe et démarre le service systemd app-log-live (--daemon, démarré
+                        avec le serveur, relancé s'il s'arrête), puis quitte ; root
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --level N             Niveau de détail du tableau de bord et du résumé : 1 = verdict en une
+                        ligne … 5 = l'essentiel … 9 = tout (défaut : 9 ; touches 1 à 9 à la volée)
+  -n, --lines N         Messages d'historique affichés avant le direct (défaut : 50)
+  --live                Suivi en direct à l'écran (par défaut) ; pendant que le service app-log-
+                        live tourne, c'est lui qui écrit le journal quotidien et l'historique des
+                        alertes, cette session ne fait qu'afficher (touche # : le journal d'un
+                        jour)
+  --log-chk-sitemap     Rapport des réponses 404 des journaux nginx : les pages listées dans le
+                        sitemap (importantes), les chemins refusés volontairement et les autres
+                        (jamais existé) ; puis fin du programme
+  --log-dir DIR         Dossier du journal quotidien avec les couleurs (défaut : /var/log/app-log-
+                        live pour root, sinon ~/.local/state/app-log-live ; APP_LOG_LIVE_LOG_DIR,
+                        « off » : aucun)
+  --log-keep-days N     Journaux quotidiens gardés N jours, les plus vieux sont effacés (défaut :
+                        LOG_KEEP_DAYS de /etc/default/app-default.conf, sinon 180 ; 0 = jamais)
+  --log-merge           Affiche la ligne nginx et la ligne Odoo de la MÊME requête (même URL et
+                        même statut, à 2 secondes près) en UNE seule ligne : la partie nginx, puis
+                        les requêtes SQL et les temps d'Odoo. Demande --log-nginx ; une ligne
+                        nginx qui attend sa ligne Odoo est affichée seule après 3 secondes
+  --log-nginx           Ajoute les journaux nginx du site (accès et erreurs) dans le même flux,
+                        dans l'ordre des heures, avec le même préfixe de date et d'heure que
+                        l'application (LOG_NGINX du fichier de configuration)
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --min                 Le minimum d'information : sans nom de base ni « werkzeug », sans les
+                        lignes de fetchmail (sauf erreur) ; par défaut depuis 1.98 (clé MIN ;
+                        --no-min : tout)
+  --modules             Tableau des modules Odoo installés (nom, version, état, dates de
+                        modification et de création, auteur) puis quitte ; tri : --modules-sort ;
+                        touche M du menu
+  --modules-custom      Avec --modules (ou la touche M) : seulement les modules qui ne sont pas
+                        d'Odoo S.A.
+  --modules-latest [N]  Les N derniers modules installés (défaut : 10), avec la version actuelle
+                        d'Odoo, triés par date de modification, puis quitte ; touche L du menu
+  --modules-sort KEY    Tri du tableau des modules : name, date (modification, récents d'abord),
+                        created, version, author ou state ; « - » devant : ordre inverse (défaut :
+                        date). Clé MODULES_SORT du fichier de configuration
+  --modules-startup     Au démarrage, affiche d'abord le suivi des modules customs non-standard
+                        (les rlq* avec leur version, puis les autres hors Odoo S.A.), triés selon
+                        --modules-sort ; touche L pour les voir plus tard
+  --namespace NAMESPACE
+                        Namespace de journal (défaut : celui du service, détecté)
+  --no-anonymize        Affiche les vraies adresses IP, les vrais courriels et les vrais noms
+                        (annule --anonymize)
+  --no-ban-prompt       Ne propose pas de bannir une adresse bannie souvent (verdict « bannir » de
+                        nginx-log-audit.sh --investigate)
+  --no-banned           Pas d'étiquette [banni : …] (ne lit ni fail2ban ni les ipsets CrowdSec)
+  --no-cache            Ne lit ni n'écrit le cache permanent des adresses (nom DNS, propriétaire
+                        du bloc, pays : apps/_cache_ip.py)
+  --no-follow           Affiche les derniers messages puis s'arrête (pas de direct)
+  --no-history          Ne lit pas l'historique des connexions (noms de personnes appris seulement
+                        en direct)
+  --no-hostname         N'affiche pas le nom de l'hôte des lignes du journal (comme journalctl
+                        --no-hostname)
+  --no-html-journal     Pas de copie HTML du journal quotidien (app-log-live-DATE.html, lignes
+                        coupées à 140 caractères)
+  --no-isp              Aucune requête extérieure : pas de recherche du propriétaire du bloc
+                        d'adresses ni du pays (rdap.org, whois)
+  --no-keys             N'écoute pas le clavier (h : menu des touches, ? : informations de
+                        démarrage, Ctrl-G : tableau de bord, Ctrl-T : changements depuis la
+                        dernière fois)
+  --no-log-file         Pas de journal quotidien (le direct n'est écrit nulle part, sauf à
+                        l'écran)
+  --no-min              Tout afficher : nom de la base, « werkzeug », lignes de fetchmail (annule
+                        --min ; MIN=no)
+  --no-pager            Accepté par compatibilité avec journalctl : la sortie n'est jamais paginée
+  --no-presence         Pas de suivi de présence (connexions, déconnexions, inactivité)
+  --no-sitemap          Pas de vérification du sitemap : pas de colonne d'étiquette ; les pages
+                        404 sont comptées comme avant
+  --no-truncate         Lignes du journal entières à l'écran, même très longues (annule
+                        --truncate)
+  --no-underline        Aucune ligne soulignée (comme --underline 0)
+  --no-user-agent       Ne lit pas le User-Agent dans le journal d'accès nginx (les robots ne sont
+                        alors reconnus que par leur nom ou robots.txt)
+  --not-found           Seulement les requêtes dont la réponse est 404 (page introuvable) ; le
+                        résumé liste TOUTES ces pages avec leur nombre
+  --only TEXT           Seulement les lignes qui contiennent TEXTE (nom, adresse, URL, module…,
+                        sans tenir compte de la casse) ; répétable : l'un OU l'autre
+  --profile [SECONDS]   Échantillonne le Python de l'application (tous les workers d'Odoo) pendant
+                        SECONDES (défaut 60) avec py-spy, installé s'il manque, sans l'arrêter ;
+                        montre ensuite où va le temps processeur et quelles fonctions le
+                        retiennent, puis quitte
+  --rate-limit IP       Détail des refus 429 (limitation de débit nginx) d'UNE adresse d'après les
+                        journaux nginx : URL, zone limit_req, pointes, effets, quoi changer ; puis
+                        quitte
+  --recap SEC           Quand quelqu'un se connecte, ré-affiche avec son NOM ses lignes des SEC
+                        dernières secondes, affichées plus haut sans nom (défaut : 120; 0 =
+                        jamais)
+  --record-max MIN      Un enregistrement de test (touche R) s'arrête de lui-même après MIN
+                        minutes (défaut : 60 ; 0 refusé, 60 au maximum) ; clé RECORD_MAX
+  --record-test-log MIN
+                        Enregistre un test sans le clavier : commence avec le direct, s'arrête
+                        après MIN minutes, écrit l'archive .tar.xz à envoyer pour analyse, puis
+                        quitte (même contenu que la touche R ; dossier : ~USAGER/app-log-live-
+                        records sous sudo, sinon LOG_DIR/records)
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --request-length      Affiche la longueur de la requête des lignes nginx (rl=) dans sa propre
+                        colonne avant le GET (par défaut : non affichée)
+  --service SERVICE     Unité systemd à suivre (défaut : détectée)
+  --show-day [DATE]     Affiche le journal quotidien de DATE (AAAA-MM-JJ, ou N = il y a N jours ;
+                        défaut : aujourd'hui) avec --day-pager (less -R), couleurs gardées, puis
+                        quitte
+  --show-ip             Affiche l'adresse IP entre crochets après le nom (par défaut : masquée ;
+                        HIDE_IP=no dans le fichier de configuration)
+  -S, --since TIME      Affiche les lignes à partir de TEMPS : AAAA-MM-JJ [HH:MM[:SS]] [Z ou
+                        +HH:MM], HH:MM[:SS] (aujourd'hui), today, yesterday, @EPOCH, now, ou
+                        relatif (-2h, '-30 min', '0.5 day', '3 days ago'). Heure locale, ou UTC
+                        avec --utc
+  --sitemap URL         sitemap.xml d'Odoo (adresse http ou https ; par défaut :
+                        https://www.rencontres-linux.quebec/sitemap.xml) : les pages 404 qui y
+                        figurent sont des pages importantes qui n'existent plus (comptées dans la
+                        santé) ; les autres pages 404 n'ont jamais existé (attaques : non
+                        comptées) ; les chemins refusés volontairement par --disable-uri sont
+                        étiquetés [désactivé] (non comptés). Étiquette avant la colonne OS
+  --slow SECONDS        Requêtes Odoo plus lentes que SECONDES (SQL + Python) : durées en orange,
+                        en rouge à 3 fois le seuil, avec le total (défaut 5 ; 0 : désactivé)
+  --status-every N      Barre d'état en vidéo inverse après toutes les N lignes affichées :
+                        tentatives d'injection SQL, 4xx, 5xx, adresses bannies, requêtes lentes
+                        depuis le dernier rapport détaillé (Ctrl-T ou g) ; 0 = jamais (défaut :
+                        automatique, les deux tiers de la hauteur du terminal)
+  --status-header       La date et le nom de l'hôte ne sont pas affichés au début de chaque ligne
+                        : l'heure reste sur chaque ligne, et la date et le nom de l'hôte sont
+                        affichés dans la barre d'état (date et hôte de la dernière ligne)
+  --steps-line          Les étapes d'un enregistrement de test (touche N) sur UNE ligne blanche en
+                        vidéo inverse, mise à jour à chaque étape (écran seulement) ; touche F du
+                        menu ; STEPS_LINE du fichier de configuration
+  --summary             Affiche aussi le résumé de la session à la fin d'un --no-follow (avec
+                        Ctrl-C, toujours affiché)
+  --suspect             Seulement les requêtes suspectes (WordPress, .php, .env, .git,
+                        sauvegardes, traversée de répertoires…)
+  --theme N             Thème de couleurs (1.161) : 0 = les couleurs du terminal (défaut) ; 1 =
+                        fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé. Chaque couleur est remplacée par la plus proche
+                        qui se lit sur ce fond (python3 apps/_theme.py --demo les montre). THEME
+                        dans le fichier de configuration ; aussi dans /etc/default/app-
+                        default.conf pour tous les programmes
+  --time-report [MIN]   Toutes les MIN minutes, le même rapport que Ctrl-T (ce qui a changé depuis
+                        le dernier affichage) (60 sans valeur)
+  --truncate [N]        Par défaut dans un terminal : une ligne du journal plus large que N
+                        colonnes (sans N : $COLUMNS - 10) est raccourcie en « début … deux
+                        derniers mots » (URL longues) ; les menus et les rapports ne sont jamais
+                        coupés ; le journal quotidien garde les lignes entières. Clé TRUNCATE ;
+                        --no-truncate : lignes entières
+  --unack CODE          Retire la vérification d'un constat (il est de nouveau analysé comme
+                        d'habitude) ; répétable ; puis fin du programme
+  --underline [N]       Une ligne du journal sur N soulignée à l'écran, jusqu'à 80 pour cent de la
+                        largeur de l'écran (sans N : 10 ; par défaut : 10 ; 0 = aucune) ; touche U
+                        du menu ; UNDERLINE du fichier de configuration
+  --uninstall-service   Arrête, désactive et retire le service systemd app-log-live, puis quitte ;
+                        root
+  -U, --until TIME      N'affiche que les lignes AVANT TEMPS (mêmes formats que --since) ; une
+                        date seule inclut toute la journée. En direct, le programme s'arrête à ce
+                        moment
+  --utc                 Heures en UTC : l'heure de chaque ligne, et les heures données à --since /
+                        --until sans fuseau (défaut : heure locale)
+  -v, --verbose         Affiche chaque commande externe exécutée
+  --version             affiche la version et quitte
+  --visitor-report MIN  1.191: every MIN minutes, the visitors depuis the last report: différent
+                        adresses (Odoo accounts, team, robots, anonymous), pages and requêtes per
+                        person; % key: at once; 0 = never (default 60); VISITOR_REPORT
+  --warmup-lines        1.199 : affiche chaque requête d'odoo-warmup.py une par une (par défaut :
+                        une ligne de résumé par préchauffage ; ses erreurs sont toujours
+                        affichées)
+  --watch [TEXT]        Surveille les requêtes dont l'URL contient TEXTE (virgule = plusieurs ;
+                        sans valeur : registration, les inscriptions aux événements) : nombre,
+                        erreurs, durée médiane / 95e centile / maximum, lenteurs (--slow) et
+                        inscriptions confirmées, dans Ctrl-G, Ctrl-T et l'état de santé ; pages
+                        les plus vues avec leurs visiteurs et robots, et pour les adresses
+                        /survey/ chaque sondage (titre lu dans PostgreSQL, billet compris) avec
+                        ses accès et envois (ex. --watch journee-portes-ouvertes,/survey/). Ne
+                        filtre PAS l'affichage : pour ne voir que ces lignes, ajouter --only avec
+                        le même texte
+```
+<!-- AIDE:FIN -->
