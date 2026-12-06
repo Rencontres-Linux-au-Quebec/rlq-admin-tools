@@ -8634,6 +8634,24 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.111.20261206.162115 - Names of the log files read are always shown
+
+- Reason for the request: to see how the environment is detected and which files are read; on YunoHost, with one access log per domain, the operator could not tell which files `--investigate` and `--unban-low-score` read.
+- Changes: after the log files are chosen, `nginx-log-audit.sh` always prints on stderr the access and error files it reads: "Journal d'accès lu" for one file (Odoo), or the list of the files matched by the profile pattern (YunoHost, `*-access.log` and `*-error.log`). Stderr keeps the report on stdout unchanged. Four new fragments in `lang/nginx-log-audit.en.po`. `SCRIPT_VERSION` set to 2.111.20261206.162115.
+- Bugs fixed: none (new display). Note for YunoHost: the pattern `*-access.log` does not match the file `access.log` (no domain prefix) nor `error.log`; those files are not read by the audit. This is unchanged.
+- Garde-fous et cas limites traités: an error pattern that matches no file prints "(aucun ne correspond ...)" instead of an empty entry; no change to which files are read.
+- Vérifications effectuées: `bash -n`; Odoo case with one dev journal (names shown); YunoHost case with three domain journals matched by the pattern (names shown, error files listed).
+- Action required: aucune. Si vous voulez que `access.log` et `error.log` (journaux du serveur par défaut de YunoHost) soient lus aussi, dites-le : il faudra changer le motif du profil.
+
+### 2.110.20261206.160725 - Unreadable dev journal reported as unreadable, not as a missing prod file
+
+- Reason for the request: on odoo-dev, the command reported that it looked for a prod access log, although the dev log (rencontres_linux_quebec_dev-access.log) exists.
+- Changes: auto-detection of the environment (`nginx-log-audit.sh` without argument, Odoo profile) records the journals that exist but cannot be read by the running user (`ILLISIBLES`). When none is readable and one exists, the error names the file and the user, and asks for sudo or for the read permissions. The message for no journal at all is unchanged. Two new fragments in `lang/nginx-log-audit.en.po`. `SCRIPT_VERSION` set to 2.110.20261206.160725.
+- Bugs fixed: symptom: "ERREUR: aucun fichier /var/log/nginx/rencontres_linux_quebec_{prod,dev,lab}-access.log trouvé." while the dev journal exists. Diagnosis: the test `-r` is false for a user who cannot read the file (mode 600 or group adm), and the message then lists the three environments, prod first, as if the prod file were the one expected. Correction: the existing unreadable file is named.
+- Garde-fous et cas limites traités: a prod journal that is unreadable while the dev one is readable still selects dev (readable files are chosen as before); several readable journals still stop with the "plusieurs jeux" message; no change when the user is root or when an environment is given explicitly (`dev`, `lab`, `prod`).
+- Vérifications effectuées: `bash -n`; run as a non-root user with the dev journal mode 600 (new message, exit 1); run as root with the dev journal readable (dev selected as before); run with no journal (unchanged message).
+- Action required: sur odoo-dev, si la commande est lancée sans sudo, lancez-la avec sudo, ou donnez la lecture du journal à l'utilisateur qui la lance. Sinon, aucune action.
+
 ### 2.109.20261206.133820 - New strong sign: sweep of script files that do not exist (web shell search)
 
 - Title: an address that asks for many distinct script files (.php, .asp, .jsp, .cgi) never served gets the strong sign

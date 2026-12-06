@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.109.20261206.133820"
+readonly SCRIPT_VERSION="2.111.20261206.162115"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2036,15 +2036,27 @@ log "Application : $APP_LABEL ($APP_DETECTION)"
 if [[ "$APP_NAME" != "odoo" ]]; then
     ENV="$APP_NAME"
 elif [[ -z "$ENV" ]]; then
+    # 2.110: a journal that exists but that this user cannot read is named as such (it was reported as "not found", which
+    # sent the operator looking for the prod file on a dev server).
     TROUVES=()
+    ILLISIBLES=()
     for env_candidat in prod dev lab; do
-        [[ -r "/var/log/nginx/rencontres_linux_quebec_${env_candidat}-access.log" ]] && TROUVES+=("$env_candidat")
+        journal_candidat="/var/log/nginx/rencontres_linux_quebec_${env_candidat}-access.log"
+        if [[ -r "$journal_candidat" ]]; then
+            TROUVES+=("$env_candidat")
+        elif [[ -e "$journal_candidat" ]]; then
+            ILLISIBLES+=("$journal_candidat")
+        fi
     done
     if (( ${#TROUVES[@]} == 1 )); then
         ENV="${TROUVES[0]}"
     elif (( ${#TROUVES[@]} > 1 )); then
         echo "ERREUR: plusieurs jeux de logs (${TROUVES[*]}) sont présents sur ce serveur — précisez explicitement" >&2
         echo "        '$0 ${TROUVES[0]}' ou '$0 ${TROUVES[1]}', l'auto-détection ne peut pas choisir pour vous." >&2
+        exit 1
+    elif (( ${#ILLISIBLES[@]} > 0 )); then
+        echo "ERREUR: journal présent mais illisible pour l'utilisateur $(id -un) : ${ILLISIBLES[*]}" >&2
+        echo "        lancer avec sudo ou corriger les droits de lecture." >&2
         exit 1
     else
         echo "ERREUR: aucun fichier /var/log/nginx/rencontres_linux_quebec_{prod,dev,lab}-access.log trouvé." >&2
@@ -2109,6 +2121,20 @@ fi
 if [[ ! -r "$ACCESS_LOG" ]]; then
     echo "ERREUR: impossible de lire $ACCESS_LOG" >&2
     exit 1
+fi
+# 2.111: the files read are always named (on stderr, so that the report on stdout is unchanged): with a profile pattern (YunoHost:
+# one log per domain), each file matched by the pattern, otherwise the one log of the environment.
+if [[ -n "$ACCESS_GLOB" ]]; then
+    echo "Journaux d'accès lus :" >&2
+    printf '  - %s\n' "${MULTI_ACCESS[@]}" >&2
+else
+    echo "Journal d'accès lu : $ACCESS_LOG" >&2
+fi
+if [[ -n "$ERROR_GLOB" ]]; then
+    echo "Journaux d'erreur lus :" >&2
+    if (( ${#MULTI_ERROR[@]} > 0 )); then printf '  - %s\n' "${MULTI_ERROR[@]}" >&2; else echo "  (aucun ne correspond à $ERROR_GLOB)" >&2; fi
+else
+    echo "Journal d'erreur lu : $ERROR_LOG" >&2
 fi
 
 # --- --init-all : remplace les 3 logs (access/error/catchall) par la fusion de TOUTES leurs rotations connues
