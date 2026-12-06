@@ -8452,6 +8452,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.107.20261205.211747 - Report: no more "sort: write failed: Broken pipe", no em dash in the statistics
+
+- Title: the statistics report (--stats and the end of the normal report) no longer prints "sort: write failed: 'standard output': Broken pipe" before the Top 15 / Top 10 sections, and its lines no longer contain em dashes.
+- Reason: on the production server, the report showed "sort: write failed: 'standard output': Broken pipe" and "sort: write error" before "Top 15 chemins bloqués", "Top 10 chemins demandés" and "Top 10 IP". The user asked why the tests had not detected it.
+- Changes:
+  - The cause is in apps/_traduire.py (fixed in 1.7, see that section): the program was launched with SIGPIPE ignored.
+  - Display of the statistics section without em dash (CLAUDE.md, section 1): " STATISTIQUES : ", "200 - OK" (status and description), "..., pas un blocage nginx.", "... depuis : vérifiez la", "(... trouvée : annotation ignorée)", "(upgrade, ex. passage en websocket)". lang/nginx-log-audit.en.po: msgids and translations updated.
+  - New test test_nginx_log_audit.ChkNginxLogs.test_stats_gros_journal_sans_broken_pipe: --stats on a log of 22000 requests, launched with --lang fr (through apps/_traduire.py): no "Broken pipe", no "write failed", no unexpected stop, the three Top sections present, no em dash in the statistics section.
+  - Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, nginx-tools-tests/test_nginx_log_audit.py, CHANGELOG.md.
+- Bugs fixed:
+  - Symptom: "sort: write failed: 'standard output': Broken pipe" (3 times) in the report of a real log.
+  - Diagnosis: see apps/_traduire.py 1.7. The tests did not see it because all their logs are small: the output of "sort" stays under the pipe buffer (64 KiB), so it is fully written before "head" closes the pipe and no write fails. With 22206 requests in production, the output of sort is larger and the write after "head -15" fails.
+  - Fix: apps/_traduire.py restores SIGPIPE before launching the program; the new test uses a real-size log.
+- Safeguards and edge cases: the test checks both the error message and the absence of "ARRÊT INATTENDU" (ERR trap), since a pipeline stopped by SIGPIPE under pipefail must stay protected by "|| true" (already the case in these sections).
+- Checks: ShellCheck 0.11 (no report); the new test fails on main ("Broken pipe") and passes with the fix; test_nginx_log_audit, test_i18n, test_anonymiser, test_conventions: same failures as on main (pre-existing), none added.
+- Action required: none (update the suite on the servers).
+
 ### 2.106.20261205.095611 - YunoHost: the logs of every domain are read (pattern of the profile)
 
 - Title: the profiles that name their logs with a pattern (YunoHost: "*-access.log", "*-error.log", one log per domain) are read.
@@ -11080,6 +11097,22 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.194.20261021.130912 - Current version. Earlier history archived outside the repository.
 
 ## apps/_traduire.py
+
+### 1.7.20261205.211747 - SIGPIPE restored BEFORE launching a program in French
+
+- Title: a bash program relaunched in French by apps/_traduire.py now runs with the default SIGPIPE behaviour.
+- Reason: nginx-log-audit.sh printed "sort: write failed: 'standard output': Broken pipe" in its report on the production server.
+- Changes:
+  - main(): signal.signal(SIGPIPE, SIG_DFL) is now called BEFORE os.execvp() (French display without anonymization), not only before the translated path.
+  - New test test_i18n.MecanismeTraduire.test_sigpipe_par_defaut_pour_le_programme_lance: "seq 300000 | sort -n | head -1" through the translator, with --lang fr and in English: no "Broken pipe", SIGPIPE not ignored (/proc/self/status, SigIgn).
+  - Files: apps/_traduire.py, nginx-tools-tests/test_i18n.py, CHANGELOG.md.
+- Bugs fixed:
+  - Symptom: "sort: write failed: 'standard output': Broken pipe" and "sort: write error" in the output of the bash programs (nginx-log-audit.sh, and potentially nginx-hardening.sh, odoo-update-module.sh, odoo-backup.sh, sync-crowdsec-blocklist.sh) whenever a "... | head" read a large output.
+  - Diagnosis: Python starts with SIGPIPE ignored. An ignored signal is inherited through exec, and bash cannot reset a signal ignored on entry. In French, when a configuration file exists or --lang fr is given, apps/_i18n.sh relaunches the program through apps/_traduire.py, which replaced itself with the program by os.execvp() BEFORE restoring SIGPIPE: the whole program, and every command it starts, ran with SIGPIPE ignored. "sort" then got a write error (EPIPE) instead of stopping silently when "head" closed the pipe. In English, subprocess.Popen() already restored SIGPIPE: only French was affected.
+  - Fix: SIGPIPE restored before the exec.
+- Safeguards and edge cases: the other paths (translation, anonymization) are unchanged; the program still stops silently when its own reader closes early ("| head"), like cat or grep.
+- Checks: the new test fails before the fix and passes after; test_i18n.MecanismeTraduire: 6 tests OK; ruff: no report.
+- Action required: none (update the suite on the servers).
 
 ### 1.6.20261022.231529 - Code comments translated to English
 

@@ -751,6 +751,28 @@ class ChkNginxLogs(EnvTest):
         self.assertRegex(bloc, r"Tablette\s+0 \( *0\.0%\)")
         self.assertRegex(bloc, r"Total\s+3 visiteurs humains probables")
 
+    # --- 2.107: --stats on a REAL-SIZE log, launched in French through apps/_traduire.py -----------------------------------
+    def test_stats_gros_journal_sans_broken_pipe(self):
+        """The Top 15 / Top 10 sections end with "sort | head". With 22000 requests the output of sort exceeds the pipe buffer
+        (64 KiB): if SIGPIPE is ignored (program relaunched by apps/_traduire.py < 1.7, configuration file or --lang fr), sort
+        printed « sort: write failed: 'standard output': Broken pipe » in the middle of the report. The small logs of the other
+        tests never showed it."""
+        import datetime
+        d = datetime.date.today().strftime("%d/%b/%Y")
+        lignes = [f'10.{i % 250}.{(i // 250) % 250}.{i % 7 + 1} - - [{d}:10:00:00 -0400] "GET /page/{i} HTTP/1.1" {404 if i % 9 == 0 else 200} 300 "-" "Mozilla/5.0 Chrome/150"\n'
+                  for i in range(22000)]
+        with open(os.path.join(self.logs, "rencontres_linux_quebec_prod-access.log"), "w") as f:
+            f.writelines(lignes)
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--stats", "--no-prompt", "--lang", "fr"])
+        self.assertNotIn("Broken pipe", out + err)
+        self.assertNotIn("write failed", out + err)
+        self.assertNotIn("ARRÊT INATTENDU", out + err)
+        for titre in ("Top 15 chemins bloqués", "--- Top 10 chemins demandés", "--- Top 10 IP"):
+            self.assertIn(titre, out)
+        section = out[out.index(" STATISTIQUES : "):out.index("--- Appareils des visiteurs")]
+        self.assertRegex(section, r"\n +[0-9]+ \( *[0-9.]+%\) 200 - OK\n")
+        self.assertNotIn("\u2014", section)                                # em dash: forbidden in the display (CLAUDE.md, section 1)
+
     # --- 2.5 : preuves avant un bannissement (toutes les sources) ----------------------------------------------------
     def _preuves(self, ip, dig=None, getent="exit 2", journal="", f2b="", catchall="", site="", option="--ban"):
         """Lance --ban en interactif (refus faute de réponse) et renvoie la sortie sans couleurs."""
