@@ -46,4 +46,64 @@ Audits (default) or installs/repairs (`--update`) the server's baseline in numbe
 * **Privileges.** `--check` works as a normal user with an incomplete picture; `--update` is refused immediately without root, before taking the lock.
 
 ## Options
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage: nginx-hardening.sh [OPTION]...
+Initial setup and audit of the server (nginx, firewall, Odoo, fail2ban, logs, e-mail). By default (without --update):
+check only, nothing is changed.
+
+Options (in alphabetical order):
+  --anonymize                  anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE
+  --app NAME                   application behind nginx (profile apps/NAME.conf: odoo, bbb…); detected by default
+  --backup NAME                with --rollback: backup to restore (default: the most recent; list: ls /var/backups/nginx-hardening/archives)
+  --badrequests-gate           avec --update : la jail nginx-badrequests bannit par nginx-log-audit.sh (action nginx-gate-ban), jamais directement (copie .bak avant, contrôle fail2ban) ; clé BADREQUESTS_GATE
+  --cdn NAME                   CDN in front of the sites: none (default) or cloudflare (real address of the visitor from CF-Connecting-IP)
+  --changelog                  show the change log
+  --check                      check only (default behaviour)
+  -c, --config FILE            configuration file to read ALONE (default: /etc/default/nginx-hardening.conf then ~/.nginx-hardening.conf)
+  --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+  --cron-threads N             cron threads of Odoo (max_cron_threads) for the memory-limit suggestion of step 6 (default: odoo.conf or run.sh, otherwise 2)
+  --disable-ipv6               désactive IPv6 (sysctl, ufw IPV6=no, écoutes [::] de nginx retirées) selon l'application ; refusé si IPv6 est utilisé ; avec --update ; --yes sans question
+  --disable-nfs                arrête rpcbind (seul NFS en a besoin) ; refusé si un montage NFS est actif ; avec --update ; --yes sans question
+  --disable-uri CHEMIN         refuses (404) this path in the Odoo site, all languages (e.g. /shop): file snippets/uri-desactivees.conf; repeatable
+  --dns-refresh                resolve the DNS names of the white list (dynamic addresses); --update only when an address changed (cron every 15 min)
+  --enable-ipv6                réactive IPv6 (annule --disable-ipv6 : sysctl, ufw IPV6=yes, fichiers nginx restaurés) ; avec --update ; --yes sans question
+  --enable-nfs                 remet rpcbind en service (annule --disable-nfs) ; avec --update ; --yes sans question
+  --enable-uri CHEMIN          restores a path refused by --disable-uri; repeatable
+  -h, --help                   show this help and exit
+  --ipv6-accept               ouvre à nouveau le trafic IPv6 entrant (annule --ipv6-drop) ; avec --update ; --yes sans question
+  --ipv6-drop                  bloque le trafic IPv6 entrant de l extérieur (lo reste ouvert, fragments IPv6 rejetés avant conntrack) ; refusé si une session SSH IPv6 est ouverte ; avec --update ; --yes sans question
+  --lang LANG                  display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --log-retention-months N     durée de conservation des journaux visée par l'étape 11 (1 à 24 mois, défaut : 6)
+  --mail-from ADDRESS          sender of the suite's emails (default: the relay user name)
+  --mail-host HOST             SMTP relay for the Python and Bash programs' emails (step 0d; asked the first time with --update)
+  --mail-port PORT             SMTP relay port (default: 587)
+  --mail-security MODE         encryption: starttls (default), ssl or none
+  --mail-setup                 ask the email configuration again (with --update)
+  --mail-to ADDRESS            recipient of the suite's emails (alerts, reports)
+  --mail-user NAME             SMTP relay user name (the password is asked for, never passed as an option)
+  --menu                       interactive menu of the common operations (dialog if installed; terminal required)
+  --odoo-conf FILE            Odoo configuration (default: first file found among --odoo-conf-paths)
+  --odoo-conf-paths LIST       paths (space-separated; * patterns allowed) where to look for the Odoo configuration (default: /etc/odoo/odoo-linux_meetup.conf
+                               /opt/odoo/erplibre/config.conf /etc/odoo/*.conf…)
+  --odoo-gevent-port PORT      Odoo gevent (websocket) port to check (default: the one in the Odoo configuration)
+  --odoo-http-port PORT        Odoo HTTP port to check (default: the one in the Odoo configuration)
+  --odoo-list-db-off           avec --update : list_db = False dans la configuration d'Odoo (copie .bak avant, contrôle de lecture) ; redémarrer Odoo ensuite ; clé ODOO_LIST_DB_OFF
+  --odoo-preload-statics       with --update: the main process of Odoo lists the static folders once, before its workers (module rlq_preload_statics); key ODOO_PRELOAD_STATICS
+  --odoo-service NAME         Odoo systemd unit (default: detected)
+  --odoo-trim-addons-path      with --update: addons_path reduced to the folders that hold an installed module (.bak copy before); key ODOO_TRIM_ADDONS_PATH
+  --rename-from NAME           old public DNS name to replace in nginx (step 0e; with --rename-to and --update)
+  --rename-to NAME             new public DNS name: nginx and the Let's Encrypt certificate are redone for this name (without --rename-from, the old name is looked up in nginx)
+  --report-err                 print at the end an error report to copy and paste (program, version, server,
+                               failures, warnings); disables colours and interactive questions
+  --revert-base                retire les fichiers installés par ce programme (journal) et remet leurs copies ; sur YunoHost, relance « yunohost tools regen-conf nginx » ; confirmation, sauf --yes
+  --rollback                   restores the most recent backup (or --backup NAME) of the nginx and fail2ban configuration, after confirmation
+  --test-rules                 tests the nginx rules with curl requests (read only): expected refusals and pages served, exit 1 if a case fails
+  --timezone ZONE              server time zone (default: America/Montreal, asked the first time; none = leave untouched)
+  --update                     install or update what is missing (modified files are backed up)
+  -v, --verbose                show every command run
+  --version                    show the version and exit
+  --workers N                  number of workers for the memory-limit suggestion (step 6)
+  --yes                        with --rollback, --disable-uri, --enable-uri or --update: apply without asking (--update: generic nginx configuration, step 0f, and filter nginx-sqli, step 9b bis; backup and back to the previous state if nginx -t or fail2ban refuse)
+```
+<!-- AIDE:FIN -->

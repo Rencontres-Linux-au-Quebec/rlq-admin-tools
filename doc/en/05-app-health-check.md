@@ -17,4 +17,50 @@ app-health-check.py --create-config              # detect values on this server 
 `--create-config [PATH]` detects values (application, ports, names) and writes the default file (`--force` replaces an existing one after making a backup copy). Keys: `APP`, `LANGUAGE`, `TARGET`, `VERBOSE`. Application-specific behavior comes from the profile `apps/odoo.conf` / `apps/bbb.conf` (overridable in `/etc/default/nginx-tools-odoo.conf` / `-bbb.conf`).
 
 ## Options
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage: app-health-check.py [--anonymize] [--app NAME] [--changelog] [--changes]
+                           [--check-email-dns] [-c FILE] [--config-merge] [--create-config [PATH]]
+                           [--force] [-h] [--json] [--lang LANG] [--menu] [--report-err]
+                           [--target {local,external}] [--test-email] [--traversal-only] [-v]
+                           [--version]
+
+Health check of nginx + Odoo
+
+options:
+  --anonymize           Anonymizes what is displayed (IP addresses, emails, identifiers, tokens)
+                        with stable pseudonyms; key ANONYMIZE
+  --app NAME            Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected
+                        automatically by default
+  --changelog           Show the change log (version numbers in color on a terminal)
+  --changes             Add to the report what changed since the previous run (new failures,
+                        resolved checks); every run is saved
+  --check-email-dns     Check the alert e-mail: SMTP relay, MX, SPF, DMARC, DKIM (records to add)
+  -c, --config FILE     This configuration file ALONE (default: /etc/default/app-health-
+                        check.conf, then ~/.app-health-check.conf; command-line options in the
+                        file: APP, LANGUAGE, TARGET, VERBOSE)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        of the current language), keeping the values set in the file read until
+                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                        that file only). Then exit
+  --create-config [PATH]
+                        Create the configuration file by detecting the values on this server
+                        (default: /etc/default/app-health-check.conf)
+  --force               With --create-config: replace an existing file (backup copy made)
+  -h, --help            show this help message and exit
+  --json                Print the results as JSON on standard output (the readable text goes to
+                        standard error)
+  --lang LANG           Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --menu                interactive menu of the common operations (dialog if installed; terminal
+                        required)
+  --report-err          Print at the end an error report to copy and paste (program, version,
+                        server, failures, warnings)
+  --target {local,external}
+                        Connection mode (required, except with --create-config)
+  --test-email          DNS checks of the e-mail, then actually send a test e-mail
+  --traversal-only      Only the traversal test of the query string (--target required): one line
+                        [OK] or [FAIL]; run by nginx-hardening.sh --update
+  -v, --verbose         Show the Odoo version, the database, and each HTTP request
+  --version             show program's version number and exit
+```
+<!-- AIDE:FIN -->

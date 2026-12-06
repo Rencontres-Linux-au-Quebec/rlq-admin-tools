@@ -4318,6 +4318,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-docs.py
 
+### 1.12.20261205.223257 - Help always visible on GitHub, glossary page, sorted program list
+
+- Title: the option lists are written in the French and English pages (visible on GitHub), a glossary page is added, and the program list of the overview is sorted alphabetically.
+- Reason: request of the administrator on 2026-12-05: the "Toutes les options" section of the app-log-live page showed only the {{HELP}} marker on GitHub, so the options did not appear; a glossary for volunteers who do not know the programs, acronyms and software (NGINX, iptables, fail2ban...); the program list in 00-overview.md sorted alphabetically.
+- Changes:
+  - doc/build_docs.py 1.9: the help is kept in the sources between the markers <!-- AIDE:DEBUT --> and <!-- AIDE:FIN -->; new option --sync-help rewrites those blocks from the current --help of each program (doc/en and doc/fr); the build regenerates them; --check fails with "STALE help blocks" when a source block is out of date. The {{HELP}} marker is still accepted.
+  - doc/fr/*.md and doc/en/*.md: the 19 program pages carry their real help block in both languages (38 blocks).
+  - doc/fr/00-overview.md: program table sorted by name; reference pages in a separate list (permissions, tests, glossary).
+  - doc/fr/24-glossary.md and doc/en/24-glossary.md (new): glossary by theme (servers and web, network, security and firewall, Linux and logs, Odoo and BigBlueButton, virtualization, development tools, program vocabulary).
+- Bugs fixed:
+  - Symptom: the "Toutes les options" section of the app-log-live page (and the other program pages) showed only "{{HELP}}" on GitHub; the options were visible only on the generated site.
+  - Diagnosis: the marker is replaced at build time only; the source file, which GitHub shows, kept the marker.
+  - Correction: the source holds the real help; the build still regenerates it, so it cannot go stale unnoticed (--check).
+- Safeguards and edge cases: the help blocks are generated from the programs, with the same filters as before (configuration lines and option group headings removed, personal addresses masked for the published pages). The old {{HELP}} marker remains supported. Alphabetical sort applies to program rows only; reference pages stay in their own list.
+- Checks performed: python3 doc/build_docs.py --sync-help then --check: 50 pages validated, help blocks up to date; nginx-tools-tests/test_odoo_docs.py: 10 tests OK; nginx-tools-tests/test_docs.py: 14 tests OK, 2 known failures (personal data test, see action required); link and anchor check of both languages (the table of contents and the links of the overview and the glossary resolve); the prose of the changed pages contains no forbidden typographic character (the help blocks reproduce program output, where only the em dash is forbidden).
+- Action required: (1) decide whether the public site domain is allowed in the documentation (the personal data test flags the default --sitemap URL of app-log-live.py); (2) the help output of some programs still contains em dashes (program code, not changed here); a later change to those programs should replace them with "-".
+
 ### 1.11.20261205.220745 - Markdown files with NN-slug names, links between pages, French pages for non-root users
 
 - Title: --target markdown writes NN-slug.md files, the links between pages work on the site, and the French pages are rewritten for non-root users first, then advanced options with the sudo role.

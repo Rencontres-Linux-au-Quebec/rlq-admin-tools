@@ -65,4 +65,93 @@ sudo host-perf-audit.py --guest-sync --guest-run --guests 101,104,105   # copie 
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : host-perf-audit.py [--anonymize] [--apply] [--changelog] [-c FILE] [--config-merge]
+                          [--csv FILE] [--duration TIME] [--export-ai [FILE]]
+                          [--guest-command CMD] [--guest-run] [--guest-sync] [--guests IDS]
+                          [--health] [-h] [--inside] [--install-timer] [--interval SECONDS]
+                          [--io-latency [MS]] [--lang LANG] [--menu] [--no-collect] [--no-guests]
+                          [--notify] [--report-err] [--sync-git MODE] [--sync-source FOLDER]
+                          [--top N] [--uninstall-timer] [-v] [--version] [--yes]
+
+Ce qui limite les performances d'un hôte Proxmox (ou de tout serveur Linux) : processeur, mémoire,
+disques, réseau, ZFS, invités — mesuré sur une durée choisie, avec un verdict, la réponse à « des
+disques SSD sont-ils justifiés ? » et les réglages à changer.
+
+options :
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --apply               Après le rapport, appliquer les réglages SANS RISQUE un par un avec
+                        confirmation (compression / atime / recordsize d'un dataset ZFS, maximum
+                        de l'ARC, vm.swappiness) ; --yes : sans question
+  --changelog           Affiche le journal des modifications
+  -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/host-perf-
+                        audit.conf, puis le fichier personnel .host-perf-audit.conf ; options en
+                        MAJUSCULES : CSV, DURATION, EXPORT_AI, GUEST_COMMAND, GUESTS, INSIDE,
+                        INTERVAL, LANGUAGE, NO_GUESTS, SYNC_GIT, SYNC_SOURCE, TOP, VERBOSE)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        sur the current language), keeping the values set dans the file read until
+                        now; the old file is copied first to FICHIER.bak-YYYYMMDD-HHMMSS (avec -c:
+                        that file only). Then exit
+  --csv FILE            Écrire aussi chaque échantillon dans ce fichier CSV (une ligne par
+                        intervalle : CPU, attentes, mémoire, ARC, chaque disque)
+  --duration TIME       Durée de la mesure : 90 (secondes), 10m, 4h, 1h30m… (défaut : 60 secondes)
+  --export-ai [FILE]    Écrire aussi le rapport et l'état brut de l'hôte (pools, datasets,
+                        instantanés, disques, invités, sauvegardes, tâches, avertissements du
+                        noyau) dans un fichier Markdown sans couleurs, à envoyer pour vérification
+                        (FICHIER par défaut : export-ai-HÔTE-AAAAMMJJ-HHMMSS.md dans
+                        /var/lib/host-perf-audit, mode 600 ; mots de passe et clés masqués)
+  --guest-command CMD   Avec --guest-run : la commande à lancer dans les invités (défaut :
+                        /opt/rlq-admin-tools/nginx-hardening.sh --update)
+  --guest-run           Lancer une commande (--guest-command, par défaut nginx-hardening.sh
+                        --update) dans les invités de --guests, l'un après l'autre : son programme
+                        est d'abord vérifié dans chacun, le lancement est confirmé (--yes : sans
+                        la question), chaque sortie est gardée avec un report.md à envoyer
+  --guest-sync          Copier le dossier de la suite (le dossier de ce programme, ou --sync-
+                        source) dans /opt/rlq-admin-tools des invités de --guests, après
+                        confirmation (--yes : sans la question) ; l'ancienne copie reste en
+                        /opt/rlq-admin-tools.previous. Avec --guest-run : la copie d'abord
+  --guests IDS          Avec --guest-run : les conteneurs et VM, par numéro (101,105,433) ou « all
+                        » (tous ceux en marche) ; clé GUESTS de la configuration
+  --health              Vérification rapide sans mesure : compteurs SMART de chaque disque
+                        (comparés à l'exécution précédente), pools ZFS, RAID, messages du noyau,
+                        espace, sauvegardes, services d'alerte ; avec --inside, l'intérieur de
+                        chaque invité. Code de sortie 0 (rien), 1 (à surveiller), 2 (problème)
+  -h, --help            show this help message et exit
+  --inside              Regarder aussi DANS chaque invité en marche, en lecture seule (pct exec
+                        pour un conteneur, l'agent invité QEMU pour une VM) : conteneurs qui
+                        redémarrent en boucle, services en échec, journal, disques pleins,
+                        processus qui écrivent le plus (10 secondes par invité)
+  --install-timer       Installer un minuteur systemd qui lance --health --inside --notify chaque
+                        heure (root), puis quitter
+  --interval SECONDS    Secondes entre deux échantillons (défaut : 5 jusqu'à 2 minutes de mesure,
+                        15 jusqu'à 30 minutes, 60 au-delà)
+  --io-latency [MS]     Tracer aussi QUI attend les disques : les processus et les invités
+                        (comptabilité des délais du noyau), les opérations ZFS plus lentes que MS
+                        millisecondes, fichier par fichier (zfsslower de bpfcc-tools), et les
+                        attentes de ZFS de chaque intervalle (défaut : 20 ms ; root)
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --no-collect          Seulement lister les commandes à la fin : ne pas lancer celles en lecture
+                        seule et ne pas proposer les changements
+  --no-guests           Ne pas mesurer chaque conteneur / VM (cgroups)
+  --notify              Avec --health : envoyer les constats par courriel et au journal système
+                        quand il y a du nouveau (rappel après 24 heures ; un message au retour à
+                        la normale)
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --sync-git MODE       Avec --guest-sync : où le dossier .git est copié : all, containers (défaut
+                        : une VM reçoit la copie en morceaux par son agent, .git la rend plusieurs
+                        fois plus longue) ou none ; clé SYNC_GIT
+  --sync-source FOLDER  Avec --guest-sync : la copie de rlq-admin-tools à envoyer (défaut : le
+                        dossier de ce programme) ; clé SYNC_SOURCE
+  --top N               Nombre d'invités affichés, les plus actifs sur les disques d'abord (défaut
+                        : 8)
+  --uninstall-timer     Retirer le minuteur de --install-timer, puis quitter
+  -v, --verbose         Affiche chaque commande lancée
+  --version             affiche la version et quitte
+  --yes                 Avec --apply ou --guest-run : sans question
+```
+<!-- AIDE:FIN -->

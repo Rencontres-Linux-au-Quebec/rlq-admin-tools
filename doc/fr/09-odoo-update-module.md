@@ -80,4 +80,91 @@ Fichier : `/etc/default/odoo-update-module.conf`, puis `~/.odoo-update-module.co
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage : odoo-update-module.sh [OPTION]...   (sans option : mettre à jour les modules rlq_* de la base du service, puis redémarrer)
+
+Options (par ordre alphabétique) :
+  --addons-dir DIR             dossier où décompresser l'archive .zip des modules (souvent un dossier d'addons) ; défaut : ADDONS_DIR, sinon le dossier de
+                               addons_path qui contient déjà ces modules
+  --anonymize                  anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --backup                     sauvegarder la base avant (odoo-backup.sh --db BASE) ; échec = abandon, rien n'est arrêté
+  --busy-visitors N            sans effet depuis 1.39 : tout utilisateur connecté actif retarde la mise à jour ; conservé pour compatibilité (BUSY_VISITORS)
+  --changelog                  affiche le journal des modifications
+  --check-activity             état du site maintenant (visiteurs, écritures HTTP, base PostgreSQL) sans rien changer : 0 = calme, 3 = occupé
+  -c, --config FILE            ce fichier de configuration SEUL (défaut : /etc/default/odoo-update-module.conf, puis
+                               ~/.odoo-update-module.conf s'il existe ; la ligne de commande est prioritaire)
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  --db NAME                    base à mettre à jour (défaut : « -d » de la commande du service, sinon db_name d'Odoo)
+  --dry-run                    montrer ce qui serait fait (service, base, modules, commandes), sans rien arrêter ni écrire
+  --force                      continuer malgré un Odoo lancé à la main (il est alors ignoré, pas arrêté)
+  --force-busy                 conservée pour compatibilité : les lectures seules ne bloquent jamais la mise à jour, les écritures la bloquent toujours (même avec cette option) ; FORCE_BUSY
+  -h, --help                   affiche cette aide et quitte
+  --i18n-overwrite             remplacer les traductions déjà chargées dans la base par celles des fichiers .po des modules (option --i18n-overwrite d'Odoo) ;
+                               sans elle, une traduction déjà chargée est gardée même si le module la corrige
+  --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
+  --menu   menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --module PATTERN             module à mettre à jour ; motif accepté (« rlq_* »), option répétable (défaut : MODULES, soit rlq_*)
+  --no-rollback                jamais de retour arrière automatique (clé ROLLBACK=non) ; sinon, après des erreurs (mise à jour, démarrage, journal du service),
+                               les modules sont remis dans leur version d'avant (copie prise avant la décompression), mis à jour de nouveau, et Odoo redémarré
+  --no-warmup                  ne pas préchauffer le cache d'Odoo après le redémarrage (clé WARMUP=non) ; sinon odoo-warmup.py charge les pages publiques,
+                               les derniers événements et sondages, les écrans d'administration (réglages : /etc/default/odoo-warmup.conf)
+  --odoo-conf FILE             configuration d'Odoo (défaut : ODOO_CONF, sinon config.conf du dossier du service, sinon emplacements connus)
+  --remove-missing             comme --update-list, puis RETIRE de la base les modules non installés dont le code n'est plus sur le disque (leur
+                               icône répond 404 dans le menu Applications) ; confirmation [o/N] sur un terminal, --yes sinon ; un module installé n'est jamais retiré
+  --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
+                               échecs, avertissements) ; désactive couleurs et questions interactives
+  --restart-only               redémarrer Odoo SANS mettre à jour de modules : attente d'un site calme, arrêt, démarrage, première réponse,
+                               préchauffage, contrôle du journal, durées (changement de odoo.conf ou de run.sh, TMPDIR...)
+  --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,
+                               p. ex. shared_preload_libraries) ; attend qu'il accepte les connexions avant de relancer Odoo
+  --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
+  --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
+  --update-list                mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
+                               arrêter Odoo : « odoo shell » sous le compte du service ; affiche les modules non installés dont le code n'est plus sur le disque
+  --user NAME                  compte sous lequel la mise à jour s'exécute (défaut : User= du service)
+  -v, --verbose                afficher chaque commande externe exécutée (systemctl, runuser, odoo, ss)
+  --version                    affiche la version et quitte
+  --visitor-window MIN         fenêtre de comptage des visiteurs actifs, en minutes (défaut : VISITOR_WINDOW, soit 5)
+  --wait-quiet MIN             délai fixe d'attente d'un site calme, en minutes (WAIT_QUIET) : remplace les deux délais selon le profil ; 0 = un seul contrôle
+  --yes                        confirme --remove-missing sans question (sans terminal : obligatoire)
+  --zip FILE                   archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; option répétable :
+                               plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus
+                               récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser
+
+Configuration (/etc/default/odoo-update-module.conf, créée au premier lancement, PUIS ~/.odoo-update-module.conf s'il existe ; lue sans être
+exécutée ; la ligne de commande l'emporte sur les fichiers) :
+  ADDONS_DIR=                   dossier de décompression de l'archive .zip (vide : celui de addons_path qui contient déjà les modules)
+  BACKUP=non                    sauvegarder avant (oui / non)
+  BUSY_VISITORS=3               sans effet depuis 1.39 (tout utilisateur connecté actif retarde la mise à jour) ; conservé pour compatibilité
+  VISITOR_WINDOW=5              fenêtre de comptage des visiteurs actifs, en minutes
+  COMMAND=                      commande d'Odoo (vide : ./odoo_bin.sh du dossier du service, sinon odoo-bin)
+  DATABASE=                     base (vide : « -d » du service, sinon db_name d'Odoo)
+  LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
+  MODULES=rlq_*                 modules à mettre à jour, séparés par des espaces (motifs acceptés)
+  MODULES_BACKUP_DIR=/var/backups/odoo-update-module   copies des modules AVANT la mise à jour (.tar.gz, les 10 dernières gardées) : base du retour arrière
+  ODOO_CONF=                    configuration d'Odoo (vide : config.conf du dossier du service, sinon emplacements connus)
+  ODOO_DIR=                     dossier d'Odoo (vide : WorkingDirectory= du service)
+  ROLLBACK=oui                  retour arrière des modules après des erreurs (oui / non) ; question sur un terminal, automatique sinon
+  RUN_USER=                     compte de la mise à jour (vide : User= du service)
+  SERVICE=                      service systemd d'Odoo (vide : détection automatique parmi erplibre* et odoo*, sinon erplibre_erplibre.service)
+  ZIP=                          archive(s) .zip des modules (fichier ou dossier, plusieurs séparés par des espaces ; vide : « MODULE*.zip » le plus récent du dossier courant ; non : aucune)
+  WARMUP=oui                    préchauffer le cache d'Odoo après le redémarrage (odoo-warmup.py) ; non = comme --no-warmup
+  TIMEOUT=1800                  durée maximale de la mise à jour, en secondes
+  WAIT=90                       attente maximale du démarrage (service actif, puis port à l'écoute), en secondes
+  PG_SERVICE=postgresql         service systemd de PostgreSQL redémarré par --restart-postgresql
+  WAIT_QUIET=                   délai fixe, en minutes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
+  WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif
+  WAIT_CONNECTED_LOW=3          idem si l'activité est faible (moins de LOW_REQUESTS requêtes)
+  WAIT_ANONYMOUS=30             attente maximale, en minutes, si seuls des visiteurs non connectés sont actifs
+  WAIT_ANONYMOUS_LOW=2          idem si l'activité est faible
+  LIGHT_WRITES=                 écritures HTTP légères en plus (expression régulière des adresses, sans le « / » du début) : comme les visiteurs, elles n'annulent pas la mise à jour
+  LIGHT_WRITES_WAIT=oui         une écriture légère (discussion, présence) retarde la mise à jour ; si elle continue, la mise à jour est annulée (oui / non ; non : simple note)
+  READ_REQUESTS=                requêtes POST en lecture seule en plus (expression régulière des adresses, sans le « / » du début) : ignorées, elles ne retardent ni n'annulent la mise à jour
+  LOW_REQUESTS=10               activité faible : moins de N requêtes (hors robots) dans la fenêtre VISITOR_WINDOW
+  CONNECTED_WINDOW=15           un utilisateur connecté compte s'il a été actif dans les N dernières minutes (session encore valide ignorée)
+  FORCE_BUSY=non                mettre à jour quand même si le site reste occupé (défaut : non : la mise à jour est annulée)
+  WRITE_GRACE=60                une écriture de l'administration d'Odoo (call_kw) terminée depuis plus de N secondes ne bloque plus, sauf si un formulaire
+                               est de nouveau en cours de modification (onchange après elle) ; 0 = toute écriture des 5 dernières minutes bloque (comme avant)
+```
+<!-- AIDE:FIN -->

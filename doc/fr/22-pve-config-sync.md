@@ -44,4 +44,58 @@ sudo pve-config-sync.py --history               # l'historique des changements
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : pve-config-sync.py [--anonymize] [--apply-command CMD] [--changelog] [--check] [-c FILE]
+                          [--config-merge] [--diff] [--exclude IDS] [--files LIST] [--force]
+                          [--guests IDS] [-h] [--history [DAYS]] [--install-timer] [--lang LANG]
+                          [--no-apply] [--report-err] [--source FOLDER] [--uninstall-timer] [-v]
+                          [--version] [--yes]
+
+Installe les fichiers de configuration communs de /etc/default de l'hôte Proxmox dans chaque
+conteneur LXC et VM où ils manquent, et les fusionne là où ils existent (les entrées de l'hôte
+sont ajoutées, les valeurs de l'invité sont gardées).
+
+options :
+  --anonymize          Anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons)
+                       par des pseudonymes stables ; clé ANONYMIZE
+  --apply-command CMD  Commande lancée dans un invité dont les listes de nginx-tools ont changé
+                       (liste blanche, lieux, robots, CMS) quand son programme y est ; vide :
+                       aucune (default: /opt/rlq-admin-tools/nginx-hardening.sh --update --yes);
+                       key APPLY_COMMAND
+  --changelog          Afficher le journal des modifications
+  --check              Rapport seulement, rien n'est écrit ; code de sortie 1 quand un invité n'a
+                       pas un fichier ou des entrées de l'hôte (pour pve-watch.py)
+  -c, --config FILE    Configuration file to read ALONE (otherwise: /etc/default/pve-config-
+                       sync.conf, then the personal file .pve-config-sync.conf; keys
+                       APPLY_COMMAND, EXCLUDE, FILES, GUESTS, LANGUAGE, SOURCE, VERBOSE)
+  --config-merge       Réécrire le fichier de configuration d'après la NOUVELLE configuration par
+                       défaut (exemple de la langue actuelle), en gardant les valeurs du fichier
+                       lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-
+                       HHMMSS (avec -c : ce fichier seulement). Puis quitter
+  --diff               Afficher les différences entre chaque fichier d'un invité et celui de
+                       l'hôte (mots de passe, jetons et clés masqués)
+  --exclude IDS        Invités jamais touchés, par numéro : 120,430 ; clé EXCLUDE
+  --files LIST         Noms des fichiers de /etc/default à envoyer (défaut : app-default.conf
+                       nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-
+                       mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf); key FILES
+  --force              Remplacer un fichier différent par celui de l'hôte (l'ancien gardé en
+                       FICHIER.bak-DATE) au lieu de le fusionner
+  --guests IDS         Les conteneurs et VM, par numéro (101,105,433) ou « all » (défaut : tous
+                       les invités en marche) ; clé GUESTS
+  -h, --help           affiche cette aide et quitte
+  --history [DAYS]     Afficher les changements faits dans les invités pendant les DAYS derniers
+                       jours (défaut : 30), puis quitter
+  --install-timer      Installer une minuterie systemd qui fusionne chaque jour à 4 h 41 (--yes),
+                       puis quitter (root)
+  --lang LANG          Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --no-apply           Ne pas lancer APPLY_COMMAND dans les invités dont les listes ont changé
+  --report-err         Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
+                       serveur, échecs, avertissements)
+  --source FOLDER      Dossier des fichiers à envoyer (défaut : /etc/default) ; clé SOURCE
+  --uninstall-timer    Retirer la minuterie de --install-timer, puis quitter
+  -v, --verbose        Afficher chaque commande lancée
+  --version            affiche la version et quitte
+  --yes                Écrire sans question (tâches planifiées)
+```
+<!-- AIDE:FIN -->

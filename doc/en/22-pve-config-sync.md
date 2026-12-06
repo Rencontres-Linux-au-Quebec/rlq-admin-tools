@@ -20,4 +20,57 @@ pve-config-sync.py --install-timer         # every day at 04:41, without a quest
 
 Configuration: `/etc/default/pve-config-sync.conf` then `~/.pve-config-sync.conf`. Important keys: `FILES` (what is sent), `GUESTS` and `EXCLUDE` (where), `APPLY_COMMAND`.
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage: pve-config-sync.py [--anonymize] [--apply-command CMD] [--changelog] [--check] [-c FILE]
+                          [--config-merge] [--diff] [--exclude IDS] [--files LIST] [--force]
+                          [--guests IDS] [-h] [--history [DAYS]] [--install-timer] [--lang LANG]
+                          [--no-apply] [--report-err] [--source FOLDER] [--uninstall-timer] [-v]
+                          [--version] [--yes]
+
+Installs the common configuration files of /etc/default of the Proxmox host in every LXC container
+and VM where they are missing, and merges them where they exist (the entries of the host are
+added, the values of the guest are kept).
+
+options:
+  --anonymize          Anonymizes what is displayed (IP addresses, emails, identifiers, tokens)
+                       with stable pseudonyms; key ANONYMIZE
+  --apply-command CMD  Command run in a guest whose lists of nginx-tools changed (white list,
+                       places, bots, CMS) when its program is there; empty: none (default:
+                       /opt/rlq-admin-tools/nginx-hardening.sh --update --yes); key APPLY_COMMAND
+  --changelog          Show the change log
+  --check              Report only, write nothing; exit code 1 when a guest lacks a file or
+                       entries of the host (for pve-watch.py)
+  -c, --config FILE    Configuration file to read ALONE (otherwise: /etc/default/pve-config-
+                       sync.conf, then the personal file .pve-config-sync.conf; keys
+                       APPLY_COMMAND, EXCLUDE, FILES, GUESTS, LANGUAGE, SOURCE, VERBOSE)
+  --config-merge       Rewrite the configuration file from the NEW default configuration (example
+                       of the current language), keeping the values set in the file read until
+                       now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                       that file only). Then exit
+  --diff               Show the differences between each file of a guest and the one of the host
+                       (passwords, tokens and keys hidden)
+  --exclude IDS        Guests never touched, by number: 120,430; key EXCLUDE
+  --files LIST         Names of the files of /etc/default to send (default: app-default.conf
+                       nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-
+                       mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf); key FILES
+  --force              Replace a file that differs by the one of the host (the old one kept as
+                       FILE.bak-DATE) instead of merging it
+  --guests IDS         The containers and VMs, by number (101,105,433) or « all » (default: every
+                       running guest); key GUESTS
+  -h, --help           show this help message and exit
+  --history [DAYS]     Show the changes made in the guests during the last DAYS days (default:
+                       30), then exit
+  --install-timer      Install a systemd timer that merges every day at 04:41 (--yes), then exit
+                       (root)
+  --lang LANG          Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --no-apply           Do not run APPLY_COMMAND in the guests whose lists changed
+  --report-err         Print at the end an error report to copy and paste (program, version,
+                       server, failures, warnings)
+  --source FOLDER      Folder of the files to send (default: /etc/default); key SOURCE
+  --uninstall-timer    Remove the timer of --install-timer, then exit
+  -v, --verbose        Show each command run
+  --version            show program's version number and exit
+  --yes                Write without a question (scheduled tasks)
+```
+<!-- AIDE:FIN -->

@@ -46,4 +46,69 @@ Pour écrire dans `/etc/default` plutôt que dans le dossier personnel, lancer l
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : odoo-chat-post.py [--anonymize] [--api-url URL] [--bot-config FILE] [--bot-login LOGIN]
+                         [--catalog FILE] [--changelog] [-c FILE] [--config-merge] [--create]
+                         [--create-bot] [--db NAME] [--dry-run] [--event NAME] [--group XMLID]
+                         [-h] [--lang LANG] [--list] [--login USER] [--members LOGINS] [--menu]
+                         [--message TEXT] [--no-members] [--post CHANNEL/THREAD] [--renew-key]
+                         [--report-err] [--suggested] [--version]
+
+Crée dans Odoo (Discuss) les canaux et fils d'alertes de l'équipe, avec un premier message qui dit
+la raison de chacun, et y publie des alertes.
+
+options :
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --api-url URL         Adresse d'Odoo (ex. https://erp.exemple.org) ; clé URL du fichier de
+                        configuration
+  --bot-config FILE     Avec --create-bot : fichier qui reçoit LOGIN et API_KEY du robot (droits
+                        600, ancienne version sauvegardée) ; répétable ; défaut :
+                        /etc/default/odoo-chat-post.conf
+  --bot-login LOGIN     Avec --create-bot : identifiant du compte du robot (défaut : tux-bot)
+  --catalog FILE        Catalogue des canaux et fils (JSON) (défaut : doc/odoo-chat-
+                        post.catalogue.json)
+  --changelog           Affiche le journal des modifications
+  -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/odoo-chat-
+                        post.conf, puis le fichier personnel .odoo-chat-post.conf ; options en
+                        MAJUSCULES : API_KEY, DB, EVENTS, GROUP, LANGUAGE, LOGIN, MEMBERS,
+                        NO_MEMBERS, SUGGESTED, URL)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        of the current language), keeping the values set in the file read until
+                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                        that file only). Then exit
+  --create              Crée les canaux et fils qui manquent, avec leur premier message (ne
+                        modifie jamais un canal existant)
+  --create-bot          Crée le compte du robot (--bot-login) : utilisateur interne SANS autre
+                        droit ; à la première exécution crée aussi sa clé API (un an si Odoo le
+                        permet) et l'écrit dans --bot-config ; un compte existant n'est pas
+                        modifié
+  --db NAME             Base de données d'Odoo
+  --dry-run             Avec --create : montre ce qui serait créé, sans rien écrire
+  --event NAME          Événement dont les fils sont créés (ex. JPOL26 : JPOL26-Inscriptions,
+                        JPOL26-Sondages) ; répétable ; clé EVENTS ; défaut : JPOL26
+  --group XMLID         Groupe qui voit les canaux et en devient membre (défaut : base.group_user,
+                        les utilisateurs internes)
+  -h, --help            affiche cette aide et quitte
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --list                Liste les canaux et fils du catalogue (présent ou absent), puis quitte
+  --login USER          Compte Odoo propriétaire de la clé API
+  --members LOGINS      Accès RESTREINT : comptes Odoo (identifiants séparés par des virgules) qui
+                        voient les canaux et en sont membres, eux seuls (ex.
+                        admin@example.org,tux-bot) ; clé MEMBERS
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --message TEXT        Avec --post : le texte à publier (« - » : lire l'entrée standard)
+  --no-members          Ne pas ajouter les comptes du groupe comme membres des nouveaux canaux
+  --post CHANNEL/THREAD
+                        Publie --message dans ce canal ou fil (ex. « Odoo-Erreurs/HTTP 5xx »)
+  --renew-key           Avec --create-bot : crée une NOUVELLE clé API pour un robot déjà présent
+                        (l'ancienne reste valable jusqu'à son expiration)
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --suggested           Inclut aussi les canaux suggérés du catalogue (sécurité, courriels,
+                        sauvegardes, mises à jour, jour J)
+  --version             affiche la version et quitte
+```
+<!-- AIDE:FIN -->

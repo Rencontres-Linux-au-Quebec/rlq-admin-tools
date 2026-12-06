@@ -16,7 +16,12 @@ never go out of date. Outputs:
   * doc/build/<lang>/*.md              — complete Markdown (GitHub, wiki)
   * <out>/rlq_tools_docs/               — an Odoo 18 module (depends on `website`) that publishes the pages at /doc/<lang>/<slug>
 
-Usage:  build_docs.py [--out DIR] [--check]      (--check: build to a temporary folder, validate the XML, change nothing)"""
+Help blocks: the source holds the real `--help` output between the markers <!-- AIDE:DEBUT --> and <!-- AIDE:FIN -->, so
+GitHub shows the complete option list too. `--sync-help` rewrites those blocks in doc/<lang>/ from the current programs;
+the build always regenerates them, and `--check` fails when a source block is out of date.
+
+Usage:  build_docs.py [--out DIR] [--check]      (--check: build to a temporary folder, validate the XML, change nothing)
+        build_docs.py --sync-help                (rewrite the help blocks of doc/en and doc/fr from the programs)"""
 import argparse
 import html
 import os
@@ -28,11 +33,13 @@ import xml.dom.minidom
 
 import markdown
 
-__version__ = "1.8.20261205.220745"
+__version__ = "1.9.20261205.223257"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 LANGS = ("en", "fr")
 TITLES = {"en": "nginx-tools documentation", "fr": "Documentation de nginx-tools"}
+AIDE_DEBUT, AIDE_FIN = "<!-- AIDE:DEBUT -->", "<!-- AIDE:FIN -->"
+BLOC_AIDE = re.compile(re.escape(AIDE_DEBUT) + r".*?" + re.escape(AIDE_FIN), re.S)
 NOISE = re.compile(r"^(Configuration (read|lue)\b|\s+(Options|Options ):)")
 MODULE = "rlq_tools_docs"
 # Personal data still present in some program help texts: masked in the published pages until the sources themselves are cleaned (see the GitHub plan).
@@ -70,13 +77,55 @@ def pages(lang):
     return res
 
 
+def bloc_aide(program, lang):
+    return AIDE_DEBUT + "\n```text\n" + help_text(program, lang) + "\n```\n" + AIDE_FIN
+
+
+def remplacer_aide(source, program, lang):
+    """Returns the source with its help block (or its {{HELP}} placeholder) replaced by the current help."""
+    if "{{HELP}}" in source:
+        return source.replace("{{HELP}}", bloc_aide(program, lang))
+    if BLOC_AIDE.search(source):
+        return BLOC_AIDE.sub(lambda m: bloc_aide(program, lang), source, count=1)
+    return source
+
+
 def expand(page, lang):
     program = program_for(page["slug"])
-    if "{{HELP}}" in page["source"]:
+    if "{{HELP}}" in page["source"] or BLOC_AIDE.search(page["source"]):
         if not program:
-            raise SystemExit(f"{lang}/{page['order']}-{page['slug']}.md: {{{{HELP}}}} but no program named {page['slug']}")
-        page["source"] = page["source"].replace("{{HELP}}", "\n```text\n" + help_text(program, lang) + "\n```\n")
+            raise SystemExit(f"{lang}/{page['order']}-{page['slug']}.md: help block but no program named {page['slug']}")
+        page["source"] = remplacer_aide(page["source"], program, lang)
     return page["source"]
+
+
+def sync_help():
+    """Rewrites the help block of every program page on disk. Returns the list of files changed."""
+    changes = []
+    for lang in LANGS:
+        for p in pages(lang):
+            program = program_for(p["slug"])
+            if not program or not ("{{HELP}}" in p["source"] or BLOC_AIDE.search(p["source"])):
+                continue
+            nouveau = remplacer_aide(p["source"], program, lang)
+            if nouveau != p["source"]:
+                chemin = os.path.join(HERE, lang, f"{p['order']}-{p['slug']}.md")
+                with open(chemin, "w", encoding="utf-8") as f:
+                    f.write(nouveau)
+                changes.append(os.path.relpath(chemin, ROOT))
+    return changes
+
+
+def aides_perimees():
+    """Pages whose help block differs from the current output of the program (the source must be synced)."""
+    stale = []
+    for lang in LANGS:
+        for p in pages(lang):
+            program = program_for(p["slug"])
+            if program and BLOC_AIDE.search(p["source"]):
+                if remplacer_aide(p["source"], program, lang) != p["source"]:
+                    stale.append(f"{lang}/{p['order']}-{p['slug']}.md")
+    return stale
 
 
 LIEN_PAGE = re.compile(r'href="(?:\d\d-)?([A-Za-z0-9_-]+)\.md((?:#[^"]*)?)"')
@@ -164,11 +213,22 @@ def main(argv):
     ap = argparse.ArgumentParser(description="Builds the bilingual documentation (Markdown + Odoo website module).")
     ap.add_argument("--check", action="store_true", help="build into a temporary folder and validate, keep nothing")
     ap.add_argument("--out", default=os.path.join(HERE, "out"), help="output folder (default: doc/out)")
+    ap.add_argument("--sync-help", action="store_true", help="rewrite the help blocks of doc/en and doc/fr from the programs, then stop")
     ap.add_argument("--version", action="version", version=f"build_docs.py {__version__}")
     a = ap.parse_args(argv[1:])
+    if a.sync_help:
+        for chemin in sync_help():
+            print(f"updated: {chemin}")
+        print("help blocks up to date")
+        return 0
     if a.check:
         with tempfile.TemporaryDirectory() as d:
             print(f"OK: {build(d)} pages validated")
+        stale = aides_perimees()
+        if stale:
+            print("STALE help blocks (run build_docs.py --sync-help): " + ", ".join(stale))
+            return 1
+        print("OK: help blocks up to date")
         return 0
     print(f"{build(a.out)} pages written to {a.out}")
     return 0

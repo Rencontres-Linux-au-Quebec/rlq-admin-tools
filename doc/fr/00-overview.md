@@ -23,29 +23,33 @@
 
 | Programme | Rôle | Droits |
 |---|---|---|
-| [nginx-hardening.sh](01-nginx-hardening.md) | audit et installation du serveur nginx, pare-feu, Odoo, fail2ban | lecture ; modifications : root ou rôle |
-| [nginx-log-audit.sh](02-nginx-log-audit.md) | rapport des journaux nginx, enquêtes, bannissements | lecture ; bannir : rôle `rlq-ban` |
-| [sync-crowdsec-blocklist.sh](03-sync-crowdsec-blocklist.md) | liste communautaire CrowdSec dans le pare-feu | `--dry-run` ; le reste : root |
-| [web-monitor.py](04-web-monitor.md) | orchestrateur : passages horaires, alertes, sommaires, corrections | lecture ; le reste : root |
 | [app-health-check.py](05-app-health-check.md) | santé de nginx et de l'application (sondes, TLS, fichiers sensibles, courriel) | en partie |
 | [app-log-check.py](06-app-log-check.md) | analyse du journal systemd d'Odoo | en partie |
 | [app-log-live.py](07-app-log-live.md) | journal d'Odoo, BBB ou YunoHost en temps réel, avec noms, pays et bannissements | en partie |
+| [host-perf-audit.py](18-host-perf-audit.md) | ce qui limite les performances d'un hôte Proxmox | root |
+| [linux-scores.py](21-linux-scores.md) | pointage quotidien de santé des serveurs Linux | en partie |
+| [nginx-hardening.sh](01-nginx-hardening.md) | audit et installation du serveur nginx, pare-feu, Odoo, fail2ban | lecture ; modifications : root ou rôle |
+| [nginx-log-audit.sh](02-nginx-log-audit.md) | rapport des journaux nginx, enquêtes, bannissements | lecture ; bannir : rôle `rlq-ban` |
 | [odoo-backup.sh](08-odoo-backup.md) | sauvegarde et restauration au format natif d'Odoo | `--dry-run` ; le reste : root |
+| [odoo-chat-post.py](12-odoo-chat-post.md) | canaux d'alerte Discuss et compte robot restreint | oui |
+| [odoo-docs.py](17-odoo-docs.md) | publie cette documentation dans Odoo ou en Markdown | oui |
+| [odoo-mail-retry.py](11-odoo-mail-retry.md) | liste et renvoie les courriels d'Odoo en échec | root |
 | [odoo-update-module.sh](09-odoo-update-module.md) | mise à jour contrôlée de modules Odoo | `--dry-run` ; le reste : root |
 | [odoo-warmup.py](10-odoo-warmup.md) | préchauffe les caches d'Odoo après un redémarrage | oui |
-| [odoo-mail-retry.py](11-odoo-mail-retry.md) | liste et renvoie les courriels d'Odoo en échec | root |
-| [odoo-chat-post.py](12-odoo-chat-post.md) | canaux d'alerte Discuss et compte robot restreint | oui |
-| [zip-versions.py](13-zip-versions.md) | versions contenues dans les archives livrées | oui |
-| [rlq_survey_report](14-rlq_survey_report.md) | module Odoo des sondages et des rapports | selon les groupes Odoo |
-| [Qui doit être root](15-permissions-and-security.md) | droits et rôles sudo, programme par programme | - |
-| [Tests et contribution](16-testing-and-contributing.md) | suite de tests, traduction | développeurs |
-| [odoo-docs.py](17-odoo-docs.md) | publie cette documentation dans Odoo ou en Markdown | oui |
-| [host-perf-audit.py](18-host-perf-audit.md) | ce qui limite les performances d'un hôte Proxmox | root |
-| [system-hardening.sh](19-system-hardening.md) | correctifs de sécurité, audit et intégrité du système | `--check` ; le reste : root ou rôle |
-| [sqli-investigate.py](20-sqli-investigate.md) | enquête sur les injections SQL (lecture seule) | en partie |
-| [linux-scores.py](21-linux-scores.md) | pointage quotidien de santé des serveurs Linux | en partie |
 | [pve-config-sync.py](22-pve-config-sync.md) | fichiers communs de `/etc/default` vers les invités Proxmox | root |
 | [pve-watch.py](23-pve-watch.md) | vue d'ensemble d'un Proxmox et de ses invités | root |
+| [rlq_survey_report](14-rlq_survey_report.md) | module Odoo des sondages et des rapports | selon les groupes Odoo |
+| [sqli-investigate.py](20-sqli-investigate.md) | enquête sur les injections SQL (lecture seule) | en partie |
+| [sync-crowdsec-blocklist.sh](03-sync-crowdsec-blocklist.md) | liste communautaire CrowdSec dans le pare-feu | `--dry-run` ; le reste : root |
+| [system-hardening.sh](19-system-hardening.md) | correctifs de sécurité, audit et intégrité du système | `--check` ; le reste : root ou rôle |
+| [web-monitor.py](04-web-monitor.md) | orchestrateur : passages horaires, alertes, sommaires, corrections | lecture ; le reste : root |
+| [zip-versions.py](13-zip-versions.md) | versions contenues dans les archives livrées | oui |
+
+Pages de référence :
+
+- [Qui doit être root](15-permissions-and-security.md) : droits et rôles sudo, programme par programme.
+- [Tests et contribution](16-testing-and-contributing.md) : suite de tests et traduction (développeurs).
+- [Lexique](24-glossary.md) : définition des acronymes et des logiciels utilisés (NGINX, fail2ban, iptables...).
 
 Les composants partagés sont dans `apps/` (détection du profil, générateur de rapport, traduction, anonymiseur, RDAP et whois, cache des adresses, courriel). Ils sont internes : ne pas les lancer directement.
 

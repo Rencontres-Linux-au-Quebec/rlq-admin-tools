@@ -53,4 +53,53 @@ sudo app-health-check.py --test-email
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : app-health-check.py [--anonymize] [--app NAME] [--changelog] [--changes]
+                           [--check-email-dns] [-c FILE] [--config-merge] [--create-config [PATH]]
+                           [--force] [-h] [--json] [--lang LANG] [--menu] [--report-err]
+                           [--target {local,external}] [--test-email] [--traversal-only] [-v]
+                           [--version]
+
+Vérification de santé nginx + Odoo
+
+options :
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --app NAME            Application derrière nginx (profil apps/NOM.conf : odoo, bbb…) — détectée
+                        automatiquement par défaut
+  --changelog           Affiche le journal des modifications (numéros de version en couleur dans
+                        un terminal)
+  --changes             Ajoute au rapport ce qui a changé depuis le passage précédent (nouvelles
+                        pannes, contrôles résolus) ; chaque passage est enregistré
+  --check-email-dns     Vérifier le courriel des alertes : relais SMTP, MX, SPF, DMARC, DKIM
+                        (enregistrements à ajouter)
+  -c, --config FILE     Ce fichier de config SEUL (defaut : /etc/default/app-health-check.conf,
+                        puis ~/.app-health-check.conf ; options de la ligne de commande dans le
+                        fichier : APP, LANGUAGE, TARGET, VERBOSE)
+  --config-merge        Rewrite the configuration file depuis the NEW default configuration
+                        (example of the current language), keeping the values set in the file read
+                        until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with
+                        -c: that file only). Then exit
+  --create-config [PATH]
+                        Crée le fichier de configuration en détectant les valeurs sur ce serveur
+                        (défaut : /etc/default/app-health-check.conf)
+  --force               Avec --create-config : remplace un fichier existant (copie de sauvegarde
+                        faite)
+  -h, --help            affiche cette aide et quitte
+  --json                Affiche les résultats en JSON sur la sortie standard (le texte lisible va
+                        sur la sortie d'erreur)
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --target {local,external}
+                        Mode de connexion (obligatoire, sauf avec --create-config)
+  --test-email          Vérifications DNS du courriel, puis envoi réel d'un courriel de test
+  --traversal-only      Only the traversal test of the query string (--target required): one line
+                        [OK] or [FAIL]; run by nginx-hardening.sh --update
+  -v, --verbose         Affiche la version Odoo, la base de données, et chaque requête HTTP
+  --version             affiche la version et quitte
+```
+<!-- AIDE:FIN -->

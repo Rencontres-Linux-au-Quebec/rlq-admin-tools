@@ -95,4 +95,65 @@ sudo ./nginx-hardening.sh --rollback
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+  Options : --lang fr (ligne de commande prioritaire)
+Usage : nginx-hardening.sh [OPTION]...
+Setup initial et audit du serveur (nginx, pare-feu, Odoo, fail2ban, journaux, courriel). Par défaut (sans --update) :
+vérification seule, rien n'est modifié.
+
+Options (par ordre alphabétique) :
+  --anonymize                  anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --app NAME                   application derrière nginx (profil apps/NAME.conf : odoo, bbb…) ; détectée par défaut
+  --backup NAME                avec --rollback : sauvegarde à restaurer (défaut : la plus récente ; liste : ls /var/backups/nginx-hardening/archives)
+  --badrequests-gate           avec --update : la jail nginx-badrequests bannit par nginx-log-audit.sh (action nginx-gate-ban), jamais directement (copie .bak avant, contrôle fail2ban) ; clé BADREQUESTS_GATE
+  --cdn NOM                    CDN devant les sites : none (défaut) ou cloudflare (adresse réelle du visiteur par CF-Connecting-IP)
+  --changelog                  affiche le journal des modifications
+  --check                      vérification seule (comportement par défaut)
+  -c, --config FILE            fichier de configuration à lire SEUL (défaut : /etc/default/nginx-hardening.conf puis ~/.nginx-hardening.conf)
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  --cron-threads N             tâches planifiées d'Odoo (max_cron_threads) pour la suggestion de limites mémoire de l'étape 6 (défaut : odoo.conf ou run.sh, sinon 2)
+  --disable-ipv6               désactive IPv6 (sysctl, ufw IPV6=no, écoutes [::] de nginx retirées) selon l'application ; refusé si IPv6 est utilisé ; avec --update ; --yes sans question
+  --disable-nfs                arrête rpcbind (seul NFS en a besoin) ; refusé si un montage NFS est actif ; avec --update ; --yes sans question
+  --disable-uri CHEMIN         refuse (404) ce chemin dans le site Odoo, toutes les langues (ex. /shop) : fichier snippets/uri-desactivees.conf ; répétable
+  --dns-refresh                résout les noms DNS de la liste blanche (adresses dynamiques) ; --update seulement si une adresse a changé (cron toutes les 15 min)
+  --enable-ipv6                réactive IPv6 (annule --disable-ipv6 : sysctl, ufw IPV6=yes, fichiers nginx restaurés) ; avec --update ; --yes sans question
+  --enable-nfs                 remet rpcbind en service (annule --disable-nfs) ; avec --update ; --yes sans question
+  --enable-uri CHEMIN          rétablit un chemin refusé par --disable-uri ; répétable
+  -h, --help                   affiche cette aide et quitte
+  --ipv6-accept               ouvre à nouveau le trafic IPv6 entrant (annule --ipv6-drop) ; avec --update ; --yes sans question
+  --ipv6-drop                  bloque le trafic IPv6 entrant de l extérieur (lo reste ouvert, fragments IPv6 rejetés avant conntrack) ; refusé si une session SSH IPv6 est ouverte ; avec --update ; --yes sans question
+  --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --log-retention-months N     durée de conservation des journaux visée par l'étape 11 (1 à 24 mois, défaut : 6)
+  --mail-from ADDRESS          expéditeur des courriels de la suite (défaut : l'identifiant du relais)
+  --mail-host HOST             relais SMTP des courriels des programmes Python et Bash (étape 0d ; demandé la première fois avec --update)
+  --mail-port PORT             port du relais SMTP (défaut : 587)
+  --mail-security MODE         chiffrement : starttls (défaut), ssl ou none
+  --mail-setup                 redemander la configuration du courriel (avec --update)
+  --mail-to ADDRESS            destinataire des courriels de la suite (alertes, rapports)
+  --mail-user NAME             identifiant du relais SMTP (le mot de passe est demandé, jamais passé en option)
+  --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --odoo-conf FILE            configuration d'Odoo (défaut : premier fichier trouvé parmi --odoo-conf-paths)
+  --odoo-conf-paths LIST       chemins (espaces ; motifs * permis) où chercher la configuration d'Odoo (défaut : /etc/odoo/odoo-linux_meetup.conf
+                               /opt/odoo/erplibre/config.conf /etc/odoo/*.conf…)
+  --odoo-gevent-port PORT      port gevent (websocket) d'Odoo à vérifier (défaut : celui de la configuration d'Odoo)
+  --odoo-http-port PORT        port HTTP d'Odoo à vérifier (défaut : celui de la configuration d'Odoo)
+  --odoo-list-db-off           avec --update : list_db = False dans la configuration d'Odoo (copie .bak avant, contrôle de lecture) ; redémarrer Odoo ensuite ; clé ODOO_LIST_DB_OFF
+  --odoo-preload-statics       avec --update : le processus principal d'Odoo dresse une fois la liste des dossiers static avant ses workers (module rlq_preload_statics) ; clé ODOO_PRELOAD_STATICS
+  --odoo-service NAME         unité systemd d'Odoo (défaut : détectée)
+  --odoo-trim-addons-path      avec --update : addons_path réduit aux dossiers qui contiennent un module installé (copie .bak avant) ; clé ODOO_TRIM_ADDONS_PATH
+  --rename-from NAME           ancien nom DNS public à remplacer dans nginx (étape 0e ; avec --rename-to et --update)
+  --rename-to NAME             nouveau nom DNS public : nginx et certificat Let's Encrypt sont refaits pour ce nom (sans --rename-from, l'ancien nom est cherché dans nginx)
+  --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
+                               échecs, avertissements) ; désactive couleurs et questions interactives
+  --revert-base                retire les fichiers installés par ce programme (journal) et remet leurs copies ; sur YunoHost, relance « yunohost tools regen-conf nginx » ; confirmation, sauf --yes
+  --rollback                   restaure la sauvegarde la plus récente (ou --backup NAME) de la configuration nginx et fail2ban, après confirmation
+  --test-rules                 teste les règles nginx par des requêtes curl (lecture seule) : refus attendus et pages servies, sortie 1 si un cas échoue
+  --timezone ZONE              fuseau horaire du serveur (défaut : America/Montreal, demandé la première fois ; none = ne pas toucher)
+  --update                     installer ou mettre à jour ce qui manque (sauvegarde des fichiers modifiés)
+  -v, --verbose                affiche chaque commande lancée
+  --version                    affiche la version et quitte
+  --workers N                  nombre de workers pour la suggestion de limites mémoire (étape 6)
+  --yes                        avec --rollback, --disable-uri, --enable-uri ou --update : appliquer sans question (--update : configuration nginx générique, étape 0f, et filtre nginx-sqli, étape 9b bis ; sauvegarde et retour en arrière si nginx -t ou fail2ban refusent)
+```
+<!-- AIDE:FIN -->

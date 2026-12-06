@@ -51,4 +51,49 @@ Seulement des fichiers propres au programme, retirés par `--rollback` : `/etc/a
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+Usage : system-hardening.sh [OPTION]...
+Durcissement du système : correctifs de sécurité automatiques (unattended-upgrades), audit (auditd), intégrité des fichiers (AIDE).
+Sans --update, vérifie seulement et ne modifie rien. Hôte Proxmox VE 9, VM Ubuntu 20.04+ ou Debian 12+, conteneur LXC Debian 12+.
+
+Options (par ordre alphabétique) :
+  --baseline-update    accepte les fichiers actuels comme nouvelle référence d'AIDE (après des changements voulus)
+  --changelog          journal des modifications de ce programme
+  --check              vérification seulement (par défaut)
+  --collect-account NAME compte de collecte (collect-all-advise.sh) sur une VM : clé seulement, sudo sans mot de passe ; avec --collect-key
+  --collect-key FILE   fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)
+  -c, --config FILE    ce fichier de configuration SEUL (défaut : /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)
+  --config-merge       réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  -h, --help           affiche cette aide et quitte
+  --ipv6-accept        ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop
+  --ipv6-drop          bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts
+  --lang LANG          langue des messages : fr ou en
+  --menu               menu des opérations courantes (dialog s'il est installé)
+  --notify             sommaire quotidien : affiché, et envoyé par courriel s'il y a quelque chose à voir (utilisé par le minuteur)
+  --report-err         rapport d'erreurs à copier-coller à la fin
+  --rollback           retire les fichiers écrits par --update (les paquets restent installés)
+  --sudo-roles         rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes, rlq-role-run et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min)
+  --update             applique : paquets, configuration, règles d'audit, référence d'AIDE, minuteur quotidien, pare-feu du conteneur, fail2ban (root)
+  -v, --verbose        affiche chaque commande système
+  --version            affiche la version et quitte
+  --yes                avec --update : confirme --ipv6-drop / --ipv6-accept et le pare-feu du conteneur sans question
+
+Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.example) :
+  LANGUAGE=auto
+  VERBOSE=no
+  UNATTENDED_UPGRADES=yes
+  AUTOMATIC_REBOOT=no
+  AUTOMATIC_REBOOT_TIME=03:30
+  AUDITD=yes
+  AUDIT_WATCH_CONTAINERS=yes
+  AIDE=yes
+  AIDE_CHECKSUMS=sha512
+  AIDE_EXCLUDE=
+  FAIL2BAN=yes
+  FIREWALL=yes
+  NOTIFY=yes
+  NOTIFY_TIME=07:30
+  NOTIFY_ALWAYS=no
+```
+<!-- AIDE:FIN -->

@@ -32,4 +32,96 @@ With `--notify` (what the timer runs), an alert goes out only when a problem is 
 
 Configuration: `/etc/default/pve-watch.conf` then `~/.pve-watch.conf`.
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage: pve-watch.py [--alert-history [DAYS]] [--anonymize] [--backup-exclude IDS]
+                    [--backup-max-age HOURS] [--changelog] [--chat-thread CHANNEL/THREAD]
+                    [-c FILE] [--config-merge] [--disk-warn PERCENT] [--exclude IDS]
+                    [--guests IDS] [-h] [--install-timer] [--json] [--lang LANG]
+                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--metrics-bucket NAME]
+                    [--metrics-id ID] [--metrics-org NAME] [--metrics-port PORT]
+                    [--metrics-proto PROTO] [--metrics-server HOST] [--metrics-setup]
+                    [--no-config-check] [--no-host-health] [--no-inside] [--notify] [--report-err]
+                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--uninstall-timer] [-v]
+                    [--version] [--yes]
+
+Overview of a Proxmox VE server: the host and every container and VM in one table, then the
+problems found (pools, storages, failed tasks, backups, services, firewall, updates, full disks,
+alerts of the programs of the suite), with alerts when something new appears.
+
+options:
+  --alert-history [DAYS]
+                        Show the problems that appeared or disappeared during the last DAYS days
+                        (default: 7), then exit
+  --anonymize           Anonymizes what is displayed (IP addresses, emails, identifiers, tokens)
+                        with stable pseudonyms; key ANONYMIZE
+  --backup-exclude IDS  Guests saved another way (odoo-backup.sh...): no alert on their Proxmox
+                        backups; key BACKUP_EXCLUDE
+  --backup-max-age HOURS
+                        Alert when the last backup of a guest is older (default: 36; 0: no check);
+                        key BACKUP_MAX_AGE
+  --changelog           Show the change log
+  --chat-thread CHANNEL/THREAD
+                        With --notify: Odoo discussion thread of the alerts, through odoo-chat-
+                        post.py (default: Odoo-Erreurs/Linux; empty: none); key CHAT_THREAD
+  -c, --config FILE     Configuration file to read ALONE (otherwise: /etc/default/pve-watch.conf,
+                        then the personal file .pve-watch.conf; keys BACKUP_EXCLUDE,
+                        BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS, LANGUAGE,
+                        MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE,
+                        STORAGE_WARN, TASKS_HOURS, VERBOSE)
+  --config-merge        Rewrite the configuration file from the NEW default configuration (example
+                        of the current language), keeping the values set in the file read until
+                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
+                        that file only). Then exit
+  --disk-warn PERCENT   A disk of a guest is almost full from this use (default: 90; 97: problem);
+                        key DISK_WARN
+  --exclude IDS         Guests left out of the overview, by number; key EXCLUDE
+  --guests IDS          Only these containers and VMs, by number (101,105,433) or « all »
+                        (default); key GUESTS
+  -h, --help            show this help message and exit
+  --install-timer       Install a systemd timer that runs --notify every 15 minutes, then exit
+                        (root)
+  --json                Print the overview as JSON (for another program) instead of the table
+  --lang LANG           Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --mail-to ADDRESS     With --notify: recipient of the e-mail (default: root, forwarded by
+                        Proxmox to the address of root@pam); key MAIL_TO
+  --mem-warn PERCENT    Memory of the host or of a guest almost full from this use (default: 90);
+                        key MEM_WARN
+  --metrics-bucket NAME
+                        With --metrics-setup: InfluxDB bucket (default: proxmox); key
+                        METRICS_BUCKET
+  --metrics-id ID       With --metrics-setup: name of the metric server in Proxmox (default: pve-
+                        watch-influxdb); key METRICS_ID
+  --metrics-org NAME    With --metrics-setup: InfluxDB organization (default: proxmox); key
+                        METRICS_ORG
+  --metrics-port PORT   With --metrics-setup: port of InfluxDB (default: 8086); key METRICS_PORT
+  --metrics-proto PROTO
+                        With --metrics-setup: http or https (default: http); key METRICS_PROTO
+  --metrics-server HOST
+                        With --metrics-setup: address of InfluxDB (an LXC container of the host,
+                        for example); key METRICS_SERVER
+  --metrics-setup       Send the metrics of Proxmox (host, guests, storages) to InfluxDB, for the
+                        graphs of Grafana: creates or updates the metric server (the token is read
+                        from METRICS_TOKEN of the configuration, never from the command line),
+                        then exit
+  --no-config-check     Do not check the common files of /etc/default in the guests (pve-config-
+                        sync.py --check); key NO_CONFIG_CHECK
+  --no-host-health      Do not run host-perf-audit.py --health (SMART counters, kernel messages);
+                        key NO_HOST_HEALTH
+  --no-inside           Do not look inside the guests (only what Proxmox knows of them); key
+                        NO_INSIDE
+  --notify              Send the problems when something is new (system journal, e-mail, Odoo
+                        thread); reminder after 24 hours; one message when all is back to normal
+  --report-err          Print at the end an error report to copy and paste (program, version,
+                        server, failures, warnings)
+  --storage-warn PERCENT
+                        A storage of Proxmox is almost full from this use (default: 85; 95:
+                        problem); key STORAGE_WARN
+  --tasks-hours HOURS   Failed Proxmox tasks of the last HOURS hours (default: 24); key
+                        TASKS_HOURS
+  --uninstall-timer     Remove the timer of --install-timer, then exit
+  -v, --verbose         Show each command run
+  --version             show program's version number and exit
+  --yes                 With --metrics-setup: without a question
+```
+<!-- AIDE:FIN -->

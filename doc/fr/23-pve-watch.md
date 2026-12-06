@@ -50,4 +50,99 @@ sudo pve-watch.py --json                # la même vue, au format JSON pour un a
 
 ## Toutes les options
 
-{{HELP}}
+<!-- AIDE:DEBUT -->
+```text
+usage : pve-watch.py [--alert-history [DAYS]] [--anonymize] [--backup-exclude IDS]
+                    [--backup-max-age HOURS] [--changelog] [--chat-thread CHANNEL/THREAD]
+                    [-c FILE] [--config-merge] [--disk-warn PERCENT] [--exclude IDS]
+                    [--guests IDS] [-h] [--install-timer] [--json] [--lang LANG]
+                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--metrics-bucket NAME]
+                    [--metrics-id ID] [--metrics-org NAME] [--metrics-port PORT]
+                    [--metrics-proto PROTO] [--metrics-server HOST] [--metrics-setup]
+                    [--no-config-check] [--no-host-health] [--no-inside] [--notify] [--report-err]
+                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--uninstall-timer] [-v]
+                    [--version] [--yes]
+
+Vue d'ensemble d'un serveur Proxmox VE : l'hôte et chaque conteneur et VM dans un tableau, puis
+les problèmes trouvés (pools, stockages, tâches en échec, sauvegardes, services, pare-feu, mises à
+jour, disques pleins, alertes des programmes de la suite), avec des alertes quand quelque chose de
+nouveau apparaît.
+
+options :
+  --alert-history [DAYS]
+                        Afficher les problèmes apparus ou disparus pendant les DAYS derniers jours
+                        (défaut : 7), puis quitter
+  --anonymize           Anonymise ce qui est affiché (adresses IP, courriels, identifiants,
+                        jetons) par des pseudonymes stables ; clé ANONYMIZE
+  --backup-exclude IDS  Invités sauvegardés autrement (odoo-backup.sh...) : aucune alerte sur
+                        leurs sauvegardes Proxmox ; clé BACKUP_EXCLUDE
+  --backup-max-age HOURS
+                        Alerte quand la dernière sauvegarde d'un invité est plus ancienne (défaut
+                        : 36 ; 0 : aucune vérification) ; clé BACKUP_MAX_AGE
+  --changelog           Afficher le journal des modifications
+  --chat-thread CHANNEL/THREAD
+                        Avec --notify : fil de discussion Odoo des alertes, par odoo-chat-post.py
+                        (défaut : Odoo-Erreurs/Linux ; vide : aucun) ; clé CHAT_THREAD
+  -c, --config FILE     Configuration file to read ALONE (otherwise: /etc/default/pve-watch.conf,
+                        then the personal file .pve-watch.conf; keys BACKUP_EXCLUDE,
+                        BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS, LANGUAGE,
+                        MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE,
+                        STORAGE_WARN, TASKS_HOURS, VERBOSE)
+  --config-merge        Réécrire le fichier de configuration d'après la NOUVELLE configuration par
+                        défaut (exemple de la langue actuelle), en gardant les valeurs du fichier
+                        lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-
+                        HHMMSS (avec -c : ce fichier seulement). Puis quitter
+  --disk-warn PERCENT   Un disque d'invité est presque plein à partir de cette utilisation (défaut
+                        : 90 ; 97 : problème) ; clé DISK_WARN
+  --exclude IDS         Invités laissés hors de la vue d'ensemble, par numéro ; clé EXCLUDE
+  --guests IDS          Seulement ces conteneurs et VM, par numéro (101,105,433) ou « all »
+                        (défaut) ; clé GUESTS
+  -h, --help            affiche cette aide et quitte
+  --install-timer       Installer une minuterie systemd qui lance --notify toutes les 15 minutes,
+                        puis quitter (root)
+  --json                Afficher la vue d'ensemble en JSON (pour un autre programme) au lieu du
+                        tableau
+  --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --mail-to ADDRESS     Avec --notify : destinataire du courriel (défaut : root, transmis par
+                        Proxmox à l'adresse de root@pam) ; clé MAIL_TO
+  --mem-warn PERCENT    Mémoire de l'hôte ou d'un invité presque pleine à partir de cette
+                        utilisation (défaut : 90) ; clé MEM_WARN
+  --metrics-bucket NAME
+                        Avec --metrics-setup : bucket InfluxDB (défaut : proxmox) ; clé
+                        METRICS_BUCKET
+  --metrics-id ID       Avec --metrics-setup : nom du serveur de métriques dans Proxmox (défaut :
+                        pve-watch-influxdb) ; clé METRICS_ID
+  --metrics-org NAME    Avec --metrics-setup : organisation InfluxDB (défaut : proxmox) ; clé
+                        METRICS_ORG
+  --metrics-port PORT   Avec --metrics-setup : port d'InfluxDB (défaut : 8086) ; clé METRICS_PORT
+  --metrics-proto PROTO
+                        Avec --metrics-setup : http ou https (défaut : http) ; clé METRICS_PROTO
+  --metrics-server HOST
+                        Avec --metrics-setup : adresse d'InfluxDB (un conteneur LXC de l'hôte, par
+                        exemple) ; clé METRICS_SERVER
+  --metrics-setup       Envoyer les métriques de Proxmox (hôte, invités, stockages) à InfluxDB,
+                        pour les graphiques de Grafana : crée ou met à jour le serveur de
+                        métriques (le jeton est lu dans METRICS_TOKEN de la configuration, jamais
+                        sur la ligne de commande), puis quitter
+  --no-config-check     Ne pas vérifier les fichiers communs de /etc/default dans les invités
+                        (pve-config-sync.py --check) ; clé NO_CONFIG_CHECK
+  --no-host-health      Ne pas lancer host-perf-audit.py --health (compteurs SMART, messages du
+                        noyau) ; clé NO_HOST_HEALTH
+  --no-inside           Ne pas regarder dans les invités (seulement ce que Proxmox en sait) ; clé
+                        NO_INSIDE
+  --notify              Envoyer les problèmes quand quelque chose est nouveau (journal du système,
+                        courriel, fil Odoo) ; rappel après 24 heures ; un message quand tout est
+                        revenu à la normale
+  --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
+                        version, serveur, échecs, avertissements)
+  --storage-warn PERCENT
+                        Un stockage de Proxmox est presque plein à partir de cette utilisation
+                        (défaut : 85 ; 95 : problème) ; clé STORAGE_WARN
+  --tasks-hours HOURS   Tâches Proxmox en échec des HOURS dernières heures (défaut : 24) ; clé
+                        TASKS_HOURS
+  --uninstall-timer     Retirer la minuterie de --install-timer, puis quitter
+  -v, --verbose         Afficher chaque commande lancée
+  --version             affiche la version et quitte
+  --yes                 Avec --metrics-setup : sans question
+```
+<!-- AIDE:FIN -->
