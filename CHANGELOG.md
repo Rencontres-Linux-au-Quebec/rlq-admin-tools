@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.6.20261206.130148 - Debian fixes kept when the tracker gives no urgency
+
+- Reason for the request: container 103 was shown at 100 % while the NVD watch listed three HIGH CVE on its openssl 3.5.1; the Debian tracker marks these CVE as fixed in trixie (3.5.7 and later), but gives no urgency for them.
+- Changes: `match_debian()` keeps a fixed finding even when the urgency is empty; an open finding still needs a known urgency (`SEVERITY_MIN`, or `low` for the critical sources). `describe_finding()` shows "urgence non précisée" / "urgency not given" when the urgency is empty. `__version__` set to 1.6.20261206.130148.
+- Bugs fixed: symptom: fixed OpenSSL CVE of trixie absent from the report of container 103, which stayed at 100 %. Diagnosis: the release entries of the Debian tracker have an empty urgency, and the urgency filter dropped every entry without one, fixed or not. Correction: the urgency filter applies to open issues only.
+- Garde-fous et cas limites traités: an open issue without urgency is still dropped (no noise from "not yet assigned"); a fix older than the installed version is still ignored; the SEVERITY_MIN rule is unchanged for known urgencies.
+- Vérifications effectuées: py_compile; `--version`; offline test on the openssl case (fixed CVE with empty urgency kept, open CVE with empty urgency dropped, open low kept for the critical source, fix below the installed version ignored, low fix below SEVERITY_MIN dropped for a non-critical source).
+- Action required: sur le conteneur 103, vérifier que les dépôts APT incluent trixie-security (`pct exec 103 -- apt-cache policy openssl`). Le programme signalera les correctifs publiés mais non proposés par APT, mais la mise à jour ne pourra pas être faite tant que APT ne les propose pas.
+
 ### 1.5.20261206.123943 - Docker images scanned with Trivy, installed when missing
 
 - Reason for the request: Docker runs on the BigBlueButton VMs; the audit did not look at the images of the running containers, and Trivy had to be installed where it is missing.
