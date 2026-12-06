@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.3.20261206.112041"
+__version__ = "1.4.20261206.122227"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -92,6 +92,31 @@ PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Pack
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
 APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
+APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get -y -q "
+                        "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
+                        "install --only-upgrade %s 2>&1; echo APT_INSTALL_RC=$?")
+# Processes and services still running files that an upgrade replaced. needrestart when installed,
+# otherwise the deleted files mapped by each process. Prints SVC <unit> <state> or PROC <name> <pid>.
+RESTART_PROBE = r'''
+if command -v needrestart >/dev/null 2>&1; then
+  needrestart -b -r l 2>/dev/null | sed -n 's/^NEEDRESTART-SVC: //p' | sort -u | while read -r unit; do
+    echo "SVC $unit $(systemctl is-active "$unit" 2>/dev/null || echo unknown)"
+  done
+else
+  for p in /proc/[0-9]*; do
+    if ! grep -qE ' /[^ ]+ \(deleted\)$' "$p/maps" 2>/dev/null && ! readlink "$p/exe" 2>/dev/null | grep -q '(deleted)'; then
+      continue
+    fi
+    unit=$(sed -n 's#.*/\([^/]*\.service\)$#\1#p' "$p/cgroup" 2>/dev/null | head -n 1)
+    if [ -n "$unit" ]; then
+      echo "SVC $unit $(systemctl is-active "$unit" 2>/dev/null || echo unknown)"
+    else
+      echo "PROC $(cat "$p/comm" 2>/dev/null) ${p#/proc/}"
+    fi
+  done | sort -u
+fi
+true
+'''
 # The running odoo-bin process gives its path (the pattern is split so that this command line does not match itself).
 ODOO_PROBE = ("p=$(ps -eo args= 2>/dev/null | grep -o '/[^ ]*o[d]oo-bin' | head -n 1); "
               "if [ -n \"$p\" ] && [ -f \"$p\" ]; then python3 \"$p\" --version 2>/dev/null; "
@@ -120,6 +145,19 @@ MESSAGES = {
     "label_fixable": ("Failles corrigeables", "Fixable vulnerabilities"),
     "label_open": ("Failles ouvertes (pas de correctif)", "Open vulnerabilities (no fix)"),
     "label_reboot": ("Redémarrage requis", "Reboot required"),
+    "label_restart": ("Services à redémarrer", "Services to restart"),
+    "restart_none": ("aucun", "none"),
+    "restart_service": ("%s (%s, utilise un fichier remplacé par une mise à jour)",
+                        "%s (%s, uses a file replaced by an update)"),
+    "restart_process": ("processus %s (pid %s) utilise un fichier remplacé par une mise à jour",
+                        "process %s (pid %s) uses a file replaced by an update"),
+    "restart_note": ("Redémarrage à planifier hors des heures d'utilisation : le programme ne redémarre aucun service",
+                     "Plan the restart outside the usage hours: the program restarts no service"),
+    "label_applied": ("Mises à jour de sécurité installées par le programme", "Security updates installed by the program"),
+    "applied_result": ("%d paquet(s), code APT %s", "%d package(s), APT exit code %s"),
+    "applied_none": ("aucune (aucune mise à jour de sécurité en attente)", "none (no pending security update)"),
+    "err_apply": ("Installation des mises à jour de sécurité échouée sur %s (code %s)",
+                  "Security update installation failed on %s (exit %s)"),
     "label_apps": ("Application", "Application"),
     "label_latest": ("dernière version", "latest version"),
     "label_odoo": ("Odoo (local)", "Odoo (local)"),
@@ -188,6 +226,8 @@ MESSAGES = {
 }
 
 HELP = {
+    "apply-security": ("Installe les mises à jour de sécurité en attente sur les cibles auditées (apt-get install --only-upgrade) ; ne redémarre aucun service ni machine",
+                       "Install the pending security updates on the audited targets (apt-get install --only-upgrade); restarts no service and no machine"),
     "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
                   "Show this program's section of the change log, then exit"),
     "config": ("Fichier de configuration unique à lire (remplace les deux fichiers de la règle)",
@@ -334,6 +374,16 @@ def parse_agent_output(code, out, err):
     return int(data.get("exitcode", 1)), data.get("out-data", ""), data.get("err-data", "")
 
 
+def parse_restart_output(text):
+    """Services or processes to restart, from RESTART_PROBE: [(kind, name, state or pid), ...]."""
+    items = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] in ("SVC", "PROC"):
+            items.append((parts[0], parts[1], parts[2]))
+    return items
+
+
 def installed_sources(packages):
     """Installed binary packages grouped by source package."""
     sources = {}
@@ -424,6 +474,8 @@ class Target:
         self.odoo_version = ""
         self.pve_version = ""
         self.findings = []
+        self.restart = []
+        self.applied = None
 
     def run(self, command, timeout=600):
         """Run a shell command on the target; return (exit code, stdout, stderr)."""
@@ -456,6 +508,7 @@ class Target:
         self.kernel = info.get("KERNEL", "")
         self.reboot = info.get("REBOOT") == "1"
 
+        self.packages = {}
         _, out, _ = self.run(PKG_QUERY, 300)
         for line in out.splitlines():
             parts = line.split("\t")
@@ -474,7 +527,10 @@ class Target:
                 self.apt_warning = tr("warn_apt_update", self.name, code)
         _, out, _ = self.run(APT_SIMULATE, 900)
         self.pending = parse_apt_simulation(out)
+        _, out, _ = self.run(RESTART_PROBE, 300)
+        self.restart = parse_restart_output(out)
 
+        self.apps = []
         for package, (label, _repo, _pattern) in TRACKED_APPS.items():
             if package in self.packages:
                 self.apps.append({"key": package, "label": label,
@@ -496,6 +552,16 @@ class Target:
 
     def security_pending(self):
         return sum(1 for item in self.pending if item["security"])
+
+    def apply_security(self):
+        """Install the pending security upgrades only; returns (number of packages, APT exit code)."""
+        names = sorted({item["name"] for item in self.pending if item["security"]})
+        if not names:
+            return 0, 0
+        quoted = " ".join(shlex.quote(name) for name in names)
+        _, out, _ = self.run(APT_INSTALL_SECURITY % quoted, 3600)
+        code = parse_kv(out).get("APT_INSTALL_RC", "1")
+        return len(names), int(code) if code.isdigit() else 1
 
     def fixable(self):
         """Fixes that APT already offers: the only actions of the verdict."""
@@ -544,6 +610,7 @@ class Target:
             "apps": self.apps, "odoo_version": self.odoo_version,
             "pve_version": self.pve_version, "update_recommended": self.needs_update(),
             "security_score": self.security_score()[0],
+            "services_to_restart": self.restart, "applied_security": self.applied,
         }
 
 
@@ -593,6 +660,8 @@ def match_debian(target, database, min_rank, pending_map):
         entries = database.get(source)
         if not entries:
             continue
+        if source == "linux" and version_key(record["version"]) != version_key(target.kernel):
+            continue                    # a kernel package that is not the running kernel does not expose this machine
         critical = bool(CRITICAL_SOURCE_RE.match(source))
         grouped = {}
         for cve_id, data in entries.items():
@@ -629,11 +698,14 @@ def match_debian(target, database, min_rank, pending_map):
 def match_usn(target, database, pending_map):
     """Installed binary packages against the Ubuntu USN database (every fix newer than the installed version)."""
     grouped = {}
+    abi = re.match(r"\d+\.\d+\.\d+-\d+", target.kernel or "")
     for usn_id, entry in database.items():
         for item in (entry.get("release_packages") or {}).get(target.codename, []) or []:
             name, fixed = item.get("name"), item.get("version")
             if not name or not fixed or name not in target.packages:
                 continue
+            if name.startswith("linux-") and not (abi and abi.group(0) in name):
+                continue                # kernel packages of another ABI, or headers, are not the running kernel
             current = target.packages[name]["version"]
             if not dpkg_lt(current, fixed):
                 continue
@@ -863,6 +935,15 @@ def discover_targets(settings, only, warnings):
     return targets
 
 
+def identifier_url(identifier):
+    """Public page of a CVE (NVD) or an Ubuntu security notice (USN)."""
+    if identifier.startswith("CVE-"):
+        return NVD_DETAIL_URL % identifier
+    if identifier.startswith("USN-"):
+        return "https://ubuntu.com/security/notices/" + identifier
+    return ""
+
+
 def describe_finding(finding):
     if finding["fixable"]:
         target = "%s -> %s" % (finding["installed"], finding["fixed"])
@@ -870,8 +951,17 @@ def describe_finding(finding):
     else:
         target = finding["installed"]
         note = tr("note_open")
-    ids = ", ".join(finding["ids"][:4]) + (" ..." if len(finding["ids"]) > 4 else "")
-    return "%s %s [%s] %s : %s" % (finding["package"], target, finding["urgency"], ids, note)
+    return "%s %s [%s] : %s" % (finding["package"], target, finding["urgency"], note)
+
+
+def finding_lines(finding):
+    """The finding on one line, then one line per identifier with its link."""
+    lines = ["    - " + describe_finding(finding)]
+    for identifier in finding["ids"][:4]:
+        lines.append("        %s %s" % (identifier, identifier_url(identifier)))
+    if len(finding["ids"]) > 4:
+        lines.append("        " + tr("more_items", len(finding["ids"]) - 4))
+    return lines
 
 
 def render_target(target):
@@ -905,18 +995,18 @@ def render_target(target):
     fixable = target.fixable()
     lines.append(row(tr("label_fixable"), str(len(fixable))))
     for finding in fixable[:MAX_FINDINGS]:
-        lines.append("    - " + describe_finding(finding))
+        lines.extend(finding_lines(finding))
     if len(fixable) > MAX_FINDINGS:
         lines.append("    " + tr("more_items", len(fixable) - MAX_FINDINGS))
     waiting = target.published_not_offered()
     if waiting:
         lines.append(row(tr("label_published"), str(len(waiting))))
         for finding in waiting[:MAX_FINDINGS]:
-            lines.append("    - " + describe_finding(finding))
+            lines.extend(finding_lines(finding))
     opened = target.open_items()
     lines.append(row(tr("label_open"), str(len(opened))))
     for finding in opened[:MAX_FINDINGS]:
-        lines.append("    - " + describe_finding(finding))
+        lines.extend(finding_lines(finding))
     if len(opened) > MAX_FINDINGS:
         lines.append("    " + tr("more_items", len(opened) - MAX_FINDINGS))
     for app in target.apps:
@@ -934,6 +1024,18 @@ def render_target(target):
         lines.append(row(tr("label_pve"), target.pve_version))
     if target.reboot:
         lines.append(row(tr("label_reboot"), tr("yes")))
+    if target.applied is not None:
+        count, code = target.applied
+        lines.append(row(tr("label_applied"), tr("applied_result", count, code) if count else tr("applied_none")))
+    services = [item for item in target.restart if item[2] != "inactive"]
+    lines.append(row(tr("label_restart"), str(len(services)) if services else tr("restart_none")))
+    for kind, name, state in services[:MAX_FINDINGS]:
+        if kind == "SVC":
+            lines.append("    - " + tr("restart_service", name, state))
+        else:
+            lines.append("    - " + tr("restart_process", name, state))
+    if services:
+        lines.append("    " + tr("restart_note"))
     score, deductions = target.security_score()
     lines.append(row(tr("label_score"), "%d %%" % score))
     for key, count, points, total in deductions:
@@ -1110,6 +1212,7 @@ class ColorHelpAction(argparse.Action):
 def build_parser():
     parser = argparse.ArgumentParser(prog=SCRIPT_NAME, add_help=False, usage="%(prog)s [options]",
                                      description=bi(MESSAGES["description"]), epilog=bi(MESSAGES["epilog"]))
+    parser.add_argument("--apply-security", action="store_true", help=bi(HELP["apply-security"]))
     parser.add_argument("--changelog", action="store_true", help=bi(HELP["changelog"]))
     parser.add_argument("-c", "--config", metavar="FILE", help=bi(HELP["config"]))
     parser.add_argument("--format", choices=["text", "json"], default=None, help=bi(HELP["format"]))
@@ -1174,6 +1277,20 @@ def main(argv=None):
         except (CommandError, OSError) as exc:
             target.error = str(exc)
             warnings.append(tr("err_target", target.name, exc))
+    if args.apply_security:
+        for target in targets:
+            if not target.reachable:
+                continue
+            try:
+                count, code = target.apply_security()
+                target.applied = (count, code)
+                if code != 0:
+                    warnings.append(tr("err_apply", target.name, code))
+                elif count:
+                    target.collect(settings)                # rebuild the state after the upgrade
+            except (CommandError, OSError) as exc:
+                target.applied = (0, 1)
+                warnings.append(tr("err_target", target.name, exc))
     run_vulnerability_matching(targets, settings, warnings)
     run_app_versions(targets, settings, warnings)
     products = installed_products(targets)
