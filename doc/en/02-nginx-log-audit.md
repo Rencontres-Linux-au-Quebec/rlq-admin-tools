@@ -120,7 +120,7 @@ Options (in alphabetical order):
   --changelog                  show the change log
   --compare [FILE]             compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only
   -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;
-                               keys: APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
   --details                    with --stats: detail of each indicator
   --evidence IP                evidence for or against banning an IP and verdict, asking and banning nothing (read-only)
@@ -145,6 +145,7 @@ Options (in alphabetical order):
   --reason TEXT                with --ban or --unban: justification recorded in the ban journal
   --report-err                 print at the end an error report to copy and paste (program, version, server,
                                failures, warnings); disables colours and interactive questions
+  --script-sweep N             distinct script files (.php, .asp, .jsp, .cgi) not served from which the « script sweep » clue is retained (default: 10)
   --stats                      traffic statistics (codes, IPs, User-Agents, visitors' devices)
   --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --ua-rotation-threshold N    different robot identities for the « double identity » clue

@@ -1,0 +1,71 @@
+# odoo-sql-maint - requêtes de maintenance de la base Odoo
+
+Menu de **requêtes SQL de maintenance** pour une base Odoo : vérifier la connexion, l'état des clés push et VAPID, retrouver les tables orphelines, les sauvegardes planifiées faites dans Odoo, et les traces d'un XSS. Certaines requêtes **modifient** la base : elles sont marquées `[destructive]`.
+
+- **Simulation** : avec `--dry-run`, une requête qui écrit est annulée à la fin.
+- **Journal d'audit** : chaque exécution est consignée dans `LOG_FILE`.
+- **Protection** : une base qui correspond à `PROD_PATTERN` exige `--yes` pour une requête destructive.
+- **Exports avant suppression** : `--export-drop-table` exporte une table orpheline dans `EXPORT_DIR`, puis la supprime.
+- **Langue** : français ou anglais (`UI_LANG`, `--language`).
+
+> **Droits** : le programme se connecte à PostgreSQL avec les paramètres `PG_*`. Il faut un compte qui peut lire et modifier la base cible ; sur un serveur de production, il faut en plus confirmer chaque action destructive.
+
+## Sommaire
+
+- [Pour commencer](#pour-commencer)
+- [Requêtes disponibles](#requêtes-disponibles)
+- [Exécuter sans menu](#exécuter-sans-menu)
+- [Configuration](#configuration)
+- [Toutes les options](#toutes-les-options)
+
+## Pour commencer
+
+```bash
+odoo-sql-maint --list                          # requêtes disponibles
+odoo-sql-maint --database ma_base              # ouvre le menu sur cette base
+odoo-sql-maint --run connection-test           # une requête sans menu (lecture seule)
+```
+
+La première exécution crée le fichier de configuration personnel (`~/.odoo-sql-maint.conf`) : renseignez `PG_DATABASE` avant tout usage.
+
+## Requêtes disponibles
+
+| Requête | Ce qu'elle fait |
+|---|---|
+| `connection-test` | teste la connexion et affiche la version du serveur |
+| `vapid-status` | état des clés VAPID (longueur et six premiers caractères seulement) |
+| `push-count` | compte les abonnements push |
+| `push-purge` | supprime tous les abonnements push (copies de production) `[destructive]` |
+| `vapid-neutralize` | supprime les clés VAPID (Odoo les régénère au besoin) `[destructive]` |
+| `orphan-tables` | tables qu'aucun modèle d'Odoo n'utilise, les plus grosses d'abord |
+| `backup-crons` | sauvegardes planifiées faites dans Odoo (modules `auto_backup`, `auto_database_backup`) |
+| `backup-crons-disable` | désactive les sauvegardes faites dans Odoo, réversible `[destructive]` |
+| `backup-crons-enable` | réactive ces sauvegardes `[destructive]` |
+| `xss-content` | cherche les motifs XSS (`<script`, `onerror=`, `javascript:`) dans les messages, le chatter, le Live Chat et les champs HTML |
+| `xss-persistence` | cherche les traces d'un XSS : administrateurs, actions serveur, tâches planifiées, clés API, vues, paramètres (90 derniers jours) |
+
+Pour une table orpheline que vous voulez retirer : `--export-drop-table NOM` l'exporte d'abord dans `EXPORT_DIR`. Essayez d'abord avec `--dry-run`.
+
+## Exécuter sans menu
+
+```bash
+odoo-sql-maint --run connection-test,vapid-status            # plusieurs requêtes, dans l'ordre
+odoo-sql-maint --run backup-crons-disable --dry-run          # simulation : tout est annulé
+odoo-sql-maint --run push-purge --yes                        # destructive : confirmation donnée d'avance
+```
+
+## Configuration
+
+Fichiers lus, dans cet ordre (le dernier l'emporte) : `/etc/default/odoo-sql-maint.conf`, puis `~/.odoo-sql-maint.conf`. La ligne de commande l'emporte sur les deux.
+
+Clés principales :
+
+- `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_DATABASE` : connexion et base cible.
+- `LOG_FILE` : journal d'audit des exécutions.
+- `PROD_PATTERN` : motif des bases de production ; une requête destructive y exige `--yes`.
+- `UI_LANG` : `fr` ou `en`.
+- `EXPORT_DIR` : dossier des exports de `--export-drop-table`.
+
+## Toutes les options
+
+Lancez `odoo-sql-maint --help` pour la liste complète des options, triée par ordre alphabétique.

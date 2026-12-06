@@ -25,6 +25,11 @@
 | `pve-watch.py` | python | on a Proxmox host: overview of the host and every guest, problems worst first, alerts when something is new, metrics for Grafana | yes |
 | `pve-security-audit.py` | python | on a Proxmox host: security and update audit of the host, the running containers and the running VMs, with a verdict per machine (update recommended or systems up to date) | yes |
 | `system-hardening.sh` | bash | operating system hardening (Proxmox host, VM, LXC container): security updates (unattended-upgrades), audit (auditd), file integrity (AIDE), daily summary by e-mail | `--update` only |
+| `admin-menu.sh` | bash | single menu for the administration programs (those with `--menu`), graphical with dialog or text | no (the programs it starts ask for their own rights) |
+| `collect-all-advise.sh` | bash | daily report: gathers the reports and logs of the Odoo and BigBlueButton guests, anonymised | root |
+| `nginx-link-page.sh` | bash | public link pages on the Odoo site, built from one configuration file, with statistics and access groups | root for `--update` and passwords |
+| `odoo-sql-maint` | bash | maintenance SQL queries for an Odoo database (push keys, orphan tables, Odoo backups, XSS traces) | PostgreSQL account; `--yes` for destructive queries on production |
+| `yunohost-check.sh` | bash | functional tests of the YunoHost applications, internal or external, with reference and comparison | root in internal mode |
 
 Shared components live in `apps/` (profile detection, report generator, i18n, anonymizer, RDAP/whois, IP cache, mail...). They are internal: do not run them directly except `apps/_anonymiser.py` (a filter).
 
