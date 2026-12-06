@@ -6140,6 +6140,30 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.36.20261206.114047 - Standard discovery files (gpc.json, ai-plugin.json, ucp, ads.txt, llms.txt...) no longer refused as probes
+
+- Motif de la demande: an address was banned on the evidence "/.well-known/ai-plugin.json, /.well-known/gpc.json, /.well-known/security.txt,
+  /.well-known/ucp, /ads.txt, /llms.txt", one request each and all refused by nginx. These are public discovery files that the robots of
+  search engines, of AI agents and of advertising ask for on every site: the administrator asked whether they were really malicious (no)
+  and asked for the fix.
+- Detail des modifications: nginx/snippets/securite-commune.conf, rule 4 (hidden files): the negative lookahead exempts, by exact name,
+  /.well-known/ security.txt, gpc.json, ai-plugin.json, ucp, assetlinks.json, apple-app-site-association, change-password, traffic-advice,
+  openid-configuration, host-meta, webfinger, nodeinfo, mta-sts.txt, trust.txt. Rule 5 (extensions): exempts /.well-known/mta-sts.txt and
+  /.well-known/trust.txt, and at the root of the site ads.txt, app-ads.txt, llms.txt, llms-full.txt and humans.txt (like robots.txt).
+  nginx/VERSION. nginx-tools-tests/test_config_nginx.py: 2 new tests in RegleWordPress (test_136_*).
+- Bugs corriges: symptom: a crawler banned for reading the discovery files of the site. Diagnosis: rule 4 refused all of /.well-known/
+  except security.txt, and rule 5 refused every .txt except robots.txt; each refusal is written in blocked-probes.log, read by the jail
+  nginx-blocked-probes and counted by nginx-log-audit.sh --investigate as an attack signature (3 refusals or more = strong sign). Fix:
+  these exact names reach Odoo, which answers its ordinary 404 in the site log.
+- Garde-fous et cas limites traites: exact names only, anchored at the end: /.well-known/ucp.php, /.well-known/gpc.json.bak,
+  /.well-known/x.json, /.well-known/.env, /.well-known/llms.txt, /x/ads.txt, /ads.txt.bak, /llms.txt.php, /config.txt stay refused; no
+  "access_log off" (the 8 refusal rules still write to blocked-probes.log); the past lines of blocked-probes.log are no longer counted by
+  nginx-log-audit.sh (separate pull request).
+- Verifications effectuees: NGINX_ODOO_DIR=../nginx python3 -m pytest test_config_nginx.py test_nginx_uri.py: the 2 new tests pass (21
+  discovery paths allowed, 12 look-alikes still refused), the existing refusal tests pass; same 6 failures as main (private site files
+  missing from the repository). nginx -t is not available here: to check on the server.
+- Action requise: after the merge: sudo nginx-hardening.sh --update on the Odoo servers (installs the files, nginx -t, reload).
+
 ### 1.35.20261201.091500 - Rate limits on the account form sendings and the filter combinations; two new fail2ban jails
 
 - Motif de la demande: PROD 105, night of 2026-12-01: 67.9.63.157 (15 600 requests from 01h to 04h: account forms displayed 138 times with redirect= to every blog post, /es/event?tags=[n,+3] enumerated, 23 slow requests up to 25.7 s and one error 500), the crawler of Meta on /blog/tag/a,b, a distributed network (1 or 2 requests per address, fake self-referer) and Google Cloud addresses looking for secret files.

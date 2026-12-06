@@ -532,6 +532,23 @@ class RegleWordPress(unittest.TestCase):
             with self.subTest(chemin=chemin):
                 self.assertTrue(self.refuse(chemin), f"{chemin} devrait être refusé par nginx")
 
+    def test_136_fichiers_de_decouverte_jamais_refuses(self):
+        """1.36 : les fichiers de découverte standard (robots d'IA, de publicité, de moteurs) ne sont plus refusés ni écrits dans
+        blocked-probes.log : un robot qui lisait gpc.json, ai-plugin.json, ucp, ads.txt et llms.txt était banni."""
+        for chemin in ("/.well-known/gpc.json", "/.well-known/ai-plugin.json", "/.well-known/ucp", "/.well-known/assetlinks.json",
+                       "/.well-known/apple-app-site-association", "/.well-known/change-password", "/.well-known/traffic-advice",
+                       "/.well-known/openid-configuration", "/.well-known/host-meta", "/.well-known/webfinger", "/.well-known/nodeinfo",
+                       "/.well-known/mta-sts.txt", "/.well-known/trust.txt", "/.well-known/security.txt",
+                       "/ads.txt", "/app-ads.txt", "/llms.txt", "/llms-full.txt", "/humans.txt", "/robots.txt", "/ADS.TXT"):
+            with self.subTest(chemin=chemin):
+                self.assertFalse(self.refuse(chemin), f"{chemin} ne devrait pas être refusé par nginx")
+
+    def test_136_le_reste_de_well_known_et_des_txt_reste_refuse(self):
+        for chemin in ("/.well-known/ucp.php", "/.well-known/gpc.json.bak", "/.well-known/x.json", "/.well-known/.env", "/.well-known/ucp/../.env",
+                       "/x/ads.txt", "/ads.txt.bak", "/llms.txt.php", "/config.txt", "/.well-known/llms.txt", "/backup/humans.txt", "/.git/config"):
+            with self.subTest(chemin=chemin):
+                self.assertTrue(self.refuse(chemin), f"{chemin} devrait rester refusé par nginx")
+
     def test_routes_d_odoo_jamais_refusees(self):
         """Vraies routes tirées du journal du site : aucune règle de sécurité ne doit les capter."""
         for chemin in ("/", "/event", "/event/service-worker.js", "/event/manifest.webmanifest", "/web/login", "/web/session/logout",
