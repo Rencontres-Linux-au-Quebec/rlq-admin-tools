@@ -660,6 +660,24 @@ msgstr " dev', auto-detection cannot choose for you."
 msgid "ERREUR: aucun fichier /var/log/nginx/rencontres_linux_quebec_{prod,dev,lab}-access.log trouvé."
 msgstr "ERROR: no /var/log/nginx/rencontres_linux_quebec_{prod,dev,lab}-access.log file found."
 
+msgid "ERREUR: journal présent mais illisible pour l'utilisateur "
+msgstr "ERROR: log present but unreadable for user "
+
+msgid "        lancer avec sudo ou corriger les droits de lecture."
+msgstr "        run with sudo or fix the read permissions."
+
+msgid "Journal d'accès lu : "
+msgstr "Access log read: "
+
+msgid "Journal d'erreur lu : "
+msgstr "Error log read: "
+
+msgid "Journaux d'accès lus :"
+msgstr "Access logs read:"
+
+msgid "Journaux d'erreur lus :"
+msgstr "Error logs read:"
+
 msgid " (fichier trouvé dans /var/log/nginx/)"
 msgstr " (file found in /var/log/nginx/)"
 
