@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.5.20261206.123943"
+__version__ = "1.6.20261206.130148"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -187,6 +187,7 @@ MESSAGES = {
     "label_reboot": ("Redémarrage requis", "Reboot required"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
     "label_docker": ("Docker", "Docker"),
+    "urgency_unknown": ("urgence non précisée", "urgency not given"),
     "action_docker": ("Mettre à jour les images Docker signalées (failles corrigeables) et les redéployer",
                       "Update the reported Docker images (fixable vulnerabilities) and redeploy them"),
     "docker_nofix": ("sans correctif", "no fix yet"),
@@ -774,11 +775,17 @@ def match_debian(target, database, min_rank, pending_map):
             if not release:
                 continue
             urgency = (release.get("urgency") or "").lower()
-            if urgency_rank(urgency) < (1 if critical else min_rank):    # critical sources: low and above only
-                continue
             status = release.get("status", "")
             fixed = release.get("fixed_version") or ""
-            if status == "resolved" and fixed:
+            is_fix = status == "resolved" and bool(fixed)
+            # A fix is kept even when the tracker gives no urgency (many fixes have none). An open issue
+            # needs a known urgency: low and above for the critical sources, SEVERITY_MIN otherwise.
+            if urgency_rank(urgency) == 0:
+                if not is_fix:
+                    continue
+            elif urgency_rank(urgency) < (1 if critical else min_rank):
+                continue
+            if is_fix:
                 if not dpkg_lt(record["version"], fixed):
                     continue
                 key = ("fix", fixed)
@@ -1056,7 +1063,7 @@ def describe_finding(finding):
     else:
         target = finding["installed"]
         note = tr("note_open")
-    return "%s %s [%s] : %s" % (finding["package"], target, finding["urgency"], note)
+    return "%s %s [%s] : %s" % (finding["package"], target, finding["urgency"] or tr("urgency_unknown"), note)
 
 
 def finding_lines(finding):

@@ -33,7 +33,7 @@ Otherwise the machine is **SYSTÈMES À JOUR**. The global verdict is update rec
 * **System.** Distribution and codename from `/etc/os-release` (Debian trixie or bookworm, Ubuntu jammy...), running kernel, and whether a reboot is required.
 * **APT.** `apt-get update` (unless `APT_REFRESH=no`), then a simulation of `apt-get upgrade`: the number of pending upgrades, and how many of them are security upgrades.
 * **Known vulnerabilities.** Installed packages are compared with the **Debian Security Tracker** (Debian) or the **Ubuntu USN database** (Ubuntu). A fix is reported as `apt upgrade available` when APT already offers a version at least as recent as the fix, or as `fix published, not yet offered by APT` when it does not. A vulnerability with no fix yet appears in its own list, "open vulnerabilities (no fix)", and is not an action.
-  * Debian: only the urgencies from `SEVERITY_MIN` up (`high` by default). The kernel, OpenSSL, OpenSSH, Python, OpenJDK and PHP sources are always kept.
+  * Debian: a fix is kept even when the tracker gives no urgency (many fixes have none). An open issue needs a known urgency: `SEVERITY_MIN` up (`high` by default), and `low` up for the kernel, OpenSSL, OpenSSH, Python, OpenJDK and PHP sources.
   * Ubuntu: every fix newer than the installed version is kept.
   * Kernel: a Debian `linux` package counts only when the running kernel has its version (the host's Proxmox kernel is not in the Debian tracker; NVD covers it under `linux_kernel`). On the containers the kernel is the host's, so their `linux` packages are not reported. On Ubuntu, kernel packages of another ABI and headers are ignored.
   * Each identifier (CVE or Ubuntu notice) is printed with its link.
