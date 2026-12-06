@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.242.20261204.231717"
+__version__ = "1.244.20261205.193144"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -610,11 +610,14 @@ def color_code(code, text):
     return f"\x1b[{theme_sgr(code)}m{text}\x1b[0m" if COLOR and code else text
 
 
-BAN_STATE_SGR = {"active": "7", "lifted": "31;40"}      # 1.226: active ban = reverse video; ban no longer active = red on black
+BAN_STATE_SGR = {"active": "30;43", "lifted": "31;40"}   # 1.226: active ban = reverse video; ban no longer active = red on black
+# 1.244: the active ban in YELLOW reverse video (black text on a yellow background, both explicit: plain "7" gave a white background, like an
+# ordinary line selected in the terminal, and an inverted colour alone depends on the theme of the terminal)
 
 
 def ban_state_color(text, state):
-    """1.226: the whole line of a banned address in the colour of its ban state (reverse video while banned, red on black once lifted).
+    """1.226: the whole line of a banned address in the colour of its ban state (reverse video while banned, red on black once lifted;
+    1.244: yellow reverse video while banned).
     The resets inside the line (colours of its labels) are followed by the same colour, so the whole line keeps it."""
     if not COLOR:
         return text
@@ -7533,9 +7536,14 @@ class StatusBar:
         self.reset()
 
     def note_cause(self, cause, text):
-        """1.233: one problem that costs points (cause as in penalties(), text: the address, the code and the URL...), numbered for HealthHistory."""
+        """1.233: one problem that costs points (cause as in penalties(), text: the address, the code and the URL...), numbered for HealthHistory.
+        1.243: a long text is cut in its middle part, never in the address at its end (it was cut to "57." and could not be named)."""
         self.cause_seq += 1
-        self.causes_log.append((self.cause_seq, cause, str(text)[:120]))
+        text = str(text)
+        if len(text) > 120:
+            head, _, last = text.rpartition(" ")
+            text = (head[:118 - len(last)] + "… " + last) if head and len(last) < 60 else text[:120]
+        self.causes_log.append((self.cause_seq, cause, text))
 
     def reset(self):
         self.sql_max = self.odoo_err = 0                 # 1.120: most SQL queries of one request; Odoo ERROR and CRITICAL lines
@@ -8305,24 +8313,51 @@ class HealthHistory:
         return entry
 
     @staticmethod
-    def entry_text(entry):
+    def detail_text(texts, name_of=None):
+        """1.243: the details of one cause grouped by address, the address named: "name [address] : 429 /a, 429 /b ; other [address]".
+        The address is the last word of each detail (an IP address); name_of(address) gives "DNS name [address]" or "block [address]"
+        (the address alone when the name is not known yet). A detail without an address at its end is kept as it is."""
+        groups = {}
+        for text in texts:
+            head, _, last = str(text).rpartition(" ")
+            if not head and last:
+                head, last = "", last                                            # "banned": the address alone
+            try:
+                ipaddress.ip_address(last)
+            except ValueError:
+                groups.setdefault(None, []).append(str(text))
+                continue
+            groups.setdefault(last, []).append(head)
+        out = []
+        for address, heads in groups.items():
+            if address is None:
+                out.extend(heads)
+                continue
+            label = (name_of(address) if name_of else None) or address
+            heads = [h for h in heads if h]
+            out.append(f"{label} : {', '.join(heads)}" if heads else label)
+        return " ; ".join(out)
+
+    @staticmethod
+    def entry_text(entry, name_of=None):
         """1.227: "old % -> new %" and the causes of one change, with their points. 1.233: one more line per cause that has details
-        (the addresses banned, the 4xx and 5xx answers with their URL, the slow requests), joined by newlines."""
+        (the addresses banned, the 4xx and 5xx answers with their URL, the slow requests), joined by newlines. 1.243: the details grouped
+        by address, each address with its DNS name or its block (name_of, see detail_text)."""
         when, old, new, changes, details = entry
         causes = ", ".join(f"{health_cause_text(cause)} {delta:+g}" for cause, delta in changes) or "-"
         out = [f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(when))}  {old} % -> {new} %  {causes}"]
         for cause, delta in changes:
             if details.get(cause):
-                out.append(f"      {health_cause_text(cause)} {delta:+g} : " + " ; ".join(details[cause]))
+                out.append(f"      {health_cause_text(cause)} {delta:+g} : " + HealthHistory.detail_text(details[cause], name_of))
         return "\n".join(out)
 
-    def lines(self, now):
+    def lines(self, now, name_of=None):
         """1.227: the lines of the z key: date and time (local) of each change, the old and new percentage and the causes, oldest first."""
         out = [color_code("1;36", TR("──── Health history of this session (percentage now: {now} %) ────").format(now=now))]
         if not self.entries:
             return out + ["  " + TR("No change of the health percentage since the start of this session.")]
         for entry in self.entries:
-            first, *others = self.entry_text(entry).split("\n")                 # 1.233: the details come on the following lines
+            first, *others = self.entry_text(entry, name_of).split("\n")        # 1.233: the details come on the following lines
             out.append("  " + color_code("1;31" if entry[2] < entry[1] else "32", first))
             out.extend("  " + line for line in others)
         return out
@@ -8701,6 +8736,22 @@ def follow(cmd, people, resolver, options, output):
 
     status = StatusBar(show_ips=bool(options.get("keep_ip")))      # 1.113: counters of the status bar (reset by Ctrl-T and g); 1.114: top addresses if shown
     health_history = HealthHistory()                                # 1.227: changes of the health percentage (key z)
+
+    def health_name(ip):
+        """1.243: "DNS name [address]" or "block (org) [address]" for the health history, from the names already known (lines shown, cache
+        of the resolver); the address alone while its name is not known. Never waits for a lookup."""
+        label = stats.who(ip)
+        if label != ip:
+            return label
+        future = getattr(resolver, "futures", {}).get(ip) if resolver is not None else None
+        if future is not None and future.done():
+            try:
+                kind, text = future.result()[:2]
+            except Exception:                                       # noqa: BLE001 - a failed lookup leaves the address alone
+                return ip
+            if text and text != ip and kind != "unknown":
+                return f"{ANSI_RE.sub('', str(text)).strip()} [{ip}]"
+        return ip
     line_memory = collections.deque(maxlen=max(0, options.get("buffer", BUFFER_DEFAULT)))      # 1.113: last displayed lines (f and P keys)
 
     def compose(L, renderings, benign):
@@ -10522,7 +10573,7 @@ def follow(cmd, people, resolver, options, output):
             if code:
                 write_out(["  " + TR("No daily log for this day (key #).")])
         elif key_value == "healthhistory":                   # 1.227: z key - the changes of the health percentage, with the date, time and causes
-            write_out(health_history.lines(status.health()))
+            write_out(health_history.lines(status.health(), health_name))
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
             answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
             if answer is None:
@@ -10618,7 +10669,7 @@ def follow(cmd, people, resolver, options, output):
             health_entry = health_history.observe(status)          # 1.227: a change of the health percentage (a service stopped: no line says so)
             if health_entry and health_entry[1] - health_entry[2] >= HealthHistory.DROP_RECORD:
                 live_history.record("health", TR("Health {old} % -> {new} %").format(old=health_entry[1], new=health_entry[2]),
-                                    detail=HealthHistory.entry_text(health_entry), key=("healthdrop", health_entry[0]), every=0, when=health_entry[0])
+                                    detail=HealthHistory.entry_text(health_entry, health_name), key=("healthdrop", health_entry[0]), every=0, when=health_entry[0])
             check_health(time.time())                   # 1.135: the periodic checks also run while the stream is busy (lines discarded by --min
             check_disk(time.time())                     # and the filters never reached them: the health alert came hours late); each one
             check_connections(time.time())              # returns at once when not due

@@ -220,8 +220,9 @@ class CouleurDesBannis(unittest.TestCase):
 
     def test_actif_en_vidéo_inverse_et_reprise_apres_chaque_reset(self):
         texte = self.module.ban_state_color("a \x1b[1;91m[banned]\x1b[0m b", "active")
-        self.assertTrue(texte.startswith("\x1b[7m"))
-        self.assertEqual(texte.count("\x1b[7m"), 2)                 # au début et après le reset de l'étiquette
+        self.assertTrue(texte.startswith("\x1b[30;43m"))            # 1.244 : inverse vidéo JAUNE (noir sur jaune), plus blanc
+        self.assertEqual(texte.count("\x1b[30;43m"), 2)             # au début et après le reset de l'étiquette
+        self.assertNotIn("\x1b[7m", texte)
         self.assertTrue(texte.endswith("\x1b[0m"))
 
     def test_levee_en_rouge_sur_fond_noir(self):
@@ -434,6 +435,40 @@ class DetailDuPourcentage(unittest.TestCase):
         texte = "\n".join(historique.lines(98))
         self.assertIn("1.2.3.4", texte)
         self.assertIn("98 %", texte)
+
+    def test_243_adresse_nommee_et_regroupee(self):
+        """1.243 : chaque adresse du détail porte son nom DNS ou son bloc, et ses requêtes sont regroupées derrière elle."""
+        barre, historique = self.module.StatusBar(), self.module.HealthHistory()
+        historique.observe(barre)
+        for url in ("/aws_credentials", "/access.log"):
+            barre.e4 += 10
+            barre.note_cause("4xx", f"429 {url} 34.76.15.11")
+        barre.e4 += 10
+        barre.note_cause("4xx", "400 / 183.204.62.121")
+        entree = historique.observe(barre)
+        noms = {"34.76.15.11": "11.15.76.34.bc.googleusercontent.com [34.76.15.11]"}
+        detail = self.module.HealthHistory.entry_text(entree, noms.get).split("\n")[1]
+        self.assertIn("11.15.76.34.bc.googleusercontent.com [34.76.15.11] : 429 /aws_credentials, 429 /access.log ; 183.204.62.121 : 400 /", detail)
+        self.assertEqual(detail.count("34.76.15.11]"), 1)
+        lignes = "\n".join(historique.lines(97, noms.get))
+        self.assertIn("googleusercontent.com [34.76.15.11] : 429 /aws_credentials", lignes)
+
+    def test_243_bannie_nommee(self):
+        barre, historique = self.module.StatusBar(), self.module.HealthHistory()
+        historique.observe(barre)
+        barre.note_cause("banned", "165.232.123.159")
+        barre.banned.add("165.232.123.159")
+        entree = historique.observe(barre)
+        texte = self.module.HealthHistory.entry_text(entree, lambda ip: f"DigitalOcean, LLC (org) [{ip}]")
+        self.assertIn("adresses bannies -2 : DigitalOcean, LLC (org) [165.232.123.159]", texte.replace("banned addresses", "adresses bannies"))
+
+    def test_243_adresse_jamais_coupee(self):
+        """1.243 : un détail trop long est coupé dans l'URL, jamais dans l'adresse (« 57. » ne pouvait pas être nommée)."""
+        barre = self.module.StatusBar()
+        barre.note_cause("4xx", "499 /en_CA/event/" + "x" * 200 + " 57.141.0.12")
+        texte = barre.causes_log[-1][2]
+        self.assertTrue(texte.endswith("… 57.141.0.12"), texte)
+        self.assertLessEqual(len(texte), 121)
 
     def test_une_baisse_sans_detail_reste_sans_detail(self):
         barre, historique = self.module.StatusBar(), self.module.HealthHistory()
