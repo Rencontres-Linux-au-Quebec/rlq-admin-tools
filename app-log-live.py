@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.244.20261205.193144"
+__version__ = "1.245.20261205.204257"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -9039,9 +9039,12 @@ def follow(cmd, people, resolver, options, output):
         if level:
             since = time.strftime("%H:%M:%S", time.localtime(alert["stats"].end))
             output.write(color_code(STYLES["title"], f"──── Health alert ({os.path.basename(__file__)} v{__version__}) : since {since} ────") + "\n" + "\n".join(lines) + "\n")
-            first = next((ANSI_RE.sub("", x).strip() for x in lines if ANSI_RE.sub("", x).strip()), "")
+            # 1.245: the lines are translated (translate_protected, as Output.write does on screen) BEFORE they are kept: they mix texts
+            # already translated and English sources, and the history kept "Health: ⚠ to look at · ✔ HTTP 5xx errors: aucune".
+            shown = [ANSI_RE.sub("", translate_protected(x)).strip() for x in lines]
+            first = next((x for x in shown if x), "")
             live_history.record("health", TR("Health alert since {since}").format(since=since),       # 1.215: kept in the alert history
-                                " · ".join(ANSI_RE.sub("", x).strip() for x in lines[:4] if ANSI_RE.sub("", x).strip()) or first, every=0)
+                                " · ".join(x for x in shown[:4] if x) or first, every=0)
             output.flush()
         alert.update(stats=instant, res=res, next_one=now_dt + options["health"] * 60)
 
