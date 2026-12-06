@@ -4318,6 +4318,19 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-docs.py
 
+### 1.10.20261205.212854 - Target markdown (files) and French pages of three administration tools
+
+- Title: --target markdown writes the documentation as Markdown files, and the French pages of app-log-live.py, web-monitor.py and nginx-log-audit.sh are rewritten to follow the same plan.
+- Reason: request of the administrator on 2026-12-05: document in French the three administration tools (app-log-live.py, web-monitor.py, nginx-log-audit.sh) in a form that can be read on GitHub or pasted into a wiki, with the usual, the useful options and usage examples (investigating an attack, a suspicious account, a daily review). The administrator chose to update the existing doc/fr/ pages rather than create a second Odoo module that would duplicate rlq_tools_docs.
+- Changes:
+  - odoo-docs.py: new value markdown for --target (wiki, website or markdown); new option --output DIR (default ./odoo-docs-markdown); function publish_markdown() writes OUTPUT/<lang>/<slug>.md from the same expanded pages as the wiki and website targets. This target does not connect to Odoo, so no API key is needed; --check cannot be combined with it. Help options kept in alphabetical order.
+  - doc/fr/02-nginx-log-audit.md, doc/fr/04-web-monitor.md, doc/fr/07-app-log-live.md: new sections "Quand et pourquoi l'utiliser", "Options les plus utiles" (table) and "Exemples d'utilisation" (step-by-step scenarios); the generated option list is now titled "Toutes les options (aide du programme)" (web-monitor.py and app-log-live.py keep their existing option sections).
+  - lang/odoo-docs.fr.po: French translations of the changed error messages and the new --check message.
+- Bugs fixed: none.
+- Safeguards and edge cases: the markdown target writes only inside the chosen folder and only overwrites files with the same name; the simulation (--dry-run) lists the files without writing; the wiki and website targets are unchanged; the Odoo settings are not needed for the markdown target. The messages printed during a markdown run ("Writing ... Markdown pages", "written:") are still in English only and are not yet in lang/.
+- Checks performed: python3 -m py_compile odoo-docs.py; odoo-docs.py --version; --target markdown --dry-run and a real run (48 pages written to a temporary folder, French and English); invalid --target value and --target markdown --check refused; nginx-tools-tests/test_odoo_docs.py: 10 tests OK. nginx-tools-tests/test_conventions.py: 12 failures and 1 error, the same on main before this change (changelog order, environment declarations, personal configuration paths of other programs), not caused by this change.
+- Action required: none. To produce the Markdown files: odoo-docs.py --target markdown --output DIR.
+
 ### 1.9.20261112.082236 - New option --config-merge
 
 - Title: --config-merge rewrites the configuration file from the new default configuration, keeping its values.

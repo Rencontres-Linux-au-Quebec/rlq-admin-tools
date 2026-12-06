@@ -11,6 +11,8 @@
 # odoo-docs.py - publishes the suite's documentation (docs/en, docs/fr) INTO Odoo, through the external API (XML-RPC, API key):
 #   --target wiki     pages of the OCA module "document_page" (knowledge repository): a category tree, one page per document, per language.
 #   --target website  website pages /docs/<lang>/<page> (module "website"), created and updated idempotently.
+#   --target markdown Markdown files, one per page and language, written in a folder (--output). No Odoo connection needed: the files
+#                     can be read on GitHub or copied by hand into any wiki.
 # Before writing anything in the wiki the program VALIDATES that document_page is installed and WORKS (module state, access rights, fields,
 # then a real create / read / history / delete round trip on a temporary page). --check does only that validation.
 #
@@ -23,7 +25,7 @@ import stat
 import sys
 import xmlrpc.client
 
-__version__ = "1.9.20261112.082236"
+__version__ = "1.10.20261205.212854"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -35,6 +37,7 @@ HISTORY_MODEL = "document.page.history"
 TEST_PAGE_NAME = "odoo-docs validation (temporary, deleted at once)"
 LANG_NAMES = {"en": "English", "fr": "Français"}
 ROOT_DEFAULT = "nginx-tools"
+OUTPUT_DEFAULT = "odoo-docs-markdown"
 
 
 def _start():
@@ -259,6 +262,21 @@ def publish_website(odoo, builder, pages, dry_run):
     return lines
 
 
+def publish_markdown(pages, output_dir, dry_run):
+    """One Markdown file per page and language: OUTPUT/<lang>/<slug>.md (the same expanded source as the wiki and website pages)."""
+    lines = []
+    for lang, plist in pages.items():
+        folder = os.path.join(output_dir, lang)
+        for page in plist:
+            path = os.path.join(folder, f"{page['slug']}.md")
+            if not dry_run:
+                os.makedirs(folder, exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(page["expanded"].rstrip() + "\n")
+            lines.append(("would write: " if dry_run else "written: ") + path)
+    return lines
+
+
 # ---------------------------------------------------------------------------------------------------------------- command line
 def changelog_section(path, key):
     """This program's section of CHANGELOG.md: from its '## <key>' heading up to the next '## ' heading."""
@@ -317,10 +335,24 @@ class LocalizedArgumentParser(argparse.ArgumentParser):
 
 def run(args, parser):
     target = (args.target or "").lower()
-    if target and target not in ("wiki", "website"):
-        parser.error("--target must be wiki or website")
+    if target and target not in ("wiki", "website", "markdown"):
+        parser.error("--target must be wiki, website or markdown")
     if not target and not args.check:
-        parser.error("choose where to write the documentation: --target wiki (document_page module) or --target website (website pages), or --check")
+        parser.error("choose where to write the documentation: --target wiki (document_page module), --target website (website pages) or --target markdown (files), or --check")
+    if target == "markdown":
+        if args.check:
+            parser.error("--check validates the Odoo connection: it cannot be combined with --target markdown")
+        try:
+            builder = load_builder(args.docs_dir or DOCS_DIR_DEFAULT)
+            pages = load_pages(builder, tuple(builder.LANGS))
+            output = args.output or OUTPUT_DEFAULT
+            print(f"Writing {sum(len(v) for v in pages.values())} Markdown pages into {output}" + (" [simulation]" if args.dry_run else "") + " :")
+            for line in publish_markdown(pages, output, args.dry_run):
+                print("  " + line)
+            return 0
+        except DocsError as e:
+            eprint(f"ERROR: {e}")
+            return 1
     read_files = I18N.fichiers if I18N else []
     key, open_file = read_api_key(read_files)
     if open_file:
@@ -380,10 +412,13 @@ def main():
     parser.add_argument("--lang", choices=I18N.disponibles if I18N else ["fr"], metavar="LANG", help="Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)")
     parser.add_argument("--login", default=None, metavar="USER", help="Odoo account owning the API key")
     parser.add_argument("--menu", action="store_true", help="interactive menu of the common operations (dialog if installed; terminal required)")
+    parser.add_argument("--output", default=None, metavar="DIR",
+                        help=f"With --target markdown: folder receiving the Markdown files, one sub-folder per language (default: ./{OUTPUT_DEFAULT})")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--root", default=None, metavar="NAME", help=f"With --target wiki: root category of the wiki (default: {ROOT_DEFAULT})")
-    parser.add_argument("--target", default=None, metavar="wiki|website",
-                        help="Where to write: wiki (pages of the document_page module, OCA knowledge) or website (website pages, /docs/<lang>/<page>)")
+    parser.add_argument("--target", default=None, metavar="wiki|website|markdown",
+                        help="Where to write: wiki (pages of the document_page module, OCA knowledge), website (website pages, /docs/<lang>/<page>) "
+                             "or markdown (Markdown files in a folder, see --output; no Odoo connection)")
     parser.add_argument("--version", action="version", version=f"odoo-docs.py version {__version__}")
     if "--version" not in sys.argv[1:]:       # first line of EVERY run, even --help: name and version
         print(f"odoo-docs.py v{__version__}")

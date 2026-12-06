@@ -14,6 +14,64 @@ web-monitor.py --list-users --table --sort last --reverse   # identifiants Odoo 
 web-monitor.py --unban-check                        # réévalue les bannissements manuels
 ```
 
+## Quand et pourquoi l'utiliser
+
+- **Dès l'installation d'un nouveau serveur** : la minuterie lance les outils à intervalle régulier et n'alerte que s'il faut agir. C'est le programme par lequel commencer.
+- **Chaque semaine** : `--summary --days 7` donne le trafic, les blocages, les attaques et les erreurs en un seul rapport numéroté.
+- **Quand un compte Odoo semble anormal** : `--suspect-users` classe les comptes connectés selon des indices d'activité suspecte, et `--investigate-user` remonte du compte à ses adresses et à son courriel.
+
+## Options les plus utiles
+
+| Option | À quoi elle sert |
+|---|---|
+| `--install-timer --interval-hours N` | installe la minuterie systemd (1 à 24 heures, 1 par défaut) |
+| `--status` | état de la minuterie, dernier passage et dernière alerte |
+| `--summary --days N` | sommaire chiffré : trafic, blocages, attaques, erreurs |
+| `--alert-history --days N` | historique des alertes, bannissements et levées (30 jours par défaut) |
+| `--apply` | fait les corrections recommandées, une question par correction (`--yes` sans question) |
+| `--suspect-users` | comptes Odoo connectés dont l'activité est suspecte |
+| `--investigate-user LOGIN` | enquête sur un compte : adresses, autres comptes sur ces adresses, courriel |
+| `--list-users --table --sort last --reverse` | identifiants Odoo (ou participants BigBlueButton) avec leur trafic |
+| `--hourly --days N` | visiteurs et requêtes par heure de la journée, heures les plus calmes |
+| `--unban-check` | réévalue les bannissements manuels (voir la page de `nginx-log-audit.sh`) |
+
+## Exemples d'utilisation
+
+### Scénario 1 : mise en place sur un serveur
+
+```bash
+web-monitor.py --install-timer --interval-hours 1   # un passage par heure
+web-monitor.py --status                             # vérifier que la minuterie tourne et quand a eu lieu le dernier passage
+```
+
+### Scénario 2 : un compte Odoo semble avoir été utilisé de façon anormale
+
+1. Lister les comptes suspects, classés par score :
+   ```bash
+   web-monitor.py --suspect-users
+   ```
+2. Enquêter sur le compte : fiche Odoo, toutes ses adresses IP, autres comptes utilisant ces adresses, activité et courriel :
+   ```bash
+   web-monitor.py --investigate-user user@example.org
+   ```
+   Le programme demande avant de chercher le courriel sur Internet (StopForumSpam, Gravatar, recherche Web), car ces services reçoivent l'adresse.
+3. Si le doute persiste sans preuve suffisante, surveiller sans agir :
+   ```bash
+   web-monitor.py --watch-odoo-user user@example.org
+   ```
+4. Si les preuves sont claires, archiver le compte et bannir ses adresses (les adresses partagées avec d'autres comptes ne sont pas bannies) :
+   ```bash
+   web-monitor.py --ban-odoo-user user@example.org
+   ```
+   Pour annuler : `web-monitor.py --unban-odoo-user user@example.org`.
+
+### Scénario 3 : le sommaire du lundi matin
+
+```bash
+web-monitor.py --summary --days 7
+web-monitor.py --hourly --days 14        # à quelles heures placer la maintenance
+```
+
 ## Historique des alertes (2.94)
 
 `web-monitor.py --alert-history` (menu : « Historique des alertes ») montre, de la plus ancienne à la plus récente, pour les `--days N`

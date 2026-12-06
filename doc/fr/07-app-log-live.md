@@ -10,6 +10,65 @@ app-log-live.py --modules-startup          # tableau des modules personnalisés 
 app-log-live.py --summary --no-follow      # affiche le résumé et quitte
 ```
 
+## Quand et pourquoi l'utiliser
+
+- **Pendant une panne ou une lenteur** : voir en direct qui fait quoi dans le journal d'Odoo, avec le nom de la personne connectée au lieu de son adresse, et les erreurs au moment où elles arrivent.
+- **Pour surveiller les requêtes lentes et les erreurs** sans fouiller les journaux : `--slow` et `--chime` attirent l'attention.
+- **En service permanent** (`--install-service`) : le programme tourne en continu, écrit un journal quotidien et garde un historique des alertes lisible par `web-monitor.py --alert-history`.
+
+## Options les plus utiles
+
+| Option | À quoi elle sert |
+|---|---|
+| `--level N` | niveau du tableau de bord (1 à 9) |
+| `--health MIN` | alerte de santé toutes les MIN minutes, si quelque chose ne va pas |
+| `--slow SECONDS` | seuil des requêtes lentes (5 secondes par défaut) |
+| `--chime [N]` | bip quand une erreur s'affiche : 0 = toute erreur, 1 = 4xx, 2 = 5xx et 4xx |
+| `--summary --no-follow` | affiche le résumé de la session et quitte |
+| `--advise [DAYS]` | analyse les problèmes des derniers jours, avec causes probables et solutions recommandées |
+| `--alert-history --days N` | historique des alertes des N derniers jours |
+| `--show-day [DATE]` | relit le journal quotidien d'un jour, avec ses couleurs |
+| `--country CC,CC` | n'affiche que les lignes dont l'adresse est dans ces pays (par exemple `CA,FR`) |
+| `--anonymize` | remplace adresses, courriels et identifiants par des pseudonymes (utile pour une capture d'écran) |
+| `--install-service` | installe le service systemd : démarrage automatique et relance en cas d'arrêt |
+
+## Exemples d'utilisation
+
+### Scénario 1 : une lenteur signalée par des membres
+
+```bash
+app-log-live.py --slow 3 --level 5 --chime 2
+```
+
+Les requêtes de plus de 3 secondes ressortent, le tableau de bord est au niveau 5 et un bip sonne pour chaque erreur 5xx. Si une même adresse revient dans les lignes lentes, enquêter dessus avec `nginx-log-audit.sh --investigate` (voir la page de `nginx-log-audit.sh`).
+
+### Scénario 2 : relire ce qui s'est passé hier soir
+
+```bash
+app-log-live.py --show-day 2026-12-04
+```
+
+Le journal quotidien est affiché avec ses couleurs. Pour un résumé sans suivre le flux en direct :
+
+```bash
+app-log-live.py --summary --no-follow --days 1
+```
+
+### Scénario 3 : bilan de la semaine et corrections proposées
+
+```bash
+app-log-live.py --advise 7                  # analyse des problèmes des 7 derniers jours
+app-log-live.py --advise 7 --apply          # propose les corrections une à une (terminal requis)
+```
+
+### Scénario 4 : partager une capture d'écran sans révéler les personnes
+
+```bash
+app-log-live.py --anonymize
+```
+
+La touche `A` active ou désactive l'anonymisation pendant l'affichage.
+
 ## Touches (`?` pour le menu)
 
 * `Ctrl-G` tableau de bord (santé, ressources, cache des adresses, langues, top 10 des URL, erreurs d'Odoo) ; `1`-`9` choisissent son niveau ; `Ctrl-T` seulement ce qui a changé depuis le dernier affichage (le sommaire compte les requêtes par nom de la colonne DNS, sans les adresses non identifiées) ; `Ctrl-C` arrêt et résumé de la session (qui inclut le nombre de membres de chaque groupe `RLQ*`).
