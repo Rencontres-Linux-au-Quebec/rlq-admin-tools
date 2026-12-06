@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.8.20261206.162708 - --only limits the host, and --apply-security never upgrades the host by default
+
+- Reason for the request: `pve-security-audit.py --apply-security --only 104` audited the Proxmox host as well, and the report showed the host with its services to restart; the user saw the host being updated and asked why.
+- Changes: `discover_targets()` adds the host only when `--only` is absent or names `0`; `main()` runs `--apply-security` on the host only when `--only 0` is given. The `--apply-security` help and the documentation say so. `__version__` set to 1.8.20261206.162708.
+- Bugs fixed: symptom: `--only 104` also audited (and, with `--apply-security`, could upgrade) the Proxmox host. Diagnosis: the host was always the first target, before the `--only` filter that applied to the guests only. Correction: the host follows the same filter as the guests.
+- Garde-fous et cas limites traités: the host is never upgraded by `--apply-security` unless it is named with `--only 0`; without `--only`, the host is audited and, with `--apply-security`, upgraded only for its security upgrades as before; the other targets are unchanged.
+- Vérifications effectuées: py_compile; `--version`; `discover_targets()` with a fake guest list: `--only 104` gives 104 only, `--only 0` gives the host only, no `--only` gives the host and the guests.
+- Action required: sur le Proxmox, vérifier `/var/log/apt/history.log` pour savoir ce qui a été mis à jour sur l'hôte à 13h18 (le programme n'a installé aucun paquet sur l'hôte dans cette exécution : « aucune »). Relancer avec `--only 104` ne touchera plus l'hôte.
+
 ### 1.7.20261206.131819 - Help and messages follow LANG, the configuration and --language
 
 - Reason for the request: the help showed French and English mixed, whatever the configuration; the LANG variable was ignored, and the help was built before the configuration was read, so LANGUAGE in /etc/default had no effect on it.

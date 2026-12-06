@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.7.20261206.131819"
+__version__ = "1.8.20261206.162708"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -288,8 +288,8 @@ MESSAGES = {
 }
 
 HELP = {
-    "apply-security": ("Installe les mises à jour de sécurité en attente sur les cibles auditées (apt-get install --only-upgrade) ; ne redémarre aucun service ni machine",
-                       "Install the pending security updates on the audited targets (apt-get install --only-upgrade); restarts no service and no machine"),
+    "apply-security": ("Installe les mises à jour de sécurité en attente sur les cibles auditées (apt-get install --only-upgrade) ; l'hôte Proxmox n'est mis à jour que s'il est nommé avec --only 0 ; ne redémarre aucun service ni machine",
+                       "Install the pending security updates on the audited targets (apt-get install --only-upgrade); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),
     "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
                   "Show this program's section of the change log, then exit"),
     "config": ("Fichier de configuration unique à lire (remplace les deux fichiers de la règle)",
@@ -1033,7 +1033,9 @@ def list_guests(command, kind):
 
 
 def discover_targets(settings, only, warnings):
-    targets = [Target("host", "0", socket.gethostname(), "local")]
+    targets = []
+    if not only or "0" in only:                       # --only limits the host too, unless it is named
+        targets.append(Target("host", "0", socket.gethostname(), "local"))
     for command, kind in (("pct", "ct"), ("qm", "vm")):
         if not shutil.which(command):
             continue
@@ -1468,6 +1470,8 @@ def main(argv=None):
         for target in targets:
             if not target.reachable:
                 continue
+            if target.kind == "host" and "0" not in args.only:
+                continue                                # the Proxmox host is upgraded only when named with --only 0
             try:
                 count, code = target.apply_security()
                 target.applied = (count, code)
