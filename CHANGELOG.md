@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.5.20261206.123943 - Docker images scanned with Trivy, installed when missing
+
+- Reason for the request: Docker runs on the BigBlueButton VMs; the audit did not look at the images of the running containers, and Trivy had to be installed where it is missing.
+- Changes: new `DOCKER_PROBE`, `TRIVY_INSTALL`, `TRIVY_SCAN` and `TRIVY_SUMMARY` (the summary is computed on the machine, the JSON report is not sent back); `Target.collect_docker()` lists the images of the running containers, installs Trivy from the official signed APT repository when Docker runs without it (`TRIVY_INSTALL`), then scans each image (at most `MAX_IMAGES` = 40); `Target.docker_serious()`: an image with a fixable critical or high vulnerability makes the machine need an update, adds an action and costs 5 points (cap 20). Settings `DOCKER_SCAN` and `TRIVY_INSTALL` (both yes by default). Report lines per machine: Docker state, images with their counts, first links. JSON output gains `docker` per machine. New messages `label_docker`, `docker_*`, `action_docker`, `score_docker`, `warn_trivy_install`. `__version__` set to 1.5.20261206.123943.
+- Bugs fixed: none; this is a new check.
+- Garde-fous et cas limites traités: nothing is installed when Docker is absent; a failed Trivy installation is reported as a warning and the scan is skipped; an image whose scan fails is listed with its exit code; the number of images is capped; the Trivy report is written to a temporary file on the machine and removed; the Trivy exit code is read, not the presence of a report.
+- Vérifications effectuées: py_compile; `--version`; the summary code run on a sample Trivy JSON (counts, fixable, order of the examples); the collection with a fake transport: Docker absent, Trivy installed then used, installation failure, scan failure; rendering with links and the action; the verdict changes when an image has a fixable critical vulnerability; forbidden characters check.
+- Action required: aucune. The first run installs Trivy on the machines where Docker runs without it and downloads its vulnerability database; check that the guests have internet access and some disk space. Set `TRIVY_INSTALL=no` to only scan machines where Trivy is already installed.
+
 ### 1.4.20261206.122227 - Services to restart, security upgrade option, links on every identifier, kernel rule
 
 - Reason for the request: after the first runs, the report had to say which services must be restarted after the upgrades (and whether they are in use); an option was requested to install the security upgrades; the CVE-2018-12928 of the Debian kernel package was reported on containers and on the host although the running kernel is 7.0.14; the open findings had no link.
