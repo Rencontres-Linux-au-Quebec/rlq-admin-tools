@@ -10,6 +10,7 @@ Après un redémarrage, les premiers visiteurs paient la compilation des assets,
 - [Préchauffage de l'administration](#préchauffage-de-ladministration)
 - [Plusieurs workers](#plusieurs-workers)
 - [Options avancées (root)](#options-avancées-root)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -42,6 +43,44 @@ sudo odoo-warmup.py --systemd-remove
 ```
 
 - `--delay SECONDS` (avec `--systemd-install`) : attendre ce délai après le démarrage d'Odoo, 120 secondes par défaut.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : après un redémarrage d'Odoo, les premiers visiteurs attendent longtemps (compilation des pages, chargement des fichiers). Ce programme demande à l'avance les pages publiques pour que le site soit rapide dès l'ouverture. Il ne fait que des requêtes HTTP : aucun risque pour les données.
+
+**Pas à pas** :
+
+1. Après un redémarrage, lancer le préchauffage :
+   ```bash
+   odoo-warmup.py
+   ```
+2. Pour un préchauffage plus complet, dans toutes les langues du site :
+   ```bash
+   odoo-warmup.py --wait 300 --latest 5 --links 6 --site-languages fr,en
+   ```
+3. Vérifier que le site répond ensuite (`app-health-check.py --target external`).
+
+### Administrateur Odoo (root)
+
+**Préchauffer l'administration** : créer un utilisateur Odoo dédié et une clé d'API, enregistrée dans un fichier de droits 0600. Renseigner `LOGIN`, `KEY_FILE` et `DB` dans `/etc/default/odoo-warmup.conf`. Sans cela, seules les pages publiques sont préchauffées.
+
+**Ajouter des pages publiques** : une par ligne dans `/etc/default/odoo-warmup-pages.conf`.
+
+**Lancer automatiquement après chaque démarrage** :
+
+```bash
+sudo odoo-warmup.py --systemd-install --service erplibre.service --delay 120
+```
+
+`--delay` attend 120 secondes après le démarrage d'Odoo, le temps qu'il soit prêt. Pour retirer : `sudo odoo-warmup.py --systemd-remove`.
+
+**Plusieurs workers** : Odoo compile les gabarits dans chaque worker la première fois qu'il les affiche. Le programme demande donc les mêmes pages à plusieurs files en parallèle, avec une file pour deux workers, pour laisser les autres libres. `--worker-lanes 0` désactive cette étape.
+
+**Module serveur `rlq_preload_statics`** : avec ce module, le processus principal d'Odoo prépare la liste des fichiers statiques avant de lancer les workers. Sans lui, chaque fichier statique est demandé deux fois par worker.
+
+**Où voir les résultats** : chaque préchauffage est noté dans `/var/lib/odoo-warmup/runs`. `app-log-live.py` en résume les requêtes sur une ligne.
 
 ## Toutes les options
 

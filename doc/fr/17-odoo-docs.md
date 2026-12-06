@@ -16,6 +16,7 @@
 - [Validation avant d'écrire](#validation-avant-décrire)
 - [Configuration](#configuration)
 - [Options avancées](#options-avancées)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -44,6 +45,47 @@ Les mises à jour sont idempotentes : une page est trouvée par nom et catégori
 ## Options avancées
 
 Le programme ne demande aucun rôle sudo. Pour publier dans le wiki, le compte Odoo doit avoir les droits d'écriture sur `document_page` ; la clé d'API est liée à ce compte.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : produire la documentation sous forme de fichiers Markdown, lisibles sur GitHub, dans un wiki, ou à imprimer. Aucun droit système n'est nécessaire.
+
+**Pas à pas** :
+
+1. Voir ce qui serait produit, sans rien écrire :
+   ```bash
+   odoo-docs.py --target markdown --output ~/doc-md --dry-run
+   ```
+2. Produire les fichiers :
+   ```bash
+   odoo-docs.py --target markdown --output ~/doc-md
+   ```
+3. Les pages françaises sont dans `~/doc-md/fr/`, nommées comme les sources (`02-nginx-log-audit.md`). Les liens entre pages fonctionnent dans ce dossier.
+
+### Administrateur Odoo (root ou compte Odoo)
+
+**Publier dans le wiki** (module `document_page`) ou sur le site (`website`) demande une clé d'API liée à un compte Odoo qui a les droits d'écriture.
+
+1. Renseigner la configuration (`~/.odoo-docs.conf`, ou `/etc/default/odoo-docs.conf` en root) : `URL`, `DB`, `LOGIN`, `API_KEY`, `TARGET`. Le modèle est `doc/odoo-docs.conf.example`. La clé peut aussi venir de la variable `ODOO_API_KEY`.
+2. Valider sans rien publier :
+   ```bash
+   odoo-docs.py --check --target wiki
+   ```
+   Le programme vérifie que `document_page` est installé et fonctionne, puis fait un essai réel sur une catégorie et une page temporaires (création, modification, relecture, suppression).
+3. Simuler la publication :
+   ```bash
+   odoo-docs.py --target wiki --dry-run
+   ```
+4. Publier :
+   ```bash
+   odoo-docs.py --target wiki
+   ```
+
+**La publication est idempotente** : une page est retrouvée par son nom et sa catégorie, et réécrite seulement si son contenu a changé. Relancer après chaque nouvelle version est donc sans danger.
+
+**Pourquoi c'est utile** : chaque page contient le vrai `--help` de son programme. La documentation ne peut pas dériver de l'outil réel tant qu'on la republie.
 
 ## Toutes les options
 

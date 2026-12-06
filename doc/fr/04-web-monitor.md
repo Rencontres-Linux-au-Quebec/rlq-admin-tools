@@ -12,6 +12,7 @@ Lance les outils de la suite selon un horaire, **n'alerte que s'il faut agir**, 
 - [Utilisateurs connectés suspects](#utilisateurs-connectés-suspects)
 - [Historique des alertes](#historique-des-alertes)
 - [Exemples d'utilisation](#exemples-dutilisation)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -128,6 +129,68 @@ web-monitor.py --status
 web-monitor.py --summary --days 7
 web-monitor.py --hourly --days 14     # à quelles heures placer une maintenance
 ```
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : c'est le tableau de bord de la suite. Il lance les autres outils, décide si quelque chose mérite l'attention, et vous donne un sommaire lisible du trafic et de la sécurité. Vous pouvez tout lire sans rien modifier.
+
+**Pas à pas** :
+
+1. Savoir si la surveillance tourne :
+   ```bash
+   web-monitor.py --status
+   ```
+2. Lire le sommaire de la semaine :
+   ```bash
+   web-monitor.py --summary --days 7
+   ```
+3. Voir qui se connecte à Odoo et à quel point :
+   ```bash
+   web-monitor.py --list-users --table --sort last --reverse
+   ```
+4. Repérer les heures calmes, idéales pour une maintenance :
+   ```bash
+   web-monitor.py --hourly --days 14
+   ```
+5. Consulter les alertes passées :
+   ```bash
+   web-monitor.py --alert-history --days 30
+   ```
+
+**Ce qui n'est pas à faire** : bannir depuis un compte sans rôle. Si une alerte demande une action, transmettez-la à l'administrateur.
+
+### Administrateur Odoo (root)
+
+**Mise en place** sur un nouveau serveur :
+
+```bash
+sudo web-monitor.py --install-timer --interval-hours 1
+web-monitor.py --status
+```
+
+Un passage a lieu toutes les heures. Chaque décision automatique est gardée : bannissements dans le journal de `nginx-log-audit.sh`, refus de la porte dans `gate-refusals.tsv`, alertes dans `alert-history.tsv`.
+
+**Corrections recommandées** :
+
+```bash
+web-monitor.py --dry-run          # ce qui serait fait, sans rien modifier
+sudo web-monitor.py --apply       # une question par correction
+```
+
+**Comptes Odoo suspects** : le sommaire classe chaque compte avec un score d'indices (URL malveillantes, rafales, adresses partagées...). Un score de 2 ou 3 est « à surveiller », 4 ou plus « suspect ». Un indice seul n'est jamais une preuve.
+
+```bash
+web-monitor.py --suspect-users
+web-monitor.py --investigate-user user@example.org
+sudo web-monitor.py --ban-odoo-user user@example.org    # archive le compte, bannit ses adresses non partagées
+sudo web-monitor.py --unban-odoo-user user@example.org  # annule
+```
+
+**Attention** : l'enquête interroge des services tiers (StopForumSpam, Gravatar, recherche Web). Elle le fait seulement après votre accord, ou avec `--internet`. Ne l'activez pas sans raison : l'adresse du compte serait communiquée à ces services.
+
+**Ne jamais archiver les comptes internes ni l'administrateur** : le programme les protège, mais vérifiez la liste avant de confirmer.
 
 ## Toutes les options
 

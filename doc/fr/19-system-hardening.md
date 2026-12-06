@@ -11,6 +11,7 @@ Durcit le système d'exploitation lui-même, où qu'il tourne : un **hôte Proxm
 - [Conteneurs LXC et hôte Proxmox](#conteneurs-lxc-et-hôte-proxmox)
 - [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
 - [Fichiers écrits](#fichiers-écrits)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -48,6 +49,52 @@ Avec les rôles : `sudo rlq-role-run linux-update`, `sudo rlq-role-run linux-che
 ## Fichiers écrits
 
 Seulement des fichiers propres au programme, retirés par `--rollback` : `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, et le service et le minuteur `system-hardening-notify`. La ligne `Checksums` de `/etc/aide/aide.conf` est modifiée (l'ancienne reste en commentaire). Les paquets (`unattended-upgrades`, `auditd`, `aide`) et la base d'AIDE restent après `--rollback`.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : vérifier que le système lui-même (et non nginx ou Odoo) est à jour et bien configuré. Le sommaire quotidien par courriel vous donne l'essentiel sans rien lancer.
+
+**Pas à pas** :
+
+1. Vérifier l'état, sans rien modifier :
+   ```bash
+   system-hardening.sh
+   ```
+2. Recevoir ou relire le sommaire du jour :
+   ```bash
+   system-hardening.sh --notify
+   ```
+3. Si le programme signale un **redémarrage en attente**, prévenez l'administrateur. Ne redémarrez jamais vous-même un serveur en service.
+
+**Ce qu'il ne fait jamais seul** : redémarrer le serveur. Les correctifs de sécurité s'installent chaque jour, mais un redémarrage coupe Odoo et les conférences BigBlueButton : il est toujours décidé par un humain.
+
+### Administrateur Odoo (root ou rôles `rlq-upd-linux` et `rlq-rollback`)
+
+**Appliquer les réglages** :
+
+```bash
+sudo system-hardening.sh --update        # paquets, configuration, règles d'audit, référence AIDE, minuteur quotidien
+```
+
+Rôle équivalent : `sudo rlq-role-run linux-update`.
+
+**Après un changement voulu** (nouveau logiciel, nouvelle configuration) : mettre la référence de contrôle à jour, sinon chaque changement sera signalé comme une anomalie.
+
+```bash
+sudo system-hardening.sh --baseline-update
+```
+
+**Revenir en arrière** : `sudo system-hardening.sh --rollback` retire les fichiers écrits par `--update`. Les paquets installés restent. Rôle équivalent : `sudo rlq-role-run linux-rollback`.
+
+**Créer les rôles de bénévoles** (une seule fois) : `sudo system-hardening.sh --update --sudo-roles`. Cela crée les groupes et les règles sudo, sans donner de droits supplémentaires à personne tant qu'un compte n'est pas ajouté à un groupe.
+
+**Cas particuliers** :
+
+- Dans un conteneur LXC non privilégié, l'audit du noyau ne peut pas tourner : il se fait sur l'hôte. Les mises à jour automatiques, AIDE et le sommaire restent actifs.
+- Sur l'hôte Proxmox, `--update` surveille aussi les fichiers sensibles de chaque conteneur en marche. Après le redémarrage d'un conteneur, relancez `--update` sur l'hôte.
+- Pour les journaux d'audit d'une personne précise : `ausearch -k rlq-ssh-keys -i` (clés SSH).
 
 ## Toutes les options
 

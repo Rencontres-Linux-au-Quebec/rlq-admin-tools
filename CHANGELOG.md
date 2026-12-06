@@ -4318,6 +4318,18 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-docs.py
 
+### 1.13.20261205.224631 - Guide par profil dans chaque page de programme
+
+- Title: each program page gets a "Guide par profil" section with a how-to for a normal user and for the Odoo administrator (root).
+- Reason: request of the administrator on 2026-12-05: more detail on each program, to understand what it is for and how to use it as a normal user and as an Odoo administrator who is root.
+- Changes:
+  - doc/fr/01 to 14, 17 to 23 (21 pages): new section "Guide par profil" before "Toutes les options", with two parts: "Utilisateur normal (sans root)" (what the program is for, step by step, what to report to the administrator) and "Administrateur Odoo (root)" (procedure, commands with their roles, safeguards). Entry added to each page's table of contents.
+  - The pages of doc/en are not changed in this version.
+- Bugs fixed: none.
+- Safeguards and edge cases: the new sections only describe commands and options already documented in each page; no new option and no change to any program. Commands that change the system are presented with their role and their safeguards (dry run, rollback, confirmation).
+- Checks performed: python3 doc/build_docs.py --check: 50 pages validated, help blocks up to date; link and anchor check of the French pages (table of contents and links between pages resolve); no forbidden typographic character in the prose; nginx-tools-tests/test_odoo_docs.py: 10 tests OK; nginx-tools-tests/test_docs.py: 14 tests OK, 2 known failures (personal data test, see action required).
+- Action required: (1) the public site domain in the personal data test (unchanged from 1.12); (2) the English pages do not have these sections yet: to be translated if wanted.
+
 ### 1.12.20261205.223257 - Help always visible on GitHub, glossary page, sorted program list
 
 - Title: the option lists are written in the French and English pages (visible on GitHub), a glossary page is added, and the program list of the overview is sorted alphabetically.

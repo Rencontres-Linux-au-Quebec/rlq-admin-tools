@@ -10,6 +10,7 @@ Envoie les fichiers de configuration communs de `/etc/default` de l'**hôte Prox
 - [Pour commencer](#pour-commencer)
 - [Options avancées (root)](#options-avancées-root)
 - [Configuration](#configuration)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Ce que fait le programme
@@ -41,6 +42,46 @@ sudo pve-config-sync.py --history               # l'historique des changements
 ## Configuration
 
 `/etc/default/pve-config-sync.conf`, puis `~/.pve-config-sync.conf`. Clés importantes : `FILES` (ce qui est envoyé), `GUESTS` et `EXCLUDE` (où), `APPLY_COMMAND`.
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : vous n'utilisez pas ce programme, il tourne sur l'hôte Proxmox. Il est utile de savoir ce qu'il fait, parce qu'il change les fichiers de configuration des conteneurs et des VM. Si vous changez une liste blanche, des lieux ou une liste de CMS, c'est lui qui la répand.
+
+**Ce qu'il faut retenir** :
+
+- Un fichier absent d'un invité y est installé ; un fichier présent est fusionné, sans écraser les valeurs propres à l'invité (nom de base, réglages locaux).
+- Chaque modification laisse une copie de sauvegarde à côté du fichier, datée.
+- Une modification de la liste blanche déclenche le rechargement de nginx et de fail2ban dans l'invité concerné.
+
+Si un bénévole constate qu'une liste blanche n'a pas été répandue, il faut le signaler à l'administrateur.
+
+### Administrateur Odoo (root sur l'hôte Proxmox)
+
+**Voir avant d'agir** :
+
+```bash
+sudo pve-config-sync.py --check              # rapport seulement : code de sortie 1 si un invité n'a pas tout
+sudo pve-config-sync.py --diff --guests 105  # les différences, valeurs secrètes masquées
+```
+
+**Appliquer** :
+
+```bash
+sudo pve-config-sync.py                      # ce qui changerait, puis la question
+sudo pve-config-sync.py --files nginx-tools-white-list.conf --guests 105,433
+```
+
+`--force` remplace le fichier de l'invité par celui de l'hôte, sans fusion. C'est dangereux si l'invité a des réglages propres : à réserver à un fichier que vous maîtrisez entièrement.
+
+**Automatiser** : `sudo pve-config-sync.py --install-timer` lance la synchronisation chaque jour à 4 h 41.
+
+**Retrouver ce qui a été changé** : `sudo pve-config-sync.py --history`.
+
+**Après une modification de liste blanche** : la commande `APPLY_COMMAND` (par défaut `nginx-hardening.sh --update --yes`) est lancée dans l'invité, pour que nginx et fail2ban prennent le changement en compte. `--no-apply` l'évite ; faites alors le rechargement à la main.
+
+**Configuration** : `/etc/default/pve-config-sync.conf`, puis `~/.pve-config-sync.conf`. Clés importantes : `FILES` (ce qui est envoyé), `GUESTS` et `EXCLUDE` (où), `APPLY_COMMAND`.
 
 ## Toutes les options
 

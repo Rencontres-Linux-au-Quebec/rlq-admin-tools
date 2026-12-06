@@ -12,6 +12,7 @@ Par défaut, il n'analyse que ce qui est **nouveau** depuis la dernière exécut
 - [Lire le rapport par heure](#lire-le-rapport-par-heure)
 - [Courriels non envoyés](#courriels-non-envoyés)
 - [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
+- [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
 
 ## Pour commencer (sans root)
@@ -41,6 +42,55 @@ Causes typiques repérées par le programme (lecture seule, Odoo n'est jamais mo
 sudo app-log-check.py --namespace odoo           # si le service est isolé avec LogNamespace=
 sudo app-log-check.py --service erplibre.service # forcer l'unité systemd
 ```
+
+## Guide par profil
+
+### Utilisateur normal (sans root)
+
+**À quoi ça sert** : relire ce qu'Odoo a écrit dans son journal (erreurs, traces Python, sessions expirées) sans avoir à lire des milliers de lignes. Le programme regroupe ce qui se ressemble et ne vous montre que ce qui est nouveau.
+
+**Pas à pas** :
+
+1. Le rapport de ce qui est nouveau depuis la dernière fois :
+   ```bash
+   app-log-check.py
+   ```
+2. Si une erreur est signalée, en voir le détail complet :
+   ```bash
+   app-log-check.py --errors-only --full-trace
+   ```
+3. Pour voir les tendances de la semaine, heure par heure :
+   ```bash
+   app-log-check.py --by-hour --days 7 --top 15
+   ```
+
+**Comment lire les « Session expired »** : un grand nombre vient en général d'un onglet resté ouvert, pas d'un défaut du serveur. Si deux adresses apparaissent pour un même compte, ce compte est utilisé sur deux postes. Odoo permet plusieurs sessions simultanées.
+
+**Quand alerter l'administrateur** : une trace Python qui se répète, une erreur 5xx, ou un pic d'erreurs qui coïncide avec un redémarrage.
+
+### Administrateur Odoo (root)
+
+**Lire le journal d'un service isolé** (si le service utilise un espace de noms de journal) :
+
+```bash
+sudo app-log-check.py --namespace odoo
+```
+
+**Forcer l'unité systemd** si le nom détecté est mauvais :
+
+```bash
+sudo app-log-check.py --service erplibre.service
+```
+
+**Courriels non envoyés** : le programme les signale avec leur cause probable. Les causes les plus fréquentes et leur remède :
+
+- `452 Maximum number of messages per session` : réduire la taille des lots (`mail.session.batch.size`) dans Odoo.
+- `503 Multiple MAIL commands` : une conséquence du 452, elle disparaît avec lui.
+- Expéditeur rejeté par le serveur sortant : vérifier `mail.default.from` et `mail.catchall.domain`.
+
+Le programme ne modifie jamais Odoo. Pour renvoyer les courriels en échec, voir [odoo-mail-retry.py](11-odoo-mail-retry.md).
+
+**Règle à retenir** : le rapport ne montre que ce qui est nouveau. Pour une analyse complète d'une période, ajoutez `--init` ou `--last HEURES`.
 
 ## Toutes les options
 
