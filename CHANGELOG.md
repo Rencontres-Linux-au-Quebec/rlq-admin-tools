@@ -1207,6 +1207,22 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.244.20261205.193144 - Active bans in yellow reverse video (no longer white)
+
+- Title: the [BAN] lines of the banner, and the lines of an address still banned, are black on yellow.
+- Reason for the request: the [BAN] lines (for example "[BAN] 167.94.146.50 Censys, Inc. (US) nginx-catchall ...") were in white
+  reverse video; the administrator asked for yellow reverse video.
+- Changes: BAN_STATE_SGR["active"]: "7" -> "30;43" (black text, yellow background, both explicit); docstring of ban_state_color.
+  Used by the banner of the bans ([BAN] rows) and by the lines of an address whose ban is still active. The lifted state (red on
+  black) is unchanged. Test: nginx-tools-tests/test_app_log_live_services.py (colour of the active state). __version__ set to 1.244.20261205.193144.
+- Bugs fixed: none.
+- Safeguards and edge cases: explicit text AND background colour (an inverted colour alone depends on the terminal theme: white text
+  on yellow on a light theme); the colour is applied again after each reset inside the line (labels of other colours); no colour
+  when the output is not a terminal or --no-color, as before.
+- Checks performed: python3 -m py_compile; test_app_log_live_services.py: 44 tests pass (active state starts with ESC[30;43m and keeps
+  it after an inner reset, no more ESC[7m).
+- Action required: git pull on the servers, then restart app-log-live.py.
+
 ### 1.243.20261205.193110 - Health history (z key): each address with its DNS name or its block, requests grouped by address
 
 - Title: the details of a health drop name each address ("DNS name [address]" or "block (org) [address]") and group its requests.

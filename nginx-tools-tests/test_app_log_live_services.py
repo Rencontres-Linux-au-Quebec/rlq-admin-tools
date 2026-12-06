@@ -220,8 +220,9 @@ class CouleurDesBannis(unittest.TestCase):
 
     def test_actif_en_vidéo_inverse_et_reprise_apres_chaque_reset(self):
         texte = self.module.ban_state_color("a \x1b[1;91m[banned]\x1b[0m b", "active")
-        self.assertTrue(texte.startswith("\x1b[7m"))
-        self.assertEqual(texte.count("\x1b[7m"), 2)                 # au début et après le reset de l'étiquette
+        self.assertTrue(texte.startswith("\x1b[30;43m"))            # 1.244 : inverse vidéo JAUNE (noir sur jaune), plus blanc
+        self.assertEqual(texte.count("\x1b[30;43m"), 2)             # au début et après le reset de l'étiquette
+        self.assertNotIn("\x1b[7m", texte)
         self.assertTrue(texte.endswith("\x1b[0m"))
 
     def test_levee_en_rouge_sur_fond_noir(self):

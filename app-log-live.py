@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.243.20261205.193110"
+__version__ = "1.244.20261205.193144"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -610,11 +610,14 @@ def color_code(code, text):
     return f"\x1b[{theme_sgr(code)}m{text}\x1b[0m" if COLOR and code else text
 
 
-BAN_STATE_SGR = {"active": "7", "lifted": "31;40"}      # 1.226: active ban = reverse video; ban no longer active = red on black
+BAN_STATE_SGR = {"active": "30;43", "lifted": "31;40"}   # 1.226: active ban = reverse video; ban no longer active = red on black
+# 1.244: the active ban in YELLOW reverse video (black text on a yellow background, both explicit: plain "7" gave a white background, like an
+# ordinary line selected in the terminal, and an inverted colour alone depends on the theme of the terminal)
 
 
 def ban_state_color(text, state):
-    """1.226: the whole line of a banned address in the colour of its ban state (reverse video while banned, red on black once lifted).
+    """1.226: the whole line of a banned address in the colour of its ban state (reverse video while banned, red on black once lifted;
+    1.244: yellow reverse video while banned).
     The resets inside the line (colours of its labels) are followed by the same colour, so the whole line keeps it."""
     if not COLOR:
         return text
