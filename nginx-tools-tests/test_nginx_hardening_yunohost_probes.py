@@ -34,6 +34,7 @@ def sortie_bash(nom):
 
 
 CARTE = sortie_bash("generer_ynh_probes_map")
+FORMAT = sortie_bash("generer_ynh_probes_format")   # 2.150: the log_format is in its own file
 SERVEUR = sortie_bash("generer_ynh_probes_server")
 
 
@@ -122,7 +123,7 @@ class ReglesDesSondes(unittest.TestCase):
 
     def test_fichier_serveur(self):
         self.assertIn("access_log /var/log/nginx/blocked-probes.log nh_combined_host if=$nh_probe;", SERVEUR)
-        self.assertIn('host="$host"', CARTE)                          # 2.147: the domain of the URL is in the line
+        self.assertIn('host="$host"', FORMAT)                        # 2.147: the domain of the URL is in the line
         self.assertIn("if ($nh_probe) {\n    return 404;\n}", SERVEUR)
         self.assertNotIn("buffer=", SERVEUR)                          # fail2ban must see the refusals at once
         self.assertIn("geo $nh_local", CARTE)
@@ -149,6 +150,7 @@ nginx_appliquer() { echo "RECHARGE"; }
 jail_blocked_probes_installer() { echo "JAIL"; }
 ynh_probes_port80() { echo "PORT80 $*"; }
 YNH_PROBES_MAP_NAME="zz-nginx-hardening-probes.conf"
+YNH_PROBES_FORMAT_NAME="000-nginx-hardening-log-format.conf"
 YNH_PROBES_SERVER_NAME="000-nginx-hardening-probes.conf"
 """
 
@@ -173,7 +175,7 @@ class InstallationYunohost(unittest.TestCase):
                     '  echo "    include /etc/nginx/conf.d/default.d/*.conf;"\n  exit 0\nfi\n'
                     '[[ "${NGINX_T_ECHEC:-0}" == "1" ]] && { echo "nginx: [emerg] unknown directive \\"nh_teste\\" in /etc/nginx/conf.d/equipe.exemple.org.d/000-nginx-hardening-probes.conf:3" >&2; exit 1; }\nexit 0\n')
         os.chmod(os.path.join(self.bin, "nginx"), 0o755)
-        corps = "\n".join(fonction(n) for n in ("nginx_erreur_test", "generer_ynh_probes_map", "generer_ynh_probes_server",
+        corps = "\n".join(fonction(n) for n in ("nginx_erreur_test", "generer_ynh_probes_format", "generer_ynh_probes_map", "generer_ynh_probes_server",
                                                  "ynh_domaines_inclus", "durcir_yunohost"))
         self.script = os.path.join(self.tmp, "f.sh")
         with open(self.script, "w", encoding="utf-8") as f:
@@ -225,6 +227,14 @@ class InstallationYunohost(unittest.TestCase):
             self.assertEqual(f.read(), "# ancienne version\n")
         self.assertFalse(os.path.exists(self.chemin("nuage.exemple.org.d", "000-nginx-hardening-probes.conf")))
         self.assertFalse(os.path.exists(self.chemin("zz-nginx-hardening-probes.conf")))
+
+    def test_format_du_journal_dans_son_propre_fichier_lu_avant_les_domaines(self):
+        # 2.150: nginx reads the domain files before zz-*: the log_format must be in 000-*, never in zz-* (unknown log format otherwise)
+        self.lancer()
+        with open(self.chemin("000-nginx-hardening-log-format.conf"), encoding="utf-8") as f:
+            self.assertIn("log_format nh_combined_host", f.read())
+        with open(self.chemin("zz-nginx-hardening-probes.conf"), encoding="utf-8") as f:
+            self.assertNotIn("log_format", f.read())
 
     def test_appel_dans_l_etape_9(self):
         self.assertIn('if [[ "$APP_NAME" == "yunohost" ]]; then durcir_yunohost; fi', TEXTE)
