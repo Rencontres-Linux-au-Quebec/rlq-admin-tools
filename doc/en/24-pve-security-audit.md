@@ -36,7 +36,9 @@ Otherwise the machine is **SYSTÈMES À JOUR**. The global verdict is update rec
   * Debian: only the urgencies from `SEVERITY_MIN` up (`high` by default). The kernel, OpenSSL, OpenSSH, Python, OpenJDK and PHP sources are always kept.
   * Ubuntu: every fix newer than the installed version is kept.
 * **Applications.** BigBlueButton and YunoHost are compared with their latest GitHub release. Odoo (its version is read from `odoo --version`, or from `ODOO_BIN_<VMID>`) and Proxmox (`pveversion`) are reported locally, without a verdict.
-* **CVE watch.** The NVD database is searched for each keyword of `WATCH_KEYWORDS` (Linux kernel, Odoo, BigBlueButton, YunoHost, Python, OpenJDK, PHP, OpenSSL by default). Only **high** and **critical** CVE published during the last `WINDOW_DAYS` days are kept.
+* **Pending updates.** Every pending APT upgrade is listed under its machine, with its current and new version; security upgrades come first and carry the `[security]` mark.
+* **CVE watch.** The NVD database is searched for each keyword of `WATCH_KEYWORDS` (Linux kernel, Odoo, BigBlueButton, YunoHost, Python, OpenJDK, PHP, OpenSSL by default). Only **high** and **critical** CVE published during the last `WINDOW_DAYS` days are kept, and only when they affect software **installed** on an audited machine: the NVD configuration of the CVE (CPE product and version range) must match an installed product and its installed version. Each CVE is shown with its NVD link (`https://nvd.nist.gov/vuln/detail/CVE-...`) and the installed software it affects. The report counts the CVE it dropped as unrelated, and the CVE that NVD has not analysed yet (no configuration), which must be followed by hand.
+* **Security score.** Each machine starts at 100 %, and points are removed (capped per line): 5 per pending security upgrade (cap 30), 1 per other pending upgrade (cap 10), 10 per vulnerability that APT can fix (cap 40), 3 per fix published but not yet offered by APT (cap 15), 3 per open high or critical vulnerability without fix (cap 15), 15 per outdated application (cap 15), 5 when a reboot is required (cap 5). The global score is the mean of the audited machines. 100 % means that nothing is to be done. A stopped guest has no score.
 
 ## Configuration
 
@@ -81,6 +83,7 @@ To receive the report by e-mail, set `MAIL_TO` and `EMAIL_POLICY=issues` so that
 
 * **Proxmox subscription repository.** Without a subscription, `apt-get update` on the host fails with an authorisation error for the `pve-enterprise` repository. The warning appears in the report and the upgrades of Proxmox itself are then incomplete. Use the `pve-no-subscription` repository if you have no subscription.
 * **Guest agent.** A VM can only be audited through the QEMU guest agent (`agent`) when the agent is installed and running in it. Otherwise use `TRANSPORT_<VMID>=ssh`.
+* **NVD and versions.** The NVD match compares versions on their first dotted numbers (`3.5.4-1+deb13u1` is read as `3.5.4`), so a rare numbering scheme may be matched too widely or not at all. A CVE that NVD has not analysed yet has no configuration and is not listed.
 * **Debian and dates.** The Debian Security Tracker does not publish a date for each CVE. Its findings are matched on the installed version, so an old vulnerability still open is reported. The window of `WINDOW_DAYS` applies to the NVD watch only.
 * **Rate limits.** Without an NVD key, NVD allows few requests per 30 seconds; the program waits between its requests, so a run with many keywords takes longer.
 
