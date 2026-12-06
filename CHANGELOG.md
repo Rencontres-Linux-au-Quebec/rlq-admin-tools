@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.7.20261206.131819 - Help and messages follow LANG, the configuration and --language
+
+- Reason for the request: the help showed French and English mixed, whatever the configuration; the LANG variable was ignored, and the help was built before the configuration was read, so LANGUAGE in /etc/default had no effect on it.
+- Changes: `language_from_environment()` gives fr for fr_*, en for en_*, and both for any other locale (C, POSIX, unset). `select_language()` reads `-c/--config` and `--language` before the parser is built. Order, the first that is set wins: `--language`, then LANGUAGE in the configuration files (`app-default.conf`, then `pve-security-audit.conf`, then `~/.pve-security-audit.conf`), then LANG. `pick()` gives the text of the configured language; `tr()` formats each language before joining them. The help labels `usage:` and `options:` are translated (`usage`, `options_title`); the options are in one group. `--show-config` prints the language and where it came from (`show_language`, `src_cli`, `src_config`, `src_env`). `Settings` defaults to the LANG choice. `doc/fr` and `doc/en` example files: `LANGUAGE` is commented, so LANG decides for new installations. `__version__` set to 1.7.20261206.131819.
+- Bugs fixed: symptom: the help mixed French and English and ignored LANG and the configuration. Diagnosis: `bi()` always joined both languages, `build_parser()` ran before the configuration was read, and argparse printed its own English labels. Correction: the language is chosen first, and the help uses it. Symptom: `--language both --show-config` raised a TypeError. Diagnosis: the format arguments were applied to the joined French and English text. Correction: each language is formatted on its own.
+- Garde-fous et cas limites traités: an invalid LANGUAGE in a configuration file still lets `-h` and `--version` run, and the error is reported after the options are parsed (exit 3); an unknown LANG value gives both languages; a missing `-c` file is still reported; the help is not colored when the output is redirected; `--changelog` is unchanged.
+- Vérifications effectuées: py_compile; `-h` with LANG fr_CA, en_US and C; `--language` over LANG; a configuration file over LANG; `--show-config` for each source and for each language; an invalid configuration with `-h`; `--version`; `--changelog` piped to `head`; no ANSI code when the help is redirected.
+- Action required: si vous voulez que la variable LANG choisisse la langue, retirez la ligne `LANGUAGE=fr` de `/etc/default/pve-security-audit.conf` (et de `~/.pve-security-audit.conf` s'il existe). Sinon, aucune action.
+
 ### 1.6.20261206.130148 - Debian fixes kept when the tracker gives no urgency
 
 - Reason for the request: container 103 was shown at 100 % while the NVD watch listed three HIGH CVE on its openssl 3.5.1; the Debian tracker marks these CVE as fixed in trixie (3.5.7 and later), but gives no urgency for them.
