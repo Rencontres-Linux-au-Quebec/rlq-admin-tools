@@ -8634,6 +8634,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.109.20261206.133820 - New strong sign: sweep of script files that do not exist (web shell search)
+
+- Title: an address that asks for many distinct script files (.php, .asp, .jsp, .cgi) never served gets the strong sign
+  "balayage de scripts" (one point of the score).
+- Reason for the request: on 2026-12-06, 20.203.138.156 (Microsoft Azure) asked the YunoHost container for 19 random .php names
+  (/ors32envu.php, /byypas.php, /6kUgr4yGzxN.php...) in 10 seconds, all redirected to the SSO; the investigation gave 2/7 and the
+  address was not banned. nginx cannot refuse every unknown .php (Nextcloud and Tiki are PHP). The administrator asked for this
+  clue in the score.
+- Changes: nginx-log-audit.sh: investigate_and_propose counts, for the address, the distinct paths (query string removed) ending in
+  .php, .php5..., .phtml, .asp, .aspx, .jsp or .cgi answered with a code other than 2xx, in the whole history with --investigate
+  (INV_SRC), otherwise in the analyzed log; from SCRIPT_SWEEP of them: +1 point, strong sign, reason kept for the ban. New
+  variable SCRIPT_SWEEP (default 10), configuration key SCRIPT_SWEEP and option --script-sweep N (help, validation of the numbers,
+  list of the keys). lang/nginx-log-audit.en.po: the new lines. doc/en and doc/fr: nginx-log-audit.conf.example (#SCRIPT_SWEEP=10)
+  and 02-nginx-log-audit.md (list of the keys). nginx-tools-tests/test_nginx_log_audit_yunohost.py: class BalayageDeScripts
+  (3 tests). SCRIPT_VERSION set to 2.109.20261206.133820.
+- Bugs fixed: none.
+- Safeguards and edge cases: only answers other than 2xx count, so a member of Nextcloud or Tiki (index.php, remote.php, ocs/v2.php,
+  tiki-*.php in 200) never gets it (sample: 1 file); the same path counted once; the threshold 10 is far above what a visitor sent to
+  a login page asks; the ban still goes through the gate (threshold 3, white list, CDN check, alert history).
+- Checks performed: bash -n; shellcheck 0.11.0 -S warning (clean); the sample of 20.203.138.156: sign retained, score 3/7, verdict
+  ban (2/7 before); a Nextcloud member: not retained; --script-sweep 30: not retained; English output checked;
+  test_nginx_log_audit_yunohost 9/9; test_nginx_log_audit: the same results as main on the test machine.
+- Action required: git pull in /opt/rlq-admin-tools; optional: SCRIPT_SWEEP in /etc/default/nginx-log-audit.conf (nginx-log-audit.sh
+  --config-merge adds the commented key).
+
 ### 2.108.20261206.120855 - Standard discovery files (gpc.json, ai-plugin.json, ucp, ads.txt, llms.txt, security.txt) no longer evidence of an attack
 
 - Title: --investigate, --unban-check and --unban-low-score no longer count the discovery files of the site as refusals or sensitive files.

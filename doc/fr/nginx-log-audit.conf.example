@@ -39,6 +39,9 @@
 #PAGE_BURST=8
 # --parallel-threshold (défaut : 5)
 #PARALLEL_THRESHOLD=5
+# --script-sweep (2.109, défaut : 10) : fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis (redirigés ou 404) d'une même adresse
+# à partir desquels l'indice fort « balayage de scripts » est retenu (robots qui cherchent une porte dérobée)
+#SCRIPT_SWEEP=10
 # --theme (2.86) : thème de couleurs 0 à 4 (0 = couleurs du terminal ; voir app-default.conf pour tous les programmes)
 #THEME=0
 # --ua-rotation-threshold (défaut : 2)

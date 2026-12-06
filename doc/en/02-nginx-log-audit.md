@@ -120,7 +120,7 @@ Options (in alphabetical order):
   --changelog                  show the change log
   --compare [FILE]             compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only
   -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;
-                               keys: APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               keys: APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
   --details                    with --stats: detail of each indicator
   --evidence IP                evidence for or against banning an IP and verdict, asking and banning nothing (read-only)

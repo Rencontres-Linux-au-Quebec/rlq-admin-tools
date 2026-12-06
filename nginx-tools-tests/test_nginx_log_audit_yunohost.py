@@ -20,7 +20,8 @@ NUAGE = ('1.2.3.4 - - [05/Dec/2026:09:00:02 -0500] "GET /wp-login.php HTTP/1.1" 
          '5.6.7.8 - - [05/Dec/2026:08:59:00 -0500] "GET / HTTP/1.1" 200 10 "-" "Mozilla/5.0"\n')
 
 
-class JournauxParDomaine(unittest.TestCase):
+class Base(unittest.TestCase):
+    """Fake YunoHost logs (one per domain), the program copied with its paths moved, curl, host and whois replaced."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="test-rlq-nla-yunohost-")
@@ -60,6 +61,9 @@ class JournauxParDomaine(unittest.TestCase):
                            text=True, timeout=240, env=self.env, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout + r.stderr
 
+
+class JournauxParDomaine(Base):
+
     def test_tous_les_domaines_lus_et_tries(self):
         rc, sortie = self.lancer("--init", "--no-prompt")
         self.assertNotIn("impossible de lire", sortie)
@@ -85,6 +89,39 @@ class JournauxParDomaine(unittest.TestCase):
         rc, sortie = self.lancer("--unban-low-score")
         self.assertNotIn("impossible de lire", sortie)
         self.assertNotIn("ARRÊT INATTENDU", sortie)
+
+
+class BalayageDeScripts(Base):
+    """2.109: a sweep of script files that do not exist (web shell search) is a strong sign. Sample of 20.203.138.156 (YunoHost,
+    2026-12-06): 19 random .php names, each redirected to the SSO; a Nextcloud member asks for .php files served in 200."""
+
+    NOMS = ["ors32envu", "firewall", "erty", "03a005685d", "byypas", "dfd76", "oracle", "law2", "ase", "file19", "signon",
+            "log404", "rlpc", "pas2", "32O7x8UeIG", "pbmqm", "default", "ovalilpok", "oussdz"]
+
+    def setUp(self):
+        super().setUp()
+        lignes = []
+        for i, n in enumerate(self.NOMS):
+            lignes.append(f'20.203.138.156 - - [06/Dec/2026:13:00:{i:02d} -0500] "GET /{n}.php HTTP/1.1" 302 138 "-" "-"')
+            lignes.append(f'20.203.138.156 - - [06/Dec/2026:13:00:{i:02d} -0500] "GET /yunohost/sso/?r=x HTTP/1.1" 200 11000 "-" "-"')
+        for i, u in enumerate(["/index.php/apps/files/", "/remote.php/dav/files/a/x", "/ocs/v2.php/apps/notifications", "/status.php",
+                               "/index.php/login.php"]):
+            lignes.append(f'7.7.7.7 - - [06/Dec/2026:13:01:{i:02d} -0500] "GET {u} HTTP/1.1" 200 500 "-" "Mozilla/5.0 (X11; Linux x86_64)"')
+        lignes.append('7.7.7.7 - - [06/Dec/2026:13:02:00 -0500] "GET /index.php/apps/vieux.php HTTP/1.1" 302 1 "-" "Mozilla/5.0 (X11; Linux x86_64)"')
+        self.ecrire("nuage.exemple.org-access.log", "\n".join(lignes) + "\n")
+
+    def test_balayage_retenu_pour_l_attaquant(self):
+        rc, sortie = self.lancer("--no-prompt", "--investigate", "20.203.138.156")
+        self.assertRegex(sortie, r"\[✓\] Balayage de scripts : 19 fichiers de script distincts non servis \(ex\. /ors32envu\.php")
+        self.assertNotIn("\u2014", sortie.split("Balayage de scripts", 1)[1].split("\n", 1)[0])     # no em dash in the new line
+
+    def test_membre_nextcloud_jamais_retenu(self):
+        rc, sortie = self.lancer("--no-prompt", "--investigate", "7.7.7.7")
+        self.assertIn("[ ] Balayage de scripts : 1 fichiers de script distincts non servis (seuil : 10)", sortie)
+
+    def test_seuil_reglable(self):
+        rc, sortie = self.lancer("--no-prompt", "--script-sweep", "30", "--investigate", "20.203.138.156")
+        self.assertIn("[ ] Balayage de scripts : 19 fichiers de script distincts non servis (seuil : 30)", sortie)
 
 
 if __name__ == "__main__":
