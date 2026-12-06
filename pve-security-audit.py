@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.1.20261205.230744"
+__version__ = "1.2.20261205.233201"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -89,8 +89,11 @@ PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Pack
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
 APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
-ODOO_PROBE = ("(command -v odoo >/dev/null 2>&1 && odoo --version 2>/dev/null) || "
-              "([ -x /opt/odoo/odoo-bin ] && python3 /opt/odoo/odoo-bin --version 2>/dev/null) || true")
+# The running odoo-bin process gives its path (the pattern is split so that this command line does not match itself).
+ODOO_PROBE = ("p=$(ps -eo args= 2>/dev/null | grep -o '/[^ ]*o[d]oo-bin' | head -n 1); "
+              "if [ -n \"$p\" ] && [ -f \"$p\" ]; then python3 \"$p\" --version 2>/dev/null; "
+              "elif command -v odoo >/dev/null 2>&1; then odoo --version 2>/dev/null; "
+              "elif [ -x /opt/odoo/odoo-bin ]; then python3 /opt/odoo/odoo-bin --version 2>/dev/null; fi; true")
 
 MESSAGES = {
     "description": ("Audit de sécurité et de mises à jour : hôte Proxmox, conteneurs LXC, VM KVM",
@@ -118,6 +121,11 @@ MESSAGES = {
     "label_latest": ("dernière version", "latest version"),
     "label_odoo": ("Odoo (local)", "Odoo (local)"),
     "label_pve": ("Proxmox (local)", "Proxmox (local)"),
+    "label_published": ("Correctifs publiés, non proposés par APT (aucune action)",
+                        "Published fixes not offered by APT yet (no action)"),
+    "unknown": ("inconnue", "unknown"),
+    "version_incomplete": ("version installée incomplète (méta-paquet) : à vérifier",
+                           "installed version incomplete (meta-package): to check"),
     "label_actions": ("Actions recommandées", "Recommended actions"),
     "label_warnings": ("Avertissements", "Warnings"),
     "outdated": ("en retard", "outdated"),
@@ -471,7 +479,12 @@ class Target:
         return sum(1 for item in self.pending if item["security"])
 
     def fixable(self):
-        return [finding for finding in self.findings if finding["fixable"]]
+        """Fixes that APT already offers: the only actions of the verdict."""
+        return [finding for finding in self.findings if finding["fixable"] and finding["apt_ready"]]
+
+    def published_not_offered(self):
+        """Fixes published upstream that APT does not offer yet: information only."""
+        return [finding for finding in self.findings if finding["fixable"] and not finding["apt_ready"]]
 
     def open_items(self):
         return [finding for finding in self.findings if not finding["fixable"]]
@@ -547,7 +560,7 @@ def match_debian(target, database, min_rank, pending_map):
             if not release:
                 continue
             urgency = (release.get("urgency") or "").lower()
-            if not critical and urgency_rank(urgency) < min_rank:
+            if urgency_rank(urgency) < (1 if critical else min_rank):    # critical sources: low and above only
                 continue
             status = release.get("status", "")
             fixed = release.get("fixed_version") or ""
@@ -644,7 +657,9 @@ def run_app_versions(targets, settings, warnings):
                     warnings.append(tr("warn_source", label, exc))
                     latest_by_app[key] = ""
             app["latest"] = latest_by_app[key]
-            app["outdated"] = bool(app["latest"]) and version_key(app["installed"]) < version_key(app["latest"])
+            app["incomplete"] = len(version_key(app["installed"])) < 3      # e.g. 1:3.0-2 (meta-package): not compared
+            app["outdated"] = (bool(app["latest"]) and not app["incomplete"]
+                               and version_key(app["installed"]) < version_key(app["latest"]))
 
 
 def cvss_severity(cve):
@@ -762,7 +777,8 @@ def render_target(target):
     def row(label, value):
         return "  %-36s: %s" % (label, value)
 
-    lines.append(row(tr("label_os"), "%s (%s)" % (target.os_pretty, target.codename or "?")))
+    system = target.os_pretty if (target.codename or "") in target.os_pretty else "%s (%s)" % (target.os_pretty, target.codename or "?")
+    lines.append(row(tr("label_os"), system))
     lines.append(row(tr("label_kernel"), target.kernel or "?"))
     lines.append(row(tr("label_packages"), str(len(target.packages))))
     lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
@@ -777,6 +793,11 @@ def render_target(target):
         lines.append("    - " + describe_finding(finding))
     if len(fixable) > MAX_FINDINGS:
         lines.append("    " + tr("more_items", len(fixable) - MAX_FINDINGS))
+    waiting = target.published_not_offered()
+    if waiting:
+        lines.append(row(tr("label_published"), str(len(waiting))))
+        for finding in waiting[:MAX_FINDINGS]:
+            lines.append("    - " + describe_finding(finding))
     opened = target.open_items()
     lines.append(row(tr("label_open"), str(len(opened))))
     for finding in opened[:MAX_FINDINGS]:
@@ -784,7 +805,12 @@ def render_target(target):
     if len(opened) > MAX_FINDINGS:
         lines.append("    " + tr("more_items", len(opened) - MAX_FINDINGS))
     for app in target.apps:
-        state = tr("outdated") if app["outdated"] else tr("current")
+        if app.get("incomplete"):
+            state = tr("version_incomplete")
+        elif not app["latest"]:
+            state = tr("unknown")
+        else:
+            state = tr("outdated") if app["outdated"] else tr("current")
         lines.append(row(tr("label_apps"), "%s %s (%s %s : %s)" % (
             app["label"], app["installed"], tr("label_latest"), app["latest"] or "?", state)))
     if target.odoo_version:
@@ -848,7 +874,7 @@ def colorize_report(text):
         for word in green:
             line = line.replace(word, paint(word, "green", "bold"))
         out.append(line)
-    return "\n".join(out)
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
 def write_report(settings, text):

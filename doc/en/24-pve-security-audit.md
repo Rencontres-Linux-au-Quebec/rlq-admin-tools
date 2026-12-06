@@ -15,7 +15,7 @@ pve-security-audit.py --show-config    # files read and effective configuration
 Each machine gets its own verdict. It is **MISE À JOUR RECOMMANDÉE** when at least one of these is true:
 
 * security upgrades are waiting in APT (the repository suite contains `security`);
-* a vulnerability can be fixed now: the fixed version is published and the installed version is older;
+* a fix is offered by APT right now (`apt upgrade` would install it). A fix published upstream that APT does not offer yet is listed apart, as information, and is not an action;
 * BigBlueButton or YunoHost is older than the latest release published on GitHub.
 
 Otherwise the machine is **SYSTÈMES À JOUR**. The global verdict is update recommended as soon as one machine needs it.
@@ -55,7 +55,7 @@ The program prints the files it reads on the first line of its report ("Configur
 * `SEVERITY_MIN` (`high` by default), `WINDOW_DAYS` (90 by default, 1 to 120), `WATCH_KEYWORDS` (comma-separated).
 * `APT_REFRESH` (`yes` by default: `apt-get update` before the simulation), `CACHE_TTL_HOURS` (6 by default, for the vulnerability databases and the GitHub and NVD answers).
 * `EXCLUDE` (VMIDs left out of the audit, separated by commas or spaces).
-* Per guest, with the VMID at the end of the key: `TRANSPORT_<VMID>` (`pct` for containers, `agent` for VMs by default, `ssh`, or `skip`), `SSH_TARGET_<VMID>` (required with `ssh`, e.g. `root@bbb.example.org`), `SSH_KEY_<VMID>`, `SSH_PORT_<VMID>`, `ODOO_BIN_<VMID>` (path of `odoo-bin` when Odoo is not the `odoo` command).
+* Per guest, with the VMID at the end of the key: `TRANSPORT_<VMID>` (`pct` for containers, `agent` for VMs by default, `ssh`, or `skip`), `SSH_TARGET_<VMID>` (required with `ssh`, e.g. `root@bbb.example.org`), `SSH_KEY_<VMID>`, `SSH_PORT_<VMID>`, `ODOO_BIN_<VMID>` (path of `odoo-bin`; by default the program finds the running `odoo-bin` process, then the `odoo` command).
 
 Secrets are never written in the configuration file. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` and `SMTP_PASSWORD_FILE` name files that contain the token, the NVD key and the SMTP password. A GitHub token and an NVD key are optional, but they avoid rate limits.
 
