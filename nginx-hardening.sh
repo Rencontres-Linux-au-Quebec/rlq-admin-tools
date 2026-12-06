@@ -93,7 +93,7 @@ run() {
     "$@"
 }
 
-readonly SCRIPT_VERSION="2.147.20261205.092249"
+readonly SCRIPT_VERSION="2.148.20261206.132139"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1851,6 +1851,85 @@ ynh_domaines_inclus() {
     done
 }
 
+# --- YunoHost (2.148): the same refusal on port 80 ---
+# The port 80 block of each domain (redirection to https) includes no conf.d/<domain>.d/ file: a scan in plain http got its
+# 301 and was never refused (PROD 2026-12-06: 39 requests ".../.git/config" of 195.178.110.28, all in 301). The conf_regen
+# hook 99-nginx_probes adds, in the files that YunoHost generates, after the first "server_name <domain>;" (the port 80
+# block), "include /etc/nginx/conf.d/<domain>.d/000-nginx-hardening-probes.conf;", for the domains that have that file.
+# Same mechanism as 99-nginx_buffer: the files stay managed by regen-conf (a plain regen-conf applies them, no --force).
+YNH_PROBES_HOOK_MARQUE="# nginx-hardening.sh: port 80 probes hook (000-nginx-hardening-probes.conf)"
+ynh_probes_hook_contenu() {
+    cat <<HOOK
+#!/bin/bash
+$YNH_PROBES_HOOK_MARQUE
+# Written by nginx-hardening.sh --update: do not edit. Adds the refusal of the attack probes to the port 80 block of each domain
+# (pending files of YunoHost, before they are compared and applied). Arguments: \$1 = pre|post, \$2 = force, \$3 = dry_run, \$4 = pending folder.
+[[ "\${1:-}" == "pre" && -n "\${4:-}" ]] || exit 0
+d="\$4/../nginx/etc/nginx/conf.d"
+[[ -d "\$d" ]] || exit 0
+for f in "\$d"/*.conf; do
+    [[ -f "\$f" ]] || continue
+    dom=\$(basename "\$f" .conf)
+    [[ -f "/etc/nginx/conf.d/\$dom.d/$YNH_PROBES_SERVER_NAME" ]] || continue
+    grep -qF "$YNH_PROBES_SERVER_NAME" "\$f" && continue
+    re=\${dom//./\\\\.}
+    sed -i -E "0,/^([[:space:]]*)server_name[[:space:]]+\$re;/s##&\\n\\1include /etc/nginx/conf.d/\$dom.d/$YNH_PROBES_SERVER_NAME;#" "\$f"
+done
+exit 0
+HOOK
+}
+
+# ynh_probes_port80 (2.148, called by durcir_yunohost once the refusal is in place): hook, then a plain regen-conf of nginx.
+ynh_probes_port80() {
+    local dir="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}" hook="${NGINX_HARDENING_YNH_PROBES_HOOK:-/etc/yunohost/hooks.d/conf_regen/99-nginx_probes}"
+    local contenu d manque=0
+    local -a domaines=("$@")
+    contenu=$(ynh_probes_hook_contenu)
+    for d in "${domaines[@]}"; do
+        grep -qF "include /etc/nginx/conf.d/$d.d/$YNH_PROBES_SERVER_NAME" "$dir/conf.d/$d.conf" 2>/dev/null || manque=$((manque + 1))
+    done
+    if [[ -f "$hook" && "$(cat "$hook")" == "$contenu" ]] && (( manque == 0 )); then
+        pass "YunoHost : sondes refusées aussi sur le port 80 (hook $hook) / probes refused on port 80 too."
+        return 0
+    fi
+    if [[ -f "$hook" ]] && ! grep -qF "$YNH_PROBES_HOOK_MARQUE" "$hook" 2>/dev/null; then
+        warn "YunoHost : $hook existe et n'a pas été écrit par ce programme : non modifié ; port 80 non protégé / not written by this program: left alone."
+        return 0
+    fi
+    if [[ "$CHECK_ONLY" == "1" || "$EUID" -ne 0 ]]; then
+        warn "YunoHost : sondes en http (port 80) redirigées en 301 sans être refusées sur $manque domaine(s) : --update installe le hook $hook puis lance « yunohost tools regen-conf nginx » / --update covers port 80."
+        return 0
+    fi
+    if [[ ! -f "$hook" || "$(cat "$hook")" != "$contenu" ]]; then
+        if declare -F journal_preparer >/dev/null; then
+            journal_preparer "$hook" || warn "Journal : $hook non consigné (--revert-base ne le retirera pas)."
+        fi
+        if ! { mkdir -p "$(dirname "$hook")" && printf '%s\n' "$contenu" > "$hook.tmp.$$" && chmod 755 "$hook.tmp.$$" && mv -f "$hook.tmp.$$" "$hook"; }; then
+            rm -f "$hook.tmp.$$"
+            fail "YunoHost : écriture de $hook impossible : port 80 non protégé / cannot write $hook."
+            return 0
+        fi
+    fi
+    if ! command -v yunohost >/dev/null 2>&1; then
+        warn "YunoHost : commande yunohost introuvable : regen-conf nginx non lancé / yunohost not found."
+        return 0
+    fi
+    if ynh_regen_nginx >/dev/null 2>&1 && run nginx -t >/dev/null 2>&1; then
+        manque=0
+        for d in "${domaines[@]}"; do
+            grep -qF "include /etc/nginx/conf.d/$d.d/$YNH_PROBES_SERVER_NAME" "$dir/conf.d/$d.conf" 2>/dev/null || manque=$((manque + 1))
+        done
+        if (( manque == 0 )); then
+            nginx_appliquer || true
+            pass "YunoHost : sondes refusées aussi sur le port 80 (${#domaines[@]} domaine(s), regen-conf nginx, nginx -t réussi) / probes refused on port 80 too."
+        else
+            warn "YunoHost : $manque domaine(s) sans le refus sur le port 80 après regen-conf (fichier « manually modified » ?) : « yunohost tools regen-conf nginx --dry-run --with-diff » / some domains still not covered on port 80."
+        fi
+    else
+        fail "YunoHost : yunohost tools regen-conf nginx ou nginx -t a échoué : vérifier avec « yunohost tools regen-conf nginx --dry-run --with-diff » et « nginx -t » / regen-conf or nginx -t failed."
+    fi
+}
+
 # durcir_yunohost (2.146, step 9): the two files above, nginx -t, reload; restored when nginx -t refuses them.
 durcir_yunohost() {
     local dir="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}" carte contenu_carte contenu_srv d f n=0 a_jour=1
@@ -1876,8 +1955,10 @@ durcir_yunohost() {
     done
     if (( a_jour )); then
         pass "YunoHost : sondes d'attaque refusées avant le SSO sur ${#domaines[@]} domaine(s) (${domaines[*]}) et écrites dans blocked-probes.log / attack probes refused before the SSO."
+        ynh_probes_port80 "${domaines[@]}"
     elif [[ "$CHECK_ONLY" == "1" || "$EUID" -ne 0 ]]; then
         warn "YunoHost : sondes d'attaque (/.env, /.git, wp-login.php, localstart.*, ...) redirigées vers le SSO au lieu d'être refusées : aucune jail ne les voit ; --update installe le refus sur ${#domaines[@]} domaine(s) (${domaines[*]}) / probes not refused: --update installs the refusal."
+        ynh_probes_port80 "${domaines[@]}"
     else
         for f in "${fichiers[@]}"; do
             if [[ -f "$f" ]]; then anciens+=("$(cat "$f")"); else anciens+=($'\001'); fi
@@ -1894,6 +1975,7 @@ durcir_yunohost() {
         if run nginx -t >/dev/null 2>&1; then
             nginx_appliquer || true
             pass "YunoHost : sondes d'attaque refusées en 404 avant le SSO sur ${#domaines[@]} domaine(s) (${domaines[*]}), écrites dans blocked-probes.log ; nginx -t réussi, nginx rechargé / probes refused, nginx reloaded."
+            ynh_probes_port80 "${domaines[@]}"
         else
             for f in "${fichiers[@]}"; do
                 if [[ "${anciens[$n]}" == $'\001' ]]; then rm -f "$f"; else printf '%s\n' "${anciens[$n]}" > "$f"; fi
