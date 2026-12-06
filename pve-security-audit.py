@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.4.20261206.122227"
+__version__ = "1.5.20261206.123943"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -78,6 +78,7 @@ INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
 ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36"}
 MAX_FINDINGS = 30
 MAX_PENDING = 60
+MAX_IMAGES = 40
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/%s"
 RANGE_KEYS = ("versionStartIncluding", "versionStartExcluding", "versionEndIncluding", "versionEndExcluding")
 KIND_KEYS = {"host": "kind_host", "ct": "kind_ct", "vm": "kind_vm"}
@@ -95,6 +96,45 @@ APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
 APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get -y -q "
                         "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
                         "install --only-upgrade %s 2>&1; echo APT_INSTALL_RC=$?")
+# Docker: docker present and running, trivy present (1 = yes), then the running images.
+DOCKER_PROBE = ("if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then "
+                "echo DOCKER=1; if command -v trivy >/dev/null 2>&1; then echo TRIVY=1; else echo TRIVY=0; fi; "
+                "docker ps --format '{{.Image}}' | sort -u | sed 's/^/IMAGE /'; "
+                "else echo DOCKER=0; fi; true")
+# Trivy from the official signed APT repository (Debian and Ubuntu).
+TRIVY_INSTALL = ("export DEBIAN_FRONTEND=noninteractive; "
+                 "apt-get install -y -q wget gnupg ca-certificates >/dev/null 2>&1; . /etc/os-release; "
+                 "wget -qO /tmp/pve-trivy.key https://aquasecurity.github.io/trivy-repo/deb/public.key && "
+                 "gpg --batch --yes --dearmor -o /usr/share/keyrings/trivy.gpg /tmp/pve-trivy.key && "
+                 "echo \"deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb "
+                 "${VERSION_CODENAME} main\" > /etc/apt/sources.list.d/trivy.list && "
+                 "apt-get update -q >/dev/null 2>&1 && apt-get install -y -q trivy >/dev/null 2>&1; "
+                 "echo TRIVY_INSTALL_RC=$?; rm -f /tmp/pve-trivy.key")
+# Summary of a Trivy JSON report, computed on the target (the report itself can be large).
+TRIVY_SUMMARY = r'''
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    data = {}
+found = [v for r in (data.get("Results") or []) for v in (r.get("Vulnerabilities") or [])]
+rank = {"CRITICAL": 0, "HIGH": 1}
+found = [v for v in found if (v.get("Severity") or "").upper() in rank]
+found.sort(key=lambda v: (rank[v["Severity"].upper()], 0 if v.get("FixedVersion") else 1))
+out = {"critical": 0, "high": 0, "fixable": 0, "examples": []}
+for v in found:
+    sev = v["Severity"].upper()
+    out["critical" if sev == "CRITICAL" else "high"] += 1
+    if v.get("FixedVersion"):
+        out["fixable"] += 1
+    if len(out["examples"]) < 6:
+        out["examples"].append([v.get("VulnerabilityID", ""), v.get("PkgName", ""), v.get("InstalledVersion", ""),
+                                v.get("FixedVersion", ""), sev])
+print("SCAN " + json.dumps(out))
+'''
+TRIVY_SCAN = ("trivy image --quiet --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
+              "--output /tmp/pve-trivy.json %s >/dev/null 2>&1; echo TRIVY_RC=$?; "
+              "python3 -c %s /tmp/pve-trivy.json; rm -f /tmp/pve-trivy.json")
 # Processes and services still running files that an upgrade replaced. needrestart when installed,
 # otherwise the deleted files mapped by each process. Prints SVC <unit> <state> or PROC <name> <pid>.
 RESTART_PROBE = r'''
@@ -146,6 +186,21 @@ MESSAGES = {
     "label_open": ("Failles ouvertes (pas de correctif)", "Open vulnerabilities (no fix)"),
     "label_reboot": ("Redémarrage requis", "Reboot required"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
+    "label_docker": ("Docker", "Docker"),
+    "action_docker": ("Mettre à jour les images Docker signalées (failles corrigeables) et les redéployer",
+                      "Update the reported Docker images (fixable vulnerabilities) and redeploy them"),
+    "docker_nofix": ("sans correctif", "no fix yet"),
+    "docker_absent": ("non", "no"),
+    "docker_not_scanned": ("présent, analyse des images désactivée (DOCKER_SCAN=no)",
+                           "present, image scan disabled (DOCKER_SCAN=no)"),
+    "docker_no_trivy": ("présent, Trivy absent et non installé (TRIVY_INSTALL=no ou échec)",
+                        "present, Trivy missing and not installed (TRIVY_INSTALL=no or failure)"),
+    "docker_image": ("%s : critiques %d, hautes %d, corrigeables %d", "%s: critical %d, high %d, fixable %d"),
+    "docker_image_error": ("%s : analyse impossible (code %s)", "%s: scan impossible (exit %s)"),
+    "docker_images_more": ("... %d autre(s) image(s) non listée(s)", "... %d other image(s) not listed"),
+    "docker_installed": ("Trivy installé par le programme", "Trivy installed by the program"),
+    "warn_trivy_install": ("Installation de Trivy échouée sur %s (code %s)", "Trivy installation failed on %s (exit %s)"),
+    "score_docker": ("images Docker avec failles critiques ou hautes corrigeables", "Docker images with fixable critical or high vulnerabilities"),
     "restart_none": ("aucun", "none"),
     "restart_service": ("%s (%s, utilise un fichier remplacé par une mise à jour)",
                         "%s (%s, uses a file replaced by an update)"),
@@ -412,6 +467,8 @@ class Settings:
         if self.language not in ("fr", "en", "both"):
             raise ConfigError("LANGUAGE must be fr, en or both")
         self.apt_refresh = CONFIG.booleen(cfg.get("APT_REFRESH", "yes"), True)
+        self.docker_scan = CONFIG.booleen(cfg.get("DOCKER_SCAN", "yes"), True)
+        self.trivy_install = CONFIG.booleen(cfg.get("TRIVY_INSTALL", "yes"), True)
         self.cache_dir = cfg.get("CACHE_DIR", "/var/cache/pve-security-audit")
         self.ttl = int(float(cfg.get("CACHE_TTL_HOURS", "6")) * 3600)
         self.email_from = cfg.get("EMAIL_FROM", "pve-security-audit@localhost")
@@ -476,6 +533,8 @@ class Target:
         self.findings = []
         self.restart = []
         self.applied = None
+        self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": []}
+        self.notes = []
 
     def run(self, command, timeout=600):
         """Run a shell command on the target; return (exit code, stdout, stderr)."""
@@ -537,6 +596,9 @@ class Target:
                                   "installed": self.packages[package]["version"],
                                   "latest": "", "outdated": False})
         self.odoo_version = self.detect_odoo()
+        self.notes = []
+        if settings.docker_scan or settings.trivy_install:
+            self.collect_docker(settings)
         if self.kind == "host":
             _, out, _ = self.run("pveversion 2>/dev/null | head -n 1", 60)
             self.pve_version = out.strip()
@@ -552,6 +614,43 @@ class Target:
 
     def security_pending(self):
         return sum(1 for item in self.pending if item["security"])
+
+    def collect_docker(self, settings):
+        """Docker images of the running containers, scanned with Trivy (installed when missing and allowed)."""
+        self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": []}
+        _, out, _ = self.run(DOCKER_PROBE, 120)
+        if "DOCKER=1" not in out.splitlines():
+            return
+        self.docker["present"] = True
+        images = sorted({line[len("IMAGE "):] for line in out.splitlines() if line.startswith("IMAGE ")})
+        trivy = "TRIVY=1" in out.splitlines()
+        if not trivy and settings.trivy_install:
+            _, out, _ = self.run(TRIVY_INSTALL, 1800)
+            code = parse_kv(out).get("TRIVY_INSTALL_RC", "1")
+            if code == "0":
+                trivy = True
+                self.docker["installed"] = True
+            else:
+                self.notes.append(tr("warn_trivy_install", self.name, code))
+        self.docker["trivy"] = trivy
+        if not trivy or not settings.docker_scan:
+            return
+        self.docker["scanned"] = True
+        for image in images[:MAX_IMAGES]:
+            _, out, _ = self.run(TRIVY_SCAN % (shlex.quote(image), shlex.quote(TRIVY_SUMMARY)), 3600)
+            rc = parse_kv(out).get("TRIVY_RC", "1")
+            summary = next((line[len("SCAN "):] for line in out.splitlines() if line.startswith("SCAN ")), "")
+            if rc != "0" or not summary:
+                self.docker["images"].append({"image": image, "error": rc})
+                continue
+            data = json.loads(summary)
+            self.docker["images"].append({
+                "image": image, "critical": data["critical"], "high": data["high"],
+                "fixable": data["fixable"], "examples": data["examples"],
+                "fixable_serious": any(item[3] and item[4] in ("CRITICAL", "HIGH") for item in data["examples"]),
+            })
+        if len(images) > MAX_IMAGES:
+            self.docker["images"].append({"image": "", "error": "more", "more": len(images) - MAX_IMAGES})
 
     def apply_security(self):
         """Install the pending security upgrades only; returns (number of packages, APT exit code)."""
@@ -589,6 +688,7 @@ class Target:
             ("score_waiting", len(self.published_not_offered()), 3, 15),
             ("score_open_high", len(open_high), 3, 15),
             ("score_apps", len(self.outdated_apps()), 15, 15),
+            ("score_docker", sum(1 for image in self.docker["images"] if image.get("fixable_serious")), 5, 20),
             ("score_reboot", 1 if self.reboot else 0, 5, 5),
         ]
         deductions = []
@@ -598,7 +698,12 @@ class Target:
         return max(0, 100 - sum(item[3] for item in deductions)), deductions
 
     def needs_update(self):
-        return self.reachable and bool(self.security_pending() or self.fixable() or self.outdated_apps())
+        return self.reachable and bool(self.security_pending() or self.fixable() or self.outdated_apps()
+                                       or self.docker_serious())
+
+    def docker_serious(self):
+        """Docker images with a fixable critical or high vulnerability."""
+        return [image for image in self.docker["images"] if image.get("fixable_serious")]
 
     def to_dict(self):
         return {
@@ -610,7 +715,7 @@ class Target:
             "apps": self.apps, "odoo_version": self.odoo_version,
             "pve_version": self.pve_version, "update_recommended": self.needs_update(),
             "security_score": self.security_score()[0],
-            "services_to_restart": self.restart, "applied_security": self.applied,
+            "services_to_restart": self.restart, "applied_security": self.applied, "docker": self.docker,
         }
 
 
@@ -1027,6 +1132,28 @@ def render_target(target):
     if target.applied is not None:
         count, code = target.applied
         lines.append(row(tr("label_applied"), tr("applied_result", count, code) if count else tr("applied_none")))
+    if target.docker["present"]:
+        docker = target.docker
+        if not docker["trivy"]:
+            value = tr("docker_no_trivy")
+        elif not docker["scanned"]:
+            value = tr("docker_not_scanned")
+        else:
+            value = "%d image(s)%s" % (len(docker["images"]), " (" + tr("docker_installed") + ")" if docker["installed"] else "")
+        lines.append(row(tr("label_docker"), value))
+        for image in docker["images"]:
+            if image.get("more"):
+                lines.append("    " + tr("docker_images_more", image["more"]))
+            elif "error" in image:
+                lines.append("    - " + tr("docker_image_error", image["image"], image["error"]))
+            else:
+                lines.append("    - " + tr("docker_image", image["image"], image["critical"], image["high"], image["fixable"]))
+                for vuln_id, package, installed, fixed, severity in image["examples"]:
+                    lines.append("        %s %s %s %s [%s] %s" % (
+                        vuln_id, package, installed, ("-> " + fixed) if fixed else "(" + tr("docker_nofix") + ")",
+                        severity, identifier_url(vuln_id)))
+    else:
+        lines.append(row(tr("label_docker"), tr("docker_absent")))
     services = [item for item in target.restart if item[2] != "inactive"]
     lines.append(row(tr("label_restart"), str(len(services)) if services else tr("restart_none")))
     for kind, name, state in services[:MAX_FINDINGS]:
@@ -1049,6 +1176,8 @@ def render_target(target):
             actions.append(tr("action_reboot"))
         if target.outdated_apps():
             actions.append(tr("action_app"))
+        if target.docker_serious():
+            actions.append(tr("action_docker"))
         lines.append("  " + tr("label_actions") + " :")
         lines.extend("    * " + action for action in actions)
     return lines
@@ -1274,6 +1403,7 @@ def main(argv=None):
         try:
             target.collect(settings)
             target.reachable = True
+            warnings.extend(target.notes)
         except (CommandError, OSError) as exc:
             target.error = str(exc)
             warnings.append(tr("err_target", target.name, exc))

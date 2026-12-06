@@ -9,6 +9,8 @@
 #   SEVERITY_MIN     lowest Debian urgency kept: low, medium, high (default) or critical
 #   WINDOW_DAYS      CVE watch window in days, 1 to 120 (default 90)
 #   APT_REFRESH      yes: apt-get update before the simulation of the upgrades (default)
+#   DOCKER_SCAN      yes (default): Trivy scans the images of the running Docker containers of each guest
+#   TRIVY_INSTALL    yes (default): install Trivy from its official APT repository when Docker runs without it
 #   TRANSPORT_<VMID> per guest: pct (container, default), agent (QEMU guest agent, default for VMs), ssh or skip
 #   SSH_TARGET_<VMID> required with TRANSPORT_<VMID>=ssh, e.g. root@bbb.example.org
 #
@@ -16,6 +18,8 @@
 
 LANGUAGE=fr
 APT_REFRESH=yes
+DOCKER_SCAN=yes
+TRIVY_INSTALL=yes
 CACHE_DIR=/var/cache/pve-security-audit
 CACHE_TTL_HOURS=6
 REPORT_DIR=/var/log/pve-security-audit
