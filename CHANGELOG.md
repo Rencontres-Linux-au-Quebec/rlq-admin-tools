@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.1.20261205.230744 - Documentation page (English and French) and overview entries
+
+- Reason for the request: the program has no documentation page yet; the administrator asked for one, and for the program to appear in the overview.
+- Changes: new doc/en/24-pve-security-audit.md and doc/fr/24-pve-security-audit.md (verdict, what is audited, configuration with the important keys in one or two lines, cron example, reports and cache, limits, options through the {{HELP}} placeholder); doc/fr/pve-security-audit.conf.example (copy of the English example, kept identical). doc/en/00-overview.md and doc/fr/00-overview.md: new row in the programs table. The glossary pages move from 24-glossary.md to 25-glossary.md (en and fr) so that the new page keeps its place in the numbering; the link in doc/fr/00-overview.md is updated. __version__ set to 1.1.20261205.230744.
+- Bugs fixed: none.
+- Safeguards and edge cases: the page documents the exit codes, the stopped guests (not audited, not an error), the Debian tracker without dates, the pve-enterprise repository without a subscription, and the guest agent requirement; no personal data in the page.
+- Checks performed: py_compile; --version prints the new version; the new rows and page are in place in both languages; no forbidden character in the new texts.
+- Action required: none. Note: the page is not yet listed in the PROGRAMMES lists of nginx-tools-tests/test_docs.py, because that test requires --report-err and --anonymize in the help of each program.
+
 ### 1.0.20261205.225446 - Initial release: security and update audit of the Proxmox VE host, its LXC containers and KVM guests
 
 - Title: new program pve-security-audit.py, a security and update audit of the Proxmox host, of the running containers and of the running VMs, with a verdict per machine and a global verdict (MISE A JOUR RECOMMANDEE / SYSTEMES A JOUR).

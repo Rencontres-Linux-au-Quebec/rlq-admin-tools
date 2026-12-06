@@ -38,6 +38,7 @@
 | [odoo-warmup.py](10-odoo-warmup.md) | préchauffe les caches d'Odoo après un redémarrage | oui |
 | [pve-config-sync.py](22-pve-config-sync.md) | fichiers communs de `/etc/default` vers les invités Proxmox | root |
 | [pve-watch.py](23-pve-watch.md) | vue d'ensemble d'un Proxmox et de ses invités | root |
+| [pve-security-audit.py](24-pve-security-audit.md) | audit de sécurité et de mises à jour de l'hôte Proxmox, des conteneurs et des VM en marche, avec un verdict par machine | root |
 | [rlq_survey_report](14-rlq_survey_report.md) | module Odoo des sondages et des rapports | selon les groupes Odoo |
 | [sqli-investigate.py](20-sqli-investigate.md) | enquête sur les injections SQL (lecture seule) | en partie |
 | [sync-crowdsec-blocklist.sh](03-sync-crowdsec-blocklist.md) | liste communautaire CrowdSec dans le pare-feu | `--dry-run` ; le reste : root |
@@ -49,7 +50,7 @@ Pages de référence :
 
 - [Qui doit être root](15-permissions-and-security.md) : droits et rôles sudo, programme par programme.
 - [Tests et contribution](16-testing-and-contributing.md) : suite de tests et traduction (développeurs).
-- [Lexique](24-glossary.md) : définition des acronymes et des logiciels utilisés (NGINX, fail2ban, iptables...).
+- [Lexique](25-glossary.md) : définition des acronymes et des logiciels utilisés (NGINX, fail2ban, iptables...).
 
 Les composants partagés sont dans `apps/` (détection du profil, générateur de rapport, traduction, anonymiseur, RDAP et whois, cache des adresses, courriel). Ils sont internes : ne pas les lancer directement.
 
