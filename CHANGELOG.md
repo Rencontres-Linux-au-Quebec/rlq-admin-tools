@@ -1207,6 +1207,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.245.20261205.204257 - Health alerts kept in the alert history already translated
+
+- Title: the lines of a health alert are translated before they are written to the alert history.
+- Reason for the request: in the alert history, a health alert read "Health: ⚠ to look at · ✔ HTTP erreurs 5xx: aucune · ✔ nginx :
+  en marche...": half English, half French. web-monitor.py 2.100 now shows the detail as it is (it no longer translates words inside
+  it), so the text must be complete in its language when it is written.
+- Changes: in follow() (health check every --health minutes), the lines kept by live_history.record("health", ...) go through
+  translate_protected() first, as Output.write does on screen. Test: nginx-tools-tests/test_app_log_live_services.py (new class
+  AlerteSanteTraduite, last: it loads a second copy of the module in French). __version__ set to 1.245.20261205.204257.
+- Bugs fixed: symptom: mixed languages in the health alerts of the history. Diagnosis: the lines of the health mix texts already
+  translated (TR) and English sources that Output.write translates only when it displays them; the history received them before that
+  translation. Fix: the same translation is applied before they are kept.
+- Safeguards and edge cases: the parts marked raw() (addresses, commands) stay as they are; English display unchanged; the old
+  lines of the history keep their text.
+- Checks performed: python3 -m py_compile; test_app_log_live_services.py: 45 tests pass (twice).
+- Action required: git pull on the servers, then restart app-log-live.py.
+
 ### 1.244.20261205.193144 - Active bans in yellow reverse video (no longer white)
 
 - Title: the [BAN] lines of the banner, and the lines of an address still banned, are black on yellow.

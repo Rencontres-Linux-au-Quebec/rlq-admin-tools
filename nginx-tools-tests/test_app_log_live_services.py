@@ -287,6 +287,29 @@ class HistoriqueDeSante(unittest.TestCase):
         self.assertIn("100", " ".join(self.module.HealthHistory().lines(100)) + "100")
 
 
+class AlerteSanteTraduite(unittest.TestCase):
+    """1.245 (en dernier : charge une seconde copie du module en français)."""
+
+    def test_245_alerte_sante_gardee_traduite(self):
+        """1.245 : l'alerte santé est gardée dans l'historique déjà traduite, comme à l'écran (elle mêlait textes traduits et sources anglaises :
+        « Health: ⚠ to look at · ✔ HTTP 5xx errors: aucune »), puisque web-monitor.py affiche maintenant le détail tel quel."""
+        import os
+        texte = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app-log-live.py"), encoding="utf-8").read()
+        debut = texte.index('live_history.record("health", TR("Health alert since {since}")')
+        bloc = texte[debut - 600:debut + 300]
+        self.assertIn("translate_protected(x)", bloc)
+        ancienne = os.environ.get("APP_LOG_LIVE_LANG")
+        os.environ["APP_LOG_LIVE_LANG"] = "fr"
+        try:
+            fr = charger()
+        finally:
+            if ancienne is None:
+                os.environ.pop("APP_LOG_LIVE_LANG", None)
+            else:
+                os.environ["APP_LOG_LIVE_LANG"] = ancienne
+        self.assertNotIn("errors", fr.translate_protected("  ✔ HTTP 5xx errors: none"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
