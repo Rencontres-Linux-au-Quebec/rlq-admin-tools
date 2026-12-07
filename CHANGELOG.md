@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.12.20261207.072122 - Docker vulnerabilities in columns, Docker fixes counted in "Failles corrigeables"
+
+- Title: the vulnerabilities of the Docker images and the identifiers of the package findings are shown in aligned columns, dates last; the fixable vulnerabilities of the Docker images appear on the "Failles corrigeables" line.
+- Reason for the request: on the VM 430, "Failles corrigeables : 0" while the four Docker images had 334 fixable vulnerabilities; the Docker lines were too long to read (identifier, package, versions, severity, link and dates on one line).
+- Changes: new `table_lines()` (columns aligned under a header, widths shared by all the tables of a machine) and `cve_date_columns()`; `render_target()`: Docker examples in columns Gravité, Identifiant, Paquet, Installée, Corrigée, Publiée, Modifiée (the NVD link once per machine, as a note), identical rows shown once; identifiers of the package findings in columns Identifiant, Lien, Publiée, Modifiée; "Failles corrigeables" reads "N (APT) ; images Docker : M dans K image(s)" when images have fixes; `colorize_report()` colours the words CRITICAL and HIGH, also in the Severity column. New bilingual messages `col_*`, `cve_out_of_nvd`, `docker_link_note`, `fixable_docker`. Files: pve-security-audit.py, doc/fr and doc/en 24-pve-security-audit.md. `__version__` set to 1.12.20261207.072122.
+- Bugs fixed: symptom: "Failles corrigeables : 0" next to Docker images with fixable critical vulnerabilities. Diagnosis: the line counted only the fixes offered by APT. Correction: the Docker fixes are counted on the same line, apart from APT's; the score and the verdict already counted the images and are unchanged.
+- Safeguards and edge cases: GHSA and TEMP identifiers have no NVD date ("-"); a CVE unknown to NVD shows "hors NVD"; a row repeated by Trivy (same CVE, package and versions) is shown once; the colours are added after the alignment, so the columns stay aligned on a terminal; files and e-mail stay without colour; JSON unchanged.
+- Checks performed: py_compile; `--version`; rendering with the data of the VM 430 report (two images, duplicate row, GHSA row, finding with CVE, unknown CVE and TEMP identifier); tests test_docs, test_conventions, test_config_defaut, test_config_commune, test_i18n compared with main.
+- Action required: none.
+
 ### 1.11.20261207.065136 - Scores in colour, NVD dates of each CVE, Docker scans fixed on the VMs
 
 - Title: security scores at or below 90 % in colour, publication and modification dates of each CVE, Trivy scans of the Docker images fixed.
