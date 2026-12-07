@@ -6,6 +6,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.11.20261207.065136 - Scores in colour, NVD dates of each CVE, Docker scans fixed on the VMs
+
+- Title: security scores at or below 90 % in colour, publication and modification dates of each CVE, Trivy scans of the Docker images fixed.
+- Reason for the request: the scores to look at had to stand out; each CVE needed its creation and update date; every Docker image of the VMs 430 and 433 was reported "analyse impossible (code 1)".
+- Changes:
+  - `colorize_report()`: on a terminal, a security score at or below `SCORE_WARN` (90) is yellow, at or below `SCORE_BAD` (75) red, in the score table, in each machine and for the global score; `[CRITICAL ...]` red and `[HIGH ...]` yellow; "analyse impossible" yellow. Files, e-mail and JSON have no colour, as before.
+  - New `run_cve_dates()`, `nvd_cve_dates()`, `displayed_cve_ids()`, `load_cve_dates()`, `save_cve_dates()`, `cve_dates_text()`: each CVE shown (package findings, Docker examples, CVE watch) gets "(publiée AAAA-MM-JJ, modifiée AAAA-MM-JJ)" from NVD (`published`, `lastModified`), or "absente de NVD". Cache `CACHE_DIR/cve-dates.json`, checked again after 7 days; the CVE watch fills it without extra request. New keys `CVE_DATES` (yes) and `CVE_DATES_MAX` (300). JSON output: new `cve_dates` object, and `modified` in each `cve_watch` entry.
+  - `Target.run()`: `qm guest exec` gets `--timeout` with the timeout of the command; `parse_agent_output()` raises an error when the command is still running.
+  - `collect_docker()`: Trivy database downloaded once per machine (`TRIVY_DB`, `--download-db-only`), then each image scanned with `--skip-db-update --no-progress`; Trivy's error lines (`TRIVY_ERR`, read by the new `trivy_errors()`) shown under a failed image; a failed database download is shown on the Docker line and in the warnings; one failed image no longer stops the others.
+  - Files: pve-security-audit.py, doc/fr and doc/en 24-pve-security-audit.md and pve-security-audit.conf.example, doc/conf-history/pve-security-audit.history (new), CLAUDE.md (section 12: where the programs are on GitHub). `__version__` set to 1.11.20261207.065136.
+- Bugs fixed: symptom: every Docker image of the VMs reported "analyse impossible (code 1)". Diagnosis: the VMs use the QEMU guest agent, and `qm guest exec` waits 30 seconds by default; a Trivy scan (and its first database download) takes longer, so qm printed only the pid, which `parse_agent_output()` read as exit code 1 with no output. Trivy's own messages were thrown away (`2>&1` to /dev/null), so the cause could not be seen. Correction: the timeout is passed to `qm guest exec`, an unfinished command is an explicit error, and Trivy's errors are kept.
+- Safeguards and edge cases: NVD unreachable or rate limit reached: lookups stop at the first error, with one warning, and the cache is kept; `--offline`: cache only; more CVE than `CVE_DATES_MAX`: the rest waits for the next runs (warning); USN and TEMP identifiers get no date; the old cache file unreadable: started again empty; the same timeout fix applies to the other long commands on the VMs (`apt-get update`, Trivy installation).
+- Checks performed: py_compile; `--version`; `--help`; with fake data: agent output still running and finished, Trivy error lines with timestamp, a scan that fails and one that succeeds, a database download that fails, the date texts (dates, same dates, absent from NVD, unknown), the colours of the scores 75, 88, 90, 92 and 100 and of the severities. Not run on the Proxmox server.
+- Action required: on the Proxmox host, run `pve-security-audit.py --only 430 --only 433` and check the Docker lines; if a database or scan error remains, its message now says why (often no internet access from the VM). The first run with the CVE dates is slow without an NVD key (about 30 minutes for 300 CVE): an NVD key in `NVD_API_KEY_FILE` brings it to a few minutes. To get the new keys in the configuration file: `pve-security-audit.py --config-merge`.
+
 ### 1.10.20261206.192649 - Option --config-merge, as on the other programs
 
 - Title: pve-security-audit.py gets --config-merge, like the other programs (apps/_config.py fusionner_cli).

@@ -1,0 +1,31 @@
+# Comment lines of every shipped version of the template pve-security-audit.conf.example (sha1 of the stripped line, 16 hex).
+# Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
+# administrator. Updated by: python3 apps/_config.py --history pve-security-audit
+1f4392af7a0b30f6
+3ccab85d22340c38
+42c9cffdf9e7098a
+43398ca867ac7b31
+4802a3d270a9aba9
+5086c21204a3ba28
+5d2d5e57334a9518
+60f3a6a37cd265e3
+61e8a8168c8ea604
+66fb8c5720e5f66c
+679fa9a2ff33eb1b
+6947f3cc029bcf27
+6cfd66882222747b
+6f030459308e57ef
+77a5cd7cb3513db4
+78ee1f8648975f10
+85ef6ec8faf254f3
+8e1ba6a414893ff7
+8ebeff6b9bb467f0
+9e5ed272e5278d4d
+add08384ae45df7e
+d08f88df745fa795
+d15584c9794ecb54
+d240613034c7d125
+d7b5aed8705c8014
+da7f9748ea15dfa3
+df0b65add2d9dc33
+e11eb134c5547232

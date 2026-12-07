@@ -15,11 +15,13 @@
 #     reported as actions (apt upgrade), plus the vulnerabilities still open upstream.
 #   * BigBlueButton and YunoHost compared with their latest GitHub release; Odoo and Proxmox versions reported locally.
 #   * CVE watch: recent high or critical CVE for each keyword (NVD), over WINDOW_DAYS days.
+#   * Each CVE shown with its NVD publication and modification dates (CVE_DATES, cached 7 days in CACHE_DIR/cve-dates.json).
+#   * Security scores at or below 90 % in colour on a terminal (yellow, red at or below 75 %).
 #   * Verdict per machine and a global verdict: MISE À JOUR RECOMMANDÉE (update recommended) or SYSTÈMES À JOUR (systems up to date).
 #   * Targets: the host (local), containers with pct exec (TRANSPORT_<VMID>=pct), VMs with the QEMU guest agent (TRANSPORT_<VMID>=agent,
 #     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
 # Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, CACHE_DIR,
-# CACHE_TTL_HOURS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
+# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
 # SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
 # ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
 #
@@ -54,12 +56,13 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.10.20261206.192649"
+__version__ = "1.11.20261207.065136"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -80,6 +83,11 @@ MAX_FINDINGS = 30
 MAX_PENDING = 60
 MAX_IMAGES = 40
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/%s"
+CVE_DATES_FILE = "cve-dates.json"         # 1.11: NVD publication and modification dates of each CVE, in CACHE_DIR
+CVE_DATES_TTL = 7 * 86400                 # a cached date is checked again after 7 days (the modification date can change)
+CVE_DATES = {}                            # {CVE id: {"published": "YYYY-MM-DD", "modified": "YYYY-MM-DD", "missing": bool, "checked": epoch}}
+SCORE_WARN = 90                           # 1.11: a security score at or below this value is shown in colour (yellow)
+SCORE_BAD = 75                            # ... and at or below this one in red
 RANGE_KEYS = ("versionStartIncluding", "versionStartExcluding", "versionEndIncluding", "versionEndExcluding")
 KIND_KEYS = {"host": "kind_host", "ct": "kind_ct", "vm": "kind_vm"}
 
@@ -145,9 +153,15 @@ for v in found:
                                 v.get("FixedVersion", ""), sev])
 print("SCAN " + json.dumps(out))
 '''
-TRIVY_SCAN = ("trivy image --quiet --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
-              "--output /tmp/pve-trivy.json %s >/dev/null 2>&1; echo TRIVY_RC=$?; "
-              "python3 -c %s /tmp/pve-trivy.json; rm -f /tmp/pve-trivy.json")
+# 1.11: the error lines of Trivy (FATAL or ERROR, otherwise its last lines) are printed as TRIVY_ERR <line> when it fails.
+TRIVY_ERR_LINES = ("if [ $rc -ne 0 ]; then { grep -E 'FATAL|ERROR' /tmp/pve-trivy.err || tail -n 3 /tmp/pve-trivy.err; } "
+                   "2>/dev/null | tail -n 3 | sed 's/^/TRIVY_ERR /'; fi; rm -f /tmp/pve-trivy.err")
+# 1.11: the vulnerability database is downloaded once per machine, before the images (each scan then skips the download).
+TRIVY_DB = ("trivy image --download-db-only --no-progress >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_DB_RC=$rc; "
+            + TRIVY_ERR_LINES)
+TRIVY_SCAN = ("trivy image --skip-db-update --no-progress --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
+              "--output /tmp/pve-trivy.json %s >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_RC=$rc; "
+              + TRIVY_ERR_LINES + "; python3 -c %s /tmp/pve-trivy.json; rm -f /tmp/pve-trivy.json")
 # Processes and services still running files that an upgrade replaced. needrestart when installed,
 # otherwise the deleted files mapped by each process. Prints SVC <unit> <state> or PROC <name> <pid>.
 RESTART_PROBE = r'''
@@ -234,6 +248,14 @@ MESSAGES = {
     "docker_images_more": ("... %d autre(s) image(s) non listée(s)", "... %d other image(s) not listed"),
     "docker_installed": ("Trivy installé par le programme", "Trivy installed by the program"),
     "warn_trivy_install": ("Installation de Trivy échouée sur %s (code %s)", "Trivy installation failed on %s (exit %s)"),
+    "cve_dates": ("publiée %s, modifiée %s", "published %s, modified %s"),
+    "cve_published": ("publiée %s", "published %s"),
+    "cve_not_in_nvd": ("absente de NVD", "not in NVD"),
+    "warn_cve_dates_max": ("Dates NVD : %d CVE non consultées (limite CVE_DATES_MAX=%d), elles le seront aux prochains audits",
+                           "NVD dates: %d CVE not looked up (limit CVE_DATES_MAX=%d), they will be at the next audits"),
+    "warn_trivy_db": ("Base de vulnérabilités Trivy non téléchargée sur %s : %s", "Trivy vulnerability database not downloaded on %s: %s"),
+    "docker_db_error": ("présent, images non analysées : base de vulnérabilités Trivy non téléchargée (accès internet de la machine ?) : %s",
+                        "present, images not scanned: Trivy vulnerability database not downloaded (internet access of the machine?): %s"),
     "score_docker": ("images Docker avec failles critiques ou hautes corrigeables", "Docker images with fixable critical or high vulnerabilities"),
     "restart_none": ("aucun", "none"),
     "restart_service": ("%s (%s, utilise un fichier remplacé par une mise à jour)",
@@ -463,15 +485,33 @@ def parse_apt_simulation(text):
     return pending
 
 
-def parse_agent_output(code, out, err):
-    """Decode the JSON printed by qm guest exec."""
+def parse_agent_output(code, out, err, timeout=None):
+    """Decode the JSON printed by qm guest exec.
+
+    1.11: when the command is still running at the end of the wait, qm prints only {"pid": N}; this was read as
+    exit code 1 with no output (every Trivy scan of a VM reported "scan impossible (exit 1)"). It is now an error
+    that names the cause.
+    """
     if code != 0:
         raise CommandError(err.strip() or out.strip() or "qm guest exec failed")
     try:
         data = json.loads(out)
     except ValueError:
         raise CommandError("invalid qm guest exec output")
+    if not data.get("exited"):
+        raise CommandError("qm guest exec: command still running after %s s (pid %s)" % (timeout or "?", data.get("pid", "?")))
     return int(data.get("exitcode", 1)), data.get("out-data", ""), data.get("err-data", "")
+
+
+def trivy_errors(text):
+    """1.11: Trivy's error lines (TRIVY_ERR ...), without the log timestamp, joined and shortened for the report."""
+    lines = []
+    for line in text.splitlines():
+        if line.startswith("TRIVY_ERR "):
+            message = " ".join(re.sub(r"^\S+T\S+\s+", "", line[len("TRIVY_ERR "):].strip()).split())  # "2026-12-06T22:05:47Z FATAL ..."
+            if message and message not in lines:
+                lines.append(message)
+    return " | ".join(lines)[:300]
 
 
 def parse_updates_output(text):
@@ -564,6 +604,10 @@ class Settings:
         self.smtp_port = int(cfg.get("SMTP_PORT", "25"))
         self.smtp_starttls = CONFIG.booleen(cfg.get("SMTP_STARTTLS", "no"), False)
         self.smtp_user = cfg.get("SMTP_USER", "")
+        self.cve_dates = CONFIG.booleen(cfg.get("CVE_DATES", "yes"), True)
+        self.cve_dates_max = int(cfg.get("CVE_DATES_MAX", "300"))
+        if self.cve_dates_max < 0:
+            raise ConfigError("CVE_DATES_MAX must be 0 or more")
         self.window_days = int(cfg.get("WINDOW_DAYS", "90"))
         if not 1 <= self.window_days <= 120:
             raise ConfigError("WINDOW_DAYS must be between 1 and 120")
@@ -612,7 +656,7 @@ class Target:
         self.restart = []
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
-        self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": []}
+        self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
         self.notes = []
 
     def run(self, command, timeout=600):
@@ -622,7 +666,8 @@ class Target:
         elif self.transport == "pct":
             argv = ["pct", "exec", self.vmid, "--", "/bin/sh", "-c", command]
         elif self.transport == "agent":
-            argv = ["qm", "guest", "exec", self.vmid, "--", "/bin/sh", "-c", command]
+            # 1.11: qm guest exec waits only 30 s by default, then returns the pid without output: give it our timeout
+            argv = ["qm", "guest", "exec", self.vmid, "--timeout", str(timeout), "--", "/bin/sh", "-c", command]
         elif self.transport == "ssh":
             argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
                     "-o", "StrictHostKeyChecking=accept-new", "-p", self.ssh.get("port", "22")]
@@ -631,9 +676,9 @@ class Target:
             argv += [self.ssh["target"], command]
         else:
             raise CommandError(tr("err_transport", self.name, self.transport))
-        code, out, err = run_cmd(argv, timeout)
+        code, out, err = run_cmd(argv, timeout + 60 if self.transport == "agent" else timeout)
         if self.transport == "agent":
-            return parse_agent_output(code, out, err)
+            return parse_agent_output(code, out, err, timeout)
         return code, out, err
 
     def collect(self, settings):
@@ -698,7 +743,7 @@ class Target:
 
     def collect_docker(self, settings):
         """Docker images of the running containers, scanned with Trivy (installed when missing and allowed)."""
-        self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": []}
+        self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
         _, out, _ = self.run(DOCKER_PROBE, 120)
         if "DOCKER=1" not in out.splitlines():
             return
@@ -717,12 +762,25 @@ class Target:
         if not trivy or not settings.docker_scan:
             return
         self.docker["scanned"] = True
+        try:
+            _, out, _ = self.run(TRIVY_DB, 1800)
+            db_rc, db_err = parse_kv(out).get("TRIVY_DB_RC", "1"), trivy_errors(out)
+        except CommandError as exc:
+            db_rc, db_err = "?", str(exc)
+        if db_rc != "0":
+            self.docker["db_error"] = "%s (code %s)" % (db_err or "?", db_rc)
+            self.notes.append(tr("warn_trivy_db", self.name, self.docker["db_error"]))
+            return
         for image in images[:MAX_IMAGES]:
-            _, out, _ = self.run(TRIVY_SCAN % (shlex.quote(image), shlex.quote(TRIVY_SUMMARY)), 3600)
+            try:
+                _, out, _ = self.run(TRIVY_SCAN % (shlex.quote(image), shlex.quote(TRIVY_SUMMARY)), 3600)
+            except CommandError as exc:                  # 1.11: one image that fails does not stop the others
+                self.docker["images"].append({"image": image, "error": "?", "message": str(exc)})
+                continue
             rc = parse_kv(out).get("TRIVY_RC", "1")
             summary = next((line[len("SCAN "):] for line in out.splitlines() if line.startswith("SCAN ")), "")
             if rc != "0" or not summary:
-                self.docker["images"].append({"image": image, "error": rc})
+                self.docker["images"].append({"image": image, "error": rc, "message": trivy_errors(out)})
                 continue
             data = json.loads(summary)
             self.docker["images"].append({
@@ -1076,10 +1134,114 @@ def nvd_watch(settings, warnings, products):
                             if text.get("lang") == "en"), "")
             summary = " ".join(summary.split())
             seen[cve_id] = {"id": cve_id, "url": NVD_DETAIL_URL % cve_id, "keyword": keyword,
-                            "published": cve.get("published", "")[:10], "severity": severity,
+                            "published": cve.get("published", "")[:10],
+                            "modified": cve.get("lastModified", "")[:10], "severity": severity,
                             "score": score, "affects": hits, "summary": summary[:150]}
     ordered = sorted(seen.values(), key=lambda item: item["published"], reverse=True)
     return sorted(ordered, key=lambda item: 0 if item["severity"] == "CRITICAL" else 1), stats
+
+
+def displayed_cve_ids(targets):
+    """1.11: the CVE identifiers the report shows (4 per finding, MAX_FINDINGS findings per list, Docker examples),
+    fixable ones first, without duplicates."""
+    ids = []
+    for target in targets:
+        if not target.reachable:
+            continue
+        for findings in (target.fixable(), target.published_not_offered(), target.open_items()):
+            for finding in findings[:MAX_FINDINGS]:
+                ids.extend(finding["ids"][:4])
+        for image in target.docker["images"]:
+            ids.extend(example[0] for example in image.get("examples", []))
+    return [identifier for identifier in dict.fromkeys(ids) if identifier.startswith("CVE-")]
+
+
+def load_cve_dates(settings):
+    try:
+        with open(os.path.join(settings.cache_dir, CVE_DATES_FILE), encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_cve_dates(settings, dates):
+    path = os.path.join(settings.cache_dir, CVE_DATES_FILE)
+    os.makedirs(settings.cache_dir, mode=0o750, exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(dates, handle, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def nvd_cve_dates(cve_id, settings):
+    """(published, modified) of one CVE from NVD, ("", "") when NVD does not know it; raises SourceError."""
+    headers = {"User-Agent": SCRIPT_NAME + "/" + __version__}
+    if settings.nvd_key:
+        headers["apiKey"] = settings.nvd_key
+    request = urllib.request.Request(NVD_URL + "?" + urllib.parse.urlencode({"cveId": cve_id}), headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return "", ""
+        raise SourceError("HTTP %s" % exc.code)
+    except (OSError, ValueError) as exc:
+        raise SourceError(str(exc))
+    for item in data.get("vulnerabilities", []):
+        cve = item.get("cve", {})
+        if cve.get("id") == cve_id:
+            return cve.get("published", "")[:10], cve.get("lastModified", "")[:10]
+    return "", ""
+
+
+def run_cve_dates(targets, watch, settings, warnings):
+    """1.11: NVD publication and modification dates of the CVE shown in the report, kept in CACHE_DIR/cve-dates.json.
+
+    The CVE watch already gives them; the others are asked to NVD one by one (CVE_DATES_MAX at most per run,
+    rate limit respected), so the first run is the slow one. --offline uses the cache only.
+    """
+    global CVE_DATES
+    CVE_DATES = load_cve_dates(settings)
+    now = time.time()
+    for cve in watch:
+        CVE_DATES[cve["id"]] = {"published": cve["published"], "modified": cve.get("modified", ""),
+                                "missing": False, "checked": now}
+    if not settings.cve_dates:
+        return
+    todo = [cve_id for cve_id in displayed_cve_ids(targets)
+            if now - (CVE_DATES.get(cve_id) or {}).get("checked", 0) > CVE_DATES_TTL]
+    if settings.offline:
+        todo = []
+    asked = 0
+    for cve_id in todo[:settings.cve_dates_max]:
+        if asked:
+            time.sleep(0.8 if settings.nvd_key else 6.5)              # NVD rate limit
+        asked += 1
+        try:
+            published, modified = nvd_cve_dates(cve_id, settings)
+        except SourceError as exc:
+            warnings.append(tr("warn_source", "NVD " + cve_id, exc))
+            break                                                     # NVD unreachable or limit reached: stop here
+        CVE_DATES[cve_id] = {"published": published, "modified": modified, "missing": not published, "checked": time.time()}
+    if len(todo) > settings.cve_dates_max:
+        warnings.append(tr("warn_cve_dates_max", len(todo) - settings.cve_dates_max, settings.cve_dates_max))
+    try:
+        save_cve_dates(settings, CVE_DATES)
+    except OSError as exc:
+        warnings.append(str(exc))
+
+
+def cve_dates_text(identifier):
+    """' (published ..., modified ...)' for a CVE whose dates are known, '' otherwise."""
+    dates = CVE_DATES.get(identifier)
+    if not dates:
+        return ""
+    if dates.get("missing"):
+        return " (" + tr("cve_not_in_nvd") + ")"
+    if dates.get("modified") and dates["modified"] != dates.get("published"):
+        return " (" + tr("cve_dates", dates.get("published") or "?", dates["modified"]) + ")"
+    return " (" + tr("cve_published", dates.get("published") or "?") + ")"
 
 
 def list_guests(command, kind):
@@ -1153,7 +1315,7 @@ def finding_lines(finding):
     """The finding on one line, then one line per identifier with its link."""
     lines = ["    - " + describe_finding(finding)]
     for identifier in finding["ids"][:4]:
-        lines.append("        %s %s" % (identifier, identifier_url(identifier)))
+        lines.append("        %s %s%s" % (identifier, identifier_url(identifier), cve_dates_text(identifier)))
     if len(finding["ids"]) > 4:
         lines.append("        " + tr("more_items", len(finding["ids"]) - 4))
     return lines
@@ -1251,6 +1413,8 @@ def render_target(target):
             value = tr("docker_no_trivy")
         elif not docker["scanned"]:
             value = tr("docker_not_scanned")
+        elif docker.get("db_error"):
+            value = tr("docker_db_error", docker["db_error"])
         else:
             value = "%d image(s)%s" % (len(docker["images"]), " (" + tr("docker_installed") + ")" if docker["installed"] else "")
         lines.append(row(tr("label_docker"), value))
@@ -1259,12 +1423,14 @@ def render_target(target):
                 lines.append("    " + tr("docker_images_more", image["more"]))
             elif "error" in image:
                 lines.append("    - " + tr("docker_image_error", image["image"], image["error"]))
+                if image.get("message"):
+                    lines.append("        " + image["message"])
             else:
                 lines.append("    - " + tr("docker_image", image["image"], image["critical"], image["high"], image["fixable"]))
                 for vuln_id, package, installed, fixed, severity in image["examples"]:
-                    lines.append("        %s %s %s %s [%s] %s" % (
+                    lines.append("        %s %s %s %s [%s] %s%s" % (
                         vuln_id, package, installed, ("-> " + fixed) if fixed else "(" + tr("docker_nofix") + ")",
-                        severity, identifier_url(vuln_id)))
+                        severity, identifier_url(vuln_id), cve_dates_text(vuln_id)))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
     services = [item for item in target.restart if item[2] != "inactive"]
@@ -1331,7 +1497,7 @@ def render_report(targets, watch, watch_stats, settings, warnings, update_needed
     if watch:
         for cve in watch[:50]:
             lines.append("  %s" % cve["id"])
-            lines.append("      %s" % cve["url"])
+            lines.append("      %s%s" % (cve["url"], cve_dates_text(cve["id"])))
             lines.append("      [%s %s] %s : %s" % (cve["severity"], cve["score"],
                                                     "; ".join(cve["affects"][:3]), cve["summary"]))
     else:
@@ -1358,10 +1524,20 @@ def colorize_report(text):
     for line in text.splitlines():
         if line.startswith("=== "):
             line = paint(line, "bold", "cyan")
+        # 1.11: security scores at or below SCORE_WARN in yellow, at or below SCORE_BAD in red (table, machines, global)
+        score = re.match(r"^(  \S.*: )(\d+) %$", line)
+        if score and int(score.group(2)) <= SCORE_WARN:
+            style = "red" if int(score.group(2)) <= SCORE_BAD else "yellow"
+            line = score.group(1) + paint(score.group(2) + " %", style, "bold")
+        # 1.11: severities of the CVE watch and of the Docker examples
+        line = re.sub(r"\[(CRITICAL)( [\d.]+)?\]", lambda m: "[" + paint(m.group(1) + (m.group(2) or ""), "red", "bold") + "]", line)
+        line = re.sub(r"\[(HIGH)( [\d.]+)?\]", lambda m: "[" + paint(m.group(1) + (m.group(2) or ""), "yellow") + "]", line)
         for word in red:
             line = line.replace(word, paint(word, "red", "bold"))
         for word in green:
             line = line.replace(word, paint(word, "green", "bold"))
+        for word in ("analyse impossible", "scan impossible"):                 # 1.11: Docker images not scanned
+            line = line.replace(word, paint(word, "yellow", "bold"))
         out.append(line)
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
@@ -1578,6 +1754,7 @@ def main(argv=None):
     run_app_versions(targets, settings, warnings)
     products = installed_products(targets)
     watch, watch_stats = nvd_watch(settings, warnings, products) if settings.keywords else ([], {"unrelated": 0, "unanalysed": 0})
+    run_cve_dates(targets, watch, settings, warnings)
 
     update_needed = any(target.needs_update() for target in targets)
     unreachable = sum(1 for target in targets if not target.skipped and not target.reachable)
@@ -1602,13 +1779,17 @@ def main(argv=None):
         print("WARNING: " + warning, file=sys.stderr)
 
     if args.format == "json":
+        shown_ids = set(displayed_cve_ids(targets)) | {cve["id"] for cve in watch}
         document = {
             "program": SCRIPT_NAME, "version": __version__,
             "verdict": "UPDATE_RECOMMENDED" if update_needed else "UP_TO_DATE",
             "unreachable": unreachable, "report_file": report_path,
             "targets": [target.to_dict() for target in targets],
             "global_security_score": global_score(targets),
-            "cve_watch": watch, "warnings": warnings,
+            "cve_watch": watch, "cve_dates": {key: {"published": value.get("published", ""), "modified": value.get("modified", ""),
+                                                    "in_nvd": not value.get("missing")}
+                                              for key, value in sorted(CVE_DATES.items()) if key in shown_ids},
+            "warnings": warnings,
         }
         print(json.dumps(document, ensure_ascii=False, indent=2))
     elif args.quiet:
