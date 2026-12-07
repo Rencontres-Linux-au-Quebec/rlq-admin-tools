@@ -21,9 +21,9 @@
 # Usage (normalement appele par nginx-log-audit.sh) :
 #   python3 apps/_resultats_ip.py --tableau [--sort score|date|ip|verdict] [--reverse] [--format texte|csv]
 #                                 [--verdict V] [--min-score N] [--lang fr|en]
-#   python3 apps/_resultats_ip.py --ecrire IP SCORE HOSTILE SQLI VERDICT [RAISON]
+#   python3 apps/_resultats_ip.py --ecrire IP SCORE HOSTILE SQLI VERDICT [RAISON [VERSION]]
 #   python3 apps/_resultats_ip.py --marquer IP banni|leve [DATE]
-#   python3 apps/_resultats_ip.py --lire IP [--max-heures N]
+#   python3 apps/_resultats_ip.py --lire IP [--max-heures N] [--version-programme V]
 #   python3 apps/_resultats_ip.py --purger [JOURS]
 #   python3 apps/_resultats_ip.py --chemin
 #   python3 apps/_resultats_ip.py --version
@@ -51,7 +51,8 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS resultats (
     raison TEXT NOT NULL DEFAULT '',
     banni INTEGER NOT NULL DEFAULT 0,
     date_enquete TEXT NOT NULL,
-    date_ban TEXT NOT NULL DEFAULT ''
+    date_ban TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT ''
 )"""
 
 TEXTS = {
@@ -91,6 +92,10 @@ def ouvrir(chemin_base=None):
         existe = os.path.exists(base)
         conn = sqlite3.connect(base, timeout=15, isolation_level=None)
         conn.execute(SCHEMA)
+        # 2.120: tables created before this version have no version column: it is added (empty = unknown, never reused).
+        colonnes = [r[1] for r in conn.execute("PRAGMA table_info(resultats)")]
+        if "version" not in colonnes:
+            conn.execute("ALTER TABLE resultats ADD COLUMN version TEXT NOT NULL DEFAULT ''")
         if not existe:
             os.chmod(base, 0o600)
         return conn
@@ -98,15 +103,16 @@ def ouvrir(chemin_base=None):
         return None
 
 
-def ecrire(conn, ip, score, hostile, sqli, verdict, raison=""):
+def ecrire(conn, ip, score, hostile, sqli, verdict, raison="", version=""):
     """Stores the result of an investigation. The ban state (banni, date_ban) is kept: it belongs to marquer()."""
     maintenant = datetime.now().strftime("%Y-%m-%d %H:%M")
     conn.execute(
-        """INSERT INTO resultats (ip, score, hostile, sqli, verdict, raison, date_enquete)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+        """INSERT INTO resultats (ip, score, hostile, sqli, verdict, raison, date_enquete, version)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(ip) DO UPDATE SET score = excluded.score, hostile = excluded.hostile, sqli = excluded.sqli,
-           verdict = excluded.verdict, raison = excluded.raison, date_enquete = excluded.date_enquete""",
-        (ip, int(score), int(hostile), int(sqli), verdict, raison, maintenant),
+           verdict = excluded.verdict, raison = excluded.raison, date_enquete = excluded.date_enquete,
+           version = excluded.version""",
+        (ip, int(score), int(hostile), int(sqli), verdict, raison, maintenant, version),
     )
 
 
@@ -123,12 +129,15 @@ def marquer(conn, ip, etat, date=None):
         conn.execute("UPDATE resultats SET banni = 0, date_ban = '' WHERE ip = ?", (ip,))
 
 
-def lire(conn, ip, max_heures=6.0):
-    """Last result of an address (verdict, raison, score, date) when it is at most max_heures old; None otherwise."""
+def lire(conn, ip, max_heures=24.0, version=""):
+    """Last result of an address (verdict, raison, score, date) when it is at most max_heures old AND was made by the same
+    program version (a scoring change makes an old result wrong). An empty version never matches."""
+    if not version:
+        return None
     return conn.execute(
         """SELECT verdict, raison, score, date_enquete FROM resultats
-           WHERE ip = ? AND julianday('now', 'localtime') - julianday(date_enquete) <= ?""",
-        (ip, float(max_heures) / 24.0),
+           WHERE ip = ? AND version = ? AND julianday('now', 'localtime') - julianday(date_enquete) <= ?""",
+        (ip, version, float(max_heures) / 24.0),
     ).fetchone()
 
 
@@ -242,7 +251,8 @@ def main(argv=None):
     p.add_argument("--format", choices=("texte", "csv"), default="texte")
     p.add_argument("--lang", choices=("fr", "en"), default="en" if os.environ.get("LANG", "").startswith("en") else "fr")
     p.add_argument("--min-score", type=int, default=None)
-    p.add_argument("--max-heures", type=float, default=6.0, help="avec --lire : âge maximal du résultat, en heures")
+    p.add_argument("--max-heures", type=float, default=24.0, help="avec --lire : âge maximal du résultat, en heures")
+    p.add_argument("--version-programme", default="", help="avec --lire : version du programme qui a fait l'enquête")
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--reverse", action="store_true")
     p.add_argument("--seuil", type=int, default=3, help="seuil de bannissement (couleur rouge)")
@@ -266,14 +276,15 @@ def main(argv=None):
                 return 2
             ip, score, hostile, sqli, verdict = args.ecrire[:5]
             raison = args.ecrire[5] if len(args.ecrire) > 5 else ""
-            ecrire(conn, ip, score, hostile, sqli, verdict, raison)
+            version = args.ecrire[6] if len(args.ecrire) > 6 else ""
+            ecrire(conn, ip, score, hostile, sqli, verdict, raison, version)
         elif args.marquer:
             if len(args.marquer) < 2 or args.marquer[1] not in ("banni", "leve"):
                 print("usage : --marquer IP banni|leve [DATE]", file=sys.stderr)
                 return 2
             marquer(conn, args.marquer[0], args.marquer[1], args.marquer[2] if len(args.marquer) > 2 else None)
         elif args.lire:
-            row = lire(conn, args.lire, args.max_heures)
+            row = lire(conn, args.lire, args.max_heures, args.version_programme)
             if row:
                 sys.stdout.write("\x1f".join(str(x).replace("\x1f", " ").replace("\n", " ") for x in row) + "\n")
         elif args.purger is not None:

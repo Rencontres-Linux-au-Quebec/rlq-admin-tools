@@ -18,9 +18,9 @@ class TableResultats(unittest.TestCase):
         self.base = os.path.join(self.dossier, "r.sqlite")
         self.conn = R.ouvrir(self.base)
         self.assertIsNotNone(self.conn)
-        R.ecrire(self.conn, "2.27.154.232", 4, 2, 42, "BANNIR", "injection SQL")
-        R.ecrire(self.conn, "10.0.0.2", 0, 0, 0, "à surveiller", "rien")
-        R.ecrire(self.conn, "1.2.3.4", 3, 1, 0, "BANNIR", "rafale")
+        R.ecrire(self.conn, "2.27.154.232", 4, 2, 42, "BANNIR", "injection SQL", "2.120")
+        R.ecrire(self.conn, "10.0.0.2", 0, 0, 0, "à surveiller", "rien", "2.120")
+        R.ecrire(self.conn, "1.2.3.4", 3, 1, 0, "BANNIR", "rafale", "2.120")
 
     def tearDown(self):
         self.conn.close()
@@ -52,7 +52,7 @@ class TableResultats(unittest.TestCase):
 
     def test_ecrire_garde_l_etat_de_bannissement(self):
         R.marquer(self.conn, "1.2.3.4", "banni", "2026-12-07 10:00")
-        R.ecrire(self.conn, "1.2.3.4", 5, 2, 0, "BANNIR", "nouvelle enquête")
+        R.ecrire(self.conn, "1.2.3.4", 5, 2, 0, "BANNIR", "nouvelle enquête", "2.120")
         ligne = [r for r in R.lignes(self.conn) if r[0] == "1.2.3.4"][0]
         self.assertEqual((ligne[1], ligne[6]), (5, 1))
 
@@ -72,12 +72,26 @@ class TableResultats(unittest.TestCase):
         self.assertEqual(R.purger(self.conn, 180), 1)
         self.assertEqual(len(R.lignes(self.conn)), 2)
 
-    def test_lire_respecte_l_age(self):
-        row = R.lire(self.conn, "1.2.3.4", 6)
+    def test_lire_respecte_l_age_et_la_version(self):
+        row = R.lire(self.conn, "1.2.3.4", 24, "2.120")
         self.assertEqual((row[0], row[2]), ("BANNIR", 3))
+        self.assertIsNone(R.lire(self.conn, "1.2.3.4", 24, "2.119"), "une autre version ne doit pas être réutilisée")
+        self.assertIsNone(R.lire(self.conn, "1.2.3.4", 24, ""), "une version vide ne correspond jamais")
         self.conn.execute("UPDATE resultats SET date_enquete = '2020-01-01 00:00' WHERE ip = '1.2.3.4'")
-        self.assertIsNone(R.lire(self.conn, "1.2.3.4", 6))
-        self.assertIsNone(R.lire(self.conn, "absente", 6))
+        self.assertIsNone(R.lire(self.conn, "1.2.3.4", 24, "2.120"))
+        self.assertIsNone(R.lire(self.conn, "absente", 24, "2.120"))
+
+    def test_ancienne_table_sans_colonne_version(self):
+        import sqlite3
+        autre = os.path.join(self.dossier, "ancienne.sqlite")
+        c = sqlite3.connect(autre)
+        c.execute("CREATE TABLE resultats (ip TEXT PRIMARY KEY, score INTEGER NOT NULL, hostile INTEGER NOT NULL DEFAULT 0, sqli INTEGER NOT NULL DEFAULT 0, verdict TEXT NOT NULL, raison TEXT NOT NULL DEFAULT '', banni INTEGER NOT NULL DEFAULT 0, date_enquete TEXT NOT NULL, date_ban TEXT NOT NULL DEFAULT '')")
+        c.commit()
+        c.close()
+        conn = R.ouvrir(autre)
+        self.assertIsNotNone(conn)
+        self.assertIn("version", [r[1] for r in conn.execute("PRAGMA table_info(resultats)")])
+        conn.close()
 
     def test_desactivee_par_off(self):
         self.assertIsNone(R.chemin({"NGINX_TOOLS_RESULTATS": "off"}))

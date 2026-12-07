@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.119.20261207.164941"
+readonly SCRIPT_VERSION="2.120.20261207.165623"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -220,7 +220,7 @@ resultats_afficher_chemin() {
     echo "  Base des résultats par IP / Results table per IP : $(resultats_chemin) (--table)"
 }
 DO_UNBAN_CHECK=0
-REFRESH=0; CACHE_HEURES=6          # 2.119: --unban-check reuses a result of the table up to CACHE_HEURES old; --refresh forces investigations
+REFRESH=0; CACHE_HEURES=24          # 2.119: --unban-check reuses a result of the table up to CACHE_HEURES old; --refresh forces investigations
 DO_UNBAN_LOW_SCORE=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
 DO_UNBAN_EXPIRED=0       # 2.73 --unban-expired: lift the manual bans whose expiry date has passed
@@ -405,7 +405,7 @@ Options (par ordre alphabétique) :
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
-  --cache-heures N             avec --unban-check : réutiliser le résultat de la table des moins de N heures (défaut : 6 ; 0 : jamais)
+  --cache-heures N             avec --unban-check : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -905,7 +905,7 @@ note_ban() {
 resultats_enregistrer() {
     [[ -r "$RESULTATS_PY" && "${ENQUETE_INCOHERENTE:-0}" != "1" && -n "${INV_IP:-}" ]] || return 0
     command -v python3 >/dev/null 2>&1 || return 0
-    python3 "$RESULTATS_PY" --ecrire "$INV_IP" "${INV_SCORE:-0}" "${INV_HOSTILE:-0}" "${INV_SQLI:-0}" "$INV_VERDICT" "${INV_RAISON:-}" >/dev/null 2>&1 || true
+    python3 "$RESULTATS_PY" --ecrire "$INV_IP" "${INV_SCORE:-0}" "${INV_HOSTILE:-0}" "${INV_SQLI:-0}" "$INV_VERDICT" "${INV_RAISON:-}" "$SCRIPT_VERSION" >/dev/null 2>&1 || true
 }
 
 resultats_marquer() {
@@ -918,10 +918,12 @@ resultats_marquer() {
 # keeps its result from the table: SORTIE and RESUME are filled as the output of --investigate would fill them. Returns 1 when there is no
 # usable result (the investigation runs as before).
 cache_enquete() {
-    local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date
+    local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date prot
     [[ "$DO_UNBAN_CHECK" == "1" && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
     command -v python3 >/dev/null 2>&1 || return 1
-    ligne=$(python3 "$RESULTATS_PY" --lire "$ip" --max-heures "$CACHE_HEURES" 2>/dev/null) || return 1
+    # 2.120: an address that is protected now (white list, team, CDN...) is never answered from the cache: the investigation decides.
+    if prot=$(protected_ip_reason "$ip") && [[ -n "$prot" ]]; then return 1; fi
+    ligne=$(python3 "$RESULTATS_PY" --lire "$ip" --max-heures "$CACHE_HEURES" --version-programme "$SCRIPT_VERSION" 2>/dev/null) || return 1
     [[ -n "$ligne" ]] || return 1
     IFS=$'\x1f' read -r verdict raison score date <<< "$ligne"
     [[ -n "$verdict" && "$score" =~ ^[0-9]+$ ]] || return 1
