@@ -59,7 +59,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.9.20261206.164121"
+__version__ = "1.10.20261206.192649"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -319,6 +319,8 @@ HELP = {
                        "Install the pending security updates on the audited targets (apt-get install --only-upgrade); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),
     "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
                   "Show this program's section of the change log, then exit"),
+    "config-merge": ("Réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte",
+                     "Rewrites the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exits"),
     "config": ("Fichier de configuration unique à lire (remplace les deux fichiers de la règle)",
                "Single configuration file to read (replaces the two standard files)"),
     "format": ("Format de la sortie sur stdout", "Output format on stdout"),
@@ -1459,6 +1461,7 @@ def build_parser():
     group.add_argument("--apply-security", action="store_true", help=pick(HELP["apply-security"]))
     group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
+    group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
     group.add_argument("--language", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
@@ -1512,6 +1515,8 @@ def main(argv=None):
         return 0
     if args.changelog:
         return show_changelog()
+    if args.config_merge:                      # 1.10: same rule as the other programs (apps/_config.py fusionner_cli)
+        return CONFIG.fusionner_cli(SCRIPT_NAME, args.config, LANG)
     USE_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
     if args.config and not os.path.isfile(args.config):
         print(tr("config_file_missing", args.config), file=sys.stderr)

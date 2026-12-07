@@ -1,0 +1,13 @@
+# Configuration file of yunohost-check.sh (example: every key, commented = default value).
+# Read in this order (the last one wins); the command line has priority:
+#   1. /etc/default/yunohost-check.conf    (system file)
+#   2. ~/.yunohost-check.conf               (if it exists: the user's settings)
+# -c/--config FILE: that file ALONE. Format: KEY=value, one per line; # = comment. This file is READ, never executed.
+# --config-merge rewrites this file from this model, keeping the values.
+
+# Timeout per request, in seconds
+#TIMEOUT=15
+# HTTP codes accepted as "alive" (space-separated list)
+#EXPECT_CODES=200 204 301 302 303 307 308 401 403
+# Failure if the certificate expires in less than N days (external mode)
+#CERT_ALERT_DAYS=14

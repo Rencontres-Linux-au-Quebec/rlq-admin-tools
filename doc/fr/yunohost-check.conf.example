@@ -1,0 +1,13 @@
+# Fichier de configuration de yunohost-check.sh (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Lu dans cet ordre (le dernier l'emporte) ; la ligne de commande est prioritaire :
+#   1. /etc/default/yunohost-check.conf    (fichier du système)
+#   2. ~/.yunohost-check.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Format : CLÉ=valeur, une par ligne ; # = commentaire. Ce fichier est LU, jamais exécuté.
+# --config-merge réécrit ce fichier d'après ce modèle, en gardant les valeurs.
+
+# Délai par requête, en secondes
+#TIMEOUT=15
+# Codes HTTP acceptés comme « vivant » (liste séparée par des espaces)
+#EXPECT_CODES=200 204 301 302 303 307 308 401 403
+# Échec si le certificat expire dans moins de N jours (mode externe)
+#CERT_ALERT_DAYS=14

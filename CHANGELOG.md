@@ -6,6 +6,18 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.10.20261206.192649 - Option --config-merge, as on the other programs
+
+- Title: pve-security-audit.py gets --config-merge, like the other programs (apps/_config.py fusionner_cli).
+- Reason for the request: the base options must exist on every program, and --config-merge was missing here.
+- Changes: pve-security-audit.py: option --config-merge (help in French and English, after -c/--config), handled in main right after
+  --changelog: rewrites the configuration from the new default one (doc/LANGUE/pve-security-audit.conf.example), keeping its values,
+  copy FILE.bak-AAAAMMJJ-HHMMSS, then exits. __version__ set to 1.10.20261206.192649.
+- Bugs fixed: none.
+- Safeguards and edge cases: the same guard as the other programs (refused when the rewritten file would lose values or shrink).
+- Checks performed: py_compile; tested on a copy of doc/fr/pve-security-audit.conf.example (20 values kept, backup written).
+- Action required: none.
+
 ### 1.9.20261206.164121 - unattended-upgrades state, last updates and reboot needs per machine
 
 - Reason for the request: the report had to say whether unattended-upgrades is active, what it installed last, and whether the machine must be restarted.
@@ -823,6 +835,21 @@ Earlier history was archived outside this repository when this file was created.
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.28.20261206.192735 - Option --config-merge, as on the other programs
+
+- Title: collect-all-advise.sh gets --config-merge (apps/_i18n.sh config_fusion_si_demande), with its example configurations.
+- Reason for the request: the base options must exist on every program; --config-merge was missing here, and its configuration had
+  no example file to merge from.
+- Changes: collect-all-advise.sh: option --config-merge (help in French and English), handled before the configuration is read, so
+  nothing is created on the way; apps/_i18n.sh is sourced for config_fusion_si_demande, as sync-crowdsec-blocklist.sh does.
+  New doc/fr/collect-all-advise.conf.example and doc/en/collect-all-advise.conf.example (every key, commented = default). SCRIPT_VERSION
+  set to 1.28.20261206.192735.
+- Bugs fixed: none.
+- Safeguards and edge cases: the merge is refused when the rewritten file would shrink or lose values (tested: an extra key
+  appended to a copy of the model is refused, nothing written; an edited copy is merged and keeps its value).
+- Checks performed: bash -n; --config-merge tested on temporary copies of doc/fr/collect-all-advise.conf.example (merge kept DAYS=5).
+- Action required: none.
 
 ### 1.27.20261130.223108 - Rows rewritten while Odoo was stopped are not an injection; git history of the Odoo code collected
 
@@ -6284,6 +6311,19 @@ Earlier history was archived outside this repository when this file was created.
 - Action requise: relancer nginx-hardening.sh --update sur chaque serveur pour installer la regle ; aucune autre action.
 
 ## yunohost-check.sh
+
+### 0.2.20261206.192819 - -c/--config and --config-merge, as on the other programs
+
+- Title: yunohost-check.sh gets -c/--config FILE and --config-merge, like the other programs.
+- Reason for the request: the base options must exist on every program; this one read its configuration but had neither option.
+- Changes: yunohost-check.sh: -c/--config FILE reads that file alone (checked before the configuration is read; unreadable file: exit 2);
+  --config-merge through apps/_i18n.sh config_fusion_si_demande. Help lines added in alphabetical order. New
+  doc/fr/yunohost-check.conf.example and doc/en/yunohost-check.conf.example (TIMEOUT, EXPECT_CODES, CERT_ALERT_DAYS). SCRIPT_VERSION
+  set to 0.2.20261206.192819.
+- Bugs fixed: none.
+- Safeguards and edge cases: -c without a file: exit 2 with a message; a missing file: exit 2 before anything runs.
+- Checks performed: bash -n; --config-merge tested on a copy of the example (TIMEOUT=30 kept); --help shows the new options.
+- Action required: none.
 
 ### 0.1.20261125.182600 - --save and --compare: before and after a change
 
