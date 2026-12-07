@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.111.20261206.162115"
+readonly SCRIPT_VERSION="2.112.20261206.211248"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -641,6 +641,60 @@ ufw_active() {
     command -v ufw >/dev/null 2>&1 && run ufw status 2>/dev/null | grep_q '^Status: active'
 }
 
+# 2.112: manual bans kept by nftables itself. A rule added with iptables (or nft) lives in the kernel only: nftables loads
+# /etc/nftables.conf at boot, which flushes the ruleset and includes /etc/nftables.d/*.conf (YunoHost writes its own file there).
+# This file holds the table rlq_bans: a set of addresses and a chain of priority -10 (before the YunoHost chain of priority 0),
+# so that a banned address is dropped even where the YunoHost rules accept it (ports 80, 443). Rewritten, then loaded, after each
+# manual ban or unban. Its addresses are those of the file plus the iptables DROP rules of this program, without the one being
+# lifted: after a reboot the file is the only source left.
+NFT_BANS_FILE="${NGINX_LOG_AUDIT_NFT_BANS_FILE:-/etc/nftables.d/rlq-bans.conf}"
+NFT_BANS_CONF="${NGINX_LOG_AUDIT_NFT_CONF:-/etc/nftables.conf}"
+
+nft_bans_lire() {
+    [[ -r "$NFT_BANS_FILE" ]] || return 0
+    grep -E '^ *set bans ' "$NFT_BANS_FILE" 2>/dev/null | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' || true
+}
+
+# nft_bans_ecrire [IP] : writes the file and loads the table. IP (optional) is left out, as being lifted.
+nft_bans_ecrire() {
+    local retirer="${1:-}" ips elems tmp
+    command -v nft >/dev/null 2>&1 || return 0
+    if ! grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null; then
+        echo "${C_YELLOW}nftables ne charge pas $NFT_BANS_FILE au démarrage ($NFT_BANS_CONF) : bannissement non conservé.${C_RESET}"
+        return 0
+    fi
+    ips="$({ nft_bans_lire; iptables -S INPUT 2>/dev/null | sed -nE 's#^-A INPUT -s ([0-9.]+)(/32)? -j DROP$#\1#p'; } \
+        | grep -vxF -- "$retirer" | grep -E '^[0-9.]+$' | sort -u || true)"
+    tmp="$(mktemp)" || return 0
+    {
+        echo "# Bannissements manuels de nginx-log-audit.sh : charges au demarrage par nftables (/etc/nftables.conf)."
+        echo "# Genere par nginx-log-audit.sh : ne pas modifier a la main."
+        echo "table inet rlq_bans {"
+        if [[ -n "$ips" ]]; then
+            elems="$(paste -sd, - <<<"$ips" | sed 's/,/, /g')"
+            echo "    set bans { type ipv4_addr; elements = { $elems }; }"
+        else
+            echo "    set bans { type ipv4_addr; }"
+        fi
+        echo "    chain input { type filter hook input priority -10; policy accept; ip saddr @bans drop; }"
+        echo "}"
+    } > "$tmp"
+    mkdir -p "$(dirname "$NFT_BANS_FILE")" 2>/dev/null || true
+    if ! install -m 644 "$tmp" "$NFT_BANS_FILE" 2>/dev/null; then
+        rm -f "$tmp"
+        echo "${C_RED}Écriture impossible : $NFT_BANS_FILE (droits ?).${C_RESET}" >&2
+        return 0
+    fi
+    rm -f "$tmp"
+    run nft delete table inet rlq_bans >/dev/null 2>&1 || true
+    if run nft -f "$NFT_BANS_FILE" >/dev/null 2>&1; then
+        echo "${C_GREEN}Bannissements conservés par nftables : $NFT_BANS_FILE ($(grep -c . <<<"$ips") adresse(s)).${C_RESET}"
+    else
+        echo "${C_RED}nft -f $NFT_BANS_FILE a échoué : lancer « nft -c -f $NFT_BANS_FILE » pour voir l'erreur.${C_RESET}" >&2
+    fi
+    return 0
+}
+
 # Rend les regles iptables permanentes (survie au redemarrage). Avec ufw actif : rien a faire, ufw enregistre
 # itself its rules. Otherwise, netfilter-persistent if it is installed - then removal from the backup of everything
 # belonging to fail2ban (chains and ipsets "f2b-*"): fail2ban recreates them at its startup, and restoring them in addition
@@ -650,6 +704,7 @@ persist_firewall() {
         echo "${C_GREEN}Règle permanente : ufw enregistre lui-même ses règles (survit au redémarrage).${C_RESET}"
         return 0
     fi
+    nft_bans_ecrire ""
     if command -v netfilter-persistent >/dev/null 2>&1; then
         if run netfilter-persistent save >/dev/null 2>&1; then
             local f
@@ -1795,6 +1850,8 @@ if [[ -n "$UNBAN_IP" ]]; then
     manuel_present=0
     if command -v ufw >/dev/null 2>&1 && run ufw status 2>/dev/null | grep_q -F "$UNBAN_IP"; then manuel_present=1; fi
     if command -v iptables >/dev/null 2>&1 && run iptables -C INPUT -s "$UNBAN_IP" -j DROP 2>/dev/null; then manuel_present=1; fi
+    # 2.112: after a reboot the iptables rule is gone, but the address is still in the nftables file of the manual bans
+    if [[ "$UNBAN_IP" != *:* ]] && nft_bans_lire | grep -qxF -- "$UNBAN_IP"; then manuel_present=1; fi
     if command -v ip6tables >/dev/null 2>&1 && [[ "$UNBAN_IP" == *:* ]] && run ip6tables -C INPUT -s "$UNBAN_IP" -j DROP 2>/dev/null; then manuel_present=1; fi
     UNBAN_JAILS=(); UNBAN_SETS=()
     if (( ! unban_manuel_seul )); then
@@ -1862,10 +1919,12 @@ if [[ -n "$UNBAN_IP" ]]; then
                 fi
             done
         done
+        if [[ "$UNBAN_IP" != *:* ]] && nft_bans_lire | grep -qxF -- "$UNBAN_IP"; then removed=1; fi
         if (( removed )); then leves+=("pare-feu"); else
             echo "${C_RED}Une règle manuelle avait été détectée pour $UNBAN_IP mais son retrait a échoué — vérifiez manuellement.${C_RESET}" >&2
             echecs=$((echecs + 1))
         fi
+        nft_bans_ecrire "$UNBAN_IP"
     fi
     for j in "${UNBAN_JAILS[@]}"; do
         if run fail2ban-client set "$j" unbanip "$UNBAN_IP" >/dev/null 2>&1; then

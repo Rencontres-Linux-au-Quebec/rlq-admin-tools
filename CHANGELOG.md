@@ -8688,6 +8688,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.112.20261206.211248 - Manual bans kept by nftables across a reboot
+
+- Reason for the request: on YunoHost, a manual ban (`--ban`, or `b` in app-log-live.py) was an iptables rule in the kernel only: it disappeared at the next boot. `iptables-persistent` cannot be installed there (it conflicts with the yunohost package), and nftables loads `/etc/nftables.conf` at boot, which flushes the ruleset.
+- Changes: `nft_bans_lire()` reads the addresses of `/etc/nftables.d/rlq-bans.conf`; `nft_bans_ecrire [IP]` writes that file (table `inet rlq_bans`, a set `bans`, and a chain of priority -10, before the YunoHost chain of priority 0) and loads it with `nft -f`, after removing the previous table. Its addresses are the file's plus the iptables DROP rules of the INPUT chain, without the address being lifted. It is called by `persist_firewall()` (after each ban without ufw) and by `--unban`. `--unban` also finds an address that exists only in the file (after a reboot). Options: `NGINX_LOG_AUDIT_NFT_BANS_FILE` and `NGINX_LOG_AUDIT_NFT_CONF` (tests). Nothing is written when `/etc/nftables.conf` does not include `nftables.d`, or when ufw is active. `SCRIPT_VERSION` set to 2.112.20261206.211248.
+- Bugs fixed: symptom: the bans of 195.178.110.28 and 20.203.138.156 were in memory only, lost at reboot. Diagnosis: the rules were added with `iptables -I INPUT`, a table `ip filter` that `/etc/nftables.conf` flushes at boot, and no file kept them. Correction: the bans are written to a file loaded at boot.
+- Garde-fous et cas limites traités: an unlisted address (IPv6) is not written (IPv4 only, as before); an empty set is valid; the file is written atomically (temporary file then move); a failure of `nft -f` is reported, with the command to check it (`nft -c -f`).
+- Vérifications effectuées: `bash -n`; the functions extracted and run with stubs of `iptables` and `nft`: list read, file written with the banned addresses, lift of one address, missing `nftables.d` detected. Not run on a real nftables (to do on yuno).
+- Action required: sur yuno, après la mise à jour, relancer le bannissement des deux adresses (`nginx-log-audit.sh --ban ADRESSE`), puis vérifier : `cat /etc/nftables.d/rlq-bans.conf`, `nft list table inet rlq_bans`, et après un redémarrage (ou `systemctl restart nftables`) que la règle est toujours présente. Vérifier aussi après `yunohost firewall reload`.
+
 ### 2.111.20261206.162115 - Names of the log files read are always shown
 
 - Reason for the request: to see how the environment is detected and which files are read; on YunoHost, with one access log per domain, the operator could not tell which files `--investigate` and `--unban-low-score` read.
