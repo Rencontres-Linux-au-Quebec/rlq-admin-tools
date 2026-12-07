@@ -62,7 +62,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.11.20261207.065136"
+__version__ = "1.12.20261207.072122"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -251,6 +251,17 @@ MESSAGES = {
     "cve_dates": ("publiée %s, modifiée %s", "published %s, modified %s"),
     "cve_published": ("publiée %s", "published %s"),
     "cve_not_in_nvd": ("absente de NVD", "not in NVD"),
+    "cve_out_of_nvd": ("hors NVD", "not in NVD"),
+    "col_severity": ("Gravité", "Severity"),
+    "col_id": ("Identifiant", "Identifier"),
+    "col_package": ("Paquet", "Package"),
+    "col_installed": ("Installée", "Installed"),
+    "col_fixed": ("Corrigée", "Fixed"),
+    "col_published": ("Publiée", "Published"),
+    "col_modified": ("Modifiée", "Modified"),
+    "col_link": ("Lien", "Link"),
+    "docker_link_note": ("Lien d'une CVE : %s", "Link of a CVE: %s"),
+    "fixable_docker": ("%d (APT) ; images Docker : %d dans %d image(s)", "%d (APT); Docker images: %d in %d image(s)"),
     "warn_cve_dates_max": ("Dates NVD : %d CVE non consultées (limite CVE_DATES_MAX=%d), elles le seront aux prochains audits",
                            "NVD dates: %d CVE not looked up (limit CVE_DATES_MAX=%d), they will be at the next audits"),
     "warn_trivy_db": ("Base de vulnérabilités Trivy non téléchargée sur %s : %s", "Trivy vulnerability database not downloaded on %s: %s"),
@@ -1311,11 +1322,31 @@ def describe_finding(finding):
     return "%s %s [%s] : %s" % (finding["package"], target, finding["urgency"] or tr("urgency_unknown"), note)
 
 
+def cve_date_columns(identifier):
+    """1.12: (published, modified) columns of an identifier: dates, "hors NVD" or "-"."""
+    dates = CVE_DATES.get(identifier) or {}
+    if dates.get("missing"):
+        return tr("cve_out_of_nvd"), "-"
+    return dates.get("published") or "-", dates.get("modified") or "-"
+
+
+def table_lines(header, rows, indent="        ", width_rows=None):
+    """1.12: rows aligned in columns under their header (the last column is not padded); width_rows: the rows
+    that set the widths (all the tables of a machine share them), rows by default."""
+    widths = [max(len(str(row[i])) for row in [header] + (width_rows or rows)) for i in range(len(header))]
+    out = []
+    for row in [header] + rows:
+        cells = [str(cell).ljust(widths[i]) if i < len(row) - 1 else str(cell) for i, cell in enumerate(row)]
+        out.append((indent + "  ".join(cells)).rstrip())
+    return out
+
+
 def finding_lines(finding):
-    """The finding on one line, then one line per identifier with its link."""
+    """The finding on one line, then its identifiers in columns: identifier, link, then the NVD dates (1.12)."""
     lines = ["    - " + describe_finding(finding)]
-    for identifier in finding["ids"][:4]:
-        lines.append("        %s %s%s" % (identifier, identifier_url(identifier), cve_dates_text(identifier)))
+    rows = [[identifier, identifier_url(identifier) or "-"] + list(cve_date_columns(identifier)) for identifier in finding["ids"][:4]]
+    if rows:
+        lines.extend(table_lines([tr("col_id"), tr("col_link"), tr("col_published"), tr("col_modified")], rows))
     if len(finding["ids"]) > 4:
         lines.append("        " + tr("more_items", len(finding["ids"]) - 4))
     return lines
@@ -1350,7 +1381,12 @@ def render_target(target):
     if target.os_id not in ("debian", "ubuntu"):
         lines.append("  ! " + tr("unsupported_os"))
     fixable = target.fixable()
-    lines.append(row(tr("label_fixable"), str(len(fixable))))
+    docker_fixable = [image for image in target.docker["images"] if image.get("fixable")]
+    if docker_fixable:                     # 1.12: the fixes of the Docker images are counted here too, not only APT's
+        lines.append(row(tr("label_fixable"), tr("fixable_docker", len(fixable), sum(image["fixable"] for image in docker_fixable),
+                                                 len(docker_fixable))))
+    else:
+        lines.append(row(tr("label_fixable"), str(len(fixable))))
     for finding in fixable[:MAX_FINDINGS]:
         lines.extend(finding_lines(finding))
     if len(fixable) > MAX_FINDINGS:
@@ -1418,7 +1454,19 @@ def render_target(target):
         else:
             value = "%d image(s)%s" % (len(docker["images"]), " (" + tr("docker_installed") + ")" if docker["installed"] else "")
         lines.append(row(tr("label_docker"), value))
-        for image in docker["images"]:
+        header = [tr("col_severity"), tr("col_id"), tr("col_package"), tr("col_installed"),
+                  tr("col_fixed"), tr("col_published"), tr("col_modified")]
+        tables = {}
+        for index, image in enumerate(docker["images"]):
+            rows, seen = [], set()
+            for vuln_id, package, installed, fixed, severity in image.get("examples", []):
+                if (vuln_id, package, installed, fixed) in seen:              # 1.12: the same row twice is shown once
+                    continue
+                seen.add((vuln_id, package, installed, fixed))
+                rows.append([severity, vuln_id, package, installed, fixed or tr("docker_nofix")] + list(cve_date_columns(vuln_id)))
+            tables[index] = rows
+        all_rows = [item for rows in tables.values() for item in rows]
+        for index, image in enumerate(docker["images"]):
             if image.get("more"):
                 lines.append("    " + tr("docker_images_more", image["more"]))
             elif "error" in image:
@@ -1427,10 +1475,10 @@ def render_target(target):
                     lines.append("        " + image["message"])
             else:
                 lines.append("    - " + tr("docker_image", image["image"], image["critical"], image["high"], image["fixable"]))
-                for vuln_id, package, installed, fixed, severity in image["examples"]:
-                    lines.append("        %s %s %s %s [%s] %s%s" % (
-                        vuln_id, package, installed, ("-> " + fixed) if fixed else "(" + tr("docker_nofix") + ")",
-                        severity, identifier_url(vuln_id), cve_dates_text(vuln_id)))
+                if tables[index]:
+                    lines.extend(table_lines(header, tables[index], width_rows=all_rows))
+        if any(image.get("examples") for image in docker["images"]):
+            lines.append("    " + tr("docker_link_note", NVD_DETAIL_URL % "CVE-..."))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
     services = [item for item in target.restart if item[2] != "inactive"]
@@ -1530,8 +1578,9 @@ def colorize_report(text):
             style = "red" if int(score.group(2)) <= SCORE_BAD else "yellow"
             line = score.group(1) + paint(score.group(2) + " %", style, "bold")
         # 1.11: severities of the CVE watch and of the Docker examples
-        line = re.sub(r"\[(CRITICAL)( [\d.]+)?\]", lambda m: "[" + paint(m.group(1) + (m.group(2) or ""), "red", "bold") + "]", line)
-        line = re.sub(r"\[(HIGH)( [\d.]+)?\]", lambda m: "[" + paint(m.group(1) + (m.group(2) or ""), "yellow") + "]", line)
+        if not line.startswith("=== "):                                   # 1.12: also the Severity column of the tables
+            line = re.sub(r"\bCRITICAL\b", lambda m: paint(m.group(0), "red", "bold"), line)
+            line = re.sub(r"\bHIGH\b", lambda m: paint(m.group(0), "yellow"), line)
         for word in red:
             line = line.replace(word, paint(word, "red", "bold"))
         for word in green:
