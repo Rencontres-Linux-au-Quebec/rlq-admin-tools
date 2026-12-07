@@ -97,6 +97,19 @@ class BanGate(unittest.TestCase):
         self.assertIn("4b) 2.103", s)
         self.assertIn("seul le score de l'enquête décide", s)
 
+    def test_adresse_deja_bloquee_non_refusee(self):
+        """2.113: an address already in iptables is not refused by the gate (the investigation has no 'recommandé' line then)."""
+        b = bloc_ban(script())
+        self.assertIn('iptables -C INPUT -s "$BAN_IP" -j DROP', b)
+        self.assertLess(b.index('iptables -C INPUT -s "$BAN_IP" -j DROP'), b.index("LES PREUVES NE JUSTIFIENT PAS"))
+        self.assertLess(b.index('déjà banni (iptables)'), b.index("LES PREUVES NE JUSTIFIENT PAS"))
+
+    def test_message_refus_affiche_le_score_de_l_enquete(self):
+        """2.113: the refusal shows the investigation's score, not a fixed 'below 3/7' (5/7 was shown with that text)."""
+        b = bloc_ban(script())
+        self.assertNotIn("score inférieur à 3/7", b)
+        self.assertIn("grep -oE 'Score [0-9]/7'", b)
+
 
 if __name__ == "__main__":
     unittest.main()
