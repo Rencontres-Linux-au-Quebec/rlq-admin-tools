@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.13.20261207.074222 - Link of each vulnerability in the Identifiant column
+
+- Title: the Identifiant column holds the link of each vulnerability (NVD for a CVE, GitHub for a GHSA advisory) instead of the bare identifier.
+- Reason for the request: the report gave the NVD link only once per machine, as a pattern to complete by hand; each row had to be clickable.
+- Changes: new `identifier_cell()`; `identifier_url()` also gives `https://github.com/advisories/GHSA-...`; `render_target()`: Docker tables and package finding tables show the link in the Identifiant column (the Lien column and the note "Lien d'une CVE" are removed); messages `col_link` and `docker_link_note` removed. Files: pve-security-audit.py, doc/fr and doc/en 24-pve-security-audit.md. `__version__` set to 1.13.20261207.074222.
+- Bugs fixed: none.
+- Safeguards and edge cases: an identifier without public page (TEMP-...) stays as it is; the columns stay aligned (widths computed on the links); the link contains the identifier, so no information is lost.
+- Checks performed: py_compile; `--version`; rendering with the data of the VM 430 report (CVE, GHSA, CVE unknown to NVD, TEMP identifier); tests test_docs and test_conventions compared with main.
+- Action required: none.
+
 ### 1.12.20261207.072122 - Docker vulnerabilities in columns, Docker fixes counted in "Failles corrigeables"
 
 - Title: the vulnerabilities of the Docker images and the identifiers of the package findings are shown in aligned columns, dates last; the fixable vulnerabilities of the Docker images appear on the "Failles corrigeables" line.
