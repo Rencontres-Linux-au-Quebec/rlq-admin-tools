@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.115.20261207.121659"
+readonly SCRIPT_VERSION="2.117.20261207.154806"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -208,6 +208,8 @@ DO_BAN_SQLI=0
 NO_LOOKUP=0                # --no-lookup (2.60) : --ban-sqli sans requête DNS ni RDAP (les journaux seulement)
 BAN_REASON=""
 DO_BAN_HISTORY=0
+DO_TABLE=0; TABLE_SORT=score; TABLE_FORMAT=texte; TABLE_REVERSE=0; TABLE_VERDICT=""; TABLE_MIN=""   # 2.117: --table (apps/_resultats_ip.py)
+RESULTATS_PY="$SCRIPT_DIR/apps/_resultats_ip.py"
 DO_UNBAN_CHECK=0
 DO_UNBAN_LOW_SCORE=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
@@ -308,6 +310,12 @@ while [[ $# -gt 0 ]]; do
         --reason) BAN_REASON="${2:-}"; shift 2 ;;
         --reason=*) BAN_REASON="${1#--reason=}"; shift ;;
         --ban-history) DO_BAN_HISTORY=1; shift ;;
+        --table) DO_TABLE=1; shift ;;
+        --sort) TABLE_SORT="${2:-}"; shift 2 ;;
+        --format) TABLE_FORMAT="${2:-}"; shift 2 ;;
+        --reverse) TABLE_REVERSE=1; shift ;;
+        --verdict) TABLE_VERDICT="${2:-}"; shift 2 ;;
+        --min-score) TABLE_MIN="${2:-}"; shift 2 ;;
         --bot-exempt) BOT_EXEMPT_IP="${2:-}"; shift 2 ;;
         --bot-exempt-days) BOT_EXEMPT_DAYS="${2:-}"; shift 2 ;;
         --verify-bots) DO_VERIFY_BOTS=1; shift ;;
@@ -392,6 +400,7 @@ Options (par ordre alphabétique) :
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
   --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
+  --format                     format du tableau de --table : texte (défaut) ou csv
   --fail2ban                   état des jails et historique des bannissements de fail2ban
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
@@ -403,6 +412,7 @@ Options (par ordre alphabétique) :
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
   --last HOURS                 limiter toutes les sections aux HOURS dernières heures
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --min-score                  avec --table : seulement les adresses dont le pointage est au moins N
   --no-lookup                  avec --ban-sqli : aucune requête DNS ni RDAP (propriétaire, pays) ; seuls les journaux sont lus
   --no-prompt                  ne pas proposer de bannir en fin de rapport
   --no-verify-bots             le rapport ne vérifie pas les robots refusés en 403 (section [1 bis]) ; clé VERIFY_BOTS=no
@@ -410,9 +420,12 @@ Options (par ordre alphabétique) :
   --parallel-threshold N        requêtes dynamiques d'une même IP dans la même seconde à partir desquelles la section [11] les signale (défaut : 5)
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
+  --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
   --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
+  --sort                       avec --table : tri par score, date, ip ou verdict (défaut : score)
   --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
+  --table                      tableau des résultats par adresse IP (base SQLite : aucune enquête, aucun journal lu)
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --ua-rotation-threshold N    identités de robots différentes pour l'indice « double identité »
   --unban IP                   lever TOUS les bannissements de IP : pare-feu, jails fail2ban, liste CrowdSec (justification demandée)
@@ -420,6 +433,7 @@ Options (par ordre alphabétique) :
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
   --unban-low-score            lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir
+  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   -v, --verbose                affiche chaque commande lancée
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
                                normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS
@@ -868,6 +882,20 @@ note_ban() {
     else
         printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "${raison:--}" "$(nettoyer_texte "$(origine_appel)")" >> "$BAN_LOG" 2>/dev/null || true
     fi
+    case "$1" in banni) resultats_marquer "$2" banni ;; leve) resultats_marquer "$2" leve ;; esac
+}
+
+# 2.117: the result table (apps/_resultats_ip.py, SQLite) is kept up to date. Errors are ignored: the table never stops a ban.
+resultats_enregistrer() {
+    [[ -r "$RESULTATS_PY" && "${ENQUETE_INCOHERENTE:-0}" != "1" && -n "${INV_IP:-}" ]] || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 "$RESULTATS_PY" --ecrire "$INV_IP" "${INV_SCORE:-0}" "${INV_HOSTILE:-0}" "${INV_SQLI:-0}" "$INV_VERDICT" "${INV_RAISON:-}" >/dev/null 2>&1 || true
+}
+
+resultats_marquer() {
+    [[ -r "$RESULTATS_PY" ]] || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 "$RESULTATS_PY" --marquer "$1" "$2" >/dev/null 2>&1 || true
 }
 
 # 2.102: a ban asked by a fail2ban jail (--reason "fail2ban <jail>") and REFUSED by the gate is written in gate-refusals.tsv, next to bans.tsv:
@@ -1652,6 +1680,18 @@ if [[ -n "$EVIDENCE_IP" ]]; then
 fi
 
 # --- --ban-history: log of manual bans and lifts (2.40): date, time, IP, justification, origin ---
+if [[ "$DO_TABLE" == "1" ]]; then
+    # 2.117: reads the table of the last result per address (no log is read, so it is instant). Options: --sort, --reverse, --format, --verdict, --min-score.
+    if [[ ! -r "$RESULTATS_PY" ]]; then echo "ERREUR: $RESULTATS_PY absent." >&2; exit 1; fi
+    case "$TABLE_SORT" in score|date|ip|verdict) ;; *) echo "ERREUR: --sort attend score, date, ip ou verdict (reçu : $TABLE_SORT)." >&2; exit 2 ;; esac
+    case "$TABLE_FORMAT" in texte|csv) ;; *) echo "ERREUR: --format attend texte ou csv (reçu : $TABLE_FORMAT)." >&2; exit 2 ;; esac
+    tab_args=(--tableau --sort "$TABLE_SORT" --format "$TABLE_FORMAT" --seuil "$BAN_THRESHOLD")
+    [[ "$TABLE_REVERSE" == "1" ]] && tab_args+=(--reverse)
+    [[ -n "$TABLE_VERDICT" ]] && tab_args+=(--verdict "$TABLE_VERDICT")
+    [[ -n "$TABLE_MIN" ]] && tab_args+=(--min-score "$TABLE_MIN")
+    python3 "$RESULTATS_PY" "${tab_args[@]}"
+    exit $?
+fi
 if [[ "$DO_BAN_HISTORY" == "1" ]]; then
     echo "=============================================================="
     echo " JOURNAL DES BANNISSEMENTS MANUELS ($BAN_LOG)"
@@ -2881,6 +2921,7 @@ investigate_and_propose() {
     # kept an existing ban (2.85), so a single injection attempt scored 0 and the investigation said "to watch".
     local n_sqli_score
     n_sqli_score=$(sqli_hits_ip "$ip")
+    INV_SQLI="$n_sqli_score"
     if (( n_sqli_score > 0 )); then
         score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$n_sqli_score requêtes d'injection SQL")
         echo "      $ok Injection SQL : $n_sqli_score requêtes (UNION SELECT, UPDATEXML...) dans les journaux"
@@ -3189,7 +3230,16 @@ evaluer_bannissement() {
     local ip="$1"
     UNBAN_VERDICT=""
     verdict_par_enquete "$ip"
-    echo "  ▶ ${C_YELLOW}$ip${C_RESET} — enquête de nginx-log-audit.sh --investigate (score ${ENQUETE_SCORE:-?}/7)"
+    # 2.116: the score value is coloured: green 0, yellow below the threshold, red from the threshold on (no colour when redirected).
+    local sc_couleur="$C_GREEN"
+    if [[ "${ENQUETE_SCORE:-}" =~ ^[0-9]+$ ]]; then
+        if (( ENQUETE_SCORE >= BAN_THRESHOLD )); then sc_couleur="$C_RED"
+        elif (( ENQUETE_SCORE > 0 )); then sc_couleur="$C_YELLOW"
+        fi
+    else
+        sc_couleur="$C_RESET"
+    fi
+    echo "  ▶ ${C_YELLOW}$ip${C_RESET} — enquête de nginx-log-audit.sh --investigate (score ${sc_couleur}${ENQUETE_SCORE:-?}${C_RESET}/7)"
     if [[ -n "$ENQUETE_BLOC" ]]; then
         printf '%s\n' "$ENQUETE_BLOC" | sed 's/^/   /'
     else
@@ -3767,6 +3817,7 @@ recommander() {
     (( ETAT_LISIBLE == 0 && EUID != 0 )) && notes+=("état des bannissements non lisible sans root : verdict à confirmer avec sudo")
 
     INV_VERDICT="$verdict"; INV_RAISON="$(printf '%s ; ' "${raisons[@]}")"; INV_RAISON="${INV_RAISON% ; }"
+    resultats_enregistrer
     echo
     echo "  ${C_BOLD}ANALYSE ET RECOMMANDATION${C_RESET}"
     case "$verdict" in
