@@ -8,6 +8,8 @@
 #   EMAIL_POLICY     always (every run) or issues (only when an update is recommended or a target is unreachable)
 #   SEVERITY_MIN     lowest Debian urgency kept: low, medium, high (default) or critical
 #   WINDOW_DAYS      CVE watch window in days, 1 to 120 (default 90)
+#   CVE_DATES        yes (default): NVD publication and modification dates of each CVE shown (cached 7 days)
+#   CVE_DATES_MAX    CVE looked up on NVD per run at most (default 300; the others wait for the next run)
 #   APT_REFRESH      yes: apt-get update before the simulation of the upgrades (default)
 #   DOCKER_SCAN      yes (default): Trivy scans the images of the running Docker containers of each guest
 #   TRIVY_INSTALL    yes (default): install Trivy from its official APT repository when Docker runs without it
@@ -26,6 +28,8 @@ CACHE_TTL_HOURS=6
 REPORT_DIR=/var/log/pve-security-audit
 SEVERITY_MIN=high
 WINDOW_DAYS=90
+CVE_DATES=yes
+CVE_DATES_MAX=300
 WATCH_KEYWORDS=linux kernel,odoo,bigbluebutton,yunohost,python,openjdk,php,openssl
 EXCLUDE=
 MAIL_TO=

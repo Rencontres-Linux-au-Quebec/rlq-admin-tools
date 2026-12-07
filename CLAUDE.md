@@ -98,3 +98,12 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 - Une seule exécution de `run-all.sh` à la fois sur une machine donnée : chaque exécution supprime les dossiers temporaires `test-rlq-*` créés pendant qu'elle tourne.
 - L'utilisateur peut aussi lancer `run-all.sh` lui-même et ne coller que les lignes `[ÉCHEC]` et `FAIL`.
 - Avant de lancer `run-all.sh`, vérifier que `shellcheck` est disponible : dans le PATH ou dans `nginx-tools-tests/tools/`. S'il manque, le récupérer depuis le fichier `shellcheck-v0.11.0.linux.x86_64.tar.xz` des fichiers du projet Odoo-NGINX (`project_read`), l'extraire dans un dossier neuf, copier l'exécutable dans `nginx-tools-tests/tools/` et vérifier qu'il répond à `--version`. Un contrôle ShellCheck marqué « [IGNORÉ] » n'est jamais compté comme réussi.
+
+## 12. Dépôts GitHub : où se trouvent les programmes
+
+- Tous les programmes d'administration (`pve-security-audit.py`, `host-perf-audit.py`, `pve-watch.py`, `pve-config-sync.py`, `nginx-log-audit.sh`, `nginx-hardening.sh`, `web-monitor.py`, `zip-versions.py`, etc.) sont dans UN SEUL dépôt : `Rencontres-Linux-au-Quebec/rlq-admin-tools`, branche `main`.
+- Les addons Odoo sont dans `Rencontres-Linux-au-Quebec/rlq-odoo-addons`.
+- Il n'existe PAS de dépôt séparé par programme : ne jamais deviner un nom de dépôt à partir du nom d'un programme.
+- Quand une demande vise un programme, ajouter `rlq-admin-tools` à la session (`add_repo` avec `access=push`), le cloner et lire le code source avant de répondre. Si un programme n'y est pas, lister les dépôts accessibles (`list_repos`) avant de conclure qu'il manque.
+- Une pièce jointe qui contient la SORTIE d'un programme n'en est pas le code source : aller chercher le code dans le dépôt.
+- Si l'ajout du dépôt est refusé, le dire à l'utilisateur avec le nom exact du dépôt demandé, sans chercher de contournement.
