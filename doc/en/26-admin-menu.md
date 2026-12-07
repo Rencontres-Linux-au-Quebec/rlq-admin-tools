@@ -60,6 +60,7 @@ Options (sorted alphabetically):
   --lang LANG              language of the messages: fr or en (otherwise ADMIN_MENU_LANG, NGINX_TOOLS_LANG, LANGUAGE, the locale); passed to the programs started
   --list                   list the programs that have --menu, their version and the state of dialog
   --report-err             error report to copy and paste at the end
+  --theme N                color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   -v, --verbose            print each command launched (passed to the programs)
   --version                show the version and exit
 

@@ -46,7 +46,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.4.20261129.210614"
+__version__ = "0.5.20261207.081148"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -388,6 +388,35 @@ class LocalizedArgumentParser(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
 
 
+
+def apply_common_options(args, program, trace=False):
+    """Common options --theme (apps/_theme.py) and, with trace, -v/--verbose (apps/_verbose.py). A missing module changes nothing."""
+    import importlib.util
+
+    def shared(name):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPT_DIR, "apps", name + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    try:
+        shared("_theme").install(getattr(args, "theme", None), program, getattr(args, "config", None))
+    except (OSError, ImportError):
+        pass
+    if trace and getattr(args, "verbose", False):
+        try:
+            shared("_verbose").enable()
+        except (OSError, ImportError):
+            pass
+
+
+# Entries of --menu (apps/_menu.py): options to run again, label, label (translated by lang/PROGRAM.fr.po), confirmation
+MENU_ENTRIES = [
+    ([], 'SQL injection investigation', 'SQL injection investigation', False),
+    (['--top', '50'], 'Investigation, 50 addresses', 'Investigation, 50 addresses', False),
+    (['--no-lookup'], 'Investigation without DNS or RDAP lookups', 'Investigation without DNS or RDAP lookups', False),
+]
+
+
 def main():
     global VERBOSE
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
@@ -420,7 +449,20 @@ def main():
     parser.add_argument("--version", action="version", version=f"{SCRIPT_NAME}.py version {__version__}")
     if "--version" not in sys.argv[1:]:       # first line of EVERY run, even --help: name and version (--version prints it itself)
         print(f"{SCRIPT_NAME}.py v{__version__}")
+    parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
+                        help="Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)")
+    parser.add_argument("--menu", action="store_true", help="interactive menu of the common operations (dialog if installed; terminal required)")
     args = parser.parse_args()
+    apply_common_options(args, "sqli-investigate")            # common options --theme and -v/--verbose
+    if args.menu:                                                            # common option --menu (apps/_menu.py)
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("_menu", os.path.join(SCRIPT_DIR, "apps", "_menu.py"))
+        _menu = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_menu)
+        _menu.menu(os.path.abspath(__file__), sys.argv[1:], MENU_ENTRIES,
+                   traduire=I18N.tr if I18N else None, langue=I18N.langue if I18N else "en",
+                   configuration=_menu.configuration_de(SCRIPT_DIR, "sqli-investigate", sys.argv[1:]),
+                   nom=f"sqli-investigate.py v{__version__}")
     VERBOSE = args.verbose
 
     if args.config_merge:                     # apps/_config.py fusionner, same rule for every program

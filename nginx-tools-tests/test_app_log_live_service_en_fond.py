@@ -1,5 +1,6 @@
 """app-log-live.py 1.234 : une session lancée à la main signale le service --daemon qui tourne déjà (même sans systemd), et sa version ;
 le service écrit son pid et sa version dans service-status.json, pour qu'une session sache si elle a la même version."""
+ENVIRONNEMENT = "commun"
 import importlib.util
 import json
 import os

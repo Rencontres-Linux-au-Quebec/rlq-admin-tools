@@ -40,7 +40,7 @@ usage: host-perf-audit.py [--anonymize] [--apply] [--changelog] [-c FILE] [--con
                           [--health] [-h] [--inside] [--install-timer] [--interval SECONDS]
                           [--io-latency [MS]] [--lang LANG] [--menu] [--no-collect] [--no-guests]
                           [--notify] [--report-err] [--sync-git MODE] [--sync-source FOLDER]
-                          [--top N] [--uninstall-timer] [-v] [--version] [--yes]
+                          [--theme N] [--top N] [--uninstall-timer] [-v] [--version] [--yes]
 
 What limits the performance of a Proxmox host (or any Linux server): processor, memory, disks,
 network, ZFS, guests — measured over a chosen duration, with a verdict, the answer to « are SSD
@@ -115,6 +115,10 @@ options:
                         it several times longer) or none; key SYNC_GIT
   --sync-source FOLDER  With --guest-sync: the copy of rlq-admin-tools to send (default: the
                         folder of this program); key SYNC_SOURCE
+  --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
+                        background; 2 = light background; 3 = dark background, high contrast; 4 =
+                        light background, high contrast (THEME in the configuration file or in
+                        app-default.conf)
   --top N               Number of guests shown, the busiest on the disks first (default: 8)
   --uninstall-timer     Remove the timer of --install-timer, then exit
   -v, --verbose         Show each command run

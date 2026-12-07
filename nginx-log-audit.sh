@@ -126,12 +126,12 @@
 
 set -euo pipefail
 # 2.69: SQLI_RE is used by the --ban path (preuves_ip), which runs before the --ban-sqli section: define it first.
-SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
 # PATH completed (2.x): under cron, PATH is limited to /usr/bin:/bin - ipset, iptables, nft, fail2ban-client, nginx
 # (in /usr/sbin, /sbin) were then not found. Added AT THE END: never hide a command already found.
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise stay reachable.)
 export PATH
+SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
 
 # grep_q: equivalent of "grep -q" WITHOUT the SIGPIPE race. "cmd | grep -q pattern" under "set -o pipefail" can
 # repondre FAUX alors que le motif est present : grep -q s'arrete a la premiere correspondance et ferme le tube ; si
@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.113.20261206.213745"
+readonly SCRIPT_VERSION="2.114.20261207.081148"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.

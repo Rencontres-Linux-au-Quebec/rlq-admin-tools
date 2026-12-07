@@ -51,7 +51,7 @@ journal_preparer() {                     # $1 file about to be created or replac
 }
 
 journal_restaurer() {                    # [--dry-run] : puts back the files, newest entry first; lines on stdout; 1 if an error
-    local dry="${1:-}" action fichier copie date rc=0 i
+    local dry="${1:-}" action fichier copie rc=0 i
     local -a lignes=()
     if [[ ! -r "$JOURNAL_FICHIER" ]]; then
         echo "aucun journal ($JOURNAL_FICHIER) : rien à restaurer"
@@ -59,7 +59,7 @@ journal_restaurer() {                    # [--dry-run] : puts back the files, ne
     fi
     mapfile -t lignes < "$JOURNAL_FICHIER"
     for (( i=${#lignes[@]}-1; i>=0; i-- )); do
-        IFS=$'\t' read -r action fichier copie date <<< "${lignes[$i]}"
+        IFS=$'\t' read -r action fichier copie _ <<< "${lignes[$i]}"
         if ! journal_sous_racine_autorisee "$fichier"; then
             echo "refusé (hors des racines autorisées) : $fichier"; rc=1; continue
         fi

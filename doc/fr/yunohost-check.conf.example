@@ -5,9 +5,15 @@
 # -c/--config FICHIER : ce fichier SEUL. Format : CLÉ=valeur, une par ligne ; # = commentaire. Ce fichier est LU, jamais exécuté.
 # --config-merge réécrit ce fichier d'après ce modèle, en gardant les valeurs.
 
-# Délai par requête, en secondes
-#TIMEOUT=15
-# Codes HTTP acceptés comme « vivant » (liste séparée par des espaces)
-#EXPECT_CODES=200 204 301 302 303 307 308 401 403
 # Échec si le certificat expire dans moins de N jours (mode externe)
 #CERT_ALERT_DAYS=14
+# Codes HTTP acceptés comme « vivant » (liste séparée par des espaces)
+#EXPECT_CODES=200 204 301 302 303 307 308 401 403
+# Langue des messages (--lang) : fr ou en (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+#LANGUAGE=fr
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# Délai par requête, en secondes
+#TIMEOUT=15
+# Affiche chaque commande externe lancée (-v, --verbose) : yes ou no
+#VERBOSE=no

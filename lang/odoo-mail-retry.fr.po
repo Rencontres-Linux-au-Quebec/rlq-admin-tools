@@ -432,3 +432,6 @@ msgstr "{sent} envoyés, {failed} non envoyés, {skipped} ignorés (intervalle d
 
 msgid "Resend ONE e-mail at a time, waiting for Odoo to send it and SECONDS between two e-mails (0: all at once, as before; key INTERVAL)"
 msgstr "Renvoie UN courriel à la fois, en attendant son envoi par Odoo et SECONDES entre deux courriels (0 : tous d'un coup, comme avant ; clé INTERVAL)"
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"

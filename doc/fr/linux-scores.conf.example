@@ -3,30 +3,33 @@
 # Lancez-le APRÈS collect-all-advise.sh : il lit les archives de cette collecte.
 
 # Jours gardés dans le rapport (défaut : tous les jours des journaux)
-# DAYS=14
+#DAYS=14
 
 # Hôtes audités avec Lynis (défaut : aucun, Lynis est alors ignoré).
 # nom=cible, séparés par des virgules :
 #   local          cette machine (l'hôte Proxmox)
 #   pct:VMID       un conteneur LXC, par « pct exec » (sur l'hôte Proxmox, en root)
 #   ssh:UTILISATEUR@HOTE  une machine virtuelle, par ssh avec sudo -n (connexion par clé, sudo sans mot de passe)
-# HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
+#HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
 
 # Rapport HTML (défaut : /var/lib/linux-scores/linux-scores.html)
-# HTML=/var/lib/linux-scores/linux-scores.html
+#HTML=/var/lib/linux-scores/linux-scores.html
 
 # Lecture de la collecte : les archives de collect-all-advise.sh (défaut : /var/lib/collect-all-advise), ou un dossier de journaux extraits
-# INPUT=/var/lib/collect-all-advise
+#INPUT=/var/lib/collect-all-advise
 
 # Langue des messages : fr ou en (défaut : fr)
-# LANGUAGE=fr
+#LANGUAGE=fr
 
 # Erreurs non comptées après un arrêt d'Odoo : les 5xx, requêtes lentes et erreurs d'Odoo ou de PostgreSQL écrites pendant un arrêt
 # d'Odoo (mise à jour, redémarrage) et ce nombre de secondes après ne comptent pas dans le pointage (défaut : 120)
-# OUTAGE_MARGIN=120
+#OUTAGE_MARGIN=120
 
 # Dossier des résultats : scores.tsv, linux-scores.html, lynis/ (défaut : /var/lib/linux-scores)
-# OUTPUT=/var/lib/linux-scores
+#OUTPUT=/var/lib/linux-scores
 
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # Année des lignes syslog, qui n'ont pas d'année (défaut : l'année courante)
-# YEAR=2026
+#YEAR=2026
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

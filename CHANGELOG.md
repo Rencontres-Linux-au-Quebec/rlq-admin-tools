@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.14.20261207.081148 - Common options, name and version first, error report
+
+- Title: Common options, name and version first, error report.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented; the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: pve-security-audit.py: first line "pve-security-audit.py vX" on the error output; --report-err with lancer_avec_rapport (apps/_rapport.py); --lang (--language kept as an alias); --menu (4 entries, --apply-security asks first); --theme; -v/--verbose (apps/_verbose.py); --version prints "pve-security-audit.py version X". Models: keys in alphabetical order, THEME, -v/--verbose listed.
+- Bugs fixed: none.
+- Safeguards and edge cases: --language still works (scripts and timers that use it are not broken).
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.13.20261207.074222 - Link of each vulnerability in the Identifiant column
 
 - Title: the Identifiant column holds the link of each vulnerability (NVD for a CVE, GitHub for a GHSA advisory) instead of the bare identifier.
@@ -146,6 +156,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.6.20261207.081148 - Common options, name and version first, error report
+
+- Title: Common options, name and version first, error report.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented; the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: linux-scores.py: first line "linux-scores.py vX" on the error output; --report-err with lancer_avec_rapport (apps/_rapport.py); --menu (3 entries), --theme, -v/--verbose (apps/_verbose.py); --lang shows LANG. Models: commented keys #KEY=value, THEME, -v/--verbose listed.
+- Bugs fixed: --config-merge found no commented key in the example ("# KEY="), so nothing could be merged.
+- Safeguards and edge cases: the report is not run with --help, --version or --changelog.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 0.5.20261201.091500 - Daily counters of the attacks that are not SQL injections, per address
 
 - Reason for the request: the administrator asked whether the programs count every attack of the night like the attempts on the passwords (PROD 105, night of 2026-12-01: 67.9.63.157 (15 600 requests from 01h to 04h: account forms displayed 138 times with redirect= to every blog post, /es/event?tags=[n,+3] enumerated, 23 slow requests up to 25.7 s and one error 500), the crawler of Meta on /blog/tag/a,b, a distributed network (1 or 2 requests per address, fake self-referer) and Google Cloud addresses looking for secret files). The report only counted the SQL injections.
@@ -197,6 +217,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## sqli-investigate.py
+
+### 0.5.20261207.081148 - Common options --menu and --theme
+
+- Title: Common options --menu and --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: sqli-investigate.py: --menu (apps/_menu.py: investigation, 50 addresses, without lookups), --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; lang/sqli-investigate.fr.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing apps/_menu.py or apps/_theme.py changes nothing.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 0.4.20261129.210614 - Reads the rotations compressed with xz (.xz) as well as gzip (.gz)
 
@@ -265,6 +295,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Repository conventions (CLAUDE.md)
 
+### 0.5.20261207.081148 - Common options of every program
+
+- Title: Common options of every program.
+- Reason for the request: the administrator asked to document the list of the common options and to make sure that every program has them.
+- Changes: CLAUDE.md, section 6: rule of the ten common options and their shared components (exception: nginx-tools-tests/run-all.sh). doc/fr and doc/en 00-overview.md: section "Options communes" / "Common options" (table: option, effect, configuration key). Help blocks of the documentation pages rewritten from the programs (build_docs.py --sync-help). Tests: new class OptionsCommunes in test_conventions.py (the ten options in each --help, and the two tables); RegleDesConfigurations knows the programs that read their own files or use apps/_config.py lire(); helpers.py sets NGINX_HARDENING_CRON_DIR; ENVIRONNEMENT declared in six test modules; ruff fixes in the tests; collect-all-advise.sh, linux-scores.py, nginx-link-page.sh, pve-security-audit.py and yunohost-check.sh added to the automatic checks; nginx-tools-tests/tools/shellcheck (0.11.0) added.
+- Bugs fixed: none in code.
+- Safeguards and edge cases: a program without one of the ten options fails the test, so a new program cannot forget them.
+- Checks performed: test_conventions, test_config_defaut, test_cles_modeles, test_config_commune; build_docs.py --check; no forbidden character in the added text.
+- Action required: none. Update the same rule in the instructions of the claude.ai project "Odoo-NGINX" if it is kept there.
+
 ### 0.4.20261204.143435 - One open pull request per program
 
 - Title: CLAUDE.md, section 9: one open pull request per program; a new change on a program that already has one is added to it.
@@ -314,6 +354,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none. Review the wording of the rules before merging.
 
 ## admin-menu.sh
+
+### 1.6.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: admin-menu.sh: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; --theme accepted by the option parser. doc/en and doc/fr admin-menu.conf.example: THEME, -v/--verbose listed.
+- Bugs fixed: none.
+- Safeguards and edge cases: a wrong --theme stops with code 2; theme 0 changes nothing; python3 runs only when a theme is asked.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.5.20261112.095005 - --help and the menu in the language chosen with --lang or the variables
 
@@ -612,6 +662,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-health-check.py
 
+### 2.39.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: app-health-check.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; apply_common_options(); French help in lang/app-health-check.fr.po. Models: THEME, and --traversal-only in the command-line options (it was missing).
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing apps/_theme.py changes nothing.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 2.38.20261115.170450 - Check of the limit of messages per SMTP session
 
 - Title: the health check reports the e-mails of Odoo refused because the SMTP server limits the number of messages per session.
@@ -786,6 +846,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-check.py
 
+### 2.30.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: app-log-check.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; apply_common_options(); lang/app-log-check.fr.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing apps/_theme.py changes nothing.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 2.29.20261112.082236 - New option --config-merge
 
 - Title: --config-merge rewrites the configuration file from the new default configuration, keeping its values.
@@ -870,6 +940,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.29.20261207.081148 - Common options --menu and --theme, error report, test conventions
+
+- Title: Common options --menu and --theme, error report, test conventions.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented; the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: collect-all-advise.sh: --menu (apps/_menu.sh, 4 entries), --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; --report-err (apps/_rapport.sh); the two and-or lines as if statements; help lines --no-security and --no-sqli-evidence in order; SC2016 directives on the commands that send single-quoted text to the container; startup line "Configuration lue : ... (le dernier l'emporte)"; comments name ~/.collect-all-advise.conf; no first-run question with --changelog, --help or --version. Models: keys in alphabetical order, THEME, -v/--verbose listed.
+- Bugs fixed: --changelog in a terminal without configuration asked the language question and never printed the colored version numbers: the first-run questions are skipped for the options that only print.
+- Safeguards and edge cases: the directives silence ShellCheck only; the text sent to the containers is unchanged.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.28.20261206.192735 - Option --config-merge, as on the other programs
 
@@ -3873,6 +3953,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-config-sync.py
 
+### 1.1.20261207.081148 - Common options --menu and --theme
+
+- Title: Common options --menu and --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: pve-config-sync.py: --menu (apps/_menu.py: --check, --diff, --history, synchronization with confirmation), --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; lang/pve-config-sync.fr.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: the synchronization from the menu asks first.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.0.20261204.171403 - Common files of /etc/default sent from the Proxmox host to every container and VM
 
 - Title: new program run on the Proxmox host: the common configuration files of /etc/default are installed in every LXC container and VM where they are missing, and merged where they exist.
@@ -3884,6 +3974,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## pve-watch.py
+
+### 1.2.20261207.081148 - Common options --menu and --theme
+
+- Title: Common options --menu and --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: pve-watch.py: --menu (apps/_menu.py: report, --alert-history, --notify with confirmation), --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; lang/pve-watch.fr.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: --notify from the menu asks first.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.1.20261204.223448 - Table columns aligned, French messages consistent, VM text readable
 
@@ -3928,6 +4028,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none.
 
 ## host-perf-audit.py
+
+### 1.32.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: host-perf-audit.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; lang/host-perf-audit.fr.po. Models: THEME, and --health, --install-timer, --no-collect, --notify, --uninstall-timer listed (they were missing).
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing apps/_theme.py changes nothing.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.31.20261125.075418 - Guest command: the warnings with their detail, and what to do for the known causes
 
@@ -4388,6 +4498,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-chat-post.py
 
+### 1.15.20261207.081148 - Common options --theme and --verbose
+
+- Title: Common options --theme and --verbose.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: odoo-chat-post.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; -v/--verbose (apps/_verbose.py: each external command and web request on the error output); lang/odoo-chat-post.fr.po. Models: THEME, -v/--verbose listed.
+- Bugs fixed: none.
+- Safeguards and edge cases: the modules of apps/ are traced too.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.14.20261112.082236 - New option --config-merge
 
 - Title: --config-merge rewrites the configuration file from the new default configuration, keeping its values.
@@ -4472,6 +4592,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.8.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-docs.py
+
+### 1.14.20261207.081148 - Common options --theme and --verbose
+
+- Title: Common options --theme and --verbose.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: odoo-docs.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; -v/--verbose (apps/_verbose.py); lang/odoo-docs.fr.po. Models: THEME, -v/--verbose and --output listed (--output was missing).
+- Bugs fixed: none.
+- Safeguards and edge cases: the modules of apps/ are traced too.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.13.20261205.224631 - Guide par profil dans chaque page de programme
 
@@ -4608,6 +4738,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-mail-retry.py
 
+### 1.23.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: odoo-mail-retry.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; lang/odoo-mail-retry.fr.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing apps/_theme.py changes nothing.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.22.20261115.172939 - Resend one e-mail at a time (--interval)
 
 - Title: --interval SECONDS resends the failed e-mails one by one, with a pause between them.
@@ -4712,6 +4852,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-warmup.py
 
+### 1.44.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: odoo-warmup.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; lang/odoo-warmup.fr.po; CHANGELOG section sorted newest first.
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing apps/_theme.py changes nothing.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.43.20261118.205214 - Lighter warm-up: static files checked once, half of the workers, runs written
 
 - Title: with rlq_preload_statics the static files are asked once each; the pages are asked again by half of the workers only; each run is written for app-log-live.py.
@@ -4808,19 +4958,6 @@ Earlier history was archived outside this repository when this file was created.
 - Checks: unit tests of the program (expected texts updated), test_i18n (every translated text has its entry).
 - Action required: none.
 
-### 1.35.20261028.222437 - Messages in English only: no French duplicate lines; catalogue entries updated
-
-- Title: English messages only (the French text comes from lang/odoo-warmup.fr.po); stale catalogue entries updated.
-- Reason: The English program printed some messages twice (English then French), and its catalogue had entries for older texts. The catalogue test (test_i18n) reported them.
-- Changes:
-  - Removed the French duplicate lines of the warm-up unit file, the Odoo-not-listening wait, the unreadable configuration file warning, the several-units error, the unit found message, and the no-process warning.
-  - lang/odoo-warmup.fr.po: entries for the English messages now printed; the systemd unit texts and the --systemd-install / --systemd-remove help are updated to the current code text.
-  - Files: odoo-warmup.py, lang/odoo-warmup.fr.po, CHANGELOG.md.
-- Bugs fixed: symptom: each message appeared in French too, and some French texts had no English source. Diagnosis: bilingual lines written by hand in the code, and catalogue entries for texts that had changed. Correction: English only in the code, catalogue updated.
-- Safeguards and edge cases: the French display is unchanged in the text; the systemd unit content is unchanged apart from its comment wording.
-- Checks: test_i18n (catalogues of the Python programs).
-- Action required: none.
-
 ### 1.36.20261028.214122 - --menu: English programs translate the menu and its help through their catalogue
 
 - Title: --menu: English programs translate the menu and its help through their catalogue.
@@ -4833,6 +4970,19 @@ Earlier history was archived outside this repository when this file was created.
 - Bugs fixed: symptom: test_i18n reported French text in the code of this English program. Diagnosis: the new menu strings were French in the code, but this program's code is English and its texts are translated through lang/. Correction: English strings plus catalogue entries.
 - Safeguards and edge cases: the menu labels, its confirmation and cancel messages follow the language of the program; the entries still run the same options as before.
 - Checks: test_i18n (catalogues), test_menu, test_config_defaut, the English help test of this program where it exists.
+- Action required: none.
+
+### 1.35.20261028.222437 - Messages in English only: no French duplicate lines; catalogue entries updated
+
+- Title: English messages only (the French text comes from lang/odoo-warmup.fr.po); stale catalogue entries updated.
+- Reason: The English program printed some messages twice (English then French), and its catalogue had entries for older texts. The catalogue test (test_i18n) reported them.
+- Changes:
+  - Removed the French duplicate lines of the warm-up unit file, the Odoo-not-listening wait, the unreadable configuration file warning, the several-units error, the unit found message, and the no-process warning.
+  - lang/odoo-warmup.fr.po: entries for the English messages now printed; the systemd unit texts and the --systemd-install / --systemd-remove help are updated to the current code text.
+  - Files: odoo-warmup.py, lang/odoo-warmup.fr.po, CHANGELOG.md.
+- Bugs fixed: symptom: each message appeared in French too, and some French texts had no English source. Diagnosis: bilingual lines written by hand in the code, and catalogue entries for texts that had changed. Correction: English only in the code, catalogue updated.
+- Safeguards and edge cases: the French display is unchanged in the text; the systemd unit content is unchanged apart from its comment wording.
+- Checks: test_i18n (catalogues of the Python programs).
 - Action required: none.
 
 ### 1.35.20261028.211449 - --menu: interactive menu of the usual operations
@@ -5340,6 +5490,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.101.20261207.081148 - Duplicate key removed in the French field aliases
+
+- Title: Duplicate key removed in the French field aliases.
+- Reason for the request: the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: web-monitor.py: one "envoyes" key in FIELD_ALIASES (ruff F601). CHANGELOG: the header 2.82b.20261029.212344 renamed 2.82.20261029.212344 (the order test could not read it).
+- Bugs fixed: none (same mapping).
+- Safeguards and edge cases: no other change.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 2.100.20261205.204137 - Alert history: the detail of an event is shown as it is (never translated word by word)
 
 - Title: --alert-history no longer translates words inside the lines of the journals and of the tools.
@@ -5571,7 +5731,7 @@ Earlier history was archived outside this repository when this file was created.
 - Safeguards and edge cases: the plural form is used for every count, including 1 ("1 erreurs"); a singular form for 1 is not generated (not requested).
 - Checks: unit tests of the program (expected texts updated), test_i18n (every translated text has its entry).
 - Action required: none.
-### 2.82b.20261029.212344 - Burst and shared thresholds read from apps/_seuils.py
+### 2.82.20261029.212344 - Burst and shared thresholds read from apps/_seuils.py
 
 - Title: Burst and shared thresholds read from apps/_seuils.py.
 - Reason: Burst thresholds must match app-log-live.py and the shared file, so that one change applies to both programs.
@@ -5676,6 +5836,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## zip-versions.py
 
+### 1.21.20261207.081148 - Common options --theme and --verbose
+
+- Title: Common options --theme and --verbose.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: zip-versions.py: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; -v/--verbose (apps/_verbose.py); lang/zip-versions.fr.po. Models: THEME, -v/--verbose listed.
+- Bugs fixed: none.
+- Safeguards and edge cases: the modules of apps/ are traced too.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.20.20261112.082236 - New option --config-merge
 
 - Title: --config-merge rewrites the configuration file from the new default configuration, keeping its values.
@@ -5751,6 +5921,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.15.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-backup.sh
+
+### 1.28.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: odoo-backup.sh: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr (help in the header, lang/odoo-backup.en.po).
+- Bugs fixed: none.
+- Safeguards and edge cases: a wrong --theme stops with code 2.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.27.20261117.143528 - HNE / HAE in the date of the backup
 
@@ -5867,6 +6047,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.19.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-update-module.sh
+
+### 1.43.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: odoo-update-module.sh: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr (lang/odoo-update-module.en.po). Models: THEME, and --busy-visitors, --remove-missing, --restart-only, --update-list, --yes listed (they were missing).
+- Bugs fixed: none.
+- Safeguards and edge cases: a wrong --theme stops with code 2.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.42.20261122.181500 - --update-list lists the modules not installed without code; new option --remove-missing
 
@@ -6347,6 +6537,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## yunohost-check.sh
 
+### 0.3.20261207.081148 - Common options, messages in French and English, shared error report
+
+- Title: Common options, messages in French and English, shared error report.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented; the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks; the administrator asked to use the common component apps/_rapport.sh for --report-err.
+- Changes: yunohost-check.sh: its own error summary removed, --report-err through apps/_rapport.sh; every message in French and English (t); --lang (then LANGUAGE, NGINX_TOOLS_LANG, LC_ALL / LC_MESSAGES / LANG); --menu (apps/_menu.sh); --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; -v/--verbose (curl, openssl, python3 shown before they run; key VERBOSE); /etc/default/app-default.conf read first (LANGUAGE, VERBOSE); help: -h, --help; --version prints "yunohost-check.sh version X"; startup line "Configuration lue : ... (le dernier l'emporte)"; certificate check keeps Ctrl+C (timeout --foreground); comments in English. Models: keys in alphabetical order, LANGUAGE, THEME, VERBOSE. Test: test_version_dynamique expects the new --version format.
+- Bugs fixed: --version and the first line did not follow the common format.
+- Safeguards and edge cases: the French messages checked by the tests (Aucune application, régression, changement) are unchanged.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 0.2.20261206.192819 - -c/--config and --config-merge, as on the other programs
 
 - Title: yunohost-check.sh gets -c/--config FILE and --config-merge, like the other programs.
@@ -6382,6 +6582,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.151.20261207.081148 - Common option --theme, ShellCheck clean, cron folder of the tests
+
+- Title: Common option --theme, ShellCheck clean, cron folder of the tests.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented; the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: nginx-hardening.sh: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr (lang/nginx-hardening.en.po); sed prefixes of three lists read in a loop; source directives for apps/_correctifs.sh and apps/_journal.sh; SC2086 and SC2012 directives; dns_cron_installer: NGINX_HARDENING_CRON_DIR (default /etc/cron.d); two messages without the long dash. apps/_journal.sh: unused variable removed. Models: THEME, and seven command-line options listed (--disable-ipv6, --enable-ipv6, --disable-nfs, --enable-nfs, --ipv6-accept, --ipv6-drop, --revert-base).
+- Bugs fixed: the test suite wrote /etc/cron.d/nginx-tools-dns on the test machine (cron pointing to a deleted test folder): the tests now set NGINX_HARDENING_CRON_DIR.
+- Safeguards and edge cases: without the variable the cron goes to /etc/cron.d as before.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 2.150.20261206.183411 - YunoHost: log_format moved to its own file (nginx -t "unknown log format")
 
@@ -7553,20 +7763,6 @@ Earlier history was archived outside this repository when this file was created.
 - Checks: nginx-tools-tests/test_dns_blanche.py (names read by Python and bash, change detection, outage fallback, --check writes nothing, option present); test_listes, test_alignement, test_ban_gate, test_nginx_hardening: OK.
 - Action required: none, unless a white list entry should be a DNS name: write the name in place of the IP.
 
-### 2.72.20261101.234513 - Visitor's security.txt file no longer refused (/.well-known/security.txt)
-
-- Title: /.well-known/security.txt (RFC 9116) is served by Odoo again instead of a 404 from nginx; the other files of /.well-known/ stay refused.
-- Reason: on 2026-11-01 a visitor requested /.well-known/security.txt (a standard file for reporting security issues). nginx refused it with a 404 and counted it as a probe in blocked-probes.log. On the DEV server nginx-catchall logged this address 16 times between 2026-10-04 and 2026-10-28; it was never banned, but the counts were false.
-- Changes:
-  - nginx/snippets/securite-commune.conf, rule "location ~ /\." (hidden files): exemption of the exact path /.well-known/security.txt only.
-  - nginx/snippets/securite-commune.conf, rule 5 (extensions .txt, .php, .env, etc.): the same exact path is excluded from the lookahead.
-  - nginx/VERSION: 1.18.20261101.234513.
-  - nginx-tools-tests/test_config_nginx.py: test_security_txt_seul_fichier_de_well_known_autorise (security.txt allowed; /.well-known/x.txt, /.well-known/.env, /.well-known/security.txt.php, /config.txt and /.well-known/security.txt.bak still refused).
-  - nginx-hardening.sh: SCRIPT_VERSION 2.72.20261101.234513 (the program installs the files of nginx/).
-- Bugs fixed: symptom: 404 and false probe counts for /.well-known/security.txt. Diagnosis: two rules refuse it, the hidden-files rule (any "/." in the path) and the extension rule (".txt"). Fix: an exemption limited to this one path in both rules.
-- Safeguards and edge cases: the exemption is an exact path (no prefix), so /.well-known/.env, /.well-known/x.txt or /.well-known/security.txt.php stay refused. The file itself is not created by this change: a site without security.txt still answers 404, through Odoo.
-- Checks performed: test_config_nginx, class RegleWordPress: 4 tests OK, with NGINX_ODOO_DIR pointing to nginx/. The module as a whole gives the same 4 failures and 8 errors as before this change, because the private nginx-odoo configuration is not in the repository (checked by running the tests before and after the change). bash -n on nginx-hardening.sh.
-- Action required: run sudo nginx-hardening.sh --update on each Odoo server to deploy the new securite-commune.conf (review the diff, then confirm). Then curl -sI https://<domaine>/.well-known/security.txt must no longer return a 404 from nginx (Odoo's answer, 404 or 200, is normal). Creating a security.txt file on the site is a separate decision, not part of this change.
 ### 2.74.20261101.231500 - Retour arrière : écho et effacement rétablis avant chaque réponse
 
 - Title: each question of nginx-hardening.sh (yes/no, menus, text answers, the SMTP setup question) restores echo and erase first.
@@ -7593,6 +7789,21 @@ Earlier history was archived outside this repository when this file was created.
   - --check (CHECK_ONLY) writes nothing, as before.
 - Checks: test_cdn_config (6 tests); bash -n OK. The writing itself was not run on a real server.
 - Action required: none. To set cloudflare permanently, run --update --cdn cloudflare once on each server.
+
+### 2.72.20261101.234513 - Visitor's security.txt file no longer refused (/.well-known/security.txt)
+
+- Title: /.well-known/security.txt (RFC 9116) is served by Odoo again instead of a 404 from nginx; the other files of /.well-known/ stay refused.
+- Reason: on 2026-11-01 a visitor requested /.well-known/security.txt (a standard file for reporting security issues). nginx refused it with a 404 and counted it as a probe in blocked-probes.log. On the DEV server nginx-catchall logged this address 16 times between 2026-10-04 and 2026-10-28; it was never banned, but the counts were false.
+- Changes:
+  - nginx/snippets/securite-commune.conf, rule "location ~ /\." (hidden files): exemption of the exact path /.well-known/security.txt only.
+  - nginx/snippets/securite-commune.conf, rule 5 (extensions .txt, .php, .env, etc.): the same exact path is excluded from the lookahead.
+  - nginx/VERSION: 1.18.20261101.234513.
+  - nginx-tools-tests/test_config_nginx.py: test_security_txt_seul_fichier_de_well_known_autorise (security.txt allowed; /.well-known/x.txt, /.well-known/.env, /.well-known/security.txt.php, /config.txt and /.well-known/security.txt.bak still refused).
+  - nginx-hardening.sh: SCRIPT_VERSION 2.72.20261101.234513 (the program installs the files of nginx/).
+- Bugs fixed: symptom: 404 and false probe counts for /.well-known/security.txt. Diagnosis: two rules refuse it, the hidden-files rule (any "/." in the path) and the extension rule (".txt"). Fix: an exemption limited to this one path in both rules.
+- Safeguards and edge cases: the exemption is an exact path (no prefix), so /.well-known/.env, /.well-known/x.txt or /.well-known/security.txt.php stay refused. The file itself is not created by this change: a site without security.txt still answers 404, through Odoo.
+- Checks performed: test_config_nginx, class RegleWordPress: 4 tests OK, with NGINX_ODOO_DIR pointing to nginx/. The module as a whole gives the same 4 failures and 8 errors as before this change, because the private nginx-odoo configuration is not in the repository (checked by running the tests before and after the change). bash -n on nginx-hardening.sh.
+- Action required: run sudo nginx-hardening.sh --update on each Odoo server to deploy the new securite-commune.conf (review the diff, then confirm). Then curl -sI https://<domaine>/.well-known/security.txt must no longer return a 404 from nginx (Odoo's answer, 404 or 200, is normal). Creating a security.txt file on the site is a separate decision, not part of this change.
 
 ### 2.72.20261101.213902 - CDN setting read from the configuration file
 
@@ -7844,6 +8055,7 @@ Earlier history was archived outside this repository when this file was created.
 - Files: nginx-hardening.sh, CHANGELOG.md, nginx-tools-tests/test_nginx_uri.py.
 - Checks: test_nginx_uri (6 tests, including: no terminal and no --yes = nothing changed); with a pseudo terminal: answer n changes nothing, answer o writes the file and reloads (stub nginx). ShellCheck 0.11.0: clean.
 - Action required: to check the current refusal: grep location /etc/nginx/snippets/uri-desactivees.conf. To undo: --enable-uri /shop --update (asks first).
+
 ### 2.60.20261028.170500 - --disable-uri and --enable-uri: refuse a path of the Odoo site
 
 - Title: Refuse (404) a path of the Odoo site in every language, for example /shop, with --disable-uri; --enable-uri removes the refusal.
@@ -8003,6 +8215,16 @@ Earlier history was archived outside this repository when this file was created.
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.63.20261207.081148 - Common options --menu, --theme, --verbose, error report
+
+- Title: Common options --menu, --theme, --verbose, error report.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented; the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: nginx-link-page.sh: --menu (apps/_menu.sh, 4 entries, --update asks first), --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr, -v/--verbose (apt-get, certbot, curl, git, nginx, openssl, python3, systemctl and wget shown before they run); --report-err (apps/_rapport.sh); unused C_CYAN removed; printf instead of echo of a command; the two "timeout 180 git clone" keep Ctrl+C (--foreground). Models: THEME, -v/--verbose listed.
+- Bugs fixed: Ctrl+C did nothing during a git clone until its time limit: timeout --foreground.
+- Safeguards and edge cases: a command missing on the machine is not wrapped, so its absence is still detected.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.62.20261129.210614 - Reads the rotations compressed with xz (.xz)
 
@@ -8763,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.114.20261207.081148 - PATH completed before the other definitions
+
+- Title: PATH completed before the other definitions.
+- Reason for the request: the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: nginx-log-audit.sh: SQLI_RE moved after the export PATH line (unchanged); CHANGELOG section sorted newest first.
+- Bugs fixed: none (no behaviour change).
+- Safeguards and edge cases: SQLI_RE is still defined before its first use.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 2.113.20261206.213745 - Gate: already-blocked address accepted, real score shown
 
 - Reason for the request: `nginx-log-audit.sh --ban IP` on yuno refused 20.203.138.156 with "score inférieur à 3/7" while the investigation showed "Score 5/7", and the address was already blocked in iptables. The request was a no-op, so refusing it was wrong.
@@ -9332,15 +9564,6 @@ Earlier history was archived outside this repository when this file was created.
 - Checks performed: bash -n; ChkNginxLogs272 (3 tests) [OK]; the new messages have their English entry (the other missing entries of lang/nginx-log-audit.en.po already exist on main).
 - Action required: none.
 
-### 2.69.20261101.234513 - Fail2ban section lists the banned addresses, not only their number
-
-- Title: the fail2ban check of the "AUTRES POINTS A RE-VERIFIER" report now shows the banned addresses of each jail.
-- Reason: the report gave the number of banned addresses per jail (for example "4 IP bannies en ce moment") but not the addresses, so the administrator had to run fail2ban-client status for each jail by hand to check them.
-- Changes: revue_controles(), section 2 (jails fail2ban): the line "Banned IP list" of fail2ban-client status <jail> is printed under the count of each jail. Read-only, no change of ban.
-- Bugs fixed: none (enhancement).
-- Safeguards and edge cases: if a jail has no banned address, nothing more is printed. The count line is unchanged.
-- Checks performed: bash -n on nginx-log-audit.sh. No new text is displayed, so the translation catalogues are unchanged.
-- Action required: none.
 ### 2.71.20261101.231500 - Retour arrière : écho et effacement rétablis avant chaque réponse
 
 - Title: the answer questions (demander_oui, demander_texte, the ban exception word) restore echo and erase first.
@@ -9350,6 +9573,7 @@ Earlier history was archived outside this repository when this file was created.
 - Safeguards and edge cases: Without a terminal (pipe, cron, stdin not a tty): nothing is changed, the programs behave as before. Stdin and /dev/tty redirections are guarded with || true (set -e). Password prompts (read -s) are not changed. The helper is defined in apps/_i18n.sh; a program without that file gets a no-op fallback. The BANNIR typing is unchanged in its rule (it still refuses without a terminal).
 - Checks performed: bash -n; nginx-tools-tests/test_saisie_terminal.py (new, static): every interactive read -p / read -e of the Bash programs has tty_ligne on its line; tty_ligne is defined and sets icanon echo echoe; saisie() is defined and used by the i18n context; apps/_menu.py has its own line reader; versions.
 - Action required from the user: none.
+
 ### 2.71.20261101.222709 - Repeat offenders are investigated, never banned in this report
 
 - Title: the section "Récidivistes fail2ban à surveiller" investigates each repeat offender and no longer bans from the report.
@@ -9393,6 +9617,16 @@ Earlier history was archived outside this repository when this file was created.
   - The count of sensitive requests now ignores plain .php3/.php4 suffixes; genuine probes of WordPress and .env paths are still counted.
 - Checks: test_ban_gate (9 tests OK); test_nginx_log_audit (50 tests OK); bash -n OK.
 - Action required: web-monitor.py still recommends bans from recidivism without the investigation; that is a separate pull request to come. Do not ban 132.196.59.85 (answer N).
+
+### 2.69.20261101.234513 - Fail2ban section lists the banned addresses, not only their number
+
+- Title: the fail2ban check of the "AUTRES POINTS A RE-VERIFIER" report now shows the banned addresses of each jail.
+- Reason: the report gave the number of banned addresses per jail (for example "4 IP bannies en ce moment") but not the addresses, so the administrator had to run fail2ban-client status for each jail by hand to check them.
+- Changes: revue_controles(), section 2 (jails fail2ban): the line "Banned IP list" of fail2ban-client status <jail> is printed under the count of each jail. Read-only, no change of ban.
+- Bugs fixed: none (enhancement).
+- Safeguards and edge cases: if a jail has no banned address, nothing more is printed. The count line is unchanged.
+- Checks performed: bash -n on nginx-log-audit.sh. No new text is displayed, so the translation catalogues are unchanged.
+- Action required: none.
 
 ### 2.69.20261101.204354 - No bulk ban: every ban re-checked, evidence required, typed exception
 
@@ -9908,6 +10142,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.37.20261207.081148 - Common option --theme
+
+- Title: Common option --theme.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: sync-crowdsec-blocklist.sh: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr (lang/sync-crowdsec-blocklist.en.po); the two "timeout 3 python3" keep Ctrl+C (--foreground).
+- Bugs fixed: Ctrl+C waited for the name lookup to end: timeout --foreground.
+- Safeguards and edge cases: none.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.36.20261202.233836 - Reverse DNS name shown for each blocked address in --blocked
 
 - Reason for the request: the administrator asked for the DNS name of the addresses of the CrowdSec list shown by --blocked (PROD, 2026-12-02). The DNS name is only a hint: a PTR record can be set by anyone and whois gives only the owner of the address block.
@@ -10037,6 +10281,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.13.20261207.081148 - Common option --theme, test conventions
+
+- Title: Common option --theme, test conventions.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented; the test suite (test_conventions, ShellCheck, ruff) must pass with no failure after the programs were added to its automatic checks.
+- Changes: system-hardening.sh: --theme N (common option: apps/_theme.py / apps/_theme.sh), with its help line and the key THEME in doc/en and doc/fr; IPv4 restore line and the two fail2ban checks as if statements; blocking list printed in a loop; printf in the cancel line. Models: THEME, and --collect-account, --collect-key, --ipv6-accept, --ipv6-drop, --sudo-roles, --yes listed (they were missing).
+- Bugs fixed: none.
+- Safeguards and edge cases: same branches, same output.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ### 1.12.20261206.172243 - fail2ban: refused or lifted addresses are not failures
 
@@ -10300,6 +10554,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## apps/_theme.py
 
+### 1.1.20261207.081148 - Common option --theme for every program
+
+- Title: Common option --theme for every program.
+- Reason for the request: the administrator asked that every program have the common options (--changelog, -c/--config, --config-merge, -h/--help, --lang, --menu, --report-err, --theme, -v/--verbose, --version), and that the list be documented.
+- Changes: apps/_theme.py: choose() (--theme, THEME of the configuration, THEME of app-default.conf, NGINX_TOOLS_THEME, 0), install() (sys.stdout and sys.stderr show every SGR code in the theme), HELP (French and English), command --choose for the bash programs. New apps/_theme.sh: theme_appliquer PROGRAM ARGS rewrites the C_* color variables of a bash program.
+- Bugs fixed: none.
+- Safeguards and edge cases: a wrong value in a file is reported and ignored; with -c only that file is read; python3 runs only when a theme is asked.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
+
 ### 1.0.20261103.112517 - Color themes shared by the programs
 
 - Title: Color themes shared by the programs.
@@ -10312,6 +10576,18 @@ Earlier history was archived outside this repository when this file was created.
 - Safeguards and edge cases: theme 0 returns every code unchanged; a value outside 0 to 4 is an error (parse_theme); an invalid NGINX_TOOLS_THEME in the environment means theme 0; no color is written by the module itself except in --demo.
 - Checks performed: test_theme.py checks, for each theme, the contrast of every color code written by app-log-live.py, web-monitor.py and nginx-log-audit.sh (and of the style tables), reverse videos, backgrounds, priority of the sources.
 - Action required from the user: none.
+
+## apps/_verbose.py
+
+### 1.0.20261207.081148 - Common option -v/--verbose of the Python programs
+
+- Title: Common option -v/--verbose of the Python programs.
+- Reason for the request: the administrator asked that every program have -v/--verbose with the same meaning.
+- Changes: new apps/_verbose.py: enable() shows on the error output each external command (subprocess) and each web request (urllib), also those of the shared modules of apps/; HELP in French and English. Used by linux-scores.py, odoo-chat-post.py, odoo-docs.py, pve-security-audit.py, zip-versions.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: calling enable() twice changes nothing; the programs that already had their own --verbose keep it.
+- Checks performed: bash -n or py_compile; ShellCheck 0.11.0 and ruff clean; --help shows the ten common options (test OptionsCommunes); test_conventions, test_config_defaut, test_cles_modeles.
+- Action required: none.
 
 ## apps/_seuils.py
 

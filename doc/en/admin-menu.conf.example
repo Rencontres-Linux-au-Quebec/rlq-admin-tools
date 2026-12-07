@@ -4,7 +4,10 @@
 # --lang LANG (1.5) has priority over this key, then ADMIN_MENU_LANG and NGINX_TOOLS_LANG
 #LANGUAGE=auto          # en, fr or auto (auto: LC_ALL, then LC_MESSAGES, then LANG)
 #PROGRAMS=              # programs to offer, separated by spaces (empty: every program of the folder that has --menu)
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 #VERBOSE=no             # yes: print each command launched (also passed to the programs)
 
 # --- Command-line options ONLY (actions or one-off settings: no key here) ---
 #   --config-merge  Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+#   -v, --verbose  show each external command run (and each web request for the Python programs)

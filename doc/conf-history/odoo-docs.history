@@ -2,6 +2,7 @@
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history odoo-docs
 052f91cba63e5cfb
+064ee3c9f934eefb
 06caf8a4031e536d
 0aaefbff15fdd887
 0db6d1fdd3a2d82a
@@ -16,7 +17,9 @@
 369621de62985a40
 3822e6d86987949e
 415427f95f24ae80
+49d0de368dd5673e
 4e94413f4109295f
+4f6797ef811cda91
 5d10db21397fa7db
 6354d5b0709b9131
 68408373d56c4238
@@ -25,6 +28,7 @@
 7768dafb615f10e9
 7a8e8d4cd05cf059
 7ac8968075362336
+817c87198cde3afb
 83577f1af8c23d8f
 8569cfcd3fdcc251
 882c7d380fb52c46
@@ -34,17 +38,22 @@
 9541d72475cf673e
 9e2ac0741fe8ebfe
 9e6836c350b12e32
+a08c197af4b6555e
 a7d6855d831b84f0
 a8e08abcd29bef41
 acdc084700a42646
 b4a33dfe52c3dfb6
+c19fd4b7236b035a
 c3f855e52d1189d8
 c5d8779c8db728fc
+c9259b651eb2b23d
 d08f88df745fa795
 d6ee68382b8753f6
+ead35eeb0c8506ff
 ebb7037d45cb1927
 ee49bfcc16206741
 f170f56805b83050
 f635220a5b21bb1e
+fa4d74898e7771c2
 fc6788b632b02761
 fe2cf7a1ec892358

@@ -57,6 +57,7 @@
 #   --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,
 #                                p. ex. shared_preload_libraries) ; attend qu'il accepte les connexions avant de relancer Odoo
 #   --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
+#   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
 #   --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
 #   --update-list                mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
 #                                arrêter Odoo : « odoo shell » sous le compte du service ; affiche les modules non installés dont le code n'est plus sur le disque
@@ -111,7 +112,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="1.42.20261122.181500"
+readonly SCRIPT_VERSION="1.43.20261207.081148"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -145,6 +146,12 @@ if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then
     C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_RESET=$'\x1b[0m'
     C_CYAN=$'\x1b[1;36m'; C_BOLD=$'\x1b[1m'; C_DIM=$'\x1b[90m'
 else C_RED=""; C_YELLOW=""; C_GREEN=""; C_RESET=""; C_CYAN=""; C_BOLD=""; C_DIM=""; fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer odoo-update-module "$@"
+fi
 
 # --- Options -----------------------------------------------------------------------------------------------------------
 SERVICE=""; SERVICE_DETECTE=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
@@ -252,6 +259,8 @@ while [[ $# -gt 0 ]]; do
         --restart-only) RESTART_ONLY=1; shift ;;
         --restart-postgresql) RESTART_ONLY=1; RESTART_PG=1; shift ;;
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         --service) SERVICE="${2:-}"; shift 2 ;;
         --timeout) TIMEOUT="${2:-}"; shift 2 ;;
         --update-list) UPDATE_LIST=1; shift ;;                  # 1.41: list of the applications updated, Odoo not stopped

@@ -99,7 +99,7 @@ Le programme ne modifie jamais Odoo. Pour renvoyer les courriels en échec, voir
 usage : app-log-check.py [--anonymize] [--app NAME] [--by-hour] [--changelog] [-c FILE]
                         [--config-merge] [--days N] [--errors-only] [--full-trace] [-h] [--init]
                         [--lang LANG] [--last HOURS] [--menu] [--namespace NAMESPACE]
-                        [--report-err] [--service SERVICE] [--top N] [-v] [--version]
+                        [--report-err] [--service SERVICE] [--theme N] [--top N] [-v] [--version]
 
 Analyse le journal systemd d'Odoo pour attaques protocole et traces Python.
 
@@ -138,6 +138,10 @@ options :
                         version, serveur, échecs, avertissements)
   --service SERVICE     Unité systemd à interroger (défaut : auto-détection parmi
                         erplibre.service, erplibre_erplibre.service)
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans le fichier de configuration ou dans
+                        app-default.conf)
   --top N               Avec --by-hour : pages et messages affichés (défaut : 15)
   -v, --verbose         Affiche chaque commande externe executee (journalctl, systemctl)
   --version             affiche la version et quitte

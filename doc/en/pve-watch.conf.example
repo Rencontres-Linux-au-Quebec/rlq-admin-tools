@@ -51,5 +51,7 @@
 #STORAGE_WARN=85
 # --tasks-hours: failed Proxmox tasks of the last HOURS hours
 #TASKS_HOURS=24
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # --verbose: show each command run
 #VERBOSE=no

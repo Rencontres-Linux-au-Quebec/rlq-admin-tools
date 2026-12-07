@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.36.20261202.233836"
+readonly SCRIPT_VERSION="1.37.20261207.081148"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -253,6 +253,7 @@ Options (par ordre alphabétique) :
   --source URL                 autre source de la liste
   --stale-days N               âge au-delà duquel la liste est signalée périmée
   --status                     état : dernière synchronisation, échec en cours, taille, IP protégées
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --top N                      avec --blocked : nombre d'IP affichées
   --ufw-hook                   installer le crochet ufw (règles réinsérées à chaque rechargement d'ufw)
   --ufw-hook-remove            retirer le crochet ufw
@@ -264,6 +265,8 @@ AIDE
             exit 0
             ;;
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         *) echo "Argument inconnu: $1" >&2; exit 1 ;;
     esac
 done
@@ -312,6 +315,12 @@ if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then
     C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_CYAN=$'\x1b[1;36m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_YELLOW=""; C_GREEN=""; C_CYAN=""; C_RESET=""
+fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer sync-crowdsec-blocklist "$@"
 fi
 
 # --- Utilitaires ----------------------------------------------------------------------------------------------------
@@ -882,7 +891,7 @@ nom_dns_ip() {
         if (( age < 0 || age >= limite )); then ligne=""; fi
     fi
     if [[ -z "$ligne" ]]; then
-        nom=$(timeout 3 python3 -c 'import socket, sys
+        nom=$(timeout --foreground 3 python3 -c 'import socket, sys
 try:
     print(socket.gethostbyaddr(sys.argv[1])[0])
 except OSError:
@@ -895,7 +904,7 @@ except OSError:
         return 0
     fi
     if [[ "$nom" =~ $re ]]; then
-        if timeout 3 python3 -c 'import socket, sys
+        if timeout --foreground 3 python3 -c 'import socket, sys
 sys.exit(0 if sys.argv[2] in socket.gethostbyname_ex(sys.argv[1])[2] else 1)' "${nom%.}" "$ip" 2>/dev/null; then
             verif=" (bot vérifié : le nom renvoie cette IP)"
         else

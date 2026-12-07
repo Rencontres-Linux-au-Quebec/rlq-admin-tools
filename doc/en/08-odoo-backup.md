@@ -50,6 +50,7 @@ Options (in alphabetical order):
                                = refusal)
   --status                     backups present, age of the latest, timer, copy off the server
   --test-restore               restore the latest backup into a temporary database, check, delete
+  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --times "HH:MM ..."          times of the automatic backups, one or more per day (e.g. --times "09:00 16:00 23:00";
                                default: TIMER_TIME of the file) — to be used with --install-timer
   --uninstall-timer            remove the automatic backup

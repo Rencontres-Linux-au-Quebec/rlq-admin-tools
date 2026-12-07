@@ -66,7 +66,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.38.20261115.170450"
+__version__ = "2.39.20261207.081148"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1631,6 +1631,27 @@ MENU_ENTREES = [
 ]
 
 
+
+def apply_common_options(args, program, trace=False):
+    """Common options --theme (apps/_theme.py) and, with trace, -v/--verbose (apps/_verbose.py). A missing module changes nothing."""
+    import importlib.util
+
+    def shared(name):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPT_DIR, "apps", name + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    try:
+        shared("_theme").install(getattr(args, "theme", None), program, getattr(args, "config", None))
+    except (OSError, ImportError):
+        pass
+    if trace and getattr(args, "verbose", False):
+        try:
+            shared("_verbose").enable()
+        except (OSError, ImportError):
+            pass
+
+
 def main():
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(description="Health check of nginx + Odoo")
     parser.add_argument("--menu", action="store_true", help="interactive menu of the common operations (dialog if installed; terminal required)")
@@ -1670,7 +1691,10 @@ def main():
     parser.add_argument("--config-merge", action="store_true",
                         help="Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file "
                              "read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit")
+    parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
+                        help="Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)")
     args = parser.parse_args()
+    apply_common_options(args, "app-health-check")            # common options --theme and -v/--verbose
     if args.menu:
         import importlib.util as _ilu
         _spec = _ilu.spec_from_file_location("_menu", os.path.join(SCRIPT_DIR, "apps", "_menu.py"))

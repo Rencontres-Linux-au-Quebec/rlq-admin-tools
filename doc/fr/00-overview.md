@@ -8,6 +8,7 @@
 - [Les programmes](#les-programmes)
 - [Qui doit être root](#qui-doit-être-root)
 - [Conventions communes](#conventions-communes)
+- [Options communes](#options-communes)
 - [Installation (administrateur)](#installation-administrateur)
 - [Prérequis](#prérequis)
 
@@ -74,6 +75,25 @@ Un programme qui modifie le système refuse de démarrer sans root, avant tout t
 - **`--anonymize`** : remplace adresses IP, courriels et identifiants par des pseudonymes stables, pour partager une sortie sans révéler les personnes.
 - **`--report-err`** : rapport à copier-coller pour signaler un problème.
 - **Ctrl+C** demande toujours confirmation avant d'arrêter.
+
+## Options communes
+
+Chaque programme d'administration a ces dix options, avec le même sens partout. Un test de la suite (`test_conventions`, `OptionsCommunes`) vérifie que chaque programme les affiche dans son `--help`.
+
+| Option | Effet | Clé de configuration |
+|---|---|---|
+| `--changelog` | Affiche la section du programme dans `CHANGELOG.md`, version la plus récente en premier ; numéros de version en couleur dans un terminal seulement | aucune |
+| `-c, --config FICHIER` | Lit ce fichier de configuration SEUL (au lieu de `/etc/default/NOM.conf` et `~/.NOM.conf`) | aucune |
+| `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord), puis quitte | aucune |
+| `-h, --help` | Affiche l'aide : options par ordre alphabétique, en couleur dans un terminal | aucune |
+| `--lang LANG` | Langue des messages : `fr` ou `en` | `LANGUAGE` |
+| `--menu` | Menu interactif des opérations courantes du programme (`dialog` s'il est installé, sinon texte ; terminal requis) | aucune |
+| `--report-err` | À la fin, affiche un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements) | aucune |
+| `--theme N` | Thème de couleurs : `0` couleurs du terminal (défaut), `1` fond sombre, `2` fond clair, `3` et `4` contraste élevé | `THEME` |
+| `-v, --verbose` | Affiche chaque commande externe lancée (et chaque requête web pour les programmes Python) sur la sortie d'erreur | `VERBOSE` (là où le programme la lit) |
+| `--version` | Affiche le nom et la version du programme | aucune |
+
+`LANGUAGE`, `THEME` et `VERBOSE` peuvent aussi être réglées une fois pour tous les programmes dans `/etc/default/app-default.conf` ; le fichier du programme l'emporte, et la ligne de commande l'emporte sur les deux. D'autres options présentes dans beaucoup de programmes gardent un sens propre à chacun : `--anonymize` (seulement là où la sortie contient des adresses, des courriels ou des identifiants), `--yes`, `--dry-run`, `--install-timer`. Le lanceur de tests `nginx-tools-tests/run-all.sh` n'est pas un programme d'administration et n'a qu'une partie de ces options.
 
 ## Installation (administrateur)
 

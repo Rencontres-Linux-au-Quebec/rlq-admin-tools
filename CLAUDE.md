@@ -48,6 +48,7 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 - Toujours en anglais, triées par ordre alphabétique dans l'aide.
 - Affichées en couleur dans l'aide, sauf si la sortie est redirigée.
 - Chaque nouvelle option est insérée au bon rang alphabétique dans l'aide.
+- Options communes : chaque programme d'administration a ces dix options, avec le même sens partout (liste détaillée dans `doc/fr/00-overview.md`, section « Options communes ») : `--changelog`, `-c, --config FICHIER`, `--config-merge`, `-h, --help`, `--lang LANG`, `--menu`, `--report-err`, `--theme N`, `-v, --verbose`, `--version`. Composants partagés : `apps/_theme.py` et `apps/_theme.sh` (`--theme`), `apps/_menu.py` et `apps/_menu.sh` (`--menu`), `apps/_rapport.py` et `apps/_rapport.sh` (`--report-err`), `apps/_verbose.py` (`--verbose` des programmes Python), `apps/_config.py` (`--config-merge`). Un nouveau programme les a dès sa première version ; le test `OptionsCommunes` de `test_conventions.py` le vérifie. Exception : le lanceur de tests `nginx-tools-tests/run-all.sh`.
 
 ## 7. Options --version et --changelog
 

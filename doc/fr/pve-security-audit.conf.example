@@ -18,30 +18,32 @@
 #
 # Secrets are never written here: GITHUB_TOKEN_FILE, NVD_API_KEY_FILE and SMTP_PASSWORD_FILE name files that hold them.
 
-# Message language: fr, en or both. Commented: the LANG variable chooses (fr_* gives fr, en_* gives en, other locales give both).
-#LANGUAGE=fr
 APT_REFRESH=yes
-DOCKER_SCAN=yes
-TRIVY_INSTALL=yes
 CACHE_DIR=/var/cache/pve-security-audit
 CACHE_TTL_HOURS=6
-REPORT_DIR=/var/log/pve-security-audit
-SEVERITY_MIN=high
-WINDOW_DAYS=90
 CVE_DATES=yes
 CVE_DATES_MAX=300
-WATCH_KEYWORDS=linux kernel,odoo,bigbluebutton,yunohost,python,openjdk,php,openssl
-EXCLUDE=
-MAIL_TO=
+DOCKER_SCAN=yes
 EMAIL_FROM=pve-security-audit@localhost
 EMAIL_POLICY=always
+EXCLUDE=
+GITHUB_TOKEN_FILE=
+# Message language: fr, en or both. Commented: the LANG variable chooses (fr_* gives fr, en_* gives en, other locales give both).
+#LANGUAGE=fr
+MAIL_TO=
+NVD_API_KEY_FILE=
+REPORT_DIR=/var/log/pve-security-audit
+SEVERITY_MIN=high
 SMTP_HOST=localhost
+SMTP_PASSWORD_FILE=
 SMTP_PORT=25
 SMTP_STARTTLS=no
 SMTP_USER=
-SMTP_PASSWORD_FILE=
-GITHUB_TOKEN_FILE=
-NVD_API_KEY_FILE=
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+TRIVY_INSTALL=yes
+WATCH_KEYWORDS=linux kernel,odoo,bigbluebutton,yunohost,python,openjdk,php,openssl
+WINDOW_DAYS=90
 
 # Per guest (VMID = number of the container or VM):
 # TRANSPORT_101=pct
@@ -51,3 +53,4 @@ NVD_API_KEY_FILE=
 # SSH_TARGET_202=root@bbb.example.org
 # SSH_KEY_202=/root/.ssh/id_ed25519
 # SSH_PORT_202=22
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

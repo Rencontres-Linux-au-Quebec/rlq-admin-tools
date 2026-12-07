@@ -5,54 +5,57 @@
 # -c/--config FICHIER : ce fichier SEUL. Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs ;
 # booléens : yes / no. Ce fichier est LU, jamais exécuté. --config-merge réécrit ce fichier d'après ce modèle, en gardant les valeurs.
 
-# Langue des messages et des rapports (fr ou en)
-#LANGUAGE=fr
-# Dossier des rapports
-#DEST=
-# Nombre de jours analysés, de 1 à 366
-#DAYS=2
-# Machines analysées (expression régulière, .* pour toutes)
-#NAME_REGEX=bbb|odoo
-# app-log-live.py sur les machines
-#PROGRAM=/opt/rlq-admin-tools/app-log-live.py
-# Compte SSH des machines virtuelles (sudo sans mot de passe requis)
-#SSH_USER=root
-# Minuteur quotidien (yes ou no) et son heure
-#TIMER=no
-#TIMER_TIME=03:30
 
 # yes ou no (--anonymize / --no-anonymize)
 #ANONYMIZE=yes
 # yes ou no (--no-archive)
 #ARCHIVE=yes
+# Nombre de jours analysés, de 1 à 366
+#DAYS=2
+# Dossier des rapports
+#DEST=
+# Langue des messages et des rapports (fr ou en)
+#LANGUAGE=fr
 # yes ou no (--no-logs) : journaux bruts de l'hôte, archivés dans /var/lib/collect-all-advise/
 #LOGS=yes
 # yes ou no (--no-lxc-logs) : journaux de nos programmes (LXC_LOG_PATHS) de chaque conteneur LXC en marche, archive *.lxc-logs.tar.xz
 #LXC_LOGS=yes
 # Chemins ou motifs cherchés dans chaque LXC, séparés par des espaces (vide : liste par défaut du programme)
 #LXC_LOG_PATHS=
+# Machines analysées (expression régulière, .* pour toutes)
+#NAME_REGEX=bbb|odoo
+# Dossiers git du code Odoo, séparés par des espaces (vide : dossier de travail d'odoo-bin en marche)
+#ODOO_GIT_DIRS=
+# odoo-sql-maint dans un conteneur Odoo
+#ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint
+# app-log-live.py sur les machines
+#PROGRAM=/opt/rlq-admin-tools/app-log-live.py
+# yes ou no (--no-security) : mises à jour de sécurité en attente de l'hôte et des machines
+#SECURITY=yes
 # yes ou no (--no-sqli-evidence) : preuves d'injection SQL dans chaque conteneur Odoo, archive *.sqli-evidence.tar.xz
 #SQLI_EVIDENCE=yes
 # Fenêtre d'attaque, "AAAA-MM-JJ HH:MM:SS" en heure locale (vide : les derniers DAYS jours)
 #SQLI_FROM=
-#SQLI_TO=
-# Requêtes odoo-sql-maint exécutées dans chaque conteneur Odoo (défaut : xss-content,xss-persistence,push-count)
-#SQLI_QUERIES=xss-content,xss-persistence,push-count
-# Utilisateur système qui lance odoo-sql-maint (vide : propriétaire de odoo-bin en marche, puis odoo)
-#SQLI_ODOO_USER=
+# Journaux d'accès nginx cherchés pour les requêtes d'injection (défaut : /var/log/nginx/*access.log*)
+#SQLI_NGINX_LOGS=/var/log/nginx/*access.log*
 # Base Odoo pour odoo-sql-maint (vide : le -d d'odoo-bin, puis db_name de /etc/odoo/*.conf)
 #SQLI_ODOO_DB=
 # Unités systemd d'Odoo dont le journal est cherché (défaut : erplibre erplibre_erplibre)
 #SQLI_ODOO_UNITS=erplibre erplibre_erplibre
-# odoo-sql-maint dans un conteneur Odoo
-#ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint
-# Journaux d'accès nginx cherchés pour les requêtes d'injection (défaut : /var/log/nginx/*access.log*)
-#SQLI_NGINX_LOGS=/var/log/nginx/*access.log*
+# Utilisateur système qui lance odoo-sql-maint (vide : propriétaire de odoo-bin en marche, puis odoo)
+#SQLI_ODOO_USER=
+# Requêtes odoo-sql-maint exécutées dans chaque conteneur Odoo (défaut : xss-content,xss-persistence,push-count)
+#SQLI_QUERIES=xss-content,xss-persistence,push-count
 # Secondes après un démarrage d'Odoo considérées comme arrêt (mise à jour)
 #SQLI_RESTART_MARGIN=120
-# Dossiers git du code Odoo, séparés par des espaces (vide : dossier de travail d'odoo-bin en marche)
-#ODOO_GIT_DIRS=
-# yes ou no (--no-security) : mises à jour de sécurité en attente de l'hôte et des machines
-#SECURITY=yes
+#SQLI_TO=
+# Compte SSH des machines virtuelles (sudo sans mot de passe requis)
+#SSH_USER=root
 # ask, yes ou no (--sync / --no-sync) : mettre la suite à jour dans les machines en retard
 #SYNC=ask
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# Minuteur quotidien (yes ou no) et son heure
+#TIMER=no
+#TIMER_TIME=03:30
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

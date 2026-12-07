@@ -445,3 +445,6 @@ msgstr "Pages redemandées dans plusieurs workers : aucune (WORKER_LANES ou --wo
 
 msgid "Lanes in parallel that ask the pages again, so that several workers compile them (default: half of the Odoo workers; 0: none). Key WORKER_LANES"
 msgstr "Files en parallèle qui redemandent les pages, pour que plusieurs workers les compilent (défaut : la moitié des workers d'Odoo ; 0 : aucune). Clé WORKER_LANES"
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"

@@ -28,7 +28,7 @@ The program refuses to write unless it has verified that `document_page` is **in
 usage: odoo-docs.py [--anonymize] [--api-url URL] [--changelog] [--check] [-c FILE]
                     [--config-merge] [--db NAME] [--docs-dir DIR] [--dry-run] [-h] [--lang LANG]
                     [--login USER] [--menu] [--output DIR] [--report-err] [--root NAME]
-                    [--target wiki|website|markdown] [--version]
+                    [--target wiki|website|markdown] [--theme N] [-v] [--version]
 
 Publishes the suite's documentation (doc/en, doc/fr) into Odoo: wiki of the document_page module
 (OCA) or website pages.
@@ -67,6 +67,11 @@ options:
                         Where to write: wiki (pages of the document_page module, OCA knowledge),
                         website (website pages, /docs/<lang>/<page>) or markdown (Markdown files
                         in a folder, see --output; no Odoo connection)
+  --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
+                        background; 2 = light background; 3 = dark background, high contrast; 4 =
+                        light background, high contrast (THEME in the configuration file or in
+                        app-default.conf)
+  -v, --verbose         Show each external command run and each web request (on the error output)
   --version             show program's version number and exit
 ```
 <!-- AIDE:FIN -->

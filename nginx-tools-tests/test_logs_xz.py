@@ -4,6 +4,7 @@
 Covers the Python readers (sqli-investigate, web-monitor, apps/_advisor) and the shell helper lire_journal
 (nginx-log-audit.sh, nginx-link-page.sh): a plain, a .gz and a .xz file with the same content give the same lines.
 """
+ENVIRONNEMENT = "commun"
 import gzip
 import importlib.util
 import lzma

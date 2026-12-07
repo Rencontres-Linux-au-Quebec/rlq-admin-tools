@@ -49,7 +49,7 @@ try:                    # line editing in prompts (backspace ^H or ^?, arrows)
 except ImportError:
     pass
 
-__version__ = "1.22.20261115.172939"
+__version__ = "1.23.20261207.081148"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -583,6 +583,27 @@ def postgres_without_root():
         return False
 
 
+
+def apply_common_options(args, program, trace=False):
+    """Common options --theme (apps/_theme.py) and, with trace, -v/--verbose (apps/_verbose.py). A missing module changes nothing."""
+    import importlib.util
+
+    def shared(name):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPT_DIR, "apps", name + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    try:
+        shared("_theme").install(getattr(args, "theme", None), program, getattr(args, "config", None))
+    except (OSError, ImportError):
+        pass
+    if trace and getattr(args, "verbose", False):
+        try:
+            shared("_verbose").enable()
+        except (OSError, ImportError):
+            pass
+
+
 def main():
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(description="List of the Odoo e-mails not sent (title, date, recipients, cause), then offer to resend them.")
     parser.add_argument("--batch", type=int, default=None, metavar="N",
@@ -614,7 +635,10 @@ def main():
     parser.add_argument("--config-merge", action="store_true",
                         help="Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file "
                              "read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit")
+    parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
+                        help="Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)")
     args = parser.parse_args()
+    apply_common_options(args, "odoo-mail-retry")            # common options --theme and -v/--verbose
     if args.menu:
         import importlib.util as _ilu
         _spec = _ilu.spec_from_file_location("_menu", os.path.join(SCRIPT_DIR, "apps", "_menu.py"))

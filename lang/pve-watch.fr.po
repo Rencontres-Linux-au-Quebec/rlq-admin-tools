@@ -379,3 +379,18 @@ msgstr "j"
 
 msgid " ago (more than "
 msgstr " (plus de "
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "interactive menu of the common operations (dialog if installed; terminal required)"
+msgstr "menu interactif des opérations courantes (dialog si installé ; terminal requis)"
+
+msgid "Health report of the host and the guests"
+msgstr "Rapport de santé de l'hôte et des invités"
+
+msgid "History of the alerts"
+msgstr "Historique des alertes"
+
+msgid "Report and notifications"
+msgstr "Rapport et notifications"

@@ -14,7 +14,7 @@ Archive naming: program name, then `MAJOR.MINOR` without the date (`nginx-tools.
 ```text
 usage: zip-versions.py [--anonymize] [--changelog] [-c FILE] [--config-merge] [-h]
                        [--installed [DIR]] [--lang LANG] [--menu] [--nginx-dir DIR] [--report-err]
-                       [--version]
+                       [--theme N] [-v] [--version]
                        [ZIP_OR_DIR ...]
 
 Versions of the programs and configuration held in the project archives (without extracting them);
@@ -44,6 +44,10 @@ options:
   --nginx-dir DIR    With --installed: deployed nginx configuration (default: /etc/nginx)
   --report-err       Print at the end an error report to copy and paste (program, version, server,
                      failures, warnings)
+  --theme N          Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2
+                     = light background; 3 = dark background, high contrast; 4 = light background,
+                     high contrast (THEME in the configuration file or in app-default.conf)
+  -v, --verbose      Show each external command run and each web request (on the error output)
   --version          show program's version number and exit
 ```
 <!-- AIDE:FIN -->

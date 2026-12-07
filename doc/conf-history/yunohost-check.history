@@ -1,0 +1,33 @@
+# Comment lines of every shipped version of the template yunohost-check.conf.example (sha1 of the stripped line, 16 hex).
+# Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
+# administrator. Updated by: python3 apps/_config.py --history yunohost-check
+060b330c6d06ff81
+0a44bd56dae0fe5f
+1f5987c6b4c0ed8f
+23b16b16c58190d0
+4186e194d68b06e7
+4405600cd24a68e7
+4a5a8a5aeedba119
+4f6797ef811cda91
+557b57d24cf09bcd
+597fac5a29f08160
+5d0c6763df877607
+64f9ad5ccebf46c0
+7663eaf671a94f7a
+817c87198cde3afb
+8c12604fd248b754
+8ebeff6b9bb467f0
+991cd8f741746b0b
+a08c197af4b6555e
+a093d00a5b877c07
+a127a55981e46435
+b6463a020b3b22e6
+c23a16c1b25f44f6
+c2701af5e80748e1
+c52b55f3bac5298f
+d7db88de10e51c80
+f1dd057548df0d24
+f2262bd56b41c91c
+f324a1066d2b603d
+f84bf5ea88a777b7
+f8d7e7af321f815a

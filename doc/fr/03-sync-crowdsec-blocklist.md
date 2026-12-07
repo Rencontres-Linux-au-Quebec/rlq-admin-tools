@@ -115,6 +115,7 @@ Options (par ordre alphabétique) :
   --source URL                 autre source de la liste
   --stale-days N               âge au-delà duquel la liste est signalée périmée
   --status                     état : dernière synchronisation, échec en cours, taille, IP protégées
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --top N                      avec --blocked : nombre d'IP affichées
   --ufw-hook                   installer le crochet ufw (règles réinsérées à chaque rechargement d'ufw)
   --ufw-hook-remove            retirer le crochet ufw

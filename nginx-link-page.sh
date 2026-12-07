@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.62.20261129.210614"
+readonly SCRIPT_VERSION="1.63.20261207.081148"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -112,9 +112,15 @@ readonly MAX_THUMB_BYTES=2097152          # 1.36: thumbnails of the links (LINK_
 readonly MOTEURS_PRIS_EN_CHARGE="littlelink"
 
 # ---- colours (only on a terminal; never when the output is redirected) ----
-C_CYAN=""; C_GREEN=""; C_RED=""; C_YELLOW=""; C_OPT=""; C_RESET=""
+C_GREEN=""; C_RED=""; C_YELLOW=""; C_OPT=""; C_RESET=""
 if [[ -t 1 ]]; then
-    C_CYAN=$'\033[1;36m'; C_GREEN=$'\033[32m'; C_RED=$'\033[31m'; C_YELLOW=$'\033[33m'; C_OPT=$'\033[1;35m'; C_RESET=$'\033[0m'
+    C_GREEN=$'\033[32m'; C_RED=$'\033[31m'; C_YELLOW=$'\033[33m'; C_OPT=$'\033[1;35m'; C_RESET=$'\033[0m'
+fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer nginx-link-page "$@"
 fi
 
 # ---- language: fr by default, en when LANG / LC_ALL say so (messages only) ----
@@ -146,12 +152,16 @@ Options (ordre alphabetique / alphabetical order) :
   ${C_OPT}-h, --help${C_RESET}                 affiche cette aide / show this help
   ${C_OPT}--init${C_RESET}                     cree la configuration depuis le modele / create the configuration from the template
   ${C_OPT}--lang LANG${C_RESET}                langue des messages : fr ou en / message language: fr or en
+  ${C_OPT}--menu${C_RESET}                     menu interactif des opérations courantes (dialog si installé ; terminal requis) / interactive menu of the common operations (dialog if installed; terminal required)
   ${C_OPT}--password GROUP USER${C_RESET}      ajoute ou change le mot de passe de USER dans le groupe d'accès GROUP (LINK_n_ACCESS) ; saisie cachée, deux fois, 12 caractères au moins (root) / add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)
   ${C_OPT}--password-delete GROUP USER${C_RESET} retire USER du groupe d'accès GROUP (root) / remove USER from the access group GROUP (root)
   ${C_OPT}--password-list${C_RESET}            groupes d'accès et leurs comptes (jamais les mots de passe) / access groups and their accounts (never the passwords)
+  ${C_OPT}--report-err${C_RESET}               rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end
   ${C_OPT}--rollback${C_RESET}                 remet les pages et le fragment nginx d'avant le dernier --update / put back the pages and the nginx snippet of before the last --update
   ${C_OPT}--stats${C_RESET}                    visites (provenance, par jour) et clics de chaque lien, lus dans les journaux d'accès de nginx / visits (origin, per day) and clicks of each link, read in the nginx access logs
+  ${C_OPT}--theme N${C_RESET}                  thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) / color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   ${C_OPT}--update${C_RESET}                   installe ou met a jour les pages, et les paquets qui manquent : git, curl, python3, qrencode (root, confirmation) / install or update the pages, and the missing packages: git, curl, python3, qrencode (root, asks first)
+  ${C_OPT}-v, --verbose${C_RESET}              affiche chaque commande externe lancée / show each external command run
   ${C_OPT}--version${C_RESET}                  affiche la version / show the version
   ${C_OPT}--yes${C_RESET}                      avec --update : sans question / with --update: no question
 
@@ -239,6 +249,39 @@ init_config() {   # init_config CIBLE [auto] : "auto" means no configuration was
     exit 0
 }
 
+if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_rapport.sh"
+fi
+if declare -F rapport_si_demande >/dev/null; then
+    rapport_si_demande "$SCRIPT_DIR/$SCRIPT_NAME.sh" "$SCRIPT_VERSION" "$SCRIPT_DIR" "$@"      # --report-err (apps/_rapport.sh)
+fi
+
+# -v/--verbose (common option): each external command below is shown first on the error output ("+ command arguments").
+VERBOSE=0
+# shellcheck disable=SC2329  # called by the wrappers defined with eval (below)
+trace_commande() {
+    if (( VERBOSE )); then printf '+ %s\n' "$*" >&2; fi
+    command "$@"
+}
+for _commande in apt-get certbot curl git nginx openssl python3 systemctl wget; do
+    if type -P "$_commande" >/dev/null 2>&1; then eval "$_commande() { trace_commande $_commande \"\$@\"; }"; fi
+done
+unset _commande
+
+# Common option --menu (apps/_menu.sh): the common operations, run again with the options received. Entries: OPTIONS|FR|EN|CONFIRMATION.
+# shellcheck disable=SC2034  # read by apps/_menu.sh
+MENU_ENTREES=("--check|Vérifier la configuration (n'écrit rien)|Check the configuration (writes nothing)|0"
+              "--check-links|Vérifier les liens (liens morts)|Check the links (dead links)|0"
+              "--stats|Statistiques des clics|Click statistics|0"
+              "--update|Installer ou mettre à jour la page|Install or update the page|1")
+if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_menu.sh"
+    if (( MSG_EN )); then NGINX_TOOLS_I18N_LANGUE=en menu_si_demande "$SCRIPT_DIR/$SCRIPT_NAME.sh" "$@"
+    else NGINX_TOOLS_I18N_LANGUE=fr menu_si_demande "$SCRIPT_DIR/$SCRIPT_NAME.sh" "$@"; fi
+fi
+
 # ---- command line (after the configuration: it wins) ----
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -259,6 +302,11 @@ while [[ $# -gt 0 ]]; do
         --init) MODE="init"; shift ;;
         --update) MODE="update"; shift ;;
         --rollback) MODE="rollback"; shift ;;
+        --report-err) shift ;;                      # read before (apps/_rapport.sh, below)
+        --menu) shift ;;                            # read before (apps/_menu.sh, below)
+        -v|--verbose) VERBOSE=1; shift ;;
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         --password|--password-delete)                       # 1.50: accounts of an access group (LINK_n_ACCESS)
             MODE="${1#--}"; ACC_GROUPE="${2:-}"; ACC_COMPTE="${3:-}"
             if [[ -z "$ACC_GROUPE" || -z "$ACC_COMPTE" || "$ACC_GROUPE" == -* || "$ACC_COMPTE" == -* ]]; then
@@ -1229,7 +1277,7 @@ if [[ "$MODE" == "check" ]]; then
         attn "$(m "paquets absents" "missing packages") : ${A_INSTALLER[*]} ($(m "sudo nginx-link-page.sh --update les installe" "sudo nginx-link-page.sh --update installs them"))"
     fi
     echo
-    echo "$(m "Rien n'a ete modifie (--check). Lancer avec --update (root) pour installer." "Nothing was changed (--check). Run with --update (root) to install.")"
+    printf '%s\n' "$(m "Rien n'a ete modifie (--check). Lancer avec --update (root) pour installer." "Nothing was changed (--check). Run with --update (root) to install.")"
     exit 0
 fi
 
@@ -1294,7 +1342,7 @@ for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
     [[ "$(valeur_ou "PAGE_${i}_ENGINE" littlelink)" == littlelink ]] && needs_littlelink=1
 done
 if (( needs_littlelink )); then
-    if ! timeout 180 git clone --quiet --depth 1 --branch "$LINKPAGE_TAG" "$LINKPAGE_REPO" "$TMP/littlelink" >/dev/null 2>&1; then
+    if ! timeout --foreground 180 git clone --quiet --depth 1 --branch "$LINKPAGE_TAG" "$LINKPAGE_REPO" "$TMP/littlelink" >/dev/null 2>&1; then
         err "$(m "clonage de LittleLink $LINKPAGE_TAG impossible (reseau ?)" "cannot clone LittleLink $LINKPAGE_TAG (network?)")"; exit 1
     fi
     sha=$(git -C "$TMP/littlelink" rev-parse HEAD 2>/dev/null || true)
@@ -1307,7 +1355,7 @@ if (( needs_littlelink )); then
     ok "LittleLink $LINKPAGE_TAG (${sha:0:12})"
     # 1.11: LittleLink Extended, at its pinned tag and commit. Not reachable or another commit: [ATTN], the pages are built
     # without it (a configuration that uses one of its icons then stops on "unknown built-in icon").
-    if timeout 180 git clone --quiet --depth 1 --branch "$LINKPAGE_EXT_TAG" "$LINKPAGE_EXT_REPO" "$TMP/littlelink-extended" >/dev/null 2>&1; then
+    if timeout --foreground 180 git clone --quiet --depth 1 --branch "$LINKPAGE_EXT_TAG" "$LINKPAGE_EXT_REPO" "$TMP/littlelink-extended" >/dev/null 2>&1; then
         sha_ext=$(git -C "$TMP/littlelink-extended" rev-parse HEAD 2>/dev/null || true)
         if [[ "$sha_ext" != "$LINKPAGE_EXT_SHA" ]]; then
             attn "$(m "LittleLink Extended $LINKPAGE_EXT_TAG : commit ${sha_ext:-inconnu} different du commit epingle : non utilise." "LittleLink Extended $LINKPAGE_EXT_TAG: commit ${sha_ext:-unknown} differs from the pinned commit: not used.")"

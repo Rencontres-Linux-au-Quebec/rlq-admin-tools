@@ -38,6 +38,8 @@
 #SITE_SHARED_DIR=/var/www/link-page-shared       # fichiers communs à toutes les pages (styles, polices, icônes), une seule copie
 #SITE_SHARED_PATH=/link-page-shared/             # adresse de ces fichiers (unique, différente des pages)
 #SITE_TITLE=Mon groupe
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 #
 # Aperçu montré par LinkedIn, Facebook, Mastodon... quand l'adresse de la page est partagée (Open Graph). Tout est facultatif.
 # Image : PNG ou JPEG, 1200 x 627 conseillé (pas de SVG) ; demande SITE_BASE_URL. Sans elle, le logo est utilisé.
@@ -317,3 +319,4 @@
 #   EVENTS_ODOO_KEY_FILE      fichier chmod 600 de la clé d'API (jamais la clé ici)
 #   EVENTS_ODOO_LANG_FR       langue Odoo des pages françaises (défaut : fr_FR)
 #   EVENTS_ODOO_LANG_EN       langue Odoo des pages anglaises (défaut : en_US)
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

@@ -53,6 +53,7 @@ Options (sorted alphabetically):
   --report-err         error report to copy and paste at the end
   --rollback           remove the files written by --update (packages stay installed)
   --sudo-roles         sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups, rlq-role-run and /etc/sudoers.d/rlq-* (password kept 10 min)
+  --theme N            color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --update             apply: packages, configuration, audit rules, AIDE baseline, daily timer, container firewall, fail2ban (root)
   -v, --verbose        print each system command
   --version            show the version and exit

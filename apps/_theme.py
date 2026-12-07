@@ -29,12 +29,14 @@ Command line (the programs of bash use it):
   python3 apps/_theme.py --demo [N]     the colors of the theme N (or of all), drawn on the reference background of the theme: judge them by eye
   python3 apps/_theme.py --bash N       shell assignments THEME_SGR_RED=... for the colors that the bash programs use
   python3 apps/_theme.py --sgr N CODE   the code CODE (for example 1;33) as the theme N shows it
+  python3 apps/_theme.py --choose PROGRAM ARGS...   the theme of PROGRAM (--theme, THEME, NGINX_TOOLS_THEME), then the codes of THEME_CODES in it
 """
 import functools
 import os
+import re
 import sys
 
-__version__ = "1.0.20261103.112517"
+__version__ = "1.1.20261207.081148"
 
 ENV_VARIABLE = "NGINX_TOOLS_THEME"
 # number -> (name in French, name in English, reference background, default text, minimum contrast); theme 0 has no reference
@@ -270,6 +272,116 @@ def demo_lines(number, language="en"):
     return lines
 
 
+# ---- 1.1: common option --theme N for every program (choice of the theme, filter of the outputs) ----------------------------------------------------
+# Help of --theme in the two languages (the programs translated by a catalog use HELP["en"] as msgid, with HELP["fr"] as msgstr).
+HELP = {
+    "en": "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; "
+          "4 = light background, high contrast (THEME in the configuration file or in app-default.conf)",
+    "fr": "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; "
+          "4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)",
+}
+_SGR = re.compile(r"\x1b\[([0-9;]*)m")
+
+
+def _config_value(path):
+    """THEME of a configuration file (the last one written), or None. The file is read, never executed; a missing file gives None."""
+    value = None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line.startswith("THEME") or "=" not in line:
+                    continue
+                key, text = line.split("=", 1)
+                if key.strip() != "THEME":
+                    continue
+                text = text.strip()
+                if text[:1] in "\"'" and text[-1:] == text[:1] and len(text) >= 2:
+                    text = text[1:-1]
+                elif " #" in text:
+                    text = text.split(" #", 1)[0].strip()
+                value = text or None
+    except OSError:
+        return None
+    return value
+
+
+def choose(cli_value, program, explicit=None):
+    """The theme of the program, exported in NGINX_TOOLS_THEME: --theme (cli_value), then THEME of the configuration (with -c: that file ALONE;
+    otherwise /etc/default/PROGRAM.conf then ~/.PROGRAM.conf), then THEME of app-default.conf (not with -c), then NGINX_TOOLS_THEME, then 0.
+    ValueError for a wrong --theme; a wrong value in a file is reported on the error output and ignored."""
+    if cli_value is not None:
+        return set_theme(cli_value)
+    etc = os.environ.get("NGINX_TOOLS_ETC_DEFAULT", "/etc/default")
+    home = os.path.expanduser("~")
+    if explicit:
+        groups = [[explicit]]
+    else:
+        groups = [[f"{etc}/{program}.conf", f"{home}/.{program}.conf"], [f"{etc}/app-default.conf", f"{home}/.app-default.conf"]]
+    for files in groups:
+        found = None
+        for path in files:
+            value = _config_value(path)
+            if value is not None:
+                found = (path, value)
+        if found:
+            try:
+                return set_theme(found[1])
+            except ValueError as error:
+                print(f"{found[0]}: THEME: {error}", file=sys.stderr)
+            break
+    return set_theme(current())
+
+
+class _ThemedStream:
+    """Output whose SGR codes go through sgr() (the colors of the theme). Everything else is the stream itself."""
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        if isinstance(text, str) and "\x1b[" in text:
+            text = _SGR.sub(lambda m: "\x1b[" + (sgr(m.group(1)) if m.group(1) else "") + "m", text)
+        return self._stream.write(text)
+
+    def __getattr__(self, attribute):
+        return getattr(self._stream, attribute)
+
+
+def install(cli_value=None, program="", explicit=None):
+    """Chooses the theme (choose) and, for a theme above 0, makes sys.stdout and sys.stderr show every color in that theme. Returns the theme."""
+    number = choose(cli_value, program, explicit)
+    if number:
+        for name_ in ("stdout", "stderr"):
+            stream = getattr(sys, name_)
+            if not isinstance(stream, _ThemedStream):
+                setattr(sys, name_, _ThemedStream(stream))
+    return number
+
+
+def _choose_cli(argv):
+    """--choose PROGRAM ARGS... (the bash programs, apps/_theme.sh): prints the theme, then the codes of THEME_CODES (space-separated) in that theme."""
+    program, args = argv[0], argv[1:]
+    cli_value = explicit = None
+    for i, a in enumerate(args):
+        if a == "--theme":
+            cli_value = args[i + 1] if i + 1 < len(args) else ""
+        elif a.startswith("--theme="):
+            cli_value = a.split("=", 1)[1]
+        elif a in ("-c", "--config"):
+            explicit = args[i + 1] if i + 1 < len(args) else None
+        elif a.startswith("--config="):
+            explicit = a.split("=", 1)[1]
+    try:
+        number = choose(cli_value, program, explicit)
+    except ValueError as error:
+        print(f"--theme: {error}", file=sys.stderr)
+        return 2
+    print(number)
+    for code in os.environ.get("THEME_CODES", "").split():
+        print(resolve(code, number)[0] if number else code)
+    return 0
+
+
 def _main(argv):
     language = "fr" if (os.environ.get("LC_ALL") or os.environ.get("LANG") or "").lower().startswith("fr") else "en"
     if len(argv) >= 2 and argv[1] == "--demo":
@@ -282,6 +394,8 @@ def _main(argv):
         if number:
             print(bash_assignments(number))
         return 0
+    if len(argv) >= 3 and argv[1] == "--choose":
+        return _choose_cli(argv[2:])
     if len(argv) == 4 and argv[1] == "--sgr":
         print(resolve(argv[3], parse_theme(argv[2]))[0])
         return 0

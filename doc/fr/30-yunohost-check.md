@@ -62,19 +62,26 @@ Fichiers lus, dans cet ordre (le dernier l'emporte) : `/etc/default/yunohost-che
 
 <!-- AIDE:DEBUT -->
 ```text
+Usage : yunohost-check.sh [OPTION]...
 Tests fonctionnels des applications YunoHost. Par défaut : mode interne, sur le serveur.
 
 Options (par ordre alphabétique) :
-  --changelog                  affiche le journal des modifications de ce programme
+  --changelog                  affiche le journal des modifications de ce programme / show the change log of this program
   --compare FICHIER            compare les codes HTTP à ceux enregistrés par --save ; signale les changements
+  -c, --config FICHIER         ce fichier de configuration SEUL (remplace les fichiers standard)
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte
   --external                   mode externe : joint les applications par leur nom public (avec --targets)
-  --help                       affiche cette aide
+  -h, --help                   affiche cette aide
   --internal                   mode interne : joint les applications sur 127.0.0.1 avec leur nom de domaine (défaut)
+  --lang LANG                  langue des messages : fr ou en (clé LANGUAGE)
   --list FICHIER               écrit la liste des applications (TSV : nom, id, domaine, chemin) puis quitte
-  --report-err                 ajoute en fin d'exécution un sommaire à copier-coller pour un diagnostic
+  --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --report-err                 rapport d'erreurs à copier-coller à la fin
   --save FICHIER               enregistre le code HTTP de chaque cible (base de comparaison, écrasée)
   --targets FICHIER            liste TSV (domaine, chemin) pour --external (produite par --list)
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (clé THEME)
   --timeout N                  délai par requête en secondes (défaut : 15 ; clé TIMEOUT)
+  -v, --verbose                affiche chaque commande externe lancée (clé VERBOSE)
   --version                    affiche la version du programme
 
   TIMEOUT          délai par requête (secondes)

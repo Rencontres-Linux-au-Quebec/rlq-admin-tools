@@ -2,6 +2,7 @@
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history system-hardening
 02d2498006d8087e
+03dfa0aec387a1ae
 05442f277c96bbb4
 0c044edb24ee6dce
 1dd5ebf516606dda
@@ -10,15 +11,19 @@
 2d762b0de6941591
 3304eacaf0e7797c
 35503826530b51d6
+372bd24abcde3fcc
 375fccb7563d36eb
 37bba8258551f97c
 3ddaba8397f74349
 4996c1ef5ec963db
 4cc410ad67c0b5cf
 4d5309449da44da3
+4f6797ef811cda91
 502e824b66cb72fa
 52a4d92e4298b4fe
 579bb85fbcb6c330
+5a8c27df2c4d09a4
+5c8882ccf689b2c8
 5e07209aca8e2ca6
 5ea4cad1a0c92a03
 6437cd42ab916e07
@@ -28,13 +33,19 @@
 748dfab0d5fb4108
 74b1dd9b8512d703
 79df73ab37571ff2
+7a5eb46b0a1d7efe
 7cf174cfa2fa7b51
+817c87198cde3afb
 84b5a016e911f120
 8885174ed7430b40
 8d9ef18fc311bc10
 8dcc7433f951b0b4
+8ebcd61d810c4f0a
 903e7bb63aa560d6
 918d32865c652a4a
+94f86cebf2dd0cd6
+a08c197af4b6555e
+a2520b7cd9713fce
 a2ceddacaf934a78
 a4c45dc573f19f0a
 a7c334ef4509d765
@@ -46,10 +57,15 @@ b638516f692b7832
 badea0c8266ab6ad
 c18a35f2da2f5e0d
 c5852600150f130d
+c624c9621299eabb
+c9259b651eb2b23d
 ca78bec368f8a8a1
 cc0e849e11f40ba5
 cca03bf8905d5386
+d006ebfce8303125
+d534aa33e81aa541
 dc2212a24e7c539c
+e092374ac4267ac2
 e43846b7e10b0a34
 e6cbff5b7dabb526
 e90e8ac36e15f4a3
@@ -60,4 +76,5 @@ f6a5e40bc2b6fee2
 f73a64582af238ac
 f7dd643e2120ebe4
 f95a8625a6f3a1d5
+fa4d74898e7771c2
 faedfc10429069f3

@@ -27,6 +27,8 @@
 #NAMESPACE=
 # --service : unité systemd (défaut : détecté automatiquement parmi erplibre.service, erplibre_erplibre.service)
 #SERVICE=
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # --top (défaut : 15)
 #TOP=15
 # --verbose

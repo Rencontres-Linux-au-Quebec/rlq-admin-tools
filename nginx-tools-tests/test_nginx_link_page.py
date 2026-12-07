@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # ENVIRONNEMENT: tests de nginx-link-page.sh (plusieurs pages, moteur par page). Aucun acces reseau : git, curl, nginx et
 # systemctl sont remplaces par de faux programmes. Les tests d'installation exigent root et sont ignores sinon.
+ENVIRONNEMENT = "commun"
 import os
 import re
 import shutil
@@ -1542,7 +1543,7 @@ LINK_4_MENU=3
         """1.41 : thème photo + PAGE_n_BACKGROUND (https, chemin relatif ou file:/CHEMIN du serveur) : image copiée dans
         images/site/, css/background.css (pale : flou et pâle ; plain : telle quelle) ; les anciens noms tux-quebec, tux-flag et
         tux-poster sont lus comme photo avec un avertissement ; aucune image de groupe dans le dépôt ; langue d'Odoo configurable."""
-        import base64, json
+        import base64
         image = self.tmp / "fond.png"
         image.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
         texte = self.config_deux_pages("no").replace("PAGE_1_THEME=auto", f"PAGE_1_THEME=tux-flag\nPAGE_1_THEMES=light,tux-poster\nPAGE_1_BACKGROUND=file:{image}")

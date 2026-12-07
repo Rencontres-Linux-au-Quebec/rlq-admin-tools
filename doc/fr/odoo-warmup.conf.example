@@ -39,6 +39,8 @@
 #REPEAT=4
 # --service : unité systemd d'Odoo (--systemd-install et --systemd-remove)
 #SERVICE=odoo.service
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # --url : adresse d'Odoo (le port HTTP d'Odoo, sans passer par nginx)
 #URL=http://127.0.0.1:8069
 # yes : afficher chaque commande externe exécutée (équivalent de --verbose). Peut aussi venir du fichier commun app-default.conf (clés VERBOSE et DEBUG_LEVEL).

@@ -90,7 +90,7 @@ usage : odoo-warmup.py [--anonymize] [--changelog] [-c FILE] [--config-merge] [-
                       [--delay SECONDS] [-h] [--lang LANG] [--latest N] [--links N] [--menu]
                       [--pages-file FILE] [--profile SECONDS] [--repeat N] [--report-err]
                       [--service UNIT] [--site-languages LIST] [--systemd-install]
-                      [--systemd-remove] [--url URL] [-v] [--version] [--wait SECONDS]
+                      [--systemd-remove] [--theme N] [--url URL] [-v] [--version] [--wait SECONDS]
                       [--worker-lanes N]
 
 Préchauffe le cache d'Odoo (pages publiques, assets, écrans d'administration) après un
@@ -140,6 +140,10 @@ options :
                         démarrage de l'unité d'Odoo (root ; un ancien fichier .d est retiré)
   --systemd-remove      Retirer l'unité de préchauffage installée par --systemd-install (et un
                         ancien fichier .d)
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans le fichier de configuration ou dans
+                        app-default.conf)
   --url URL             Adresse d'Odoo (défaut : détection automatique à partir du fichier de
                         configuration d'Odoo et des processus Odoo en écoute, puis
                         http://127.0.0.1:8069 ; sans passer par nginx)

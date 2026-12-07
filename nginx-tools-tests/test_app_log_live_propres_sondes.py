@@ -1,5 +1,6 @@
 """app-log-live.py 1.221 : les requêtes de nos propres programmes (boucle locale, User-Agent de nos tests) ne sont jamais
 des attaques dans l'historique des alertes ; une requête d'une adresse extérieure, oui."""
+ENVIRONNEMENT = "commun"
 import importlib.util
 import os
 import tempfile

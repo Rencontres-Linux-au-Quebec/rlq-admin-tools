@@ -48,7 +48,6 @@ import importlib.util
 import os
 import re
 import shlex
-import shutil
 import signal
 import subprocess
 import sys
@@ -56,7 +55,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.5.20261201.091500"
+__version__ = "0.6.20261207.081148"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -845,6 +844,29 @@ class SortedHelp(argparse.HelpFormatter):
         return super().add_arguments(sorted(actions, key=self._key))
 
 
+def lancer_avec_rapport(function):
+    """--report-err (report on the error output, apps/_rapport.py): paste-ready error report at the end of the run."""
+    arguments = sys.argv[1:]
+    if "--report-err" in arguments and not {"-h", "--help", "--version", "--changelog"} & set(arguments):
+        try:
+            spec = importlib.util.spec_from_file_location("_rapport", os.path.join(SCRIPT_DIR, "apps", "_rapport.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except Exception as e:
+            print(f"--report-err indisponible / unavailable ({e}) : normal run.", file=sys.stderr)
+            return function()
+        return module.lancer(function, os.path.basename(__file__), __version__, SCRIPT_DIR)
+    return function()
+
+
+# Entries of --menu (apps/_menu.py): options to run again, French label, English label, confirmation
+MENU_ENTRIES = [
+    ([], "Scores de santé des serveurs", "Health scores of the servers", False),
+    (["--days", "30"], "Scores des 30 derniers jours", "Scores of the last 30 days", False),
+    (["--no-lynis"], "Scores sans audit Lynis", "Scores without a Lynis audit", False),
+]
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog=SCRIPT_NAME + ".py", formatter_class=SortedHelp,
                                      description="Daily health score (100 % to 0 %) of the Linux servers, from the logs collected "
@@ -858,7 +880,10 @@ def build_parser():
     parser.add_argument("--html", default=None, metavar="FILE", help=f"HTML report (default: {DEFAULT_OUTPUT}/linux-scores.html)")
     parser.add_argument("--input", default=None, metavar="PATH",
                         help=f"Archives of the collection, or a folder of extracted logs (default: {DEFAULT_INPUT})")
-    parser.add_argument("--lang", choices=["fr", "en"], default=None, help="Language of the messages (fr or en)")
+    parser.add_argument("--lang", choices=["fr", "en"], default=None, metavar="LANG", help="Language of the messages (fr or en)")
+    parser.add_argument("--menu", action="store_true",
+                        help="menu interactif des opérations courantes (dialog si installé ; terminal requis) / "
+                             "interactive menu of the common operations (dialog if installed; terminal required)")
     parser.add_argument("--no-color", action="store_true", help="No colours in the terminal output")
     parser.add_argument("--no-install", action="store_true", help="Never install Lynis on a host where it is missing")
     parser.add_argument("--no-lynis", action="store_true", help="No Lynis audit: the reports stored in the output folder are read")
@@ -866,6 +891,13 @@ def build_parser():
                         help=f"Errors written during a stop of Odoo and this many seconds after it are not counted in the score "
                              f"(default: OUTAGE_MARGIN of the configuration, else {OUTAGE_MARGIN_S})")
     parser.add_argument("--output", default=None, metavar="DIR", help=f"Folder of the results (default: {DEFAULT_OUTPUT})")
+    parser.add_argument("--report-err", action="store_true",
+                        help="rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end")
+    parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
+                        help="thème de couleurs 0 à 4 : 0 = couleurs du terminal (défaut), 1 et 2 fond sombre et clair, 3 et 4 contraste élevé (THEME) / "
+                             "color theme 0 to 4: 0 = terminal colors (default), 1 and 2 dark and light background, 3 and 4 high contrast (THEME)")
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="affiche chaque commande externe lancée et chaque requête web / show each external command run and each web request")
     parser.add_argument("--version", action="version", version=f"{SCRIPT_NAME}.py version {__version__}")
     parser.add_argument("--year", type=int, default=None, metavar="YYYY",
                         help="Year of the syslog lines, which carry none (default: YEAR of the configuration, else this year)")
@@ -874,6 +906,8 @@ def build_parser():
 
 def main(argv=None):
     global LANGUAGE, COLOR
+    if not {"--version", "--changelog"} & set(sys.argv[1:] if argv is None else argv):   # first line of every run: name and version
+        print(f"{SCRIPT_NAME}.py v{__version__}", file=sys.stderr)
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if args.changelog:
@@ -896,6 +930,21 @@ def main(argv=None):
             setattr(args, key, value)
     LANGUAGE = "en" if str(args.lang or "fr").lower().startswith("en") else "fr"
     COLOR = sys.stdout.isatty() and not args.no_color
+    theme = load_module("_theme")                                       # common option --theme (apps/_theme.py)
+    if theme is not None:
+        theme.install(args.theme, SCRIPT_NAME, args.config)
+    if args.verbose:                                                    # common option -v/--verbose (apps/_verbose.py)
+        verbose = load_module("_verbose")
+        if verbose is not None:
+            verbose.enable()
+    if args.menu:                                                       # common option --menu (apps/_menu.py)
+        menu = load_module("_menu")
+        if menu is None:
+            eprint(say("[FAIL] apps/_menu.py absent.", "[FAIL] apps/_menu.py missing."))
+            return 1
+        menu.menu(os.path.abspath(__file__), sys.argv[1:] if argv is None else argv, MENU_ENTRIES, langue=LANGUAGE,
+                  configuration=menu.configuration_de(SCRIPT_DIR, SCRIPT_NAME, sys.argv[1:] if argv is None else argv),
+                  nom=f"{SCRIPT_NAME}.py v{__version__}")
 
     print(paint(f"linux-scores.py {__version__}", "bold"))
     print(say("Configuration lue : ", "Configuration read: ") + (", ".join(files_read) if files_read else
@@ -998,6 +1047,6 @@ def main(argv=None):
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(lancer_avec_rapport(main))
     except KeyboardInterrupt:
         sys.exit(130)

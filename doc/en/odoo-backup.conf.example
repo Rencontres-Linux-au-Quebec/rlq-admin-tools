@@ -29,6 +29,8 @@
 #LANGUAGE=auto
 # copie rsync hors du serveur (défaut : aucune copie hors du serveur)
 #REMOTE=
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # heure(s) de la sauvegarde automatique
 #TIMER_TIME=02:30
 

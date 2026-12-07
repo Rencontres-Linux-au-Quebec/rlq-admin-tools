@@ -20,5 +20,8 @@
 #ODOO_LOG=
 # --output : dossier des résultats, créé en mode 700 (défaut : /var/lib/sqli-investigate/AAAAMMJJ-HHMMSS)
 #OUTPUT=
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # --top : nombre d'adresses détaillées dans le résumé (nombre positif, défaut 20)
 #TOP=20
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

@@ -48,7 +48,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.31.20261125.075418"
+__version__ = "1.32.20261207.081148"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -2704,7 +2704,7 @@ def guest_run(args, names, running):
         return 2
     if not is_read_only(command) and not args.yes:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            print(f"  Not run: this command changes the guests and there is no terminal to confirm it (add --yes to run it without a question).")
+            print("  Not run: this command changes the guests and there is no terminal to confirm it (add --yes to run it without a question).")
             return 2
         try:
             answer = input(f"  Run « {command} » in {len(ready)} guests ({', '.join(v for v, *_r in ready)}), one after the other? [y/N]: ").strip().lower()
@@ -3034,6 +3034,27 @@ MENU_ENTREES = [
 ]
 
 
+
+def apply_common_options(args, program, trace=False):
+    """Common options --theme (apps/_theme.py) and, with trace, -v/--verbose (apps/_verbose.py). A missing module changes nothing."""
+    import importlib.util
+
+    def shared(name):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPT_DIR, "apps", name + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    try:
+        shared("_theme").install(getattr(args, "theme", None), program, getattr(args, "config", None))
+    except (OSError, ImportError):
+        pass
+    if trace and getattr(args, "verbose", False):
+        try:
+            shared("_verbose").enable()
+        except (OSError, ImportError):
+            pass
+
+
 def main():
     global VERBOSE
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
@@ -3094,7 +3115,10 @@ def main():
     parser.add_argument("--config-merge", action="store_true",
                         help="Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file "
                              "read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit")
+    parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
+                        help="Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)")
     args = parser.parse_args()
+    apply_common_options(args, "host-perf-audit")            # common options --theme and -v/--verbose
     if args.menu:
         import importlib.util as _ilu
         _spec = _ilu.spec_from_file_location("_menu", os.path.join(SCRIPT_DIR, "apps", "_menu.py"))
