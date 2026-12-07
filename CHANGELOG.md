@@ -8985,6 +8985,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.120.20261207.165623 - Cache of 24 hours, same program version only, protected addresses always investigated
+
+- Title: the reuse of results in --unban-check lasts 24 hours by default, only for the same program version, and never for a protected address.
+- Reason for the request: a banned address makes no new requests that count (its traffic is refused), so its result hardly changes: 6 hours was too short for permanent bans. Only the temporary bans need a fresh look sooner, and the rules themselves can change.
+- Changes: nginx-log-audit.sh: CACHE_HEURES defaults to 24; cache_enquete refuses a result of another program version (a scoring change makes an old result wrong) and an address that is protected now (white list, team, CDN, search engine...). The result is stored with the version of the program that made it. apps/_resultats_ip.py: new column "version" (added automatically to existing tables), --lire takes --version-programme, --ecrire takes the version as seventh argument. SCRIPT_VERSION set to 2.120.20261207.165623.
+- Bugs fixed: none.
+- Safeguards and edge cases: a table created by 2.117 gets the new column with an empty version: its results are never reused, so the first --unban-check after the update investigates everything again. A change in the white list takes effect at once for cached addresses, because the protection is checked before the cache is read. The reuse is still refused for a result that is older than the limit, or without verdict or score.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; nginx-tools-tests/test_resultats_ip.py: 12 tests OK (new: version rule and migration of an old table); cache_enquete tested in isolation: hit, refused for another version, refused with 0 hours, refused for an address that became protected.
+- Action required: none beyond the first full --unban-check after the update. Use --refresh to force new investigations, or --cache-heures 0 to disable the reuse.
+
+### 2.119.20261207.164941 - --unban-check reuses recent results of the table
+
+- Title: --unban-check reuses the result of an address already investigated less than 6 hours ago, instead of running the investigation again.
+- Reason for the request: --unban-check takes 60 to 100 minutes, because each banned address is investigated again, and the results table (2.117) was only written, never read.
+- Changes: nginx-log-audit.sh: new function cache_enquete (used by verdict_par_enquete and by the section 6 investigations of --unban-check); new options --cache-heures N (default 6, 0 disables the reuse) and --refresh (investigate again); the value of --cache-heures is checked. apps/_resultats_ip.py: new --lire IP [--max-heures N] (the last result of an address when it is recent enough). The cache is used in --unban-check only: --investigate, --ban and --unban-low-score are unchanged. SCRIPT_VERSION set to 2.119.20261207.164941.
+- Bugs fixed: none.
+- Safeguards and edge cases: a result without verdict or without a numeric score is never reused; a result older than the limit is investigated again; the cached block says which investigation it comes from, and --refresh forces a new one. The table keeps only the summary of an investigation, not its full block, so a cached block is short. Nothing is stored when the address changed during the investigation, so nothing is reused then.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; nginx-tools-tests/test_resultats_ip.py: 11 tests OK (new: age limit); cache_enquete tested in isolation on a temporary table: hit, miss for an unknown address, miss with --refresh.
+- Action required: the decision of --unban-check now depends on a result at most 6 hours old: use --refresh after a change in the rules, or --cache-heures 0 to investigate again every time.
+
 ### 2.118.20261207.162659 - Investigations with an application name, results table path at startup
 
 - Title: the investigations started by --unban-check, --unban-low-score and the other reviews no longer fail when the environment is an application name (for example yunohost); the path of the results table is shown at startup.
