@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.118.20261207.162659 - Investigations with an application name, results table path at startup
+
+- Title: the investigations started by --unban-check, --unban-low-score and the other reviews no longer fail when the environment is an application name (for example yunohost); the path of the results table is shown at startup.
+- Reason for the request: on a yunohost server, --unban-check showed "investigation without a verdict" and "score ?/7" for every address, and no result was written to the results table (2.117). The administrator also could not see where the table was.
+- Changes: nginx-log-audit.sh, function verdict_par_enquete and the three other places that pass the environment to a sub-process: the environment is passed as a positional argument only when it is dev, lab or prod (the sub-process detects the application itself). New function resultats_chemin (path of the table, or "disabled" with NGINX_TOOLS_RESULTATS=off) and resultats_afficher_chemin, called at startup except for --version, --help, --changelog, --export-bans and --table. SCRIPT_VERSION set to 2.118.20261207.162659.
+- Bugs fixed: symptom: "investigation without a verdict", "score ?/7", no line in the results table. Diagnosis: the sub-process started by verdict_par_enquete received "yunohost" as its first argument; its argument parser accepts only dev, lab and prod, so it stopped with "Argument inconnu: yunohost" before any verdict. Correction: the guard above.
+- Safeguards and edge cases: dev, lab and prod are still passed as before; the other environments are detected by the sub-process from the logs, as it already did for the application. The path shown at startup is computed like the module does (root: /var/lib/nginx-tools, otherwise ~/.cache/nginx-tools).
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; the startup line shows the path with and without NGINX_TOOLS_RESULTATS; the four guards replaced (one per place); the direct call with a positional application name is still refused as before, which is the expected behaviour of the command line.
+- Action required: the administrator should run --unban-check again after the update: the first pass fills the results table.
+
 ### 2.117.20261207.154806 - Results table per IP address (--table, SQLite)
 
 - Title: a SQLite table keeps the last investigation result of each address, and --table shows it sorted, in seconds.

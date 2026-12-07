@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.117.20261207.154806"
+readonly SCRIPT_VERSION="2.118.20261207.162659"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -210,6 +210,15 @@ BAN_REASON=""
 DO_BAN_HISTORY=0
 DO_TABLE=0; TABLE_SORT=score; TABLE_FORMAT=texte; TABLE_REVERSE=0; TABLE_VERDICT=""; TABLE_MIN=""   # 2.117: --table (apps/_resultats_ip.py)
 RESULTATS_PY="$SCRIPT_DIR/apps/_resultats_ip.py"
+# 2.118: where the results table is (apps/_resultats_ip.py) : shown at startup, so that the administrator knows where --unban-check writes.
+resultats_chemin() {
+    if [[ "${NGINX_TOOLS_RESULTATS:-}" == off ]]; then echo "désactivée / disabled (NGINX_TOOLS_RESULTATS=off)"; return 0; fi
+    if [[ -n "${NGINX_TOOLS_RESULTATS:-}" ]]; then echo "$NGINX_TOOLS_RESULTATS"; return 0; fi
+    if [[ "$EUID" -eq 0 ]]; then echo "/var/lib/nginx-tools/resultats-ip.sqlite"; else echo "$HOME/.cache/nginx-tools/resultats-ip.sqlite"; fi
+}
+resultats_afficher_chemin() {
+    echo "  Base des résultats par IP / Results table per IP : $(resultats_chemin) (--table)"
+}
 DO_UNBAN_CHECK=0
 DO_UNBAN_LOW_SCORE=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
@@ -275,6 +284,8 @@ if declare -F config_lire >/dev/null; then
     config_defaut VERBOSE VERBOSE --verbose booleen
     case " $* " in *" --version "*|*" --help "*|*" -h "*|*" --changelog "*) ;; *" --export-bans "*) config_afficher >&2 ;; *) config_afficher ;; esac
 fi
+# 2.118: the path of the results table is shown at startup (not for the short commands).
+case " $* " in *" --version "*|*" --help "*|*" -h "*|*" --changelog "*|*" --export-bans "*|*" --table "*) ;; *) resultats_afficher_chemin ;; esac
 
 # Menu --menu (2.x) : apps/_menu.sh (dialog si installé, sinon texte). Entrées : TAG|FR|EN|CONFIRMATION.
 # shellcheck source=/dev/null  # bibliothèque livrée à côté du programme
@@ -508,7 +519,7 @@ if (( ${#INV_LISTE[@]} > 1 )); then
     export INV_RESUME_FILE
     for inv_ip in "${INV_LISTE[@]}"; do
         inv_args=(--investigate "$inv_ip" --no-prompt)
-        [[ -n "${ENV:-}" ]] && inv_args=("$ENV" "${inv_args[@]}")
+        [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && inv_args=("$ENV" "${inv_args[@]}")
         [[ -n "$APP_FORCE" ]] && inv_args+=(--app "$APP_FORCE")
         [[ "$VERBOSE" == "1" ]] && inv_args+=(--verbose)
         bash "$SELF_PATH" "${inv_args[@]}" || true
@@ -3150,7 +3161,7 @@ lire_enquete() {      # lire_enquete IP SORTIE RESUME: reads the output and the 
 verdict_par_enquete() {
     local ip="$1" resume sortie
     local -a args=(--investigate "$ip" --no-prompt)
-    [[ -n "${ENV:-}" ]] && args=("$ENV" "${args[@]}")
+    [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
     [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
     resume=$(mktemp); sortie=$(mktemp)
     INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" > "$sortie" 2>&1 || true
@@ -3215,7 +3226,7 @@ enqueter_lot() {
         while (( $(jobs -rp | wc -l) >= jobs )); do wait -n 2>/dev/null || true; done
         progres "Enquête $n/$total : $ip (nginx-log-audit.sh --investigate)"
         args=(--investigate "$ip" --no-prompt)
-        [[ -n "${ENV:-}" ]] && args=("$ENV" "${args[@]}")
+        [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
         [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
         : > "$LOT_DIR/res.$ip"
         ( INV_RESUME_FILE="$LOT_DIR/res.$ip" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" > "$LOT_DIR/out.$ip" 2>&1 || true ) &
@@ -3276,7 +3287,7 @@ enquetes_compactes() {
         i=$((i + 1))
         progres "Enquête $i/${#ips[@]} : $ip (nginx-log-audit.sh --investigate)"
         args=(--investigate "$ip" --no-prompt)
-        [[ -n "${ENV:-}" ]] && args=("$ENV" "${args[@]}")
+        [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
         [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
         # French output whatever the display language: the block is found by its French title, then translated with the rest of this output.
         sortie=$(INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" 2>&1) || true
