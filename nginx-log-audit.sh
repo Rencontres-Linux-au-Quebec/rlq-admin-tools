@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.114.20261207.081148"
+readonly SCRIPT_VERSION="2.115.20261207.121659"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2875,6 +2875,17 @@ investigate_and_propose() {
         if (( n_ca > 0 && n_ico > 0 )); then
             echo "        (en plus, $n_ico requêtes d'icône ignorées : non hostiles)"
         fi
+    fi
+    echo
+    # 2.115: an SQL injection (UNION SELECT, UPDATEXML...) in the logs is a strong sign of hostility, even alone. Before, it only
+    # kept an existing ban (2.85), so a single injection attempt scored 0 and the investigation said "to watch".
+    local n_sqli_score
+    n_sqli_score=$(sqli_hits_ip "$ip")
+    if (( n_sqli_score > 0 )); then
+        score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$n_sqli_score requêtes d'injection SQL")
+        echo "      $ok Injection SQL : $n_sqli_score requêtes (UNION SELECT, UPDATEXML...) dans les journaux"
+    else
+        echo "      $no Injection SQL : aucune requête dans les journaux"
     fi
     echo
     # Indications (outside the score): session open in the back office, URL repeated in a loop.
