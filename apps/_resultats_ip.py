@@ -23,6 +23,7 @@
 #                                 [--verdict V] [--min-score N] [--lang fr|en]
 #   python3 apps/_resultats_ip.py --ecrire IP SCORE HOSTILE SQLI VERDICT [RAISON]
 #   python3 apps/_resultats_ip.py --marquer IP banni|leve [DATE]
+#   python3 apps/_resultats_ip.py --lire IP [--max-heures N]
 #   python3 apps/_resultats_ip.py --purger [JOURS]
 #   python3 apps/_resultats_ip.py --chemin
 #   python3 apps/_resultats_ip.py --version
@@ -120,6 +121,15 @@ def marquer(conn, ip, etat, date=None):
         )
     elif etat == "leve":
         conn.execute("UPDATE resultats SET banni = 0, date_ban = '' WHERE ip = ?", (ip,))
+
+
+def lire(conn, ip, max_heures=6.0):
+    """Last result of an address (verdict, raison, score, date) when it is at most max_heures old; None otherwise."""
+    return conn.execute(
+        """SELECT verdict, raison, score, date_enquete FROM resultats
+           WHERE ip = ? AND julianday('now', 'localtime') - julianday(date_enquete) <= ?""",
+        (ip, float(max_heures) / 24.0),
+    ).fetchone()
 
 
 def purger(conn, jours=RETENTION_DAYS):
@@ -226,11 +236,13 @@ def main(argv=None):
     g.add_argument("--tableau", action="store_true", help="afficher le tableau")
     g.add_argument("--ecrire", nargs="+", metavar=("IP", "ARG"), help="IP SCORE HOSTILE SQLI VERDICT [RAISON]")
     g.add_argument("--marquer", nargs="+", metavar=("IP", "ETAT"), help="IP banni|leve [DATE]")
+    g.add_argument("--lire", metavar="IP", help="dernier résultat d'une adresse (verdict, raison, score, date), si assez récent")
     g.add_argument("--purger", nargs="?", const=RETENTION_DAYS, type=int, metavar="JOURS")
     g.add_argument("--chemin", action="store_true")
     p.add_argument("--format", choices=("texte", "csv"), default="texte")
     p.add_argument("--lang", choices=("fr", "en"), default="en" if os.environ.get("LANG", "").startswith("en") else "fr")
     p.add_argument("--min-score", type=int, default=None)
+    p.add_argument("--max-heures", type=float, default=6.0, help="avec --lire : âge maximal du résultat, en heures")
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--reverse", action="store_true")
     p.add_argument("--seuil", type=int, default=3, help="seuil de bannissement (couleur rouge)")
@@ -260,6 +272,10 @@ def main(argv=None):
                 print("usage : --marquer IP banni|leve [DATE]", file=sys.stderr)
                 return 2
             marquer(conn, args.marquer[0], args.marquer[1], args.marquer[2] if len(args.marquer) > 2 else None)
+        elif args.lire:
+            row = lire(conn, args.lire, args.max_heures)
+            if row:
+                sys.stdout.write("\x1f".join(str(x).replace("\x1f", " ").replace("\n", " ") for x in row) + "\n")
         elif args.purger is not None:
             print(purger(conn, args.purger))
         elif args.tableau:

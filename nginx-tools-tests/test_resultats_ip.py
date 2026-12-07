@@ -72,6 +72,13 @@ class TableResultats(unittest.TestCase):
         self.assertEqual(R.purger(self.conn, 180), 1)
         self.assertEqual(len(R.lignes(self.conn)), 2)
 
+    def test_lire_respecte_l_age(self):
+        row = R.lire(self.conn, "1.2.3.4", 6)
+        self.assertEqual((row[0], row[2]), ("BANNIR", 3))
+        self.conn.execute("UPDATE resultats SET date_enquete = '2020-01-01 00:00' WHERE ip = '1.2.3.4'")
+        self.assertIsNone(R.lire(self.conn, "1.2.3.4", 6))
+        self.assertIsNone(R.lire(self.conn, "absente", 6))
+
     def test_desactivee_par_off(self):
         self.assertIsNone(R.chemin({"NGINX_TOOLS_RESULTATS": "off"}))
         self.assertEqual(R.chemin({"NGINX_TOOLS_RESULTATS": "/x/y.sqlite"}), "/x/y.sqlite")

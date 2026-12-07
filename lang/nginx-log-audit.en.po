@@ -3375,3 +3375,9 @@ msgstr "  --table                      table of the results per IP address (SQLi
 
 msgid "  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)"
 msgstr "  --verdict                    with --table: only the addresses with this verdict (e.g. BANNIR)"
+
+msgid "  --cache-heures N             avec --unban-check : réutiliser le résultat de la table des moins de N heures (défaut : 6 ; 0 : jamais)"
+msgstr "  --cache-heures N             with --unban-check: reuse the table result less than N hours old (default: 6; 0: never)"
+
+msgid "  --refresh                    avec --unban-check : refaire toutes les enquêtes, sans utiliser la table"
+msgstr "  --refresh                    with --unban-check: run all the investigations again, without the table"

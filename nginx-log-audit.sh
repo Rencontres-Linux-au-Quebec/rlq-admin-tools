@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.118.20261207.162659"
+readonly SCRIPT_VERSION="2.119.20261207.164941"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -220,6 +220,7 @@ resultats_afficher_chemin() {
     echo "  Base des résultats par IP / Results table per IP : $(resultats_chemin) (--table)"
 }
 DO_UNBAN_CHECK=0
+REFRESH=0; CACHE_HEURES=6          # 2.119: --unban-check reuses a result of the table up to CACHE_HEURES old; --refresh forces investigations
 DO_UNBAN_LOW_SCORE=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
 DO_UNBAN_EXPIRED=0       # 2.73 --unban-expired: lift the manual bans whose expiry date has passed
@@ -337,6 +338,8 @@ while [[ $# -gt 0 ]]; do
             while [[ $# -gt 0 && "$1" =~ ^[0-9a-fA-F.:,]+$ && "$1" == *[.:]* ]]; do INVESTIGATE_IP="$INVESTIGATE_IP,$1"; shift; done ;;
         --evidence) EVIDENCE_IP="${2:-}"; shift 2 ;;
         --unban-check) DO_UNBAN_CHECK=1; shift ;;
+        --refresh) REFRESH=1; shift ;;
+        --cache-heures) CACHE_HEURES="${2:-}"; shift 2 ;;
         --unban-cdn) DO_UNBAN_CDN=1; shift ;;
         --unban-low-score) DO_UNBAN_LOW_SCORE=1; shift ;;
         --unban-expired) DO_UNBAN_EXPIRED=1; shift ;;
@@ -402,6 +405,7 @@ Options (par ordre alphabétique) :
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
+  --cache-heures N             avec --unban-check : réutiliser le résultat de la table des moins de N heures (défaut : 6 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -430,6 +434,7 @@ Options (par ordre alphabétique) :
   --page-burst N               pages distinctes en 10 s à partir desquelles l'indice « rafale » est retenu
   --parallel-threshold N        requêtes dynamiques d'une même IP dans la même seconde à partir desquelles la section [11] les signale (défaut : 5)
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
+  --refresh                    avec --unban-check : refaire toutes les enquêtes, sans utiliser la table
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
   --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
@@ -907,6 +912,22 @@ resultats_marquer() {
     [[ -r "$RESULTATS_PY" ]] || return 0
     command -v python3 >/dev/null 2>&1 || return 0
     python3 "$RESULTATS_PY" --marquer "$1" "$2" >/dev/null 2>&1 || true
+}
+
+# 2.119: cache_enquete IP SORTIE RESUME : in --unban-check only (without --refresh), an address investigated less than CACHE_HEURES hours ago
+# keeps its result from the table: SORTIE and RESUME are filled as the output of --investigate would fill them. Returns 1 when there is no
+# usable result (the investigation runs as before).
+cache_enquete() {
+    local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date
+    [[ "$DO_UNBAN_CHECK" == "1" && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
+    command -v python3 >/dev/null 2>&1 || return 1
+    ligne=$(python3 "$RESULTATS_PY" --lire "$ip" --max-heures "$CACHE_HEURES" 2>/dev/null) || return 1
+    [[ -n "$ligne" ]] || return 1
+    IFS=$'\x1f' read -r verdict raison score date <<< "$ligne"
+    [[ -n "$verdict" && "$score" =~ ^[0-9]+$ ]] || return 1
+    printf 'ANALYSE ET RECOMMANDATION\n(résultat en cache, enquête du %s : --refresh pour une nouvelle enquête)\n' "$date" > "$sortie"
+    printf '  RÉSUMÉ|%s|%s|%s|0|%s\n' "$ip" "$verdict" "$raison" "$score" >> "$resume"
+    return 0
 }
 
 # 2.102: a ban asked by a fail2ban jail (--reason "fail2ban <jail>") and REFUSED by the gate is written in gate-refusals.tsv, next to bans.tsv:
@@ -1691,6 +1712,7 @@ if [[ -n "$EVIDENCE_IP" ]]; then
 fi
 
 # --- --ban-history: log of manual bans and lifts (2.40): date, time, IP, justification, origin ---
+if ! [[ "$CACHE_HEURES" =~ ^[0-9]+$ ]]; then echo "ERREUR: --cache-heures attend un nombre d'heures (reçu : $CACHE_HEURES)." >&2; exit 2; fi
 if [[ "$DO_TABLE" == "1" ]]; then
     # 2.117: reads the table of the last result per address (no log is read, so it is instant). Options: --sort, --reverse, --format, --verdict, --min-score.
     if [[ ! -r "$RESULTATS_PY" ]]; then echo "ERREUR: $RESULTATS_PY absent." >&2; exit 1; fi
@@ -3164,7 +3186,9 @@ verdict_par_enquete() {
     [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
     [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
     resume=$(mktemp); sortie=$(mktemp)
-    INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" > "$sortie" 2>&1 || true
+    if ! cache_enquete "$ip" "$sortie" "$resume"; then
+        INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" > "$sortie" 2>&1 || true
+    fi
     lire_enquete "$ip" "$sortie" "$resume"
     rm -f "$resume" "$sortie"
 }
@@ -3274,7 +3298,7 @@ evaluer_bannissement() {
 # replaces the title and ENQUETES_SANS_COMMANDES=1 hides the final commands (the caller acts by itself).
 enquetes_compactes() {
     local -a ips=("$@") args
-    local max="${UNBAN_CHECK_INVESTIGATIONS:-20}" resume ip sortie bloc ligne verdict raison i=0 cmds
+    local max="${UNBAN_CHECK_INVESTIGATIONS:-20}" resume ip sortie bloc ligne verdict raison i=0 cmds cache_fichier
     declare -gA ENQUETE_VERDICT_OF=()
     echo
     echo "${C_BOLD}${ENQUETES_TITRE:-6) Enquêtes sur ces bannissements (lancées par ce programme : verdict et recommandation de --investigate)}${C_RESET}"
@@ -3290,7 +3314,13 @@ enquetes_compactes() {
         [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
         [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
         # French output whatever the display language: the block is found by its French title, then translated with the rest of this output.
-        sortie=$(INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" 2>&1) || true
+        cache_fichier=$(mktemp)
+        if cache_enquete "$ip" "$cache_fichier" "$resume"; then
+            sortie=$(cat "$cache_fichier")
+        else
+            sortie=$(INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" 2>&1) || true
+        fi
+        rm -f "$cache_fichier"
         bloc=$(printf '%s\n' "$sortie" | sed -n '/ANALYSE ET RECOMMANDATION/,$p' | sed '1d')
         echo "   ${C_YELLOW}▶ $ip${C_RESET}"
         if [[ -n "$bloc" ]]; then
