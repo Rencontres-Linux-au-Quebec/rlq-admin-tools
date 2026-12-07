@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.117.20261207.154806 - Results table per IP address (--table, SQLite)
+
+- Title: a SQLite table keeps the last investigation result of each address, and --table shows it sorted, in seconds.
+- Reason for the request: --unban-check takes 60 to 100 minutes, because it reads the whole history of the logs for each address. A table sorted by score, date, address or verdict was needed without a new investigation.
+- Changes: new apps/_resultats_ip.py (SQLite table "resultats": score, hostile, sqli, verdict, reason, banned, investigation date, ban date). Options: --table, --sort score|date|ip|verdict, --reverse, --format texte|csv, --verdict V, --min-score N. nginx-log-audit.sh: the result is written at the end of each investigation (resultats_enregistrer, after INV_VERDICT, not when the address changed during the investigation); a manual ban or lift is recorded by note_ban (resultats_marquer). Help and English catalog updated for the six options. SCRIPT_VERSION set to 2.117.20261207.154806.
+- Bugs fixed: none.
+- Safeguards and edge cases: the table never stops a ban (every write ignores errors); the file is created with mode 600, in /var/lib/nginx-tools/ for root or in ~/.cache/nginx-tools/ otherwise; NGINX_TOOLS_RESULTATS=off disables it; --sort and --format values are checked before the table is read. Only the manual bans of nginx-log-audit.sh are recorded: a ban made by fail2ban or CrowdSec is not in the table. An address not investigated for 180 days can be erased with the purge of apps/_resultats_ip.py (--purger).
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; nginx-tools-tests/test_resultats_ip.py: 10 tests OK (sort orders, filters, ban state kept by a new investigation, text and CSV output, purge, disabling, command line); --table run end to end on a temporary table, with invalid values refused.
+- Action required: the first table needs one investigation per address (the table is filled by the investigations, not from the logs in advance). To fill it, run --unban-check or --unban-low-score once, then --table is instant.
+
 ### 2.116.20261207.152732 - Colour of the score in --unban-check
 
 - Title: the score value of an investigation line is coloured in --unban-check.

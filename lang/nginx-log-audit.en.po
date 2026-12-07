@@ -3357,3 +3357,21 @@ msgstr "Cannot write: "
 
 msgid "nft -f "
 msgstr "nft -f "
+
+msgid "  --format                     format du tableau de --table : texte (défaut) ou csv"
+msgstr "  --format                     table format for --table: text (default) or csv"
+
+msgid "  --min-score                  avec --table : seulement les adresses dont le pointage est au moins N"
+msgstr "  --min-score                  with --table: only the addresses whose score is at least N"
+
+msgid "  --reverse                    avec --table : inverser l'ordre du tri"
+msgstr "  --reverse                    with --table: reverse the sort order"
+
+msgid "  --sort                       avec --table : tri par score, date, ip ou verdict (défaut : score)"
+msgstr "  --sort                       with --table: sort by score, date, ip or verdict (default: score)"
+
+msgid "  --table                      tableau des résultats par adresse IP (base SQLite : aucune enquête, aucun journal lu)"
+msgstr "  --table                      table of the results per IP address (SQLite table: no investigation, no log read)"
+
+msgid "  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)"
+msgstr "  --verdict                    with --table: only the addresses with this verdict (e.g. BANNIR)"

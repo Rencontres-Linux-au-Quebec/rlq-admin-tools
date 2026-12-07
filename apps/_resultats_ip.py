@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+# ========================================================================================================================
+# Copyright (C) 2026 Services-Conseils Linux Inc.
+# Copyright (C) 2026 Rencontres Linux au Quebec contributors
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+# License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+# Full text: https://www.gnu.org/licenses/agpl-3.0.html
+# ========================================================================================================================
+#
+# _resultats_ip.py - SQLite table of the last investigation result of each IP address (nginx-log-audit.sh).
+# An investigation (--investigate, --unban-check, --ban) reads the whole history of the logs: slow (up to an hour or more).
+# This table keeps the result per address, so that a table sorted by score, date, address or verdict is instant.
+#   * Written by nginx-log-audit.sh at the end of each investigation (ecrire) and at each manual ban or lift (marquer).
+#   * File: /var/lib/nginx-tools/resultats-ip.sqlite (root), else ~/.cache/nginx-tools/resultats-ip.sqlite; mode 600.
+#     Variable NGINX_TOOLS_RESULTATS: other path, or "off" to disable (the tests set it).
+#   * Privacy: an address is personal information. Addresses not investigated for 180 days are erased (purger).
+#   * The table is a copy: it does not know a ban made by fail2ban or CrowdSec, only the manual bans recorded by nginx-log-audit.sh.
+#   * Errors never stop the caller: every function returns False or an empty result instead of raising.
+#
+# Usage (normalement appele par nginx-log-audit.sh) :
+#   python3 apps/_resultats_ip.py --tableau [--sort score|date|ip|verdict] [--reverse] [--format texte|csv]
+#                                 [--verdict V] [--min-score N] [--lang fr|en]
+#   python3 apps/_resultats_ip.py --ecrire IP SCORE HOSTILE SQLI VERDICT [RAISON]
+#   python3 apps/_resultats_ip.py --marquer IP banni|leve [DATE]
+#   python3 apps/_resultats_ip.py --purger [JOURS]
+#   python3 apps/_resultats_ip.py --chemin
+#   python3 apps/_resultats_ip.py --version
+
+import argparse
+import csv
+import ipaddress
+import io
+import os
+import sqlite3
+import sys
+from datetime import datetime
+
+__version__ = "1.0.20261207.154806"
+
+RETENTION_DAYS = 180
+SORTS = ("score", "date", "ip", "verdict")
+
+SCHEMA = """CREATE TABLE IF NOT EXISTS resultats (
+    ip TEXT PRIMARY KEY,
+    score INTEGER NOT NULL,
+    hostile INTEGER NOT NULL DEFAULT 0,
+    sqli INTEGER NOT NULL DEFAULT 0,
+    verdict TEXT NOT NULL,
+    raison TEXT NOT NULL DEFAULT '',
+    banni INTEGER NOT NULL DEFAULT 0,
+    date_enquete TEXT NOT NULL,
+    date_ban TEXT NOT NULL DEFAULT ''
+)"""
+
+TEXTS = {
+    "fr": {
+        "ip": "Adresse", "score": "Pointage", "verdict": "Verdict", "sqli": "Injections SQL", "hostile": "Signes d'hostilité",
+        "banned": "Bannie", "yes": "oui", "no": "non", "date": "Enquête", "date_ban": "Bannie depuis", "reason": "Raisons",
+        "empty": "Aucun résultat enregistré.", "count": "{n} adresse(s)",
+    },
+    "en": {
+        "ip": "Address", "score": "Score", "verdict": "Verdict", "sqli": "SQL injections", "hostile": "Hostility signs",
+        "banned": "Banned", "yes": "yes", "no": "no", "date": "Investigated", "date_ban": "Banned since", "reason": "Reasons",
+        "empty": "No result recorded.", "count": "{n} address(es)",
+    },
+}
+
+
+def chemin(env=None):
+    """Path of the table, or None when disabled (NGINX_TOOLS_RESULTATS=off)."""
+    env = os.environ if env is None else env
+    valeur = env.get("NGINX_TOOLS_RESULTATS", "")
+    if valeur.lower() == "off":
+        return None
+    if valeur:
+        return valeur
+    if os.geteuid() == 0:
+        return "/var/lib/nginx-tools/resultats-ip.sqlite"
+    return os.path.join(os.path.expanduser("~"), ".cache", "nginx-tools", "resultats-ip.sqlite")
+
+
+def ouvrir(chemin_base=None):
+    """Connection to the table (created with its schema, mode 600). None when unavailable."""
+    base = chemin_base if chemin_base is not None else chemin()
+    if not base:
+        return None
+    try:
+        os.makedirs(os.path.dirname(base), mode=0o700, exist_ok=True)
+        existe = os.path.exists(base)
+        conn = sqlite3.connect(base, timeout=15, isolation_level=None)
+        conn.execute(SCHEMA)
+        if not existe:
+            os.chmod(base, 0o600)
+        return conn
+    except (OSError, sqlite3.Error):
+        return None
+
+
+def ecrire(conn, ip, score, hostile, sqli, verdict, raison=""):
+    """Stores the result of an investigation. The ban state (banni, date_ban) is kept: it belongs to marquer()."""
+    maintenant = datetime.now().strftime("%Y-%m-%d %H:%M")
+    conn.execute(
+        """INSERT INTO resultats (ip, score, hostile, sqli, verdict, raison, date_enquete)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(ip) DO UPDATE SET score = excluded.score, hostile = excluded.hostile, sqli = excluded.sqli,
+           verdict = excluded.verdict, raison = excluded.raison, date_enquete = excluded.date_enquete""",
+        (ip, int(score), int(hostile), int(sqli), verdict, raison, maintenant),
+    )
+
+
+def marquer(conn, ip, etat, date=None):
+    """Records a manual ban ("banni") or lift ("leve") of an address. An address never investigated gets a row with score 0."""
+    maintenant = date or datetime.now().strftime("%Y-%m-%d %H:%M")
+    if etat == "banni":
+        conn.execute(
+            """INSERT INTO resultats (ip, score, verdict, banni, date_enquete, date_ban) VALUES (?, 0, 'bannie', 1, ?, ?)
+               ON CONFLICT(ip) DO UPDATE SET banni = 1, date_ban = excluded.date_ban""",
+            (ip, maintenant, maintenant),
+        )
+    elif etat == "leve":
+        conn.execute("UPDATE resultats SET banni = 0, date_ban = '' WHERE ip = ?", (ip,))
+
+
+def purger(conn, jours=RETENTION_DAYS):
+    """Erases the addresses not investigated for the given number of days. Returns the number of rows erased."""
+    cur = conn.execute("DELETE FROM resultats WHERE julianday('now', 'localtime') - julianday(date_enquete) > ?", (jours,))
+    return cur.rowcount
+
+
+def _cle_ip(ip):
+    try:
+        return (0, ipaddress.ip_address(ip))
+    except ValueError:
+        return (1, ip)
+
+
+def lignes(conn, tri="score", inverse=False, verdict=None, min_score=None):
+    """Rows of the table, sorted. Default order: score and date from the highest, address and verdict from the lowest."""
+    if tri not in SORTS:
+        raise ValueError("tri inconnu : %s" % tri)
+    clauses, args = [], []
+    if verdict:
+        clauses.append("verdict = ?")
+        args.append(verdict)
+    if min_score is not None:
+        clauses.append("score >= ?")
+        args.append(int(min_score))
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    rows = conn.execute(
+        "SELECT ip, score, hostile, sqli, verdict, raison, banni, date_enquete, date_ban FROM resultats" + where, args
+    ).fetchall()
+    if tri == "score":
+        rows.sort(key=lambda r: (-r[1], _cle_ip(r[0])))
+    elif tri == "date":
+        rows.sort(key=lambda r: (r[7], _cle_ip(r[0])), reverse=True)
+    elif tri == "ip":
+        rows.sort(key=lambda r: _cle_ip(r[0]))
+    else:
+        rows.sort(key=lambda r: (r[4], -r[1], _cle_ip(r[0])))
+    if inverse:
+        rows.reverse()
+    return rows
+
+
+def _couleur(score, seuil, actif):
+    if not actif:
+        return "", ""
+    if score >= seuil:
+        return "\x1b[1;31m", "\x1b[0m"
+    if score > 0:
+        return "\x1b[1;33m", "\x1b[0m"
+    return "\x1b[1;32m", "\x1b[0m"
+
+
+def texte(rows, lang="fr", couleur=False, seuil=3):
+    """Text table, aligned, with a header in the chosen language."""
+    t = TEXTS.get(lang, TEXTS["fr"])
+    if not rows:
+        return t["empty"] + "\n"
+    entetes = (t["ip"], t["score"], t["verdict"], t["sqli"], t["hostile"], t["banned"], t["date"], t["date_ban"], t["reason"])
+    corps = []
+    for ip, score, hostile, sqli, verdict, raison, banni, date_enq, date_ban in rows:
+        deb, fin = _couleur(score, seuil, couleur)
+        corps.append((ip, "%s%d%s" % (deb, score, fin), verdict, str(sqli), str(hostile),
+                      t["yes"] if banni else t["no"], date_enq, date_ban or "-", raison or "-"))
+    largeurs = [max(len(str(e)), *(len(_sans_couleur(c[i])) for c in corps)) for i, e in enumerate(entetes)]
+    sortie = io.StringIO()
+    sortie.write("  ".join(e.ljust(largeurs[i]) for i, e in enumerate(entetes)).rstrip() + "\n")
+    for c in corps:
+        cellules = []
+        for i, val in enumerate(c):
+            pad = largeurs[i] - len(_sans_couleur(val))
+            cellules.append(val + " " * pad)
+        sortie.write("  ".join(cellules).rstrip() + "\n")
+    sortie.write("\n" + t["count"].format(n=len(rows)) + "\n")
+    return sortie.getvalue()
+
+
+def _sans_couleur(texte_):
+    out, saute = [], False
+    for ch in str(texte_):
+        if ch == "\x1b":
+            saute = True
+        elif saute:
+            if ch == "m":
+                saute = False
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def csv_texte(rows):
+    """CSV with English headers (machine-readable), comma separated, with a header line."""
+    sortie = io.StringIO()
+    w = csv.writer(sortie)
+    w.writerow(["ip", "score", "hostile", "sqli", "verdict", "reason", "banned", "date_investigation", "date_ban"])
+    for ip, score, hostile, sqli, verdict, raison, banni, date_enq, date_ban in rows:
+        w.writerow([ip, score, hostile, sqli, verdict, raison, int(bool(banni)), date_enq, date_ban])
+    return sortie.getvalue()
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="_resultats_ip.py", add_help=True)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--tableau", action="store_true", help="afficher le tableau")
+    g.add_argument("--ecrire", nargs="+", metavar=("IP", "ARG"), help="IP SCORE HOSTILE SQLI VERDICT [RAISON]")
+    g.add_argument("--marquer", nargs="+", metavar=("IP", "ETAT"), help="IP banni|leve [DATE]")
+    g.add_argument("--purger", nargs="?", const=RETENTION_DAYS, type=int, metavar="JOURS")
+    g.add_argument("--chemin", action="store_true")
+    p.add_argument("--format", choices=("texte", "csv"), default="texte")
+    p.add_argument("--lang", choices=("fr", "en"), default="en" if os.environ.get("LANG", "").startswith("en") else "fr")
+    p.add_argument("--min-score", type=int, default=None)
+    p.add_argument("--no-color", action="store_true")
+    p.add_argument("--reverse", action="store_true")
+    p.add_argument("--seuil", type=int, default=3, help="seuil de bannissement (couleur rouge)")
+    p.add_argument("--sort", choices=SORTS, default="score")
+    p.add_argument("--verdict", default=None)
+    p.add_argument("--version", action="version", version="_resultats_ip.py version " + __version__)
+    args = p.parse_args(argv)
+
+    base = chemin()
+    if args.chemin:
+        print(base or "off")
+        return 0
+    conn = ouvrir(base)
+    if conn is None:
+        print("resultats-ip : base indisponible (%s)" % (base or "désactivée"), file=sys.stderr)
+        return 1
+    try:
+        if args.ecrire:
+            if len(args.ecrire) < 5:
+                print("usage : --ecrire IP SCORE HOSTILE SQLI VERDICT [RAISON]", file=sys.stderr)
+                return 2
+            ip, score, hostile, sqli, verdict = args.ecrire[:5]
+            raison = args.ecrire[5] if len(args.ecrire) > 5 else ""
+            ecrire(conn, ip, score, hostile, sqli, verdict, raison)
+        elif args.marquer:
+            if len(args.marquer) < 2 or args.marquer[1] not in ("banni", "leve"):
+                print("usage : --marquer IP banni|leve [DATE]", file=sys.stderr)
+                return 2
+            marquer(conn, args.marquer[0], args.marquer[1], args.marquer[2] if len(args.marquer) > 2 else None)
+        elif args.purger is not None:
+            print(purger(conn, args.purger))
+        elif args.tableau:
+            rows = lignes(conn, args.sort, args.reverse, args.verdict, args.min_score)
+            if args.format == "csv":
+                sys.stdout.write(csv_texte(rows))
+            else:
+                couleur = sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
+                sys.stdout.write(texte(rows, args.lang, couleur, args.seuil))
+        else:
+            p.print_help()
+    except (sqlite3.Error, ValueError) as e:
+        print("resultats-ip : %s" % e, file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
