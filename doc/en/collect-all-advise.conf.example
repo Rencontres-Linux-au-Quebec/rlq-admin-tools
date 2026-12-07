@@ -1,0 +1,58 @@
+# Configuration file of collect-all-advise.sh (example: every key, commented = default value).
+# These files are READ IN THIS ORDER (the last one wins); the command line has priority over the files:
+#   1. /etc/default/collect-all-advise.conf    (system file)
+#   2. ~/.collect-all-advise.conf               (if it exists: the user's settings)
+# -c/--config FILE: that file ALONE. Format: KEY=value, one per line; # = comment; quotes optional;
+# booleans: yes / no. This file is READ, never executed. --config-merge rewrites this file from this model, keeping the values.
+
+# Language of the messages and reports (fr or en)
+#LANGUAGE=fr
+# Reports folder
+#DEST=
+# Number of days analysed, 1 to 366
+#DAYS=2
+# Guests analysed (regular expression, .* for all)
+#NAME_REGEX=bbb|odoo
+# app-log-live.py on the guests
+#PROGRAM=/opt/rlq-admin-tools/app-log-live.py
+# SSH account of the virtual machines (needs sudo without a password)
+#SSH_USER=root
+# Daily timer (yes or no) and its time
+#TIMER=no
+#TIMER_TIME=03:30
+
+# yes or no (--anonymize / --no-anonymize)
+#ANONYMIZE=yes
+# yes or no (--no-archive)
+#ARCHIVE=yes
+# yes or no (--no-logs): raw logs of the host, archived in /var/lib/collect-all-advise/
+#LOGS=yes
+# yes or no (--no-lxc-logs): logs of our programs (LXC_LOG_PATHS) of every running LXC container, archive *.lxc-logs.tar.xz
+#LXC_LOGS=yes
+# Paths or globs looked for in each LXC, separated by spaces (empty: the program's default list)
+#LXC_LOG_PATHS=
+# yes or no (--no-sqli-evidence): evidence of SQL injection in each Odoo container, archive *.sqli-evidence.tar.xz
+#SQLI_EVIDENCE=yes
+# Attack window, "AAAA-MM-JJ HH:MM:SS" in local time (empty: the last DAYS days)
+#SQLI_FROM=
+#SQLI_TO=
+# odoo-sql-maint queries run in each Odoo container (default: xss-content,xss-persistence,push-count)
+#SQLI_QUERIES=xss-content,xss-persistence,push-count
+# OS user that runs odoo-sql-maint (empty: owner of the running odoo-bin, then odoo)
+#SQLI_ODOO_USER=
+# Odoo database for odoo-sql-maint (empty: the -d of odoo-bin, then db_name of /etc/odoo/*.conf)
+#SQLI_ODOO_DB=
+# systemd units of Odoo whose journal is searched (default: erplibre erplibre_erplibre)
+#SQLI_ODOO_UNITS=erplibre erplibre_erplibre
+# odoo-sql-maint in an Odoo container
+#ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint
+# nginx access logs searched for the injection requests (default: /var/log/nginx/*access.log*)
+#SQLI_NGINX_LOGS=/var/log/nginx/*access.log*
+# Seconds after an Odoo start still counted as stopped (update)
+#SQLI_RESTART_MARGIN=120
+# git folders of the Odoo code, separated by spaces (empty: working folder of the running odoo-bin)
+#ODOO_GIT_DIRS=
+# yes or no (--no-security): pending security updates of the host and the guests
+#SECURITY=yes
+# ask, yes or no (--sync / --no-sync): update the suite in the guests that are behind
+#SYNC=ask

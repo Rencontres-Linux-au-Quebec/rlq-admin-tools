@@ -21,6 +21,8 @@
 #   --changelog                  show this program's change log
 #   -c, --config FILE            this configuration file ONLY (default: /etc/default/collect-all-advise.conf, then
 #                                ~/.collect-all-advise.conf if it exists; the command line has priority)
+#   --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values
+#                                (copy FILE.bak-YYYYMMDD-HHMMSS), then exit (same rule as the other programs)
 #   --days N                     analysis window in days, from 1 to 366 (default: 2)
 #   --dest DIR                   folder of the reports and of the archive (default: audit/collect-all-advise in the sudo user home)
 #   -h, --help                   show this help and exit
@@ -84,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.27.20261130.223108"
+readonly SCRIPT_VERSION="1.28.20261206.192735"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -335,6 +337,7 @@ aide() {
 --anonymize                  pseudonymes dans les rapports : adresses IP, courriels et noms (défaut) / pseudonyms in the reports (default)
 --changelog                  journal des modifications de ce programme / change log of this program
 -c, --config FILE            ce fichier de configuration SEUL / this configuration file ONLY
+--config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte / rewrites the configuration file from the NEW default configuration, keeping its values, then exits
 --days N                     fenêtre d'analyse en jours, de 1 à 366 (défaut 2) / analysis window in days, 1 to 366 (default 2)
 --dest DIR                   dossier des rapports et de l'archive / folder of the reports and of the archive
 -h, --help                   affiche cette aide et quitte / show this help and exit
@@ -1301,6 +1304,13 @@ done
 if [[ -n "$CONFIG_EXPLICITE" && ! -r "$CONFIG_EXPLICITE" ]]; then
     printf '%s\n' "$(t "fichier de configuration introuvable ou illisible : " "configuration file not found or unreadable: ")$CONFIG_EXPLICITE" >&2
     exit 2
+fi
+# --config-merge (1.28): same rule as the other programs (apps/_i18n.sh -> apps/_config.py): rewrites the configuration from the new
+# default one, then exits. Done before the configuration is read, so that nothing is created on the way.
+if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
+    # shellcheck source=/dev/null  # shared library shipped next to the program
+    . "$SCRIPT_DIR/apps/_i18n.sh"
+    config_fusion_si_demande collect-all-advise "$@"
 fi
 lire_config
 choisir_langue "$@"

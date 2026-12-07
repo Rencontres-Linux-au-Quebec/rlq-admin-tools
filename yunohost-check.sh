@@ -13,7 +13,7 @@
 #   --external (autre machine)  : chaque application est jointe par son nom public, depuis Internet (--targets FICHIER).
 # Lecture seule : aucune donnée n'est envoyée, aucun formulaire n'est soumis, aucune connexion n'est tentée.
 # ========================================================================================================================
-SCRIPT_VERSION="0.1.20261125.182600"
+SCRIPT_VERSION="0.2.20261206.192810"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -25,10 +25,13 @@ TIMEOUT=15                                   # secondes par requête (clé TIMEO
 EXPECT_CODES="200 204 301 302 303 307 308 401 403"   # codes HTTP acceptés comme « vivant » (clé EXPECT_CODES)
 CERT_ALERT_DAYS=14
 CONF_LUES=()
+CONFIG_EXPLICITE=""                          # 0.2: -c/--config FILE: that file ALONE
 
 lire_config() {
     local f
-    for f in "$CONF_SYSTEME" "$CONF_UTILISATEUR"; do
+    local -a fichiers=("$CONF_SYSTEME" "$CONF_UTILISATEUR")
+    [[ -n "$CONFIG_EXPLICITE" ]] && fichiers=("$CONFIG_EXPLICITE")
+    for f in "${fichiers[@]}"; do
         [[ -r "$f" ]] || continue
         CONF_LUES+=("$f")
         while IFS= read -r ligne || [[ -n "$ligne" ]]; do
@@ -71,6 +74,8 @@ Tests fonctionnels des applications YunoHost. Par défaut : mode interne, sur le
 Options (par ordre alphabétique) :
   --changelog                  affiche le journal des modifications de ce programme
   --compare FICHIER            compare les codes HTTP à ceux enregistrés par --save ; signale les changements
+  -c, --config FICHIER         ce fichier de configuration SEUL (remplace les deux fichiers standard)
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte
   --external                   mode externe : joint les applications par leur nom public (avec --targets)
   --help                       affiche cette aide
   --internal                   mode interne : joint les applications sur 127.0.0.1 avec leur nom de domaine (défaut)
@@ -230,10 +235,32 @@ interruption() {
 trap interruption INT
 
 # --- Options ---
+# 0.2: -c/--config FILE (that file ALONE) is known before the configuration is read. --config-merge: same rule as the other programs
+# (apps/_i18n.sh -> apps/_config.py): rewrites the configuration from the new default one, keeping its values, then exits.
+pre=("$@")
+for ((i = 0; i < ${#pre[@]}; i++)); do
+    case "${pre[i]}" in
+        -c|--config)
+            if (( i + 1 >= ${#pre[@]} )); then echo "option -c : fichier attendu / file expected" >&2; exit 2; fi
+            CONFIG_EXPLICITE="${pre[i+1]}" ;;
+        --config=*) CONFIG_EXPLICITE="${pre[i]#--config=}" ;;
+    esac
+done
+if [[ -n "$CONFIG_EXPLICITE" && ! -r "$CONFIG_EXPLICITE" ]]; then
+    echo "fichier de configuration introuvable ou illisible / configuration file not found or unreadable: $CONFIG_EXPLICITE" >&2
+    exit 2
+fi
+if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
+    # shellcheck source=/dev/null  # shared library shipped next to the program
+    . "$SCRIPT_DIR/apps/_i18n.sh"
+    config_fusion_si_demande yunohost-check "$@"
+fi
 lire_config
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --changelog) afficher_changelog; exit $? ;;
+        -c|--config) shift 2 ;;
+        --config=*) shift ;;
         --external) OPT_MODE="external"; shift ;;
         --help|-h) afficher_aide; exit 0 ;;
         --internal) OPT_MODE="internal"; shift ;;
