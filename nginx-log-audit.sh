@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.112.20261206.211248"
+readonly SCRIPT_VERSION="2.113.20261206.213745"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1740,8 +1740,17 @@ if [[ -n "$BAN_IP" ]]; then
     if printf '%s\n' "${enquete:-}" | grep_q "Score [0-9]/7 : bannissement recommandé"; then BAN_RECOMMANDE=1; fi
     BAN_OVERRIDE=0
     if [[ "$BAN_RECOMMANDE" != "1" ]]; then
+        # 2.113: an address already blocked in iptables has nothing to add, so the gate must not refuse it. The investigation
+        # ends then with "déjà banni ... aucune action" (no "bannissement recommandé" line), which was read as a refusal.
+        if iptables -C INPUT -s "$BAN_IP" -j DROP 2>/dev/null; then
+            echo
+            echo "${C_GREEN}$BAN_IP : déjà banni (iptables). Rien à faire : aucune modification.${C_RESET}"
+            exit 0
+        fi
+        # 2.113: the score shown is the investigation's own (it was a fixed "below 3/7" before, even when the score was 5/7).
+        score_enq=$(printf '%s\n' "${enquete:-}" | grep -oE 'Score [0-9]/7' | head -1 || true)
         echo
-        echo "${C_RED}LES PREUVES NE JUSTIFIENT PAS CE BANNISSEMENT (verdict des preuves : ${PREUVES_VERDICT:-inconnu} ; l'enquête ne recommande pas le bannissement, score inférieur à 3/7).${C_RESET}"
+        echo "${C_RED}LES PREUVES NE JUSTIFIENT PAS CE BANNISSEMENT (verdict des preuves : ${PREUVES_VERDICT:-inconnu} ; enquête : ${score_enq:-score inconnu}, bannissement non recommandé).${C_RESET}"
         if [[ -z "$BAN_REASON" ]]; then
             echo "Refusé. Pour une exception : --reason TEXTE, puis taper BANNIR dans un terminal (--yes ne suffit pas)." >&2
             exit 1

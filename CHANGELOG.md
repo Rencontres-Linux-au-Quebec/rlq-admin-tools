@@ -8728,6 +8728,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.113.20261206.213745 - Gate: already-blocked address accepted, real score shown
+
+- Reason for the request: `nginx-log-audit.sh --ban IP` on yuno refused 20.203.138.156 with "score inférieur à 3/7" while the investigation showed "Score 5/7", and the address was already blocked in iptables. The request was a no-op, so refusing it was wrong.
+- Changes: in the `--ban` block, before the refusal, an address already in the iptables INPUT chain (`iptables -C INPUT -s IP -j DROP`) now exits 0 with "déjà banni (iptables). Rien à faire". The refusal text shows the investigation's own score (`grep -oE 'Score [0-9]/7'`) instead of a fixed "below 3/7". Files: `nginx-log-audit.sh`, `nginx-tools-tests/test_ban_gate.py`. `SCRIPT_VERSION` set to 2.113.20261206.213745.
+- Bugs fixed: symptom: a `--ban` of an address already banned printed "LES PREUVES NE JUSTIFIENT PAS CE BANNISSEMENT" and "score inférieur à 3/7" next to "Score 5/7 ... déjà banni". Diagnosis: `investigate_and_propose` returns early with "déjà banni, aucune action" before it prints the line "bannissement recommandé"; the gate only looks for that line (`BAN_RECOMMANDE`), so it refused. Correction: the already-blocked case is accepted as a no-op, and the refusal text takes the real score.
+- Guard-rails and edge cases: the check runs after the protected-address refusal (server, private networks still refused first) and after the evidence and investigation, which are still shown. A new ban still needs the recommendation or a `--reason` with a terminal and the word BANNIR. Only iptables is checked here; ufw and ipset are not changed.
+- Checks performed: `bash -n nginx-log-audit.sh`; tests `test_adresse_deja_bloquee_non_refusee` and `test_message_refus_affiche_le_score_de_l_enquete` added to `test_ban_gate.py`; the full suite not yet run in this session (see the PR).
+- User action required: none for the code. Remaining: the investigation and gate texts are still partly French in `--lang en` (not yet in `lang/nginx-log-audit.en.po`).
+
 ### 2.112.20261206.211248 - Manual bans kept by nftables across a reboot
 
 - Reason for the request: on YunoHost, a manual ban (`--ban`, or `b` in app-log-live.py) was an iptables rule in the kernel only: it disappeared at the next boot. `iptables-persistent` cannot be installed there (it conflicts with the yunohost package), and nftables loads `/etc/nftables.conf` at boot, which flushes the ruleset.
