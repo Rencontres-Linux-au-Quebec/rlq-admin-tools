@@ -1,12 +1,10 @@
 """Noms DNS dans la liste blanche (adresses dynamiques) : les lecteurs les reconnaissent sans les écrire comme adresses,
 nginx-hardening.sh --dns-refresh les résout, ne change l'état que si une adresse change, et garde la dernière adresse connue
 quand la résolution échoue. Résolveur simulé (NGINX_TOOLS_GETENT) : aucun accès réseau."""
+ENVIRONNEMENT = "commun"
 import os
-import re
 import stat
 import subprocess
-import sys
-import textwrap
 import importlib.util
 
 from helpers import EnvTest, SCRIPTS_DIR, script_path

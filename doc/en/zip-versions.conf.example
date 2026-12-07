@@ -17,6 +17,8 @@
 #LANGUAGE=auto
 # --nginx-dir : dossier de la configuration nginx
 #NGINX_DIR=/etc/nginx
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : aucune clé ici) ---
 # Les voici, pour mémoire (« zip-versions --help » donne le détail). Elles se donnent sur la ligne de commande, jamais dans ce fichier.
@@ -24,3 +26,4 @@
 #   --config-merge Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
 #   --report-err  Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --version     affiche la version et quitte
+#   -v, --verbose  show each external command run (and each web request for the Python programs)

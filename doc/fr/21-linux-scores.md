@@ -125,8 +125,9 @@ sudo linux-scores.py -c /etc/default/linux-scores.conf --config-merge
 
 <!-- AIDE:DEBUT -->
 ```text
-                       [--input PATH] [--lang {fr,en}] [--no-color] [--no-install] [--no-lynis]
-                       [--outage-margin SECONDS] [--output DIR] [--version] [--year YYYY]
+                       [--input PATH] [--lang LANG] [--menu] [--no-color] [--no-install]
+                       [--no-lynis] [--outage-margin SECONDS] [--output DIR] [--report-err]
+                       [--theme N] [-v] [--version] [--year YYYY]
 
 Daily health score (100 % to 0 %) of the Linux servers, from the logs collected by collect-all-
 advise.sh, with the Lynis hardening index.
@@ -142,7 +143,10 @@ options:
   --html FILE           HTML report (default: /var/lib/linux-scores/linux-scores.html)
   --input PATH          Archives of the collection, or a folder of extracted logs (default:
                         /var/lib/collect-all-advise)
-  --lang {fr,en}        Language of the messages (fr or en)
+  --lang LANG           Language of the messages (fr or en)
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis) / interactive menu of the common operations (dialog if installed;
+                        terminal required)
   --no-color            No colours in the terminal output
   --no-install          Never install Lynis on a host where it is missing
   --no-lynis            No Lynis audit: the reports stored in the output folder are read
@@ -151,6 +155,14 @@ options:
                         not counted in the score (default: OUTAGE_MARGIN of the configuration,
                         else 120)
   --output DIR          Folder of the results (default: /var/lib/linux-scores)
+  --report-err          rapport d'erreurs à copier-coller à la fin / error report to copy and
+                        paste at the end
+  --theme N             thème de couleurs 0 à 4 : 0 = couleurs du terminal (défaut), 1 et 2 fond
+                        sombre et clair, 3 et 4 contraste élevé (THEME) / color theme 0 to 4: 0 =
+                        terminal colors (default), 1 and 2 dark and light background, 3 and 4 high
+                        contrast (THEME)
+  -v, --verbose         affiche chaque commande externe lancée et chaque requête web / show each
+                        external command run and each web request
   --version             show program's version number and exit
   --year YYYY           Year of the syslog lines, which carry none (default: YEAR of the
                         configuration, else this year)

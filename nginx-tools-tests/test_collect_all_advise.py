@@ -215,7 +215,7 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("aucune mise à jour de sécurité en attente", r.stdout)
 
     def test_no_archive_garde_seulement_le_dossier(self):
-        r = self.lancer("--days", "2", "--dest", self.dest, "--no-archive", "--no-anonymize")
+        self.lancer("--days", "2", "--dest", self.dest, "--no-archive", "--no-anonymize")
         self.assertIn("--no-anonymize", open(self.app_log).read())
         self.assertFalse([n for n in os.listdir(self.dest) if n.endswith(".tar.xz")])
 

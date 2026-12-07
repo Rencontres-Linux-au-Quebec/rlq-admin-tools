@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.150.20261206.183411"
+readonly SCRIPT_VERSION="2.151.20261207.081148"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -143,6 +143,12 @@ if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then
     C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_YELLOW=""; C_GREEN=""; C_RESET=""
+fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer nginx-hardening "$@"
 fi
 
 CHECK_ONLY=1
@@ -254,8 +260,10 @@ fi
 # shellcheck source=/dev/null
 [[ -r "$SCRIPT_DIR/apps/_listes.sh" ]] && . "$SCRIPT_DIR/apps/_listes.sh"
 # Journal des fichiers installés (2.126) : base de --revert-base.
+# shellcheck source=/dev/null  # library shipped next to the program
 [[ -r "$SCRIPT_DIR/apps/_journal.sh" ]] && . "$SCRIPT_DIR/apps/_journal.sh"
 # Corrections opt-in (2.130) : --badrequests-gate, --odoo-list-db-off.
+# shellcheck source=/dev/null  # library shipped next to the program
 [[ -r "$SCRIPT_DIR/apps/_correctifs.sh" ]] && . "$SCRIPT_DIR/apps/_correctifs.sh"
 
 ARGS_INITIAUX=("$@")   # options recues (2.61) : le menu (--menu) relance ce programme avec les memes options
@@ -376,6 +384,7 @@ Options (par ordre alphabétique) :
   --revert-base                retire les fichiers installés par ce programme (journal) et remet leurs copies ; sur YunoHost, relance « yunohost tools regen-conf nginx » ; confirmation, sauf --yes
   --rollback                   restaure la sauvegarde la plus récente (ou --backup NAME) de la configuration nginx et fail2ban, après confirmation
   --test-rules                 teste les règles nginx par des requêtes curl (lecture seule) : refus attendus et pages servies, sortie 1 si un cas échoue
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --timezone ZONE              fuseau horaire du serveur (défaut : America/Montreal, demandé la première fois ; none = ne pas toucher)
   --update                     installer ou mettre à jour ce qui manque (sauvegarde des fichiers modifiés)
   -v, --verbose                affiche chaque commande lancée
@@ -390,6 +399,8 @@ AIDE
         --lang) shift 2 ;;                     # handled earlier (apps/_i18n.sh: i18n_relancer)
         --lang=*) shift ;;
         --report-err) shift ;;                 # handled earlier (apps/_rapport.sh); accepted here with --help, --version...
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         *) echo "Argument inconnu: $1" >&2; exit 1 ;;
     esac
 done
@@ -674,6 +685,7 @@ ipv6_etat() { sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null || echo "?"; 
 
 # nginx files with a listen line on [::] or [::1] (regular files only: the sites-enabled links are followed through sites-available).
 ipv6_fichiers_nginx() {
+    # shellcheck disable=SC2086  # IPV6_NGINX_DIRS is a list of directories, split on purpose
     grep -rlE '^[[:space:]]*listen[[:space:]]+\[::1?\]' $IPV6_NGINX_DIRS 2>/dev/null | sort -u || true
 }
 
@@ -695,7 +707,9 @@ ipv6_utilisation() {
 
 # Newest copy FILE.ipv6-avant-* of each nginx file changed by --disable-ipv6 (used by --enable-ipv6).
 ipv6_copies_nginx() {
+    # shellcheck disable=SC2086  # IPV6_NGINX_DIRS is a list of directories, split on purpose
     find $IPV6_NGINX_DIRS -type f -name '*.ipv6-avant-*' 2>/dev/null | sed 's/\.ipv6-avant-.*$//' | sort -u | while read -r original; do
+        # shellcheck disable=SC2012  # names are our own backup copies (no unusual characters)
         ls -1t "$original".ipv6-avant-* 2>/dev/null | head -n 1 | sed "s|^|$original |"
     done
 }
@@ -717,7 +731,7 @@ ipv6_appliquer() {    # ipv6_appliquer disable|enable
         raisons=$(ipv6_utilisation)
         if [[ -n "$raisons" ]]; then
             echo "ERREUR / ERROR: IPv6 est utilisé, désactivation refusée / IPv6 is in use, refused :" >&2
-            sed 's/^/  - /' <<<"$raisons" >&2
+            while IFS= read -r _l; do printf '  - %s\n' "$_l"; done <<<"$raisons" >&2
             exit 1
         fi
         if [[ -n "$(ipv6_fichiers_haproxy)" ]]; then
@@ -842,7 +856,7 @@ nfs_appliquer() {    # nfs_appliquer disable|enable
         montages=$(findmnt -rn -t nfs,nfs4 -o TARGET 2>/dev/null || true)
         if [[ -n "$montages" ]]; then
             echo "ERREUR / ERROR: des montages NFS sont actifs, désactivation refusée / NFS mounts are active, refused :" >&2
-            sed 's/^/  - /' <<<"$montages" >&2
+            while IFS= read -r _l; do printf '  - %s\n' "$_l"; done <<<"$montages" >&2
             exit 1
         fi
         echo "Plan / plan : systemctl disable --now rpcbind.service rpcbind.socket"
@@ -909,7 +923,7 @@ ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
         sessions=$(ss -H -tn state established '( sport = :22 )' 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]/' || true)
         if [[ -n "$sessions" ]]; then
             echo "ERREUR / ERROR: une session SSH IPv6 est ouverte, blocage refusé (vous seriez coupé) / an IPv6 SSH session is open, refused (you would be cut off) :" >&2
-            sed 's/^/  - /' <<<"$sessions" >&2
+            while IFS= read -r _l; do printf '  - %s\n' "$_l"; done <<<"$sessions" >&2
             exit 1
         fi
         externes=$(ss -H -tn state established 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]/' | wc -l || true)
@@ -1120,11 +1134,12 @@ temporaires_verifier() {
 
 # dns_cron_installer: /etc/cron.d/nginx-tools-dns runs --dns-refresh every 15 minutes, while the white list has DNS names or [temporaire] entries (removed otherwise).
 dns_cron_installer() {
-    local cron="/etc/cron.d/nginx-tools-dns" script contenu
+    # NGINX_HARDENING_CRON_DIR (2.152): another folder than /etc/cron.d (the test suite never writes the cron of the machine).
+    local cron="${NGINX_HARDENING_CRON_DIR:-/etc/cron.d}/nginx-tools-dns" script contenu
     script=$(readlink -f "${BASH_SOURCE[0]}")
     if [[ -z "$(listes_noms_dns)" && -z "$(listes_temporaires)" && -z "$(listes_fichier_exemption 2>/dev/null)" ]]; then       # 2.103: exemptions expire too
         if [[ -f "$cron" ]]; then
-            if [[ "$CHECK_ONLY" == "1" ]]; then warn "$cron inutile (aucun nom DNS dans la liste blanche) — --update le supprimera."
+            if [[ "$CHECK_ONLY" == "1" ]]; then warn "$cron inutile (aucun nom DNS dans la liste blanche) : --update le supprimera."
             else rm -f "$cron" && pass "$cron supprimé (aucun nom DNS dans la liste blanche)."; fi
         fi
         return 0
@@ -1133,7 +1148,7 @@ dns_cron_installer() {
 SHELL=/bin/sh
 */15 * * * * root \"$script\" --dns-refresh >> /var/log/nginx-tools-dns.log 2>&1"
     if [[ "$(cat "$cron" 2>/dev/null)" == "$contenu" ]]; then pass "$cron à jour."
-    elif [[ "$CHECK_ONLY" == "1" ]]; then warn "$cron absent ou différent — --update l'écrira."
+    elif [[ "$CHECK_ONLY" == "1" ]]; then warn "$cron absent ou différent : --update l'écrira."
     else printf '%s\n' "$contenu" > "$cron" && chmod 644 "$cron" && pass "$cron écrit (noms DNS et [temporaire] vérifiés toutes les 15 minutes)."; fi
 }
 
@@ -4456,6 +4471,7 @@ if command -v fail2ban-client >/dev/null 2>&1 && [[ -r /etc/fail2ban/jail.d/ngin
                     if fail2ban-client -t >/dev/null 2>&1 && fail2ban-client reload >/dev/null 2>&1; then
                         pass "Jail nginx-badrequests : action remplacée par nginx-gate-ban dans $br_fichier (copie .bak dans $br_sauv), fail2ban rechargé."
                     else
+                        # shellcheck disable=SC2012  # names are our own backup copies (no unusual characters)
                         br_copie="$(ls -1t -- "$br_sauv/$(basename -- "$br_fichier")".*.bak 2>/dev/null | head -1)"
                         [[ -n "$br_copie" ]] && correctif_restaurer "$br_fichier" "$br_copie"
                         fail2ban-client reload >/dev/null 2>&1 || true

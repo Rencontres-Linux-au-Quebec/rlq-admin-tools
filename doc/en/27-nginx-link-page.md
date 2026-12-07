@@ -74,12 +74,16 @@ Options (ordre alphabetique / alphabetical order) :
   -h, --help                 affiche cette aide / show this help
   --init                     cree la configuration depuis le modele / create the configuration from the template
   --lang LANG                langue des messages : fr ou en / message language: fr or en
+  --menu                     menu interactif des opérations courantes (dialog si installé ; terminal requis) / interactive menu of the common operations (dialog if installed; terminal required)
   --password GROUP USER      ajoute ou change le mot de passe de USER dans le groupe d'accès GROUP (LINK_n_ACCESS) ; saisie cachée, deux fois, 12 caractères au moins (root) / add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)
   --password-delete GROUP USER retire USER du groupe d'accès GROUP (root) / remove USER from the access group GROUP (root)
   --password-list            groupes d'accès et leurs comptes (jamais les mots de passe) / access groups and their accounts (never the passwords)
+  --report-err               rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end
   --rollback                 remet les pages et le fragment nginx d'avant le dernier --update / put back the pages and the nginx snippet of before the last --update
   --stats                    visites (provenance, par jour) et clics de chaque lien, lus dans les journaux d'accès de nginx / visits (origin, per day) and clicks of each link, read in the nginx access logs
+  --theme N                  thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) / color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --update                   installe ou met a jour les pages, et les paquets qui manquent : git, curl, python3, qrencode (root, confirmation) / install or update the pages, and the missing packages: git, curl, python3, qrencode (root, asks first)
+  -v, --verbose              affiche chaque commande externe lancée / show each external command run
   --version                  affiche la version / show the version
   --yes                      avec --update : sans question / with --update: no question
 

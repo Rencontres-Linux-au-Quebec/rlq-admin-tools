@@ -4,7 +4,6 @@ Le fonctionnement du menu dans un terminal (dialog ou texte) est vérifié à la
 ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
 NATURE_TESTS = "fonctionnel"   # run-all 1.188 (statistics): versions, changelogs, headers, sorted options: files read, nothing executed (a test that runs a program stays "functional")
 import os
-import shutil
 import subprocess
 import tempfile
 import unittest

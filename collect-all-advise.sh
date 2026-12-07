@@ -34,8 +34,8 @@
 #   --no-archive                 no archive: only the folder of the reports
 #   --no-logs                    no archive of the raw logs in /var/lib/collect-all-advise/
 #   --no-lxc-logs                no copy of the logs of the LXC containers
-#   --no-sqli-evidence           no search of the SQL injection evidence in the Odoo containers
 #   --no-security                no check of the security updates
+#   --no-sqli-evidence           no search of the SQL injection evidence in the Odoo containers
 #   --no-sync                    never offer to update the suite in the guests before the collection
 #   --program PATH               app-log-live.py on the guests (default: /opt/rlq-admin-tools/app-log-live.py)
 #   --remove-timer               disable and remove the systemd timer (root)
@@ -86,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.28.20261206.192735"
+readonly SCRIPT_VERSION="1.29.20261207.081148"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -103,6 +103,12 @@ if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
     C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_CYAN=$'\x1b[1;36m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_YELLOW=""; C_CYAN=""; C_RESET=""
+fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer collect-all-advise "$@"
 fi
 
 # First line of EVERY run, even with --help: the name and version (--version displays it itself).
@@ -146,7 +152,7 @@ oui_non() {
     esac
 }
 
-# lire_config: /etc/default/NAME.conf then ~/.NAME.conf (or -c FILE only). KEY=VALUE lines, never executed.
+# lire_config: /etc/default/collect-all-advise.conf then ~/.collect-all-advise.conf (or -c FILE only). KEY=VALUE lines, never executed.
 lire_config() {
     local -a fichiers=()
     local f ligne cle valeur
@@ -175,7 +181,7 @@ lire_config() {
     fi
 }
 
-# creer_config: no configuration file yet: the default one is written (root: ETC_DEFAULT, otherwise ~/.NAME.conf).
+# creer_config: no configuration file yet: the default one is written (root: ETC_DEFAULT, otherwise ~/.collect-all-advise.conf).
 # home_sudo: home folder of the user who ran sudo (SUDO_USER), otherwise of the current user.
 home_sudo() {
     local h=""
@@ -206,8 +212,9 @@ lire_reponse() {
 
 # creer_config: no configuration file yet. On a terminal the language is asked first (fr or en: the messages AND the reports),
 # then the other questions, in that language only (Enter keeps the default). Without a terminal the default values are written.
-# root: ETC_DEFAULT, otherwise ~/.NAME.conf. An existing file is never overwritten.
+# root: ETC_DEFAULT, otherwise ~/.collect-all-advise.conf. An existing file is never overwritten.
 creer_config() {
+    if [[ -n "${NO_FIRST_RUN:-}" ]]; then return 0; fi
     local cible dest prog ssh_user regex jours minuteur="no" heure="03:30" reponse="" interactif=0
     if (( EUID == 0 )); then cible="$ETC_DEFAULT/$SCRIPT_NAME.conf"; else cible="${HOME:-/root}/.$SCRIPT_NAME.conf"; fi
     mkdir -p "$(dirname "$cible")" 2>/dev/null || return 0
@@ -344,21 +351,24 @@ aide() {
 --install-timer              installe le service et le minuteur systemd (quotidien, root) / install the systemd service and timer (daily, root)
 --lang fr|en                 langue des messages et des rapports / language of the messages and the reports
 --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels / logs of our programs in EVERY running LXC container, copied as they are
+--menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis) / interactive menu of the common operations (dialog if installed; terminal required)
 --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo) / only the guests whose name matches (default bbb|odoo)
 --no-anonymize               garde les vraies adresses, courriels et noms / keep the real addresses, e-mails and names
 --no-archive                 pas d'archive : seulement le dossier / no archive: only the folder
 --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/ / no archive of the raw logs in /var/lib/collect-all-advise/
 --no-lxc-logs                pas de copie des journaux des conteneurs LXC / no copy of the logs of the LXC containers
---no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo / no SQL injection evidence in the Odoo containers
 --no-security                pas de vérification des mises à jour de sécurité / no check of the security updates
+--no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo / no SQL injection evidence in the Odoo containers
 --no-sync                    ne propose pas de mettre à jour la suite dans les invités / never offer to update the suite in the guests
 --program PATH               app-log-live.py sur les machines / app-log-live.py on the guests
 --remove-timer               supprime le minuteur systemd (root) / remove the systemd timer (root)
+--report-err                 rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end
 --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut) / SQL injection evidence in EVERY running Odoo container (default)
 --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days) / start of the attack window, local time (default: --days)
 --sqli-to DATE               fin de la fenêtre d'attaque, heure locale (défaut : maintenant) / end of the attack window, local time (default: now)
 --ssh-user USER              compte des VM (sudo sans mot de passe) / account of the VMs (sudo without a password)
 --sync                       met à jour sans question la suite dans les invités en retard / update the suite in the guests that are behind, no question
+--theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) / color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
 -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités / show each step and each command run in the guests
 --version                    affiche la version et quitte / show the version and exit
 EOF
@@ -1018,7 +1028,7 @@ archiver_journaux() {
         archive="$base-$n.tar.xz"
         n=$((n + 1))
     done
-    mkdir -p "$dossier" && chmod 0750 "$dossier" || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des journaux impossible" "logs folder not created") : $dossier"; return 1; }
+    if ! { mkdir -p "$dossier" && chmod 0750 "$dossier"; }; then printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des journaux impossible" "logs folder not created") : $dossier"; return 1; fi
     acces_sudo_user "$dossier"
     liste="$(mktemp)"
     tmp="$archive.part"
@@ -1048,7 +1058,7 @@ collecter_journaux_lxc() {
     hote="$(uname -n)"
     date_jour="$(date +%Y-%m-%d)"
     dossier="$RACINE_VAR/$SCRIPT_NAME"
-    mkdir -p "$dossier" && chmod 0750 "$dossier" || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des journaux impossible" "logs folder not created") : $dossier"; return 1; }
+    if ! { mkdir -p "$dossier" && chmod 0750 "$dossier"; }; then printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des journaux impossible" "logs folder not created") : $dossier"; return 1; fi
     acces_sudo_user "$dossier"
     stage="$(mktemp -d "$dossier/lxc-logs.XXXXXX")" || return 1
     chmod 0700 "$stage"
@@ -1057,6 +1067,7 @@ collecter_journaux_lxc() {
         conteneurs=$((conteneurs + 1))
         rels=()
         # the paths that exist in the container (the globs are expanded there, by its own shell)
+        # shellcheck disable=SC2016  # the single quotes are sent to the shell of the container, which expands them there
         while IFS= read -r chemin; do
             [[ -n "$chemin" ]] && rels+=("${chemin#/}")
         done < <(pct exec "$vmid" -- env "LISTE=$LXC_LOG_PATHS" sh -c 'for p in $LISTE; do for f in $p; do [ -e "$f" ] && printf "%s\n" "$f"; done; done' </dev/null 2>/dev/null || true)
@@ -1116,6 +1127,7 @@ historique_git() {
     : > "$fichier"
     read -r -a dossiers <<< "$ODOO_GIT_DIRS"
     if (( ${#dossiers[@]} == 0 )); then
+        # shellcheck disable=SC2016  # the single quotes are sent to the shell of the container, which expands them there
         dossier="$(pct exec "$vmid" -- sh -c 'p=$(ps -eo pid=,args= | grep -v grep | grep odoo-bin | head -n 1 | awk "{print \$1}"); [ -n "$p" ] && readlink "/proc/$p/cwd"' </dev/null 2>/dev/null | tr -d '\n' || true)"
         [[ -n "$dossier" ]] && dossiers=("$dossier")
     fi
@@ -1166,7 +1178,7 @@ collecter_preuves_sqli() {
     date_jour="$(date +%Y-%m-%d)"
     maintenant="$(date '+%Y-%m-%d %H:%M')"
     dossier="$RACINE_VAR/$SCRIPT_NAME"
-    mkdir -p "$dossier" && chmod 0750 "$dossier" || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des preuves impossible" "evidence folder not created") : $dossier"; return 1; }
+    if ! { mkdir -p "$dossier" && chmod 0750 "$dossier"; }; then printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des preuves impossible" "evidence folder not created") : $dossier"; return 1; fi
     acces_sudo_user "$dossier"
     stage="$(mktemp -d "$dossier/sqli-evidence.XXXXXX")" || return 1
     chmod 0700 "$stage"
@@ -1187,6 +1199,7 @@ collecter_preuves_sqli() {
         # 2. the Odoo OS user (SQLI_ODOO_USER) must exist here; otherwise the evidence cannot be collected (NON_VERIFIE, not AUCUN)
         user_odoo="$SQLI_ODOO_USER"
         if [[ -z "$user_odoo" ]]; then
+            # shellcheck disable=SC2016  # the single quotes are sent to the shell of the container, which expands them there
             user_odoo="$(pct exec "$vmid" -- sh -c 'ps -eo user=,args= | grep -v grep | grep odoo-bin | head -n 1 | awk "{print \$1}"' </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
             if [[ -z "$user_odoo" ]]; then
                 trace "LXC $vmid $name : $(t "aucun processus odoo-bin : pas un conteneur Odoo en marche, ignoré" "no odoo-bin process: not a running Odoo container, skipped")"
@@ -1230,6 +1243,7 @@ collecter_preuves_sqli() {
         historique_git "$vmid" "$name" "$user_odoo" "$cible/odoo-git.txt"
         # 3. the injection requests of the nginx access logs (raw here, the window is filtered by the verdict)
         brut="$(mktemp "$stage/brut.XXXXXX")"
+        # shellcheck disable=SC2016  # the single quotes are sent to the shell of the container, which expands them there
         pct exec "$vmid" -- env "LISTE=$SQLI_NGINX_LOGS" "MOTIF=$SQLI_MOTIF" sh -c 'for f in $LISTE; do [ -r "$f" ] && case "$f" in *.xz) xzcat "$f" ;; *.gz) zcat "$f" ;; *) cat "$f" ;; esac | grep -aiE -- "$MOTIF"; done; true' \
             </dev/null >"$brut" 2>/dev/null || true
         # 4. the verdict of the three criteria
@@ -1312,8 +1326,28 @@ if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
     . "$SCRIPT_DIR/apps/_i18n.sh"
     config_fusion_si_demande collect-all-advise "$@"
 fi
+if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_rapport.sh"
+fi
+if declare -F rapport_si_demande >/dev/null; then
+    rapport_si_demande "$SCRIPT_DIR/$SCRIPT_FILE" "$SCRIPT_VERSION" "$SCRIPT_DIR" "$@"      # --report-err (apps/_rapport.sh)
+fi
+# --changelog, --help and --version only print: no first-run question is asked for them.
+case " $* " in *" --changelog "*|*" --help "*|*" -h "*|*" --version "*) NO_FIRST_RUN=1 ;; esac
 lire_config
 choisir_langue "$@"
+# Common option --menu (apps/_menu.sh): the common operations, run again with the options received. Entries: OPTIONS|FR|EN|CONFIRMATION.
+# shellcheck disable=SC2034  # read by apps/_menu.sh
+MENU_ENTREES=("|Collecte complète (journaux, sécurité, preuves SQL)|Full collection (logs, security, SQL evidence)|0"
+              "--days 7|Collecte des 7 derniers jours|Collection of the last 7 days|0"
+              "--no-sqli-evidence|Collecte sans les preuves d'injection SQL|Collection without the SQL injection evidence|0"
+              "--no-archive|Collecte sans archive (dossier seulement)|Collection without an archive (folder only)|0")
+if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_menu.sh"
+    NGINX_TOOLS_I18N_LANGUE="$LANGUE" menu_si_demande "$SCRIPT_DIR/$SCRIPT_FILE" "$@"
+fi
 
 DO_CHANGELOG=0; DO_HELP=0; DO_VERSION=0; DO_TIMER=""
 DAYS="${CFG[DAYS]:-2}"
@@ -1356,6 +1390,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --anonymize) ANONYMIZE_OPT="--anonymize"; shift ;;
         --changelog) DO_CHANGELOG=1; shift ;;
+        --report-err) shift ;;                      # read before (apps/_rapport.sh)
+        --menu) shift ;;                            # read before (apps/_menu.sh)
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         -c|--config) shift 2 ;;
         --config=*) shift ;;
         --days)
@@ -1455,7 +1493,7 @@ cfg_resume=""
 for cfg_f in "${cfg_candidats[@]}"; do
     cfg_resume+="$cfg_f ($(cfg_etat "$cfg_f")) ; "
 done
-printf '%s\n' "$(t "Configuration lue / configuration read : " "Configuration lue / configuration read: ")${cfg_resume%" ; "}" >&2
+printf '%s\n' "$(t "Configuration lue : " "Configuration read: ")${cfg_resume%" ; "}$(t " (le dernier l'emporte)" " (the last one wins)")" >&2
 if [[ -n "$CONFIG_CREEE" ]]; then
     printf '%s\n' "$(t "Configuration créée (valeurs par défaut) : " "Configuration created (default values): ")$CONFIG_CREEE" >&2
 fi

@@ -35,6 +35,8 @@
 #NO_MEMBERS=no
 # --suggested : crée aussi les canaux suggérés (sécurité, courriels, sauvegardes, mises à jour, jour J)
 #SUGGESTED=yes
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # --api-url : adresse d'Odoo
 #URL=https://erp.exemple.org
 
@@ -50,3 +52,4 @@
 
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : aucune clé ici) ---
 #   --config-merge  Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

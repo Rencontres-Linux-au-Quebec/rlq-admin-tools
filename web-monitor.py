@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.100.20261205.204137"
+__version__ = "2.101.20261207.081148"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2537,7 +2537,7 @@ FIELD_KEYS = [f[0] for f in TABLE_FIELDS]
 DEFAULT_TABLE_FIELDS = [k for k in FIELD_KEYS if k not in ("email", "tags")]     # the login is already the e-mail of most accounts; 2.69: tags often repeat the groups
 PROFILE_FIELDS = {"events", "surveys", "phone", "country", "city", "groups", "tags", "email", "created"}      # read in PostgreSQL (apps/_odoo_db.py user_profiles)
 # 2.71: French names of the fields, accepted for the English keys (until 2.70 the French help displayed "navigateurs", "envoye(s)"... instead of the keys)
-FIELD_ALIASES = {"navigateurs": "browsers", "systemes": "systems", "envoyes": "sent", "envoyes": "sent", "recus": "received", "lues": "read",
+FIELD_ALIASES = {"navigateurs": "browsers", "systemes": "systems", "envoyes": "sent", "recus": "received", "lues": "read",
                  "ecrites": "written", "pays": "country", "ville": "city", "groupes": "groups", "etiquettes": "tags", "telephone": "phone",
                  "evenements": "events", "sondages": "surveys", "courriel": "email", "nom": "name", "identifiant": "login", "connexions": "logins",
                  "premiere": "first", "derniere": "last", "cree": "created", "ip-vue": "ipseen", "pays-ip": "ipcountry"}

@@ -163,6 +163,7 @@ Options (par ordre alphabétique) :
   --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,
                                p. ex. shared_preload_libraries) ; attend qu'il accepte les connexions avant de relancer Odoo
   --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
   --update-list                mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
                                arrêter Odoo : « odoo shell » sous le compte du service ; affiche les modules non installés dont le code n'est plus sur le disque

@@ -140,6 +140,7 @@ Options (par ordre alphabétique) :
                                existant = refus)
   --status                     sauvegardes présentes, âge de la dernière, timer, copie hors du serveur
   --test-restore               restaurer la dernière sauvegarde dans une base temporaire, contrôler, supprimer
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --times "HH:MM ..."          heures des sauvegardes automatiques, une ou plusieurs par jour (ex. --times "09:00 16:00 23:00" ;
                                défaut : TIMER_TIME du fichier) — à utiliser avec --install-timer
   --uninstall-timer            retirer la sauvegarde automatique

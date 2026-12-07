@@ -54,6 +54,8 @@
 #RUN_USER=
 # service systemd d'Odoo (--service) ; vide (défaut) : détection automatique parmi les unités erplibre* et odoo*, sinon erplibre_erplibre.service
 #SERVICE=
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # durée maximale de la mise à jour, en secondes (--timeout) ; au-delà, le processus est tué
 #TIMEOUT=1800
 # yes : afficher chaque commande externe exécutée (équivalent de --verbose). Peut aussi venir du fichier commun app-default.conf (clés VERBOSE et DEBUG_LEVEL).
@@ -92,3 +94,10 @@
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --verbose            afficher chaque commande externe exécutée (systemctl, runuser, odoo, ss)
 #   --version            affiche la version et quitte
+
+# --- Options de la ligne de commande SEULEMENT (aucune clé ici), ajoutées le 2026-12-07 ---
+#   --busy-visitors N  sans effet depuis 1.39 : tout utilisateur connecté actif retarde la mise à jour ; conservé pour compatibilité (BUSY_VISITORS)
+#   --remove-missing  comme --update-list, puis RETIRE de la base les modules non installés dont le code n'est plus sur le disque (leur
+#   --restart-only  redémarrer Odoo SANS mettre à jour de modules : attente d'un site calme, arrêt, démarrage, première réponse,
+#   --update-list  mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
+#   --yes  confirme --remove-missing sans question (sans terminal : obligatoire)

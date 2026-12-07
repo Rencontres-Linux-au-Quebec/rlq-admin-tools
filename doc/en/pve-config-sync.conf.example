@@ -20,5 +20,7 @@
 #LANGUAGE=auto
 # --source: folder of the files sent
 #SOURCE=/etc/default
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # --verbose: show each command run (pct exec, qm guest exec)
 #VERBOSE=no

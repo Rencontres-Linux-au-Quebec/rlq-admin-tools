@@ -40,6 +40,7 @@
 #                                existant = refus)
 #   --status                     sauvegardes présentes, âge de la dernière, timer, copie hors du serveur
 #   --test-restore               restaurer la dernière sauvegarde dans une base temporaire, contrôler, supprimer
+#   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
 #   --times "HH:MM ..."          heures des sauvegardes automatiques, une ou plusieurs par jour (ex. --times "09:00 16:00 23:00" ;
 #                                défaut : TIMER_TIME du fichier) — à utiliser avec --install-timer
 #   --uninstall-timer            retirer la sauvegarde automatique
@@ -69,7 +70,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.27.20261117.143528"
+readonly SCRIPT_VERSION="1.28.20261207.081148"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -93,6 +94,12 @@ readonly SYSTEMD_DIR="${ODOO_BACKUP_SYSTEMD_DIR:-/etc/systemd/system}"
 
 if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_RESET=$'\x1b[0m'
 else C_RED=""; C_YELLOW=""; C_GREEN=""; C_RESET=""; fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer odoo-backup "$@"
+fi
 
 # --- Options -----------------------------------------------------------------------------------------------------------
 # Configuration file rule (all the programs): read /etc/default/odoo-backup.conf, THEN ~/.odoo-backup.conf if it
@@ -162,6 +169,8 @@ while [[ $# -gt 0 ]]; do
             ;;
         -h|--help) sed -n '/^# Usage :/,/^# =/p' "$SCRIPT_PATH" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         *) echo "Argument inconnu: $1 (voir --help)" >&2; exit 1 ;;
     esac
 done

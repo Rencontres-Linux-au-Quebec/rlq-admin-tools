@@ -8,7 +8,6 @@ refus de la porte dans gate-refusals.tsv, et les deux sont montres par web-monit
 Limite : pas de pare-feu reel ici. Les tests lisent le code et executent la generation de l'action (sans root).
 """
 import os
-import re
 import subprocess
 import unittest
 

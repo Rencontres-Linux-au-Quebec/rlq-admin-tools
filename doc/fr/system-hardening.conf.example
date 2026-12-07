@@ -14,6 +14,8 @@
 #NOTIFY=yes                     # sommaire quotidien par courriel (system-hardening-notify.timer, réglages de nginx-tools-mail.conf)
 #NOTIFY_ALWAYS=no               # yes : envoyer le sommaire chaque jour, même s'il n'y a rien à signaler
 #NOTIFY_TIME=07:30              # heure de ce sommaire (HH:MM, heure locale)
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 #UNATTENDED_UPGRADES=yes        # correctifs de sécurité appliqués chaque jour (unattended-upgrades, sécurité seulement)
 #VERBOSE=no                     # yes : affiche chaque commande système (--verbose)
 
@@ -27,3 +29,11 @@
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller
 #   --rollback           retire les fichiers écrits par --update (les paquets restent installés)
 #   --version            affiche la version et quitte
+
+# --- Options de la ligne de commande SEULEMENT (aucune clé ici), ajoutées le 2026-12-07 ---
+#   --collect-account NAME  compte de collecte (collect-all-advise.sh) sur une VM : clé seulement, sudo sans mot de passe ; avec --collect-key
+#   --collect-key FILE  fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)
+#   --ipv6-accept  ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop
+#   --ipv6-drop  bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts
+#   --sudo-roles  rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes, rlq-role-run et /etc/sudoers.d/rlq-* (mot de passe gardé 10 m
+#   --yes  avec --update : confirme --ipv6-drop / --ipv6-accept et le pare-feu du conteneur sans question

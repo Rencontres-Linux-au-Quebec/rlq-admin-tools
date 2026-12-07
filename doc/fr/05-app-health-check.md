@@ -109,8 +109,8 @@ Attention : cette commande envoie un vrai courriel d'essai à l'adresse configur
 usage : app-health-check.py [--anonymize] [--app NAME] [--changelog] [--changes]
                            [--check-email-dns] [-c FILE] [--config-merge] [--create-config [PATH]]
                            [--force] [-h] [--json] [--lang LANG] [--menu] [--report-err]
-                           [--target {local,external}] [--test-email] [--traversal-only] [-v]
-                           [--version]
+                           [--target {local,external}] [--test-email] [--theme N]
+                           [--traversal-only] [-v] [--version]
 
 Vérification de santé nginx + Odoo
 
@@ -148,6 +148,10 @@ options :
   --target {local,external}
                         Mode de connexion (obligatoire, sauf avec --create-config)
   --test-email          Vérifications DNS du courriel, puis envoi réel d'un courriel de test
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans le fichier de configuration ou dans
+                        app-default.conf)
   --traversal-only      Only the traversal test of the query string (--target required): one line
                         [OK] or [FAIL]; run by nginx-hardening.sh --update
   -v, --verbose         Affiche la version Odoo, la base de données, et chaque requête HTTP

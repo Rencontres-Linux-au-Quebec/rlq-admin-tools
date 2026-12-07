@@ -94,7 +94,7 @@ Le programme ne demande aucun rôle sudo. Pour publier dans le wiki, le compte O
 usage : odoo-docs.py [--anonymize] [--api-url URL] [--changelog] [--check] [-c FILE]
                     [--config-merge] [--db NAME] [--docs-dir DIR] [--dry-run] [-h] [--lang LANG]
                     [--login USER] [--menu] [--output DIR] [--report-err] [--root NAME]
-                    [--target wiki|website|markdown] [--version]
+                    [--target wiki|website|markdown] [--theme N] [-v] [--version]
 
 Publie la documentation de la suite (doc/en, doc/fr) dans Odoo : wiki du module document_page
 (OCA) ou pages du site web.
@@ -134,6 +134,12 @@ options :
                         Où écrire : wiki (pages du module document_page, OCA knowledge), website
                         (pages du site web, /docs/<langue>/<page>) ou markdown (fichiers Markdown
                         dans un dossier, voir --output ; aucune connexion à Odoo)
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans le fichier de configuration ou dans
+                        app-default.conf)
+  -v, --verbose         Affiche chaque commande externe lancée et chaque requête web (sur la
+                        sortie d'erreur)
   --version             affiche la version et quitte
 ```
 <!-- AIDE:FIN -->

@@ -20,6 +20,8 @@
 #LANGUAGE=auto (défaut : aucun : à donner sur la ligne de commande)
 # TARGET : local ou external (--target)
 #TARGET= (défaut : détectée automatiquement)
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # VERBOSE : true ou false (--verbose)
 #VERBOSE=false
 
@@ -111,3 +113,6 @@ ODOO_DISCUSS_MODEL=discuss.channel
 #   --report-err    afficher à la fin un rapport d'erreurs à copier-coller
 #   --test-email    vérifications DNS du courriel, puis envoi réel d'un courriel de test
 #   --version       affiche la version et quitte
+
+# --- Options de la ligne de commande SEULEMENT (aucune clé ici), ajoutées le 2026-12-07 ---
+#   --traversal-only  seulement le test de traversée par la chaîne de requête (--target obligatoire) : une ligne [OK] ou [FAIL]

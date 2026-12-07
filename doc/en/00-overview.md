@@ -80,6 +80,25 @@ Always deploy the program archive and the test archive **together** (same MAJOR.
 
 **Privilege notice.** A reader program run without root prints "Limited rights (not root): ..." stating what will be incomplete (silence with `NGINX_TOOLS_AVIS_ROOT=0`). See *Who must be root*.
 
+## Common options
+
+Every administration program has these ten options, with the same meaning everywhere. A test of the suite (`test_conventions`, `OptionsCommunes`) checks that each program lists them in its `--help`.
+
+| Option | Effect | Configuration key |
+|---|---|---|
+| `--changelog` | Shows the section of the program in `CHANGELOG.md`, newest version first; version numbers in color on a terminal only | none |
+| `-c, --config FILE` | Reads this configuration file ALONE (instead of `/etc/default/NAME.conf` and `~/.NAME.conf`) | none |
+| `--config-merge` | Rewrites the configuration file from the new template, keeping the values set (copy `FILE.bak-YYYYMMDD-HHMMSS` first), then exits | none |
+| `-h, --help` | Shows the help: options in alphabetical order, in color on a terminal | none |
+| `--lang LANG` | Language of the messages: `fr` or `en` | `LANGUAGE` |
+| `--menu` | Interactive menu of the common operations of the program (`dialog` if installed, text otherwise; terminal required) | none |
+| `--report-err` | At the end, prints an error report to copy and paste (program, version, host, failures, warnings) | none |
+| `--theme N` | Color theme: `0` colors of the terminal (default), `1` dark background, `2` light background, `3` and `4` high contrast | `THEME` |
+| `-v, --verbose` | Shows each external command run (and each web request for the Python programs) on the error output | `VERBOSE` (where the program reads it) |
+| `--version` | Shows the name and the version of the program | none |
+
+`LANGUAGE`, `THEME` and `VERBOSE` can also be set once for every program in `/etc/default/app-default.conf`; the file of the program wins, and the command line wins over both. Other options found in many programs keep a meaning of their own: `--anonymize` (only where the output holds addresses, e-mails or identifiers), `--yes`, `--dry-run`, `--install-timer`. The test runner `nginx-tools-tests/run-all.sh` is not an administration program and has only some of these options.
+
 ## Anonymized output (`--anonymize`)
 
 Every program accepts `--anonymize` (or `ANONYMIZE=1`, `NGINX_TOOLS_ANONYMIZE=1`). IP addresses become `IP-4f2a9c`, e-mails `usager-9c1e03@anonyme.invalid`, logins/user names `ID-3b7d11`, tokens/passwords/cookies `***`. Pseudonyms are **stable** (HMAC-SHA256 with a per-machine secret salt stored in `/etc/default/nginx-tools-anon.salt` or `~/.nginx-tools-anon.salt`, mode 600), so the same visitor keeps the same pseudonym from one report to the next, which makes shared excerpts safe to post. Loopback, masks and version numbers are left alone. The filter *fails closed*: if it is requested but missing, the program stops instead of printing clear data. `apps/_anonymiser.py --pseudonyme VALUE` tells you which pseudonym a known value maps to. Limit: only the recognized patterns are masked (a person's name written in free text is not).

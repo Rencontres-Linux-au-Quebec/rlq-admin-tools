@@ -3,30 +3,33 @@
 # Run it AFTER collect-all-advise.sh: it reads the archives of that collection.
 
 # Days kept in the report (default: all the days of the logs)
-# DAYS=14
+#DAYS=14
 
 # Hosts audited with Lynis (default: none, Lynis is then skipped).
 # name=target, separated by commas:
 #   local          this machine (the Proxmox host)
 #   pct:VMID       an LXC container, through "pct exec" (run on the Proxmox host, as root)
 #   ssh:USER@HOST  a virtual machine, through ssh with sudo -n (key-based login, sudo without password)
-# HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
+#HOSTS=proxmox1=local,101-odoo.rencontres-linux.quebec=pct:101,102-yuno=pct:102,104-odoo-dev=pct:104,105-odoo18=pct:105
 
 # HTML report (default: /var/lib/linux-scores/linux-scores.html)
-# HTML=/var/lib/linux-scores/linux-scores.html
+#HTML=/var/lib/linux-scores/linux-scores.html
 
 # Collection read: the archives of collect-all-advise.sh (default: /var/lib/collect-all-advise), or a folder of extracted logs
-# INPUT=/var/lib/collect-all-advise
+#INPUT=/var/lib/collect-all-advise
 
 # Language of the messages: fr or en (default: fr)
-# LANGUAGE=fr
+#LANGUAGE=fr
 
 # Errors not counted after a stop of Odoo: the 5xx, slow requests and Odoo or PostgreSQL errors written during a stop of Odoo
 # (update, restart) and this many seconds after it do not count in the score (default: 120)
-# OUTAGE_MARGIN=120
+#OUTAGE_MARGIN=120
 
 # Folder of the results: scores.tsv, linux-scores.html, lynis/ (default: /var/lib/linux-scores)
-# OUTPUT=/var/lib/linux-scores
+#OUTPUT=/var/lib/linux-scores
 
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # Year of the syslog lines, which carry no year (default: the current year)
-# YEAR=2026
+#YEAR=2026
+#   -v, --verbose  show each external command run (and each web request for the Python programs)

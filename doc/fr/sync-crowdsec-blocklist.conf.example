@@ -23,6 +23,8 @@
 #SOURCE=
 # --stale-days : âge à partir duquel la liste est périmée (défaut : 3 jours)
 #STALE_DAYS=3
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # --top : nombre d'IP affichées par --blocked (défaut : nombre d'IP par défaut de --blocked)
 #TOP=
 # --verbose

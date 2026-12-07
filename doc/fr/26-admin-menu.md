@@ -60,6 +60,7 @@ Options (par ordre alphabétique) :
   --lang LANG              langue des messages : fr ou en (sinon ADMIN_MENU_LANG, NGINX_TOOLS_LANG, LANGUAGE, la locale) ; transmise aux programmes lancés
   --list                   liste les programmes qui ont --menu, leur version et l'état de dialog
   --report-err             rapport d'erreurs à copier-coller à la fin
+  --theme N                thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   -v, --verbose            affiche chaque commande lancée (transmise aux programmes)
   --version                affiche la version et quitte
 

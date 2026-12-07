@@ -100,7 +100,7 @@ usage : odoo-chat-post.py [--anonymize] [--api-url URL] [--bot-config FILE] [--b
                          [--create-bot] [--db NAME] [--dry-run] [--event NAME] [--group XMLID]
                          [-h] [--lang LANG] [--list] [--login USER] [--members LOGINS] [--menu]
                          [--message TEXT] [--no-members] [--post CHANNEL/THREAD] [--renew-key]
-                         [--report-err] [--suggested] [--version]
+                         [--report-err] [--suggested] [--theme N] [-v] [--version]
 
 Crée dans Odoo (Discuss) les canaux et fils d'alertes de l'équipe, avec un premier message qui dit
 la raison de chacun, et y publie des alertes.
@@ -156,6 +156,12 @@ options :
                         version, serveur, échecs, avertissements)
   --suggested           Inclut aussi les canaux suggérés du catalogue (sécurité, courriels,
                         sauvegardes, mises à jour, jour J)
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans le fichier de configuration ou dans
+                        app-default.conf)
+  -v, --verbose         Affiche chaque commande externe lancée et chaque requête web (sur la
+                        sortie d'erreur)
   --version             affiche la version et quitte
 ```
 <!-- AIDE:FIN -->

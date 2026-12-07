@@ -8,7 +8,6 @@ import re
 import stat
 import tempfile
 import time
-import shutil
 import unittest
 from collections import Counter
 

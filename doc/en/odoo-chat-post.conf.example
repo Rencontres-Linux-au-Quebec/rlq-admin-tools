@@ -35,6 +35,8 @@
 #NO_MEMBERS=no
 # --suggested : crée aussi les canaux suggérés (sécurité, courriels, sauvegardes, mises à jour, jour J)
 #SUGGESTED=yes
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # --api-url : adresse d'Odoo
 #URL=https://erp.exemple.org
 
@@ -50,3 +52,4 @@
 
 # --- Command-line options ONLY (actions or one-off settings: no key here) ---
 #   --config-merge  Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+#   -v, --verbose  show each external command run (and each web request for the Python programs)

@@ -3335,3 +3335,6 @@ msgstr "Jail nginx-badrequests: direct ban (without the nginx-log-audit.sh gate)
 
 msgid " différent de la version livrée (bannissement direct ?) — --update le migrera vers la porte nginx-log-audit.sh."
 msgstr " differs from the delivered version (direct ban?) — --update will migrate it to the nginx-log-audit.sh gate."
+
+msgid "  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)"
+msgstr "  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)"

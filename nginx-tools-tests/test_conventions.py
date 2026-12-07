@@ -19,7 +19,9 @@ from helpers import CONFIG_DIR, EnvTest, script_path, SCRIPTS_DIR
 NOM_SUITE = os.path.basename(os.path.dirname(os.path.abspath(__file__)))
 
 PROGRAMMES = ["admin-menu.sh", "nginx-log-audit.sh", "nginx-hardening.sh", "system-hardening.sh", "sync-crowdsec-blocklist.sh", "odoo-backup.sh", "odoo-update-module.sh",
-              "app-log-check.py", "app-health-check.py", "web-monitor.py", "zip-versions.py", "sqli-investigate.py", "app-log-live.py", "odoo-mail-retry.py", "odoo-chat-post.py", "odoo-docs.py", "odoo-warmup.py", "host-perf-audit.py", "pve-config-sync.py", "pve-watch.py", f"{NOM_SUITE}/run-all.sh"]
+              "app-log-check.py", "app-health-check.py", "web-monitor.py", "zip-versions.py", "sqli-investigate.py", "app-log-live.py", "odoo-mail-retry.py", "odoo-chat-post.py", "odoo-docs.py", "odoo-warmup.py", "host-perf-audit.py", "pve-config-sync.py", "pve-watch.py",
+              "collect-all-advise.sh", "linux-scores.py", "nginx-link-page.sh", "pve-security-audit.py", "yunohost-check.sh",
+              f"{NOM_SUITE}/run-all.sh"]
 VERSION_RE = r"(\d+)\.(\d+)\.(\d{8})\.(\d{6})"
 
 
@@ -220,9 +222,10 @@ class RapportErreurs(unittest.TestCase):
 class RegleDesConfigurations(unittest.TestCase):
     """Règle commune des fichiers de configuration : /etc/default/<programme>.conf, PUIS ~/.<programme>.conf s'il existe, PUIS
     la ligne de commande (prioritaire) ; -c/--config : ce fichier seul ; les fichiers lus sont TOUJOURS affichés."""
-    PYTHON = ("web-monitor", "sqli-investigate", "zip-versions", "odoo-mail-retry", "odoo-chat-post", "odoo-docs", "odoo-warmup", "app-health-check", "app-log-check", "app-log-live", "host-perf-audit", "pve-config-sync", "pve-watch")
-    BASH = ("admin-menu", "sync-crowdsec-blocklist", "odoo-backup", "odoo-update-module", "nginx-log-audit", "nginx-hardening", "system-hardening")
-    PROPRES = {"odoo-backup", "app-health-check", "odoo-mail-retry", "odoo-warmup", "sqli-investigate"}        # programs that read their files themselves (in addition to the common rule)
+    PYTHON = ("web-monitor", "sqli-investigate", "zip-versions", "odoo-mail-retry", "odoo-chat-post", "odoo-docs", "odoo-warmup", "app-health-check", "app-log-check", "app-log-live", "host-perf-audit", "pve-config-sync", "pve-watch", "linux-scores", "pve-security-audit")
+    BASH = ("admin-menu", "sync-crowdsec-blocklist", "odoo-backup", "odoo-update-module", "nginx-log-audit", "nginx-hardening", "system-hardening",
+            "collect-all-advise", "yunohost-check")
+    PROPRES = {"odoo-backup", "app-health-check", "odoo-mail-retry", "odoo-warmup", "sqli-investigate", "collect-all-advise", "yunohost-check"}        # programs that read their files themselves (in addition to the common rule)
     AVEC_CONFIGURATION = {f"{n}.py": (f"{n}.conf", f".{n}.conf") for n in PYTHON}
     AVEC_CONFIGURATION.update({f"{n}.sh": (f"{n}.conf", f".{n}.conf") for n in BASH})
 
@@ -239,7 +242,8 @@ class RegleDesConfigurations(unittest.TestCase):
                     self.assertIn("Configuration read: " if anglais else "Configuration lue : ", texte)
                     self.assertIn("(the last one wins)" if anglais else "(le dernier l'emporte)", texte)
                 else:
-                    self.assertTrue("SCHEMA_CONFIG" in texte or "config_lire " in texte, "le programme doit lire son fichier de configuration (apps/_config.py ou apps/_i18n.sh)")
+                    self.assertTrue("SCHEMA_CONFIG" in texte or "config_lire " in texte or re.search(r"\.lire\(SCRIPT_NAME\b", texte),
+                                    "le programme doit lire son fichier de configuration (apps/_config.py ou apps/_i18n.sh)")
                     self.assertIn("LANGUAGE", texte, "la clé LANGUAGE doit être documentée dans le programme")
         for lib in ("apps/_config.py", "apps/_i18n.sh"):
             with self.subTest(bibliotheque=lib):
@@ -263,7 +267,7 @@ class RegleDesConfigurations(unittest.TestCase):
 
     def test_aucune_autre_configuration_dans_le_repertoire_personnel(self):
         """Seuls les fichiers de la règle (~/.<programme>.conf) — pas de chemin personnel inventé ailleurs."""
-        permis = {perso for _, perso in self.AVEC_CONFIGURATION.values()} | {".run-all.conf", ".app-default.conf"}
+        permis = {perso for _, perso in self.AVEC_CONFIGURATION.values()} | {".run-all.conf", ".app-default.conf", ".nginx-link-page.conf"}
         for name in PROGRAMMES:
             with self.subTest(programme=name):
                 for n, ligne in enumerate(open(script_path(name), encoding="utf-8"), 1):
@@ -304,6 +308,33 @@ class CtrlC(unittest.TestCase):
                 self.assertIn(fonction, texte)
                 self.assertIn("except KeyboardInterrupt", texte.split(fonction)[1][:500])
                 self.assertIn(f"{lanceur}({fonction[4:-3]})", texte.split('if __name__ == "__main__":')[-1])
+
+
+class OptionsCommunes(unittest.TestCase):
+    """2026-12-07 : les dix options communes (doc/fr/00-overview.md, « Options communes ») sont dans l'aide de chaque programme
+    d'administration ; run-all.sh (lanceur de tests) en est exempté."""
+    COMMUNES = ("--changelog", "--config", "--config-merge", "--help", "--lang", "--menu", "--report-err", "--theme", "--verbose", "--version")
+
+    def test_chaque_programme_a_les_options_communes(self):
+        import tempfile
+        for name in PROGRAMMES:
+            if name.endswith("run-all.sh") or not os.path.isfile(script_path(name)):
+                continue
+            with self.subTest(programme=name), tempfile.TemporaryDirectory() as d:
+                env = dict(os.environ, APP_PROFILE="odoo", NO_COLOR="1", HOME=d, NGINX_TOOLS_ETC_DEFAULT=d, NGINX_TOOLS_CONFIG_CREER="0",
+                           COLLECT_NO_PROMPT="1", COLUMNS="200")
+                aide = subprocess.run(launcher(name) + ["--help"], capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
+                texte = re.sub(r"\x1b\[[0-9;]*m", "", aide.stdout + aide.stderr)
+                absentes = [o for o in self.COMMUNES if not re.search(rf"(?m)(?:^|[\s,\[])(?:-\w, )?{re.escape(o)}(?=[\s,=\]]|$)", texte)]
+                self.assertEqual(absentes, [], f"options communes absentes de l'aide de {name}")
+
+    def test_options_communes_documentees(self):
+        for langue, titre in (("fr", "## Options communes"), ("en", "## Common options")):
+            with self.subTest(langue=langue):
+                texte = open(script_path(f"doc/{langue}/00-overview.md"), encoding="utf-8").read()
+                self.assertIn(titre, texte)
+                for o in self.COMMUNES:
+                    self.assertIn(f"`{o}" if o not in ("--config", "--help", "--verbose") else o, texte)
 
 
 class MotifEtOu(unittest.TestCase):

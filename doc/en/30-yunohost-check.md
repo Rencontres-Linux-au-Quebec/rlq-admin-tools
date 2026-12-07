@@ -62,25 +62,32 @@ Files read, in this order (the last one wins): `/etc/default/yunohost-check.conf
 
 <!-- AIDE:DEBUT -->
 ```text
-Tests fonctionnels des applications YunoHost. Par défaut : mode interne, sur le serveur.
+Usage: yunohost-check.sh [OPTION]...
+Functional tests of the YunoHost applications. Default: internal mode, on the server.
 
-Options (par ordre alphabétique) :
-  --changelog                  affiche le journal des modifications de ce programme
-  --compare FICHIER            compare les codes HTTP à ceux enregistrés par --save ; signale les changements
-  --external                   mode externe : joint les applications par leur nom public (avec --targets)
-  --help                       affiche cette aide
-  --internal                   mode interne : joint les applications sur 127.0.0.1 avec leur nom de domaine (défaut)
-  --list FICHIER               écrit la liste des applications (TSV : nom, id, domaine, chemin) puis quitte
-  --report-err                 ajoute en fin d'exécution un sommaire à copier-coller pour un diagnostic
-  --save FICHIER               enregistre le code HTTP de chaque cible (base de comparaison, écrasée)
-  --targets FICHIER            liste TSV (domaine, chemin) pour --external (produite par --list)
-  --timeout N                  délai par requête en secondes (défaut : 15 ; clé TIMEOUT)
-  --version                    affiche la version du programme
+Options (alphabetical order):
+  --changelog                  show the change log of this program
+  --compare FILE               compare the HTTP codes with those recorded by --save; report the changes
+  -c, --config FILE            this configuration file ALONE (replaces the standard files)
+  --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values, then exit
+  --external                   external mode: reach the applications by their public name (with --targets)
+  -h, --help                   show this help
+  --internal                   internal mode: reach the applications on 127.0.0.1 with their domain name (default)
+  --lang LANG                  language of the messages: fr or en (key LANGUAGE)
+  --list FILE                  write the list of the applications (TSV: name, id, domain, path), then exit
+  --menu                       interactive menu of the common operations (dialog if installed; terminal required)
+  --report-err                 error report to copy and paste at the end
+  --save FILE                  record the HTTP code of each target (reference for --compare, overwritten)
+  --targets FILE               TSV list (domain, path) for --external (written by --list)
+  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (key THEME)
+  --timeout N                  time limit of each request in seconds (default: 15; key TIMEOUT)
+  -v, --verbose                show each external command run (key VERBOSE)
+  --version                    show the version of the program
 
-  TIMEOUT          délai par requête (secondes)
-  EXPECT_CODES     codes HTTP considérés comme vivants (liste séparée par des espaces)
-  CERT_ALERT_DAYS  échec si le certificat expire dans moins de N jours (mode externe)
+  TIMEOUT          time limit of each request (seconds)
+  EXPECT_CODES     HTTP codes considered alive (space-separated list)
+  CERT_ALERT_DAYS  failure if the certificate expires in less than N days (external mode)
 
-Codes de sortie : 0 tout est OK ; 1 au moins un échec ; 2 usage ou fichier illisible.
+Exit codes: 0 everything is OK; 1 at least one failure; 2 usage or unreadable file.
 ```
 <!-- AIDE:FIN -->

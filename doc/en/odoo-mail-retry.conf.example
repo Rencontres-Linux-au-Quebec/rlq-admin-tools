@@ -25,6 +25,8 @@
 #LANGUAGE=auto
 # --no-prompt
 #NO_PROMPT=no
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # yes : afficher chaque commande externe exécutée (équivalent de --verbose). Peut aussi venir du fichier commun app-default.conf (clés VERBOSE et DEBUG_LEVEL).
 #VERBOSE=no
 

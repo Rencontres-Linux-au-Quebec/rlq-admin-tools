@@ -4,7 +4,10 @@
 # --lang LANG (1.5) a priorité sur cette clé, puis ADMIN_MENU_LANG et NGINX_TOOLS_LANG
 #LANGUAGE=auto          # en, fr ou auto (auto : LC_ALL, puis LC_MESSAGES, puis LANG)
 #PROGRAMS=              # programmes à proposer, séparés par des espaces (vide : tous ceux du dossier qui ont --menu)
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 #VERBOSE=no             # yes : afficher chaque commande lancée (transmise aussi aux programmes)
 
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : aucune clé ici) ---
 #   --config-merge  Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

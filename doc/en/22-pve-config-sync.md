@@ -25,8 +25,8 @@ Configuration: `/etc/default/pve-config-sync.conf` then `~/.pve-config-sync.conf
 usage: pve-config-sync.py [--anonymize] [--apply-command CMD] [--changelog] [--check] [-c FILE]
                           [--config-merge] [--diff] [--exclude IDS] [--files LIST] [--force]
                           [--guests IDS] [-h] [--history [DAYS]] [--install-timer] [--lang LANG]
-                          [--no-apply] [--report-err] [--source FOLDER] [--uninstall-timer] [-v]
-                          [--version] [--yes]
+                          [--menu] [--no-apply] [--report-err] [--source FOLDER] [--theme N]
+                          [--uninstall-timer] [-v] [--version] [--yes]
 
 Installs the common configuration files of /etc/default of the Proxmox host in every LXC container
 and VM where they are missing, and merges them where they exist (the entries of the host are
@@ -64,10 +64,16 @@ options:
   --install-timer      Install a systemd timer that merges every day at 04:41 (--yes), then exit
                        (root)
   --lang LANG          Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
+  --menu               interactive menu of the common operations (dialog if installed; terminal
+                       required)
   --no-apply           Do not run APPLY_COMMAND in the guests whose lists changed
   --report-err         Print at the end an error report to copy and paste (program, version,
                        server, failures, warnings)
   --source FOLDER      Folder of the files to send (default: /etc/default); key SOURCE
+  --theme N            Color theme: 0 = the colors of the terminal (default); 1 = dark background;
+                       2 = light background; 3 = dark background, high contrast; 4 = light
+                       background, high contrast (THEME in the configuration file or in app-
+                       default.conf)
   --uninstall-timer    Remove the timer of --install-timer, then exit
   -v, --verbose        Show each command run
   --version            show program's version number and exit

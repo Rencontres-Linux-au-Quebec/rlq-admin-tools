@@ -23,7 +23,7 @@ Before the failed e-mails, the program lists the event registrations whose e-mai
 usage: odoo-mail-retry.py [--anonymize] [--batch N] [--changelog] [-c FILE] [--config-merge]
                           [--days N] [--db NAME] [--details] [--fix] [-h] [--interval SECONDS]
                           [--invalid-emails] [--lang LANG] [--menu] [--no-prompt] [--report-err]
-                          [--resend] [--sent N] [-v] [--version] [--yes]
+                          [--resend] [--sent N] [--theme N] [-v] [--version] [--yes]
 
 List of the Odoo e-mails not sent (title, date, recipients, cause), then offer to resend them.
 
@@ -60,6 +60,10 @@ options:
   --resend            With --yes: resend without asking
   --sent N            Shows the N latest SENT e-mails (title, date, recipients) and exits, without
                       the list of failures
+  --theme N           Color theme: 0 = the colors of the terminal (default); 1 = dark background;
+                      2 = light background; 3 = dark background, high contrast; 4 = light
+                      background, high contrast (THEME in the configuration file or in app-
+                      default.conf)
   -v, --verbose       Show each external command run
   --version           show program's version number and exit
   --yes               With --resend: confirm the resend (without it, never resend without a

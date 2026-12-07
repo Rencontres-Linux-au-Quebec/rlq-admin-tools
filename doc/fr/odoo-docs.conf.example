@@ -24,6 +24,8 @@
 #ROOT=nginx-tools
 # --target : wiki (module document_page, OCA knowledge) ou website (pages du site web, /docs/<langue>/<page>)
 #TARGET=wiki
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # --api-url : adresse d'Odoo
 #URL=https://erp.exemple.org
 
@@ -35,3 +37,7 @@
 
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : aucune clé ici) ---
 #   --config-merge  Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+#   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)
+
+# --- Options de la ligne de commande SEULEMENT (aucune clé ici), ajoutées le 2026-12-07 ---
+#   --output DIR  avec --target markdown : dossier qui reçoit les fichiers Markdown, un sous-dossier par langue (défaut : ./odoo-docs-markdown)

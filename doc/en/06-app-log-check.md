@@ -24,7 +24,7 @@ Typical causes diagnosed (read-only; Odoo is never modified): 452 "Maximum numbe
 usage: app-log-check.py [--anonymize] [--app NAME] [--by-hour] [--changelog] [-c FILE]
                         [--config-merge] [--days N] [--errors-only] [--full-trace] [-h] [--init]
                         [--lang LANG] [--last HOURS] [--menu] [--namespace NAMESPACE]
-                        [--report-err] [--service SERVICE] [--top N] [-v] [--version]
+                        [--report-err] [--service SERVICE] [--theme N] [--top N] [-v] [--version]
 
 Analyzes Odoo's systemd log for protocol attacks and Python tracebacks.
 
@@ -63,6 +63,10 @@ options:
                         server, failures, warnings)
   --service SERVICE     Systemd unit to query (default: auto-detection among erplibre.service,
                         erplibre_erplibre.service)
+  --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
+                        background; 2 = light background; 3 = dark background, high contrast; 4 =
+                        light background, high contrast (THEME in the configuration file or in
+                        app-default.conf)
   --top N               With --by-hour: pages and messages shown (default: 15)
   -v, --verbose         Show each external command run (journalctl, systemctl)
   --version             show program's version number and exit

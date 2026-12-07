@@ -102,8 +102,8 @@ Le programme regarde 60 secondes autour de chaque tentative, ce qui permet de vo
 ```text
 usage : sqli-investigate.py [--access-log GLOB] [--anonymize] [--changelog] [-c FILE]
                            [--config-merge] [--fail2ban-log GLOB] [-h] [--jail NAME] [--lang LANG]
-                           [--no-lookup] [--odoo-log FILE] [--output DIR] [--report-err] [--top N]
-                           [-v] [--version]
+                           [--menu] [--no-lookup] [--odoo-log FILE] [--output DIR] [--report-err]
+                           [--theme N] [--top N] [-v] [--version]
 
 Enquête EN LECTURE SEULE sur les tentatives d'injection SQL dans les journaux d'accès nginx :
 chaque tentative, sa réponse, les bannissements fail2ban et les réponses reçues ensuite par les
@@ -126,6 +126,8 @@ options :
   --jail NAME          prison fail2ban à examiner (défaut : nginx-sqli)
   --lang LANG          Langue d'affichage : en ou fr (défaut : d'après LC_ALL / LC_MESSAGES /
                        LANG)
+  --menu               menu interactif des opérations courantes (dialog si installé ; terminal
+                       requis)
   --no-lookup          Aucune recherche de nom DNS inverse pour les adresses (aucun nom dans le
                        résumé)
   --odoo-log FILE      Journal Odoo : compte les erreurs Odoo à 60 s de chaque tentative
@@ -133,6 +135,10 @@ options :
                        investigate/YYYYMMDD-HHMMSS)
   --report-err         Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
                        serveur, échecs, avertissements)
+  --theme N            Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre
+                       ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair,
+                       contraste élevé (THEME dans le fichier de configuration ou dans app-
+                       default.conf)
   --top N              Nombre d'adresses détaillées dans le résumé (défaut : 20)
   -v, --verbose        Affiche chaque étape et chaque commande externe lancée
   --version            affiche la version et quitte

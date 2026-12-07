@@ -235,6 +235,7 @@ class EnvTest(unittest.TestCase):
         os.makedirs(os.path.join(self.d, "racine-vide"))
         self.racine_systeme = os.path.join(self.d, "systeme")               # 1.190: /etc and /var BY DEFAULT of the test copies (isolate)
         os.makedirs(os.path.join(self.racine_systeme, "var", "tmp"))       # "${TMPDIR:-/var/tmp}": must exist
+        os.makedirs(os.path.join(self.d, "cron.d"))                         # NGINX_HARDENING_CRON_DIR (below): must exist, like /etc/cron.d
         self.env = dict(os.environ, PATH=f"{self.bin}:{chemin_sans_commandes_systeme()}", LC_ALL="C.UTF-8", APP_PROFILE="odoo", **{v: os.environ[v] for v in VARIABLES_LANGUE},
                         NGINX_TOOLS_TESTS="1", APP_DETECT_ROOT=os.path.join(self.d, "racine-vide"),
                         APP_LOG_LIVE_SERVICE_ACTIVE="0",          # app-log-live 1.216: the simulated systemctl answers 0 to is-active; never the service of the test machine
@@ -248,6 +249,7 @@ class EnvTest(unittest.TestCase):
                         NGINX_TOOLS_BBB_STATE=os.path.join(self.d, "state", "bbb-state.json"),
                         NGINX_TOOLS_BBB_ETC=os.path.join(self.d, "bbb-etc"),
                         NGINX_TOOLS_NGINX_ETC=os.path.join(self.d, "nginx-etc"),
+                        NGINX_HARDENING_CRON_DIR=os.path.join(self.d, "cron.d"),          # nginx-hardening 2.152: never the /etc/cron.d of the test machine
                         NGINX_TOOLS_HAPROXY_CFG=os.path.join(self.d, "haproxy", "haproxy.cfg"),
                         NGINX_TOOLS_FAIL2BAN_ETC=os.path.join(self.d, "fail2ban-etc"),
                         NGINX_TOOLS_BBB_PROPERTIES=os.path.join(self.d, "bbb-web", "bigbluebutton.properties"),

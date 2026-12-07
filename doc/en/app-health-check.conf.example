@@ -20,6 +20,8 @@
 #LANGUAGE=auto (défaut : aucun : à donner sur la ligne de commande)
 # TARGET : local ou external (--target)
 #TARGET= (défaut : détectée automatiquement)
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # VERBOSE : true ou false (--verbose)
 #VERBOSE=false
 
@@ -111,3 +113,6 @@ ODOO_DISCUSS_MODEL=discuss.channel
 #   --report-err    print at the end an error report to copy and paste
 #   --test-email    DNS checks of the e-mail, then actually send a test e-mail
 #   --version       show the version and exit
+
+# --- Command-line options ONLY (no key here), added 2026-12-07 ---
+#   --traversal-only  Only the traversal test of the query string (--target required): one line [OK] or [FAIL]; run by nginx-hardening.sh --update

@@ -114,7 +114,7 @@ class YunohostCheck(unittest.TestCase):
     def test_version_dynamique(self):
         rc, out = self.lancer("--version")
         self.assertEqual(rc, 0)
-        self.assertRegex(out.strip(), r"^yunohost-check\.sh 0\.1\.\d{8}\.\d{6}$")
+        self.assertRegex(out.strip(), r"^yunohost-check\.sh version \d+\.\d+\.\d{8}\.\d{6}$")
 
     def test_aide_options_triees(self):
         rc, out = self.lancer("--help")

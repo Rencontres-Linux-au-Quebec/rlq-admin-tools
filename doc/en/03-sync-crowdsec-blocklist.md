@@ -44,6 +44,7 @@ Options (in alphabetical order):
   --source URL                 alternative list source
   --stale-days N               age beyond which the list is reported as stale
   --status                     status: last synchronisation, current failure, size, protected IPs
+  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --top N                      with --blocked: number of IPs shown
   --ufw-hook                   install the ufw hook (rules reinserted at every ufw reload)
   --ufw-hook-remove            remove the ufw hook

@@ -1,7 +1,7 @@
 """web-monitor.py 2.96 : enquête sur un compte Odoo (--investigate-user) : URL malveillantes détaillées, manifestes non comptés comme pages,
 compte interne non noté comme « bannissement justifié », adresses de l'équipe (lieu protégé) sans points pour le regroupement."""
+ENVIRONNEMENT = "odoo"
 import importlib.util
-import os
 import unittest
 
 from helpers import script_path

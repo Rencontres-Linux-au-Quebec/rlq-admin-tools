@@ -38,12 +38,12 @@ usage: pve-watch.py [--alert-history [DAYS]] [--anonymize] [--backup-exclude IDS
                     [--backup-max-age HOURS] [--changelog] [--chat-thread CHANNEL/THREAD]
                     [-c FILE] [--config-merge] [--disk-warn PERCENT] [--exclude IDS]
                     [--guests IDS] [-h] [--install-timer] [--json] [--lang LANG]
-                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--metrics-bucket NAME]
+                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--menu] [--metrics-bucket NAME]
                     [--metrics-id ID] [--metrics-org NAME] [--metrics-port PORT]
                     [--metrics-proto PROTO] [--metrics-server HOST] [--metrics-setup]
                     [--no-config-check] [--no-host-health] [--no-inside] [--notify] [--report-err]
-                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--uninstall-timer] [-v]
-                    [--version] [--yes]
+                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--theme N] [--uninstall-timer]
+                    [-v] [--version] [--yes]
 
 Overview of a Proxmox VE server: the host and every container and VM in one table, then the
 problems found (pools, storages, failed tasks, backups, services, firewall, updates, full disks,
@@ -87,6 +87,8 @@ options:
                         Proxmox to the address of root@pam); key MAIL_TO
   --mem-warn PERCENT    Memory of the host or of a guest almost full from this use (default: 90);
                         key MEM_WARN
+  --menu                interactive menu of the common operations (dialog if installed; terminal
+                        required)
   --metrics-bucket NAME
                         With --metrics-setup: InfluxDB bucket (default: proxmox); key
                         METRICS_BUCKET
@@ -119,6 +121,10 @@ options:
                         problem); key STORAGE_WARN
   --tasks-hours HOURS   Failed Proxmox tasks of the last HOURS hours (default: 24); key
                         TASKS_HOURS
+  --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
+                        background; 2 = light background; 3 = dark background, high contrast; 4 =
+                        light background, high contrast (THEME in the configuration file or in
+                        app-default.conf)
   --uninstall-timer     Remove the timer of --install-timer, then exit
   -v, --verbose         Show each command run
   --version             show program's version number and exit

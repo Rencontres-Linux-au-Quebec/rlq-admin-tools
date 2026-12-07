@@ -36,6 +36,8 @@
 #SYNC_GIT=containers
 # --sync-source : avec --guest-sync, la copie de rlq-admin-tools envoyée dans les invités (défaut : le dossier de ce programme)
 #SYNC_SOURCE=
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
 # --top : nombre d'invités (conteneurs / VM) affichés, les plus actifs sur les disques d'abord
 #TOP=8
 # --verbose : afficher chaque commande lancée (zpool, zfs, smartctl...)
@@ -50,3 +52,10 @@
 #   --report-err  Afficher à la fin un rapport d'erreurs à copier-coller
 #   --version     Affiche la version et quitte
 #   --yes         Avec --apply : sans question
+
+# --- Options de la ligne de commande SEULEMENT (aucune clé ici), ajoutées le 2026-12-07 ---
+#   --health  Vérification rapide sans mesure : compteurs SMART de chaque disque (comparés à l'exécution précédente), pools ZFS, RAID, messages du noyau, espace, sauvegardes,
+#   --install-timer  Installer un minuteur systemd qui lance --health --inside --notify chaque heure (root), puis quitter
+#   --no-collect  Seulement lister les commandes à la fin : ne pas lancer celles en lecture seule et ne pas proposer les changements
+#   --notify  Avec --health : envoyer les constats par courriel et au journal système quand il y a du nouveau (rappel après 24 heures ; un message au retour à la normale)
+#   --uninstall-timer  Retirer le minuteur de --install-timer, puis quitter

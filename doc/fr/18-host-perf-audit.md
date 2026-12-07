@@ -114,7 +114,7 @@ usage : host-perf-audit.py [--anonymize] [--apply] [--changelog] [-c FILE] [--co
                           [--health] [-h] [--inside] [--install-timer] [--interval SECONDS]
                           [--io-latency [MS]] [--lang LANG] [--menu] [--no-collect] [--no-guests]
                           [--notify] [--report-err] [--sync-git MODE] [--sync-source FOLDER]
-                          [--top N] [--uninstall-timer] [-v] [--version] [--yes]
+                          [--theme N] [--top N] [--uninstall-timer] [-v] [--version] [--yes]
 
 Ce qui limite les performances d'un hôte Proxmox (ou de tout serveur Linux) : processeur, mémoire,
 disques, réseau, ZFS, invités — mesuré sur une durée choisie, avec un verdict, la réponse à « des
@@ -188,6 +188,10 @@ options :
                         fois plus longue) ou none ; clé SYNC_GIT
   --sync-source FOLDER  Avec --guest-sync : la copie de rlq-admin-tools à envoyer (défaut : le
                         dossier de ce programme) ; clé SYNC_SOURCE
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans le fichier de configuration ou dans
+                        app-default.conf)
   --top N               Nombre d'invités affichés, les plus actifs sur les disques d'abord (défaut
                         : 8)
   --uninstall-timer     Retirer le minuteur de --install-timer, puis quitter

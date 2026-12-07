@@ -62,7 +62,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.13.20261207.074222"
+__version__ = "1.14.20261207.081148"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -350,13 +350,24 @@ HELP = {
                        "Install the pending security updates on the audited targets (apt-get install --only-upgrade); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),
     "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
                   "Show this program's section of the change log, then exit"),
+    "report-err": ("rapport d'erreurs à copier-coller à la fin de l'exécution (apps/_rapport.py)",
+                   "Error report to copy and paste at the end of the run (apps/_rapport.py)"),
     "config-merge": ("Réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte",
                      "Rewrites the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exits"),
     "config": ("Fichier de configuration unique à lire (remplace les deux fichiers de la règle)",
                "Single configuration file to read (replaces the two standard files)"),
     "format": ("Format de la sortie sur stdout", "Output format on stdout"),
     "help": ("Affiche cette aide", "Show this help"),
-    "language": ("Langue des messages : fr, en ou both", "Message language: fr, en or both"),
+    "language": ("Langue des messages : fr, en ou both (--language : ancien nom, toujours accepté)",
+                 "Message language: fr, en or both (--language: former name, still accepted)"),
+    "menu": ("Menu interactif des opérations courantes (dialog si installé ; terminal requis)",
+             "Interactive menu of the common operations (dialog if installed; terminal required)"),
+    "theme": ("Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; "
+              "4 = fond clair, contraste élevé (THEME dans la configuration ou dans app-default.conf)",
+              "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; "
+              "4 = light background, high contrast (THEME in the configuration or in app-default.conf)"),
+    "verbose": ("Affiche chaque commande externe lancée et chaque requête web (sur la sortie d'erreur)",
+                "Show each external command run and each web request (on the error output)"),
     "no-apt-refresh": ("Ne pas exécuter apt-get update (clé APT_REFRESH)",
                        "Do not run apt-get update (key APT_REFRESH)"),
     "no-email": ("Ne pas envoyer de courriel", "Do not send email"),
@@ -1683,6 +1694,30 @@ class ColorHelpAction(argparse.Action):
         parser.exit()
 
 
+def lancer_avec_rapport(function):
+    """--report-err (report on the error output, apps/_rapport.py): paste-ready error report at the end of the run."""
+    arguments = sys.argv[1:]
+    if "--report-err" in arguments and not {"-h", "--help", "--version", "--changelog"} & set(arguments):
+        try:
+            spec = importlib.util.spec_from_file_location("_rapport", os.path.join(SCRIPT_DIR, "apps", "_rapport.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except Exception as e:
+            print(f"--report-err indisponible / unavailable ({e}) : normal run.", file=sys.stderr)
+            return function()
+        return module.lancer(function, os.path.basename(__file__), __version__, SCRIPT_DIR)
+    return function()
+
+
+# Entries of --menu (apps/_menu.py): options to run again, French label, English label, confirmation
+MENU_ENTRIES = [
+    ([], "Audit de sécurité", "Security audit", False),
+    (["--offline"], "Audit sans accès réseau", "Audit without network access", False),
+    (["--show-config"], "Configuration en vigueur", "Configuration in effect", False),
+    (["--apply-security"], "Appliquer les mises à jour de sécurité", "Apply the security updates", True),
+]
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog=SCRIPT_NAME, add_help=False, usage="%(prog)s [options]",
                                      description=pick(MESSAGES["description"]), epilog=pick(MESSAGES["epilog"]))
@@ -1693,7 +1728,8 @@ def build_parser():
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
-    group.add_argument("--language", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
+    group.add_argument("--lang", "--language", dest="language", metavar="LANG", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
+    group.add_argument("--menu", action="store_true", help=pick(HELP["menu"]))
     group.add_argument("--no-apt-refresh", action="store_true", help=pick(HELP["no-apt-refresh"]))
     group.add_argument("--no-email", action="store_true", help=pick(HELP["no-email"]))
     group.add_argument("--no-report", action="store_true", help=pick(HELP["no-report"]))
@@ -1701,7 +1737,10 @@ def build_parser():
     group.add_argument("--only", metavar="VMID", action="append", default=[], help=pick(HELP["only"]))
     group.add_argument("--quiet", action="store_true", help=pick(HELP["quiet"]))
     group.add_argument("--report-dir", metavar="DIR", default=None, help=pick(HELP["report-dir"]))
+    group.add_argument("--report-err", action="store_true", help=pick(HELP["report-err"]))
     group.add_argument("--show-config", action="store_true", help=pick(HELP["show-config"]))
+    group.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N", help=pick(HELP["theme"]))
+    group.add_argument("-v", "--verbose", action="store_true", help=pick(HELP["verbose"]))
     group.add_argument("--version", action="store_true", help=pick(HELP["version"]))
     group.add_argument("--window-days", metavar="N", type=int, default=None, help=pick(HELP["window-days"]))
     return parser
@@ -1716,7 +1755,7 @@ def select_language(argv):
     global LANG, LANGUAGE_SOURCE
     early = argparse.ArgumentParser(add_help=False)
     early.add_argument("-c", "--config")
-    early.add_argument("--language", choices=list(LANGUAGES))
+    early.add_argument("--lang", "--language", dest="language", choices=list(LANGUAGES))
     early_args, _ = early.parse_known_args(argv)
     try:
         cfg, files = CONFIG.lire(SCRIPT_NAME, early_args.config)
@@ -1737,16 +1776,31 @@ def select_language(argv):
 def main(argv=None):
     global LANG, USE_COLOR
     argv = sys.argv[1:] if argv is None else list(argv)
+    if not {"--version", "--changelog"} & set(argv):          # first line of every run: name and version (on the error output)
+        print(f"{SCRIPT_NAME}.py v{__version__}", file=sys.stderr)
     cfg, files, config_error = select_language(argv)
     args = build_parser().parse_args(argv)
     if args.version:
-        print("%s %s" % (SCRIPT_NAME, __version__))
+        print("%s.py version %s" % (SCRIPT_NAME, __version__))
         return 0
     if args.changelog:
         return show_changelog()
     if args.config_merge:                      # 1.10: same rule as the other programs (apps/_config.py fusionner_cli)
         return CONFIG.fusionner_cli(SCRIPT_NAME, args.config, LANG)
     USE_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    try:                                                       # common option --theme (apps/_theme.py); a missing module changes nothing
+        load_module("_theme").install(args.theme, SCRIPT_NAME, args.config)
+    except (OSError, ImportError):
+        pass
+    if args.verbose:                                           # common option -v/--verbose (apps/_verbose.py)
+        try:
+            load_module("_verbose").enable()
+        except (OSError, ImportError):
+            pass
+    if args.menu:                                              # common option --menu (apps/_menu.py)
+        menu = load_module("_menu")
+        menu.menu(os.path.abspath(__file__), argv, MENU_ENTRIES, langue="en" if LANG == "en" else "fr",
+                  configuration=menu.configuration_de(SCRIPT_DIR, SCRIPT_NAME, argv), nom=f"{SCRIPT_NAME}.py v{__version__}")
     if args.config and not os.path.isfile(args.config):
         print(tr("config_file_missing", args.config), file=sys.stderr)
         return 3
@@ -1860,7 +1914,7 @@ def main(argv=None):
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(lancer_avec_rapport(main))
     except BrokenPipeError:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         sys.exit(0)

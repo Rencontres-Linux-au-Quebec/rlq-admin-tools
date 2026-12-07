@@ -79,7 +79,7 @@ Le courriel repasse à l'état *sortant* (comme le bouton « Réessayer » d'Odo
 usage : odoo-mail-retry.py [--anonymize] [--batch N] [--changelog] [-c FILE] [--config-merge]
                           [--days N] [--db NAME] [--details] [--fix] [-h] [--interval SECONDS]
                           [--invalid-emails] [--lang LANG] [--menu] [--no-prompt] [--report-err]
-                          [--resend] [--sent N] [-v] [--version] [--yes]
+                          [--resend] [--sent N] [--theme N] [-v] [--version] [--yes]
 
 Liste des courriels d'Odoo non envoyés (titre, date, destinataires, cause), puis proposition de
 les renvoyer.
@@ -118,6 +118,10 @@ options :
   --resend            Avec --yes : renvoie sans poser de question
   --sent N            Affiche les N derniers courriels ENVOYÉS (titre, date, destinataires) et
                       quitte, sans la liste des échecs
+  --theme N           Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre
+                      ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair,
+                      contraste élevé (THEME dans le fichier de configuration ou dans app-
+                      default.conf)
   -v, --verbose       Affiche chaque commande externe exécutée
   --version           affiche la version et quitte
   --yes               Avec --resend : confirme le renvoi (sans cela, jamais de renvoi sans

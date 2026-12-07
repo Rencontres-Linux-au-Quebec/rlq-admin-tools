@@ -5,9 +5,15 @@
 # -c/--config FILE: that file ALONE. Format: KEY=value, one per line; # = comment. This file is READ, never executed.
 # --config-merge rewrites this file from this model, keeping the values.
 
-# Timeout per request, in seconds
-#TIMEOUT=15
-# HTTP codes accepted as "alive" (space-separated list)
-#EXPECT_CODES=200 204 301 302 303 307 308 401 403
 # Failure if the certificate expires in less than N days (external mode)
 #CERT_ALERT_DAYS=14
+# HTTP codes accepted as "alive" (space-separated list)
+#EXPECT_CODES=200 204 301 302 303 307 308 401 403
+# Language of the messages (--lang): fr or en (default: from LC_ALL / LC_MESSAGES / LANG)
+#LANGUAGE=fr
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
+# Timeout per request, in seconds
+#TIMEOUT=15
+# Show each external command run (-v, --verbose): yes or no
+#VERBOSE=no

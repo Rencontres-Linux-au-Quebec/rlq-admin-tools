@@ -87,12 +87,12 @@ usage : pve-watch.py [--alert-history [DAYS]] [--anonymize] [--backup-exclude ID
                     [--backup-max-age HOURS] [--changelog] [--chat-thread CHANNEL/THREAD]
                     [-c FILE] [--config-merge] [--disk-warn PERCENT] [--exclude IDS]
                     [--guests IDS] [-h] [--install-timer] [--json] [--lang LANG]
-                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--metrics-bucket NAME]
+                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--menu] [--metrics-bucket NAME]
                     [--metrics-id ID] [--metrics-org NAME] [--metrics-port PORT]
                     [--metrics-proto PROTO] [--metrics-server HOST] [--metrics-setup]
                     [--no-config-check] [--no-host-health] [--no-inside] [--notify] [--report-err]
-                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--uninstall-timer] [-v]
-                    [--version] [--yes]
+                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--theme N] [--uninstall-timer]
+                    [-v] [--version] [--yes]
 
 Vue d'ensemble d'un serveur Proxmox VE : l'hôte et chaque conteneur et VM dans un tableau, puis
 les problèmes trouvés (pools, stockages, tâches en échec, sauvegardes, services, pare-feu, mises à
@@ -138,6 +138,8 @@ options :
                         Proxmox à l'adresse de root@pam) ; clé MAIL_TO
   --mem-warn PERCENT    Mémoire de l'hôte ou d'un invité presque pleine à partir de cette
                         utilisation (défaut : 90) ; clé MEM_WARN
+  --menu                menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis)
   --metrics-bucket NAME
                         Avec --metrics-setup : bucket InfluxDB (défaut : proxmox) ; clé
                         METRICS_BUCKET
@@ -171,6 +173,10 @@ options :
                         (défaut : 85 ; 95 : problème) ; clé STORAGE_WARN
   --tasks-hours HOURS   Tâches Proxmox en échec des HOURS dernières heures (défaut : 24) ; clé
                         TASKS_HOURS
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans le fichier de configuration ou dans
+                        app-default.conf)
   --uninstall-timer     Retirer la minuterie de --install-timer, puis quitter
   -v, --verbose         Afficher chaque commande lancée
   --version             affiche la version et quitte

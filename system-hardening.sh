@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.12.20261206.172243"
+readonly SCRIPT_VERSION="1.13.20261207.081148"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -116,6 +116,12 @@ if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
     C_RED=$'\x1b[1;31m'; C_GREEN=$'\x1b[1;32m'; C_YELLOW=$'\x1b[1;33m'; C_CYAN=$'\x1b[1;36m'; C_DIM=$'\x1b[2m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_GREEN=""; C_YELLOW=""; C_CYAN=""; C_DIM=""; C_RESET=""
+fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer system-hardening "$@"
 fi
 
 # First line of EVERY run, even with --help: the name and version (--version displays it itself).
@@ -217,6 +223,7 @@ usage() {
     opt "--rollback" "$(t "retire les fichiers écrits par --update (les paquets restent installés)" "remove the files written by --update (packages stay installed)")"
     opt "--sudo-roles" "$(t "rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes, rlq-role-run et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min)" \
         "sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups, rlq-role-run and /etc/sudoers.d/rlq-* (password kept 10 min)")"
+    opt "--theme N" "$(t "thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)" "color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)")"
     opt "--update" "$(t "applique : paquets, configuration, règles d'audit, référence d'AIDE, minuteur quotidien, pare-feu du conteneur, fail2ban (root)" \
         "apply: packages, configuration, audit rules, AIDE baseline, daily timer, container firewall, fail2ban (root)")"
     opt "-v, --verbose" "$(t "affiche chaque commande système" "print each system command")"
@@ -1336,6 +1343,8 @@ while [[ $# -gt 0 ]]; do
         --menu) shift ;;                                # handled before (apps/_menu.sh)
         --notify) MODE="notify"; shift ;;
         --report-err) shift ;;                          # read before (apps/_rapport.sh)
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         --rollback) MODE="rollback"; shift ;;
         --sudo-roles) SUDO_ROLES=1; shift ;;
         --update) MODE="update"; shift ;;
@@ -1414,7 +1423,7 @@ ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
         blocage="$(ipv6fw_bloques)"
         if [[ -n "$blocage" ]]; then
             warn "$(t "services IPv6 à l'écoute qui seront refusés depuis l'extérieur :" "IPv6 listening services that will be refused from outside:")"
-            sed 's/^/      /' <<<"$blocage"
+            while IFS= read -r _l; do printf '      %s\n' "$_l"; done <<<"$blocage"
         fi
         if have ufw && ufw status 2>/dev/null | grep_q '^Status: active'; then
             warn "$(t "ufw est actif : un rechargement peut réécrire la politique INPUT ; la vérifier ensuite." "ufw is active: a reload may rewrite the INPUT policy; check it afterwards.")"
@@ -1437,7 +1446,7 @@ ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
     if (( YES_CONFIRM == 0 )); then
         if [[ -t 0 ]]; then
             read -r -p "$(t "Appliquer ce changement ? [o/N] " "Apply this change? [y/N] ")" reponse || reponse=""
-            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "$(t "Annulé." "Cancelled.")"; exit 0 ;; esac
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) printf '%s\n' "$(t "Annulé." "Cancelled.")"; exit 0 ;; esac
         else
             echo "${C_RED}$(t "ERREUR : pas de terminal ; rien modifié. Ajoutez --yes pour confirmer sans question." "ERROR: no terminal; nothing changed. Add --yes to confirm without asking.")${C_RESET}" >&2
             exit 1
@@ -1758,7 +1767,7 @@ firewall_apply() {
             fw_fill ip6tables $ports || ok=0
         fi
         if (( ok == 0 )); then
-            [[ -s "$copie.v4" ]] && iptables-restore < "$copie.v4" 2>/dev/null || iptables -P INPUT ACCEPT 2>/dev/null || true
+            if [[ -s "$copie.v4" ]] && iptables-restore < "$copie.v4" 2>/dev/null; then :; else iptables -P INPUT ACCEPT 2>/dev/null || true; fi
             if (( v6 == 1 )); then [[ -s "$copie.v6" ]] && ip6tables-restore < "$copie.v6" 2>/dev/null || ip6tables -P INPUT ACCEPT 2>/dev/null || true; fi
             fail "$(t "iptables a refusé une règle dans ce conteneur : règles d'avant remises ($copie.v4). L'hôte doit permettre netfilter au conteneur (modules du noyau chargés sur l'hôte)" \
                 "iptables refused a rule in this container: previous rules restored ($copie.v4). The host must allow netfilter in the container (kernel modules loaded on the host)")"
@@ -1817,7 +1826,7 @@ fail2ban_ban_explique() {
 
 fail2ban_check() {
     local jails jail banned ip total=0 fw_text not_found="" refused="" levees=""
-    (( DO_FAIL2BAN == 1 )) && in_container || return 0
+    if (( DO_FAIL2BAN == 1 )) && in_container; then :; else return 0; fi
     title "8. fail2ban"
     if ! have fail2ban-client; then fail "$(t "fail2ban absent : system-hardening.sh --update" "fail2ban missing: system-hardening.sh --update")"; return 0; fi
     if ! fail2ban_running; then fail "$(t "fail2ban arrêté : les attaques ne sont pas bannies (system-hardening.sh --update)" "fail2ban stopped: attacks are not banned (system-hardening.sh --update)")"; return 0; fi
@@ -1855,7 +1864,7 @@ fail2ban_check() {
     fi
 }
 fail2ban_apply() {
-    (( DO_FAIL2BAN == 1 )) && in_container || return 0
+    if (( DO_FAIL2BAN == 1 )) && in_container; then :; else return 0; fi
     if ! have fail2ban-client; then
         title "8. fail2ban"
         pkg_install fail2ban || return 0

@@ -23,6 +23,8 @@
 #ODOO_LOG=
 # --output: folder of the results, created in mode 700 (default: /var/lib/sqli-investigate/YYYYMMDD-HHMMSS)
 #OUTPUT=
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
 # --top: number of addresses detailed in the summary (positive number, default 20)
 #TOP=20
 

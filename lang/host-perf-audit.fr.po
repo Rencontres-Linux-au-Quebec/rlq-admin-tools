@@ -2019,3 +2019,6 @@ msgstr "sudo demande un mot de passe : le compte a besoin d'une règle sudoers s
 
 msgid "apt or dpkg is busy or was interrupted in the guest: wait for the other update, or run dpkg --configure -a"
 msgstr "apt ou dpkg est occupé ou a été interrompu dans l'invité : attendre l'autre mise à jour, ou lancer dpkg --configure -a"
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"

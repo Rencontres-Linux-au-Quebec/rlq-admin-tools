@@ -121,6 +121,7 @@ Options (par ordre alphabétique) :
   --report-err         rapport d'erreurs à copier-coller à la fin
   --rollback           retire les fichiers écrits par --update (les paquets restent installés)
   --sudo-roles         rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes, rlq-role-run et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min)
+  --theme N            thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --update             applique : paquets, configuration, règles d'audit, référence d'AIDE, minuteur quotidien, pare-feu du conteneur, fail2ban (root)
   -v, --verbose        affiche chaque commande système
   --version            affiche la version et quitte

@@ -99,6 +99,7 @@ Options (in alphabetical order):
   --revert-base                retire les fichiers installés par ce programme (journal) et remet leurs copies ; sur YunoHost, relance « yunohost tools regen-conf nginx » ; confirmation, sauf --yes
   --rollback                   restores the most recent backup (or --backup NAME) of the nginx and fail2ban configuration, after confirmation
   --test-rules                 tests the nginx rules with curl requests (read only): expected refusals and pages served, exit 1 if a case fails
+  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --timezone ZONE              server time zone (default: America/Montreal, asked the first time; none = leave untouched)
   --update                     install or update what is missing (modified files are backed up)
   -v, --verbose                show every command run

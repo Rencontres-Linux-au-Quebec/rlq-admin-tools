@@ -119,10 +119,20 @@ Options:
   -c, --config FILE     Fichier de configuration unique à lire (remplace les deux fichiers de la
                         règle) / Single configuration file to read (replaces the two standard
                         files)
+  --config-merge        Réécrit le fichier de configuration d'après la NOUVELLE configuration par
+                        défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis
+                        quitte / Rewrites the configuration file from the NEW default
+                        configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then
+                        exits
   --format {text,json}  Format de la sortie sur stdout / Output format on stdout
   -h, --help            Affiche cette aide / Show this help
-  --language {fr,en,both}
-                        Langue des messages : fr, en ou both / Message language: fr, en or both
+  --lang, --language LANG
+                        Langue des messages : fr, en ou both (--language : ancien nom, toujours
+                        accepté) / Message language: fr, en or both (--language: former name,
+                        still accepted)
+  --menu                Menu interactif des opérations courantes (dialog si installé ; terminal
+                        requis) / Interactive menu of the common operations (dialog if installed;
+                        terminal required)
   --no-apt-refresh      Ne pas exécuter apt-get update (clé APT_REFRESH) / Do not run apt-get
                         update (key APT_REFRESH)
   --no-email            Ne pas envoyer de courriel / Do not send email
@@ -133,8 +143,21 @@ Options:
   --quiet               Sortie minimale pour cron : verdict et chemin du rapport / Minimal output
                         for cron: verdict and report path
   --report-dir DIR      Dossier des rapports (clé REPORT_DIR) / Report directory (key REPORT_DIR)
+  --report-err          rapport d'erreurs à copier-coller à la fin de l'exécution
+                        (apps/_rapport.py) / Error report to copy and paste at the end of the run
+                        (apps/_rapport.py)
   --show-config         Affiche les fichiers lus et la configuration effective / Show the files
                         read and the effective configuration
+  --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
+                        sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
+                        clair, contraste élevé (THEME dans la configuration ou dans app-
+                        default.conf) / Color theme: 0 = the colors of the terminal (default); 1 =
+                        dark background; 2 = light background; 3 = dark background, high contrast;
+                        4 = light background, high contrast (THEME in the configuration or in app-
+                        default.conf)
+  -v, --verbose         Affiche chaque commande externe lancée et chaque requête web (sur la
+                        sortie d'erreur) / Show each external command run and each web request (on
+                        the error output)
   --version             Affiche la version / Show the version
   --window-days N       Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS) / CVE watch
                         window in days, 1 to 120 (key WINDOW_DAYS)

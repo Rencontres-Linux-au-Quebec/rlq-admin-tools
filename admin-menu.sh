@@ -38,7 +38,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.5.20261112.095005"
+readonly SCRIPT_VERSION="1.6.20261207.081148"
 readonly SCRIPT_NAME="admin-menu"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -50,6 +50,12 @@ if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
     C_RED=$'\x1b[1;31m'; C_GREEN=$'\x1b[1;32m'; C_YELLOW=$'\x1b[1;33m'; C_CYAN=$'\x1b[1;36m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_GREEN=""; C_YELLOW=""; C_CYAN=""; C_RESET=""
+fi
+# Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
+if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_theme.sh"
+    theme_appliquer admin-menu "$@"
 fi
 
 # First line of EVERY run, even with --help: the name and version (--version displays it itself).
@@ -120,6 +126,7 @@ aide() {
     opt "--list" "$(t "liste les programmes qui ont --menu, leur version et l'état de dialog" \
         "list the programs that have --menu, their version and the state of dialog")"
     opt "--report-err" "$(t "rapport d'erreurs à copier-coller à la fin" "error report to copy and paste at the end")"
+    opt "--theme N" "$(t "thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)" "color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)")"
     opt "-v, --verbose" "$(t "affiche chaque commande lancée (transmise aux programmes)" "print each command launched (passed to the programs)")"
     opt "--version" "$(t "affiche la version et quitte" "show the version and exit")"
     echo
@@ -390,6 +397,8 @@ while [[ $# -gt 0 ]]; do
         --lang=*) shift ;;
         --list) DO_LIST=1; shift ;;
         --report-err) shift ;;                          # read before (apps/_rapport.sh)
+        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme=*) shift ;;
         -v|--verbose) VERBOSE=1; shift ;;
         --version) DO_VERSION=1; shift ;;
         *)

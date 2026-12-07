@@ -25,7 +25,7 @@ usage: odoo-chat-post.py [--anonymize] [--api-url URL] [--bot-config FILE] [--bo
                          [--create-bot] [--db NAME] [--dry-run] [--event NAME] [--group XMLID]
                          [-h] [--lang LANG] [--list] [--login USER] [--members LOGINS] [--menu]
                          [--message TEXT] [--no-members] [--post CHANNEL/THREAD] [--renew-key]
-                         [--report-err] [--suggested] [--version]
+                         [--report-err] [--suggested] [--theme N] [-v] [--version]
 
 Creates in Odoo (Discuss) the team's alert channels and threads, with a first message giving the
 reason for each, and publishes alerts in them.
@@ -81,6 +81,11 @@ options:
                         server, failures, warnings)
   --suggested           Also includes the suggested catalog channels (security, emails, backups,
                         updates, event day)
+  --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
+                        background; 2 = light background; 3 = dark background, high contrast; 4 =
+                        light background, high contrast (THEME in the configuration file or in
+                        app-default.conf)
+  -v, --verbose         Show each external command run and each web request (on the error output)
   --version             show program's version number and exit
 ```
 <!-- AIDE:FIN -->

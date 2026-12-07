@@ -22,8 +22,8 @@ app-health-check.py --create-config              # detect values on this server 
 usage: app-health-check.py [--anonymize] [--app NAME] [--changelog] [--changes]
                            [--check-email-dns] [-c FILE] [--config-merge] [--create-config [PATH]]
                            [--force] [-h] [--json] [--lang LANG] [--menu] [--report-err]
-                           [--target {local,external}] [--test-email] [--traversal-only] [-v]
-                           [--version]
+                           [--target {local,external}] [--test-email] [--theme N]
+                           [--traversal-only] [-v] [--version]
 
 Health check of nginx + Odoo
 
@@ -58,6 +58,10 @@ options:
   --target {local,external}
                         Connection mode (required, except with --create-config)
   --test-email          DNS checks of the e-mail, then actually send a test e-mail
+  --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
+                        background; 2 = light background; 3 = dark background, high contrast; 4 =
+                        light background, high contrast (THEME in the configuration file or in
+                        app-default.conf)
   --traversal-only      Only the traversal test of the query string (--target required): one line
                         [OK] or [FAIL]; run by nginx-hardening.sh --update
   -v, --verbose         Show the Odoo version, the database, and each HTTP request

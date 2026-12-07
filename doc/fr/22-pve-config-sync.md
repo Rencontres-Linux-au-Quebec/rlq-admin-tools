@@ -90,8 +90,8 @@ sudo pve-config-sync.py --files nginx-tools-white-list.conf --guests 105,433
 usage : pve-config-sync.py [--anonymize] [--apply-command CMD] [--changelog] [--check] [-c FILE]
                           [--config-merge] [--diff] [--exclude IDS] [--files LIST] [--force]
                           [--guests IDS] [-h] [--history [DAYS]] [--install-timer] [--lang LANG]
-                          [--no-apply] [--report-err] [--source FOLDER] [--uninstall-timer] [-v]
-                          [--version] [--yes]
+                          [--menu] [--no-apply] [--report-err] [--source FOLDER] [--theme N]
+                          [--uninstall-timer] [-v] [--version] [--yes]
 
 Installe les fichiers de configuration communs de /etc/default de l'hôte Proxmox dans chaque
 conteneur LXC et VM où ils manquent, et les fusionne là où ils existent (les entrées de l'hôte
@@ -130,10 +130,16 @@ options :
   --install-timer      Installer une minuterie systemd qui fusionne chaque jour à 4 h 41 (--yes),
                        puis quitter (root)
   --lang LANG          Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --menu               menu interactif des opérations courantes (dialog si installé ; terminal
+                       requis)
   --no-apply           Ne pas lancer APPLY_COMMAND dans les invités dont les listes ont changé
   --report-err         Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
                        serveur, échecs, avertissements)
   --source FOLDER      Dossier des fichiers à envoyer (défaut : /etc/default) ; clé SOURCE
+  --theme N            Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre
+                       ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair,
+                       contraste élevé (THEME dans le fichier de configuration ou dans app-
+                       default.conf)
   --uninstall-timer    Retirer la minuterie de --install-timer, puis quitter
   -v, --verbose        Afficher chaque commande lancée
   --version            affiche la version et quitte
