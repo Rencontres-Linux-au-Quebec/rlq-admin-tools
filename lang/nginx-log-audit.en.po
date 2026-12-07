@@ -3342,3 +3342,18 @@ msgstr "  --account-form-posts N       sendings of the account forms (password r
 
 msgid "  --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)"
 msgstr "  --facet-sweep N              combinations of the filters of a listing (/event?tags=[..], /blog/tag/a,b) from one address from which the clue is retained (default: 60)"
+
+msgid "Bannissements conservés par nftables : "
+msgstr "Bans kept by nftables: "
+
+msgid "nftables ne charge pas "
+msgstr "nftables does not load "
+
+msgid " au démarrage ("
+msgstr " at boot ("
+
+msgid "Écriture impossible : "
+msgstr "Cannot write: "
+
+msgid "nft -f "
+msgstr "nft -f "
