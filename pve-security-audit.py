@@ -62,7 +62,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.12.20261207.072122"
+__version__ = "1.13.20261207.074222"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -259,8 +259,6 @@ MESSAGES = {
     "col_fixed": ("Corrigée", "Fixed"),
     "col_published": ("Publiée", "Published"),
     "col_modified": ("Modifiée", "Modified"),
-    "col_link": ("Lien", "Link"),
-    "docker_link_note": ("Lien d'une CVE : %s", "Link of a CVE: %s"),
     "fixable_docker": ("%d (APT) ; images Docker : %d dans %d image(s)", "%d (APT); Docker images: %d in %d image(s)"),
     "warn_cve_dates_max": ("Dates NVD : %d CVE non consultées (limite CVE_DATES_MAX=%d), elles le seront aux prochains audits",
                            "NVD dates: %d CVE not looked up (limit CVE_DATES_MAX=%d), they will be at the next audits"),
@@ -1309,7 +1307,14 @@ def identifier_url(identifier):
         return NVD_DETAIL_URL % identifier
     if identifier.startswith("USN-"):
         return "https://ubuntu.com/security/notices/" + identifier
+    if identifier.startswith("GHSA-"):                                  # 1.13: GitHub security advisories (Trivy)
+        return "https://github.com/advisories/" + identifier
     return ""
+
+
+def identifier_cell(identifier):
+    """1.13: the Identifiant column holds the public page of the identifier (it contains the identifier), or the identifier alone."""
+    return identifier_url(identifier) or identifier
 
 
 def describe_finding(finding):
@@ -1344,9 +1349,9 @@ def table_lines(header, rows, indent="        ", width_rows=None):
 def finding_lines(finding):
     """The finding on one line, then its identifiers in columns: identifier, link, then the NVD dates (1.12)."""
     lines = ["    - " + describe_finding(finding)]
-    rows = [[identifier, identifier_url(identifier) or "-"] + list(cve_date_columns(identifier)) for identifier in finding["ids"][:4]]
+    rows = [[identifier_cell(identifier)] + list(cve_date_columns(identifier)) for identifier in finding["ids"][:4]]
     if rows:
-        lines.extend(table_lines([tr("col_id"), tr("col_link"), tr("col_published"), tr("col_modified")], rows))
+        lines.extend(table_lines([tr("col_id"), tr("col_published"), tr("col_modified")], rows))
     if len(finding["ids"]) > 4:
         lines.append("        " + tr("more_items", len(finding["ids"]) - 4))
     return lines
@@ -1463,7 +1468,8 @@ def render_target(target):
                 if (vuln_id, package, installed, fixed) in seen:              # 1.12: the same row twice is shown once
                     continue
                 seen.add((vuln_id, package, installed, fixed))
-                rows.append([severity, vuln_id, package, installed, fixed or tr("docker_nofix")] + list(cve_date_columns(vuln_id)))
+                rows.append([severity, identifier_cell(vuln_id), package, installed, fixed or tr("docker_nofix")]
+                            + list(cve_date_columns(vuln_id)))
             tables[index] = rows
         all_rows = [item for rows in tables.values() for item in rows]
         for index, image in enumerate(docker["images"]):
@@ -1477,8 +1483,6 @@ def render_target(target):
                 lines.append("    - " + tr("docker_image", image["image"], image["critical"], image["high"], image["fixable"]))
                 if tables[index]:
                     lines.extend(table_lines(header, tables[index], width_rows=all_rows))
-        if any(image.get("examples") for image in docker["images"]):
-            lines.append("    " + tr("docker_link_note", NVD_DETAIL_URL % "CVE-..."))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
     services = [item for item in target.restart if item[2] != "inactive"]
