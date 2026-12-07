@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.115.20261207.121659 - SQL injection counts in the investigation score
+
+- Title: an SQL injection in the logs now counts in the score of --investigate (and of --unban-check, --unban-low-score).
+- Reason for the request: an investigation of 2.27.154.232 sent 42 SQL injection requests (UNION SELECT, UPDATEXML, GTID_SUBSET, boolean tests) on /profile/users, and the score stayed at 2/7 ("to watch"). The injection only kept an existing ban (2.85) and never raised the score, so the verdict did not reflect the most serious sign.
+- Changes: nginx-log-audit.sh, function investigate (block after the catch-all check): new "Injection SQL" indicator using the existing sqli_hits_ip. When at least one request matches SQLI_RE, the score gains 2 points, the hostility counter gains 1, SIGNE_FORT is set and the motif is listed as a hostility sign. SCRIPT_VERSION set to 2.115.20261207.121659.
+- Bugs fixed: symptom: a SQL injection scanned at 2/7 with the verdict "to watch". Diagnosis: no indicator in the score covered SQL payloads; nginx did not block them (refused by nginx rules: 0). Correction: the indicator above.
+- Safeguards and edge cases: the points are added only when the address is not protected (the block is reached after the protection check, as the other indicators). One injection line alone is enough to reach the threshold of 3 when another automation sign is present, which makes a proposal, not an automatic ban: the ban gate still checks the whitelist and the other conditions. sqli_hits_ip returns 0 when the history is unreadable, so a missing log cannot raise the score.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; --version prints the new version. The Python test modules test_nginx_log_audit.py, test_sqli_investigate.py, test_sqli_unban.py and test_nginx_sqli_hex.py were run: 89 failures, identical on the base commit (the test environment lacks `rm` in its PATH, so the investigation tests do not reach their checks). Not verified by a test run: the new score line on a real investigation.
+- Action required: none. The unban decisions of --unban-check and --unban-low-score may change for addresses with SQL injection in the logs (they now score higher).
+
 ### 2.114.20261207.081148 - PATH completed before the other definitions
 
 - Title: PATH completed before the other definitions.
