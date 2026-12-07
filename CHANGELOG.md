@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.116.20261207.152732 - Colour of the score in --unban-check
+
+- Title: the score value of an investigation line is coloured in --unban-check.
+- Reason for the request: the line "enquête de nginx-log-audit.sh --investigate (score N/7)" was hard to read at a glance.
+- Changes: nginx-log-audit.sh, function evaluer_bannissement: the value of the score is green at 0, yellow below BAN_THRESHOLD, red from BAN_THRESHOLD on, and the text stays the same. SCRIPT_VERSION set to 2.116.20261207.152732.
+- Bugs fixed: none.
+- Safeguards and edge cases: when the score is not a number, the value is shown without colour. The colour codes are empty when the output is redirected, so the text does not change.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; --version prints the new version.
+- Action required: none.
+
 ### 2.115.20261207.121659 - SQL injection counts in the investigation score
 
 - Title: an SQL injection in the logs now counts in the score of --investigate (and of --unban-check, --unban-low-score).

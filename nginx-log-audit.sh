@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.115.20261207.121659"
+readonly SCRIPT_VERSION="2.116.20261207.152732"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3189,7 +3189,16 @@ evaluer_bannissement() {
     local ip="$1"
     UNBAN_VERDICT=""
     verdict_par_enquete "$ip"
-    echo "  ▶ ${C_YELLOW}$ip${C_RESET} — enquête de nginx-log-audit.sh --investigate (score ${ENQUETE_SCORE:-?}/7)"
+    # 2.116: the score value is coloured: green 0, yellow below the threshold, red from the threshold on (no colour when redirected).
+    local sc_couleur="$C_GREEN"
+    if [[ "${ENQUETE_SCORE:-}" =~ ^[0-9]+$ ]]; then
+        if (( ENQUETE_SCORE >= BAN_THRESHOLD )); then sc_couleur="$C_RED"
+        elif (( ENQUETE_SCORE > 0 )); then sc_couleur="$C_YELLOW"
+        fi
+    else
+        sc_couleur="$C_RESET"
+    fi
+    echo "  ▶ ${C_YELLOW}$ip${C_RESET} — enquête de nginx-log-audit.sh --investigate (score ${sc_couleur}${ENQUETE_SCORE:-?}${C_RESET}/7)"
     if [[ -n "$ENQUETE_BLOC" ]]; then
         printf '%s\n' "$ENQUETE_BLOC" | sed 's/^/   /'
     else
