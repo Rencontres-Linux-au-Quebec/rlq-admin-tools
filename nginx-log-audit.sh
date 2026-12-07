@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.120.20261207.165623"
+readonly SCRIPT_VERSION="2.121.20261207.184415"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1724,6 +1724,12 @@ if [[ "$DO_TABLE" == "1" ]]; then
     [[ "$TABLE_REVERSE" == "1" ]] && tab_args+=(--reverse)
     [[ -n "$TABLE_VERDICT" ]] && tab_args+=(--verdict "$TABLE_VERDICT")
     [[ -n "$TABLE_MIN" ]] && tab_args+=(--min-score "$TABLE_MIN")
+    # 2.121: in a terminal, each line is cut to the number of columns ($COLUMNS, else tput); a redirected output is never cut.
+    if [[ -t 1 ]]; then
+        tab_cols="${COLUMNS:-}"
+        [[ "$tab_cols" =~ ^[0-9]+$ ]] || tab_cols=$(tput cols 2>/dev/null || echo 0)
+        tab_args+=(--largeur "${tab_cols:-0}")
+    fi
     python3 "$RESULTATS_PY" "${tab_args[@]}"
     exit $?
 fi
@@ -4282,7 +4288,17 @@ if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
     done
     echo
     echo "=============================================================="
-    echo " BILAN : ${#BANS[@]} bannissements — $n_garder justifiés, $n_lever levées recommandées$([[ $n_leve -gt 0 ]] && echo " (dont $n_leve effectuées)"), $n_trace sans trace, $n_verif à vérifier, $n_incoh incohérentes"
+    # 2.121: one line per counter, the number in a fixed column first (labels last, so accents do not shift the alignment),
+    # coloured: green when nothing needs action, yellow for lifts to make, red for traces or checks to review.
+    echo "${C_BOLD}BILAN${C_RESET} : ${#BANS[@]} bannissements"
+    printf '   %s%4s%s  %s\n' "$C_GREEN" "$n_garder" "$C_RESET" "justifiés"
+    if (( n_lever > 0 )); then bilan_c="$C_YELLOW"; else bilan_c="$C_GREEN"; fi
+    printf '   %s%4s%s  %s%s\n' "$bilan_c" "$n_lever" "$C_RESET" "levées recommandées" "$([[ $n_leve -gt 0 ]] && echo " (dont $n_leve effectuées)")"
+    for bilan_ligne in "sans trace:$n_trace" "à vérifier:$n_verif" "incohérentes:$n_incoh"; do
+        bilan_val="${bilan_ligne#*:}"
+        if (( bilan_val > 0 )); then bilan_c="$C_RED"; else bilan_c="$C_GREEN"; fi
+        printf '   %s%4s%s  %s\n' "$bilan_c" "$bilan_val" "$C_RESET" "${bilan_ligne%%:*}"
+    done
     echo "=============================================================="
     # Sommaire (2.45) : au-dela de UNBAN_SUMMARY_MIN IP a lever, la liste est repetee ici pour la relecture.
     if (( ${#UNBAN_SUMMARY[@]} > UNBAN_SUMMARY_MIN )); then

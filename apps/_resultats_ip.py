@@ -192,8 +192,8 @@ def _couleur(score, seuil, actif):
     return "\x1b[1;32m", "\x1b[0m"
 
 
-def texte(rows, lang="fr", couleur=False, seuil=3):
-    """Text table, aligned, with a header in the chosen language."""
+def texte(rows, lang="fr", couleur=False, seuil=3, largeur=0):
+    """Text table, aligned, with a header in the chosen language. largeur > 0: each line is cut to that many columns."""
     t = TEXTS.get(lang, TEXTS["fr"])
     if not rows:
         return t["empty"] + "\n"
@@ -205,15 +205,38 @@ def texte(rows, lang="fr", couleur=False, seuil=3):
                       t["yes"] if banni else t["no"], date_enq, date_ban or "-", raison or "-"))
     largeurs = [max(len(str(e)), *(len(_sans_couleur(c[i])) for c in corps)) for i, e in enumerate(entetes)]
     sortie = io.StringIO()
-    sortie.write("  ".join(e.ljust(largeurs[i]) for i, e in enumerate(entetes)).rstrip() + "\n")
+    sortie.write(_tronquer("  ".join(e.ljust(largeurs[i]) for i, e in enumerate(entetes)).rstrip(), largeur) + "\n")
     for c in corps:
         cellules = []
         for i, val in enumerate(c):
             pad = largeurs[i] - len(_sans_couleur(val))
             cellules.append(val + " " * pad)
-        sortie.write("  ".join(cellules).rstrip() + "\n")
+        sortie.write(_tronquer("  ".join(cellules).rstrip(), largeur) + "\n")
     sortie.write("\n" + t["count"].format(n=len(rows)) + "\n")
     return sortie.getvalue()
+
+
+def _tronquer(ligne, largeur):
+    """Cut a line to largeur visible columns (escape sequences are not counted); largeur <= 0: no cut.
+
+    A cut line ends with "..."; when the line has colours, a colour reset comes first so the colour does not leak.
+    """
+    if largeur <= 0 or len(_sans_couleur(ligne)) <= largeur:
+        return ligne
+    garde = max(largeur - 3, 0)
+    sortie, visibles, i = [], 0, 0
+    while i < len(ligne) and visibles < garde:
+        if ligne[i] == "\x1b":
+            fin = ligne.find("m", i)
+            fin = len(ligne) if fin < 0 else fin + 1
+            sortie.append(ligne[i:fin])
+            i = fin
+            continue
+        sortie.append(ligne[i])
+        visibles += 1
+        i += 1
+    reset = "\x1b[0m" if "\x1b" in ligne else ""
+    return "".join(sortie) + reset + "..."
 
 
 def _sans_couleur(texte_):
@@ -253,6 +276,7 @@ def main(argv=None):
     p.add_argument("--min-score", type=int, default=None)
     p.add_argument("--max-heures", type=float, default=24.0, help="avec --lire : âge maximal du résultat, en heures")
     p.add_argument("--version-programme", default="", help="avec --lire : version du programme qui a fait l'enquête")
+    p.add_argument("--largeur", type=int, default=0, help="avec --tableau en texte : nombre de colonnes (0 : sans coupure)")
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--reverse", action="store_true")
     p.add_argument("--seuil", type=int, default=3, help="seuil de bannissement (couleur rouge)")
@@ -295,7 +319,7 @@ def main(argv=None):
                 sys.stdout.write(csv_texte(rows))
             else:
                 couleur = sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
-                sys.stdout.write(texte(rows, args.lang, couleur, args.seuil))
+                sys.stdout.write(texte(rows, args.lang, couleur, args.seuil, args.largeur))
         else:
             p.print_help()
     except (sqlite3.Error, ValueError) as e:

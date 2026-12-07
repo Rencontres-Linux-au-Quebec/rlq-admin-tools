@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.121.20261207.184415 - --table cut to the terminal width; BILAN lines aligned and coloured
+
+- Title: in a terminal, --table cuts each line to the number of columns; the BILAN block of --unban-check shows one aligned, coloured line per counter.
+- Reason for the request: long rows of --table wrapped and were hard to read, and the BILAN line of --unban-check was one long line with all the counters.
+- Changes: apps/_resultats_ip.py: new option --largeur N (0: no cut), new function _tronquer, texte() cuts each line to N visible columns. nginx-log-audit.sh: --table passes --largeur with the value of $COLUMNS (or tput cols) only when the output is a terminal; the BILAN block of revue (--unban-check) prints the number first in a fixed column, then the label, in green, yellow or red. SCRIPT_VERSION set to 2.121.20261207.184415.
+- Bugs fixed: none.
+- Safeguards and edge cases: CSV output and redirected output are never cut; colours only in a terminal (NO_COLOR and --no-color still respected by the table); a cut line ends with "..." and a colour reset only when it has colours; the counters come before the labels, so accented labels do not shift the alignment.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; nginx-tools-tests/test_resultats_ip.py: 14 tests OK (2 new: cut width, no cut without a width); the BILAN block rendered with and without colour.
+- Action required: none.
+
 ### 2.120.20261207.165623 - Cache of 24 hours, same program version only, protected addresses always investigated
 
 - Title: the reuse of results in --unban-check lasts 24 hours by default, only for the same program version, and never for a protected address.

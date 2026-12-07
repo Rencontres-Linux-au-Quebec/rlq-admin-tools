@@ -105,5 +105,19 @@ class TableResultats(unittest.TestCase):
         self.assertTrue(out.stdout.startswith("ip,score"))
 
 
+class TroncatureTests(unittest.TestCase):
+    def test_ligne_coupee_a_la_largeur_visible(self):
+        rows = [("10.0.0.1", 5, 1, 0, "BANNIR", "raison " * 20, 1, "2026-12-07 10:00", "2026-12-07")]
+        for ligne in R.texte(rows, "fr", couleur=True, largeur=40).splitlines():
+            if ligne:
+                self.assertLessEqual(len(R._sans_couleur(ligne)), 40)
+        self.assertIn("...", R._sans_couleur(R.texte(rows, "fr", couleur=True, largeur=40)))
+
+    def test_sans_largeur_rien_n_est_coupe(self):
+        rows = [("10.0.0.1", 5, 1, 0, "BANNIR", "raison " * 20, 1, "2026-12-07 10:00", "2026-12-07")]
+        self.assertNotIn("...", R.texte(rows, "fr", couleur=False, largeur=0))
+        self.assertEqual(R._tronquer("court", 40), "court")
+
+
 if __name__ == "__main__":
     unittest.main()
