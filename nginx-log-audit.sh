@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.121.20261207.184415"
+readonly SCRIPT_VERSION="2.122.20261207.185042"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -405,7 +405,7 @@ Options (par ordre alphabétique) :
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
-  --cache-heures N             avec --unban-check : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
+  --cache-heures N             avec --unban-check et --unban-low-score : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -434,7 +434,7 @@ Options (par ordre alphabétique) :
   --page-burst N               pages distinctes en 10 s à partir desquelles l'indice « rafale » est retenu
   --parallel-threshold N        requêtes dynamiques d'une même IP dans la même seconde à partir desquelles la section [11] les signale (défaut : 5)
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
-  --refresh                    avec --unban-check : refaire toutes les enquêtes, sans utiliser la table
+  --refresh                    avec --unban-check et --unban-low-score : refaire toutes les enquêtes, sans utiliser la table
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
   --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
@@ -914,12 +914,12 @@ resultats_marquer() {
     python3 "$RESULTATS_PY" --marquer "$1" "$2" >/dev/null 2>&1 || true
 }
 
-# 2.119: cache_enquete IP SORTIE RESUME : in --unban-check only (without --refresh), an address investigated less than CACHE_HEURES hours ago
+# 2.119: cache_enquete IP SORTIE RESUME : in --unban-check and --unban-low-score (2.122; without --refresh), an address investigated less than CACHE_HEURES hours ago
 # keeps its result from the table: SORTIE and RESUME are filled as the output of --investigate would fill them. Returns 1 when there is no
 # usable result (the investigation runs as before).
 cache_enquete() {
     local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date prot
-    [[ "$DO_UNBAN_CHECK" == "1" && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
+    [[ ( "$DO_UNBAN_CHECK" == "1" || "$DO_UNBAN_LOW_SCORE" == "1" ) && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
     command -v python3 >/dev/null 2>&1 || return 1
     # 2.120: an address that is protected now (white list, team, CDN...) is never answered from the cache: the investigation decides.
     if prot=$(protected_ip_reason "$ip") && [[ -n "$prot" ]]; then return 1; fi
@@ -3395,10 +3395,26 @@ if [[ "$DO_UNBAN_LOW_SCORE" == "1" ]]; then
     fi
     echo "${#BAN_SOURCE[@]} IP bannies : enquête de --investigate sur chacune (lecture seule)…"
     mapfile -t IPS_TRIEES < <(printf '%s\n' "${!BAN_SOURCE[@]}" | sort -V)
-    lot_preparer "${IPS_TRIEES[@]}"
-    if [[ -n "$LOT_DIR" ]]; then enqueter_lot "${IPS_TRIEES[@]}"; fi
+    # 2.122: an address investigated less than CACHE_HEURES hours ago (same program version) is read from the results table;
+    # only the other addresses are investigated (batch). --refresh investigates all of them again.
+    en_cache_dir=$(mktemp -d "${TMPDIR:-/tmp}/nginx-log-audit-cache.XXXXXX") || en_cache_dir=""
+    declare -A EN_CACHE=()
+    a_enqueter=()
     for ip in "${IPS_TRIEES[@]}"; do
-        if [[ -n "$LOT_DIR" ]]; then
+        if [[ -n "$en_cache_dir" ]] && cache_enquete "$ip" "$en_cache_dir/out.$ip" "$en_cache_dir/res.$ip"; then
+            EN_CACHE["$ip"]=1
+        else
+            a_enqueter+=("$ip")
+        fi
+    done
+    if (( ${#a_enqueter[@]} > 0 )); then
+        lot_preparer "${a_enqueter[@]}"
+        if [[ -n "$LOT_DIR" ]]; then enqueter_lot "${a_enqueter[@]}"; fi
+    fi
+    for ip in "${IPS_TRIEES[@]}"; do
+        if [[ -n "${EN_CACHE[$ip]:-}" ]]; then
+            lire_enquete "$ip" "$en_cache_dir/out.$ip" "$en_cache_dir/res.$ip"
+        elif [[ -n "$LOT_DIR" ]]; then
             lire_enquete "$ip" "$LOT_DIR/out.$ip" "$LOT_DIR/res.$ip"
         else
             verdict_par_enquete "$ip"
@@ -3413,6 +3429,7 @@ if [[ "$DO_UNBAN_LOW_SCORE" == "1" ]]; then
         fi
     done
     lot_nettoyer
+    [[ -n "$en_cache_dir" ]] && rm -rf "$en_cache_dir"
     echo
     printf '  %-40s %-8s %-26s %s\n' "IP" "Score" "Verdict (--investigate)" "Banni par"
     for ip in $(printf '%s\n' "${!BAN_SOURCE[@]}" | sort -V); do
