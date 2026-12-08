@@ -228,6 +228,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sqli-investigate.py
 
+### 0.6.20261208.075952 - French help of --access-log follows the current text
+
+- Title: the French help of `--access-log` is shown again.
+- Reason for the request: the test test_i18n (catalog of each Python program) failed: one entry of lang/sqli-investigate.fr.po was not found in the code.
+- Changes: lang/sqli-investigate.fr.po: the entry of `--access-log` follows the current English text (".xz" files added). `__version__` set to 0.6.20261208.075952.
+- Bugs fixed: symptom: in French, the help of `--access-log` stayed in English and test_i18n reported a stale entry. Diagnosis: the help became "rotated files, .gz and .xz included" without the catalog entry being updated. Correction: msgid and msgstr updated.
+- Safeguards and edge cases: none (catalog only).
+- Checks performed: `--version`; `--help` with NGINX_TOOLS_LANG=fr shows the French text; test_i18n passes for sqli-investigate.
+- Action required: none.
+
 ### 0.5.20261207.081148 - Common options --menu and --theme
 
 - Title: Common options --menu and --theme.
