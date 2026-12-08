@@ -201,6 +201,7 @@ Options (par ordre alphabétique) :
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
+  --cache-heures N             avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -211,6 +212,7 @@ Options (par ordre alphabétique) :
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
   --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
   --fail2ban                   état des jails et historique des bannissements de fail2ban
+  --format                     format du tableau de --table : texte (défaut) ou csv
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
   --init                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
@@ -221,16 +223,21 @@ Options (par ordre alphabétique) :
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
   --last HOURS                 limiter toutes les sections aux HOURS dernières heures
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --min-score                  avec --table : seulement les adresses dont le pointage est au moins N
   --no-lookup                  avec --ban-sqli : aucune requête DNS ni RDAP (propriétaire, pays) ; seuls les journaux sont lus
   --no-prompt                  ne pas proposer de bannir en fin de rapport
   --no-verify-bots             le rapport ne vérifie pas les robots refusés en 403 (section [1 bis]) ; clé VERIFY_BOTS=no
   --page-burst N               pages distinctes en 10 s à partir desquelles l'indice « rafale » est retenu
   --parallel-threshold N        requêtes dynamiques d'une même IP dans la même seconde à partir desquelles la section [11] les signale (défaut : 5)
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
+  --refresh                    avec --unban-check et --unban-recommended : refaire toutes les enquêtes, sans utiliser la table
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
+  --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
   --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
+  --sort                       avec --table : tri par score, date, ip ou verdict (défaut : score)
   --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
+  --table                      tableau des résultats par adresse IP (base SQLite : aucune enquête, aucun journal lu)
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --ua-rotation-threshold N    identités de robots différentes pour l'indice « double identité »
   --unban IP                   lever TOUS les bannissements de IP : pare-feu, jails fail2ban, liste CrowdSec (justification demandée)
@@ -238,6 +245,7 @@ Options (par ordre alphabétique) :
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
   --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)
+  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   -v, --verbose                affiche chaque commande lancée
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
                                normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS

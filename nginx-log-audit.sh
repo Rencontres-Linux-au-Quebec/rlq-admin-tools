@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.129.20261208.072655"
+readonly SCRIPT_VERSION="2.130.20261208.080458"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -419,8 +419,8 @@ Options (par ordre alphabétique) :
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
   --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
-  --format                     format du tableau de --table : texte (défaut) ou csv
   --fail2ban                   état des jails et historique des bannissements de fail2ban
+  --format                     format du tableau de --table : texte (défaut) ou csv
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
   --init                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
@@ -1749,6 +1749,7 @@ if [[ "$DO_TABLE" == "1" ]]; then
     # 2.117: reads the table of the last result per address (no log is read, so it is instant). Options: --sort, --reverse, --format, --verdict, --min-score.
     if [[ ! -r "$RESULTATS_PY" ]]; then echo "ERREUR: $RESULTATS_PY absent." >&2; exit 1; fi
     case "$TABLE_SORT" in score|date|ip|verdict) ;; *) echo "ERREUR: --sort attend score, date, ip ou verdict (reçu : $TABLE_SORT)." >&2; exit 2 ;; esac
+    case "$TABLE_FORMAT" in text) TABLE_FORMAT=texte ;; esac          # 2.130: the English help says "text"
     case "$TABLE_FORMAT" in texte|csv) ;; *) echo "ERREUR: --format attend texte ou csv (reçu : $TABLE_FORMAT)." >&2; exit 2 ;; esac
     tab_args=(--tableau --sort "$TABLE_SORT" --format "$TABLE_FORMAT" --seuil "$BAN_THRESHOLD")
     [[ "$TABLE_REVERSE" == "1" ]] && tab_args+=(--reverse)

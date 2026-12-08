@@ -109,25 +109,27 @@ Options (in alphabetical order):
   --app NAME                   application behind nginx (profile apps/NAME.conf: odoo, bbb…); detected by default
   --ban IP                     ban IP at the firewall (evidence shown, justification and confirmation asked)
   --ban-days N                 with --ban: duration of THIS ban in days, whatever the origin (0: no expiry)
-  --ban-days-hosting N         duration of a ban of a hosting or cloud address, in days (default: 30; 0: no expiry)
+  --ban-days-hosting N         length of a ban of a hosting or cloud address, in days (default: 30; 0: no expiry)
   --ban-days-isp N             duration of a ban of an access provider address, in days (default: 90; 0: no expiry)
   --ban-days-other N           duration of a ban of an address of unknown origin, in days (default: 365; 0: no expiry)
   --ban-history                journal of the bans and lifts, manual and automatic (fail2ban): date, time, justification, origin (read-only)
   --ban-sqli                   ban the addresses that sent an SQL injection in the access log (list and confirmation asked, unless --yes)
   --ban-threshold N            number of clues from which a ban is suggested (default: 3)
-  --bloc-env-min N             number of addresses of the same /24 block requesting .env files from which the block is hostile (default: 3)
+  --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempt IP from the refusal by User-Agent ONLY (bot_blocker.conf) for --bot-exempt-days days: a verified person (confirmation, unless --yes)
   --bot-exempt-days N          duration of an exemption in days (default: 30; 0: no end); key BOT_EXEMPT_DAYS
+  --cache-heures N             with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)
   --changelog                  show the change log
   --compare [FILE]             compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only
   -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;
-                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               keys: APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
   --details                    with --stats: detail of each indicator
   --evidence IP                evidence for or against banning an IP and verdict, asking and banning nothing (read-only)
   --export-bans [FILE]         export the manual bans (standard output by default)
   --facet-sweep N              combinations of the filters of a listing (/event?tags=[..], /blog/tag/a,b) from one address from which the clue is retained (default: 60)
   --fail2ban                   state of the jails and fail2ban ban history
+  --format                     table format for --table: text (default) or csv
   -h, --help                   show this help and exit
   --import-bans FILE|-         import bans (- : standard input); preview, then confirmation
   --init                       analyse the whole active file (not only what is new since the last run)
@@ -138,16 +140,21 @@ Options (in alphabetical order):
   --lang LANG                  display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
   --last HOURS                 limit all sections to the last HOURS hours
   --menu                       interactive menu of the common operations (dialog if installed; terminal required)
+  --min-score                  with --table: only the addresses whose score is at least N
   --no-lookup                  with --ban-sqli: no DNS or RDAP query (owner, country); only the logs are read
   --no-prompt                  do not offer to ban at the end of the report
   --no-verify-bots             the report does not check the robots refused with 403 (section [1 bis]); key VERIFY_BOTS=no
   --page-burst N               distinct pages in 10 s from which the « burst » clue is retained
   --parallel-threshold N        dynamic requests from one IP within the same second from which section [11] reports them (default: 5)
   --reason TEXT                with --ban or --unban: justification recorded in the ban journal
+  --refresh                    with --unban-check and --unban-recommended: run all the investigations again, without the table
   --report-err                 print at the end an error report to copy and paste (program, version, server,
+  --reverse                    with --table: reverse the sort order
                                failures, warnings); disables colours and interactive questions
   --script-sweep N             distinct script files (.php, .asp, .jsp, .cgi) not served from which the « script sweep » clue is retained (default: 10)
+  --sort                       with --table: sort by score, date, ip or verdict (default: score)
   --stats                      traffic statistics (codes, IPs, User-Agents, visitors' devices)
+  --table                      table of the results per IP address (SQLite table: no investigation, no log read)
   --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --ua-rotation-threshold N    different robot identities for the « double identity » clue
   --unban IP                   lift EVERY ban of IP: firewall, fail2ban jails, CrowdSec list (justification asked)
@@ -155,6 +162,7 @@ Options (in alphabetical order):
   --unban-check                re-evaluate each manual ban (lifting suggested if unjustified)
   --unban-expired              lift the manual bans whose expiry date has passed (preview, then confirmation; run every day by cron)
   --unban-recommended          list banned IPs that --investigate recommends lifting (same verdict as --investigate), and offer to unban them (old name: --unban-low-score)
+  --verdict                    with --table: only the addresses with this verdict (e.g. BANNIR)
   -v, --verbose                show every command run
   --verify-bots                are the addresses refused with 403 by the User-Agent rule really robots? (team, Odoo account, normal
                                browsing, verified DNS name of the search engines); exemption offered for a person; whole active log, or --last HOURS

@@ -8995,6 +8995,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.130.20261208.080458 - Translations, --table options in the configuration model, --format text accepted
+
+- Title: English translation of 68 messages, the --table options listed in the configuration model, help in alphabetical order, `--format text` accepted.
+- Reason for the request: three tests failed on this program: test_i18n (68 messages without English entry, mostly from the nftables bans, the Odoo login failures and the --table mode), test_config_defaut (eight options missing from the configuration model) and test_conventions (--format listed before --fail2ban in the help).
+- Changes: lang/nginx-log-audit.en.po: 68 entries (61 translated; seven declared identical: lines already bilingual, the comments written in the nftables file, the robots/.well-known pattern, the text "résultat en cache" searched in the cache file); doc/en and doc/fr nginx-log-audit.conf.example: --cache-heures, --format, --min-score, --refresh, --reverse, --sort, --table and --verdict added to the section "command line only", in alphabetical order; doc/conf-history/nginx-log-audit.history updated; help: --fail2ban before --format; --table: `--format text` is accepted as `texte`; help blocks of doc/en and doc/fr 02-nginx-log-audit.md resynchronized. Version set to 2.130.20261208.080458.
+- Bugs fixed: symptom: `--format text`, as written in the English help, was refused ("--format attend texte ou csv"); diagnosis: only the French value was accepted; correction: "text" is turned into "texte". Symptom: in English, the messages of the nftables bans, of the Odoo login failures and of the --table mode stayed in French; diagnosis: no catalog entry; correction: entries added.
+- Safeguards and edge cases: the values compared by the code ("sans trace:", "résultat en cache") keep their French form in the code; the comments written in /etc/nftables.d are not translated (file content); ShellCheck 0.11.0 clean before and after.
+- Checks performed: bash -n; ShellCheck 0.11.0 (0 finding); test_config_defaut OK; test_i18n: no failure about nginx-log-audit; `doc/build_docs.py --sync-help`.
+- Action required: none. Note: the option `--cache-heures` and the value `texte` are still French names (convention: options in English); renaming them is a separate change.
+
 ### 2.129.20261208.072655 - Hosting and cloud bans last 30 days instead of 365
 
 - Title: hosting and cloud bans last 30 days instead of 365.
