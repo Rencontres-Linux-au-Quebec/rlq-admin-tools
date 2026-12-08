@@ -8985,6 +8985,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.125.20261207.203532 - The .env requests of the other addresses of the /24 block are a verdict input (BLOC_ENV_MIN)
+
+- Title: --investigate counts the .env requests of the other addresses of the investigated address's /24 block; from BLOC_ENV_MIN such addresses (default 3) the block is hostile, which is a strong sign.
+- Reason for the request: on 2026-12-07 the block 45.138.12.0/24 showed six other addresses requesting .env files (102 requests). The version 2.123 only displayed this; the administrator asked that it count in the verdict (option 1 proposed).
+- Changes: nginx-log-audit.sh: bloc_env_check sets BLOC_ENV_N and BLOC_ENV_PREFIXE (no score change inside the function); the caller of investigate_and_propose adds one point to the score, one hostile sign and SIGNE_FORT=1 when BLOC_ENV_N >= BLOC_ENV_MIN, with the reason "bloc x.y.z.0/24 : N autres adresses sondent des fichiers .env"; the address that has no request on the site (recommander called directly) gets the same strong sign. New configuration key BLOC_ENV_MIN and option --bloc-env-min N (checked as a positive number, listed in the help after --ban-threshold, in the configuration keys list, the example configurations, the French and English documentation and the English catalogue). SCRIPT_VERSION set to 2.125.20261207.203532.
+- Bugs fixed: none.
+- Safeguards and edge cases: a strong sign is set only from BLOC_ENV_MIN addresses of the same block (not from one); the investigated address is never counted; IPv6 is not checked. The rule applies only to --investigate (also used by --unban-recommended and the periodic reviews that call it), not to the standard report. A strong sign prevents the lift of a banned address and gives BANNIR from score 3 (score 3 or more with a sign of hostility); below 3 it gives LAISSER A FAIL2BAN, no permanent ban.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; --help lists --bloc-env-min after --ban-threshold; test_bloc_env (3 tests, including the threshold: 1 address with BLOC_ENV_MIN=1 gives "bloc hostile"); test_ban_gate; test_i18n, test_conventions, test_docs and test_config_defaut: same failures as on main.
+- Action required: none for the default behaviour. To change the threshold, use --bloc-env-min N or BLOC_ENV_MIN in /etc/default/nginx-log-audit.conf. Re-run --investigate on the addresses of the blocks already banned.
+
+### 2.124.20261207.195133 - --unban-low-score renamed --unban-recommended (old name still accepted)
+
+- Title: the option that lists banned addresses whose --investigate verdict is LEVER LE BANNISSEMENT is renamed --unban-recommended.
+- Reason for the request: the administrator found the name misleading. The option does not filter on a score below 3: it lists banned addresses that have no strong sign of hostility (or that are protected or a verified search engine, etc.), whatever their score.
+- Changes: nginx-log-audit.sh: --unban-low-score is now --unban-recommended (variable DO_UNBAN_RECOMMENDED, comments, messages, the relaunch reasons written to the ban history, help). The old name is still accepted in the option parser, so existing commands, cron lines and the sudo roles keep working; the help line says "(ancien nom : --unban-low-score)". The help list stays in alphabetical order (after --unban-expired). lang/nginx-log-audit.en.po: the renamed messages and the help line. doc/en/02-nginx-log-audit.md, doc/fr/02-nginx-log-audit.md, doc/en/nginx-log-audit.conf.example: the new name. nginx-tools-tests: the existing tests call the new name; new test module test_unban_recommended.py. SCRIPT_VERSION set to 2.124.20261207.195133.
+- Bugs fixed: none.
+- Safeguards and edge cases: no behaviour change; the verdicts and the lift rules are the same. Only the name changes. The history entries of earlier versions keep the old name on purpose.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; --help shows the new option in alphabetical order; test_unban_recommended, test_bloc_env and test_ban_gate OK; test_i18n, test_conventions, test_docs and test_config_defaut: the same failures as on main before this change.
+- Action required: none. Scripts and cron lines using --unban-low-score still work; update them when convenient to --unban-recommended.
+
 ### 2.123.20261207.190506 - --investigate checks the other addresses of the same /24 block for .env requests
 
 - Title: --investigate lists the other addresses of the investigated address's /24 block that request .env files, over the whole history.

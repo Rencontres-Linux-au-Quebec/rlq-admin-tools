@@ -70,7 +70,7 @@ sudo nginx-log-audit.sh --ban 203.0.113.7 --reason "scanner de fichiers .env"
 sudo nginx-log-audit.sh --ban 203.0.113.7 --ban-days 30 --reason "test"   # durée de ce bannissement seulement
 sudo nginx-log-audit.sh --unban 203.0.113.7 --reason "vérifié : navigation normale"
 sudo nginx-log-audit.sh --unban-expired          # lève les bannissements dont l'échéance est passée (aperçu, puis confirmation)
-sudo nginx-log-audit.sh --unban-low-score        # liste les adresses bannies que l'enquête recommande de lever
+sudo nginx-log-audit.sh --unban-recommended        # liste les adresses bannies que l'enquête recommande de lever
 nginx-log-audit.sh --export-bans > bans.txt      # exporter les bannissements manuels
 sudo nginx-log-audit.sh --import-bans bans.txt   # importer (aperçu, puis confirmation)
 ```
@@ -198,12 +198,13 @@ Options (par ordre alphabétique) :
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
   --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
+  --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
-                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --details                    avec --stats : détail de chaque indicateur
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
@@ -236,7 +237,7 @@ Options (par ordre alphabétique) :
   --unban-cdn                  lever les bannissements des adresses Cloudflare (aperçu, puis confirmation)
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
-  --unban-low-score            lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir
+  --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)
   -v, --verbose                affiche chaque commande lancée
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
                                normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS

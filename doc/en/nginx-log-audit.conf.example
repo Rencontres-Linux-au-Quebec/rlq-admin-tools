@@ -25,6 +25,9 @@
 #BAN_DAYS_OTHER=365
 # --ban-threshold
 #BAN_THRESHOLD=3
+
+# --bloc-env-min
+#BLOC_ENV_MIN=3
 # --bot-exempt-days (2.97): duration in days of an exemption from the refusal by User-Agent written by --bot-exempt or --verify-bots (0: no end)
 #BOT_EXEMPT_DAYS=30
 # --facet-sweep (2.102): combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b) from one address from which the
@@ -76,7 +79,7 @@
 #   --unban-cdn           lift the bans of Cloudflare addresses (preview, then confirmation)
 #   --unban-check         réévaluer chaque bannissement manuel (levée proposée si injustifié)
 #   --unban-expired       lift the manual bans whose expiry date has passed (preview, then confirmation; run every day by cron)
-#   --unban-low-score     lister les IP bannies que --unban-check recommande de lever, et proposer de les débannir
+#   --unban-recommended     lister les IP bannies que --unban-check recommande de lever, et proposer de les débannir
 #   --verify-bots         are the addresses refused with 403 by the User-Agent rule really robots? (team, Odoo account, normal browsing, verified DNS name)
 #   --version             affiche la version et quitte
 #   --yes                 avec --ban : bannir sans question

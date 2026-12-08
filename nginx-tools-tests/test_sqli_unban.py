@@ -38,7 +38,7 @@ class SqliUnbanCheck(unittest.TestCase):
         self.assertFalse(correspond("/web/assets/1/bc7974c/web.assets_frontend_lazy.min.js"))
 
     def test_recommander_garde_si_injection(self):
-        """2.85 : la règle est dans recommander() (le moteur de verdict unique de --investigate, --unban-check et --unban-low-score) :
+        """2.85 : la règle est dans recommander() (le moteur de verdict unique de --investigate, --unban-check et --unban-recommended) :
         un verdict LEVER LE BANNISSEMENT devient GARDER LE BANNISSEMENT si sqli_hits_ip trouve une injection (sauf adresse protégée)."""
         with open(os.path.join(RACINE, "nginx-log-audit.sh"), encoding="utf-8") as f:
             s = f.read()

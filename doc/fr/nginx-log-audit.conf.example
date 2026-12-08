@@ -25,6 +25,9 @@
 #BAN_DAYS_OTHER=365
 # --ban-threshold
 #BAN_THRESHOLD=3
+
+# --bloc-env-min
+#BLOC_ENV_MIN=3
 # --bot-exempt-days (2.97) : durée en jours d'une exemption du refus par User-Agent écrite par --bot-exempt ou --verify-bots (0 : sans fin)
 #BOT_EXEMPT_DAYS=30
 # --facet-sweep (2.102) : combinaisons de filtres d'une liste (/event?tags=[7,+3], /blog/tag/a,b) d'une même adresse à partir desquelles

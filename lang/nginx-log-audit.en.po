@@ -44,6 +44,8 @@ msgstr "  --ban-history                journal of the bans and lifts, manual and
 
 msgid "  --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)"
 msgstr "  --ban-threshold N            number of clues from which a ban is suggested (default: 3)"
+msgid "  --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)"
+msgstr "  --bloc-env-min N             number of addresses of the same /24 block requesting .env files from which the block is hostile (default: 3)"
 
 msgid "  --changelog                  affiche le journal des modifications"
 msgstr "  --changelog                  show the change log"
@@ -51,8 +53,8 @@ msgstr "  --changelog                  show the change log"
 msgid "  -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;"
 msgstr "  -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;"
 
-msgid "                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
-msgstr "                               keys: APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+msgid "                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+msgstr "                               keys: APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
 
 msgid "  --details                    avec --stats : détail de chaque indicateur"
 msgstr "  --details                    with --stats: detail of each indicator"
@@ -1955,11 +1957,11 @@ msgstr "protected IP"
 msgid "aucun terminal interactif ; relancer avec --yes pour la lever sans question"
 msgstr "no interactive terminal; rerun with --yes to lift it without asking"
 
-msgid "  --unban-low-score            lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir"
-msgstr "  --unban-low-score            list banned IPs that --investigate recommends lifting (same verdict as --investigate), and offer to unban them"
+msgid "  --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)"
+msgstr "  --unban-recommended          list banned IPs that --investigate recommends lifting (same verdict as --investigate), and offer to unban them (old name: --unban-low-score)"
 
-msgid "ERREUR: --unban-low-score nécessite root (sudo)."
-msgstr "ERROR: --unban-low-score requires root (sudo)."
+msgid "ERREUR: --unban-recommended nécessite root (sudo)."
+msgstr "ERROR: --unban-recommended requires root (sudo)."
 
 msgid " IP BANNIES SOUS LE SEUIL DE PROPOSITION (score < "
 msgstr " BANNED IPS BELOW THE PROPOSAL THRESHOLD (score < "
@@ -2000,8 +2002,8 @@ msgstr "FAILED to lift "
 msgid " dans le jail "
 msgstr " in jail "
 
-msgid "/7 sous le seuil (--unban-low-score)"
-msgstr "/7 below the threshold (--unban-low-score)"
+msgid "/7 sous le seuil (--unban-recommended)"
+msgstr "/7 below the threshold (--unban-recommended)"
 
 
 msgid "[FAIL] Enquête incohérente : l'adresse a changé pendant l'analyse ("
@@ -2133,8 +2135,8 @@ msgstr "No banned IP has a lift recommended by --unban-check."
 msgid " IP bannies à lever (levée recommandée) : "
 msgstr " banned IPs to lift (lift recommended): "
 
-msgid "levée recommandée par --investigate (--unban-low-score)"
-msgstr "lift recommended by --investigate (--unban-low-score)"
+msgid "levée recommandée par --investigate (--unban-recommended)"
+msgstr "lift recommended by --investigate (--unban-recommended)"
 
 msgid " requêtes d'icône seulement (apple-touch-icon, favicon.ico) : non hostiles"
 msgstr " icon requests only (apple-touch-icon, favicon.ico): not hostile"
@@ -3087,8 +3089,8 @@ msgstr ") - never banned by this program."
 msgid "/7, enquête : bannir, banni par "
 msgstr "/7, investigation: ban, banned by "
 
-msgid "bannissement recommandé par --investigate (--unban-low-score)"
-msgstr "ban recommended by --investigate (--unban-low-score)"
+msgid "bannissement recommandé par --investigate (--unban-recommended)"
+msgstr "ban recommended by --investigate (--unban-recommended)"
 
 msgid " : non banni durablement (réponse : non)."
 msgstr ": not banned durably (answer: no)."
@@ -3376,8 +3378,8 @@ msgstr "  --table                      table of the results per IP address (SQLi
 msgid "  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)"
 msgstr "  --verdict                    with --table: only the addresses with this verdict (e.g. BANNIR)"
 
-msgid "  --cache-heures N             avec --unban-check et --unban-low-score : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)"
-msgstr "  --cache-heures N             with --unban-check and --unban-low-score: reuse the table result less than N hours old (default: 24; 0: never)"
+msgid "  --cache-heures N             avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)"
+msgstr "  --cache-heures N             with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)"
 
-msgid "  --refresh                    avec --unban-check et --unban-low-score : refaire toutes les enquêtes, sans utiliser la table"
-msgstr "  --refresh                    with --unban-check and --unban-low-score: run all the investigations again, without the table"
+msgid "  --refresh                    avec --unban-check et --unban-recommended : refaire toutes les enquêtes, sans utiliser la table"
+msgstr "  --refresh                    with --unban-check and --unban-recommended: run all the investigations again, without the table"
