@@ -665,3 +665,12 @@ msgstr "DNS name: a hint only (anyone can set a PTR record, whois only gives the
 
 msgid "Pour Googlebot/Bingbot/Applebot, seul un nom qui renvoie la même IP en DNS direct est retenu comme « vérifié »."
 msgstr "For Googlebot/Bingbot/Applebot, only a name that resolves to the same IP in forward DNS is kept as \"verified\"."
+
+msgid " entrées écartées : plage trop large, CDN ou 100.64.0.0/10."
+msgstr " entries left out: range too wide, CDN or 100.64.0.0/10."
+
+msgid "ATTENTION : plages des CDN introuvables ("
+msgstr "WARNING: CDN ranges not found ("
+
+msgid ") : un CDN présent dans la liste serait bloqué."
+msgstr "): a CDN present in the list would be blocked."

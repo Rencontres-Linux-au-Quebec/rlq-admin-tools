@@ -10411,6 +10411,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.39.20261208.090340 - Too wide ranges and CDN ranges never blocked
+
+- Title: Too wide ranges and CDN ranges never blocked.
+- Reason for the request: security review of the repository (2026-12-08): the list comes from a third party and any range was accepted, even half of the Internet; the CDN rule of the project was not applied to this list.
+- Changes: new function filter_list: leaves out the ranges wider than /16 (IPv4) or /32 (IPv6), the malformed entries and everything that overlaps nginx/cdn/*-ips.txt or 100.64.0.0/10; used by the synchronization and by --ufw-start. Number of entries left out displayed. lang/sync-crowdsec-blocklist.en.po; test_sync_crowdsec.py: new test.
+- Bugs fixed: symptom: a wrong or hostile list could cut the site from its visitors or from Cloudflare; diagnosis: only the private networks were left out; correction: filter_list.
+- Safeguards and edge cases: the filter and the CDN ranges are part of the fingerprint of the list: the ipsets are rebuilt at the next synchronization even if the list did not change; CDN files missing: warning; only Cloudflare has a file today.
+- Checks performed: test_sync_crowdsec, ShellCheck.
+- Action required: none (the nginx/cdn folder must be next to the program, as in the repository).
+
 ### 1.38.20261208.080105 - English translation of the DNS name messages
 
 - Title: English translation of the DNS name messages.
