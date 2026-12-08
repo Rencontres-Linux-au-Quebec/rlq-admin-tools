@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.16.20261113.085955"
+__version__ = "1.17.20261208.135316"
 OUI = ("1", "true", "yes", "oui", "on", "vrai")
 NON = ("0", "false", "no", "non", "off", "faux", "")
 # 1.9: values are written in English only; these old French values are still read (same meaning), with a warning (valeurs_francaises).
@@ -69,18 +69,24 @@ def _deja_signale(ancien):
     return False
 
 
-def _avis(texte):
-    """Notice on the standard error (never on the standard output, which may be data). The configuration is read BEFORE the program knows its display
-    language: the French text is translated here by lang/_config.XX.po, in the language given by --lang, NGINX_TOOLS_LANG or the locale (apps/_i18n.py)."""
+def _traduit(texte):
+    """1.17: the French TEXT in the display language (lang/_config.XX.po; --lang, NGINX_TOOLS_LANG or the locale, apps/_i18n.py); unchanged if the
+    translation is impossible. Shared by the notices and by --history."""
     try:
         import importlib.util
         dossier = os.path.dirname(os.path.abspath(__file__))
         spec = importlib.util.spec_from_file_location("_i18n_avis", os.path.join(dossier, "_i18n.py"))
         i18n = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(i18n)
-        texte = i18n.traducteur(i18n.langue(sys.argv[1:]), os.path.dirname(dossier), "_config")(texte)
-    except Exception:                                            # noqa: BLE001 - translation is a comfort: the French notice is displayed anyway
-        pass
+        return i18n.traducteur(i18n.langue(sys.argv[1:]), os.path.dirname(dossier), "_config")(texte)
+    except Exception:                                            # noqa: BLE001 - translation is a comfort: the French text is displayed anyway
+        return texte
+
+
+def _avis(texte):
+    """Notice on the standard error (never on the standard output, which may be data). The configuration is read BEFORE the program knows its display
+    language: the French text is translated by _traduit()."""
+    texte = _traduit(texte)
     try:
         print(texte, file=sys.stderr, flush=True)
     except (OSError, ValueError):
@@ -754,7 +760,7 @@ if __name__ == "__main__":
     arguments = parser.parse_args()
     if arguments.history:
         n = mettre_a_jour_historique(arguments.history)
-        print(f"{chemin_historique(arguments.history)} : {n} empreinte(s) ajoutée(s) / fingerprint(s) added")
+        print(_traduit(f"{chemin_historique(arguments.history)} : {n} empreinte(s) ajoutée(s)"))      # 1.17: one language, not both
         sys.exit(0)
     if not arguments.merge:
         parser.error("--merge PROGRAM or --history PROGRAM")

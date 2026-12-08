@@ -11280,6 +11280,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## apps/_config.py
 
+### 1.17.20261208.135316 - --history in one language
+
+- Title: --history in one language.
+- Reason for the request: the administrator wants each text in English only or in French only, never both on the same line.
+- Changes: new `_traduit()` (translation by lang/_config.XX.po, shared with the notices); `--history` prints "... : N empreinte(s) ajoutée(s)" in French, or "... : N fingerprint(s) added" with --lang en or an English locale, instead of both; lang/_config.en.po: entry " empreinte(s) ajoutée(s)". Version set to 1.17.20261208.135316.
+- Bugs fixed: none.
+- Safeguards and edge cases: options and keys unchanged (English).
+- Checks performed: py_compile; --history in French, with --lang en and with NGINX_TOOLS_LANG=en.
+- Action required: none.
+
 ### 1.16.20261113.085955 - --config-merge no longer keeps the text of an old template: the file no longer grows
 
 - Title: the comments of an old version of the template are replaced by the current template instead of being kept as notes of the administrator.

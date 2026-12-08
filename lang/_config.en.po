@@ -116,3 +116,6 @@ msgstr " not found"
 
 msgid " introuvable"
 msgstr " not found"
+
+msgid " empreinte(s) ajoutée(s)"
+msgstr " fingerprint(s) added"
