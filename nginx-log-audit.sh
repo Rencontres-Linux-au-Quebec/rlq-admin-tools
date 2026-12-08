@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.126.20261207.220850"
+readonly SCRIPT_VERSION="2.127.20261208.071952"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -922,7 +922,7 @@ resultats_marquer() {
 # keeps its result from the table: SORTIE and RESUME are filled as the output of --investigate would fill them. Returns 1 when there is no
 # usable result (the investigation runs as before).
 cache_enquete() {
-    local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date prot
+    local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date prot rapport_txt
     [[ ( "$DO_UNBAN_CHECK" == "1" || "$DO_UNBAN_RECOMMENDED" == "1" ) && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
     command -v python3 >/dev/null 2>&1 || return 1
     # 2.120: an address that is protected now (white list, team, CDN...) is never answered from the cache: the investigation decides.
@@ -931,7 +931,13 @@ cache_enquete() {
     [[ -n "$ligne" ]] || return 1
     IFS=$'\x1f' read -r verdict raison score date <<< "$ligne"
     [[ -n "$verdict" && "$score" =~ ^[0-9]+$ ]] || return 1
-    printf 'ANALYSE ET RECOMMANDATION\n(résultat en cache, enquête du %s : --refresh pour une nouvelle enquête)\n' "$date" > "$sortie"
+    # 2.126: the full report of the last investigation is read back from the table (same version, not older than CACHE_HEURES);
+    # without it, only the summary line is shown, as before.
+    if rapport_txt=$(python3 "$RESULTATS_PY" --lire-rapport "$ip" --max-heures "$CACHE_HEURES" --version-programme "$SCRIPT_VERSION" 2>/dev/null) && [[ -n "$rapport_txt" ]]; then
+        printf '%s\n' "$rapport_txt" > "$sortie"
+    else
+        printf 'ANALYSE ET RECOMMANDATION\n(résultat en cache, enquête du %s : --refresh pour une nouvelle enquête)\n' "$date" > "$sortie"
+    fi
     printf '  RÉSUMÉ|%s|%s|%s|0|%s\n' "$ip" "$verdict" "$raison" "$score" >> "$resume"
     return 0
 }
@@ -3226,6 +3232,12 @@ lire_enquete() {      # lire_enquete IP SORTIE RESUME: reads the output and the 
     ENQUETE_SORTIE=$(sed -n '/ENQU.TE SUR /,$p' "$sortie")          # 2.89: the whole result of --investigate, shown before a question
     [[ -n "$ENQUETE_SORTIE" ]] || ENQUETE_SORTIE=$(cat "$sortie")
     ENQUETE_BLOC=$(sed -n '/ANALYSE ET RECOMMANDATION/,$p' "$sortie" | sed '1d' | sed '/^[[:space:]]*$/d')
+    # 2.126: the full report of a real investigation is kept in the results table, to be shown from the cache later.
+    # Not for a cached answer, not for an incoherent investigation (its verdict is not recorded).
+    if [[ -r "$RESULTATS_PY" ]] && command -v python3 >/dev/null 2>&1 && grep -q 'ANALYSE ET RECOMMANDATION' "$sortie" \
+        && ! grep -q 'résultat en cache' "$sortie" && ! grep -q 'Enquête incohérente' "$sortie"; then
+        python3 "$RESULTATS_PY" --rapport "$ip" "$sortie" >/dev/null 2>&1 || true
+    fi
     ligne=$(grep -F "|$ip|" "$resume" | tail -1) || ligne=""
     ENQUETE_VERDICT=""; ENQUETE_RAISON=""; ENQUETE_SCORE=""
     IFS='|' read -r _ _ ENQUETE_VERDICT ENQUETE_RAISON _ ENQUETE_SCORE <<< "$ligne"

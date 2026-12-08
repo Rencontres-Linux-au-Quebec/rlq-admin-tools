@@ -37,7 +37,7 @@ import sqlite3
 import sys
 from datetime import datetime
 
-__version__ = "1.0.20261207.154806"
+__version__ = "1.1.20261208.071044"
 
 RETENTION_DAYS = 180
 SORTS = ("score", "date", "ip", "verdict")
@@ -52,7 +52,8 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS resultats (
     banni INTEGER NOT NULL DEFAULT 0,
     date_enquete TEXT NOT NULL,
     date_ban TEXT NOT NULL DEFAULT '',
-    version TEXT NOT NULL DEFAULT ''
+    version TEXT NOT NULL DEFAULT '',
+    rapport TEXT NOT NULL DEFAULT ''
 )"""
 
 TEXTS = {
@@ -96,6 +97,9 @@ def ouvrir(chemin_base=None):
         colonnes = [r[1] for r in conn.execute("PRAGMA table_info(resultats)")]
         if "version" not in colonnes:
             conn.execute("ALTER TABLE resultats ADD COLUMN version TEXT NOT NULL DEFAULT ''")
+        # 2.126: the full report of the last investigation (shown from the cache by --unban-check and --unban-recommended).
+        if "rapport" not in colonnes:
+            conn.execute("ALTER TABLE resultats ADD COLUMN rapport TEXT NOT NULL DEFAULT ''")
         if not existe:
             os.chmod(base, 0o600)
         return conn
@@ -111,7 +115,7 @@ def ecrire(conn, ip, score, hostile, sqli, verdict, raison="", version=""):
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(ip) DO UPDATE SET score = excluded.score, hostile = excluded.hostile, sqli = excluded.sqli,
            verdict = excluded.verdict, raison = excluded.raison, date_enquete = excluded.date_enquete,
-           version = excluded.version""",
+           version = excluded.version, rapport = ''""",
         (ip, int(score), int(hostile), int(sqli), verdict, raison, maintenant, version),
     )
 
@@ -127,6 +131,23 @@ def marquer(conn, ip, etat, date=None):
         )
     elif etat == "leve":
         conn.execute("UPDATE resultats SET banni = 0, date_ban = '' WHERE ip = ?", (ip,))
+
+
+def ecrire_rapport(conn, ip, texte):
+    """Stores the full report of the investigation that --ecrire just recorded for this address (2.126)."""
+    conn.execute("UPDATE resultats SET rapport = ? WHERE ip = ?", (texte, ip))
+
+
+def lire_rapport(conn, ip, max_heures=24.0, version=""):
+    """Full report of an address, same conditions as lire(); empty when there is none (old result, other version, no report)."""
+    if not version:
+        return ""
+    row = conn.execute(
+        """SELECT rapport FROM resultats
+           WHERE ip = ? AND version = ? AND julianday('now', 'localtime') - julianday(date_enquete) <= ?""",
+        (ip, version, float(max_heures) / 24.0),
+    ).fetchone()
+    return row[0] if row and row[0] else ""
 
 
 def lire(conn, ip, max_heures=24.0, version=""):
@@ -269,6 +290,8 @@ def main(argv=None):
     g.add_argument("--ecrire", nargs="+", metavar=("IP", "ARG"), help="IP SCORE HOSTILE SQLI VERDICT [RAISON]")
     g.add_argument("--marquer", nargs="+", metavar=("IP", "ETAT"), help="IP banni|leve [DATE]")
     g.add_argument("--lire", metavar="IP", help="dernier résultat d'une adresse (verdict, raison, score, date), si assez récent")
+    g.add_argument("--rapport", nargs=2, metavar=("IP", "FICHIER"), help="enregistre le rapport complet (fichier) de la dernière enquête de l'adresse")
+    g.add_argument("--lire-rapport", metavar="IP", help="affiche le rapport complet enregistré pour l'adresse, si assez récent")
     g.add_argument("--purger", nargs="?", const=RETENTION_DAYS, type=int, metavar="JOURS")
     g.add_argument("--chemin", action="store_true")
     p.add_argument("--format", choices=("texte", "csv"), default="texte")
@@ -311,6 +334,13 @@ def main(argv=None):
             row = lire(conn, args.lire, args.max_heures, args.version_programme)
             if row:
                 sys.stdout.write("\x1f".join(str(x).replace("\x1f", " ").replace("\n", " ") for x in row) + "\n")
+        elif args.rapport:
+            with open(args.rapport[1], encoding="utf-8", errors="replace") as f:
+                ecrire_rapport(conn, args.rapport[0], f.read())
+        elif args.lire_rapport:
+            texte_rapport = lire_rapport(conn, args.lire_rapport, args.max_heures, args.version_programme)
+            if texte_rapport:
+                sys.stdout.write(texte_rapport)
         elif args.purger is not None:
             print(purger(conn, args.purger))
         elif args.tableau:
