@@ -8296,6 +8296,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.64.20261208.134803 - Each message and the help in one language only
+
+- Title: the help and the messages that showed French and English on the same line ("français / English") are now in one language only.
+- Reason for the request: the administrator wants each text in English only or in French only, never both.
+- Changes: `usage()`: two help texts, French by default, English with `--lang en` or an English LANG (French accents restored); 29 messages (configuration checks of SITE_*, LINK_n_*, PAGE_n_*, themes, unknown argument, changelog not found, "Configuration lue", LittleLink folder missing) go through `m FRENCH ENGLISH`; --config-merge without python3 chooses its language from --lang before `m` exists. Help blocks of doc/fr and doc/en 27-nginx-link-page.md resynchronized. Version set to 1.64.20261208.134803.
+- Bugs fixed: none.
+- Safeguards and edge cases: the option names and the configuration keys stay in English; the message language follows the same rule as before (--lang, then LANG / LC_ALL).
+- Checks performed: bash -n; ShellCheck 0.11.0 (0 finding before and after); `--help` and an unknown argument in French and with `--lang en`.
+- Action required: none. Note: the other messages of this program have no English translation yet (no catalog): they stay in French with `--lang en`.
+
 ### 1.63.20261207.081148 - Common options --menu, --theme, --verbose, error report
 
 - Title: Common options --menu, --theme, --verbose, error report.
