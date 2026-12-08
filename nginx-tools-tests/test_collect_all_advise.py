@@ -507,7 +507,9 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "2", "--dest", self.dest, "--program", "/chemin/inexistant/app-log-live.py",
                         config="VM_HOST_201=10.0.0.21\n")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("No such file", r.stdout)                      # the reason of the failure is shown, not only the path
+        # the reason of the failure is shown, not only the path; the message comes from the system (env), in the locale of the host:
+        # "No such file" on an English host, "Aucun fichier ou dossier de ce nom" on a French one (the test sets LANG=fr_CA.UTF-8)
+        self.assertRegex(r.stdout, r"No such file|Aucun fichier ou dossier de ce nom")
 
     def test_verbose_montre_les_etapes(self):
         """1.9 --verbose: each guest (selected or skipped), its address and the exit code of each step on the standard error; none without it."""

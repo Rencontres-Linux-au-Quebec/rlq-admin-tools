@@ -163,8 +163,9 @@ class SauvegardeDesReglages(EnvTest):
         self.assertEqual(n, 5)
         lines = open(path, encoding="utf-8").read().splitlines()
         self.assertEqual(lines[:5], ["# mon commentaire", "HIDE_IP=oui", "MIN=oui", "VERBOSE=oui", "AUTRE=garde"])
-        self.assertIn("LEVEL=5", T(lines))
-        self.assertIn('HIGHLIGHT="x y , z#"', T(lines))
+        # the file keeps the English keys: T() would translate them (LEVEL -> NIVEAU) for the screen only
+        self.assertIn("LEVEL=5", lines)
+        self.assertIn('HIGHLIGHT="x y , z#"', lines)
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)         # rights kept
         self.assertEqual([f for f in os.listdir(self.d) if ".tmp" in f], [])
 

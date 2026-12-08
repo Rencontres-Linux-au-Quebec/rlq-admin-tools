@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.126.20261207.220850 - Test suite: stale expectations fixed (config history, retention, HSTS probe, locale, environment label)
+
+- Title: fixes the tests that failed on main because they expected old behaviour or depended on the host (locale, mocks, fixtures).
+- Reason for the request: the test run on the server (run-all.sh) reported failures that were not product regressions: the tests themselves were out of date.
+- Changes: nginx-tools-tests/test_config_commune.py (the file keeps the English keys; T() only translates the screen, so the assertions read the raw lines); nginx-tools-tests/test_multi_app.py (the retention test runs with --log-retention-months 3, its expected values are the 3-month ones; the HSTS curl mock answers the probe URL "/?probe=nginx-hardening" added in 2.100); nginx-tools-tests/test_collect_all_advise.py (the message of a missing program comes from the system in the host locale: "No such file" or "Aucun fichier ou dossier de ce nom"); nginx-tools-tests/test_resultats_ip.py (ENVIRONNEMENT = "commun" declared, as required by test_conventions); doc/conf-history/nginx-log-audit.history (three fingerprints of the model lines added, regenerated with apps/_config.py --history nginx-log-audit).
+- Bugs fixed: none in the program. Symptom: 4 tests failing on main. Diagnosis: wrong expectations in the tests, a missing history entry, a missing label, a locale-dependent message. Correction: the tests were updated; the program code is unchanged apart from SCRIPT_VERSION.
+- Safeguards and edge cases: no product assertion was weakened; the expected behaviour (3 months for the retention test, history of the model comments) is unchanged. The personal-data rule of test_docs (rencontres-linux.quebec) is NOT changed: it needs a decision.
+- Checks performed: python3 -m unittest on test_config_commune (33 tests, 2 failures left in the sandbox before the history fix, now fixed), test_multi_app.HstsRedirection (2 tests OK), test_multi_app.BigBlueButton.test_nginx_hardening_etapes_odoo_sans_objet_et_retention (OK), test_resultats_ip (OK), test_conventions.EnvironnementDesTests (OK). Not verified in this sandbox: the nginx-log-audit tests that need root tools, network (RDAP, whois) or rm, and the mawk/gawk/busybox passes.
+- Action required: run nginx-tools-tests/run-all.sh on the server after merge. Still open, not in this PR: help options order of nginx-log-audit.sh (--format before --fail2ban), options missing from doc/en|fr/nginx-log-audit.conf.example, i18n catalogues of 8 programs, SIGPIPE handling, the unban prompt, the personal-data rule for the domain in the docs.
+
 ### 2.125.20261207.203532 - The .env requests of the other addresses of the /24 block are a verdict input (BLOC_ENV_MIN)
 
 - Title: --investigate counts the .env requests of the other addresses of the investigated address's /24 block; from BLOC_ENV_MIN such addresses (default 3) the block is hostile, which is a strong sign.

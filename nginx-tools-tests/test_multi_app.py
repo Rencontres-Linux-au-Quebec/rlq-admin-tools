@@ -146,7 +146,7 @@ class HstsRedirection(EnvTest):
         self.mock("curl", 'url="${@: -1}"\n'
                           'case "$url" in\n'
                           '  */b) printf "HTTP/1.1 200 OK\\r\\n"; ' + entete + ';;\n'
-                          '  */) printf "HTTP/1.1 301 Moved Permanently\\r\\nLocation: /b\\r\\n";;\n'
+                          '  *) printf "HTTP/1.1 301 Moved Permanently\\r\\nLocation: /b\\r\\n";;\n'   # 2.100: the probe asks \"/?probe=...\"
                           'esac')
         rc, out, err = self.run_cmd(["bash", prog])
         return out[out.index("--- 10)"):out.index("--- 11)")]
@@ -350,7 +350,7 @@ exit 0''')
         self.liste_blanche(LISTE_EXEMPLE)
         # 2.7: ignoreip also checked for BBB (sshd jail), with the white list
         self.mock("fail2ban-client", 'case "$1 $2" in\n "status ") printf \'%s\\n\' \'`- Jail list: sshd\';;\n "get sshd") printf \'%s\\n\' \'These IP addresses/networks are ignored:\' \'`- 127.0.0.1/8\';;\nesac\n')   # apostrophes: fail2ban backticks not interpreted
-        rc, out, err = self.run_cmd(["bash", prog])
+        rc, out, err = self.run_cmd(["bash", prog, "--log-retention-months", "3"])
         ligne = next(l for l in out.splitlines() if "adresses de l'équipe NON ignorées (jails : sshd)" in l)
         for ip in ("203.0.113.5", "100.64.0.21", "198.51.100.9"):
             self.assertIn(ip, ligne)
@@ -362,13 +362,13 @@ exit 0''')
         self.assertIn("--update passera à « rotate 92 »", out)
         self.assertIn("--update passera à « rotate 14 »", out)
         self.assertIn("MaxRetentionSec=3month", out)
-        rc, out, err = self.run_cmd(["bash", prog, "--update"])
+        rc, out, err = self.run_cmd(["bash", prog, "--update", "--log-retention-months", "3"])
         self.assertRegex(open(lr).read(), r"\trotate 92\n")
         self.assertIn("rotate 14", open(os.path.join(os.path.dirname(lr), "fail2ban")).read())
         self.assertFalse(os.path.exists(lr + ".before-nginx-hardening"))               # 2.105: never inside logrotate.d
         self.assertTrue(os.path.isfile(os.path.join(self.env["NGINX_HARDENING_BACKUP_DIR"], "logrotate", "nginx.before-nginx-hardening")))
         self.assertIn("MaxRetentionSec=3month", open(self.path("systemd", "journald.conf.d/90-nginx-hardening-retention.conf")).read())
-        rc, out, err = self.run_cmd(["bash", prog])
+        rc, out, err = self.run_cmd(["bash", prog, "--log-retention-months", "3"])
         self.assertRegex(out, r"nginx : rotation quotidienne, 92 conservés ≈ 92 jours")
         # 2.3: --log-retention-months 6 -> rotate 183 (daily), 27 (weekly); log: 3month -> 6month
         # (value already set, but in this script's file and explicit option: updated)
@@ -390,14 +390,14 @@ exit 0''')
             f.write("/var/log/fail2ban.log {\n    weekly\n    rotate 14\n    compress\n}\n")
         self.mock("logrotate", 'f="${@: -1}"; grep -qE "^[[:space:]]*su " "$f" && exit 0\n'
                                'echo "error: skipping \\"/var/log/fail2ban.log\\" because parent directory has insecure permissions" >&2; exit 1')
-        rc, out, err = self.run_cmd(["bash", prog])
+        rc, out, err = self.run_cmd(["bash", prog, "--log-retention-months", "3"])
         self.assertIn("fail2ban : NE TOURNE PAS — logrotate refuse (error: skipping", out)
         self.assertNotIn("unbound variable", err)
-        rc, out, err = self.run_cmd(["bash", prog, "--update"])
+        rc, out, err = self.run_cmd(["bash", prog, "--update", "--log-retention-months", "3"])
         self.assertRegex(open(f2b).read(), r"^/var/log/fail2ban\.log \{\n    su \S+ \S+\n    weekly\n    rotate 14\n")
         self.assertIn("directive « su", out)
         self.assertNotIn("refusé par logrotate", out)
-        rc, out, err = self.run_cmd(["bash", prog])
+        rc, out, err = self.run_cmd(["bash", prog, "--log-retention-months", "3"])
         self.assertNotIn("NE TOURNE PAS", out)                      # accepted afterwards
 
     def test_web_monitor_summary_bbb(self):
