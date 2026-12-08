@@ -35,3 +35,6 @@ msgstr "places "
 
 msgid " plages)"
 msgstr " ranges)"
+
+msgid "temporaire=invalide"
+msgstr "temporaire=invalide"

@@ -11134,6 +11134,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## apps/_bbb.py
 
+### 1.7.20261208.080144 - English translation of the bbb-conf --check lines
+
+- Title: English translation of the bbb-conf --check lines.
+- Reason for the request: the test test_i18n (catalog of the shared libraries) failed: the two lines of bbb-conf --check (stopped after a timeout, command missing) were indented since the last change and no longer matched lang/_bbb.en.po; apps/_listes.sh also had one text without entry.
+- Changes: lang/_bbb.en.po: the two indented lines of bbb-conf --check added; lang/_listes.en.po: the internal option value temporaire=invalide declared identical (it is compared by the code, never translated). Version set to 1.7.20261208.080144.
+- Bugs fixed: symptom: in English, the lines "bbb-conf --check : arrêté après ..." and "... indisponible (commande absente)" stayed in French; diagnosis: the indentation added in front of them no longer matched the catalog entries; correction: entries with the indentation added.
+- Safeguards and edge cases: catalog entries only; an entry identical in both languages is declared with the same text (file names, internal values).
+- Checks performed: test_i18n: no missing message for apps/_bbb.py and apps/_listes.sh.
+- Action required: none.
+
 ### 1.6.20261115.162951 - bbb-conf --check: no warning for 0 problems, too long said as such
 
 - Title: an empty list of potential problems is [OK], and a bbb-conf --check that takes too long is no longer called "indisponible".

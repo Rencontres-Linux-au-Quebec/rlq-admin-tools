@@ -32,7 +32,7 @@ import ssl
 import subprocess
 import sys
 
-__version__ = "1.6.20261115.162951"
+__version__ = "1.7.20261208.080144"
 
 ETC_BBB = os.environ.get("NGINX_TOOLS_BBB_ETC", "/etc/bigbluebutton")
 NGINX_BBB = os.environ.get("NGINX_HARDENING_BBB_NGINX_DIR", os.path.join(ETC_BBB, "nginx"))

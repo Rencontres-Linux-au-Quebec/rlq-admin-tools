@@ -209,3 +209,9 @@ msgstr " s (too long; run it by hand: bbb-conf --check)"
 
 msgid "bbb-conf --check : indisponible (commande absente)"
 msgstr "bbb-conf --check: unavailable (command missing)"
+
+msgid "       bbb-conf --check : arrêté après "
+msgstr "       bbb-conf --check: stopped after "
+
+msgid "       bbb-conf --check : indisponible (commande absente)"
+msgstr "       bbb-conf --check: unavailable (command missing)"
