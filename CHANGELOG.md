@@ -971,6 +971,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.31.20261208.135555 - Help and messages in one language only
+
+- Title: the help, the language question and the error of -c show one language only.
+- Reason for the request: the administrator wants each text in English only or in French only, never both on the same line.
+- Changes: `aide()`: each option line holds "OPTION French @@ English" and only the description in the display language is shown (the English of --anonymize and --sqli-from completed: what is replaced, the date format); "Usage :" / "Usage:" by language; the first question "Langue des messages et des rapports / messages and reports language" goes through `t`; "option -c : fichier attendu / file expected" (shown before the language is chosen) picks French or English from NGINX_TOOLS_LANG, LC_ALL, LC_MESSAGES or LANG. Help blocks of doc/fr and doc/en 28-collect-all-advise.md resynchronized. Version set to 1.31.20261208.135555.
+- Bugs fixed: none.
+- Safeguards and edge cases: option names unchanged (English); the description always starts at the same column, so the help stays aligned in both languages.
+- Checks performed: bash -n; ShellCheck 0.11.0 (0 finding); --help in French and with --lang en; -c without a file with LANG French and English; test_collect_all_advise OK.
+- Action required: none.
+
 ### 1.30.20261208.090340 - An impossible date no longer stops the SQL injection analysis
 
 - Title: An impossible date no longer stops the SQL injection analysis.
