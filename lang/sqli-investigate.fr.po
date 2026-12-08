@@ -13,8 +13,8 @@ msgstr ""
 msgid "READ-ONLY investigation of the SQL injection attempts in the nginx access logs: every attempt, its answer, the fail2ban bans and the answers the banned addresses got afterwards."
 msgstr "Enquête EN LECTURE SEULE sur les tentatives d'injection SQL dans les journaux d'accès nginx : chaque tentative, sa réponse, les bannissements fail2ban et les réponses reçues ensuite par les adresses bannies."
 
-msgid "nginx access logs, glob (rotated files and .gz included; default: "
-msgstr "journaux d'accès nginx, glob (rotations et .gz inclus ; défaut : "
+msgid "nginx access logs, glob (rotated files, .gz and .xz included; default: "
+msgstr "journaux d'accès nginx, glob (rotations, .gz et .xz inclus ; défaut : "
 
 msgid "Display the changelog of this program"
 msgstr "Affiche le journal des modifications de ce programme"
