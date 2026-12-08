@@ -49,7 +49,7 @@ try:                    # line editing in prompts (backspace ^H or ^?, arrows)
 except ImportError:
     pass
 
-__version__ = "1.23.20261207.081148"
+__version__ = "1.24.20261208.075926"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -83,6 +83,11 @@ def lang_origin():
     return f" ({origin})" if origin else ""
 if I18N:
     print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator (no effect when the display language is the source language)
+
+
+def fmt(template, **values):
+    """1.24: translate the TEMPLATE, then fill it: an f-string never matches its catalog entry (its values are already inside)."""
+    return (I18N.tr(template) if I18N else template).format(**values)
 
 
 def wrap(text, **kwargs):
@@ -361,13 +366,14 @@ def resend_spaced(db, database, ids, interval, wait_limit=600):
     for n, mail_id in enumerate(ids, 1):
         resent = db.remettre_en_attente(database, [mail_id])
         if resent is None:
-            eprint(f"ERROR: unable to put e-mail #{mail_id} back in the queue (database {database} : PostgreSQL unreachable, or root required).")
+            eprint(fmt("ERROR: unable to put e-mail #{mail_id} back in the queue (database {database} : PostgreSQL unreachable, or root required).",
+                       mail_id=mail_id, database=database))
             return 2
         if not resent:
             skipped += 1
-            print(f"  [{n}/{len(ids)}] #{mail_id} ignored: no longer failed.")
+            print(f"  [{n}/{len(ids)}] " + fmt("#{mail_id} ignored: no longer failed.", mail_id=mail_id))
             continue
-        print(f"  [{n}/{len(ids)}] #{mail_id} put back in the queue; waiting for Odoo to send it...", flush=True)
+        print(f"  [{n}/{len(ids)}] " + fmt("#{mail_id} put back in the queue; waiting for Odoo to send it...", mail_id=mail_id), flush=True)
         state, waited = "outgoing", 0
         while state == "outgoing" and waited < wait_limit:
             time.sleep(2)
@@ -376,17 +382,18 @@ def resend_spaced(db, database, ids, interval, wait_limit=600):
             state = (states or {}).get(mail_id, "outgoing") if states is not None else "outgoing"
         if state == "sent":
             sent += 1
-            print(f"           sent after {waited} s.")
+            print("           " + fmt("sent after {waited} s.", waited=waited))
         elif state == "outgoing":
             failed += 1
-            print(f"           not sent after {waited} s (still in the queue): moving on.")
+            print("           " + fmt("not sent after {waited} s (still in the queue): moving on.", waited=waited))
         else:
             failed += 1
-            print(f"           failed again (state: {state}).")
+            print("           " + fmt("failed again (state: {state}).", state=state))
         if n < len(ids) and interval > 0:
             time.sleep(interval)
     print()
-    print(f"{sent} sent, {failed} not sent, {skipped} ignored (interval {interval} s between e-mails).")
+    print(fmt("{sent} sent, {failed} not sent, {skipped} ignored (interval {interval} s between e-mails).",
+              sent=sent, failed=failed, skipped=skipped, interval=interval))
     return 0
 
 
