@@ -5972,6 +5972,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.30.20261208.134909 - Fewer disk writes: dump straight into the zip, filestore moved at the restoration
+
+- Title: Fewer disk writes: dump straight into the zip, filestore moved at the restoration.
+- Reason for the request: request of the administrator on 2026-12-08: fewer writes on the SATA disks of the Proxmox host (ZFS).
+- Changes: new function zip_stream: pg_dump goes into the .zip through a pipe, dump.sql is never written on the disk; archiver becomes archiver_tar_xz (tar needs the size first: dump.sql still temporary with this format); sauvegarder: manifest before the dump, smaller free space needed in zip; restaurer: the extracted filestore is moved instead of copied. test_odoo_backup.py: new test.
+- Bugs fixed: none.
+- Safeguards and edge cases: failed or incomplete dump: rejected before the filestore is read, same messages; the filestore is still read after the dump; pg_dump lasts a little longer (compressed at the same time); mount point as target of a restoration: copied into it.
+- Checks performed: real PostgreSQL 16: backup, --test-restore and --restore in zip and tar.xz, restored data identical, owner kept; missing database and truncated dump rejected; ShellCheck.
+- Action required: none.
+
 ### 1.29.20261208.090340 - Dump no longer readable by other accounts during a restoration
 
 - Title: Dump no longer readable by other accounts during a restoration.

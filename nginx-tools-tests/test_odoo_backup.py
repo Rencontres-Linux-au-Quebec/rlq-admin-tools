@@ -137,6 +137,15 @@ class OdooBackup(EnvTest):
         self.assertFalse(os.path.exists(self.path("createdb.log")))
 
     @unittest.skipUnless(os.geteuid() == 0, "exige root")
+    def test_zip_dump_never_on_the_disk(self):
+        """1.30: with the zip format, pg_dump goes straight into the archive: no dump.sql in the temporary folder while it runs."""
+        self.mock("pg_dump", f'ls -A {self.dest}/base1/.partial-* > "$D/during.txt"; echo "SELECT 1;"; echo "-- PostgreSQL database dump complete"')
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("dump.sql", open(self.path("during.txt")).read())
+        with zipfile.ZipFile(os.path.join(self.dest, "base1", self.archives()[0])) as z:
+            self.assertEqual(z.read("dump.sql"), b"SELECT 1;\n-- PostgreSQL database dump complete\n")
+
     def test_echecs_de_pg_dump_et_dump_incomplet(self):
         self.mock("pg_dump", 'echo "pg_dump: error: connection to server failed" >&2; exit 1')
         rc, out, err = self.lancer()
