@@ -218,10 +218,10 @@ class Regles(unittest.TestCase):
         self.assertFalse(any("correct the link" in a for a in trouve["advice"]))
 
     def test_formulaires_de_compte_de_personnes_connues(self):
-        ips = {"65.93.168.160": 9, "142.116.31.94": 8, "67.69.76.24": 6, "9.9.9.9": 3}
-        who = {"65.93.168.160": "Qinghe Sun [65.93.168.160]", "142.116.31.94": "cecchino [142.116.31.94]", "67.69.76.24": "Fernando [67.69.76.24]", "9.9.9.9": "9.9.9.9"}
+        ips = {"11.93.168.160": 9, "11.116.31.94": 8, "11.69.76.24": 6, "9.9.9.9": 3}
+        who = {"11.93.168.160": "Membre Un [11.93.168.160]", "11.116.31.94": "membre2 [11.116.31.94]", "11.69.76.24": "membre3 [11.69.76.24]", "9.9.9.9": "9.9.9.9"}
         # 1.7: "known" = an address where a person signed in (known_ips), no longer any address that has a name
-        f = par_id(ADV.analyze(faits(account_ips=ips, who=who, account_urls=["/web/reset_password"], known_ips=["65.93.168.160", "142.116.31.94", "67.69.76.24"]),
+        f = par_id(ADV.analyze(faits(account_ips=ips, who=who, account_urls=["/web/reset_password"], known_ips=["11.93.168.160", "11.116.31.94", "11.69.76.24"]),
                                {"nginx": {"/web/reset_password": {"methods": Counter({"GET": 20, "POST": 6})}}}))
         self.assertEqual(f["account-forms"]["severity"], ADV.INFO)
         self.assertIn("mostly from people already known", f["account-forms"]["title"])

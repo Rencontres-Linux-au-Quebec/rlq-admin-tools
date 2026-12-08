@@ -646,10 +646,10 @@ class AppLogLive(EnvTest):
         rapide = '"GET /web/login HTTP/1.1" 200 - 12 0.010 0.080'
         for ligne in (de(111, odoo("INFO", "?", "odoo.service.server", "Worker WorkerHTTP (111) alive", 30)),
                       de(222, odoo("INFO", "?", "odoo.service.server", "Worker WorkerHTTP (222) alive", 30)),
-                      de(111, odoo("INFO", "base", "werkzeug", "69.157.88.222 - - [x] " + lent, 20)),
-                      de(111, odoo("INFO", "base", "werkzeug", "69.157.88.222 - - [x] " + lent, 19)),          # 2nd of worker 111: not a first
-                      de(222, odoo("INFO", "base", "werkzeug", "69.157.88.222 - - [x] " + rapide, 18)),
-                      de(333, odoo("INFO", "base", "werkzeug", "69.157.88.222 - - [x] " + lent, 17)),          # worker not seen starting
+                      de(111, odoo("INFO", "base", "werkzeug", "11.157.88.222 - - [x] " + lent, 20)),
+                      de(111, odoo("INFO", "base", "werkzeug", "11.157.88.222 - - [x] " + lent, 19)),          # 2nd of worker 111: not a first
+                      de(222, odoo("INFO", "base", "werkzeug", "11.157.88.222 - - [x] " + rapide, 18)),
+                      de(333, odoo("INFO", "base", "werkzeug", "11.157.88.222 - - [x] " + lent, 17)),          # worker not seen starting
                       de(444, odoo("INFO", "?", "odoo.service.server", "Worker (444) virtual memory limit (2147483648) reached.", 10)),
                       de(555, odoo("INFO", "?", "odoo.service.server", "Worker (555) max request (8192) reached.", 9))):
             st.ajouter(ligne, {}, None)
@@ -5275,11 +5275,11 @@ class AppLogLive171(unittest.TestCase):
     def test_171_ban_apres_la_requete(self):
         bans = self.m.Bans()
         t = time.time()
-        bans.journal = {self.m.ipaddress.ip_address("65.93.168.160"): [(t, "nginx-badrequests")]}
-        self.assertEqual(bans.ban_after("65.93.168.160", t - 600), t)           # request 10 minutes before the ban: it went through
-        self.assertIsNone(bans.ban_before("65.93.168.160", t - 600))
-        self.assertIsNone(bans.ban_after("65.93.168.160", t + 5))               # after the ban: banned as before
-        self.assertIsNotNone(bans.ban_before("65.93.168.160", t + 5))
+        bans.journal = {self.m.ipaddress.ip_address("11.93.168.160"): [(t, "nginx-badrequests")]}
+        self.assertEqual(bans.ban_after("11.93.168.160", t - 600), t)           # request 10 minutes before the ban: it went through
+        self.assertIsNone(bans.ban_before("11.93.168.160", t - 600))
+        self.assertIsNone(bans.ban_after("11.93.168.160", t + 5))               # after the ban: banned as before
+        self.assertIsNotNone(bans.ban_before("11.93.168.160", t + 5))
         self.assertIsNone(bans.ban_after("9.9.9.9", t - 600))
         self.assertIsNone(bans.ban_after("pas une adresse", t))
 
@@ -6305,7 +6305,7 @@ class AppLogLive208(unittest.TestCase):
     def tearDown(self):
         self.m.SITEMAP = self.ancien_sitemap
 
-    def nginx(self, chemin, ip="69.157.88.222", referer="https://www.example.org/odoo/action-38", host="www.example.org"):
+    def nginx(self, chemin, ip="11.157.88.222", referer="https://www.example.org/odoo/action-38", host="www.example.org"):
         return self.m.Line(f'2026-11-22T16:50:02.000000-0500 odoo18 http: {ip} - - "GET {chemin} HTTP/1.1" 404 9780 "{referer}" '
                            f'"Mozilla/5.0 (Windows NT 10.0; Win64; x64)" host={host} rl=900')
 
@@ -6319,7 +6319,7 @@ class AppLogLive208(unittest.TestCase):
         self.assertEqual(s.ip_not_found, {})
         self.assertEqual(sum(s.browser_404.values()), len(self.MODULES))
         self.assertEqual(sum(s.not_found.values()), len(self.MODULES))              # still counted and shown as 404
-        self.assertNotIn("69.157.88.222", [ip for ip, _ in s.to_ban()])
+        self.assertNotIn("11.157.88.222", [ip for ip, _ in s.to_ban()])
         self.assertIn("404 d'icônes de modules sans code sur le disque", "\n".join(T(l) for l in s.health()[1]))
 
     def test_208_regles(self):

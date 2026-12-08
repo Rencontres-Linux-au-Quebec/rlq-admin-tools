@@ -16,10 +16,10 @@ ils ont raison et ce fichier est périmé.
 
 | Serveur | Rôle |
 |---|---|
-| Odoo PROD (hôte `odoo18`, `www.rencontres-linux.quebec`) | Odoo 18 CE (ERPLibre, `erplibre.service`) dans un conteneur LXC Proxmox, nginx devant ; 13 workers |
-| Odoo DEV (`odoo-dev.rencontres-linux.quebec`) | même pile, restreint par IP (`deny all` hors liste de l'équipe) ; les refus « access forbidden by rule » y sont NORMAUX |
-| BigBlueButton PROD (`bbb3.services-conseils-linux.org`) | BBB (2.7 d'après l'utilisateur), Ubuntu 20.04 -> **Python 3.8** ; TLS terminé par **HAProxy** ; Greenlight |
-| BigBlueButton DEV (`bbb30.dev.services-conseils-linux.org`) | BBB 3.0 ; mêmes règles |
+| Odoo PROD (`www.example.org`) | Odoo 18 CE (ERPLibre, `erplibre.service`) dans un conteneur LXC Proxmox, nginx devant ; 13 workers |
+| Odoo DEV (`odoo-dev.example.org`) | même pile, restreint par IP (`deny all` hors liste de l'équipe) ; les refus « access forbidden by rule » y sont NORMAUX |
+| BigBlueButton PROD (`bbb.example.org`) | BBB (2.7 d'après l'utilisateur), Ubuntu 20.04 -> **Python 3.8** ; TLS terminé par **HAProxy** ; Greenlight |
+| BigBlueButton DEV (`bbb-dev.example.org`) | BBB 3.0 ; mêmes règles |
 
 Adresses propres à l'installation : **hors des archives** (publiables sur GitHub sans données personnelles), dans `/etc/default`, lues par `apps/_listes.py` et `apps/_listes.sh` :
 `nginx-tools-white-list.conf` (LISTE BLANCHE : adresses de confiance, jamais bannies, accès à DEV et LAB ; lue seulement dans /etc/default) et `nginx-tools-ip-location.conf` (LIEUX : un
@@ -96,7 +96,7 @@ jamais bannies (fail2ban `ignoreip`, liste CrowdSec, `nginx-log-audit.sh`). `ngi
   (identité RFC 1413 et utilisateur HTTP, toujours « - » dans Odoo ; gardé si un vrai utilisateur) ; nom et logger sur 42 caractères (1.10) ; un espace de plus après GET / PUT pour aligner les URL sur POST. Adresses citées dans un message et lignes BBB : crochets conservés (« nom [CA adresse] »).
 - **Requêtes de navigateurs sur des fichiers absents** (`/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png`, `/favicon.ico`) : demandées automatiquement par Safari / iOS / Android pour l'icône d'écran d'accueil ; sans
   conséquence de sécurité ; chaque 404 coûte une page Odoo complète (~0,3 s). FAIT (nginx-odoo-config 1.2) : `location` de `_odoo-common.conf` qui réécrit EN INTERNE vers `/web/image/website/1/app_icon/180x180` ; à tester sur DEV (`nginx -t`, `curl -sI`) avant PROD.
-- **Couleurs en vidéo inverse** : ne jamais compter sur `7;9x` (inverse d'un gris/noir du thème : noir sur noir chez Étienne). Fond ET texte explicites (liste blanche `107;30`, lieux `48;5;245;30` ou `47;30`).
+- **Couleurs en vidéo inverse** : ne jamais compter sur `7;9x` (inverse d'un gris/noir du thème : noir sur noir chez un administrateur). Fond ET texte explicites (liste blanche `107;30`, lieux `48;5;245;30` ou `47;30`).
 - Vocabulaire : jamais « sondage » (dire « tentative d'accès », « recherche de fichiers sensibles »).
 - Sortie en couleur : `[OK]` vert, `[SKIP]` et `[ATTN]` jaunes, `[FAIL]`/`[ERR...]` rouges - SEULEMENT dans un terminal.
 
@@ -210,8 +210,7 @@ de test (`helpers.py`), et le vrai instantané BBB (`/var/lib/nginx-tools/bbb-st
 - BBB : mise à jour de BBB selon `doc/bbb-upgrade.md` (`--update` avant ET après : sections AVANT / APRÈS, instantané
   `/var/lib/nginx-tools/bbb-state.json`) ; `nginx-hardening.sh --update` sur les deux serveurs, fail2ban démarré (`systemctl enable --now fail2ban`), `robots.txt` (`Disallow: /`) à
   vérifier, secret de l'API à renouveler (`bbb-conf --setsecret`), adresse dominante des refus 403 à enquêter.
-- SSH réservé à Tailscale (interface `tailscale0` + quatre adresses exactes, pas `100.64.0.0/10`) : recommandé, pas appliqué.
-- L'adresse du cellulaire de Étienne change : la mettre à jour dans `/etc/default/nginx-tools-white-list.conf` (puis `nginx-hardening.sh --update`).
+- L'adresse du cellulaire d'un administrateur change : la mettre à jour dans `/etc/default/nginx-tools-white-list.conf` (puis `nginx-hardening.sh --update`).
 
 ## 10. Régénérer `nginx-odoo-config.zip` (dans une autre discussion)
 

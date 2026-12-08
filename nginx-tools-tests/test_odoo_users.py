@@ -349,7 +349,7 @@ class VerificationCourriel(unittest.TestCase):
         self.assertTrue(m.check("x@gmial.com")["valid"])
         self.assertEqual(m.suggest("x@gmail,com"), "x@gmail.com")
         self.assertEqual(m.suggest("x@videotron.cq"), "x@videotron.ca")
-        for ok in ("jean@videotron.ca", "hugues.thibodeau@videotron.qc.ca", "o'brien@example.com", "a+b@sub.domaine.quebec"):
+        for ok in ("jean@videotron.ca", "jean.exemple@videotron.qc.ca", "o'brien@example.com", "a+b@sub.domaine.quebec"):
             with self.subTest(ok=ok):
                 self.assertIsNone(m.check(ok)["reason"])
                 self.assertIsNone(m.suggest(ok))

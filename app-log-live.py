@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.246.20261208.075645"
+__version__ = "1.247.20261208.090242"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4485,7 +4485,7 @@ class Bans:
         if not events or instant is None:
             return None
         # 1.205: a ban lifted before the instant (end of its bantime, or nginx-log-audit.sh --unban: "Unban" line of the same jail) no longer
-        # labels the line. 2026-11-20: 132.211.165.182, unbanned at 17:25 after its ban of 16:15, still shown "[banni : fail2ban 16:15:42]" at 21:01.
+        # labels the line. 2026-11-20: 11.211.165.182, unbanned at 17:25 after its ban of 16:15, still shown "[banni : fail2ban 16:15:42]" at 21:01.
         active = [(epoch, jail) for epoch, jail in events if epoch <= instant and instant - epoch <= self.BAN_LABEL_WINDOW
                   and not any(j == jail and epoch <= u <= instant for u, j in lifted)]
         return max(active) if active else None

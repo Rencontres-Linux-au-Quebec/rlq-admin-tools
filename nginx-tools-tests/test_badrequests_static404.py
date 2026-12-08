@@ -88,7 +88,7 @@ class Static404Ignored(unittest.TestCase):
         self.assertEqual(sum(ignoree(x, self.motifs) for x in lignes), 39)
 
     def test_prefixe_de_langue_du_site(self):
-        # 2.121: 132.211.165.182 (2026-11-20), the Apps menu after a change of language: icons asked under /en_CA/
+        # 2.121: 11.211.165.182 (2026-11-20), the Apps menu after a change of language: icons asked under /en_CA/
         for url in ("/en_CA/account_avatax_oca/static/description/icon.png", "/fr/openeducat_core/static/description/icon.png",
                     "/es_ES/web/image/9718-5bbd03e0/x.jpg", "/en_CA/web_editor/static/src/img/x.svg", "/en/web/assets/1/abc/web.assets_frontend.min.css"):
             with self.subTest(url=url):
