@@ -48,7 +48,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.32.20261207.081148"
+__version__ = "1.33.20261208.080034"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -58,7 +58,7 @@ GUEST_HINTS = [
     (r"permission denied \(publickey", "the SSH key is refused: the public key of root of this host must be in authorized_keys of the account on the machine"),
     (r"connection timed out|connection refused|no route to host", "the machine does not answer on this port: check the SSH port (Port in /root/.ssh/config), the firewall and the address"),
     (r"command not found|no such file or directory", "a program or a file is missing in the guest: copy the suite first (--guest-sync) or install the missing package"),
-    (r"courriel.{0,30}non configuré|mail.{0,30}not configured|--mail-setup|SMTP_HOST|NOTIFY_EMAIL_TO", "the mail notifications are not configured: in the guest, run nginx-hardening.sh --update --mail-setup (it sets SMTP_HOST and NOTIFY_EMAIL_TO)"),
+    (r"courriel.{0,30}non configur|mail.{0,30}not configured|--mail-setup|SMTP_HOST|NOTIFY_EMAIL_TO", "the mail notifications are not configured: in the guest, run nginx-hardening.sh --update --mail-setup (it sets SMTP_HOST and NOTIFY_EMAIL_TO)"),
     (r"nginx: \[emerg\]|nginx -t|configuration file .* test failed", "nginx refused the new configuration (the previous one was kept): run nginx -t in the guest to see the line in fault"),
     (r"Traceback \(most recent call last\)", "the program stopped on an internal error: send the complete output (path below) for analysis"),
     (r"a password is required|sudo: .*password", "sudo asks for a password: the account needs a sudoers rule without a password (system-hardening.sh --collect-account)"),
@@ -2731,10 +2731,12 @@ def guest_run(args, names, running):
         level = "bad" if code not in (0,) or fails else "warn" if warns else "ok"
         print(f"  {tag(level)} {vmid} ({name}): exit code {code}, {human_duration(int(seconds))} · {len(fails)} failures, {len(warns)} warnings" + (f" · {summary}" if summary else ""))
         fail_re, warn_re = re.compile(r"\[(?:FAIL|ÉCHEC)\]"), re.compile(r"\[(?:ATTN|WARN|ATTENTION)\]")
-        for label, items, total in (("failures", tagged_with_detail(out, fail_re), len(fails)), ("warnings", tagged_with_detail(out, warn_re), len(warns))):
+        # 1.33: the whole label is written here, as in the catalog (an f-string hid it from the catalog check)
+        for label, items, total in (("      failures:", tagged_with_detail(out, fail_re), len(fails)),
+                                    ("      warnings:", tagged_with_detail(out, warn_re), len(warns))):
             if not items:
                 continue
-            print(f"      {label}:")                                      # 1.31: the warnings too, each with its detail
+            print(label)                                                     # 1.31: the warnings too, each with its detail
             for line, detail in items:
                 print(f"        {line[:200]}")
                 for d in detail:
