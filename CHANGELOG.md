@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.122.20261207.185042 - --unban-low-score reads the results table (24 hours), investigates only the other addresses
+
+- Title: --unban-low-score uses the results table like --unban-check: an address investigated less than CACHE_HEURES hours ago (same program version) is not investigated again.
+- Reason for the request: --unban-low-score took a long time (181 banned addresses investigated again at each run), while the table already held their results.
+- Changes: nginx-log-audit.sh: cache_enquete also works with --unban-low-score; the batch of --unban-low-score only investigates the addresses that the table does not answer, the others are read from the table (lire_enquete); --cache-heures and --refresh help texts (French and English catalogue) mention --unban-low-score. SCRIPT_VERSION set to 2.122.20261207.185042.
+- Bugs fixed: symptom: every run of --unban-low-score investigated all banned addresses again. Diagnosis: the cache was only checked in verdict_par_enquete and in section 6 of --unban-check; the batch of --unban-low-score (enqueter_lot) never read the table. Correction: the table is read first for every banned address; the batch runs only for the others.
+- Safeguards and edge cases: the same rules as --unban-check: an address protected now (white list, team, CDN) is always investigated; a result of another program version is not reused; --refresh and --cache-heures 0 investigate everything; the lift still needs the verdict LEVER LE BANNISSEMENT, and the confirmation is asked as before. An address answered by the table shows the short block of the cache, not the full output of --investigate.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; manual run as root with a fake iptables list and a temporary results table: first run investigated 2 addresses and read 1 from the table, second run investigated none and read all 3.
+- Action required: the first run after the update investigates every address again (the table holds the previous version); the following runs are fast.
+
 ### 2.121.20261207.184415 - --table cut to the terminal width; BILAN lines aligned and coloured
 
 - Title: in a terminal, --table cuts each line to the number of columns; the BILAN block of --unban-check shows one aligned, coloured line per counter.
