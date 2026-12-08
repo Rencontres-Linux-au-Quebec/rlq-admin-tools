@@ -8995,6 +8995,17 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.129.20261208.072655 - Hosting and cloud bans last 30 days instead of 365
+
+- Title: hosting and cloud bans last 30 days instead of 365.
+- Reason for the request: after a ban of a Microsoft (Azure) address for 365 days, the administrator asked for a shorter duration for hosting and cloud addresses: such addresses are reassigned to other customers, so a long ban can block a legitimate visitor for a year.
+- Changes: BAN_DAYS_HOSTING default 30 (was 365), in the script, its help (`--ban-days-hosting`, default 30), the comments of the header and the configuration examples (doc/en and doc/fr, nginx-log-audit.conf.example); the documentation (doc/en and doc/fr, 02-nginx-log-audit.md) gives 30 days for hosting. BAN_DAYS_ISP (90) and BAN_DAYS_OTHER (365) are unchanged. Files: nginx-log-audit.sh, nginx-tools-tests/test_nginx_log_audit.py, doc/en/02-nginx-log-audit.md, doc/fr/02-nginx-log-audit.md, doc/en/nginx-log-audit.conf.example, doc/fr/nginx-log-audit.conf.example.
+- Bugs fixed: none.
+- Safeguards and edge cases: only new bans use the new default; the expiry date of each ban is written in bans.tsv when it is recorded, so existing bans keep their date. The value can still be set to any number of days (0 = no expiry) with `--ban-days-hosting` or `BAN_DAYS_HOSTING` in the configuration file.
+- Checks performed: `bash -n nginx-log-audit.sh`; tests of the 2.73 expiry (hosting) and of the investigation verdict updated to 30 days.
+- Action required: none. To keep 365 days, set `BAN_DAYS_HOSTING=365` in /etc/default/nginx-log-audit.conf.
+
+### 2.127.20261208.071046 - Manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent
 ### 2.128.20261208.072647 - Manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent
 
 - Title: manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent.

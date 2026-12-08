@@ -49,7 +49,7 @@
 #                        the program), the CrowdSec community list (ipset, and an exception in /etc/default/sync-crowdsec-blocklist.allow so that
 #                        the next synchronisation does not block it again). Asks for confirmation like --ban (skipped with --yes).
 #   - --ban-days N    : (2.73) duration in days of THIS ban, whatever the origin of the address (0 = no expiry). Without it, the duration
-#                        depends on the origin: --ban-days-hosting (BAN_DAYS_HOSTING, default 365: hosting provider, cloud), --ban-days-isp
+#                        depends on the origin: --ban-days-hosting (BAN_DAYS_HOSTING, default 30: hosting provider, cloud), --ban-days-isp
 #                        (BAN_DAYS_ISP, default 90: access provider, address reassigned more often), --ban-days-other (BAN_DAYS_OTHER, default
 #                        365: origin unknown). The expiry date is written in bans.tsv (columns 6 and 7: expiry, origin).
 #   - --unban-expired : (2.73) lifts the manual bans whose expiry date has passed (preview, then one question; --yes: none). A ban
@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.128.20261208.072647"
+readonly SCRIPT_VERSION="2.129.20261208.072655"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -225,7 +225,7 @@ DO_UNBAN_RECOMMENDED=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
 DO_UNBAN_EXPIRED=0       # 2.73 --unban-expired: lift the manual bans whose expiry date has passed
 BAN_DAYS=""              # 2.73 --ban-days N: duration of THIS ban (any origin); empty = by origin (below)
-BAN_DAYS_HOSTING=365     # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING)
+BAN_DAYS_HOSTING=30      # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING); 2.129: 30 days (was 365)
 BAN_DAYS_ISP=90          # 2.73 access provider: addresses reassigned to other customers more often (BAN_DAYS_ISP)
 BAN_DAYS_OTHER=365       # 2.73 origin unknown (BAN_DAYS_OTHER)
 # Set by investigate_and_propose: ENQUETE_INCOHERENTE=1 when the address changed during the investigation (no verdict then);
@@ -400,7 +400,7 @@ Options (par ordre alphabétique) :
   --app NAME                   application derrière nginx (profil apps/NAME.conf : odoo, bbb…) ; détectée par défaut
   --ban IP                     bannir IP au pare-feu (preuves affichées, justification et confirmation demandées)
   --ban-days N                 avec --ban : durée de CE bannissement en jours, quelle que soit la provenance (0 : sans expiration)
-  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 365 ; 0 : sans expiration)
+  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)
   --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
   --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)

@@ -84,7 +84,7 @@ A firewall ban is no longer permanent: an address changes hands over time (a clo
 
 | Origin | Recognized by | Key (option) | Default |
 |---|---|---|---|
-| hosting provider, cloud | reverse DNS (AWS, OVH, Vultr...) or owner of the block (RDAP) | `BAN_DAYS_HOSTING` (`--ban-days-hosting`) | 365 days |
+| hosting provider, cloud | reverse DNS (AWS, OVH, Vultr...) or owner of the block (RDAP) | `BAN_DAYS_HOSTING` (`--ban-days-hosting`) | 30 days |
 | access provider | reverse DNS of a subscriber line (dsl, cable, pool, dyn..., or the address written in the name) | `BAN_DAYS_ISP` (`--ban-days-isp`) | 90 days |
 | unknown | neither | `BAN_DAYS_OTHER` (`--ban-days-other`) | 365 days |
 
@@ -109,7 +109,7 @@ Options (in alphabetical order):
   --app NAME                   application behind nginx (profile apps/NAME.conf: odoo, bbb…); detected by default
   --ban IP                     ban IP at the firewall (evidence shown, justification and confirmation asked)
   --ban-days N                 with --ban: duration of THIS ban in days, whatever the origin (0: no expiry)
-  --ban-days-hosting N         duration of a ban of a hosting or cloud address, in days (default: 365; 0: no expiry)
+  --ban-days-hosting N         duration of a ban of a hosting or cloud address, in days (default: 30; 0: no expiry)
   --ban-days-isp N             duration of a ban of an access provider address, in days (default: 90; 0: no expiry)
   --ban-days-other N           duration of a ban of an address of unknown origin, in days (default: 365; 0: no expiry)
   --ban-history                journal of the bans and lifts, manual and automatic (fail2ban): date, time, justification, origin (read-only)

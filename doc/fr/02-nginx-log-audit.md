@@ -59,7 +59,7 @@ Verdicts de `--investigate` :
 | LEVER LE BANNISSEMENT | adresse bannie sans signe d'hostilité |
 | AUCUNE ACTION | rien à signaler |
 
-La durée d'un bannissement dépend de la **provenance** de l'adresse : hébergeur ou nuage 365 jours, fournisseur d'accès 90 jours, inconnue 365 jours. Ces valeurs se règlent avec `--ban-days-hosting`, `--ban-days-isp` et `--ban-days-other` (0 = sans expiration).
+La durée d'un bannissement dépend de la **provenance** de l'adresse : hébergeur ou nuage 30 jours, fournisseur d'accès 90 jours, inconnue 365 jours. Ces valeurs se règlent avec `--ban-days-hosting`, `--ban-days-isp` et `--ban-days-other` (0 = sans expiration).
 
 ## Options avancées (root ou rôle sudo)
 
@@ -192,7 +192,7 @@ Options (par ordre alphabétique) :
   --app NAME                   application derrière nginx (profil apps/NAME.conf : odoo, bbb…) ; détectée par défaut
   --ban IP                     bannir IP au pare-feu (preuves affichées, justification et confirmation demandées)
   --ban-days N                 avec --ban : durée de CE bannissement en jours, quelle que soit la provenance (0 : sans expiration)
-  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 365 ; 0 : sans expiration)
+  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)
   --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
   --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)

@@ -17,7 +17,7 @@
 #APP=
 # --ban-days-hosting : durée en jours d'un bannissement au pare-feu d'une adresse d'hébergeur ou de nuage (AWS, Vultr, OVH...), reconnue par le DNS inverse
 # ou le propriétaire du bloc (RDAP). Une telle adresse change de locataire avec le temps : le bannissement expire. 0 = sans expiration.
-#BAN_DAYS_HOSTING=365
+#BAN_DAYS_HOSTING=30
 # --ban-days-isp : durée en jours pour une adresse de fournisseur d'accès (ligne d'abonné : réattribuée plus souvent). 0 = sans expiration.
 #BAN_DAYS_ISP=90
 # --ban-days-other : durée en jours pour une adresse de provenance inconnue. 0 = sans expiration.

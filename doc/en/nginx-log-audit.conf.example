@@ -17,7 +17,7 @@
 #APP=
 # --ban-days-hosting: duration in days of a firewall ban of a hosting or cloud address (AWS, Vultr, OVH...), recognized by the reverse DNS
 # or the owner of the block (RDAP). Such an address changes tenant over time: the ban expires. 0 = no expiry.
-#BAN_DAYS_HOSTING=365
+#BAN_DAYS_HOSTING=30
 # --ban-days-isp: duration in days for an access provider address (subscriber line: reassigned more often). 0 = no expiry.
 #BAN_DAYS_ISP=90
 # --ban-days-other: duration in days for an address of unknown origin. 0 = no expiry.

@@ -1395,9 +1395,9 @@ class ChkNginxLogs273(ChkNginxLogs):
         self._preuves_sqli("11.22.62.38")                                  # reverse DNS: ec2-...amazonaws.com
         rc, out, err = self.run_cmd(["bash", self.prog, "--ban", "11.22.62.38", "--yes"])
         self.assertEqual(rc, 0, out + err)
-        jour = (datetime.datetime.now() + datetime.timedelta(days=365)).strftime("%Y-%m-%d")
+        jour = (datetime.datetime.now() + datetime.timedelta(days=30)).strftime("%Y-%m-%d")
         self.assertIn(f"jusqu'au {jour}", out)
-        self.assertIn("(365 jours, BAN_DAYS_HOSTING)", out)
+        self.assertIn("(30 jours, BAN_DAYS_HOSTING)", out)
         self.assertIn("Provenance : hébergeur : ec2-11-22-62-38.us-east-2.compute.amazonaws.com.", out)
         banni = [c for c in self.lignes_journal("11.22.62.38") if c[1] == "banni"][-1]
         self.assertTrue(banni[5].startswith(jour), banni)
@@ -1581,7 +1581,7 @@ class ChkNginxLogs278(ChkNginxLogs):
         self.assertIn("Serveur loué chez un hébergeur : TC-DATACENTER-LIMITED", out)
         self.assertIn("Type d'adresse : hébergeur (TC-DATACENTER-LIMITED)", out)
         self.assertIn("Verdict : BANNIR", out)
-        self.assertIn("durée : 365 jours (BAN_DAYS_HOSTING) ; hébergeur : TC-DATACENTER-LIMITED", out)
+        self.assertIn("durée : 30 jours (BAN_DAYS_HOSTING) ; hébergeur : TC-DATACENTER-LIMITED", out)
         self.assertIn("Commande : nginx-log-audit.sh --ban 11.138.12.41", out)
         self.assertIn("Score 3/7 : bannissement recommandé.", out)       # the --ban gate still finds its line
 
