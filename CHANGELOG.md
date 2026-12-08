@@ -6098,6 +6098,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 1.44.20261208.080121 - English translation of the removal of modules without code
+
+- Title: English translation of the removal of modules without code.
+- Reason for the request: the test test_i18n (catalog of each Bash program) failed: three texts had no entry in lang/odoo-update-module.en.po.
+- Changes: lang/odoo-update-module.en.po: three entries added (the removal of the uninstalled modules without code on disk translated; the Perl variable {CE} and the Odoo model name ir.module.module declared identical). Version set to 1.44.20261208.080121.
+- Bugs fixed: symptom: in English, the step "retrait des modules non installés sans code sur le disque" stayed in French; diagnosis: message added without catalog entry; correction: entry added.
+- Safeguards and edge cases: catalog entries only; an entry identical in both languages is declared with the same text (file names, internal values).
+- Checks performed: test_i18n: no missing message for odoo-update-module.
+- Action required: none.
+
 ### 1.43.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.

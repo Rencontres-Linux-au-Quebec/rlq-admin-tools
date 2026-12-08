@@ -1161,3 +1161,12 @@ msgstr ": the Apps menu no longer asks for their icon"
 
 msgid "  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)"
 msgstr "  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)"
+
+msgid "{CE}"
+msgstr "{CE}"
+
+msgid "ir.module.module"
+msgstr "ir.module.module"
+
+msgid "retrait des modules non installés sans code sur le disque (après confirmation)"
+msgstr "removal of the uninstalled modules without code on disk (after confirmation)"
