@@ -70,7 +70,7 @@ sudo nginx-log-audit.sh --ban 203.0.113.7 --reason "scanner de fichiers .env"
 sudo nginx-log-audit.sh --ban 203.0.113.7 --ban-days 30 --reason "test"   # durée de ce bannissement seulement
 sudo nginx-log-audit.sh --unban 203.0.113.7 --reason "vérifié : navigation normale"
 sudo nginx-log-audit.sh --unban-expired          # lève les bannissements dont l'échéance est passée (aperçu, puis confirmation)
-sudo nginx-log-audit.sh --unban-low-score        # liste les adresses bannies que l'enquête recommande de lever
+sudo nginx-log-audit.sh --unban-recommended        # liste les adresses bannies que l'enquête recommande de lever
 nginx-log-audit.sh --export-bans > bans.txt      # exporter les bannissements manuels
 sudo nginx-log-audit.sh --import-bans bans.txt   # importer (aperçu, puis confirmation)
 ```
@@ -236,7 +236,7 @@ Options (par ordre alphabétique) :
   --unban-cdn                  lever les bannissements des adresses Cloudflare (aperçu, puis confirmation)
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
-  --unban-low-score            lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir
+  --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)
   -v, --verbose                affiche chaque commande lancée
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
                                normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS

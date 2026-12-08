@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.124.20261207.195133 - --unban-low-score renamed --unban-recommended (old name still accepted)
+
+- Title: the option that lists banned addresses whose --investigate verdict is LEVER LE BANNISSEMENT is renamed --unban-recommended.
+- Reason for the request: the administrator found the name misleading. The option does not filter on a score below 3: it lists banned addresses that have no strong sign of hostility (or that are protected or a verified search engine, etc.), whatever their score.
+- Changes: nginx-log-audit.sh: --unban-low-score is now --unban-recommended (variable DO_UNBAN_RECOMMENDED, comments, messages, the relaunch reasons written to the ban history, help). The old name is still accepted in the option parser, so existing commands, cron lines and the sudo roles keep working; the help line says "(ancien nom : --unban-low-score)". The help list stays in alphabetical order (after --unban-expired). lang/nginx-log-audit.en.po: the renamed messages and the help line. doc/en/02-nginx-log-audit.md, doc/fr/02-nginx-log-audit.md, doc/en/nginx-log-audit.conf.example: the new name. nginx-tools-tests: the existing tests call the new name; new test module test_unban_recommended.py. SCRIPT_VERSION set to 2.124.20261207.195133.
+- Bugs fixed: none.
+- Safeguards and edge cases: no behaviour change; the verdicts and the lift rules are the same. Only the name changes. The history entries of earlier versions keep the old name on purpose.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; --help shows the new option in alphabetical order; test_unban_recommended, test_bloc_env and test_ban_gate OK; test_i18n, test_conventions, test_docs and test_config_defaut: the same failures as on main before this change.
+- Action required: none. Scripts and cron lines using --unban-low-score still work; update them when convenient to --unban-recommended.
+
 ### 2.123.20261207.190506 - --investigate checks the other addresses of the same /24 block for .env requests
 
 - Title: --investigate lists the other addresses of the investigated address's /24 block that request .env files, over the whole history.

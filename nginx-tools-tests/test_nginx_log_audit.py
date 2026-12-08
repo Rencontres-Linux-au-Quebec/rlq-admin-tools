@@ -267,9 +267,9 @@ class ChkNginxLogs(EnvTest):
         self.assertIn(". . .", lignes, "un point par journal lu attendu")
         self.assertNotIn(". . . .", lignes)
 
-    @unittest.skipUnless(os.geteuid() == 0, "--unban-low-score exige root")
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")
     def test_unban_low_score_leve_seulement_si_unban_check_recommande(self):
-        """2.85 : --unban-low-score applique le verdict de --investigate (sous-processus : le même code, aucune logique propre).
+        """2.85 : --unban-recommended applique le verdict de --investigate (sous-processus : le même code, aucune logique propre).
         Une IP dont le verdict n'est pas LEVER LE BANNISSEMENT n'est JAMAIS levée ; l'autre l'est avec --yes.
         Une étape par adresse est affichée (erreur standard, terminal ou --verbose), et le score est celui de l'enquête."""
         garder = "11.89.160.73"      # 3 refus sur le site : indices d'hostilité, verdict « garder »
@@ -280,7 +280,7 @@ class ChkNginxLogs(EnvTest):
                                      f'"status jail-a") echo "|- Banned IP list:\t{garder} {lever}"; echo \'`- File list:\t{self.logs}/odoo-catchall-444.log\';; '
                                      f'"set jail-a") echo "$*" >> {self.d}/f2b-set.log;; '
                                      f'*) exit 0;; esac')
-        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-low-score", "--no-prompt", "--yes", "--verbose"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-recommended", "--no-prompt", "--yes", "--verbose"])
         self.assertEqual(rc, 0, err)
         self.assertRegex(out, r"\s" + re.escape(garder) + r"\s+\d/7\s+(BANNIR|LAISSER À FAIL2BAN|GARDER LE BANNISSEMENT)\s+fail2ban:jail-a\n", out)
         self.assertRegex(out, r"\s" + re.escape(lever) + r"\s+\d/7\s+LEVER LE BANNISSEMENT\s+fail2ban:jail-a\n", out)
@@ -295,9 +295,9 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("Enquêtes avant la levée", out)
         self.assertEqual(out.count("     Verdict : "), 2, "le bloc de l'enquête (résumé, puis résultat complet) n'est affiché que pour l'IP à lever")
         self.assertLess(out.index("Enquêtes avant la levée"), out.index("levée (jail"))
-        self.assertNotIn("Commandes à lancer", out, "--unban-low-score agit lui-même : pas de commandes à copier")
+        self.assertNotIn("Commandes à lancer", out, "--unban-recommended agit lui-même : pas de commandes à copier")
 
-    @unittest.skipUnless(os.geteuid() == 0, "--unban-low-score exige root")
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")
     def test_unban_low_score_question_stricte_o_ou_n(self):
         """2.87 : la question de levée n'a pas de réponse par défaut : une réponse autre que o/n est redemandée ; n laisse l'IP bannie ; o la lève et l'affiche."""
         lever = "11.89.160.80"
@@ -306,7 +306,7 @@ class ChkNginxLogs(EnvTest):
                                      f'"status jail-a") echo "|- Banned IP list:\t{lever}"; echo \'`- File list:\t{self.logs}/odoo-catchall-444.log\';; '
                                      f'"set jail-a") echo "$*" >> {self.d}/f2b-set.log;; '
                                      f'*) exit 0;; esac')
-        texte, _ = self.run_pty(["bash", self.prog, "prod", "--unban-low-score"],
+        texte, _ = self.run_pty(["bash", self.prog, "prod", "--unban-recommended"],
                                 [(b"[o/n]", b"peut-etre\r", 1.0), ("Réponse attendue".encode(), b"o\r", 1.0)], timeout=120)
         self.assertIn("Réponse attendue : o (oui) ou n (non).", texte)
         self.assertIn(f"Résultat complet de nginx-log-audit.sh --investigate {lever}", texte)          # 2.89: the whole investigation above the question
@@ -320,7 +320,7 @@ class ChkNginxLogs(EnvTest):
         """2.87 : une IP dont l'enquête dit BANNIR reçoit une question (jamais automatique) ; --yes ou sans terminal : seulement la commande --ban."""
         with open(self.prog, encoding="utf-8") as f:
             src = f.read()
-        bloc = src[src.index("# --- --unban-low-score :"):src.index("# --- --unban-expired")]
+        bloc = src[src.index("# --- --unban-recommended :"):src.index("# --- --unban-expired")]
         self.assertIn('BAN_IPS+=("$ip")', bloc)
         self.assertIn('demander_oui_strict "Bannir durablement $ip', bloc)
         self.assertIn('relancer_action --ban "$ip" --yes', bloc)
@@ -328,7 +328,7 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("nginx-log-audit.sh --ban $ip", bloc)
         self.assertNotIn('demander_oui "Débannir', bloc, "la question de levée est stricte")
 
-    @unittest.skipUnless(os.geteuid() == 0, "--unban-low-score exige root")
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")
     def test_unban_low_score_lit_les_journaux_une_seule_fois(self):
         """2.88 : le journal d'Odoo (journalctl, 100 jours) est lu UNE fois pour toutes les adresses, pas une fois par enquête ;
         les enquêtes tournent en parallèle et le verdict reste celui de --investigate."""
@@ -339,7 +339,7 @@ class ChkNginxLogs(EnvTest):
         self.mock("fail2ban-client", f'case "$1 $2" in "ping ") exit 0;; "status ") echo \'`- Jail list:\tjail-a\';; '
                                      f'"status jail-a") echo "|- Banned IP list:\t{" ".join(ips)}"; echo \'`- File list:\t{self.logs}/odoo-catchall-444.log\';; '
                                      f'*) exit 0;; esac')
-        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-low-score", "--no-prompt", "--verbose"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-recommended", "--no-prompt", "--verbose"])
         self.assertEqual(rc, 0, err)
         with open(f"{self.d}/journalctl.count") as f:
             self.assertEqual(len(f.read().split()), 1, "journalctl lu une seule fois pour les 3 adresses")
@@ -347,14 +347,14 @@ class ChkNginxLogs(EnvTest):
             self.assertRegex(out, r"\s" + re.escape(ip) + r"\s+\d/7\s+\S", out)
         self.assertIn("Lecture unique des journaux pour les 3 adresses", err)
 
-    @unittest.skipUnless(os.geteuid() == 0, "--unban-low-score exige root")
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")
     def test_unban_low_score_sans_ip_a_lever_sort_sans_erreur(self):
         """2.89 : aucune levée recommandée : code 0 et pas de « ARRÊT INATTENDU » (le piège de sortie rendait 123 quand kill échouait)."""
         garder = "11.89.160.73"
         self.add(*(acc(garder, "25/Sep/2026", f"07:12:1{k}", f"{p}?x={k}", 403, "curl/8.5.0") for k, p in enumerate(["/.env", "/.git/config", "/wp-admin/"] * 2)))
         self.mock("fail2ban-client", f'case "$1 $2" in "ping ") exit 0;; "status ") echo \'`- Jail list:\tjail-a\';; '
                                      f'"status jail-a") echo "|- Banned IP list:\t{garder}"; echo \'`- File list:\t{self.logs}/odoo-catchall-444.log\';; *) exit 0;; esac')
-        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-low-score", "--no-prompt"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-recommended", "--no-prompt"])
         self.assertEqual(rc, 0, err)
         self.assertNotIn("ARRÊT INATTENDU", err)
 
@@ -362,7 +362,7 @@ class ChkNginxLogs(EnvTest):
         """2.90 : avant chaque question, les URL suspectes (refus de nginx, pages sensibles du site, capteur catch-all) qui ont pu causer le bannissement."""
         with open(self.prog, encoding="utf-8") as f:
             src = f.read()
-        bloc = src[src.index("# --- --unban-low-score :"):src.index("# --- --unban-expired")]
+        bloc = src[src.index("# --- --unban-recommended :"):src.index("# --- --unban-expired")]
         self.assertEqual(bloc.count("URL suspectes à l'origine du bannissement"), 2, "avant la question de levée et avant la question de bannissement")
         self.assertEqual(bloc.count('URLS_OF["$ip"]=$(urls_suspectes_ip "$ip")'), 2)
         fonction = src[src.index("urls_suspectes_ip() {"):src.index("lire_enquete() {")]
@@ -373,18 +373,18 @@ class ChkNginxLogs(EnvTest):
         """2.81 : le code ne lève une adresse que si l'enquête dit « LEVER LE BANNISSEMENT », même avec --yes."""
         with open(self.prog, encoding="utf-8") as f:
             src = f.read()
-        bloc = src[src.index("# --- --unban-low-score :"):src.index("# --- --unban-expired")]
+        bloc = src[src.index("# --- --unban-recommended :"):src.index("# --- --unban-expired")]
         self.assertIn('VERDICT_OF[$ip]:-}" != "LEVER LE BANNISSEMENT"', bloc)
         self.assertLess(bloc.index("verdict_par_enquete"), bloc.index('VERDICT_OF[$ip]:-}" != "LEVER'))
         self.assertLess(bloc.index('VERDICT_OF[$ip]:-}" != "LEVER'), bloc.index('if [[ "$ASSUME_YES" == "1" ]]'))
         self.assertNotIn("evaluer_bannissement", bloc, "2.85: no logic of its own, only the investigation")
 
-    @unittest.skipUnless(os.geteuid() == 0, "--unban-low-score exige root")
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")
     def test_unban_low_score_ordre_numerique_des_ip(self):
         """2.51 : les IP sont listées dans l'ordre numérique (13.x avant 104.x), pas dans l'ordre alphabétique."""
         self.mock("fail2ban-client", 'case "$1 $2" in "ping ") exit 0;; "status ") echo \'`- Jail list:\tjail-a\';; '
                                      '"status jail-a") echo "|- Banned IP list:\t104.8.8.8 13.8.8.8 9.1.1.1";; *) exit 0;; esac')
-        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-low-score", "--no-prompt"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-recommended", "--no-prompt"])
         self.assertEqual(rc, 0, err)
         ordre = [out.index(ip) for ip in ("9.1.1.1", "13.8.8.8", "104.8.8.8")]
         self.assertEqual(ordre, sorted(ordre), "ordre numérique attendu : 9.x, 13.x, 104.x")
@@ -1724,7 +1724,7 @@ class ChkNginxLogs282(ChkNginxLogs274):
 
 
 class ChkNginxLogs285(ChkNginxLogs282):
-    """2.85 : --unban-low-score et --unban-check donnent le verdict de --investigate (une seule logique) ; le score est le 6e champ du RÉSUMÉ ;
+    """2.85 : --unban-recommended et --unban-check donnent le verdict de --investigate (une seule logique) ; le score est le 6e champ du RÉSUMÉ ;
     une injection SQL garde un bannissement dans --investigate comme ailleurs."""
 
     def _banni(self, ip):
@@ -1755,9 +1755,9 @@ class ChkNginxLogs285(ChkNginxLogs282):
         self.assertIn("injection SQL dans les journaux", out)
         self.assertNotIn("Verdict : LEVER", out)
 
-    @unittest.skipUnless(os.geteuid() == 0, "--unban-low-score exige root")
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")
     def test_285_low_score_et_investigate_disent_la_meme_chose(self):
-        """The case of 2026-11-03: --unban-low-score said 0/7 (lift) where --investigate said 3/7 (BANNIR). Same verdict and same score now."""
+        """The case of 2026-11-03: --unban-recommended said 0/7 (lift) where --investigate said 3/7 (BANNIR). Same verdict and same score now."""
         ip = "11.89.160.92"
         self.add(*(acc(ip, "03/Nov/2026", "09:49:3" + str(k % 10), p, 404, CHROME) for k, p in enumerate(
             ["/.env", "/.env.production", "/.gitlab-ci.yml", "/backend/.env", "/deploy.sh", "/wp-login.php", "/WEB-INF/web.xml", "/", "/", "/x"])))
@@ -1766,7 +1766,7 @@ class ChkNginxLogs285(ChkNginxLogs282):
         _, inv, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
         verdict = re.search(r"Verdict : (.+)", inv).group(1).strip()
         score = re.search(r"Score (\d)/7", inv).group(1)
-        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-low-score", "--no-prompt", "--yes"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-recommended", "--no-prompt", "--yes"])
         self.assertEqual(rc, 0, err)
         self.assertRegex(out, r"\s" + re.escape(ip) + r"\s+" + score + r"/7\s+" + re.escape(verdict) + r"\s")
         self.assertNotIn("levée (jail", out, "an address that --investigate keeps is never lifted")

@@ -4,7 +4,7 @@ NATURE_TESTS = "conformité"   # runs the program on fake per-domain logs, curl 
 # Tests of nginx-log-audit.sh 2.106: the YunoHost profile names its logs with a pattern ("*-access.log", "*-error.log": one log
 # per domain). Before 2.106 the pattern was taken as a file name: "ERREUR: impossible de lire /var/log/nginx/*-access.log".
 # Covered: the logs of every domain are read (an address that probes two domains is seen whole), the snapshot is sorted by
-# time, the new lines are tracked per file (a line added to one domain only is read once), --unban-low-score runs.
+# time, the new lines are tracked per file (a line added to one domain only is read once), --unban-recommended runs.
 import os
 import re
 import shutil
@@ -86,7 +86,7 @@ class JournauxParDomaine(Base):
             self.assertEqual(f.read().strip(), "2")
 
     def test_levee_des_scores_faibles(self):
-        rc, sortie = self.lancer("--unban-low-score")
+        rc, sortie = self.lancer("--unban-recommended")
         self.assertNotIn("impossible de lire", sortie)
         self.assertNotIn("ARRÊT INATTENDU", sortie)
 

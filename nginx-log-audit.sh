@@ -15,7 +15,7 @@
 # Usage : nginx-log-audit.sh [dev|lab|prod] [-v|--verbose] [--ip ADRESSE] [--init] [--init-all] [--stats] [--last HEURES]
 #                            [--details] [--fail2ban] [--ban IP [--yes] [--reason TEXT]] [--unban IP] [--ban-history] [--investigate IP [IP...]] [--evidence IP]
 #                            [--ban-days N] [--ban-days-hosting N] [--ban-days-isp N] [--ban-days-other N] [--unban-expired]
-#                            [--unban-check] [--unban-cdn] [--unban-low-score] [--ban-threshold N] [--page-burst N] [--parallel-threshold N] [--no-prompt] [--version]
+#                            [--unban-check] [--unban-cdn] [--unban-recommended] [--ban-threshold N] [--page-burst N] [--parallel-threshold N] [--no-prompt] [--version]
 #                            [--changelog]
 #   - [dev|lab|prod]  : optional, auto-detected from the files present in /var/log/nginx/.
 #   - -v/--verbose    : affiche aussi la commande shell exacte utilisee pour chaque verification.
@@ -103,7 +103,7 @@
 #   - --unban-cdn     : lists the BANS (fail2ban and manual firewall) of addresses inside Cloudflare's published ranges
 #                        (nginx/cdn/cloudflare-ips.txt), shows a preview, then asks ONCE before lifting them
 #                        (--yes: no question; no terminal: preview only). Protected addresses are never lifted.
-#   - --unban-low-score : liste les IP BANNIES (fail2ban et pare-feu manuel) dont --investigate recommande la LEVEE
+#   - --unban-recommended : liste les IP BANNIES (fail2ban et pare-feu manuel) dont --investigate recommande la LEVEE
 #                        (same verdict, same process, logs read once); asks for each one whether it can be unbanned
 #                        (--yes: without question; without terminal: list only). The score is shown for information.
 #   - --version       : affiche la version et quitte.
@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.123.20261207.190506"
+readonly SCRIPT_VERSION="2.124.20261207.195133"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -221,7 +221,7 @@ resultats_afficher_chemin() {
 }
 DO_UNBAN_CHECK=0
 REFRESH=0; CACHE_HEURES=24          # 2.119: --unban-check reuses a result of the table up to CACHE_HEURES old; --refresh forces investigations
-DO_UNBAN_LOW_SCORE=0
+DO_UNBAN_RECOMMENDED=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
 DO_UNBAN_EXPIRED=0       # 2.73 --unban-expired: lift the manual bans whose expiry date has passed
 BAN_DAYS=""              # 2.73 --ban-days N: duration of THIS ban (any origin); empty = by origin (below)
@@ -341,7 +341,7 @@ while [[ $# -gt 0 ]]; do
         --refresh) REFRESH=1; shift ;;
         --cache-heures) CACHE_HEURES="${2:-}"; shift 2 ;;
         --unban-cdn) DO_UNBAN_CDN=1; shift ;;
-        --unban-low-score) DO_UNBAN_LOW_SCORE=1; shift ;;
+        --unban-recommended|--unban-low-score) DO_UNBAN_RECOMMENDED=1; shift ;;      # 2.124: former name, still accepted
         --unban-expired) DO_UNBAN_EXPIRED=1; shift ;;
         --ban-days) BAN_DAYS="${2:-}"; shift 2 ;;
         --ban-days-hosting) BAN_DAYS_HOSTING="${2:-}"; shift 2 ;;
@@ -405,7 +405,7 @@ Options (par ordre alphabétique) :
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
-  --cache-heures N             avec --unban-check et --unban-low-score : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
+  --cache-heures N             avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -434,7 +434,7 @@ Options (par ordre alphabétique) :
   --page-burst N               pages distinctes en 10 s à partir desquelles l'indice « rafale » est retenu
   --parallel-threshold N        requêtes dynamiques d'une même IP dans la même seconde à partir desquelles la section [11] les signale (défaut : 5)
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
-  --refresh                    avec --unban-check et --unban-low-score : refaire toutes les enquêtes, sans utiliser la table
+  --refresh                    avec --unban-check et --unban-recommended : refaire toutes les enquêtes, sans utiliser la table
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
   --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
@@ -448,7 +448,7 @@ Options (par ordre alphabétique) :
   --unban-cdn                  lever les bannissements des adresses Cloudflare (aperçu, puis confirmation)
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
-  --unban-low-score            lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir
+  --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)
   --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   -v, --verbose                affiche chaque commande lancée
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
@@ -914,12 +914,12 @@ resultats_marquer() {
     python3 "$RESULTATS_PY" --marquer "$1" "$2" >/dev/null 2>&1 || true
 }
 
-# 2.119: cache_enquete IP SORTIE RESUME : in --unban-check and --unban-low-score (2.122; without --refresh), an address investigated less than CACHE_HEURES hours ago
+# 2.119: cache_enquete IP SORTIE RESUME : in --unban-check and --unban-recommended (2.122; without --refresh), an address investigated less than CACHE_HEURES hours ago
 # keeps its result from the table: SORTIE and RESUME are filled as the output of --investigate would fill them. Returns 1 when there is no
 # usable result (the investigation runs as before).
 cache_enquete() {
     local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date prot
-    [[ ( "$DO_UNBAN_CHECK" == "1" || "$DO_UNBAN_LOW_SCORE" == "1" ) && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
+    [[ ( "$DO_UNBAN_CHECK" == "1" || "$DO_UNBAN_RECOMMENDED" == "1" ) && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
     command -v python3 >/dev/null 2>&1 || return 1
     # 2.120: an address that is protected now (white list, team, CDN...) is never answered from the cache: the investigation decides.
     if prot=$(protected_ip_reason "$ip") && [[ -n "$prot" ]]; then return 1; fi
@@ -1098,7 +1098,7 @@ PREUVES_VERDICT=""   # 2.69: "justifie" | "examiner" | "aucune" (verdict des pre
 # Fichiers du plus ancien au plus recent (rotations d'abord), pour des exemples et des dates dans l'ordre chronologique.
 lire_chrono() {
     local f cle
-    # 2.88: during --unban-low-score the logs are read ONCE for all the banned addresses (lot_preparer); the investigations then read the
+    # 2.88: during --unban-recommended the logs are read ONCE for all the banned addresses (lot_preparer); the investigations then read the
     # pre-filtered copy (same arguments = same file; only lines that mention one of the addresses, which is all the callers keep).
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" ]]; then
         cle=$(printf '%s\0' "$@" | cksum | cut -d' ' -f1)
@@ -1491,7 +1491,7 @@ LOGINS_TABLE=""
 charger_logins() {
     (( LOGINS_CHARGES )) && return 0
     LOGINS_CHARGES=1
-    # 2.88: table already read once by lot_preparer (--unban-low-score): no journalctl per address
+    # 2.88: table already read once by lot_preparer (--unban-recommended): no journalctl per address
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -e "$NGINX_TOOLS_BATCH_CACHE/logins.ok" ]]; then
         LOGINS_TABLE=$(cat -- "$NGINX_TOOLS_BATCH_CACHE/logins.tsv" 2>/dev/null) || LOGINS_TABLE=""
         return 0
@@ -3180,7 +3180,7 @@ proposer_levee() {
 # --- Single source of the ban decisions (2.85) -----------------------------------------------------------------------------
 # verdict_par_enquete IP : runs nginx-log-audit.sh --investigate IP --no-prompt (this program, in a sub-process, in French) and keeps its result:
 # the SAME code, the same logs (site, rotations, blocked-probes.log, catch-all), the same RDAP, CrowdSec and fail2ban data and the same verdict
-# engine (recommander) as a person who types --investigate. --unban-check and --unban-low-score no longer have a logic of their own (it gave 0/7 and
+# engine (recommander) as a person who types --investigate. --unban-check and --unban-recommended no longer have a logic of their own (it gave 0/7 and
 # "LEVER" where --investigate gave 3/7 and "BANNIR"). Sets ENQUETE_BLOC (block ANALYSE ET RECOMMANDATION), ENQUETE_VERDICT, ENQUETE_RAISON,
 # ENQUETE_SCORE (N of N/7) and UNBAN_VERDICT: lever (LEVER LE BANNISSEMENT), garder (BANNIR, GARDER..., LAISSER À...), verifier (any other verdict),
 # incoherente or trace (no verdict).
@@ -3230,7 +3230,7 @@ verdict_par_enquete() {
     rm -f "$resume" "$sortie"
 }
 
-# --- 2.88: batch of investigations (--unban-low-score) --------------------------------------------------------------
+# --- 2.88: batch of investigations (--unban-recommended) --------------------------------------------------------------
 # Before: every address started a full --investigate that decompressed all the logs, read the Odoo journal for 100 days (up to 60 s) and
 # queried the network one step after the other: about 20 s per address. Now: (1) the logs and the Odoo logins are read ONCE for all the
 # addresses (lot_preparer, shared through NGINX_TOOLS_BATCH_CACHE), (2) the investigations run in parallel (NGINX_TOOLS_JOBS, 4 at most
@@ -3329,7 +3329,7 @@ evaluer_bannissement() {
     esac
 }
 
-# enquetes_compactes IP... (2.80, section 6 of --unban-check; 2.81, also used by --unban-low-score): runs nginx-log-audit.sh --investigate for each
+# enquetes_compactes IP... (2.80, section 6 of --unban-check; 2.81, also used by --unban-recommended): runs nginx-log-audit.sh --investigate for each
 # address (this program, --no-prompt), shows only its block ANALYSE ET RECOMMANDATION, then a summary table and the commands to run. At most
 # UNBAN_CHECK_INVESTIGATIONS addresses (20 by default). 2.81: ENQUETE_VERDICT_OF[ip] keeps the verdict of each investigation; ENQUETES_TITRE
 # replaces the title and ENQUETES_SANS_COMMANDES=1 hides the final commands (the caller acts by itself).
@@ -3388,12 +3388,12 @@ enquetes_compactes() {
     rm -f "$resume"
 }
 
-# --- --unban-low-score : IP bannies (fail2ban ou pare-feu manuel) dont --unban-check recommande la LEVEE ---------------
+# --- --unban-recommended : IP bannies (fail2ban ou pare-feu manuel) dont --unban-check recommande la LEVEE ---------------
 # 2.85: the verdict of each banned address is the one of nginx-log-audit.sh --investigate (verdict_par_enquete: the same code, no logic of its own).
 # Only an address whose verdict is LEVER LE BANNISSEMENT is lifted; the score and the verdict shown are those of the investigation.
-if [[ "$DO_UNBAN_LOW_SCORE" == "1" ]]; then
+if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
     if [[ "$EUID" -ne 0 ]]; then
-        echo "ERREUR: --unban-low-score nécessite root (sudo)." >&2
+        echo "ERREUR: --unban-recommended nécessite root (sudo)." >&2
         exit 1
     fi
     echo "=============================================================="
@@ -3516,7 +3516,7 @@ if [[ "$DO_UNBAN_LOW_SCORE" == "1" ]]; then
                     fi
                     ;;
                 *)
-                    relancer_action --unban "$ip" --yes --reason "levée recommandée par --investigate (--unban-low-score)" || true
+                    relancer_action --unban "$ip" --yes --reason "levée recommandée par --investigate (--unban-recommended)" || true
                     ;;
             esac
         fi
@@ -3541,7 +3541,7 @@ if [[ "$DO_UNBAN_LOW_SCORE" == "1" ]]; then
             fi
             if (( interactif )) && [[ "$ASSUME_YES" != "1" ]]; then
                 if demander_oui_strict "Bannir durablement $ip (score ${SCORE_OF[$ip]}/7, enquête : bannir, banni par ${BAN_SOURCE[$ip]}) ? [o/n] "; then
-                    relancer_action --ban "$ip" --yes --reason "bannissement recommandé par --investigate (--unban-low-score)" || true
+                    relancer_action --ban "$ip" --yes --reason "bannissement recommandé par --investigate (--unban-recommended)" || true
                 else
                     echo "  $ip : non banni durablement (réponse : non)."
                 fi
@@ -3886,7 +3886,7 @@ recommander() {
         fi
     fi
     # 2.85: an SQL injection in the logs (UNION SELECT, EXTRACTVALUE...) keeps a ban whatever the score (rule of 2.68, now in the single verdict engine,
-    # so that --investigate, --unban-check and --unban-low-score all say the same thing).
+    # so that --investigate, --unban-check and --unban-recommended all say the same thing).
     if [[ "$verdict" == "LEVER LE BANNISSEMENT" && -z "$prot" ]]; then
         local n_sqli
         n_sqli=$(sqli_hits_ip "$ip")
