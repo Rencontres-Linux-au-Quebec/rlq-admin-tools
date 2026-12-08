@@ -70,7 +70,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.28.20261207.081148"
+readonly SCRIPT_VERSION="1.29.20261208.090340"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -533,13 +533,14 @@ sauvegarder() {
     noter success "$db $final $total"
     if [[ -n "$REMOTE" ]]; then
         trace rsync -a --partial --mkpath "$final" "$final.sha256" "$REMOTE/$db/"
-        if run_interruptible rsync -a --partial --mkpath "$final" "$final.sha256" "$REMOTE/$db/" 2>/tmp/odoo-backup-rsync.$$; then
+        local journal_copie; journal_copie=$(mktemp "${TMPDIR:-/var/tmp}/odoo-backup-rsync.XXXXXX")
+        if run_interruptible rsync -a --partial --mkpath "$final" "$final.sha256" "$REMOTE/$db/" 2>"$journal_copie"; then
             ok "copie hors du serveur : $REMOTE/$db/$nom"
         else
-            attn "copie vers $REMOTE en échec ($(head -c 200 /tmp/odoo-backup-rsync.$$)) — la sauvegarde locale reste valable."
+            attn "copie vers $REMOTE en échec ($(head -c 200 "$journal_copie")) — la sauvegarde locale reste valable."
             noter failure "copie rsync vers $REMOTE en échec"
         fi
-        rm -f /tmp/odoo-backup-rsync.$$
+        rm -f -- "$journal_copie"
     fi
     retention "$db"
     retention_distante "$db"
@@ -700,8 +701,8 @@ PY
     role=$(valeur_odoo db_user); [[ "$role" == "False" ]] && role=""
     [[ -z "$essai" ]] && echo "  Restauration dans la base $cible${role:+ (propriétaire : $role)}…"
     if ! pg createdb ${role:+--owner "$role"} "$cible"; then rm -rf "$tmp"; ko "createdb $cible impossible"; return 1; fi
-    chmod 755 "$tmp"; chmod 644 "$tmp/dump.sql"                    # lisible par le compte PostgreSQL
-    pg psql -q -d "$cible" ${role:+-c "SET ROLE \"$role\""} -f "$tmp/dump.sql" > /dev/null 2> "$tmp/errors.txt" || true
+    # 1.29: the dump goes through standard input: the folder stays 0700 (the whole database was readable by every local account)
+    pg psql -q -d "$cible" ${role:+-c "SET ROLE \"$role\""} -f - < "$tmp/dump.sql" > /dev/null 2> "$tmp/errors.txt" || true
     # Harmless errors (as during a restoration by Odoo): comment of an extension created by
     # the superuser. Any other error is reported.
     erreurs=$(grep -E 'ERROR:' "$tmp/errors.txt" | grep -vc 'must be owner of extension') || erreurs=0

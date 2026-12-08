@@ -5972,6 +5972,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.29.20261208.090340 - Dump no longer readable by other accounts during a restoration
+
+- Title: Dump no longer readable by other accounts during a restoration.
+- Reason for the request: security review of the repository (2026-12-08): during --restore and --test-restore, dump.sql (the whole database) was readable by every account of the server.
+- Changes: restaurer: dump.sql goes to psql through standard input, the temporary folder stays 0700; error output of the remote copy in a mktemp file instead of a predictable name in /tmp. test_odoo_backup.py: checks added.
+- Bugs fixed: symptom: folder 0755 and dump 0644 in /var/tmp; diagnosis: the PostgreSQL account had to read the file; correction: the file is opened by root and given on standard input.
+- Safeguards and edge cases: none of the restoration rules changes (no overwrite, SET ROLE).
+- Checks performed: test_odoo_backup (simulated PostgreSQL: not run against a real one), ShellCheck.
+- Action required: run odoo-backup.sh --test-restore once on DEV before PROD.
+
 ### 1.28.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.
