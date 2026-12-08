@@ -1452,6 +1452,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.246.20261208.075645 - Help of --sitemap without the site's domain
+
+- Title: the help of `--sitemap` no longer prints the domain of the Rencontres Linux site.
+- Reason for the request: the test test_docs (no personal data in the pages) failed: the real help, copied into doc/fr/07-app-log-live.md and into the pages of the Website module, gave https://www.rencontres-linux.quebec/sitemap.xml as default.
+- Changes: help of `--sitemap` in app-log-live.py and its French translation in lang/app-log-live.fr.po: "default: SITEMAP of the configuration, otherwise the site built into the program"; help blocks of doc/en and doc/fr 07-app-log-live.md resynchronized (`doc/build_docs.py --sync-help`). `__version__` set to 1.246.20261208.075645.
+- Bugs fixed: symptom: test_aucune_donnee_personnelle_dans_les_pages failed on 07-app-log-live.md and docs_pages.xml. Diagnosis: the domain was written in the help text of the option. Correction: the help describes the default without naming the domain.
+- Safeguards and edge cases: the default value itself (DEFAULT_SITEMAP_URL) is unchanged, so the program behaves as before; the English and French help stay identical in meaning.
+- Checks performed: `--version`; `--help` in both languages; `doc/build_docs.py --sync-help`; test_docs and test_i18n.
+- Action required: none.
+
 ### 1.245.20261205.204257 - Health alerts kept in the alert history already translated
 
 - Title: the lines of a health alert are translated before they are written to the alert history.
