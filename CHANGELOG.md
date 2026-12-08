@@ -6593,6 +6593,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.152.20261208.080711 - English translation of 228 messages
+
+- Title: English translation of 228 messages.
+- Reason for the request: the test test_i18n (catalog of each Bash program) failed: 228 texts of nginx-hardening.sh had no entry in lang/nginx-hardening.en.po (help of the IPv6, NFS and --revert-base options, return to the base configuration, temporary whitelist, YunoHost probes and regen-conf hook, links page, YunoHost firewall, list_db, odoo-auth and nginx-badrequests jails, logrotate, --cdn).
+- Changes: lang/nginx-hardening.en.po: 228 entries, 124 translated and 104 declared identical (lines already bilingual "français / English", comments and lines written into nginx configuration files, internal markers such as #liste); help blocks of doc/en and doc/fr 01-nginx-hardening.md resynchronized (doc/build_docs.py --sync-help). Version set to 2.152.20261208.080711.
+- Bugs fixed: symptom: in English, these 228 texts stayed in French (for example the whole --revert-base flow and the links page questions); diagnosis: messages added over several versions without catalog entries; correction: entries added, with "-" instead of the em dash in the English text.
+- Safeguards and edge cases: catalog entries only; an entry identical in both languages is declared with the same text (file names, internal values).
+- Checks performed: test_i18n: no missing message for nginx-hardening; no French letter or em dash in the new English translations; the two translated questions ([y/N]) already accept y.
+- Action required: none.
+
 ### 2.151.20261207.081148 - Common option --theme, ShellCheck clean, cron folder of the tests
 
 - Title: Common option --theme, ShellCheck clean, cron folder of the tests.
