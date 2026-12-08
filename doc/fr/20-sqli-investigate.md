@@ -110,7 +110,7 @@ chaque tentative, sa réponse, les bannissements fail2ban et les réponses reçu
 adresses bannies.
 
 options :
-  --access-log GLOB    nginx access logs, glob (rotated files, .gz and .xz included; default:
+  --access-log GLOB    journaux d'accès nginx, glob (rotations, .gz et .xz inclus ; défaut :
                        /var/log/nginx/*-access.log*)
   --anonymize          Anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons)
                        par des pseudonymes stables ; clé ANONYMIZE

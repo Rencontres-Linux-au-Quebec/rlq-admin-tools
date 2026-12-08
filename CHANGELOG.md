@@ -166,6 +166,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.7.20261208.135122 - Help of --report-err, --theme and --verbose in English only
+
+- Title: Help of --report-err, --theme and --verbose in English only.
+- Reason for the request: the administrator wants each text in English only or in French only, never both on the same line.
+- Changes: the three help lines that were "français / English" are now in English, like the rest of the help of this program; help block of doc/fr 21-linux-scores.md resynchronized. Version set to 0.7.20261208.135122.
+- Bugs fixed: none.
+- Safeguards and edge cases: options and keys unchanged (English).
+- Checks performed: py_compile; --help.
+- Action required: none.
+
 ### 0.6.20261207.081148 - Common options, name and version first, error report
 
 - Title: Common options, name and version first, error report.
@@ -227,6 +237,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## sqli-investigate.py
+
+### 0.7.20261208.135122 - Help of the French page follows the program
+
+- Title: Help of the French page follows the program.
+- Reason for the request: the French page of the program (doc/fr/20-sqli-investigate.md) still showed the old help of --access-log after 0.6.
+- Changes: help block of doc/fr 20-sqli-investigate.md resynchronized (`doc/build_docs.py --sync-help`). Version set to 0.7.20261208.135122.
+- Bugs fixed: none.
+- Safeguards and edge cases: options and keys unchanged (English).
+- Checks performed: doc/build_docs.py --sync-help.
+- Action required: none.
 
 ### 0.6.20261208.075952 - French help of --access-log follows the current text
 
@@ -6597,6 +6617,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## yunohost-check.sh
 
+### 0.4.20261208.135122 - Errors of -c in one language
+
+- Title: Errors of -c in one language.
+- Reason for the request: the administrator wants each text in English only or in French only, never both on the same line.
+- Changes: "option -c : fichier attendu" and "fichier de configuration introuvable ou illisible" are shown before the display language is set: they now choose French or English from --lang, NGINX_TOOLS_LANG, LC_ALL, LC_MESSAGES or LANG, instead of both. Version set to 0.4.20261208.135122.
+- Bugs fixed: none.
+- Safeguards and edge cases: options and keys unchanged (English).
+- Checks performed: bash -n; -c without a file and -c with a missing file, in French, with --lang en and with LANG=en_CA.UTF-8.
+- Action required: none.
+
 ### 0.3.20261207.081148 - Common options, messages in French and English, shared error report
 
 - Title: Common options, messages in French and English, shared error report.
@@ -11898,6 +11928,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.12.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_record.py
+
+### 1.5.20261208.135122 - Steps of a recording in English only
+
+- Title: Steps of a recording in English only.
+- Reason for the request: the administrator wants each text in English only or in French only, never both on the same line.
+- Changes: `_steps_text()`: the header, the "(open)" end and "(no step)" in English only, like the STEP ... END lines of the same files (records.log, stream-all.log). Version set to 1.5.20261208.135122.
+- Bugs fixed: none.
+- Safeguards and edge cases: options and keys unchanged (English).
+- Checks performed: py_compile; no test or document used the old header.
+- Action required: none.
 
 ### 1.4.20261030.153422 - No plural marker "(s)" in the displayed texts
 

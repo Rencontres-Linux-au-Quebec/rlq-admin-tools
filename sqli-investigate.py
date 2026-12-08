@@ -46,7 +46,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.6.20261208.075952"
+__version__ = "0.7.20261208.135122"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
