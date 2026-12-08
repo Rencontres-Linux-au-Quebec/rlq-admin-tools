@@ -62,7 +62,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.14.20261207.081148"
+__version__ = "1.15.20261208.065511"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -78,7 +78,7 @@ TRACKED_APPS = {
 URGENCY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 CRITICAL_SOURCE_RE = re.compile(r"^(linux|openssl|openssh|python3|openjdk|php)")
 INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
-ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36"}
+ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36", "reverse": "7"}
 MAX_FINDINGS = 30
 MAX_PENDING = 60
 MAX_IMAGES = 40
@@ -86,8 +86,14 @@ NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/%s"
 CVE_DATES_FILE = "cve-dates.json"         # 1.11: NVD publication and modification dates of each CVE, in CACHE_DIR
 CVE_DATES_TTL = 7 * 86400                 # a cached date is checked again after 7 days (the modification date can change)
 CVE_DATES = {}                            # {CVE id: {"published": "YYYY-MM-DD", "modified": "YYYY-MM-DD", "missing": bool, "checked": epoch}}
-SCORE_WARN = 90                           # 1.11: a security score at or below this value is shown in colour (yellow)
-SCORE_BAD = 75                            # ... and at or below this one in red
+# 1.15: colour of a score by value (lowest bound, styles): 100 bold green, 90-99 green, 75-89 bold yellow, 50-74 bold red,
+# below 50 red on reverse video. Every percentage of the report follows it (table, machines, Docker, global).
+SCORE_BANDS = ((100, ("green", "bold")), (90, ("green",)), (75, ("yellow", "bold")), (50, ("red", "bold")),
+               (0, ("red", "bold", "reverse")))
+# 1.15: Docker image score: (key, field of the Trivy summary, points per vulnerability, maximum deduction)
+DOCKER_SCORE_RULES = (("dscore_critical_fixable", "fixable_critical", 5, 50),
+                      ("dscore_high_fixable", "fixable_high", 1, 30),
+                      ("dscore_critical_open", "open_critical", 2, 20))
 RANGE_KEYS = ("versionStartIncluding", "versionStartExcluding", "versionEndIncluding", "versionEndExcluding")
 KIND_KEYS = {"host": "kind_host", "ct": "kind_ct", "vm": "kind_vm"}
 
@@ -142,12 +148,15 @@ found = [v for r in (data.get("Results") or []) for v in (r.get("Vulnerabilities
 rank = {"CRITICAL": 0, "HIGH": 1}
 found = [v for v in found if (v.get("Severity") or "").upper() in rank]
 found.sort(key=lambda v: (rank[v["Severity"].upper()], 0 if v.get("FixedVersion") else 1))
-out = {"critical": 0, "high": 0, "fixable": 0, "examples": []}
+out = {"critical": 0, "high": 0, "fixable": 0, "fixable_critical": 0, "fixable_high": 0, "open_critical": 0, "examples": []}
 for v in found:
     sev = v["Severity"].upper()
     out["critical" if sev == "CRITICAL" else "high"] += 1
     if v.get("FixedVersion"):
         out["fixable"] += 1
+        out["fixable_critical" if sev == "CRITICAL" else "fixable_high"] += 1
+    elif sev == "CRITICAL":
+        out["open_critical"] += 1
     if len(out["examples"]) < 6:
         out["examples"].append([v.get("VulnerabilityID", ""), v.get("PkgName", ""), v.get("InstalledVersion", ""),
                                 v.get("FixedVersion", ""), sev])
@@ -313,6 +322,11 @@ MESSAGES = {
     "score_title": ("Pointages de sécurité (100 % = tout est sécuritaire)", "Security scores (100 % = everything is secure)"),
     "label_score": ("Pointage de sécurité", "Security score"),
     "score_global": ("Pointage global", "Global score"),
+    "score_docker_column": ("Docker", "Docker"),
+    "label_docker_score": ("Pointage des images Docker", "Docker images score"),
+    "dscore_critical_fixable": ("critiques corrigeables", "fixable critical"),
+    "dscore_high_fixable": ("hautes corrigeables", "fixable high"),
+    "dscore_critical_open": ("critiques sans correctif", "critical without fix"),
     "score_not_audited": ("non audité", "not audited"),
     "score_unavailable": ("n/a (injoignable)", "n/a (unreachable)"),
     "score_reason": ("%s : %d x %d = -%d points", "%s: %d x %d = -%d points"),
@@ -806,8 +820,11 @@ class Target:
             self.docker["images"].append({
                 "image": image, "critical": data["critical"], "high": data["high"],
                 "fixable": data["fixable"], "examples": data["examples"],
+                "fixable_critical": data.get("fixable_critical", 0), "fixable_high": data.get("fixable_high", 0),
+                "open_critical": data.get("open_critical", 0),
                 "fixable_serious": any(item[3] and item[4] in ("CRITICAL", "HIGH") for item in data["examples"]),
             })
+            self.docker["images"][-1]["score"] = docker_image_score(self.docker["images"][-1])[0]       # 1.15: in the JSON output
         if len(images) > MAX_IMAGES:
             self.docker["images"].append({"image": "", "error": "more", "more": len(images) - MAX_IMAGES})
 
@@ -860,6 +877,16 @@ class Target:
         return self.reachable and bool(self.security_pending() or self.fixable() or self.outdated_apps()
                                        or self.docker_serious())
 
+    def docker_score(self):
+        """1.15: Docker score of the machine, mean of its scanned images (None without scanned image), and the
+        list (image, score, deductions) of each image."""
+        if self.skipped or not self.reachable:
+            return None, []
+        images = [(image, *docker_image_score(image)) for image in self.docker["images"] if "critical" in image]
+        if not images:
+            return None, []
+        return round(sum(item[1] for item in images) / len(images)), images
+
     def docker_serious(self):
         """Docker images with a fixable critical or high vulnerability."""
         return [image for image in self.docker["images"] if image.get("fixable_serious")]
@@ -873,7 +900,7 @@ class Target:
             "apt_security_pending": self.security_pending(), "findings": self.findings,
             "apps": self.apps, "odoo_version": self.odoo_version,
             "pve_version": self.pve_version, "update_recommended": self.needs_update(),
-            "security_score": self.security_score()[0],
+            "security_score": self.security_score()[0], "docker_score": self.docker_score()[0],
             "services_to_restart": self.restart, "applied_security": self.applied, "docker": self.docker,
             "unattended_upgrades": self.updates,
         }
@@ -1509,6 +1536,13 @@ def render_target(target):
     lines.append(row(tr("label_score"), "%d %%" % score))
     for key, count, points, total in deductions:
         lines.append("    - " + tr("score_reason", tr(key), count, points, total))
+    docker_score, images = target.docker_score()
+    if docker_score is not None:                     # 1.15: score of the vulnerabilities of the Docker images
+        lines.append(row(tr("label_docker_score"), "%d %%" % docker_score))
+        width = max(len(image["image"]) for image, _, _ in images)
+        for image, score, image_deductions in images:
+            detail = " ; ".join(tr("score_reason", tr(key), count, points, total) for key, count, points, total in image_deductions)
+            lines.append("    - %s : %-5s%s" % (image["image"].ljust(width), "%d %%" % score, " (" + detail + ")" if detail else ""))
     lines.append(row(tr("verdict_machine"), tr("verdict_update") if target.needs_update() else tr("verdict_ok")))
     if target.needs_update():
         actions = []
@@ -1525,9 +1559,25 @@ def render_target(target):
     return lines
 
 
+def docker_image_score(image):
+    """1.15: score of one Docker image from 0 to 100 and its deductions (DOCKER_SCORE_RULES)."""
+    deductions = []
+    for key, field, points, cap in DOCKER_SCORE_RULES:
+        count = image.get(field, 0)
+        if count:
+            deductions.append((key, count, points, min(count * points, cap)))
+    return max(0, 100 - sum(item[3] for item in deductions)), deductions
+
+
+def global_docker_score(targets):
+    """1.15: mean Docker score of the machines that have scanned images (None when none)."""
+    scores = [score for score in (target.docker_score()[0] for target in targets) if score is not None]
+    return round(sum(scores) / len(scores)) if scores else None
+
+
 def global_score(targets):
     """Mean security score of the audited machines (None when none was audited)."""
-    scores = [target.security_score()[0] for target in targets if target.reachable]
+    scores = [score for score in (target.security_score()[0] for target in targets if target.reachable) if score is not None]
     return round(sum(scores) / len(scores)) if scores else None
 
 
@@ -1540,9 +1590,12 @@ def render_scores(targets):
         elif not target.reachable:
             lines.append(label + tr("score_unavailable"))
         else:
-            lines.append(label + "%d %%" % target.security_score()[0])
-    overall = global_score(targets)
-    lines.append("  %-33s : %s" % (tr("score_global"), "%d %%" % overall if overall is not None else tr("score_unavailable")))
+            docker = target.docker_score()[0]
+            lines.append(label + "%-5s" % ("%d %%" % target.security_score()[0])
+                         + ("   %s : %d %%" % (tr("score_docker_column"), docker) if docker is not None else ""))
+    overall, docker = global_score(targets), global_docker_score(targets)
+    lines.append("  %-33s : %s" % (tr("score_global"), ("%-5s" % ("%d %%" % overall)) if overall is not None else tr("score_unavailable"))
+                 + ("   %s : %d %%" % (tr("score_docker_column"), docker) if docker is not None else ""))
     lines.append("")
     return lines
 
@@ -1578,6 +1631,11 @@ def render_report(targets, watch, watch_stats, settings, warnings, update_needed
     return "\n".join(lines) + "\n"
 
 
+def score_style(value):
+    """1.15: styles of a score value (SCORE_BANDS)."""
+    return next(styles for bound, styles in SCORE_BANDS if value >= bound)
+
+
 def colorize_report(text):
     """Colour headings and verdicts for a terminal."""
     red = (MESSAGES["verdict_update"][0], MESSAGES["verdict_update"][1],
@@ -1587,11 +1645,9 @@ def colorize_report(text):
     for line in text.splitlines():
         if line.startswith("=== "):
             line = paint(line, "bold", "cyan")
-        # 1.11: security scores at or below SCORE_WARN in yellow, at or below SCORE_BAD in red (table, machines, global)
-        score = re.match(r"^(  \S.*: )(\d+) %$", line)
-        if score and int(score.group(2)) <= SCORE_WARN:
-            style = "red" if int(score.group(2)) <= SCORE_BAD else "yellow"
-            line = score.group(1) + paint(score.group(2) + " %", style, "bold")
+        # 1.15: every percentage of a score line in the colour of its band (SCORE_BANDS); not in the CVE descriptions
+        if not line.startswith("      ") and not line.startswith("=== "):
+            line = re.sub(r"(?<![\d.])(\d{1,3}) %", lambda m: paint(m.group(0), *score_style(int(m.group(1)))), line)
         # 1.11: severities of the CVE watch and of the Docker examples
         if not line.startswith("=== "):                                   # 1.12: also the Severity column of the tables
             line = re.sub(r"\bCRITICAL\b", lambda m: paint(m.group(0), "red", "bold"), line)
@@ -1892,7 +1948,7 @@ def main(argv=None):
             "verdict": "UPDATE_RECOMMENDED" if update_needed else "UP_TO_DATE",
             "unreachable": unreachable, "report_file": report_path,
             "targets": [target.to_dict() for target in targets],
-            "global_security_score": global_score(targets),
+            "global_security_score": global_score(targets), "global_docker_score": global_docker_score(targets),
             "cve_watch": watch, "cve_dates": {key: {"published": value.get("published", ""), "modified": value.get("modified", ""),
                                                     "in_nvd": not value.get("missing")}
                                               for key, value in sorted(CVE_DATES.items()) if key in shown_ids},

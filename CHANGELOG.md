@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.15.20261208.065511 - Docker images score, score colours by value
+
+- Title: a score for the vulnerabilities of the Docker images (per image, per machine, global) and colours of every percentage by its value.
+- Reason for the request: the Docker vulnerabilities only took 5 points per image off the machine score, so a VM with four images full of critical vulnerabilities still read 80 %; the colours only marked scores at or below 90 %, and the administrator wanted a colour for each level.
+- Changes: Trivy summary (`TRIVY_SUMMARY`) also counts `fixable_critical`, `fixable_high` and `open_critical`; new `DOCKER_SCORE_RULES`, `docker_image_score()`, `Target.docker_score()` (mean of the images), `global_docker_score()`; `render_scores()`: column "Docker : N %" next to each machine and next to the global score; `render_target()`: line "Pointage des images Docker" with each image, its score and its deductions, aligned; new `SCORE_BANDS` and `score_style()` replace `SCORE_WARN` and `SCORE_BAD`: 100 bold green, 90-99 green, 75-89 bold yellow, 50-74 bold red, below 50 red on reverse video, for every percentage of the report outside the CVE descriptions; ANSI `reverse` added. JSON: `docker_score` per machine, `score` per image, `global_docker_score`. `global_score()` ignores a machine without score. New bilingual messages `score_docker_column`, `label_docker_score`, `dscore_*`. Files: pve-security-audit.py, doc/fr and doc/en 24-pve-security-audit.md. `__version__` set to 1.15.20261208.065511.
+- Bugs fixed: none.
+- Safeguards and edge cases: a machine without Docker, or whose images could not be scanned, has no Docker score (no column, no line); an image scanned by an older summary without the new counts scores 100 rather than failing; the machine score and the verdict are unchanged; percentages in the NVD descriptions of the CVE watch are not coloured; colours only on a terminal, files and e-mail unchanged.
+- Checks performed: py_compile; `--version`; rendering with the counts of the VM 430 report (four images: 40 %, 40 %, 25 %, 40 %, Docker 36 %), a machine without Docker and a machine not audited; colour of the values 100, 96, 90, 89, 75, 74, 50, 49 and 0; tests test_docs, test_conventions, test_i18n compared with main.
+- Action required: none. The new Docker counts appear at the next scan of the images.
+
 ### 1.14.20261207.081148 - Common options, name and version first, error report
 
 - Title: Common options, name and version first, error report.
