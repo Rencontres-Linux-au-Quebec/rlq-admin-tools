@@ -1462,6 +1462,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.247.20261208.090242 - Personal data removed from the repository
+
+- Title: Personal data removed from the repository.
+- Reason for the request: security review of the repository (2026-12-08): e-mail addresses, names and IP addresses of members were in this public repository.
+- Changes: app-log-live.py: address in a comment. CHANGELOG.md, nginx-tools-tests/ (test_advisor, test_app_log_live, test_app_log_live_fail2ban, test_badrequests_static404, test_odoo_update_module, test_odoo_users): made-up values instead. doc/CONTEXTE.md: server names replaced by example.org, names of people and SSH access note removed.
+- Bugs fixed: none.
+- Safeguards and edge cases: no change in behavior. The history of Git still holds the old values.
+- Checks performed: the test modules changed were run.
+- Action required: decide whether the history of Git is rewritten.
+
 ### 1.246.20261208.075645 - Help of --sitemap without the site's domain
 
 - Title: the help of `--sitemap` no longer prints the domain of the Rencontres Linux site.
@@ -2089,7 +2099,7 @@ Earlier history was archived outside this repository when this file was created.
 
 ### 1.205.20261120.214125 - An unbanned address is no longer labelled "banned"
 
-- Reason for the request: output of app-log-live.py sent by the administrator on 2026-11-20 at 21:06: the lines of 132.211.165.182 (a member, banned by nginx-badrequests at 16:15:42, unbanned at 17:25 with nginx-log-audit.sh --unban) still carried "[banni : fail2ban 2026-11-20 16:15:42]" and [BANNIE] at 21:01.
+- Reason for the request: output of app-log-live.py sent by the administrator on 2026-11-20 at 21:06: the lines of 11.211.165.182 (a member, banned by nginx-badrequests at 16:15:42, unbanned at 17:25 with nginx-log-audit.sh --unban) still carried "[banni : fail2ban 2026-11-20 16:15:42]" and [BANNIE] at 21:01.
 - Changes (app-log-live.py): class Bans: new FAIL2BAN_UNBAN_RE and attribute unbans; read_fail2ban_journal(unbans=None) also gathers the "Unban" lines when a dict is given (one reading of the journal); refresh() keeps them; ban_before() only returns a ban of a jail that was not lifted (Unban line of the same jail) between the ban and the instant of the line. nginx-tools-tests/test_app_log_live_fail2ban.py: class LeveeDeBannissement1205 (5 tests); static test updated to the new call.
 - Bugs fixed: symptom: an address unbanned by hand (or whose bantime was over) still labelled "banned" for 24 h after its ban. Diagnosis: ban_before() (1.151) read only the "Ban" lines of the fail2ban journal and labelled every line within BAN_LABEL_WINDOW (86400 s); the "Unban" lines written by fail2ban for unbanip and at the end of the bantime were ignored. Fix: the Unban lines are read and stop the label of their jail.
 - Safeguards and edge cases: jail by jail: an address banned by two jails and unbanned from one stays labelled by the other; banned again after an unban: labelled again from the new ban; journal of the bans unchanged (first_ban_of and the summary still give the first ban and its jails); without dict, read_fail2ban_journal() behaves as before; still read only, nothing is banned or unbanned.
@@ -6141,7 +6151,7 @@ Earlier history was archived outside this repository when this file was created.
 - Reason for the request: the administrator, 2026-11-20, while odoo-update-module.sh waited for a quiet site before the restart of Odoo: the e-mail addresses, the times and the numbers of the lines "site occupé" should have their own colour; the whole detail was grey.
 - Changes (odoo-update-module.sh): new function detail_vif(): like detail(), but e-mail addresses in cyan, times (HH:MM or HH:MM:SS) in green and numbers in yellow inside the dim line (one perl substitution). Used for the lines of wait_for_quiet_site() (reasons, people waited for, maximum wait) and of rapport_activite() (--check-activity). nginx-tools-tests/test_odoo_update_module.py: class DetailVif140 (3 tests).
 - Bugs fixed: none.
-- Safeguards and edge cases: an IP address (69.157.88.222), a number inside a path (/event/journee-2026-125/...) or a version (18.0.1.0.0) keeps the colour of the line; output redirected (no colour) or perl missing: the plain line, as before; the texts themselves are unchanged (translations and the tests that read them are not affected).
+- Safeguards and edge cases: an IP address (11.157.88.222), a number inside a path (/event/journee-2026-125/...) or a version (18.0.1.0.0) keeps the colour of the line; output redirected (no colour) or perl missing: the plain line, as before; the texts themselves are unchanged (translations and the tests that read them are not affected).
 - Checks performed: bash -n; ShellCheck (no warning, as before); test_odoo_update_module (all OK, 3 new).
 - Action required: none (git pull in /opt/rlq-admin-tools after merge).
 
@@ -7071,7 +7081,7 @@ Earlier history was archived outside this repository when this file was created.
 
 - Reason for the request: on 2026-12-01 at the ETS (university, shared public address 142.137.177.52), the odoo-auth jail banned the
   address for 1 hour during a Linux presentation: 5 failed logins in about one minute, from several people behind the same address
-  (the failed attempts were on one account, raph0707@hotmail.com). Automatic bans of this kind must not cut off a whole campus or
+  (the failed attempts were on one account, membre1@exemple.org). Automatic bans of this kind must not cut off a whole campus or
   company. The jail's comment assumed a human never reaches 5 failures in 10 minutes; that is false behind a shared address.
 - Changes: step 9b generates the odoo-auth jail with enabled = false (template nginx/fail2ban/odoo-auth.jail.conf.template, comment
   updated). The filter (odoo-auth.filter.conf) is still installed. The jail is no longer counted as "loaded" in step 9c, and the
@@ -7237,7 +7247,7 @@ Earlier history was archived outside this repository when this file was created.
 
 ### 2.121.20261120.172804 - Step 9c: language prefix of the website accepted in the ignored 404
 
-- Reason for the request: on 2026-11-20 at 16:15, the jail nginx-badrequests banned 132.211.165.182 (HEC Montréal), whose user was logged in to Odoo (giahung.lieu2021@gmail.com). nginx-log-audit.sh --investigate: score 0/7, LEVER LE BANNISSEMENT. The administrator asked why another member was banned.
+- Reason for the request: on 2026-11-20 at 16:15, the jail nginx-badrequests banned 11.211.165.182 (a university), whose user was logged in to Odoo (membre2@exemple.org). nginx-log-audit.sh --investigate: score 0/7, LEVER LE BANNISSEMENT. The administrator asked why another member was banned.
 - Diagnosis: same cause as 45.47.166.86 (version 2.120): the Apps menu of Odoo asks for the icon of every module listed in the database, and the modules missing on the disk answer 404. This time the user had switched the website to English: the browser also asked for 43 icons under the language prefix (/en_CA/MODULE/static/description/icon.png). The lines of 2.120 started with /MODULE/static/ and did not cover the prefix, so these 404 were still counted (40 detections between 16:04:29 and 16:15:42).
 - Changes (nginx-hardening.sh): f2b_static404_regex(): optional language prefix (/xx, /xxx, /xx_YY, for example /en_CA, /fr, /es_ES) before /MODULE/static/, /web/image, /web/assets and /website/image. nginx-tools-tests/test_badrequests_static404.py: 2 new tests (11 in all).
 - Bugs fixed: symptom: a member logged in to Odoo banned 24 h after opening the Apps menu in English; diagnosis: language prefix not covered by the ignoreregex lines of step 9c; fix: optional prefix.
@@ -11043,7 +11053,7 @@ Earlier history was archived outside this repository when this file was created.
   - rule_account_forms(): when half of the requests come from addresses that have an account (they have a name), the finding is an information "mostly from people already known" and no longer "a robot that creates accounts".
 - Bugs fixed:
   - Symptom: "HTTP 5xx on registration/success: 6, problem" and "Odoo ERROR TypeError". Diagnosis: all of them were the tests of the administrator (probes of the analysis before 1.171, curl from the server); the requesters were shown as app-health-check.py and "this server". Fix: see above.
-  - Symptom: "Qinghe Sun x9, cecchino x8" described as a robot creating accounts. Diagnosis: the rule counted the requests, not who makes them. Fix: known people.
+  - Symptom: "Membre Un x9, membre2 x8" described as a robot creating accounts. Diagnosis: the rule counted the requests, not who makes them. Fix: known people.
 - Safeguards and edge cases: an exception that visitors also cause stays a problem (a 5xx from an external address is never downgraded); the nginx origin needs the sizes of the 4xx answers read in the access log; without them the previous advice is kept.
 - Checks performed: test_advisor (44 tests), test_i18n (only the failures already present on main).
 - Action required: none. On the server: sudo nginx-hardening.sh --update (2.81) for the /event/page/N 404 shown by the report.

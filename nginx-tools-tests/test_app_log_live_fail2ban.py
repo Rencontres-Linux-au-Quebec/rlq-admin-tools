@@ -123,10 +123,10 @@ class LectureJournalFail2banFonctionnelle(unittest.TestCase):
 
 class LeveeDeBannissement1205(unittest.TestCase):
     """1.205 : une ligne « Unban » (fin du bannissement ou levée par nginx-log-audit.sh --unban) arrête l'étiquette « banni ».
-    2026-11-20 : 132.211.165.182 banni à 16:15:42, débanni à 17:25, encore affiché « [banni : fail2ban 16:15:42] » à 21:01."""
+    2026-11-20 : 11.211.165.182 banni à 16:15:42, débanni à 17:25, encore affiché « [banni : fail2ban 16:15:42] » à 21:01."""
     JOURNAL = """\
-2026-11-20 16:15:42,100 fail2ban.actions [900]: NOTICE [nginx-badrequests] Ban 132.211.165.182
-2026-11-20 17:25:10,200 fail2ban.actions [900]: NOTICE [nginx-badrequests] Unban 132.211.165.182
+2026-11-20 16:15:42,100 fail2ban.actions [900]: NOTICE [nginx-badrequests] Ban 11.211.165.182
+2026-11-20 17:25:10,200 fail2ban.actions [900]: NOTICE [nginx-badrequests] Unban 11.211.165.182
 2026-11-20 18:00:00,000 fail2ban.actions [900]: NOTICE [nginx-badrequests] Ban 198.51.100.7
 2026-11-20 18:00:00,500 fail2ban.actions [900]: NOTICE [nginx-sensitive-files] Ban 198.51.100.7
 2026-11-20 18:30:00,000 fail2ban.actions [900]: NOTICE [nginx-badrequests] Unban 198.51.100.7
@@ -155,14 +155,14 @@ class LeveeDeBannissement1205(unittest.TestCase):
         return time.mktime(time.strptime("2026-11-20 " + texte, "%Y-%m-%d %H:%M:%S"))
 
     def test_debanni_n_est_plus_etiquete(self):
-        self.assertIsNotNone(self.bans.ban_before("132.211.165.182", self.t("16:30:00")))      # banned at that time
-        self.assertIsNone(self.bans.ban_before("132.211.165.182", self.t("21:01:39")))         # unbanned at 17:25: no label any more
+        self.assertIsNotNone(self.bans.ban_before("11.211.165.182", self.t("16:30:00")))      # banned at that time
+        self.assertIsNone(self.bans.ban_before("11.211.165.182", self.t("21:01:39")))         # unbanned at 17:25: no label any more
 
     def test_unban_lu_a_part_journal_des_bans_inchange(self):
-        ip = self.programme.ipaddress.ip_address("132.211.165.182")
+        ip = self.programme.ipaddress.ip_address("11.211.165.182")
         self.assertEqual(len(self.bans.journal[ip]), 1)
         self.assertEqual(len(self.bans.unbans[ip]), 1)
-        self.assertEqual(self.bans.first_ban_of("132.211.165.182")[1], ["nginx-badrequests"])     # summary: first ban unchanged
+        self.assertEqual(self.bans.first_ban_of("11.211.165.182")[1], ["nginx-badrequests"])     # summary: first ban unchanged
 
     def test_une_seule_jail_levee_l_autre_reste(self):
         epoque, jail = self.bans.ban_before("198.51.100.7", self.t("18:45:00"))

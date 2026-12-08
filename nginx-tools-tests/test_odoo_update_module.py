@@ -958,12 +958,12 @@ class DetailVif140(unittest.TestCase):
 
     @unittest.skipIf(shutil.which("perl") is None, "perl absent")
     def test_courriel_heure_et_nombres(self):
-        out = self.vif("69.157.88.222 CA (Canada) · julien.touche+rencontreslinux@gmail.com (Julien T) · 57 requêtes, dernière à 18:46:04, 1 POST")
-        self.assertIn("<R><C>julien.touche+rencontreslinux@gmail.com<R><D>", out)
+        out = self.vif("11.157.88.222 CA (Canada) · membre3+liste@exemple.org (Membre T) · 57 requêtes, dernière à 18:46:04, 1 POST")
+        self.assertIn("<R><C>membre3+liste@exemple.org<R><D>", out)
         self.assertIn("<R><G>18:46:04<R><D>", out)
         self.assertIn("<R><Y>57<R><D> requêtes", out)
         self.assertIn("<R><Y>1<R><D> POST", out)
-        self.assertIn("69.157.88.222 CA", out)                      # an IP address keeps the colour of the line
+        self.assertIn("11.157.88.222 CA", out)                      # an IP address keeps the colour of the line
         self.assertTrue(out.startswith("    <D>") and out.endswith("<R>"))
 
     @unittest.skipIf(shutil.which("perl") is None, "perl absent")
@@ -977,7 +977,7 @@ class DetailVif140(unittest.TestCase):
         self.assertIn("<Y>60<R><D> min", self.vif("· attente maximale : 60 min (utilisateur connecté actif)"))
 
     def test_sortie_redirigee_sans_couleur(self):
-        texte = "martial.bigras.ing@gmail.com · 6 requêtes, dernière à 18:49:28"
+        texte = "admin.essai@exemple.org · 6 requêtes, dernière à 18:49:28"
         self.assertEqual(self.vif(texte, couleurs=False), "    " + texte)
 
 
