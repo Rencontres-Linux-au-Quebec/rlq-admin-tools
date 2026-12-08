@@ -19,13 +19,13 @@
 #   * Errors never stop the caller: every function returns False or an empty result instead of raising.
 #
 # Usage (normalement appele par nginx-log-audit.sh) :
-#   python3 apps/_resultats_ip.py --tableau [--sort score|date|ip|verdict] [--reverse] [--format texte|csv]
+#   python3 apps/_resultats_ip.py --table [--sort score|date|ip|verdict] [--reverse] [--format text|csv]
 #                                 [--verdict V] [--min-score N] [--lang fr|en]
-#   python3 apps/_resultats_ip.py --ecrire IP SCORE HOSTILE SQLI VERDICT [RAISON [VERSION]]
-#   python3 apps/_resultats_ip.py --marquer IP banni|leve [DATE]
-#   python3 apps/_resultats_ip.py --lire IP [--max-heures N] [--version-programme V]
-#   python3 apps/_resultats_ip.py --purger [JOURS]
-#   python3 apps/_resultats_ip.py --chemin
+#   python3 apps/_resultats_ip.py --write IP SCORE HOSTILE SQLI VERDICT [REASON [VERSION]]
+#   python3 apps/_resultats_ip.py --mark IP banni|leve [DATE]
+#   python3 apps/_resultats_ip.py --read IP [--max-hours N] [--program-version V]
+#   python3 apps/_resultats_ip.py --purge [DAYS]
+#   python3 apps/_resultats_ip.py --path
 #   python3 apps/_resultats_ip.py --version
 
 import argparse
@@ -37,7 +37,7 @@ import sqlite3
 import sys
 from datetime import datetime
 
-__version__ = "1.1.20261208.071044"
+__version__ = "1.2.20261208.134237"
 
 RETENTION_DAYS = 180
 SORTS = ("score", "date", "ip", "verdict")
@@ -283,26 +283,43 @@ def csv_texte(rows):
     return sortie.getvalue()
 
 
+# 1.2: options in English; the old French names stay accepted (callers and scripts written before 1.2), never shown in the help.
+OLD_OPTIONS = {"--tableau": "--table", "--ecrire": "--write", "--marquer": "--mark", "--lire": "--read", "--rapport": "--save-report",
+               "--lire-rapport": "--read-report", "--purger": "--purge", "--chemin": "--path", "--max-heures": "--max-hours",
+               "--version-programme": "--program-version", "--largeur": "--width", "--seuil": "--threshold"}
+
+
+def english_options(argv):
+    """1.2: the old French option names (also --name=value) replaced by the English ones; the value "texte" of --format becomes "text"."""
+    out = []
+    for arg in argv:
+        name, eq, value = arg.partition("=")
+        out.append(OLD_OPTIONS.get(name, name) + eq + value if name.startswith("--") else arg)
+    return ["text" if a == "texte" and i and out[i - 1] == "--format" else ("--format=text" if a == "--format=texte" else a)
+            for i, a in enumerate(out)]
+
+
 def main(argv=None):
+    argv = english_options(sys.argv[1:] if argv is None else argv)
     p = argparse.ArgumentParser(prog="_resultats_ip.py", add_help=True)
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--tableau", action="store_true", help="afficher le tableau")
-    g.add_argument("--ecrire", nargs="+", metavar=("IP", "ARG"), help="IP SCORE HOSTILE SQLI VERDICT [RAISON]")
-    g.add_argument("--marquer", nargs="+", metavar=("IP", "ETAT"), help="IP banni|leve [DATE]")
-    g.add_argument("--lire", metavar="IP", help="dernier résultat d'une adresse (verdict, raison, score, date), si assez récent")
-    g.add_argument("--rapport", nargs=2, metavar=("IP", "FICHIER"), help="enregistre le rapport complet (fichier) de la dernière enquête de l'adresse")
-    g.add_argument("--lire-rapport", metavar="IP", help="affiche le rapport complet enregistré pour l'adresse, si assez récent")
-    g.add_argument("--purger", nargs="?", const=RETENTION_DAYS, type=int, metavar="JOURS")
-    g.add_argument("--chemin", action="store_true")
-    p.add_argument("--format", choices=("texte", "csv"), default="texte")
+    g.add_argument("--table", dest="tableau", action="store_true", help="show the table")
+    g.add_argument("--write", dest="ecrire", nargs="+", metavar=("IP", "ARG"), help="IP SCORE HOSTILE SQLI VERDICT [REASON]")
+    g.add_argument("--mark", dest="marquer", nargs="+", metavar=("IP", "STATE"), help="IP banni|leve [DATE]")
+    g.add_argument("--read", dest="lire", metavar="IP", help="last result of an address (verdict, reason, score, date), if recent enough")
+    g.add_argument("--save-report", dest="rapport", nargs=2, metavar=("IP", "FILE"), help="save the full report (file) of the last investigation of the address")
+    g.add_argument("--read-report", dest="lire_rapport", metavar="IP", help="show the full report saved for the address, if recent enough")
+    g.add_argument("--purge", dest="purger", nargs="?", const=RETENTION_DAYS, type=int, metavar="DAYS")
+    g.add_argument("--path", dest="chemin", action="store_true")
+    p.add_argument("--format", choices=("text", "csv"), default="text")
     p.add_argument("--lang", choices=("fr", "en"), default="en" if os.environ.get("LANG", "").startswith("en") else "fr")
-    p.add_argument("--min-score", type=int, default=None)
-    p.add_argument("--max-heures", type=float, default=24.0, help="avec --lire : âge maximal du résultat, en heures")
-    p.add_argument("--version-programme", default="", help="avec --lire : version du programme qui a fait l'enquête")
-    p.add_argument("--largeur", type=int, default=0, help="avec --tableau en texte : nombre de colonnes (0 : sans coupure)")
+    p.add_argument("--min-score", metavar="N", type=int, default=None)
+    p.add_argument("--max-hours", dest="max_heures", metavar="HOURS", type=float, default=24.0, help="with --read: maximum age of the result, in hours")
+    p.add_argument("--program-version", dest="version_programme", metavar="VERSION", default="", help="with --read: version of the program that made the investigation")
+    p.add_argument("--width", dest="largeur", metavar="COLUMNS", type=int, default=0, help="with --table as text: number of columns (0: no cut)")
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--reverse", action="store_true")
-    p.add_argument("--seuil", type=int, default=3, help="seuil de bannissement (couleur rouge)")
+    p.add_argument("--threshold", dest="seuil", metavar="N", type=int, default=3, help="ban threshold (red colour)")
     p.add_argument("--sort", choices=SORTS, default="score")
     p.add_argument("--verdict", default=None)
     p.add_argument("--version", action="version", version="_resultats_ip.py version " + __version__)

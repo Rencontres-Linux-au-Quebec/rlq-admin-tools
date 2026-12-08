@@ -3360,9 +3360,6 @@ msgstr "Cannot write: "
 msgid "nft -f "
 msgstr "nft -f "
 
-msgid "  --format                     format du tableau de --table : texte (défaut) ou csv"
-msgstr "  --format                     table format for --table: text (default) or csv"
-
 msgid "  --min-score                  avec --table : seulement les adresses dont le pointage est au moins N"
 msgstr "  --min-score                  with --table: only the addresses whose score is at least N"
 
@@ -3378,14 +3375,8 @@ msgstr "  --table                      table of the results per IP address (SQLi
 msgid "  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)"
 msgstr "  --verdict                    with --table: only the addresses with this verdict (e.g. BANNIR)"
 
-msgid "  --cache-heures N             avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)"
-msgstr "  --cache-heures N             with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)"
-
 msgid "  --refresh                    avec --unban-check et --unban-recommended : refaire toutes les enquêtes, sans utiliser la table"
 msgstr "  --refresh                    with --unban-check and --unban-recommended: run all the investigations again, without the table"
-
-msgid "désactivée / disabled (NGINX_TOOLS_RESULTATS=off)"
-msgstr "désactivée / disabled (NGINX_TOOLS_RESULTATS=off)"
 
 msgid "  Base des résultats par IP / Results table per IP : "
 msgstr "  Base des résultats par IP / Results table per IP : "
@@ -3465,17 +3456,11 @@ msgstr "    no login failure from this address in the log"
 msgid " échec(s), dernier "
 msgstr " failure(s), last "
 
-msgid "ERREUR: --cache-heures attend un nombre d'heures (reçu : "
-msgstr "ERROR: --cache-heures expects a number of hours (received: "
-
 msgid " absent."
 msgstr " missing."
 
 msgid "ERREUR: --sort attend score, date, ip ou verdict (reçu : "
 msgstr "ERROR: --sort expects score, date, ip or verdict (received: "
-
-msgid "ERREUR: --format attend texte ou csv (reçu : "
-msgstr "ERROR: --format expects texte or csv (received: "
 
 msgid " : déjà banni (iptables). Rien à faire : aucune modification."
 msgstr ": already banned (iptables). Nothing to do: no change."
@@ -3587,3 +3572,27 @@ msgstr "to check:"
 
 msgid "incohérentes:"
 msgstr "inconsistent:"
+
+msgid "désactivée (NGINX_TOOLS_RESULTATS=off)"
+msgstr "disabled (NGINX_TOOLS_RESULTATS=off)"
+
+msgid "  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)"
+msgstr "  --cache-hours N              with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)"
+
+msgid "  --format                     format du tableau de --table : text (défaut) ou csv"
+msgstr "  --format                     table format for --table: text (default) or csv"
+
+msgid "ERREUR: --cache-hours attend un nombre d'heures (reçu : "
+msgstr "ERROR: --cache-hours expects a number of hours (received: "
+
+msgid "ERREUR: --format attend text ou csv (reçu : "
+msgstr "ERROR: --format expects text or csv (received: "
+
+msgid "levée effectuée"
+msgstr "lifted"
+
+msgid "levée recommandée"
+msgstr "lift recommended"
+
+msgid "  (Chaque levée demande confirmation, IP par IP)"
+msgstr "  (Each lift asks for confirmation, one IP at a time)"

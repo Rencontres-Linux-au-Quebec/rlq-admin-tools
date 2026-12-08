@@ -42,6 +42,16 @@ zone_locale() {
 }
 
 _I18N_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# i18n_choisir FRENCH ENGLISH [LANGUAGE]: prints ONE of the two texts (never both on one line), for the rare messages shown where the translator
+# cannot run (python3 missing). Language: LANGUAGE (e.g. the value of --lang), then NGINX_TOOLS_I18N_LANGUE, NGINX_TOOLS_LANG, LC_ALL, LC_MESSAGES,
+# LANG; French when it starts with "fr" or when nothing says otherwise (empty, C, POSIX), English for any other language.
+i18n_choisir() {
+    local l="${3:-${NGINX_TOOLS_I18N_LANGUE:-${NGINX_TOOLS_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}}}"
+    case "$l" in
+        ""|fr|fr[_.-]*|FR*|C|C.*|POSIX) printf '%s\n' "$1" ;;
+        *) printf '%s\n' "$2" ;;
+    esac
+}
 
 # i18n_relancer PROGRAM LANGUAGE_VARIABLE SCRIPT ARGUMENTS...: relaunches the program behind the translator if the language is not French. No effect (return 0) if the
 # program is already behind the translator, if nothing indicates another language, or if python3 / apps/_traduire.py are missing.
@@ -478,22 +488,22 @@ config_afficher() {
 # the NEW default configuration of the current language, keeping its active values; the old file is copied to FILE.bak-YYYYMMDD-HHMMSS. Then EXIT
 # (0, or 1 when python3 or the default configuration is missing). Without --config-merge: returns at once.
 config_fusion_si_demande() {
-    local programme="$1" explicite="" demande=0 a precedent="" py langue="${NGINX_TOOLS_I18N_LANGUE:-fr}"
+    local programme="$1" explicite="" demande=0 a precedent="" py langue="${NGINX_TOOLS_I18N_LANGUE:-fr}" langue_cli=""
     shift
     for a in "$@"; do
         case "$a" in
             --config-merge) demande=1 ;;
             --config=*) explicite="${a#--config=}" ;;
-            --lang=*) langue="${a#--lang=}" ;;
+            --lang=*) langue="${a#--lang=}"; langue_cli="$langue" ;;
         esac
         if [[ "$precedent" == "-c" || "$precedent" == "--config" ]]; then explicite="$a"; fi
-        if [[ "$precedent" == "--lang" ]]; then langue="$a"; fi
+        if [[ "$precedent" == "--lang" ]]; then langue="$a"; langue_cli="$a"; fi
         precedent="$a"
     done
     (( demande )) || return 0
     py="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/_config.py"
     if ! command -v python3 >/dev/null 2>&1 || [[ ! -r "$py" ]]; then
-        echo "--config-merge : python3 ou $py introuvable / not found" >&2
+        i18n_choisir "--config-merge : python3 ou $py introuvable" "--config-merge: python3 or $py not found" "$langue_cli" >&2
         exit 1
     fi
     python3 "$py" --merge "$programme" --lang "${langue%%[_.-]*}" ${explicite:+--config "$explicite"}

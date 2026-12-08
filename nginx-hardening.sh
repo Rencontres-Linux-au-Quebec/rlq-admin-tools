@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.153.20261208.090242"
+readonly SCRIPT_VERSION="2.154.20261208.134451"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -698,10 +698,10 @@ ipv6_fichiers_haproxy() {
 ipv6_utilisation() {
     ip -6 addr show scope global 2>/dev/null | grep -q 'inet6' || return 0
     if ss -H -tn state established 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]:/ {found=1} END {exit !found}'; then
-        echo "une connexion IPv6 est ouverte / an IPv6 connection is open"
+        echo "une connexion IPv6 est ouverte"
     fi
     if cat /var/log/nginx/*access*.log 2>/dev/null | grep -qE '^[0-9a-fA-F]*:[0-9a-fA-F:]*[[:space:]]'; then
-        echo "des clients IPv6 figurent dans le journal d'accès nginx courant / IPv6 clients are in the current nginx access log"
+        echo "des clients IPv6 figurent dans le journal d'accès nginx courant"
     fi
 }
 
@@ -719,23 +719,23 @@ ipv6_appliquer() {    # ipv6_appliquer disable|enable
     etat=$(ipv6_etat)
     if [[ "$action" == "disable" ]]; then cible=1; ufw_valeur=no; else cible=0; ufw_valeur=yes; fi
     echo "=============================================================="
-    echo " IPv6 : $([[ "$action" == "disable" ]] && echo "désactivation / disable" || echo "réactivation / enable")  (--${action}-ipv6)"
+    echo " IPv6 : $([[ "$action" == "disable" ]] && echo "désactivation" || echo "réactivation")  (--${action}-ipv6)"
     echo "=============================================================="
-    echo "Application / application : $APP_LABEL (profil / profile $APP_NAME)"
-    echo "Etat actuel / current state (net.ipv6.conf.all.disable_ipv6) : $etat  (0 = actif / on, 1 = désactivé / off)"
+    echo "Application : $APP_LABEL (profil $APP_NAME)"
+    echo "État actuel (net.ipv6.conf.all.disable_ipv6) : $etat  (0 = actif, 1 = désactivé)"
     if [[ "$APP_NAME" == "yunohost" ]]; then
-        echo "ERREUR / ERROR: YunoHost regénère sa configuration nginx (yunohost tools regen-conf) : traitement manuel. / manual change required." >&2
+        echo "ERREUR: YunoHost regénère sa configuration nginx (yunohost tools regen-conf) : changement à faire à la main." >&2
         exit 1
     fi
     if [[ "$action" == "disable" ]]; then
         raisons=$(ipv6_utilisation)
         if [[ -n "$raisons" ]]; then
-            echo "ERREUR / ERROR: IPv6 est utilisé, désactivation refusée / IPv6 is in use, refused :" >&2
+            echo "ERREUR: IPv6 est utilisé, désactivation refusée :" >&2
             while IFS= read -r _l; do printf '  - %s\n' "$_l"; done <<<"$raisons" >&2
             exit 1
         fi
         if [[ -n "$(ipv6_fichiers_haproxy)" ]]; then
-            echo "ERREUR / ERROR: HAProxy écoute sur IPv6 (bind :::) : à modifier à la main, puis relancez. / HAProxy binds on IPv6: change it by hand first." >&2
+            echo "ERREUR: HAProxy écoute sur IPv6 (bind :::) : à modifier à la main, puis relancez." >&2
             exit 1
         fi
         fichiers=$(ipv6_fichiers_nginx)
@@ -744,46 +744,46 @@ ipv6_appliquer() {    # ipv6_appliquer disable|enable
         copie=$(ipv6_copies_nginx)
     fi
     if [[ "$action" == "disable" ]]; then
-        echo "Plan / plan :"
+        echo "Plan :"
         if [[ -n "$fichiers" ]]; then
-            while read -r f; do echo "  - supprimer les lignes listen [::] / [::1] de / remove IPv6 listen lines from $f"; done <<<"$fichiers"
+            while read -r f; do echo "  - supprimer les lignes listen [::] et [::1] de $f"; done <<<"$fichiers"
         else
-            echo "  - aucune ligne IPv6 listen dans nginx / no IPv6 listen line in nginx"
+            echo "  - aucune ligne listen IPv6 dans nginx"
         fi
-        echo "  - écrire $IPV6_SYSCTL (all et default à 1) / write it (all and default at 1)"
+        echo "  - écrire $IPV6_SYSCTL (all et default à 1)"
         echo "  - IPV6=no dans $IPV6_UFW, puis ufw reload"
-        echo "  - nginx -t puis reload de nginx (si modifié) / nginx -t then reload (if changed)"
+        echo "  - nginx -t puis reload de nginx (si modifié)"
         if [[ "$APP_NAME" == "bbb" ]]; then
-            echo "  [ATTN] fichiers gérés par BBB : une mise à jour de BBB les réécrit ; relancez --disable-ipv6 après. / BBB-managed files: an update of BBB rewrites them; run this again after."
+            echo "  [ATTN] fichiers gérés par BBB : une mise à jour de BBB les réécrit ; relancez --disable-ipv6 après."
         fi
     else
-        echo "Plan / plan :"
+        echo "Plan :"
         if [[ -n "$copie" ]]; then
-            while read -r f c; do echo "  - restaurer / restore $f depuis / from $c"; done <<<"$copie"
+            while read -r f c; do echo "  - restaurer $f depuis $c"; done <<<"$copie"
         else
-            echo "  - aucune copie nginx à restaurer / no nginx copy to restore"
+            echo "  - aucune copie nginx à restaurer"
         fi
-        echo "  - supprimer $IPV6_SYSCTL (s'il vient de ce script) et remettre all/default à 0 / remove it (if written by this script) and set all/default to 0"
+        echo "  - supprimer $IPV6_SYSCTL (s'il vient de ce script) et remettre all/default à 0"
         echo "  - IPV6=yes dans $IPV6_UFW, puis ufw reload"
     fi
     if [[ "$etat" == "$cible" && -f "$IPV6_UFW" ]] && grep -q "^IPV6=$ufw_valeur\$" "$IPV6_UFW" && { [[ "$action" == "enable" ]] || [[ -f "$IPV6_SYSCTL" && -z "$fichiers" ]]; }; then
-        echo "[OK]   Déjà dans l'état demandé / already in the requested state : rien à changer / nothing to change."
+        echo "[OK]   Déjà dans l'état demandé : rien à changer."
         exit 0
     fi
     if [[ "$CHECK_ONLY" == "1" ]]; then
-        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer. / Check only: nothing changed. Add --update to apply."
+        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer."
         exit 0
     fi
     if [[ "$EUID" -ne 0 ]]; then
-        echo "ERREUR / ERROR: --update avec --${action}-ipv6 nécessite root (sudo). / needs root (sudo)." >&2
+        echo "ERREUR: --update avec --${action}-ipv6 nécessite root (sudo)." >&2
         exit 1
     fi
     if [[ "$ROLLBACK_YES" != "1" ]]; then
         if [[ -t 0 ]]; then
             read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
-            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé / cancelled."; exit 0 ;; esac
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé : aucune modification."; exit 0 ;; esac
         else
-            echo "Pas de terminal : rien modifié. Ajoutez --yes pour confirmer sans question. / No terminal: nothing changed. Add --yes to confirm." >&2
+            echo "Pas de terminal : rien n'est modifié. Ajoutez --yes pour confirmer sans question." >&2
             exit 1
         fi
     fi
@@ -820,13 +820,13 @@ EOF
         else
             echo "IPV6=$ufw_valeur" >> "$IPV6_UFW"
         fi
-        if command -v ufw >/dev/null 2>&1; then ufw reload >/dev/null 2>&1 || echo "[ATTN] ufw reload a échoué / ufw reload failed" >&2; fi
+        if command -v ufw >/dev/null 2>&1; then ufw reload >/dev/null 2>&1 || echo "[ATTN] ufw reload a échoué" >&2; fi
     fi
     if (( ${#changes[@]} > 0 )) && command -v nginx >/dev/null 2>&1; then
         if nginx -t >/dev/null 2>&1; then
-            systemctl reload nginx >/dev/null 2>&1 || echo "[ATTN] reload de nginx a échoué / nginx reload failed" >&2
+            systemctl reload nginx >/dev/null 2>&1 || echo "[ATTN] reload de nginx a échoué" >&2
         else
-            echo "[FAIL] nginx -t refuse la configuration : fichiers restaurés / nginx -t refuses the configuration: files restored" >&2
+            echo "[FAIL] nginx -t refuse la configuration : fichiers restaurés" >&2
             for f in "${changes[@]}"; do
                 if [[ "$action" == "disable" ]]; then cp -p "$f.ipv6-avant-$stamp" "$f"; fi
             done
@@ -834,12 +834,12 @@ EOF
         fi
     fi
     if [[ "$(ipv6_etat)" == "$cible" ]]; then
-        echo "[OK]   IPv6 $([[ "$action" == "disable" ]] && echo "désactivé / disabled" || echo "réactivé / enabled") : $IPV6_SYSCTL, $IPV6_UFW, nginx (sauvegardes / backups : *.ipv6-avant-$stamp, *.bak-$stamp)"
+        echo "[OK]   IPv6 $([[ "$action" == "disable" ]] && echo "désactivé" || echo "réactivé") : $IPV6_SYSCTL, $IPV6_UFW, nginx (sauvegardes : *.ipv6-avant-$stamp, *.bak-$stamp)"
     else
-        echo "[FAIL] l'état IPv6 n'a pas changé (net.ipv6.conf.all.disable_ipv6 = $(ipv6_etat)) / IPv6 state not changed" >&2
+        echo "[FAIL] l'état IPv6 n'a pas changé (net.ipv6.conf.all.disable_ipv6 = $(ipv6_etat))" >&2
         exit 1
     fi
-    echo "Action requise / action required : redémarrer le serveur ou les services IPv6 (HAProxy, coturn) pour refaire leurs sockets. / restart the server, or HAProxy and coturn, to rebuild their sockets."
+    echo "Action requise : redémarrer le serveur ou les services IPv6 (HAProxy, coturn) pour refaire leurs sockets."
     exit 0
 }
 
@@ -849,51 +849,51 @@ EOF
 nfs_appliquer() {    # nfs_appliquer disable|enable
     local action="$1" montages reponse
     echo "=============================================================="
-    echo " NFS : $([[ "$action" == "disable" ]] && echo "désactivation / disable" || echo "réactivation / enable")  (--${action}-nfs)"
+    echo " NFS : $([[ "$action" == "disable" ]] && echo "désactivation" || echo "réactivation")  (--${action}-nfs)"
     echo "=============================================================="
-    echo "Etat actuel / current state : rpcbind $(systemctl is-active rpcbind.service 2>/dev/null || echo "absent / absent")"
+    echo "État actuel : rpcbind $(systemctl is-active rpcbind.service 2>/dev/null || echo "absent")"
     if [[ "$action" == "disable" ]]; then
         montages=$(findmnt -rn -t nfs,nfs4 -o TARGET 2>/dev/null || true)
         if [[ -n "$montages" ]]; then
-            echo "ERREUR / ERROR: des montages NFS sont actifs, désactivation refusée / NFS mounts are active, refused :" >&2
+            echo "ERREUR: des montages NFS sont actifs, désactivation refusée :" >&2
             while IFS= read -r _l; do printf '  - %s\n' "$_l"; done <<<"$montages" >&2
             exit 1
         fi
-        echo "Plan / plan : systemctl disable --now rpcbind.service rpcbind.socket"
+        echo "Plan : systemctl disable --now rpcbind.service rpcbind.socket"
     else
-        echo "Plan / plan : systemctl enable --now rpcbind.socket rpcbind.service"
+        echo "Plan : systemctl enable --now rpcbind.socket rpcbind.service"
     fi
     if [[ "$CHECK_ONLY" == "1" ]]; then
-        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer. / Check only: nothing changed. Add --update to apply."
+        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer."
         exit 0
     fi
     if [[ "$EUID" -ne 0 ]]; then
-        echo "ERREUR / ERROR: --update avec --${action}-nfs nécessite root (sudo). / needs root (sudo)." >&2
+        echo "ERREUR: --update avec --${action}-nfs nécessite root (sudo)." >&2
         exit 1
     fi
     if [[ "$ROLLBACK_YES" != "1" ]]; then
         if [[ -t 0 ]]; then
             read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
-            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé / cancelled."; exit 0 ;; esac
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé : aucune modification."; exit 0 ;; esac
         else
-            echo "Pas de terminal : rien modifié. Ajoutez --yes pour confirmer sans question. / No terminal: nothing changed. Add --yes to confirm." >&2
+            echo "Pas de terminal : rien n'est modifié. Ajoutez --yes pour confirmer sans question." >&2
             exit 1
         fi
     fi
     if [[ "$action" == "disable" ]]; then
         systemctl disable --now rpcbind.service rpcbind.socket >/dev/null 2>&1 || true
         if systemctl is-active --quiet rpcbind.service; then
-            echo "[FAIL] rpcbind est encore actif / rpcbind is still active" >&2
+            echo "[FAIL] rpcbind est encore actif" >&2
             exit 1
         fi
-        echo "[OK]   rpcbind désactivé / disabled (retour / undo : --enable-nfs)"
+        echo "[OK]   rpcbind désactivé (pour annuler : --enable-nfs)"
     else
         systemctl enable --now rpcbind.socket rpcbind.service >/dev/null 2>&1 || true
         if ! systemctl is-active --quiet rpcbind.service && ! systemctl is-active --quiet rpcbind.socket; then
-            echo "[FAIL] rpcbind n'a pas démarré / rpcbind did not start" >&2
+            echo "[FAIL] rpcbind n'a pas démarré" >&2
             exit 1
         fi
-        echo "[OK]   rpcbind réactivé / enabled"
+        echo "[OK]   rpcbind réactivé"
     fi
     exit 0
 }
@@ -912,46 +912,46 @@ ipv6fw_politique() { ip6tables -S INPUT 2>/dev/null | head -n 1 || true; }
 ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
     local action="$1" sessions externes reponse
     echo "=============================================================="
-    echo " IPv6 pare-feu : $([[ "$action" == "drop" ]] && echo "blocage entrant / block incoming" || echo "ouverture / accept")  (--ipv6-${action})"
+    echo " IPv6 pare-feu : $([[ "$action" == "drop" ]] && echo "blocage entrant" || echo "ouverture")  (--ipv6-${action})"
     echo "=============================================================="
-    echo "Etat actuel / current state (politique INPUT) : $(ipv6fw_politique)"
+    echo "État actuel (politique INPUT) : $(ipv6fw_politique)"
     if ! command -v ip6tables >/dev/null 2>&1; then
-        echo "ERREUR / ERROR: ip6tables absent. / ip6tables is missing." >&2
+        echo "ERREUR: ip6tables absent." >&2
         exit 1
     fi
     if [[ "$action" == "drop" ]]; then
         sessions=$(ss -H -tn state established '( sport = :22 )' 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]/' || true)
         if [[ -n "$sessions" ]]; then
-            echo "ERREUR / ERROR: une session SSH IPv6 est ouverte, blocage refusé (vous seriez coupé) / an IPv6 SSH session is open, refused (you would be cut off) :" >&2
+            echo "ERREUR: une session SSH IPv6 est ouverte, blocage refusé (vous seriez coupé) :" >&2
             while IFS= read -r _l; do printf '  - %s\n' "$_l"; done <<<"$sessions" >&2
             exit 1
         fi
         externes=$(ss -H -tn state established 2>/dev/null | awk '$5 ~ /^\[/ && $5 !~ /^\[::1\]/' | wc -l || true)
-        echo "Connexions IPv6 externes actuelles, coupées par le blocage / external IPv6 connections now, cut by the block : $externes"
-        echo "Plan / plan :"
-        echo "  - INPUT : lo, ESTABLISHED,RELATED et ICMPv6 acceptés, politique DROP / accepted, policy DROP"
-        echo "  - raw PREROUTING : fragments IPv6 rejetés avant conntrack (CVE-2026-139281) / IPv6 fragments dropped before conntrack"
-        echo "  - netfilter-persistent save si installé / if installed"
+        echo "Connexions IPv6 externes actuelles, coupées par le blocage : $externes"
+        echo "Plan :"
+        echo "  - INPUT : lo, ESTABLISHED,RELATED et ICMPv6 acceptés, politique DROP"
+        echo "  - raw PREROUTING : fragments IPv6 rejetés avant conntrack (CVE-2026-139281)"
+        echo "  - netfilter-persistent save si installé"
         if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
-            echo "  [ATTN] ufw est actif : un 'ufw reload' peut réécrire la politique INPUT ; vérifiez-la après. / ufw is active: a reload may rewrite the INPUT policy; check it after."
+            echo "  [ATTN] ufw est actif : un 'ufw reload' peut réécrire la politique INPUT ; vérifiez-la après."
         fi
     else
-        echo "Plan / plan : politique INPUT ACCEPT ; règles de --ipv6-drop retirées / INPUT policy ACCEPT ; rules added by --ipv6-drop removed"
+        echo "Plan : politique INPUT ACCEPT ; règles de --ipv6-drop retirées"
     fi
     if [[ "$CHECK_ONLY" == "1" ]]; then
-        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer. / Check only: nothing changed. Add --update to apply."
+        echo "Mode vérification : rien n'est modifié. Ajoutez --update pour appliquer."
         exit 0
     fi
     if [[ "$EUID" -ne 0 ]]; then
-        echo "ERREUR / ERROR: --update avec --ipv6-${action} nécessite root (sudo). / needs root (sudo)." >&2
+        echo "ERREUR: --update avec --ipv6-${action} nécessite root (sudo)." >&2
         exit 1
     fi
     if [[ "$ROLLBACK_YES" != "1" ]]; then
         if [[ -t 0 ]]; then
             read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
-            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé / cancelled."; exit 0 ;; esac
+            case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé : aucune modification."; exit 0 ;; esac
         else
-            echo "Pas de terminal : rien modifié. Ajoutez --yes pour confirmer sans question. / No terminal: nothing changed. Add --yes to confirm." >&2
+            echo "Pas de terminal : rien n'est modifié. Ajoutez --yes pour confirmer sans question." >&2
             exit 1
         fi
     fi
@@ -969,13 +969,13 @@ ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
         ip6tables -t raw -D PREROUTING -m frag -j DROP 2>/dev/null || true
     fi
     if [[ "$action" == "drop" && "$(ipv6fw_politique)" != "-P INPUT DROP" ]] || [[ "$action" == "accept" && "$(ipv6fw_politique)" != "-P INPUT ACCEPT" ]]; then
-        echo "[FAIL] la politique INPUT n'a pas changé / INPUT policy not changed" >&2
+        echo "[FAIL] la politique INPUT n'a pas changé" >&2
         exit 1
     fi
     if command -v netfilter-persistent >/dev/null 2>&1; then
-        netfilter-persistent save >/dev/null 2>&1 && echo "[OK]   règles sauvegardées (netfilter-persistent) / rules saved" || echo "[ATTN] netfilter-persistent save a échoué : règles actives jusqu'au redémarrage / save failed: active until reboot" >&2
+        netfilter-persistent save >/dev/null 2>&1 && echo "[OK]   règles sauvegardées (netfilter-persistent)" || echo "[ATTN] netfilter-persistent save a échoué : règles actives jusqu'au redémarrage" >&2
     else
-        echo "[ATTN] netfilter-persistent absent : les règles ne survivront pas au redémarrage / not installed: rules do not survive a reboot" >&2
+        echo "[ATTN] netfilter-persistent absent : les règles ne survivront pas au redémarrage" >&2
     fi
     echo "[OK]   IPv6 pare-feu : $(ipv6fw_politique)"
     exit 0
@@ -1449,31 +1449,31 @@ ynh_journaux_tampon() {
     ancien="$(dirname "$hook")/99-nginx"
     if [[ "$ancien" != "$hook" && -f "$ancien" ]] && grep -qF "$YNH_HOOK_MARQUE" "$ancien" 2>/dev/null; then
         if [[ "${CHECK_ONLY:-0}" == "1" || "$racine" -ne 0 ]]; then
-            fail "YunoHost : l'ancien hook $ancien (2.143) fait échouer tout « regen-conf nginx » (« Folder .../pending/nginx already exists ») : --update le remplace par $(basename "$hook") / the old hook makes every regen-conf nginx fail: --update replaces it."
+            fail "YunoHost : l'ancien hook $ancien (2.143) fait échouer tout « regen-conf nginx » (« Folder .../pending/nginx already exists ») : --update le remplace par $(basename "$hook")."
             hook_ok=0
         elif rm -f "$ancien"; then
-            pass "YunoHost : ancien hook $ancien retiré (il faisait échouer « regen-conf nginx ») / old hook removed (it made regen-conf nginx fail)."
+            pass "YunoHost : ancien hook $ancien retiré (il faisait échouer « regen-conf nginx »)."
         fi
     fi
     if (( actif )); then
         contenu=$(ynh_hook_contenu)
         if [[ -f "$hook" && "$(cat "$hook" 2>/dev/null)" == "$contenu" ]]; then
-            pass "YunoHost : hook $hook à jour (buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH} ajoutés par regen-conf) / hook up to date."
+            pass "YunoHost : hook $hook à jour (buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH} ajoutés par regen-conf)."
         elif [[ -f "$hook" ]] && ! grep -qF "$YNH_HOOK_MARQUE" "$hook" 2>/dev/null; then
-            warn "YunoHost : $hook existe et n'a pas été écrit par ce programme : non modifié ; buffer= non géré par regen-conf / $hook exists and was not written by this program: left alone."
+            warn "YunoHost : $hook existe et n'a pas été écrit par ce programme : non modifié ; buffer= non géré par regen-conf."
             hook_ok=0
         elif [[ "${CHECK_ONLY:-0}" == "1" || "$racine" -ne 0 ]]; then
-            warn "YunoHost : hook $hook $([[ -f "$hook" ]] && echo différent || echo absent) : --update l'installe (buffer= et flush= ajoutés par regen-conf, sans modifier les fichiers de YunoHost à la main) / --update installs the hook."
+            warn "YunoHost : hook $hook $([[ -f "$hook" ]] && echo différent || echo absent) : --update l'installe (buffer= et flush= ajoutés par regen-conf, sans modifier les fichiers de YunoHost à la main)."
             hook_ok=0
         else
             if declare -F journal_preparer >/dev/null; then
                 journal_preparer "$hook" || warn "Journal : $hook non consigné (--revert-base ne le retirera pas)."
             fi
             if mkdir -p "$(dirname "$hook")" 2>/dev/null && printf '%s\n' "$contenu" > "$hook.tmp.$$" && chmod 755 "$hook.tmp.$$" && mv -f "$hook.tmp.$$" "$hook"; then
-                pass "YunoHost : hook $hook installé : regen-conf ajoute buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH} aux access_log / hook installed."
+                pass "YunoHost : hook $hook installé : regen-conf ajoute buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH} aux access_log."
             else
                 rm -f "$hook.tmp.$$"
-                fail "YunoHost : écriture de $hook impossible : regen-conf non lancé / cannot write $hook: regen-conf not run."
+                fail "YunoHost : écriture de $hook impossible : regen-conf non lancé."
                 return 0
             fi
         fi
@@ -1482,11 +1482,11 @@ ynh_journaux_tampon() {
             warn "YunoHost : ACCESS_LOG_BUFFER=off mais le hook $hook est présent : --update le retire / --update removes it."
             hook_ok=0
         elif rm -f "$hook"; then
-            pass "YunoHost : ACCESS_LOG_BUFFER=off : hook $hook retiré / hook removed."
+            pass "YunoHost : ACCESS_LOG_BUFFER=off : hook $hook retiré."
         fi
     fi
     if ! command -v yunohost >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
-        warn "YunoHost : commande yunohost ou python3 introuvable : regen-conf nginx non vérifié / yunohost or python3 not found."
+        warn "YunoHost : commande yunohost ou python3 introuvable : regen-conf nginx non vérifié."
         return 0
     fi
     if [[ "$racine" -ne 0 ]]; then
@@ -1494,7 +1494,7 @@ ynh_journaux_tampon() {
         return 0
     fi
     json=$(ynh_regen_nginx --dry-run --with-diff --output-as json 2>/dev/null) || {
-        warn "YunoHost : yunohost tools regen-conf nginx --dry-run a échoué (relancer à la main pour voir l'erreur) / failed (run it by hand to see the error)."
+        warn "YunoHost : yunohost tools regen-conf nginx --dry-run a échoué (relancer à la main pour voir l'erreur)."
         return 0
     }
     while IFS=$'\t' read -r etat chemin; do
@@ -1502,11 +1502,11 @@ ynh_journaux_tampon() {
         if [[ "$etat" == "NOTRE" ]]; then notres+=("$chemin"); else autres+=("$chemin"); fi
     done < <(printf '%s' "$json" | ynh_diff_analyse) || true
     if (( ${#notres[@]} == 0 && ${#autres[@]} == 0 )); then
-        pass "YunoHost : configuration nginx identique à celle de regen-conf (aucun fichier « manually modified ») / same as regen-conf."
+        pass "YunoHost : configuration nginx identique à celle de regen-conf (aucun fichier « manually modified »)."
         return 0
     fi
     if (( ${#autres[@]} > 0 )); then
-        warn "YunoHost : ${#autres[@]} fichier(s) avec des changements faits à la main autres que buffer= : regen-conf NON forcé, à examiner avec « yunohost tools regen-conf nginx --dry-run --with-diff » / hand-made changes other than buffer=: regen-conf not forced : ${autres[*]}"
+        warn "YunoHost : ${#autres[@]} fichier(s) avec des changements faits à la main autres que buffer= : regen-conf NON forcé, à examiner avec « yunohost tools regen-conf nginx --dry-run --with-diff » : ${autres[*]}"
         return 0
     fi
     if (( ! hook_ok )) || [[ "${CHECK_ONLY:-0}" == "1" ]]; then
@@ -1514,14 +1514,14 @@ ynh_journaux_tampon() {
         return 0
     fi
     if ! run nginx -t >/dev/null 2>&1; then
-        warn "YunoHost : nginx -t échoue déjà : regen-conf nginx --force non lancé (corriger d'abord nginx -t) / nginx -t already fails: regen-conf not forced."
+        warn "YunoHost : nginx -t échoue déjà : regen-conf nginx --force non lancé (corriger d'abord nginx -t)."
         return 0
     fi
     if ynh_regen_nginx --force >/dev/null 2>&1 && run nginx -t >/dev/null 2>&1; then
         nginx_appliquer || true
-        pass "YunoHost : ${#notres[@]} fichier(s) rendus à regen-conf (yunohost tools regen-conf nginx --force), buffer= conservé par le hook ; nginx -t réussi / files given back to regen-conf : ${notres[*]}"
+        pass "YunoHost : ${#notres[@]} fichier(s) rendus à regen-conf (yunohost tools regen-conf nginx --force), buffer= conservé par le hook ; nginx -t réussi : ${notres[*]}"
     else
-        fail "YunoHost : yunohost tools regen-conf nginx --force ou nginx -t a échoué : vérifier avec « yunohost tools regen-conf nginx --dry-run --with-diff » et « nginx -t » / regen-conf --force or nginx -t failed."
+        fail "YunoHost : yunohost tools regen-conf nginx --force ou nginx -t a échoué : vérifier avec « yunohost tools regen-conf nginx --dry-run --with-diff » et « nginx -t »."
     fi
     return 0
 }
@@ -1749,7 +1749,7 @@ durcir_bbb() {
             pass "Règles de sécurité BBB installées ($fichier) ; nginx -t réussi, nginx rechargé."
         else
             if [[ -n "$ancien" ]]; then printf '%s\n' "$ancien" > "$fichier"; else rm -f "$fichier"; fi
-            fail "nginx -t refuse les règles de sécurité BBB : ancienne version restaurée, nginx NON rechargé (détail ci-dessous / details below)."
+            fail "nginx -t refuse les règles de sécurité BBB : ancienne version restaurée, nginx NON rechargé (détail ci-dessous)."
             nginx_erreur_test "$sortie_t"
         fi
     fi
@@ -1921,11 +1921,11 @@ ynh_probes_port80() {
         grep -qF "include /etc/nginx/conf.d/$d.d/$YNH_PROBES_SERVER_NAME" "$dir/conf.d/$d.conf" 2>/dev/null || manque=$((manque + 1))
     done
     if [[ -f "$hook" && "$(cat "$hook")" == "$contenu" ]] && (( manque == 0 )); then
-        pass "YunoHost : sondes refusées aussi sur le port 80 (hook $hook) / probes refused on port 80 too."
+        pass "YunoHost : sondes refusées aussi sur le port 80 (hook $hook)."
         return 0
     fi
     if [[ -f "$hook" ]] && ! grep -qF "$YNH_PROBES_HOOK_MARQUE" "$hook" 2>/dev/null; then
-        warn "YunoHost : $hook existe et n'a pas été écrit par ce programme : non modifié ; port 80 non protégé / not written by this program: left alone."
+        warn "YunoHost : $hook existe et n'a pas été écrit par ce programme : non modifié ; port 80 non protégé."
         return 0
     fi
     if [[ "$CHECK_ONLY" == "1" || "$EUID" -ne 0 ]]; then
@@ -1938,12 +1938,12 @@ ynh_probes_port80() {
         fi
         if ! { mkdir -p "$(dirname "$hook")" && printf '%s\n' "$contenu" > "$hook.tmp.$$" && chmod 755 "$hook.tmp.$$" && mv -f "$hook.tmp.$$" "$hook"; }; then
             rm -f "$hook.tmp.$$"
-            fail "YunoHost : écriture de $hook impossible : port 80 non protégé / cannot write $hook."
+            fail "YunoHost : écriture de $hook impossible : port 80 non protégé."
             return 0
         fi
     fi
     if ! command -v yunohost >/dev/null 2>&1; then
-        warn "YunoHost : commande yunohost introuvable : regen-conf nginx non lancé / yunohost not found."
+        warn "YunoHost : commande yunohost introuvable : regen-conf nginx non lancé."
         return 0
     fi
     if ynh_regen_nginx >/dev/null 2>&1 && run nginx -t >/dev/null 2>&1; then
@@ -1953,12 +1953,12 @@ ynh_probes_port80() {
         done
         if (( manque == 0 )); then
             nginx_appliquer || true
-            pass "YunoHost : sondes refusées aussi sur le port 80 (${#domaines[@]} domaine(s), regen-conf nginx, nginx -t réussi) / probes refused on port 80 too."
+            pass "YunoHost : sondes refusées aussi sur le port 80 (${#domaines[@]} domaine(s), regen-conf nginx, nginx -t réussi)."
         else
-            warn "YunoHost : $manque domaine(s) sans le refus sur le port 80 après regen-conf (fichier « manually modified » ?) : « yunohost tools regen-conf nginx --dry-run --with-diff » / some domains still not covered on port 80."
+            warn "YunoHost : $manque domaine(s) sans le refus sur le port 80 après regen-conf (fichier « manually modified » ?) : « yunohost tools regen-conf nginx --dry-run --with-diff »."
         fi
     else
-        fail "YunoHost : yunohost tools regen-conf nginx ou nginx -t a échoué : vérifier avec « yunohost tools regen-conf nginx --dry-run --with-diff » et « nginx -t » / regen-conf or nginx -t failed."
+        fail "YunoHost : yunohost tools regen-conf nginx ou nginx -t a échoué : vérifier avec « yunohost tools regen-conf nginx --dry-run --with-diff » et « nginx -t »."
     fi
 }
 
@@ -1972,12 +1972,12 @@ durcir_yunohost() {
     contenu_format=$(generer_ynh_probes_format)
     contenu_srv=$(generer_ynh_probes_server)
     if ! command -v nginx >/dev/null 2>&1; then
-        warn "nginx introuvable : refus des sondes YunoHost non vérifié / nginx not found."
+        warn "nginx introuvable : refus des sondes YunoHost non vérifié."
         return 0
     fi
     mapfile -t domaines < <(ynh_domaines_inclus)
     if (( ${#domaines[@]} == 0 )); then
-        warn "YunoHost : aucun domaine n'inclut conf.d/<domaine>.d/*.conf (nginx -T) : refus des sondes non installé / no domain includes its .d folder."
+        warn "YunoHost : aucun domaine n'inclut conf.d/<domaine>.d/*.conf (nginx -T) : refus des sondes non installé."
         jail_blocked_probes_installer
         return 0
     fi
@@ -1989,16 +1989,16 @@ durcir_yunohost() {
         else [[ -f "$f" && "$(cat "$f")" == "$contenu_srv" ]] || a_jour=0; fi
     done
     if (( a_jour )); then
-        pass "YunoHost : sondes d'attaque refusées avant le SSO sur ${#domaines[@]} domaine(s) (${domaines[*]}) et écrites dans blocked-probes.log / attack probes refused before the SSO."
+        pass "YunoHost : sondes d'attaque refusées avant le SSO sur ${#domaines[@]} domaine(s) (${domaines[*]}) et écrites dans blocked-probes.log."
         ynh_probes_port80 "${domaines[@]}"
     elif [[ "$CHECK_ONLY" == "1" || "$EUID" -ne 0 ]]; then
-        warn "YunoHost : sondes d'attaque (/.env, /.git, wp-login.php, localstart.*, ...) redirigées vers le SSO au lieu d'être refusées : aucune jail ne les voit ; --update installe le refus sur ${#domaines[@]} domaine(s) (${domaines[*]}) / probes not refused: --update installs the refusal."
+        warn "YunoHost : sondes d'attaque (/.env, /.git, wp-login.php, localstart.*, ...) redirigées vers le SSO au lieu d'être refusées : aucune jail ne les voit ; --update installe le refus sur ${#domaines[@]} domaine(s) (${domaines[*]})."
         ynh_probes_port80 "${domaines[@]}"
     else
         for f in "${fichiers[@]}"; do
             if [[ -f "$f" ]]; then anciens+=("$(cat "$f")"); else anciens+=($'\001'); fi
             if declare -F journal_preparer >/dev/null; then
-                journal_preparer "$f" || { fail "Journal : $f non consigné ; aucune modification faite / not recorded, nothing changed."; return 0; }
+                journal_preparer "$f" || { fail "Journal : $f non consigné ; aucune modification faite."; return 0; }
             fi
         done
         for f in "${fichiers[@]}"; do
@@ -2011,14 +2011,14 @@ durcir_yunohost() {
         [[ -e "$journal" ]] || { touch "$journal" 2>/dev/null && chown --reference="$(dirname "$journal")" "$journal" 2>/dev/null; } || true
         if sortie_t=$(run nginx -t 2>&1); then
             nginx_appliquer || true
-            pass "YunoHost : sondes d'attaque refusées en 404 avant le SSO sur ${#domaines[@]} domaine(s) (${domaines[*]}), écrites dans blocked-probes.log ; nginx -t réussi, nginx rechargé / probes refused, nginx reloaded."
+            pass "YunoHost : sondes d'attaque refusées en 404 avant le SSO sur ${#domaines[@]} domaine(s) (${domaines[*]}), écrites dans blocked-probes.log ; nginx -t réussi, nginx rechargé."
             ynh_probes_port80 "${domaines[@]}"
         else
             for f in "${fichiers[@]}"; do
                 if [[ "${anciens[$n]}" == $'\001' ]]; then rm -f "$f"; else printf '%s\n' "${anciens[$n]}" > "$f"; fi
                 n=$((n + 1))
             done
-            fail "YunoHost : nginx -t refuse le refus des sondes : fichiers d'avant restaurés, nginx NON rechargé (détail ci-dessous / details below) / nginx -t refuses the rules: previous files restored, nginx not reloaded."
+            fail "YunoHost : nginx -t refuse le refus des sondes : fichiers d'avant restaurés, nginx NON rechargé (détail ci-dessous)."
             nginx_erreur_test "$sortie_t"
         fi
     fi
@@ -3530,20 +3530,20 @@ yunohost_pare_feu_activer() {
     for port in $(ssh_ports_ecoute); do
         ynh_port_dans_liste "$port" "$deja" && continue
         if run yunohost firewall allow TCP "$port" --no-reload >/dev/null 2>&1; then
-            pass "port SSH $port/tcp autorisé dans le pare-feu YunoHost / SSH port $port/tcp allowed in the YunoHost firewall."
+            pass "port SSH $port/tcp autorisé dans le pare-feu YunoHost."
         else
-            fail "port SSH $port/tcp non autorisé dans YunoHost : pare-feu non rechargé (yunohost firewall allow TCP $port) / SSH port $port/tcp not allowed in YunoHost: firewall not reloaded."
+            fail "port SSH $port/tcp non autorisé dans YunoHost : pare-feu non rechargé (yunohost firewall allow TCP $port)."
             return 1
         fi
     done
-    run yunohost firewall reload >/dev/null 2>&1 || { fail "yunohost firewall reload a échoué (yunohost firewall reload --debug) / yunohost firewall reload failed."; return 1; }
+    run yunohost firewall reload >/dev/null 2>&1 || { fail "yunohost firewall reload a échoué (détail : yunohost firewall reload --debug)."; return 1; }
     ynh_pare_feu_charge
 }
 yunohost_pare_feu() {
     local regles politique autorises ecoutes port nom chaine_ok=0 exposes=0 bloques=0
-    echo "--- 5 bis) Pare-feu YunoHost et ports exposés / YunoHost firewall and exposed ports ---"
+    echo "--- 5 bis) Pare-feu YunoHost et ports exposés ---"
     if ! command -v yunohost >/dev/null 2>&1; then
-        warn "commande yunohost introuvable : pare-feu YunoHost non vérifié / yunohost command not found: YunoHost firewall not checked."
+        warn "commande yunohost introuvable : pare-feu YunoHost non vérifié."
         echo
         return 0
     fi
@@ -3555,20 +3555,20 @@ yunohost_pare_feu() {
     fi
     politique=$(printf '%s\n' "$regles" | awk '$1 == "-P" && $2 == "INPUT" {print $3}' || true)
     if printf '%s\n' "$regles" | grep_q '^-N YNH_INPUT$'; then
-        pass "pare-feu YunoHost actif : chaîne YNH_INPUT présente / YunoHost firewall active: YNH_INPUT chain present."
+        pass "pare-feu YunoHost actif : chaîne YNH_INPUT présente."
         chaine_ok=1
     elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep_q -E 'hook input .*policy (drop|reject)'; then
-        pass "pare-feu YunoHost actif : nftables, entrée en politique drop (YunoHost 12.1 et plus) / YunoHost firewall active: nftables, input policy drop (YunoHost 12.1 and later)."
+        pass "pare-feu YunoHost actif : nftables, entrée en politique drop (YunoHost 12.1 et plus)."
         chaine_ok=1
     elif [[ "$CHECK_ONLY" != "1" && "$EUID" -eq 0 ]] && yunohost_pare_feu_activer; then
-        pass "pare-feu YunoHost activé (yunohost firewall reload) : l'entrée est filtrée / YunoHost firewall enabled (yunohost firewall reload): input filtered."
+        pass "pare-feu YunoHost activé (yunohost firewall reload) : l'entrée est filtrée."
         chaine_ok=1
     else
-        fail "pare-feu YunoHost inactif : ni chaîne YNH_INPUT (iptables) ni entrée nftables en politique drop, politique INPUT = ${politique:-inconnue} / YunoHost firewall inactive: no YNH_INPUT chain (iptables) and no nftables input with policy drop, INPUT policy = ${politique:-unknown}. Relancer avec --update (ports SSH autorisés, puis 'yunohost firewall reload'), en gardant une session SSH ouverte / run again with --update (SSH ports allowed, then 'yunohost firewall reload'), keeping an SSH session open."
+        fail "pare-feu YunoHost inactif : ni chaîne YNH_INPUT (iptables) ni entrée nftables en politique drop, politique INPUT = ${politique:-inconnue}. Relancer avec --update (ports SSH autorisés, puis 'yunohost firewall reload'), en gardant une session SSH ouverte."
     fi
     autorises=$(ynh_ports_autorises)
     if [[ -z "$autorises" ]]; then
-        warn "liste des ports autorisés vide ou illisible (yunohost firewall list) / allowed ports list empty or unreadable (yunohost firewall list)."
+        warn "liste des ports autorisés vide ou illisible (yunohost firewall list)."
     fi
     # Ports bound to every address (0.0.0.0, [::] or *): loopback-only services are not reachable from outside.
     ecoutes=$(ss -tlnH 2>/dev/null | awk '$4 ~ /^(0\.0\.0\.0|\*|\[::\]):/ {p = $4; sub(/.*:/, "", p); print p}' | sort -un || true)
@@ -3582,21 +3582,21 @@ yunohost_pare_feu() {
         fi
         case "$port" in
             53) nom="DNS" ;;
-            143) nom="IMAP sans TLS / IMAP without TLS" ;;
+            143) nom="IMAP sans TLS" ;;
             389) nom="LDAP" ;;
             636) nom="LDAPS" ;;
             3306) nom="MariaDB" ;;
             4190) nom="ManageSieve" ;;
             5432) nom="PostgreSQL" ;;
             6379) nom="Redis" ;;
-            8443) nom="HTTPS alternatif / alternate HTTPS" ;;
-            *) nom="service inconnu / unknown service" ;;
+            8443) nom="HTTPS alternatif" ;;
+            *) nom="service inconnu" ;;
         esac
         exposes=$((exposes + 1))
-        fail "port $port/tcp ($nom) en écoute sur toutes les adresses, absent de 'yunohost firewall list' : exposé sans pare-feu / port $port/tcp ($nom) listens on every address, not in 'yunohost firewall list': exposed without a firewall."
+        fail "port $port/tcp ($nom) en écoute sur toutes les adresses, absent de 'yunohost firewall list' : exposé sans pare-feu."
     done
     if [[ "$bloques" -gt 0 ]]; then
-        pass "$bloques port(s) en écoute non autorisés, bloqués par le pare-feu YunoHost / $bloques listening port(s) not allowed, blocked by the YunoHost firewall."
+        pass "$bloques port(s) en écoute non autorisés, bloqués par le pare-feu YunoHost."
     fi
     echo
 }
@@ -3610,9 +3610,9 @@ banniere_rouge() {
 }
 pare_feu_actif() {
     local regles
-    echo "--- 5 ter) Pare-feu actif / Active firewall ---"
+    echo "--- 5 ter) Pare-feu actif ---"
     if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep_q '^Status: active'; then
-        pass "pare-feu actif (ufw) / firewall active (ufw)."
+        pass "pare-feu actif (ufw)."
         echo; return 0
     fi
     if command -v iptables >/dev/null 2>&1; then
@@ -3621,16 +3621,16 @@ pare_feu_actif() {
             regles=""
         fi
         if printf '%s\n' "$regles" | grep_q -E '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)'; then
-            pass "pare-feu actif (iptables : l'entrée est filtrée) / firewall active (iptables: the input is filtered)."
+            pass "pare-feu actif (iptables : l'entrée est filtrée)."
             echo; return 0
         fi
     fi
     if command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep_q -E 'hook input .*policy (drop|reject)'; then
-        pass "pare-feu actif (nftables) / firewall active (nftables)."
+        pass "pare-feu actif (nftables)."
         echo; return 0
     fi
-    banniere_rouge "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES / NO ACTIVE FIREWALL: EVERY LISTENING PORT CAN BE REACHED"
-    fail "aucun pare-feu actif : conteneur LXC -> system-hardening.sh --update (iptables : SSH, 80, 443) ; YunoHost -> nginx-hardening.sh --update ; VM -> avec une session SSH ouverte, autoriser SSH, 80 et 443 puis ufw enable / no active firewall: LXC container -> system-hardening.sh --update (iptables: SSH, 80, 443); YunoHost -> nginx-hardening.sh --update; VM -> with an SSH session open, allow SSH, 80 and 443, then ufw enable."
+    banniere_rouge "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES"
+    fail "aucun pare-feu actif : conteneur LXC -> system-hardening.sh --update (iptables : SSH, 80, 443) ; YunoHost -> nginx-hardening.sh --update ; VM -> avec une session SSH ouverte, autoriser SSH, 80 et 443 puis ufw enable."
     echo
 }
 if [[ "$APP_NAME" == "yunohost" ]]; then

@@ -113,3 +113,6 @@ msgstr "--config-merge: python3 or "
 
 msgid " introuvable / not found"
 msgstr " not found"
+
+msgid " introuvable"
+msgstr " not found"

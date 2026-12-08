@@ -102,7 +102,7 @@ class TableResultats(unittest.TestCase):
     def test_cli_tableau_csv(self):
         env = dict(os.environ, NGINX_TOOLS_RESULTATS=self.base)
         out = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "apps", "_resultats_ip.py"),
-                              "--tableau", "--format", "csv", "--sort", "ip"], env=env, capture_output=True, text=True)
+                              "--tableau", "--format", "csv", "--sort", "ip"], env=env, capture_output=True, text=True)   # old French name: still accepted (1.2)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertTrue(out.stdout.startswith("ip,score"))
 

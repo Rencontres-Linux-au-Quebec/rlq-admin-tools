@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.132.20261208.090242"
+readonly SCRIPT_VERSION="2.133.20261208.134451"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -208,11 +208,11 @@ DO_BAN_SQLI=0
 NO_LOOKUP=0                # --no-lookup (2.60) : --ban-sqli sans requête DNS ni RDAP (les journaux seulement)
 BAN_REASON=""
 DO_BAN_HISTORY=0
-DO_TABLE=0; TABLE_SORT=score; TABLE_FORMAT=texte; TABLE_REVERSE=0; TABLE_VERDICT=""; TABLE_MIN=""   # 2.117: --table (apps/_resultats_ip.py)
+DO_TABLE=0; TABLE_SORT=score; TABLE_FORMAT=text; TABLE_REVERSE=0; TABLE_VERDICT=""; TABLE_MIN=""   # 2.117: --table (apps/_resultats_ip.py)
 RESULTATS_PY="$SCRIPT_DIR/apps/_resultats_ip.py"
 # 2.118: where the results table is (apps/_resultats_ip.py) : shown at startup, so that the administrator knows where --unban-check writes.
 resultats_chemin() {
-    if [[ "${NGINX_TOOLS_RESULTATS:-}" == off ]]; then echo "désactivée / disabled (NGINX_TOOLS_RESULTATS=off)"; return 0; fi
+    if [[ "${NGINX_TOOLS_RESULTATS:-}" == off ]]; then echo "désactivée (NGINX_TOOLS_RESULTATS=off)"; return 0; fi
     if [[ -n "${NGINX_TOOLS_RESULTATS:-}" ]]; then echo "$NGINX_TOOLS_RESULTATS"; return 0; fi
     if [[ "$EUID" -eq 0 ]]; then echo "/var/lib/nginx-tools/resultats-ip.sqlite"; else echo "$HOME/.cache/nginx-tools/resultats-ip.sqlite"; fi
 }
@@ -341,7 +341,7 @@ while [[ $# -gt 0 ]]; do
         --evidence) EVIDENCE_IP="${2:-}"; shift 2 ;;
         --unban-check) DO_UNBAN_CHECK=1; shift ;;
         --refresh) REFRESH=1; shift ;;
-        --cache-heures) CACHE_HEURES="${2:-}"; shift 2 ;;
+        --cache-hours|--cache-heures) CACHE_HEURES="${2:-}"; shift 2 ;;   # 2.133: --cache-hours; the French name stays accepted
         --unban-cdn) DO_UNBAN_CDN=1; shift ;;
         --unban-recommended|--unban-low-score) DO_UNBAN_RECOMMENDED=1; shift ;;      # 2.124: former name, still accepted
         --unban-expired) DO_UNBAN_EXPIRED=1; shift ;;
@@ -409,7 +409,7 @@ Options (par ordre alphabétique) :
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
-  --cache-heures N             avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
+  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -420,7 +420,7 @@ Options (par ordre alphabétique) :
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
   --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
   --fail2ban                   état des jails et historique des bannissements de fail2ban
-  --format                     format du tableau de --table : texte (défaut) ou csv
+  --format                     format du tableau de --table : text (défaut) ou csv
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
   --init                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
@@ -929,13 +929,13 @@ note_ban() {
 resultats_enregistrer() {
     [[ -r "$RESULTATS_PY" && "${ENQUETE_INCOHERENTE:-0}" != "1" && -n "${INV_IP:-}" ]] || return 0
     command -v python3 >/dev/null 2>&1 || return 0
-    python3 "$RESULTATS_PY" --ecrire "$INV_IP" "${INV_SCORE:-0}" "${INV_HOSTILE:-0}" "${INV_SQLI:-0}" "$INV_VERDICT" "${INV_RAISON:-}" "$SCRIPT_VERSION" >/dev/null 2>&1 || true
+    python3 "$RESULTATS_PY" --write "$INV_IP" "${INV_SCORE:-0}" "${INV_HOSTILE:-0}" "${INV_SQLI:-0}" "$INV_VERDICT" "${INV_RAISON:-}" "$SCRIPT_VERSION" >/dev/null 2>&1 || true
 }
 
 resultats_marquer() {
     [[ -r "$RESULTATS_PY" ]] || return 0
     command -v python3 >/dev/null 2>&1 || return 0
-    python3 "$RESULTATS_PY" --marquer "$1" "$2" >/dev/null 2>&1 || true
+    python3 "$RESULTATS_PY" --mark "$1" "$2" >/dev/null 2>&1 || true
 }
 
 # 2.119: cache_enquete IP SORTIE RESUME : in --unban-check and --unban-recommended (2.122; without --refresh), an address investigated less than CACHE_HEURES hours ago
@@ -947,13 +947,13 @@ cache_enquete() {
     command -v python3 >/dev/null 2>&1 || return 1
     # 2.120: an address that is protected now (white list, team, CDN...) is never answered from the cache: the investigation decides.
     if prot=$(protected_ip_reason "$ip") && [[ -n "$prot" ]]; then return 1; fi
-    ligne=$(python3 "$RESULTATS_PY" --lire "$ip" --max-heures "$CACHE_HEURES" --version-programme "$SCRIPT_VERSION" 2>/dev/null) || return 1
+    ligne=$(python3 "$RESULTATS_PY" --read "$ip" --max-hours "$CACHE_HEURES" --program-version "$SCRIPT_VERSION" 2>/dev/null) || return 1
     [[ -n "$ligne" ]] || return 1
     IFS=$'\x1f' read -r verdict raison score date <<< "$ligne"
     [[ -n "$verdict" && "$score" =~ ^[0-9]+$ ]] || return 1
     # 2.126: the full report of the last investigation is read back from the table (same version, not older than CACHE_HEURES);
     # without it, only the summary line is shown, as before.
-    if rapport_txt=$(python3 "$RESULTATS_PY" --lire-rapport "$ip" --max-heures "$CACHE_HEURES" --version-programme "$SCRIPT_VERSION" 2>/dev/null) && [[ -n "$rapport_txt" ]]; then
+    if rapport_txt=$(python3 "$RESULTATS_PY" --read-report "$ip" --max-hours "$CACHE_HEURES" --program-version "$SCRIPT_VERSION" 2>/dev/null) && [[ -n "$rapport_txt" ]]; then
         printf '%s\n' "$rapport_txt" > "$sortie"
     else
         printf 'ANALYSE ET RECOMMANDATION\n(résultat en cache, enquête du %s : --refresh pour une nouvelle enquête)\n' "$date" > "$sortie"
@@ -1744,14 +1744,14 @@ if [[ -n "$EVIDENCE_IP" ]]; then
 fi
 
 # --- --ban-history: log of manual bans and lifts (2.40): date, time, IP, justification, origin ---
-if ! [[ "$CACHE_HEURES" =~ ^[0-9]+$ ]]; then echo "ERREUR: --cache-heures attend un nombre d'heures (reçu : $CACHE_HEURES)." >&2; exit 2; fi
+if ! [[ "$CACHE_HEURES" =~ ^[0-9]+$ ]]; then echo "ERREUR: --cache-hours attend un nombre d'heures (reçu : $CACHE_HEURES)." >&2; exit 2; fi
 if [[ "$DO_TABLE" == "1" ]]; then
     # 2.117: reads the table of the last result per address (no log is read, so it is instant). Options: --sort, --reverse, --format, --verdict, --min-score.
     if [[ ! -r "$RESULTATS_PY" ]]; then echo "ERREUR: $RESULTATS_PY absent." >&2; exit 1; fi
     case "$TABLE_SORT" in score|date|ip|verdict) ;; *) echo "ERREUR: --sort attend score, date, ip ou verdict (reçu : $TABLE_SORT)." >&2; exit 2 ;; esac
-    case "$TABLE_FORMAT" in text) TABLE_FORMAT=texte ;; esac          # 2.130: the English help says "text"
-    case "$TABLE_FORMAT" in texte|csv) ;; *) echo "ERREUR: --format attend texte ou csv (reçu : $TABLE_FORMAT)." >&2; exit 2 ;; esac
-    tab_args=(--tableau --sort "$TABLE_SORT" --format "$TABLE_FORMAT" --seuil "$BAN_THRESHOLD")
+    case "$TABLE_FORMAT" in texte) TABLE_FORMAT=text ;; esac          # 2.133: option values in English; "texte" stays accepted
+    case "$TABLE_FORMAT" in text|csv) ;; *) echo "ERREUR: --format attend text ou csv (reçu : $TABLE_FORMAT)." >&2; exit 2 ;; esac
+    tab_args=(--table --sort "$TABLE_SORT" --format "$TABLE_FORMAT" --threshold "$BAN_THRESHOLD")
     [[ "$TABLE_REVERSE" == "1" ]] && tab_args+=(--reverse)
     [[ -n "$TABLE_VERDICT" ]] && tab_args+=(--verdict "$TABLE_VERDICT")
     [[ -n "$TABLE_MIN" ]] && tab_args+=(--min-score "$TABLE_MIN")
@@ -3257,7 +3257,7 @@ lire_enquete() {      # lire_enquete IP SORTIE RESUME: reads the output and the 
     # Not for a cached answer, not for an incoherent investigation (its verdict is not recorded).
     if [[ -r "$RESULTATS_PY" ]] && command -v python3 >/dev/null 2>&1 && grep -q 'ANALYSE ET RECOMMANDATION' "$sortie" \
         && ! grep -q 'résultat en cache' "$sortie" && ! grep -q 'Enquête incohérente' "$sortie"; then
-        python3 "$RESULTATS_PY" --rapport "$ip" "$sortie" >/dev/null 2>&1 || true
+        python3 "$RESULTATS_PY" --save-report "$ip" "$sortie" >/dev/null 2>&1 || true
     fi
     ligne=$(grep -F "|$ip|" "$resume" | tail -1) || ligne=""
     ENQUETE_VERDICT=""; ENQUETE_RAISON=""; ENQUETE_SCORE=""
@@ -4405,16 +4405,16 @@ if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
     # Sommaire (2.45) : au-dela de UNBAN_SUMMARY_MIN IP a lever, la liste est repetee ici pour la relecture.
     if (( ${#UNBAN_SUMMARY[@]} > UNBAN_SUMMARY_MIN )); then
         echo
-        echo "${C_BOLD}SOMMAIRE DES IP À DÉBANNIR : ${#UNBAN_SUMMARY[@]} IP / SUMMARY OF IPs TO UNBAN: ${#UNBAN_SUMMARY[@]} IPs${C_RESET}"
+        echo "${C_BOLD}SOMMAIRE DES IP À DÉBANNIR : ${#UNBAN_SUMMARY[@]} IP${C_RESET}"
         for sum_entry in "${UNBAN_SUMMARY[@]}"; do
             sum_ip="${sum_entry%%|*}"
             if [[ "${sum_entry#*|}" == "leve" ]]; then
-                echo "  $sum_ip - ${C_GREEN}levée effectuée / lifted${C_RESET}"
+                echo "  $sum_ip - ${C_GREEN}levée effectuée${C_RESET}"
             else
-                echo "  $sum_ip - ${C_YELLOW}levée recommandée / lifting recommended${C_RESET}"
+                echo "  $sum_ip - ${C_YELLOW}levée recommandée${C_RESET}"
             fi
         done
-        echo "  (Chaque levée demande confirmation, IP par IP / each lift asks for confirmation, one IP at a time)"
+        echo "  (Chaque levée demande confirmation, IP par IP)"
         echo "=============================================================="
     fi
     revue_controles "${BANS[@]}"
