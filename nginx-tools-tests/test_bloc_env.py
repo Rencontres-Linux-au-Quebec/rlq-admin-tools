@@ -1,0 +1,73 @@
+"""nginx-log-audit.sh 2.123 : autres adresses du même bloc /24 qui demandent des fichiers .env (--investigate).
+
+Le test lit le code (appel uniquement avec --investigate, information seulement, hors du score) et exécute la
+fonction bloc_env_check avec un faux lire_chrono sur un journal de test (adresses du bloc, autre bloc, IPv6).
+"""
+ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+JOURNAL = """45.138.12.168 - - [07/Dec/2026:15:43:22 -0500] "GET /.env.backup HTTP/1.1" 444 0 "-" "x"
+45.138.12.9 - - [07/Dec/2026:15:43:23 -0500] "GET /.env HTTP/1.1" 404 0 "-" "x"
+45.138.12.9 - - [07/Dec/2026:15:43:24 -0500] "GET /en_CA/blog HTTP/1.1" 200 0 "-" "x"
+45.138.12.77 - - [07/Dec/2026:15:43:25 -0500] "GET /en_CA HTTP/1.1" 200 0 "-" "x"
+45.138.13.5 - - [07/Dec/2026:15:43:26 -0500] "GET /.env HTTP/1.1" 404 0 "-" "x"
+"""
+
+
+def script():
+    with open(os.path.join(RACINE, "nginx-log-audit.sh"), encoding="utf-8") as f:
+        return f.read()
+
+
+def fonction(s):
+    debut = s.index("bloc_env_check() {")
+    fin = s.index("\n}\n", debut) + 3
+    return s[debut:fin]
+
+
+class BlocEnv(unittest.TestCase):
+    def test_appel_seulement_avec_investigate(self):
+        """L'appel est dans les indices de --investigate, jamais dans le rapport normal."""
+        self.assertIn('if [[ -n "$INVESTIGATE_IP" ]]; then bloc_env_check "$ip"; fi', script())
+
+    def test_ne_modifie_pas_le_score(self):
+        """La fonction n'ajoute ni point, ni signe, ni motif."""
+        f = fonction(script())
+        self.assertNotIn("score=", f)
+        self.assertNotIn("score+", f)
+        self.assertNotIn("motifs+=", f)
+        self.assertNotIn("SIGNE_FORT", f)
+
+    def test_execution_sur_journal_de_test(self):
+        """Adresses du bloc comptées, autre bloc et adresse elle-même ignorées, IPv6 non vérifiée."""
+        with tempfile.TemporaryDirectory(prefix="bloc-env-") as tmp:
+            journal = os.path.join(tmp, "journal.log")
+            with open(journal, "w", encoding="utf-8") as f:
+                f.write(JOURNAL)
+            sortie_fonction = fonction(script())
+            bash = (
+                'C_MAL=""; C_RESET=""\n'
+                'lire_chrono() { cat "$JOURNAL_TEST"; }\n'
+                + sortie_fonction + "\n"
+                'bloc_env_check 45.138.12.168\n'
+                'bloc_env_check 2001:db8::1\n'
+            )
+            env = dict(os.environ, JOURNAL_TEST=journal)
+            res = subprocess.run(["bash", "-c", bash], capture_output=True, text=True, env=env, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("Autres adresses du bloc 45.138.12.0/24 : 2 vue(s), dont 1 avec des requêtes .env", res.stdout)
+        self.assertIn("45.138.12.9 : 1 requête(s) .env sur 2 requête(s) au total", res.stdout)
+        self.assertNotIn("45.138.13.5", res.stdout)
+        self.assertNotIn("45.138.12.168 :", res.stdout)
+        self.assertIn("non vérifié", res.stdout)
+        self.assertTrue(re.search(r"seules les adresses IPv4", res.stdout))
+
+
+if __name__ == "__main__":
+    unittest.main()
