@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.122.20261207.185042"
+readonly SCRIPT_VERSION="2.123.20261207.190506"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2768,6 +2768,33 @@ compter_catchall() {
     } END { print h + 0, i + 0 }' "$CATCHALL_MERGED" 2>/dev/null || true
 }
 
+# 2.123: the other addresses of the same /24 block (x.y.z.0/24) that request .env files, over the whole history (site and catch-all
+# logs, rotations included). Used by --investigate only. A scanner often works from one hosting block: a robot that tries /.env on
+# one address and on its neighbours is a sign of a campaign. INFORMATION ONLY: the score and the verdict do not change (the operator decides).
+bloc_env_check() {
+    local ip="$1" prefixe resume="" n_autres=0 n_env=0
+    if [[ ! "$ip" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
+        echo "      Autres adresses du même bloc : non vérifié (seules les adresses IPv4 ont un bloc /24)"
+        return 0
+    fi
+    prefixe="${BASH_REMATCH[1]}"
+    resume=$(lire_chrono /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* | awk -v pre="$prefixe." -v ip="$ip" '
+        index($1, pre) == 1 && $1 != ip && $1 ~ /^[0-9.]+$/ {
+            tot[$1]++
+            if (index(tolower($7), "/.env") > 0) env[$1]++
+        }
+        END { for (a in tot) printf "%s\t%d\t%d\n", a, tot[a], env[a] + 0 }' 2>/dev/null | sort -t$'\t' -k3,3nr -k2,2nr) || resume=""
+    if [[ -n "$resume" ]]; then
+        n_autres=$(printf '%s\n' "$resume" | wc -l)
+        n_env=$(printf '%s\n' "$resume" | awk -F'\t' '$3 > 0' | wc -l)
+    fi
+    echo "      Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont ${C_MAL}$n_env avec des requêtes .env${C_RESET} (information : le score ne change pas)"
+    printf '%s\n' "$resume" | awk -F'\t' '$3 > 0 { print }' | head -n 10 | while IFS=$'\t' read -r a t e; do
+        [[ -n "$a" ]] || continue
+        echo "        $a : $e requête(s) .env sur $t requête(s) au total"
+    done || true
+}
+
 investigate_and_propose() {
     local rec="$1" src="$2" scope="${3:-dans la fenêtre analysée}"
     local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet
@@ -2823,6 +2850,8 @@ investigate_and_propose() {
     else echo "      $no Double identité : non"; fi
     if (( nprobe >= 3 )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nprobe tentatives d'accès à des fichiers sensibles (ex. $probes)"); echo "      $ok Recherche de fichiers sensibles : $nprobe requêtes (ex. $probes)"
     else echo "      $no Recherche de fichiers sensibles : ${nprobe} requêtes"; fi
+    # 2.123: .env requests from the other addresses of the same block (--investigate only; information, not in the score).
+    if [[ -n "$INVESTIGATE_IP" ]]; then bloc_env_check "$ip"; fi
     # 2.109: sweep of script files. A robot looking for a web shell left by someone else asks for dozens of script names that do not exist
     # (/ors32envu.php, /byypas.php, /6kUgr4yGzxN.php: 20.203.138.156 on YunoHost, 2026-12-06). nginx cannot refuse every unknown .php
     # (Nextcloud and Tiki are PHP), so they get a redirection (to the SSO, to https) or a 404: never a 2xx. A visitor, even one sent to a

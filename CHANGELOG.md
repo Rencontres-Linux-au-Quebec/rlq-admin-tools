@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.123.20261207.190506 - --investigate checks the other addresses of the same /24 block for .env requests
+
+- Title: --investigate lists the other addresses of the investigated address's /24 block that request .env files, over the whole history.
+- Reason for the request: the administrator asked whether the other addresses of the hosting block 45.138.12.0/24 also request .env files, before deciding on a long ban. The check had to be done by the program, not by hand.
+- Changes: nginx-log-audit.sh: new function bloc_env_check (reads the site and catch-all logs, rotations included, through lire_chrono); it is called in investigate_and_propose, in the "Indices" section, only with --investigate. It prints the number of other addresses seen in the block, how many requested /.env files, and up to 10 of them with their counts. Addresses outside the block and the investigated address itself are ignored; IPv6 addresses print an "unverified" line. SCRIPT_VERSION set to 2.123.20261207.190506.
+- Bugs fixed: none.
+- Safeguards and edge cases: the check is information only: it does not change the score, the verdict, the ban or the lift. No new option or configuration key. Only IPv4 addresses are compared (the /24 is the first three octets). Log lines of other formats are not counted because only the request path in field 7 is read.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; the function run on a fake log with two addresses of the block (one with /.env requests), one address of another /24 (ignored), and an IPv6 address.
+- Action required: none.
+
 ### 2.122.20261207.185042 - --unban-low-score reads the results table (24 hours), investigates only the other addresses
 
 - Title: --unban-low-score uses the results table like --unban-check: an address investigated less than CACHE_HEURES hours ago (same program version) is not investigated again.
