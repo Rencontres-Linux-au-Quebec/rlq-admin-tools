@@ -137,6 +137,25 @@ class RetourArriereDansUnTerminal(unittest.TestCase):
             with self.subTest(touches=touches):
                 self.verifier(self.lancer(["bash", "-c", script], touches), attendu)
 
+    def test_prompt_keeps_line_editing_only(self):
+        """The questions keep only the functions that edit the line: the other readline keys leave the typed text as it is (emacs and vi keymaps)."""
+        for mode in ("emacs", "vi"):
+            script = f"set -o {mode}; . apps/_i18n.sh; tty_ligne; read -e -r -p 'Q? ' v; echo \"VAL=[$v]\""
+            for keys in (b"$((1+1))\x1b\x05\r", b"$((1+1))\x18\x05\r", b"$((1+1))\x18*\r", b"$((1+1))\t\r"):
+                with self.subTest(mode=mode, keys=keys):
+                    out = self.lancer(["bash", "-c", script], keys)
+                    self.assertNotIn(b"VAL=[2", out, out)
+                    if mode == "emacs":
+                        self.assertIn(b"VAL=[$((1+1))", out, out)
+        script = ". apps/_i18n.sh; tty_ligne; read -e -r -p 'Q? ' v; echo \"VAL=[$v]\""
+        for keys, expected in ((b"ab\x1b[Dc\r", "acb"), (b"xyz\x15ok\r", "ok"), ("é\x08a\r".encode(), "a"), (b"bc\x01a\r", "abc")):
+            with self.subTest(keys=keys):
+                self.assertIn(f"VAL=[{expected}]".encode(), self.lancer(["env", "LC_ALL=C.UTF-8", "bash", "-c", script], keys))
+        import subprocess
+        left = subprocess.run(["bash", "-c", ". apps/_i18n.sh; readline_line_editing_only; for m in emacs-standard vi-insert vi-command; do bind -m $m -p; done 2>/dev/null"],
+                              cwd=RACINE, capture_output=True, text=True).stdout
+        self.assertNotRegex(left, r"(?m)^\"[^#]*: (?:edit-and-execute-command|vi-edit-and-execute-command|shell-expand-line|complete|glob-|execute-named)")
+
     def test_question_ctrl_c_bash(self):
         script = "stty erase '^?'; . apps/_i18n.sh; printf 'Q? '; lire_ligne_editee r; echo \"VAL=[$r]\""
         self.verifier(self.lancer(["bash", "-c", script], b"o\x08n\x7fy\r"), "y")

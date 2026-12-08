@@ -18,8 +18,8 @@
 #   linux-update            system-hardening.sh --update
 #   linux-rollback          system-hardening.sh --rollback
 #
-# Safeguards: root only; the folder of the tools and each program must belong to root and not be writable by a group or by
-# others (otherwise a volunteer could change the program that runs as root); fixed PATH, HOME=/root, current folder /.
+# Safeguards: root only; the folder of the tools, its parent folders and ALL its files (the libraries of apps/ too; .git left out)
+# must belong to root and not be writable by a group or by others; fixed PATH, HOME=/root, current folder /.
 set -euo pipefail
 
 TOOLS_DIR="${RLQ_ROLE_RUN_TOOLS_DIR:-@RLQ_TOOLS_DIR@}"        # written by system-hardening.sh at install time
@@ -63,12 +63,29 @@ safe_owner() {
     (( (8#$mode & 8#022) == 0 ))
 }
 
+# unsafe_in_tools: the first file or folder of the tools (symbolic links: owner only), or parent folder, that somebody else than root
+# can change; nothing when all is safe. A parent folder writable by others is accepted with the sticky bit (/tmp).
+unsafe_in_tools() {
+    local p found
+    found="$(find "$TOOLS_DIR" -path "$TOOLS_DIR/.git" -prune -o \( ! -uid 0 -o ! -type l -perm /022 \) -print -quit 2>&1)" || found="${found:-$TOOLS_DIR}"
+    if [[ -n "$found" ]]; then printf '%s' "$found"; return 0; fi
+    p="$TOOLS_DIR"
+    while [[ "$p" != / ]]; do
+        p="$(dirname -- "$p")"
+        safe_owner "$p" || [[ -k "$p" && "$(stat -c %u -- "$p")" == 0 ]] || { printf '%s' "$p"; return 0; }
+    done
+}
+
 # tool NAME: the absolute path of a program of the tools folder, after the ownership checks.
 tool() {
-    local p="$TOOLS_DIR/$1"
+    local p unsafe
+    TOOLS_DIR="$(realpath -e -- "$TOOLS_DIR" 2>/dev/null)" || die "$(msg "dossier introuvable" "folder not found")"
+    p="$TOOLS_DIR/$1"
     [[ -f "$p" ]] || die "$(msg "programme introuvable :" "program not found:") $p"
     safe_owner "$TOOLS_DIR" || die "$(msg "dossier refusé (doit appartenir à root, sans écriture pour le groupe ni les autres) :" "folder refused (must belong to root, not writable by the group or others):") $TOOLS_DIR"
     safe_owner "$p" || die "$(msg "programme refusé (doit appartenir à root, sans écriture pour le groupe ni les autres) :" "program refused (must belong to root, not writable by the group or others):") $p"
+    unsafe="$(unsafe_in_tools)"
+    [[ -z "$unsafe" ]] || die "$(msg "refusé, modifiable par un autre compte que root :" "refused, can be changed by another account than root:") $unsafe (chown -R root:root $TOOLS_DIR ; chmod -R go-w $TOOLS_DIR)"
     printf '%s' "$p"
 }
 

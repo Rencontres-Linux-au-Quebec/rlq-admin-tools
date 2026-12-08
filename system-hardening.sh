@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.13.20261207.081148"
+readonly SCRIPT_VERSION="1.14.20261208.090242"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1212,9 +1212,9 @@ roles_apply() {
     title "$(t "Rôles sudo" "Sudo roles") ($(t "mot de passe gardé" "password kept") $SUDO_TIMEOUT_MIN min)"
     local r f tmp ok=1
     if [[ ! -r "$SCRIPT_DIR/apps/_role-run.sh" ]]; then fail "$(t "introuvable :" "not found:") $SCRIPT_DIR/apps/_role-run.sh"; return 0; fi
-    if [[ "$(stat -c %u "$SCRIPT_DIR")" != 0 ]] || (( (8#$(stat -c %a "$SCRIPT_DIR") & 8#022) != 0 )); then
-        warn "$(t "le dossier des outils doit appartenir à root, sans écriture pour le groupe ni les autres, sinon rlq-role-run refuse d'agir :" \
-            "the tools folder must belong to root, not writable by the group or others, otherwise rlq-role-run refuses to act:") $SCRIPT_DIR (chown root:root ; chmod go-w)"
+    if [[ -n "$(find "$SCRIPT_DIR" -path "$SCRIPT_DIR/.git" -prune -o \( ! -uid 0 -o ! -type l -perm /022 \) -print -quit 2>/dev/null)" ]]; then
+        warn "$(t "le dossier des outils et tout son contenu doivent appartenir à root, sans écriture pour le groupe ni les autres, sinon rlq-role-run refuse d'agir :" \
+            "the tools folder and all its content must belong to root, not writable by the group or others, otherwise rlq-role-run refuses to act:") (chown -R root:root $SCRIPT_DIR ; chmod -R go-w $SCRIPT_DIR)"
     fi
     mkdir -p "$(dirname "$ROLE_RUN")" "$SUDOERS_DIR"
     tmp="$(mktemp)"

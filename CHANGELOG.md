@@ -6643,6 +6643,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.153.20261208.090242 - Questions: line editing keys only
+
+- Title: Questions: line editing keys only.
+- Reason for the request: security review of the repository (2026-12-08): the questions asked by the Bash programs kept keys that have no use for a short answer.
+- Changes: apps/_i18n.sh: new function readline_line_editing_only, called by tty_ligne before each question (read -e): only the functions that edit the line keep their keys (arrows, Home, End, erase, Ctrl+U, Ctrl+W, Ctrl+K, paste); all the others are unbound in the emacs and vi keymaps. nginx-tools-tests/test_saisie_terminal.py: new test. Address of a member removed from a comment.
+- Bugs fixed: none visible: hardening.
+- Safeguards and edge cases: list of what is allowed, not of what is refused: a function added by a later bash is unbound too; done once per shell (about 10 ms); no terminal: nothing. Tab completion and history no longer work inside a question.
+- Checks performed: bash -n, ShellCheck; test_saisie_terminal (new test, real pseudo-terminal, emacs and vi), test_ctrl_c, test_role_run.
+- Action required: update the servers.
+
 ### 2.152.20261208.080711 - English translation of 228 messages
 
 - Title: English translation of 228 messages.
@@ -9055,6 +9065,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.132.20261208.090242 - Questions: line editing keys only
+
+- Title: Questions: line editing keys only.
+- Reason for the request: security review of the repository (2026-12-08): the questions asked by the Bash programs kept keys that have no use for a short answer.
+- Changes: apps/_i18n.sh: new function readline_line_editing_only, called by tty_ligne before each question (read -e): only the functions that edit the line keep their keys (arrows, Home, End, erase, Ctrl+U, Ctrl+W, Ctrl+K, paste); all the others are unbound in the emacs and vi keymaps. nginx-tools-tests/test_saisie_terminal.py: new test.
+- Bugs fixed: none visible: hardening.
+- Safeguards and edge cases: list of what is allowed, not of what is refused: a function added by a later bash is unbound too; done once per shell (about 10 ms); no terminal: nothing. Tab completion and history no longer work inside a question.
+- Checks performed: bash -n, ShellCheck; test_saisie_terminal (new test, real pseudo-terminal, emacs and vi), test_ctrl_c, test_role_run.
+- Action required: update the servers (host-perf-audit.py --guest-sync or git pull).
+
 ### 2.131.20261208.081600 - Help in alphabetical order, CHANGELOG header left by a rebase removed
 
 - Title: -v/--verbose listed before --verdict in the help; an empty CHANGELOG header removed.
@@ -10530,6 +10550,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.14.20261208.090242 - Sudo roles: the whole tools folder is checked
+
+- Title: Sudo roles: the whole tools folder is checked.
+- Reason for the request: security review of the repository (2026-12-08): rlq-role-run checked the tools folder and the program, not the libraries of apps/ that the program loads.
+- Changes: apps/_role-run.sh: new function unsafe_in_tools (owner and mode of every file and folder of the tools, parent folders too; .git left out), called by tool(); the real path of the folder is used. system-hardening.sh roles_apply: same check, message with the recursive commands. nginx-tools-tests/test_role_run.py: new test.
+- Bugs fixed: symptom: a role accepted a tools folder whose libraries another account could change; diagnosis: only two paths were checked; correction: all are.
+- Safeguards and edge cases: symbolic links: owner only; a parent folder with the sticky bit (/tmp) is accepted; the message names the first file refused and the commands to run.
+- Checks performed: test_role_run (new test: mode of a file, owner of a file, mode of a folder), test_system_hardening, ShellCheck.
+- Action required: chown -R root:root /opt/rlq-admin-tools ; chmod -R go-w /opt/rlq-admin-tools, then system-hardening.sh --update --sudo-roles on each server that uses the roles (rlq-role-run is a copy: it must be installed again).
 
 ### 1.13.20261207.081148 - Common option --theme, test conventions
 
