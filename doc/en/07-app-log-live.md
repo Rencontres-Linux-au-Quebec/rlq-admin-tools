@@ -532,11 +532,12 @@ options:
   -S, --since TIME      Show the lines from TIME: YYYY-MM-DD [HH:MM[:SS]] [Z or +HH:MM],
                         HH:MM[:SS] (today), today, yesterday, @EPOCH, now, or relative (-2h, '-30
                         min', '0.5 day', '3 days ago'). Local time, or UTC with --utc
-  --sitemap URL         Odoo sitemap.xml (http or https address; default: https://www.rencontres-
-                        linux.quebec/sitemap.xml): the 404 pages listed in it are important pages
-                        that no longer exist (counted in the health); the other 404 pages never
-                        existed (attacks: not counted); the paths refused on purpose by --disable-
-                        uri are tagged [disabled] (not counted). Tag before the OS column
+  --sitemap URL         Odoo sitemap.xml (http or https address; default: SITEMAP of the
+                        configuration, otherwise the site built into the program): the 404 pages
+                        listed in it are important pages that no longer exist (counted in the
+                        health); the other 404 pages never existed (attacks: not counted); the
+                        paths refused on purpose by --disable-uri are tagged [disabled] (not
+                        counted). Tag before the OS column
   --slow SECONDS        Odoo requests slower than SECONDS (SQL + Python): durations in orange, in
                         red at 3 times the threshold, with the total (default 5; 0: disabled)
   --status-every N      Status bar in reverse video after every N displayed lines: SQL injection

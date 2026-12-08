@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.245.20261205.204257"
+__version__ = "1.246.20261208.075645"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -11095,7 +11095,7 @@ def main():
                         help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--service", default=None, help="Systemd unit to follow (default: detected)")
     parser.add_argument("--sitemap", default=None, metavar="URL",
-                        help="Odoo sitemap.xml (http or https address; default: https://www.rencontres-linux.quebec/sitemap.xml): the 404 pages listed in it are important pages that no "
+                        help="Odoo sitemap.xml (http or https address; default: SITEMAP of the configuration, otherwise the site built into the program): the 404 pages listed in it are important pages that no "
                              "longer exist (counted in the health); the other 404 pages never existed (attacks: not counted); the paths refused on purpose by "
                              "--disable-uri are tagged [disabled] (not counted). Tag before the OS column")     # 1.142, 1.143
     parser.add_argument("--no-sitemap", action="store_true", help="No sitemap check: no tag column; the 404 pages are counted as before")     # 1.143

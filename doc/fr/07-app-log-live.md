@@ -443,10 +443,10 @@ options :
                         +HH:MM], HH:MM[:SS] (aujourd'hui), today, yesterday, @EPOCH, now, ou
                         relatif (-2h, '-30 min', '0.5 day', '3 days ago'). Heure locale, ou UTC
                         avec --utc
-  --sitemap URL         sitemap.xml d'Odoo (adresse http ou https ; par défaut :
-                        https://www.rencontres-linux.quebec/sitemap.xml) : les pages 404 qui y
-                        figurent sont des pages importantes qui n'existent plus (comptées dans la
-                        santé) ; les autres pages 404 n'ont jamais existé (attaques : non
+  --sitemap URL         sitemap.xml d'Odoo (adresse http ou https ; par défaut : SITEMAP de la
+                        configuration, sinon le site prévu dans le programme) : les pages 404 qui
+                        y figurent sont des pages importantes qui n'existent plus (comptées dans
+                        la santé) ; les autres pages 404 n'ont jamais existé (attaques : non
                         comptées) ; les chemins refusés volontairement par --disable-uri sont
                         étiquetés [désactivé] (non comptés). Étiquette avant la colonne OS
   --slow SECONDS        Requêtes Odoo plus lentes que SECONDES (SQL + Python) : durées en orange,
