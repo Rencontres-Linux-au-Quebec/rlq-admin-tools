@@ -644,3 +644,24 @@ msgstr "  --config-merge               rewrite the configuration file from the N
 
 msgid "  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)"
 msgstr "  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)"
+
+msgid "/noms-dns.tsv"
+msgstr "/noms-dns.tsv"
+
+msgid "(aucun nom)"
+msgstr "(no name)"
+
+msgid " (bot vérifié : le nom renvoie cette IP)"
+msgstr " (verified bot: the name resolves back to this IP)"
+
+msgid " (bot NON vérifié : le nom ne renvoie pas cette IP, probablement un faux)"
+msgstr " (bot NOT verified: the name does not resolve to this IP, probably a fake)"
+
+msgid "NOM DNS (indice)"
+msgstr "DNS NAME (hint)"
+
+msgid "Nom DNS : indice seulement (un PTR peut être posé par n'importe qui, whois ne donne que le propriétaire du bloc)."
+msgstr "DNS name: a hint only (anyone can set a PTR record, whois only gives the owner of the block)."
+
+msgid "Pour Googlebot/Bingbot/Applebot, seul un nom qui renvoie la même IP en DNS direct est retenu comme « vérifié »."
+msgstr "For Googlebot/Bingbot/Applebot, only a name that resolves to the same IP in forward DNS is kept as \"verified\"."

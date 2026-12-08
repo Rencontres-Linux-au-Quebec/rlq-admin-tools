@@ -10281,6 +10281,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.38.20261208.080105 - English translation of the DNS name messages
+
+- Title: English translation of the DNS name messages.
+- Reason for the request: the test test_i18n (catalog of each Bash program) failed: seven messages of the DNS name check (bot verified or not, DNS NAME column, its notes) had no entry in lang/sync-crowdsec-blocklist.en.po, so they stayed in French in English.
+- Changes: lang/sync-crowdsec-blocklist.en.po: seven entries added (six translated, the file name /noms-dns.tsv declared identical). Version set to 1.38.20261208.080105.
+- Bugs fixed: symptom: in English, the DNS name lines and notes stayed in French; diagnosis: messages added without catalog entries; correction: entries added.
+- Safeguards and edge cases: catalog entries only; an entry identical in both languages is declared with the same text (file names, internal values).
+- Checks performed: test_i18n: no missing message for sync-crowdsec-blocklist; no French word in the new translations.
+- Action required: none.
+
 ### 1.37.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.
