@@ -4059,6 +4059,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## host-perf-audit.py
 
+### 1.33.20261208.080034 - No French text left in the code
+
+- Title: the code of host-perf-audit.py no longer holds French text; the labels of the guest report are written whole.
+- Reason for the request: the test test_i18n (catalog of each Python program, English source) failed: a French word in a regular expression, and two catalog entries it could not find in the code.
+- Changes: `GUEST_HINTS`: the pattern that recognizes the French output of nginx-hardening.sh reads "courriel.{0,30}non configur" (same matches, without accent); report of a guest: the labels "      failures:" and "      warnings:" are written whole in the code instead of being assembled by an f-string. `__version__` set to 1.33.20261208.080034.
+- Bugs fixed: symptom: test_i18n failed for host-perf-audit (French text in the code, two stale entries). Diagnosis: "non configuré" was in a pattern; the labels were built by f"      {label}:", so the catalog check could not see them (the translation itself worked). Correction: as above, display unchanged.
+- Safeguards and edge cases: the shortened pattern still matches "non configurée" and "non configuré" (case ignored); the English pattern is unchanged.
+- Checks performed: py_compile; `--version`; the pattern tested on "Notification par courriel : non configurée", "courriel non configuré" and "e-mail not configured"; test_i18n passes for host-perf-audit.
+- Action required: none.
+
 ### 1.32.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.
