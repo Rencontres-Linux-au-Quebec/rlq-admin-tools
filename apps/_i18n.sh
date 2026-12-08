@@ -113,6 +113,25 @@ ctrl_c_installer() {
 tty_ligne() {
     [[ -t 0 ]] || return 0
     stty icanon echo echoe icrnl 2>/dev/null </dev/tty || true
+    readline_line_editing_only
+}
+
+# readline_line_editing_only: the questions (read -e) keep only the functions that edit the typed line. The list is what is ALLOWED: every other
+# function of readline, known or added by a later bash, has no key any more, in the emacs and vi keymaps. Once per shell (a subshell inherits it).
+READLINE_LINE_ONLY=0
+readline_line_editing_only() {
+    local fn map
+    (( READLINE_LINE_ONLY )) && return 0
+    for fn in $(bind -l 2>/dev/null); do
+        case "$fn" in
+            abort|accept-line|backward-char|backward-delete-char|backward-kill-line|backward-kill-word|backward-word|beginning-of-line) continue ;;
+            bracketed-paste-begin|clear-screen|delete-char|end-of-line|forward-char|forward-word|kill-line|kill-whole-line|kill-word) continue ;;
+            redraw-current-line|self-insert|skip-csi-sequence|unix-line-discard|unix-word-rubout|vi-append-mode|vi-insertion-mode|vi-movement-mode) continue ;;
+        esac
+        for map in emacs-standard vi-insert vi-command; do bind -m "$map" -u "$fn" 2>/dev/null || true; done
+    done
+    READLINE_LINE_ONLY=1
+    return 0
 }
 
 # 2026-11-09: the kernel line mode knows ONE erase key only (stty erase, usually ^?): a terminal that sends ^H (PuTTY, some ssh clients) showed

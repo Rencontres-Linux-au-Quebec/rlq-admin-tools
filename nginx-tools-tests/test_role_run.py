@@ -72,6 +72,27 @@ class RoleRun(unittest.TestCase):
             self.assertIn(texte, r.stdout, action + r.stderr)
             self.assertEqual(self.lancer(action, "--config").returncode, 2, action)
 
+    def test_unsafe_library_refused(self):
+        """A library of apps/ that another account can change (mode or owner) is refused, as the program itself; .git is not looked at."""
+        self.root_requis()
+        apps = os.path.join(self.d, "apps")
+        os.mkdir(apps, 0o755)
+        os.mkdir(os.path.join(self.d, ".git"))
+        os.chmod(os.path.join(self.d, ".git"), 0o777)
+        lib = os.path.join(apps, "_i18n.sh")
+        open(lib, "w").close()
+        os.chmod(lib, 0o644)
+        self.assertEqual(self.lancer("ban-history").returncode, 0)
+        for change, back in ((lambda: os.chmod(lib, 0o666), lambda: os.chmod(lib, 0o644)), (lambda: os.chown(lib, 65534, 0), lambda: os.chown(lib, 0, 0)),
+                             (lambda: os.chmod(apps, 0o775), lambda: os.chmod(apps, 0o755))):
+            change()
+            r = self.lancer("ban-history")
+            self.assertEqual(r.returncode, 2)
+            self.assertNotIn("RUN", r.stdout)
+            self.assertIn("another account than root", r.stderr)
+            back()
+        self.assertEqual(self.lancer("ban-history").returncode, 0)
+
     def test_programme_modifiable_par_les_autres_refuse(self):
         self.root_requis()
         os.chmod(os.path.join(self.d, "nginx-log-audit.sh"), 0o777)

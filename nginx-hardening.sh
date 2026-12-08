@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.152.20261208.080711"
+readonly SCRIPT_VERSION="2.153.20261208.090242"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -4414,7 +4414,7 @@ f2b_static404_regex() {   # ignoreregex lines (one per line): 404 on static reso
     local seg='[A-Za-z0-9_~+-][A-Za-z0-9_.~+-]*' ext='(?:png|jpe?g|gif|svg|webp|ico|bmp|css|js|mjs|map|woff2?|ttf|otf|eot|scss|less)'
     local tail='(?:\?[^" ]*)? HTTP/[0-9.]+" 404\b'
     # 2.121: optional language prefix of the website (/en_CA/..., /fr/..., /es_ES/...): after a change of language, the browser asks for
-    # the same icons under the prefix (132.211.165.182, 2026-11-20: 43 of its 83 icons were /en_CA/MODULE/static/description/icon.png).
+    # the same icons under the prefix (one member, 2026-11-20: 43 of its 83 icons were /en_CA/MODULE/static/description/icon.png).
     local lang='(?:/[a-z]{2,3}(?:_[A-Za-z]{2,4})?)?'
     # 2.122: pages of Odoo that answer 404 to a visitor who may not see them (2026-11-20, request of the administrator): channel and
     # discussion links (/chat/ID/TOKEN, /discuss/...) open only to internal users, events, products, posts, courses or surveys not
