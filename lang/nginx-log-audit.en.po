@@ -3383,3 +3383,207 @@ msgstr "  --cache-heures N             with --unban-check and --unban-recommende
 
 msgid "  --refresh                    avec --unban-check et --unban-recommended : refaire toutes les enquêtes, sans utiliser la table"
 msgstr "  --refresh                    with --unban-check and --unban-recommended: run all the investigations again, without the table"
+
+msgid "désactivée / disabled (NGINX_TOOLS_RESULTATS=off)"
+msgstr "désactivée / disabled (NGINX_TOOLS_RESULTATS=off)"
+
+msgid "  Base des résultats par IP / Results table per IP : "
+msgstr "  Base des résultats par IP / Results table per IP : "
+
+msgid "--ban-history|Journal des bannissements (manuels et automatiques)|Ban journal (manual and automatic)|0"
+msgstr "--ban-history|Journal des bannissements (manuels et automatiques)|Ban journal (manual and automatic)|0"
+
+msgid "  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)"
+msgstr "  --ban-days-hosting N         length of a ban of a hosting or cloud address, in days (default: 30; 0: no expiry)"
+
+msgid "                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+msgstr "                               keys: APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+
+msgid ") : bannissement non conservé."
+msgstr "): ban not kept."
+
+msgid "# Bannissements manuels de nginx-log-audit.sh : charges au demarrage par nftables (/etc/nftables.conf)."
+msgstr "# Bannissements manuels de nginx-log-audit.sh : charges au demarrage par nftables (/etc/nftables.conf)."
+
+msgid "# Genere par nginx-log-audit.sh : ne pas modifier a la main."
+msgstr "# Genere par nginx-log-audit.sh : ne pas modifier a la main."
+
+msgid " adresse(s))."
+msgstr " address(es))."
+
+msgid " a échoué : lancer « nft -c -f "
+msgstr " failed: run \"nft -c -f "
+
+msgid " » pour voir l'erreur."
+msgstr "\" to see the error."
+
+msgid "Règle permanente : nftables charge "
+msgstr "Permanent rule: nftables loads "
+
+msgid " au démarrage (survit au redémarrage)."
+msgstr " at boot (survives a reboot)."
+
+msgid "Échec de netfilter-persistent save : règle en mémoire seulement jusqu'au prochain redémarrage."
+msgstr "netfilter-persistent save failed: rule in memory only until the next reboot."
+
+msgid "Règle en mémoire seulement : YunoHost est installé, et iptables-persistent est en conflit avec son paquet (non installé)."
+msgstr "Rule in memory only: YunoHost is installed, and iptables-persistent conflicts with its package (not installed)."
+
+msgid "Pour la rendre permanente : inclure /etc/nftables.d/*.conf dans "
+msgstr "To make it permanent: include /etc/nftables.d/*.conf in "
+
+msgid " et activer nftables (systemctl enable nftables)."
+msgstr " and enable nftables (systemctl enable nftables)."
+
+msgid "Aucun outil de sauvegarde des règles : installation de iptables-persistent et ipset-persistent..."
+msgstr "No tool to save the rules: installing iptables-persistent and ipset-persistent..."
+
+msgid "Installation de iptables-persistent en échec : lancer « apt-get install iptables-persistent ipset-persistent » et lire l'erreur."
+msgstr "Installation of iptables-persistent failed: run \"apt-get install iptables-persistent ipset-persistent\" and read the error."
+
+msgid "(résultat en cache, enquête du "
+msgstr "(cached result, investigation of "
+
+msgid " : --refresh pour une nouvelle enquête)"
+msgstr ": --refresh for a new investigation)"
+
+msgid "/(robots|ads|app-ads|llms|llms-full|humans)\\.txt|/\\.well-known/(security\\.txt|gpc\\.json|ai-plugin\\.json|ucp|assetlinks\\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\\.txt|trust\\.txt)"
+msgstr "/(robots|ads|app-ads|llms|llms-full|humans)\\.txt|/\\.well-known/(security\\.txt|gpc\\.json|ai-plugin\\.json|ucp|assetlinks\\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\\.txt|trust\\.txt)"
+
+msgid "  Échecs de connexion à Odoo (journal d'Odoo, 100 jours)"
+msgstr "  Odoo login failures (Odoo log, 100 days)"
+
+msgid "    Pas de bannissement automatique pour ces échecs (jail odoo-auth désactivé) : seul le score de l'enquête décide."
+msgstr "    No automatic ban for these failures (odoo-auth jail disabled): only the investigation score decides."
+
+msgid " échec(s) de connexion à Odoo dans le journal (à lire par compte : un seul compte, ou plusieurs personnes ?)"
+msgstr " Odoo login failure(s) in the log (read per account: a single account, or several people?)"
+
+msgid "    aucun échec de connexion depuis cette adresse dans le journal"
+msgstr "    no login failure from this address in the log"
+
+msgid " échec(s), dernier "
+msgstr " failure(s), last "
+
+msgid "ERREUR: --cache-heures attend un nombre d'heures (reçu : "
+msgstr "ERROR: --cache-heures expects a number of hours (received: "
+
+msgid " absent."
+msgstr " missing."
+
+msgid "ERREUR: --sort attend score, date, ip ou verdict (reçu : "
+msgstr "ERROR: --sort expects score, date, ip or verdict (received: "
+
+msgid "ERREUR: --format attend texte ou csv (reçu : "
+msgstr "ERROR: --format expects texte or csv (received: "
+
+msgid " : déjà banni (iptables). Rien à faire : aucune modification."
+msgstr ": already banned (iptables). Nothing to do: no change."
+
+msgid " ; enquête : "
+msgstr "; investigation: "
+
+msgid "score inconnu"
+msgstr "unknown score"
+
+msgid ", bannissement non recommandé)."
+msgstr ", ban not recommended)."
+
+msgid "score de l'enquête sous "
+msgstr "investigation score below "
+
+msgid "ERREUR: aucun journal ne correspond à "
+msgstr "ERROR: no log matches "
+
+msgid "Journaux d'accès lus ("
+msgstr "Access logs read ("
+
+msgid "  (aucun ne correspond à "
+msgstr "  (none matches "
+
+msgid "      Autres adresses du même bloc : non vérifié (seules les adresses IPv4 ont un bloc /24)"
+msgstr "      Other addresses of the same block: not checked (only IPv4 addresses have a /24 block)"
+
+msgid ") : bloc hostile, un indice de plus"
+msgstr "): hostile block, one more hint"
+
+msgid ") : pas d'indice"
+msgstr "): no hint"
+
+msgid "Autres adresses du bloc "
+msgstr "Other addresses of the block "
+
+msgid " avec des requêtes .env"
+msgstr " with .env requests"
+
+msgid " requête(s) .env sur "
+msgstr " .env request(s) out of "
+
+msgid " requête(s) au total"
+msgstr " request(s) in total"
+
+msgid " autres adresses sondent des fichiers .env"
+msgstr " other addresses probe .env files"
+
+msgid " envois des formulaires de compte (mot de passe oublié, inscription)"
+msgstr " submissions of the account forms (forgotten password, sign-up)"
+
+msgid " Envois des formulaires de compte : "
+msgstr " Submissions of the account forms: "
+
+msgid " (mot de passe oublié, inscription ; une personne en envoie un ou deux)"
+msgstr " (forgotten password, sign-up; a person sends one or two)"
+
+msgid "énumération de "
+msgstr "enumeration of "
+
+msgid " combinaisons de filtres"
+msgstr " filter combinations"
+
+msgid " Énumération des combinaisons de filtres : "
+msgstr " Enumeration of filter combinations: "
+
+msgid " (/event?tags=[..], /blog/tag/a,b ; un visiteur en choisit un ou deux)"
+msgstr " (/event?tags=[..], /blog/tag/a,b; a visitor picks one or two)"
+
+msgid " — massive : signe fort"
+msgstr " - massive: strong sign"
+
+msgid " requêtes d'injection SQL"
+msgstr " SQL injection requests"
+
+msgid " requêtes (UNION SELECT, UPDATEXML...) dans les journaux"
+msgstr " requests (UNION SELECT, UPDATEXML...) in the logs"
+
+msgid " Injection SQL : aucune requête dans les journaux"
+msgstr " SQL injection: no request in the logs"
+
+msgid "outil de script"
+msgstr "scripting tool"
+
+msgid "serveur loué"
+msgstr "rented server"
+
+msgid " points pondérés, ramené à 7/7 (échelle fixe N/7 ; le seuil s'applique à 7)"
+msgstr " weighted points, brought back to 7/7 (fixed scale N/7; the threshold applies to 7)"
+
+msgid "résultat en cache"
+msgstr "résultat en cache"
+
+msgid "*  (zgrep et xzgrep pour les .gz et .xz)"
+msgstr "*  (zgrep and xzgrep for the .gz and .xz files)"
+
+msgid "justifiés"
+msgstr "justified"
+
+msgid "levées recommandées"
+msgstr "lifts recommended"
+
+msgid "sans trace:"
+msgstr "no trace:"
+
+msgid "à vérifier:"
+msgstr "to check:"
+
+msgid "incohérentes:"
+msgstr "inconsistent:"

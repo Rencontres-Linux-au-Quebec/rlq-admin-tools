@@ -49,7 +49,7 @@
 #                        the program), the CrowdSec community list (ipset, and an exception in /etc/default/sync-crowdsec-blocklist.allow so that
 #                        the next synchronisation does not block it again). Asks for confirmation like --ban (skipped with --yes).
 #   - --ban-days N    : (2.73) duration in days of THIS ban, whatever the origin of the address (0 = no expiry). Without it, the duration
-#                        depends on the origin: --ban-days-hosting (BAN_DAYS_HOSTING, default 365: hosting provider, cloud), --ban-days-isp
+#                        depends on the origin: --ban-days-hosting (BAN_DAYS_HOSTING, default 30: hosting provider, cloud), --ban-days-isp
 #                        (BAN_DAYS_ISP, default 90: access provider, address reassigned more often), --ban-days-other (BAN_DAYS_OTHER, default
 #                        365: origin unknown). The expiry date is written in bans.tsv (columns 6 and 7: expiry, origin).
 #   - --unban-expired : (2.73) lifts the manual bans whose expiry date has passed (preview, then one question; --yes: none). A ban
@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.127.20261208.071952"
+readonly SCRIPT_VERSION="2.131.20261208.081600"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -225,7 +225,7 @@ DO_UNBAN_RECOMMENDED=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
 DO_UNBAN_EXPIRED=0       # 2.73 --unban-expired: lift the manual bans whose expiry date has passed
 BAN_DAYS=""              # 2.73 --ban-days N: duration of THIS ban (any origin); empty = by origin (below)
-BAN_DAYS_HOSTING=365     # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING)
+BAN_DAYS_HOSTING=30      # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING); 2.129: 30 days (was 365)
 BAN_DAYS_ISP=90          # 2.73 access provider: addresses reassigned to other customers more often (BAN_DAYS_ISP)
 BAN_DAYS_OTHER=365       # 2.73 origin unknown (BAN_DAYS_OTHER)
 # Set by investigate_and_propose: ENQUETE_INCOHERENTE=1 when the address changed during the investigation (no verdict then);
@@ -400,7 +400,7 @@ Options (par ordre alphabétique) :
   --app NAME                   application derrière nginx (profil apps/NAME.conf : odoo, bbb…) ; détectée par défaut
   --ban IP                     bannir IP au pare-feu (preuves affichées, justification et confirmation demandées)
   --ban-days N                 avec --ban : durée de CE bannissement en jours, quelle que soit la provenance (0 : sans expiration)
-  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 365 ; 0 : sans expiration)
+  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)
   --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
   --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
@@ -419,8 +419,8 @@ Options (par ordre alphabétique) :
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
   --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
-  --format                     format du tableau de --table : texte (défaut) ou csv
   --fail2ban                   état des jails et historique des bannissements de fail2ban
+  --format                     format du tableau de --table : texte (défaut) ou csv
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
   --init                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
@@ -453,8 +453,8 @@ Options (par ordre alphabétique) :
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
   --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)
-  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   -v, --verbose                affiche chaque commande lancée
+  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
                                normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS
   --version                    affiche la version et quitte
@@ -729,16 +729,30 @@ nft_bans_ecrire() {
     return 0
 }
 
-# Rend les regles iptables permanentes (survie au redemarrage). Avec ufw actif : rien a faire, ufw enregistre
-# itself its rules. Otherwise, netfilter-persistent if it is installed - then removal from the backup of everything
-# belonging to fail2ban (chains and ipsets "f2b-*"): fail2ban recreates them at its startup, and restoring them in addition
-# produirait des doublons ou des erreurs au boot (meme traitement que sync-crowdsec-blocklist.sh).
+# nftables keeps the manual bans across a reboot when /etc/nftables.conf includes /etc/nftables.d/ and nftables starts at boot:
+# the file written by nft_bans_ecrire is then loaded by nftables itself, with no backup tool to install.
+nft_bans_persistant() {
+    [[ -f "$NFT_BANS_FILE" ]] || return 1
+    grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null || return 1
+    command -v systemctl >/dev/null 2>&1 && systemctl is-enabled nftables >/dev/null 2>&1
+}
+
+# Rend les regles iptables permanentes (survie au redemarrage), dans l'ordre :
+#   1. ufw actif : rien a faire, ufw enregistre lui-meme ses regles ;
+#   2. nftables charge le fichier rlq-bans.conf au demarrage : le bannissement survit, rien a installer ;
+#   3. netfilter-persistent installe : sauvegarde, puis retrait des chaines fail2ban (f2b-*), que fail2ban recree au demarrage ;
+#   4. paquet yunohost installe : iptables-persistent est en conflit avec lui (apt le refuse) : on ne l'installe jamais ;
+#   5. sinon : installation de iptables-persistent et ipset-persistent (root, apt).
 persist_firewall() {
     if ufw_active; then
         echo "${C_GREEN}Règle permanente : ufw enregistre lui-même ses règles (survit au redémarrage).${C_RESET}"
         return 0
     fi
     nft_bans_ecrire ""
+    if nft_bans_persistant; then
+        echo "${C_GREEN}Règle permanente : nftables charge $NFT_BANS_FILE au démarrage (survit au redémarrage).${C_RESET}"
+        return 0
+    fi
     if command -v netfilter-persistent >/dev/null 2>&1; then
         if run netfilter-persistent save >/dev/null 2>&1; then
             local f
@@ -749,19 +763,25 @@ persist_firewall() {
             done
             echo "${C_GREEN}Règles sauvegardées (netfilter-persistent save, chaînes fail2ban exclues) : survivront au redémarrage.${C_RESET}"
         else
-            echo "${C_YELLOW}Échec de netfilter-persistent save — règle en mémoire seulement jusqu'au prochain redémarrage.${C_RESET}"
+            echo "${C_YELLOW}Échec de netfilter-persistent save : règle en mémoire seulement jusqu'au prochain redémarrage.${C_RESET}"
         fi
+        return 0
+    fi
+    if dpkg -s yunohost >/dev/null 2>&1; then
+        # YunoHost ships its own package that conflicts with iptables-persistent: apt would refuse the install, and forcing it would break YunoHost.
+        echo "${C_YELLOW}Règle en mémoire seulement : YunoHost est installé, et iptables-persistent est en conflit avec son paquet (non installé).${C_RESET}"
+        echo "${C_YELLOW}Pour la rendre permanente : inclure /etc/nftables.d/*.conf dans $NFT_BANS_CONF et activer nftables (systemctl enable nftables).${C_RESET}"
         return 0
     fi
     if ! command -v ufw >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1 && [[ "$(id -u)" == "0" ]]; then
         # Neither ufw nor a backup tool: the firewall is iptables alone, whose rules disappear at reboot - we install what keeps them (iptables-persistent removes nothing
         # without ufw; with ufw installed, apt would remove it, hence the exclusion above).
-        echo "${C_YELLOW}Aucun outil de sauvegarde des règles : installation de iptables-persistent et ipset-persistent…${C_RESET}"
+        echo "${C_YELLOW}Aucun outil de sauvegarde des règles : installation de iptables-persistent et ipset-persistent...${C_RESET}"
         if DEBIAN_FRONTEND=noninteractive run apt-get install -y iptables-persistent ipset-persistent >/dev/null 2>&1 && command -v netfilter-persistent >/dev/null 2>&1; then
             persist_firewall
             return 0
         fi
-        echo "${C_RED}Installation de iptables-persistent en échec — lancer « apt-get install iptables-persistent ipset-persistent » et lire l'erreur.${C_RESET}"
+        echo "${C_RED}Installation de iptables-persistent en échec : lancer « apt-get install iptables-persistent ipset-persistent » et lire l'erreur.${C_RESET}"
     fi
     echo "${C_YELLOW}Règle en mémoire seulement : aucun outil de sauvegarde installé (netfilter-persistent absent).${C_RESET}"
     if command -v ufw >/dev/null 2>&1; then
@@ -1729,6 +1749,7 @@ if [[ "$DO_TABLE" == "1" ]]; then
     # 2.117: reads the table of the last result per address (no log is read, so it is instant). Options: --sort, --reverse, --format, --verdict, --min-score.
     if [[ ! -r "$RESULTATS_PY" ]]; then echo "ERREUR: $RESULTATS_PY absent." >&2; exit 1; fi
     case "$TABLE_SORT" in score|date|ip|verdict) ;; *) echo "ERREUR: --sort attend score, date, ip ou verdict (reçu : $TABLE_SORT)." >&2; exit 2 ;; esac
+    case "$TABLE_FORMAT" in text) TABLE_FORMAT=texte ;; esac          # 2.130: the English help says "text"
     case "$TABLE_FORMAT" in texte|csv) ;; *) echo "ERREUR: --format attend texte ou csv (reçu : $TABLE_FORMAT)." >&2; exit 2 ;; esac
     tab_args=(--tableau --sort "$TABLE_SORT" --format "$TABLE_FORMAT" --seuil "$BAN_THRESHOLD")
     [[ "$TABLE_REVERSE" == "1" ]] && tab_args+=(--reverse)

@@ -8995,6 +8995,46 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.131.20261208.081600 - Help in alphabetical order, CHANGELOG header left by a rebase removed
+
+- Title: -v/--verbose listed before --verdict in the help; an empty CHANGELOG header removed.
+- Reason for the request: test_conventions failed on two checks for this program: help options in alphabetical order (verdict before verbose), and the newest version first in the CHANGELOG (an empty header "2.127.20261208.071046" sat above 2.128).
+- Changes: nginx-log-audit.sh help: "-v, --verbose" before "--verdict"; CHANGELOG.md: the header 2.127.20261208.071046 without content (left when the branch was rebased and its versions renumbered) removed; help blocks of doc/en and doc/fr 02-nginx-log-audit.md resynchronized. Version set to 2.131.20261208.081600.
+- Bugs fixed: symptom: test_options_de_l_aide_par_ordre_alphabetique and test_changelog_plus_recent_en_premier failed; diagnosis: "verdict" was placed before "verbose"; the rebase of this branch renumbered 2.127 to 2.128 but kept the old header line; correction: as above.
+- Safeguards and edge cases: no change in behavior.
+- Checks performed: bash -n; the two tests of test_conventions run alone.
+- Action required: none.
+
+### 2.130.20261208.080458 - Translations, --table options in the configuration model, --format text accepted
+
+- Title: English translation of 68 messages, the --table options listed in the configuration model, help in alphabetical order, `--format text` accepted.
+- Reason for the request: three tests failed on this program: test_i18n (68 messages without English entry, mostly from the nftables bans, the Odoo login failures and the --table mode), test_config_defaut (eight options missing from the configuration model) and test_conventions (--format listed before --fail2ban in the help).
+- Changes: lang/nginx-log-audit.en.po: 68 entries (61 translated; seven declared identical: lines already bilingual, the comments written in the nftables file, the robots/.well-known pattern, the text "résultat en cache" searched in the cache file); doc/en and doc/fr nginx-log-audit.conf.example: --cache-heures, --format, --min-score, --refresh, --reverse, --sort, --table and --verdict added to the section "command line only", in alphabetical order; doc/conf-history/nginx-log-audit.history updated; help: --fail2ban before --format; --table: `--format text` is accepted as `texte`; help blocks of doc/en and doc/fr 02-nginx-log-audit.md resynchronized. Version set to 2.130.20261208.080458.
+- Bugs fixed: symptom: `--format text`, as written in the English help, was refused ("--format attend texte ou csv"); diagnosis: only the French value was accepted; correction: "text" is turned into "texte". Symptom: in English, the messages of the nftables bans, of the Odoo login failures and of the --table mode stayed in French; diagnosis: no catalog entry; correction: entries added.
+- Safeguards and edge cases: the values compared by the code ("sans trace:", "résultat en cache") keep their French form in the code; the comments written in /etc/nftables.d are not translated (file content); ShellCheck 0.11.0 clean before and after.
+- Checks performed: bash -n; ShellCheck 0.11.0 (0 finding); test_config_defaut OK; test_i18n: no failure about nginx-log-audit; `doc/build_docs.py --sync-help`.
+- Action required: none. Note: the option `--cache-heures` and the value `texte` are still French names (convention: options in English); renaming them is a separate change.
+
+### 2.129.20261208.072655 - Hosting and cloud bans last 30 days instead of 365
+
+- Title: hosting and cloud bans last 30 days instead of 365.
+- Reason for the request: after a ban of a Microsoft (Azure) address for 365 days, the administrator asked for a shorter duration for hosting and cloud addresses: such addresses are reassigned to other customers, so a long ban can block a legitimate visitor for a year.
+- Changes: BAN_DAYS_HOSTING default 30 (was 365), in the script, its help (`--ban-days-hosting`, default 30), the comments of the header and the configuration examples (doc/en and doc/fr, nginx-log-audit.conf.example); the documentation (doc/en and doc/fr, 02-nginx-log-audit.md) gives 30 days for hosting. BAN_DAYS_ISP (90) and BAN_DAYS_OTHER (365) are unchanged. Files: nginx-log-audit.sh, nginx-tools-tests/test_nginx_log_audit.py, doc/en/02-nginx-log-audit.md, doc/fr/02-nginx-log-audit.md, doc/en/nginx-log-audit.conf.example, doc/fr/nginx-log-audit.conf.example.
+- Bugs fixed: none.
+- Safeguards and edge cases: only new bans use the new default; the expiry date of each ban is written in bans.tsv when it is recorded, so existing bans keep their date. The value can still be set to any number of days (0 = no expiry) with `--ban-days-hosting` or `BAN_DAYS_HOSTING` in the configuration file.
+- Checks performed: `bash -n nginx-log-audit.sh`; tests of the 2.73 expiry (hosting) and of the investigation verdict updated to 30 days.
+- Action required: none. To keep 365 days, set `BAN_DAYS_HOSTING=365` in /etc/default/nginx-log-audit.conf.
+
+### 2.128.20261208.072647 - Manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent
+
+- Title: manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent.
+- Reason for the request: after `--ban` on a YunoHost server, the program printed "Installation of iptables-persistent failed" and "Rule in memory only", while the ban was already kept by nftables (`/etc/nftables.d/rlq-bans.conf`, loaded at boot). The advice to install iptables-persistent was wrong on YunoHost: its package conflicts with iptables-persistent, so apt refuses the install.
+- Changes: `nft_bans_persistant()` (new): true when `/etc/nftables.conf` includes `/etc/nftables.d/` and nftables is enabled at boot. `persist_firewall()`: after ufw, checks nftables first and reports "Permanent rule: nftables loads ... at boot", without calling apt; then netfilter-persistent; then, when the `yunohost` package is installed, it never installs iptables-persistent and explains how to keep the ban with nftables; only then the apt installation as before. Messages of this function rewritten without the long dash. Files: nginx-log-audit.sh, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: on YunoHost, the ban printed a failed install of iptables-persistent and "in memory only" although nftables kept it. Diagnosis: `persist_firewall` only knew netfilter-persistent and apt, not the nftables file written just before. Correction: the nftables file is checked first, and apt is skipped on YunoHost.
+- Safeguards and edge cases: the apt installation stays for servers without ufw, netfilter-persistent, nftables persistence or YunoHost; forcing the install on YunoHost is never done. nftables is considered persistent only when the include and `systemctl is-enabled nftables` both hold. Tests isolate nftables from the host (`NGINX_LOG_AUDIT_NFT_CONF`, `NGINX_LOG_AUDIT_NFT_BANS_FILE`, a mocked `nft`), so they never load a real table.
+- Checks performed: `bash -n nginx-log-audit.sh`; `python3 -m unittest test_nginx_log_audit` (new tests: test_ban_nftables_persistant_n_installe_rien, test_ban_yunohost_n_installe_pas_iptables_persistent).
+- Action required: none. On YunoHost, the existing ban is already kept by nftables: nothing to install.
+
 ### 2.127.20261208.071952 - The full report of an investigation is kept in the results table and shown from the cache
 
 - Title: --unban-check and --unban-recommended show the full report of an address from the cache, not only the summary line.

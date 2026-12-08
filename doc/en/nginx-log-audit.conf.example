@@ -17,7 +17,7 @@
 #APP=
 # --ban-days-hosting: duration in days of a firewall ban of a hosting or cloud address (AWS, Vultr, OVH...), recognized by the reverse DNS
 # or the owner of the block (RDAP). Such an address changes tenant over time: the ban expires. 0 = no expiry.
-#BAN_DAYS_HOSTING=365
+#BAN_DAYS_HOSTING=30
 # --ban-days-isp: duration in days for an access provider address (subscriber line: reassigned more often). 0 = no expiry.
 #BAN_DAYS_ISP=90
 # --ban-days-other: duration in days for an address of unknown origin. 0 = no expiry.
@@ -59,6 +59,7 @@
 #   --ban-days N          with --ban: duration of THIS ban in days, whatever the origin (0: no expiry)
 #   --ban-history         journal des bannissements et levées manuels (date, heure, IP, justification, origine), lecture seule
 #   --bot-exempt IP       exempt IP from the refusal by User-Agent only, for BOT_EXEMPT_DAYS days (checks, then confirmation unless --yes)
+#   --cache-heures N      with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)
 #   --changelog           affiche le journal des modifications
 #   --compare [FICHIER]   compare les 24 dernières heures aux 24 précédentes (codes, blocages, IP, chemins), écrit dans FICHIER (mode 600) ; lecture seule
 #   --config-merge        Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
@@ -66,20 +67,27 @@
 #   --evidence IP         preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
 #   --export-bans [FILE]  exporter les bannissements manuels (sortie standard par défaut)
 #   --fail2ban            état des jails et historique des bannissements de fail2ban
+#   --format FORMAT       table format for --table: text (default) or csv
 #   --import-bans FILE|-  importer des bannissements (- : entrée standard)
 #   --init                analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
 #   --init-all            analyser tout l'historique, rotations comprises
 #   --investigate IP [IP...]  full investigation (whole history, block owner, VPN or Tor), then verdict and recommendation; several IPs: summary
 #   --ip ADDRESS          limiter le rapport à une adresse
 #   --last HOURS          limiter toutes les sections aux HOURS dernières heures
+#   --min-score N         with --table: only the addresses whose score is at least N
 #   --reason TEXT         justification de --ban / --unban, enregistrée avec la date et l'heure dans bans.tsv
+#   --refresh             with --unban-check and --unban-recommended: run all the investigations again, without the table
 #   --report-err          afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
+#   --reverse             with --table: reverse the sort order
+#   --sort KEY            with --table: sort by score, date, ip or verdict (default: score)
 #   --stats               statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
+#   --table               table of the results per IP address (SQLite table: no investigation, no log read)
 #   --unban IP            lift every ban of IP: firewall, fail2ban jails, CrowdSec list
 #   --unban-cdn           lift the bans of Cloudflare addresses (preview, then confirmation)
 #   --unban-check         réévaluer chaque bannissement manuel (levée proposée si injustifié)
 #   --unban-expired       lift the manual bans whose expiry date has passed (preview, then confirmation; run every day by cron)
 #   --unban-recommended     lister les IP bannies que --unban-check recommande de lever, et proposer de les débannir
+#   --verdict VERDICT     with --table: only the addresses with this verdict (e.g. BANNIR)
 #   --verify-bots         are the addresses refused with 403 by the User-Agent rule really robots? (team, Odoo account, normal browsing, verified DNS name)
 #   --version             affiche la version et quitte
 #   --yes                 avec --ban : bannir sans question
