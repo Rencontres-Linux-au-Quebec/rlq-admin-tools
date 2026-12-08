@@ -8995,6 +8995,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.128.20261208.072647 - Manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent
+
+- Title: manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent.
+- Reason for the request: after `--ban` on a YunoHost server, the program printed "Installation of iptables-persistent failed" and "Rule in memory only", while the ban was already kept by nftables (`/etc/nftables.d/rlq-bans.conf`, loaded at boot). The advice to install iptables-persistent was wrong on YunoHost: its package conflicts with iptables-persistent, so apt refuses the install.
+- Changes: `nft_bans_persistant()` (new): true when `/etc/nftables.conf` includes `/etc/nftables.d/` and nftables is enabled at boot. `persist_firewall()`: after ufw, checks nftables first and reports "Permanent rule: nftables loads ... at boot", without calling apt; then netfilter-persistent; then, when the `yunohost` package is installed, it never installs iptables-persistent and explains how to keep the ban with nftables; only then the apt installation as before. Messages of this function rewritten without the long dash. Files: nginx-log-audit.sh, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: on YunoHost, the ban printed a failed install of iptables-persistent and "in memory only" although nftables kept it. Diagnosis: `persist_firewall` only knew netfilter-persistent and apt, not the nftables file written just before. Correction: the nftables file is checked first, and apt is skipped on YunoHost.
+- Safeguards and edge cases: the apt installation stays for servers without ufw, netfilter-persistent, nftables persistence or YunoHost; forcing the install on YunoHost is never done. nftables is considered persistent only when the include and `systemctl is-enabled nftables` both hold. Tests isolate nftables from the host (`NGINX_LOG_AUDIT_NFT_CONF`, `NGINX_LOG_AUDIT_NFT_BANS_FILE`, a mocked `nft`), so they never load a real table.
+- Checks performed: `bash -n nginx-log-audit.sh`; `python3 -m unittest test_nginx_log_audit` (new tests: test_ban_nftables_persistant_n_installe_rien, test_ban_yunohost_n_installe_pas_iptables_persistent).
+- Action required: none. On YunoHost, the existing ban is already kept by nftables: nothing to install.
+
 ### 2.127.20261208.071952 - The full report of an investigation is kept in the results table and shown from the cache
 
 - Title: --unban-check and --unban-recommended show the full report of an address from the cache, not only the summary line.

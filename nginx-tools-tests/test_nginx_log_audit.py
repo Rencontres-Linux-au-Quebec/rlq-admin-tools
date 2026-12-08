@@ -42,6 +42,13 @@ class ChkNginxLogs(EnvTest):
         self.mock("getent", '[[ "$1" == ahosts && "$2" == crawl-66-249-66-1.googlebot.com ]] && '
                             'echo "66.249.66.1 STREAM x"; exit 0')
         self.env["NGINX_LOG_AUDIT_STATE_DIR"] = self.path("state", "x")[:-2]
+        # 2.128: nftables is isolated from the host (the tests never load a real table nor read the host's /etc/nftables.conf)
+        self.nft_conf = self.path("nft", "nftables.conf")
+        os.makedirs(os.path.dirname(self.nft_conf), exist_ok=True)
+        open(self.nft_conf, "w").write("# no include: nftables does not load the bans file\n")
+        self.env["NGINX_LOG_AUDIT_NFT_CONF"] = self.nft_conf
+        self.env["NGINX_LOG_AUDIT_NFT_BANS_FILE"] = self.path("nft", "rlq-bans.conf")
+        self.mock("nft", "exit 0")
 
     def add(self, *lines):
         with open(self.access, "a") as f:
@@ -461,6 +468,34 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("install -y iptables-persistent ipset-persistent", open(os.path.join(self.d, "apt.log")).read())
         self.assertIn("203.0.113.11", open(v4).read())
         self.assertNotIn("mémoire seulement", out)
+
+    def test_ban_nftables_persistant_n_installe_rien(self):
+        """2.128 : nftables charge rlq-bans.conf au démarrage : la règle est permanente, apt n'est jamais appelé."""
+        if os.geteuid() != 0:
+            self.skipTest("--ban exige root")
+        open(self.nft_conf, "w").write('include "/etc/nftables.d/*.conf"\n')
+        self.mock("systemctl", '[[ "$1 $2" == "is-enabled nftables" ]] && exit 0; exit 1')
+        self.mock("apt-get", f'echo "$@" >> {self.d}/apt.log')
+        self._preuves_sqli("203.0.113.12")
+        rc, out, _ = self.run_cmd(["bash", self.prog, "--ban", "203.0.113.12", "--yes"])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("nftables charge", out)
+        self.assertNotIn("iptables-persistent", out)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "apt.log")), "apt ne doit pas être appelé")
+
+    def test_ban_yunohost_n_installe_pas_iptables_persistent(self):
+        """2.128 : YunoHost est en conflit avec iptables-persistent : apt n'est jamais appelé, un conseil nftables est affiché."""
+        if os.geteuid() != 0:
+            self.skipTest("--ban exige root")
+        self.mock("dpkg", '[[ "$1 $2" == "-s yunohost" ]] && exit 0; exit 1')
+        self.mock("apt-get", f'echo "$@" >> {self.d}/apt.log')
+        self._preuves_sqli("203.0.113.13")
+        rc, out, _ = self.run_cmd(["bash", self.prog, "--ban", "203.0.113.13", "--yes"])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("YunoHost est installé", out)
+        self.assertIn("inclure /etc/nftables.d/*.conf", out)
+        self.assertNotIn("installation de iptables-persistent", out)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "apt.log")), "apt ne doit pas être appelé")
 
     def test_environnement_lab_detecte(self):
         """[3] Le journal du site « lab » (rencontres_linux_quebec_lab-access.log) est reconnu comme prod et dev."""
