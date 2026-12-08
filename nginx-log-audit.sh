@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.130.20261208.080458"
+readonly SCRIPT_VERSION="2.131.20261208.081600"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -453,8 +453,8 @@ Options (par ordre alphabétique) :
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
   --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)
-  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   -v, --verbose                affiche chaque commande lancée
+  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
                                normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS
   --version                    affiche la version et quitte

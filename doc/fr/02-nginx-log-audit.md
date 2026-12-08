@@ -245,8 +245,8 @@ Options (par ordre alphabétique) :
   --unban-check                réévaluer chaque bannissement manuel (levée proposée si injustifié)
   --unban-expired              lever les bannissements manuels dont l'échéance est passée (aperçu, puis confirmation ; lancé chaque jour par cron)
   --unban-recommended          lister les IP bannies que --investigate recommande de lever (même verdict que --investigate), et proposer de les débannir (ancien nom : --unban-low-score)
-  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   -v, --verbose                affiche chaque commande lancée
+  --verdict                    avec --table : seulement les adresses de ce verdict (ex. BANNIR)
   --verify-bots                les adresses refusées en 403 par la règle des User-Agent sont-elles vraiment des robots ? (équipe, compte Odoo, navigation
                                normale, nom DNS vérifié des moteurs) ; exemption proposée pour une personne ; tout le journal actif, ou --last HOURS
   --version                    affiche la version et quitte

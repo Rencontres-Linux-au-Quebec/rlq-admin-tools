@@ -8995,6 +8995,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.131.20261208.081600 - Help in alphabetical order, CHANGELOG header left by a rebase removed
+
+- Title: -v/--verbose listed before --verdict in the help; an empty CHANGELOG header removed.
+- Reason for the request: test_conventions failed on two checks for this program: help options in alphabetical order (verdict before verbose), and the newest version first in the CHANGELOG (an empty header "2.127.20261208.071046" sat above 2.128).
+- Changes: nginx-log-audit.sh help: "-v, --verbose" before "--verdict"; CHANGELOG.md: the header 2.127.20261208.071046 without content (left when the branch was rebased and its versions renumbered) removed; help blocks of doc/en and doc/fr 02-nginx-log-audit.md resynchronized. Version set to 2.131.20261208.081600.
+- Bugs fixed: symptom: test_options_de_l_aide_par_ordre_alphabetique and test_changelog_plus_recent_en_premier failed; diagnosis: "verdict" was placed before "verbose"; the rebase of this branch renumbered 2.127 to 2.128 but kept the old header line; correction: as above.
+- Safeguards and edge cases: no change in behavior.
+- Checks performed: bash -n; the two tests of test_conventions run alone.
+- Action required: none.
+
 ### 2.130.20261208.080458 - Translations, --table options in the configuration model, --format text accepted
 
 - Title: English translation of 68 messages, the --table options listed in the configuration model, help in alphabetical order, `--format text` accepted.
@@ -9015,7 +9025,6 @@ Earlier history was archived outside this repository when this file was created.
 - Checks performed: `bash -n nginx-log-audit.sh`; tests of the 2.73 expiry (hosting) and of the investigation verdict updated to 30 days.
 - Action required: none. To keep 365 days, set `BAN_DAYS_HOSTING=365` in /etc/default/nginx-log-audit.conf.
 
-### 2.127.20261208.071046 - Manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent
 ### 2.128.20261208.072647 - Manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent
 
 - Title: manual bans: no iptables-persistent on YunoHost, nftables recognised as permanent.

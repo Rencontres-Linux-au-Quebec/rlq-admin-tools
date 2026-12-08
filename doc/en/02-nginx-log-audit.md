@@ -162,8 +162,8 @@ Options (in alphabetical order):
   --unban-check                re-evaluate each manual ban (lifting suggested if unjustified)
   --unban-expired              lift the manual bans whose expiry date has passed (preview, then confirmation; run every day by cron)
   --unban-recommended          list banned IPs that --investigate recommends lifting (same verdict as --investigate), and offer to unban them (old name: --unban-low-score)
-  --verdict                    with --table: only the addresses with this verdict (e.g. BANNIR)
   -v, --verbose                show every command run
+  --verdict                    with --table: only the addresses with this verdict (e.g. BANNIR)
   --verify-bots                are the addresses refused with 403 by the User-Agent rule really robots? (team, Odoo account, normal
                                browsing, verified DNS name of the search engines); exemption offered for a person; whole active log, or --last HOURS
   --version                    show the version and exit
