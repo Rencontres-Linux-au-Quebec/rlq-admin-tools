@@ -8995,6 +8995,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.127.20261208.071952 - The full report of an investigation is kept in the results table and shown from the cache
+
+- Title: --unban-check and --unban-recommended show the full report of an address from the cache, not only the summary line.
+- Reason for the request: after the 2.125 run, the cached answers showed only "(résultat en cache ...)" with no detail, so the administrator could not justify a ban or a lift without re-running each investigation by hand.
+- Changes: apps/_resultats_ip.py 1.1.20261208.071053: new column rapport (added to older tables, migration in ouvrir); ecrire clears the report when a new investigation is recorded (a report never describes a more recent verdict); new commands --rapport IP FICHIER (records the report) and --lire-rapport IP (reads it, same version and age as --lire). nginx-log-audit.sh: lire_enquete records the full output of each real investigation; cache_enquete shows the stored report when there is one, and the summary line only when there is none. SCRIPT_VERSION set to 2.127.20261208.071952.
+- Bugs fixed: symptom: cached addresses show no detail under "ANALYSE ET RECOMMANDATION" and the decision cannot be justified. Diagnosis: cache_enquete wrote only a placeholder; the results table kept only score, verdict and reason. Correction: the full report is stored and read back.
+- Safeguards and edge cases: a report is never shown for another program version or after CACHE_HEURES hours; it is not stored for a cached answer or for an incoherent investigation (no verdict recorded); a new investigation clears the old report. An address without a stored report (older results) keeps the former summary line, and --investigate or --refresh gives the full report.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; test_resultats_rapport (6 tests OK: read with the same version, refusal of other versions, clearing by a new investigation, unknown address, migration of an old table, wiring in the script); test_bloc_env and test_unban_recommended OK; test_i18n, test_conventions, test_docs and test_config_defaut: same failures as on main.
+- Action required: none. The reports of investigations made before this version are not in the table: run --investigate on those addresses (or --unban-recommended --refresh) to fill them.
 ### 2.126.20261207.220850 - Test suite: stale expectations fixed (config history, retention, HSTS probe, locale, environment label)
 
 - Title: fixes the tests that failed on main because they expected old behaviour or depended on the host (locale, mocks, fixtures).
