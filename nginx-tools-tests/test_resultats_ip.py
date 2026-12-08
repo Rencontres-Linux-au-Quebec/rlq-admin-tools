@@ -11,6 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "apps"))
 import _resultats_ip as R  # noqa: E402
 
+ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
+
 
 class TableResultats(unittest.TestCase):
     def setUp(self):
