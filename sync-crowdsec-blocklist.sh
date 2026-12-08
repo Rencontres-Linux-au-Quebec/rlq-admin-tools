@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.38.20261208.080105"
+readonly SCRIPT_VERSION="1.39.20261208.090340"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -105,6 +105,7 @@ readonly IPSET_V4="crowdsec-blocklist-v4"
 readonly IPSET_V6="crowdsec-blocklist-v6"
 readonly SOURCE_URL_DEFAULT="https://raw.githubusercontent.com/Y3ll0w/CrowdSec-CAPI-Decisions/main/all.txt"
 readonly STATE_DIR="${SYNC_CROWDSEC_STATE_DIR:-/var/lib/sync-crowdsec-blocklist}"
+readonly CDN_DIR="${SYNC_CROWDSEC_CDN_DIR:-$SCRIPT_DIR/nginx/cdn}"      # 1.39: ranges of the CDNs (*-ips.txt), never blocked
 readonly CACHE_LIST="$STATE_DIR/last-list.txt"
 readonly CACHE_SHA="$STATE_DIR/last-list.sha256"
 readonly CACHE_COUNT="$STATE_DIR/last-list.count"      # 1.30: number of valid entries of the last ACCEPTED list (--max-drop)
@@ -665,6 +666,36 @@ apply_protected() {
 # list in cache (no network, no apt - ufw starts early at boot) and restoration of the DROP rules at the top of INPUT.
 # Seul le bloc entre les marqueurs est ajoute ou retire ; le reste du fichier n'est jamais modifie.
 
+# filter_list FILE (1.39): the entries of FILE (one family, already checked by the regular expressions), without those that must never be
+# blocked: a range wider than /16 (IPv4) or /32 (IPv6), a malformed or over-long one, and anything that overlaps a CDN range
+# (CDN_DIR/*-ips.txt) or 100.64.0.0/10 (Tailscale, carrier NAT). Only the first 32 bits are compared: enough, every range kept or
+# compared has at most 32 bits of prefix in IPv6. Any awk (no bit functions).
+filter_list() {
+    { cat "$CDN_DIR"/*-ips.txt 2>/dev/null || true; echo "100.64.0.0/10"; } | awk '
+        function hex(h,   i, n) { n = 0; h = tolower(h); for (i = 1; i <= length(h); i++) n = n * 16 + index("0123456789abcdef", substr(h, i, 1)) - 1; return n }
+        function parse(line,   q, g, i) {        # sets FAM, LEN (prefix) and KEY (first 32 bits); 0 when malformed
+            split(line, q, "/")
+            if (q[1] ~ /:/) {
+                FAM = 6; LEN = (q[2] == "") ? 128 : q[2] + 0
+                split(q[1], g, ":"); KEY = hex(g[1]) * 65536 + (g[1] == "" ? 0 : hex(g[2]))
+                return LEN <= 128
+            }
+            FAM = 4; LEN = (q[2] == "") ? 32 : q[2] + 0
+            if (split(q[1], g, ".") != 4) return 0
+            KEY = 0; for (i = 1; i <= 4; i++) { if (g[i] + 0 > 255) return 0; KEY = KEY * 256 + g[i] }
+            return LEN <= 32
+        }
+        FNR == NR { sub(/#.*/, ""); gsub(/[ \t\r]/, ""); if ($0 != "" && parse($0)) { n++; fam[n] = FAM; len[n] = LEN; key[n] = KEY } next }
+        {
+            if (!parse($0) || LEN < (FAM == 4 ? 16 : 32)) next
+            for (i = 1; i <= n; i++) if (fam[i] == FAM) {
+                d = 2 ^ (32 - (LEN < len[i] ? LEN : len[i]))
+                if (int(KEY / d) == int(key[i] / d)) next
+            }
+            print
+        }' - "$1"
+}
+
 ufw_hook_installed() {
     [[ -f "$UFW_AFTER_INIT" ]] && grep -qxF "$UFW_HOOK_BEGIN" "$UFW_AFTER_INIT" 2>/dev/null
 }
@@ -749,6 +780,8 @@ ufw_start_restore() {
         t4="$(mktemp)"; t6="$(mktemp)"
         grep -E '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(/[0-9]{1,2})?$' "$CACHE_LIST" > "$t4" || true
         grep -E '^[0-9a-fA-F:]+:[0-9a-fA-F:]*(/[0-9]{1,3})?$' "$CACHE_LIST" > "$t6" || true
+        filter_list "$t4" > "$t4.f" && mv -f "$t4.f" "$t4"
+        filter_list "$t6" > "$t6.f" && mv -f "$t6.f" "$t6"
         ipset create "$IPSET_V4" hash:net family inet counters -exist 2>/dev/null || true
         ipset create "$IPSET_V6" hash:net family inet6 counters -exist 2>/dev/null || true
         LOADED=0; TOTAL_TO_LOAD=0
@@ -1066,7 +1099,7 @@ fi
 STEP=$((STEP + 1)); step "$STEP" "$TOTAL_STEPS" "Téléchargement de $SOURCE_URL"
 TMP_DOWNLOAD="$(mktemp)"
 rc_fin=0
-trap 'rc_fin=$?; rm -f "$TMP_DOWNLOAD" "${TMP_DOWNLOAD}.v4" "${TMP_DOWNLOAD}.v6"; fin_synchro "$rc_fin"' EXIT
+trap 'rc_fin=$?; rm -f "$TMP_DOWNLOAD" "${TMP_DOWNLOAD}.v4" "${TMP_DOWNLOAD}.v6" "${TMP_DOWNLOAD}.f"; fin_synchro "$rc_fin"' EXIT
 download_ok=0
 if [[ -t 1 && "$VERBOSE" != "1" ]]; then
     curl_display=(--progress-bar)
@@ -1095,10 +1128,21 @@ fi
 STEP=$((STEP + 1)); step "$STEP" "$TOTAL_STEPS" "Analyse de la liste"
 grep -E '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(/[0-9]{1,2})?$' "$TMP_DOWNLOAD" | grep -vE "$PRIVATE_V4_RE" > "${TMP_DOWNLOAD}.v4" || true
 grep -E '^[0-9a-fA-F:]+:[0-9a-fA-F:]*(/[0-9]{1,3})?$' "$TMP_DOWNLOAD" | grep -vE "$PRIVATE_V6_RE" > "${TMP_DOWNLOAD}.v6" || true
+read_total=$(cat "${TMP_DOWNLOAD}.v4" "${TMP_DOWNLOAD}.v6" | wc -l)
+for fam in v4 v6; do      # 1.39: too wide ranges and CDN ranges are never blocked
+    filter_list "${TMP_DOWNLOAD}.$fam" > "${TMP_DOWNLOAD}.f"
+    mv -f "${TMP_DOWNLOAD}.f" "${TMP_DOWNLOAD}.$fam"
+done
 count_v4=$(grep -c . "${TMP_DOWNLOAD}.v4" 2>/dev/null) || count_v4=0
 count_v6=$(grep -c . "${TMP_DOWNLOAD}.v6" 2>/dev/null) || count_v6=0
 total=$((count_v4 + count_v6))
 echo "      $total entrées valides ($count_v4 IPv4, $count_v6 IPv6)."
+if (( read_total > total )); then
+    echo "      ${C_YELLOW}$((read_total - total)) entrées écartées : plage trop large, CDN ou 100.64.0.0/10.${C_RESET}"
+fi
+if ! compgen -G "$CDN_DIR/*-ips.txt" >/dev/null; then
+    echo "      ${C_YELLOW}ATTENTION : plages des CDN introuvables ($CDN_DIR) : un CDN présent dans la liste serait bloqué.${C_RESET}"
+fi
 
 if (( total < MIN_IPS )); then
     echo "${C_RED}ERREUR: seulement $total entrées valides, en dessous du minimum attendu ($MIN_IPS — voir --min-ips).${C_RESET}" >&2
@@ -1126,7 +1170,7 @@ if [[ "$DO_DRY_RUN" == "1" ]]; then
 fi
 
 PROTECTED_FOR_SHA=$(collect_protected_ips) || PROTECTED_FOR_SHA=""
-new_sha=$( { cat "$TMP_DOWNLOAD"; echo "#ip-protegees"; printf '%s\n' "$PROTECTED_FOR_SHA"; } | sha256sum | awk '{print $1}')
+new_sha=$( { cat "$TMP_DOWNLOAD"; echo "#filter-1.39"; cat "$CDN_DIR"/*-ips.txt 2>/dev/null || true; echo "#ip-protegees"; printf '%s\n' "$PROTECTED_FOR_SHA"; } | sha256sum | awk '{print $1}')
 old_sha=""
 [[ -r "$CACHE_SHA" ]] && old_sha=$(cat "$CACHE_SHA")
 changed=0

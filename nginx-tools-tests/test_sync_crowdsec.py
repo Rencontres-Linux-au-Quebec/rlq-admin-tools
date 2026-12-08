@@ -193,6 +193,32 @@ class SyncCrowdsec(EnvTest):
                 self.assertIn("crowdsec-blocklist-v4", open(os.path.join(self.d, "r.iptables")).read())
                 self.assertFalse(self.bloquee("11.126.46.49"), "exclusions non reposées au démarrage")
 
+    @unittest.skipUnless(os.geteuid() == 0, "exige root")
+    def test_wide_and_cdn_ranges_never_blocked(self):
+        """1.39: a range wider than /16 (/32 in IPv6), a CDN range or address and 100.64.0.0/10 are left out, at the sync and at the start of ufw."""
+        import json
+        from helpers import script_path
+        self.env["SYNC_CROWDSEC_CDN_DIR"] = os.path.dirname(script_path("nginx/cdn/cloudflare-ips.txt"))
+        refused = ["128.0.0.0/1", "11.0.0.0/8", "173.245.48.9", "104.16.0.0/16", "131.0.0.0/16", "100.100.1.2", "300.1.1.1", "1.2.3.4/40",
+                   "2000::/3", "2606:4700::1", "2a06:98c7::/32", "::/0"]
+        kept = ["11.20.0.0/16", "173.245.64.1", "104.15.255.255", "100.128.0.1", "2606:4701::1", "2a06:98c8::/32", "2001:db8::/48"]
+        self.ecrire_liste(refused + kept)
+        rc, out, err = self.sync()
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"{len(refused)} entrées écartées", out)
+
+        def entries():
+            with open(self.env["TEST_IPSET_DB"]) as f:
+                base = json.load(f)
+            return {e for s in base.values() for e, o in s.items() if not o["nomatch"]}
+        for step in ("sync", "ufw"):
+            with self.subTest(step=step):
+                self.assertEqual(entries() & set(refused), set())
+                self.assertLessEqual(set(kept), entries())
+            with open(self.env["TEST_IPSET_DB"], "w") as f:
+                f.write("{}")
+            self.run_cmd(["bash", self.prog, "--ufw-start"])
+
     def test_liste_trop_petite_refusee_ipsets_intacts(self):
         self.ecrire_liste(); self.sync()
         with open(self.liste, "w") as f:
