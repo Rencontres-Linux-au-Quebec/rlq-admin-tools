@@ -60,7 +60,7 @@ import urllib.parse
 from collections import Counter, OrderedDict
 from datetime import datetime, timedelta
 
-__version__ = "2.30.20261207.081148"
+__version__ = "2.31.20261208.090340"
 
 DEFAULT_SERVICE = "erplibre_erplibre.service"
 STATE_DIR = os.environ.get("APP_LOG_CHECK_STATE_DIR") or os.path.expanduser("~/.local/state/app-log-check")
@@ -206,6 +206,14 @@ def write_last_run(service, when, namespace=None):
         f.write(when)
 
 
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def printable(text_value):
+    """Log text without control characters (shown as \\x1b): a visitor can write terminal codes in a login or a URL; tab and end of line are kept."""
+    return CONTROL_RE.sub(lambda m: f"\\x{ord(m.group(0)):02x}", text_value)
+
+
 def run_journalctl(service, since=None, namespace=None):
     cmd = ["journalctl", "-u", service, "-o", "cat", "--no-pager"]
     if namespace:
@@ -227,7 +235,7 @@ def run_journalctl(service, since=None, namespace=None):
             eprint(result.stderr.strip())
         if "No entries" not in (result.stderr or "") and not result.stdout:
             eprint("(unknown unit, or insufficient rights — root or member of the 'systemd-journal' group required)")
-    return result.stdout.splitlines()
+    return printable(result.stdout).splitlines()
 
 
 def parse_entries(lines):
@@ -1155,7 +1163,7 @@ def hourly_report(service, namespace, day_count, top):
             return 1
         try:
             for raw_line in proc.stdout:
-                a.text_line(raw_line.rstrip("\n"))
+                a.text_line(printable(raw_line.rstrip("\n")))
                 if a.text_lines % 500000 == 0:
                     eprint(f"  … {thousands(a.text_lines)} lines read ({time.time() - start:.0f} s)")
         finally:

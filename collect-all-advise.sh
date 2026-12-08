@@ -86,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.29.20261207.081148"
+readonly SCRIPT_VERSION="1.30.20261208.090340"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -596,6 +596,14 @@ erreurs_sql = re.compile(r"psycopg|programmingerror|syntax error|traceback", re.
 acces = re.compile(r'\[(\d{2}/[A-Za-z]{3}/\d{4}:\d{2}:\d{2}:\d{2}) ([+-]\d{4})\] "([A-Z]+ [^"]*)" (\d{3})')
 injection = re.compile(motif, re.IGNORECASE)
 
+def epoch(build):
+    """1.30: the epoch of a date read in a log or a table; None when it is impossible (2026-99-99, typed by a visitor): the line is
+    then read without it, the analysis goes on."""
+    try:
+        return build().timestamp()
+    except (ValueError, OverflowError):
+        return None
+
 def dans_fenetre(epoque):
     return debut <= epoque <= fin
 
@@ -609,13 +617,13 @@ if arrets_fichier:
                 m = service.match(ligne.strip())
                 if not m:
                     continue
-                instant = datetime.datetime.fromisoformat(m.group(1))
                 decalage = (m.group(2) or "").replace("Z", "+00:00")
                 if decalage:
                     if ":" not in decalage:
                         decalage = decalage[:3] + ":" + decalage[3:]
-                    instant = datetime.datetime.fromisoformat(m.group(1) + decalage)
-                evenements.append((instant.timestamp(), m.group(3)))
+                instant = epoch(lambda: datetime.datetime.fromisoformat(m.group(1) + decalage))
+                if instant is not None:
+                    evenements.append((instant, m.group(3)))
     except OSError:
         pass
 arrets = []
@@ -648,7 +656,8 @@ with open(sql_fichier, encoding="utf-8", errors="replace") as f:
             continue
         if section != "xss-persistence":
             continue
-        moments = [datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc).timestamp() for m in ts_sql.finditer(ligne)]
+        moments = [epoch(lambda: datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc)) for m in ts_sql.finditer(ligne)]
+        moments = [t for t in moments if t is not None]
         if suspect.search(ligne) and any(dans_fenetre(t) for t in moments):
             if any(dans_fenetre(t) and not pendant_arret(t) for t in moments):
                 suspects_fenetre += 1
@@ -671,11 +680,8 @@ with open(brut_fichier, encoding="utf-8", errors="replace") as f, open(sortie_fi
         m = acces.search(ligne)
         if not m:
             continue
-        moment = datetime.datetime.strptime(m.group(1), "%d/%b/%Y:%H:%M:%S")
-        decalage = m.group(2)
-        signe = 1 if decalage[0] == "+" else -1
-        fuseau = datetime.timezone(signe * datetime.timedelta(hours=int(decalage[1:3]), minutes=int(decalage[3:5])))
-        if not dans_fenetre(moment.replace(tzinfo=fuseau).timestamp()):
+        moment = epoch(lambda: datetime.datetime.strptime(m.group(1) + " " + m.group(2), "%d/%b/%Y:%H:%M:%S %z"))
+        if moment is None or not dans_fenetre(moment):
             continue
         if not injection.search(m.group(3)):
             continue
