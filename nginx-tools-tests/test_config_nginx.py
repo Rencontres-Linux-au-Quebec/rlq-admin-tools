@@ -169,6 +169,23 @@ class ConfigNginx(unittest.TestCase):
                 with self.subTest(location=bloc.splitlines()[0]):
                     self.assertIn("limit_req zone=odoo_curl burst=10 nodelay;", bloc)
 
+    def test_137_external_api_for_the_team_only(self):
+        """1.37: /xmlrpc and /jsonrpc refused except for this machine and the team; the routes of the web client are never concerned."""
+        rx = re.compile(re.search(r'"~\*(\^0:0:[^"]+)"\s+1;', lire("conf.d/odoo-global.conf")).group(1), re.I)
+        for path in ("/xmlrpc/2/object", "/xmlrpc/2/common", "/xmlrpc/common", "/xmlrpc/2/db", "/jsonrpc", "/jsonrpc/", "/fr_CA/jsonrpc",
+                     "/fr/xmlrpc/2/object", "/sr_RS@latin/jsonrpc", "/JSONRPC"):
+            with self.subTest(refused=path):
+                self.assertTrue(rx.search("0:0:" + path))
+                self.assertFalse(rx.search("1:0:" + path))
+                self.assertFalse(rx.search("0:1:" + path))
+        for path in ("/", "/web/dataset/call_kw", "/web/session/authenticate", "/websocket", "/event", "/web/jsonrpc-x", "/xmlrpc.php", "/jsonrpc-help"):
+            with self.subTest(allowed=path):
+                self.assertFalse(rx.search("0:0:" + path))
+        text = lire("snippets/securite-commune.conf")
+        own = re.search(r"if \(\$remote_addr = \$server_addr\) \{\s*set \$odoo_api_denied 0;\s*\}", text)
+        self.assertIsNotNone(own)
+        self.assertLess(own.start(), text.index("if ($odoo_api_denied)"))
+
     def test_limite_de_connexion(self):
         m = re.search(r'"~(\^0:POST:[^"]+)"\s+\$binary_remote_addr', lire("conf.d/odoo-global.conf"))
         rx = re.compile(m.group(1))

@@ -6506,6 +6506,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.37.20261208.140140 - External API of Odoo reserved to the server and the team
+
+- Title: external API of Odoo reserved to the server and the team.
+- Reason for the request: security review of 2026-12-08, approved by the administrator: the API checks a password outside the sign-in form and its limits.
+- Changes: nginx/conf.d/odoo-global.conf: new map $odoo_api_denied (/xmlrpc/..., /jsonrpc, with or without a language prefix). nginx/snippets/securite-commune.conf: new rule 8 bis, 403. nginx/VERSION. nginx-tools-tests/test_config_nginx.py: test_137_external_api_for_the_team_only.
+- Bugs fixed: none.
+- Safeguards and edge cases: allowed: this machine (127.0.0.1, ::1), a request of the server to its own public address, and the addresses of /etc/default/nginx-tools-white-list.conf. The web client, the mobile browser, the chat and the portal do not use these addresses. The refusals are not written in blocked-probes.log: an integration that is not in the list yet is not banned by that jail.
+- Checks performed: NGINX_ODOO_DIR=../nginx python3 -m unittest test_config_nginx test_nginx_uri: the new test passes, same failures as main (private site files missing from the repository). nginx -t is not available here: to check on the server.
+- Action required: BEFORE the update, list the addresses that use the API: sudo zgrep -hE '"POST [^ ]*/(xmlrpc/|jsonrpc)' /var/log/nginx/*access.log* | awk '{print $1}' | sort | uniq -c. Add the legitimate ones to /etc/default/nginx-tools-white-list.conf. Then sudo nginx-hardening.sh --update on the Odoo servers (DEV first).
+
 ### 1.36.20261206.114047 - Standard discovery files (gpc.json, ai-plugin.json, ucp, ads.txt, llms.txt...) no longer refused as probes
 
 - Motif de la demande: an address was banned on the evidence "/.well-known/ai-plugin.json, /.well-known/gpc.json, /.well-known/security.txt,
