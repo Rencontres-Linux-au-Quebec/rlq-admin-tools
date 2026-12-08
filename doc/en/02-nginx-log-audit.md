@@ -115,12 +115,13 @@ Options (in alphabetical order):
   --ban-history                journal of the bans and lifts, manual and automatic (fail2ban): date, time, justification, origin (read-only)
   --ban-sqli                   ban the addresses that sent an SQL injection in the access log (list and confirmation asked, unless --yes)
   --ban-threshold N            number of clues from which a ban is suggested (default: 3)
+  --bloc-env-min N             number of addresses of the same /24 block requesting .env files from which the block is hostile (default: 3)
   --bot-exempt IP              exempt IP from the refusal by User-Agent ONLY (bot_blocker.conf) for --bot-exempt-days days: a verified person (confirmation, unless --yes)
   --bot-exempt-days N          duration of an exemption in days (default: 30; 0: no end); key BOT_EXEMPT_DAYS
   --changelog                  show the change log
   --compare [FILE]             compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only
   -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;
-                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
   --details                    with --stats: detail of each indicator
   --evidence IP                evidence for or against banning an IP and verdict, asking and banning nothing (read-only)

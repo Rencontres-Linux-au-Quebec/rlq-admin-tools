@@ -8985,6 +8985,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.125.20261207.203532 - The .env requests of the other addresses of the /24 block are a verdict input (BLOC_ENV_MIN)
+
+- Title: --investigate counts the .env requests of the other addresses of the investigated address's /24 block; from BLOC_ENV_MIN such addresses (default 3) the block is hostile, which is a strong sign.
+- Reason for the request: on 2026-12-07 the block 45.138.12.0/24 showed six other addresses requesting .env files (102 requests). The version 2.123 only displayed this; the administrator asked that it count in the verdict (option 1 proposed).
+- Changes: nginx-log-audit.sh: bloc_env_check sets BLOC_ENV_N and BLOC_ENV_PREFIXE (no score change inside the function); the caller of investigate_and_propose adds one point to the score, one hostile sign and SIGNE_FORT=1 when BLOC_ENV_N >= BLOC_ENV_MIN, with the reason "bloc x.y.z.0/24 : N autres adresses sondent des fichiers .env"; the address that has no request on the site (recommander called directly) gets the same strong sign. New configuration key BLOC_ENV_MIN and option --bloc-env-min N (checked as a positive number, listed in the help after --ban-threshold, in the configuration keys list, the example configurations, the French and English documentation and the English catalogue). SCRIPT_VERSION set to 2.125.20261207.203532.
+- Bugs fixed: none.
+- Safeguards and edge cases: a strong sign is set only from BLOC_ENV_MIN addresses of the same block (not from one); the investigated address is never counted; IPv6 is not checked. The rule applies only to --investigate (also used by --unban-recommended and the periodic reviews that call it), not to the standard report. A strong sign prevents the lift of a banned address and gives BANNIR from score 3 (score 3 or more with a sign of hostility); below 3 it gives LAISSER A FAIL2BAN, no permanent ban.
+- Checks performed: bash -n; ShellCheck 0.11.0 (-S warning) clean; --help lists --bloc-env-min after --ban-threshold; test_bloc_env (3 tests, including the threshold: 1 address with BLOC_ENV_MIN=1 gives "bloc hostile"); test_ban_gate; test_i18n, test_conventions, test_docs and test_config_defaut: same failures as on main.
+- Action required: none for the default behaviour. To change the threshold, use --bloc-env-min N or BLOC_ENV_MIN in /etc/default/nginx-log-audit.conf. Re-run --investigate on the addresses of the blocks already banned.
+
 ### 2.124.20261207.195133 - --unban-low-score renamed --unban-recommended (old name still accepted)
 
 - Title: the option that lists banned addresses whose --investigate verdict is LEVER LE BANNISSEMENT is renamed --unban-recommended.

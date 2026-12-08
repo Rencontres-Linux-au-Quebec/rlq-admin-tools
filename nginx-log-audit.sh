@@ -15,7 +15,7 @@
 # Usage : nginx-log-audit.sh [dev|lab|prod] [-v|--verbose] [--ip ADRESSE] [--init] [--init-all] [--stats] [--last HEURES]
 #                            [--details] [--fail2ban] [--ban IP [--yes] [--reason TEXT]] [--unban IP] [--ban-history] [--investigate IP [IP...]] [--evidence IP]
 #                            [--ban-days N] [--ban-days-hosting N] [--ban-days-isp N] [--ban-days-other N] [--unban-expired]
-#                            [--unban-check] [--unban-cdn] [--unban-recommended] [--ban-threshold N] [--page-burst N] [--parallel-threshold N] [--no-prompt] [--version]
+#                            [--unban-check] [--unban-cdn] [--unban-recommended] [--ban-threshold N] [--bloc-env-min N] [--page-burst N] [--parallel-threshold N] [--no-prompt] [--version]
 #                            [--changelog]
 #   - [dev|lab|prod]  : optional, auto-detected from the files present in /var/log/nginx/.
 #   - -v/--verbose    : affiche aussi la commande shell exacte utilisee pour chaque verification.
@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.124.20261207.195133"
+readonly SCRIPT_VERSION="2.125.20261207.203532"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -242,6 +242,7 @@ EVIDENCE_IP=""
 APP_FORCE=""
 NO_PROMPT=0
 BAN_THRESHOLD=3
+BLOC_ENV_MIN=3                     # 2.125: addresses of the same /24 block requesting .env files from which the block is hostile (--bloc-env-min)
 THEME=""                    # 2.86: color theme 0 to 4 (--theme, THEME of the configuration, NGINX_TOOLS_THEME, then 0); see apps/_theme.py
 PAGE_BURST=8
 SCRIPT_SWEEP=10              # 2.109: distinct script files (.php, .asp, .jsp, .cgi) not served (not 2xx) from one address: strong sign from this number
@@ -264,7 +265,7 @@ fi
 # --export-bans writes a LIST of addresses meant to be redirected into a file then re-imported: the version goes to the error output.
 case " $* " in *" --version "*) ;; *" --export-bans "*) echo "nginx-log-audit.sh v$SCRIPT_VERSION" >&2 ;; *) echo "nginx-log-audit.sh v$SCRIPT_VERSION" ;; esac
 # Configuration (/etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf; -c/--config: this file ONLY): default values of the options, the command line wins.
-# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
+# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
 if declare -F config_lire >/dev/null; then
     config_lire nginx-log-audit "$@"
     config_defaut ACCOUNT_FORM_POSTS ACCOUNT_FORM_POSTS --account-form-posts nombre
@@ -273,6 +274,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut BAN_DAYS_ISP BAN_DAYS_ISP --ban-days-isp nombre
     config_defaut BAN_DAYS_OTHER BAN_DAYS_OTHER --ban-days-other nombre
     config_defaut BAN_THRESHOLD BAN_THRESHOLD --ban-threshold nombre
+    config_defaut BLOC_ENV_MIN BLOC_ENV_MIN --bloc-env-min nombre
     config_defaut NO_PROMPT NO_PROMPT --no-prompt booleen
     config_defaut PAGE_BURST PAGE_BURST --page-burst nombre
     config_defaut FACET_SWEEP_N FACET_SWEEP --facet-sweep nombre
@@ -357,6 +359,7 @@ while [[ $# -gt 0 ]]; do
         --no-lookup) NO_LOOKUP=1; shift ;;
         --no-prompt) NO_PROMPT=1; shift ;;
         --ban-threshold) BAN_THRESHOLD="${2:-}"; shift 2 ;;
+        --bloc-env-min) BLOC_ENV_MIN="${2:-}"; shift 2 ;;
         --page-burst) PAGE_BURST="${2:-}"; shift 2 ;;
         --account-form-posts) ACCOUNT_FORM_POSTS="${2:-}"; shift 2 ;;
         --facet-sweep) FACET_SWEEP_N="${2:-}"; shift 2 ;;
@@ -403,13 +406,14 @@ Options (par ordre alphabétique) :
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
   --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
+  --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
   --cache-heures N             avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
-                               clés : APP, BAN_THRESHOLD, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --details                    avec --stats : détail de chaque indicateur
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
@@ -492,7 +496,7 @@ if [[ -n "$LAST_HOURS" ]] && ! [[ "$LAST_HOURS" =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
-for pair in "BAN_THRESHOLD:--ban-threshold" "PAGE_BURST:--page-burst" "PARALLEL_THRESHOLD:--parallel-threshold" "SCRIPT_SWEEP:--script-sweep"; do
+for pair in "BAN_THRESHOLD:--ban-threshold" "BLOC_ENV_MIN:--bloc-env-min" "PAGE_BURST:--page-burst" "PARALLEL_THRESHOLD:--parallel-threshold" "SCRIPT_SWEEP:--script-sweep"; do
     var="${pair%%:*}"; opt="${pair##*:}"
     if ! [[ "${!var}" =~ ^[1-9][0-9]*$ ]]; then
         echo "ERREUR: $opt attend un entier >= 1 (reçu: '${!var}')" >&2
@@ -2769,15 +2773,17 @@ compter_catchall() {
 }
 
 # 2.123: the other addresses of the same /24 block (x.y.z.0/24) that request .env files, over the whole history (site and catch-all
-# logs, rotations included). Used by --investigate only. A scanner often works from one hosting block: a robot that tries /.env on
-# one address and on its neighbours is a sign of a campaign. INFORMATION ONLY: the score and the verdict do not change (the operator decides).
+# logs, rotations included). Used by --investigate only. 2.125: from BLOC_ENV_MIN such addresses the block is HOSTILE, which is a strong
+# sign for the investigated address (no lift, see recommander). Sets BLOC_ENV_N (addresses counted) and BLOC_ENV_PREFIXE; $2 and $3 are
+# the marks of the caller (OK / no). The score is changed by the caller, not here.
 bloc_env_check() {
-    local ip="$1" prefixe resume="" n_autres=0 n_env=0
+    local ip="$1" ok_mark="${2:-}" no_mark="${3:-}" prefixe resume="" n_autres=0 n_env=0 marque fin
+    BLOC_ENV_N=0; BLOC_ENV_PREFIXE=""
     if [[ ! "$ip" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
         echo "      Autres adresses du même bloc : non vérifié (seules les adresses IPv4 ont un bloc /24)"
         return 0
     fi
-    prefixe="${BASH_REMATCH[1]}"
+    prefixe="${BASH_REMATCH[1]}"; BLOC_ENV_PREFIXE="$prefixe"
     resume=$(lire_chrono /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* | awk -v pre="$prefixe." -v ip="$ip" '
         index($1, pre) == 1 && $1 != ip && $1 ~ /^[0-9.]+$/ {
             tot[$1]++
@@ -2788,7 +2794,13 @@ bloc_env_check() {
         n_autres=$(printf '%s\n' "$resume" | wc -l)
         n_env=$(printf '%s\n' "$resume" | awk -F'\t' '$3 > 0' | wc -l)
     fi
-    echo "      Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont ${C_MAL}$n_env avec des requêtes .env${C_RESET} (information : le score ne change pas)"
+    BLOC_ENV_N=$n_env
+    if (( n_env >= BLOC_ENV_MIN )); then
+        marque="$ok_mark"; fin="(seuil : $BLOC_ENV_MIN) : bloc hostile, un indice de plus"
+    else
+        marque="$no_mark"; fin="(seuil : $BLOC_ENV_MIN) : pas d'indice"
+    fi
+    echo "      ${marque}Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont ${C_MAL}$n_env avec des requêtes .env${C_RESET} $fin"
     printf '%s\n' "$resume" | awk -F'\t' '$3 > 0 { print }' | head -n 10 | while IFS=$'\t' read -r a t e; do
         [[ -n "$a" ]] || continue
         echo "        $a : $e requête(s) .env sur $t requête(s) au total"
@@ -2850,8 +2862,15 @@ investigate_and_propose() {
     else echo "      $no Double identité : non"; fi
     if (( nprobe >= 3 )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nprobe tentatives d'accès à des fichiers sensibles (ex. $probes)"); echo "      $ok Recherche de fichiers sensibles : $nprobe requêtes (ex. $probes)"
     else echo "      $no Recherche de fichiers sensibles : ${nprobe} requêtes"; fi
-    # 2.123: .env requests from the other addresses of the same block (--investigate only; information, not in the score).
-    if [[ -n "$INVESTIGATE_IP" ]]; then bloc_env_check "$ip"; fi
+    # 2.123/2.125: .env requests from the other addresses of the same block (--investigate only). From BLOC_ENV_MIN of them the block
+    # is hostile: a strong sign (the address is not lifted by --unban-recommended, and a score of 3 or more gives BANNIR).
+    if [[ -n "$INVESTIGATE_IP" ]]; then
+        bloc_env_check "$ip" "$ok" "$no"
+        if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then
+            score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1
+            motifs+=("bloc $BLOC_ENV_PREFIXE.0/24 : $BLOC_ENV_N autres adresses sondent des fichiers .env")
+        fi
+    fi
     # 2.109: sweep of script files. A robot looking for a web shell left by someone else asks for dozens of script names that do not exist
     # (/ors32envu.php, /byypas.php, /6kUgr4yGzxN.php: 20.203.138.156 on YunoHost, 2026-12-06). nginx cannot refuse every unknown .php
     # (Nextcloud and Tiki are PHP), so they get a redirection (to the SSO, to https) or a 404: never a 2xx. A visitor, even one sent to a
@@ -4179,6 +4198,10 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         vpn_lire "$INVESTIGATE_IP"
         INV_MOTIFS_LISTE=()
         if (( ${INV_NCA:-0} > 0 )); then SIGNE_FORT=1; INV_HOSTILE=1; INV_MOTIFS="${INV_NCA} tentatives au capteur catch-all (IP brute ou domaine inconnu)"; fi
+        bloc_env_check "$INVESTIGATE_IP" "" ""        # 2.125: the same rule as in investigate_and_propose
+        if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then
+            SIGNE_FORT=1; INV_HOSTILE=1; INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }bloc ${BLOC_ENV_PREFIXE}.0/24 : $BLOC_ENV_N autres adresses sondent des fichiers .env"
+        fi
         recommander
         exit 0
     fi

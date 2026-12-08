@@ -34,15 +34,17 @@ def fonction(s):
 class BlocEnv(unittest.TestCase):
     def test_appel_seulement_avec_investigate(self):
         """L'appel est dans les indices de --investigate, jamais dans le rapport normal."""
-        self.assertIn('if [[ -n "$INVESTIGATE_IP" ]]; then bloc_env_check "$ip"; fi', script())
+        self.assertIn('if [[ -n "$INVESTIGATE_IP" ]]; then\n        bloc_env_check "$ip" "$ok" "$no"', script(), "appel absent")
 
-    def test_ne_modifie_pas_le_score(self):
-        """La fonction n'ajoute ni point, ni signe, ni motif."""
-        f = fonction(script())
+    def test_seuil_et_signe_fort_dans_l_appelant(self):
+        """2.125 : la fonction ne change pas le score ; l'appelant ajoute le signe fort à partir de BLOC_ENV_MIN adresses."""
+        s = script()
+        f = fonction(s)
         self.assertNotIn("score=", f)
-        self.assertNotIn("score+", f)
         self.assertNotIn("motifs+=", f)
-        self.assertNotIn("SIGNE_FORT", f)
+        self.assertIn("if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then", s)
+        self.assertIn('BLOC_ENV_MIN=3', s)
+        self.assertIn('config_defaut BLOC_ENV_MIN BLOC_ENV_MIN --bloc-env-min nombre', s)
 
     def test_execution_sur_journal_de_test(self):
         """Adresses du bloc comptées, autre bloc et adresse elle-même ignorées, IPv6 non vérifiée."""
@@ -52,16 +54,20 @@ class BlocEnv(unittest.TestCase):
                 f.write(JOURNAL)
             sortie_fonction = fonction(script())
             bash = (
-                'C_MAL=""; C_RESET=""\n'
+                'C_MAL=""; C_RESET=""; BLOC_ENV_MIN=3\n'
                 'lire_chrono() { cat "$JOURNAL_TEST"; }\n'
                 + sortie_fonction + "\n"
                 'bloc_env_check 45.138.12.168\n'
                 'bloc_env_check 2001:db8::1\n'
+                'BLOC_ENV_MIN=1; bloc_env_check 45.138.12.168 "[OK]" "[ ]"; echo "N=$BLOC_ENV_N"\n'
             )
             env = dict(os.environ, JOURNAL_TEST=journal)
             res = subprocess.run(["bash", "-c", bash], capture_output=True, text=True, env=env, check=False)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("Autres adresses du bloc 45.138.12.0/24 : 2 vue(s), dont 1 avec des requêtes .env", res.stdout)
+        self.assertIn("Autres adresses du bloc 45.138.12.0/24 : 2 vue(s), dont 1 avec des requêtes .env (seuil : 3) : pas d'indice", res.stdout)
+        self.assertIn("[OK]Autres adresses du bloc 45.138.12.0/24", res.stdout)
+        self.assertIn("N=1", res.stdout)
+        self.assertIn("bloc hostile, un indice de plus", res.stdout)
         self.assertIn("45.138.12.9 : 1 requête(s) .env sur 2 requête(s) au total", res.stdout)
         self.assertNotIn("45.138.13.5", res.stdout)
         self.assertNotIn("45.138.12.168 :", res.stdout)
