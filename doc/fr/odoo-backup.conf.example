@@ -14,6 +14,8 @@
 #DATABASES=
 # dossier des sauvegardes
 #DEST=/var/backups/odoo
+# clés publiques age (age1...), séparées par des espaces : la copie REMOTE est chiffrée (.age). La clé privée reste hors du serveur (défaut : copie en clair)
+#ENCRYPT_TO=
 # zip ou tar.xz
 #FORMAT=zip
 # rétention quotidienne
@@ -44,6 +46,7 @@
 #   --dest DIR           autre dossier des sauvegardes (DEST= dans la configuration)
 #   --dry-run            montrer ce qui serait fait, sans rien écrire
 #   --format zip|tar.xz  format de l'archive (défaut : zip, importable par la page d'Odoo)
+#   --identity FILE      clé privée age qui déchiffre une copie .age (avec --restore)
 #   --install-timer      sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --restore FILE       restaurer une archive .zip ou .tar.xz (jamais d'écrasement

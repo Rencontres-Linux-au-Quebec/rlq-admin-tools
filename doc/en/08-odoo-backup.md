@@ -23,7 +23,18 @@ odoo-backup.sh --install-timer --times "09:00 16:00 23:00"
 
 ## Configuration keys (`/etc/default/odoo-backup.conf`)
 
-`DEST`, `FORMAT`, `DATABASES`, `ODOO_CONF`, `LANGUAGE`, `FILESTORE_DIR`, `PG_USER`, `KEEP_RECENT_DAYS`, `KEEP_DAILY`, `KEEP_WEEKLY`, `KEEP_MONTHLY`, `REMOTE`, `TIMER_TIME` (one or more `HH:MM`). The file is created on first run, read without being executed.
+`DEST`, `FORMAT`, `DATABASES`, `ODOO_CONF`, `LANGUAGE`, `FILESTORE_DIR`, `PG_USER`, `KEEP_RECENT_DAYS`, `KEEP_DAILY`, `KEEP_WEEKLY`, `KEEP_MONTHLY`, `REMOTE`, `ENCRYPT_TO`, `TIMER_TIME` (one or more `HH:MM`). The file is created on first run, read without being executed.
+
+## Encrypting the copy off the server
+
+The server only has public keys: it encrypts the copy but cannot read it again. The local backups stay in clear (folder 700), so `--test-restore` still works without the private key.
+
+1. On your own computer, **never on the server**, create two key pairs (main and spare): `age-keygen -o odoo-backup-1.key` and `age-keygen -o odoo-backup-2.key`.
+2. Keep the two files in two different places. **Without one of these keys, an encrypted copy can no longer be read.**
+3. Put both public keys in `/etc/default/odoo-backup.conf`: `ENCRYPT_TO=age1... age1...`
+4. Run `sudo odoo-backup.sh`, then check on your computer that the copy can be read: `age -d -i odoo-backup-1.key FILE.zip.age > db.zip && unzip -tq db.zip`
+
+Restore: `sudo odoo-backup.sh --restore FILE.zip.age --identity odoo-backup-1.key --db NAME`, then remove the key from the server. The copies already sent in clear stay on the remote server until they expire: delete them by hand once the encrypted copy is proven.
 
 ## Options
 <!-- AIDE:DEBUT -->
@@ -41,12 +52,13 @@ Options (in alphabetical order):
   --dry-run                    show what would be done, writing nothing
   --format zip|tar.xz          archive format (default: zip, importable by the Odoo page)
   -h, --help                   show this help and exit
+  --identity FILE              age private key that decrypts a .age copy (with --restore); bring it for the restoration only, never leave it on the server
   --install-timer              automatic backups at the TIMER_TIME times (systemd), once or several times a day
   --lang LANG                  display language: en or fr (default: LANGUAGE of the configuration file, otherwise LC_ALL / LC_MESSAGES / LANG)
   --menu                       interactive menu of the common operations (dialog if installed; terminal required)
   --report-err                 print at the end an error report to copy and paste (program, version, server,
                                failures, warnings); disables colours and interactive questions
-  --restore FILE               restore a .zip or .tar.xz archive (never overwrites: an existing database or filestore
+  --restore FILE               restore a .zip or .tar.xz archive, or its encrypted .age copy with --identity (never overwrites: an existing database or filestore
                                = refusal)
   --status                     backups present, age of the latest, timer, copy off the server
   --test-restore               restore the latest backup into a temporary database, check, delete
@@ -69,6 +81,7 @@ executed: only the keys below are kept; --dest, --format and --db take precedenc
   KEEP_RECENT_DAYS=2            keep ALL backups of the last N days (useful with several backups per day)
   KEEP_DAILY=7 KEEP_WEEKLY=4 KEEP_MONTHLY=6   retention: then the last one of each day, ISO week, month
   REMOTE=                       optional rsync copy, e.g. root@backup-server.example:/srv/backups/odoo
+  ENCRYPT_TO=                   age public keys (age1...), separated by spaces: the REMOTE copy is encrypted (.age); empty: copy in clear
   TIMER_TIME=02:30              times of the automatic backup: one or more HH:MM (e.g. TIMER_TIME=09:00 16:00 23:00)
 ```
 <!-- AIDE:FIN -->

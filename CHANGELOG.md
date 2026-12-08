@@ -6032,6 +6032,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.31.20261208.203423 - Encrypted copy off the server (age)
+
+- Title: encrypted copy off the server (age).
+- Reason for the request: security review of 2026-12-08: the archives hold the whole database and were sent in clear to the remote server. Separate pull request requested by the administrator.
+- Changes: new key ENCRYPT_TO (one or more age public keys) and option --identity FILE; new functions outil_age (installs age if missing), copie_chiffree, retention_chiffree, restaurer_chiffree; --restore accepts a .age copy; --status says whether the remote copy is encrypted. Files: odoo-backup.sh, lang/odoo-backup.en.po, doc/fr and doc/en (08-odoo-backup.md, odoo-backup.conf.example), doc/conf-history, test_odoo_backup.py (3 tests).
+- Bugs fixed: none.
+- Safeguards and edge cases: off by default; the server never has the private key, and a private key in ENCRYPT_TO is refused without being displayed; encryption impossible: nothing is sent in clear and the failure is recorded; remote retention only after a successful copy; back to clear copies: the .age files are never deleted; the local archives stay in clear, so --test-restore works without the key; a copy that failed is not sent again later (the next backup sends its own).
+- Checks performed: real age 1.1.1: backup, restoration with each of two keys, wrong key and missing key refused, temporary files deleted; ShellCheck. rsync is not installed here: replaced by a stand-in, so the remote retention was not run for real. PostgreSQL simulated.
+- Action required: create two key pairs on your own computer, store them in two places, set ENCRYPT_TO, run one backup, then read one copy back with the private key (doc/fr/08-odoo-backup.md). Afterwards delete the old clear copies of the remote server by hand.
+
 ### 1.30.20261208.134909 - Fewer disk writes: dump straight into the zip, filestore moved at the restoration
 
 - Title: Fewer disk writes: dump straight into the zip, filestore moved at the restoration.
