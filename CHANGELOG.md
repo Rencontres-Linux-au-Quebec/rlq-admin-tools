@@ -4748,6 +4748,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-mail-retry.py
 
+### 1.24.20261208.075926 - Messages of the one-by-one resend translated
+
+- Title: the messages of the one-by-one resend (--interval) are shown in French when the display language is French.
+- Reason for the request: the test test_i18n (catalog of each Python program) failed: eight entries of lang/odoo-mail-retry.fr.po were not found in the code.
+- Changes: new `fmt()` (translates the template, then fills it); the resend loop (`resend_one_by_one` messages: e-mail put back, ignored, sent after, not sent after, failed again, summary, error of the database) uses `fmt()` instead of f-strings; lang/odoo-mail-retry.fr.po: the entry of the ignored configuration line follows the current text (INTERVAL=seconds added in 1.23). `__version__` set to 1.24.20261208.075926.
+- Bugs fixed: symptom: in French, the lines of the one-by-one resend stayed in English, and test_i18n reported eight stale catalog entries. Diagnosis: the messages were f-strings; the values were already inside when the translator received the line, so it never matched the catalog templates ("#{mail_id} put back in the queue..."). Correction: the template is translated first, then filled. The entry of the configuration line had not followed the 1.23 text (INTERVAL added).
+- Safeguards and edge cases: without the translator (module missing), the English template is filled as before; the prefix "[n/total]" is not translated (numbers only).
+- Checks performed: `--version`; with NGINX_TOOLS_LANG=fr, the summary and the "put back" line come out in French; test_i18n (catalog of the English-source programs) passes for odoo-mail-retry.
+- Action required: none.
+
 ### 1.23.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.

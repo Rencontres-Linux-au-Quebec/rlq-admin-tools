@@ -16,8 +16,8 @@ msgstr "fichier de config introuvable : "
 msgid " : line ignored « "
 msgstr " : ligne ignorée « "
 
-msgid " » (keys: BATCH=batch, DAYS=days: positive numbers; DB=database; DETAILS and NO_PROMPT: yes/no; LANGUAGE: en, fr, auto)"
-msgstr " » (clés : BATCH=lot, DAYS=jours : nombres positifs ; DB=base ; DETAILS et NO_PROMPT : oui/non ; LANGUAGE : en, fr, auto)"
+msgid " » (keys: BATCH=batch, DAYS=days, INTERVAL=seconds: positive numbers; DB=database; DETAILS and NO_PROMPT: yes/no; LANGUAGE: en, fr, auto)"
+msgstr " » (clés : BATCH=lot, DAYS=jours, INTERVAL=secondes : nombres positifs ; DB=base ; DETAILS et NO_PROMPT : oui/non ; LANGUAGE : en, fr, auto)"
 
 msgid "unknown cause"
 msgstr "cause inconnue"
