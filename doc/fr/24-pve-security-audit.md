@@ -11,6 +11,7 @@ pve-security-audit.py --show-config    # fichiers lus et configuration effective
 pve-security-audit.py --only 430 --docker-update          # conteneurs Docker de la VM 430 mis à jour, base sauvegardée d'abord
 pve-security-audit.py --only 430 --docker-rollback list   # sauvegardes Docker de la VM 430
 pve-security-audit.py --only 430 --docker-rollback        # retour arrière de la dernière mise à jour Docker
+pve-security-audit.py --only 430 --docker-purge 3         # images de retour arrière : seules les 3 versions les plus récentes sont gardées
 ```
 
 ## Verdict
@@ -94,7 +95,9 @@ Le rapport dit quelles images ont changé. Une image qui ne change pas est proba
 
 **Retour arrière.** `--docker-rollback` remet la sauvegarde de la dernière mise à jour ; `--docker-rollback AAAAMMJJ-HHMMSS` une sauvegarde précise ; `--docker-rollback list` liste les sauvegardes. L'état actuel est d'abord sauvegardé de la même façon (le retour arrière peut donc lui-même être annulé), puis les images et les fichiers compose sont remis, les autres services arrêtés, les bases restaurées, et `up -d` relance tout (`--pull never`). Les données écrites dans la base depuis la sauvegarde sont perdues : le programme demande confirmation (`--yes` sans terminal).
 
-**Aucune image n'est supprimée** (pas de `docker image prune`) : les anciennes images restent sous `pve-audit-rollback/*` et les sauvegardes restent dans `DOCKER_BACKUP_DIR`. Surveillez l'espace disque et supprimez vous-même les anciennes quand vous n'en avez plus besoin (`docker image ls 'pve-audit-rollback/*'`).
+**Aucune image n'est supprimée** (pas de `docker image prune`) : les anciennes images restent sous `pve-audit-rollback/*` et les sauvegardes restent dans `DOCKER_BACKUP_DIR`. Surveillez l'espace disque (`docker image ls 'pve-audit-rollback/*'`).
+
+**Nettoyage des anciennes versions.** `--docker-purge N` garde, pour chaque projet, les images de retour arrière des N versions les plus récentes (N vaut au moins 1) et efface les étiquettes `pve-audit-rollback/*` des plus anciennes (`docker rmi` de l'étiquette, jamais `-f` : une image encore utilisée par un conteneur reste). Les sauvegardes des bases et des fichiers compose sont gardées. Une version nettoyée est marquée « images effacées » dans `--docker-rollback list`, et le retour arrière vers elle est refusé. Le programme demande confirmation (`--yes` sans terminal).
 
 Les conteneurs hors Docker Compose (par exemple `bbb-soffice` de BigBlueButton) sont seulement signalés. Toutes les opérations sont écrites dans `REPORT_DIR/pve-security-audit-actions.log`. Un Ctrl+C demande confirmation ; si l'opération est interrompue, le programme donne la commande de retour arrière.
 
@@ -158,6 +161,13 @@ Options:
                         backup STAMP (YYYYMMDD-HHMMSS; no value: the last update; "list": list the
                         backups): the current state is saved, then images, compose files and
                         database are restored; asks for confirmation (--yes without terminal)
+  --docker-purge N      Efface les images de retour arrière (pve-audit-rollback/*) des anciennes
+                        versions de chaque projet Docker Compose et garde les N plus récentes (N
+                        >= 1) ; les sauvegardes des bases et des fichiers compose sont gardées ;
+                        demande confirmation (--yes sans terminal) / Delete the rollback images
+                        (pve-audit-rollback/*) of the old versions of each Docker Compose project
+                        and keep the N most recent (N >= 1); the backups of the databases and
+                        compose files are kept; asks for confirmation (--yes without terminal)
   --docker-update       Met à jour les conteneurs Docker Compose des cibles (pull puis up -d)
                         après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB,
                         MySQL), de leurs fichiers compose et des images en place ; retour arrière
@@ -205,10 +215,11 @@ Options:
   --version             Affiche la version / Show the version
   --window-days N       Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS) / CVE watch
                         window in days, 1 to 120 (key WINDOW_DAYS)
-  --yes                 Répond oui aux questions : redémarre les services redémarrables et fait le
-                        retour arrière Docker sans demander (cron) / Answer yes to the questions:
-                        restart the services that can be restarted and do the Docker rollback
-                        without asking (cron)
+  --yes                 Répond oui aux questions : redémarre les services redémarrables, fait le
+                        retour arrière Docker et efface les anciennes images Docker (--docker-
+                        purge) sans demander (cron) / Answer yes to the questions: restart the
+                        services that can be restarted, do the Docker rollback and delete the old
+                        Docker images (--docker-purge) without asking (cron)
 
 Codes de sortie : 0 à jour, 1 mise à jour recommandée, 2 cible injoignable ou usage, 3
 configuration invalide. / Exit codes: 0 up to date, 1 update recommended, 2 unreachable target or

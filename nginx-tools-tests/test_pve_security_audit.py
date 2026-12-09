@@ -51,7 +51,16 @@ if a[:1] == ["tag"]:
     log("tag %s %s" % (src, dst))
     save()
     sys.exit(0)
-if a[:1] == ["image"] or a[:1] == ["rmi"]:
+if a[:2] == ["image", "inspect"]:
+    sys.exit(0 if a[2] in st["images"] else 1)
+if a[:1] == ["rmi"]:
+    if "-f" in a or a[1] not in st["images"]:
+        sys.exit(1)
+    del st["images"][a[1]]
+    log("DELETE rmi " + a[1])
+    save()
+    sys.exit(0)
+if a[:1] == ["image"]:
     log("DELETE " + " ".join(a))
     sys.exit(0)
 if a[:1] == ["exec"]:
@@ -252,6 +261,34 @@ class DockerUpdate(Base):
         m.update(m.projects[0])
         self.assertNotIn("compose up", self.docker_log())
         self.assertTrue(any("pull failed" in w for w in self.warnings))
+
+    def test_purge_keeps_the_n_most_recent(self):
+        m = self.manager()
+        made = [m.backup(m.projects[0], "update")[0]["stamp"] for _ in range(4)]
+        self.assertEqual(len(set(made)), 4)                            # distinct folders even in the same second
+        m.purge(2, yes=True, interactive=False)
+        images = self.st()["images"]
+        for stamp in made[:2]:
+            self.assertNotIn("pve-audit-rollback/greenlight-v3-greenlight:" + stamp, images)
+        for stamp in made[2:]:
+            self.assertIn("pve-audit-rollback/greenlight-v3-greenlight:" + stamp, images)
+        self.assertIn("bigbluebutton/greenlight:v3", images)              # images in use are never touched
+        found = {item["stamp"]: item for item in m.backups()}
+        self.assertEqual([found[s]["purged"] for s in made], [True, True, False, False])
+        self.assertTrue(all(os.path.isfile(os.path.join(found[s]["dir"], "postgres.sql.gz")) for s in made))  # dumps kept
+        self.assertTrue(any("2 version(s) deleted" in line for line in self.target.docker_actions), self.target.docker_actions)
+        m.purge(2, yes=True, interactive=False)                           # again: nothing left to delete
+        self.assertTrue(any("nothing to delete" in line for line in self.target.docker_actions))
+        m.rollback_command(made[0], yes=True, interactive=False)          # rollback to a purged version is refused
+        self.assertTrue(any("rollback impossible" in w for w in self.warnings))
+
+    def test_purge_without_terminal_needs_yes(self):
+        m = self.manager()
+        for _ in range(3):
+            m.backup(m.projects[0], "update")
+        m.purge(1, yes=False, interactive=False)
+        self.assertNotIn("DELETE", self.docker_log())
+        self.assertTrue(any("--yes" in w for w in self.warnings))
 
     def test_pinned_tags_reported(self):
         state = self.st()

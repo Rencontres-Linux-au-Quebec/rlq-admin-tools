@@ -38,7 +38,8 @@
 #   pve-security-audit.py --show-config   the files read and the effective configuration
 #   pve-security-audit.py --only 430 --docker-update        Docker containers of the VM 430 updated, database saved first
 #   pve-security-audit.py --only 430 --docker-rollback list the Docker backups of the VM 430
-#   --apply-security, --changelog, --docker-rollback, --docker-update, --format, --lang, --no-apt-refresh, --no-email, --no-report,
+#   pve-security-audit.py --only 430 --docker-purge 3       rollback images of the VM 430: only the 3 most recent versions kept
+#   --apply-security, --changelog, --docker-purge, --docker-rollback, --docker-update, --format, --lang, --no-apt-refresh, --no-email, --no-report,
 #   --no-restart, --offline, --only, --quiet, --report-dir, --show-config, --version, --window-days, --yes (and the common options)
 #
 # Exit codes: 0 all systems up to date, 1 update recommended, 2 at least one target unreachable or usage error, 3 invalid configuration.
@@ -69,7 +70,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.17.20261209.073349"
+__version__ = "1.18.20261209.080820"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -268,6 +269,7 @@ DB_RESTORE = {
 }
 DB_IMAGE_RE = {"pg": re.compile(r"(^|/)(postgres|postgis)[^/]*$"), "mysql": re.compile(r"(^|/)(mariadb|mysql)[^/]*$")}
 ROLLBACK_REPO = "pve-audit-rollback"
+USED_STAMPS = set()                       # 1.18: (project, stamp) of the backups made by this run
 
 MESSAGES = {
     "usage": ("Utilisation", "Usage"),
@@ -497,7 +499,22 @@ MESSAGES = {
     "docker_backup_kind_update": ("avant mise à jour", "before update"),
     "docker_backup_kind_rollback": ("avant retour arrière", "before rollback"),
     "docker_interrupted": ("Interrompu pendant l'opération Docker de %s : sauvegarde dans %s", "Interrupted during the Docker operation of %s: backup in %s"),
-    "docker_images_kept": ("Les anciennes images sont gardées (%s/*), aucune n'est supprimée", "The old images are kept (%s/*), none is deleted"),
+    "docker_images_kept": ("Les anciennes images sont gardées (%s/*), aucune n'est supprimée (--docker-purge N : garder les N plus récentes)",
+                           "The old images are kept (%s/*), none is deleted (--docker-purge N: keep the N most recent)"),
+    # 1.18: --docker-purge N
+    "docker_backup_purged": ("images effacées", "images deleted"),
+    "docker_purge_nothing": ("%s : %d version(s) avec images, rien à effacer (garder %d)", "%s: %d version(s) with images, nothing to delete (keep %d)"),
+    "docker_purge_question": ("%s %s, projet %s : effacer les images de %d ancienne(s) version(s) (%s) et garder les %d plus récentes ? "
+                              "Les sauvegardes de la base sont gardées, mais le retour arrière vers ces versions ne sera plus possible. [o/N] ",
+                              "%s %s, project %s: delete the images of %d old version(s) (%s) and keep the %d most recent? "
+                              "The database backups are kept, but the rollback to these versions will no longer be possible. [y/N] "),
+    "docker_purge_refused": ("%s : images non effacées (pas de terminal pour confirmer : ajouter --yes)",
+                             "%s: images not deleted (no terminal to confirm: add --yes)"),
+    "docker_purged": ("%s : images de %d version(s) effacées (%s), %d version(s) gardée(s)",
+                      "%s: images of %d version(s) deleted (%s), %d version(s) kept"),
+    "docker_purge_failed": ("%s : étiquettes non effacées (%s) : %s", "%s: tags not deleted (%s): %s"),
+    "docker_rollback_purged": ("%s : les images de la sauvegarde %s ont été effacées (--docker-purge) : retour arrière impossible",
+                               "%s: the images of the backup %s were deleted (--docker-purge): rollback impossible"),
     "label_docker_actions": ("Opérations Docker", "Docker operations"),
 }
 
@@ -518,6 +535,12 @@ HELP = {
                         "Roll the Docker Compose projects back to the backup STAMP (YYYYMMDD-HHMMSS; no value: the last update; "
                         "\"list\": list the backups): the current state is saved, then images, compose files and database are restored; "
                         "asks for confirmation (--yes without terminal)"),
+    "docker-purge": ("Efface les images de retour arrière (pve-audit-rollback/*) des anciennes versions de chaque projet Docker Compose "
+                     "et garde les N plus récentes (N >= 1) ; les sauvegardes des bases et des fichiers compose sont gardées ; "
+                     "demande confirmation (--yes sans terminal)",
+                     "Delete the rollback images (pve-audit-rollback/*) of the old versions of each Docker Compose project and keep "
+                     "the N most recent (N >= 1); the backups of the databases and compose files are kept; asks for confirmation "
+                     "(--yes without terminal)"),
     "docker-update": ("Met à jour les conteneurs Docker Compose des cibles (pull puis up -d) après une sauvegarde de leurs bases de "
                       "données (PostgreSQL, MariaDB, MySQL), de leurs fichiers compose et des images en place ; retour arrière "
                       "automatique si un conteneur ne repart pas ; aucune image supprimée",
@@ -552,8 +575,10 @@ HELP = {
     "version": ("Affiche la version", "Show the version"),
     "window-days": ("Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS)",
                     "CVE watch window in days, 1 to 120 (key WINDOW_DAYS)"),
-    "yes": ("Répond oui aux questions : redémarre les services redémarrables et fait le retour arrière Docker sans demander (cron)",
-            "Answer yes to the questions: restart the services that can be restarted and do the Docker rollback without asking (cron)"),
+    "yes": ("Répond oui aux questions : redémarre les services redémarrables, fait le retour arrière Docker et efface les anciennes images "
+            "Docker (--docker-purge) sans demander (cron)",
+            "Answer yes to the questions: restart the services that can be restarted, do the Docker rollback and delete the old Docker "
+            "images (--docker-purge) without asking (cron)"),
 }
 
 
@@ -1287,7 +1312,12 @@ class DockerManager:
     def backup(self, project, kind):
         """Backup of a project before an update or a rollback: ({dir, stamp, containers}, "") or (None, reason)."""
         quote = shlex.quote
-        stamp = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+        stamp = base_stamp = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+        suffix = 1
+        while (project["name"], stamp) in USED_STAMPS:   # 1.18: two backups in the same second get distinct folders
+            suffix += 1
+            stamp = "%s-%d" % (base_stamp, suffix)
+        USED_STAMPS.add((project["name"], stamp))
         folder = "%s/%s/%s" % (self.s.docker_backup_dir, safe_name(project["name"]), stamp)
         self.current = folder
         progress(self.t, tr("docker_step_backup", project["name"], folder))
@@ -1466,12 +1496,15 @@ class DockerManager:
     def backups(self):
         """[{dir, project, kind, stamp}] of the backups of the machine, oldest first."""
         script = ('for m in %s/*/*/manifest.tsv; do [ -f "$m" ] || continue; echo "BACKUP ${m%%/manifest.tsv}"; '
-                  'grep "^META" "$m"; done; true' % shlex.quote(self.s.docker_backup_dir))
+                  'grep "^META" "$m"; if [ -f "${m%%/manifest.tsv}/images-purged" ]; then echo PURGED; fi; done; true'
+                  % shlex.quote(self.s.docker_backup_dir))
         _, out, _ = self.t.run(script, 120)
         found = []
         for line in out.splitlines():
             if line.startswith("BACKUP "):
-                found.append({"dir": line[len("BACKUP "):], "project": "", "kind": "", "stamp": ""})
+                found.append({"dir": line[len("BACKUP "):], "project": "", "kind": "", "stamp": "", "purged": False})
+            elif found and line == "PURGED":                # 1.18: images deleted by --docker-purge
+                found[-1]["purged"] = True
             elif found and line.startswith("META\t"):
                 fields = line.split("\t")
                 if len(fields) >= 3 and fields[1] in ("project", "kind", "stamp"):
@@ -1485,6 +1518,8 @@ class DockerManager:
             print("  " + tr("docker_rollback_none", self.t.name, self.s.docker_backup_dir))
         for item in found:
             kind = tr("docker_backup_kind_rollback") if item["kind"] == "rollback" else tr("docker_backup_kind_update")
+            if item["purged"]:
+                kind += ", " + tr("docker_backup_purged")
             print("  " + tr("docker_backup_line", item["stamp"], item["project"], kind, item["dir"]))
 
     def rollback_command(self, value, yes, interactive):
@@ -1495,11 +1530,14 @@ class DockerManager:
                 continue
             mine = [item for item in found if item["project"] == project]
             if value == "last":
-                chosen = ([item for item in mine if item["kind"] == "update"] or [None])[-1]
+                chosen = ([item for item in mine if item["kind"] == "update" and not item["purged"]] or [None])[-1]
             else:
                 chosen = next((item for item in mine if item["stamp"] == value), None)
             if not chosen:
                 self.record(tr("docker_rollback_none", project, value))
+                continue
+            if chosen["purged"]:
+                self.record(tr("docker_rollback_purged", project, chosen["stamp"]), warn=True)
                 continue
             if not yes:
                 if not interactive:
@@ -1510,6 +1548,46 @@ class DockerManager:
             manifest = self.read_manifest(chosen["dir"])
             if manifest:
                 self.rollback(manifest, pre_backup=True)
+
+    def purge(self, keep, yes, interactive):
+        """1.18: --docker-purge N: per project, the rollback tags of the backups older than the N most recent that still have their
+        images are deleted (docker rmi of the tag, never -f: an image still used by a container stays). The backup folders
+        (databases, compose files, manifest) are kept and marked images-purged."""
+        quote = shlex.quote
+        found = self.backups()
+        for project in sorted({item["project"] for item in found}):
+            if self.s.docker_projects and project not in self.s.docker_projects:
+                continue
+            alive = [item for item in found if item["project"] == project and not item["purged"]]
+            old = alive[:-keep] if len(alive) > keep else []
+            if not old:
+                self.record(tr("docker_purge_nothing", project, len(alive), keep))
+                continue
+            stamps = ", ".join(item["stamp"] for item in old)
+            if not yes:
+                if not interactive:
+                    self.record(tr("docker_purge_refused", project), warn=True)
+                    continue
+                if ask(tr("docker_purge_question", self.t.vmid, self.t.name, project, len(old), stamps, keep)) not in YES_ANSWERS:
+                    continue
+            failed = []
+            for item in old:
+                manifest = self.read_manifest(item["dir"])
+                tags = sorted({ct["tag"] for ct in (manifest or {}).get("cts", []) if ct["tag"]})
+                script = ["if docker image inspect %s >/dev/null 2>&1; then docker rmi %s >/dev/null 2>&1 || echo RMI_FAIL %s; fi"
+                          % (quote(tag), quote(tag), quote(tag)) for tag in tags]
+                script.append("true")
+                _, out, _ = self.t.run("\n".join(script), 600)
+                errors = [line.split(" ", 1)[1] for line in out.splitlines() if line.startswith("RMI_FAIL ")]
+                if errors:                    # the marker is written only when every tag is gone
+                    failed.append(tr("docker_purge_failed", project, item["stamp"], ", ".join(errors)))
+                else:
+                    self.t.run(": > %s" % quote(item["dir"] + "/images-purged"), 60)
+            for text in failed:
+                self.record(text, warn=True)
+            done = len(old) - len(failed)
+            if done:
+                self.record(tr("docker_purged", project, done, stamps, len(alive) - done))
 
 
 def docker_operations(targets, settings, args, warnings):
@@ -1532,7 +1610,9 @@ def docker_operations(targets, settings, args, warnings):
             if not manager.compose:
                 manager.record(tr("docker_no_compose"), warn=True)
                 continue
-            if args.docker_update:
+            if args.docker_purge is not None:            # 1.18
+                manager.purge(args.docker_purge, args.yes, interactive)
+            elif args.docker_update:
                 if manager.loose:
                     manager.record(tr("docker_loose", ", ".join(manager.loose)))
                 for project in manager.projects:
@@ -2536,6 +2616,7 @@ def build_parser():
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--docker-rollback", metavar="STAMP", nargs="?", const="last", default=None, help=pick(HELP["docker-rollback"]))
+    group.add_argument("--docker-purge", metavar="N", type=int, default=None, help=pick(HELP["docker-purge"]))
     group.add_argument("--docker-update", action="store_true", help=pick(HELP["docker-update"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
@@ -2645,11 +2726,14 @@ def main(argv=None):
     if args.show_config:
         print_effective_config(settings)
         return 0
-    if args.docker_rollback is not None and not re.fullmatch(r"last|list|\d{8}-\d{6}", args.docker_rollback):
+    if args.docker_rollback is not None and not re.fullmatch(r"last|list|\d{8}-\d{6}(-\d+)?", args.docker_rollback):
         print(tr("err_config", "--docker-rollback: last, list or YYYYMMDD-HHMMSS"), file=sys.stderr)
         return 2
-    if args.docker_update and args.docker_rollback is not None:
-        print(tr("err_config", "--docker-update and --docker-rollback together"), file=sys.stderr)
+    if sum((args.docker_update, args.docker_rollback is not None, args.docker_purge is not None)) > 1:
+        print(tr("err_config", "--docker-purge, --docker-rollback and --docker-update: one at a time"), file=sys.stderr)
+        return 2
+    if args.docker_purge is not None and args.docker_purge < 1:
+        print(tr("err_config", "--docker-purge N: N must be 1 or more"), file=sys.stderr)
         return 2
     try:                                       # 1.17: Ctrl+C asks for confirmation on a terminal (apps/_i18n.py)
         english = {"Interrompre le programme ? [o/N] ": "Interrupt the program? [y/N] ", "  Reprise.": "  Resuming."}
@@ -2659,7 +2743,7 @@ def main(argv=None):
 
     warnings = []
     targets = discover_targets(settings, args.only, warnings)
-    if args.docker_update or args.docker_rollback is not None:     # 1.17: before the audit, which then shows the new state
+    if args.docker_update or args.docker_rollback is not None or args.docker_purge is not None:   # before the audit (1.17)
         docker_operations(targets, settings, args, warnings)
         if args.docker_rollback == "list":
             for warning in warnings:
