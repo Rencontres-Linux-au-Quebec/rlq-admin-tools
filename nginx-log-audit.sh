@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.133.20261208.134451"
+readonly SCRIPT_VERSION="2.134.20261208.210201"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -466,6 +466,28 @@ AIDE
         *) echo "Argument inconnu: $1" >&2; exit 1 ;;
     esac
 done
+
+# 2.134: a ban asked by a fail2ban jail (action nginx-gate-ban, --reason "fail2ban <jail>") always leaves a trace. fail2ban kills an action
+# that exceeds its timeout: SIGTERM to the whole process group, then SIGKILL about 0.2 s later. On 2026-12-08 the gate was killed this way
+# and nothing was blocked nor recorded. The TERM trap therefore uses shell builtins only; the EXIT trap covers the lock and any other error.
+GATE_JAIL=""
+GATE_NOTED=0
+if [[ -n "$BAN_IP" && "$BAN_REASON" == fail2ban\ * ]]; then
+    GATE_JAIL="${BAN_REASON#fail2ban }"; GATE_JAIL="${GATE_JAIL//[^A-Za-z0-9_.-]/_}"
+    GATE_TRACE_IP="${BAN_IP//[^0-9A-Fa-f.:]/_}"
+    GATE_TRACE_DIR="${NGINX_LOG_AUDIT_STATE_DIR:-$HOME/.local/state/nginx-log-audit}"
+fi
+gate_trace_failure() {   # $1 why: one line in gate-refusals.tsv, unless a refusal was already recorded by this run
+    [[ -n "$GATE_JAIL" && "$GATE_NOTED" == 0 ]] || return 0
+    GATE_NOTED=1
+    [[ -d "$GATE_TRACE_DIR" ]] || mkdir -p "$GATE_TRACE_DIR" 2>/dev/null || return 0
+    printf '%(%Y-%m-%d %H:%M)T\t%s\t%s\t%s\n' -1 "$GATE_JAIL" "$GATE_TRACE_IP" "$1" 2>/dev/null >> "$GATE_TRACE_DIR/gate-refusals.tsv" || true
+}
+if [[ -n "$GATE_JAIL" ]]; then
+    trap 'gate_trace_failure "contrôle interrompu après $SECONDS s (délai de fail2ban ou arrêt du service) : adresse NON bloquée"; exit 143' TERM
+    # shellcheck disable=SC2154  # gate_ec is set inside the trap text
+    trap 'gate_ec=$?; if (( gate_ec != 0 )); then gate_trace_failure "contrôle en échec (code $gate_ec) après $SECONDS s : adresse NON bloquée"; fi; exit "$gate_ec"' EXIT
+fi
 
 # Lock (flock): only one MODIFYING execution at a time - cron, systemd timer and manual launch may
 # cross. Wait in seconds (0: immediate abort). Directory: NGINX_TOOLS_LOCK_DIR (tests), otherwise /run/lock, otherwise
@@ -913,6 +935,7 @@ origine_appel() {
 # note_ban EVENT IP [EXPIRY ORIGIN]: one line of the journal. 2.73: EXPIRY ("YYYY-MM-DD HH:MM" or "jamais") and ORIGIN (e.g. "hébergeur : Vultr
 # Holdings, LLC") are columns 6 and 7, written for the events "banni" and "echeance" (expiry date fixed for a ban recorded before 2.73).
 note_ban() {
+    if [[ "$1" == banni ]]; then GATE_NOTED=1; fi      # 2.134: the ban is in bans.tsv: a later interruption is not "not blocked"
     mkdir -p "$(dirname "$BAN_LOG")" 2>/dev/null || return 0
     local raison
     raison=$(nettoyer_texte "${BAN_NOTE:+$BAN_NOTE${BAN_REASON:+ — }}${BAN_REASON}")
@@ -968,6 +991,7 @@ cache_enquete() {
 GATE_REFUSALS_LOG="$(dirname "$BAN_LOG")/gate-refusals.tsv"
 note_gate_refusal() {
     [[ "${BAN_REASON:-}" == fail2ban\ * ]] || return 0
+    GATE_NOTED=1
     mkdir -p "$(dirname "$GATE_REFUSALS_LOG")" 2>/dev/null || return 0
     printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$(nettoyer_texte "${BAN_REASON#fail2ban }")" "$1" "$(nettoyer_texte "$2")" \
         >> "$GATE_REFUSALS_LOG" 2>/dev/null || true
@@ -1813,6 +1837,11 @@ if [[ -n "$BAN_IP" ]]; then
             exit 1
         fi
         BAN_PROTECTED_WARNING="$prot_reason"
+    fi
+    # 2.134: several jails often ask for the same address within seconds; once the first request has blocked it, no new investigation.
+    if [[ -n "$GATE_JAIL" ]] && iptables -C INPUT -s "$BAN_IP" -j DROP 2>/dev/null; then
+        echo "${C_GREEN}$BAN_IP : déjà banni (iptables). Rien à faire : aucune modification.${C_RESET}"
+        exit 0
     fi
 
     echo
