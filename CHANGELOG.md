@@ -6327,6 +6327,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 1.45.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks curl and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: odoo-update-module.sh, lang/odoo-update-module.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
+
 ### 1.44.20261208.080121 - English translation of the removal of modules without code
 
 - Title: English translation of the removal of modules without code.
