@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.247.20261208.090242"
+__version__ = "1.248.20261209.075247"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -11169,6 +11169,11 @@ def main():
                    traduire=I18N.tr if I18N else None, langue=I18N.langue if I18N else "fr",
                    configuration=_menu.configuration_de(SCRIPT_DIR, "app-log-live", sys.argv[1:]),
                    nom=f"app-log-live.py v{__version__}")
+    # Missing software (rule of 2026-12-09, apps/_requis.py): checked at startup, installed after a question (root, terminal); without a
+    # terminal or without root, one line with the command at most once a day. The program goes on in every case.
+    _requis = os.path.join(SCRIPT_DIR, "apps", "_requis.py")
+    if os.path.isfile(_requis) and not getattr(args, "changelog", False) and not getattr(args, "config_merge", False):
+        subprocess.run([sys.executable, _requis, "--program", "app-log-live.py", "--lang", I18N.langue if I18N else "fr", "curl:curl:checks of the site", "openssl:openssl:TLS certificates", "geoiplookup:geoip-bin:country of the addresses without Internet"], check=False)
     _cfg_root = load_module("_config")
     _notice = _cfg_root and _cfg_root.avis_non_root("app-log-live.py", "PostgreSQL databases (modules, registrations), fail2ban, firewall, nginx -T and some logs unreadable; the b key cannot ban")
     if _notice:
