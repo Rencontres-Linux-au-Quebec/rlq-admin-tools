@@ -49,8 +49,8 @@ options:
                         now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
                         that file only). Then exit
   --db NAME             Odoo database
-  --docs-dir DIR        Folder of the documentation sources (default: /home/claude/rlq-admin-
-                        tools/doc)
+  --docs-dir DIR        Folder of the documentation sources (default: the doc folder of the
+                        repository)
   --dry-run             Validate and show what would be created or updated, writing nothing (no
                         write test)
   -h, --help            show this help message and exit

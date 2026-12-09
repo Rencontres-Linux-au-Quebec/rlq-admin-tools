@@ -4693,6 +4693,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-docs.py
 
+### 1.15.20261208.215408 - Help in one language, no machine path
+
+- Title: the help of odoo-docs.py is French or English on every line, and the default folder of --docs-dir no longer shows the path of the machine.
+- Reason for the request: the administrator asked that the page of the documentation 17-odoo-docs be up to date; the French help published in doc/fr/17-odoo-docs.md showed English lines (--config-merge, --output) and the path of the sandbox (/home/claude/rlq-admin-tools/doc) in the --docs-dir default.
+- Changes: odoo-docs.py: the help of --docs-dir says "the doc folder of the repository" instead of the absolute path; the help of --config-merge is one string (the translator of apps/_traduire.py works line by line, and the line breaks of argparse split the sentence). lang/odoo-docs.fr.po: 8 entries for the English fragments of the help of --config-merge, --docs-dir and --output. doc/fr/17-odoo-docs.md and doc/en/17-odoo-docs.md: help blocks resynchronized (build_docs.py --sync-help).
+- Bugs fixed: the French help of --config-merge, --output and --docs-dir was not translated (English lines in the French documentation); the documentation published on a machine showed the path of that machine.
+- Safeguards and edge cases: the options and their meaning are unchanged; the default folder is still the doc folder of the repository; the English help is unchanged except the --docs-dir line.
+- Checks performed: py_compile; `--help` in French (COLUMNS=100, as the documentation builder) has no English line left; build_docs.py --sync-help and --check (62 pages validated, help blocks up to date).
+- Action required: none.
+
 ### 1.14.20261207.081148 - Common options --theme and --verbose
 
 - Title: Common options --theme and --verbose.

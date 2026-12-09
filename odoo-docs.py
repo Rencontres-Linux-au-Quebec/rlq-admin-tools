@@ -25,7 +25,7 @@ import stat
 import sys
 import xmlrpc.client
 
-__version__ = "1.14.20261207.081148"
+__version__ = "1.15.20261208.215408"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -428,7 +428,7 @@ def main():
     parser.add_argument("-c", "--config", metavar="FILE",
                         help="Configuration file to read ALONE (otherwise: /etc/default/odoo-docs.conf, then the personal file .odoo-docs.conf; UPPERCASE options: API_KEY, DB, DOCS_DIR, LANGUAGE, LOGIN, ROOT, TARGET, URL)")
     parser.add_argument("--db", default=None, metavar="NAME", help="Odoo database")
-    parser.add_argument("--docs-dir", default=None, metavar="DIR", help=f"Folder of the documentation sources (default: {DOCS_DIR_DEFAULT})")
+    parser.add_argument("--docs-dir", default=None, metavar="DIR", help="Folder of the documentation sources (default: the doc folder of the repository)")
     parser.add_argument("--dry-run", action="store_true", help="Validate and show what would be created or updated, writing nothing (no write test)")
     parser.add_argument("--lang", choices=I18N.disponibles if I18N else ["fr"], metavar="LANG", help="Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)")
     parser.add_argument("--login", default=None, metavar="USER", help="Odoo account owning the API key")
@@ -445,8 +445,7 @@ def main():
         print(f"odoo-docs.py v{__version__}")
     defaults, problems = I18N.defauts(parser, SCHEMA_CONFIG) if I18N else ({}, [])
     parser.add_argument("--config-merge", action="store_true",
-                        help="Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file "
-                             "read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit")
+                        help="Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit")
     parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
                         help="Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each external command run and each web request (on the error output)")
