@@ -143,13 +143,18 @@ os.environ["APP_LOG_LIVE_LOG_DIR"] = "off"
 # (apps/_email_check.py : StopForumSpam, Gravatar, DuckDuckGo, DNS MX) : jamais pendant les tests.
 os.environ["NGINX_TOOLS_ODOO_USERS"] = "off"
 os.environ["NGINX_TOOLS_INTERNET"] = "off"
+os.environ["NGINX_TOOLS_RESULTATS"] = "off"         # results table per IP: never the real one (EnvTest gives each test its own file)
 os.environ.pop("NGINX_TOOLS_CONFIG_VUE", None)                  # run-all.sh exports it after displaying its configuration: the tests of the programs must see the lines "Configuration... / Options..."
 for _v in ("NGINX_TOOLS_I18N", "NGINX_TOOLS_I18N_LANGUE", "NGINX_TOOLS_LANG"):     # run-all.sh launched in English goes through the translator and exports these variables: the tests must not inherit them
     os.environ.pop(_v, None)
 os.environ["NGINX_TOOLS_CONFIG_CREER"] = "0"                                # first start: the programs would create their default configuration file; only test_config_defaut.py asks for it
 os.environ["NGINX_TOOLS_ETC_DEFAULT"] = "/inexistant-etc-default"            # apps/_config.py : jamais les vrais /etc/default/PROGRAMME.conf de la machine
-VARIABLES_LANGUE = ("APP_HEALTH_CHECK_LANG", "APP_LOG_CHECK_LANG", "APP_LOG_LIVE_LANG", "NGINX_HARDENING_LANG", "NGINX_LOG_AUDIT_LANG", "ODOO_BACKUP_LANG",
-                    "ODOO_MAIL_RETRY_LANG", "RUN_ALL_LANG", "SYNC_CROWDSEC_BLOCKLIST_LANG", "WEB_MONITOR_LANG", "ZIP_VERSIONS_LANG", "HOST_PERF_AUDIT_LANG")
+VARIABLES_LANGUE = ("ADMIN_MENU_LANG", "APP_HEALTH_CHECK_LANG", "APP_LOG_CHECK_LANG", "APP_LOG_LIVE_LANG", "HOST_PERF_AUDIT_LANG", "LINUX_SCORES_LANG",
+                    "NGINX_HARDENING_LANG", "NGINX_LINK_PAGE_LANG", "NGINX_LOG_AUDIT_LANG", "ODOO_BACKUP_LANG", "ODOO_CHAT_POST_LANG", "ODOO_DOCS_LANG",
+                    "ODOO_MAIL_RETRY_LANG", "ODOO_UPDATE_MODULE_LANG", "ODOO_WARMUP_LANG", "PVE_CONFIG_SYNC_LANG", "PVE_WATCH_LANG", "RUN_ALL_LANG",
+                    "SQLI_INVESTIGATE_LANG", "SYNC_CROWDSEC_BLOCKLIST_LANG", "SYSTEM_HARDENING_LANG", "WEB_MONITOR_LANG", "ZIP_VERSIONS_LANG")
+# 1.207 of run-all.sh: EVERY program's language variable (nginx-link-page.sh, system-hardening.sh... were missing): without it, the language
+# followed LANG of the machine (or LC_ALL=C.UTF-8 of the test env) and the French messages were checked against English output.
 for _v in VARIABLES_LANGUE:
     os.environ.setdefault(_v, "fr")            # the tests check the French messages; English: --lang=en
 
@@ -247,6 +252,14 @@ class EnvTest(unittest.TestCase):
                         NGINX_TOOLS_MSMTPRC=os.path.join(self.d, "etc-default-vide", "msmtprc"),          # jamais le vrai ~/.programme.conf de la machine de test
                         # State of BigBlueButton (apps/_bbb.py): snapshot and files read in the test folder
                         NGINX_TOOLS_BBB_STATE=os.path.join(self.d, "state", "bbb-state.json"),
+                        # run-all.sh 1.207: results table per IP (apps/_resultats_ip.py) in the test folder: run as root, the tests wrote the REAL
+                        # /var/lib/nginx-tools/resultats-ip.sqlite and a test read the cached verdict of another test (same address, other logs)
+                        NGINX_TOOLS_RESULTATS=os.path.join(self.d, "state", "resultats-ip.sqlite"),
+                        # run-all.sh 1.207: journal of the installed files (apps/_journal.sh, --revert-base) in the test folder: by default it is
+                        # /var/lib/nginx-tools/installed-files.tsv and only /etc/... is accepted, so the files of the test folder were refused
+                        # ("non consignés ; aucune modification faite") and, as root, the real journal was written
+                        NGINX_TOOLS_JOURNAL=os.path.join(self.d, "state", "installed-files.tsv"), NGINX_TOOLS_JOURNAL_ROOTS=self.d,
+                        NGINX_TOOLS_JOURNAL_BACKUPS=os.path.join(self.d, "state", "journal-backups"),
                         NGINX_TOOLS_BBB_ETC=os.path.join(self.d, "bbb-etc"),
                         NGINX_TOOLS_NGINX_ETC=os.path.join(self.d, "nginx-etc"),
                         NGINX_HARDENING_CRON_DIR=os.path.join(self.d, "cron.d"),          # nginx-hardening 2.152: never the /etc/cron.d of the test machine

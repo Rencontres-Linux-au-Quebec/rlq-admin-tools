@@ -369,5 +369,8 @@ msgstr " modules out of "
 msgid " (seuls ceux qui ont exécuté awk pendant la première passe)"
 msgstr " (only those that ran awk during the first pass)"
 
+msgid " modules ou classes de tests (seuls ceux qui ont exécuté awk pendant la première passe)"
+msgstr " modules or test classes (only those that ran awk during the first pass)"
+
 msgid " : aucun module n'exécute awk"
 msgstr ": no module runs awk"

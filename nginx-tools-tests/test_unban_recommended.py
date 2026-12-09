@@ -5,7 +5,6 @@ et l'aide mentionne l'ancien nom.
 """
 ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
 import os
-import re
 import unittest
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

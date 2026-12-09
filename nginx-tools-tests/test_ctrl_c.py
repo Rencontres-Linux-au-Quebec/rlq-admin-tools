@@ -207,9 +207,9 @@ class ConfirmationCtrlC(EnvTest):
             with open(chemin, encoding="utf-8") as f:
                 lignes = f.readlines()
             for n, ligne in enumerate(lignes, 1):
-                if ligne.lstrip().startswith("#") or "lancer=(timeout" in ligne:     # odoo-update-module.sh: the update goes through run_interruptible
+                if ligne.lstrip().startswith("#") or "lancer=(timeout" in ligne:     # odoo-update-module.sh: the update goes through run_interruptible; "timeout = 300" (fail2ban action file written by nginx-hardening.sh) is not a command
                     continue
-                if re.search(r"(?<![-\w])timeout (?!--foreground)\S", ligne):
+                if re.search(r"(?<![-\w])timeout (?!--foreground|=)\S", ligne):
                     fautes.append(f"{os.path.basename(chemin)}:{n}: {ligne.strip()[:100]}")
         self.assertEqual(fautes, [])
 

@@ -145,7 +145,7 @@ class SetupNginxOdoo(BaseNginxHardening):
         self.assertIn("# upstream odoo { server 127.0.0.1:1; }", texte)  # commentaire intact
         self.assertTrue(os.path.islink(os.path.join(os.path.dirname(os.path.dirname(fic)), "sites-enabled", "30-lab.conf")))
         sauv = os.listdir(self.env["NGINX_HARDENING_BACKUP_DIR"])
-        self.assertTrue(sauv and sauv[0].endswith(".bak"), sauv)
+        self.assertTrue(any(n.endswith(".bak") for n in sauv), sauv)      # run-all.sh 1.207: the backup folder also holds the logrotate/ subfolder (step 11): listdir order is not fixed
         out = self.etape(re.sub(r"\x1b\[[0-9;]*m", "", self.setup("--check")), 4)
         self.assertIn("vise le port 8069, qui est celui d'Odoo (HTTP)", out)
         self.assertNotIn("[FAIL]", out.replace("[FAIL] Port", ""))
@@ -569,7 +569,7 @@ class SetupNginxOdoo(BaseNginxHardening):
         self.assertIn("certonly --webroot", a)
         self.assertIn("-d odoo.exemple.org", a)
         sauv = os.listdir(self.env["NGINX_HARDENING_BACKUP_DIR"])
-        self.assertTrue(sauv and sauv[0].endswith(".bak"), sauv)
+        self.assertTrue(any(n.endswith(".bak") for n in sauv), sauv)      # run-all.sh 1.207: the backup folder also holds the logrotate/ subfolder (step 11): listdir order is not fixed
 
     def test_etape0e_ancien_nom_trouve_dans_nginx_quand_seul_le_nouveau_est_donne(self):
         """2.42 : --rename-to seul (sans --rename-from) : l'ancien nom est cherché dans les server_name de nginx ; un seul nom du même domaine : retenu et le changement se fait ;

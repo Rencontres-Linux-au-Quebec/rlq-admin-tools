@@ -568,7 +568,7 @@ class ChkNginxLogs(EnvTest):
         ip2 = "11.68.110.89"
         self.add(*(acc(ip2, "27/Sep/2026", f"04:00:0{k}", "/web/signup", 200, "Mozilla/5.0") for k in range(3)))
         _, out2, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip2, "--no-prompt"])
-        self.assertNotIn("formulaires de compte", out2, "sous 10 requêtes : pas de note")
+        self.assertNotRegex(out2, r"formulaires de compte : \d+ requêtes", "sous 10 requêtes : pas de note")      # not the checklist line "Envois des formulaires de compte : 0"
 
     def test_signe_d_hostilite_toujours_propose(self):
         """Un vrai scanner (recherches de .env, .git… en 403) reste proposé : la nouvelle règle ne rate pas les attaques."""
@@ -997,7 +997,7 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("adresse protégée", bloc("11.126.46.49"))
         self.assertIn("aucune trace dans les journaux conservés", bloc("198.51.100.99"))
         self.assertNotRegex(out, r"banni le \S+ \S+\S+ \S+", "date doublée")
-        self.assertIn("2 justifiés, 3 levées recommandées", out)
+        self.assertRegex(out, r"\n\s+2\s+justifiés\n\s+3\s+levées recommandées\n")      # BILAN: one aligned line per counter since 2.121
 
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_unban_check_refus_repetes_justifient_le_bannissement(self):
@@ -1029,7 +1029,7 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("Verdict : LEVER LE BANNISSEMENT", bloc)
         self.assertIn("une seule rafale de pages, sans signe fort", bloc)
         self.assertNotIn("Bannissement JUSTIFIÉ", bloc)
-        self.assertIn("0 à vérifier", out)
+        self.assertRegex(out, r"\n\s+0\s+à vérifier\n")      # BILAN: one aligned line per counter since 2.121
         revue = out[out.index("AUTRES POINTS À RE-VÉRIFIER"):]
         self.assertIn("1) Adresses de l'équipe", revue)
         self.assertIn("5) Bannissements à vérifier à la main", revue)
@@ -1787,7 +1787,7 @@ class ChkNginxLogs285(ChkNginxLogs282):
         rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
         self.assertEqual(rc, 0, out + err)
         self.assertIn("Verdict : GARDER LE BANNISSEMENT", out)
-        self.assertIn("injection SQL dans les journaux", out)
+        self.assertIn("1 requêtes d'injection SQL", out)      # reason of the verdict (was "injection SQL dans les journaux")
         self.assertNotIn("Verdict : LEVER", out)
 
     @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")

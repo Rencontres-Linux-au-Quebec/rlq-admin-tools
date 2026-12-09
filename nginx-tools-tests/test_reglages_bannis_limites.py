@@ -54,11 +54,12 @@ class ToutEstSauvegarde(Base):
         start = text.index("    def key(key_value):")
         key = text[start:text.index("\n    def ", start + 10)]
         modifiees = set(re.findall(r'options\["([a-z_]+)"\]\s*=(?!=)', key)) | set(re.findall(r'^\s*options\["([a-z_]+)"\],', key, re.M))
-        derives = {"highlight_pattern", "membres"}                         # recalculated from another option
+        derives = {"highlight_pattern", "membres", "sitemap_url"}          # recalculated from another option; sitemap_url: URL kept to turn the sitemap back on (key NO_SITEMAP)
         body = text[text.index("def config_values"):text.index("def config_changes")]
         for name in sorted(modifiees - derives):
             with self.subTest(option=name):
-                self.assertRegex(T(body), rf'options(?:\[|\.get\()["\']{name}["\']', f"options['{name}'] est changée par le menu mais pas sauvegardée (valeurs_config)")
+                # run-all.sh 1.207: the CODE is read as written (T() translated it, and changed the key 'slow' of options.get('slow', 5.0))
+                self.assertRegex(body, rf'options(?:\[|\.get\()["\']{name}["\']', f"options['{name}'] est changée par le menu mais pas sauvegardée (valeurs_config)")
 
     def test_toutes_les_cles_de_valeurs_config_sont_dans_le_schema(self):
         live = self.live()

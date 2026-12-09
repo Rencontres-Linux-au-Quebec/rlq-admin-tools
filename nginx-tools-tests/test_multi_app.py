@@ -117,7 +117,7 @@ class DurcissementBBB(EnvTest):
             f.write("# version locale\n")
         self.mock("nginx", '[[ "$1" == -T ]] && echo "    include /etc/bigbluebutton/nginx/*.nginx;"; [[ "$1" == -t ]] && exit 1; exit 0')
         rc, out, err = self.run_cmd(["bash", prog, "--update"])
-        self.assertIn("nginx -t refuse les règles de sécurité BBB — ancienne version restaurée", out)
+        self.assertIn("nginx -t refuse les règles de sécurité BBB : ancienne version restaurée", out)
         self.assertEqual(open(fichier).read(), "# version locale\n")
         self.assertNotIn("unbound variable", err)
         # fail2ban not started: cause stated, command given (real case of the DEV BBB server)

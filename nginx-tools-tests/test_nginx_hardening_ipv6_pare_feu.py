@@ -11,11 +11,15 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "nginx-hardening.sh")
 TEXTE = open(SCRIPT, encoding="utf-8").read()
+# run-all.sh 1.207: French messages (LANG=C gave English) and NEVER the configuration files of the machine: without these variables,
+# nginx-hardening.sh created /etc/default/nginx-hardening.conf on the machine running the suite (first start, no configuration file).
+ENV_ISOLE = {"LANG": "C", "NGINX_HARDENING_LANG": "fr", "PATH": os.environ.get("PATH", ""), "HOME": "/nonexistent-home-tests",
+             "NGINX_TOOLS_CONFIG_CREER": "0", "NGINX_TOOLS_ETC_DEFAULT": "/inexistant-etc-default", "NGINX_TOOLS_RESULTATS": "off"}
 
 
 class TestPareFeuIPv6(unittest.TestCase):
     def lancer(self, *args):
-        return subprocess.run(["bash", SCRIPT, *args], capture_output=True, text=True, timeout=120, env={"LANG": "C", "PATH": os.environ.get("PATH", "")})
+        return subprocess.run(["bash", SCRIPT, *args], capture_output=True, text=True, timeout=120, env=ENV_ISOLE)
 
     def test_options_incompatibles(self):
         r = self.lancer("--ipv6-drop", "--ipv6-accept")
