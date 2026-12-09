@@ -25,7 +25,7 @@ import stat
 import sys
 import xmlrpc.client
 
-__version__ = "1.15.20261208.215408"
+__version__ = "1.16.20261209.065633"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -434,7 +434,8 @@ def main():
     parser.add_argument("--login", default=None, metavar="USER", help="Odoo account owning the API key")
     parser.add_argument("--menu", action="store_true", help="interactive menu of the common operations (dialog if installed; terminal required)")
     parser.add_argument("--output", default=None, metavar="DIR",
-                        help=f"With --target markdown: folder receiving the Markdown files, one sub-folder per language (default: ./{OUTPUT_DEFAULT})")
+                        # 1.16: literal default (not an f-string): the catalogue test reads the string constants of the code
+                        help="With --target markdown: folder receiving the Markdown files, one sub-folder per language (default: ./odoo-docs-markdown)")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--root", default=None, metavar="NAME", help=f"With --target wiki: root category of the wiki (default: {ROOT_DEFAULT})")
     parser.add_argument("--target", default=None, metavar="wiki|website|markdown",

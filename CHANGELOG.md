@@ -4713,6 +4713,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-docs.py
 
+### 1.16.20261209.065633 - Help of --output with a literal default
+
+- Title: the help of --output is a plain string again.
+- Reason: test_i18n.Catalogues failed: the catalogue entry "folder per language (default: ./odoo-docs-markdown)" was not found in the code.
+- Changes: build_parser(): help of --output without f-string (default ./odoo-docs-markdown written out). Files: odoo-docs.py, CHANGELOG.md.
+- Bugs fixed: Symptom: test failure only. Diagnosis: the catalogue test reads the string constants of the code; an f-string splits the text around OUTPUT_DEFAULT. Fix: literal text.
+- Safeguards and edge cases: OUTPUT_DEFAULT is unchanged (odoo-docs-markdown); the help must follow it if it changes.
+- Checks: test_i18n.Catalogues OK.
+- Action required: none.
+
 ### 1.15.20261208.215408 - Help in one language, no machine path
 
 - Title: the help of odoo-docs.py is French or English on every line, and the default folder of --docs-dir no longer shows the path of the machine.
