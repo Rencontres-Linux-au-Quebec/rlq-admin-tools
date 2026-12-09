@@ -49,7 +49,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.35.20261209.083959"
+__version__ = "1.36.20261209.130433"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)

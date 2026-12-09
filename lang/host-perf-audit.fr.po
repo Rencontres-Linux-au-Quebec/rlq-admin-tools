@@ -190,8 +190,8 @@ msgstr "Nombre d'invités affichés, les plus actifs sur les disques d'abord (d�
 msgid "Show each command run"
 msgstr "Affiche chaque commande lancée"
 
-msgid "With --apply or --guest-run: without questions"
-msgstr "Avec --apply ou --guest-run : sans question"
+msgid "With --apply, --guest-run or --repo-init: without questions"
+msgstr "Avec --apply, --guest-run ou --repo-init : sans question"
 
 msgid "--duration expects between 5 seconds and 7 days"
 msgstr "--duration attend entre 5 secondes et 7 jours"

@@ -4216,6 +4216,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## host-perf-audit.py
 
+### 1.36.20261209.130433 - Test fixes: REPO_ODOO_DIR and --repo-init documented, English message catalogue
+
+- Motif: the full run of run-all.sh fails on main for host-perf-audit: the options --repo-init and --repo-odoo-dir and the key REPO_ODOO_DIR (added in 1.34 and 1.35) are missing from the configuration models, and the French catalogue still has the former text of the --yes help.
+- Changes: doc/en/host-perf-audit.conf.example and doc/fr/host-perf-audit.conf.example: the key REPO_ODOO_DIR (commented) and the option --repo-init are described; lang/host-perf-audit.fr.po: the msgid of the --yes help is the current text ("With --apply, --guest-run or --repo-init: without questions"). The program code is unchanged apart from its version. Files: host-perf-audit.py (version), doc/en and doc/fr host-perf-audit.conf.example, lang/host-perf-audit.fr.po, CHANGELOG.md.
+- Bugs corrected: symptom: three tests fail (test_config_defaut.test_toutes_les_options_sont_dans_le_modele, test_cles_modeles.test_programmes_python_avec_schema in both languages, test_i18n.test_catalogue_de_chaque_programme_python). Diagnosis: the models and the catalogue were not updated when the options were added. Correction: as above.
+- Guards and edge cases: the new keys are commented out, as the other keys of the model (a copied model changes nothing).
+- Checks performed: test_config_defaut, test_cles_modeles, test_i18n (catalogue of the Python programs, empty headers and entries): OK; test_host_perf_audit: all OK except test_copie_de_la_suite_dans_les_invites, which fails in the sandbox because "rm" is not found (environment, not this change).
+- Action required: none.
+
 ### 1.35.20261209.083959 - rlq-odoo-addons only in the Odoo containers
 
 - Motif: Martial asked that rlq-odoo-addons be copied only to the Odoo containers, not to every guest nor to the Proxmox host.
