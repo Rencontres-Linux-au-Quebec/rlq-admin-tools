@@ -31,7 +31,7 @@ PostgreSQL is read through the `postgres` account (`runuser`): anything involvin
 
 ## Sudo roles of the volunteers (system-hardening.sh --sudo-roles)
 
-`system-hardening.sh --update --sudo-roles` creates one group and one `/etc/sudoers.d/rlq-*` rule per role. The password is asked, then kept 10 minutes (`timestamp_timeout=10`). Every root action goes through `/usr/local/sbin/rlq-role-run`, which fixes the options and checks the IP address and the reason: a rule on `nginx-log-audit.sh --ban *` would let a volunteer add `--config` or `--export-bans`, so become root.
+`system-hardening.sh --update --sudo-roles` creates one group and one `/etc/sudoers.d/rlq-*` rule per role. The password is asked, then kept 10 minutes (`timestamp_timeout=10`). Every root action goes through `/opt/rlq-admin-tools/rlq-role-run` (nothing is copied to `/usr/local`), which fixes the options and checks the IP address and the reason: a rule on `nginx-log-audit.sh --ban *` would let a volunteer add `--config` or `--export-bans`, so become root.
 
 | Role (group) | What it allows |
 |---|---|
@@ -42,5 +42,6 @@ PostgreSQL is read through the `postgres` account (`runuser`): anything involvin
 | `rlq-upd-linux` | `linux-update` (system-hardening.sh --update) |
 | `rlq-rollback` | `hardening-rollback`, `linux-rollback` |
 | `rlq-admin-all` | everything (full root): the administrator only |
+| accounts of `SUDO_ADMINS` (no group) | everything (full root); password asked, then kept `SUDO_ADMIN_MINUTES` (15 minutes); keys of `/etc/default/system-hardening.conf` |
 
-Add a volunteer: `usermod -aG rlq-logs,adm,systemd-journal NAME`, then a role: `usermod -aG rlq-ban NAME`. The tools folder must belong to root, not writable by the group or others, otherwise `rlq-role-run` refuses to act. Each action is logged (`logger -t rlq-role-run`, and the sudo log).
+Add a volunteer: `usermod -aG rlq-logs,adm,systemd-journal NAME`, then a role: `usermod -aG rlq-ban NAME`. The tools folder must belong to root, not writable by the group or others: `--update --sudo-roles` fixes it. Never give it back to an ordinary account: that account would become root. Each action is logged (`logger -t rlq-role-run`, and the sudo log).

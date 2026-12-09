@@ -10711,6 +10711,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.15.20261208.203757 - Sudo roles: programs of the tools folder, administrator accounts
+
+- Title: Sudo roles: programs of the tools folder, administrator accounts.
+- Reason for the request: request of the administrator on 2026-12-08: the rules must name /opt/rlq-admin-tools, not /usr/local/sbin; a role for the administrator with full root, password not asked again for 15 minutes.
+- Changes: apps/_role-run.sh becomes rlq-role-run, at the root of the repository; the sudoers rules name it there; secure_path gets the tools folder last, so that sudo rlq-role-run works. New keys SUDO_ADMINS (accounts) and SUDO_ADMIN_MINUTES (15): file /etc/sudoers.d/rlq-zz-admins. New functions role_path, admins_content, tools_unsafe, tools_parent_unsafe; roles_check, roles_apply and roles_rollback changed. Documentation, configuration templates, tests and ShellCheck of GitHub Actions.
+- Bugs fixed: none.
+- Safeguards and edge cases: account names only (ALL, a group or a comma is refused); the password is always asked first (no NOPASSWD); the rules are installed only if the tools folder belongs to root (corrected by --update --sudo-roles) and its parent folders too; a clone in a personal folder is refused and left as it is; the old copy of /usr/local/sbin is removed after the new rules are installed; the check reports a folder that another account can change.
+- Checks performed: real sudo 1.9.15 with temporary accounts: password asked then kept, 15 minutes also for a member of rlq-ban, volunteer limited to rlq-role-run, rollback; visudo -c; test_role_run, role tests of test_system_hardening, ShellCheck.
+- Action required: SUDO_ADMINS="NAME" in /etc/default/system-hardening.conf, then system-hardening.sh --update --sudo-roles on each server.
+
 ### 1.14.20261208.090242 - Sudo roles: the whole tools folder is checked
 
 - Title: Sudo roles: the whole tools folder is checked.

@@ -31,8 +31,8 @@
 # rule /etc/sudoers.d/rlq-collect-NAME, for collect-all-advise.sh on the Proxmox host (ssh). --rollback removes the rule and the key
 # line, the account stays. LXC containers and the host need none (collect-all-advise.sh uses pct exec there).
 #
-# Exception, only with --update --sudo-roles: the groups rlq-* (they stay on rollback), /usr/local/sbin/rlq-role-run and
-# /etc/sudoers.d/rlq-* (one per role, password kept 10 minutes); --rollback removes the files. See roles_apply.
+# Exception, only with --update --sudo-roles: the groups rlq-* (they stay on rollback) and /etc/sudoers.d/rlq-* (one
+# per role, password kept 10 minutes; rlq-zz-admins: the accounts of SUDO_ADMINS); --rollback removes the files. See roles_apply.
 #
 # --ipv6-drop / --ipv6-accept change the IPv6 firewall (ip6tables): only with --update, see ipv6fw_appliquer.
 #
@@ -64,7 +64,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.14.20261208.090242"
+readonly SCRIPT_VERSION="1.15.20261208.203757"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -221,8 +221,8 @@ usage() {
         "daily summary: printed, and sent by e-mail when something needs attention (used by the timer)")"
     opt "--report-err" "$(t "rapport d'erreurs à copier-coller à la fin" "error report to copy and paste at the end")"
     opt "--rollback" "$(t "retire les fichiers écrits par --update (les paquets restent installés)" "remove the files written by --update (packages stay installed)")"
-    opt "--sudo-roles" "$(t "rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes, rlq-role-run et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min)" \
-        "sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups, rlq-role-run and /etc/sudoers.d/rlq-* (password kept 10 min)")"
+    opt "--sudo-roles" "$(t "rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min ; SUDO_ADMINS : root complet, SUDO_ADMIN_MINUTES)" \
+        "sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups and /etc/sudoers.d/rlq-* (password kept 10 min; SUDO_ADMINS: full root, SUDO_ADMIN_MINUTES)")"
     opt "--theme N" "$(t "thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)" "color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)")"
     opt "--update" "$(t "applique : paquets, configuration, règles d'audit, référence d'AIDE, minuteur quotidien, pare-feu du conteneur, fail2ban (root)" \
         "apply: packages, configuration, audit rules, AIDE baseline, daily timer, container firewall, fail2ban (root)")"
@@ -234,7 +234,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -263,6 +263,13 @@ load_settings() {
     AIDE_EXTRA="${CFG[AIDE_EXCLUDE]:-}"
     AIDE_SUMS="${CFG[AIDE_CHECKSUMS]:-sha512}"                    # 1.1: one strong checksum instead of every one compiled in (Checksums = H)
     if [[ ! "$AIDE_SUMS" =~ ^(keep|[a-z0-9]+(\+[a-z0-9]+)*)$ ]]; then CFG_PROBLEMES+=("AIDE_CHECKSUMS=$AIDE_SUMS"); AIDE_SUMS="sha512"; fi
+    # 1.15: accounts with full root (--sudo-roles). Plain lower-case account names only: "ALL", "%group" or a comma would widen the sudo rule.
+    local name; SUDO_ADMINS=""
+    for name in ${CFG[SUDO_ADMINS]:-}; do
+        if [[ "$name" =~ ^[a-z_][a-z0-9_.-]*$ ]]; then SUDO_ADMINS+="${SUDO_ADMINS:+ }$name"; else CFG_PROBLEMES+=("SUDO_ADMINS=$name"); fi
+    done
+    SUDO_ADMIN_MIN="${CFG[SUDO_ADMIN_MINUTES]:-15}"
+    if [[ ! "$SUDO_ADMIN_MIN" =~ ^[1-9][0-9]?$ ]] || (( SUDO_ADMIN_MIN > 60 )); then CFG_PROBLEMES+=("SUDO_ADMIN_MINUTES=$SUDO_ADMIN_MIN"); SUDO_ADMIN_MIN=15; fi
 }
 
 # show_config: the configuration file(s) really read, and a one-line summary of the important options.
@@ -1141,14 +1148,19 @@ collect_apply() {
 
 # ------------------------------------------------------------------------------------------------------------------------
 # Sudo roles (1.8, --sudo-roles): one group and one sudoers file per role, so that volunteers run only some programs as root.
-# Every root action goes through /usr/local/sbin/rlq-role-run (apps/_role-run.sh): fixed options, checked arguments. A rule
+# Every root action goes through rlq-role-run, in the tools folder: fixed options, checked arguments. A rule
 # on the programs themselves ("nginx-log-audit.sh --ban *") would let a volunteer add --config or --export-bans: root.
 # The password is asked, then kept 10 minutes (timestamp_timeout=10). The read-only commands of app-log-live.py (sudo -n)
-# need no password. Written by --update --sudo-roles: the groups (created once), rlq-role-run and /etc/sudoers.d/rlq-role-*
-# (checked with visudo before they are installed). --rollback removes the files; the groups and their members stay.
+# need no password. Written by --update --sudo-roles: the groups (created once) and /etc/sudoers.d/rlq-* (checked with visudo
+# before they are installed). --rollback removes the files; the groups and their members stay.
+# 1.15: the rules name the programs of the tools folder (/opt/rlq-admin-tools), no copy in /usr/local/sbin any more; secure_path gets this
+# folder LAST ("sudo rlq-role-run ..." works, a system command is never hidden). Whoever can change the folder is then root: the rules are
+# installed only when it belongs to root, its parents too. rlq-zz-admins (SUDO_ADMINS) is read last, so its duration wins over the groups.
 # ------------------------------------------------------------------------------------------------------------------------
 SUDO_ROLES=0
-ROLE_RUN="${SYSTEM_HARDENING_ROLE_RUN:-/usr/local/sbin/rlq-role-run}"
+ROLE_RUN="$SCRIPT_DIR/rlq-role-run"
+ROLE_RUN_OLD="${SYSTEM_HARDENING_ROLE_RUN:-/usr/local/sbin/rlq-role-run}"      # copy installed before 1.15, removed
+ADMINS_FILE_NAME="rlq-zz-admins"
 SUDO_TIMEOUT_MIN=10
 ROLES="rlq-logs rlq-ban rlq-check-hardening rlq-upd-hardening rlq-upd-linux rlq-rollback rlq-admin-all"
 role_sudoers() { printf '%s/%s' "$SUDOERS_DIR" "$1"; }
@@ -1170,7 +1182,7 @@ role_rules() {
     nft="$(command -v nft 2>/dev/null || echo /usr/sbin/nft)"     # 1.11: app-log-live.py 1.242 reads the nftables firewall (YunoHost 12.1)
     iptables="$(command -v iptables 2>/dev/null || echo /usr/sbin/iptables)"
     f2b="$(command -v fail2ban-client 2>/dev/null || echo /usr/bin/fail2ban-client)"
-    echo "Defaults:%$r timestamp_timeout=$SUDO_TIMEOUT_MIN"
+    echo "Defaults:%$r timestamp_timeout=$SUDO_TIMEOUT_MIN, secure_path=\"$(role_path)\""
     case "$r" in
         rlq-logs) echo "%$r ALL=(root) NOPASSWD: $ufw status, $iptables -S INPUT, $nft list ruleset, $f2b status, $f2b status *, $f2b banned" ;;
         rlq-ban) echo "%$r ALL=(root) $run ban *, $run unban *, $run investigate *, $run ban-history" ;;
@@ -1186,14 +1198,37 @@ role_content() {
     echo "# rewritten by the next --update. Add a volunteer: usermod -aG $1 NAME. Password kept $SUDO_TIMEOUT_MIN minutes."
     role_rules "$1"
 }
-role_run_content() { sed "s|@RLQ_TOOLS_DIR@|$SCRIPT_DIR|" "$SCRIPT_DIR/apps/_role-run.sh"; }
+role_path() { printf '%s' "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:$SCRIPT_DIR"; }
+# admins_content: full root for each account of SUDO_ADMINS, after its password, kept SUDO_ADMIN_MINUTES.
+admins_content() {
+    local a
+    echo "# Written by system-hardening.sh --update --sudo-roles (rlq-admin-tools): removed by --rollback. Do not edit:"
+    echo "# SUDO_ADMINS and SUDO_ADMIN_MINUTES in /etc/default/system-hardening.conf, then --update --sudo-roles."
+    for a in $SUDO_ADMINS; do
+        echo "Defaults:$a timestamp_timeout=$SUDO_ADMIN_MIN, secure_path=\"$(role_path)\""
+        echo "$a ALL=(ALL:ALL) ALL"
+    done
+}
+# tools_unsafe: the first file of the tools folder (.git left out) that another account than root can change; nothing when all is safe.
+tools_unsafe() { find "$SCRIPT_DIR" -path "$SCRIPT_DIR/.git" -prune -o \( ! -uid 0 -o ! -type l -perm /022 \) -print -quit 2>/dev/null; }
+# tools_parent_unsafe: the first parent folder that another account can change (a personal folder...); the sticky bit (/tmp) is accepted.
+tools_parent_unsafe() {
+    local p="$SCRIPT_DIR" mode
+    while [[ "$p" != / ]]; do
+        p="$(dirname -- "$p")"; mode="$(stat -c %a -- "$p")"
+        if [[ "$(stat -c %u -- "$p")" != 0 ]] || (( (8#$mode & 8#022) != 0 && (8#$mode & 8#1000) == 0 )); then printf '%s' "$p"; return 0; fi
+    done
+}
 
 roles_check() {
     (( SUDO_ROLES == 1 )) || return 0
     title "$(t "Rôles sudo" "Sudo roles") ($(t "mot de passe gardé" "password kept") $SUDO_TIMEOUT_MIN min)"
     local r f membres
-    if [[ -f "$ROLE_RUN" ]] && cmp -s "$ROLE_RUN" <(role_run_content); then pass "$ROLE_RUN $(t "à jour" "up to date")"
-    else fail "$ROLE_RUN $(t "absent ou ancien" "missing or old") : system-hardening.sh --update --sudo-roles"; fi
+    local bad; bad="$(tools_parent_unsafe)"; bad="${bad:-$(tools_unsafe)}"
+    if [[ ! -x "$ROLE_RUN" ]]; then fail "$(t "introuvable ou non exécutable :" "not found or not executable:") $ROLE_RUN"
+    elif [[ -n "$bad" ]]; then fail "$(t "DANGER : modifiable par un autre compte que root, donc accès root pour ce compte :" "DANGER: can be changed by another account than root, so root access for that account:") $bad"
+    else pass "$ROLE_RUN $(t "protégé (root seulement)" "protected (root only)")"; fi
+    if [[ -f "$ROLE_RUN_OLD" ]]; then fail "$(t "ancienne copie à retirer :" "old copy to remove:") $ROLE_RUN_OLD : system-hardening.sh --update --sudo-roles"; fi
     for r in $ROLES; do
         f="$(role_sudoers "$r")"
         membres="$(getent group "$r" 2>/dev/null | cut -d: -f4 || true)"      # a group not created yet: getent answers 2
@@ -1203,6 +1238,11 @@ roles_check() {
             fail "$r : $(t "règle absente ou ancienne" "rule missing or old") ($f) : system-hardening.sh --update --sudo-roles"
         fi
     done
+    f="$(role_sudoers "$ADMINS_FILE_NAME")"
+    if [[ -n "$SUDO_ADMINS" ]]; then
+        if [[ -f "$f" ]] && cmp -s "$f" <(admins_content); then pass "SUDO_ADMINS : $SUDO_ADMINS ($(t "root complet, mot de passe gardé" "full root, password kept") $SUDO_ADMIN_MIN min)"
+        else fail "SUDO_ADMINS : $(t "règle absente ou ancienne" "rule missing or old") ($f) : system-hardening.sh --update --sudo-roles"; fi
+    elif [[ -f "$f" ]]; then fail "$(t "SUDO_ADMINS est vide, mais la règle existe encore :" "SUDO_ADMINS is empty, but the rule still exists:") $f : system-hardening.sh --update --sudo-roles"; fi
     info "$(t "ajouter un bénévole : usermod -aG rlq-logs,adm,systemd-journal NOM (journaux), puis un rôle : usermod -aG rlq-ban NOM" \
         "add a volunteer: usermod -aG rlq-logs,adm,systemd-journal NAME (logs), then a role: usermod -aG rlq-ban NAME")"
 }
@@ -1210,24 +1250,23 @@ roles_check() {
 roles_apply() {
     (( SUDO_ROLES == 1 )) || return 0
     title "$(t "Rôles sudo" "Sudo roles") ($(t "mot de passe gardé" "password kept") $SUDO_TIMEOUT_MIN min)"
-    local r f tmp ok=1
-    if [[ ! -r "$SCRIPT_DIR/apps/_role-run.sh" ]]; then fail "$(t "introuvable :" "not found:") $SCRIPT_DIR/apps/_role-run.sh"; return 0; fi
-    if [[ -n "$(find "$SCRIPT_DIR" -path "$SCRIPT_DIR/.git" -prune -o \( ! -uid 0 -o ! -type l -perm /022 \) -print -quit 2>/dev/null)" ]]; then
-        warn "$(t "le dossier des outils et tout son contenu doivent appartenir à root, sans écriture pour le groupe ni les autres, sinon rlq-role-run refuse d'agir :" \
-            "the tools folder and all its content must belong to root, not writable by the group or others, otherwise rlq-role-run refuses to act:") (chown -R root:root $SCRIPT_DIR ; chmod -R go-w $SCRIPT_DIR)"
+    local r f tmp refused=0
+    if [[ ! -x "$ROLE_RUN" ]]; then fail "$(t "introuvable ou non exécutable :" "not found or not executable:") $ROLE_RUN"; return 0; fi
+    if [[ ! "$SCRIPT_DIR" =~ ^/[A-Za-z0-9/._+-]+$ ]]; then fail "$(t "nom de dossier refusé dans une règle sudo :" "folder name refused in a sudo rule:") $SCRIPT_DIR"; return 0; fi
+    if [[ "$EUID" -eq 0 ]]; then
+        # The parents first: a clone in a personal folder is refused, and its files are left as they are.
+        f="$(tools_parent_unsafe)"
+        if [[ -n "$f" ]]; then
+            fail "$(t "règles non installées : dossier modifiable par un autre compte que root :" "rules not installed: folder that another account than root can change:") $f ; $(t "lancer le programme depuis" "run the program from") /opt/rlq-admin-tools"; return 0
+        fi
+        if [[ -n "$(tools_unsafe)" ]]; then
+            run chown -hR root:root "$SCRIPT_DIR" || true
+            run chmod -R go-w "$SCRIPT_DIR" || true
+            if [[ -n "$(tools_unsafe)" ]]; then fail "$(t "règles non installées : modifiable par un autre compte que root :" "rules not installed: can be changed by another account than root:") $(tools_unsafe)"; return 0; fi
+            pass "$SCRIPT_DIR : $(t "donné à root, sans écriture pour les autres (mise à jour du dépôt : sudo git)" "given to root, not writable by others (update of the repository: sudo git)")"
+        fi
     fi
-    mkdir -p "$(dirname "$ROLE_RUN")" "$SUDOERS_DIR"
-    tmp="$(mktemp)"
-    role_run_content > "$tmp"
-    if ! bash -n "$tmp" 2>/dev/null; then
-        fail "$(t "rlq-role-run refusé (erreur de syntaxe), non installé" "rlq-role-run refused (syntax error), not installed")"; ok=0
-    elif install -o root -g root -m 755 "$tmp" "$ROLE_RUN" 2>/dev/null || { ! is_root && install -m 755 "$tmp" "$ROLE_RUN"; }; then
-        pass "$(t "installé :" "installed:") $ROLE_RUN"
-    else
-        fail "$(t "impossible d'installer" "cannot install") $ROLE_RUN"; ok=0
-    fi
-    rm -f -- "$tmp"
-    (( ok == 1 )) || return 0
+    mkdir -p "$SUDOERS_DIR"
     for r in $ROLES; do
         if ! getent group "$r" >/dev/null 2>&1; then
             if run groupadd --system "$r" >/dev/null 2>&1; then pass "$(t "groupe créé :" "group created:") $r"
@@ -1239,24 +1278,44 @@ roles_apply() {
         if run visudo -cf "$tmp" >/dev/null 2>&1 && install -m 440 "$tmp" "$f"; then
             pass "$r : $(role_text "$r")"
         else
-            fail "$r : $(t "règle refusée par visudo, non installée :" "rule refused by visudo, not installed:") $f"
+            fail "$r : $(t "règle refusée par visudo, non installée :" "rule refused by visudo, not installed:") $f"; refused=1
         fi
         rm -f -- "$tmp"
     done
+    f="$(role_sudoers "$ADMINS_FILE_NAME")"
+    if [[ -n "$SUDO_ADMINS" ]]; then
+        for r in $SUDO_ADMINS; do
+            id -u -- "$r" >/dev/null 2>&1 || warn "SUDO_ADMINS : $(t "compte inconnu sur ce serveur :" "unknown account on this server:") $r"
+        done
+        tmp="$(mktemp)"
+        admins_content > "$tmp"
+        if run visudo -cf "$tmp" >/dev/null 2>&1 && install -m 440 "$tmp" "$f"; then
+            pass "SUDO_ADMINS : $SUDO_ADMINS ($(t "root complet, mot de passe gardé" "full root, password kept") $SUDO_ADMIN_MIN min)"
+        else
+            fail "SUDO_ADMINS : $(t "règle refusée par visudo, non installée :" "rule refused by visudo, not installed:") $f"
+        fi
+        rm -f -- "$tmp"
+    elif [[ -f "$f" ]] && grep -q "^# Written by system-hardening.sh --update --sudo-roles" "$f"; then
+        rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"
+    fi
+    # The copy of before 1.15, once no rule names it any more.
+    if (( refused == 0 )) && [[ -f "$ROLE_RUN_OLD" ]] && grep -q "^# rlq-role-run - " "$ROLE_RUN_OLD"; then
+        rm -f -- "$ROLE_RUN_OLD"; pass "$(t "ancienne copie retirée :" "old copy removed:") $ROLE_RUN_OLD"
+    fi
     info "$(t "ajouter un bénévole : usermod -aG rlq-logs,adm,systemd-journal NOM, puis un rôle : usermod -aG rlq-ban NOM ; il lance : sudo rlq-role-run ban IP RAISON" \
         "add a volunteer: usermod -aG rlq-logs,adm,systemd-journal NAME, then a role: usermod -aG rlq-ban NAME; they run: sudo rlq-role-run ban IP REASON")"
 }
 
-# roles_rollback: removes rlq-role-run and the rlq-role files; the groups and their members stay.
+# roles_rollback: removes the rlq-* rules (and the copy of rlq-role-run of before 1.15); the groups and their members stay.
 roles_rollback() {
     local r f
-    for r in $ROLES; do
+    for r in $ROLES $ADMINS_FILE_NAME; do
         f="$(role_sudoers "$r")"
         if [[ -f "$f" ]] && grep -q "^# Written by system-hardening.sh --update --sudo-roles" "$f"; then
             rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; ROLLBACK_COLLECT=1
         fi
     done
-    if [[ -f "$ROLE_RUN" ]]; then rm -f -- "$ROLE_RUN"; pass "$(t "retiré :" "removed:") $ROLE_RUN"; ROLLBACK_COLLECT=1; fi
+    if [[ -f "$ROLE_RUN_OLD" ]]; then rm -f -- "$ROLE_RUN_OLD"; pass "$(t "retiré :" "removed:") $ROLE_RUN_OLD"; ROLLBACK_COLLECT=1; fi
 }
 
 # collect_rollback: removes each rule rlq-collect-NAME and the key line it carries; the account stays.

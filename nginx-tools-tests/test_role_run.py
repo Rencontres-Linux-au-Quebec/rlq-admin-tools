@@ -1,4 +1,4 @@
-"""apps/_role-run.sh (system-hardening.sh 1.7, installé comme /usr/local/sbin/rlq-role-run) : la seule commande que les rôles sudo
+"""rlq-role-run (system-hardening.sh 1.7 ; dans le dossier des outils depuis 1.15) : la seule commande que les rôles sudo
 lancent en root. Options fixes, adresse IP et raison vérifiées, programmes et dossier appartenant à root sans écriture pour le groupe
 ni les autres. RLQ_ROLE_RUN_TEST=1 affiche la commande au lieu de la lancer."""
 import os
@@ -10,7 +10,7 @@ import unittest
 from helpers import script_path
 
 ENVIRONNEMENT = "commun"
-WRAPPER = script_path("apps/_role-run.sh")
+WRAPPER = script_path("rlq-role-run")
 
 
 class RoleRun(unittest.TestCase):

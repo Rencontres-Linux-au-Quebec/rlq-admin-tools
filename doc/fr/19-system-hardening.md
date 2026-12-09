@@ -120,7 +120,7 @@ Options (par ordre alphabétique) :
   --notify             sommaire quotidien : affiché, et envoyé par courriel s'il y a quelque chose à voir (utilisé par le minuteur)
   --report-err         rapport d'erreurs à copier-coller à la fin
   --rollback           retire les fichiers écrits par --update (les paquets restent installés)
-  --sudo-roles         rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes, rlq-role-run et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min)
+  --sudo-roles         rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min ; SUDO_ADMINS : root complet, SUDO_ADMIN_MINUTES)
   --theme N            thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --update             applique : paquets, configuration, règles d'audit, référence d'AIDE, minuteur quotidien, pare-feu du conteneur, fail2ban (root)
   -v, --verbose        affiche chaque commande système
@@ -143,5 +143,7 @@ Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.exa
   NOTIFY=yes
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
+  SUDO_ADMINS=
+  SUDO_ADMIN_MINUTES=15
 ```
 <!-- AIDE:FIN -->

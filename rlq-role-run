@@ -1,6 +1,6 @@
 #!/bin/bash
-# rlq-role-run - the only program the sudo roles of rlq-admin-tools may run as root (installed by
-# system-hardening.sh --update --sudo-roles as /usr/local/sbin/rlq-role-run, root:root 0755).
+# rlq-role-run - the only program the sudo roles of rlq-admin-tools may run as root (the rules
+# written by system-hardening.sh --update --sudo-roles name it by its full path in the tools folder: nothing is copied to /usr/local).
 #
 # Why a separate program: a sudo rule such as "nginx-log-audit.sh --ban *" would let a volunteer add any option after the
 # address (--config FILE, --export-bans FILE, --import-bans FILE): a file read or written as root, so root itself. Here each
@@ -22,7 +22,8 @@
 # must belong to root and not be writable by a group or by others; fixed PATH, HOME=/root, current folder /.
 set -euo pipefail
 
-TOOLS_DIR="${RLQ_ROLE_RUN_TOOLS_DIR:-@RLQ_TOOLS_DIR@}"        # written by system-hardening.sh at install time
+TOOLS_DIR="$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")"        # the programs next to this one
+if [[ "${RLQ_ROLE_RUN_TEST:-}" == 1 ]]; then TOOLS_DIR="${RLQ_ROLE_RUN_TOOLS_DIR:-$TOOLS_DIR}"; fi        # tests: the command is only displayed
 CALLER="${SUDO_USER:-$(id -un 2>/dev/null || echo unknown)}"
 
 say() { printf '%s\n' "$*" >&2; }
