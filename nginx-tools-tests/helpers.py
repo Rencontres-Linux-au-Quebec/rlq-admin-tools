@@ -341,7 +341,10 @@ class EnvTest(unittest.TestCase):
     # --- lancement -----------------------------------------------------------------------------------------------
     def run_cmd(self, cmd, env_extra=None, input_text=None, timeout=120):
         env = dict(self.env, **(env_extra or {}))
-        r = subprocess.run(cmd, capture_output=True, text=True, env=env, input=input_text, timeout=timeout)
+        # Sans input_text, stdin est fermé (/dev/null) : sinon le programme hérite du terminal de run-all.sh
+        # et se croit interactif (test_19 « sans terminal » échouait ainsi lancé depuis un terminal).
+        stdin = None if input_text is not None else subprocess.DEVNULL
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, input=input_text, stdin=stdin, timeout=timeout)
         return r.returncode, ANSI_RE.sub("", r.stdout), ANSI_RE.sub("", r.stderr)
 
     def run_pty(self, cmd, answers, env_extra=None, timeout=60, keep_ansi=False, colonnes=0):
