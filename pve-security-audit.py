@@ -71,7 +71,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.23.20261209.135500"
+__version__ = "1.25.20261209.154842"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -1639,18 +1639,37 @@ RLQ_SCRIPT = os.environ.get("PVE_SECURITY_AUDIT_RLQ", "/opt/rlq-admin-tools/rlq.
 
 
 def rlq_install(warnings):
-    """1.22: as root, runs « rlq.sh install » (PATH and aliases of rlq-admin-tools for every user, file /etc/profile.d) when
-    rlq.sh is present. Idempotent; a failure is a warning of the report, the audit goes on."""
-    if os.geteuid() != 0 or not os.path.isfile(RLQ_SCRIPT):
+    """1.25: as root, runs « rlq.sh install » (PATH and aliases of rlq-admin-tools for every user, file /etc/profile.d) when
+    rlq.sh is present. Idempotent. The report says when this is not done: not root, rlq.sh missing, install failed,
+    or the file missing after the install."""
+    profile = "/etc/profile.d/rlq-admin-tools.sh"
+    if os.geteuid() != 0:
+        warnings.append(pick(("PATH et alias rlq-admin-tools non écrits : audit lancé sans root (%s absent ou non vérifié)" % profile,
+                              "PATH and aliases of rlq-admin-tools not written: audit not run as root (%s not checked)" % profile)))
+        return
+    if not os.path.isfile(RLQ_SCRIPT):
+        warnings.append(pick((
+            "PATH et alias rlq-admin-tools non écrits : %s absent, %s n'existe pas (mettre à jour les outils : rlq_fetch, "
+            "ou host-perf-audit.py --repo-init, puis rlq.sh install)" % (RLQ_SCRIPT, profile),
+            "PATH and aliases of rlq-admin-tools not written: %s missing, %s does not exist (update the tools: rlq_fetch, "
+            "or host-perf-audit.py --repo-init, then rlq.sh install)" % (RLQ_SCRIPT, profile))))
         return
     try:
         done = subprocess.run([RLQ_SCRIPT, "install"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                               universal_newlines=True, errors="replace", timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
-        warnings.append("rlq.sh install: %s" % exc)
+        warnings.append(pick(("PATH et alias rlq-admin-tools non écrits : rlq.sh install : %s" % exc,
+                              "PATH and aliases of rlq-admin-tools not written: rlq.sh install: %s" % exc)))
         return
     if done.returncode != 0:
-        warnings.append("rlq.sh install: exit %d: %s" % (done.returncode, " ".join((done.stdout or "").split())[:200]))
+        warnings.append(pick(("PATH et alias rlq-admin-tools non écrits : rlq.sh install, code %d : %s"
+                              % (done.returncode, " ".join((done.stdout or "").split())[:200]),
+                              "PATH and aliases of rlq-admin-tools not written: rlq.sh install, exit %d: %s"
+                              % (done.returncode, " ".join((done.stdout or "").split())[:200]))))
+        return
+    if not os.path.isfile(profile):
+        warnings.append(pick(("PATH et alias rlq-admin-tools : %s toujours absent après rlq.sh install" % profile,
+                              "PATH and aliases of rlq-admin-tools: %s still missing after rlq.sh install" % profile)))
 
 
 def docker_operations(targets, settings, args, warnings):
@@ -2803,12 +2822,12 @@ def build_parser():
                                      description=pick(MESSAGES["description"]), epilog=pick(MESSAGES["epilog"]))
     group = parser.add_argument_group(pick(MESSAGES["options_title"]))
     group.add_argument("--apply-security", action="store_true", help=pick(HELP["apply-security"]))
+    group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--docker-purge", metavar="N", type=int, default=None, help=pick(HELP["docker-purge"]))
     group.add_argument("--docker-rollback", metavar="STAMP", nargs="?", const="last", default=None, help=pick(HELP["docker-rollback"]))
-    group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--docker-update", action="store_true", help=pick(HELP["docker-update"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
