@@ -5801,6 +5801,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.102.20261209.153506 - Colours decided at each use, not at import
+
+- Title: the magenta code of the alerts follows the terminal of the caller and NO_COLOR at each use.
+- Reason: the full run of run-all.sh (2026-12-09): the web-monitor tests run in a terminal failed (three tests: colours, BBB recommendations, statistics per account), and the magenta code ignored NO_COLOR.
+- Changes: web-monitor.py: BAD and END_BAD are objects (class _Couleur) that give their code through colors_on() when they are formatted, converted to text or concatenated; before, the code was chosen once, at import, from sys.stdout.isatty(). test_web_monitor.py: the statistics test checks its report captured, as the program does in a captured report.
+- Bugs fixed: symptom: alert codes present in a captured report or with NO_COLOR, and absent or present depending on the terminal of the tests; diagnosis: BAD, END_BAD computed once at import; correction: resolved at each use with the rule colors_on() (NO_COLOR, WEB_MONITOR_COLOR, TERM=dumb, terminal of the output).
+- Safeguards and edge cases: the same rule as the other colours of the program (colors_on); a captured report never gets codes; WEB_MONITOR_COLOR=yes now also colours the alerts, as it did the other colours.
+- Checks performed: test_web_monitor (87 tests) with and without a pseudo-terminal; test_conventions and test_i18n for web-monitor.py (the version and the CHANGELOG order).
+- Action required: none.
+
 ### 2.101.20261207.081148 - Duplicate key removed in the French field aliases
 
 - Title: Duplicate key removed in the French field aliases.

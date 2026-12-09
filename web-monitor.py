@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.101.20261207.081148"
+__version__ = "2.102.20261209.153506"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -781,8 +781,31 @@ LOGROTATE_DIR = os.environ.get("WEB_MONITOR_LOGROTATE_DIR", "/etc/logrotate.d")
 CROWDSEC_STATE = os.environ.get("SYNC_CROWDSEC_STATE_DIR", "/var/lib/sync-crowdsec-blocklist")
 CHK_STATE = os.environ.get("NGINX_LOG_AUDIT_STATE_DIR", os.path.expanduser("~/.local/state/nginx-log-audit"))
 TARGET_RETENTION_DAYS = 92
-# Magenta for malicious elements and alerts (terminal only; never in a file or a pipe).
-BAD, END_BAD = ("\x1b[1;35m", "\x1b[0m") if sys.stdout.isatty() else ("", "")
+class _Couleur:
+    """Magenta code for malicious elements and alerts. Resolved at each use (format, str, +), with colors_on(): the terminal of
+    the caller and NO_COLOR are looked at then, not once at import (2.102: the import-time test made the codes depend on the
+    terminal that runs the program or the tests, and ignored NO_COLOR)."""
+    def __init__(self, code):
+        self.code = code
+
+    def valeur(self):
+        return self.code if colors_on() else ""
+
+    def __str__(self):
+        return self.valeur()
+
+    def __format__(self, spec):
+        return format(self.valeur(), spec)
+
+    def __add__(self, autre):
+        return self.valeur() + autre
+
+    def __radd__(self, autre):
+        return autre + self.valeur()
+
+
+BAD = _Couleur("\x1b[1;35m")
+END_BAD = _Couleur("\x1b[0m")
 
 
 def colors_on():
