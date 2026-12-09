@@ -902,7 +902,9 @@ class Surveillance(EnvTest):
         acc("203.0.113.9", "GET", "/event", "200", j2)                     # visiteur anonyme
         a = wm.aggregate_ips(st, {"11.97.88.180": 5, "11.148.77.5": 1})
         self.assertEqual((a["req"], a["pages"]), (7, 2))
-        texte = wm.TR("\n".join(wm.detail_lines(a))).replace("\u202f", " ")
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()):          # a captured report: no colour, whatever the terminal of the tests
+            texte = wm.TR("\n".join(wm.detail_lines(a))).replace("\u202f", " ")
         self.assertIn("Trafic          : 2 pages vues · 7 requêtes · 1 erreurs (429 : 1)", texte)
         self.assertIn("Jour le + actif : 2026-09-28 (6 requêtes)", texte)
         self.assertIn("Modules Odoo    : mail (3), base (2)", texte)              # res.* and ir.* -> base
