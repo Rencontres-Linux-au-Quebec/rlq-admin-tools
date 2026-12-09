@@ -714,11 +714,11 @@ msgstr "--list-db|Liste des bases et leur grosseur|Databases and their size|0"
 msgid "base utilisée par Odoo absente de DATABASES : "
 msgstr "database used by Odoo missing from DATABASES: "
 
-msgid "Création  "
-msgstr "Created   "
+msgid "Création        "
+msgstr "Created         "
 
 msgid "Modification    "
 msgstr "Last change     "
 
-msgid "  Création : date de création sur ce serveur. Modification : dernière écriture d'Odoo dans la base, tâches automatiques comprises."
-msgstr "  Created: creation date on this server. Last change: last time Odoo wrote to the database, automatic tasks included."
+msgid "  Création : date et heure de création sur ce serveur. Modification : dernière écriture d'Odoo dans la base, tâches automatiques comprises."
+msgstr "  Created: creation date and time on this server. Last change: last time Odoo wrote to the database, automatic tasks included."

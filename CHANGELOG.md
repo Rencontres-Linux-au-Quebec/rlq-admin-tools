@@ -6032,6 +6032,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.35.20261208.214908 - Time of creation in the list of the databases
+
+- Title: Time of creation in the list of the databases.
+- Reason for the request: The user wants the time too, not only the date, in the Creation column.
+- Changes: database_created displays the date and the local time; the column is wider (list_databases). Files: odoo-backup.sh, lang/odoo-backup.en.po, test_odoo_backup.py.
+- Bugs fixed: None.
+- Safeguards and edge cases: "-" is still displayed when the date is unknown.
+- Checks performed: Real temporary PostgreSQL 16, in French and English; test_list_db_and_databases_of_odoo; test_i18n; ShellCheck.
+- Action required: None.
+
 ### 1.34.20261208.213454 - Creation date and last change in the list of the databases
 
 - Title: Creation date and last change in the list of the databases.

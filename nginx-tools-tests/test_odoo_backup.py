@@ -231,7 +231,7 @@ class OdooBackup(EnvTest):
                                (("-d", "base1", "--stop-after-init"), every), (("shell", "-d", "base1"), every)):
             with self.subTest(args=args):
                 self.assertEqual(included(*args), expected)
-        self.assertRegex(included("-d", "base1") and self.out, r"(?m)^  base1 +1[.,]0 Mo +\d+ o +3  2026-11-0\d  2026-12-0\d \d\d:\d\d  .* oui +oui$")
+        self.assertRegex(included("-d", "base1") and self.out, r"(?m)^  base1 +1[.,]0 Mo +\d+ o +3  2026-11-0\d \d\d:\d\d  2026-12-0\d \d\d:\d\d  .* oui +oui$")
         self.assertNotIn("NON SAUVEGARDÉE", self.out)
         self.assertEqual(included("-d", "base1", databases="old_dev"), ["old_dev"])
         self.assertIn("BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : base1", self.out)
