@@ -71,7 +71,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.23.20261209.135500"
+__version__ = "1.24.20261209.154349"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -2803,12 +2803,12 @@ def build_parser():
                                      description=pick(MESSAGES["description"]), epilog=pick(MESSAGES["epilog"]))
     group = parser.add_argument_group(pick(MESSAGES["options_title"]))
     group.add_argument("--apply-security", action="store_true", help=pick(HELP["apply-security"]))
+    group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--docker-purge", metavar="N", type=int, default=None, help=pick(HELP["docker-purge"]))
     group.add_argument("--docker-rollback", metavar="STAMP", nargs="?", const="last", default=None, help=pick(HELP["docker-rollback"]))
-    group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--docker-update", action="store_true", help=pick(HELP["docker-update"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))

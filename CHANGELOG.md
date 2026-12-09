@@ -26,6 +26,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.24.20261209.154349 - Help: --bbb-update in alphabetical order
+
+- Title: the option --bbb-update is listed in alphabetical order in the help.
+- Reason: the full run of run-all.sh (2026-12-09) reported test_options_de_l_aide_par_ordre_alphabetique for pve-security-audit.py: --bbb-update was defined after --docker-rollback (added by 1.23).
+- Changes: pve-security-audit.py: the definition of --bbb-update moved right after --apply-security in the argument parser (the help follows the definition order); the version is 1.24.
+- Bugs fixed: symptom: the help is not in alphabetical order; diagnosis: definition order of the argparse group; correction: definition moved.
+- Safeguards and edge cases: the option itself and its behaviour are unchanged; the other options keep their order.
+- Checks performed: test_conventions (AideTriee for pve-security-audit.py); --help listed in alphabetical order.
+- Action required: none.
+
 ### 1.23.20261209.135500 - --bbb-update: complete BigBlueButton update of one VM
 
 - Motif: Martial asked for an option that updates a complete BigBlueButton VM with bbb-install.sh, the e-mail and the host being in variables (configuration file), not on the command line. He agreed to the BBB_* keys and asked for a key for future options.
