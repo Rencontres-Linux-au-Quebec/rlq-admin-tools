@@ -55,13 +55,13 @@ jobs:
     - name: Bash syntax (bash -n, blocking)
       run: |
         status=0
-        for f in $(git ls-files '*.sh' odoo-sql-maint); do
+        for f in $(git ls-files '*.sh' odoo-sql-maint rlq-role-run); do
           bash -n "$f" || status=1
         done
         exit $status
     - name: shellcheck errors (blocking)
       run: |
         shellcheck --version
-        git ls-files '*.sh' odoo-sql-maint | xargs shellcheck -S error
+        git ls-files '*.sh' odoo-sql-maint rlq-role-run | xargs shellcheck -S error
     - name: shellcheck warnings (informational)
-      run: git ls-files '*.sh' odoo-sql-maint | xargs shellcheck -S warning || true
+      run: git ls-files '*.sh' odoo-sql-maint rlq-role-run | xargs shellcheck -S warning || true

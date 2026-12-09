@@ -2,9 +2,11 @@
 Debian 12+ — unattended-upgrades (sécurité seulement), auditd (règles rlq-*, pas dans un conteneur), AIDE (exclusions, référence), sommaire quotidien
 (--notify, minuteur), --rollback, --baseline-update. Outils système simulés ; tous les chemins sont dans le dossier du test."""
 import os
+import re
+import shutil
 import unittest
 
-from helpers import EnvTest, ROOT_SIMULE, SANS_ROOT_SIMULE
+from helpers import EnvTest, ROOT_SIMULE, SANS_ROOT_SIMULE, script_path
 
 ENVIRONNEMENT = "commun"
 PROGRAMME = "system-hardening.sh"
@@ -663,7 +665,8 @@ esac''')
         self.mock("visudo", f'echo "$@" >> {self.d}/visudo.log; exit 0')
         self.sudoers_roles = self.path("sudoers-roles", "x")[:-2]
         os.makedirs(self.sudoers_roles, exist_ok=True)
-        self.role_run = os.path.join(self.d, "sbin", "rlq-role-run")
+        self.role_run = os.path.join(self.d, "sbin", "rlq-role-run")                    # copy installed before 1.15
+        shutil.copy(script_path("rlq-role-run"), os.path.dirname(self.prog))
         return {"SYSTEM_HARDENING_SUDOERS_DIR": self.sudoers_roles, "SYSTEM_HARDENING_ROLE_RUN": self.role_run}
 
     def test_roles_absents_signales(self):
@@ -677,26 +680,34 @@ esac''')
         if not ROOT_SIMULE and os.geteuid() != 0:
             self.skipTest("--update demande root")
         env = self.preparer_roles()
-        rc, out, err = self.lancer("--update", "--sudo-roles", env_extra=env)
+        conf = self.write("admins.conf", 'SUDO_ADMINS="alice bob.b ALL %wheel x,y"\nSUDO_ADMIN_MINUTES=15\n')
+        os.makedirs(os.path.dirname(self.role_run), exist_ok=True)
+        with open(self.role_run, "w", encoding="utf-8") as f:
+            f.write("#!/bin/bash\n# rlq-role-run - old copy\n")
+        rc, out, err = self.lancer("--update", "--sudo-roles", "-c", conf, env_extra=env)
         for role in ("rlq-logs", "rlq-ban", "rlq-check-hardening", "rlq-upd-hardening", "rlq-upd-linux", "rlq-rollback", "rlq-admin-all"):
             regle = self.lire(os.path.join(self.sudoers_roles, role))
             self.assertIn(f"Defaults:%{role} timestamp_timeout=10", regle, out + err)
         ban = self.lire(os.path.join(self.sudoers_roles, "rlq-ban"))
-        self.assertIn(f"{self.role_run} ban *", ban)
+        self.assertRegex(ban, r"\(root\) /\S+/rlq-role-run ban \*")                     # 1.15: the program of the tools folder
+        self.assertNotIn(self.role_run, ban)
         self.assertNotIn("nginx-log-audit.sh", ban)                           # never the program itself: its options give root
         self.assertNotIn("NOPASSWD", ban)
         self.assertIn("NOPASSWD", self.lire(os.path.join(self.sudoers_roles, "rlq-logs")))
         self.assertRegex(self.lire(os.path.join(self.sudoers_roles, "rlq-logs")), r"/nft list ruleset, ")   # 1.11: nftables of YunoHost 12.1
-        wrapper = self.lire(self.role_run)
-        self.assertNotIn("@RLQ_TOOLS_DIR@", wrapper)
+        self.assertFalse(os.path.exists(self.role_run), out + err)            # 1.15: the old copy of /usr/local/sbin is removed
+        admins = self.lire(os.path.join(self.sudoers_roles, "rlq-zz-admins"))
+        self.assertEqual(re.findall(r"(?m)^(\S+) ALL=\(ALL:ALL\) ALL$", admins), ["alice", "bob.b"])
+        self.assertIn("Defaults:alice timestamp_timeout=15,", admins)
+        self.assertNotIn("NOPASSWD", admins)
         self.assertIn("rlq-logs", self.lire(os.path.join(self.d, "groupadd.log")))
         # then the check finds every role up to date
-        rc, out, err = self.lancer("--sudo-roles", env_extra=env)
+        rc, out, err = self.lancer("--sudo-roles", "-c", conf, env_extra=env)
         self.assertNotIn("règle absente ou ancienne", out, out + err)
         # and --rollback removes the files, the groups stay
         rc, out, err = self.lancer("--rollback", env_extra=env)
         self.assertFalse(os.path.exists(os.path.join(self.sudoers_roles, "rlq-ban")), out + err)
-        self.assertFalse(os.path.exists(self.role_run))
+        self.assertFalse(os.path.exists(os.path.join(self.sudoers_roles, "rlq-zz-admins")))
 
     def test_rollback_ne_touche_pas_une_regle_ecrite_a_la_main(self):
         if not ROOT_SIMULE and os.geteuid() != 0:

@@ -15,6 +15,8 @@
 #NOTIFY_ALWAYS=no               # yes: send the summary every day, even when there is nothing to report
 #NOTIFY_TIME=07:30              # time of that summary (HH:MM, local time)
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#SUDO_ADMINS=                   # accounts with full root (--sudo-roles), separated by spaces; password asked, then kept SUDO_ADMIN_MINUTES
+#SUDO_ADMIN_MINUTES=15          # minutes without asking these accounts for the password again (1 to 60)
 #THEME=0
 #UNATTENDED_UPGRADES=yes        # security updates applied every day (unattended-upgrades, security only)
 #VERBOSE=no                     # yes: print each system command (--verbose)
@@ -35,5 +37,5 @@
 #   --collect-key FILE  public key file of this account (one line: ssh-ed25519 AAAA... comment)
 #   --ipv6-accept  open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop
 #   --ipv6-drop  block incoming IPv6 traffic (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open
-#   --sudo-roles  sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups, rlq-role-run and /etc/sudoers.d/rlq-* (password kept 10 min)
+#   --sudo-roles  sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups and /etc/sudoers.d/rlq-* (password kept 10 min)
 #   --yes  with --update: confirms --ipv6-drop / --ipv6-accept and the container firewall without asking

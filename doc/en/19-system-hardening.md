@@ -52,7 +52,7 @@ Options (sorted alphabetically):
   --notify             daily summary: printed, and sent by e-mail when something needs attention (used by the timer)
   --report-err         error report to copy and paste at the end
   --rollback           remove the files written by --update (packages stay installed)
-  --sudo-roles         sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups, rlq-role-run and /etc/sudoers.d/rlq-* (password kept 10 min)
+  --sudo-roles         sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups and /etc/sudoers.d/rlq-* (password kept 10 min; SUDO_ADMINS: full root, SUDO_ADMIN_MINUTES)
   --theme N            color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --update             apply: packages, configuration, audit rules, AIDE baseline, daily timer, container firewall, fail2ban (root)
   -v, --verbose        print each system command
@@ -75,5 +75,7 @@ Configuration (keys, one per line; template: doc/en/system-hardening.conf.exampl
   NOTIFY=yes
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
+  SUDO_ADMINS=
+  SUDO_ADMIN_MINUTES=15
 ```
 <!-- AIDE:FIN -->

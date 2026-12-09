@@ -39,7 +39,7 @@ PostgreSQL est lu par le compte `postgres` (`runuser`) : tout ce qui touche aux 
 
 ## Rôles sudo des bénévoles
 
-`system-hardening.sh --update --sudo-roles` crée un groupe et une règle `/etc/sudoers.d/rlq-*` par rôle. Le mot de passe est demandé, puis gardé 10 minutes. Toute action en root passe par `/usr/local/sbin/rlq-role-run`, qui fixe les options et vérifie l'adresse IP et la raison : une règle qui autoriserait `nginx-log-audit.sh --ban *` permettrait d'ajouter `--config` ou `--export-bans`, donc de devenir root.
+`system-hardening.sh --update --sudo-roles` crée un groupe et une règle `/etc/sudoers.d/rlq-*` par rôle. Le mot de passe est demandé, puis gardé 10 minutes. Toute action en root passe par `/opt/rlq-admin-tools/rlq-role-run` (rien n'est copié dans `/usr/local`), qui fixe les options et vérifie l'adresse IP et la raison : une règle qui autoriserait `nginx-log-audit.sh --ban *` permettrait d'ajouter `--config` ou `--export-bans`, donc de devenir root.
 
 | Rôle (groupe) | Ce qu'il permet |
 |---|---|
@@ -50,8 +50,9 @@ PostgreSQL est lu par le compte `postgres` (`runuser`) : tout ce qui touche aux 
 | `rlq-upd-linux` | `linux-update` (`system-hardening.sh --update`) |
 | `rlq-rollback` | `hardening-rollback`, `linux-rollback` |
 | `rlq-admin-all` | tout (root complet) : réservé à l'administrateur |
+| comptes de `SUDO_ADMINS` (aucun groupe) | tout (root complet) ; mot de passe demandé, puis gardé `SUDO_ADMIN_MINUTES` (15 minutes) ; clés de `/etc/default/system-hardening.conf` |
 
-Ajouter un bénévole aux lectures : `usermod -aG rlq-logs,adm,systemd-journal NOM`. Lui donner un rôle : `usermod -aG rlq-ban NOM`. Le dossier des outils doit appartenir à root, sans écriture pour le groupe ni pour les autres, sinon `rlq-role-run` refuse d'agir. Chaque action est consignée (`logger -t rlq-role-run` et le journal de sudo).
+Ajouter un bénévole aux lectures : `usermod -aG rlq-logs,adm,systemd-journal NOM`. Lui donner un rôle : `usermod -aG rlq-ban NOM`. Le dossier des outils doit appartenir à root, sans écriture pour le groupe ni pour les autres : `--update --sudo-roles` le corrige. Ne le redonnez jamais à un compte ordinaire : ce compte deviendrait root. Chaque action est consignée (`logger -t rlq-role-run` et le journal de sudo).
 
 ## Propriétés de sécurité
 
