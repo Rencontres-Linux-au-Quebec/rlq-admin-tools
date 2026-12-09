@@ -12426,6 +12426,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.208.20261209.075247 - Tests of the missing software check; never an installation during the tests
+
+- Title: new module test_requis.py; helpers.py sets NGINX_TOOLS_INSTALL=no.
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: test_requis.py (11 tests: nothing missing, NGINX_TOOLS_INSTALL / NGINX_TOOLS_TESTS, without root once a day, root without terminal, question refused then not asked again for 30 days, question accepted installs all the packages at once, failed installation, English, bash fast path without python3, bash never stops, each program calls the check); helpers.py: NGINX_TOOLS_INSTALL=no; run-all.sh: apps/_requis.py and apps/_requis.sh in the list of the expected files; a file /var/lib/nginx-tools/requis-* written during the suite counts as written by a test (failure); test_nginx_link_page, test_nginx_hardening_ipv6, test_nginx_hardening_ipv6_pare_feu and test_nginx_hardening_nfs (environment built from scratch) set NGINX_TOOLS_INSTALL=no. Files: nginx-tools-tests/run-all.sh, nginx-tools-tests/helpers.py, nginx-tools-tests/test_requis.py, nginx-tools-tests/test_nginx_link_page.py, test_nginx_hardening_ipv6.py, test_nginx_hardening_ipv6_pare_feu.py, test_nginx_hardening_nfs.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: apt-get and the terminal are simulated; the state goes to a temporary folder (NGINX_TOOLS_REQUIS_DIR).
+- Checks: test_requis: 11 tests OK; full run-all.sh --jobs 4 (2 processors, root): everything executed passes, 15 min 19 s; the only file written outside the tests was a reminder of the link page tests, fixed since (modules rerun: nothing written in /var/lib/nginx-tools).
+- Action required: none.
+
 ### 1.207.20261209.065633 - Faster run-all.sh: ShellCheck and reruns in parallel, awk passes by test class; tests isolated from the real results table
 
 - Title: run-all.sh spends less time outside the tests and in the gawk / BusyBox passes; 46 failures of the user's run fixed (test isolation, stale expectations).

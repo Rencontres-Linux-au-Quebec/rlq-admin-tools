@@ -13,7 +13,7 @@ TEXTE = open(SCRIPT, encoding="utf-8").read()
 # run-all.sh 1.207: French messages (LANG=C gave English) and NEVER the configuration files of the machine: without these variables,
 # nginx-hardening.sh created /etc/default/nginx-hardening.conf on the machine running the suite (first start, no configuration file).
 ENV_ISOLE = {"LANG": "C", "NGINX_HARDENING_LANG": "fr", "PATH": os.environ.get("PATH", ""), "HOME": "/nonexistent-home-tests",
-             "NGINX_TOOLS_CONFIG_CREER": "0", "NGINX_TOOLS_ETC_DEFAULT": "/inexistant-etc-default", "NGINX_TOOLS_RESULTATS": "off"}
+             "NGINX_TOOLS_CONFIG_CREER": "0", "NGINX_TOOLS_ETC_DEFAULT": "/inexistant-etc-default", "NGINX_TOOLS_RESULTATS": "off", "NGINX_TOOLS_INSTALL": "no"}
 
 
 class TestNFS(unittest.TestCase):
