@@ -4,6 +4,17 @@ Version numbers follow `MAJOR.MINOR.YYYYMMDD.HHMMSS` (local time of the change).
 Each program has its own section; the most recent version comes first.
 Earlier history was archived outside this repository when this file was created.
 
+## rlq.sh
+
+### 1.0.20261209.132034 - Everyday commands in the PATH of every user
+
+- Motif: Martial asked that /opt/rlq-admin-tools/rlq.sh be in the PATH of every user, with useful aliases, among them rlq_fetch (umask 022, cd /opt/rlq-admin-tools, git checkout main, git fetch origin, git reset --hard origin/main, chmod a+rx *.py).
+- Changes: new script rlq.sh. Commands: fetch (the update above, with a guard), install (root: writes /etc/profile.d/rlq-admin-tools.sh with the PATH and the aliases rlq_fetch, rlq_status, rlq_version), status, version. Options --force (fetch), --help, --version. Environment variables for the tests only: RLQ_ADMIN_DIR, RLQ_PROFILE_FILE. Files touched: rlq.sh (new), CHANGELOG.md.
+- Bugs corrected: none (new program).
+- Guards and edge cases: fetch refuses (exit 5, the files are listed) when a tracked file is modified, because reset --hard would lose it; --force does it anyway. Mode changes do not count (core.fileMode=false). A folder that is not a git clone is refused (exit 2). install refuses without root and writes the file through a temporary file then mv, so a half-written file is never read by a login shell. The PATH entry is added once even when install is run again.
+- Checks: local test with a bare remote: fetch clean (updated), fetch with a modified file (refused, exit 5), fetch --force (updated), status, version, --version, install into a test file, the PATH and the alias after sourcing it, unknown argument (exit 2).
+- Action required: after this change is merged and /opt/rlq-admin-tools is updated (rlq_fetch or host-perf-audit.py --repo-init), run once as root: /opt/rlq-admin-tools/rlq.sh install. Then a new login shell has rlq_fetch. sudo does not keep the aliases or the PATH of the user.
+
 ## pve-security-audit.py
 
 ### 1.21.20261209.130256 - Docker options in alphabetical order in the help
