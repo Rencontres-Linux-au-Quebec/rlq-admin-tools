@@ -6149,6 +6149,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.40.20261209.105341 - Test fixes after the full run (warnings count, duplicate catalogue key)
+
+- Title: the test suite of odoo-backup passes the report test and the catalogue checks again.
+- Reason: the full run of run-all.sh (2026-12-09, 10:53) reported two failures for odoo-backup: test_report_err expected 3 warnings, the report now has 4 (the encryption warning of 1.39); test_en_tete_et_entrees_vides found the msgid " · copie hors du serveur : " twice in lang/odoo-backup.en.po.
+- Changes: test_odoo_backup.py: the report test expects "AVERTISSEMENTS (4)"; lang/odoo-backup.en.po: one duplicate entry removed. Files: nginx-tools-tests/test_odoo_backup.py, lang/odoo-backup.en.po, odoo-backup.sh (version), CHANGELOG.md.
+- Bugs fixed: symptom: two tests of odoo-backup failed in the full run. Diagnosis: the report count changed with the warning of 1.39, and a catalogue entry was added twice in 1.38. Fix: as above.
+- Safeguards and edge cases: no change to the program's output or behaviour.
+- Checks performed: test_odoo_backup.PlusieursSauvegardesParJour.test_report_err (the warnings count is read from the report, 4 lines); test_i18n: en-tete et entrees vides, catalogue bash of odoo-backup.
+- Action required: none.
+
 ### 1.39.20261209.101407 - Encryption suggested at every run while ENCRYPT_TO is empty
 
 - Title: without ENCRYPT_TO, every backup run ends with a suggestion to encrypt the copies off the server, with a short procedure; --status gives the full procedure.
