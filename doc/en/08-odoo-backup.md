@@ -76,7 +76,7 @@ executed: only the keys below are kept; --dest, --format and --db take precedenc
   DATABASES=                    databases to back up, separated by spaces (empty: Odoo db_name, otherwise all)
   ODOO_CONF=                    Odoo configuration (empty: known ERPLibre locations)
   LANGUAGE=auto                 display language: en, fr or auto (follow LC_ALL / LANG)
-  FILESTORE_DIR=                folder containing the filestores (empty: Odoo data_dir, then known locations)
+  FILESTORE_DIR=                folder containing the filestores (empty: searched at the first backup, then written here)
   PG_USER=postgres              system account used for pg_dump (empty: the current user)
   KEEP_RECENT_DAYS=2            keep ALL backups of the last N days (useful with several backups per day)
   KEEP_DAILY=7 KEEP_WEEKLY=4 KEEP_MONTHLY=6   retention: then the last one of each day, ISO week, month

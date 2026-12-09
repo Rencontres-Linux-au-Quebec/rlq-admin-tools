@@ -55,7 +55,7 @@
 #   DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : db_name d'Odoo, sinon toutes)
 #   ODOO_CONF=                    configuration d'Odoo (vide : emplacements connus d'ERPLibre)
 #   LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
-#   FILESTORE_DIR=                dossier contenant les filestores (vide : data_dir d'Odoo, puis emplacements connus)
+#   FILESTORE_DIR=                dossier contenant les filestores (vide : cherché à la première sauvegarde, puis écrit ici)
 #   PG_USER=postgres              compte système utilisé pour pg_dump (vide : l'utilisateur courant)
 #   KEEP_RECENT_DAYS=2            garder TOUTES les sauvegardes des N derniers jours (utile avec plusieurs sauvegardes par jour)
 #   KEEP_DAILY=7 KEEP_WEEKLY=4 KEEP_MONTHLY=6   rétention : ensuite la dernière de chaque jour, semaine ISO, mois
@@ -72,7 +72,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.31.20261208.203423"
+readonly SCRIPT_VERSION="1.32.20261208.205111"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -245,7 +245,7 @@ creer_config_defaut() {
 #DATABASES=                        # vide : db_name d'Odoo, sinon toutes les bases
 #ODOO_CONF=                        # vide : emplacements connus d'ERPLibre
 #LANGUAGE=auto                     # langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
-#FILESTORE_DIR=                    # vide : data_dir d'Odoo, puis emplacements connus
+#FILESTORE_DIR=                    # vide : cherché à la première sauvegarde, puis écrit ici
 #PG_USER=postgres                  # compte système de pg_dump (vide : l'utilisateur courant)
 #KEEP_RECENT_DAYS=2               # garder TOUTES les sauvegardes des N derniers jours (plusieurs par jour)
 #KEEP_DAILY=7                      # ensuite : la dernière de chaque jour pendant N jours,
@@ -444,6 +444,59 @@ filestore_de() {       # dossier du filestore de la base $1 (vide si introuvable
     done
     return 0
 }
+# attachments DB: the files of the filestore that the database names (ab/abcdef...), one per line.
+attachments() { pg psql -Atc "SELECT DISTINCT store_fname FROM ir_attachment WHERE store_fname IS NOT NULL" -d "$1" 2>/dev/null | grep -E '^[0-9a-f]{2}/[0-9a-f]+$' || true; }
+# missing_files FOLDER: reads such a list, prints "EXPECTED MISSING".
+missing_files() {
+    local f n=0 absent=0
+    while IFS= read -r f; do n=$((n + 1)); if [[ ! -f "$1/$f" ]]; then absent=$((absent + 1)); fi; done
+    echo "$n $absent"
+}
+# find_filestore DB (1.32): when the known locations have nothing: --data-dir and home of the running Odoo processes, then the home of every
+# account. A folder is accepted only if it holds at least half of the files named by the database: an old copy, or a folder that somebody
+# made with the right name, is never taken for the filestore. The best one wins.
+find_filestore() {
+    local db="$1" liste p pid uid maison mots i d n absent mieux="" score=-1
+    local -a candidats=()
+    liste=$(attachments "$db")
+    [[ -n "$liste" ]] || return 0
+    for p in "${ODOO_BACKUP_PROC:-/proc}"/[0-9]*/cmdline; do
+        { mapfile -d '' -t mots < "$p"; } 2>/dev/null || continue      # a process may end meanwhile
+        [[ " ${mots[*]:0:4} " =~ (odoo-bin|/odoo|openerp-server)[[:space:]] ]] || continue
+        for i in "${!mots[@]}"; do
+            case "${mots[i]}" in
+                --data-dir=*) candidats+=("${mots[i]#*=}/filestore") ;;
+                -D|--data-dir) candidats+=("${mots[i+1]:-}/filestore") ;;
+            esac
+        done
+        pid="${p%/cmdline}"; uid=$(stat -c %u "$pid" 2>/dev/null) || continue
+        maison=$(getent passwd "$uid" | cut -d: -f6) || maison=""
+        if [[ -n "$maison" ]]; then candidats+=("$maison/.local/share/Odoo/filestore"); fi
+    done
+    while IFS= read -r maison; do candidats+=("$maison/.local/share/Odoo/filestore"); done < <(getent passwd | cut -d: -f6 | sort -u)
+    for d in "${candidats[@]}"; do
+        [[ "$d" == /* && -d "$d/$db" ]] || continue
+        read -r n absent < <(missing_files "$d/$db" <<< "$liste")
+        if (( absent * 2 <= n && n - absent > score )); then mieux="$d/$db"; score=$((n - absent)); fi
+    done
+    printf '%s' "$mieux"
+}
+# save_filestore_dir FOLDER: FILESTORE_DIR written in the configuration file (the last one read), in place of the empty or commented key.
+save_filestore_dir() {
+    local dir="$1" f ligne fait=0 tmp
+    FILESTORE_DIR="$dir"
+    (( ${#FICHIERS_CONFIG[@]} > 0 )) || return 0
+    f="${FICHIERS_CONFIG[-1]}"
+    if [[ "$dir" == *[\#\"]* || ! -w "$f" ]]; then attn "à écrire à la main dans $f : FILESTORE_DIR=$dir"; return 0; fi
+    tmp=$(mktemp) || return 0
+    while IFS= read -r ligne || [[ -n "$ligne" ]]; do
+        if (( ! fait )) && [[ "$ligne" =~ ^[[:space:]]*#?[[:space:]]*FILESTORE_DIR=[[:space:]]*(\"\")?[[:space:]]*(#.*)?$ ]]; then printf '%s\n' "FILESTORE_DIR=$dir"; fait=1
+        else printf '%s\n' "$ligne"; fi
+    done < "$f" > "$tmp"
+    if (( ! fait )); then printf '%s\n' "FILESTORE_DIR=$dir" >> "$tmp"; fi
+    if cat "$tmp" > "$f"; then ok "filestore trouvé : FILESTORE_DIR=$dir écrit dans $f"; fi      # cat: owner and rights of the file kept
+    rm -f -- "$tmp"
+}
 noter() {             # noter success|failure MESSAGE: state read by web-monitor.py and --status
     [[ "$DO_DRY_RUN" == "1" ]] && return 0
     mkdir -p "$STATE_DIR" 2>/dev/null || return 0
@@ -591,6 +644,11 @@ sauvegarder() {
     local db="$1" ts fs tmp nom final besoin libre taille_db taille_fs=0 nb_fichiers=0
     ts=$(date '+%Y-%m-%d_%H%M%S'); nom="${db}_${ts}.${FORMAT}"; final="$DEST/$db/$nom"
     fs=$(filestore_de "$db")
+    if [[ -z "$fs" ]]; then
+        fs=$(find_filestore "$db")
+        # Only the first time: a folder chosen by the administrator is never replaced. --dry-run writes nothing.
+        if [[ -n "$fs" && -z "$FILESTORE_DIR" && "$DO_DRY_RUN" != "1" ]]; then save_filestore_dir "$(dirname "$fs")"; fi
+    fi
     taille_db=$(pg psql -Atc "SELECT pg_database_size('$db')" 2>/dev/null) || taille_db=0
     [[ "$taille_db" =~ ^[0-9]+$ ]] || taille_db=0
     if [[ -n "$fs" ]]; then taille_fs=$(du -sb "$fs" 2>/dev/null | cut -f1) || taille_fs=0; nb_fichiers=$(find "$fs" -type f | wc -l); fi
@@ -841,6 +899,18 @@ PY
     elif [[ -d "$tmp/filestore" ]]; then
         attn "dossier des filestores introuvable (FILESTORE_DIR, data_dir d'Odoo) : filestore NON restauré"
     fi
+    # 1.32: the files that the restored database names must be there. More than half missing: the filestore is not in the archive.
+    local attendus=0 absents=0
+    read -r attendus absents < <(attachments "$cible" | missing_files "${fs_cible:-/nonexistent}")
+    if (( absents * 2 > attendus )); then
+        if [[ -n "$essai" ]]; then
+            ko "restauration INCOMPLÈTE : $absents pièces jointes manquantes sur $attendus. Le filestore n'est pas dans cette archive : vérifier FILESTORE_DIR, puis refaire une sauvegarde."
+            rm -rf "$tmp"; return 1
+        fi
+        attn "FILESTORE MANQUANT : $absents pièces jointes manquantes sur $attendus (images et documents)"
+    elif (( absents > 0 )); then
+        attn "$absents pièces jointes manquantes sur $attendus (souvent déjà absentes dans la base d'origine)"
+    fi
     rm -rf "$tmp"
     ok "base $cible restaurée — $nb modules installés, $n_fs fichiers de filestore${fs_cible:+ ($fs_cible)}$( (( erreurs > 0 )) && echo " ; $erreurs erreurs SQL à examiner")"
     if [[ -z "$essai" ]]; then
@@ -916,7 +986,7 @@ if [[ "$DO_INSTALL_TIMER" == "1" ]]; then afficher_configuration; installer_time
 if [[ "$DO_UNINSTALL_TIMER" == "1" ]]; then desinstaller_timer; exit 0; fi
 if [[ "$DO_TEST_RESTORE" == "1" ]]; then
     afficher_configuration
-    test_restauration; rc_test=$?
+    rc_test=0; test_restauration || rc_test=$?      # 1.32: "set -e" stopped the program here: a failure was never recorded
     # 1.24: the result is kept for --status (a restoration test that is never run is a backup nobody knows is broken)
     if [[ "$DO_DRY_RUN" != "1" ]]; then
         mkdir -p "$STATE_DIR" 2>/dev/null && printf '%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$([[ $rc_test -eq 0 ]] && echo success || echo failure)" > "$STATE_DIR/last-restore-test" 2>/dev/null || true

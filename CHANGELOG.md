@@ -6032,6 +6032,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.32.20261208.205111 - Filestore found at the first backup; --test-restore fails without it
+
+- Title: Filestore found at the first backup; --test-restore fails without it.
+- Reason for the request: request of the administrator on 2026-12-08: on a server whose filestore is in the home of an account, the backups had no attachment and --test-restore answered OK.
+- Changes: new functions attachments, missing_files, find_filestore and save_filestore_dir: when the known locations have nothing, the --data-dir and the home of the running Odoo, then the home of every account are searched, and FILESTORE_DIR is written in the configuration file; restaurer compares the attachments of the restored database with the files: more than half missing is a failure of --test-restore and a warning of --restore, fewer is a warning. Help, documentation, lang/odoo-backup.en.po; test_odoo_backup.py: new test.
+- Bugs fixed: symptom: a failed --test-restore was never recorded, --status kept the previous result; diagnosis: set -e stopped the program before the result was written; correction: the code is kept, then recorded.
+- Safeguards and edge cases: a folder is accepted only if it holds at least half of the files named by the database (old copy or homonym refused); a FILESTORE_DIR already set is never replaced; --dry-run writes nothing; owner and rights of the configuration file kept.
+- Checks performed: real PostgreSQL 16: no filestore, old copy, home of an account, running process with -D, --test-restore in failure then in success; ShellCheck; test_i18n.
+- Action required: run one backup, then --test-restore, on each Odoo server.
+
 ### 1.31.20261208.203423 - Encrypted copy off the server (age)
 
 - Title: encrypted copy off the server (age).
