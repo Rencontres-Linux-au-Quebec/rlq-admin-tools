@@ -100,7 +100,7 @@ class Base(unittest.TestCase):
         return chemin
 
     def lancer(self, *args, env=None):
-        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_LANG": "fr",
+        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_LANG": "fr", "NGINX_TOOLS_INSTALL": "no",
              "NGINX_LINK_PAGE_ETC_DEFAULT": str(self.etc), "NGINX_LINK_PAGE_SHARED_DIR": str(self.tmp / "www" / "commun"),
              "NGINX_LINK_PAGE_ACCESS_DIR": str(self.tmp / "acces"), "NGINX_LINK_PAGE_PRIVATE_DIR": str(self.tmp / "prive")}
         e.update(env or {})
@@ -1027,7 +1027,7 @@ printf '\\211PNG\\r\\n\\032\\nxxxx' > "$out"; printf '200 12'; exit 0
         self.assertTrue((autre / "photo.jpg").exists())
 
     def mot_de_passe(self, *args, entree="mot-de-passe-solide-42\n"):
-        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_LANG": "fr", "NGINX_LINK_PAGE_ETC_DEFAULT": str(self.etc),
+        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_LANG": "fr", "NGINX_TOOLS_INSTALL": "no", "NGINX_LINK_PAGE_ETC_DEFAULT": str(self.etc),
              "NGINX_LINK_PAGE_ACCESS_DIR": str(self.tmp / "acces")}
         return subprocess.run(["bash", str(PROG), *args], input=entree, capture_output=True, text=True, env=e, timeout=60)
 

@@ -722,3 +722,10 @@ msgstr "Last change     "
 
 msgid "  Création : date et heure de création sur ce serveur. Modification : dernière écriture d'Odoo dans la base, tâches automatiques comprises."
 msgstr "  Created: creation date and time on this server. Last change: last time Odoo wrote to the database, automatic tasks included."
+
+# apps/_requis.sh arguments (2026-12-09): "COMMAND:PACKAGE:french|english", the language is chosen by apps/_requis.py: same text in both languages
+msgid "rsync:rsync:copie hors du serveur (REMOTE)|copy off the server (REMOTE)"
+msgstr "rsync:rsync:copie hors du serveur (REMOTE)|copy off the server (REMOTE)"
+
+msgid "xz:xz-utils:format tar.xz|tar.xz format"
+msgstr "xz:xz-utils:format tar.xz|tar.xz format"

@@ -73,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.36.20261209.065633"
+readonly SCRIPT_VERSION="1.37.20261209.075247"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -180,6 +180,13 @@ while [[ $# -gt 0 ]]; do
         *) echo "Argument inconnu: $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
+# Missing software (rule of 2026-12-09, apps/_requis.sh): checked at startup, installed after a question (root, terminal);
+# without a terminal or without root, one line with the command, at most once a day. The program goes on in every case.
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+    requis_verifier "$SCRIPT_NAME.sh" "rsync:rsync:copie hors du serveur (REMOTE)|copy off the server (REMOTE)" "xz:xz-utils:format tar.xz|tar.xz format"
+fi
 
 # --- Configuration: migration and creation (actions that WRITE, as root, without --config) ---------------------------------
 # Action that writes: backup, restoration, timer. Never: --list-db, --status, --dry-run, --test-restore, --uninstall-timer.

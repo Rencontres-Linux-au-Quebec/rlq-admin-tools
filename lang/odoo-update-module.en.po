@@ -1170,3 +1170,7 @@ msgstr "ir.module.module"
 
 msgid "retrait des modules non installés sans code sur le disque (après confirmation)"
 msgstr "removal of the uninstalled modules without code on disk (after confirmation)"
+
+# apps/_requis.sh arguments (2026-12-09): "COMMAND:PACKAGE:french|english", the language is chosen by apps/_requis.py: same text in both languages
+msgid "curl:curl:vérification du site après la mise à jour|check of the site after the update"
+msgstr "curl:curl:vérification du site après la mise à jour|check of the site after the update"

@@ -112,7 +112,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="1.44.20261208.080121"
+readonly SCRIPT_VERSION="1.45.20261209.075247"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -276,6 +276,13 @@ while [[ $# -gt 0 ]]; do
         *) echo "Argument inconnu: $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
+# Missing software (rule of 2026-12-09, apps/_requis.sh): checked at startup, installed after a question (root, terminal);
+# without a terminal or without root, one line with the command, at most once a day. The program goes on in every case.
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+    requis_verifier "$SCRIPT_NAME.sh" "curl:curl:vérification du site après la mise à jour|check of the site after the update"
+fi
 
 # --- Outils -------------------------------------------------------------------------------------------------------------
 # Presentation: little text, color to guide the eye - green = success, yellow = warning, red = failure, cyan = step, gray = secondary detail.

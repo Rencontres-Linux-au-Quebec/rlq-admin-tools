@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.135.20261208.233351"
+readonly SCRIPT_VERSION="2.136.20261209.075247"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -466,6 +466,13 @@ AIDE
         *) echo "Argument inconnu: $1" >&2; exit 1 ;;
     esac
 done
+# Missing software (rule of 2026-12-09, apps/_requis.sh): checked at startup, installed after a question (root, terminal);
+# without a terminal or without root, one line with the command, at most once a day. The program goes on in every case.
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+    requis_verifier "nginx-log-audit.sh" "host:bind9-host:DNS inverse des adresses|reverse DNS of the addresses" "dig:bind9-dnsutils:vérification DNS des moteurs de recherche|DNS check of the search engines" "whois:whois:propriétaire du bloc d adresses sans rdap.org|owner of the address block without rdap.org"
+fi
 
 # 2.134: a ban asked by a fail2ban jail (action nginx-gate-ban, --reason "fail2ban <jail>") always leaves a trace. fail2ban kills an action
 # that exceeds its timeout: SIGTERM to the whole process group, then SIGKILL about 0.2 s later. On 2026-12-08 the gate was killed this way

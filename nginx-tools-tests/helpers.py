@@ -144,6 +144,7 @@ os.environ["APP_LOG_LIVE_LOG_DIR"] = "off"
 os.environ["NGINX_TOOLS_ODOO_USERS"] = "off"
 os.environ["NGINX_TOOLS_INTERNET"] = "off"
 os.environ["NGINX_TOOLS_RESULTATS"] = "off"         # results table per IP: never the real one (EnvTest gives each test its own file)
+os.environ["NGINX_TOOLS_INSTALL"] = "no"            # apps/_requis.py: never a question nor an apt-get install during the tests (test_requis.py tests it)
 os.environ.pop("NGINX_TOOLS_CONFIG_VUE", None)                  # run-all.sh exports it after displaying its configuration: the tests of the programs must see the lines "Configuration... / Options..."
 for _v in ("NGINX_TOOLS_I18N", "NGINX_TOOLS_I18N_LANGUE", "NGINX_TOOLS_LANG"):     # run-all.sh launched in English goes through the translator and exports these variables: the tests must not inherit them
     os.environ.pop(_v, None)

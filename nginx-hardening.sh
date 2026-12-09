@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.157.20261209.065633"
+readonly SCRIPT_VERSION="2.158.20261209.075247"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -404,6 +404,13 @@ AIDE
         *) echo "Argument inconnu: $1" >&2; exit 1 ;;
     esac
 done
+# Missing software (rule of 2026-12-09, apps/_requis.sh): checked at startup, installed after a question (root, terminal);
+# without a terminal or without root, one line with the command, at most once a day. The program goes on in every case.
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+    requis_verifier "$SCRIPT_NAME.sh" "curl:curl:essai des règles (--test-rules) et vérifications HTTP|trial of the rules (--test-rules) and HTTP checks" "openssl:openssl:certificats TLS|TLS certificates"
+fi
 
 # --disable-uri / --enable-uri: a path only (starts with /, letters, digits, _ . / -); "/" alone would refuse the whole site.
 for u in ${DISABLE_URI_LIST[@]+"${DISABLE_URI_LIST[@]}"} ${ENABLE_URI_LIST[@]+"${ENABLE_URI_LIST[@]}"}; do

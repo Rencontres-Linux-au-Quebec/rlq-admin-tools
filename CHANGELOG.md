@@ -384,6 +384,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Repository conventions (CLAUDE.md)
 
+### 0.6.20261209.075247 - Missing software: checked at startup, installed after a question
+
+- Title: rule 6 bis of CLAUDE.md.
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: CLAUDE.md section 6 bis (common component, one question, refusal kept 30 days, never the application itself nor nginx, fail2ban, PostgreSQL, ipset, firewall); doc/fr and doc/en 00-overview.md: one line in the requirements.
+- Bugs fixed: none.
+- Safeguards and edge cases: see apps/_requis.py.
+- Checks: test_docs OK.
+- Action required: none.
+
 ### 0.5.20261207.081148 - Common options of every program
 
 - Title: Common options of every program.
@@ -750,6 +760,16 @@ Earlier history was archived outside this repository when this file was created.
 
 
 ## app-health-check.py
+
+### 2.40.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks dig, host and openssl and offers to install the missing ones (apps/_requis.py).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: app-health-check.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
 
 ### 2.39.20261207.081148 - Common option --theme
 
@@ -1560,6 +1580,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.248.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks curl, openssl and geoiplookup and offers to install the missing ones (apps/_requis.py).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: app-log-live.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
 
 ### 1.247.20261208.090242 - Personal data removed from the repository
 
@@ -6101,6 +6131,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.37.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks rsync and xz (age keeps its own installation, before an encrypted copy) and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: odoo-backup.sh, lang/odoo-backup.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
+
 ### 1.36.20261209.065633 - --verbose shows the zip archiver
 
 - Title: with --verbose, the command that writes the .zip archive is shown (+ python3 - ARCHIVE TEMP FILESTORE).
@@ -6306,6 +6346,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.19.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-update-module.sh
+
+### 1.45.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks curl and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: odoo-update-module.sh, lang/odoo-update-module.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
 
 ### 1.44.20261208.080121 - English translation of the removal of modules without code
 
@@ -6816,6 +6866,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## yunohost-check.sh
 
+### 0.5.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks curl and openssl and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: yunohost-check.sh, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started (bash test only, no python3); without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
+
 ### 0.4.20261208.135122 - Errors of -c in one language
 
 - Title: Errors of -c in one language.
@@ -6871,6 +6931,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.158.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks curl and openssl and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options (nginx, fail2ban, certbot, ipset and the firewall are NOT part of it: --update keeps installing them). Files: nginx-hardening.sh, lang/nginx-hardening.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
 
 ### 2.157.20261209.065633 - No "installed" message when the journal refused the nginx-blocked-probes files; prompts in line mode
 
@@ -8567,6 +8637,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.67.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks curl, openssl and qrencode and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: nginx-link-page.sh, lang/nginx-link-page.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
+
 ### 1.66.20261209.065633 - THEME key accepted; "did you mean" translated
 
 - Title: the decommented template is valid again (THEME), and the suggestion of the closest key is in English with --lang en.
@@ -9367,6 +9447,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.136.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks host, dig and whois and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options (ipset is NOT part of it: installing it would change where the bans go). Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
 
 ### 2.135.20261208.233351 - --unban-check: no lift from the cache, cache tied to the machine
 
@@ -11192,6 +11282,18 @@ Earlier history was archived outside this repository when this file was created.
 - Checks performed: shellcheck 0.11.0 (no finding); nginx-tools-tests/test_system_hardening.py (LXC Debian 12, Proxmox Debian 13, Ubuntu 20.04 VM, unsupported system, without root, configuration, English, idempotence, rollback, AIDE baseline, daily summary with and without mail); convention and menu tests; doc/build_docs.py --check.
 - Action required from the user: none to install. To use it: sudo system-hardening.sh (check), then sudo system-hardening.sh --update on each machine, the Proxmox host included; the daily mail needs the mail settings of the suite (nginx-hardening.sh --update --mail-setup).
 
+## apps/_requis.py
+
+### 1.0.20261209.075247 - Missing software checked at startup, installed after one question
+
+- Title: new common component apps/_requis.py (and its bash front apps/_requis.sh, requis_verifier).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: verifier(program, needs, lang): the commands absent from the PATH and the sbin folders; root in a terminal: one question on /dev/tty (never through the pipe of the translator) for all the packages, apt-get install -y (apt-get update and one more try if a package is unknown), result line; a refusal kept 30 days per package (requis-refus.tsv); without a terminal or without root: one line with the exact command, at most once in 24 h per program (requis-rappel-PROGRAM); without apt-get: the list only. State: /var/lib/nginx-tools (root) or ~/.cache/nginx-tools, NGINX_TOOLS_REQUIS_DIR for the tests. REASON "french|english": the part of the display language. NGINX_TOOLS_INSTALL=no or NGINX_TOOLS_TESTS: nothing. Files: apps/_requis.py, apps/_requis.sh, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: never raises, always returns 0; the lines go to the error output (the standard output of a program stays its result); requis_verifier checks with bash first and starts python3 only when a tool is missing (nginx-log-audit.sh runs at each fail2ban ban, under a timeout).
+- Checks: test_requis.py: 11 tests OK.
+- Action required: none.
+
 ## apps/_warmup_runs.py
 
 ### 1.0.20261118.205214 - Runs of odoo-warmup.py for app-log-live.py
@@ -12403,6 +12505,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.208.20261209.075247 - Tests of the missing software check; never an installation during the tests
+
+- Title: new module test_requis.py; helpers.py sets NGINX_TOOLS_INSTALL=no.
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: test_requis.py (11 tests: nothing missing, NGINX_TOOLS_INSTALL / NGINX_TOOLS_TESTS, without root once a day, root without terminal, question refused then not asked again for 30 days, question accepted installs all the packages at once, failed installation, English, bash fast path without python3, bash never stops, each program calls the check); helpers.py: NGINX_TOOLS_INSTALL=no; run-all.sh: apps/_requis.py and apps/_requis.sh in the list of the expected files; a file /var/lib/nginx-tools/requis-* written during the suite counts as written by a test (failure); test_nginx_link_page, test_nginx_hardening_ipv6, test_nginx_hardening_ipv6_pare_feu and test_nginx_hardening_nfs (environment built from scratch) set NGINX_TOOLS_INSTALL=no. Files: nginx-tools-tests/run-all.sh, nginx-tools-tests/helpers.py, nginx-tools-tests/test_requis.py, nginx-tools-tests/test_nginx_link_page.py, test_nginx_hardening_ipv6.py, test_nginx_hardening_ipv6_pare_feu.py, test_nginx_hardening_nfs.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: apt-get and the terminal are simulated; the state goes to a temporary folder (NGINX_TOOLS_REQUIS_DIR).
+- Checks: test_requis: 11 tests OK; full run-all.sh --jobs 4 (2 processors, root): everything executed passes, 15 min 19 s; the only file written outside the tests was a reminder of the link page tests, fixed since (modules rerun: nothing written in /var/lib/nginx-tools).
+- Action required: none.
 
 ### 1.207.20261209.065633 - Faster run-all.sh: ShellCheck and reruns in parallel, awk passes by test class; tests isolated from the real results table
 

@@ -13,7 +13,7 @@
 #   --external (other machine)    : each application is reached by its public name, from the Internet (--targets FILE).
 # Read only: no data is sent, no form is submitted, no login is attempted.
 # ========================================================================================================================
-SCRIPT_VERSION="0.4.20261208.135122"
+SCRIPT_VERSION="0.5.20261209.075247"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -372,6 +372,13 @@ while [[ $# -gt 0 ]]; do
         *) echo "$(t "Option inconnue" "Unknown option") : $1 ($(t "voir" "see") --help)" >&2; exit 2 ;;
     esac
 done
+# Missing software (rule of 2026-12-09, apps/_requis.sh): checked at startup, installed after a question (root, terminal);
+# without a terminal or without root, one line with the command, at most once a day. The program goes on in every case.
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+    requis_verifier "$SCRIPT_NAME.sh" "curl:curl:vérification des sites|check of the sites" "openssl:openssl:certificats TLS|TLS certificates"
+fi
 TIMEOUT="${TIMEOUT//[!0-9]/}"; TIMEOUT="${TIMEOUT:-15}"
 
 echo "$SCRIPT_NAME.sh v$SCRIPT_VERSION"
