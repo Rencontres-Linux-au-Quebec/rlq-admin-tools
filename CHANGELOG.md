@@ -424,6 +424,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Application profiles (apps/)
 
+### 0.2.20261209.142136 - Detection under APP_DETECT_ROOT never asks the real systemd
+
+- Title: under APP_DETECT_ROOT (tests), the systemd units of the machine running the tests no longer count as a detection.
+- Reason: full run of run-all.sh on the Odoo server (2026-12-09): three tests of test_profil_yunohost failed with "plusieurs applications détectées (odoo yunohost)": the server runs odoo.service, so odoo was detected even in the empty folder of the test. The tests must not depend on what is installed on the machine running them (comment already in _profile.sh).
+- Changes: apps/_profile.py, function detecte(): with APP_DETECT_ROOT set, the DETECT_UNITS check is skipped (the detection files and the Odoo configuration still use the fake root). apps/_profile.sh, function (detection of a profile): same condition before calling systemctl.
+- Bugs fixed: symptom: yunohost not detected alone and "plusieurs applications détectées" on a server running Odoo under test; diagnosis: _unite_existe() and "systemctl list-unit-files" ignore APP_DETECT_ROOT; correction: units are only asked when APP_DETECT_ROOT is empty (production, unchanged).
+- Safeguards and edge cases: in production APP_DETECT_ROOT is empty: the behavior is identical. Tests that need a unit set APP_DETECT_ROOT to an empty value (test_app_log_live) or mock systemctl; to be confirmed by the full run.
+- Checks performed: test_profil_yunohost, test_odoo_conf, test_yunohost_check (47 tests OK); test_app_log_live run in full: 359 tests OK.
+- Action required: none.
+
 ### 0.1.20261125.161408 - Read-only detection of YunoHost applications (apps/_yunohost.py)
 
 - Title: new library apps/_yunohost.py lists the YunoHost applications installed on the server, read from their settings; no program changed yet.
