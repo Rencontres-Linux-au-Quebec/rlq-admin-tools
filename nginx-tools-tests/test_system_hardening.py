@@ -709,6 +709,33 @@ esac''')
         self.assertFalse(os.path.exists(os.path.join(self.sudoers_roles, "rlq-ban")), out + err)
         self.assertFalse(os.path.exists(os.path.join(self.sudoers_roles, "rlq-zz-admins")))
 
+    def test_sudo_admins_en_ligne_de_commande_remplace_la_configuration(self):      # 1.16
+        env = self.preparer_roles()
+        conf = self.write("admins-cli.conf", 'SUDO_ADMINS="alice"\n')
+        rc, out, err = self.lancer("--sudo-roles", "--sudo-admins", "zzz,xxx", "-c", conf, env_extra=env)
+        self.assertIn("SUDO_ADMINS : zzz xxx", out, out + err)
+        self.assertNotIn("alice", out + err)
+
+    def test_sudo_admins_refuse_sans_sudo_roles_et_noms_invalides(self):          # 1.16
+        env = self.preparer_roles()
+        rc, out, err = self.lancer("--sudo-admins", "zzz", env_extra=env)
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("--sudo-roles", out + err)
+        rc, out, err = self.lancer("--sudo-roles", "--sudo-admins", "ALL,xxx", env_extra=env)
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("ALL", out + err)
+
+    def test_sudo_admins_ecrit_la_regle_puis_une_liste_vide_la_retire(self):      # 1.16
+        if not ROOT_SIMULE and os.geteuid() != 0:
+            self.skipTest("--update demande root")
+        env = self.preparer_roles()
+        conf = self.write("admins-vide.conf", "")
+        rc, out, err = self.lancer("--update", "--sudo-roles", "--sudo-admins", "zzz,xxx", "-c", conf, env_extra=env)
+        admins = self.lire(os.path.join(self.sudoers_roles, "rlq-zz-admins"))
+        self.assertEqual(re.findall(r"(?m)^(\S+) ALL=\(ALL:ALL\) ALL$", admins), ["zzz", "xxx"], out + err)
+        self.lancer("--update", "--sudo-roles", "--sudo-admins", "", "-c", conf, env_extra=env)
+        self.assertFalse(os.path.exists(os.path.join(self.sudoers_roles, "rlq-zz-admins")))
+
     def test_rollback_ne_touche_pas_une_regle_ecrite_a_la_main(self):
         if not ROOT_SIMULE and os.geteuid() != 0:
             self.skipTest("--rollback demande root")

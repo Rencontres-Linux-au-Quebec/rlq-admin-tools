@@ -10791,6 +10791,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.16.20261208.221225 - Sudo roles: --sudo-admins option
+
+- Title: Sudo roles: --sudo-admins option, the accounts with full root set on the command line.
+- Reason for the request: request of the administrator on 2026-12-08: the accounts allowed to be root must be set with an option (--sudo-admins zzz,xxx), not only in /etc/default/system-hardening.conf.
+- Changes: new option --sudo-admins NAMES (names separated by commas or spaces; an empty value clears the list). It replaces SUDO_ADMINS of the configuration for this run and needs --sudo-roles. New function sudo_admins_from_list (same names as the configuration). Help line, and the option list of doc/en/19-system-hardening.md and doc/fr/19-system-hardening.md. The failed check of the account rule now shows the accounts expected. Tests in nginx-tools-tests/test_system_hardening.py: three new tests.
+- Bugs fixed: none.
+- Safeguards and edge cases: names must be plain lower-case account names: ALL, a %group or a name with a comma inside is refused (exit 2, the name is shown); --sudo-admins without --sudo-roles is refused (exit 2), so the list is never ignored without a message; the password is still asked, no NOPASSWD rule.
+- Checks performed: manual runs (help order, refusal without --sudo-roles, invalid name, missing value, comma and space list, empty value, --version); test_system_hardening (new tests); ShellCheck.
+- Action required: none, unless you want to set the accounts from the command line: system-hardening.sh --update --sudo-roles --sudo-admins NAME1,NAME2 (the configuration key SUDO_ADMINS keeps working).
+
 ### 1.15.20261208.203757 - Sudo roles: programs of the tools folder, administrator accounts
 
 - Title: Sudo roles: programs of the tools folder, administrator accounts.
