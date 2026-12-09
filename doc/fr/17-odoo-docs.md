@@ -111,13 +111,12 @@ options :
   -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/odoo-docs.conf,
                         puis le fichier personnel .odoo-docs.conf ; options en MAJUSCULES :
                         API_KEY, DB, DOCS_DIR, LANGUAGE, LOGIN, ROOT, TARGET, URL)
-  --config-merge        Rewrite the configuration file from the NEW default configuration (example
-                        of the current language), keeping the values set in the file read until
-                        now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
-                        that file only). Then exit
+  --config-merge        Réécrit le fichier de configuration d'après la NOUVELLE configuration par
+                        défaut (exemple de la langue courante), en gardant les valeurs du fichier
+                        lu jusqu'ici ; l'ancien fichier est d'abord copié dans FICHIER.bak-
+                        AAAAMMJJ-HHMMSS (avec -c : ce seul fichier). Puis quitte
   --db NAME             Base de données d'Odoo
-  --docs-dir DIR        Dossier des sources de la documentation (défaut : /home/claude/rlq-admin-
-                        tools/doc)
+  --docs-dir DIR        Dossier des sources de la documentation (défaut : le dossier doc du dépôt)
   --dry-run             Valide et montre ce qui serait créé ou mis à jour, sans rien écrire (pas
                         d'essai d'écriture)
   -h, --help            affiche cette aide et quitte
@@ -125,8 +124,8 @@ options :
   --login USER          Compte Odoo propriétaire de la clé API
   --menu                menu interactif des opérations courantes (dialog si installé ; terminal
                         requis)
-  --output DIR          With --target markdown: folder receiving the Markdown files, one sub-
-                        folder per language (default: ./odoo-docs-markdown)
+  --output DIR          Avec --target markdown : dossier recevant les fichiers Markdown, un sous-
+                        dossier par langue (défaut : ./odoo-docs-markdown)
   --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
                         version, serveur, échecs, avertissements)
   --root NAME           Avec --target wiki : catégorie racine du wiki (défaut : nginx-tools)

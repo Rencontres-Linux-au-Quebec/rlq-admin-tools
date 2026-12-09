@@ -240,3 +240,27 @@ msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond s
 
 msgid "Show each external command run and each web request (on the error output)"
 msgstr "Affiche chaque commande externe lancée et chaque requête web (sur la sortie d'erreur)"
+
+msgid "Rewrite the configuration file from the NEW default configuration (example"
+msgstr "Réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple"
+
+msgid "of the current language), keeping the values set in the file read until"
+msgstr "de la langue courante), en gardant les valeurs du fichier lu jusqu'ici"
+
+msgid "now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:"
+msgstr "; l'ancien fichier est d'abord copié dans FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c :"
+
+msgid "that file only). Then exit"
+msgstr "ce seul fichier). Puis quitte"
+
+msgid "With --target markdown: folder receiving the Markdown files, one sub-"
+msgstr "Avec --target markdown : dossier recevant les fichiers Markdown, un sous-"
+
+msgid "folder per language (default: ./odoo-docs-markdown)"
+msgstr "dossier par langue (défaut : ./odoo-docs-markdown)"
+
+msgid "Folder of the documentation sources (default: the doc folder of the"
+msgstr "Dossier des sources de la documentation (défaut : le dossier doc du"
+
+msgid "repository)"
+msgstr "dépôt)"
