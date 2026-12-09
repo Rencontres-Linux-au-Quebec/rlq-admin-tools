@@ -25,7 +25,7 @@
 #   * Targets: the host (local), containers with pct exec (TRANSPORT_<VMID>=pct), VMs with the QEMU guest agent (TRANSPORT_<VMID>=agent,
 #     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
 # Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, CACHE_DIR,
-# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
+# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_INTERNAL_IMAGES, DOCKER_LOCAL_BINARIES, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
 # NEEDRESTART_INSTALL, RESTART_EXCLUDE, RESTART_PROMPT, SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
 # ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
 #
@@ -70,7 +70,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.18.20261209.080820"
+__version__ = "1.19.20261209.121525"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -102,6 +102,14 @@ SCORE_BANDS = ((100, ("green", "bold")), (90, ("green",)), (75, ("yellow", "bold
 DOCKER_SCORE_RULES = (("dscore_critical_fixable", "fixable_critical", 5, 50),
                       ("dscore_high_fixable", "fixable_high", 1, 30),
                       ("dscore_critical_open", "open_critical", 2, 20))
+# 1.19: images that receive no HTTP traffic from outside (DOCKER_INTERNAL_IMAGES: databases, caches; Greenlight and Keycloak are behind
+# Nginx and keep the normal rules) use these lighter rules instead.
+DOCKER_INTERNAL_IMAGES = ("postgres", "redis", "mariadb", "mysql", "mongo", "memcached", "rabbitmq")
+DOCKER_SCORE_RULES_INTERNAL = (("dscore_critical_fixable", "fixable_critical", 2, 20),
+                               ("dscore_high_fixable", "fixable_high", 1, 10),
+                               ("dscore_critical_open", "open_critical", 1, 10))
+# 1.19: binaries that only run at container start (DOCKER_LOCAL_BINARIES): their Go standard-library CVEs are not counted, they listen on no port.
+DOCKER_LOCAL_BINARIES = ("gosu",)
 RANGE_KEYS = ("versionStartIncluding", "versionStartExcluding", "versionEndIncluding", "versionEndExcluding")
 KIND_KEYS = {"host": "kind_host", "ct": "kind_ct", "vm": "kind_vm"}
 
@@ -153,11 +161,20 @@ try:
     data = json.load(open(sys.argv[1]))
 except Exception:
     data = {}
-found = [v for r in (data.get("Results") or []) for v in (r.get("Vulnerabilities") or [])]
+local = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else set()
 rank = {"CRITICAL": 0, "HIGH": 1}
-found = [v for v in found if (v.get("Severity") or "").upper() in rank]
+found, local_count = [], 0
+for r in (data.get("Results") or []):
+    is_local = r.get("Type") == "gobinary" and (r.get("Target") or "").rsplit("/", 1)[-1] in local
+    for v in (r.get("Vulnerabilities") or []):
+        if (v.get("Severity") or "").upper() not in rank:
+            continue
+        if is_local:
+            local_count += 1
+        else:
+            found.append(v)
 found.sort(key=lambda v: (rank[v["Severity"].upper()], 0 if v.get("FixedVersion") else 1))
-out = {"critical": 0, "high": 0, "fixable": 0, "fixable_critical": 0, "fixable_high": 0, "open_critical": 0, "examples": []}
+out = {"critical": 0, "high": 0, "fixable": 0, "fixable_critical": 0, "fixable_high": 0, "open_critical": 0, "local": local_count, "examples": []}
 for v in found:
     sev = v["Severity"].upper()
     out["critical" if sev == "CRITICAL" else "high"] += 1
@@ -183,7 +200,7 @@ TRIVY_DB = ("trivy image --download-db-only --no-progress >/dev/null 2>/tmp/pve-
             + TRIVY_ERR_LINES)
 TRIVY_SCAN = ("trivy image --skip-db-update --no-progress --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
               "--output /tmp/pve-trivy.json %s >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_RC=$rc; "
-              + TRIVY_ERR_LINES + "; python3 -c %s /tmp/pve-trivy.json; rm -f /tmp/pve-trivy.json")
+              + TRIVY_ERR_LINES + "; python3 -c %s /tmp/pve-trivy.json %s; rm -f /tmp/pve-trivy.json")
 # Processes and services still running files that an upgrade replaced. needrestart when installed,
 # otherwise the deleted files mapped by each process. Prints SVC <unit> <state>, PROC <name> <pid> or (1.17) SESS <user> <session>.
 RESTART_PROBE = r'''
@@ -400,6 +417,10 @@ MESSAGES = {
     "dscore_critical_fixable": ("critiques corrigeables", "fixable critical"),
     "dscore_high_fixable": ("hautes corrigeables", "fixable high"),
     "dscore_critical_open": ("critiques sans correctif", "critical without fix"),
+    "docker_local": ("%d CVE du binaire %s (lancé seulement au démarrage, n'écoute sur aucun port) : non comptées",
+                     "%d CVE from the %s binary (run only at container start, listens on no port): not counted"),
+    "docker_internal_note": ("Base ou cache sans trafic HTTP externe : barème réduit (DOCKER_INTERNAL_IMAGES)",
+                             "Database or cache with no external HTTP traffic: reduced scoring (DOCKER_INTERNAL_IMAGES)"),
     "score_not_audited": ("non audité", "not audited"),
     "score_unavailable": ("n/a (injoignable)", "n/a (unreachable)"),
     "score_reason": ("%s : %d x %d = -%d points", "%s: %d x %d = -%d points"),
@@ -820,6 +841,8 @@ class Settings:
         if self.severity_min not in URGENCY_RANK:
             raise ConfigError("SEVERITY_MIN must be low, medium, high or critical")
         self.smtp_host = cfg.get("SMTP_HOST", "localhost")
+        self.docker_internal = set(split_list(cfg.get("DOCKER_INTERNAL_IMAGES", ",".join(DOCKER_INTERNAL_IMAGES))))      # 1.19
+        self.docker_local = split_list(cfg.get("DOCKER_LOCAL_BINARIES", ",".join(DOCKER_LOCAL_BINARIES)))            # 1.19
         self.smtp_port = int(cfg.get("SMTP_PORT", "25"))
         self.smtp_starttls = CONFIG.booleen(cfg.get("SMTP_STARTTLS", "no"), False)
         self.smtp_user = cfg.get("SMTP_USER", "")
@@ -1083,7 +1106,8 @@ class Target:
             return
         for image in images[:MAX_IMAGES]:
             try:
-                _, out, _ = self.run(TRIVY_SCAN % (shlex.quote(image), shlex.quote(TRIVY_SUMMARY)), 3600)
+                _, out, _ = self.run(TRIVY_SCAN % (shlex.quote(image), shlex.quote(TRIVY_SUMMARY),
+                                                   shlex.quote(",".join(settings.docker_local))), 3600)
             except CommandError as exc:                  # 1.11: one image that fails does not stop the others
                 self.docker["images"].append({"image": image, "error": "?", "message": str(exc)})
                 continue
@@ -1097,7 +1121,9 @@ class Target:
                 "image": image, "critical": data["critical"], "high": data["high"],
                 "fixable": data["fixable"], "examples": data["examples"],
                 "fixable_critical": data.get("fixable_critical", 0), "fixable_high": data.get("fixable_high", 0),
-                "open_critical": data.get("open_critical", 0),
+                "open_critical": data.get("open_critical", 0), "local": data.get("local", 0),
+                "local_binaries": ", ".join(settings.docker_local),
+                "internal": image_repo_name(image) in settings.docker_internal,
                 "fixable_serious": any(item[3] and item[4] in ("CRITICAL", "HIGH") for item in data["examples"]),
             })
             self.docker["images"][-1]["score"] = docker_image_score(self.docker["images"][-1])[0]       # 1.15: in the JSON output
@@ -2322,6 +2348,10 @@ def render_target(target):
             tables[index] = rows
         all_rows = [item for rows in tables.values() for item in rows]
         for index, image in enumerate(docker["images"]):
+            if image.get("local"):
+                lines.append("    " + tr("docker_local", image["local"], image.get("local_binaries", "")))
+            if image.get("internal"):
+                lines.append("    " + tr("docker_internal_note"))
             if image.get("more"):
                 lines.append("    " + tr("docker_images_more", image["more"]))
             elif "error" in image:
@@ -2388,10 +2418,15 @@ def render_target(target):
     return lines
 
 
+def image_repo_name(image):
+    """1.19: repository name of an image: "registry/team/redis:6.2" -> "redis"."""
+    return image.split("@", 1)[0].rsplit("/", 1)[-1].split(":", 1)[0]
+
+
 def docker_image_score(image):
     """1.15: score of one Docker image from 0 to 100 and its deductions (DOCKER_SCORE_RULES)."""
     deductions = []
-    for key, field, points, cap in DOCKER_SCORE_RULES:
+    for key, field, points, cap in (DOCKER_SCORE_RULES_INTERNAL if image.get("internal") else DOCKER_SCORE_RULES):
         count = image.get(field, 0)
         if count:
             deductions.append((key, count, points, min(count * points, cap)))
