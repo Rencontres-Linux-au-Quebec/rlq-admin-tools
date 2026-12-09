@@ -31,12 +31,13 @@
 #   --dry-run                    montrer ce qui serait fait, sans rien écrire
 #   --format zip|tar.xz          format de l'archive (défaut : zip, importable par la page d'Odoo)
 #   -h, --help                   affiche cette aide et quitte
+#   --identity FILE              clé privée age qui déchiffre une copie .age (avec --restore) ; à apporter le temps de la restauration, jamais à laisser sur le serveur
 #   --install-timer              sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
 #   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
 #   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
 #   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
 #                                échecs, avertissements) ; désactive couleurs et questions interactives
-#   --restore FILE               restaurer une archive .zip ou .tar.xz (jamais d'écrasement : base ou filestore
+#   --restore FILE               restaurer une archive .zip ou .tar.xz, ou sa copie chiffrée .age avec --identity (jamais d'écrasement : base ou filestore
 #                                existant = refus)
 #   --status                     sauvegardes présentes, âge de la dernière, timer, copie hors du serveur
 #   --test-restore               restaurer la dernière sauvegarde dans une base temporaire, contrôler, supprimer
@@ -59,6 +60,7 @@
 #   KEEP_RECENT_DAYS=2            garder TOUTES les sauvegardes des N derniers jours (utile avec plusieurs sauvegardes par jour)
 #   KEEP_DAILY=7 KEEP_WEEKLY=4 KEEP_MONTHLY=6   rétention : ensuite la dernière de chaque jour, semaine ISO, mois
 #   REMOTE=                       copie rsync facultative, ex. root@serveur-de-sauvegarde.exemple:/srv/sauvegardes/odoo
+#   ENCRYPT_TO=                   clés publiques age (age1...), séparées par des espaces : la copie REMOTE est chiffrée (.age) ; vide : copie en clair
 #   TIMER_TIME=02:30              heures de la sauvegarde automatique : une ou plusieurs HH:MM (ex. TIMER_TIME=09:00 16:00 23:00)
 #
 # ========================================================================================================================
@@ -70,7 +72,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.30.20261208.134909"
+readonly SCRIPT_VERSION="1.31.20261208.203423"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -110,7 +112,7 @@ CONFIG_PERSO="${HOME:-/root}/.odoo-backup.conf"
 readonly CONFIG_ANCIEN="${HOME:-/root}/.odoo-backup.cfg"      # legacy personal name (rule before 1.19: personal files ended with .cfg)
 CONFIG_FILE="${ODOO_BACKUP_CONFIG:-}"; CONFIG_EXPLICITE=0; CLI_OPTIONS=""
 if [[ -n "$CONFIG_FILE" ]]; then CONFIG_EXPLICITE=1; fi
-RESTORE_FILE=""; OPT_TIMES=""; OPT_FORMAT=""; ONLY_DB=""; DO_DRY_RUN=0; DO_STATUS=0; DO_TEST_RESTORE=0; DO_INSTALL_TIMER=0; DO_UNINSTALL_TIMER=0; OPT_DEST=""; VERBOSE=0
+RESTORE_FILE=""; IDENTITY_FILE=""; OPT_TIMES=""; OPT_FORMAT=""; ONLY_DB=""; DO_DRY_RUN=0; DO_STATUS=0; DO_TEST_RESTORE=0; DO_INSTALL_TIMER=0; DO_UNINSTALL_TIMER=0; OPT_DEST=""; VERBOSE=0
 # --report-err: error report to copy and paste at the end of the run (program, version, server, failures...) - apps/_rapport.sh
 if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
@@ -144,6 +146,7 @@ while [[ $# -gt 0 ]]; do
         --db) ONLY_DB="${2:-}"; CLI_OPTIONS+=" --db ${2:-}"; shift 2 ;;
         --dest) OPT_DEST="${2:-}"; CLI_OPTIONS+=" --dest ${2:-}"; shift 2 ;;
         --format) OPT_FORMAT="${2:-}"; CLI_OPTIONS+=" --format ${2:-}"; shift 2 ;;
+        --identity) IDENTITY_FILE="${2:-}"; shift 2 ;;
         --restore) RESTORE_FILE="${2:-}"; shift 2 ;;
         --times) OPT_TIMES="${2:-}"; CLI_OPTIONS+=" --times \"${2:-}\""; shift 2 ;;
         --dry-run) DO_DRY_RUN=1; shift ;;
@@ -248,6 +251,7 @@ creer_config_defaut() {
 #KEEP_DAILY=7                      # ensuite : la dernière de chaque jour pendant N jours,
 #KEEP_WEEKLY=4                     #           la dernière de chaque semaine pendant N semaines,
 #KEEP_MONTHLY=6                    #           la dernière de chaque mois pendant N mois
+#ENCRYPT_TO=                       # clés publiques age (age1...) : copie REMOTE chiffrée ; la clé privée reste hors du serveur
 #TIMER_TIME=02:30                  # heures de la sauvegarde automatique, une ou plusieurs : TIMER_TIME=09:00 16:00 23:00
 #REMOTE_RETENTION=yes              # 1.24 : appliquer la même rétention sur la copie distante (REMOTE) ; no = la copie ne fait que grossir
 #MAX_REMOTE_DELETE=20              # 1.24 : nombre maximal de fichiers supprimés sur la copie distante en une passe (sécurité)
@@ -277,10 +281,11 @@ done
 # --- Configuration: read line by line, NEVER executed (no "source"); unknown keys ignored ---------------
 DEST=/var/backups/odoo; FORMAT=zip; DATABASES=""; ODOO_CONF=""; FILESTORE_DIR=""; PG_USER=postgres
 KEEP_RECENT_DAYS=2; KEEP_DAILY=7; KEEP_WEEKLY=4; KEEP_MONTHLY=6; REMOTE=""; TIMER_TIME=02:30
+ENCRYPT_TO=""                                      # 1.29: age public keys; the remote copy is encrypted
 REMOTE_RETENTION=yes; MAX_REMOTE_DELETE=20          # 1.24: the same retention on the remote copy; at most N files deleted there per run
 for fichier_config in ${FICHIERS_CONFIG[@]+"${FICHIERS_CONFIG[@]}"}; do
     while IFS= read -r ligne || [[ -n "$ligne" ]]; do
-        [[ "$ligne" =~ ^[[:space:]]*(DEST|FORMAT|DATABASES|ODOO_CONF|FILESTORE_DIR|PG_USER|KEEP_RECENT_DAYS|KEEP_DAILY|KEEP_WEEKLY|KEEP_MONTHLY|REMOTE|REMOTE_RETENTION|MAX_REMOTE_DELETE|TIMER_TIME)=(.*)$ ]] || continue
+        [[ "$ligne" =~ ^[[:space:]]*(DEST|FORMAT|DATABASES|ODOO_CONF|FILESTORE_DIR|PG_USER|KEEP_RECENT_DAYS|KEEP_DAILY|KEEP_WEEKLY|KEEP_MONTHLY|REMOTE|REMOTE_RETENTION|MAX_REMOTE_DELETE|ENCRYPT_TO|TIMER_TIME)=(.*)$ ]] || continue
         valeur="${BASH_REMATCH[2]%%#*}"; valeur="${valeur%"${valeur##*[![:space:]]}"}"; valeur="${valeur#\"}"; valeur="${valeur%\"}"
         printf -v "${BASH_REMATCH[1]}" '%s' "$valeur"
     done < "$fichier_config"
@@ -309,6 +314,14 @@ for n in KEEP_RECENT_DAYS KEEP_DAILY KEEP_WEEKLY KEEP_MONTHLY MAX_REMOTE_DELETE;
     [[ "${!n}" =~ ^[0-9]+$ ]] || { echo "ERREUR: $n doit être un entier (reçu : « ${!n} »)." >&2; exit 1; }
 done
 [[ "$REMOTE_RETENTION" == "yes" || "$REMOTE_RETENTION" == "no" ]] || { echo "ERREUR: REMOTE_RETENTION attend yes ou no (reçu : « $REMOTE_RETENTION »)." >&2; exit 1; }
+# 1.29: only PUBLIC keys. The value is never displayed: a private key pasted here by mistake must not end up in a log.
+read -ra CLES_AGE <<< "${ENCRYPT_TO//,/ }"
+for cle in ${CLES_AGE[@]+"${CLES_AGE[@]}"}; do
+    if [[ "${cle^^}" == AGE-SECRET-KEY-* ]]; then
+        echo "ERREUR: ENCRYPT_TO contient une clé PRIVÉE : la retirer du fichier, créer une nouvelle paire de clés et n'y mettre que la clé publique (age1...)." >&2; exit 1
+    fi
+    [[ "$cle" =~ ^age1[0-9a-z]{58}$ ]] || { echo "ERREUR: ENCRYPT_TO attend des clés publiques age (age1..., 62 caractères)." >&2; exit 1; }
+done
 # Backup times: one or more HH:MM (spaces or commas); "9:00" becomes "09:00"; sorted, without duplicate.
 normaliser_heures() {
     local h mot
@@ -354,7 +367,8 @@ afficher_configuration() {
     if [[ -n "$ONLY_DB" ]]; then bases_txt="$ONLY_DB"
     elif [[ -n "$DATABASES" ]]; then bases_txt="$DATABASES"
     else bases_txt="automatique (db_name d'Odoo)"; fi
-    if [[ -n "$REMOTE" ]]; then copie_txt="$REMOTE"; else copie_txt="${C_YELLOW}AUCUNE${C_RESET}"; fi
+    if [[ -n "$REMOTE" && -n "$ENCRYPT_TO" ]]; then copie_txt="$REMOTE (chiffrée, ${#CLES_AGE[@]} clé(s))"
+    elif [[ -n "$REMOTE" ]]; then copie_txt="$REMOTE"; else copie_txt="${C_YELLOW}AUCUNE${C_RESET}"; fi
     if [[ -n "$CLI_OPTIONS" ]]; then cli_txt=" · ligne de commande (prioritaire) :$CLI_OPTIONS"; fi
     echo "  Configuration lue : $lus"
     echo "  Options : --lang ${NGINX_TOOLS_I18N_LANGUE:-fr} · sauvegardes dans $DEST ($FORMAT) aux heures : ${TIMER_TIME// /, } · bases : $bases_txt · copie hors du serveur : $copie_txt · rétention : tout sur $KEEP_RECENT_DAYS j, puis $KEEP_DAILY j / $KEEP_WEEKLY sem. / $KEEP_MONTHLY mois$cli_txt"
@@ -502,6 +516,77 @@ archiver_tar_xz() {    # archiver_tar_xz OUTPUT TEMP_FOLDER FILESTORE: dump.sql 
     fi
     tar -tJf "$sortie" | grep_q -x 'dump.sql' || { echo "archive tar.xz illisible ou incomplète" >&2; return 1; }
 }
+# --- 1.31: encrypted remote copy (ENCRYPT_TO, age) ----------------------------------------------------------------------
+# The server only has the public key: it encrypts, it cannot read its own copies again. The local archives stay in clear (folder 0700,
+# next to the live database): --test-restore and odoo-update-module.sh need them without the private key.
+outil_age() {          # age present, otherwise installed (root); 1 if it stays missing
+    command -v age >/dev/null 2>&1 && return 0
+    if [[ "$EUID" -eq 0 && -z "${NGINX_TOOLS_TESTS:-}" ]] && command -v apt-get >/dev/null 2>&1; then
+        trace apt-get install -y -q age
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q age >/dev/null 2>&1 || true
+    fi
+    command -v age >/dev/null 2>&1
+}
+copie_chiffree() {     # copie_chiffree DB ARCHIVE: encrypts into a temporary folder, sends, deletes it. Never sends the clear archive.
+    local db="$1" archive="$2" nom tmp cle
+    local -a dest=()
+    nom="$(basename "$archive").age"
+    if ! outil_age; then
+        attn "copie hors du serveur NON faite : age introuvable (apt-get install age) ; rien n'est envoyé en clair."
+        noter failure "copie chiffrée impossible : age introuvable"; return 1
+    fi
+    for cle in "${CLES_AGE[@]}"; do dest+=(-r "$cle"); done
+    tmp=$(mktemp -d "$DEST/$db/.partial-XXXXXX")
+    trace age "${dest[@]}" -o "$tmp/$nom" "$archive"
+    if ! run_interruptible age "${dest[@]}" -o "$tmp/$nom" "$archive" 2>"$tmp/errors.txt"; then
+        attn "chiffrement de la copie en échec ($(head -c 200 "$tmp/errors.txt")) ; rien n'est envoyé en clair, la sauvegarde locale reste valable."
+        noter failure "chiffrement de la copie en échec"; rm -rf "$tmp"; return 1
+    fi
+    (cd "$tmp" && sha256sum -- "$nom" > "$nom.sha256")
+    trace rsync -a --partial --mkpath "$tmp/$nom" "$tmp/$nom.sha256" "$REMOTE/$db/"
+    if ! run_interruptible rsync -a --partial --mkpath "$tmp/$nom" "$tmp/$nom.sha256" "$REMOTE/$db/" 2>"$tmp/errors.txt"; then
+        attn "copie chiffrée en échec ($(head -c 200 "$tmp/errors.txt")) ; la sauvegarde locale reste valable."
+        noter failure "copie rsync vers $REMOTE en échec"; rm -rf "$tmp"; return 1
+    fi
+    rm -rf "$tmp"
+    ok "copie chiffrée hors du serveur : $REMOTE/$db/$nom"
+}
+# Remote retention of the encrypted copies: the local folder has no .age file to mirror, so a temporary folder of EMPTY files lists the names to
+# keep. --existing --ignore-existing: rsync transfers nothing, it only deletes. The clear copies sent before 1.31 follow the local retention.
+retention_chiffree() { # retention_chiffree DB
+    local db="$1" tmp f nb=0
+    local -a opts=(-r --delete --existing --ignore-existing --max-delete="$MAX_REMOTE_DELETE" --include='*.zip' --include='*.tar.xz' --include='*.age' --include='*.sha256' --exclude='*')
+    [[ "$REMOTE_RETENTION" == "yes" ]] || return 0
+    tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/odoo-backup-keep.XXXXXX")
+    mkdir "$tmp/keep"
+    while IFS=$'\t' read -r _ f; do
+        : > "$tmp/keep/$f"; : > "$tmp/keep/$f.sha256"; : > "$tmp/keep/$f.age"; : > "$tmp/keep/$f.age.sha256"; nb=$((nb + 1))
+    done < <(archives "$db")
+    if (( nb == 0 )); then rm -rf "$tmp"; return 0; fi
+    trace rsync "${opts[@]}" "$tmp/keep/" "$REMOTE/$db/"
+    if run_interruptible rsync "${opts[@]}" "$tmp/keep/" "$REMOTE/$db/" 2>"$tmp/errors.txt"; then ok "rétention distante appliquée : $REMOTE/$db"
+    else
+        attn "rétention distante en échec pour $db ($(head -c 200 "$tmp/errors.txt")) ; limite MAX_REMOTE_DELETE=$MAX_REMOTE_DELETE"
+        noter failure "rétention distante en échec pour $db"
+    fi
+    rm -rf "$tmp"
+}
+restaurer_chiffree() { # restaurer_chiffree ARCHIVE.age [TARGET_BASE]: decrypts with --identity into a 0700 folder, restores, deletes the clear archive
+    local archive="$1" tmp rc=0
+    [[ -r "$archive" ]] || { ko "archive introuvable : $archive"; return 1; }
+    [[ -n "$IDENTITY_FILE" && -r "$IDENTITY_FILE" ]] || { ko "copie chiffrée : donner la clé privée age avec --identity FICHIER"; return 1; }
+    if [[ -r "$archive.sha256" ]] && ! (cd "$(dirname "$archive")" && sha256sum -c --quiet "$(basename "$archive").sha256"); then
+        ko "empreinte SHA-256 incorrecte : archive altérée ($archive)"; return 1
+    fi
+    outil_age || { ko "age introuvable (apt-get install age)"; return 1; }
+    tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/odoo-decrypt-XXXXXX")
+    trace age -d -i "$IDENTITY_FILE" -o "$tmp/$(basename "$archive" .age)" "$archive"
+    # In the foreground (no run_interruptible): age asks for the passphrase of a protected key on the terminal.
+    if age -d -i "$IDENTITY_FILE" -o "$tmp/$(basename "$archive" .age)" "$archive"; then restaurer "$tmp/$(basename "$archive" .age)" "${2:-}" || rc=1
+    else ko "déchiffrement en échec : mauvaise clé privée ou copie altérée"; rc=1; fi
+    rm -rf "$tmp"
+    return "$rc"
+}
 sauvegarder() {
     local db="$1" ts fs tmp nom final besoin libre taille_db taille_fs=0 nb_fichiers=0
     ts=$(date '+%Y-%m-%d_%H%M%S'); nom="${db}_${ts}.${FORMAT}"; final="$DEST/$db/$nom"
@@ -553,6 +638,14 @@ sauvegarder() {
     if [[ -n "$fs" ]]; then ok "$db : $final ($(octets "$total") ; dump, manifest et filestore vérifiés)"
     else attn "$db : $final ($(octets "$total")) — FILESTORE INTROUVABLE : pièces jointes non sauvegardées (FILESTORE_DIR)"; fi
     noter success "$db $final $total"
+    if [[ -n "$REMOTE" && -n "$ENCRYPT_TO" ]]; then
+        local copie_faite=0
+        if copie_chiffree "$db" "$final"; then copie_faite=1; fi
+        retention "$db"
+        # Only after a successful copy: repeated failures would otherwise empty the remote folder little by little.
+        if (( copie_faite )); then retention_chiffree "$db"; fi
+        return 0
+    fi
     if [[ -n "$REMOTE" ]]; then
         trace rsync -a --partial --mkpath "$final" "$final.sha256" "$REMOTE/$db/"
         local journal_copie; journal_copie=$(mktemp "${TMPDIR:-/var/tmp}/odoo-backup-rsync.XXXXXX")
@@ -578,8 +671,8 @@ retention_distante() {  # retention_distante BASE
     nb_locales=$(archives "$db" | wc -l)
     if (( nb_locales == 0 )); then attn "$db : aucune sauvegarde locale — rétention distante ignorée (elle viderait la copie)"; return 0; fi
     journal=$(mktemp "${TMPDIR:-/var/tmp}/odoo-backup-prune.XXXXXX")
-    trace rsync -a --delete --delete-excluded --max-delete="$MAX_REMOTE_DELETE" --include='*.zip' --include='*.tar.xz' --include='*.sha256' --exclude='*' "$DEST/$db/" "$REMOTE/$db/"
-    if run_interruptible rsync -a --delete --delete-excluded --max-delete="$MAX_REMOTE_DELETE" --include='*.zip' --include='*.tar.xz' --include='*.sha256' --exclude='*' "$DEST/$db/" "$REMOTE/$db/" 2>"$journal"; then
+    trace rsync -a --delete --delete-excluded --max-delete="$MAX_REMOTE_DELETE" --filter='P *.age' --filter='P *.age.sha256' --include='*.zip' --include='*.tar.xz' --include='*.sha256' --exclude='*' "$DEST/$db/" "$REMOTE/$db/"
+    if run_interruptible rsync -a --delete --delete-excluded --max-delete="$MAX_REMOTE_DELETE" --filter='P *.age' --filter='P *.age.sha256' --include='*.zip' --include='*.tar.xz' --include='*.sha256' --exclude='*' "$DEST/$db/" "$REMOTE/$db/" 2>"$journal"; then
         ok "rétention distante appliquée : $REMOTE/$db ($nb_locales sauvegardes gardées)"
     else
         attn "rétention distante en échec pour $db ($(head -c 200 "$journal")) — copie distante inchangée au-delà de ce qui a été fait ; limite MAX_REMOTE_DELETE=$MAX_REMOTE_DELETE"
@@ -652,7 +745,10 @@ afficher_statut() {
     else
         attn "Timer : NON INSTALLÉ — sauvegarde automatique : odoo-backup.sh --install-timer"
     fi
-    if [[ -n "$REMOTE" ]]; then echo "  Copie hors du serveur : $REMOTE (rétention distante : $REMOTE_RETENTION)"
+    if [[ -n "$REMOTE" ]]; then
+        echo "  Copie hors du serveur : $REMOTE (rétention distante : $REMOTE_RETENTION)"
+        if [[ -n "$ENCRYPT_TO" ]]; then ok "copie distante chiffrée (age, ${#CLES_AGE[@]} clé(s))"
+        else attn "copie distante EN CLAIR : mettre une clé publique age dans ENCRYPT_TO"; fi
     else attn "Copie hors du serveur : aucune (REMOTE) — une sauvegarde sur le même serveur ne protège pas d'une perte du serveur"; fi
     # 1.24: date and result of the last restoration test (--test-restore)
     if [[ -r "$STATE_DIR/last-restore-test" ]]; then
@@ -827,6 +923,7 @@ if [[ "$DO_TEST_RESTORE" == "1" ]]; then
     fi
     exit "$rc_test"
 fi
+if [[ "$RESTORE_FILE" == *.age ]]; then afficher_configuration; restaurer_chiffree "$RESTORE_FILE" "$ONLY_DB"; exit $?; fi
 if [[ -n "$RESTORE_FILE" ]]; then afficher_configuration; restaurer "$RESTORE_FILE" "$ONLY_DB"; exit $?; fi
 if [[ "$DO_DRY_RUN" != "1" && "$EUID" -ne 0 && -n "$PG_USER" && "$(id -un)" != "$PG_USER" ]]; then
     echo "ERREUR: root requis (pg_dump sous le compte $PG_USER)." >&2

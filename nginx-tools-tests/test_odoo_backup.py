@@ -4,11 +4,14 @@ ENVIRONNEMENT = "odoo"   # sauvegarde d'Odoo (odoo-backup.sh : PostgreSQL d'Odoo
 import datetime
 import json
 import os
+import shutil
 import subprocess
 import unittest
 import zipfile
 
 from helpers import sans_origine, EnvTest, sans_date
+
+AGE, AGE_KEYGEN, RSYNC = (shutil.which(c) for c in ("age", "age-keygen", "rsync"))      # real tools (1.29), before the PATH of the tests
 
 FAUX_PSQL = r'''
 tout="$*"
@@ -125,6 +128,71 @@ class OdooBackup(EnvTest):
         rc, out, err = self.lancer("--restore", archive, "--db", "copie")
         self.assertIn("le filestore", out)
         self.assertIn("existe déjà et n'est pas vide", out)
+
+    def age_key(self, name):
+        """(private key file, public key) made by the real age-keygen."""
+        path = self.path(name)
+        subprocess.run([AGE_KEYGEN, "-o", path], check=True, capture_output=True)
+        return path, subprocess.run([AGE_KEYGEN, "-y", path], check=True, capture_output=True, text=True).stdout.strip()
+
+    def encrypted(self, keys, remote, extra=""):
+        with open(self.cfg, "a") as f:
+            f.write(f"REMOTE={remote}\nENCRYPT_TO={keys}\n{extra}")
+
+    @unittest.skipUnless(os.geteuid() == 0 and AGE and AGE_KEYGEN and RSYNC, "root, age and rsync needed")
+    def test_remote_copy_encrypted_and_restored(self):
+        """1.29: with ENCRYPT_TO, only .age files leave the server; each key restores them, another key does not."""
+        for tool in (AGE, RSYNC):
+            self.mock(os.path.basename(tool), f'exec {tool} "$@"')
+        (key1, pub1), (key2, pub2), (other, _pub) = (self.age_key(n) for n in ("k1", "k2", "k3"))
+        remote = os.path.join(self.d, "remote")
+        os.makedirs(os.path.join(remote, "base1"))
+        for old in ("base1_2020-01-01_000000.zip.age", "base1_2020-01-01_000000.zip", "note.txt"):
+            open(os.path.join(remote, "base1", old), "w").close()
+        self.encrypted(f"{pub1} {pub2}", remote)
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        (local,) = self.archives()
+        self.assertEqual(sorted(os.listdir(os.path.join(remote, "base1"))), [local + ".age", local + ".age.sha256", "note.txt"])
+        self.assertEqual([f for f in os.listdir(os.path.join(self.dest, "base1")) if f.startswith(".partial")], [])
+        copy = os.path.join(remote, "base1", local + ".age")
+        with open(copy, "rb") as f:
+            self.assertTrue(f.read(21).startswith(b"age-encryption.org/v1"))
+        for key, target in ((key1, "copy1"), (key2, "copy2")):
+            rc, out, err = self.lancer("--restore", copy, "--identity", key, "--db", target)
+            self.assertEqual(rc, 0, out + err)
+            self.assertIn(f"base {target} restaurée", out)
+        self.assertEqual(self.lancer("--restore", copy, "--identity", other, "--db", "copy3")[0], 1)
+        self.assertEqual(self.lancer("--restore", copy, "--db", "copy3")[0], 1)
+        self.assertEqual([f for f in os.listdir(self.d) if f.startswith(("odoo-decrypt", "odoo-backup-keep"))], [])
+        self.assertIn("copie distante chiffrée", self.lancer("--status")[1])
+        # Back to clear copies: the encrypted ones are never deleted
+        with open(self.cfg, "a") as f:
+            f.write("ENCRYPT_TO=\n")
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertTrue(os.path.exists(copy))
+        self.assertTrue(os.path.exists(copy + ".sha256"))
+        self.assertIn("copie distante EN CLAIR", self.lancer("--status")[1])
+
+    @unittest.skipUnless(os.geteuid() == 0, "exige root")
+    def test_encryption_failure_sends_nothing(self):
+        """1.29: age fails: nothing is sent, nothing is deleted on the remote copy, the local backup stays."""
+        self.mock("age", 'echo "age: error" >&2; exit 1')
+        self.mock("rsync", 'echo "$*" >> "$D/rsync.log"')
+        self.encrypted("age1" + "q" * 58, "root@h:/x")
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("rien n'est envoyé en clair", out)
+        self.assertEqual(len(self.archives()), 1)
+        self.assertFalse(os.path.exists(self.path("rsync.log")))
+
+    def test_private_key_in_the_configuration_refused(self):
+        self.encrypted("AGE-SECRET-KEY-1EXAMPLE", "root@h:/x")
+        rc, out, err = self.lancer("--status")
+        self.assertEqual(rc, 1)
+        self.assertIn("clé PRIVÉE", err)
+        self.assertNotIn("1EXAMPLE", out + err)
 
     def test_archive_avec_chemin_dangereux_refusee(self):
         piege = self.path("piege.zip")

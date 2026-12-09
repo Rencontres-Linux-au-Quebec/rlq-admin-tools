@@ -10,6 +10,7 @@ Sauvegarde chaque base configurée (ou détectée) au format de la page *Gérer 
 - [Garanties](#garanties)
 - [Options avancées (root)](#options-avancées-root)
 - [Configuration](#configuration)
+- [Chiffrer la copie hors du serveur](#chiffrer-la-copie-hors-du-serveur)
 - [Exemples d'utilisation](#exemples-dutilisation)
 - [Guide par profil](#guide-par-profil)
 - [Toutes les options](#toutes-les-options)
@@ -26,6 +27,7 @@ odoo-backup.sh --help               # toutes les options
 - **La restauration n'écrase jamais** : une base ou un filestore existant est refusé. On restaure sous un nouveau nom, puis on bascule.
 - **Rétention** : `KEEP_RECENT_DAYS` garde *toutes* les sauvegardes des N derniers jours, puis `KEEP_DAILY`, `KEEP_WEEKLY` et `KEEP_MONTHLY` gardent la dernière de chaque jour, semaine et mois.
 - **Copie hors du serveur** : `REMOTE=utilisateur@hôte:/chemin` copie avec `rsync`. Une sauvegarde qui reste seulement sur le serveur n'en est pas vraiment une. `--status` dit si une copie existe hors du serveur.
+- **Copie chiffrée** : avec `ENCRYPT_TO`, la copie envoyée à `REMOTE` est chiffrée (voir [Chiffrer la copie hors du serveur](#chiffrer-la-copie-hors-du-serveur)).
 - Le dossier de sauvegarde est en mode 700. `pg_dump` s'exécute sous le compte `PG_USER` (`postgres` par défaut).
 
 ## Options avancées (root)
@@ -44,7 +46,34 @@ Pour la restauration, lire d'abord le contrôle `--test-restore` : il prouve qu'
 
 ## Configuration
 
-`/etc/default/odoo-backup.conf` est créé au premier lancement, puis `~/.odoo-backup.conf` s'il existe. Clés : `DEST`, `FORMAT`, `DATABASES`, `ODOO_CONF`, `LANGUAGE`, `FILESTORE_DIR`, `PG_USER`, `KEEP_RECENT_DAYS`, `KEEP_DAILY`, `KEEP_WEEKLY`, `KEEP_MONTHLY`, `REMOTE`, `TIMER_TIME` (une ou plusieurs heures `HH:MM`).
+`/etc/default/odoo-backup.conf` est créé au premier lancement, puis `~/.odoo-backup.conf` s'il existe. Clés : `DEST`, `FORMAT`, `DATABASES`, `ODOO_CONF`, `LANGUAGE`, `FILESTORE_DIR`, `PG_USER`, `KEEP_RECENT_DAYS`, `KEEP_DAILY`, `KEEP_WEEKLY`, `KEEP_MONTHLY`, `REMOTE`, `ENCRYPT_TO`, `TIMER_TIME` (une ou plusieurs heures `HH:MM`).
+
+## Chiffrer la copie hors du serveur
+
+Le serveur n'a que des clés publiques : il chiffre la copie, mais ne peut pas la relire. Les sauvegardes locales restent en clair (dossier 700) : `--test-restore` continue de fonctionner sans la clé privée.
+
+1. Sur votre poste, **jamais sur le serveur**, créer deux paires de clés (une principale, une de secours) :
+   ```bash
+   age-keygen -o odoo-backup-1.key
+   age-keygen -o odoo-backup-2.key
+   ```
+2. Garder les deux fichiers à deux endroits différents (gestionnaire de mots de passe, clé USB rangée ailleurs). **Sans l'une de ces clés, une copie chiffrée ne peut plus être lue.**
+3. Dans `/etc/default/odoo-backup.conf`, mettre les deux clés publiques (`age1...`) :
+   ```text
+   ENCRYPT_TO=age1... age1...
+   ```
+4. Lancer `sudo odoo-backup.sh`, puis prouver sur votre poste que la copie se relit :
+   ```bash
+   age -d -i odoo-backup-1.key mabase_2026-12-08_023000.zip.age > mabase.zip && unzip -tq mabase.zip
+   ```
+
+Restaurer une copie chiffrée (apporter la clé le temps de la restauration, puis la retirer du serveur) :
+
+```bash
+sudo odoo-backup.sh --restore mabase_2026-12-08_023000.zip.age --identity odoo-backup-1.key --db mabase_copie
+```
+
+Les copies déjà envoyées en clair restent sur le serveur distant jusqu'à leur expiration normale (jusqu'à `KEEP_MONTHLY` mois). Les supprimer à la main une fois la copie chiffrée prouvée.
 
 ## Exemples d'utilisation
 
@@ -131,12 +160,13 @@ Options (par ordre alphabétique) :
   --dry-run                    montrer ce qui serait fait, sans rien écrire
   --format zip|tar.xz          format de l'archive (défaut : zip, importable par la page d'Odoo)
   -h, --help                   affiche cette aide et quitte
+  --identity FILE              clé privée age qui déchiffre une copie .age (avec --restore) ; à apporter le temps de la restauration, jamais à laisser sur le serveur
   --install-timer              sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
                                échecs, avertissements) ; désactive couleurs et questions interactives
-  --restore FILE               restaurer une archive .zip ou .tar.xz (jamais d'écrasement : base ou filestore
+  --restore FILE               restaurer une archive .zip ou .tar.xz, ou sa copie chiffrée .age avec --identity (jamais d'écrasement : base ou filestore
                                existant = refus)
   --status                     sauvegardes présentes, âge de la dernière, timer, copie hors du serveur
   --test-restore               restaurer la dernière sauvegarde dans une base temporaire, contrôler, supprimer
@@ -159,6 +189,7 @@ exécutée : seules les clés ci-dessous sont retenues ; --dest, --format et --d
   KEEP_RECENT_DAYS=2            garder TOUTES les sauvegardes des N derniers jours (utile avec plusieurs sauvegardes par jour)
   KEEP_DAILY=7 KEEP_WEEKLY=4 KEEP_MONTHLY=6   rétention : ensuite la dernière de chaque jour, semaine ISO, mois
   REMOTE=                       copie rsync facultative, ex. root@serveur-de-sauvegarde.exemple:/srv/sauvegardes/odoo
+  ENCRYPT_TO=                   clés publiques age (age1...), séparées par des espaces : la copie REMOTE est chiffrée (.age) ; vide : copie en clair
   TIMER_TIME=02:30              heures de la sauvegarde automatique : une ou plusieurs HH:MM (ex. TIMER_TIME=09:00 16:00 23:00)
 ```
 <!-- AIDE:FIN -->

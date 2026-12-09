@@ -447,9 +447,6 @@ msgstr "  --report-err                 print at the end an error report to copy 
 msgid "                               échecs, avertissements) ; désactive couleurs et questions interactives"
 msgstr "                               failures, warnings); disables colours and interactive questions"
 
-msgid "  --restore FILE               restaurer une archive .zip ou .tar.xz (jamais d'écrasement : base ou filestore"
-msgstr "  --restore FILE               restore a .zip or .tar.xz archive (never overwrites: an existing database or filestore"
-
 msgid "                               existant = refus)"
 msgstr "                               = refusal)"
 
@@ -593,3 +590,66 @@ msgstr "  --config-merge               rewrite the configuration file from the N
 
 msgid "  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)"
 msgstr "  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)"
+
+msgid "  --identity FILE              clé privée age qui déchiffre une copie .age (avec --restore) ; à apporter le temps de la restauration, jamais à laisser sur le serveur"
+msgstr "  --identity FILE              age private key that decrypts a .age copy (with --restore); bring it for the restoration only, never leave it on the server"
+
+msgid "  --restore FILE               restaurer une archive .zip ou .tar.xz, ou sa copie chiffrée .age avec --identity (jamais d'écrasement : base ou filestore"
+msgstr "  --restore FILE               restore a .zip or .tar.xz archive, or its encrypted .age copy with --identity (never overwrites: an existing database or filestore"
+
+msgid "  ENCRYPT_TO=                   clés publiques age (age1...), séparées par des espaces : la copie REMOTE est chiffrée (.age) ; vide : copie en clair"
+msgstr "  ENCRYPT_TO=                   age public keys (age1...), separated by spaces: the REMOTE copy is encrypted (.age); empty: copy in clear"
+
+msgid "#ENCRYPT_TO=                       # clés publiques age (age1...) : copie REMOTE chiffrée ; la clé privée reste hors du serveur"
+msgstr "#ENCRYPT_TO=                       # age public keys (age1...): encrypted REMOTE copy; the private key stays off the server"
+
+msgid "ERREUR: ENCRYPT_TO contient une clé PRIVÉE : la retirer du fichier, créer une nouvelle paire de clés et n'y mettre que la clé publique (age1...)."
+msgstr "ERROR: ENCRYPT_TO holds a PRIVATE key: remove it from the file, create a new key pair and put only the public key there (age1...)."
+
+msgid "ERREUR: ENCRYPT_TO attend des clés publiques age (age1..., 62 caractères)."
+msgstr "ERROR: ENCRYPT_TO expects age public keys (age1..., 62 characters)."
+
+msgid " (chiffrée, "
+msgstr " (encrypted, "
+
+msgid " clé(s))"
+msgstr " key(s))"
+
+msgid "copie hors du serveur NON faite : age introuvable (apt-get install age) ; rien n'est envoyé en clair."
+msgstr "copy off the server NOT made: age not found (apt-get install age); nothing is sent in clear."
+
+msgid "copie chiffrée impossible : age introuvable"
+msgstr "encrypted copy impossible: age not found"
+
+msgid "chiffrement de la copie en échec ("
+msgstr "encryption of the copy failed ("
+
+msgid ") ; rien n'est envoyé en clair, la sauvegarde locale reste valable."
+msgstr "); nothing is sent in clear, the local backup remains valid."
+
+msgid "chiffrement de la copie en échec"
+msgstr "encryption of the copy failed"
+
+msgid "copie chiffrée en échec ("
+msgstr "encrypted copy failed ("
+
+msgid ") ; la sauvegarde locale reste valable."
+msgstr "); the local backup remains valid."
+
+msgid "copie chiffrée hors du serveur : "
+msgstr "encrypted copy off the server: "
+
+msgid "copie chiffrée : donner la clé privée age avec --identity FICHIER"
+msgstr "encrypted copy: give the age private key with --identity FILE"
+
+msgid "age introuvable (apt-get install age)"
+msgstr "age not found (apt-get install age)"
+
+msgid "déchiffrement en échec : mauvaise clé privée ou copie altérée"
+msgstr "decryption failed: wrong private key or altered copy"
+
+msgid "copie distante chiffrée (age, "
+msgstr "remote copy encrypted (age, "
+
+msgid "copie distante EN CLAIR : mettre une clé publique age dans ENCRYPT_TO"
+msgstr "remote copy IN CLEAR: put an age public key in ENCRYPT_TO"
