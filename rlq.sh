@@ -1,25 +1,30 @@
 #!/bin/bash
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
-# Commands: fetch (update to origin/main), install (PATH and aliases for every user), status, version.
-# Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE.
+# Commands: menu (dialog menu, also started without argument on a terminal), fetch (update to origin/main), install (PATH and
+# aliases for every user), status, version, changelog, list (the administration programs and their versions).
+# Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG.
 #
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.0.20261209.132034"
+SCRIPT_VERSION="1.1.20261209.134218"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
 
 usage() {
     cat <<EOF
-Usage: $SCRIPT_NAME COMMAND [--force]
+Usage: $SCRIPT_NAME [COMMAND] [--force]
+Without COMMAND on a terminal: the menu (dialog). Without terminal: this help.
 
 Commands:
+  menu       the dialog menu of the everyday commands (also the default on a terminal)
   fetch      update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
   install    add $REPO_DIR to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)
+  list       the administration programs of the repository and their versions (admin-menu.sh --list)
   status     show the branch, the last commit and the local changes
   version    show the version of this script and the commit of the repository
+  changelog  show the change log of this script
 
 Options:
   --force    fetch: also when the repository holds local changes (they are lost)
@@ -87,6 +92,95 @@ cmd_version() {
     fi
 }
 
+# menu: dialog menu for the volunteers. Each choice runs a command, then the menu comes back.
+DIALOG_BIN="${RLQ_DIALOG:-dialog}"
+
+pause() {
+    echo
+    read -r -p "Entrée pour revenir au menu / Press Enter to return to the menu " _ </dev/tty || true
+}
+
+# run_in_repo PROGRAM ARGS...: runs a program of the repository when it exists, otherwise says so.
+run_in_repo() {
+    local program="$1"; shift
+    if [ -x "$REPO_DIR/$program" ] || [ -f "$REPO_DIR/$program" ]; then
+        (cd "$REPO_DIR" && "$@") || true
+    else
+        echo "$program not found in $REPO_DIR (update the tools first: rlq_fetch)"
+    fi
+}
+
+cmd_changelog() {
+    local file="$REPO_DIR/CHANGELOG.md"
+    [ -f "$file" ] || die "$file not found"
+    awk '/^## rlq\.sh$/ {on=1; print; next} /^## / {on=0} on' "$file"
+}
+
+cmd_list() {
+    if [ -x "$REPO_DIR/admin-menu.sh" ]; then
+        (cd "$REPO_DIR" && ./admin-menu.sh --list) || true
+    else
+        echo "admin-menu.sh not found in $REPO_DIR (update the tools first: rlq_fetch)"
+    fi
+}
+
+cmd_menu() {
+    if ! command -v "$DIALOG_BIN" >/dev/null 2>&1; then
+        echo "dialog is missing. Install it as root: apt-get install -y dialog" >&2
+        echo "dialog est absent. L'installer en root : apt-get install -y dialog" >&2
+        exit 2
+    fi
+    [ -r /dev/tty ] && [ -w /dev/tty ] || { usage; exit 2; }
+    local choice rc tmp
+    tmp="$(mktemp)" || die "no temporary file"
+    trap 'rm -f "$tmp"' RETURN
+    while true; do
+        rc=0
+        "$DIALOG_BIN" --output-fd 3 --title "Rencontres Linux Québec - outils / tools" \
+            --menu "Choisir une action / Choose an action" 22 74 11 \
+            fetch    "Mettre à jour les outils / Update the tools (rlq_fetch)" \
+            admin    "Menu d'administration / Administration menu (admin-menu.sh)" \
+            security "Audit de sécurité Proxmox / Proxmox security audit" \
+            perf     "Mesure de performance Proxmox / Proxmox performance check" \
+            list     "Programmes et versions / Programs and versions" \
+            status   "État du dépôt / Repository status" \
+            version  "Versions des outils / Tool versions" \
+            changelog "Journal des changements / Change log" \
+            install  "Alias et PATH pour tous (root) / PATH and aliases for all (root)" \
+            help     "Aide / Help" \
+            quit     "Quitter / Quit" 3>"$tmp" || rc=$?
+        [ "$rc" -eq 0 ] || break
+        choice="$(cat "$tmp")"
+        clear 2>/dev/null || true
+        case "$choice" in
+            fetch)
+                rc=0
+                (cmd_fetch no) || rc=$?
+                if [ "$rc" -ne 0 ]; then
+                    if [ "$rc" -eq 5 ]; then
+                        if "$DIALOG_BIN" --yesno "Modifications locales dans $REPO_DIR : elles seront perdues.\nForcer la mise à jour ? / Local changes will be lost. Force the update?" 9 70; then
+                            cmd_fetch yes || true
+                        fi
+                    fi
+                fi
+                pause ;;
+            admin) run_in_repo admin-menu.sh ./admin-menu.sh; pause ;;
+            security) run_in_repo pve-security-audit.py ./pve-security-audit.py --menu; pause ;;
+            perf) run_in_repo host-perf-audit.py ./host-perf-audit.py --menu; pause ;;
+            list) cmd_list; pause ;;
+            status) cmd_status || true; pause ;;
+            version) cmd_version; pause ;;
+            changelog) cmd_changelog | less 2>/dev/null || cmd_changelog; pause ;;
+            install)
+                if [ "$(id -u)" -eq 0 ]; then (cmd_install) || true
+                else echo "Lancer en root / run as root: sudo $REPO_DIR/$SCRIPT_NAME install"; fi
+                pause ;;
+            help) usage; pause ;;
+            quit) break ;;
+        esac
+    done
+}
+
 command_name=""
 force="no"
 for arg in "$@"; do
@@ -94,15 +188,21 @@ for arg in "$@"; do
         --force) force="yes" ;;
         --help|-h) usage; exit 0 ;;
         --version) echo "$SCRIPT_NAME $SCRIPT_VERSION"; exit 0 ;;
-        fetch|install|status|version) command_name="$arg" ;;
+        menu|fetch|install|list|status|version|changelog) command_name="$arg" ;;
         *) echo "ERROR: unknown argument: $arg" >&2; usage >&2; exit 2 ;;
     esac
 done
 
+if [ -z "$command_name" ]; then
+    if [ -t 0 ] && [ -t 1 ]; then command_name="menu"; else usage; exit 0; fi
+fi
+
 case "$command_name" in
+    menu) cmd_menu ;;
     fetch) cmd_fetch "$force" ;;
     install) cmd_install ;;
+    list) cmd_list ;;
     status) cmd_status ;;
     version) cmd_version ;;
-    *) usage; exit 2 ;;
+    changelog) cmd_changelog ;;
 esac

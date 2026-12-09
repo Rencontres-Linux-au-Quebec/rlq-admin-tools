@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.1.20261209.134218 - Dialog menu for the volunteers
+
+- Motif: Martial asked that rlq.sh without argument starts a dialog menu, that admin-menu.sh is in the menu, and that the other useful commands for the volunteers are there too.
+- Changes: without argument on a terminal, rlq.sh opens a dialog menu (also "rlq.sh menu"). Choices: fetch (update, with the question "Force?" when local changes exist), admin (admin-menu.sh), security (pve-security-audit.py --menu), perf (host-perf-audit.py --menu), list (admin-menu.sh --list: the programs and their versions), status, version, changelog (the section of this script), install (root), help, quit. Without terminal, rlq.sh prints the help. New commands: menu, list, changelog. Environment variable for the tests only: RLQ_DIALOG (path of dialog). Files touched: rlq.sh, CHANGELOG.md.
+- Bugs corrected: none.
+- Guards and edge cases: no dialog: the message asks to install it (apt-get install dialog, as root), no menu. No terminal: the help, no menu. Menu actions that need root (install) say so when run as a volunteer. A program missing from the repository is reported, the menu goes on. The menu comes back after each action (Enter to continue).
+- Checks: the menu run in a pseudo-terminal with a dialog stub: version, status, list, help, quit chosen in order; no-terminal and no-dialog paths; version, list, changelog commands; bash -n. dialog itself is not installed in this session, so the real dialog screens were not displayed.
+- Action required: the volunteers' machine needs dialog (apt-get install -y dialog, as root). admin-menu.sh and the programs are present after rlq_fetch.
+
 ### 1.0.20261209.132034 - Everyday commands in the PATH of every user
 
 - Motif: Martial asked that /opt/rlq-admin-tools/rlq.sh be in the PATH of every user, with useful aliases, among them rlq_fetch (umask 022, cd /opt/rlq-admin-tools, git checkout main, git fetch origin, git reset --hard origin/main, chmod a+rx *.py).
