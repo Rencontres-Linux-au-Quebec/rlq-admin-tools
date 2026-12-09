@@ -32,6 +32,11 @@ class ProfilYunohost(unittest.TestCase):
         ancienne = os.environ.get("APP_DETECT_ROOT")
         os.environ["APP_DETECT_ROOT"] = self.racine
         self.addCleanup(self._restaurer, ancienne)
+        # Le serveur simulé n'a pas de systemd : les unités réelles de la machine qui lance les tests (odoo.service
+        # sur le serveur Odoo) ne doivent pas compter. Le test de détection par systemctl mocké est dans test_multi_app.
+        ancien_unite = _profile._unite_existe
+        _profile._unite_existe = lambda unite: False
+        self.addCleanup(setattr, _profile, "_unite_existe", ancien_unite)
 
     @staticmethod
     def _restaurer(ancienne):

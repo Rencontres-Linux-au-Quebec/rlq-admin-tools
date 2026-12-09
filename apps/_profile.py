@@ -61,8 +61,6 @@ def detecte(profil):
             return True
     if any(os.path.exists(racine + f) for f in profil.get("DETECT_FILES", "").split()):
         return True
-    if racine:              # tests : le systemd réel de la machine qui lance les tests ne doit pas compter
-        return False
     return any(_unite_existe(u) for u in profil.get("DETECT_UNITS", "").split())
 
 

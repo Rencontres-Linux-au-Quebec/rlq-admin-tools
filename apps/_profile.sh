@@ -39,8 +39,7 @@ _profil_detecte() {
         _profil_charger_odoo_conf "$(dirname "$f")"
         odoo_conf_trouver >/dev/null 2>&1 && return 0
     fi
-    # Under APP_DETECT_ROOT (tests) the real systemd of the machine running them is not asked (as in _profile.py).
-    if [[ -z "${APP_DETECT_ROOT:-}" ]] && command -v systemctl >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1; then
         for u in $units; do
             systemctl list-unit-files "$u" --no-legend 2>/dev/null | awk '{print $1}' | grep -qxF "$u" && return 0
         done

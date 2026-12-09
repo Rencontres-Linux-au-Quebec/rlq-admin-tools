@@ -443,6 +443,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Application profiles (apps/)
 
+### 0.3.20261209.162956 - Profile detection tests: the fake systemctl is used again, the yunohost test patches the unit check
+
+- Title: restores the systemd check of the profile detection under APP_DETECT_ROOT (reverts 0.2 for apps/_profile.py and apps/_profile.sh) and isolates test_profil_yunohost from the real units instead.
+- Reason: full run of run-all.sh on the Odoo server (2026-12-09 afternoon): test_multi_app failed (test_aucune_ou_plusieurs_applications_demande_app, test_detection_identique_bash_et_python) with "aucune application reconnue" where the test mocks systemctl. The 0.2 change ignored every systemd unit under APP_DETECT_ROOT, so the mocked systemctl was ignored too. The fix of test_profil_yunohost must not disable the systemd check for every test.
+- Changes: apps/_profile.py, function detecte(): the "if racine: return False" block is removed. apps/_profile.sh, profile detection: the APP_DETECT_ROOT condition before the systemctl loop is removed (same as before 0.2). nginx-tools-tests/test_profil_yunohost.py, setUp: _profile._unite_existe is replaced by a function returning False for the duration of the test and restored by addCleanup. No change to the program behaviour in production.
+- Bugs fixed: symptom: three test_profil_yunohost cases failed with "plusieurs applications détectées (odoo yunohost)" on the Odoo server, and test_multi_app failed with "aucune application reconnue" on every machine. Diagnosis: 0.2 skipped systemd for every test with APP_DETECT_ROOT, which fixed the first and broke the second. Fix: the systemd check is back; only the yunohost test is isolated from the units of the test machine.
+- Safeguards and edge cases: the file-based detection (DETECT_FILES, Odoo configuration) is unchanged and still uses the fake root. A production run (APP_DETECT_ROOT empty) was already using systemd and is unchanged.
+- Checks: py_compile of apps/_profile.py and test_profil_yunohost.py; bash -n and ShellCheck (-x) of apps/_profile.sh; test_multi_app and test_profil_yunohost to be run by the testeur agent before the push.
+- Action required: none. Verify the next full run-all.sh: test_multi_app and test_profil_yunohost must pass on the server.
+
 ### 0.2.20261209.142136 - Detection under APP_DETECT_ROOT never asks the real systemd
 
 - Title: under APP_DETECT_ROOT (tests), the systemd units of the machine running the tests no longer count as a detection.
