@@ -184,7 +184,7 @@ exécutée : seules les clés ci-dessous sont retenues ; --dest, --format et --d
   DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : db_name d'Odoo, sinon toutes)
   ODOO_CONF=                    configuration d'Odoo (vide : emplacements connus d'ERPLibre)
   LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
-  FILESTORE_DIR=                dossier contenant les filestores (vide : data_dir d'Odoo, puis emplacements connus)
+  FILESTORE_DIR=                dossier contenant les filestores (vide : cherché à la première sauvegarde, puis écrit ici)
   PG_USER=postgres              compte système utilisé pour pg_dump (vide : l'utilisateur courant)
   KEEP_RECENT_DAYS=2            garder TOUTES les sauvegardes des N derniers jours (utile avec plusieurs sauvegardes par jour)
   KEEP_DAILY=7 KEEP_WEEKLY=4 KEEP_MONTHLY=6   rétention : ensuite la dernière de chaque jour, semaine ISO, mois

@@ -492,8 +492,8 @@ msgstr "  ODOO_CONF=                    Odoo configuration (empty: known ERPLibr
 msgid "  LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)"
 msgstr "  LANGUAGE=auto                 display language: en, fr or auto (follow LC_ALL / LANG)"
 
-msgid "  FILESTORE_DIR=                dossier contenant les filestores (vide : data_dir d'Odoo, puis emplacements connus)"
-msgstr "  FILESTORE_DIR=                folder containing the filestores (empty: Odoo data_dir, then known locations)"
+msgid "  FILESTORE_DIR=                dossier contenant les filestores (vide : cherché à la première sauvegarde, puis écrit ici)"
+msgstr "  FILESTORE_DIR=                folder containing the filestores (empty: searched at the first backup, then written here)"
 
 msgid "  PG_USER=postgres              compte système utilisé pour pg_dump (vide : l'utilisateur courant)"
 msgstr "  PG_USER=postgres              system account used for pg_dump (empty: the current user)"
@@ -653,3 +653,33 @@ msgstr "remote copy encrypted (age, "
 
 msgid "copie distante EN CLAIR : mettre une clé publique age dans ENCRYPT_TO"
 msgstr "remote copy IN CLEAR: put an age public key in ENCRYPT_TO"
+
+msgid "à écrire à la main dans "
+msgstr "to write by hand in "
+
+msgid "filestore trouvé : FILESTORE_DIR="
+msgstr "filestore found: FILESTORE_DIR="
+
+msgid " écrit dans "
+msgstr " written in "
+
+msgid "restauration INCOMPLÈTE : "
+msgstr "INCOMPLETE restoration: "
+
+msgid " pièces jointes manquantes sur "
+msgstr " attachments missing out of "
+
+msgid ". Le filestore n'est pas dans cette archive : vérifier FILESTORE_DIR, puis refaire une sauvegarde."
+msgstr ". The filestore is not in this archive: check FILESTORE_DIR, then make a new backup."
+
+msgid "FILESTORE MANQUANT : "
+msgstr "FILESTORE MISSING: "
+
+msgid " (images et documents)"
+msgstr " (images and documents)"
+
+msgid " (souvent déjà absentes dans la base d'origine)"
+msgstr " (often already missing in the original database)"
+
+msgid "#FILESTORE_DIR=                    # vide : cherché à la première sauvegarde, puis écrit ici"
+msgstr "#FILESTORE_DIR=                    # empty: searched at the first backup, then written here"

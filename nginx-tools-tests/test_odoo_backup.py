@@ -4,6 +4,7 @@ ENVIRONNEMENT = "odoo"   # sauvegarde d'Odoo (odoo-backup.sh : PostgreSQL d'Odoo
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -17,6 +18,7 @@ FAUX_PSQL = r'''
 tout="$*"
 case "$tout" in
   *" -f "*) echo "$tout" >> "$D/psql.log"; cat > "$D/psql.stdin"; stat -c %a "$D"/odoo-restore-?????? > "$D/restore.mode" 2>/dev/null; exit 0 ;;
+  *store_fname*) cat "$D/attachments" 2>/dev/null ;;
   *pg_database_size*) echo 1048576 ;;
   *"FROM pg_database WHERE datname"*)
       nom=$(printf '%s' "$tout" | sed -n "s/.*datname = '\([^']*\)'.*/\1/p")
@@ -205,6 +207,39 @@ class OdooBackup(EnvTest):
         self.assertFalse(os.path.exists(self.path("createdb.log")))
 
     @unittest.skipUnless(os.geteuid() == 0, "exige root")
+    def test_filestore_found_and_saved(self):
+        """1.32: FILESTORE_DIR empty: the folder that holds the files of the database is found (home of an account) and written in the
+        configuration; an old copy without these files is refused; --test-restore fails when the archive has no filestore."""
+        home, old = os.path.join(self.d, "home", "odoo"), os.path.join(self.d, "home", "old")
+        self.write("attachments", "ab/ab01\nab/ab02\ncd/cd03\n")
+        self.write("home/old/.local/share/Odoo/filestore/base1/zz/zz99", "x")
+        self.mock("getent", f'printf "a:x:1:1::{old}:/bin/sh\\nb:x:2:2::{home}:/bin/sh\\n"')
+        self.env["ODOO_BACKUP_PROC"] = os.path.join(self.d, "no-proc")
+        with open(self.cfg, encoding="utf-8") as f:
+            text = re.sub(r"(?m)^FILESTORE_DIR=.*$", "#FILESTORE_DIR=     # empty", f.read())
+        with open(self.cfg, "w", encoding="utf-8") as f:
+            f.write(text)
+        rc, out, err = self.lancer()
+        self.assertIn("FILESTORE INTROUVABLE", out, err)
+        rc, out, err = self.lancer("--test-restore")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("3 pièces jointes manquantes sur 3", out)
+        self.assertIn("failure", open(os.path.join(self.env["ODOO_BACKUP_STATE_DIR"], "last-restore-test"), encoding="utf-8").read())
+        for name in self.archives():
+            os.unlink(os.path.join(self.dest, "base1", name))
+        for name in ("ab/ab01", "ab/ab02"):                                         # one file missing: accepted, reported
+            self.write(f"home/odoo/.local/share/Odoo/filestore/base1/{name}", "x")
+        rc, out, err = self.lancer("--dry-run")
+        self.assertIn(f"{home}/.local/share/Odoo/filestore/base1", out, err)
+        self.assertEqual(open(self.cfg, encoding="utf-8").read(), text)             # --dry-run writes nothing
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(open(self.cfg, encoding="utf-8").read(), text.replace("#FILESTORE_DIR=     # empty", f"FILESTORE_DIR={home}/.local/share/Odoo/filestore"))
+        rc, out, err = self.lancer("--test-restore")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("1 pièces jointes manquantes sur 3", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "exige root")
     def test_zip_dump_never_on_the_disk(self):
         """1.30: with the zip format, pg_dump goes straight into the archive: no dump.sql in the temporary folder while it runs."""
         self.mock("pg_dump", f'ls -A {self.dest}/base1/.partial-* > "$D/during.txt"; echo "SELECT 1;"; echo "-- PostgreSQL database dump complete"')
@@ -214,6 +249,7 @@ class OdooBackup(EnvTest):
         with zipfile.ZipFile(os.path.join(self.dest, "base1", self.archives()[0])) as z:
             self.assertEqual(z.read("dump.sql"), b"SELECT 1;\n-- PostgreSQL database dump complete\n")
 
+    @unittest.skipUnless(os.geteuid() == 0, "exige root")
     def test_echecs_de_pg_dump_et_dump_incomplet(self):
         self.mock("pg_dump", 'echo "pg_dump: error: connection to server failed" >&2; exit 1')
         rc, out, err = self.lancer()
