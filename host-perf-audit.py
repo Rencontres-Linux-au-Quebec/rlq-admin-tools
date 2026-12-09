@@ -33,6 +33,7 @@
 #   host-perf-audit.py --install-timer         that check every hour, with an alert by e-mail when something is new
 #   host-perf-audit.py --guest-run --guests 101,105,433   nginx-hardening.sh --update in these guests, outputs kept for analysis
 #   host-perf-audit.py --guest-sync --guest-run --guests all   the suite copied to every guest first, then the same
+#   host-perf-audit.py --repo-init --guests 101,105             rlq-admin-tools and rlq-odoo-addons cloned or updated in these guests
 import argparse
 import datetime
 import glob
@@ -48,7 +49,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.33.20261208.080034"
+__version__ = "1.34.20261209.082058"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -149,7 +150,7 @@ def load_module(name):
 SYSPERF = load_module("_sysperf")
 IOLAT = load_module("_iolatency")          # 1.23: --io-latency (who waits for the disks, on which files)
 SCHEMA_CONFIG = {"CSV": ("csv", str), "DURATION": ("duration", str), "EXPORT_AI": ("export_ai", str), "GUEST_COMMAND": ("guest_command", str), "GUESTS": ("guests", str), "SYNC_GIT": ("sync_git", str), "SYNC_SOURCE": ("sync_source", str),
-                 "INSIDE": ("inside", bool), "INTERVAL": ("interval", float), "IO_LATENCY": ("io_latency", float), "NO_GUESTS": ("no_guests", bool), "TOP": ("top", int),
+                 "INSIDE": ("inside", bool), "INTERVAL": ("interval", float), "IO_LATENCY": ("io_latency", float), "NO_GUESTS": ("no_guests", bool), "REPO_ODOO_DIR": ("repo_odoo_dir", str), "TOP": ("top", int),
                  "VERBOSE": ("verbose", bool)}
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
 
@@ -2655,6 +2656,100 @@ def resolve_guests(spec, names, running):
     return res
 
 
+REPO_BASE_URL = os.environ.get("HOST_PERF_AUDIT_REPO_BASE_URL", "https://github.com/Rencontres-Linux-au-Quebec")   # 1.34: the tests only
+REPO_ODOO_DEFAULT = os.environ.get("HOST_PERF_AUDIT_ODOO_DIR", "/opt/rlq-odoo-addons")                              # 1.34: key REPO_ODOO_DIR
+
+
+def repo_init_script(folder, name):
+    """1.34: shell script that clones (when absent) or updates one repository of the GitHub organization.
+    Refused, without touching anything, when the folder is not a git clone or holds local changes (reset --hard would lose them).
+    Exit codes: 0 done, 3 folder not a clone, 4 clone or remote failed, 5 local changes, 6 git missing."""
+    q = shlex.quote
+    url = f"{REPO_BASE_URL}/{name}.git"
+    return (
+        f"umask 022; d={q(folder)}; u={q(url)}; "
+        'command -v git >/dev/null 2>&1 || { echo "REFUSED: git is not installed (apt install git)"; exit 6; }; '
+        'if [ ! -d "$d/.git" ]; then '
+        '  if [ -e "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ]; then echo "REFUSED: $d exists and is not a git clone"; exit 3; fi; '
+        '  git clone "$u" "$d" || { echo "FAILED: git clone $u"; exit 4; }; '
+        'fi; '
+        'git -C "$d" remote set-url origin "$u" || { echo "FAILED: remote set-url"; exit 4; }; '
+        # core.fileMode=false: the chmod below must not count as a local change
+        'if [ -n "$(git -C "$d" -c core.fileMode=false status --porcelain --untracked-files=no)" ]; then '
+        '  echo "REFUSED: local changes in $d (commit, stash or copy them first):"; '
+        '  git -C "$d" -c core.fileMode=false status --short --untracked-files=no | head -20; exit 5; fi; '
+        'git -C "$d" checkout main >/dev/null 2>&1 || { echo "FAILED: checkout main"; exit 4; }; '
+        'git -C "$d" fetch origin >/dev/null 2>&1 || { echo "FAILED: fetch origin"; exit 4; }; '
+        'git -C "$d" reset --hard origin/main >/dev/null 2>&1 || { echo "FAILED: reset to origin/main"; exit 4; }; '
+        'chmod a+rx "$d"/*.py 2>/dev/null; '
+        'echo "OK: $d at $(git -C "$d" rev-parse --short HEAD) ($u)"'
+    )
+
+
+def repo_init(args, names, running):
+    """1.34: --repo-init: clones or updates rlq-admin-tools (/opt/rlq-admin-tools) and rlq-odoo-addons (args.repo_odoo_dir) on this
+    host, or in the guests of --guests. Lists the plan, then asks « y » (--yes: no question; no terminal and no --yes: refused)."""
+    folders = [(SYNC_DEST_DEFAULT, "rlq-admin-tools"), (args.repo_odoo_dir or REPO_ODOO_DEFAULT, "rlq-odoo-addons")]
+    if args.guests:
+        targets = [(vmid, problem) for vmid, problem in resolve_guests(args.guests, names, running)]
+        if not targets:
+            eprint("ERROR: --repo-init: no guest given (--guests 101,105 or « all »).")
+            return 2
+    else:
+        targets = [("host", "")]
+    print("\nREPOSITORIES - clone or update to origin/main (local changes are never overwritten)")
+    for folder, name in folders:
+        print(f"  {name}: {folder}  <- {REPO_BASE_URL}/{name}.git")
+    todo = []
+    for vmid, problem in targets:
+        if vmid == "host":
+            todo.append((vmid, "host", "", ""))
+            continue
+        kind, name = names.get(vmid, ("?", ""))[:2]
+        if problem:
+            print(f"  {tag('warn')} {vmid} ({name or '?'}): left out — {problem}")
+            continue
+        todo.append((vmid, kind, name, ""))
+    if not todo:
+        return 2
+    if not args.yes:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            eprint("ERROR: --repo-init asks before changing anything: run it in a terminal or add --yes.")
+            return 2
+        try:
+            answer = input(f"  Update these repositories on {len(todo)} target(s)? [y/N]: ").strip().lower()
+        except (KeyboardInterrupt, EOFError):
+            answer = ""
+        if answer not in ("o", "oui", "y", "yes"):
+            print("  Nothing changed.")
+            return 2
+    failures = 0
+    for vmid, kind, name, _ in todo:
+        who = "this host" if vmid == "host" else f"{vmid} ({name or '?'})"
+        for folder, repo in folders:
+            script = repo_init_script(folder, repo)
+            if vmid == "host":
+                try:
+                    done = subprocess.run(["sh", "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          stdin=subprocess.DEVNULL, universal_newlines=True, errors="replace", timeout=900)
+                    code, out = done.returncode, done.stdout or ""
+                except (OSError, subprocess.SubprocessError) as exc:
+                    code, out = None, str(exc)
+            else:
+                code, out = guest_exec(vmid, kind, script, 900)
+            text = (out or "").strip()
+            summary = next((l for l in text.splitlines() if l.startswith(("OK:", "REFUSED:", "FAILED:"))), "no answer")
+            if code == 0:
+                print(f"  {tag('ok')} {who}: {summary[4:] if summary.startswith('OK: ') else summary}")
+            else:
+                failures += 1
+                print(f"  {tag('bad')} {who}: {repo} not updated (exit {code}) - {summary}")
+                for line in text.splitlines()[:25]:
+                    if not line.startswith("OK:"):
+                        print(f"      {line}")
+    return 1 if failures else 0
+
+
 def guest_run(args, names, running):
     """--guest-run: runs a command (default: nginx-hardening.sh --update) in the chosen guests, after checking that its program exists in each and
     after confirmation; every output is kept in /var/lib/host-perf-audit/guest-runs/DATE/ with a report.md to send for analysis.
@@ -3100,6 +3195,11 @@ def main():
     parser.add_argument("--no-guests", action="store_true", help="Do not measure each container / VM (cgroups)")
     parser.add_argument("--notify", action="store_true",
                         help="With --health: send the findings by e-mail and to the system journal when something is new (reminder after 24 hours; one message when all is back to normal)")
+    parser.add_argument("--repo-init", action="store_true",
+                        help="Clone (when missing) or update rlq-admin-tools and rlq-odoo-addons to origin/main, with --guests in the guests; "
+                             "refused when a folder holds local changes; asks first unless --yes")
+    parser.add_argument("--repo-odoo-dir", default=None, metavar="FOLDER",
+                        help="With --repo-init: folder of rlq-odoo-addons (default: /opt/rlq-odoo-addons); key REPO_ODOO_DIR")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--sync-git", default=None, choices=SYNC_GIT_MODES, metavar="MODE",
                         help="With --guest-sync: where the .git folder is copied: all, containers (default: a VM receives the copy in chunks through its agent, "
@@ -3110,7 +3210,7 @@ def main():
     parser.add_argument("--uninstall-timer", action="store_true", help="Remove the timer of --install-timer, then exit")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
     parser.add_argument("--version", action="version", version=f"host-perf-audit.py version {__version__}")
-    parser.add_argument("--yes", action="store_true", help="With --apply or --guest-run: without questions")
+    parser.add_argument("--yes", action="store_true", help="With --apply, --guest-run or --repo-init: without questions")
     if "--version" not in sys.argv[1:]:
         print(f"host-perf-audit.py v{__version__}")
     defaults, problems = I18N.defauts(parser, SCHEMA_CONFIG) if I18N else ({}, [])
@@ -3155,6 +3255,11 @@ def main():
         if args.guest_run and code != 2:
             code = max(code, guest_run(args, names, running))
         return code
+    if args.repo_init:                        # 1.34: clone or update the two repositories (here or in the guests)
+        if os.geteuid() != 0 and "HOST_PERF_AUDIT_PVE_DIR" not in os.environ:
+            eprint("ERROR: --repo-init needs root (/opt, pct exec, qm guest exec).")
+            return 2
+        return repo_init(args, guest_names() if args.guests else {}, guest_cgroups() if args.guests else {})
     if args.health:                           # 1.12: quick check, no measurement
         if os.geteuid() != 0:
             eprint("Limited rights: without root, smartctl, the ZFS commands and the guests are unreadable (sudo for a complete check).")
