@@ -873,3 +873,13 @@ msgstr "Usage: "
 
 msgid ".conf puis ~/."
 msgstr ".conf then ~/."
+
+# apps/_requis.sh arguments (2026-12-09): "COMMAND:PACKAGE:french|english", the language is chosen by apps/_requis.py: same text in both languages
+msgid "curl:curl:vérification des liens et téléchargement de LittleLink|link checks and download of LittleLink"
+msgstr "curl:curl:vérification des liens et téléchargement de LittleLink|link checks and download of LittleLink"
+
+msgid "openssl:openssl:mots de passe des pages protégées|passwords of the protected pages"
+msgstr "openssl:openssl:mots de passe des pages protégées|passwords of the protected pages"
+
+msgid "qrencode:qrencode:codes QR des pages|QR codes of the pages"
+msgstr "qrencode:qrencode:codes QR des pages|QR codes of the pages"

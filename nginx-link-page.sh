@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.66.20261209.065633"
+readonly SCRIPT_VERSION="1.67.20261209.075247"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -325,6 +325,13 @@ while [[ $# -gt 0 ]]; do
         *) echo "Argument inconnu : $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+# Missing software (rule of 2026-12-09, apps/_requis.sh): checked at startup, installed after a question (root, terminal);
+# without a terminal or without root, one line with the command, at most once a day. The program goes on in every case.
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+    requis_verifier "$SCRIPT_NAME.sh" "curl:curl:vérification des liens et téléchargement de LittleLink|link checks and download of LittleLink" "openssl:openssl:mots de passe des pages protégées|passwords of the protected pages" "qrencode:qrencode:codes QR des pages|QR codes of the pages"
+fi
 
 # 1.33: previous version of the pages: copied by --update before it installs, put back by --rollback (whatever the configuration)
 ETAT_DIR="${NGINX_LINK_PAGE_STATE_DIR:-/var/lib/$SCRIPT_NAME}"
