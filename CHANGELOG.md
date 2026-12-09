@@ -6733,6 +6733,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.155.20261208.203422 - PostgreSQL: fewer writes on ZFS, checkpoints every 30 minutes
+
+- Title: PostgreSQL: fewer writes on ZFS, checkpoints every 30 minutes.
+- Reason for the request: request of the administrator on 2026-12-08: fewer writes on the SATA disks of the Proxmox host (ZFS).
+- Changes: pg_moins_de_disque (step 17, PG_TUNING): checkpoint_timeout 15 -> 30 min; when the data folder is on ZFS, wal_recycle = off and wal_init_zero = off. doc/en/01-nginx-hardening.md, lang/nginx-hardening.en.po; test_nginx_hardening.py: new test.
+- Bugs fixed: symptom: wal_compression went back to off each time the file was rewritten for another value; diagnosis: the value already in use was written as a comment, even when it came from this very file; correction: a value of our file is written again.
+- Safeguards and edge cases: file system other than ZFS: the two settings are not written, and are removed if a copied file brought them; unknown file system or PostgreSQL 11 and older: nothing; a larger checkpoint_timeout set elsewhere is kept; after a crash, PostgreSQL can take longer to start.
+- Checks performed: pg_moins_de_disque run on a real PostgreSQL 16 (ZFS and another file system simulated, twice each); ShellCheck; test_i18n.
+- Action required: nginx-hardening.sh --update on DEV, then PROD (reload only for these settings, no restart).
+
 ### 2.154.20261208.134451 - Each message in one language only
 
 - Title: the messages shown in French and in English on the same line ("français / English") are now in one language only.

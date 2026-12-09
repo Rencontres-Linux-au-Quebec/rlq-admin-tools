@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.154.20261208.134451"
+readonly SCRIPT_VERSION="2.155.20261208.203422"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -5369,8 +5369,10 @@ fi
 
 # pg_moins_de_disque DROPIN CONF (2.91): PostgreSQL reads and writes less on the disks when it has memory: shared_buffers (its cache of the tables:
 # RAM / 10, 4 GB at most), effective_cache_size (RAM / 2: what the system caches, used by the planner only), work_mem (sorts in memory instead of
-# temporary files), maintenance_work_mem (vacuum, indexes), fewer checkpoints (checkpoint_timeout 15 min, max_wal_size 4 GB, min_wal_size 1 GB,
+# temporary files), maintenance_work_mem (vacuum, indexes), fewer checkpoints (checkpoint_timeout 30 min, max_wal_size 4 GB, min_wal_size 1 GB,
 # checkpoint_completion_target 0.9: writes spread out) and wal_compression. A value only goes UP (a larger value set by the administrator is kept).
+# 2.155: data folder on ZFS: wal_recycle and wal_init_zero off (PostgreSQL 12+): ZFS never writes in place, so filling a WAL file with zeros or reusing an
+# old one only adds writes. Elsewhere (ext4...) the two lines are left out, and removed from our file if a copy of another server brought them.
 # Everything is reloaded without restart, except shared_buffers: restart of PostgreSQL asked on a terminal (Odoo cut a few seconds), otherwise said.
 pg_moins_de_disque() {
     local dropin="$1" conf="$2" ram_mb sb_mb ecs_mb wm_mb mwm_mb now k v want cur actuel lignes=() diff=() redemarrer=0 rep=""
@@ -5384,12 +5386,12 @@ pg_moins_de_disque() {
     # on DEV); only a value set ELSEWHERE (postgresql.conf, another file) and larger is kept
     local nos
     nos=$(pg_sql "SELECT string_agg(name, ' ') FROM pg_settings WHERE sourcefile LIKE '%/91-nginx-hardening-memory.conf'" 2>/dev/null) || nos=""
-    now=$(pg_sql "SELECT 'shared_buffers=' || pg_size_bytes(current_setting('shared_buffers')) / 1048576 UNION ALL SELECT 'effective_cache_size=' || pg_size_bytes(current_setting('effective_cache_size')) / 1048576 UNION ALL SELECT 'work_mem=' || pg_size_bytes(current_setting('work_mem')) / 1048576 UNION ALL SELECT 'maintenance_work_mem=' || pg_size_bytes(current_setting('maintenance_work_mem')) / 1048576 UNION ALL SELECT 'max_wal_size=' || pg_size_bytes(current_setting('max_wal_size')) / 1048576 UNION ALL SELECT 'min_wal_size=' || pg_size_bytes(current_setting('min_wal_size')) / 1048576 UNION ALL SELECT 'checkpoint_timeout=' || setting FROM pg_settings WHERE name = 'checkpoint_timeout' UNION ALL SELECT 'checkpoint_completion_target=' || (setting::numeric * 100)::int FROM pg_settings WHERE name = 'checkpoint_completion_target' UNION ALL SELECT 'wal_compression=' || current_setting('wal_compression')" 2>/dev/null) || now=""
+    now=$(pg_sql "SELECT 'shared_buffers=' || pg_size_bytes(current_setting('shared_buffers')) / 1048576 UNION ALL SELECT 'effective_cache_size=' || pg_size_bytes(current_setting('effective_cache_size')) / 1048576 UNION ALL SELECT 'work_mem=' || pg_size_bytes(current_setting('work_mem')) / 1048576 UNION ALL SELECT 'maintenance_work_mem=' || pg_size_bytes(current_setting('maintenance_work_mem')) / 1048576 UNION ALL SELECT 'max_wal_size=' || pg_size_bytes(current_setting('max_wal_size')) / 1048576 UNION ALL SELECT 'min_wal_size=' || pg_size_bytes(current_setting('min_wal_size')) / 1048576 UNION ALL SELECT 'checkpoint_timeout=' || setting FROM pg_settings WHERE name = 'checkpoint_timeout' UNION ALL SELECT 'checkpoint_completion_target=' || (setting::numeric * 100)::int FROM pg_settings WHERE name = 'checkpoint_completion_target' UNION ALL SELECT 'wal_compression=' || current_setting('wal_compression') UNION ALL SELECT name || '=' || setting FROM pg_settings WHERE name IN ('wal_recycle', 'wal_init_zero', 'data_directory')" 2>/dev/null) || now=""
     [[ -n "$now" ]] || { warn "PostgreSQL : réglages de mémoire illisibles — non vérifié."; return 0; }
     # key=wanted value (MB, seconds, % for the target)|line written in the file
     for k in "shared_buffers=$sb_mb|shared_buffers = ${sb_mb}MB" "effective_cache_size=$ecs_mb|effective_cache_size = ${ecs_mb}MB" "work_mem=$wm_mb|work_mem = ${wm_mb}MB" \
              "maintenance_work_mem=$mwm_mb|maintenance_work_mem = ${mwm_mb}MB" "max_wal_size=4096|max_wal_size = 4GB" "min_wal_size=1024|min_wal_size = 1GB" \
-             "checkpoint_timeout=900|checkpoint_timeout = 15min" "checkpoint_completion_target=90|checkpoint_completion_target = 0.9"; do
+             "checkpoint_timeout=1800|checkpoint_timeout = 30min" "checkpoint_completion_target=90|checkpoint_completion_target = 0.9"; do
         v="${k%%|*}"; want="${v#*=}"; v="${v%%=*}"
         cur=$(printf '%s\n' "$now" | sed -n "s/^$v=//p" | head -1)
         if [[ " $nos " == *" $v "* ]]; then
@@ -5404,7 +5406,21 @@ pg_moins_de_disque() {
         fi
     done
     actuel=$(printf '%s\n' "$now" | sed -n 's/^wal_compression=//p' | head -1)
-    if [[ "$actuel" == "off" ]]; then lignes+=("wal_compression = on"); diff+=("wal_compression off → on"); else lignes+=("# wal_compression : $actuel, gardé"); fi
+    if [[ "$actuel" == "off" ]]; then lignes+=("wal_compression = on"); diff+=("wal_compression off → on")
+    elif [[ " $nos " == *" wal_compression "* ]]; then lignes+=("wal_compression = $actuel")      # 2.155: ours: written again (it was lost when the file was rewritten)
+    else lignes+=("# wal_compression : $actuel, gardé"); fi
+    local fs_type
+    fs_type="${NGINX_HARDENING_PG_FSTYPE:-$(stat -f -c %T -- "$(printf '%s\n' "$now" | sed -n 's/^data_directory=//p' | head -1)" 2>/dev/null)}" || fs_type=""
+    for v in wal_recycle wal_init_zero; do
+        actuel=$(printf '%s\n' "$now" | sed -n "s/^$v=//p" | head -1)
+        [[ -n "$actuel" ]] || continue                                  # PostgreSQL 11 or older
+        if [[ "$fs_type" == "zfs" ]]; then
+            lignes+=("$v = off")
+            if [[ "$actuel" != "off" ]]; then diff+=("$v on → off (ZFS)"); fi
+        elif [[ -n "$fs_type" && " $nos " == *" $v "* ]]; then
+            diff+=("$v off → on ($fs_type)")
+        fi
+    done
     if (( ${#diff[@]} == 0 )); then
         pass "PostgreSQL : mémoire et points de contrôle déjà réglés pour ${ram_mb} $U_MEM (shared_buffers, work_mem, max_wal_size...) : peu d'accès au disque."
         return 0

@@ -1504,7 +1504,7 @@ class JournalEtPostgres283(BaseNginxHardening):
         self.assertIn("effective_cache_size 4096 → 16384", out)
         self.assertIn("work_mem 4 → 16", out)
         self.assertNotIn("maintenance_work_mem 2048", out)                               # 2048 > 1024: kept
-        self.assertIn("checkpoint_timeout 300 → 900", out)
+        self.assertIn("checkpoint_timeout 300 → 1800", out)
         self.assertIn("wal_compression off → on", out)
         self.assertIn("91-nginx-hardening-memory.conf (shared_buffers : redémarrage de PostgreSQL)", out)
 
@@ -1522,6 +1522,23 @@ class JournalEtPostgres283(BaseNginxHardening):
         self.assertIn("shared_buffers 3276 → 1638", out)                            # ours: down for 16 GB
         self.assertIn("effective_cache_size 16384 → 8192", out)
         self.assertNotIn("work_mem 32", out)                                         # 32 MB set elsewhere: kept
+
+    def test_2155_wal_files_on_zfs(self):
+        """2.155: data folder on ZFS: wal_recycle and wal_init_zero off; elsewhere untouched, and removed when they come from our file; unknown file system: nothing."""
+        self.env["NGINX_HARDENING_MEMINFO"] = self.write("meminfo", "MemTotal:       33554432 kB\n")
+        for fs_type, ours, current, expected, refused in (("zfs", "", "on", "wal_recycle on → off (ZFS) ; wal_init_zero on → off (ZFS)", "off → on"),
+                                                          ("ext2/ext3", "", "on", "", "wal_recycle"), ("zfs", "wal_recycle wal_init_zero", "off", "", "wal_recycle"),
+                                                          ("ext2/ext3", "wal_recycle wal_init_zero", "off", "wal_recycle off → on (ext2/ext3)", "ZFS)")):
+            with self.subTest(fs_type=fs_type, ours=ours):
+                body = (f'case "$*" in *sourcefile*) echo "{ours}" ;; *pg_size_bytes*) printf \'%s\\n\' shared_buffers=9999 effective_cache_size=99999 work_mem=99 '
+                        'maintenance_work_mem=2048 max_wal_size=4096 min_wal_size=1024 checkpoint_timeout=1800 checkpoint_completion_target=90 wal_compression=on '
+                        f'wal_recycle={current} wal_init_zero={current} data_directory=/nowhere ;; '
+                        '*) printf \'%s\\n\' log_min_duration_statement=2000 log_lock_waits=on log_autovacuum_min_duration=250 log_temp_files=10240 '
+                        'config_file=/etc/postgresql/18/main/postgresql.conf ;; esac')
+                self.env.update(NGINX_HARDENING_PSQL=self.mock("fakepsql4", body), NGINX_HARDENING_PG_FSTYPE=fs_type)
+                out = self.etape(re.sub(r"\x1b\[[0-9;]*m", "", self.setup("--check")), 17)
+                self.assertIn(expected or "mémoire et points de contrôle déjà réglés", out)
+                self.assertNotIn(refused, out)
 
     def test_283_journal_systemd_persistant(self):
         journald = os.path.dirname(self.path("journald", "x"))
