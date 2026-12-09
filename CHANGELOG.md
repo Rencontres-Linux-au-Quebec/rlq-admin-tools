@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.19.20261209.121525 - Docker score by criticality: gosu and internal databases
+
+- Motif: Martial's report on the BBB server (VM 430). The CVEs of the Go standard library reported for postgres, redis and greenlight come from gosu, a small binary that only switches user at container start and listens on no port. Standard bbb-install.sh installs expose PostgreSQL and Redis only on the internal Docker network; only Greenlight and Keycloak get HTTP traffic (through Nginx). The score did not take this into account.
+- Changes: DOCKER_LOCAL_BINARIES (default gosu): the vulnerabilities of these Go binaries (Trivy type gobinary) are not counted in the image score; the report says how many there are. DOCKER_INTERNAL_IMAGES (default postgres, redis, mariadb, mysql, mongo, memcached, rabbitmq): these images use DOCKER_SCORE_RULES_INTERNAL (2 points per fixable critical, 1 per fixable high up to 10, 1 per critical without fix up to 10) instead of DOCKER_SCORE_RULES (5, 1 up to 30, 2 up to 20). Greenlight and Keycloak keep the normal rules. Functions: image_repo_name, docker_image_score, collect_docker, TRIVY_SUMMARY, TRIVY_SCAN. Files touched: pve-security-audit.py.
+- Bugs corrected: none. The score was too severe for images without external exposure (symptom: postgres 40 % and redis 40 % in the report of 2026-12-09, with the deductions only for Go CVEs of gosu).
+- Guards and edge cases: only the Trivy type gobinary is excluded, and only when the file name matches a listed binary, so a package of the same name in an OS package is still counted. The internal list is by repository name (after the last /, before the tag): a database exposed on a public port must be removed from DOCKER_INTERNAL_IMAGES. Greenlight and Keycloak are not in the list, because they receive external HTTP traffic. Vulnerabilities of the local binaries still appear in the report count, not in the score.
+- Checks: 12 unit tests of test_pve_security_audit.py OK; scoring checked on a fake Trivy file (gosu CVEs excluded, internal image 98 instead of 95 for one fixable critical), image_repo_name on registry paths and digests.
+- Action required: none for the default behaviour. To change the lists: DOCKER_INTERNAL_IMAGES and DOCKER_LOCAL_BINARIES in /etc/default/pve-security-audit.conf (key names listed in the header of the program). The documentation (fr/en) for these two keys is not updated yet.
+
 ### 1.18.20261209.080820 - --docker-purge N: keep the rollback images of the N most recent versions
 
 - Title: new option `--docker-purge N`, which deletes the rollback images of the old versions of each Docker Compose project and keeps the N most recent.
