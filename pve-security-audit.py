@@ -62,7 +62,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.15.20261208.065511"
+__version__ = "1.16.20261208.230757"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -85,7 +85,7 @@ MAX_IMAGES = 40
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/%s"
 CVE_DATES_FILE = "cve-dates.json"         # 1.11: NVD publication and modification dates of each CVE, in CACHE_DIR
 CVE_DATES_TTL = 7 * 86400                 # a cached date is checked again after 7 days (the modification date can change)
-CVE_DATES = {}                            # {CVE id: {"published": "YYYY-MM-DD", "modified": "YYYY-MM-DD", "missing": bool, "checked": epoch}}
+CVE_DATES = {}                            # {CVE id: {"published", "modified", "score", "severity", "missing": bool, "checked": epoch}}
 # 1.15: colour of a score by value (lowest bound, styles): 100 bold green, 90-99 green, 75-89 bold yellow, 50-74 bold red,
 # below 50 red on reverse video. Every percentage of the report follows it (table, machines, Docker, global).
 SCORE_BANDS = ((100, ("green", "bold")), (90, ("green",)), (75, ("yellow", "bold")), (50, ("red", "bold")),
@@ -158,8 +158,12 @@ for v in found:
     elif sev == "CRITICAL":
         out["open_critical"] += 1
     if len(out["examples"]) < 6:
+        cvss = v.get("CVSS") or {}
+        sources = [cvss.get(key) for key in ("nvd", "ghsa", "redhat")] + list(cvss.values())
+        score = next((s.get("V3Score") or s.get("V2Score") for s in sources if isinstance(s, dict)
+                      and (s.get("V3Score") or s.get("V2Score"))), None)
         out["examples"].append([v.get("VulnerabilityID", ""), v.get("PkgName", ""), v.get("InstalledVersion", ""),
-                                v.get("FixedVersion", ""), sev])
+                                v.get("FixedVersion", ""), sev, score])
 print("SCAN " + json.dumps(out))
 '''
 # 1.11: the error lines of Trivy (FATAL or ERROR, otherwise its last lines) are printed as TRIVY_ERR <line> when it fails.
@@ -268,6 +272,10 @@ MESSAGES = {
     "col_fixed": ("Corrigée", "Fixed"),
     "col_published": ("Publiée", "Published"),
     "col_modified": ("Modifiée", "Modified"),
+    "col_score": ("CVSS /10", "CVSS /10"),
+    "col_restart_name": ("Service ou processus", "Service or process"),
+    "col_restart_state": ("État", "State"),
+    "col_restart_pid": ("PID", "PID"),
     "fixable_docker": ("%d (APT) ; images Docker : %d dans %d image(s)", "%d (APT); Docker images: %d in %d image(s)"),
     "warn_cve_dates_max": ("Dates NVD : %d CVE non consultées (limite CVE_DATES_MAX=%d), elles le seront aux prochains audits",
                            "NVD dates: %d CVE not looked up (limit CVE_DATES_MAX=%d), they will be at the next audits"),
@@ -276,10 +284,9 @@ MESSAGES = {
                         "present, images not scanned: Trivy vulnerability database not downloaded (internet access of the machine?): %s"),
     "score_docker": ("images Docker avec failles critiques ou hautes corrigeables", "Docker images with fixable critical or high vulnerabilities"),
     "restart_none": ("aucun", "none"),
-    "restart_service": ("%s (%s, utilise un fichier remplacé par une mise à jour)",
-                        "%s (%s, uses a file replaced by an update)"),
-    "restart_process": ("processus %s (pid %s) utilise un fichier remplacé par une mise à jour",
-                        "process %s (pid %s) uses a file replaced by an update"),
+    "restart_why": ("Chacun utilise encore un fichier remplacé par une mise à jour",
+                    "Each one still uses a file replaced by an update"),
+    "restart_kind_process": ("processus %s", "process %s"),
     "restart_note": ("Redémarrage à planifier hors des heures d'utilisation : le programme ne redémarre aucun service",
                      "Plan the restart outside the usage hours: the program restarts no service"),
     "label_applied": ("Mises à jour de sécurité installées par le programme", "Security updates installed by the program"),
@@ -1221,7 +1228,8 @@ def save_cve_dates(settings, dates):
 
 
 def nvd_cve_dates(cve_id, settings):
-    """(published, modified) of one CVE from NVD, ("", "") when NVD does not know it; raises SourceError."""
+    """(published, modified, severity, score) of one CVE from NVD, ("", "", "", None) when NVD does not know it;
+    raises SourceError. 1.16: the CVSS base score (out of 10) and its severity come with the dates."""
     headers = {"User-Agent": SCRIPT_NAME + "/" + __version__}
     if settings.nvd_key:
         headers["apiKey"] = settings.nvd_key
@@ -1231,15 +1239,16 @@ def nvd_cve_dates(cve_id, settings):
             data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            return "", ""
+            return "", "", "", None
         raise SourceError("HTTP %s" % exc.code)
     except (OSError, ValueError) as exc:
         raise SourceError(str(exc))
     for item in data.get("vulnerabilities", []):
         cve = item.get("cve", {})
         if cve.get("id") == cve_id:
-            return cve.get("published", "")[:10], cve.get("lastModified", "")[:10]
-    return "", ""
+            severity, score = cvss_severity(cve)
+            return cve.get("published", "")[:10], cve.get("lastModified", "")[:10], severity, score
+    return "", "", "", None
 
 
 def run_cve_dates(targets, watch, settings, warnings):
@@ -1253,11 +1262,14 @@ def run_cve_dates(targets, watch, settings, warnings):
     now = time.time()
     for cve in watch:
         CVE_DATES[cve["id"]] = {"published": cve["published"], "modified": cve.get("modified", ""),
+                                "severity": cve.get("severity", ""), "score": cve.get("score"),
                                 "missing": False, "checked": now}
     if not settings.cve_dates:
         return
+    # 1.16: an entry cached before 1.16 has no "score" key: it is looked up again once to get its CVSS score
     todo = [cve_id for cve_id in displayed_cve_ids(targets)
-            if now - (CVE_DATES.get(cve_id) or {}).get("checked", 0) > CVE_DATES_TTL]
+            if now - (CVE_DATES.get(cve_id) or {}).get("checked", 0) > CVE_DATES_TTL
+            or not (CVE_DATES.get(cve_id) or {}).get("missing", True) and "score" not in CVE_DATES[cve_id]]
     if settings.offline:
         todo = []
     asked = 0
@@ -1266,11 +1278,12 @@ def run_cve_dates(targets, watch, settings, warnings):
             time.sleep(0.8 if settings.nvd_key else 6.5)              # NVD rate limit
         asked += 1
         try:
-            published, modified = nvd_cve_dates(cve_id, settings)
+            published, modified, severity, score = nvd_cve_dates(cve_id, settings)
         except SourceError as exc:
             warnings.append(tr("warn_source", "NVD " + cve_id, exc))
             break                                                     # NVD unreachable or limit reached: stop here
-        CVE_DATES[cve_id] = {"published": published, "modified": modified, "missing": not published, "checked": time.time()}
+        CVE_DATES[cve_id] = {"published": published, "modified": modified, "severity": severity, "score": score,
+                             "missing": not published, "checked": time.time()}
     if len(todo) > settings.cve_dates_max:
         warnings.append(tr("warn_cve_dates_max", len(todo) - settings.cve_dates_max, settings.cve_dates_max))
     try:
@@ -1373,6 +1386,21 @@ def cve_date_columns(identifier):
     return dates.get("published") or "-", dates.get("modified") or "-"
 
 
+def score_text(score):
+    """1.16: a CVSS base score out of 10 with one decimal ("9.8"), "-" when unknown."""
+    try:
+        return "%.1f" % float(score)
+    except (TypeError, ValueError):
+        return "-"
+
+
+def cve_score_columns(identifier, fallback_score=None, fallback_severity=""):
+    """1.16: (CVSS score /10, severity) of an identifier: NVD first (cache), then the scanner's own value (Trivy)."""
+    data = CVE_DATES.get(identifier) or {}
+    score = data.get("score") if data.get("score") is not None else fallback_score
+    return score_text(score), (data.get("severity") or fallback_severity or "-")
+
+
 def table_lines(header, rows, indent="        ", width_rows=None):
     """1.12: rows aligned in columns under their header (the last column is not padded); width_rows: the rows
     that set the widths (all the tables of a machine share them), rows by default."""
@@ -1387,9 +1415,11 @@ def table_lines(header, rows, indent="        ", width_rows=None):
 def finding_lines(finding):
     """The finding on one line, then its identifiers in columns: identifier, link, then the NVD dates (1.12)."""
     lines = ["    - " + describe_finding(finding)]
-    rows = [[identifier_cell(identifier)] + list(cve_date_columns(identifier)) for identifier in finding["ids"][:4]]
-    if rows:
-        lines.extend(table_lines([tr("col_id"), tr("col_published"), tr("col_modified")], rows))
+    rows = [list(cve_score_columns(identifier)) + [identifier_cell(identifier)] + list(cve_date_columns(identifier))
+            for identifier in finding["ids"][:4]]
+    if rows:                                         # 1.16: CVSS score out of 10 and severity first
+        lines.extend(table_lines([tr("col_score"), tr("col_severity"), tr("col_id"), tr("col_published"),
+                                  tr("col_modified")], rows))
     if len(finding["ids"]) > 4:
         lines.append("        " + tr("more_items", len(finding["ids"]) - 4))
     return lines
@@ -1497,16 +1527,19 @@ def render_target(target):
         else:
             value = "%d image(s)%s" % (len(docker["images"]), " (" + tr("docker_installed") + ")" if docker["installed"] else "")
         lines.append(row(tr("label_docker"), value))
-        header = [tr("col_severity"), tr("col_id"), tr("col_package"), tr("col_installed"),
+        header = [tr("col_score"), tr("col_severity"), tr("col_id"), tr("col_package"), tr("col_installed"),
                   tr("col_fixed"), tr("col_published"), tr("col_modified")]
         tables = {}
         for index, image in enumerate(docker["images"]):
             rows, seen = [], set()
-            for vuln_id, package, installed, fixed, severity in image.get("examples", []):
+            for example in image.get("examples", []):
+                vuln_id, package, installed, fixed, severity = example[:5]
+                trivy_score = example[5] if len(example) > 5 else None      # 1.16: older summaries have no score
                 if (vuln_id, package, installed, fixed) in seen:              # 1.12: the same row twice is shown once
                     continue
                 seen.add((vuln_id, package, installed, fixed))
-                rows.append([severity, identifier_cell(vuln_id), package, installed, fixed or tr("docker_nofix")]
+                score = score_text(trivy_score) if trivy_score is not None else cve_score_columns(vuln_id)[0]
+                rows.append([score, severity, identifier_cell(vuln_id), package, installed, fixed or tr("docker_nofix")]
                             + list(cve_date_columns(vuln_id)))
             tables[index] = rows
         all_rows = [item for rows in tables.values() for item in rows]
@@ -1525,12 +1558,14 @@ def render_target(target):
         lines.append(row(tr("label_docker"), tr("docker_absent")))
     services = [item for item in target.restart if item[2] != "inactive"]
     lines.append(row(tr("label_restart"), str(len(services)) if services else tr("restart_none")))
-    for kind, name, state in services[:MAX_FINDINGS]:
-        if kind == "SVC":
-            lines.append("    - " + tr("restart_service", name, state))
-        else:
-            lines.append("    - " + tr("restart_process", name, state))
-    if services:
+    if services:                                     # 1.16: one aligned table instead of one sentence per line
+        lines.append("    " + tr("restart_why") + " :")
+        rows = [[name, state, "-"] if kind == "SVC" else [tr("restart_kind_process", name), "-", state]
+                for kind, name, state in services[:MAX_FINDINGS]]
+        lines.extend(table_lines([tr("col_restart_name"), tr("col_restart_state"), tr("col_restart_pid")], rows,
+                                 indent="      "))
+        if len(services) > MAX_FINDINGS:
+            lines.append("      " + tr("more_items", len(services) - MAX_FINDINGS))
         lines.append("    " + tr("restart_note"))
     score, deductions = target.security_score()
     lines.append(row(tr("label_score"), "%d %%" % score))
@@ -1614,7 +1649,7 @@ def render_report(targets, watch, watch_stats, settings, warnings, update_needed
         for cve in watch[:50]:
             lines.append("  %s" % cve["id"])
             lines.append("      %s%s" % (cve["url"], cve_dates_text(cve["id"])))
-            lines.append("      [%s %s] %s : %s" % (cve["severity"], cve["score"],
+            lines.append("      [%s %s/10] %s : %s" % (cve["severity"], score_text(cve["score"]),
                                                     "; ".join(cve["affects"][:3]), cve["summary"]))
     else:
         lines.append("  " + tr("watch_none"))
@@ -1950,6 +1985,7 @@ def main(argv=None):
             "targets": [target.to_dict() for target in targets],
             "global_security_score": global_score(targets), "global_docker_score": global_docker_score(targets),
             "cve_watch": watch, "cve_dates": {key: {"published": value.get("published", ""), "modified": value.get("modified", ""),
+                                                    "cvss_score": value.get("score"), "severity": value.get("severity", ""),
                                                     "in_nvd": not value.get("missing")}
                                               for key, value in sorted(CVE_DATES.items()) if key in shown_ids},
             "warnings": warnings,

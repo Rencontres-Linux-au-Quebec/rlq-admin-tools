@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.16.20261208.230757 - CVSS score out of 10 for each CVE, services to restart in columns
+
+- Title: each vulnerability shows its CVSS base score out of 10 and its NVD severity; the services and processes to restart are listed in an aligned table.
+- Reason for the request: the report listed the CVE of each fixable package without any score, so the administrator could not tell whether a fix was really critical; the lines "(active, utilise un fichier remplacé par une mise à jour)" repeated the same sentence on every line and were hard to read.
+- Changes: `nvd_cve_dates()` also returns the severity and the CVSS base score (`cvss_severity()`, CVSS 3.1, then 3.0, then 2); `CVE_DATES` (cache `cve-dates.json`) keeps `score` and `severity`, also for the CVE of the watch; `run_cve_dates()` looks up again, once, an entry cached before this version (no `score` key); new `score_text()` and `cve_score_columns()`; `finding_lines()`: new columns "CVSS /10" and "Gravité" before the identifier; Docker tables: new "CVSS /10" column, from Trivy (`TRIVY_SUMMARY` now keeps the V3 score, NVD source first, then GHSA, then Red Hat) or from NVD; CVE watch: `[CRITICAL 9.1/10]`; `render_target()`: services to restart as a table (Service ou processus, État, PID) under one line "Chacun utilise encore un fichier remplacé par une mise à jour", with the count of the lines not shown; messages `restart_service` and `restart_process` replaced by `restart_why`, `restart_kind_process`, `col_restart_*`, new `col_score`; JSON `cve_dates`: `cvss_score` and `severity`. Files: pve-security-audit.py, doc/fr and doc/en 24-pve-security-audit.md. `__version__` set to 1.16.20261208.230757.
+- Bugs fixed: none.
+- Safeguards and edge cases: a CVE unknown to NVD, a USN, a TEMP or GHSA identifier without score shows "-"; a Trivy summary from an older run (5 fields) is still read; the first run after the update looks up the cached CVE again, within `CVE_DATES_MAX` per run (the others the next runs); `--offline` uses the cache only (score "-" until the next online run); more than MAX_FINDINGS services: "... N autre(s) entrée(s)".
+- Checks performed: py_compile; `--version`; rendering of a finding (CVE with score, CVE outside NVD, CVE not looked up yet) and of the restart table (service and process); tests test_conventions and test_docs.
+- Action required: none. The first audit after the update is slower (NVD lookups for the scores of the CVE already cached).
+
 ### 1.15.20261208.065511 - Docker images score, score colours by value
 
 - Title: a score for the vulnerabilities of the Docker images (per image, per machine, global) and colours of every percentage by its value.
