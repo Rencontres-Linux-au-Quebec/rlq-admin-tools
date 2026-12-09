@@ -772,9 +772,6 @@ msgstr "  Options: backups in "
 msgid ") aux heures "
 msgstr ") at "
 
-msgid " · copie hors du serveur : "
-msgstr " · copy off the server: "
-
 msgid "Sauvegarde de "
 msgstr "Backup of "
 
