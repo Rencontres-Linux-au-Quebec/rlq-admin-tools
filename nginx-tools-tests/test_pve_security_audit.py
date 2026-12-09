@@ -1,0 +1,297 @@
+"""pve-security-audit.py (1.17): Docker update with database backup and rollback, restart decisions and restarts.
+
+A fake docker (state in a JSON file) runs one Compose project like the one of bbb-install: greenlight, postgres and redis.
+The machine is the local one (transport local), so the shell commands of the program really run, with the fake tools first in
+the PATH: backup (compose files, .env, tags, dump checked by its last line, manifest), pull, up -d, wait, rollback (images and
+compose files put back, database restored with the services stopped), automatic rollback when a container does not start,
+no image deleted, list of the backups. Restarts: decision of each item (sessions, LXC, VM, dbus, RESTART_EXCLUDE) and
+systemctl restart of the units chosen, the one that carries the command link last."""
+# Environment of these tests, read by run-all.sh: commun (every server), odoo or bbb.
+ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
+import importlib.util
+import json
+import os
+import unittest
+
+from helpers import EnvTest, script_path
+
+DOCKER = r'''#!/usr/bin/env python3
+import json, os, re, sys
+STATE = os.environ["FAKE_DOCKER_STATE"]
+st = json.load(open(STATE))
+a = sys.argv[1:]
+def save():
+    json.dump(st, open(STATE, "w"))
+def log(text):
+    open(STATE + ".log", "a").write(text + "\n")
+def render(fmt, c):
+    out = fmt.replace("{{.Names}}", c["name"]).replace("{{.Image}}", c["image"]).replace("{{.State}}", c["state"])
+    out = out.replace("{{.Status}}", c.get("status", "Up 1 minute"))
+    labels = {"com.docker.compose.project": c.get("project", ""), "com.docker.compose.service": c.get("service", ""),
+              "com.docker.compose.project.working_dir": st["wd"] if c.get("project") else "",
+              "com.docker.compose.project.config_files": st["files"] if c.get("project") else ""}
+    return re.sub(r'\{\{\.Label "([^"]+)"\}\}', lambda m: labels.get(m.group(1), ""), out)
+if a[:1] == ["info"]:
+    sys.exit(0)
+if a[:2] == ["compose", "version"]:
+    sys.exit(0)
+if a[:1] == ["ps"]:
+    fmt = a[a.index("--format") + 1]
+    project = next((x.split("=", 2)[2] for x in a if x.startswith("label=com.docker.compose.project=")), None)
+    for c in st["containers"]:
+        if project is None or c.get("project") == project:
+            print(render(fmt, c))
+    sys.exit(0)
+if a[:1] == ["inspect"]:
+    print(next(c["id"] for c in st["containers"] if c["name"] == a[-1]))
+    sys.exit(0)
+if a[:1] == ["tag"]:
+    src, dst = a[1], a[2]
+    st["images"][dst] = st["images"].get(src, src)
+    log("tag %s %s" % (src, dst))
+    save()
+    sys.exit(0)
+if a[:1] == ["image"] or a[:1] == ["rmi"]:
+    log("DELETE " + " ".join(a))
+    sys.exit(0)
+if a[:1] == ["exec"]:
+    command = a[-1]
+    name = a[2] if a[1] == "-i" else a[1]
+    if "pg_dumpall" in command:
+        if os.environ.get("FAKE_DUMP_FAIL"):
+            print("pg_dumpall: error: connection failed", file=sys.stderr)
+            sys.exit(1)
+        print("-- database content " + st["db"])
+        print("-- PostgreSQL database cluster dump complete")
+        print("")
+        sys.exit(0)
+    if "pg_isready" in command:
+        sys.exit(0)
+    if "psql" in command:
+        data = sys.stdin.read()
+        st["db"] = re.search(r"database content (\S+)", data).group(1)
+        log("restore " + name + " " + st["db"])
+        save()
+        sys.exit(0)
+    sys.exit(0)
+if a[:1] == ["compose"]:
+    project = a[a.index("-p") + 1]
+    verb = [x for x in a[1:] if x in ("pull", "up", "stop")][0]
+    log("compose " + " ".join(a[a.index(verb):]))
+    if verb == "pull":
+        if os.environ.get("FAKE_PULL_RC", "0") != "0":
+            print("pull access denied", file=sys.stderr)
+            sys.exit(int(os.environ["FAKE_PULL_RC"]))
+        for ref, new in st["pull"].items():
+            st["images"][ref] = new
+        save()
+        sys.exit(0)
+    services = None
+    if "--no-deps" in a:
+        services = [a[-1]]
+    for c in st["containers"]:
+        if c.get("project") != project or (services and c["service"] not in services):
+            continue
+        if verb == "stop":
+            c["state"] = "exited"
+            continue
+        new = st["images"].get(c["image"], c["id"])
+        c["id"] = new
+        broken = os.environ.get("FAKE_BROKEN_ID")
+        c["state"] = "exited" if broken and new == broken else "running"
+        if verb == "up" and c["service"] == "greenlight" and c["state"] == "running" and new != "sha256:gl1":
+            st["db"] = "migrated-by-" + new
+    save()
+    sys.exit(0)
+print("unexpected docker " + " ".join(a), file=sys.stderr)
+sys.exit(2)
+'''
+
+SYSTEMCTL = r'''#!/bin/sh
+echo "$*" >> "$FAKE_SYSTEMCTL_LOG"
+case "$1" in
+  is-active) echo active ;;
+  *) exit 0 ;;
+esac
+'''
+
+
+def load_program():
+    spec = importlib.util.spec_from_file_location("pve_security_audit", script_path("pve-security-audit.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Base(EnvTest):
+    def setUp(self):
+        super().setUp()
+        self.p = load_program()
+        self.p.QUIET = True
+        self.p.LANG = "en"
+        self.p.time.sleep = lambda seconds: None       # no wait in the tests (wait_running, recheck)
+        old_path = os.environ["PATH"]
+        os.environ["PATH"] = self.env["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        self.backup_root = os.path.join(self.d, "backups")
+        cfg = {"DOCKER_BACKUP_DIR": self.backup_root, "DOCKER_HEALTH_WAIT": "10", "REPORT_DIR": os.path.join(self.d, "reports"),
+               "RESTART_EXCLUDE": "nginx"}
+        self.settings = self.p.Settings(cfg, [])
+        self.target = self.p.Target("vm", "430", "bbb30", "local")
+
+
+class DockerUpdate(Base):
+    def setUp(self):
+        super().setUp()
+        self.wd = os.path.join(self.d, "greenlight-v3")
+        os.makedirs(self.wd)
+        self.compose_file = self.write("greenlight-v3/docker-compose.yml", "services:\n  postgres:\n    image: postgres:14.6-alpine3.17\n")
+        self.write("greenlight-v3/.env", "SECRET=1\n")
+        self.state = os.path.join(self.d, "docker.json")
+        containers = [
+            {"name": "greenlight-v3", "project": "greenlight-v3", "service": "greenlight", "image": "bigbluebutton/greenlight:v3", "id": "sha256:gl1", "state": "running"},
+            {"name": "postgres", "project": "greenlight-v3", "service": "postgres", "image": "postgres:14.6-alpine3.17", "id": "sha256:pg1", "state": "running"},
+            {"name": "redis", "project": "greenlight-v3", "service": "redis", "image": "redis:6.2-alpine3.17", "id": "sha256:rd1", "state": "running"},
+            {"name": "bbb-soffice", "project": "", "service": "", "image": "bbb-soffice", "id": "sha256:so1", "state": "exited"}]
+        images = {"bigbluebutton/greenlight:v3": "sha256:gl1", "postgres:14.6-alpine3.17": "sha256:pg1", "redis:6.2-alpine3.17": "sha256:rd1"}
+        with open(self.state, "w") as f:
+            json.dump({"containers": containers, "images": images, "pull": {"bigbluebutton/greenlight:v3": "sha256:gl2"},
+                       "db": "original", "wd": self.wd, "files": self.compose_file}, f)
+        os.environ["FAKE_DOCKER_STATE"] = self.state
+        self.addCleanup(os.environ.pop, "FAKE_DOCKER_STATE", None)
+        for name in ("FAKE_PULL_RC", "FAKE_BROKEN_ID", "FAKE_DUMP_FAIL"):
+            self.addCleanup(os.environ.pop, name, None)
+        self.mock("docker", DOCKER.split("\n", 1)[1], shebang="#!/usr/bin/env python3")
+        self.warnings = []
+
+    def manager(self):
+        m = self.p.DockerManager(self.target, self.settings, self.warnings)
+        self.assertTrue(m.discover())
+        return m
+
+    def st(self):
+        with open(self.state) as f:
+            return json.load(f)
+
+    def docker_log(self):
+        path = self.state + ".log"
+        return open(path).read() if os.path.exists(path) else ""
+
+    def test_discover_compose_project_and_loose_container(self):
+        m = self.manager()
+        self.assertEqual(m.compose, "docker compose")
+        self.assertEqual([p["name"] for p in m.projects], ["greenlight-v3"])
+        self.assertEqual(m.projects[0]["files"], [self.compose_file])
+        self.assertEqual(m.loose, ["bbb-soffice"])
+
+    def test_update_backs_up_database_then_updates(self):
+        m = self.manager()
+        m.update(m.projects[0])
+        self.assertEqual(self.warnings, [])
+        state = self.st()
+        self.assertEqual(next(c["id"] for c in state["containers"] if c["name"] == "greenlight-v3"), "sha256:gl2")
+        backups = m.backups()
+        self.assertEqual(len(backups), 1)
+        folder = backups[0]["dir"]
+        self.assertTrue(os.path.isfile(os.path.join(folder, "postgres.sql.gz")))
+        self.assertTrue(os.path.isfile(os.path.join(folder, "compose-0.yml")))
+        self.assertTrue(os.path.isfile(os.path.join(folder, "env")))
+        self.assertEqual(oct(os.stat(folder).st_mode & 0o777), "0o700")
+        tag = "pve-audit-rollback/greenlight-v3-greenlight:%s" % backups[0]["stamp"]
+        self.assertEqual(state["images"][tag], "sha256:gl1")             # the previous image is kept under its rollback tag
+        self.assertNotIn("DELETE", self.docker_log())                     # never docker image prune nor rmi
+        self.assertTrue(any("1 image(s) updated (greenlight)" in line for line in self.target.docker_actions), self.target.docker_actions)
+
+    def test_rollback_restores_images_and_database(self):
+        m = self.manager()
+        m.update(m.projects[0])
+        self.assertEqual(self.st()["db"], "migrated-by-sha256:gl2")
+        stamp = m.backups()[0]["stamp"]
+        with open(self.compose_file, "w") as f:
+            f.write("changed\n")
+        m2 = self.manager()
+        m2.rollback_command("last", yes=True, interactive=False)
+        state = self.st()
+        self.assertEqual(state["images"]["bigbluebutton/greenlight:v3"], "sha256:gl1")
+        self.assertEqual(next(c["id"] for c in state["containers"] if c["name"] == "greenlight-v3"), "sha256:gl1")
+        self.assertIn("restore postgres original", self.docker_log())
+        self.assertIn("postgres:14.6-alpine3.17", open(self.compose_file).read())
+        kinds = sorted(item["kind"] for item in m2.backups())
+        self.assertEqual(kinds, ["rollback", "update"])                   # the state before the rollback was saved first
+        self.assertTrue(any("rollback to %s done" % stamp in line for line in self.target.docker_actions))
+        self.assertIn("compose up -d --pull never", self.docker_log())
+
+    def test_rollback_without_terminal_needs_yes(self):
+        m = self.manager()
+        m.update(m.projects[0])
+        m2 = self.manager()
+        m2.rollback_command("last", yes=False, interactive=False)
+        self.assertEqual(self.st()["images"]["bigbluebutton/greenlight:v3"], "sha256:gl2")
+        self.assertTrue(any("--yes" in w for w in self.warnings))
+
+    def test_failed_container_rolls_back_automatically(self):
+        os.environ["FAKE_BROKEN_ID"] = "sha256:gl2"
+        m = self.manager()
+        m.update(m.projects[0])
+        state = self.st()
+        self.assertEqual(next(c["state"] for c in state["containers"] if c["name"] == "greenlight-v3"), "running")
+        self.assertEqual(next(c["id"] for c in state["containers"] if c["name"] == "greenlight-v3"), "sha256:gl1")
+        self.assertEqual(state["db"], "original")
+        self.assertTrue(any("not running" in w for w in self.warnings))
+
+    def test_dump_failure_cancels_update(self):
+        os.environ["FAKE_DUMP_FAIL"] = "1"
+        m = self.manager()
+        m.update(m.projects[0])
+        self.assertNotIn("compose pull", self.docker_log())
+        self.assertTrue(any("backup failed" in w and "connection failed" in w for w in self.warnings), self.warnings)
+
+    def test_pull_failure_changes_nothing(self):
+        os.environ["FAKE_PULL_RC"] = "1"
+        m = self.manager()
+        m.update(m.projects[0])
+        self.assertNotIn("compose up", self.docker_log())
+        self.assertTrue(any("pull failed" in w for w in self.warnings))
+
+    def test_pinned_tags_reported(self):
+        state = self.st()
+        state["pull"] = {}
+        with open(self.state, "w") as f:
+            json.dump(state, f)
+        m = self.manager()
+        m.update(m.projects[0])
+        self.assertTrue(any("no new image" in line for line in self.target.docker_actions))
+
+
+class Restart(Base):
+    def test_decisions(self):
+        t = self.target
+        cases = {("PROC", "zsh", "100"): "restart_excl_session", ("SESS", "root", "session-3"): "restart_excl_session",
+                 ("PROC", "lxc-start", "3980"): "restart_excl_lxc", ("PROC", "memfd:lxc-attac", "3"): "restart_excl_lxc",
+                 ("PROC", "kvm", "2592178"): "restart_excl_vm", ("SVC", "pve-container@101.service", "active"): "restart_excl_lxc",
+                 ("SVC", "dbus.service", "active"): "restart_excl_reboot", ("SVC", "user@0.service", "active"): "restart_excl_session",
+                 ("SVC", "nginx.service", "active"): "restart_excl_config", ("SVC", "chrony.service", "active"): "restart_ok",
+                 ("PROC", "systemd-udevd", "957"): "restart_excl_nounit"}
+        for item, expected in cases.items():
+            self.assertEqual(t.restart_decision(item, self.settings), expected, item)
+
+    def test_restart_order_and_results(self):
+        log = os.path.join(self.d, "systemctl.log")
+        os.environ["FAKE_SYSTEMCTL_LOG"] = log
+        self.addCleanup(os.environ.pop, "FAKE_SYSTEMCTL_LOG", None)
+        self.mock("systemctl", SYSTEMCTL.split("\n", 1)[1], shebang="#!/bin/sh")
+        t = self.target
+        t.transport = "local"
+        t.restart = [("SVC", "qemu-guest-agent.service", "active"), ("SVC", "chrony.service", "active"),
+                     ("SVC", "auditd.service", "inactive"), ("PROC", "zsh", "1")]
+        self.assertEqual(t.restartable(self.settings), ["qemu-guest-agent.service", "chrony.service"])
+        t.transport = "agent"
+        self.assertEqual(t.restartable(self.settings), ["chrony.service", "qemu-guest-agent.service"])
+        t.transport = "local"
+        results = t.restart_services(["chrony.service"])
+        self.assertEqual(results, [("chrony.service", "0", "active")])
+        self.assertIn("restart chrony.service", open(log).read())
+
+
+if __name__ == "__main__":
+    unittest.main()

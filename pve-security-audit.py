@@ -18,11 +18,15 @@
 #   * Each CVE shown with its NVD publication and modification dates (CVE_DATES, cached 7 days in CACHE_DIR/cve-dates.json).
 #   * Security scores at or below 90 % in colour on a terminal (yellow, red at or below 75 %).
 #   * Verdict per machine and a global verdict: MISE À JOUR RECOMMANDÉE (update recommended) or SYSTÈMES À JOUR (systems up to date).
+#   * Services to restart: needrestart installed when missing ("list only" mode); after the report, the program asks machine by machine
+#     before restarting the services it may restart (never the sessions and shells, LXC containers, VMs, dbus nor RESTART_EXCLUDE).
+#   * --docker-update: Docker Compose projects updated (pull, up -d) after a backup of their databases, compose files and images;
+#     automatic rollback when a container does not start again; --docker-rollback [STAMP|list] puts a backup back. No image is deleted.
 #   * Targets: the host (local), containers with pct exec (TRANSPORT_<VMID>=pct), VMs with the QEMU guest agent (TRANSPORT_<VMID>=agent,
 #     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
 # Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, CACHE_DIR,
-# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
-# SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
+# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
+# NEEDRESTART_INSTALL, RESTART_EXCLUDE, RESTART_PROMPT, SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
 # ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
 #
 #
@@ -32,8 +36,10 @@
 #   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable)
 #   pve-security-audit.py --format json   the same result as JSON, for another program
 #   pve-security-audit.py --show-config   the files read and the effective configuration
-#   --changelog, --format, --language, --no-apt-refresh, --no-email, --no-report, --offline, --only, --quiet, --report-dir, --show-config,
-#   --version, --window-days (and -c/--config, -h/--help)
+#   pve-security-audit.py --only 430 --docker-update        Docker containers of the VM 430 updated, database saved first
+#   pve-security-audit.py --only 430 --docker-rollback list the Docker backups of the VM 430
+#   --apply-security, --changelog, --docker-rollback, --docker-update, --format, --lang, --no-apt-refresh, --no-email, --no-report,
+#   --no-restart, --offline, --only, --quiet, --report-dir, --show-config, --version, --window-days, --yes (and the common options)
 #
 # Exit codes: 0 all systems up to date, 1 update recommended, 2 at least one target unreachable or usage error, 3 invalid configuration.
 
@@ -41,6 +47,7 @@ import argparse
 import bz2
 import datetime as dt
 import email.message
+import fnmatch
 import functools
 import hashlib
 import importlib.util
@@ -62,7 +69,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.16.20261208.230757"
+__version__ = "1.17.20261209.073349"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -107,7 +114,8 @@ PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Pack
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
 APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
-APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get -y -q "
+# 1.17: NEEDRESTART_MODE=l: on Ubuntu, needrestart run by APT in noninteractive mode restarted the services by itself.
+APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_ALL=C apt-get -y -q "
                         "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
                         "install --only-upgrade %s 2>&1; echo APT_INSTALL_RC=$?")
 # unattended-upgrades: state, automatic reboot, the end of the APT history and the packages waiting for a reboot.
@@ -129,7 +137,7 @@ DOCKER_PROBE = ("if command -v docker >/dev/null 2>&1 && docker info >/dev/null 
                 "docker ps --format '{{.Image}}' | sort -u | sed 's/^/IMAGE /'; "
                 "else echo DOCKER=0; fi; true")
 # Trivy from the official signed APT repository (Debian and Ubuntu).
-TRIVY_INSTALL = ("export DEBIAN_FRONTEND=noninteractive; "
+TRIVY_INSTALL = ("export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l; "
                  "apt-get install -y -q wget gnupg ca-certificates >/dev/null 2>&1; . /etc/os-release; "
                  "wget -qO /tmp/pve-trivy.key https://aquasecurity.github.io/trivy-repo/deb/public.key && "
                  "gpg --batch --yes --dearmor -o /usr/share/keyrings/trivy.gpg /tmp/pve-trivy.key && "
@@ -176,11 +184,15 @@ TRIVY_SCAN = ("trivy image --skip-db-update --no-progress --format json --severi
               "--output /tmp/pve-trivy.json %s >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_RC=$rc; "
               + TRIVY_ERR_LINES + "; python3 -c %s /tmp/pve-trivy.json; rm -f /tmp/pve-trivy.json")
 # Processes and services still running files that an upgrade replaced. needrestart when installed,
-# otherwise the deleted files mapped by each process. Prints SVC <unit> <state> or PROC <name> <pid>.
+# otherwise the deleted files mapped by each process. Prints SVC <unit> <state>, PROC <name> <pid> or (1.17) SESS <user> <session>.
 RESTART_PROBE = r'''
 if command -v needrestart >/dev/null 2>&1; then
-  needrestart -b -r l 2>/dev/null | sed -n 's/^NEEDRESTART-SVC: //p' | sort -u | while read -r unit; do
+  nr=$(needrestart -b -r l 2>/dev/null)
+  printf '%s\n' "$nr" | sed -n 's/^NEEDRESTART-SVC: //p' | sort -u | while read -r unit; do
     echo "SVC $unit $(systemctl is-active "$unit" 2>/dev/null || echo unknown)"
+  done
+  printf '%s\n' "$nr" | sed -n 's/^NEEDRESTART-SESS: \([^ ]*\) @ \(.*\)$/\1 \2/p' | sort -u | while read -r user rest; do
+    echo "SESS $user $(printf '%s' "$rest" | tr -d '#' | tr -s ' ' '-')"
   done
 else
   for p in /proc/[0-9]*; do
@@ -202,6 +214,60 @@ ODOO_PROBE = ("p=$(ps -eo args= 2>/dev/null | grep -o '/[^ ]*o[d]oo-bin' | head 
               "if [ -n \"$p\" ] && [ -f \"$p\" ]; then python3 \"$p\" --version 2>/dev/null; "
               "elif command -v odoo >/dev/null 2>&1; then odoo --version 2>/dev/null; "
               "elif [ -x /opt/odoo/odoo-bin ]; then python3 /opt/odoo/odoo-bin --version 2>/dev/null; fi; true")
+# 1.17: needrestart installed when missing (NEEDRESTART_INSTALL=yes). Its configuration is set to "list only" BEFORE the
+# installation: APT then never restarts a service by itself, the audit asks first. An existing needrestart is not touched.
+NEEDRESTART_SETUP = r'''
+if command -v needrestart >/dev/null 2>&1; then echo NR=present; exit 0; fi
+command -v apt-get >/dev/null 2>&1 || { echo NR=no-apt; exit 0; }
+mkdir -p /etc/needrestart/conf.d && printf '%s\n' '# pve-security-audit: list only, the audit asks before restarting a service' "\$nrconf{restart} = 'l';" > /etc/needrestart/conf.d/50-pve-security-audit.conf
+DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_ALL=C apt-get install -y -q -o DPkg::Lock::Timeout=120 needrestart >/dev/null 2>&1
+echo NR_INSTALL_RC=$?
+'''
+# 1.17: services never restarted by the program, with the reason shown: (reason key, unit patterns).
+RESTART_UNIT_RULES = (
+    ("restart_excl_session", ("user@*.service", "user-runtime-dir@*.service", "session-*.scope", "getty@*.service",
+                              "serial-getty@*.service", "autovt@*.service")),
+    ("restart_excl_lxc", ("lxc*.service", "pve-container@*.service", "pve-lxc-syscalld.service", "lxcfs.service")),
+    ("restart_excl_vm", ("*.scope", "qemu-server@*.service")),
+    ("restart_excl_reboot", ("dbus.service", "dbus-broker.service", "systemd-logind.service")),
+)
+RESTART_SHELLS = ("zsh", "bash", "sh", "dash", "fish", "ksh", "tcsh", "csh", "sd-pam", "(sd-pam)", "sshd", "sudo", "su",
+                  "screen", "tmux", "login", "systemd")
+# 1.17: units restarted last and without waiting: restarting them cuts the link that runs the commands of the program.
+RESTART_LAST = {"agent": ("qemu-guest-agent.service",), "ssh": ("ssh.service", "sshd.service")}
+RESTART_CMD = 'systemctl restart %s >/dev/null 2>&1; echo "RST %s $? $(systemctl is-active %s 2>/dev/null)"'
+RESTART_CMD_LATE = 'systemctl --no-block restart %s >/dev/null 2>&1; echo "RST %s $? queued"'
+YES_ANSWERS = ("o", "oui", "y", "yes")
+# 1.17: Docker Compose projects of a machine (docker compose v2, or docker-compose v1), and the containers outside Compose.
+COMPOSE_PROBE = """
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then echo DOCKER=0; exit 0; fi
+echo DOCKER=1
+if docker compose version >/dev/null 2>&1; then echo "COMPOSE=docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then echo "COMPOSE=docker-compose"
+else echo "COMPOSE="; fi
+docker ps -a --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}|{{.Label "com.docker.compose.project.config_files"}}' | sort -u | sed -n 's/^\\([^|][^|]*\\)|/PROJECT \\1|/p'
+docker ps -a --format '{{.Names}}|{{.Label "com.docker.compose.project"}}' | sed -n 's/^\\([^|]*\\)|$/LOOSE \\1/p'
+true
+"""
+# Containers of one project: CT name|service|image reference|state|image id|status
+PROJECT_CONTAINERS = """docker ps -a --filter label=com.docker.compose.project=%s --format '{{.Names}}|{{.Label "com.docker.compose.service"}}|{{.Image}}|{{.State}}|{{.Status}}' | while IFS='|' read -r n s i st stat; do echo "CT $n|$s|$i|$st|$(docker inspect -f '{{.Image}}' "$n" 2>/dev/null)|$stat"; done; true"""
+# Database dumps: complete dump checked by its last line, then compressed. %(c)s container, %(f)s file, %(e)s error file.
+DB_DUMP = {
+    "pg": """docker exec %(c)s sh -c 'exec pg_dumpall --clean --if-exists -U "${POSTGRES_USER:-postgres}"' > %(f)s 2> %(e)s; rc=$?""",
+    "mysql": """docker exec %(c)s sh -c 'd=mysqldump; command -v mariadb-dump >/dev/null 2>&1 && d=mariadb-dump; MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-}}" exec "$d" --all-databases --single-transaction --routines --events --add-drop-database -uroot' > %(f)s 2> %(e)s; rc=$?""",
+}
+DB_DUMP_END = {"pg": "dump complete", "mysql": "Dump completed"}
+DB_DUMP_CHECK = """; if [ $rc -eq 0 ] && tail -n 5 %(f)s | grep -q %(end)s; then gzip -f %(f)s; echo DUMP_RC=0; else [ $rc -eq 0 ] && rc=1; tail -n 2 %(e)s 2>/dev/null | sed 's/^/DUMP_ERR /'; echo DUMP_RC=$rc; fi; rm -f %(e)s"""
+DB_READY = {
+    "pg": """docker exec %s sh -c 'pg_isready -q -U "${POSTGRES_USER:-postgres}"'""",
+    "mysql": """docker exec %s sh -c 'a=mysqladmin; command -v mariadb-admin >/dev/null 2>&1 && a=mariadb-admin; MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-}}" exec "$a" ping -uroot --silent'""",
+}
+DB_RESTORE = {
+    "pg": """gunzip -c %(f)s | docker exec -i %(c)s sh -c 'exec psql -X -q -U "${POSTGRES_USER:-postgres}" -d postgres' > %(log)s 2>&1; echo RESTORE_RC=$?""",
+    "mysql": """gunzip -c %(f)s | docker exec -i %(c)s sh -c 'm=mysql; command -v mariadb >/dev/null 2>&1 && m=mariadb; MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-}}" exec "$m" -uroot' > %(log)s 2>&1; echo RESTORE_RC=$?""",
+}
+DB_IMAGE_RE = {"pg": re.compile(r"(^|/)(postgres|postgis)[^/]*$"), "mysql": re.compile(r"(^|/)(mariadb|mysql)[^/]*$")}
+ROLLBACK_REPO = "pve-audit-rollback"
 
 MESSAGES = {
     "usage": ("Utilisation", "Usage"),
@@ -287,8 +353,6 @@ MESSAGES = {
     "restart_why": ("Chacun utilise encore un fichier remplacé par une mise à jour",
                     "Each one still uses a file replaced by an update"),
     "restart_kind_process": ("processus %s", "process %s"),
-    "restart_note": ("Redémarrage à planifier hors des heures d'utilisation : le programme ne redémarre aucun service",
-                     "Plan the restart outside the usage hours: the program restarts no service"),
     "label_applied": ("Mises à jour de sécurité installées par le programme", "Security updates installed by the program"),
     "applied_result": ("%d paquet(s), code APT %s", "%d package(s), APT exit code %s"),
     "applied_none": ("aucune (aucune mise à jour de sécurité en attente)", "none (no pending security update)"),
@@ -364,6 +428,77 @@ MESSAGES = {
                         "SSH_TARGET_%s missing: VM skipped (ssh transport)"),
     "offline_missing": ("Mode hors ligne : aucune copie en cache pour %s", "Offline mode: no cached copy for %s"),
     "config_file_missing": ("Fichier de configuration introuvable : %s", "Configuration file not found: %s"),
+    # 1.17: needrestart, restart of the services, Docker update and rollback
+    "nr_installed": ("needrestart installé par le programme (mode « liste seulement »)",
+                     "needrestart installed by the program (\"list only\" mode)"),
+    "warn_nr_install": ("Installation de needrestart échouée sur %s (code %s) : liste approximative des services",
+                        "needrestart installation failed on %s (exit %s): approximate list of the services"),
+    "col_restart_decision": ("Décision", "Decision"),
+    "restart_kind_session": ("session de %s", "session of %s"),
+    "restart_ok": ("redémarrable", "can be restarted"),
+    "restart_excl_session": ("exclu : session ou shell (se reconnecter)", "excluded: session or shell (log in again)"),
+    "restart_excl_lxc": ("exclu : conteneur LXC (pct reboot)", "excluded: LXC container (pct reboot)"),
+    "restart_excl_vm": ("exclu : VM (qm reboot depuis l'hôte)", "excluded: VM (qm reboot from the host)"),
+    "restart_excl_reboot": ("exclu : redémarrage de la machine requis", "excluded: reboot of the machine required"),
+    "restart_excl_nounit": ("exclu : processus sans service systemd", "excluded: process without systemd service"),
+    "restart_excl_config": ("exclu : RESTART_EXCLUDE", "excluded: RESTART_EXCLUDE"),
+    "restart_count": ("%d (dont %d redémarrable(s) par le programme)", "%d (%d can be restarted by the program)"),
+    "restart_note_ask": ("Le programme demande avant de redémarrer (jamais les sessions, conteneurs LXC, VM ni dbus)",
+                         "The program asks before restarting (never the sessions, LXC containers, VMs or dbus)"),
+    "restart_title": ("Redémarrage des services", "Restart of the services"),
+    "restart_target": ("%s %s : %d service(s) à redémarrer", "%s %s: %d service(s) to restart"),
+    "restart_question": ("Redémarrer ces services ? o = tous, n = aucun, c = choisir [o/N/c] ",
+                         "Restart these services? y = all, n = none, c = choose [y/N/c] "),
+    "restart_choose": ("Numéros à redémarrer, séparés par des espaces : ", "Numbers to restart, separated by spaces: "),
+    "restart_skipped": ("aucun service redémarré", "no service restarted"),
+    "restart_result_ok": ("redémarré (%s)", "restarted (%s)"),
+    "restart_result_queued": ("redémarrage demandé (lien de commande coupé pendant le redémarrage)",
+                              "restart requested (command link cut during the restart)"),
+    "restart_result_fail": ("ÉCHEC du redémarrage (code %s, état %s)", "restart FAILED (exit %s, state %s)"),
+    "restart_left": ("Encore à redémarrer sur %s : %d (voir la colonne Décision)", "Still to restart on %s: %d (see the Decision column)"),
+    "restart_noninteractive": ("Services à redémarrer : pas de terminal, aucune question posée (--yes pour les redémarrer sans question)",
+                               "Services to restart: no terminal, no question asked (--yes restarts them without question)"),
+    "restart_recheck_failed": ("Nouvelle vérification impossible sur %s : %s", "Check again impossible on %s: %s"),
+    "docker_update_title": ("Mise à jour Docker", "Docker update"),
+    "docker_rollback_title": ("Retour arrière Docker", "Docker rollback"),
+    "docker_none": ("aucun projet Docker Compose", "no Docker Compose project"),
+    "docker_no_compose": ("docker compose absent : mise à jour impossible", "docker compose missing: update impossible"),
+    "docker_loose": ("conteneurs hors Docker Compose, non mis à jour : %s", "containers outside Docker Compose, not updated: %s"),
+    "docker_step_backup": ("%s : sauvegarde dans %s", "%s: backup in %s"),
+    "docker_step_dump": ("%s : sauvegarde de la base de données %s (%s)", "%s: backup of the database %s (%s)"),
+    "docker_step_pull": ("%s : téléchargement des nouvelles images (pull)", "%s: download of the new images (pull)"),
+    "docker_step_up": ("%s : redéploiement des conteneurs (up -d)", "%s: redeployment of the containers (up -d)"),
+    "docker_step_wait": ("%s : attente des conteneurs (au plus %d s)", "%s: waiting for the containers (at most %d s)"),
+    "docker_step_restore": ("%s : restauration de la base de données %s", "%s: restore of the database %s"),
+    "docker_step_retag": ("%s : remise en place des images d'avant", "%s: previous images put back"),
+    "docker_backup_failed": ("%s : sauvegarde échouée (%s) : mise à jour annulée, rien n'a été changé",
+                             "%s: backup failed (%s): update cancelled, nothing was changed"),
+    "docker_pull_failed": ("%s : pull échoué (code %s) : %s", "%s: pull failed (exit %s): %s"),
+    "docker_up_failed": ("%s : up -d échoué (code %s) : %s", "%s: up -d failed (exit %s): %s"),
+    "docker_unhealthy": ("%s : conteneurs pas en marche après %d s : %s", "%s: containers not running after %d s: %s"),
+    "docker_updated": ("%s : %d image(s) mise(s) à jour (%s), conteneurs en marche ; sauvegarde %s",
+                       "%s: %d image(s) updated (%s), containers running; backup %s"),
+    "docker_unchanged": ("%s : aucune nouvelle image pour ces étiquettes (%s) : version figée dans le fichier docker-compose ?",
+                         "%s: no new image for these tags (%s): version pinned in the docker-compose file?"),
+    "docker_auto_rollback": ("%s : retour arrière automatique vers %s", "%s: automatic rollback to %s"),
+    "docker_rolled_back": ("%s : retour arrière vers %s terminé, conteneurs en marche", "%s: rollback to %s done, containers running"),
+    "docker_rollback_failed": ("%s : retour arrière vers %s ÉCHOUÉ : %s", "%s: rollback to %s FAILED: %s"),
+    "docker_rollback_hint": ("Retour arrière possible : pve-security-audit.py --only %s --docker-rollback %s",
+                             "Rollback possible: pve-security-audit.py --only %s --docker-rollback %s"),
+    "docker_rollback_none": ("%s : aucune sauvegarde %s", "%s: no backup %s"),
+    "docker_rollback_question": ("%s %s, projet %s : restaurer la sauvegarde %s (images et base de données) ? "
+                                 "Les données écrites depuis cette sauvegarde seront perdues ; l'état actuel est sauvegardé d'abord. [o/N] ",
+                                 "%s %s, project %s: restore the backup %s (images and database)? "
+                                 "The data written since this backup will be lost; the current state is saved first. [y/N] "),
+    "docker_rollback_refused": ("%s : retour arrière non fait (pas de terminal pour confirmer : ajouter --yes)",
+                                "%s: rollback not done (no terminal to confirm: add --yes)"),
+    "docker_backups_title": ("Sauvegardes Docker de %s %s", "Docker backups of %s %s"),
+    "docker_backup_line": ("%s  projet %s  (%s)  %s", "%s  project %s  (%s)  %s"),
+    "docker_backup_kind_update": ("avant mise à jour", "before update"),
+    "docker_backup_kind_rollback": ("avant retour arrière", "before rollback"),
+    "docker_interrupted": ("Interrompu pendant l'opération Docker de %s : sauvegarde dans %s", "Interrupted during the Docker operation of %s: backup in %s"),
+    "docker_images_kept": ("Les anciennes images sont gardées (%s/*), aucune n'est supprimée", "The old images are kept (%s/*), none is deleted"),
+    "label_docker_actions": ("Opérations Docker", "Docker operations"),
 }
 
 HELP = {
@@ -377,6 +512,18 @@ HELP = {
                      "Rewrites the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exits"),
     "config": ("Fichier de configuration unique à lire (remplace les deux fichiers de la règle)",
                "Single configuration file to read (replaces the two standard files)"),
+    "docker-rollback": ("Retour arrière des projets Docker Compose vers la sauvegarde STAMP (AAAAMMJJ-HHMMSS ; sans valeur : la dernière "
+                        "mise à jour ; « list » : liste les sauvegardes) : l'état actuel est sauvegardé, puis images, fichiers compose et base "
+                        "de données sont restaurés ; demande confirmation (--yes sans terminal)",
+                        "Roll the Docker Compose projects back to the backup STAMP (YYYYMMDD-HHMMSS; no value: the last update; "
+                        "\"list\": list the backups): the current state is saved, then images, compose files and database are restored; "
+                        "asks for confirmation (--yes without terminal)"),
+    "docker-update": ("Met à jour les conteneurs Docker Compose des cibles (pull puis up -d) après une sauvegarde de leurs bases de "
+                      "données (PostgreSQL, MariaDB, MySQL), de leurs fichiers compose et des images en place ; retour arrière "
+                      "automatique si un conteneur ne repart pas ; aucune image supprimée",
+                      "Update the Docker Compose containers of the targets (pull then up -d) after a backup of their databases "
+                      "(PostgreSQL, MariaDB, MySQL), of their compose files and of the current images; automatic rollback when a "
+                      "container does not start again; no image deleted"),
     "format": ("Format de la sortie sur stdout", "Output format on stdout"),
     "help": ("Affiche cette aide", "Show this help"),
     "language": ("Langue des messages : fr, en ou both (--language : ancien nom, toujours accepté)",
@@ -393,6 +540,8 @@ HELP = {
                        "Do not run apt-get update (key APT_REFRESH)"),
     "no-email": ("Ne pas envoyer de courriel", "Do not send email"),
     "no-report": ("Ne pas écrire de fichier rapport", "Do not write a report file"),
+    "no-restart": ("Ne pas proposer de redémarrer les services (clé RESTART_PROMPT)",
+                   "Do not offer to restart the services (key RESTART_PROMPT)"),
     "offline": ("Utiliser uniquement le cache, sans téléchargement", "Use the cache only, without download"),
     "only": ("Limiter l'audit à ce VMID (répétable)", "Audit only this VMID (repeatable)"),
     "quiet": ("Sortie minimale pour cron : verdict et chemin du rapport",
@@ -403,6 +552,8 @@ HELP = {
     "version": ("Affiche la version", "Show the version"),
     "window-days": ("Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS)",
                     "CVE watch window in days, 1 to 120 (key WINDOW_DAYS)"),
+    "yes": ("Répond oui aux questions : redémarre les services redémarrables et fait le retour arrière Docker sans demander (cron)",
+            "Answer yes to the questions: restart the services that can be restarted and do the Docker rollback without asking (cron)"),
 }
 
 
@@ -430,6 +581,8 @@ LANGUAGES = ("fr", "en", "both")
 LANG = "both"
 LANGUAGE_SOURCE = "src_env"             # where LANG came from, for --show-config: src_cli, src_config or src_env
 USE_COLOR = False
+SETTINGS = None                         # 1.17: settings of the run, for the restart decisions shown in the report
+QUIET = False                           # 1.17: --quiet or --format json: no progress line
 
 
 def language_from_environment():
@@ -593,7 +746,7 @@ def parse_restart_output(text):
     items = []
     for line in text.splitlines():
         parts = line.split()
-        if len(parts) == 3 and parts[0] in ("SVC", "PROC"):
+        if len(parts) == 3 and parts[0] in ("SVC", "PROC", "SESS"):
             items.append((parts[0], parts[1], parts[2]))
     return items
 
@@ -649,6 +802,18 @@ class Settings:
         self.cve_dates_max = int(cfg.get("CVE_DATES_MAX", "300"))
         if self.cve_dates_max < 0:
             raise ConfigError("CVE_DATES_MAX must be 0 or more")
+        # 1.17: needrestart, restart of the services, Docker update and rollback
+        self.needrestart_install = CONFIG.booleen(cfg.get("NEEDRESTART_INSTALL", "yes"), True)
+        self.restart_prompt = CONFIG.booleen(cfg.get("RESTART_PROMPT", "yes"), True)
+        self.restart_exclude = split_list(cfg.get("RESTART_EXCLUDE", ""))
+        self.docker_auto_rollback = CONFIG.booleen(cfg.get("DOCKER_AUTO_ROLLBACK", "yes"), True)
+        self.docker_backup_dir = cfg.get("DOCKER_BACKUP_DIR", "/var/backups/pve-security-audit/docker").strip().rstrip("/")
+        if not self.docker_backup_dir.startswith("/") or self.docker_backup_dir == "":
+            raise ConfigError("DOCKER_BACKUP_DIR must be an absolute path")
+        self.docker_health_wait = int(cfg.get("DOCKER_HEALTH_WAIT", "120"))
+        if not 10 <= self.docker_health_wait <= 1800:
+            raise ConfigError("DOCKER_HEALTH_WAIT must be between 10 and 1800")
+        self.docker_projects = split_list(cfg.get("DOCKER_PROJECTS", ""))
         self.window_days = int(cfg.get("WINDOW_DAYS", "90"))
         if not 1 <= self.window_days <= 120:
             raise ConfigError("WINDOW_DAYS must be between 1 and 120")
@@ -699,6 +864,9 @@ class Target:
         self.applied = None
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
         self.notes = []
+        self.nr_installed = False
+        self.docker_actions = []              # 1.17: lines of the Docker update or rollback, shown in the report
+        self.restart_results = []             # 1.17: (unit, result text) of the restarts done
 
     def run(self, command, timeout=600):
         """Run a shell command on the target; return (exit code, stdout, stderr)."""
@@ -751,6 +919,8 @@ class Target:
                 self.apt_warning = tr("warn_apt_update", self.name, code)
         _, out, _ = self.run(APT_SIMULATE, 900)
         self.pending = parse_apt_simulation(out)
+        if settings.needrestart_install and not settings.offline and self.os_id in ("debian", "ubuntu"):
+            self.setup_needrestart()
         _, out, _ = self.run(RESTART_PROBE, 300)
         self.restart = parse_restart_output(out)
         _, out, _ = self.run(UPDATES_PROBE, 120)
@@ -769,6 +939,80 @@ class Target:
         if self.kind == "host":
             _, out, _ = self.run("pveversion 2>/dev/null | head -n 1", 60)
             self.pve_version = out.strip()
+
+    def setup_needrestart(self):
+        """1.17: install needrestart when missing, in "list only" mode (NEEDRESTART_SETUP)."""
+        try:
+            _, out, _ = self.run(NEEDRESTART_SETUP, 900)
+        except CommandError as exc:
+            self.notes.append(tr("warn_nr_install", self.name, exc))
+            return
+        code = parse_kv(out).get("NR_INSTALL_RC")
+        if code == "0":
+            self.nr_installed = True
+        elif code is not None:
+            self.notes.append(tr("warn_nr_install", self.name, code))
+
+    def restart_decision(self, item, settings):
+        """1.17: reason key of an item of the restart list: restart_ok, or the reason why the program never restarts it."""
+        kind, name, state = item
+        if kind == "SESS":
+            return "restart_excl_session"
+        if kind == "PROC":
+            if name in RESTART_SHELLS:
+                return "restart_excl_session"
+            if name.startswith("lxc") or "lxc-" in name or name.startswith("memfd:lxc"):
+                return "restart_excl_lxc"
+            if name.startswith(("kvm", "qemu-system")):
+                return "restart_excl_vm"
+            return "restart_excl_nounit"
+        for key, patterns in RESTART_UNIT_RULES:
+            if any(fnmatch.fnmatch(name, pattern) for pattern in patterns):
+                return key
+        if any(fnmatch.fnmatch(name, pattern) or fnmatch.fnmatch(name, pattern + ".service") for pattern in settings.restart_exclude):
+            return "restart_excl_config"
+        return "restart_ok"
+
+    def restart_list(self, settings):
+        """1.17: [(item, decision key)] of the services and processes still to restart (inactive services left out)."""
+        return [(item, self.restart_decision(item, settings)) for item in self.restart if item[2] != "inactive"]
+
+    def restartable(self, settings):
+        """1.17: names of the active services the program may restart, the ones that cut its command link last."""
+        units = [item[1] for item, decision in self.restart_list(settings) if decision == "restart_ok"]
+        last = RESTART_LAST.get(self.transport, ())
+        return [u for u in units if u not in last] + [u for u in units if u in last]
+
+    def restart_services(self, units):
+        """1.17: systemctl restart of each unit, one by one; returns [(unit, rc, state)]. A unit that carries the command link
+        (qemu-guest-agent with the agent transport, ssh with ssh) is restarted last, without waiting."""
+        last = RESTART_LAST.get(self.transport, ())
+        parts = [RESTART_CMD % ((shlex.quote(u),) * 3) for u in units if u not in last]
+        parts += [RESTART_CMD_LATE % ((shlex.quote(u),) * 2) for u in units if u in last]
+        if not parts:
+            return []
+        try:
+            _, out, _ = self.run("; ".join(parts) + "; true", 300 + 120 * len(parts))
+        except CommandError as exc:
+            return [(u, "?", str(exc)) for u in units]
+        results = []
+        for line in out.splitlines():
+            fields = line.split()
+            if len(fields) >= 3 and fields[0] == "RST":
+                results.append((fields[1], fields[2], fields[3] if len(fields) > 3 else "?"))
+        return results
+
+    def recheck_restart(self):
+        """1.17: the restart list again after the restarts (the link may be cut for a few seconds: three tries)."""
+        for attempt in range(3):
+            try:
+                _, out, _ = self.run(RESTART_PROBE, 300)
+                self.restart = parse_restart_output(out)
+                return ""
+            except CommandError as exc:
+                error = str(exc)
+                time.sleep(5 * (attempt + 1))
+        return error
 
     def detect_odoo(self):
         if self.odoo_bin:
@@ -910,7 +1154,461 @@ class Target:
             "security_score": self.security_score()[0], "docker_score": self.docker_score()[0],
             "services_to_restart": self.restart, "applied_security": self.applied, "docker": self.docker,
             "unattended_upgrades": self.updates,
+            "needrestart_installed": self.nr_installed, "restart_results": self.restart_results,
+            "docker_actions": self.docker_actions,
         }
+
+
+def progress(target, text):
+    """1.17: a progress line on the error output (long Docker and restart operations), except with --quiet or --format json."""
+    if not QUIET:
+        print("  [%s %s] %s" % (target.vmid, target.name, text), file=sys.stderr, flush=True)
+
+
+def ask(question):
+    """1.17: one answer typed on the terminal (apps/_i18n.py saisie: erase keys, Ctrl+C confirmation); "" at end of file."""
+    try:
+        reader = load_module("_i18n").saisie
+    except Exception:
+        reader = input
+    try:
+        return reader(question).strip().lower()
+    except EOFError:
+        return ""
+
+
+def log_action(settings, target, text):
+    """1.17: every restart, Docker update and rollback is kept in REPORT_DIR/pve-security-audit-actions.log."""
+    try:
+        os.makedirs(settings.report_dir, mode=0o750, exist_ok=True)
+        stamp = dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+        with open(os.path.join(settings.report_dir, SCRIPT_NAME + "-actions.log"), "a", encoding="utf-8") as handle:
+            handle.write("%s\t%s %s\t%s\n" % (stamp, target.vmid, target.name, text))
+    except OSError:
+        pass
+
+
+def image_repository(reference):
+    """Repository of an image reference without tag nor digest (registry:5000/a/b:1.2 -> registry:5000/a/b)."""
+    name = reference.split("@", 1)[0]
+    last = name.rsplit("/", 1)[-1]
+    if ":" in last:
+        name = name[:len(name) - len(last) + last.index(":")]
+    return name
+
+
+def db_kind(reference):
+    """1.17: "pg" for a PostgreSQL image, "mysql" for MariaDB or MySQL, "" otherwise."""
+    repository = image_repository(reference).lower()
+    return next((kind for kind, pattern in DB_IMAGE_RE.items() if pattern.search(repository)), "")
+
+
+def safe_name(text):
+    """Lower-case name usable in a path and in a Docker tag."""
+    return re.sub(r"[^a-z0-9._-]+", "-", (text or "").lower()).strip("-.") or "x"
+
+
+def is_image_tag(reference):
+    """True for a name:tag reference that can be put back with docker tag (not an image id nor a digest)."""
+    return bool(reference) and "@" not in reference and not reference.startswith("sha256:") \
+        and not re.fullmatch(r"[0-9a-f]{12,64}", reference)
+
+
+class DockerManager:
+    """1.17: update (--docker-update) and rollback (--docker-rollback) of the Docker Compose projects of one machine.
+
+    Update of a project: backup first (compose files, .env, a pve-audit-rollback/<project>-<service>:<stamp> tag on every
+    image in use, a dump of every running PostgreSQL, MariaDB or MySQL container, manifest.tsv), then pull and up -d, then
+    the containers that were running must run again (and not be unhealthy). Otherwise, rollback when DOCKER_AUTO_ROLLBACK=yes.
+    Rollback: the current state is saved the same way, the images and compose files are put back, the databases are restored
+    (other services stopped), then up -d. No image is ever deleted (no docker image prune)."""
+
+    def __init__(self, target, settings, warnings):
+        self.t = target
+        self.s = settings
+        self.warnings = warnings
+        self.compose = ""
+        self.projects = []
+        self.loose = []
+        self.current = ""                   # backup directory of the operation in progress (message when interrupted)
+
+    def record(self, text, warn=False):
+        self.t.docker_actions.append(text)
+        log_action(self.s, self.t, text)
+        progress(self.t, text)
+        if warn:
+            self.warnings.append("%s : %s" % (self.t.name, text))
+
+    def discover(self):
+        """Docker present (True/False); fills compose, projects (DOCKER_PROJECTS filter) and loose containers."""
+        _, out, _ = self.t.run(COMPOSE_PROBE, 120)
+        lines = out.splitlines()
+        if "DOCKER=1" not in lines:
+            return False
+        self.compose = next((line[len("COMPOSE="):].strip() for line in lines if line.startswith("COMPOSE=")), "")
+        for line in lines:
+            if line.startswith("PROJECT "):
+                name, _, rest = line[len("PROJECT "):].partition("|")
+                workdir, _, files = rest.partition("|")
+                if self.s.docker_projects and name not in self.s.docker_projects:
+                    continue
+                self.projects.append({"name": name, "wd": workdir, "files": [item for item in files.split(",") if item]})
+            elif line.startswith("LOOSE "):
+                self.loose.append(line[len("LOOSE "):])
+        return True
+
+    def containers(self, project):
+        _, out, _ = self.t.run(PROJECT_CONTAINERS % shlex.quote(project), 120)
+        found = []
+        for line in out.splitlines():
+            if line.startswith("CT "):
+                fields = line[3:].split("|", 5)
+                if len(fields) == 6:
+                    found.append(dict(zip(("name", "service", "image", "state", "id", "status"), fields)))
+        return found
+
+    def compose_cmd(self, project):
+        files = " ".join("-f " + shlex.quote(item) for item in project["files"])
+        return "cd %s && %s -p %s %s" % (shlex.quote(project["wd"] or "/"), self.compose, shlex.quote(project["name"]), files)
+
+    def no_pull(self):
+        """up -d of a rollback must not download the images again (pull_policy: always): docker compose v2 only."""
+        return " --pull never" if self.compose == "docker compose" else ""
+
+    def step(self, command, key, log, timeout):
+        """A compose command with its output in log; (exit code, last lines)."""
+        script = "( %s ) > %s 2>&1; rc=$?; tail -n 3 %s | sed 's/^/LOG /'; echo %s=$rc" % (
+            command, shlex.quote(log), shlex.quote(log), key)
+        _, out, _ = self.t.run(script, timeout)
+        code = next((line[len(key) + 1:].strip() for line in out.splitlines() if line.startswith(key + "=")), "1")
+        message = " | ".join(line[4:].strip() for line in out.splitlines() if line.startswith("LOG "))
+        return code, message[:300]
+
+    def backup(self, project, kind):
+        """Backup of a project before an update or a rollback: ({dir, stamp, containers}, "") or (None, reason)."""
+        quote = shlex.quote
+        stamp = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+        folder = "%s/%s/%s" % (self.s.docker_backup_dir, safe_name(project["name"]), stamp)
+        self.current = folder
+        progress(self.t, tr("docker_step_backup", project["name"], folder))
+        found = self.containers(project["name"])
+        script = ["umask 077", "mkdir -p %s || { echo BK_RC=1; exit 0; }" % quote(folder)]
+        for index, path in enumerate(project["files"]):
+            script.append("if [ -f %s ]; then cp -p %s %s; fi" % (quote(path), quote(path), quote("%s/compose-%d.yml" % (folder, index))))
+        if project["wd"]:
+            env = project["wd"].rstrip("/") + "/.env"
+            script.append("if [ -f %s ]; then cp -p %s %s; fi" % (quote(env), quote(env), quote(folder + "/env")))
+        manifest = ["META\tproject\t" + project["name"], "META\tworking_dir\t" + project["wd"], "META\tkind\t" + kind,
+                    "META\tstamp\t" + stamp, "META\tcompose\t" + self.compose]
+        manifest += ["FILE\t%d\t%s" % (index, path) for index, path in enumerate(project["files"])]
+        for item in found:
+            tag = ""
+            if item["id"]:
+                tag = "%s/%s-%s:%s" % (ROLLBACK_REPO, safe_name(project["name"]), safe_name(item["service"] or item["name"]), stamp)
+                script.append("docker tag %s %s >/dev/null 2>&1 || echo TAG_FAIL %s" % (quote(item["id"]), quote(tag), quote(item["name"])))
+            manifest.append("\t".join(("CT", item["name"], item["service"], item["image"], item["id"], tag, item["state"])))
+        script.append("echo BK_RC=0")
+        _, out, _ = self.t.run("\n".join(script), 600)
+        if "BK_RC=0" not in out.splitlines():
+            return None, "mkdir " + folder
+        failed = [line.split(" ", 1)[1] for line in out.splitlines() if line.startswith("TAG_FAIL ")]
+        if failed:
+            return None, "docker tag " + ", ".join(failed)
+        for item in found:
+            kind_db = db_kind(item["image"])
+            if not kind_db or item["state"] != "running":
+                continue
+            progress(self.t, tr("docker_step_dump", project["name"], item["name"], kind_db))
+            path = "%s/%s.sql" % (folder, safe_name(item["name"]))
+            values = {"c": quote(item["name"]), "f": quote(path), "e": quote(path + ".err"), "end": quote(DB_DUMP_END[kind_db])}
+            _, out, _ = self.t.run("umask 077; " + DB_DUMP[kind_db] % values + DB_DUMP_CHECK % values, 3600)
+            code = next((line[len("DUMP_RC="):] for line in out.splitlines() if line.startswith("DUMP_RC=")), "?")
+            if code != "0":
+                detail = " | ".join(line[len("DUMP_ERR "):] for line in out.splitlines() if line.startswith("DUMP_ERR "))
+                return None, "%s : %s" % (item["name"], detail or "code " + code)
+            manifest.append("\t".join(("DUMP", item["name"], item["service"], kind_db, os.path.basename(path) + ".gz")))
+        _, out, _ = self.t.run("umask 077; printf '%%s\\n' %s > %s; echo MF_RC=$?" % (
+            " ".join(quote(line) for line in manifest), quote(folder + "/manifest.tsv")), 120)
+        if "MF_RC=0" not in out.splitlines():
+            return None, folder + "/manifest.tsv"
+        return {"dir": folder, "stamp": stamp, "containers": found}, ""
+
+    def wait_running(self, project, names):
+        """The containers that must run again: [] once all run (checked twice, 15 s apart), else the ones that do not."""
+        progress(self.t, tr("docker_step_wait", project, self.s.docker_health_wait))
+        deadline = time.time() + self.s.docker_health_wait
+        confirmed = False
+        while True:
+            state = {item["name"]: item for item in self.containers(project)}
+            bad = [name for name in names if name not in state or state[name]["state"] != "running"
+                   or "unhealthy" in state[name]["status"] or "health: starting" in state[name]["status"]]
+            if not bad:
+                if confirmed:
+                    return []
+                confirmed = True
+                time.sleep(15)
+                continue
+            confirmed = False
+            if time.time() >= deadline:
+                return bad
+            time.sleep(10)
+
+    def update(self, project):
+        name = project["name"]
+        backup, error = self.backup(project, "update")
+        if not backup:
+            self.record(tr("docker_backup_failed", name, error), warn=True)
+            return
+        running = [item["name"] for item in backup["containers"] if item["state"] == "running"]
+        base = self.compose_cmd(project)
+        progress(self.t, tr("docker_step_pull", name))
+        code, message = self.step(base + " pull", "PULL_RC", backup["dir"] + "/pull.log", 3600)
+        if code != "0":                       # nothing redeployed: the containers still run the previous images
+            self.record(tr("docker_pull_failed", name, code, message), warn=True)
+            return
+        progress(self.t, tr("docker_step_up", name))
+        code, message = self.step(base + " up -d", "UP_RC", backup["dir"] + "/up.log", 1800)
+        bad = self.wait_running(name, running) if code == "0" else running
+        if code != "0" or bad:
+            if code != "0":
+                self.record(tr("docker_up_failed", name, code, message), warn=True)
+            else:
+                self.record(tr("docker_unhealthy", name, self.s.docker_health_wait, ", ".join(bad)), warn=True)
+            if self.s.docker_auto_rollback:
+                self.record(tr("docker_auto_rollback", name, backup["stamp"]))
+                manifest = self.read_manifest(backup["dir"])
+                if manifest:
+                    self.rollback(manifest, pre_backup=False)
+            else:
+                self.record(tr("docker_rollback_hint", self.t.vmid, backup["stamp"]))
+            return
+        after = {item["name"]: item["id"] for item in self.containers(name)}
+        changed = sorted({item["service"] or item["name"] for item in backup["containers"]
+                          if after.get(item["name"]) and after[item["name"]] != item["id"]})
+        if changed:
+            self.record(tr("docker_updated", name, len(changed), ", ".join(changed), backup["dir"]))
+            self.record(tr("docker_rollback_hint", self.t.vmid, backup["stamp"]))
+        else:
+            self.record(tr("docker_unchanged", name, ", ".join(sorted({item["image"] for item in backup["containers"]}))))
+
+    def read_manifest(self, folder):
+        _, out, _ = self.t.run("cat %s 2>/dev/null" % shlex.quote(folder + "/manifest.tsv"), 60)
+        manifest = {"meta": {}, "files": [], "cts": [], "dumps": [], "dir": folder}
+        for line in out.splitlines():
+            fields = line.split("\t")
+            if fields[0] == "META" and len(fields) >= 3:
+                manifest["meta"][fields[1]] = fields[2]
+            elif fields[0] == "FILE" and len(fields) >= 3:
+                manifest["files"].append((fields[1], fields[2]))
+            elif fields[0] == "CT" and len(fields) >= 7:
+                manifest["cts"].append(dict(zip(("name", "service", "image", "id", "tag", "state"), fields[1:7])))
+            elif fields[0] == "DUMP" and len(fields) >= 5:
+                manifest["dumps"].append(dict(zip(("name", "service", "kind", "file"), fields[1:5])))
+        return manifest if manifest["meta"].get("project") else None
+
+    def rollback(self, manifest, pre_backup=True):
+        """Put back the images, compose files and databases of a backup; True when the containers run again."""
+        quote = shlex.quote
+        name, stamp = manifest["meta"]["project"], manifest["meta"].get("stamp", "?")
+        project = {"name": name, "wd": manifest["meta"].get("working_dir", ""), "files": [path for _, path in manifest["files"]]}
+        self.compose = self.compose or manifest["meta"].get("compose", "")
+        if pre_backup:                        # the rollback itself can be undone: --docker-rollback <stamp of this backup>
+            backup, error = self.backup(project, "rollback")
+            if not backup:
+                self.record(tr("docker_backup_failed", name, error), warn=True)
+                return False
+        self.current = manifest["dir"]
+        progress(self.t, tr("docker_step_retag", name))
+        script = []
+        for item in manifest["cts"]:
+            if item["tag"] and is_image_tag(item["image"]):
+                script.append("docker tag %s %s >/dev/null 2>&1 || echo RT_FAIL %s" % (quote(item["tag"]), quote(item["image"]), quote(item["image"])))
+        for index, path in manifest["files"]:
+            source = "%s/compose-%s.yml" % (manifest["dir"], index)
+            script.append("if [ -f %s ]; then cp -p %s %s || echo RT_FAIL %s; fi" % (quote(source), quote(source), quote(path), quote(path)))
+        if project["wd"]:
+            source, env = manifest["dir"] + "/env", project["wd"].rstrip("/") + "/.env"
+            script.append("if [ -f %s ]; then cp -p %s %s || echo RT_FAIL %s; fi" % (quote(source), quote(source), quote(env), quote(env)))
+        script.append("true")
+        _, out, _ = self.t.run("\n".join(script), 600)
+        failed = [line.split(" ", 1)[1] for line in out.splitlines() if line.startswith("RT_FAIL ")]
+        if failed:
+            self.record(tr("docker_rollback_failed", name, stamp, ", ".join(failed)), warn=True)
+            return False
+        base = self.compose_cmd(project)
+        if manifest["dumps"]:
+            self.step(base + " stop", "STOP_RC", manifest["dir"] + "/rollback-stop.log", 900)
+            for dump in manifest["dumps"]:
+                progress(self.t, tr("docker_step_restore", name, dump["name"]))
+                code, message = self.step(base + " up -d --no-deps" + self.no_pull() + " " + quote(dump["service"]), "DBUP_RC",
+                                          manifest["dir"] + "/rollback-db.log", 900)
+                ready = DB_READY.get(dump["kind"], "false %s") % quote(dump["name"])
+                _, out, _ = self.t.run("i=0; while [ $i -lt 60 ]; do if %s >/dev/null 2>&1; then echo READY=1; exit 0; fi; "
+                                       "i=$((i+1)); sleep 2; done; echo READY=0" % ready, 300)
+                if code != "0" or "READY=1" not in out.splitlines():
+                    self.record(tr("docker_rollback_failed", name, stamp, "%s (%s)" % (dump["name"], message or "not ready")), warn=True)
+                    return False
+                values = {"f": quote("%s/%s" % (manifest["dir"], dump["file"])), "c": quote(dump["name"]),
+                          "log": quote("%s/restore-%s.log" % (manifest["dir"], safe_name(dump["name"])))}
+                _, out, _ = self.t.run(DB_RESTORE[dump["kind"]] % values, 3600)
+                if "RESTORE_RC=0" not in out.splitlines():
+                    self.record(tr("docker_rollback_failed", name, stamp, "restore " + dump["name"]), warn=True)
+                    return False
+        code, message = self.step(base + " up -d" + self.no_pull(), "UP_RC", manifest["dir"] + "/rollback-up.log", 1800)
+        running = [item["name"] for item in manifest["cts"] if item["state"] == "running"]
+        bad = self.wait_running(name, running) if code == "0" else running
+        if code != "0" or bad:
+            self.record(tr("docker_rollback_failed", name, stamp, message if code != "0" else ", ".join(bad)), warn=True)
+            return False
+        self.record(tr("docker_rolled_back", name, stamp))
+        return True
+
+    def backups(self):
+        """[{dir, project, kind, stamp}] of the backups of the machine, oldest first."""
+        script = ('for m in %s/*/*/manifest.tsv; do [ -f "$m" ] || continue; echo "BACKUP ${m%%/manifest.tsv}"; '
+                  'grep "^META" "$m"; done; true' % shlex.quote(self.s.docker_backup_dir))
+        _, out, _ = self.t.run(script, 120)
+        found = []
+        for line in out.splitlines():
+            if line.startswith("BACKUP "):
+                found.append({"dir": line[len("BACKUP "):], "project": "", "kind": "", "stamp": ""})
+            elif found and line.startswith("META\t"):
+                fields = line.split("\t")
+                if len(fields) >= 3 and fields[1] in ("project", "kind", "stamp"):
+                    found[-1][fields[1]] = fields[2]
+        return sorted([item for item in found if item["project"]], key=lambda item: item["stamp"])
+
+    def print_backups(self):
+        print(paint("=== %s ===" % tr("docker_backups_title", self.t.vmid, self.t.name), "bold", "cyan"))
+        found = self.backups()
+        if not found:
+            print("  " + tr("docker_rollback_none", self.t.name, self.s.docker_backup_dir))
+        for item in found:
+            kind = tr("docker_backup_kind_rollback") if item["kind"] == "rollback" else tr("docker_backup_kind_update")
+            print("  " + tr("docker_backup_line", item["stamp"], item["project"], kind, item["dir"]))
+
+    def rollback_command(self, value, yes, interactive):
+        """--docker-rollback [STAMP]: the backup asked (the last update one by default) of each project, after confirmation."""
+        found = self.backups()
+        for project in sorted({item["project"] for item in found}):
+            if self.s.docker_projects and project not in self.s.docker_projects:
+                continue
+            mine = [item for item in found if item["project"] == project]
+            if value == "last":
+                chosen = ([item for item in mine if item["kind"] == "update"] or [None])[-1]
+            else:
+                chosen = next((item for item in mine if item["stamp"] == value), None)
+            if not chosen:
+                self.record(tr("docker_rollback_none", project, value))
+                continue
+            if not yes:
+                if not interactive:
+                    self.record(tr("docker_rollback_refused", project), warn=True)
+                    continue
+                if ask(tr("docker_rollback_question", self.t.vmid, self.t.name, project, chosen["stamp"])) not in YES_ANSWERS:
+                    continue
+            manifest = self.read_manifest(chosen["dir"])
+            if manifest:
+                self.rollback(manifest, pre_backup=True)
+
+
+def docker_operations(targets, settings, args, warnings):
+    """1.17: --docker-update or --docker-rollback on each running target that has Docker, before the audit (the report shows the
+    state after the operation)."""
+    interactive = sys.stdin.isatty() and sys.stderr.isatty()
+    for target in targets:
+        if target.skipped:
+            continue
+        manager = DockerManager(target, settings, warnings)
+        try:
+            if not manager.discover():
+                continue
+            if args.docker_rollback == "list":
+                manager.print_backups()
+                continue
+            if not manager.projects:
+                manager.record(tr("docker_none"))
+                continue
+            if not manager.compose:
+                manager.record(tr("docker_no_compose"), warn=True)
+                continue
+            if args.docker_update:
+                if manager.loose:
+                    manager.record(tr("docker_loose", ", ".join(manager.loose)))
+                for project in manager.projects:
+                    manager.update(project)
+                manager.record(tr("docker_images_kept", ROLLBACK_REPO))
+            else:
+                manager.rollback_command(args.docker_rollback, args.yes, interactive)
+        except CommandError as exc:
+            warnings.append(tr("err_target", target.name, exc))
+        except KeyboardInterrupt:
+            if manager.current:
+                print("\n" + tr("docker_interrupted", target.name, manager.current), file=sys.stderr)
+                stamp = os.path.basename(manager.current)
+                print(tr("docker_rollback_hint", target.vmid, stamp), file=sys.stderr)
+            raise
+
+
+def restart_phase(targets, settings, args, report_path):
+    """1.17: after the report, offer to restart, machine by machine, the services that can be restarted (column Décision).
+    Never the sessions and shells, the LXC containers, the VMs, dbus nor RESTART_EXCLUDE. --yes: without question."""
+    if not (settings.restart_prompt or args.yes):
+        return
+    candidates = [target for target in targets if target.reachable and target.restartable(settings)]
+    if not candidates:
+        return
+    interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.quiet and args.format != "json"
+    stream = sys.stderr if args.format == "json" or args.quiet else sys.stdout
+    if not interactive and not args.yes:
+        if not args.quiet and args.format != "json":
+            print(tr("restart_noninteractive"))
+        return
+    added = [""]
+
+    def say(text):
+        added.append(text)
+        print(colorize_report(text) if USE_COLOR and stream is sys.stdout else text, file=stream, flush=True)
+
+    say("=== %s ===" % tr("restart_title"))
+    for target in candidates:
+        units = target.restartable(settings)
+        say(tr("restart_target", target.vmid, target.name, len(units)))
+        for index, unit in enumerate(units, 1):
+            say("  %2d. %s" % (index, unit))
+        if args.yes:
+            chosen = units
+        else:
+            answer = ask(tr("restart_question"))
+            if answer in ("c", "choisir", "choose"):
+                numbers = {int(item) for item in re.findall(r"\d+", ask(tr("restart_choose")))}
+                chosen = [unit for index, unit in enumerate(units, 1) if index in numbers]
+            else:
+                chosen = units if answer in YES_ANSWERS else []
+        if not chosen:
+            say("  " + tr("restart_skipped"))
+            continue
+        for unit, code, state in target.restart_services(chosen):
+            if state == "queued":
+                text = tr("restart_result_queued")
+            elif code == "0" and state == "active":
+                text = tr("restart_result_ok", state)
+            else:
+                text = tr("restart_result_fail", code, state)
+            target.restart_results.append((unit, text))
+            log_action(settings, target, "systemctl restart %s : %s" % (unit, text))
+            say("  - %s : %s" % (unit, text))
+        error = target.recheck_restart()
+        if error:
+            say("  " + tr("restart_recheck_failed", target.name, error))
+        else:
+            say("  " + tr("restart_left", target.name, len(target.restart_list(settings))))
+    if report_path:                           # the restarts done are added at the end of the report file
+        try:
+            with open(report_path, "a", encoding="utf-8") as handle:
+                handle.write("\n".join(re.sub(r"\x1b\[[0-9;]*m", "", line) for line in added) + "\n")
+        except OSError:
+            pass
 
 
 def fetch(url, settings, headers=None):
@@ -1556,17 +2254,33 @@ def render_target(target):
                     lines.extend(table_lines(header, tables[index], width_rows=all_rows))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
-    services = [item for item in target.restart if item[2] != "inactive"]
-    lines.append(row(tr("label_restart"), str(len(services)) if services else tr("restart_none")))
+    services = target.restart_list(SETTINGS) if SETTINGS else [(item, "restart_ok") for item in target.restart if item[2] != "inactive"]
+    allowed = sum(1 for _, decision in services if decision == "restart_ok")
+    lines.append(row(tr("label_restart"), tr("restart_count", len(services), allowed) if services else tr("restart_none")))
+    if target.nr_installed:
+        lines.append("    " + tr("nr_installed"))
     if services:                                     # 1.16: one aligned table instead of one sentence per line
         lines.append("    " + tr("restart_why") + " :")
-        rows = [[name, state, "-"] if kind == "SVC" else [tr("restart_kind_process", name), "-", state]
-                for kind, name, state in services[:MAX_FINDINGS]]
-        lines.extend(table_lines([tr("col_restart_name"), tr("col_restart_state"), tr("col_restart_pid")], rows,
-                                 indent="      "))
+        # 1.17: the services the program may restart first, then the others with the reason (column Décision)
+        ordered = sorted(services, key=lambda entry: (entry[1] != "restart_ok", entry[0][0] != "SVC", entry[0][1]))
+        rows = []
+        for (kind, name, state), decision in ordered[:MAX_FINDINGS]:
+            if kind == "SVC":
+                rows.append([name, state, "-", tr(decision)])
+            elif kind == "SESS":
+                rows.append([tr("restart_kind_session", name), "-", state, tr(decision)])
+            else:
+                rows.append([tr("restart_kind_process", name), "-", state, tr(decision)])
+        lines.extend(table_lines([tr("col_restart_name"), tr("col_restart_state"), tr("col_restart_pid"),
+                                  tr("col_restart_decision")], rows, indent="      "))
         if len(services) > MAX_FINDINGS:
             lines.append("      " + tr("more_items", len(services) - MAX_FINDINGS))
-        lines.append("    " + tr("restart_note"))
+        lines.append("    " + tr("restart_note_ask"))
+    for unit, text in target.restart_results:
+        lines.append("    - %s : %s" % (unit, text))
+    if target.docker_actions:                        # 1.17: Docker update or rollback of this run
+        lines.append(row(tr("label_docker_actions"), str(len(target.docker_actions))))
+        lines.extend("    - " + text for text in target.docker_actions)
     score, deductions = target.security_score()
     lines.append(row(tr("label_score"), "%d %%" % score))
     for key, count, points, total in deductions:
@@ -1806,6 +2520,10 @@ MENU_ENTRIES = [
     (["--offline"], "Audit sans accès réseau", "Audit without network access", False),
     (["--show-config"], "Configuration en vigueur", "Configuration in effect", False),
     (["--apply-security"], "Appliquer les mises à jour de sécurité", "Apply the security updates", True),
+    (["--docker-update"], "Mettre à jour les conteneurs Docker (sauvegarde de la BD d'abord)",
+     "Update the Docker containers (database backup first)", True),
+    (["--docker-rollback", "list"], "Lister les sauvegardes Docker", "List the Docker backups", False),
+    (["--docker-rollback"], "Retour arrière Docker (dernière mise à jour)", "Docker rollback (last update)", True),
 ]
 
 
@@ -1817,6 +2535,8 @@ def build_parser():
     group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
+    group.add_argument("--docker-rollback", metavar="STAMP", nargs="?", const="last", default=None, help=pick(HELP["docker-rollback"]))
+    group.add_argument("--docker-update", action="store_true", help=pick(HELP["docker-update"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
     group.add_argument("--lang", "--language", dest="language", metavar="LANG", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
@@ -1824,6 +2544,7 @@ def build_parser():
     group.add_argument("--no-apt-refresh", action="store_true", help=pick(HELP["no-apt-refresh"]))
     group.add_argument("--no-email", action="store_true", help=pick(HELP["no-email"]))
     group.add_argument("--no-report", action="store_true", help=pick(HELP["no-report"]))
+    group.add_argument("--no-restart", action="store_true", help=pick(HELP["no-restart"]))
     group.add_argument("--offline", action="store_true", help=pick(HELP["offline"]))
     group.add_argument("--only", metavar="VMID", action="append", default=[], help=pick(HELP["only"]))
     group.add_argument("--quiet", action="store_true", help=pick(HELP["quiet"]))
@@ -1834,6 +2555,7 @@ def build_parser():
     group.add_argument("-v", "--verbose", action="store_true", help=pick(HELP["verbose"]))
     group.add_argument("--version", action="store_true", help=pick(HELP["version"]))
     group.add_argument("--window-days", metavar="N", type=int, default=None, help=pick(HELP["window-days"]))
+    group.add_argument("--yes", action="store_true", help=pick(HELP["yes"]))
     return parser
 
 
@@ -1865,7 +2587,7 @@ def select_language(argv):
 
 
 def main(argv=None):
-    global LANG, USE_COLOR
+    global LANG, USE_COLOR, SETTINGS, QUIET
     argv = sys.argv[1:] if argv is None else list(argv)
     if not {"--version", "--changelog"} & set(argv):          # first line of every run: name and version (on the error output)
         print(f"{SCRIPT_NAME}.py v{__version__}", file=sys.stderr)
@@ -1909,19 +2631,40 @@ def main(argv=None):
             cfg["APT_REFRESH"] = "no"
         if args.no_email:
             cfg["MAIL_TO"] = ""
+        if args.no_restart:
+            cfg["RESTART_PROMPT"] = "no"
         settings = Settings(cfg, files)
     except (ConfigError, OSError, ValueError) as exc:
         print(tr("err_config", exc), file=sys.stderr)
         return 3
     settings.offline = args.offline
     LANG = settings.language
+    SETTINGS = settings
+    QUIET = args.quiet or args.format == "json"
 
     if args.show_config:
         print_effective_config(settings)
         return 0
+    if args.docker_rollback is not None and not re.fullmatch(r"last|list|\d{8}-\d{6}", args.docker_rollback):
+        print(tr("err_config", "--docker-rollback: last, list or YYYYMMDD-HHMMSS"), file=sys.stderr)
+        return 2
+    if args.docker_update and args.docker_rollback is not None:
+        print(tr("err_config", "--docker-update and --docker-rollback together"), file=sys.stderr)
+        return 2
+    try:                                       # 1.17: Ctrl+C asks for confirmation on a terminal (apps/_i18n.py)
+        english = {"Interrompre le programme ? [o/N] ": "Interrupt the program? [y/N] ", "  Reprise.": "  Resuming."}
+        load_module("_i18n").installer_confirmation_ctrl_c(lambda text: english.get(text, text) if LANG == "en" else text)
+    except Exception:
+        pass
 
     warnings = []
     targets = discover_targets(settings, args.only, warnings)
+    if args.docker_update or args.docker_rollback is not None:     # 1.17: before the audit, which then shows the new state
+        docker_operations(targets, settings, args, warnings)
+        if args.docker_rollback == "list":
+            for warning in warnings:
+                print("WARNING: " + warning, file=sys.stderr)
+            return 0
     for target in targets:
         if target.skipped:
             continue
@@ -1999,6 +2742,7 @@ def main(argv=None):
         if report_path:
             print(tr("report_written", report_path))
 
+    restart_phase(targets, settings, args, report_path)          # 1.17: after the report, the question per machine
     if unreachable:
         return 2
     return 1 if update_needed else 0
