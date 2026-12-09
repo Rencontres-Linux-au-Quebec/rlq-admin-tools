@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.21.20261209.130256 - Docker options in alphabetical order in the help
+
+- Motif: the full run of run-all.sh fails on main: test_conventions.AideTriee expects the options of the help in alphabetical order, and --docker-rollback was listed before --docker-purge.
+- Changes: build_parser(): the --docker-purge argument is declared before --docker-rollback, so the help lists them in alphabetical order. No option, name or behaviour changed.
+- Bugs corrected: symptom: AideTriee fails for pve-security-audit.py. Diagnosis: the order of the help follows the declaration order of the argparse group. Correction: the two declarations are swapped.
+- Guards and edge cases: the usage line at the top of the file already had the right order; nothing else in the help moved.
+- Checks: test_conventions.AideTriee (pve-security-audit.py) OK; test_pve_security_audit (12 tests) OK.
+- Action required: none.
+
 ### 1.20.20261209.124519 - Score details in aligned columns
 
 - Motif: Martial asked that the score details of the report be aligned in columns (the "x" and "=" of the deductions did not line up, and the Docker images were written as one line each with the details in parentheses).
