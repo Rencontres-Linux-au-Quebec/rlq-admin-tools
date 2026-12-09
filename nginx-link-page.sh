@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.63.20261207.081148"
+readonly SCRIPT_VERSION="1.64.20261208.134803"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -54,7 +54,7 @@ for _a in "$@"; do
 done
 lancer_fusion() {   # lancer_fusion: --config-merge by apps/_config.py, then exit with its code
     if ! command -v python3 >/dev/null 2>&1 || [[ ! -r "$SCRIPT_DIR/apps/_config.py" ]]; then
-        echo "--config-merge : python3 ou $SCRIPT_DIR/apps/_config.py introuvable / not found" >&2; exit 1
+        case "$_fusion_lang" in en*) echo "--config-merge: python3 or $SCRIPT_DIR/apps/_config.py not found" ;; *) echo "--config-merge : python3 ou $SCRIPT_DIR/apps/_config.py introuvable" ;; esac >&2; exit 1
     fi
     NGINX_TOOLS_ETC_DEFAULT="${NGINX_LINK_PAGE_ETC_DEFAULT:-${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}}" \
         python3 "$SCRIPT_DIR/apps/_config.py" --merge "$SCRIPT_NAME" --lang "${_fusion_lang%%[_.-]*}" ${_fusion_cfg:+--config "$_fusion_cfg"}
@@ -137,42 +137,78 @@ changelog_section() {
 }
 
 usage() {
-    cat <<AIDE
-Usage : $SCRIPT_NAME.sh [OPTION]...
-Construit et installe une ou plusieurs pages de liens sur le site Odoo, a partir du fichier de configuration.
+    # 1.64: the help in ONE language (French, or English with --lang en / LANG=en...), never both on one line
+    if (( MSG_EN )); then
+        cat <<AIDE
+Usage: $SCRIPT_NAME.sh [OPTION]...
 Builds and installs one or more link pages on the Odoo site, from the configuration file.
 
-Options (ordre alphabetique / alphabetical order) :
-  ${C_OPT}--changelog${C_RESET}                affiche le journal des modifications / show the change log
-  ${C_OPT}--check${C_RESET}                    verifie la configuration, n'ecrit rien (defaut) / check only, writes nothing (default)
-  ${C_OPT}--check-links${C_RESET}              demande chaque adresse des liens et signale les liens morts (404, sans réponse...) / request every link address and report the dead links (404, no answer...)
-  ${C_OPT}--clicks${C_RESET}                   comme --stats / same as --stats
-  ${C_OPT}-c, --config FILE${C_RESET}          lit SEUL ce fichier / read ONLY this file
-  ${C_OPT}--config-merge${C_RESET}             verifie la configuration (refus s'il y a un probleme), la reecrit d'apres le nouveau modele en gardant ses valeurs (copie FICHIER.bak-...), puis quitte / checks the configuration (refused when there is a problem), rewrites it from the new template, keeping its values (copy FILE.bak-...), then exit
-  ${C_OPT}-h, --help${C_RESET}                 affiche cette aide / show this help
-  ${C_OPT}--init${C_RESET}                     cree la configuration depuis le modele / create the configuration from the template
-  ${C_OPT}--lang LANG${C_RESET}                langue des messages : fr ou en / message language: fr or en
-  ${C_OPT}--menu${C_RESET}                     menu interactif des opérations courantes (dialog si installé ; terminal requis) / interactive menu of the common operations (dialog if installed; terminal required)
-  ${C_OPT}--password GROUP USER${C_RESET}      ajoute ou change le mot de passe de USER dans le groupe d'accès GROUP (LINK_n_ACCESS) ; saisie cachée, deux fois, 12 caractères au moins (root) / add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)
-  ${C_OPT}--password-delete GROUP USER${C_RESET} retire USER du groupe d'accès GROUP (root) / remove USER from the access group GROUP (root)
-  ${C_OPT}--password-list${C_RESET}            groupes d'accès et leurs comptes (jamais les mots de passe) / access groups and their accounts (never the passwords)
-  ${C_OPT}--report-err${C_RESET}               rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end
-  ${C_OPT}--rollback${C_RESET}                 remet les pages et le fragment nginx d'avant le dernier --update / put back the pages and the nginx snippet of before the last --update
-  ${C_OPT}--stats${C_RESET}                    visites (provenance, par jour) et clics de chaque lien, lus dans les journaux d'accès de nginx / visits (origin, per day) and clicks of each link, read in the nginx access logs
-  ${C_OPT}--theme N${C_RESET}                  thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) / color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
-  ${C_OPT}--update${C_RESET}                   installe ou met a jour les pages, et les paquets qui manquent : git, curl, python3, qrencode (root, confirmation) / install or update the pages, and the missing packages: git, curl, python3, qrencode (root, asks first)
-  ${C_OPT}-v, --verbose${C_RESET}              affiche chaque commande externe lancée / show each external command run
-  ${C_OPT}--version${C_RESET}                  affiche la version / show the version
-  ${C_OPT}--yes${C_RESET}                      avec --update : sans question / with --update: no question
+Options (alphabetical order):
+  ${C_OPT}--changelog${C_RESET}                show the change log
+  ${C_OPT}--check${C_RESET}                    check only, writes nothing (default)
+  ${C_OPT}--check-links${C_RESET}              request every link address and report the dead links (404, no answer...)
+  ${C_OPT}--clicks${C_RESET}                   same as --stats
+  ${C_OPT}-c, --config FILE${C_RESET}          read ONLY this file
+  ${C_OPT}--config-merge${C_RESET}             checks the configuration (refused when there is a problem), rewrites it from the new template, keeping its values (copy FILE.bak-...), then exit
+  ${C_OPT}-h, --help${C_RESET}                 show this help
+  ${C_OPT}--init${C_RESET}                     create the configuration from the template
+  ${C_OPT}--lang LANG${C_RESET}                message language: fr or en
+  ${C_OPT}--menu${C_RESET}                     interactive menu of the common operations (dialog if installed; terminal required)
+  ${C_OPT}--password GROUP USER${C_RESET}      add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)
+  ${C_OPT}--password-delete GROUP USER${C_RESET} remove USER from the access group GROUP (root)
+  ${C_OPT}--password-list${C_RESET}            access groups and their accounts (never the passwords)
+  ${C_OPT}--report-err${C_RESET}               error report to copy and paste at the end
+  ${C_OPT}--rollback${C_RESET}                 put back the pages and the nginx snippet of before the last --update
+  ${C_OPT}--stats${C_RESET}                    visits (origin, per day) and clicks of each link, read in the nginx access logs
+  ${C_OPT}--theme N${C_RESET}                  color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
+  ${C_OPT}--update${C_RESET}                   install or update the pages, and the missing packages: git, curl, python3, qrencode (root, asks first)
+  ${C_OPT}-v, --verbose${C_RESET}              show each external command run
+  ${C_OPT}--version${C_RESET}                  show the version
+  ${C_OPT}--yes${C_RESET}                      with --update: no question
 
-Configuration lue : /etc/default/$SCRIPT_NAME.conf puis ~/.$SCRIPT_NAME.conf (le dernier gagne), ou seulement -c FILE.
 Configuration read: /etc/default/$SCRIPT_NAME.conf then ~/.$SCRIPT_NAME.conf (the last one wins), or only -c FILE.
 
-Cles / keys (voir doc/fr/nginx-link-page.conf.example, section 5 / see doc/en/nginx-link-page.conf.example, section 5) :
-  SITE_* (contenu partage / shared content), LINK_n_* (liens / links : ICON, ICON_DARK, LABEL, LABEL_EN, MENU, PAGES, URL),
+Keys (see doc/en/nginx-link-page.conf.example, section 5):
+  SITE_* (shared content), LINK_n_* (links: ICON, ICON_DARK, LABEL, LABEL_EN, MENU, PAGES, URL),
   PAGE_n_* (ACCENT, AVATAR, BUTTONS, DIR, ENABLED, ENGINE, LANGUAGES, PATH, SCRIPT, SHARE, SWITCH, THEME, THEMES, TITLE,
-  TITLE_EN : une page par bloc / one page per block) ; une clé inconnue est refusée / an unknown key is refused
+  TITLE_EN: one page per block); an unknown key is refused
 AIDE
+    else
+        cat <<AIDE
+Usage : $SCRIPT_NAME.sh [OPTION]...
+Construit et installe une ou plusieurs pages de liens sur le site Odoo, à partir du fichier de configuration.
+
+Options (ordre alphabétique) :
+  ${C_OPT}--changelog${C_RESET}                affiche le journal des modifications
+  ${C_OPT}--check${C_RESET}                    vérifie la configuration, n'écrit rien (défaut)
+  ${C_OPT}--check-links${C_RESET}              demande chaque adresse des liens et signale les liens morts (404, sans réponse...)
+  ${C_OPT}--clicks${C_RESET}                   comme --stats
+  ${C_OPT}-c, --config FILE${C_RESET}          lit SEUL ce fichier
+  ${C_OPT}--config-merge${C_RESET}             vérifie la configuration (refus s'il y a un problème), la réécrit d'après le nouveau modèle en gardant ses valeurs (copie FICHIER.bak-...), puis quitte
+  ${C_OPT}-h, --help${C_RESET}                 affiche cette aide
+  ${C_OPT}--init${C_RESET}                     crée la configuration depuis le modèle
+  ${C_OPT}--lang LANG${C_RESET}                langue des messages : fr ou en
+  ${C_OPT}--menu${C_RESET}                     menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  ${C_OPT}--password GROUP USER${C_RESET}      ajoute ou change le mot de passe de USER dans le groupe d'accès GROUP (LINK_n_ACCESS) ; saisie cachée, deux fois, 12 caractères au moins (root)
+  ${C_OPT}--password-delete GROUP USER${C_RESET} retire USER du groupe d'accès GROUP (root)
+  ${C_OPT}--password-list${C_RESET}            groupes d'accès et leurs comptes (jamais les mots de passe)
+  ${C_OPT}--report-err${C_RESET}               rapport d'erreurs à copier-coller à la fin
+  ${C_OPT}--rollback${C_RESET}                 remet les pages et le fragment nginx d'avant le dernier --update
+  ${C_OPT}--stats${C_RESET}                    visites (provenance, par jour) et clics de chaque lien, lus dans les journaux d'accès de nginx
+  ${C_OPT}--theme N${C_RESET}                  thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
+  ${C_OPT}--update${C_RESET}                   installe ou met à jour les pages, et les paquets qui manquent : git, curl, python3, qrencode (root, confirmation)
+  ${C_OPT}-v, --verbose${C_RESET}              affiche chaque commande externe lancée
+  ${C_OPT}--version${C_RESET}                  affiche la version
+  ${C_OPT}--yes${C_RESET}                      avec --update : sans question
+
+Configuration lue : /etc/default/$SCRIPT_NAME.conf puis ~/.$SCRIPT_NAME.conf (le dernier gagne), ou seulement -c FILE.
+
+Clés (voir doc/fr/nginx-link-page.conf.example, section 5) :
+  SITE_* (contenu partagé), LINK_n_* (liens : ICON, ICON_DARK, LABEL, LABEL_EN, MENU, PAGES, URL),
+  PAGE_n_* (ACCENT, AVATAR, BUTTONS, DIR, ENABLED, ENGINE, LANGUAGES, PATH, SCRIPT, SHARE, SWITCH, THEME, THEMES, TITLE,
+  TITLE_EN : une page par bloc) ; une clé inconnue est refusée
+AIDE
+    fi
 }
 
 # ---- argument scan before the configuration: --config, --lang ----
@@ -288,7 +324,7 @@ while [[ $# -gt 0 ]]; do
         -c|--config|--lang) shift 2 ;;
         --config=*|--lang=*) shift ;;
         --changelog)
-            if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "Changelog introuvable / not found: $CHANGELOG_FILE" >&2; exit 1; fi
+            if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "$(m "Changelog introuvable : " "Changelog not found: ")$CHANGELOG_FILE" >&2; exit 1; fi
             if [[ -t 1 ]]; then
                 changelog_section | sed -E $'s/([0-9]+\\.[0-9]+\\.[0-9]{8}\\.[0-9]{6})/\\x1b[1;36m\\1\\x1b[0m/' || true
             else
@@ -317,7 +353,7 @@ while [[ $# -gt 0 ]]; do
         --yes) YES=1; shift ;;
         -h|--help) usage; exit 0 ;;
         --version) echo "$SCRIPT_NAME.sh version $SCRIPT_VERSION"; exit 0 ;;
-        *) echo "Argument inconnu / unknown argument: $1" >&2; usage >&2; exit 2 ;;
+        *) echo "$(m "Argument inconnu : " "Unknown argument: ")$1" >&2; usage >&2; exit 2 ;;
     esac
 done
 
@@ -578,7 +614,7 @@ SITE_SHARE_TITLE_EN_V=$(valeur_ou SITE_SHARE_TITLE_EN "")
 SITE_SHARE_DESCRIPTION_V=$(valeur_ou SITE_SHARE_DESCRIPTION "")
 SITE_SHARE_DESCRIPTION_EN_V=$(valeur_ou SITE_SHARE_DESCRIPTION_EN "")
 if [[ -n "$SITE_BASE_URL_V" ]] && ! [[ "$SITE_BASE_URL_V" =~ $URL_RE ]]; then
-    PROBLEMES+=("SITE_BASE_URL doit etre une adresse https:// / must be an https:// address")
+    PROBLEMES+=("$(m "SITE_BASE_URL doit être une adresse https://" "SITE_BASE_URL must be an https:// address")")
 fi
 if [[ -n "$SITE_LOGO_URL_V" ]] && abs="$(resoudre_url "$SITE_LOGO_URL_V")"; then SITE_LOGO_URL_V="$abs"; fi
 if [[ -n "$SITE_SHARE_IMAGE_URL_V" ]] && abs="$(resoudre_url "$SITE_SHARE_IMAGE_URL_V")"; then SITE_SHARE_IMAGE_URL_V="$abs"; fi
@@ -602,17 +638,17 @@ fi
 SNIPPETS_DIR="${NGINX_LINK_PAGE_SNIPPETS_DIR:-/etc/nginx/snippets}"
 LIEN_FICHIER="$SNIPPETS_DIR/liens-publics.conf"
 
-[[ -n "$SITE_TITLE_V" ]] || PROBLEMES+=("SITE_TITLE absent / missing")
-[[ "$SITE_LANGUAGE_V" =~ ^(fr|en)$ ]] || PROBLEMES+=("SITE_LANGUAGE=$SITE_LANGUAGE_V (fr ou en / fr or en)")
+[[ -n "$SITE_TITLE_V" ]] || PROBLEMES+=("$(m "SITE_TITLE absent" "SITE_TITLE missing")")
+[[ "$SITE_LANGUAGE_V" =~ ^(fr|en)$ ]] || PROBLEMES+=("SITE_LANGUAGE=$SITE_LANGUAGE_V ($(m "fr ou en" "fr or en"))")
 if [[ -n "$SITE_LOGO_URL_V" ]] && ! [[ "$SITE_LOGO_URL_V" =~ $URL_RE ]]; then
-    PROBLEMES+=("SITE_LOGO_URL doit etre une adresse https:// ou un chemin avec SITE_BASE_URL / must be an https:// address or a path with SITE_BASE_URL")
+    PROBLEMES+=("$(m "SITE_LOGO_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL" "SITE_LOGO_URL must be an https:// address or a path with SITE_BASE_URL")")
 fi
 
 if [[ -n "$SITE_SHARE_IMAGE_URL_V" ]] && ! [[ "$SITE_SHARE_IMAGE_URL_V" =~ $URL_RE ]]; then
-    PROBLEMES+=("SITE_SHARE_IMAGE_URL doit etre une adresse https:// ou un chemin avec SITE_BASE_URL / must be an https:// address or a path with SITE_BASE_URL")
+    PROBLEMES+=("$(m "SITE_SHARE_IMAGE_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL" "SITE_SHARE_IMAGE_URL must be an https:// address or a path with SITE_BASE_URL")")
 fi
 if [[ -n "$SITE_SHARE_IMAGE_URL_V" && -z "$SITE_BASE_URL_V" ]]; then
-    PROBLEMES+=("SITE_SHARE_IMAGE_URL demande SITE_BASE_URL (l'apercu exige l'adresse publique complete de l'image) / needs SITE_BASE_URL (the preview requires the full public address of the image)")
+    PROBLEMES+=("$(m "SITE_SHARE_IMAGE_URL demande SITE_BASE_URL (l'aperçu exige l'adresse publique complète de l'image)" "SITE_SHARE_IMAGE_URL needs SITE_BASE_URL (the preview requires the full public address of the image)")")
 fi
 
 # shared links: LINK_1_..., LINK_2_... without gaps
@@ -621,7 +657,7 @@ n=1
 while [[ -n "${CFG[LINK_${n}_LABEL]:-}${CFG[LINK_${n}_URL]:-}" ]]; do LIENS_N+=("$n"); n=$((n + 1)); done
 for k in "${!CFG[@]}"; do
     if [[ "$k" =~ ^LINK_([0-9]+)_ ]] && (( BASH_REMATCH[1] >= n )); then
-        PROBLEMES+=("$k sans lien precedent (pas de trou) / $k without a previous link (no gap)")
+        PROBLEMES+=("$(m "$k sans lien précédent (pas de trou)" "$k without a previous link (no gap)")")
     fi
 done
 # 1.26: LINK_m_MENU=n puts link m in the menu of link n (a button that opens its links below it); one level only
@@ -660,15 +696,15 @@ for i in "${!EST_ENFANT[@]}"; do
 done
 for i in "${LIENS_N[@]}"; do
     lab="${CFG[LINK_${i}_LABEL]:-}"; url="${CFG[LINK_${i}_URL]:-}"
-    [[ -n "$lab" && ${#lab} -le 80 ]] || PROBLEMES+=("LINK_${i}_LABEL vide ou trop long (80 caracteres max) / empty or too long")
-    [[ -z "${CFG[LINK_${i}_LABEL_EN]:-}" || ${#CFG[LINK_${i}_LABEL_EN]} -le 80 ]] || PROBLEMES+=("LINK_${i}_LABEL_EN trop long (80 caracteres max) / too long (80 characters max)")
+    [[ -n "$lab" && ${#lab} -le 80 ]] || PROBLEMES+=("$(m "LINK_${i}_LABEL vide ou trop long (80 caractères au plus)" "LINK_${i}_LABEL empty or too long (80 characters at most)")")
+    [[ -z "${CFG[LINK_${i}_LABEL_EN]:-}" || ${#CFG[LINK_${i}_LABEL_EN]} -le 80 ]] || PROBLEMES+=("$(m "LINK_${i}_LABEL_EN trop long (80 caractères au plus)" "LINK_${i}_LABEL_EN too long (80 characters at most)")")
     if [[ -n "$url" ]] && abs="$(resoudre_url "$url")"; then url="$abs"; CFG[LINK_${i}_URL]="$abs"; fi
-    [[ -n "${MENU_ENFANTS[$i]:-}" || "$url" =~ $URL_RE ]] || PROBLEMES+=("LINK_${i}_URL doit etre une adresse https:// ou un chemin relatif (SITE_BASE_URL, ou un seul certificat sur le serveur) / must be an https:// address or a relative path (SITE_BASE_URL, or a single certificate on the server)")
+    [[ -n "${MENU_ENFANTS[$i]:-}" || "$url" =~ $URL_RE ]] || PROBLEMES+=("$(m "LINK_${i}_URL doit être une adresse https:// ou un chemin relatif (SITE_BASE_URL, ou un seul certificat sur le serveur)" "LINK_${i}_URL must be an https:// address or a relative path (SITE_BASE_URL, or a single certificate on the server)")")
     for cle in LINK_${i}_ICON LINK_${i}_ICON_DARK; do
         ic="${CFG[$cle]:-}"
         [[ -z "$ic" ]] && continue
         if [[ "$ic" != builtin:* ]] && abs="$(resoudre_url "$ic")"; then ic="$abs"; CFG[$cle]="$abs"; fi
-        [[ "$ic" =~ ^builtin:[a-z0-9-]+$ || "$ic" =~ $URL_RE ]] || PROBLEMES+=("$cle : builtin:NOM ou https:// / builtin:NAME or https://")
+        [[ "$ic" =~ ^builtin:[a-z0-9-]+$ || "$ic" =~ $URL_RE ]] || PROBLEMES+=("$cle : $(m "builtin:NOM ou https://" "builtin:NAME or https://")")
     done
     im="${CFG[LINK_${i}_IMAGE]:-}"                             # 1.36: thumbnail of the link
     if [[ -n "$im" ]]; then
@@ -676,7 +712,7 @@ for i in "${LIENS_N[@]}"; do
         [[ "$im" =~ $URL_RE ]] || PROBLEMES+=("LINK_${i}_IMAGE : $(m "adresse https:// ou chemin relatif d'une image (PNG, JPEG, WebP, SVG)" "https:// address or relative path of an image (PNG, JPEG, WebP, SVG)")")
     fi
 done
-(( ${#LIENS_N[@]} > 0 )) || PROBLEMES+=("aucun lien (LINK_1_LABEL et LINK_1_URL) / no link (LINK_1_LABEL and LINK_1_URL)")
+(( ${#LIENS_N[@]} > 0 )) || PROBLEMES+=("$(m "aucun lien (LINK_1_LABEL et LINK_1_URL)" "no link (LINK_1_LABEL and LINK_1_URL)")")
 
 # pages: PAGE_1_..., PAGE_2_... without gaps; each page has its own engine, path, folder and theme
 PAGES_N=()
@@ -684,10 +720,10 @@ p=1
 while [[ -n "${CFG[PAGE_${p}_PATH]:-}${CFG[PAGE_${p}_DIR]:-}${CFG[PAGE_${p}_ENGINE]:-}" ]]; do PAGES_N+=("$p"); p=$((p + 1)); done
 for k in "${!CFG[@]}"; do
     if [[ "$k" =~ ^PAGE_([0-9]+)_ ]] && (( BASH_REMATCH[1] >= p )); then
-        PROBLEMES+=("$k sans page precedente (pas de trou) / $k without a previous page (no gap)")
+        PROBLEMES+=("$(m "$k sans page précédente (pas de trou)" "$k without a previous page (no gap)")")
     fi
 done
-(( ${#PAGES_N[@]} > 0 )) || PROBLEMES+=("aucune page (PAGE_1_PATH, PAGE_1_DIR) / no page (PAGE_1_PATH, PAGE_1_DIR)")
+(( ${#PAGES_N[@]} > 0 )) || PROBLEMES+=("$(m "aucune page (PAGE_1_PATH, PAGE_1_DIR)" "no page (PAGE_1_PATH, PAGE_1_DIR)")")
 # 1.25: LINK_n_PAGES: the pages that show the link (N, N-M, comma list, or all; default: every page)
 pages_du_lien() {   # pages_du_lien N: page numbers of link N, one per line; return 1 when the value is invalid
     local v="${CFG[LINK_${1}_PAGES]:-all}" morceau a b q morceaux=()
@@ -821,14 +857,14 @@ for i in "${PAGES_N[@]}"; do
     fi
     case "$engine" in
         littlelink) ;;
-        linkstack) PROBLEMES+=("${pre}ENGINE=linkstack : moteur reserve, pas encore pris en charge (PHP/Laravel + base de donnees) / engine reserved, not yet supported") ;;
+        linkstack) PROBLEMES+=("${pre}ENGINE=linkstack : $(m "moteur réservé, pas encore pris en charge (PHP/Laravel + base de données)" "engine reserved, not yet supported (PHP/Laravel + database)")") ;;
         *) PROBLEMES+=("${pre}ENGINE=$engine (moteurs pris en charge / supported: $MOTEURS_PRIS_EN_CHARGE)") ;;
     esac
     [[ "$chemin" =~ $CHEMIN_RE ]] || PROBLEMES+=("${pre}PATH=$chemin (ex. /links/ ou /links2/)")
     chemin_odoo "${pre}PATH" "$chemin"                       # 1.56: never an address that Odoo uses (/r of the link tracker...)
     if [[ -n "$chemin" ]]; then
         # 1.13: the paths are reached whatever their case (/L/ = /l/): two paths that differ only by their case are the same page
-        [[ -z "${CHEMINS_VUS[${chemin,,}]:-}" ]] || PROBLEMES+=("${pre}PATH=$chemin deja utilise (majuscules et minuscules confondues) / already used (case ignored)")
+        [[ -z "${CHEMINS_VUS[${chemin,,}]:-}" ]] || PROBLEMES+=("${pre}PATH=$chemin $(m "déjà utilisé (majuscules et minuscules confondues)" "already used (case ignored)")")
         CHEMINS_VUS["${chemin,,}"]=1
     fi
     [[ "$dossier" == /* && "$dossier" != "/" ]] || PROBLEMES+=("${pre}DIR=$dossier (chemin absolu, pas /)")
@@ -838,7 +874,7 @@ for i in "${PAGES_N[@]}"; do
         if (( ${#DOSSIERS_LISTE[@]} )); then
             for autre in "${DOSSIERS_LISTE[@]}"; do
                 if [[ "$d2/" == "$autre/"* || "$autre/" == "$d2/"* ]]; then
-                    PROBLEMES+=("${pre}DIR=$dossier imbrique avec un autre dossier / nested with another folder")
+                    PROBLEMES+=("${pre}DIR=$dossier $(m "imbriqué avec un autre dossier" "nested with another folder")")
                 fi
             done
         fi
@@ -855,13 +891,13 @@ for i in "${PAGES_N[@]}"; do
     fi
     if [[ "$theme" != all && ! "$theme" =~ ^($THEMES_RE)$ ]]; then
         if [[ "$theme" == *,* ]]; then      # 1.20: a list belongs to PAGE_n_THEMES (1.54: "all" is a theme: the themes one after the other)
-            PROBLEMES+=("${pre}THEME=$theme : un seul thème ici ; pour le bouton Thème, écrire ${pre}THEMES=$theme (avec un S) / one theme only here; for the Theme button, write ${pre}THEMES=$theme (with an S)")
+            PROBLEMES+=("${pre}THEME=$theme : $(m "un seul thème ici ; pour le bouton Thème, écrire ${pre}THEMES=$theme (avec un S)" "one theme only here; for the Theme button, write ${pre}THEMES=$theme (with an S)")")
         else
             PROBLEMES+=("${pre}THEME=$theme ($THEMES_LISTE)")
         fi
     fi
     if [[ "$theme" =~ ^($THEMES_MAISON)$ && ! -r "$THEMES_CSS" ]]; then
-        PROBLEMES+=("${pre}THEME=$theme : $THEMES_CSS absent (livre avec le depot) / missing (shipped with the repository)")
+        PROBLEMES+=("${pre}THEME=$theme : $THEMES_CSS $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
     fi
     # 1.41: PAGE_n_BACKGROUND: image of the theme photo (https://, a path with SITE_BASE_URL, or file:/PATH on this server)
     fond="${CFG[${pre}BACKGROUND]:-}"
@@ -880,10 +916,10 @@ for i in "${PAGES_N[@]}"; do
     fi
     [[ "$(valeur_ou "${pre}BACKGROUND_STYLE" pale)" =~ ^(pale|plain)$ ]] || PROBLEMES+=("${pre}BACKGROUND_STYLE=$(valeur_ou "${pre}BACKGROUND_STYLE" pale) (pale $(m "ou" "or") plain)")
     if [[ "$theme" == ls-* && ! -r "$THEMES_LINKSTACK/linkstack.css" ]]; then
-        PROBLEMES+=("${pre}THEME=$theme : $THEMES_LINKSTACK/linkstack.css absent (livre avec le depot) / missing (shipped with the repository)")
+        PROBLEMES+=("${pre}THEME=$theme : $THEMES_LINKSTACK/linkstack.css $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
     fi
     langues_v="$(valeur_ou "${pre}LANGUAGES" "$SITE_LANGUAGE_V")"
-    [[ "$langues_v" =~ ^(fr|en|fr,en|en,fr)$ ]] || PROBLEMES+=("${pre}LANGUAGES=$langues_v (fr, en, fr,en ou en,fr / fr, en, fr,en or en,fr)")
+    [[ "$langues_v" =~ ^(fr|en|fr,en|en,fr)$ ]] || PROBLEMES+=("${pre}LANGUAGES=$langues_v ($(m "fr, en, fr,en ou en,fr" "fr, en, fr,en or en,fr"))")
     [[ "$(valeur_ou "${pre}BUTTONS" default)" =~ ^(default|brand)$ ]] || PROBLEMES+=("${pre}BUTTONS=$(valeur_ou "${pre}BUTTONS" default) (default ou brand)")
     [[ "$(valeur_ou "${pre}AVATAR" none)" =~ ^(none|soft|rounded)$ ]] || PROBLEMES+=("${pre}AVATAR=$(valeur_ou "${pre}AVATAR" none) (none, soft ou rounded)")
     acc_v="$(valeur_ou "${pre}ACCENT" "")"
@@ -891,7 +927,7 @@ for i in "${PAGES_N[@]}"; do
     [[ "$(valeur_ou "${pre}SWITCH" no)" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}SWITCH=$(valeur_ou "${pre}SWITCH" no) (yes ou no)")
     # 1.17: PAGE_n_THEMES: themes offered by the "Theme" button (comma list, or all)
     for t in $(themes_offerts "$(valeur_ou "${pre}THEMES" "")"); do
-        [[ "$t" =~ ^($THEMES_RE)$ ]] || PROBLEMES+=("${pre}THEMES : theme inconnu / unknown theme « $t » ($THEMES_LISTE, ou all)")
+        [[ "$t" =~ ^($THEMES_RE)$ ]] || PROBLEMES+=("${pre}THEMES : $(m "thème inconnu « $t » ($THEMES_LISTE, ou all)" "unknown theme \"$t\" ($THEMES_LISTE, or all)")")
     done
     # 1.18: PAGE_n_SCRIPT and PAGE_n_SHARE (yes or no, yes by default)
     [[ "$(valeur_ou "${pre}SCRIPT" yes)" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}SCRIPT=$(valeur_ou "${pre}SCRIPT" yes) (yes ou no)")
@@ -918,10 +954,10 @@ for i in "${PAGES_N[@]}"; do
         [[ -n "$SITE_BASE_URL_V" ]] || PROBLEMES+=("${pre}QR=yes : $(m "adresse publique inconnue : SITE_BASE_URL (ou un seul certificat sur le serveur)" "public address unknown: SITE_BASE_URL (or a single certificate on the server)")")
     fi
     if [[ "$(valeur_ou "${pre}SCRIPT" yes)" == yes && ! -r "$LINK_PAGE_JS" ]]; then
-        PROBLEMES+=("${pre}SCRIPT=yes : $LINK_PAGE_JS absent (livre avec le depot) / missing (shipped with the repository)")
+        PROBLEMES+=("${pre}SCRIPT=yes : $LINK_PAGE_JS $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
     fi
     if [[ -n "$(valeur_ou "${pre}THEMES" "")" && ! -r "$THEME_MENU_CSS" ]]; then
-        PROBLEMES+=("${pre}THEMES : $THEME_MENU_CSS absent (livre avec le depot) / missing (shipped with the repository)")
+        PROBLEMES+=("${pre}THEMES : $THEME_MENU_CSS $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
     fi
 done
 # 1.43: an image given by file:/PATH must not be in what --update replaces in a page folder (css, images, js... see FICHIERS_GERES):
@@ -1061,7 +1097,7 @@ fi
 if (( ${#CFG_FICHIERS[@]} > 0 )); then
     echo "Configuration lue / configuration read : ${CFG_FICHIERS[*]}"
 else
-    echo "Configuration lue / configuration read : aucune / none (valeurs par defaut / defaults)"
+    m "Configuration lue : aucune (valeurs par défaut)" "Configuration read: none (default values)"; echo
 fi
 echo "  $(m "Site" "Site") : ${SITE_TITLE_V:-?} · ${#LIENS_N[@]} $(m "liens" "links") · ${#PAGES_N[@]} $(m "page(s)" "page(s)")"
 if [[ -n "$SITE_BASE_URL_V" ]]; then
@@ -1350,7 +1386,7 @@ if (( needs_littlelink )); then
         err "$(m "LittleLink $LINKPAGE_TAG : commit ${sha:-inconnu} different du commit epingle : refuse." "LittleLink $LINKPAGE_TAG: commit ${sha:-unknown} differs from the pinned commit: refused.")"; exit 1
     fi
     for d in css fonts images; do
-        [[ -d "$TMP/littlelink/$d" ]] || { err "LittleLink : $d/ absent / missing"; exit 1; }
+        [[ -d "$TMP/littlelink/$d" ]] || { err "LittleLink : $d/ $(m "absent" "missing")"; exit 1; }
     done
     ok "LittleLink $LINKPAGE_TAG (${sha:0:12})"
     # 1.11: LittleLink Extended, at its pinned tag and commit. Not reachable or another commit: [ATTN], the pages are built
