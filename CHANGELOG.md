@@ -9466,6 +9466,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.138.20261209.085928 - --investigate: space after the mark of the /24 block clue
+
+- Title: the clue line of the /24 block now reads "[ ] Autres adresses du bloc ..." with a space after the mark, like the other clues.
+- Reason for the request: on 2026-12-09 the administrator saw "[ ]Autres adresses du bloc 1.92.200.0/24" in the output of --investigate 1.92.200.156 and asked for a space after the bracket.
+- Changes: nginx-log-audit.sh: bloc_env_check prints `${marque:+$marque }` instead of `${marque}` (a space only when a mark is given; the call of --investigate without marks keeps its alignment). nginx-tools-tests/test_bloc_env.py: asserts "[OK] Autres", no "]Autres", and no extra space without a mark.
+- Bugs fixed: symptom: "[ ]Autres adresses du bloc" and "[✓]Autres adresses du bloc" glued to the mark; diagnosis: the echo of bloc_env_check put the mark right before the text, while the other clues print "$ok " or "$no " with a space; correction: the space is added after a non empty mark.
+- Safeguards and edge cases: empty mark (direct call at the start of --investigate): no leading space added; the translated text (catalogue entry "Autres adresses du bloc ") is unchanged.
+- Checks performed: bash -n; ShellCheck; test_bloc_env (fails before the change on the new assertion), test_unban_check_lot, test_i18n, test_conventions.
+- Action required: none (update the servers with the next git pull).
+
 ### 2.137.20261209.085703 - --unban-check: logs read once, investigations in parallel
 
 - Title: --unban-check reads the logs once for all the banned addresses and runs the investigations in parallel; --investigate keeps only the lines of its address while reading the logs.

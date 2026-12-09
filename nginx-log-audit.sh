@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.137.20261209.085703"
+readonly SCRIPT_VERSION="2.138.20261209.085928"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2891,7 +2891,7 @@ bloc_env_check() {
     else
         marque="$no_mark"; fin="(seuil : $BLOC_ENV_MIN) : pas d'indice"
     fi
-    echo "      ${marque}Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont ${C_MAL}$n_env avec des requêtes .env${C_RESET} $fin"
+    echo "      ${marque:+$marque }Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont ${C_MAL}$n_env avec des requêtes .env${C_RESET} $fin"
     printf '%s\n' "$resume" | awk -F'\t' '$3 > 0 { print }' | head -n 10 | while IFS=$'\t' read -r a t e; do
         [[ -n "$a" ]] || continue
         echo "        $a : $e requête(s) .env sur $t requête(s) au total"

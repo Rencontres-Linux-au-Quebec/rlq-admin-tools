@@ -65,7 +65,10 @@ class BlocEnv(unittest.TestCase):
             res = subprocess.run(["bash", "-c", bash], capture_output=True, text=True, env=env, check=False)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Autres adresses du bloc 45.138.12.0/24 : 2 vue(s), dont 1 avec des requêtes .env (seuil : 3) : pas d'indice", res.stdout)
-        self.assertIn("[OK]Autres adresses du bloc 45.138.12.0/24", res.stdout)
+        # 2.138: one space between the mark and the text ("[ ] Autres", like the other clues); none added without a mark.
+        self.assertIn("[OK] Autres adresses du bloc 45.138.12.0/24", res.stdout)
+        self.assertNotIn("]Autres", res.stdout)
+        self.assertTrue(re.search(r"^      Autres adresses du bloc 45\.138\.12\.0/24", res.stdout, re.M))
         self.assertIn("N=1", res.stdout)
         self.assertIn("bloc hostile, un indice de plus", res.stdout)
         self.assertIn("45.138.12.9 : 1 requête(s) .env sur 2 requête(s) au total", res.stdout)
