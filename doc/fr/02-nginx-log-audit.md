@@ -46,7 +46,7 @@ Garde-fous :
 
 - les adresses de la liste blanche et des lieux `[protégée]` ne sont jamais proposées ;
 - une adresse qui appartient à un **CDN** (Cloudflare, Akamai...) n'est jamais bannie sans signature d'attaque claire : nginx voit alors le nœud du CDN, pas le visiteur ;
-- un bannissement manuel est réévalué chaque jour par `--unban-check`. Depuis la 2.136, `--unban-check` lit les journaux une seule fois pour toutes les adresses bannies, puis lance les enquêtes en parallèle (4 au plus ; variable `NGINX_TOOLS_JOBS=N`) ; l'affichage et les questions restent une adresse à la fois et le verdict ne change pas. `--investigate` seul ne garde que les lignes de son adresse pendant la lecture des journaux.
+- un bannissement manuel est réévalué chaque jour par `--unban-check`. Depuis la 2.137, `--unban-check` lit les journaux une seule fois pour toutes les adresses bannies, puis lance les enquêtes en parallèle (4 au plus ; variable `NGINX_TOOLS_JOBS=N`) ; l'affichage et les questions restent une adresse à la fois et le verdict ne change pas. `--investigate` seul ne garde que les lignes de son adresse pendant la lecture des journaux. Depuis la 2.139, le point 3 de la fin du rapport (adresses refusées par nginx et servies normalement) ne tient plus compte des refus de `/robots.txt` et des fichiers de découverte standard (`/.well-known/gpc.json`, `/ads.txt`, `/llms.txt`...) encore présents dans `blocked-probes.log`, comme `--investigate`.
 
 Verdicts de `--investigate` :
 

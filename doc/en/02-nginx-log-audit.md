@@ -68,7 +68,7 @@ Several addresses at once: `nginx-log-audit.sh --investigate 203.0.113.7 198.51.
 - **inconsistent**: the address changed during the investigation: no verdict, run `--investigate` again;
 - **without trace**: no request left in the logs: the ban history (fail2ban jails, ban log) is shown.
 
-After the list, the section **AUTRES POINTS A RE-VERIFIER** runs read-only checks and prints the command for each: team addresses among the bans, fail2ban jails, addresses refused by nginx that also received normal pages (possible false positive), logs used by the checks, and the commands to run by hand for each address to check. Its sections 1 to 5 can be copied as they are for a review.
+After the list, the section **AUTRES POINTS A RE-VERIFIER** runs read-only checks and prints the command for each: team addresses among the bans, fail2ban jails, addresses refused by nginx that also received normal pages (possible false positive), logs used by the checks, and the commands to run by hand for each address to check. Since 2.139, the check of refused addresses ignores the refusals of `/robots.txt` and of the standard discovery files (`/.well-known/gpc.json`, `/ads.txt`, `/llms.txt`...) still in the kept `blocked-probes.log`, as `--investigate` does. Its sections 1 to 5 can be copied as they are for a review.
 
 Section **6** (2.80): the program itself runs `--investigate` for each address of section 5 (20 at most, variable `UNBAN_CHECK_INVESTIGATIONS`) and shows only its block **ANALYSIS AND RECOMMENDATION** (verdict, reasons, command), then a summary and the `--ban` or `--unban` commands to run. The full report of an address: the command of section 5.
 

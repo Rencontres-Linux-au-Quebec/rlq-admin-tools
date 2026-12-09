@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.138.20261209.085928"
+readonly SCRIPT_VERSION="2.139.20261209.101857"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1197,6 +1197,16 @@ lire_chrono() {
 # securite-commune.conf: /.well-known/ucp.php or /ads.txt.bak are still evidence.
 DECOUVERTE_RE='/(robots|ads|app-ads|llms|llms-full|humans)\.txt|/\.well-known/(security\.txt|gpc\.json|ai-plugin\.json|ucp|assetlinks\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\.txt|trust\.txt)'
 sans_decouverte() { grep -viE "\"(GET|HEAD) ($DECOUVERTE_RE)[? ]" || true; }
+
+# refused_and_served ACCESS_LOG...: at most 10 addresses that got a page 200 in the site logs AND a refusal in blocked-probes.log
+# (section 3 of --unban-check). Loopback is excluded (local checks of the server). 2.139: the refusals are filtered by sans_decouverte,
+# as in urls_refusees and --investigate: a /robots.txt or a discovery file refused by an older nginx configuration (before
+# securite-commune 1.27 and 1.36) is still in the kept blocked-probes.log, and listed the address with an empty list of refusals.
+refused_and_served() {
+    comm -12 <(lire_chrono "$@" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { print $1 }' | sort -u) \
+             <(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | sans_decouverte | awk '{ print $1 }' | sort -u) \
+        | awk 'NR <= 10'   # awk reads everything: no SIGPIPE for comm
+}
 
 urls_refusees() {
     local ip="$1" n="${2:-5}" ipre
@@ -4387,8 +4397,7 @@ revue_controles() {
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null && compgen -G "$acces_glob" >/dev/null; then
         mapfile -t fichiers_acces < <(compgen -G "$acces_glob")
         # Loopback (requêtes locales, par exemple un contrôle du serveur) : jamais un faux positif, exclu ici.
-        croise=$(comm -12 <(lire_chrono "${fichiers_acces[@]}" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { print $1 }' | sort -u) \
-                          <(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | awk '{ print $1 }' | sort -u) | awk 'NR <= 10') || croise=""  # awk lit tout : pas de SIGPIPE pour comm
+        croise=$(refused_and_served "${fichiers_acces[@]}") || croise=""
         if [[ -n "$croise" ]]; then
             echo "   ${C_RED}[ATTN]${C_RESET} ces adresses ont reçu des refus ET des pages 200 (10 maximum) :"
             while IFS= read -r x; do

@@ -9466,6 +9466,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.139.20261209.101857 - --unban-check: discovery refusals no longer listed as possible false positives
+
+- Title: section 3 of the end of --unban-check (addresses refused by nginx AND served pages 200) ignores the refusals of /robots.txt and of the standard discovery files, as urls_refusees and --investigate already do.
+- Reason for the request: on 2026-12-09 the administrator saw 1.92.200.156 (and 1.92.206.198, 1.92.207.99, 1.92.210.18, 1.92.212.248, 1.92.223.229) in section 3 of `nginx-log-audit.sh prod --unban-check`, with an empty list of refusals, and asked why this address was banned; --investigate showed no ban and 0 refusal.
+- Changes: nginx-log-audit.sh: new function refused_and_served (the comparison of section 3, moved out of the report), with sans_decouverte on the blocked-probes.log side; section 3 calls it. New nginx-tools-tests/test_refused_and_served.py (2 tests). doc/fr and doc/en 02-nginx-log-audit.md.
+- Bugs fixed: symptom: addresses listed as "refused AND served 200" with nothing after the colon, while --investigate counts 0 refusal; diagnosis: section 3 compared the raw addresses of blocked-probes.log, but the list under each address (urls_refusees) and --investigate filter the discovery files (sans_decouverte, 2.93 and 2.108); these Huawei Cloud crawlers asked for /robots.txt, which an older nginx configuration (before securite-commune 1.27) refused and wrote in blocked-probes.log, still kept; correction: section 3 applies the same filter, so an address is listed only if it has a real refusal, which is then shown.
+- Safeguards and edge cases: loopback still excluded; 10 addresses at most; a real refusal (/wp-admin/, /.env, /.well-known/ucp.php...) is still counted; none of these addresses was ever banned (no ban, no fail2ban jail, no CrowdSec list), so no lift is needed.
+- Checks performed: bash -n; ShellCheck; test_refused_and_served: 2 tests OK, fail on 2.138 (function absent); test_bloc_env, test_unban_check_lot, test_docs.
+- Action required: none (update the servers with the next git pull).
+
 ### 2.138.20261209.085928 - --investigate: space after the mark of the /24 block clue
 
 - Title: the clue line of the /24 block now reads "[ ] Autres adresses du bloc ..." with a space after the mark, like the other clues.
