@@ -4198,6 +4198,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## host-perf-audit.py
 
+### 1.34.20261209.082058 - Clone or update the rlq-admin-tools and rlq-odoo-addons repositories
+
+- Motif: the servers had no git clone of the repositories; the setup had to be typed by hand in each host and guest. Request of Martial (2026-12-09).
+- Changes: new option --repo-init (function repo_init and repo_init_script). It clones each repository when its folder is missing, sets origin to https://github.com/Rencontres-Linux-au-Quebec/<repository>.git, then runs checkout main, fetch origin, reset --hard origin/main and chmod a+rx *.py, with umask 022. Targets: this host, or the guests of --guests (through pct exec / qm guest exec). New option --repo-odoo-dir FOLDER and configuration key REPO_ODOO_DIR (default /opt/rlq-odoo-addons). rlq-admin-tools goes to /opt/rlq-admin-tools (the folder of --guest-sync). Environment variables for the tests only: HOST_PERF_AUDIT_REPO_BASE_URL, HOST_PERF_AUDIT_ODOO_DIR. Files touched: host-perf-audit.py only.
+- Bugs fixed: none (new feature).
+- Guards and edge cases: the folder is never overwritten when it is not a git clone (exit 3) or when it holds local changes (exit 5, the files are listed): the reset --hard does not run. Changes of the executable bit do not count as local changes (core.fileMode=false). Without a terminal and without --yes, nothing is changed (exit 2). Without root, refused (except with the test variable HOST_PERF_AUDIT_PVE_DIR). Missing git: refused with exit 6. A failing guest does not stop the other guests; the exit code is 1 when one repository was not updated.
+- Checks: local test with two bare repositories (fresh clone, update, refusal on local change, refusal without terminal), python3 -m py_compile, --version and --help (options in alphabetical order).
+- Action required: none. To run it on the servers: host-perf-audit.py --repo-init (here, as root) or host-perf-audit.py --repo-init --guests all. Answer "y" at the question, or add --yes.
+
 ### 1.33.20261208.080034 - No French text left in the code
 
 - Title: the code of host-perf-audit.py no longer holds French text; the labels of the guest report are written whole.
