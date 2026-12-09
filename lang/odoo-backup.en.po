@@ -684,8 +684,8 @@ msgstr " (often already missing in the original database)"
 msgid "#FILESTORE_DIR=                    # vide : cherché à la première sauvegarde, puis écrit ici"
 msgstr "#FILESTORE_DIR=                    # empty: searched at the first backup, then written here"
 
-msgid "  --list-db                    liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non (lecture seule)"
-msgstr "  --list-db                    list of the databases: size, filestore, latest archive, used by Odoo or not (read only)"
+msgid "  --list-db                    liste des bases : grosseur, filestore, création, dernière modification, dernière archive, utilisée par Odoo ou non (lecture seule)"
+msgstr "  --list-db                    list of the databases: size, filestore, creation, last change, latest archive, used by Odoo or not (read only)"
 
 msgid "Bases de données de "
 msgstr "Databases of "
@@ -713,3 +713,12 @@ msgstr "--list-db|Liste des bases et leur grosseur|Databases and their size|0"
 
 msgid "base utilisée par Odoo absente de DATABASES : "
 msgstr "database used by Odoo missing from DATABASES: "
+
+msgid "Création  "
+msgstr "Created   "
+
+msgid "Modification    "
+msgstr "Last change     "
+
+msgid "  Création : date de création sur ce serveur. Modification : dernière écriture d'Odoo dans la base, tâches automatiques comprises."
+msgstr "  Created: creation date on this server. Last change: last time Odoo wrote to the database, automatic tasks included."

@@ -48,7 +48,7 @@
 #   --format zip|tar.xz  format de l'archive (défaut : zip, importable par la page d'Odoo)
 #   --identity FILE      clé privée age qui déchiffre une copie .age (avec --restore)
 #   --install-timer      sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
-#   --list-db            liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non
+#   --list-db            liste des bases : grosseur, filestore, création, dernière modification, dernière archive, utilisée par Odoo ou non
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --restore FILE       restaurer une archive .zip ou .tar.xz (jamais d'écrasement
 #   --status             sauvegardes présentes, âge de la dernière, timer, copie hors du serveur

@@ -19,6 +19,8 @@ tout="$*"
 case "$tout" in
   *" -f "*) echo "$tout" >> "$D/psql.log"; cat > "$D/psql.stdin"; stat -c %a "$D"/odoo-restore-?????? > "$D/restore.mode" 2>/dev/null; exit 0 ;;
   *store_fname*) cat "$D/attachments" 2>/dev/null ;;
+  *PG_VERSION*) echo 1794052800 ;;
+  *query_to_xml*) echo 1796139000 ;;
   *pg_database_size*) echo 1048576 ;;
   *"FROM pg_database WHERE datname"*)
       nom=$(printf '%s' "$tout" | sed -n "s/.*datname = '\([^']*\)'.*/\1/p")
@@ -229,7 +231,7 @@ class OdooBackup(EnvTest):
                                (("-d", "base1", "--stop-after-init"), every), (("shell", "-d", "base1"), every)):
             with self.subTest(args=args):
                 self.assertEqual(included(*args), expected)
-        self.assertRegex(included("-d", "base1") and self.out, r"(?m)^  base1 +1[.,]0 Mo +\d+ o +3 .* oui +oui$")
+        self.assertRegex(included("-d", "base1") and self.out, r"(?m)^  base1 +1[.,]0 Mo +\d+ o +3  2026-11-0\d  2026-12-0\d \d\d:\d\d  .* oui +oui$")
         self.assertNotIn("NON SAUVEGARDÉE", self.out)
         self.assertEqual(included("-d", "base1", databases="old_dev"), ["old_dev"])
         self.assertIn("BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : base1", self.out)

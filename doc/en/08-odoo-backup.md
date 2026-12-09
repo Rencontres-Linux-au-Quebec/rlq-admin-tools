@@ -55,7 +55,7 @@ Options (in alphabetical order):
   --identity FILE              age private key that decrypts a .age copy (with --restore); bring it for the restoration only, never leave it on the server
   --install-timer              automatic backups at the TIMER_TIME times (systemd), once or several times a day
   --lang LANG                  display language: en or fr (default: LANGUAGE of the configuration file, otherwise LC_ALL / LC_MESSAGES / LANG)
-  --list-db                    list of the databases: size, filestore, latest archive, used by Odoo or not (read only)
+  --list-db                    list of the databases: size, filestore, creation, last change, latest archive, used by Odoo or not (read only)
   --menu                       interactive menu of the common operations (dialog if installed; terminal required)
   --report-err                 print at the end an error report to copy and paste (program, version, server,
                                failures, warnings); disables colours and interactive questions

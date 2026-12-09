@@ -163,7 +163,7 @@ Options (par ordre alphabétique) :
   --identity FILE              clé privée age qui déchiffre une copie .age (avec --restore) ; à apporter le temps de la restauration, jamais à laisser sur le serveur
   --install-timer              sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
-  --list-db                    liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non (lecture seule)
+  --list-db                    liste des bases : grosseur, filestore, création, dernière modification, dernière archive, utilisée par Odoo ou non (lecture seule)
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
                                échecs, avertissements) ; désactive couleurs et questions interactives

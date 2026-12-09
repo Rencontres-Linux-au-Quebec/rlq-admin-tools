@@ -34,7 +34,7 @@
 #   --identity FILE              clé privée age qui déchiffre une copie .age (avec --restore) ; à apporter le temps de la restauration, jamais à laisser sur le serveur
 #   --install-timer              sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
 #   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
-#   --list-db                    liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non (lecture seule)
+#   --list-db                    liste des bases : grosseur, filestore, création, dernière modification, dernière archive, utilisée par Odoo ou non (lecture seule)
 #   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
 #   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
 #                                échecs, avertissements) ; désactive couleurs et questions interactives
@@ -73,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.33.20261208.211506"
+readonly SCRIPT_VERSION="1.34.20261208.213454"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -483,6 +483,16 @@ unsaved_databases() {
     done < <(odoo_databases)
     printf '%s' "$oublie"
 }
+# database_created DB (1.34): creation date on this server. PostgreSQL does not record it: date of the PG_VERSION file of the database, written once.
+database_created() {
+    local t; t=$(pg psql -Atc "SELECT extract(epoch FROM (pg_stat_file('base/' || oid || '/PG_VERSION', true)).modification)::bigint FROM pg_database WHERE datname = '${1//\'/\'\'}'" 2>/dev/null) || t=""
+    if [[ "$t" =~ ^[0-9]+$ ]]; then date -d "@$t" '+%Y-%m-%d'; else echo "-"; fi
+}
+# database_modified DB (1.34): latest write_date (UTC) of all the Odoo tables. Read only; "-" if not an Odoo database, or after 30 s or a lock.
+database_modified() {
+    local t; t=$(pg psql -qAt -v ON_ERROR_STOP=1 -d "$1" -c "SET statement_timeout = '30s'; SET lock_timeout = '3s'; SELECT extract(epoch FROM max(((xpath('/row/m/text()', query_to_xml(format('SELECT max(write_date) AS m FROM %I.%I', n.nspname, c.relname), true, true, '')))[1]::text)::timestamp) AT TIME ZONE 'UTC')::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid WHERE c.relkind = 'r' AND n.nspname = 'public' AND a.attname = 'write_date' AND a.atttypid = 'timestamp'::regtype AND NOT a.attisdropped" 2>/dev/null) || t=""
+    if [[ "$t" =~ ^[0-9]+$ ]]; then date -d "@$t" '+%Y-%m-%d %H:%M'; else echo "-"; fi
+}
 # list_databases (--list-db, --dry-run, backup without --db): every database with its size. "-" in the last columns: no archive, not used, not saved.
 list_databases() {
     local db utilisees sauvees fs t_db t_fs nf dernier u s total_db=0 total_fs=0 nb=0 largeur=8
@@ -491,7 +501,7 @@ list_databases() {
     utilisees=$(odoo_databases); sauvees=$(bases)
     for db in ${toutes[@]+"${toutes[@]}"}; do if (( ${#db} > largeur )); then largeur=${#db}; fi; done
     echo "Bases de données de $(hostname), $(date '+%Y-%m-%d %H:%M')"
-    printf "  %-${largeur}s  %10s  %10s  %8s  %-16s  %-4s  %s\n" "Base" "PostgreSQL" "Filestore" "Fichiers" "Archive" "Odoo" "Incluse"
+    printf "  %-${largeur}s  %10s  %10s  %8s  %s  %s  %-16s  %-4s  %s\n" "Base" "PostgreSQL" "Filestore" "Fichiers" "Création  " "Modification    " "Archive" "Odoo" "Incluse"
     for db in ${toutes[@]+"${toutes[@]}"}; do
         t_db=$(pg psql -Atc "SELECT pg_database_size('${db//\'/\'\'}')" 2>/dev/null) || t_db=0
         [[ "$t_db" =~ ^[0-9]+$ ]] || t_db=0
@@ -503,10 +513,11 @@ list_databases() {
         u="-"; s="-"
         if [[ -z "$utilisees" ]]; then u="?"; elif grep_q -xF -e "$db" <<< "$utilisees"; then u="oui"; fi
         if grep_q -xF -e "$db" <<< "$sauvees"; then s="oui"; fi
-        printf "  %-${largeur}s  %10s  %10s  %8s  %-16s  %-4s  %s\n" "$db" "$(octets "$t_db")" "$(octets "${t_fs:-0}")" "$nf" "$dernier" "$u" "$s"
+        printf "  %-${largeur}s  %10s  %10s  %8s  %-10s  %-16s  %-16s  %-4s  %s\n" "$db" "$(octets "$t_db")" "$(octets "${t_fs:-0}")" "$nf" "$(database_created "$db")" "$(database_modified "$db")" "$dernier" "$u" "$s"
         total_db=$((total_db + t_db)); total_fs=$((total_fs + ${t_fs:-0})); nb=$((nb + 1))
     done
     printf "  %-${largeur}s  %10s  %10s\n" "Total: $nb" "$(octets "$total_db")" "$(octets "$total_fs")"
+    echo "  Création : date de création sur ce serveur. Modification : dernière écriture d'Odoo dans la base, tâches automatiques comprises."
     echo "  Archive : dernière sauvegarde. Odoo : base utilisée par l'Odoo en marche (? : il sert toutes les bases). Incluse : dans les prochaines sauvegardes."
 }
 bases() {
