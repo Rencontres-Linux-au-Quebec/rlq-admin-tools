@@ -3611,3 +3611,13 @@ msgstr ") after "
 
 msgid " s : adresse NON bloquée"
 msgstr " s: address NOT blocked"
+
+# apps/_requis.sh arguments (2026-12-09): "COMMAND:PACKAGE:french|english", the language is chosen by apps/_requis.py: same text in both languages
+msgid "host:bind9-host:DNS inverse des adresses|reverse DNS of the addresses"
+msgstr "host:bind9-host:DNS inverse des adresses|reverse DNS of the addresses"
+
+msgid "dig:bind9-dnsutils:vérification DNS des moteurs de recherche|DNS check of the search engines"
+msgstr "dig:bind9-dnsutils:vérification DNS des moteurs de recherche|DNS check of the search engines"
+
+msgid "whois:whois:propriétaire du bloc d adresses sans rdap.org|owner of the address block without rdap.org"
+msgstr "whois:whois:propriétaire du bloc d adresses sans rdap.org|owner of the address block without rdap.org"

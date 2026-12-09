@@ -9428,6 +9428,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.136.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks host, dig and whois and offers to install the missing ones (apps/_requis.sh).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options (ipset is NOT part of it: installing it would change where the bans go). Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
+
 ### 2.135.20261208.233351 - --unban-check: no lift from the cache, cache tied to the machine
 
 - Title: --unban-check and --unban-recommended never propose a lift from the results table; a cached report says so; the cache is tied to the machine, the environment and the application; an address seen only at the catch-all sensor no longer scores 0/7.
