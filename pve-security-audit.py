@@ -70,7 +70,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.21.20261209.130256"
+__version__ = "1.22.20261209.132545"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -1621,6 +1621,24 @@ class DockerManager:
                 self.record(tr("docker_purged", project, done, stamps, len(alive) - done))
 
 
+RLQ_SCRIPT = os.environ.get("PVE_SECURITY_AUDIT_RLQ", "/opt/rlq-admin-tools/rlq.sh")      # 1.22: the test variable is the only other value
+
+
+def rlq_install(warnings):
+    """1.22: as root, runs « rlq.sh install » (PATH and aliases of rlq-admin-tools for every user, file /etc/profile.d) when
+    rlq.sh is present. Idempotent; a failure is a warning of the report, the audit goes on."""
+    if os.geteuid() != 0 or not os.path.isfile(RLQ_SCRIPT):
+        return
+    try:
+        done = subprocess.run([RLQ_SCRIPT, "install"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                              universal_newlines=True, errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        warnings.append("rlq.sh install: %s" % exc)
+        return
+    if done.returncode != 0:
+        warnings.append("rlq.sh install: exit %d: %s" % (done.returncode, " ".join((done.stdout or "").split())[:200]))
+
+
 def docker_operations(targets, settings, args, warnings):
     """1.17: --docker-update or --docker-rollback on each running target that has Docker, before the audit (the report shows the
     state after the operation)."""
@@ -2789,6 +2807,7 @@ def main(argv=None):
 
     warnings = []
     targets = discover_targets(settings, args.only, warnings)
+    rlq_install(warnings)                      # 1.22: PATH and aliases of rlq-admin-tools for every user (root)
     if args.docker_update or args.docker_rollback is not None or args.docker_purge is not None:   # before the audit (1.17)
         docker_operations(targets, settings, args, warnings)
         if args.docker_rollback == "list":
