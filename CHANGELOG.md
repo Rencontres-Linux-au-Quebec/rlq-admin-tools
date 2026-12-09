@@ -10976,6 +10976,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.40.20261209.135738 - filter_list without the ^ operator (busybox awk)
+
+- Title: filter_list without the ^ operator (busybox awk).
+- Reason for the request: the full run of run-all.sh (2026-12-09) reported errors in the busybox pass: "awk: Math support is not compiled in" in test_sync_crowdsec (about ten tests: age warning, too small list, ipset, protected addresses, cron PATH).
+- Changes: function filter_list (awk program): the power of two 2^(32-m) is now computed by a loop of multiplications, and the truncation by sprintf("%d") instead of int(). The result is the same: the first 32 bits are compared, as before. No other file changed.
+- Bugs fixed: symptom: with a busybox awk built without math support, the list was not filtered and the synchronization stopped with an awk error; diagnosis: line 19 of the awk program (the ^ operator) and the int() function; correction: operators and functions replaced by plain arithmetic.
+- Safeguards and edge cases: ranges wider than /16 (IPv4) or /32 (IPv6), malformed entries, CDN ranges and 100.64.0.0/10 are still left out; prefixes longer than 32 bits compare the first 32 bits, as before.
+- Checks performed: test_sync_crowdsec (11 tests OK with mawk); bash -n; ShellCheck. The busybox pass could not be run on the development machine (busybox absent): to be confirmed by the full run-all.sh.
+- Action required: none.
+
 ### 1.39.20261208.090340 - Too wide ranges and CDN ranges never blocked
 
 - Title: Too wide ranges and CDN ranges never blocked.

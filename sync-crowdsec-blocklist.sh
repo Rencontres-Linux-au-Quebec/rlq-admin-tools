@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.39.20261208.090340"
+readonly SCRIPT_VERSION="1.40.20261209.135738"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -689,8 +689,9 @@ filter_list() {
         {
             if (!parse($0) || LEN < (FAM == 4 ? 16 : 32)) next
             for (i = 1; i <= n; i++) if (fam[i] == FAM) {
-                d = 2 ^ (32 - (LEN < len[i] ? LEN : len[i]))
-                if (int(KEY / d) == int(key[i] / d)) next
+                m = (LEN < len[i] ? LEN : len[i]); d = 1
+                for (k = m; k < 32; k++) d *= 2   # d = 2^(32-m), without the ^ operator (busybox awk may lack math)
+                if (sprintf("%d", KEY / d) == sprintf("%d", key[i] / d)) next   # truncation without int()
             }
             print
         }' - "$1"
