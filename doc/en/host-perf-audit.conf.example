@@ -32,6 +32,8 @@
 #LANGUAGE=auto
 # --no-guests : ne pas mesurer chaque conteneur / VM (cgroups)
 #NO_GUESTS=no
+# --repo-init (CLI only): clone or update rlq-admin-tools and rlq-odoo-addons on this host or in the guests; --repo-odoo-dir sets the folder of rlq-odoo-addons
+#REPO_ODOO_DIR=/opt/rlq-odoo-addons
 # --sync-git : with --guest-sync, where the .git folder is copied: all, containers (default: a VM receives the copy in chunks through its agent, .git makes it several times longer) or none
 #SYNC_GIT=containers
 # --sync-source : with --guest-sync, the copy of rlq-admin-tools sent to the guests (default: the folder of this program)
