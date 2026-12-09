@@ -71,7 +71,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.25.20261209.154842"
+__version__ = "1.26.20261209.164425"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -197,8 +197,20 @@ print("SCAN " + json.dumps(out))
 TRIVY_ERR_LINES = ("if [ $rc -ne 0 ]; then { grep -E 'FATAL|ERROR' /tmp/pve-trivy.err || tail -n 3 /tmp/pve-trivy.err; } "
                    "2>/dev/null | tail -n 3 | sed 's/^/TRIVY_ERR /'; fi; rm -f /tmp/pve-trivy.err")
 # 1.11: the vulnerability database is downloaded once per machine, before the images (each scan then skips the download).
-TRIVY_DB = ("trivy image --download-db-only --no-progress >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_DB_RC=$rc; "
+# 1.26: each repository of TRIVY_DB_REPOSITORIES is tried in turn until one works (mirror.gcr.io can fail while
+# ghcr.io or public.ecr.aws answer); TMPDIR=/var/tmp because /tmp is often a small tmpfs and the database is large.
+# On failure, the free space of /var/tmp and of the Trivy cache is printed as TRIVY_SPACE <path> <MB>.
+TRIVY_DB = ("rc=1; repo=; : > /tmp/pve-trivy.err; for repo in %s; do "
+            "TMPDIR=/var/tmp trivy image --download-db-only --no-progress --db-repository \"$repo\" "
+            ">/dev/null 2>>/tmp/pve-trivy.err; rc=$?; [ $rc -eq 0 ] && break; done; "
+            "echo TRIVY_DB_RC=$rc; echo \"TRIVY_DB_REPO=$repo\"; "
+            "if [ $rc -ne 0 ]; then mkdir -p \"${HOME:-/root}/.cache\"; for d in /var/tmp \"${HOME:-/root}/.cache\"; do "
+            "df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" 'NR==2 {print \"TRIVY_SPACE \" d \" \" $4}'; done; fi; "
             + TRIVY_ERR_LINES)
+# 1.26: wrappers that Trivy repeats before the real cause of an error ("init error: DB error: ...").
+TRIVY_WRAPPERS = re.compile(r"^(FATAL\s+)?(Fatal error(\s+run error)?|run error|init error|DB error|OCI artifact error|oci download error|"
+                            r"download error|failed to download vulnerability DB)$", re.I)
+TRIVY_DB_REPOSITORIES = "mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2"
 TRIVY_SCAN = ("trivy image --skip-db-update --no-progress --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
               "--output /tmp/pve-trivy.json %s >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_RC=$rc; "
               + TRIVY_ERR_LINES + "; python3 -c %s /tmp/pve-trivy.json %s; rm -f /tmp/pve-trivy.json")
@@ -365,9 +377,11 @@ MESSAGES = {
     "fixable_docker": ("%d (APT) ; images Docker : %d dans %d image(s)", "%d (APT); Docker images: %d in %d image(s)"),
     "warn_cve_dates_max": ("Dates NVD : %d CVE non consultées (limite CVE_DATES_MAX=%d), elles le seront aux prochains audits",
                            "NVD dates: %d CVE not looked up (limit CVE_DATES_MAX=%d), they will be at the next audits"),
-    "warn_trivy_db": ("Base de vulnérabilités Trivy non téléchargée sur %s : %s", "Trivy vulnerability database not downloaded on %s: %s"),
-    "docker_db_error": ("présent, images non analysées : base de vulnérabilités Trivy non téléchargée (accès internet de la machine ?) : %s",
-                        "present, images not scanned: Trivy vulnerability database not downloaded (internet access of the machine?): %s"),
+    "warn_trivy_db": ("Base de vulnérabilités Trivy non téléchargée sur %s (dépôts essayés : %s) : %s",
+                      "Trivy vulnerability database not downloaded on %s (repositories tried: %s): %s"),
+    "docker_db_error": ("présent, images non analysées : base de vulnérabilités Trivy non téléchargée (cause dans les avertissements)",
+                        "present, images not scanned: Trivy vulnerability database not downloaded (cause in the warnings)"),
+    "trivy_low_space": ("espace disque faible : %s", "low disk space: %s"),
     "score_docker": ("images Docker avec failles critiques ou hautes corrigeables", "Docker images with fixable critical or high vulnerabilities"),
     "restart_none": ("aucun", "none"),
     "restart_why": ("Chacun utilise encore un fichier remplacé par une mise à jour",
@@ -755,15 +769,41 @@ def parse_agent_output(code, out, err, timeout=None):
     return int(data.get("exitcode", 1)), data.get("out-data", ""), data.get("err-data", "")
 
 
+def trivy_cause(message):
+    """1.26: a Trivy error without its repeated wrappers, so that the real cause (the end of the line) is kept.
+
+    "FATAL Fatal error run error: init error: DB error: ...: failed to download /tmp/x/oci-download-14: no space left"
+    becomes "failed to download artifact from ...: failed to download /tmp/x/oci-download-14: no space left".
+    """
+    parts = [part for part in message.split(": ") if part.strip() and not TRIVY_WRAPPERS.match(part.strip())]
+    text = ": ".join(parts) or message
+    return text if len(text) <= 400 else "..." + text[-397:]
+
+
 def trivy_errors(text):
-    """1.11: Trivy's error lines (TRIVY_ERR ...), without the log timestamp, joined and shortened for the report."""
+    """1.11: Trivy's error lines (TRIVY_ERR ...), without the log timestamp, joined and shortened for the report.
+
+    1.26: each line is reduced to its cause (trivy_cause) and the end of the text is kept, not its beginning: the
+    cut at 300 characters removed the cause of "failed to download /tmp/trivy-.../oci-download-14".
+    """
     lines = []
     for line in text.splitlines():
         if line.startswith("TRIVY_ERR "):
             message = " ".join(re.sub(r"^\S+T\S+\s+", "", line[len("TRIVY_ERR "):].strip()).split())  # "2026-12-06T22:05:47Z FATAL ..."
+            message = trivy_cause(message)
             if message and message not in lines:
                 lines.append(message)
-    return " | ".join(lines)[:300]
+    return " | ".join(lines)[-900:]
+
+
+def trivy_low_space(text, minimum_mb=2048):
+    """1.26: folders with less than minimum_mb free (TRIVY_SPACE <path> <MB> lines), as "path N Mo"."""
+    low = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0] == "TRIVY_SPACE" and fields[2].isdigit() and int(fields[2]) < minimum_mb:
+            low.append("%s %s MB" % (fields[1], fields[2]))
+    return ", ".join(low)
 
 
 def parse_updates_output(text):
@@ -839,6 +879,13 @@ class Settings:
         self.apt_refresh = CONFIG.booleen(cfg.get("APT_REFRESH", "yes"), True)
         self.docker_scan = CONFIG.booleen(cfg.get("DOCKER_SCAN", "yes"), True)
         self.trivy_install = CONFIG.booleen(cfg.get("TRIVY_INSTALL", "yes"), True)
+        # 1.26: Trivy database repositories tried in turn (only registry names and paths are accepted).
+        self.trivy_db_repositories = split_list(cfg.get("TRIVY_DB_REPOSITORIES", TRIVY_DB_REPOSITORIES))
+        for repository in self.trivy_db_repositories:
+            if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]*$", repository):
+                raise ConfigError("TRIVY_DB_REPOSITORIES: invalid repository %r" % repository)
+        if not self.trivy_db_repositories:
+            self.trivy_db_repositories = split_list(TRIVY_DB_REPOSITORIES)
         self.cache_dir = cfg.get("CACHE_DIR", "/var/cache/pve-security-audit")
         self.ttl = int(float(cfg.get("CACHE_TTL_HOURS", "6")) * 3600)
         self.email_from = cfg.get("EMAIL_FROM", "pve-security-audit@localhost")
@@ -1115,13 +1162,19 @@ class Target:
             return
         self.docker["scanned"] = True
         try:
-            _, out, _ = self.run(TRIVY_DB, 1800)
-            db_rc, db_err = parse_kv(out).get("TRIVY_DB_RC", "1"), trivy_errors(out)
+            _, out, _ = self.run(TRIVY_DB % " ".join(shlex.quote(r) for r in settings.trivy_db_repositories),
+                                 1800 * len(settings.trivy_db_repositories))
+            values = parse_kv(out)
+            db_rc, db_err, low = values.get("TRIVY_DB_RC", "1"), trivy_errors(out), trivy_low_space(out)
+            self.docker["db_repository"] = values.get("TRIVY_DB_REPO", "") if db_rc == "0" else ""
         except CommandError as exc:
-            db_rc, db_err = "?", str(exc)
+            db_rc, db_err, low = "?", str(exc), ""
         if db_rc != "0":
             self.docker["db_error"] = "%s (code %s)" % (db_err or "?", db_rc)
-            self.notes.append(tr("warn_trivy_db", self.name, self.docker["db_error"]))
+            if low:                              # 1.26: a full disk is the usual cause of "failed to download /tmp/..."
+                self.docker["db_error"] += " ; " + tr("trivy_low_space", low)
+            self.notes.append(tr("warn_trivy_db", self.name, ", ".join(settings.trivy_db_repositories),
+                                 self.docker["db_error"]))
             return
         for image in images[:MAX_IMAGES]:
             try:
@@ -2496,7 +2549,7 @@ def render_target(target):
         elif not docker["scanned"]:
             value = tr("docker_not_scanned")
         elif docker.get("db_error"):
-            value = tr("docker_db_error", docker["db_error"])
+            value = tr("docker_db_error")      # 1.26: the cause is given once, in the warnings
         else:
             value = "%d image(s)%s" % (len(docker["images"]), " (" + tr("docker_installed") + ")" if docker["installed"] else "")
         lines.append(row(tr("label_docker"), value))
@@ -3014,6 +3067,7 @@ def main(argv=None):
         except (OSError, smtplib.SMTPException, ssl.SSLError) as exc:
             warnings.append(tr("email_failed", exc))
 
+    sys.stdout.flush()                         # 1.26: the warnings come after the report, also when the output is piped
     for warning in warnings:
         print("WARNING: " + warning, file=sys.stderr)
 

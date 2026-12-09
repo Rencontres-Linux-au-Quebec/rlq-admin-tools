@@ -330,5 +330,53 @@ class Restart(Base):
         self.assertIn("restart chrony.service", open(log).read())
 
 
+TRIVY = r'''
+case "$*" in *"$FAKE_TRIVY_OK"*) exit 0 ;; esac
+printf '2026-12-09T21:35:26Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from %s: oci download error: download error: failed to download /tmp/trivy-1/oci-download-14: unexpected EOF\n' "$5" >&2
+exit 1
+'''
+
+
+class TrivyDatabase(Base):
+    """1.26: the Trivy database repositories are tried in turn, and the cause of an error is kept."""
+
+    def run_db(self, ok):
+        os.environ["FAKE_TRIVY_OK"] = ok
+        self.addCleanup(os.environ.pop, "FAKE_TRIVY_OK", None)
+        self.mock("trivy", TRIVY, shebang="#!/bin/sh")
+        self.target.transport = "local"
+        repositories = " ".join(self.settings.trivy_db_repositories)
+        _, out, _ = self.target.run(self.p.TRIVY_DB % repositories, 60)
+        return out
+
+    def test_second_repository_used_when_first_fails(self):
+        out = self.run_db("ghcr.io")
+        values = self.p.parse_kv(out)
+        self.assertEqual(values.get("TRIVY_DB_RC"), "0")
+        self.assertEqual(values.get("TRIVY_DB_REPO"), "ghcr.io/aquasecurity/trivy-db:2")
+
+    def test_all_repositories_fail_cause_kept(self):
+        out = self.run_db("no-such-repository")
+        self.assertEqual(self.p.parse_kv(out).get("TRIVY_DB_RC"), "1")
+        errors = self.p.trivy_errors(out)
+        self.assertIn("oci-download-14: unexpected EOF", errors)
+        self.assertNotIn("init error", errors)
+        self.assertIn("public.ecr.aws/aquasecurity/trivy-db:2", errors)        # every repository tried
+        self.assertIn("TRIVY_SPACE /var/tmp ", out)
+
+    def test_cause_and_low_space(self):
+        message = ("FATAL Fatal error run error: init error: DB error: failed to download vulnerability DB: "
+                   "failed to download artifact from mirror.gcr.io/aquasec/trivy-db:2: oci download error: "
+                   "download error: failed to download /tmp/x/oci-download-14: no space left on device")
+        self.assertEqual(self.p.trivy_cause(message), "failed to download artifact from mirror.gcr.io/aquasec/trivy-db:2: "
+                         "failed to download /tmp/x/oci-download-14: no space left on device")
+        self.assertEqual(self.p.trivy_low_space("TRIVY_SPACE /var/tmp 512\nTRIVY_SPACE /root/.cache 90000\n"),
+                         "/var/tmp 512 MB")
+
+    def test_invalid_repository_refused(self):
+        with self.assertRaises(self.p.ConfigError):
+            self.p.Settings({"TRIVY_DB_REPOSITORIES": "ghcr.io/x;rm -rf /"}, [])
+
+
 if __name__ == "__main__":
     unittest.main()
