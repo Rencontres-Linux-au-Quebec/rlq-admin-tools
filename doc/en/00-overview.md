@@ -43,6 +43,7 @@ Shared components live in `apps/` (profile detection, report generator, i18n, an
 * Debian/Ubuntu-like system with systemd. BigBlueButton 2.7 on Ubuntu 20.04 means **Python 3.8** - the code avoids newer syntax.
 * `python3`, `bash`, `gawk` or `mawk`; recommended: `geoip-bin` + `geoip-database` (local country lookup), `fail2ban`, `ufw` or `iptables`/`ipset`, `curl`.
 * PostgreSQL access is read-only through `runuser -u postgres -- psql` (this is why anything touching Odoo's database needs root).
+* Missing software (rule of 2026-12-09, `apps/_requis.py`): at startup every program checks the tools it uses (`curl`, `openssl`, `dig`, `host`, `whois`, `qrencode`, `rsync`, `xz`, `geoiplookup`...). As root in a terminal, ONE question installs them all (`apt-get install -y`); a refusal is remembered 30 days. Without a terminal (cron) or without root: one line with the command, at most once a day. `NGINX_TOOLS_INSTALL=no`: no check. The program always goes on.
 
 ## Installation
 

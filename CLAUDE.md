@@ -50,6 +50,13 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 - Chaque nouvelle option est insérée au bon rang alphabétique dans l'aide.
 - Options communes : chaque programme d'administration a ces dix options, avec le même sens partout (liste détaillée dans `doc/fr/00-overview.md`, section « Options communes ») : `--changelog`, `-c, --config FICHIER`, `--config-merge`, `-h, --help`, `--lang LANG`, `--menu`, `--report-err`, `--theme N`, `-v, --verbose`, `--version`. Composants partagés : `apps/_theme.py` et `apps/_theme.sh` (`--theme`), `apps/_menu.py` et `apps/_menu.sh` (`--menu`), `apps/_rapport.py` et `apps/_rapport.sh` (`--report-err`), `apps/_verbose.py` (`--verbose` des programmes Python), `apps/_config.py` (`--config-merge`). Un nouveau programme les a dès sa première version ; le test `OptionsCommunes` de `test_conventions.py` le vérifie. Exception : le lanceur de tests `nginx-tools-tests/run-all.sh`.
 
+## 6 bis. Logiciels manquants
+
+- Chaque programme vérifie au démarrage les logiciels dont il se sert, requis ET facultatifs (ex. `curl`, `openssl`, `dig`, `whois`, `qrencode`), par le composant commun `apps/_requis.sh` (`requis_verifier PROGRAMME "COMMANDE:PAQUET:raison fr|reason en" ...`) ou `apps/_requis.py` (programmes Python).
+- En root dans un terminal : UNE question `[o/N]` pour tous les paquets manquants, puis `apt-get install -y`. Un refus est retenu 30 jours. Sans terminal ou sans root : une ligne avec la commande exacte, au plus une fois par jour. Le programme continue dans tous les cas.
+- Ne jamais installer ainsi l'application elle-même ni un logiciel qui change le comportement du serveur (nginx, fail2ban, PostgreSQL, ipset, pare-feu) : ceux-là restent du ressort de `--update` des programmes de durcissement.
+- Un nouvel outil externe utilisé par un programme est ajouté à son appel de `requis_verifier` dans le même changement ; `test_requis.py` vérifie l'appel.
+
 ## 7. Options --version et --changelog
 
 - `--version` affiche le nom du programme et sa version, lue depuis la variable de version.

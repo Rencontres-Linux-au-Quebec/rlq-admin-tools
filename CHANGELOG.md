@@ -384,6 +384,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Repository conventions (CLAUDE.md)
 
+### 0.6.20261209.075247 - Missing software: checked at startup, installed after a question
+
+- Title: rule 6 bis of CLAUDE.md.
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: CLAUDE.md section 6 bis (common component, one question, refusal kept 30 days, never the application itself nor nginx, fail2ban, PostgreSQL, ipset, firewall); doc/fr and doc/en 00-overview.md: one line in the requirements.
+- Bugs fixed: none.
+- Safeguards and edge cases: see apps/_requis.py.
+- Checks: test_docs OK.
+- Action required: none.
+
 ### 0.5.20261207.081148 - Common options of every program
 
 - Title: Common options of every program.
@@ -11191,6 +11201,18 @@ Earlier history was archived outside this repository when this file was created.
 - Safeguards and edge cases: no file of the distribution is modified (only files of its own, rewritten only when their content changes); --rollback keeps the packages and the AIDE database; a missing path is never put in the audit rules (augenrules would refuse the whole set); no automatic reboot unless AUTOMATIC_REBOOT=yes; on a Proxmox host only the Debian security updates are applied (the Proxmox packages are updated by hand); invalid times in the configuration are reported and the defaults kept; the mail never needs a local mail server; without root, the loaded rules are reported as not checked.
 - Checks performed: shellcheck 0.11.0 (no finding); nginx-tools-tests/test_system_hardening.py (LXC Debian 12, Proxmox Debian 13, Ubuntu 20.04 VM, unsupported system, without root, configuration, English, idempotence, rollback, AIDE baseline, daily summary with and without mail); convention and menu tests; doc/build_docs.py --check.
 - Action required from the user: none to install. To use it: sudo system-hardening.sh (check), then sudo system-hardening.sh --update on each machine, the Proxmox host included; the daily mail needs the mail settings of the suite (nginx-hardening.sh --update --mail-setup).
+
+## apps/_requis.py
+
+### 1.0.20261209.075247 - Missing software checked at startup, installed after one question
+
+- Title: new common component apps/_requis.py (and its bash front apps/_requis.sh, requis_verifier).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: verifier(program, needs, lang): the commands absent from the PATH and the sbin folders; root in a terminal: one question on /dev/tty (never through the pipe of the translator) for all the packages, apt-get install -y (apt-get update and one more try if a package is unknown), result line; a refusal kept 30 days per package (requis-refus.tsv); without a terminal or without root: one line with the exact command, at most once in 24 h per program (requis-rappel-PROGRAM); without apt-get: the list only. State: /var/lib/nginx-tools (root) or ~/.cache/nginx-tools, NGINX_TOOLS_REQUIS_DIR for the tests. REASON "french|english": the part of the display language. NGINX_TOOLS_INSTALL=no or NGINX_TOOLS_TESTS: nothing. Files: apps/_requis.py, apps/_requis.sh, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: never raises, always returns 0; the lines go to the error output (the standard output of a program stays its result); requis_verifier checks with bash first and starts python3 only when a tool is missing (nginx-log-audit.sh runs at each fail2ban ban, under a timeout).
+- Checks: test_requis.py: 11 tests OK.
+- Action required: none.
 
 ## apps/_warmup_runs.py
 
