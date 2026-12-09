@@ -73,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.35.20261208.214908"
+readonly SCRIPT_VERSION="1.36.20261209.065633"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -622,6 +622,7 @@ PY
 # Only through run_interruptible (a subshell): "exec" makes Python the process that Ctrl+C stops; pg_dump then ends by itself (closed pipe).
 zip_stream() {
     local db="$1" sortie="$2" tmp="$3" fs="$4"
+    trace python3 - "$sortie" "$tmp" "$fs"        # 1.36: --verbose showed pg_dump but not the zip archiver (the tar.xz one is shown)
     exec python3 /dev/fd/4 "$sortie" "$tmp" "$fs" 4<<'PY' < <(rc=0; pg pg_dump --no-owner -d "$db" 2> "$tmp/pg_dump.err" || rc=$?; echo "$rc" > "$tmp/pg_dump.rc")
 import os, sys, time, zipfile
 sortie, tmp, fs = sys.argv[1:4]

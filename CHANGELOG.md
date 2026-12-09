@@ -6052,6 +6052,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.36.20261209.065633 - --verbose shows the zip archiver
+
+- Title: with --verbose, the command that writes the .zip archive is shown (+ python3 - ARCHIVE TEMP FILESTORE).
+- Reason: test_odoo_backup.test_verbose_affiche_chaque_commande_externe failed in the user's run.
+- Changes: zip_stream(): trace before the exec of python3. Files: odoo-backup.sh, CHANGELOG.md.
+- Bugs fixed: Symptom: --verbose showed psql and pg_dump but nothing for the zip archive (the tar -cJf of tar.xz was shown). Diagnosis: zip_stream (1.30, streaming of pg_dump into the zip) runs python3 with exec, without trace. Fix: trace added.
+- Safeguards and edge cases: the trace goes to the error output (fd 3) as the other ones; without --verbose nothing is shown.
+- Checks: ShellCheck: no report.
+- Action required: none.
+
 ### 1.35.20261208.214908 - Time of creation in the list of the databases
 
 - Title: Time of creation in the list of the databases.
