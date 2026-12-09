@@ -10,7 +10,7 @@
 # --anonymize : anonymiser ce que le programme affiche (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables (IP-4f2a9c, usager-9c1e03@anonyme.invalid) ; clé ANONYMIZE
 # (la même clé dans app-default.conf vaut pour tous les programmes ; appliquée seulement quand la sortie est un terminal ; pour cron : --anonymize ou NGINX_TOOLS_ANONYMIZE=1).
 #ANONYMIZE=no
-# bases à sauvegarder (vide : db_name d'Odoo, sinon toutes) (défaut : db_name d'Odoo, sinon toutes les bases)
+# bases à sauvegarder (vide : celles de l'Odoo en marche, puis db_name, sinon toutes)
 #DATABASES=
 # dossier des sauvegardes
 #DEST=/var/backups/odoo
@@ -48,6 +48,7 @@
 #   --format zip|tar.xz  format de l'archive (défaut : zip, importable par la page d'Odoo)
 #   --identity FILE      clé privée age qui déchiffre une copie .age (avec --restore)
 #   --install-timer      sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
+#   --list-db            liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --restore FILE       restaurer une archive .zip ou .tar.xz (jamais d'écrasement
 #   --status             sauvegardes présentes, âge de la dernière, timer, copie hors du serveur

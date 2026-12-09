@@ -34,6 +34,7 @@
 #   --identity FILE              clé privée age qui déchiffre une copie .age (avec --restore) ; à apporter le temps de la restauration, jamais à laisser sur le serveur
 #   --install-timer              sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
 #   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
+#   --list-db                    liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non (lecture seule)
 #   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
 #   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
 #                                échecs, avertissements) ; désactive couleurs et questions interactives
@@ -52,7 +53,7 @@
 # exécutée : seules les clés ci-dessous sont retenues ; --dest, --format et --db l'emportent sur les fichiers) :
 #   DEST=/var/backups/odoo        dossier des sauvegardes (droits 700)
 #   FORMAT=zip                    zip (importable par la page d'Odoo) ou tar.xz
-#   DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : db_name d'Odoo, sinon toutes)
+#   DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : celles de l'Odoo en marche, puis db_name, sinon toutes)
 #   ODOO_CONF=                    configuration d'Odoo (vide : emplacements connus d'ERPLibre)
 #   LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
 #   FILESTORE_DIR=                dossier contenant les filestores (vide : cherché à la première sauvegarde, puis écrit ici)
@@ -72,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.32.20261208.205111"
+readonly SCRIPT_VERSION="1.33.20261208.211506"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -112,7 +113,7 @@ CONFIG_PERSO="${HOME:-/root}/.odoo-backup.conf"
 readonly CONFIG_ANCIEN="${HOME:-/root}/.odoo-backup.cfg"      # legacy personal name (rule before 1.19: personal files ended with .cfg)
 CONFIG_FILE="${ODOO_BACKUP_CONFIG:-}"; CONFIG_EXPLICITE=0; CLI_OPTIONS=""
 if [[ -n "$CONFIG_FILE" ]]; then CONFIG_EXPLICITE=1; fi
-RESTORE_FILE=""; IDENTITY_FILE=""; OPT_TIMES=""; OPT_FORMAT=""; ONLY_DB=""; DO_DRY_RUN=0; DO_STATUS=0; DO_TEST_RESTORE=0; DO_INSTALL_TIMER=0; DO_UNINSTALL_TIMER=0; OPT_DEST=""; VERBOSE=0
+RESTORE_FILE=""; IDENTITY_FILE=""; OPT_TIMES=""; OPT_FORMAT=""; ONLY_DB=""; DO_DRY_RUN=0; DO_STATUS=0; DO_LIST_DB=0; DO_TEST_RESTORE=0; DO_INSTALL_TIMER=0; DO_UNINSTALL_TIMER=0; OPT_DEST=""; VERBOSE=0
 # --report-err: error report to copy and paste at the end of the run (program, version, server, failures...) - apps/_rapport.sh
 if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
@@ -129,6 +130,7 @@ case " $* " in *" --version "*) ;; *) echo "odoo-backup.sh v$SCRIPT_VERSION" ;; 
 MENU_ENTREES=(
     "|Sauvegarder maintenant|Back up now|0"
     "--dry-run|Montrer ce qui serait fait|Show what would be done|0"
+    "--list-db|Liste des bases et leur grosseur|Databases and their size|0"
     "--status|Sauvegardes présentes et timer|Backups and timer status|0"
     "--test-restore|Tester la restauration de la dernière sauvegarde|Test restore of the latest backup|1"
     "--install-timer|Installer la sauvegarde automatique|Install automatic backup|1"
@@ -150,6 +152,7 @@ while [[ $# -gt 0 ]]; do
         --restore) RESTORE_FILE="${2:-}"; shift 2 ;;
         --times) OPT_TIMES="${2:-}"; CLI_OPTIONS+=" --times \"${2:-}\""; shift 2 ;;
         --dry-run) DO_DRY_RUN=1; shift ;;
+        --list-db) DO_LIST_DB=1; shift ;;
         --status) DO_STATUS=1; shift ;;
         --test-restore) DO_TEST_RESTORE=1; shift ;;
         --install-timer) DO_INSTALL_TIMER=1; shift ;;
@@ -179,9 +182,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # --- Configuration: migration and creation (actions that WRITE, as root, without --config) ---------------------------------
-# Action that writes: backup, restoration, timer. Never: --status, --dry-run, --test-restore, --uninstall-timer.
+# Action that writes: backup, restoration, timer. Never: --list-db, --status, --dry-run, --test-restore, --uninstall-timer.
 ACTION_ECRIT=1
-if [[ "$DO_STATUS" == "1" || "$DO_DRY_RUN" == "1" || "$DO_TEST_RESTORE" == "1" || "$DO_UNINSTALL_TIMER" == "1" ]]; then ACTION_ECRIT=0; fi
+if [[ "$DO_LIST_DB" == "1" || "$DO_STATUS" == "1" || "$DO_DRY_RUN" == "1" || "$DO_TEST_RESTORE" == "1" || "$DO_UNINSTALL_TIMER" == "1" ]]; then ACTION_ECRIT=0; fi
 if [[ -n "$RESTORE_FILE" ]]; then ACTION_ECRIT=0; fi
 
 # The systemd service may contain the old configuration path hard-coded (--config, before 1.5): removed IMMEDIATELY after
@@ -242,7 +245,7 @@ creer_config_defaut() {
 #
 #DEST=/var/backups/odoo            # dossier des sauvegardes (droits 700)
 #FORMAT=zip                        # zip (importable par la page d'Odoo) ou tar.xz
-#DATABASES=                        # vide : db_name d'Odoo, sinon toutes les bases
+#DATABASES=                        # vide : celles de l'Odoo en marche, puis db_name, sinon toutes
 #ODOO_CONF=                        # vide : emplacements connus d'ERPLibre
 #LANGUAGE=auto                     # langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
 #FILESTORE_DIR=                    # vide : cherché à la première sauvegarde, puis écrit ici
@@ -366,7 +369,7 @@ afficher_configuration() {
     fi
     if [[ -n "$ONLY_DB" ]]; then bases_txt="$ONLY_DB"
     elif [[ -n "$DATABASES" ]]; then bases_txt="$DATABASES"
-    else bases_txt="automatique (db_name d'Odoo)"; fi
+    else bases_txt="automatique (celles d'Odoo)"; fi
     if [[ -n "$REMOTE" && -n "$ENCRYPT_TO" ]]; then copie_txt="$REMOTE (chiffrée, ${#CLES_AGE[@]} clé(s))"
     elif [[ -n "$REMOTE" ]]; then copie_txt="$REMOTE"; else copie_txt="${C_YELLOW}AUCUNE${C_RESET}"; fi
     if [[ -n "$CLI_OPTIONS" ]]; then cli_txt=" · ligne de commande (prioritaire) :$CLI_OPTIONS"; fi
@@ -392,7 +395,7 @@ prendre_verrou() {
     fi
     export "$var=1"
 }
-if [[ "$DO_STATUS" != "1" && "$DO_DRY_RUN" != "1" ]]; then prendre_verrou 0 odoo-backup; fi
+if [[ "$DO_LIST_DB" != "1" && "$DO_STATUS" != "1" && "$DO_DRY_RUN" != "1" ]]; then prendre_verrou 0 odoo-backup; fi
 # grep_q: equivalent of "grep -q" WITHOUT the SIGPIPE race under "set -o pipefail" (reads all the input).
 grep_q() { grep "$@" > /dev/null; }
 
@@ -424,16 +427,94 @@ conf_odoo() {
     done
     return 0
 }
-valeur_odoo() {       # valeur_odoo KEY: key of the [options] section of the Odoo configuration (empty if absent)
-    local c; c=$(conf_odoo); [[ -z "$c" ]] && return 0
+valeur_odoo() {       # valeur_odoo KEY [FILE]: key of the [options] section of the Odoo configuration (empty if absent)
+    local c="${2:-}"; [[ -n "$c" ]] || c=$(conf_odoo); [[ -z "$c" ]] && return 0
     awk -F'=' -v k="$1" '/^\[/ { dans = ($0 ~ /^\[options\]/) } dans && $1 ~ "^[ \t]*" k "[ \t]*$" { v = $2; sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); print v; exit }' "$c"
+}
+all_databases() { pg psql -Atc "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1" 2>/dev/null || true; }
+# odoo_processes: folder in /proc of each running Odoo, one per line.
+odoo_processes() {
+    local p; local -a mots=()
+    for p in "${ODOO_BACKUP_PROC:-/proc}"/[0-9]*/cmdline; do
+        { mapfile -d '' -t mots < "$p"; } 2>/dev/null || continue      # a process may end meanwhile
+        if [[ " ${mots[*]:0:4} " =~ (odoo-bin|/odoo|openerp-server)[[:space:]] ]]; then echo "${p%/cmdline}"; fi
+    done
+}
+# odoo_databases (1.33): the databases that Odoo really uses, one per line: -d of each running Odoo, otherwise db_name of its configuration; Odoo
+# stopped: db_name. Nothing when one Odoo serves every database (no -d, no db_name): all are then saved. Names unknown to PostgreSQL are left out.
+odoo_databases() {
+    local p i conf noms tous="" existantes
+    local -a mots=() procs=()
+    mapfile -t procs < <(odoo_processes)
+    for p in ${procs[@]+"${procs[@]}"}; do
+        { mapfile -d '' -t mots < "$p/cmdline"; } 2>/dev/null || continue
+        (( ${#mots[@]} > 0 )) || continue
+        # A one-off command (update, shell) says nothing about the databases served every day.
+        if [[ " ${mots[*]} " =~ [[:space:]](--stop-after-init|shell)[[:space:]] ]]; then continue; fi
+        noms=""; conf=""
+        for (( i = 0; i < ${#mots[@]}; i++ )); do
+            case "${mots[i]}" in
+                -d|--database) i=$((i + 1)); noms="${mots[i]:-}" ;;
+                --database=*) noms="${mots[i]#*=}" ;;
+                -c|--config) i=$((i + 1)); conf="${mots[i]:-}" ;;
+                --config=*) conf="${mots[i]#*=}" ;;
+                -d?*) noms="${mots[i]#-d}" ;;
+            esac
+        done
+        if [[ -n "$conf" && "$conf" != /* ]]; then conf="$(readlink "$p/cwd" 2>/dev/null)/$conf"; fi
+        if [[ ! -r "$conf" ]]; then conf=""; fi
+        if [[ -z "$noms" ]]; then noms=$(valeur_odoo db_name "$conf"); fi
+        if [[ -z "$noms" || "$noms" == "False" ]]; then return 0; fi
+        tous+=",$noms"
+    done
+    if [[ -z "$tous" ]]; then tous=$(valeur_odoo db_name); fi
+    if [[ -z "$tous" || "$tous" == "False" ]]; then return 0; fi
+    existantes=$(all_databases)
+    tr ',' '\n' <<< "$tous" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sort -u | while IFS= read -r i; do
+        if [[ -n "$i" ]] && grep_q -xF -e "$i" <<< "$existantes"; then echo "$i"; fi
+    done
+}
+# unsaved_databases: the databases used by Odoo that DATABASES leaves out, on one line.
+unsaved_databases() {
+    local n oublie=""
+    if [[ -n "$ONLY_DB" || -z "$DATABASES" ]]; then return 0; fi
+    while IFS= read -r n; do
+        if [[ -n "$n" && " $DATABASES " != *" $n "* ]]; then oublie+="${oublie:+ }$n"; fi
+    done < <(odoo_databases)
+    printf '%s' "$oublie"
+}
+# list_databases (--list-db, --dry-run, backup without --db): every database with its size. "-" in the last columns: no archive, not used, not saved.
+list_databases() {
+    local db utilisees sauvees fs t_db t_fs nf dernier u s total_db=0 total_fs=0 nb=0 largeur=8
+    local -a toutes=()
+    mapfile -t toutes < <(all_databases)
+    utilisees=$(odoo_databases); sauvees=$(bases)
+    for db in ${toutes[@]+"${toutes[@]}"}; do if (( ${#db} > largeur )); then largeur=${#db}; fi; done
+    echo "Bases de données de $(hostname), $(date '+%Y-%m-%d %H:%M')"
+    printf "  %-${largeur}s  %10s  %10s  %8s  %-16s  %-4s  %s\n" "Base" "PostgreSQL" "Filestore" "Fichiers" "Archive" "Odoo" "Incluse"
+    for db in ${toutes[@]+"${toutes[@]}"}; do
+        t_db=$(pg psql -Atc "SELECT pg_database_size('${db//\'/\'\'}')" 2>/dev/null) || t_db=0
+        [[ "$t_db" =~ ^[0-9]+$ ]] || t_db=0
+        fs=$(filestore_de "$db"); if [[ -z "$fs" ]]; then fs=$(find_filestore "$db"); fi
+        t_fs=0; nf=0
+        if [[ -n "$fs" ]]; then t_fs=$(du -sb "$fs" 2>/dev/null | cut -f1) || t_fs=0; nf=$(find "$fs" -type f 2>/dev/null | wc -l) || true; fi
+        dernier=$(archives "$db" | head -1 | cut -f1) || dernier=""
+        if [[ "$dernier" =~ ^(.{10})_(..)(..) ]]; then dernier="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}:${BASH_REMATCH[3]}"; else dernier="-"; fi
+        u="-"; s="-"
+        if [[ -z "$utilisees" ]]; then u="?"; elif grep_q -xF -e "$db" <<< "$utilisees"; then u="oui"; fi
+        if grep_q -xF -e "$db" <<< "$sauvees"; then s="oui"; fi
+        printf "  %-${largeur}s  %10s  %10s  %8s  %-16s  %-4s  %s\n" "$db" "$(octets "$t_db")" "$(octets "${t_fs:-0}")" "$nf" "$dernier" "$u" "$s"
+        total_db=$((total_db + t_db)); total_fs=$((total_fs + ${t_fs:-0})); nb=$((nb + 1))
+    done
+    printf "  %-${largeur}s  %10s  %10s\n" "Total: $nb" "$(octets "$total_db")" "$(octets "$total_fs")"
+    echo "  Archive : dernière sauvegarde. Odoo : base utilisée par l'Odoo en marche (? : il sert toutes les bases). Incluse : dans les prochaines sauvegardes."
 }
 bases() {
     if [[ -n "$ONLY_DB" ]]; then echo "$ONLY_DB"; return 0; fi
     if [[ -n "$DATABASES" ]]; then tr ' ' '\n' <<< "$DATABASES" | grep .; return 0; fi
-    local nom; nom=$(valeur_odoo db_name)
-    if [[ -n "$nom" && "$nom" != "False" && "$nom" != *","* ]]; then echo "$nom"; return 0; fi
-    pg psql -Atc "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1" 2>/dev/null || true
+    local noms; noms=$(odoo_databases)
+    if [[ -n "$noms" ]]; then echo "$noms"; return 0; fi
+    all_databases
 }
 filestore_de() {       # dossier du filestore de la base $1 (vide si introuvable)
     local db="$1" d dd
@@ -456,20 +537,19 @@ missing_files() {
 # account. A folder is accepted only if it holds at least half of the files named by the database: an old copy, or a folder that somebody
 # made with the right name, is never taken for the filestore. The best one wins.
 find_filestore() {
-    local db="$1" liste p pid uid maison mots i d n absent mieux="" score=-1
+    local db="$1" liste p uid maison mots i d n absent mieux="" score=-1
     local -a candidats=()
     liste=$(attachments "$db")
     [[ -n "$liste" ]] || return 0
-    for p in "${ODOO_BACKUP_PROC:-/proc}"/[0-9]*/cmdline; do
-        { mapfile -d '' -t mots < "$p"; } 2>/dev/null || continue      # a process may end meanwhile
-        [[ " ${mots[*]:0:4} " =~ (odoo-bin|/odoo|openerp-server)[[:space:]] ]] || continue
+    for p in $(odoo_processes); do
+        { mapfile -d '' -t mots < "$p/cmdline"; } 2>/dev/null || continue
         for i in "${!mots[@]}"; do
             case "${mots[i]}" in
                 --data-dir=*) candidats+=("${mots[i]#*=}/filestore") ;;
                 -D|--data-dir) candidats+=("${mots[i+1]:-}/filestore") ;;
             esac
         done
-        pid="${p%/cmdline}"; uid=$(stat -c %u "$pid" 2>/dev/null) || continue
+        uid=$(stat -c %u "$p" 2>/dev/null) || continue
         maison=$(getent passwd "$uid" | cut -d: -f6) || maison=""
         if [[ -n "$maison" ]]; then candidats+=("$maison/.local/share/Odoo/filestore"); fi
     done
@@ -628,7 +708,7 @@ restaurer_chiffree() { # restaurer_chiffree ARCHIVE.age [TARGET_BASE]: decrypts 
     local archive="$1" tmp rc=0
     [[ -r "$archive" ]] || { ko "archive introuvable : $archive"; return 1; }
     [[ -n "$IDENTITY_FILE" && -r "$IDENTITY_FILE" ]] || { ko "copie chiffrée : donner la clé privée age avec --identity FICHIER"; return 1; }
-    if [[ -r "$archive.sha256" ]] && ! (cd "$(dirname "$archive")" && sha256sum -c --quiet "$(basename "$archive").sha256"); then
+    if [[ -r "$archive.sha256" ]] && ! (cd "$(dirname "$archive")" && sha256sum -c --quiet -- "$(basename "$archive").sha256"); then
         ko "empreinte SHA-256 incorrecte : archive altérée ($archive)"; return 1
     fi
     outil_age || { ko "age introuvable (apt-get install age)"; return 1; }
@@ -792,6 +872,8 @@ afficher_statut() {
         if (( age > SEUIL_HEURES )); then ko "$db : dernière sauvegarde il y a $age h ($dernier ; seuil $SEUIL_HEURES h pour les heures $TIMER_TIME) — $n conservées"; rc=1
         else ok "$db : dernière sauvegarde il y a $age h ($dernier, $(octets "$(stat -c %s "$DEST/$db/$dernier")")) — $n conservées, $(octets "$(du -sb "$DEST/$db" | cut -f1)") au total"; fi
     done
+    local oubliees; oubliees=$(unsaved_databases)
+    if [[ -n "$oubliees" ]]; then ko "BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : $oubliees (absente de DATABASES dans la configuration)"; rc=1; fi
     [[ -r "$STATE_DIR/last-failure" ]] && attn "dernier échec : $(cut -f2- "$STATE_DIR/last-failure" | tr '\t' ' ')"
     if [[ -f "$SYSTEMD_DIR/odoo-backup.timer" ]]; then
         local etat_timer; etat_timer=$(systemctl is-active odoo-backup.timer 2>/dev/null) || true
@@ -829,7 +911,7 @@ restaurer() {          # restore ARCHIVE [TARGET_BASE] [TARGET_FILESTORE_FOLDER]
     local archive="$1" cible="${2:-}" fs_cible="${3:-}" essai="${4:-}" tmp role proprio erreurs nb
     [[ -r "$archive" ]] || { ko "archive introuvable : $archive"; return 1; }
     case "$archive" in *.zip|*.tar.xz) ;; *) ko "format non reconnu (attendu : .zip ou .tar.xz) : $archive"; return 1 ;; esac
-    if [[ -r "$archive.sha256" ]] && ! (cd "$(dirname "$archive")" && sha256sum -c --quiet "$(basename "$archive").sha256"); then
+    if [[ -r "$archive.sha256" ]] && ! (cd "$(dirname "$archive")" && sha256sum -c --quiet -- "$(basename "$archive").sha256"); then
         ko "empreinte SHA-256 incorrecte : archive altérée ($archive)"; return 1
     fi
     tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/odoo-restore-XXXXXX"); chmod 700 "$tmp"
@@ -876,7 +958,7 @@ PY
     fi
     role=$(valeur_odoo db_user); [[ "$role" == "False" ]] && role=""
     [[ -z "$essai" ]] && echo "  Restauration dans la base $cible${role:+ (propriétaire : $role)}…"
-    if ! pg createdb ${role:+--owner "$role"} "$cible"; then rm -rf "$tmp"; ko "createdb $cible impossible"; return 1; fi
+    if ! pg createdb ${role:+--owner "$role"} -- "$cible"; then rm -rf "$tmp"; ko "createdb $cible impossible"; return 1; fi
     # 1.29: the dump goes through standard input: the folder stays 0700 (the whole database was readable by every local account)
     pg psql -q -d "$cible" ${role:+-c "SET ROLE \"$role\""} -f - < "$tmp/dump.sql" > /dev/null 2> "$tmp/errors.txt" || true
     # Harmless errors (as during a restoration by Odoo): comment of an extension created by
@@ -884,7 +966,7 @@ PY
     erreurs=$(grep -E 'ERROR:' "$tmp/errors.txt" | grep -vc 'must be owner of extension') || erreurs=0
     nb=$(pg psql -Atc "SELECT count(*) FROM ir_module_module WHERE state = 'installed'" -d "$cible" 2>/dev/null) || nb=""
     if [[ ! "$nb" =~ ^[0-9]+$ || "$nb" -eq 0 ]]; then
-        pg dropdb --if-exists "$cible" >/dev/null 2>&1 || true
+        pg dropdb --if-exists -- "$cible" >/dev/null 2>&1 || true
         ko "restauration de $cible en ÉCHEC : $(grep -m3 'ERROR:' "$tmp/errors.txt" | tr '\n' ' ')"; rm -rf "$tmp"; return 1
     fi
     local n_fs=0
@@ -928,7 +1010,7 @@ test_restauration() {
         essai="${db}_restore_test_$$"; fs_essai=$(mktemp -d "${TMPDIR:-/var/tmp}/odoo-restore-test-XXXXXX")
         echo "Essai de restauration de $dernier dans la base temporaire $essai…"
         restaurer "$DEST/$db/$dernier" "$essai" "$fs_essai/$essai" essai || rc=1
-        pg dropdb --if-exists "$essai" >/dev/null 2>&1 || attn "base temporaire $essai à supprimer à la main (dropdb $essai)"
+        pg dropdb --if-exists -- "$essai" >/dev/null 2>&1 || attn "base temporaire $essai à supprimer à la main (dropdb $essai)"
         rm -rf "$fs_essai"
     done
     return "$rc"
@@ -981,6 +1063,13 @@ desinstaller_timer() {
 }
 
 # --- Principal ----------------------------------------------------------------------------------------------------------
+if [[ "$DO_LIST_DB" == "1" ]]; then
+    if [[ -z "$(all_databases)" ]]; then ko "aucune base trouvée (DATABASES, db_name d'Odoo ou PostgreSQL injoignable)"; exit 1; fi
+    list_databases
+    oubliees=$(unsaved_databases)
+    if [[ -n "$oubliees" ]]; then attn "BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : $oubliees (absente de DATABASES dans la configuration)"; fi
+    exit 0
+fi
 if [[ "$DO_STATUS" == "1" ]]; then afficher_statut; exit $?; fi
 if [[ "$DO_INSTALL_TIMER" == "1" ]]; then afficher_configuration; installer_timer; exit 0; fi
 if [[ "$DO_UNINSTALL_TIMER" == "1" ]]; then desinstaller_timer; exit 0; fi
@@ -1001,6 +1090,7 @@ if [[ "$DO_DRY_RUN" != "1" && "$EUID" -ne 0 && -n "$PG_USER" && "$(id -un)" != "
 fi
 echo "$(date "+%Y-%m-%d %H:%M:%S $(zone_locale 2>/dev/null || date +%Z)") — destination : $DEST"
 afficher_configuration
+if [[ -z "$ONLY_DB" ]]; then list_databases || true; fi      # information only: never stops a backup
 mapfile -t LISTE < <(bases)
 if (( ${#LISTE[@]} == 0 )); then
     ko "aucune base trouvée (DATABASES, db_name d'Odoo ou PostgreSQL injoignable)"
@@ -1011,4 +1101,10 @@ echecs=0
 for db in "${LISTE[@]}"; do
     sauvegarder "$db" || { echecs=$((echecs + 1)); noter failure "sauvegarde de $db en échec"; }
 done
+# After the backups: recorded as a failure too, so that web-monitor.py and --status report it.
+oubliees=$(unsaved_databases)
+if [[ -n "$oubliees" ]]; then
+    attn "BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : $oubliees (absente de DATABASES dans la configuration)"
+    noter failure "base utilisée par Odoo absente de DATABASES : $oubliees"
+fi
 (( echecs == 0 )) || exit 1
