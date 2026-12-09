@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.20.20261209.124519 - Score details in aligned columns
+
+- Motif: Martial asked that the score details of the report be aligned in columns (the "x" and "=" of the deductions did not line up, and the Docker images were written as one line each with the details in parentheses).
+- Changes: the deductions of the machine score are one table (criterion, calculation, points). The Docker image scores are one table: image, score, then one column per criterion (fixable critical, fixable high, critical without fix), each cell "count x points = -total" or "-". The notes on the local binaries (gosu) and on internal images follow that table. Functions: render_target, table_lines (existing). Files touched: pve-security-audit.py. New message keys: col_image, col_image_score, col_criterion, col_calc, col_points.
+- Bugs corrected: the report lines were not aligned (symptom in the report of 2026-12-09: "2 x 2 = -4 points" under "6 x 5 = -30 points"). Diagnosis: one f-string per image with the details in a variable-length text. Correction: the table above.
+- Guards and edge cases: the table is built only for the images that have a score (as before); the criteria columns are the same for all images, so a criterion with no deduction shows "-". The French and English headers are longer in LANGUAGE=both.
+- Checks: 12 unit tests of test_pve_security_audit.py OK; the table rendering checked on the lines of the report of 2026-12-09.
+- Action required: none.
+
 ### 1.19.20261209.121525 - Docker score by criticality: gosu and internal databases
 
 - Motif: Martial's report on the BBB server (VM 430). The CVEs of the Go standard library reported for postgres, redis and greenlight come from gosu, a small binary that only switches user at container start and listens on no port. Standard bbb-install.sh installs expose PostgreSQL and Redis only on the internal Docker network; only Greenlight and Keycloak get HTTP traffic (through Nginx). The score did not take this into account.
