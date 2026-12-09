@@ -6703,6 +6703,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.154.20261208.134451 - Each message in one language only
+
+- Title: the messages shown in French and in English on the same line ("français / English") are now in one language only.
+- Reason for the request: the administrator wants each text in English only or in French only, never both.
+- Changes: nginx-hardening.sh: about 100 messages of --disable-ipv6/--enable-ipv6, --disable-nfs/--enable-nfs, --ipv6-drop/--ipv6-accept, the YunoHost regen-conf hook, the refusal of the YunoHost probes, the YunoHost firewall and the active firewall check now hold only the French text, completed where the English half said more (for example "changement à faire à la main", the list of files handed back to regen-conf, "Relancer avec --update ... en gardant une session SSH ouverte"); lang/nginx-hardening.en.po: 92 English translations added, 91 identical bilingual entries no longer used removed. Version set to 2.154.20261208.134451.
+- Bugs fixed: symptom: in French and in English, these lines showed both languages ("Annulé / cancelled.", "Plan / plan :"); diagnosis: written bilingual before the translator handled whole lines; correction: French source text, English given by the catalog.
+- Safeguards and edge cases: the translator replaces whole words only and leaves a line untouched in French when a fragment is missing, so a short fragment such as "désactivé" never changes "désactivée"; texts written into configuration files are unchanged; options stay in English.
+- Checks performed: bash -n; ShellCheck 0.11.0 (0 finding); test_i18n OK; display through apps/_traduire.py with NGINX_TOOLS_LANG=en: "Cancelled: no change.", "Current state (net.ipv6.conf.all.disable_ipv6): 0  (0 = on, 1 = off)", "ERROR: --update with --disable-ipv6 needs root (sudo)."
+- Action required: none.
+
 ### 2.153.20261208.090242 - Questions: line editing keys only
 
 - Title: Questions: line editing keys only.
@@ -9135,6 +9145,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.133.20261208.134451 - Options in English only, each message in one language only
+
+- Title: --cache-hours replaces --cache-heures, --format text replaces texte, the internal options of the results table are in English, and the bilingual messages are in one language only.
+- Reason for the request: the administrator wants the options always in English, and each text in English only or in French only, never both.
+- Changes: nginx-log-audit.sh: option `--cache-hours` (the old name `--cache-heures` stays accepted, no longer shown in the help); `--format text|csv`, default `text` (the old value `texte` stays accepted); calls to apps/_resultats_ip.py with its English options (--table, --write, --mark, --read, --read-report, --save-report, --max-hours, --program-version, --threshold); "désactivée / disabled", the unban summary ("SOMMAIRE DES IP À DÉBANNIR ... / SUMMARY OF IPs TO UNBAN ...", "levée effectuée / lifted", "levée recommandée / lifting recommended") and its note now in French only, translated by the catalog. apps/_resultats_ip.py 1.2: English options and help (--table, --write, --mark, --read, --save-report, --read-report, --purge, --path, --max-hours, --program-version, --width, --threshold, --format text|csv); the old French names are converted by `english_options()` and never shown. apps/_i18n.sh: new `i18n_choisir FRENCH ENGLISH [LANGUAGE]`, used by --config-merge when python3 is missing (no translator possible): one language only, chosen from --lang, NGINX_TOOLS_LANG, LC_ALL, LC_MESSAGES, LANG. Configuration models (fr, en) and their history, help blocks of 02-nginx-log-audit.md, lang/nginx-log-audit.en.po (8 entries added, 5 obsolete removed), lang/_config.en.po. Version set to 2.133.20261208.134451.
+- Bugs fixed: none.
+- Safeguards and edge cases: `--cache-heures N`, `--format texte` and the old options of _resultats_ip.py (also in the form --name=value) keep working for existing scripts and crontabs; a language C or POSIX (cron) is treated as French by i18n_choisir, like the programs.
+- Checks performed: bash -n; ShellCheck 0.11.0 on nginx-log-audit.sh and apps/_i18n.sh (0 finding); test_resultats_rapport follows the new names (--read-report, --save-report) and test_resultats_ip keeps calling --tableau, so the old name stays covered; both OK; i18n_choisir with fr, en, empty, LANG=en_CA.UTF-8, --lang en and LANG=C; test_i18n, test_config_defaut, test_docs.
+- Action required: none. In scripts or crontabs, `--cache-heures` can be replaced by `--cache-hours` when convenient.
+
 ### 2.132.20261208.090242 - Questions: line editing keys only
 
 - Title: Questions: line editing keys only.
@@ -11339,6 +11359,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_config.py
+
+### 1.17.20261208.135316 - --history in one language
+
+- Title: --history in one language.
+- Reason for the request: the administrator wants each text in English only or in French only, never both on the same line.
+- Changes: new `_traduit()` (translation by lang/_config.XX.po, shared with the notices); `--history` prints "... : N empreinte(s) ajoutée(s)" in French, or "... : N fingerprint(s) added" with --lang en or an English locale, instead of both; lang/_config.en.po: entry " empreinte(s) ajoutée(s)". Version set to 1.17.20261208.135316.
+- Bugs fixed: none.
+- Safeguards and edge cases: options and keys unchanged (English).
+- Checks performed: py_compile; --history in French, with --lang en and with NGINX_TOOLS_LANG=en.
+- Action required: none.
 
 ### 1.16.20261113.085955 - --config-merge no longer keeps the text of an old template: the file no longer grows
 

@@ -63,8 +63,8 @@ class Rapport(unittest.TestCase):
     def test_script_branche_le_rapport(self):
         with open(os.path.join(RACINE, "nginx-log-audit.sh"), encoding="utf-8") as f:
             s = f.read()
-        self.assertIn('--lire-rapport "$ip"', s)
-        self.assertIn('--rapport "$ip" "$sortie"', s)
+        self.assertIn('--read-report "$ip"', s)                     # 2.133: English options of apps/_resultats_ip.py
+        self.assertIn('--save-report "$ip" "$sortie"', s)
 
 
 if __name__ == "__main__":
