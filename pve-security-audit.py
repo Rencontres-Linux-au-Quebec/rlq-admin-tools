@@ -70,7 +70,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.19.20261209.121525"
+__version__ = "1.20.20261209.124519"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -424,6 +424,11 @@ MESSAGES = {
     "score_not_audited": ("non audité", "not audited"),
     "score_unavailable": ("n/a (injoignable)", "n/a (unreachable)"),
     "score_reason": ("%s : %d x %d = -%d points", "%s: %d x %d = -%d points"),
+    "col_image": ("Image", "Image"),
+    "col_image_score": ("Pointage", "Score"),
+    "col_criterion": ("Critère", "Criterion"),
+    "col_calc": ("Calcul", "Calculation"),
+    "col_points": ("Points", "Points"),
     "score_security_pending": ("MAJ de sécurité en attente", "pending security updates"),
     "score_regular_pending": ("autres MAJ en attente", "other pending updates"),
     "score_fixable": ("failles corrigeables par APT", "vulnerabilities fixable by APT"),
@@ -2348,10 +2353,6 @@ def render_target(target):
             tables[index] = rows
         all_rows = [item for rows in tables.values() for item in rows]
         for index, image in enumerate(docker["images"]):
-            if image.get("local"):
-                lines.append("    " + tr("docker_local", image["local"], image.get("local_binaries", "")))
-            if image.get("internal"):
-                lines.append("    " + tr("docker_internal_note"))
             if image.get("more"):
                 lines.append("    " + tr("docker_images_more", image["more"]))
             elif "error" in image:
@@ -2393,15 +2394,25 @@ def render_target(target):
         lines.extend("    - " + text for text in target.docker_actions)
     score, deductions = target.security_score()
     lines.append(row(tr("label_score"), "%d %%" % score))
-    for key, count, points, total in deductions:
-        lines.append("    - " + tr("score_reason", tr(key), count, points, total))
+    if deductions:                                   # 1.20: the deductions in aligned columns (one table)
+        lines.extend(table_lines([tr("col_criterion"), tr("col_calc"), tr("col_points")],
+                                 [[tr(key), "%d x %d" % (count, points), "-%d" % total] for key, count, points, total in deductions],
+                                 indent="    "))
     docker_score, images = target.docker_score()
     if docker_score is not None:                     # 1.15: score of the vulnerabilities of the Docker images
         lines.append(row(tr("label_docker_score"), "%d %%" % docker_score))
-        width = max(len(image["image"]) for image, _, _ in images)
+        keys = [key for key, _, _, _ in DOCKER_SCORE_RULES]          # 1.20: one column per criterion, the same for all the images
+        rows = []
         for image, score, image_deductions in images:
-            detail = " ; ".join(tr("score_reason", tr(key), count, points, total) for key, count, points, total in image_deductions)
-            lines.append("    - %s : %-5s%s" % (image["image"].ljust(width), "%d %%" % score, " (" + detail + ")" if detail else ""))
+            found = {key: (count, points, total) for key, count, points, total in image_deductions}
+            cells = ["%d x %d = -%d" % found[key] if key in found else "-" for key in keys]
+            rows.append([image["image"], "%d %%" % score] + cells)
+        lines.extend(table_lines([tr("col_image"), tr("col_image_score")] + [tr(key) for key in keys], rows, indent="    "))
+        for image, _, _ in images:
+            if image.get("local"):
+                lines.append("    " + tr("docker_local", image["local"], image.get("local_binaries", "")))
+            if image.get("internal"):
+                lines.append("    " + tr("docker_internal_note"))
     lines.append(row(tr("verdict_machine"), tr("verdict_update") if target.needs_update() else tr("verdict_ok")))
     if target.needs_update():
         actions = []
