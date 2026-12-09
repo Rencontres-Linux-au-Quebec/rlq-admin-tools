@@ -443,6 +443,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## Application profiles (apps/)
 
+### 0.4.20261209.164142 - Yunohost profile test: bash ignores the real systemd too
+
+- Title: test_profil_yunohost.test_bash_et_python_identiques isolates the bash detection from the systemd of the test machine.
+- Reason: a simulated Odoo server (systemctl reporting odoo.service) made the bash detection answer odoo while the Python detection answered yunohost. 0.3 only isolated the Python side.
+- Changes: nginx-tools-tests/test_profil_yunohost.py, setUp: a temporary directory holding a systemctl that exits 1 is created; test_bash_et_python_identiques runs bash with that directory first in PATH. No change to apps/_profile.py or apps/_profile.sh.
+- Bugs fixed: symptom: test_bash_et_python_identiques fails when the test machine has odoo.service. Diagnosis: the bash side called the real systemctl, the Python side was patched. Fix: the same empty systemd is used on both sides.
+- Safeguards and edge cases: the other profile tests are unchanged; test_multi_app keeps its own mock of systemctl.
+- Checks: test_profil_yunohost (6 tests) OK; the detection-dependent modules (test_multi_app, test_app_health_check, test_app_log_check, test_app_log_live_services, test_odoo_conf, test_nginx_hardening_yunohost_pare_feu, test_nginx_uri, test_odoo_backup) run with a fake systemctl reporting odoo.service: see the PR.
+- Action required: none.
+
 ### 0.3.20261209.162956 - Profile detection tests: the fake systemctl is used again, the yunohost test patches the unit check
 
 - Title: restores the systemd check of the profile detection under APP_DETECT_ROOT (reverts 0.2 for apps/_profile.py and apps/_profile.sh) and isolates test_profil_yunohost from the real units instead.
