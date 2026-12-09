@@ -118,7 +118,7 @@ Options (in alphabetical order):
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempt IP from the refusal by User-Agent ONLY (bot_blocker.conf) for --bot-exempt-days days: a verified person (confirmation, unless --yes)
   --bot-exempt-days N          duration of an exemption in days (default: 30; 0: no end); key BOT_EXEMPT_DAYS
-  --cache-hours N              with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)
+  --cache-hours N              with --unban-check and --unban-recommended: reuse the table result less than N hours old, from this machine and environment, except a lift (default: 24; 0: never)
   --changelog                  show the change log
   --compare [FILE]             compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only
   -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;
