@@ -174,7 +174,7 @@ Un `--unban` lève **toutes** les règles qui tiennent l'adresse : pare-feu, jai
 
 - Une adresse de CDN (Cloudflare, Akamai, Fastly) n'est jamais bannie sans signature d'attaque claire : nginx voit le relais, pas le visiteur.
 - Les adresses de la liste blanche ne sont jamais proposées.
-- Les bannissements automatiques passent par la porte du score. Un refus est noté dans `gate-refusals.tsv`.
+- Les bannissements automatiques passent par la porte du score. Un refus, une interruption ou un échec du contrôle est noté dans `gate-refusals.tsv`.
 
 ## Toutes les options
 

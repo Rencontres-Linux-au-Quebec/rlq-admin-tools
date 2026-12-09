@@ -3596,3 +3596,18 @@ msgstr "lift recommended"
 
 msgid "  (Chaque levée demande confirmation, IP par IP)"
 msgstr "  (Each lift asks for confirmation, one IP at a time)"
+
+msgid "contrôle interrompu après "
+msgstr "check interrupted after "
+
+msgid " s (délai de fail2ban ou arrêt du service) : adresse NON bloquée"
+msgstr " s (fail2ban timeout or service stop): address NOT blocked"
+
+msgid "contrôle en échec (code "
+msgstr "check failed (code "
+
+msgid ") après "
+msgstr ") after "
+
+msgid " s : adresse NON bloquée"
+msgstr " s: address NOT blocked"

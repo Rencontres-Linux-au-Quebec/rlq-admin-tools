@@ -8,6 +8,7 @@ refus de la porte dans gate-refusals.tsv, et les deux sont montres par web-monit
 Limite : pas de pare-feu reel ici. Les tests lisent le code et executent la generation de l'action (sans root).
 """
 import os
+import re
 import subprocess
 import unittest
 
@@ -58,9 +59,17 @@ class PorteFail2ban(unittest.TestCase):
         """L'action appelle nginx-log-audit.sh --ban avec --ban-days 1 (duree de la jail), avec ou sans SMTP (2.133), et le HOME de root
         (fail2ban n'en donne pas : bans.tsv irait dans /.local/state, invisible de --ban-history)."""
         action = generer_action()
-        self.assertRegex(action, r'actionban = HOME="[^"]+" ".*nginx-log-audit\.sh" --ban <ip> --yes --no-prompt --ban-days 1')
+        self.assertRegex(action, r'actionban = HOME="[^"]+" NGINX_TOOLS_LOCK_WAIT=150 ".*nginx-log-audit\.sh" --ban <ip> --yes --no-prompt --ban-days 1')
         self.assertIn("--reason \"fail2ban <name>\"", action)
         self.assertNotIn("actionban = logger", action)
+
+    def test_action_timeout_longer_than_the_lock_wait(self):
+        """2.156: 60 s (default of fail2ban) killed the gate on 2026-12-08; timeout is an [Init] option, with time left after the lock."""
+        action = generer_action()
+        init = action.split("[Init]\n", 1)[1]
+        timeout = int(re.search(r"^timeout = (\d+)$", init, re.M).group(1))
+        wait = int(re.search(r"NGINX_TOOLS_LOCK_WAIT=(\d+)", action).group(1))
+        self.assertGreaterEqual(timeout - wait, 150)
 
     def test_nouvelles_jails_passent_par_la_porte(self):
         """2.133 : odoo-account-forms et odoo-facet-sweep passent par la porte et sont installees par nginx-hardening.sh."""

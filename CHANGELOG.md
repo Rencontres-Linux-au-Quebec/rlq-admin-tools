@@ -6763,6 +6763,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.156.20261208.210201 - Action nginx-gate-ban: 300 seconds instead of 60
+
+- Title: fail2ban no longer kills the gate before its decision.
+- Reason for the request: on 2026-12-08, fail2ban.log of the production server showed the gate killed with SIGTERM for 20.74.245.237 (95 refused script requests). 34.156.189.95, held by three jails and recommended for a ban, was not blocked by iptables either, and the alert history had no decision for it.
+- Changes: action_nginx_gate_ban: "timeout = 300" in the section [Init], NGINX_TOOLS_LOCK_WAIT=150 in actionban. test_fail2ban_porte.py: new test, one test updated.
+- Bugs fixed: symptom: an address shown as banned by fail2ban, but not blocked; diagnosis: default timeout of 60 seconds for an action, shorter than the evidence, the investigation (34 s alone on the production server) and the wait for the lock (up to 120 s); correction: 300 seconds, of which 150 at most for the lock.
+- Safeguards and edge cases: one jail handles its requests one after the other, so a slow investigation delays the next ones; stopping fail2ban during an investigation can take longer (systemd ends it after its own stop timeout, and the interruption is recorded by nginx-log-audit.sh 2.134). The restart of fail2ban submits the bans still active to the gate again.
+- Checks performed: source of fail2ban 1.0.2 read (options of [Init] are sent to the action, timeout converted by str2seconds); bash -n; ShellCheck 0.11.0; test_fail2ban_porte. Not run on a real fail2ban.
+- Action required: nginx-hardening.sh --update on each server (rewrites the action and restarts fail2ban), then: fail2ban-client get nginx-badrequests action nginx-gate-ban timeout (expected: 300).
+
 ### 2.155.20261208.203422 - PostgreSQL: fewer writes on ZFS, checkpoints every 30 minutes
 
 - Title: PostgreSQL: fewer writes on ZFS, checkpoints every 30 minutes.
@@ -9214,6 +9224,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.134.20261208.210201 - A ban asked by fail2ban always leaves a trace
+
+- Title: an interrupted or failed check of the gate is written in gate-refusals.tsv.
+- Reason for the request: on 2026-12-08, fail2ban.log of the production server showed the gate killed with SIGTERM for 20.74.245.237 (95 refused script requests). 34.156.189.95, held by three jails and recommended for a ban, was not blocked by iptables either, and the alert history had no decision for it.
+- Changes: new gate_trace_failure, TERM and EXIT traps set only for --ban with --reason "fail2ban <jail>"; --ban: such a request for an address already blocked by iptables ends at once, without a new investigation; note_gate_refusal and note_ban mark the decision as recorded. lang/nginx-log-audit.en.po. doc/en and doc/fr 02-nginx-log-audit.md. New test_fail2ban_gate_trace.py (6 tests).
+- Bugs fixed: symptom: no line in web-monitor.py --alert-history for a ban that fail2ban had asked for; diagnosis: the program was killed, or gave up on the lock (code 75), before writing anything; correction: the traps write the line.
+- Safeguards and edge cases: fail2ban sends SIGKILL about 0.2 s after SIGTERM, so the TERM trap uses shell builtins only; one line per request at most; nothing written for a manual ban, nor after a ban already recorded; jail name and address cleaned before they are written.
+- Checks performed: bash -n; ShellCheck 0.11.0; test_fail2ban_gate_trace: 6 tests OK, 3 of them fail on 2.133; the kill test reproduces SIGTERM then SIGKILL on the process group.
+- Action required: git pull on each server.
 
 ### 2.133.20261208.134451 - Options in English only, each message in one language only
 
