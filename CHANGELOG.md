@@ -6032,6 +6032,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.34.20261208.213454 - Creation date and last change in the list of the databases
+
+- Title: Creation date and last change in the list of the databases.
+- Reason for the request: The user wants to know when each database was created and last changed, to decide with the developer which ones to delete.
+- Changes: Two new columns in list_databases (--list-db, --dry-run, start of a backup). Creation: database_created, date of the PG_VERSION file of the database. Last change: database_modified, latest write_date of all the Odoo tables, displayed in local time. Files: odoo-backup.sh, lang/odoo-backup.en.po, doc/fr and doc/en (08-odoo-backup.md, odoo-backup.conf.example), doc/conf-history, test_odoo_backup.py.
+- Bugs fixed: None.
+- Safeguards and edge cases: PostgreSQL does not record the creation date: the one displayed is the creation on this server, not the one of the original of a copy. Read only; 30 s limit for the query and 3 s for a lock, then "-". "-" too for a database that is not an Odoo one.
+- Checks performed: Real temporary PostgreSQL 16: Odoo tables, database without write_date, database named "-d", locked table. test_list_db_and_databases_of_odoo extended. ShellCheck.
+- Action required: None.
+
 ### 1.33.20261208.211506 - List of the databases (--list-db), and by default the databases that Odoo really uses
 
 - Title: List of the databases (--list-db), and by default the databases that Odoo really uses.
