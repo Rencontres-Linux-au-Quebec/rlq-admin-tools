@@ -26,6 +26,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.25.20261209.154842 - Report says when rlq.sh install did not run
+
+- Motif: after an audit, /etc/profile.d/rlq-admin-tools.sh was missing and the report said nothing: rlq_install returned silently when /opt/rlq-admin-tools/rlq.sh was absent (the tools were not yet updated on the Proxmox host).
+- Changes: rlq_install writes a warning in the report (bilingual) in each case where the PATH and the aliases are not written: audit not run as root, rlq.sh absent (the message gives the command to update the tools), rlq.sh install failed (exit code and message), file still missing after the install. Nothing changes when the install succeeds. Files touched: pve-security-audit.py.
+- Bugs corrected: the silent return of rlq_install when rlq.sh is absent (symptom: no /etc/profile.d/rlq-admin-tools.sh and no message). Diagnosis: the early return did not write anything. Correction: the warning.
+- Guards and edge cases: the warning names the file and the RLQ_SCRIPT path, so the reader sees where to look. Not root: the warning says the file was not checked, not that it is missing.
+- Checks: rlq_install tested with a missing script, a failing script, a script that succeeds without writing the file, and a non-root run (each case gives the expected warning); test_pve_security_audit still to be run before merge.
+- Action required: on the Proxmox host, update the tools (rlq_fetch, or host-perf-audit.py --repo-init), then run as root: /opt/rlq-admin-tools/rlq.sh install, or run pve-security-audit.py as root once.
+
 ### 1.24.20261209.154349 - Help: --bbb-update in alphabetical order
 
 - Title: the option --bbb-update is listed in alphabetical order in the help.
