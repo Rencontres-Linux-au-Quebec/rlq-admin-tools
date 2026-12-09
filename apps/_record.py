@@ -46,7 +46,7 @@ import tempfile
 import threading
 import time
 
-__version__ = "1.4.20261030.153422"
+__version__ = "1.5.20261208.135122"
 
 SAMPLE_S = 10                               # seconds between two network / PostgreSQL samples
 RAW_MAX_BYTES = 50 * 1024 * 1024            # at most this much read from ONE log file (the beginning of the window is kept, the rest is noted as cut)
@@ -369,14 +369,14 @@ class Recorder:
         self._write("records.log", f"# {text}\n")
 
     def _steps_text(self):
-        out = ["# Étapes du test (touche N) / Steps of the test (N key)",
-               "# n  début / start    fin / end        durée / duration   description"]
+        out = ["# Steps of the test (N key)",                                             # 1.5: English only, like the STEP lines
+               "# n  start            end                duration   description"]
         for s in self.steps:
-            end = self._hms(s["end"]) if s["end"] else "(ouverte / open)"
+            end = self._hms(s["end"]) if s["end"] else "(open)"
             duration = (s["end"] or time.time()) - s["start"]
             out.append(f"{s['n']:>3}  {self._hms(s['start'])}       {end:<19}{duration:>8.0f} s          {s['description']}")
         if not self.steps:
-            out.append("# (aucune étape / no step)")
+            out.append("# (no step)")
         return "\n".join(out) + "\n"
 
     # --- samples (network, PostgreSQL) --------------------------------------------------------------------------------------------------------------

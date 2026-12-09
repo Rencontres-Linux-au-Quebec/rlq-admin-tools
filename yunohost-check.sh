@@ -13,7 +13,7 @@
 #   --external (other machine)    : each application is reached by its public name, from the Internet (--targets FILE).
 # Read only: no data is sent, no form is submitted, no login is attempted.
 # ========================================================================================================================
-SCRIPT_VERSION="0.3.20261207.081148"
+SCRIPT_VERSION="0.4.20261208.135122"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -313,13 +313,19 @@ for ((i = 0; i < ${#pre[@]}; i++)); do
         --lang) LANGUE_CLI="${pre[i+1]:-}" ;;
         --lang=*) LANGUE_CLI="${pre[i]#--lang=}" ;;
         -c|--config)
-            if (( i + 1 >= ${#pre[@]} )); then echo "option -c : fichier attendu / file expected" >&2; exit 2; fi
+            if (( i + 1 >= ${#pre[@]} )); then
+                case "${LANGUE_CLI:-${NGINX_TOOLS_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}}" in en*|EN*) echo "option -c: file expected" ;; *) echo "option -c : fichier attendu" ;; esac >&2
+                exit 2
+            fi
             CONFIG_EXPLICITE="${pre[i+1]}" ;;
         --config=*) CONFIG_EXPLICITE="${pre[i]#--config=}" ;;
     esac
 done
 if [[ -n "$CONFIG_EXPLICITE" && ! -r "$CONFIG_EXPLICITE" ]]; then
-    echo "fichier de configuration introuvable ou illisible / configuration file not found or unreadable: $CONFIG_EXPLICITE" >&2
+    case "${LANGUE_CLI:-${NGINX_TOOLS_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}}" in             # 0.4: one language (the language is not known yet)
+        en*|EN*) echo "configuration file not found or unreadable: $CONFIG_EXPLICITE" ;;
+        *) echo "fichier de configuration introuvable ou illisible : $CONFIG_EXPLICITE" ;;
+    esac >&2
     exit 2
 fi
 if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then

@@ -155,14 +155,10 @@ options:
                         not counted in the score (default: OUTAGE_MARGIN of the configuration,
                         else 120)
   --output DIR          Folder of the results (default: /var/lib/linux-scores)
-  --report-err          rapport d'erreurs à copier-coller à la fin / error report to copy and
-                        paste at the end
-  --theme N             thème de couleurs 0 à 4 : 0 = couleurs du terminal (défaut), 1 et 2 fond
-                        sombre et clair, 3 et 4 contraste élevé (THEME) / color theme 0 to 4: 0 =
-                        terminal colors (default), 1 and 2 dark and light background, 3 and 4 high
-                        contrast (THEME)
-  -v, --verbose         affiche chaque commande externe lancée et chaque requête web / show each
-                        external command run and each web request
+  --report-err          error report to copy and paste at the end
+  --theme N             color theme 0 to 4: 0 = terminal colors (default), 1 and 2 dark and light
+                        background, 3 and 4 high contrast (THEME)
+  -v, --verbose         show each external command run and each web request
   --version             show program's version number and exit
   --year YYYY           Year of the syslog lines, which carry none (default: YEAR of the
                         configuration, else this year)
