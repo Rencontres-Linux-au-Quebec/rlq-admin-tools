@@ -241,6 +241,9 @@ msgstr ": line ignored, not a KEY=VALUE form"
 msgid " (clé inconnue, "
 msgstr " (unknown key, "
 
+msgid " : vouliez-vous dire "
+msgstr ": did you mean "
+
 msgid "SITE_BASE_URL doit être une adresse https://"
 msgstr "SITE_BASE_URL must be an https:// address"
 

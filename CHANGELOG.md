@@ -8496,6 +8496,18 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.66.20261209.065633 - THEME key accepted; "did you mean" translated
+
+- Title: the decommented template is valid again (THEME), and the suggestion of the closest key is in English with --lang en.
+- Reason: test failures of the user's run (test_modele_decommente_valide, test_124).
+- Changes: cle_connue() accepts THEME (common key of --theme, in the template since the common options); lang/nginx-link-page.en.po: " : vouliez-vous dire " -> ": did you mean ". Files: nginx-link-page.sh, lang/nginx-link-page.en.po, CHANGELOG.md.
+- Bugs fixed:
+  - Symptom: the template doc/fr/nginx-link-page.conf.example with every line decommented was refused: "THEME (clé inconnue, ...)". Diagnosis: THEME was added to the template with the common option --theme, but not to the known keys. Fix: THEME is a known key.
+  - Symptom: in English, "PAGE_1_THEMS (unknown key, ...): vouliez-vous dire PAGE_1_THEMES ?". Diagnosis: fragment missing from the catalogue. Fix: entry added.
+- Safeguards and edge cases: only the exact key THEME is added; SITE_, LINK_n_, PAGE_n_ and EVENTS_ keys are checked as before.
+- Checks: test_nginx_link_page: 91 tests OK (in French and with --lang en); ShellCheck: no report.
+- Action required: none.
+
 ### 1.65.20261208.215314 - English catalogue for the messages and the help
 
 - Title: the messages of nginx-link-page.sh are written in French only in the code; the English comes from a translation catalogue (lang/nginx-link-page.en.po), as in the other programs.
