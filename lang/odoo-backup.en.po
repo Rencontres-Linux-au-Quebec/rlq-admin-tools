@@ -810,3 +810,15 @@ msgstr " --restore FICHIER.zip.age --identity odoo-backup-1.key --db NOM (the ke
 
 msgid "    Les copies déjà envoyées en clair restent chez l'hébergeur distant : les supprimer à la main une fois la copie chiffrée vérifiée."
 msgstr "    Copies already sent in clear stay on the remote host: delete them by hand once the encrypted copy is verified."
+
+msgid "Chiffrement : ENCRYPT_TO n'est pas défini ; une copie hors du serveur (REMOTE) serait EN CLAIR. Pour la chiffrer :"
+msgstr "Encryption: ENCRYPT_TO is not set; a copy off the server (REMOTE) would be IN CLEAR. To encrypt it:"
+
+msgid "    1. sur VOTRE ordinateur (jamais sur le serveur) : age-keygen -o odoo-backup-1.key (et une clé de secours -2)"
+msgstr "    1. on YOUR computer (never on the server): age-keygen -o odoo-backup-1.key (and a spare key -2)"
+
+msgid "    2. mettre les clés PUBLIQUES (age1...) dans ENCRYPT_TO du fichier de configuration"
+msgstr "    2. put the PUBLIC keys (age1...) in ENCRYPT_TO of the configuration file"
+
+msgid "    3. procédure complète : "
+msgstr "    3. full procedure: "

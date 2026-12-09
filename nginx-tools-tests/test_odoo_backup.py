@@ -201,6 +201,23 @@ class OdooBackup(EnvTest):
         self.assertIn("age-keygen -o odoo-backup-1.key", out)
         self.assertIn("ENCRYPT_TO=age1...", out)
 
+    def test_sans_encrypt_to_le_chiffrement_est_suggere_a_chaque_statut(self):
+        """1.38: without ENCRYPT_TO, --status suggests the encryption and its procedure; with ENCRYPT_TO, no suggestion."""
+        rc, out, err = self.lancer("--status")
+        self.assertIn("ENCRYPT_TO n'est pas défini", out)
+        self.assertIn("age-keygen -o odoo-backup-1.key", out)
+        self.encrypted("age1" + "q" * 58, "root@h:/x")
+        rc, out, err = self.lancer("--status")
+        self.assertNotIn("ENCRYPT_TO n'est pas défini", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "exige root")
+    def test_sauvegarde_sans_encrypt_to_suggere_le_chiffrement(self):
+        """1.38: every backup run without ENCRYPT_TO ends with the suggestion (short procedure), not in --dry-run."""
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("ENCRYPT_TO n'est pas défini", out)
+        self.assertIn("age-keygen -o odoo-backup-1.key", out)
+
     def test_private_key_in_the_configuration_refused(self):
         self.encrypted("AGE-SECRET-KEY-1EXAMPLE", "root@h:/x")
         rc, out, err = self.lancer("--status")

@@ -6149,6 +6149,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.39.20261209.101407 - Encryption suggested at every run while ENCRYPT_TO is empty
+
+- Title: without ENCRYPT_TO, every backup run ends with a suggestion to encrypt the copies off the server, with a short procedure; --status gives the full procedure.
+- Reason: the administrator asked that the suggestion be made every time, with the procedure, as long as ENCRYPT_TO is not set.
+- Changes: new function suggerer_chiffrement() (one ATTN line and three steps: keys generated on the administrator's computer, public keys in ENCRYPT_TO, full procedure with --status), called at the end of each backup run (not with --dry-run); --status prints the same warning, then procedure_chiffrement() in full, whether or not REMOTE is set. Files: odoo-backup.sh, lang/odoo-backup.en.po, nginx-tools-tests/test_odoo_backup.py, CHANGELOG.md.
+- Bugs fixed: none. The earlier warning "copie distante EN CLAIR" printed only when REMOTE was set; the suggestion now appears in both cases.
+- Safeguards and edge cases: with ENCRYPT_TO set, nothing is printed; the run's exit code is unchanged (the suggestion is printed before the exit); the private key is still refused in ENCRYPT_TO.
+- Checks performed: test_odoo_backup (new tests: suggestion in --status with and without ENCRYPT_TO; suggestion at the end of a backup run as root); test_i18n bash catalogue of odoo-backup; ShellCheck: no report. Two tests of test_odoo_backup (test_report_err, test_retention_garde_tout_sur_les_derniers_jours) fail in this environment, as on origin/main.
+- Action required: none. Each run without ENCRYPT_TO now reminds the administrator to encrypt the copies.
+
 ### 1.38.20261209.092339 - age checked with the other missing software, procedure shown, shorter output
 
 - Title: age is now checked and installed like rsync and xz (one question, apps/_requis.sh) instead of being installed silently by the program; --status shows the procedure to encrypt the remote copy; a normal run prints a short summary instead of the full database table.

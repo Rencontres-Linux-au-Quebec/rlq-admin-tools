@@ -73,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.38.20261209.092339"
+readonly SCRIPT_VERSION="1.39.20261209.101407"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -687,6 +687,14 @@ procedure_chiffrement() {
     echo "    Restauration : sudo $SCRIPT_PATH --restore FICHIER.zip.age --identity odoo-backup-1.key --db NOM (la clé repart avec vous)"
     echo "    Les copies déjà envoyées en clair restent chez l'hébergeur distant : les supprimer à la main une fois la copie chiffrée vérifiée."
 }
+# Without ENCRYPT_TO, every backup run (not --dry-run) suggests the encryption and gives its short procedure; --status gives the full one.
+suggerer_chiffrement() {
+    if [[ -n "$ENCRYPT_TO" ]]; then return 0; fi
+    attn "Chiffrement : ENCRYPT_TO n'est pas défini ; une copie hors du serveur (REMOTE) serait EN CLAIR. Pour la chiffrer :"
+    echo "    1. sur VOTRE ordinateur (jamais sur le serveur) : age-keygen -o odoo-backup-1.key (et une clé de secours -2)"
+    echo "    2. mettre les clés PUBLIQUES (age1...) dans ENCRYPT_TO du fichier de configuration"
+    echo "    3. procédure complète : $SCRIPT_PATH --status"
+}
 copie_chiffree() {     # copie_chiffree DB ARCHIVE: encrypts into a temporary folder, sends, deletes it. Never sends the clear archive.
     local db="$1" archive="$2" nom tmp cle
     local -a dest=()
@@ -916,8 +924,9 @@ afficher_statut() {
     if [[ -n "$REMOTE" ]]; then
         echo "  Copie hors du serveur : $REMOTE (rétention distante : $REMOTE_RETENTION)"
         if [[ -n "$ENCRYPT_TO" ]]; then ok "copie distante chiffrée (age, ${#CLES_AGE[@]} clé(s))"
-        else attn "copie distante EN CLAIR : mettre une clé publique age dans ENCRYPT_TO"; procedure_chiffrement; fi
+        fi
     else attn "Copie hors du serveur : aucune (REMOTE) — une sauvegarde sur le même serveur ne protège pas d'une perte du serveur"; fi
+    if [[ -z "$ENCRYPT_TO" ]]; then attn "Chiffrement : ENCRYPT_TO n'est pas défini ; une copie hors du serveur (REMOTE) serait EN CLAIR. Pour la chiffrer :"; procedure_chiffrement; fi
     # 1.24: date and result of the last restoration test (--test-restore)
     if [[ -r "$STATE_DIR/last-restore-test" ]]; then
         local essai_date essai_resultat essai_epoch
@@ -1135,4 +1144,5 @@ if [[ -n "$oubliees" ]]; then
     attn "BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : $oubliees (absente de DATABASES dans la configuration)"
     noter failure "base utilisée par Odoo absente de DATABASES : $oubliees"
 fi
+if [[ "$DO_DRY_RUN" != "1" ]]; then suggerer_chiffrement; fi
 (( echecs == 0 )) || exit 1
