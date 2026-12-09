@@ -36,7 +36,7 @@ import time
 import unicodedata
 import unittest
 
-__version__ = "1.2.20261204.164124"
+__version__ = "1.3.20261209.065633"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROG_DIR = os.environ.get("TEST_SCRIPTS_DIR") or os.path.dirname(HERE)
 KINDS = ("unit", "functional", "interactive", "conformity")
@@ -118,6 +118,10 @@ class StatsResult(unittest.TextTestResult):
         self._t0 = time.monotonic()
         self.probe.reset()
         self._outcome = "ok"
+        # 1.3: the class of the running test, read by the awk wrapper of run-all.sh (the other awk passes rerun only the classes that
+        # executed awk). Empty outside a test (setUpModule, setUpClass): a program launched there counts for its whole module.
+        cls = type(test)
+        os.environ[CLASS_ENV] = "" if cls.__module__.startswith("unittest") else f"{cls.__module__}.{cls.__qualname__}"
         super().startTest(test)
 
     def _set(self, outcome):
@@ -150,6 +154,7 @@ class StatsResult(unittest.TextTestResult):
 
     def stopTest(self, test):
         super().stopTest(test)
+        os.environ[CLASS_ENV] = ""
         module = type(test).__module__
         nature = getattr(sys.modules.get(module), "NATURE_TESTS", "")
         if self.probe.ptys:
@@ -187,6 +192,7 @@ def run(stats_path, modules):
     return 0 if result.wasSuccessful() else 1
 
 
+CLASS_ENV = "RLQ_TEST_CLASS"            # 1.3: set during each test: module.Class of the running test (read by the awk wrapper of run-all.sh)
 MODULE_ENV = "RLQ_TEST_MODULE"          # set in each worker: name of the test module it runs (read by the awk wrapper of run-all.sh)
 SUMMARY_RE = re.compile(r"\n?-{70}\nRan (\d+) tests? in [0-9.]+s\n\n(OK|FAILED)(?: \(([^)]*)\))?\s*\Z")
 DEFAULT_ESTIMATE = 2.0                   # seconds assumed for a test never measured before
@@ -231,6 +237,9 @@ def plan(modules, jobs, history):
     its module to the awk wrapper). A small module is one chunk (setUpModule once); a long one is cut by class, a long class by
     slices of methods (setUpClass then runs once per slice). Target size: about a third of the share of one job."""
     suite = unittest.defaultTestLoader.loadTestsFromNames(modules)
+    requested = {}                                               # module -> names asked for it (module, or module.Class)
+    for name in modules:
+        requested.setdefault(name.split(".")[0], []).append(name)
     known = sorted(history.values())
     default = known[len(known) // 2] if known else DEFAULT_ESTIMATE
     per_module = {}                                              # module -> {class -> [(id, estimate)]}, in loading order
@@ -247,7 +256,7 @@ def plan(modules, jobs, history):
     for module, classes in per_module.items():
         module_est = sum(e for tests in classes.values() for _, e in tests)
         if module_est <= target or jobs <= 1:
-            chunks.append((module, [module], module_est))
+            chunks.append((module, requested.get(module, [module]), module_est))     # 1.3: only the classes asked (module.Class), not the whole module
             continue
         names, est = [], 0.0
         for cls, tests in classes.items():
@@ -449,6 +458,15 @@ def main(argv):
     if argv[1:2] == ["--version"]:
         print(f"stats_runner.py version {__version__}")
         return 0
+    if len(argv) >= 4 and argv[1] in ("--worker", "--run"):
+        # 1.3: the isolation of helpers.py (NGINX_TOOLS_CONFIG_CREER=0, NGINX_TOOLS_ETC_DEFAULT, results table off, language...) for EVERY
+        # module, also those that do not import it: test_test_rules, test_nginx_hardening_ipv6... created /etc/default/nginx-hardening.conf
+        # and /etc/default/app-default.conf on the machine running the suite.
+        sys.path.insert(0, HERE)
+        try:
+            import helpers  # noqa: F401
+        except Exception as e:                                                     # an old suite without helpers.py: run as before
+            print(f"stats_runner.py: helpers.py not loaded ({e})", file=sys.stderr)
     if len(argv) >= 4 and argv[1] == "--worker":                                   # one chunk of run_parallel(), in its own process
         return run(argv[2], argv[3:])
     if len(argv) >= 4 and argv[1] == "--run":

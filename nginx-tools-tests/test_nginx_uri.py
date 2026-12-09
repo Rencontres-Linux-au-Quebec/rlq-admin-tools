@@ -43,6 +43,9 @@ class UriRefusees(unittest.TestCase):
             'pass(){ echo "PASS $*"; }; warn(){ echo "WARN $*"; }; fail(){ echo "FAIL $*"; }\n'
             'run(){ "$@"; }; nginx_appliquer(){ NGINX_APPLIQUE=rechargé; return 0; }\n'
             f'export PATH="{self.tmp}/bin:$PATH"\n'
+            # run-all.sh 1.207: the extracted part now ends with step 12 bis (app-health-check.py --traversal-only): SCRIPT_DIR is the
+            # temporary folder, without app-health-check.py, so that this step is skipped (no request, no "unbound variable")
+            f'SCRIPT_DIR="{self.tmp}"\n'
             f'APP_NAME=odoo; CHECK_ONLY=0; NGINX_HARDENING_SNIPPETS_DIR="{self.snip}"\n'
             f'DISABLE_URI_LIST=({" ".join(ajouts)}); ENABLE_URI_LIST=({" ".join(retraits)}); ROLLBACK_YES={1 if oui else 0}\n'
             + etape()

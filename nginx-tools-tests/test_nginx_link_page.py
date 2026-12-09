@@ -100,7 +100,7 @@ class Base(unittest.TestCase):
         return chemin
 
     def lancer(self, *args, env=None):
-        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C",
+        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_LANG": "fr",
              "NGINX_LINK_PAGE_ETC_DEFAULT": str(self.etc), "NGINX_LINK_PAGE_SHARED_DIR": str(self.tmp / "www" / "commun"),
              "NGINX_LINK_PAGE_ACCESS_DIR": str(self.tmp / "acces"), "NGINX_LINK_PAGE_PRIVATE_DIR": str(self.tmp / "prive")}
         e.update(env or {})
@@ -178,13 +178,13 @@ class Configuration(Base):
         texte = MINIMAL + "PAGE_2_PATH=/liens/\nPAGE_2_DIR=/var/www/autre\n"
         r = self.lancer("-c", str(self.conf(texte)), "--check")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("deja utilise", r.stderr)
+        self.assertIn("déjà utilisé", r.stderr)
 
     def test_dossiers_imbriques_refuses(self):
         texte = MINIMAL + "PAGE_2_PATH=/liens2/\nPAGE_2_DIR=/var/www/liens/deux\n"
         r = self.lancer("-c", str(self.conf(texte)), "--check")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("imbrique", r.stderr)
+        self.assertIn("imbriqué", r.stderr)
 
     def test_deux_pages_distinctes_acceptees(self):
         texte = MINIMAL + "PAGE_2_PATH=/liens2/\nPAGE_2_DIR=/var/www/liens2\n"
@@ -480,7 +480,7 @@ PAGE_2_TITLE=Deux
         texte = self.config_deux_pages().replace("PAGE_2_PATH=/liens2/", "PAGE_2_PATH=/LIENS/")
         r = self.lancer("-c", str(self.conf(texte)), "--check")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("PAGE_2_PATH=/LIENS/ deja utilise", r.stderr)
+        self.assertIn("PAGE_2_PATH=/LIENS/ déjà utilisé", r.stderr)
 
     def test_113_lien_vers_la_racine_du_site(self):
         """1.13 : LINK_n_URL=/ (racine du site) est accepté et résolu avec SITE_BASE_URL ; « // » reste refusé."""
@@ -1027,7 +1027,7 @@ printf '\\211PNG\\r\\n\\032\\nxxxx' > "$out"; printf '200 12'; exit 0
         self.assertTrue((autre / "photo.jpg").exists())
 
     def mot_de_passe(self, *args, entree="mot-de-passe-solide-42\n"):
-        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_ETC_DEFAULT": str(self.etc),
+        e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_LANG": "fr", "NGINX_LINK_PAGE_ETC_DEFAULT": str(self.etc),
              "NGINX_LINK_PAGE_ACCESS_DIR": str(self.tmp / "acces")}
         return subprocess.run(["bash", str(PROG), *args], input=entree, capture_output=True, text=True, env=e, timeout=60)
 

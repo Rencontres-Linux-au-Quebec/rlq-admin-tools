@@ -176,6 +176,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.8.20261209.065633 - Help of --report-err in both languages
+
+- Title: "rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end".
+- Reason: test_conventions.RapportErreurs failed in the user's run: every program's help must name the error report in French.
+- Changes: build_parser(): bilingual help of --report-err, like --menu. Files: linux-scores.py, CHANGELOG.md.
+- Bugs fixed: Symptom: test failure only. Diagnosis: the help of 0.7 was in English only. Fix: bilingual text.
+- Safeguards and edge cases: none.
+- Checks: test_conventions.RapportErreurs OK.
+- Action required: none.
+
 ### 0.7.20261208.135122 - Help of --report-err, --theme and --verbose in English only
 
 - Title: Help of --report-err, --theme and --verbose in English only.
@@ -4703,6 +4713,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-docs.py
 
+### 1.16.20261209.065633 - Help of --output with a literal default
+
+- Title: the help of --output is a plain string again.
+- Reason: test_i18n.Catalogues failed: the catalogue entry "folder per language (default: ./odoo-docs-markdown)" was not found in the code.
+- Changes: build_parser(): help of --output without f-string (default ./odoo-docs-markdown written out). Files: odoo-docs.py, CHANGELOG.md.
+- Bugs fixed: Symptom: test failure only. Diagnosis: the catalogue test reads the string constants of the code; an f-string splits the text around OUTPUT_DEFAULT. Fix: literal text.
+- Safeguards and edge cases: OUTPUT_DEFAULT is unchanged (odoo-docs-markdown); the help must follow it if it changes.
+- Checks: test_i18n.Catalogues OK.
+- Action required: none.
+
 ### 1.15.20261208.215408 - Help in one language, no machine path
 
 - Title: the help of odoo-docs.py is French or English on every line, and the default folder of --docs-dir no longer shows the path of the machine.
@@ -6052,6 +6072,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.36.20261209.065633 - --verbose shows the zip archiver
+
+- Title: with --verbose, the command that writes the .zip archive is shown (+ python3 - ARCHIVE TEMP FILESTORE).
+- Reason: test_odoo_backup.test_verbose_affiche_chaque_commande_externe failed in the user's run.
+- Changes: zip_stream(): trace before the exec of python3. Files: odoo-backup.sh, CHANGELOG.md.
+- Bugs fixed: Symptom: --verbose showed psql and pg_dump but nothing for the zip archive (the tar -cJf of tar.xz was shown). Diagnosis: zip_stream (1.30, streaming of pg_dump into the zip) runs python3 with exec, without trace. Fix: trace added.
+- Safeguards and edge cases: the trace goes to the error output (fd 3) as the other ones; without --verbose nothing is shown.
+- Checks: ShellCheck: no report.
+- Action required: none.
+
 ### 1.35.20261208.214908 - Time of creation in the list of the databases
 
 - Title: Time of creation in the list of the databases.
@@ -6812,6 +6842,18 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.157.20261209.065633 - No "installed" message when the journal refused the nginx-blocked-probes files; prompts in line mode
+
+- Title: jail_blocked_probes_installer() stops after the journal refusal; the five yes/no questions added recently use tty_ligne and read -e.
+- Reason: found while fixing test_multi_app.DurcissementBBB of the user's run.
+- Changes: jail_blocked_probes_installer(): return after "Journal : fichiers nginx-blocked-probes non consignés ; aucune modification faite.". The questions "Remettre la configuration de base", "Appliquer ce changement ?" (three places) and "Créer une page de liens" go through tty_ligne and read -e, as the other questions (rule of test_saisie_terminal). Comment of the Odoo log rotation: 183 days -> 27 copies. Files: nginx-hardening.sh, CHANGELOG.md.
+- Bugs fixed:
+  - Symptom: after a Ctrl+C or a program that left the terminal in raw mode, these questions did not echo the keys and the arrows printed codes. Diagnosis: read without tty_ligne nor readline. Fix: tty_ligne; read -e.
+  - Symptom: "[FAIL] ... aucune modification faite" followed by "[OK] Jail nginx-blocked-probes installée", and a restart of fail2ban was asked, although no file was written. Diagnosis: no return after the failure. Fix: return 0 after the [FAIL] line.
+- Safeguards and edge cases: the jail is then not counted in F2B_INSTALLED_JAILS, and NEED_FAIL2BAN_RESTART is not set.
+- Checks: test_multi_app.DurcissementBBB, test_saisie_terminal OK; ShellCheck: no report.
+- Action required: none.
 
 ### 2.156.20261208.210201 - Action nginx-gate-ban: 300 seconds instead of 60
 
@@ -8495,6 +8537,18 @@ Earlier history was archived outside this repository when this file was created.
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.66.20261209.065633 - THEME key accepted; "did you mean" translated
+
+- Title: the decommented template is valid again (THEME), and the suggestion of the closest key is in English with --lang en.
+- Reason: test failures of the user's run (test_modele_decommente_valide, test_124).
+- Changes: cle_connue() accepts THEME (common key of --theme, in the template since the common options); lang/nginx-link-page.en.po: " : vouliez-vous dire " -> ": did you mean ". Files: nginx-link-page.sh, lang/nginx-link-page.en.po, CHANGELOG.md.
+- Bugs fixed:
+  - Symptom: the template doc/fr/nginx-link-page.conf.example with every line decommented was refused: "THEME (clé inconnue, ...)". Diagnosis: THEME was added to the template with the common option --theme, but not to the known keys. Fix: THEME is a known key.
+  - Symptom: in English, "PAGE_1_THEMS (unknown key, ...): vouliez-vous dire PAGE_1_THEMES ?". Diagnosis: fragment missing from the catalogue. Fix: entry added.
+- Safeguards and edge cases: only the exact key THEME is added; SITE_, LINK_n_, PAGE_n_ and EVENTS_ keys are checked as before.
+- Checks: test_nginx_link_page: 91 tests OK (in French and with --lang en); ShellCheck: no report.
+- Action required: none.
 
 ### 1.65.20261208.215314 - English catalogue for the messages and the help
 
@@ -10811,6 +10865,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.17.20261209.065633 - --sudo-admins named in the configuration template
+
+- Title: the line SUDO_ADMINS of the template names the option --sudo-admins.
+- Reason: test_config_defaut.ModelesComplets failed: every option of the help must appear in doc/en/system-hardening.conf.example.
+- Changes: doc/en/system-hardening.conf.example and doc/fr/system-hardening.conf.example: "option --sudo-admins NAMES (commas or spaces)" on the line SUDO_ADMINS; doc/conf-history/system-hardening.history updated (python3 apps/_config.py --history system-hardening). Files: system-hardening.sh (version), doc/en/system-hardening.conf.example, doc/fr/system-hardening.conf.example, doc/conf-history/system-hardening.history, CHANGELOG.md.
+- Bugs fixed: Symptom: test failure only. Diagnosis: option added in 1.16 without its mention in the template. Fix: mention added.
+- Safeguards and edge cases: the line stays a comment: no key is set.
+- Checks: test_config_defaut, test_config_commune, test_system_hardening OK.
+- Action required: none.
+
 ### 1.16.20261208.221225 - Sudo roles: --sudo-admins option
 
 - Title: Sudo roles: --sudo-admins option, the accounts with full root set on the command line.
@@ -12311,6 +12375,39 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.207.20261209.065633 - Faster run-all.sh: ShellCheck and reruns in parallel, awk passes by test class; tests isolated from the real results table
+
+- Title: run-all.sh spends less time outside the tests and in the gawk / BusyBox passes; 46 failures of the user's run fixed (test isolation, stale expectations).
+- Reason: run-all.sh took 29 min 08 s on the user's server (6 processors) with 4 failures: 19 min of tests, and about 10 min outside them (ShellCheck one script after the other, then each failed test rerun alone one after the other); many failures came from the tests themselves.
+- Changes:
+  - run-all.sh: ShellCheck runs JOBS scripts at the same time, the largest first (nginx-hardening.sh alone takes about 20 s); the results are shown in the usual order. JOBS is now computed before step 1. New function attendre_place (at most JOBS background jobs).
+  - run-all.sh: the failed tests are rerun alone JOBS at the same time (they were rerun one after the other: several minutes when many tests failed). Each rerun is still alone in its process: an unstable test is still reported [INSTABLE].
+  - run-all.sh: the awk wrapper of the first pass writes "module|module.Class" (RLQ_TEST_CLASS of stats_runner.py 1.3). The gawk and BusyBox passes rerun only the test CLASSES that executed awk, or the whole module when awk ran outside a test (setUpModule, setUpClass: the class is then empty). The [INFO] line gives the number of modules and of modules or classes kept.
+  - run-all.sh: the sentinel of the system files written by the tests also watches /var/lib/nginx-tools (results table per IP, journal of the installed files).
+  - run-all.sh: the sentinel of the configuration files also watches /etc/default/app-default.conf and the file of EVERY program in /etc/default and HOME (one per template doc/en/PROGRAM.conf.example).
+  - stats_runner.py 1.3 loads helpers.py in every process: its isolation (no configuration file created, no real /etc/default, results table off, French by default) now applies to the modules that do not import it.
+  - helpers.py: NGINX_TOOLS_RESULTATS (results table per IP), NGINX_TOOLS_JOURNAL, NGINX_TOOLS_JOURNAL_ROOTS and NGINX_TOOLS_JOURNAL_BACKUPS point into the folder of each test; NGINX_TOOLS_RESULTATS=off outside EnvTest. VARIABLES_LANGUE lists the language variable of EVERY program (NGINX_LINK_PAGE_LANG, LINUX_SCORES_LANG, SYSTEM_HARDENING_LANG... were missing).
+  - Tests updated to the current messages: test_nginx_link_page (NGINX_LINK_PAGE_LANG=fr, accents of "déjà utilisé", "imbriqué"), test_nginx_hardening_yunohost_pare_feu (French message of the blocked ports), test_nginx_log_audit (BILAN in one column, reason "1 requêtes d'injection SQL", note of the account forms distinct from the checklist line), test_multi_app (message without dash), test_nginx_hardening (backup folder also holds logrotate/).
+  - test_nginx_hardening_ipv6, test_nginx_hardening_ipv6_pare_feu, test_nginx_hardening_nfs: isolated environment (NGINX_TOOLS_CONFIG_CREER=0, NGINX_TOOLS_ETC_DEFAULT, HOME, NGINX_HARDENING_LANG=fr): they created /etc/default/nginx-hardening.conf on the machine running the suite and expected French with LANG=C.
+  - test_nginx_uri: SCRIPT_DIR given to the extracted step (step 12 bis now in the extracted part: "SCRIPT_DIR: unbound variable"). test_odoo_conf: "rotate 27" (default LOG_RETENTION_MONTHS=6). test_system_hardening: second --rollback with the iptables stub that keeps a state. test_reglages_bannis_limites: the code is read as written (not translated), sitemap_url is derived (key NO_SITEMAP). test_test_rules: number of cases not fixed (10 since the tags cases of rule 3 bis).
+  - test_ctrl_c: "timeout = 300" (fail2ban action file written by nginx-hardening.sh) is not a timeout command. test_i18n: the SIGPIPE probe reads the state of the shell ($$), not of awk. test_unban_recommended: unused import re removed (ruff F401).
+  - lang/run-all.en.po: new message of the awk passes.
+  - Files: nginx-tools-tests/run-all.sh, nginx-tools-tests/helpers.py, nginx-tools-tests/stats_runner.py, nginx-tools-tests/test_ctrl_c.py, test_i18n.py, test_multi_app.py, test_nginx_hardening.py, test_nginx_hardening_yunohost_pare_feu.py, test_nginx_link_page.py, test_nginx_log_audit.py, test_unban_recommended.py, test_nginx_hardening_ipv6.py, test_nginx_hardening_ipv6_pare_feu.py, test_nginx_hardening_nfs.py, test_nginx_uri.py, test_odoo_conf.py, test_system_hardening.py, test_reglages_bannis_limites.py, test_test_rules.py, lang/run-all.en.po, CHANGELOG.md.
+- Bugs fixed:
+  - Symptom: test_unban_check_* and test_285 failed with "(résultat en cache, enquête du ...)" and verdicts of other addresses. Diagnosis: run as root, nginx-log-audit.sh used the REAL table /var/lib/nginx-tools/resultats-ip.sqlite: a test read the verdict cached by another test (same address, other logs), and the suite wrote test addresses into the table of the server. Fix: one table per test.
+  - Symptom: test_multi_app.DurcissementBBB: jail nginx-blocked-probes.conf missing. Diagnosis: the journal of the installed files only accepts /etc/...: the files of the test folder were refused ("non consignés ; aucune modification faite"), and as root the real journal /var/lib/nginx-tools/installed-files.tsv was used. Fix: journal and its roots in the test folder.
+  - Symptom: 6 failures of test_nginx_link_page and 2 of test_conventions/linux-scores depending on the language of the machine. Diagnosis: language variable not set for these programs. Fix: VARIABLES_LANGUE complete, NGINX_LINK_PAGE_LANG=fr in the link page tests.
+  - Symptom: test_i18n SIGPIPE failed under gawk only. Diagnosis: gawk ignores SIGPIPE itself; the probe read /proc/self/status of awk. Fix: the probe reads the status of the shell.
+- Safeguards and edge cases:
+  - A class whose test program ran awk from setUpClass or setUpModule is counted as its whole module (empty class): no test that runs awk is left out of the gawk and BusyBox passes. A call without a known module ("?") still keeps all the modules.
+  - The reruns and ShellCheck never run more than JOBS processes; "wait -n" failures are ignored (set -e).
+- Checks:
+  - bash -n and ShellCheck 0.11 on run-all.sh: no report; ruff E9,F: no report.
+  - Full run-all.sh --jobs 4 on a 2-processor machine, as root: VERDICT "tout ce qui a été exécuté réussit" (13 points not checked: private nginx configuration absent, BusyBox absent), no failure, no unstable test, no file of /etc/default created. Total 16 min 13 s (25 min 28 s with 1.206 on the same machine): mawk 12 min 29 s (2168 tests), gawk 3 min 14 s (446 tests: 16 modules out of 101, 32 modules or classes).
+  - Before the fixes, on the same machine: 26 failures and /etc/default/nginx-hardening.conf created by the suite.
+  - stats_runner.plan() with "module.Class" names: only the classes asked.
+- Action required: the tests run as root before this version may have written test addresses (11.x, 198.51.100.x, 203.0.113.x) into /var/lib/nginx-tools/resultats-ip.sqlite and lines into /var/lib/nginx-tools/installed-files.tsv: see the PR description to clean them.
+
 ### 1.206.20261204.164124 - Faster test suite: tests in parallel, second awk pass reduced
 
 - Title: the tests run several at a time, and the passes with the other awks only rerun the modules that run awk.
@@ -12453,6 +12550,20 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none.
 
 ## nginx-tools-tests/stats_runner.py
+
+### 1.3.20261209.065633 - Class of the running test for the awk wrapper; plan() keeps the classes asked
+
+- Title: RLQ_TEST_CLASS gives the class of the running test; plan() runs only the classes asked; helpers.py loaded in every process.
+- Reason: the gawk and BusyBox passes of run-all.sh 1.207 rerun only the test classes that executed awk.
+- Changes:
+  - StatsResult.startTest() sets RLQ_TEST_CLASS (CLASS_ENV) to "module.Class" of the test; stopTest() empties it, so that a program launched from setUpClass or setUpModule is recorded without a class (whole module).
+  - plan(): a small module asked as "module.Class" names is one chunk of those classes, no longer the whole module.
+  - Files: nginx-tools-tests/stats_runner.py, CHANGELOG.md.
+- Bugs fixed: none.
+  - --run and --worker load helpers.py first (isolation of every test module, even those that do not import it); without helpers.py (old suite), a message and the run goes on.
+- Safeguards and edge cases: tests from unittest itself (import error, module skipped) get an empty class.
+- Checks: plan(["test_listes.ListesBash", "test_unban_recommended"], 4, {}) gives one chunk with the class only and one with the module.
+- Action required: none.
 
 ### 1.2.20261204.164124 - Parallel runner (--jobs) for run-all.sh
 

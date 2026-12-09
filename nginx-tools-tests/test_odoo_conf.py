@@ -257,7 +257,7 @@ class MiseEnPlace(PareFeuSelonLaConfiguration):
         self.assertTrue(os.path.isfile(regle), out)
         contenu = open(regle).read()
         self.assertIn(f"{self.journal} {{", contenu)
-        for mot in ("weekly", "rotate 13", "compress", "copytruncate", "missingok", "notifempty"):
+        for mot in ("weekly", "rotate 27", "compress", "copytruncate", "missingok", "notifempty"):      # LOG_RETENTION_MONTHS=6 (default): 183 days, weekly rotation: (183 + 6) // 7 = 27 copies
             self.assertIn(mot, contenu)
         self.assertIn("tourné chaque semaine", out)
         # An "odoo" file already exists with other content: never overwritten

@@ -37,7 +37,7 @@ class TestRules(unittest.TestCase):
         self.stub(CURL_OK)
         r = self.lancer()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("8 cases OK", r.stdout)
+        self.assertRegex(r.stdout, r"\b\d+ cases OK, 0 failed")      # run-all.sh 1.207: 10 cases since the tags cases of rule 3 bis (the count follows the rules)
         self.assertIn("0 failed", r.stdout)
 
     def test_regle_absente_sortie_un(self):

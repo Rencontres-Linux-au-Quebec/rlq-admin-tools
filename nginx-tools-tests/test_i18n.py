@@ -423,7 +423,9 @@ class MecanismeTraduire(EnvTest):
         with open(script, "w", encoding="utf-8") as f:
             f.write('#!/bin/bash\n. "$(dirname "$0")/apps/_i18n.sh"; i18n_relancer fake FAKE_LANG "$0" "$@"\n'
                     'seq 300000 | sort -n | head -1\n'
-                    'awk \'/^SigIgn:/ { print index("13579bdfBDF", substr($2, length($2) - 3, 1)) ? "PIPE-IGNORE" : "PIPE-DEFAUT" }\' /proc/self/status 2>/dev/null\n')
+                    # run-all.sh 1.207: the state of THIS shell ($$), not of awk: gawk ignores SIGPIPE itself (it handles EPIPE), so
+                    # /proc/self/status read by gawk always showed PIPE-IGNORE (failure of the gawk pass only). SIGPIPE = 13: bit 0x1000.
+                    'm=$(sed -n "s/^SigIgn:[[:space:]]*//p" /proc/$$/status); if [[ -n "$m" ]]; then (( 16#$m & 0x1000 )) && echo PIPE-IGNORE || echo PIPE-DEFAUT; fi\n')
         for langue, args in (("en", ["--lang", "fr"]), ("en", [])):
             with self.subTest(args=args):
                 for v in ("NGINX_TOOLS_LANG", "NGINX_TOOLS_I18N", "LANG", "LC_ALL", "LC_MESSAGES"):

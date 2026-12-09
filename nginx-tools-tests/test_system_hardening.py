@@ -240,6 +240,7 @@ class SystemHardening(EnvTest):
     # --- rollback, AIDE baseline, daily summary -------------------------------------------------------------------
     def test_rollback_retire_seulement_ses_fichiers(self):
         self.machine("debian13", "proxmox")
+        self.faux_iptables()          # run-all.sh 1.207: iptables WITH a state: the default stub always "has" the RLQ_INPUT chain, so a second --rollback still removed it
         self.lancer("--update")
         autre = self.write(os.path.join("apt.conf.d", "50unattended-upgrades"), "// distribution\n")
         rc, out, err = self.lancer("--rollback")

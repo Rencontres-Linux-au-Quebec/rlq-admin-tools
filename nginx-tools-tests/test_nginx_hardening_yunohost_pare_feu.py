@@ -93,7 +93,7 @@ class TestPareFeuYunohost(unittest.TestCase):
             [80, 443],
         )
         self.assertIn("[OK] pare-feu YunoHost actif", sortie)
-        self.assertIn("1 listening port(s) not allowed, blocked", sortie)
+        self.assertIn("1 port(s) en écoute non autorisés, bloqués", sortie)
         self.assertNotIn("[FAIL]", sortie)
 
     def test_port_autorise_sans_alerte(self):
@@ -103,7 +103,7 @@ class TestPareFeuYunohost(unittest.TestCase):
             [443],
         )
         self.assertNotIn("[FAIL] port", sortie)
-        self.assertNotIn("blocked", sortie)
+        self.assertNotIn("bloqués", sortie)
 
     NFT_121 = ("table inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter; policy drop;\n"
                "\t\ttcp dport { 25, 80, 443, 587, 993, 51969 } counter accept\n\t}\n}")

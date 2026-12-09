@@ -15,7 +15,7 @@
 #NOTIFY_ALWAYS=no               # yes: send the summary every day, even when there is nothing to report
 #NOTIFY_TIME=07:30              # time of that summary (HH:MM, local time)
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
-#SUDO_ADMINS=                   # accounts with full root (--sudo-roles), separated by spaces; password asked, then kept SUDO_ADMIN_MINUTES
+#SUDO_ADMINS=                   # accounts with full root (--sudo-roles), separated by spaces; password asked, then kept SUDO_ADMIN_MINUTES; option --sudo-admins NAMES (commas or spaces)
 #SUDO_ADMIN_MINUTES=15          # minutes without asking these accounts for the password again (1 to 60)
 #THEME=0
 #UNATTENDED_UPGRADES=yes        # security updates applied every day (unattended-upgrades, security only)

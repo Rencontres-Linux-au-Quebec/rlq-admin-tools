@@ -49,7 +49,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.206.20261204.164124"
+readonly SCRIPT_VERSION="1.207.20261209.065633"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -282,6 +282,18 @@ if (( ${#RESIDUELS[@]} > 0 )); then
     echo "          (un lang/PROG.en.po date de l'époque où PROG était écrit en français ; PROG est écrit en anglais et lit lang/PROG.fr.po ; aucun autre programme ne le lit)"
 fi
 
+# 1.206 (computed before step 1 since 1.207: ShellCheck and the reruns of failed tests also use it): the tests mostly WAIT (pauses, delays, pseudo-terminals: 3000 s of CPU for 5400 s of tests): several chunks of tests run at the
+# same time (stats_runner.py --jobs). 0 or empty = automatic: number of processors, at most 8.
+if [[ -z "$JOBS" || "$JOBS" == "0" ]]; then
+    JOBS=$(nproc 2>/dev/null || echo 2); [[ "$JOBS" =~ ^[0-9]+$ ]] || JOBS=2
+    (( JOBS > 8 )) && JOBS=8
+    (( JOBS < 1 )) && JOBS=1
+fi
+# 1.207: at most JOBS background jobs at the same time (ShellCheck, reruns of failed tests); "wait -n" frees one place.
+attendre_place() {
+    while (( $(jobs -rp | wc -l) >= JOBS )); do wait -n 2>/dev/null || true; done
+}
+
 titre "1) Syntaxe"
 for f in "${BASH_PROGS[@]}"; do
     if out=$(bash -n "$f" 2>&1); then ok "bash -n $(basename "$f")"; else ko "bash -n $(basename "$f") : $out"; fi
@@ -292,11 +304,20 @@ done
 
 titre "2) ShellCheck"
 if command -v shellcheck >/dev/null 2>&1; then
-    for f in "${BASH_PROGS[@]}"; do
-        out=$(shellcheck -f gcc "$f" 2>&1) || true
+    # 1.207: one ShellCheck per script, JOBS at the same time, the largest scripts first (nginx-hardening.sh alone takes about 20 s);
+    # the results are displayed in the usual order once all are done.
+    SC_DIR=$(mktemp -d)
+    while IFS=' ' read -r _taille i; do
+        attendre_place
+        ( shellcheck -f gcc "${BASH_PROGS[$i]}" > "$SC_DIR/$i" 2>&1 || true ) &
+    done < <(for i in "${!BASH_PROGS[@]}"; do printf '%s %s\n' "$(stat -c %s "${BASH_PROGS[$i]}" 2>/dev/null || echo 0)" "$i"; done | sort -rn)
+    wait
+    for i in "${!BASH_PROGS[@]}"; do
+        f="${BASH_PROGS[$i]}"; out=$(cat "$SC_DIR/$i" 2>/dev/null) || out=""
         if [[ -z "$out" ]]; then ok "shellcheck $(basename "$f") : 0 signalement"
         else ko "shellcheck $(basename "$f") : $(printf '%s\n' "$out" | grep -c .) signalements"; printf '%s\n' "$out" | sed 's/^/      /'; fi
     done
+    rm -rf "$SC_DIR"
 else
     skip "ShellCheck non installé (relancer avec --install-missing, ou apt install shellcheck, ou exécutable statique dans nginx-tools-tests/tools/)"
 fi
@@ -316,6 +337,14 @@ TMP_AVANT=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'test-rlq-*' 2>/dev/null | 
 # on a server these files legitimately exist - only a change DURING the suite is a fault.
 # Legacy personal names (rule before 1.191: personal files ended with .cfg; the programs rename them .conf): a test must never rename a real one.
 ANCIENS_NOMS=("${HOME:-/root}/.app-health-check.cfg" "${HOME:-/root}/.odoo-backup.cfg" "${HOME:-/root}/.app-default.cfg")    # legacy names
+# 1.207: also the configuration file of EVERY program (one per template doc/en/PROGRAM.conf.example), in /etc/default and in HOME:
+# test_test_rules and test_nginx_hardening_ipv6 created /etc/default/nginx-hardening.conf and /etc/default/app-default.conf unseen.
+CONFIGS_PROGRAMMES=()
+for _modele in "$PROG_DIR"/doc/en/*.conf.example; do
+    [[ -f "$_modele" ]] || continue
+    _nom=$(basename "$_modele" .conf.example)
+    CONFIGS_PROGRAMMES+=("/etc/default/$_nom.conf" "${HOME:-/root}/.$_nom.conf")
+done
 empreinte_configs() {
     local f
     for f in /etc/default/app-health-check.conf /etc/default/odoo-backup.conf /etc/default/nginx-hardening.conf \
@@ -324,7 +353,7 @@ empreinte_configs() {
              /var/lib/nginx-tools/bbb-state.json /var/lib/nginx-tools/bbb-state.json.before \
              /etc/default/nginx-tools-mail.conf /etc/default/nginx-tools-mail.pass /etc/msmtprc \
              /etc/default/nginx-tools-white-list.conf /etc/default/nginx-tools-ip-location.conf /var/lib/nginx-tools/ip-cache.sqlite \
-             /var/lib/nginx-tools/odoo-users.tsv; do
+             /var/lib/nginx-tools/odoo-users.tsv /etc/default/app-default.conf "${CONFIGS_PROGRAMMES[@]}"; do
         # 1.190: file unreadable without root (mode 600): size and modification date (stat), which also change if a test writes it
         if [[ -r "$f" ]]; then sha256sum "$f"; elif [[ -e "$f" ]]; then echo "illisible $(stat -c '%s %Y' "$f" 2>/dev/null)  $f"; else echo "absent  $f"; fi
     done
@@ -338,13 +367,6 @@ if command -v busybox >/dev/null 2>&1 && busybox awk 'BEGIN{}' 2>/dev/null; then
     BB_WRAP="$(mktemp -d)/awk-busybox"; printf '#!/bin/sh\nexec busybox awk "$@"\n' > "$BB_WRAP"; chmod +x "$BB_WRAP"; AWKS+=("$BB_WRAP")
 fi
 [[ ${#AWKS[@]} -eq 0 ]] && AWKS+=("$(command -v awk)")
-# 1.206: the tests mostly WAIT (pauses, delays, pseudo-terminals: 3000 s of CPU for 5400 s of tests): several chunks of tests run at the
-# same time (stats_runner.py --jobs). 0 or empty = automatic: number of processors, at most 8.
-if [[ -z "$JOBS" || "$JOBS" == "0" ]]; then
-    JOBS=$(nproc 2>/dev/null || echo 2); [[ "$JOBS" =~ ^[0-9]+$ ]] || JOBS=2
-    (( JOBS > 8 )) && JOBS=8
-    (( JOBS < 1 )) && JOBS=1
-fi
 echo "  Tests en parallèle : $JOBS (--jobs ; durées mémorisées pour répartir les lots : ${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/rlq-admin-tools/test-durations.json)"
 HISTORIQUE_DUREES="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/rlq-admin-tools/test-durations.json"
 # 1.206: the passes with the OTHER awks only rerun the modules that really EXECUTED awk during the first pass: an awk wrapper
@@ -365,15 +387,23 @@ for a in "${AWKS[@]}"; do
             # Wrapper named like the real awk (the tests display basename/realpath of TEST_AWK).
             awk_passe="$SONDE_AWK_DIR/$(basename "$a")"
             # shellcheck disable=SC2016  # $@ and ${RLQ_TEST_MODULE} are expanded by the wrapper, not here
-            printf '#!/bin/sh\nprintf "%%s\\n" "${RLQ_TEST_MODULE:-?}" >> "%s"\nexec "%s" "$@"\n' "$SONDE_AWK_LOG" "$a" > "$awk_passe"
+            # 1.207: "module|module.Class" (RLQ_TEST_CLASS of stats_runner.py 1.3; empty outside a test: the whole module)
+            printf '#!/bin/sh\nprintf "%%s|%%s\\n" "${RLQ_TEST_MODULE:-?}" "${RLQ_TEST_CLASS-}" >> "%s"\nexec "%s" "$@"\n' "$SONDE_AWK_LOG" "$a" > "$awk_passe"
             chmod +x "$awk_passe"
         elif (( PASSE > 0 )); then
-            if grep -qx '?' "$SONDE_AWK_LOG" || [[ ! -s "$SONDE_AWK_LOG" ]]; then
+            if grep -q '^?' "$SONDE_AWK_LOG" || [[ ! -s "$SONDE_AWK_LOG" ]]; then
                 echo "  ${C_CYAN}[INFO]${C_RESET}  passe $nom : tous les modules (awk appelé hors d'un module connu pendant la première passe)"
             else
-                MODULES_PASSE=()
-                for m in "${MODULES[@]}"; do grep -qxF "$m" "$SONDE_AWK_LOG" && MODULES_PASSE+=("$m"); done
-                echo "  ${C_CYAN}[INFO]${C_RESET}  passe $nom : ${#MODULES_PASSE[@]} modules sur ${#MODULES[@]} (seuls ceux qui ont exécuté awk pendant la première passe)"
+                # 1.207: only the test CLASSES that executed awk; the whole module when awk ran outside a test (setUpModule, setUpClass).
+                MODULES_PASSE=(); n_modules=0
+                for m in "${MODULES[@]}"; do
+                    grep -qF "$m|" "$SONDE_AWK_LOG" || continue
+                    n_modules=$((n_modules + 1))
+                    if grep -qxF "$m|" "$SONDE_AWK_LOG"; then MODULES_PASSE+=("$m"); continue; fi
+                    while IFS= read -r classe; do MODULES_PASSE+=("$classe"); done \
+                        < <(grep -F "$m|" "$SONDE_AWK_LOG" | while IFS="|" read -r mod cl; do if [[ "$mod" == "$m" && -n "$cl" ]]; then printf "%s\n" "$cl"; fi; done | sort -u)
+                done
+                echo "  ${C_CYAN}[INFO]${C_RESET}  passe $nom : $n_modules modules sur ${#MODULES[@]}, ${#MODULES_PASSE[@]} modules ou classes de tests (seuls ceux qui ont exécuté awk pendant la première passe)"
             fi
         fi
     fi
@@ -394,16 +424,24 @@ for a in "${AWKS[@]}"; do
     else
         # Each failing test is rerun ALONE: confirmed failure (blocking), or UNSTABLE test - it passes only alone
         # (dependency on order or timing): reported, with its complete message kept in last-instable.log.
-        confirmes=(); instables=()
-        while IFS= read -r id; do
-            [[ -z "$id" ]] && continue
-            if (cd "$TESTS_DIR" && TEST_AWK="$a" TEST_SCRIPTS_DIR="$PROG_DIR" python3 -W ignore -m unittest "$id" >/dev/null 2>&1); then
-                instables+=("$id")
-            else
-                confirmes+=("$id")
-            fi
-        done < <(printf '%s\n' "$res" | sed -nE 's/^(FAIL|ERROR): ([A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\).*/\2 \3/p' \
+        # 1.207: the reruns go JOBS at the same time (they were one after the other: several minutes when many tests failed).
+        confirmes=(); instables=(); ids_echec=()
+        mapfile -t ids_echec < <(printf '%s\n' "$res" | sed -nE 's/^(FAIL|ERROR): ([A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\).*/\2 \3/p' \
                  | awk '{ id = $2; if (id !~ ("\\." $1 "$")) id = id "." $1; print id }' | sort -u)
+        RERUN_DIR=$(mktemp -d)
+        for i in "${!ids_echec[@]}"; do
+            [[ -z "${ids_echec[$i]}" ]] && continue
+            attendre_place
+            ( if cd "$TESTS_DIR" && TEST_AWK="$a" TEST_SCRIPTS_DIR="$PROG_DIR" python3 -W ignore -m unittest "${ids_echec[$i]}" >/dev/null 2>&1; then
+                  : > "$RERUN_DIR/$i.ok"
+              fi ) &
+        done
+        wait
+        for i in "${!ids_echec[@]}"; do
+            id="${ids_echec[$i]}"; [[ -z "$id" ]] && continue
+            if [[ -e "$RERUN_DIR/$i.ok" ]]; then instables+=("$id"); else confirmes+=("$id"); fi
+        done
+        rm -rf "$RERUN_DIR"
         if (( ${#confirmes[@]} > 0 || ${#instables[@]} == 0 )); then
             ko "tests sous $nom : $bilan"
             # 1.190: sed reads ALL the input (no "head"): otherwise grep receives SIGPIPE and "set -o pipefail" + the ERR trap stopped run-all.sh
@@ -445,7 +483,7 @@ ECRITS_PAR_TESTS=(); ECRITS_AUTRES=()
 while IFS= read -r f; do
     [[ -z "$f" ]] && continue
     if grep -qs 'test-rlq-' "$f"; then ECRITS_PAR_TESTS+=("$f"); else ECRITS_AUTRES+=("$f"); fi
-done < <(find /etc /var/backups -xdev -type f -newer "$MARQUE_SYSTEME" 2>/dev/null | sort)
+done < <(find /etc /var/backups /var/lib/nginx-tools -xdev -type f -newer "$MARQUE_SYSTEME" 2>/dev/null | sort)      # 1.207: also the results table per IP
 rm -f "$MARQUE_SYSTEME"
 if (( ${#ECRITS_PAR_TESTS[@]} > 0 )); then
     ko "la suite de tests a ÉCRIT ${#ECRITS_PAR_TESTS[@]} fichiers du système (ils nomment un dossier de test) — à supprimer :"
