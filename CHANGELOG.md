@@ -6,6 +6,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.22.20261209.132545 - rlq.sh install at each audit run
+
+- Motif: Martial asked that one of the pve scripts runs "/opt/rlq-admin-tools/rlq.sh install", so that the PATH and the aliases of rlq-admin-tools reach every user without a manual step.
+- Changes: new function rlq_install, called in main() right after the discovery of the targets. As root, and only when /opt/rlq-admin-tools/rlq.sh exists, it runs "rlq.sh install". Idempotent: the file /etc/profile.d/rlq-admin-tools.sh is rewritten with the same content. A failure is a warning in the report and the audit goes on. Environment variable for the tests only: PVE_SECURITY_AUDIT_RLQ (path of rlq.sh). Files touched: pve-security-audit.py.
+- Bugs corrected: none.
+- Guards and edge cases: not root: nothing done. rlq.sh absent (repository not yet updated): nothing done, no warning. Timeout 60 seconds. Output of rlq.sh is shortened to 200 characters in the warning.
+- Checks: test_pve_security_audit (12 tests) OK; rlq_install checked with a script that succeeds (no warning) and one that fails (warning with exit code and message) and with a missing script (nothing).
+- Action required: none. The step runs at each audit as root, so it also repairs /etc/profile.d if it was removed.
+
 ### 1.21.20261209.130256 - Docker options in alphabetical order in the help
 
 - Motif: the full run of run-all.sh fails on main: test_conventions.AideTriee expects the options of the help in alphabetical order, and --docker-rollback was listed before --docker-purge.
