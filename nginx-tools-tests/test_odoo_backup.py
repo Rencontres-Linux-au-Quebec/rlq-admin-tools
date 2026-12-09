@@ -192,6 +192,32 @@ class OdooBackup(EnvTest):
         self.assertEqual(len(self.archives()), 1)
         self.assertFalse(os.path.exists(self.path("rsync.log")))
 
+    def test_copie_en_clair_indique_la_procedure(self):
+        """1.38: REMOTE without ENCRYPT_TO: --status shows the procedure that encrypts the copy (age-keygen, ENCRYPT_TO)."""
+        with open(self.cfg, "a") as f:
+            f.write("REMOTE=root@h:/x\n")
+        rc, out, err = self.lancer("--status")
+        self.assertIn("Procédure pour chiffrer", out)
+        self.assertIn("age-keygen -o odoo-backup-1.key", out)
+        self.assertIn("ENCRYPT_TO=age1...", out)
+
+    def test_sans_encrypt_to_le_chiffrement_est_suggere_a_chaque_statut(self):
+        """1.38: without ENCRYPT_TO, --status suggests the encryption and its procedure; with ENCRYPT_TO, no suggestion."""
+        rc, out, err = self.lancer("--status")
+        self.assertIn("ENCRYPT_TO n'est pas défini", out)
+        self.assertIn("age-keygen -o odoo-backup-1.key", out)
+        self.encrypted("age1" + "q" * 58, "root@h:/x")
+        rc, out, err = self.lancer("--status")
+        self.assertNotIn("ENCRYPT_TO n'est pas défini", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "exige root")
+    def test_sauvegarde_sans_encrypt_to_suggere_le_chiffrement(self):
+        """1.38: every backup run without ENCRYPT_TO ends with the suggestion (short procedure), not in --dry-run."""
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("ENCRYPT_TO n'est pas défini", out)
+        self.assertIn("age-keygen -o odoo-backup-1.key", out)
+
     def test_private_key_in_the_configuration_refused(self):
         self.encrypted("AGE-SECRET-KEY-1EXAMPLE", "root@h:/x")
         rc, out, err = self.lancer("--status")
@@ -264,7 +290,6 @@ class OdooBackup(EnvTest):
         for name in ("ab/ab01", "ab/ab02"):                                         # one file missing: accepted, reported
             self.write(f"home/odoo/.local/share/Odoo/filestore/base1/{name}", "x")
         rc, out, err = self.lancer("--dry-run")
-        self.assertIn(f"{home}/.local/share/Odoo/filestore/base1", out, err)
         self.assertEqual(open(self.cfg, encoding="utf-8").read(), text)             # --dry-run writes nothing
         rc, out, err = self.lancer()
         self.assertEqual(rc, 0, out + err)
@@ -372,8 +397,7 @@ class EmplacementConfiguration(EnvTest):
         self.assertEqual(rc, 0, out + err)
         self.assertIn(f"Configuration lue : {self.conf}, puis {self.perso} (le dernier l'emporte)", sans_date(out))
         # /etc/default d'abord, ~ ensuite : DEST et FORMAT viennent de ~, le reste de /etc/default
-        self.assertIn("Options : --lang fr · sauvegardes dans /home/dest (tar.xz) aux heures : 02:30 · bases : base1 · copie hors du serveur : root@h:/x"
-                      " · rétention : tout sur 2 j, puis 5 j / 4 sem. / 6 mois", sans_origine(out))
+        self.assertIn("Options : sauvegardes dans /home/dest (tar.xz) aux heures 02:30 · copie hors du serveur : root@h:/x", sans_origine(out))
         self.assertTrue(os.path.exists(self.perso))                              # --dry-run moves nothing
         # La ligne de commande l'emporte sur les deux fichiers, et le dit
         rc, out, err = self.dry("--dest", "/cli/dest", "--format", "zip")
@@ -569,7 +593,7 @@ class PlusieursSauvegardesParJour(EnvTest):
             with self.subTest(saisie=saisie):
                 rc, out, err = self.lancer("--dry-run", conf=f"TIMER_TIME={saisie}\n")
                 self.assertEqual(rc, 0, out + err)
-                self.assertIn(f"aux heures : {attendu} ·", out)
+                self.assertIn(f"aux heures {attendu} ·", out)
         for mauvaise in ("25:00", "9h", "12:60", "", "09:00 midi", "24:00"):
             with self.subTest(mauvaise=mauvaise):
                 rc, out, err = self.lancer("--dry-run", conf=f"TIMER_TIME={mauvaise}\n")

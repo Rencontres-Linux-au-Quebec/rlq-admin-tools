@@ -6149,6 +6149,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.39.20261209.101407 - Encryption suggested at every run while ENCRYPT_TO is empty
+
+- Title: without ENCRYPT_TO, every backup run ends with a suggestion to encrypt the copies off the server, with a short procedure; --status gives the full procedure.
+- Reason: the administrator asked that the suggestion be made every time, with the procedure, as long as ENCRYPT_TO is not set.
+- Changes: new function suggerer_chiffrement() (one ATTN line and three steps: keys generated on the administrator's computer, public keys in ENCRYPT_TO, full procedure with --status), called at the end of each backup run (not with --dry-run); --status prints the same warning, then procedure_chiffrement() in full, whether or not REMOTE is set. Files: odoo-backup.sh, lang/odoo-backup.en.po, nginx-tools-tests/test_odoo_backup.py, CHANGELOG.md.
+- Bugs fixed: none. The earlier warning "copie distante EN CLAIR" printed only when REMOTE was set; the suggestion now appears in both cases.
+- Safeguards and edge cases: with ENCRYPT_TO set, nothing is printed; the run's exit code is unchanged (the suggestion is printed before the exit); the private key is still refused in ENCRYPT_TO.
+- Checks performed: test_odoo_backup (new tests: suggestion in --status with and without ENCRYPT_TO; suggestion at the end of a backup run as root); test_i18n bash catalogue of odoo-backup; ShellCheck: no report. Two tests of test_odoo_backup (test_report_err, test_retention_garde_tout_sur_les_derniers_jours) fail in this environment, as on origin/main.
+- Action required: none. Each run without ENCRYPT_TO now reminds the administrator to encrypt the copies.
+
+### 1.38.20261209.092339 - age checked with the other missing software, procedure shown, shorter output
+
+- Title: age is now checked and installed like rsync and xz (one question, apps/_requis.sh) instead of being installed silently by the program; --status shows the procedure to encrypt the remote copy; a normal run prints a short summary instead of the full database table.
+- Output (request of 2026-12-09, "trop d'information"): the table of databases is shown by --dry-run and --list-db only; the "Options" line keeps the destination, the format, the hours and the remote copy (retention is shown by --status); the "Configuration lue" line keeps the files without their modification date; one line per database ("Sauvegarde de X (zip) : base 1.1 Go, filestore 847 Mo", the filestore folder is no longer printed); the verification line gives the archive name and its size; the header with the destination is removed (it is in the Options line).
+- Reason: the administrator noticed that odoo-backup had not installed age. The 1.37 entry had kept a silent apt-get install of age inside the program, which bypasses the rule of 2026-12-09 (one question, then installation). He also asked that the program itself explain how to encrypt the backups.
+- Changes: the requis_verifier call moves from the startup to after the reading of the configuration, so that age is asked for only when ENCRYPT_TO is set; outil_age() no longer runs apt-get; new procedure_chiffrement(), shown by --status when REMOTE is set and ENCRYPT_TO is empty; the requis call is literal in both branches (with or without ENCRYPT_TO). Files: odoo-backup.sh, lang/odoo-backup.en.po, nginx-tools-tests/test_odoo_backup.py, CHANGELOG.md.
+- Bugs fixed: Symptom: with ENCRYPT_TO set and age missing, no question was asked and age was installed without the administrator's answer, or the copy was skipped with only a hint to run apt-get install age. Diagnosis: the 1.37 call listed rsync and xz only, and outil_age() ran apt-get itself. Fix: age is in the common check; the in-program installation is removed.
+- Safeguards and edge cases: no ENCRYPT_TO: age is not requested and not installed; without a terminal or without root, the common check prints one line with the command, and the copy stays skipped (nothing is sent in clear); the private key is still never accepted in ENCRYPT_TO (unchanged); the procedure never contains a private key.
+- Checks: test_odoo_backup.test_copie_en_clair_indique_la_procedure (new); test_requis (call present); ShellCheck: no report; catalogue entries added for each new French fragment (test_i18n).
+- Action required: none. To encrypt the remote copy, follow the steps printed by odoo-backup.sh --status (also in doc/fr/08-odoo-backup.md).
+
 ### 1.37.20261209.075247 - Missing software installed after a question
 
 - Title: at startup the program checks rsync and xz (age keeps its own installation, before an encrypted copy) and offers to install the missing ones (apps/_requis.sh).

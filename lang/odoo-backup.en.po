@@ -729,3 +729,96 @@ msgstr "rsync:rsync:copie hors du serveur (REMOTE)|copy off the server (REMOTE)"
 
 msgid "xz:xz-utils:format tar.xz|tar.xz format"
 msgstr "xz:xz-utils:format tar.xz|tar.xz format"
+
+msgid "age:age:copie chiffrée (ENCRYPT_TO)|encrypted copy (ENCRYPT_TO)"
+msgstr "age:age:copie chiffrée (ENCRYPT_TO)|encrypted copy (ENCRYPT_TO)"
+
+msgid "Procédure pour chiffrer la copie hors du serveur (à faire sur VOTRE ordinateur, jamais sur le serveur) :"
+msgstr "Procedure to encrypt the copy off the server (do it on YOUR computer, never on the server):"
+
+msgid "installer age (apt install age), puis : age-keygen -o odoo-backup-1.key (clé principale)"
+msgstr "install age (apt install age), then: age-keygen -o odoo-backup-1.key (main key)"
+
+msgid "age-keygen -o odoo-backup-2.key (clé de secours)"
+msgstr "age-keygen -o odoo-backup-2.key (spare key)"
+
+msgid "garder les deux fichiers .key hors du serveur ; la ligne « # public key: age1... » de chacun est la clé publique"
+msgstr "keep both .key files off the server; the « # public key: age1... » line of each one is the public key"
+
+msgid "ajouter les deux clés PUBLIQUES dans "
+msgstr "add both PUBLIC keys to "
+
+msgid " : ENCRYPT_TO=age1... age1... (jamais la ligne AGE-SECRET-KEY)"
+msgstr " : ENCRYPT_TO=age1... age1... (never the AGE-SECRET-KEY line)"
+
+msgid "(le programme propose d'installer age si besoin), puis sur votre ordinateur :"
+msgstr "(the program offers to install age if needed), then on your computer:"
+
+msgid "Restauration : "
+msgstr "Restore: "
+
+msgid " (la clé repart avec vous)"
+msgstr " (the key goes back with you)"
+
+msgid "Les copies déjà envoyées en clair restent chez l'hébergeur distant : les supprimer à la main une fois la copie chiffrée vérifiée."
+msgstr "Copies already sent in clear stay on the remote host: delete them by hand once the encrypted copy is verified."
+
+msgid "  Procédure pour chiffrer la copie hors du serveur (à faire sur VOTRE ordinateur, jamais sur le serveur) :"
+msgstr "  Procedure to encrypt the copy off the server (do it on YOUR computer, never on the server):"
+
+msgid "  Options : sauvegardes dans "
+msgstr "  Options: backups in "
+
+msgid ") aux heures "
+msgstr ") at "
+
+msgid " · copie hors du serveur : "
+msgstr " · copy off the server: "
+
+msgid "Sauvegarde de "
+msgstr "Backup of "
+
+msgid ") : base "
+msgstr "): database "
+
+msgid "filestore INTROUVABLE"
+msgstr "filestore NOT FOUND"
+
+msgid "), vérifiée"
+msgstr "), verified"
+
+msgid "    1. installer age (apt install age), puis : age-keygen -o odoo-backup-1.key (clé principale)"
+msgstr "    1. install age (apt install age), then: age-keygen -o odoo-backup-1.key (main key)"
+
+msgid "       age-keygen -o odoo-backup-2.key (clé de secours)"
+msgstr "       age-keygen -o odoo-backup-2.key (spare key)"
+
+msgid "    2. garder les deux fichiers .key hors du serveur ; la ligne « # public key: age1... » de chacun est la clé publique"
+msgstr "    2. keep both .key files off the server; the « # public key: age1... » line of each one is the public key"
+
+msgid "    3. ajouter les deux clés PUBLIQUES dans "
+msgstr "    3. add both PUBLIC keys to "
+
+msgid " (le programme propose d'installer age si besoin), puis sur votre ordinateur :"
+msgstr " (the program offers to install age if needed), then on your computer:"
+
+msgid "       age -d -i odoo-backup-1.key FICHIER.zip.age > base.zip && unzip -tq base.zip"
+msgstr "       age -d -i odoo-backup-1.key FICHIER.zip.age > base.zip && unzip -tq base.zip"
+
+msgid " --restore FICHIER.zip.age --identity odoo-backup-1.key --db NOM (la clé repart avec vous)"
+msgstr " --restore FICHIER.zip.age --identity odoo-backup-1.key --db NOM (the key goes back with you)"
+
+msgid "    Les copies déjà envoyées en clair restent chez l'hébergeur distant : les supprimer à la main une fois la copie chiffrée vérifiée."
+msgstr "    Copies already sent in clear stay on the remote host: delete them by hand once the encrypted copy is verified."
+
+msgid "Chiffrement : ENCRYPT_TO n'est pas défini ; une copie hors du serveur (REMOTE) serait EN CLAIR. Pour la chiffrer :"
+msgstr "Encryption: ENCRYPT_TO is not set; a copy off the server (REMOTE) would be IN CLEAR. To encrypt it:"
+
+msgid "    1. sur VOTRE ordinateur (jamais sur le serveur) : age-keygen -o odoo-backup-1.key (et une clé de secours -2)"
+msgstr "    1. on YOUR computer (never on the server): age-keygen -o odoo-backup-1.key (and a spare key -2)"
+
+msgid "    2. mettre les clés PUBLIQUES (age1...) dans ENCRYPT_TO du fichier de configuration"
+msgstr "    2. put the PUBLIC keys (age1...) in ENCRYPT_TO of the configuration file"
+
+msgid "    3. procédure complète : "
+msgstr "    3. full procedure: "

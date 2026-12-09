@@ -73,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.37.20261209.075247"
+readonly SCRIPT_VERSION="1.39.20261209.101407"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -180,14 +180,6 @@ while [[ $# -gt 0 ]]; do
         *) echo "Argument inconnu: $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
-# Missing software (rule of 2026-12-09, apps/_requis.sh): checked at startup, installed after a question (root, terminal);
-# without a terminal or without root, one line with the command, at most once a day. The program goes on in every case.
-if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
-    # shellcheck source=/dev/null  # library shipped next to the program
-    . "$SCRIPT_DIR/apps/_requis.sh"
-    requis_verifier "$SCRIPT_NAME.sh" "rsync:rsync:copie hors du serveur (REMOTE)|copy off the server (REMOTE)" "xz:xz-utils:format tar.xz|tar.xz format"
-fi
-
 # --- Configuration: migration and creation (actions that WRITE, as root, without --config) ---------------------------------
 # Action that writes: backup, restoration, timer. Never: --list-db, --status, --dry-run, --test-restore, --uninstall-timer.
 ACTION_ECRIT=1
@@ -332,6 +324,18 @@ for cle in ${CLES_AGE[@]+"${CLES_AGE[@]}"}; do
     fi
     [[ "$cle" =~ ^age1[0-9a-z]{58}$ ]] || { echo "ERREUR: ENCRYPT_TO attend des clés publiques age (age1..., 62 caractères)." >&2; exit 1; }
 done
+# Missing software (rule of 2026-12-09, apps/_requis.sh): checked once the configuration is read, because age is only
+# needed when ENCRYPT_TO is set. Installed after a question (root, terminal); without a terminal or without root, one line
+# with the command, at most once a day. The program goes on in every case.
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+    if [[ -n "$ENCRYPT_TO" ]]; then
+        requis_verifier "$SCRIPT_NAME.sh" "rsync:rsync:copie hors du serveur (REMOTE)|copy off the server (REMOTE)" "xz:xz-utils:format tar.xz|tar.xz format" "age:age:copie chiffrée (ENCRYPT_TO)|encrypted copy (ENCRYPT_TO)"
+    else
+        requis_verifier "$SCRIPT_NAME.sh" "rsync:rsync:copie hors du serveur (REMOTE)|copy off the server (REMOTE)" "xz:xz-utils:format tar.xz|tar.xz format"
+    fi
+fi
 # Backup times: one or more HH:MM (spaces or commas); "9:00" becomes "09:00"; sorted, without duplicate.
 normaliser_heures() {
     local h mot
@@ -365,23 +369,20 @@ SEUIL_HEURES=$(calculer_seuil_heures)
 
 # Which files are read, and the important options: two lines (the display never depends on color).
 afficher_configuration() {
-    local lus="" f bases_txt copie_txt cli_txt=""
+    local lus="" f copie_txt cli_txt=""
     if (( CONFIG_EXPLICITE )); then
-        lus="$CONFIG_FILE (modifié le $(date -r "$CONFIG_FILE" '+%Y-%m-%d %H:%M' 2>/dev/null || echo '?')) (demandé par --config : ni /etc/default ni ~ ne sont lus)"
+        lus="$CONFIG_FILE (demandé par --config : ni /etc/default ni ~ ne sont lus)"
     elif (( ${#FICHIERS_CONFIG[@]} == 0 )); then
         lus="aucune (valeurs par défaut) — créée au premier lancement : $CONFIG_DEFAUT"
     else
-        for f in "${FICHIERS_CONFIG[@]}"; do lus+="${lus:+, puis }$f (modifié le $(date -r "$f" '+%Y-%m-%d %H:%M' 2>/dev/null || echo '?'))"; done
+        for f in "${FICHIERS_CONFIG[@]}"; do lus+="${lus:+, puis }$f"; done
         if (( ${#FICHIERS_CONFIG[@]} > 1 )); then lus+=" (le dernier l'emporte)"; fi
     fi
-    if [[ -n "$ONLY_DB" ]]; then bases_txt="$ONLY_DB"
-    elif [[ -n "$DATABASES" ]]; then bases_txt="$DATABASES"
-    else bases_txt="automatique (celles d'Odoo)"; fi
     if [[ -n "$REMOTE" && -n "$ENCRYPT_TO" ]]; then copie_txt="$REMOTE (chiffrée, ${#CLES_AGE[@]} clé(s))"
     elif [[ -n "$REMOTE" ]]; then copie_txt="$REMOTE"; else copie_txt="${C_YELLOW}AUCUNE${C_RESET}"; fi
     if [[ -n "$CLI_OPTIONS" ]]; then cli_txt=" · ligne de commande (prioritaire) :$CLI_OPTIONS"; fi
     echo "  Configuration lue : $lus"
-    echo "  Options : --lang ${NGINX_TOOLS_I18N_LANGUE:-fr} · sauvegardes dans $DEST ($FORMAT) aux heures : ${TIMER_TIME// /, } · bases : $bases_txt · copie hors du serveur : $copie_txt · rétention : tout sur $KEEP_RECENT_DAYS j, puis $KEEP_DAILY j / $KEEP_WEEKLY sem. / $KEEP_MONTHLY mois$cli_txt"
+    echo "  Options : sauvegardes dans $DEST ($FORMAT) aux heures ${TIMER_TIME// /, } · copie hors du serveur : $copie_txt$cli_txt"
 }
 
 # Lock (flock): only one MODIFYING run at a time - cron, systemd timer and manual launch may
@@ -671,13 +672,28 @@ archiver_tar_xz() {    # archiver_tar_xz OUTPUT TEMP_FOLDER FILESTORE: dump.sql 
 # --- 1.31: encrypted remote copy (ENCRYPT_TO, age) ----------------------------------------------------------------------
 # The server only has the public key: it encrypts, it cannot read its own copies again. The local archives stay in clear (folder 0700,
 # next to the live database): --test-restore and odoo-update-module.sh need them without the private key.
-outil_age() {          # age present, otherwise installed (root); 1 if it stays missing
-    command -v age >/dev/null 2>&1 && return 0
-    if [[ "$EUID" -eq 0 && -z "${NGINX_TOOLS_TESTS:-}" ]] && command -v apt-get >/dev/null 2>&1; then
-        trace apt-get install -y -q age
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -q age >/dev/null 2>&1 || true
-    fi
+outil_age() {          # 0 if age is present; it is installed by the startup check (apps/_requis.sh), after a question, never here
     command -v age >/dev/null 2>&1
+}
+# Procedure to encrypt the remote copy, shown by --status when REMOTE is set and ENCRYPT_TO is empty.
+procedure_chiffrement() {
+    echo "  Procédure pour chiffrer la copie hors du serveur (à faire sur VOTRE ordinateur, jamais sur le serveur) :"
+    echo "    1. installer age (apt install age), puis : age-keygen -o odoo-backup-1.key (clé principale)"
+    echo "       age-keygen -o odoo-backup-2.key (clé de secours)"
+    echo "    2. garder les deux fichiers .key hors du serveur ; la ligne « # public key: age1... » de chacun est la clé publique"
+    echo "    3. ajouter les deux clés PUBLIQUES dans $CONFIG_DEFAUT : ENCRYPT_TO=age1... age1... (jamais la ligne AGE-SECRET-KEY)"
+    echo "    4. sudo $SCRIPT_PATH (le programme propose d'installer age si besoin), puis sur votre ordinateur :"
+    echo "       age -d -i odoo-backup-1.key FICHIER.zip.age > base.zip && unzip -tq base.zip"
+    echo "    Restauration : sudo $SCRIPT_PATH --restore FICHIER.zip.age --identity odoo-backup-1.key --db NOM (la clé repart avec vous)"
+    echo "    Les copies déjà envoyées en clair restent chez l'hébergeur distant : les supprimer à la main une fois la copie chiffrée vérifiée."
+}
+# Without ENCRYPT_TO, every backup run (not --dry-run) suggests the encryption and gives its short procedure; --status gives the full one.
+suggerer_chiffrement() {
+    if [[ -n "$ENCRYPT_TO" ]]; then return 0; fi
+    attn "Chiffrement : ENCRYPT_TO n'est pas défini ; une copie hors du serveur (REMOTE) serait EN CLAIR. Pour la chiffrer :"
+    echo "    1. sur VOTRE ordinateur (jamais sur le serveur) : age-keygen -o odoo-backup-1.key (et une clé de secours -2)"
+    echo "    2. mettre les clés PUBLIQUES (age1...) dans ENCRYPT_TO du fichier de configuration"
+    echo "    3. procédure complète : $SCRIPT_PATH --status"
 }
 copie_chiffree() {     # copie_chiffree DB ARCHIVE: encrypts into a temporary folder, sends, deletes it. Never sends the clear archive.
     local db="$1" archive="$2" nom tmp cle
@@ -740,7 +756,7 @@ restaurer_chiffree() { # restaurer_chiffree ARCHIVE.age [TARGET_BASE]: decrypts 
     return "$rc"
 }
 sauvegarder() {
-    local db="$1" ts fs tmp nom final besoin libre taille_db taille_fs=0 nb_fichiers=0
+    local db="$1" ts fs tmp nom final besoin libre taille_db taille_fs=0
     ts=$(date '+%Y-%m-%d_%H%M%S'); nom="${db}_${ts}.${FORMAT}"; final="$DEST/$db/$nom"
     fs=$(filestore_de "$db")
     if [[ -z "$fs" ]]; then
@@ -750,8 +766,9 @@ sauvegarder() {
     fi
     taille_db=$(pg psql -Atc "SELECT pg_database_size('$db')" 2>/dev/null) || taille_db=0
     [[ "$taille_db" =~ ^[0-9]+$ ]] || taille_db=0
-    if [[ -n "$fs" ]]; then taille_fs=$(du -sb "$fs" 2>/dev/null | cut -f1) || taille_fs=0; nb_fichiers=$(find "$fs" -type f | wc -l); fi
-    echo "Base $db — base $(octets "$taille_db"), filestore ${fs:-INTROUVABLE} ($(octets "$taille_fs"), $nb_fichiers fichiers) — format $FORMAT"
+    if [[ -n "$fs" ]]; then taille_fs=$(du -sb "$fs" 2>/dev/null | cut -f1) || taille_fs=0; fi
+    if [[ -n "$fs" ]]; then fs_txt="filestore $(octets "$taille_fs")"; else fs_txt="filestore INTROUVABLE"; fi
+    echo "Sauvegarde de $db ($FORMAT) : base $(octets "$taille_db"), $fs_txt"
     if [[ "$DO_DRY_RUN" == "1" ]]; then
         echo "  (--dry-run) écrirait $final (dump.sql, manifest.json, filestore/) et $final.sha256"
         return 0
@@ -792,7 +809,7 @@ sauvegarder() {
     mv "$tmp/$nom" "$final" && mv "$tmp/$nom.sha256" "$final.sha256"
     rm -rf "$tmp"
     local total; total=$(stat -c %s "$final")
-    if [[ -n "$fs" ]]; then ok "$db : $final ($(octets "$total") ; dump, manifest et filestore vérifiés)"
+    if [[ -n "$fs" ]]; then ok "$db : $nom ($(octets "$total")), vérifiée"
     else attn "$db : $final ($(octets "$total")) — FILESTORE INTROUVABLE : pièces jointes non sauvegardées (FILESTORE_DIR)"; fi
     noter success "$db $final $total"
     if [[ -n "$REMOTE" && -n "$ENCRYPT_TO" ]]; then
@@ -907,8 +924,9 @@ afficher_statut() {
     if [[ -n "$REMOTE" ]]; then
         echo "  Copie hors du serveur : $REMOTE (rétention distante : $REMOTE_RETENTION)"
         if [[ -n "$ENCRYPT_TO" ]]; then ok "copie distante chiffrée (age, ${#CLES_AGE[@]} clé(s))"
-        else attn "copie distante EN CLAIR : mettre une clé publique age dans ENCRYPT_TO"; fi
+        fi
     else attn "Copie hors du serveur : aucune (REMOTE) — une sauvegarde sur le même serveur ne protège pas d'une perte du serveur"; fi
+    if [[ -z "$ENCRYPT_TO" ]]; then attn "Chiffrement : ENCRYPT_TO n'est pas défini ; une copie hors du serveur (REMOTE) serait EN CLAIR. Pour la chiffrer :"; procedure_chiffrement; fi
     # 1.24: date and result of the last restoration test (--test-restore)
     if [[ -r "$STATE_DIR/last-restore-test" ]]; then
         local essai_date essai_resultat essai_epoch
@@ -1107,9 +1125,9 @@ if [[ "$DO_DRY_RUN" != "1" && "$EUID" -ne 0 && -n "$PG_USER" && "$(id -un)" != "
     echo "ERREUR: root requis (pg_dump sous le compte $PG_USER)." >&2
     exit 1
 fi
-echo "$(date "+%Y-%m-%d %H:%M:%S $(zone_locale 2>/dev/null || date +%Z)") — destination : $DEST"
 afficher_configuration
-if [[ -z "$ONLY_DB" ]]; then list_databases || true; fi      # information only: never stops a backup
+# The table of databases is shown by --dry-run (and by --list-db): a normal run only prints one line per database.
+if [[ -z "$ONLY_DB" && "$DO_DRY_RUN" == "1" ]]; then list_databases || true; fi      # information only: never stops a backup
 mapfile -t LISTE < <(bases)
 if (( ${#LISTE[@]} == 0 )); then
     ko "aucune base trouvée (DATABASES, db_name d'Odoo ou PostgreSQL injoignable)"
@@ -1126,4 +1144,5 @@ if [[ -n "$oubliees" ]]; then
     attn "BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : $oubliees (absente de DATABASES dans la configuration)"
     noter failure "base utilisée par Odoo absente de DATABASES : $oubliees"
 fi
+if [[ "$DO_DRY_RUN" != "1" ]]; then suggerer_chiffrement; fi
 (( echecs == 0 )) || exit 1
