@@ -3576,8 +3576,8 @@ msgstr "inconsistent:"
 msgid "désactivée (NGINX_TOOLS_RESULTATS=off)"
 msgstr "disabled (NGINX_TOOLS_RESULTATS=off)"
 
-msgid "  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)"
-msgstr "  --cache-hours N              with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)"
+msgid "  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures, de cette machine et de cet environnement, sauf une levée (défaut : 24 ; 0 : jamais)"
+msgstr "  --cache-hours N              with --unban-check and --unban-recommended: reuse the table result less than N hours old, from this machine and environment, except a lift (default: 24; 0: never)"
 
 msgid "  --format                     format du tableau de --table : text (défaut) ou csv"
 msgstr "  --format                     table format for --table: text (default) or csv"

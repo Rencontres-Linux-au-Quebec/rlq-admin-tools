@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.134.20261208.210201"
+readonly SCRIPT_VERSION="2.135.20261208.233351"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -409,7 +409,7 @@ Options (par ordre alphabétique) :
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
-  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures (défaut : 24 ; 0 : jamais)
+  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures, de cette machine et de cet environnement, sauf une levée (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -949,10 +949,15 @@ note_ban() {
 }
 
 # 2.117: the result table (apps/_resultats_ip.py, SQLite) is kept up to date. Errors are ignored: the table never stops a ban.
+# 2.135: key of a cached result: program version AND machine, environment and application. A result made on another
+# machine (PROD and DEV sharing the table, a copy of the table) or for another environment never answers here: its logs are not ours.
+resultats_cle() {
+    printf '%s host=%s env=%s app=%s' "$SCRIPT_VERSION" "$(hostname -s 2>/dev/null || echo unknown)" "${ENV:-}" "${APP_NAME:-}"
+}
 resultats_enregistrer() {
     [[ -r "$RESULTATS_PY" && "${ENQUETE_INCOHERENTE:-0}" != "1" && -n "${INV_IP:-}" ]] || return 0
     command -v python3 >/dev/null 2>&1 || return 0
-    python3 "$RESULTATS_PY" --write "$INV_IP" "${INV_SCORE:-0}" "${INV_HOSTILE:-0}" "${INV_SQLI:-0}" "$INV_VERDICT" "${INV_RAISON:-}" "$SCRIPT_VERSION" >/dev/null 2>&1 || true
+    python3 "$RESULTATS_PY" --write "$INV_IP" "${INV_SCORE:-0}" "${INV_HOSTILE:-0}" "${INV_SQLI:-0}" "$INV_VERDICT" "${INV_RAISON:-}" "$(resultats_cle)" >/dev/null 2>&1 || true
 }
 
 resultats_marquer() {
@@ -965,19 +970,26 @@ resultats_marquer() {
 # keeps its result from the table: SORTIE and RESUME are filled as the output of --investigate would fill them. Returns 1 when there is no
 # usable result (the investigation runs as before).
 cache_enquete() {
-    local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date prot rapport_txt
+    local ip="$1" sortie="$2" resume="$3" ligne verdict raison score date prot rapport_txt cle
     [[ ( "$DO_UNBAN_CHECK" == "1" || "$DO_UNBAN_RECOMMENDED" == "1" ) && "$REFRESH" != "1" && "$CACHE_HEURES" -gt 0 && -r "$RESULTATS_PY" ]] || return 1
     command -v python3 >/dev/null 2>&1 || return 1
     # 2.120: an address that is protected now (white list, team, CDN...) is never answered from the cache: the investigation decides.
     if prot=$(protected_ip_reason "$ip") && [[ -n "$prot" ]]; then return 1; fi
-    ligne=$(python3 "$RESULTATS_PY" --read "$ip" --max-hours "$CACHE_HEURES" --program-version "$SCRIPT_VERSION" 2>/dev/null) || return 1
+    cle=$(resultats_cle)
+    ligne=$(python3 "$RESULTATS_PY" --read "$ip" --max-hours "$CACHE_HEURES" --program-version "$cle" 2>/dev/null) || return 1
     [[ -n "$ligne" ]] || return 1
     IFS=$'\x1f' read -r verdict raison score date <<< "$ligne"
     [[ -n "$verdict" && "$score" =~ ^[0-9]+$ ]] || return 1
+    # 2.135: a LIFT is never proposed from the cache. Lifting is the risky direction (45.153.34.39: a cached "LEVER" with
+    # "no trace", while a new investigation found 14 attempts at the catch-all sensor and said "GARDER"): a new investigation decides.
+    [[ "$verdict" == "LEVER LE BANNISSEMENT" ]] && return 1
     # 2.126: the full report of the last investigation is read back from the table (same version, not older than CACHE_HEURES);
     # without it, only the summary line is shown, as before.
-    if rapport_txt=$(python3 "$RESULTATS_PY" --read-report "$ip" --max-hours "$CACHE_HEURES" --program-version "$SCRIPT_VERSION" 2>/dev/null) && [[ -n "$rapport_txt" ]]; then
-        printf '%s\n' "$rapport_txt" > "$sortie"
+    # 2.135: the cached report always says so, right under its title (it used to look like a new investigation).
+    if rapport_txt=$(python3 "$RESULTATS_PY" --read-report "$ip" --max-hours "$CACHE_HEURES" --program-version "$cle" 2>/dev/null) && [[ -n "$rapport_txt" ]]; then
+        printf '%s\n' "$rapport_txt" | awk -v note="(résultat en cache, enquête du $date : --refresh pour une nouvelle enquête)" '
+            { print } !vu && /ANALYSE ET RECOMMANDATION/ { print " " note; vu = 1 }
+            END { if (!vu) print note }' > "$sortie"
     else
         printf 'ANALYSE ET RECOMMANDATION\n(résultat en cache, enquête du %s : --refresh pour une nouvelle enquête)\n' "$date" > "$sortie"
     fi
@@ -4259,9 +4271,13 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         reseau_lire "$INVESTIGATE_IP" || true
         vpn_lire "$INVESTIGATE_IP"
         INV_MOTIFS_LISTE=()
-        if (( ${INV_NCA:-0} > 0 )); then SIGNE_FORT=1; INV_HOSTILE=1; INV_MOTIFS="${INV_NCA} tentatives au capteur catch-all (IP brute ou domaine inconnu)"; fi
+        # 2.135: the catch-all sensor and the hostile /24 block count in the score, as in investigate_and_propose (+1 each):
+        # an address with 14 attempts at the sensor and no request to the site showed "0/7", read as "nothing against it".
+        # No ban can come from it: BANNIR needs requests to the site (INV_TOTAL > 0).
+        if (( ${INV_NCA:-0} > 0 )); then SIGNE_FORT=1; INV_HOSTILE=1; INV_SCORE=$((INV_SCORE + 1)); INV_MOTIFS="${INV_NCA} tentatives au capteur catch-all (IP brute ou domaine inconnu)"; fi
         bloc_env_check "$INVESTIGATE_IP" "" ""        # 2.125: the same rule as in investigate_and_propose
         if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then
+            INV_SCORE=$((INV_SCORE + 1))
             SIGNE_FORT=1; INV_HOSTILE=1; INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }bloc ${BLOC_ENV_PREFIXE}.0/24 : $BLOC_ENV_N autres adresses sondent des fichiers .env"
         fi
         recommander
