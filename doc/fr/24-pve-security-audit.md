@@ -8,6 +8,9 @@ pve-security-audit.py --quiet          # pour cron : le verdict global et le che
 pve-security-audit.py --only 101       # seulement le conteneur 101 (option répétable)
 pve-security-audit.py --format json    # le même résultat en JSON, pour un autre programme
 pve-security-audit.py --show-config    # fichiers lus et configuration effective
+pve-security-audit.py --only 430 --docker-update          # conteneurs Docker de la VM 430 mis à jour, base sauvegardée d'abord
+pve-security-audit.py --only 430 --docker-rollback list   # sauvegardes Docker de la VM 430
+pve-security-audit.py --only 430 --docker-rollback        # retour arrière de la dernière mise à jour Docker
 ```
 
 ## Verdict
@@ -36,7 +39,9 @@ Sinon, la machine est **SYSTÈMES À JOUR**. Le verdict global est « mise à jo
   * Debian : une correction est retenue même si le suivi ne donne pas d'urgence (beaucoup de corrections n'en ont pas). Une faille ouverte doit avoir une urgence connue : à partir de `SEVERITY_MIN` (`high` par défaut), et à partir de `low` pour les sources noyau, OpenSSL, OpenSSH, Python, OpenJDK et PHP.
   * Ubuntu : chaque correctif plus récent que la version installée est retenu.
 * **Applications.** BigBlueButton et YunoHost sont comparés à leur dernière version publiée sur GitHub. Odoo (version lue avec `odoo --version`, ou avec `ODOO_BIN_<VMID>`) et Proxmox (`pveversion`) sont seulement relevés, sans verdict.
-* **Services à redémarrer.** Une mise à jour remplace des fichiers que des programmes en cours peuvent encore utiliser. Le programme liste les services et processus qui utilisent encore un fichier remplacé : avec `needrestart` s'il est installé, sinon les processus qui mappent un fichier supprimé, avec leur unité systemd quand il en a une. Seuls les services en marche sont listés ; un service inactif démarrera avec le nouveau fichier. Le programme ne redémarre jamais un service ni une machine : planifie le redémarrage hors des heures d'utilisation.
+* **Services à redémarrer.** Une mise à jour remplace des fichiers que des programmes en cours peuvent encore utiliser. Le programme liste les services et processus qui utilisent encore un fichier remplacé, avec `needrestart`. S'il manque sur une machine Debian ou Ubuntu, il est installé (`NEEDRESTART_INSTALL=yes`, par défaut), réglé d'abord en mode « liste seulement » (`/etc/needrestart/conf.d/50-pve-security-audit.conf`) : APT ne redémarre alors jamais un service tout seul. Un `needrestart` déjà installé n'est pas modifié. Sans `needrestart`, les processus qui mappent un fichier supprimé sont listés, avec leur unité systemd quand ils en ont une. Seuls les services en marche sont listés ; un service inactif démarrera avec le nouveau fichier.
+  La colonne « Décision » dit pour chaque ligne si le programme peut la redémarrer. Ne sont **jamais** redémarrés : les sessions et les shells des utilisateurs (zsh, bash, sd-pam : il suffit de se reconnecter), les conteneurs LXC (`lxc-start`, `pve-container@`, `lxcfs` : `pct reboot`), les VM (`kvm`, unités `.scope` : `qm reboot` depuis l'hôte), `dbus` et `systemd-logind` (redémarrage de la machine), les processus sans service systemd, et les services de `RESTART_EXCLUDE`.
+  Après le rapport, dans un terminal, le programme demande machine par machine : `o` redémarre tous les services redémarrables, `n` aucun, `c` permet de choisir leurs numéros. Chaque service est redémarré l'un après l'autre (`systemctl restart`), avec son résultat ; la liste est ensuite vérifiée de nouveau. `qemu-guest-agent` (VM par l'agent) ou `ssh` (VM par SSH) est redémarré en dernier, sans attendre, car il porte le lien des commandes. Les redémarrages sont ajoutés à la fin du rapport et dans `REPORT_DIR/pve-security-audit-actions.log`. `--no-restart` (ou `RESTART_PROMPT=no`) ne pose pas la question ; `--yes` redémarre sans question (cron) ; sans terminal et sans `--yes`, rien n'est redémarré. Le programme ne redémarre jamais une machine.
 * **Mises à jour de sécurité.** Avec `--apply-security`, les mises à jour de sécurité en attente des machines auditées sont installées (`apt-get install --only-upgrade` sur les seuls noms des mises à jour de sécurité, donc aucun paquet nouveau n'est installé). La machine est ensuite auditée de nouveau : le verdict et le pointage décrivent l'état après la mise à jour. L'hôte Proxmox n'est mis à jour que s'il est nommé avec `--only 0`, et `--only` limite aussi l'audit de l'hôte. Les redémarrages restent manuels. N'ajoute pas cette option au cron sans avoir vérifié un premier lancement sur un invité de test ; `--only` et `EXCLUDE` limitent les cibles.
 * **Docker.** Quand Docker tourne sur une machine, les images de ses conteneurs en marche sont listées. Avec `DOCKER_SCAN=yes` (par défaut), chaque image est analysée par **Trivy** : le rapport donne les failles critiques et hautes de chaque image, combien ont un correctif, et les liens des premières. Si Trivy manque et que `TRIVY_INSTALL=yes` (par défaut), il est installé depuis le dépôt APT officiel de Trivy (clé signée), d'abord sur les machines où Docker tourne. Une image avec une faille critique ou haute corrigeable compte dans le verdict et dans le pointage : l'action est de mettre à jour l'image et de redéployer le conteneur.
   La base de vulnérabilités de Trivy est téléchargée une seule fois par machine, avant les images. Si ce téléchargement échoue (pas d'accès internet sur la machine, par exemple), la ligne Docker le dit avec le message de Trivy et les images ne sont pas analysées. Quand l'analyse d'une image échoue, le message d'erreur de Trivy est affiché sous l'image.
@@ -46,7 +51,7 @@ Sinon, la machine est **SYSTÈMES À JOUR**. Le verdict global est « mise à jo
 * **Veille CVE.** La base NVD est interrogée pour chaque mot-clé de `WATCH_KEYWORDS` (noyau Linux, Odoo, BigBlueButton, YunoHost, Python, OpenJDK, PHP, OpenSSL par défaut). Seules les CVE de gravité **haute** ou **critique**, publiées pendant les `WINDOW_DAYS` derniers jours, sont retenues, et seulement si elles touchent un logiciel **installé** sur une machine auditée : la configuration NVD de la CVE (produit CPE et plage de versions) doit correspondre à un produit installé et à sa version installée. Chaque CVE est affichée avec son lien NVD (`https://nvd.nist.gov/vuln/detail/CVE-...`) et les logiciels installés qu'elle touche. Le rapport compte les CVE écartées (sans rapport avec les logiciels installés) et les CVE que NVD n'a pas encore analysées (sans configuration), qui sont à suivre à la main.
 * **Dates des CVE.** Chaque CVE du rapport (failles des paquets, exemples des images Docker, veille) est suivie de sa date de publication dans NVD et de sa date de dernière modification, par exemple `(publiée 2026-11-02, modifiée 2026-12-01)`. Une CVE que NVD ne connaît pas encore est marquée « absente de NVD ». Les dates sont gardées 7 jours dans `CACHE_DIR/cve-dates.json` ; au plus `CVE_DATES_MAX` CVE (300 par défaut) sont demandées à NVD par exécution, les autres le seront aux exécutions suivantes. `CVE_DATES=no` désactive ces requêtes.
 * **Score CVSS.** Chaque faille listée (paquets, images Docker, veille) porte son score CVSS de base sur 10 et sa gravité NVD (colonnes « CVSS /10 » et « Gravité ») : 9,0 à 10 critique, 7,0 à 8,9 haute, 4,0 à 6,9 moyenne, moins de 4 faible. Le score vient de NVD (CVSS 3.1, sinon 3.0, sinon 2), gardé avec les dates dans `CACHE_DIR/cve-dates.json` ; pour les images Docker, Trivy le donne directement. Une faille sans score connu affiche « - ».
-* **Services à redémarrer.** Les services et processus qui utilisent encore un fichier remplacé par une mise à jour sont présentés en tableau : nom, état du service, PID du processus.
+* **Services à redémarrer.** Les services et processus qui utilisent encore un fichier remplacé par une mise à jour sont présentés en tableau : nom, état du service, PID du processus et décision (redémarrable, ou la raison de l'exclusion).
 * **Pointage de sécurité.** Chaque machine part de 100 %, et on retire des points (plafonnés par ligne) : 5 par mise à jour de sécurité en attente (plafond 30), 1 par autre mise à jour en attente (plafond 10), 10 par faille que APT peut corriger (plafond 40), 3 par correctif publié mais pas encore proposé par APT (plafond 15), 3 par faille haute ou critique ouverte sans correctif (plafond 15), 15 par application en retard (plafond 15), 5 si un redémarrage est requis (plafond 5). Le pointage global est la moyenne des machines auditées. 100 % signifie qu'il n'y a rien à faire. Un invité arrêté n'a pas de pointage.
   Sur un terminal, chaque pourcentage est en couleur selon sa valeur : 100 % vert gras, 90 à 99 % vert, 75 à 89 % jaune, 50 à 74 % rouge, moins de 50 % rouge sur fond inversé (tableau, machines, Docker et pointage global). Les gravités CRITICAL et HIGH sont aussi en couleur.
 * **Pointage des images Docker.** Chaque image analysée par Trivy a son pointage sur 100 : -5 par faille critique corrigeable (au plus -50), -1 par faille haute corrigeable (au plus -30), -2 par faille critique sans correctif (au plus -20). Le pointage Docker d'une machine est la moyenne de ses images ; il est affiché dans le tableau à côté du pointage de la machine, avec le détail de chaque image dans la machine. Le pointage global Docker est la moyenne des machines qui ont des images. Le pointage de la machine ne change pas : il retire toujours 5 points par image avec une faille critique ou haute corrigeable.
@@ -68,11 +73,30 @@ Le programme indique les fichiers lus sur la première ligne de son rapport (« 
 * `SEVERITY_MIN` (`high` par défaut), `WINDOW_DAYS` (90 par défaut, de 1 à 120), `WATCH_KEYWORDS` (séparés par des virgules).
 * `APT_REFRESH` (`yes` par défaut : `apt-get update` avant la simulation), `CACHE_TTL_HOURS` (6 par défaut, pour les bases de failles et les réponses de GitHub et de NVD).
 * `EXCLUDE` (VMID exclus de l'audit, séparés par des virgules ou des espaces).
+* `NEEDRESTART_INSTALL` (`yes` par défaut), `RESTART_PROMPT` (`yes` : question après le rapport), `RESTART_EXCLUDE` (services jamais redémarrés, en plus des sessions, LXC, VM et dbus).
+* `DOCKER_BACKUP_DIR` (`/var/backups/pve-security-audit/docker` sur chaque machine), `DOCKER_AUTO_ROLLBACK` (`yes`), `DOCKER_HEALTH_WAIT` (120 secondes, de 10 à 1800), `DOCKER_PROJECTS` (vide : tous les projets).
 * Par invité, avec le VMID à la fin de la clé : `TRANSPORT_<VMID>` (`pct` pour les conteneurs, `agent` pour les VM par défaut, `ssh`, ou `skip`), `SSH_TARGET_<VMID>` (obligatoire avec `ssh`, par exemple `root@bbb.example.org`), `SSH_KEY_<VMID>`, `SSH_PORT_<VMID>`, `ODOO_BIN_<VMID>` (chemin de `odoo-bin` ; par défaut le programme trouve le processus `odoo-bin` en cours, puis la commande `odoo`).
 
 Les secrets ne sont jamais écrits dans le fichier de configuration. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` et `SMTP_PASSWORD_FILE` désignent des fichiers qui contiennent le jeton, la clé NVD et le mot de passe SMTP. Un jeton GitHub et une clé NVD sont facultatifs, mais ils évitent les limites de requêtes.
 
 Un exemple complet se trouve dans `doc/fr/pve-security-audit.conf.example`.
+
+## Mise à jour des conteneurs Docker
+
+`bbb-install.sh` ne met pas à jour les images Docker : il relance seulement `docker compose up -d`, qui garde les images déjà présentes. `--docker-update` le fait, pour chaque projet Docker Compose des machines auditées (`--only` pour choisir la machine, `DOCKER_PROJECTS` pour choisir les projets) :
+
+1. **Sauvegarde**, dans `DOCKER_BACKUP_DIR/<projet>/<AAAAMMJJ-HHMMSS>/` sur la machine (droits 700) : les fichiers compose et le `.env`, une étiquette `pve-audit-rollback/<projet>-<service>:<horodatage>` sur chaque image en place, une copie complète de chaque base PostgreSQL (`pg_dumpall --clean`), MariaDB ou MySQL en marche, compressée, et un fichier `manifest.tsv`. Une copie de base est vérifiée par sa dernière ligne ; si une copie échoue, la mise à jour du projet est annulée et rien n'est changé.
+2. **Téléchargement** des nouvelles images (`docker compose pull`). En cas d'échec, les conteneurs gardent leurs images.
+3. **Redéploiement** (`docker compose up -d`), puis attente des conteneurs qui tournaient avant (au plus `DOCKER_HEALTH_WAIT` secondes, 120 par défaut) : chacun doit être en marche, sans état `unhealthy`, deux fois à 15 secondes d'intervalle.
+4. Si un conteneur ne repart pas, **retour arrière automatique** (`DOCKER_AUTO_ROLLBACK=yes`, par défaut).
+
+Le rapport dit quelles images ont changé. Une image qui ne change pas est probablement figée à une version dans le fichier docker-compose (par exemple `postgres:14.6-alpine3.17`) : `pull` ne télécharge que la même étiquette. Il faut alors changer l'étiquette dans le fichier (en gardant la même version majeure de PostgreSQL), puis relancer `--docker-update`.
+
+**Retour arrière.** `--docker-rollback` remet la sauvegarde de la dernière mise à jour ; `--docker-rollback AAAAMMJJ-HHMMSS` une sauvegarde précise ; `--docker-rollback list` liste les sauvegardes. L'état actuel est d'abord sauvegardé de la même façon (le retour arrière peut donc lui-même être annulé), puis les images et les fichiers compose sont remis, les autres services arrêtés, les bases restaurées, et `up -d` relance tout (`--pull never`). Les données écrites dans la base depuis la sauvegarde sont perdues : le programme demande confirmation (`--yes` sans terminal).
+
+**Aucune image n'est supprimée** (pas de `docker image prune`) : les anciennes images restent sous `pve-audit-rollback/*` et les sauvegardes restent dans `DOCKER_BACKUP_DIR`. Surveillez l'espace disque et supprimez vous-même les anciennes quand vous n'en avez plus besoin (`docker image ls 'pve-audit-rollback/*'`).
+
+Les conteneurs hors Docker Compose (par exemple `bbb-soffice` de BigBlueButton) sont seulement signalés. Toutes les opérations sont écrites dans `REPORT_DIR/pve-security-audit-actions.log`. Un Ctrl+C demande confirmation ; si l'opération est interrompue, le programme donne la commande de retour arrière.
 
 ## Planification avec cron
 
@@ -125,6 +149,23 @@ Options:
                         quitte / Rewrites the configuration file from the NEW default
                         configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then
                         exits
+  --docker-rollback [STAMP]
+                        Retour arrière des projets Docker Compose vers la sauvegarde STAMP
+                        (AAAAMMJJ-HHMMSS ; sans valeur : la dernière mise à jour ; « list » :
+                        liste les sauvegardes) : l'état actuel est sauvegardé, puis images,
+                        fichiers compose et base de données sont restaurés ; demande confirmation
+                        (--yes sans terminal) / Roll the Docker Compose projects back to the
+                        backup STAMP (YYYYMMDD-HHMMSS; no value: the last update; "list": list the
+                        backups): the current state is saved, then images, compose files and
+                        database are restored; asks for confirmation (--yes without terminal)
+  --docker-update       Met à jour les conteneurs Docker Compose des cibles (pull puis up -d)
+                        après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB,
+                        MySQL), de leurs fichiers compose et des images en place ; retour arrière
+                        automatique si un conteneur ne repart pas ; aucune image supprimée /
+                        Update the Docker Compose containers of the targets (pull then up -d)
+                        after a backup of their databases (PostgreSQL, MariaDB, MySQL), of their
+                        compose files and of the current images; automatic rollback when a
+                        container does not start again; no image deleted
   --format {text,json}  Format de la sortie sur stdout / Output format on stdout
   -h, --help            Affiche cette aide / Show this help
   --lang, --language LANG
@@ -138,6 +179,8 @@ Options:
                         update (key APT_REFRESH)
   --no-email            Ne pas envoyer de courriel / Do not send email
   --no-report           Ne pas écrire de fichier rapport / Do not write a report file
+  --no-restart          Ne pas proposer de redémarrer les services (clé RESTART_PROMPT) / Do not
+                        offer to restart the services (key RESTART_PROMPT)
   --offline             Utiliser uniquement le cache, sans téléchargement / Use the cache only,
                         without download
   --only VMID           Limiter l'audit à ce VMID (répétable) / Audit only this VMID (repeatable)
@@ -162,6 +205,10 @@ Options:
   --version             Affiche la version / Show the version
   --window-days N       Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS) / CVE watch
                         window in days, 1 to 120 (key WINDOW_DAYS)
+  --yes                 Répond oui aux questions : redémarre les services redémarrables et fait le
+                        retour arrière Docker sans demander (cron) / Answer yes to the questions:
+                        restart the services that can be restarted and do the Docker rollback
+                        without asking (cron)
 
 Codes de sortie : 0 à jour, 1 mise à jour recommandée, 2 cible injoignable ou usage, 3
 configuration invalide. / Exit codes: 0 up to date, 1 update recommended, 2 unreachable target or

@@ -8,6 +8,9 @@ pve-security-audit.py --quiet          # for cron: the global verdict and the pa
 pve-security-audit.py --only 101       # only container 101 (option repeatable)
 pve-security-audit.py --format json    # the same result as JSON, for another program
 pve-security-audit.py --show-config    # files read and effective configuration
+pve-security-audit.py --only 430 --docker-update          # Docker containers of the VM 430 updated, database saved first
+pve-security-audit.py --only 430 --docker-rollback list   # Docker backups of the VM 430
+pve-security-audit.py --only 430 --docker-rollback        # rollback of the last Docker update
 ```
 
 ## Verdict
@@ -38,7 +41,9 @@ Otherwise the machine is **SYSTÈMES À JOUR**. The global verdict is update rec
   * Kernel: a Debian `linux` package counts only when the running kernel has its version (the host's Proxmox kernel is not in the Debian tracker; NVD covers it under `linux_kernel`). On the containers the kernel is the host's, so their `linux` packages are not reported. On Ubuntu, kernel packages of another ABI and headers are ignored.
   * Each identifier (CVE or Ubuntu notice) is printed with its link.
 * **Applications.** BigBlueButton and YunoHost are compared with their latest GitHub release. Odoo (its version is read from `odoo --version`, or from `ODOO_BIN_<VMID>`) and Proxmox (`pveversion`) are reported locally, without a verdict.
-* **Services to restart.** An upgrade replaces files that running programs may still use. The program lists the services and processes that still use a replaced file: with `needrestart` when it is installed, otherwise the processes that map a deleted file, with their systemd unit when they have one. Only the services that are running are listed; an inactive one starts with the new file. The program never restarts a service or a machine: plan the restart outside the usage hours.
+* **Services to restart.** An upgrade replaces files that running programs may still use. The program lists the services and processes that still use a replaced file, with `needrestart`. When it is missing on a Debian or Ubuntu machine, it is installed (`NEEDRESTART_INSTALL=yes`, default), first set to "list only" mode (`/etc/needrestart/conf.d/50-pve-security-audit.conf`): APT then never restarts a service by itself. An existing `needrestart` is not changed. Without `needrestart`, the processes that map a deleted file are listed, with their systemd unit when they have one. Only the services that are running are listed; an inactive one starts with the new file.
+  The "Decision" column says for each line whether the program may restart it. **Never** restarted: the sessions and shells of the users (zsh, bash, sd-pam: log in again), the LXC containers (`lxc-start`, `pve-container@`, `lxcfs`: `pct reboot`), the VMs (`kvm`, `.scope` units: `qm reboot` from the host), `dbus` and `systemd-logind` (reboot of the machine), the processes without systemd service, and the services of `RESTART_EXCLUDE`.
+  After the report, on a terminal, the program asks machine by machine: `y` restarts all the services that can be restarted, `n` none, `c` lets you choose their numbers. Each service is restarted one after the other (`systemctl restart`), with its result; the list is then checked again. `qemu-guest-agent` (VM through the agent) or `ssh` (VM through SSH) is restarted last, without waiting, since it carries the command link. The restarts are added at the end of the report and in `REPORT_DIR/pve-security-audit-actions.log`. `--no-restart` (or `RESTART_PROMPT=no`) asks nothing; `--yes` restarts without question (cron); without terminal and without `--yes`, nothing is restarted. The program never reboots a machine.
 * **Security upgrades.** With `--apply-security`, the pending security upgrades of the audited machines are installed (`apt-get install --only-upgrade` on the names of the security upgrades only, so no package is newly installed). The machine is then audited again, so the verdict and the score describe the state after the upgrade. The Proxmox host is upgraded only when it is named with `--only 0`, and `--only` limits the audit of the host too. Restarts stay manual. Do not add this option to cron without first checking the first run on a test guest; `--only` and `EXCLUDE` limit the targets.
 * **Docker.** When Docker runs on a machine, the images of its running containers are listed. With `DOCKER_SCAN=yes` (default) each image is scanned by **Trivy**, and the report gives the critical and high vulnerabilities of each image, how many have a fix, and the links of the first ones. If Trivy is missing and `TRIVY_INSTALL=yes` (default), it is installed from the official Trivy APT repository (signed key), first on the machines where Docker runs. An image with a fixable critical or high vulnerability counts in the verdict and in the score: the action is to update the image and redeploy the container.
   Trivy's vulnerability database is downloaded once per machine, before the images. When this download fails (no internet access on the machine, for example), the Docker line says so with Trivy's message and the images are not scanned. When the scan of an image fails, Trivy's error message is shown under the image.
@@ -48,7 +53,7 @@ Otherwise the machine is **SYSTÈMES À JOUR**. The global verdict is update rec
 * **CVE watch.** The NVD database is searched for each keyword of `WATCH_KEYWORDS` (Linux kernel, Odoo, BigBlueButton, YunoHost, Python, OpenJDK, PHP, OpenSSL by default). Only **high** and **critical** CVE published during the last `WINDOW_DAYS` days are kept, and only when they affect software **installed** on an audited machine: the NVD configuration of the CVE (CPE product and version range) must match an installed product and its installed version. Each CVE is shown with its NVD link (`https://nvd.nist.gov/vuln/detail/CVE-...`) and the installed software it affects. The report counts the CVE it dropped as unrelated, and the CVE that NVD has not analysed yet (no configuration), which must be followed by hand.
 * **CVE dates.** Each CVE of the report (package vulnerabilities, Docker image examples, watch) is followed by its NVD publication date and last modification date, for example `(published 2026-11-02, modified 2026-12-01)`. A CVE that NVD does not know yet is marked "not in NVD". The dates are kept 7 days in `CACHE_DIR/cve-dates.json`; at most `CVE_DATES_MAX` CVE (300 by default) are asked to NVD per run, the others at the next runs. `CVE_DATES=no` turns these requests off.
 * **CVSS score.** Each listed vulnerability (packages, Docker images, watch) shows its CVSS base score out of 10 and its NVD severity (columns "CVSS /10" and "Severity"): 9.0 to 10 critical, 7.0 to 8.9 high, 4.0 to 6.9 medium, below 4 low. The score comes from NVD (CVSS 3.1, else 3.0, else 2), kept with the dates in `CACHE_DIR/cve-dates.json`; for Docker images, Trivy gives it directly. A vulnerability without a known score shows "-".
-* **Services to restart.** The services and processes that still use a file replaced by an update are shown as a table: name, service state, process PID.
+* **Services to restart.** The services and processes that still use a file replaced by an update are shown as a table: name, service state, process PID and decision (can be restarted, or the reason of the exclusion).
 * **Security score.** Each machine starts at 100 %, and points are removed (capped per line): 5 per pending security upgrade (cap 30), 1 per other pending upgrade (cap 10), 10 per vulnerability that APT can fix (cap 40), 3 per fix published but not yet offered by APT (cap 15), 3 per open high or critical vulnerability without fix (cap 15), 15 per outdated application (cap 15), 5 when a reboot is required (cap 5). The global score is the mean of the audited machines. 100 % means that nothing is to be done. A stopped guest has no score.
   On a terminal, every percentage is coloured by its value: 100 % bold green, 90 to 99 % green, 75 to 89 % yellow, 50 to 74 % red, below 50 % red on reverse video (table, machines, Docker and global score). The CRITICAL and HIGH severities are coloured too.
 * **Docker images score.** Each image scanned by Trivy has its score out of 100: -5 per fixable critical vulnerability (at most -50), -1 per fixable high vulnerability (at most -30), -2 per critical vulnerability without fix (at most -20). The Docker score of a machine is the mean of its images; it is shown in the table next to the machine score, with the detail of each image in the machine. The global Docker score is the mean of the machines that have images. The machine score is unchanged: it still takes 5 points per image with a fixable critical or high vulnerability.
@@ -70,11 +75,30 @@ The program prints the files it reads on the first line of its report ("Configur
 * `SEVERITY_MIN` (`high` by default), `WINDOW_DAYS` (90 by default, 1 to 120), `WATCH_KEYWORDS` (comma-separated).
 * `APT_REFRESH` (`yes` by default: `apt-get update` before the simulation), `CACHE_TTL_HOURS` (6 by default, for the vulnerability databases and the GitHub and NVD answers).
 * `EXCLUDE` (VMIDs left out of the audit, separated by commas or spaces).
+* `NEEDRESTART_INSTALL` (`yes` by default), `RESTART_PROMPT` (`yes`: question after the report), `RESTART_EXCLUDE` (services never restarted, besides the sessions, LXC, VMs and dbus).
+* `DOCKER_BACKUP_DIR` (`/var/backups/pve-security-audit/docker` on each machine), `DOCKER_AUTO_ROLLBACK` (`yes`), `DOCKER_HEALTH_WAIT` (120 seconds, 10 to 1800), `DOCKER_PROJECTS` (empty: every project).
 * Per guest, with the VMID at the end of the key: `TRANSPORT_<VMID>` (`pct` for containers, `agent` for VMs by default, `ssh`, or `skip`), `SSH_TARGET_<VMID>` (required with `ssh`, e.g. `root@bbb.example.org`), `SSH_KEY_<VMID>`, `SSH_PORT_<VMID>`, `ODOO_BIN_<VMID>` (path of `odoo-bin`; by default the program finds the running `odoo-bin` process, then the `odoo` command).
 
 Secrets are never written in the configuration file. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` and `SMTP_PASSWORD_FILE` name files that contain the token, the NVD key and the SMTP password. A GitHub token and an NVD key are optional, but they avoid rate limits.
 
 A complete example is in `doc/en/pve-security-audit.conf.example`.
+
+## Update of the Docker containers
+
+`bbb-install.sh` does not update the Docker images: it only runs `docker compose up -d` again, which keeps the images already there. `--docker-update` does it, for each Docker Compose project of the audited machines (`--only` to choose the machine, `DOCKER_PROJECTS` to choose the projects):
+
+1. **Backup**, in `DOCKER_BACKUP_DIR/<project>/<YYYYMMDD-HHMMSS>/` on the machine (mode 700): the compose files and the `.env`, a `pve-audit-rollback/<project>-<service>:<stamp>` tag on every image in use, a full compressed copy of each running PostgreSQL (`pg_dumpall --clean`), MariaDB or MySQL database, and a `manifest.tsv` file. A database copy is checked by its last line; when a copy fails, the update of the project is cancelled and nothing is changed.
+2. **Download** of the new images (`docker compose pull`). When it fails, the containers keep their images.
+3. **Redeployment** (`docker compose up -d`), then wait for the containers that were running (at most `DOCKER_HEALTH_WAIT` seconds, 120 by default): each one must run, without `unhealthy` state, twice 15 seconds apart.
+4. When a container does not start again, **automatic rollback** (`DOCKER_AUTO_ROLLBACK=yes`, default).
+
+The report says which images changed. An image that does not change is probably pinned to a version in the docker-compose file (for example `postgres:14.6-alpine3.17`): `pull` only downloads the same tag. Change the tag in the file (keeping the same PostgreSQL major version), then run `--docker-update` again.
+
+**Rollback.** `--docker-rollback` puts back the backup of the last update; `--docker-rollback YYYYMMDD-HHMMSS` a given backup; `--docker-rollback list` lists the backups. The current state is saved the same way first (so the rollback itself can be undone), then the images and compose files are put back, the other services stopped, the databases restored, and `up -d` starts everything again (`--pull never`). The data written in the database since the backup is lost: the program asks for confirmation (`--yes` without terminal).
+
+**No image is deleted** (no `docker image prune`): the old images stay under `pve-audit-rollback/*` and the backups stay in `DOCKER_BACKUP_DIR`. Watch the disk space and delete the old ones yourself when you no longer need them (`docker image ls 'pve-audit-rollback/*'`).
+
+The containers outside Docker Compose (for example `bbb-soffice` of BigBlueButton) are only reported. Every operation is written in `REPORT_DIR/pve-security-audit-actions.log`. Ctrl+C asks for confirmation; when the operation is interrupted, the program gives the rollback command.
 
 ## Scheduling with cron
 
@@ -127,6 +151,23 @@ Options:
                         quitte / Rewrites the configuration file from the NEW default
                         configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then
                         exits
+  --docker-rollback [STAMP]
+                        Retour arrière des projets Docker Compose vers la sauvegarde STAMP
+                        (AAAAMMJJ-HHMMSS ; sans valeur : la dernière mise à jour ; « list » :
+                        liste les sauvegardes) : l'état actuel est sauvegardé, puis images,
+                        fichiers compose et base de données sont restaurés ; demande confirmation
+                        (--yes sans terminal) / Roll the Docker Compose projects back to the
+                        backup STAMP (YYYYMMDD-HHMMSS; no value: the last update; "list": list the
+                        backups): the current state is saved, then images, compose files and
+                        database are restored; asks for confirmation (--yes without terminal)
+  --docker-update       Met à jour les conteneurs Docker Compose des cibles (pull puis up -d)
+                        après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB,
+                        MySQL), de leurs fichiers compose et des images en place ; retour arrière
+                        automatique si un conteneur ne repart pas ; aucune image supprimée /
+                        Update the Docker Compose containers of the targets (pull then up -d)
+                        after a backup of their databases (PostgreSQL, MariaDB, MySQL), of their
+                        compose files and of the current images; automatic rollback when a
+                        container does not start again; no image deleted
   --format {text,json}  Format de la sortie sur stdout / Output format on stdout
   -h, --help            Affiche cette aide / Show this help
   --lang, --language LANG
@@ -140,6 +181,8 @@ Options:
                         update (key APT_REFRESH)
   --no-email            Ne pas envoyer de courriel / Do not send email
   --no-report           Ne pas écrire de fichier rapport / Do not write a report file
+  --no-restart          Ne pas proposer de redémarrer les services (clé RESTART_PROMPT) / Do not
+                        offer to restart the services (key RESTART_PROMPT)
   --offline             Utiliser uniquement le cache, sans téléchargement / Use the cache only,
                         without download
   --only VMID           Limiter l'audit à ce VMID (répétable) / Audit only this VMID (repeatable)
@@ -164,6 +207,10 @@ Options:
   --version             Affiche la version / Show the version
   --window-days N       Fenêtre de veille CVE en jours, 1 à 120 (clé WINDOW_DAYS) / CVE watch
                         window in days, 1 to 120 (key WINDOW_DAYS)
+  --yes                 Répond oui aux questions : redémarre les services redémarrables et fait le
+                        retour arrière Docker sans demander (cron) / Answer yes to the questions:
+                        restart the services that can be restarted and do the Docker rollback
+                        without asking (cron)
 
 Codes de sortie : 0 à jour, 1 mise à jour recommandée, 2 cible injoignable ou usage, 3
 configuration invalide. / Exit codes: 0 up to date, 1 update recommended, 2 unreachable target or

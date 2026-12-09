@@ -13,6 +13,11 @@
 #   APT_REFRESH      yes: apt-get update before the simulation of the upgrades (default)
 #   DOCKER_SCAN      yes (default): Trivy scans the images of the running Docker containers of each guest
 #   TRIVY_INSTALL    yes (default): install Trivy from its official APT repository when Docker runs without it
+#   NEEDRESTART_INSTALL yes (default): install needrestart when missing, in "list only" mode (never restarts by itself)
+#   RESTART_PROMPT   yes (default): after the report, ask machine by machine before restarting the services (--no-restart: no)
+#   RESTART_EXCLUDE  services never restarted, besides the sessions, LXC containers, VMs and dbus (e.g. nginx freeswitch)
+#   DOCKER_BACKUP_DIR folder of the Docker backups ON EACH MACHINE (databases, compose files, manifest), never deleted
+#   DOCKER_AUTO_ROLLBACK yes (default): --docker-update rolls back when a container does not start again
 #   TRANSPORT_<VMID> per guest: pct (container, default), agent (QEMU guest agent, default for VMs), ssh or skip
 #   SSH_TARGET_<VMID> required with TRANSPORT_<VMID>=ssh, e.g. root@bbb.example.org
 #
@@ -23,6 +28,10 @@ CACHE_DIR=/var/cache/pve-security-audit
 CACHE_TTL_HOURS=6
 CVE_DATES=yes
 CVE_DATES_MAX=300
+DOCKER_AUTO_ROLLBACK=yes
+DOCKER_BACKUP_DIR=/var/backups/pve-security-audit/docker
+DOCKER_HEALTH_WAIT=120
+DOCKER_PROJECTS=
 DOCKER_SCAN=yes
 EMAIL_FROM=pve-security-audit@localhost
 EMAIL_POLICY=always
@@ -31,8 +40,11 @@ GITHUB_TOKEN_FILE=
 # Message language: fr, en or both. Commented: the LANG variable chooses (fr_* gives fr, en_* gives en, other locales give both).
 #LANGUAGE=fr
 MAIL_TO=
+NEEDRESTART_INSTALL=yes
 NVD_API_KEY_FILE=
 REPORT_DIR=/var/log/pve-security-audit
+RESTART_EXCLUDE=
+RESTART_PROMPT=yes
 SEVERITY_MIN=high
 SMTP_HOST=localhost
 SMTP_PASSWORD_FILE=
