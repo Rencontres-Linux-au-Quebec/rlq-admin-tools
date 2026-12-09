@@ -4031,3 +4031,10 @@ msgstr " on → off (ZFS)"
 
 msgid " off → on ("
 msgstr " off → on ("
+
+# apps/_requis.sh arguments (2026-12-09): "COMMAND:PACKAGE:french|english", the language is chosen by apps/_requis.py: same text in both languages
+msgid "curl:curl:essai des règles (--test-rules) et vérifications HTTP|trial of the rules (--test-rules) and HTTP checks"
+msgstr "curl:curl:essai des règles (--test-rules) et vérifications HTTP|trial of the rules (--test-rules) and HTTP checks"
+
+msgid "openssl:openssl:certificats TLS|TLS certificates"
+msgstr "openssl:openssl:certificats TLS|TLS certificates"
