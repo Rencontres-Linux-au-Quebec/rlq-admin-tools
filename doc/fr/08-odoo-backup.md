@@ -163,6 +163,7 @@ Options (par ordre alphabétique) :
   --identity FILE              clé privée age qui déchiffre une copie .age (avec --restore) ; à apporter le temps de la restauration, jamais à laisser sur le serveur
   --install-timer              sauvegardes automatiques aux heures TIMER_TIME (systemd), une ou plusieurs fois par jour
   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
+  --list-db                    liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non (lecture seule)
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
                                échecs, avertissements) ; désactive couleurs et questions interactives
@@ -181,7 +182,7 @@ Configuration (/etc/default/odoo-backup.conf, créée au premier lancement, PUIS
 exécutée : seules les clés ci-dessous sont retenues ; --dest, --format et --db l'emportent sur les fichiers) :
   DEST=/var/backups/odoo        dossier des sauvegardes (droits 700)
   FORMAT=zip                    zip (importable par la page d'Odoo) ou tar.xz
-  DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : db_name d'Odoo, sinon toutes)
+  DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : celles de l'Odoo en marche, puis db_name, sinon toutes)
   ODOO_CONF=                    configuration d'Odoo (vide : emplacements connus d'ERPLibre)
   LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
   FILESTORE_DIR=                dossier contenant les filestores (vide : cherché à la première sauvegarde, puis écrit ici)

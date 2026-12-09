@@ -6032,6 +6032,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.33.20261208.211506 - List of the databases (--list-db), and by default the databases that Odoo really uses
+
+- Title: List of the databases (--list-db), and by default the databases that Odoo really uses.
+- Reason for the request: The user wants the list of the databases with their size, to send it to a developer, and a backup limited to the database that Odoo uses: old copies, and a database created by accident with the name "-d", were saved every time.
+- Changes: New option --list-db (also in --menu): read only, one line per database with its PostgreSQL size, filestore size, number of files, latest backup, used by Odoo or not, included in the next backups or not, then the totals (list_databases). The same list is displayed by --dry-run and at the start of a backup without --db. DATABASES empty: the databases given to the running Odoo (-d, --database, or db_name of its configuration), then db_name, otherwise all (odoo_processes, odoo_databases, bases). A database used by Odoo but missing from DATABASES is reported: [FAIL] in --status (so by web-monitor.py), [ATTN] in --list-db, --dry-run and a backup, which also records a failure. Files: odoo-backup.sh, lang/odoo-backup.en.po, doc/fr and doc/en (08-odoo-backup.md, odoo-backup.conf.example), doc/conf-history, test_odoo_backup.py.
+- Bugs fixed: A database whose name starts with "-" could not be restored or tested: sha256sum, createdb and dropdb read the name as an option. "--" now comes before the name.
+- Safeguards and edge cases: Never fewer databases when it is not certain: all are saved if Odoo is stopped without db_name, if one running Odoo has no fixed database, or if the names are unknown to PostgreSQL. One-off commands (--stop-after-init, shell) are ignored. DATABASES and --db keep priority. The archives of the databases no longer saved are kept. An error in the list never stops a backup.
+- Checks performed: Real temporary PostgreSQL 16 with three databases, one named "-d": list in French and English, every form of -d, a second Odoo without database, DATABASES without the used database, backup and restore test of "-d". New test test_list_db_and_databases_of_odoo. ShellCheck.
+- Action required: None. If DATABASES is empty, check the column "Incluse" of --list-db: set DATABASES to keep saving other databases.
+
 ### 1.32.20261208.205111 - Filestore found at the first backup; --test-restore fails without it
 
 - Title: Filestore found at the first backup; --test-restore fails without it.

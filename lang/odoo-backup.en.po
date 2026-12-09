@@ -51,8 +51,8 @@ msgstr "#DEST=/var/backups/odoo            # backup folder (mode 700)"
 msgid "#FORMAT=zip                        # zip (importable par la page d'Odoo) ou tar.xz"
 msgstr "#FORMAT=zip                        # zip (importable by the Odoo page) or tar.xz"
 
-msgid "#DATABASES=                        # vide : db_name d'Odoo, sinon toutes les bases"
-msgstr "#DATABASES=                        # empty: Odoo db_name, otherwise all databases"
+msgid "#DATABASES=                        # vide : celles de l'Odoo en marche, puis db_name, sinon toutes"
+msgstr "#DATABASES=                        # empty: those of the running Odoo, then db_name, otherwise all"
 
 msgid "#LANGUAGE=auto                     # langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)"
 msgstr "#LANGUAGE=auto                     # display language: en, fr or auto (follow LC_ALL / LANG)"
@@ -483,8 +483,8 @@ msgstr "  DEST=/var/backups/odoo        backup folder (mode 700)"
 msgid "  FORMAT=zip                    zip (importable par la page d'Odoo) ou tar.xz"
 msgstr "  FORMAT=zip                    zip (importable by the Odoo page) or tar.xz"
 
-msgid "  DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : db_name d'Odoo, sinon toutes)"
-msgstr "  DATABASES=                    databases to back up, separated by spaces (empty: Odoo db_name, otherwise all)"
+msgid "  DATABASES=                    bases à sauvegarder, séparées par des espaces (vide : celles de l'Odoo en marche, puis db_name, sinon toutes)"
+msgstr "  DATABASES=                    databases to back up, separated by spaces (empty: those of the running Odoo, then db_name, otherwise all)"
 
 msgid "  ODOO_CONF=                    configuration d'Odoo (vide : emplacements connus d'ERPLibre)"
 msgstr "  ODOO_CONF=                    Odoo configuration (empty: known ERPLibre locations)"
@@ -683,3 +683,33 @@ msgstr " (often already missing in the original database)"
 
 msgid "#FILESTORE_DIR=                    # vide : cherché à la première sauvegarde, puis écrit ici"
 msgstr "#FILESTORE_DIR=                    # empty: searched at the first backup, then written here"
+
+msgid "  --list-db                    liste des bases : grosseur, filestore, dernière archive, utilisée par Odoo ou non (lecture seule)"
+msgstr "  --list-db                    list of the databases: size, filestore, latest archive, used by Odoo or not (read only)"
+
+msgid "Bases de données de "
+msgstr "Databases of "
+
+msgid "Fichiers"
+msgstr "   Files"
+
+msgid "Incluse"
+msgstr "Included"
+
+msgid "oui"
+msgstr "yes"
+
+msgid "  Archive : dernière sauvegarde. Odoo : base utilisée par l'Odoo en marche (? : il sert toutes les bases). Incluse : dans les prochaines sauvegardes."
+msgstr "  Archive: latest backup. Odoo: database used by the running Odoo (?: it serves every database). Included: in the next backups."
+
+msgid "BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : "
+msgstr "DATABASE USED BY ODOO NOT SAVED: "
+
+msgid " (absente de DATABASES dans la configuration)"
+msgstr " (missing from DATABASES in the configuration)"
+
+msgid "--list-db|Liste des bases et leur grosseur|Databases and their size|0"
+msgstr "--list-db|Liste des bases et leur grosseur|Databases and their size|0"
+
+msgid "base utilisée par Odoo absente de DATABASES : "
+msgstr "database used by Odoo missing from DATABASES: "

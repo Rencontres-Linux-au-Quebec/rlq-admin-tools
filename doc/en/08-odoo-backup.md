@@ -55,6 +55,7 @@ Options (in alphabetical order):
   --identity FILE              age private key that decrypts a .age copy (with --restore); bring it for the restoration only, never leave it on the server
   --install-timer              automatic backups at the TIMER_TIME times (systemd), once or several times a day
   --lang LANG                  display language: en or fr (default: LANGUAGE of the configuration file, otherwise LC_ALL / LC_MESSAGES / LANG)
+  --list-db                    list of the databases: size, filestore, latest archive, used by Odoo or not (read only)
   --menu                       interactive menu of the common operations (dialog if installed; terminal required)
   --report-err                 print at the end an error report to copy and paste (program, version, server,
                                failures, warnings); disables colours and interactive questions
@@ -73,7 +74,7 @@ Configuration (/etc/default/odoo-backup.conf, created on first run, THEN ~/.odoo
 executed: only the keys below are kept; --dest, --format and --db take precedence over the files):
   DEST=/var/backups/odoo        backup folder (mode 700)
   FORMAT=zip                    zip (importable by the Odoo page) or tar.xz
-  DATABASES=                    databases to back up, separated by spaces (empty: Odoo db_name, otherwise all)
+  DATABASES=                    databases to back up, separated by spaces (empty: those of the running Odoo, then db_name, otherwise all)
   ODOO_CONF=                    Odoo configuration (empty: known ERPLibre locations)
   LANGUAGE=auto                 display language: en, fr or auto (follow LC_ALL / LANG)
   FILESTORE_DIR=                folder containing the filestores (empty: searched at the first backup, then written here)

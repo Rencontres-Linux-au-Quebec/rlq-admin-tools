@@ -27,6 +27,7 @@ case "$tout" in
   *"SHOW server_version"*) echo "16.4 (Ubuntu 16.4-1)" ;;
   *"ORDER BY name"*) printf 'base=18.0.1.3\nweb=18.0.1.0\n' ;;
   *"count(*) FROM ir_module_module"*) echo 2 ;;
+  *"NOT datistemplate"*) if [ -e "$D/all_databases" ]; then cat "$D/all_databases"; else echo base1; fi ;;
   *) echo base1 ;;
 esac
 '''
@@ -114,7 +115,7 @@ class OdooBackup(EnvTest):
                 archive = os.path.join(self.dest, "base1", next(a for a in self.archives() if a.endswith(fmt)))
                 rc, out, err = self.lancer("--restore", archive, "--db", cible)
                 self.assertEqual(rc, 0, out + err)
-                self.assertIn(f"--owner odoo18 {cible}", open(self.path("createdb.log")).read())
+                self.assertIn(f"--owner odoo18 -- {cible}", open(self.path("createdb.log")).read())
                 self.assertIn('SET ROLE "odoo18"', open(self.path("psql.log")).read())
                 self.assertIn("PostgreSQL database dump complete", open(self.path("psql.stdin")).read())      # 1.29: the dump comes on standard input
                 self.assertEqual(open(self.path("restore.mode")).read().split(), ["700"])                     # folder closed during the restoration
@@ -205,6 +206,37 @@ class OdooBackup(EnvTest):
         self.assertEqual(rc, 1)
         self.assertIn("archive ZIP refusée ou illisible", out)
         self.assertFalse(os.path.exists(self.path("createdb.log")))
+
+    def test_list_db_and_databases_of_odoo(self):
+        """1.33: --list-db shows every database; DATABASES empty: those of the running Odoo; never fewer when it is not certain."""
+        self.write("all_databases", "-d\nbase1\nold_dev\n")
+        self.env["ODOO_BACKUP_PROC"] = os.path.join(self.d, "proc")
+
+        def included(*odoo_args, databases=""):
+            self.write("proc/1/cmdline", "\0".join(("python3", "/opt/odoo/odoo-bin") + odoo_args) + "\0" if odoo_args else "")
+            with open(self.cfg, encoding="utf-8") as f:
+                text = re.sub(r"(?m)^DATABASES=.*$", "DATABASES=" + databases, f.read())
+            with open(self.cfg, "w", encoding="utf-8") as f:
+                f.write(text)
+            rc, self.out, err = self.lancer("--list-db")
+            self.assertEqual(rc, 0, self.out + err)
+            return [l.split()[0] for l in self.out.splitlines() if l.endswith("oui")]
+
+        every = ["-d", "base1", "old_dev"]
+        self.assertEqual(included(), every)                                     # Odoo stopped
+        for args, expected in ((("-d", "base1"), ["base1"]), (("-dbase1",), ["base1"]), (("--database=base1,old_dev",), ["base1", "old_dev"]),
+                               (("-d", "-d"), ["-d"]), (("-d", "unknown"), every), (("--workers=2",), every),
+                               (("-d", "base1", "--stop-after-init"), every), (("shell", "-d", "base1"), every)):
+            with self.subTest(args=args):
+                self.assertEqual(included(*args), expected)
+        self.assertRegex(included("-d", "base1") and self.out, r"(?m)^  base1 +1[.,]0 Mo +\d+ o +3 .* oui +oui$")
+        self.assertNotIn("NON SAUVEGARDÉE", self.out)
+        self.assertEqual(included("-d", "base1", databases="old_dev"), ["old_dev"])
+        self.assertIn("BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : base1", self.out)
+        rc, out, err = self.lancer("--status")
+        self.assertEqual(rc, 1)
+        self.assertIn("[FAIL] BASE UTILISÉE PAR ODOO NON SAUVEGARDÉE : base1", out)
+        self.assertFalse(os.path.exists(self.dest + "/base1"), "--list-db writes nothing")
 
     @unittest.skipUnless(os.geteuid() == 0, "exige root")
     def test_filestore_found_and_saved(self):
