@@ -3104,6 +3104,9 @@ msgstr "Reading the logs once for the "
 msgid " adresses (partagée par toutes les enquêtes)"
 msgstr " addresses (shared by all the investigations)"
 
+msgid "Comptage des adresses voisines (blocs /24)"
+msgstr "Counting the neighbouring addresses (/24 blocks)"
+
 msgid "Attente des dernières enquêtes (jusqu'à "
 msgstr "Waiting for the last investigations (up to "
 

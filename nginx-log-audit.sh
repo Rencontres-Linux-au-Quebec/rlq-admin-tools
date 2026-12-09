@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.136.20261209.075247"
+readonly SCRIPT_VERSION="2.137.20261209.085703"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -233,6 +233,9 @@ BAN_DAYS_OTHER=365       # 2.73 origin unknown (BAN_DAYS_OTHER)
 ENQUETE_INCOHERENTE=0
 SIGNE_FORT=0
 REVOIR_IPS=()                  # --unban-check: addresses whose ban must be checked by hand (section 5 of the review)
+# 2.136: folders that already hold the output (out.IP) and the RÉSUMÉ line (res.IP) of an investigation made by this run (batch or cache):
+# verdict_par_enquete and enquetes_compactes read them instead of starting a new --investigate.
+ENQUETES_PRETES=()
 EXPORT_BANS=""
 IMPORT_BANS=""
 CATCHALL_MERGED=""
@@ -1734,8 +1737,11 @@ protected_ip_reason() {
 # volee. Affiche sur stdout la liste des fichiers effectivement traites (un par ligne), pour affichage par
 # the caller - the merge itself is silent. Used by --init-all to analyze the WHOLE history
 # disponible d'un coup, pas seulement le fichier actif.
+# 2.136: optional third argument IP: only the lines of this address are kept (--investigate reads 6 months of logs, rotations and
+# archives included; it used to copy every line of every address, then filter them several times).
 merge_all_rotations() {
-    local base="$1" out="$2" dir base_name f gz
+    local base="$1" out="$2" seule_ip="${3:-}" dir base_name f gz ipre=""
+    if [[ -n "$seule_ip" ]]; then ipre=$(printf '%s' "$seule_ip" | sed 's/[.]/\\./g'); fi
     dir=$(dirname "$base")
     base_name=$(basename "$base")
     shopt -s nullglob
@@ -1757,7 +1763,11 @@ merge_all_rotations() {
         n_f=$((n_f + 1))
         gz=""; if [[ "$f" == *.gz || "$f" == *.xz ]]; then gz=", compressé"; fi
         progres_detail "Lecture du journal $n_f/$total_f : $(basename "$f") ($(taille_lisible "$f")$gz)"
-        lire_journal "$f" >> "$out" 2>/dev/null || true
+        if [[ -n "$ipre" ]]; then
+            lire_journal "$f" 2>/dev/null | { LC_ALL=C grep -E "^$ipre " || true; } >> "$out" || true
+        else
+            lire_journal "$f" >> "$out" 2>/dev/null || true
+        fi
         progres_point "$n_f"
         printf '%s\n' "$f"
     done
@@ -2859,12 +2869,18 @@ bloc_env_check() {
         return 0
     fi
     prefixe="${BASH_REMATCH[1]}"; BLOC_ENV_PREFIXE="$prefixe"
+    if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -r "$NGINX_TOOLS_BATCH_CACHE/bloc.tsv" ]]; then
+        # 2.136: batch (--unban-check, --unban-recommended): the counts per address of the /24 blocks were made ONCE by lot_preparer
+        resume=$(awk -F'\t' -v pre="$prefixe." -v ip="$ip" 'index($1, pre) == 1 && $1 != ip' "$NGINX_TOOLS_BATCH_CACHE/bloc.tsv" 2>/dev/null \
+            | sort -t$'\t' -k3,3nr -k2,2nr) || resume=""
+    else
     resume=$(lire_chrono /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* | awk -v pre="$prefixe." -v ip="$ip" '
         index($1, pre) == 1 && $1 != ip && $1 ~ /^[0-9.]+$/ {
             tot[$1]++
             if (index(tolower($7), "/.env") > 0) env[$1]++
         }
         END { for (a in tot) printf "%s\t%d\t%d\n", a, tot[a], env[a] + 0 }' 2>/dev/null | sort -t$'\t' -k3,3nr -k2,2nr) || resume=""
+    fi
     if [[ -n "$resume" ]]; then
         n_autres=$(printf '%s\n' "$resume" | wc -l)
         n_env=$(printf '%s\n' "$resume" | awk -F'\t' '$3 > 0' | wc -l)
@@ -3318,7 +3334,10 @@ lire_enquete() {      # lire_enquete IP SORTIE RESUME: reads the output and the 
     esac
 }
 verdict_par_enquete() {
-    local ip="$1" resume sortie
+    local ip="$1" resume sortie d
+    for d in ${ENQUETES_PRETES[@]+"${ENQUETES_PRETES[@]}"}; do
+        if [[ -e "$d/out.$ip" ]]; then lire_enquete "$ip" "$d/out.$ip" "$d/res.$ip"; return 0; fi        # 2.136: already made by this run
+    done
     local -a args=(--investigate "$ip" --no-prompt)
     [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
     [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
@@ -3358,6 +3377,17 @@ lot_preparer() {      # lot_preparer IP...
             { grep -F -f "$LOT_DIR/ips.txt" "$LOT_DIR/catchall.all" || true; echo '#'; } > "$LOT_DIR/catchall.sel"
         fi
         rm -f "$LOT_DIR/catchall.all"
+    fi
+    # 2.136: the counts of bloc_env_check (other addresses of the same /24 block, requests to .env) for the blocks of these addresses,
+    # in one pass: each investigation used to read every access and catch-all log again (archives included) for this check alone.
+    awk -F. 'NF == 4 && $0 ~ /^[0-9.]+$/ { print $1 "." $2 "." $3 "." }' "$LOT_DIR/ips.txt" | sort -u > "$LOT_DIR/blocs.txt"
+    if [[ -s "$LOT_DIR/blocs.txt" ]]; then
+        progres "Comptage des adresses voisines (blocs /24)"
+        lire_chrono /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* 2>/dev/null | awk 'NR == FNR { b[$0] = 1; next }
+            $1 ~ /^[0-9.]+$/ { k = $1; sub(/[0-9]+$/, "", k); if (k in b) { tot[$1]++; if (index(tolower($7), "/.env") > 0) env[$1]++ } }
+            END { for (a in tot) printf "%s\t%d\t%d\n", a, tot[a], env[a] + 0 }' "$LOT_DIR/blocs.txt" - > "$LOT_DIR/bloc.tsv" 2>/dev/null || true
+    else
+        : > "$LOT_DIR/bloc.tsv"
     fi
     charger_logins
     printf '%s\n' "$LOGINS_TABLE" > "$LOT_DIR/logins.tsv"
@@ -3435,7 +3465,7 @@ evaluer_bannissement() {
 # replaces the title and ENQUETES_SANS_COMMANDES=1 hides the final commands (the caller acts by itself).
 enquetes_compactes() {
     local -a ips=("$@") args
-    local max="${UNBAN_CHECK_INVESTIGATIONS:-20}" resume ip sortie bloc ligne verdict raison i=0 cmds cache_fichier
+    local max="${UNBAN_CHECK_INVESTIGATIONS:-20}" resume ip sortie bloc ligne verdict raison i=0 cmds cache_fichier d pret
     declare -gA ENQUETE_VERDICT_OF=()
     echo
     echo "${C_BOLD}${ENQUETES_TITRE:-6) Enquêtes sur ces bannissements (lancées par ce programme : verdict et recommandation de --investigate)}${C_RESET}"
@@ -3451,8 +3481,16 @@ enquetes_compactes() {
         [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
         [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
         # French output whatever the display language: the block is found by its French title, then translated with the rest of this output.
+        # 2.136: an investigation made a moment ago by this run (section 1 of --unban-check) is shown again, not redone;
+        # an incoherent one (the address changed during it) is redone.
+        pret=""
+        for d in ${ENQUETES_PRETES[@]+"${ENQUETES_PRETES[@]}"}; do
+            if [[ -e "$d/out.$ip" ]] && ! grep -q 'Enquête incohérente' "$d/out.$ip"; then pret="$d"; break; fi
+        done
         cache_fichier=$(mktemp)
-        if cache_enquete "$ip" "$cache_fichier" "$resume"; then
+        if [[ -n "$pret" ]]; then
+            sortie=$(cat "$pret/out.$ip"); cat "$pret/res.$ip" >> "$resume" 2>/dev/null || true
+        elif cache_enquete "$ip" "$cache_fichier" "$resume"; then
             sortie=$(cat "$cache_fichier")
         else
             sortie=$(INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" 2>&1) || true
@@ -4236,7 +4274,7 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -e "$NGINX_TOOLS_BATCH_CACHE/access.sel" ]]; then
         awk -v ip="$INVESTIGATE_IP" '$1 == ip' "$NGINX_TOOLS_BATCH_CACHE/access.sel" > "$INV_SRC"      # 2.88: shared read of the site log
     else
-        merge_all_rotations "${ORIG_ACCESS_LOG:-$ACCESS_LOG}" "$INV_SRC" > /dev/null
+        merge_all_rotations "${ORIG_ACCESS_LOG:-$ACCESS_LOG}" "$INV_SRC" "$INVESTIGATE_IP" > /dev/null      # 2.136: lines of this address only
     fi
     # 2.79: the requests REFUSED by our nginx rules are logged to blocked-probes.log (same format), not to the site log: they are requests of the
     # address too. Without them, 132.196.59.85 (28 probes of .php files refused, 2 requests in the site log) scored 1/7 while its evidence said
@@ -4252,7 +4290,7 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         # 2.88: a non-empty file stays non-empty (comment line "#"), as the code below tells "no sensor log" from "no request from this address"
         { awk -v ip="$INVESTIGATE_IP" '$1 == ip' "$NGINX_TOOLS_BATCH_CACHE/catchall.sel"; [[ -s "$NGINX_TOOLS_BATCH_CACHE/catchall.sel" ]] && echo '#'; } > "$CATCHALL_MERGED" || true
     else
-        [[ -n "$CATCHALL_LOG" ]] && { merge_all_rotations "$CATCHALL_LOG" "$CATCHALL_MERGED" > /dev/null 2>&1 || true; }
+        [[ -n "$CATCHALL_LOG" ]] && { merge_all_rotations "$CATCHALL_LOG" "$CATCHALL_MERGED" > /dev/null 2>&1 || true; }       # every address: an empty file means "no sensor log"
     fi
     INV_REC=$(scan_ips "$INV_SRC" "$INVESTIGATE_IP") || true
     INV_PROPOSER=0
@@ -4419,6 +4457,22 @@ if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
     echo "selon l'enquête --investigate de chaque adresse : le même verdict, la même logique)."
     n_lever=0; n_garder=0; n_trace=0; n_leve=0; n_verif=0; n_incoh=0; i=0
     REVOIR_IPS=()
+    # 2.136: the investigations are made first, as for --unban-recommended: the logs are read ONCE for all the addresses (lot_preparer)
+    # and up to NGINX_TOOLS_JOBS investigations run in parallel (enqueter_lot). Each address used to start a full --investigate that read
+    # 6 months of logs again (archives included), one address after the other. The same code gives the same verdict; the display and
+    # the questions below stay one address at a time. Cached results (CACHE_HEURES, never a lift) are read first.
+    uc_cache_dir=$(mktemp -d "${TMPDIR:-/tmp}/nginx-log-audit-cache.XXXXXX") || uc_cache_dir=""
+    uc_a_enqueter=()
+    for bip in "${BANS[@]}"; do
+        [[ -n "$bip" ]] || continue
+        if [[ -n "$uc_cache_dir" ]] && cache_enquete "$bip" "$uc_cache_dir/out.$bip" "$uc_cache_dir/res.$bip"; then continue; fi
+        uc_a_enqueter+=("$bip")
+    done
+    [[ -n "$uc_cache_dir" ]] && ENQUETES_PRETES+=("$uc_cache_dir")
+    if (( ${#uc_a_enqueter[@]} > 0 )); then
+        lot_preparer "${uc_a_enqueter[@]}"
+        if [[ -n "$LOT_DIR" ]]; then enqueter_lot "${uc_a_enqueter[@]}"; ENQUETES_PRETES+=("$LOT_DIR"); fi
+    fi
     for bip in "${BANS[@]}"; do
         i=$((i + 1))
         IFS=$'\t' read -r quand justif origine < <(awk -F'\t' -v ip="$bip" '$3 == ip && $2 == "banni" { d = $1; r = (NF >= 4) ? $4 : ""; o = (NF >= 5) ? $5 : "" }
@@ -4470,6 +4524,9 @@ if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
         echo "=============================================================="
     fi
     revue_controles "${BANS[@]}"
+    ENQUETES_PRETES=()
+    lot_nettoyer
+    [[ -n "$uc_cache_dir" ]] && rm -rf "$uc_cache_dir"
     exit 0
 fi
 
