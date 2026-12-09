@@ -458,6 +458,13 @@ esac''')
         out = self.lancer("--verbose")
         self.assertIn("service : erplibre_erplibre.service", out)
 
+    def test_control_characters_neutralized(self):
+        """2.31: terminal codes written by a visitor in a log line are shown as text, never sent to the terminal."""
+        self.mock("journalctl", r"printf '2026-12-08 13:00:00,000 10 ERROR db odoo.http: login \033]0;X\007\302\2332J\tend\n'")
+        rc, out, err = self.run_cmd(["python3", self.prog, "--init"])
+        self.assertIn("\\x1b]0;X\\x07\\x9b2J\tend", out, err)
+        self.assertNotRegex(out, "[\x07\x1b\x9b]")
+
     def test_verbose_affiche_les_commandes(self):
         rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--verbose"])
         self.assertIn("+ journalctl -u erplibre.service", err + out)

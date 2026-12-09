@@ -323,13 +323,15 @@ class CollectAllAdvise(unittest.TestCase):
         dedans = maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")
         avant = (maintenant - datetime.timedelta(days=2)).strftime("%d/%b/%Y:%H:%M:%S +0000")
         # 1.23: criterion 1 counts a suspicious row of xss-persistence in the window (here a script in a view name)
-        sortie = ["=== xss-persistence (2/3) ===", "1 | <script>alert(1)</script> | t | " + maintenant.strftime("%Y-%m-%d %H:%M:%S") + " (UTC, Odoo)"]
+        # 1.30: impossible dates (a name typed by a visitor) do not stop the analysis
+        sortie = ["=== xss-persistence (2/3) ===", "9 | 2026-99-99 99:99:99 | t | x", "1 | <script>alert(1)</script> | t | " + maintenant.strftime("%Y-%m-%d %H:%M:%S") + " (UTC, Odoo)"]
         journal = ["Nov 28 11:22:01 odoo18 erplibre[1]: psycopg2.errors.SyntaxError: fake", "Nov 28 11:22:02 odoo18 erplibre[1]: started"]
         nginx = [
             '1.2.3.4 - - [%s] "GET /web/login?q=1%%20union%%20select%%201 HTTP/1.1" 500 12 "-" "x"' % dedans,
             '1.2.3.4 - - [%s] "GET /web/login?q=1%%20union%%20select%%202 HTTP/1.1" 200 12 "-" "x"' % dedans,
             '1.2.3.4 - - [%s] "GET /web/login?q=1%%20union%%20select%%203 HTTP/1.1" 500 12 "-" "x"' % avant,
             '5.6.7.8 - - [%s] "GET /index HTTP/1.1" 500 12 "-" "x"' % dedans,
+            '5.6.7.8 - - [99/Foo/2026:99:99:99 +9999] "GET /?q=union%20select HTTP/1.1" 500 12 "-" "x"',
         ]
         config = self._preuves_sqli(sortie, journal, nginx)
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)

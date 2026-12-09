@@ -866,6 +866,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-check.py
 
+### 2.31.20261208.090340 - Control characters of the logs shown as text
+
+- Title: Control characters of the logs shown as text.
+- Reason for the request: security review of the repository (2026-12-08): a visitor can write terminal codes in an Odoo log line; they were sent to the terminal of the administrator.
+- Changes: new function printable, applied to the lines of journalctl (analysis and --by-hour). test_app_log_check.py: new test.
+- Bugs fixed: symptom: title of the terminal changed or screen erased by a log line; diagnosis: journalctl -o cat gives the raw text; correction: shown as \x1b.
+- Safeguards and edge cases: tab and end of line kept; accents unchanged.
+- Checks performed: test_app_log_check, ruff.
+- Action required: none.
+
 ### 2.30.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.
@@ -960,6 +970,26 @@ Earlier history was archived outside this repository when this file was created.
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.31.20261208.135555 - Help and messages in one language only
+
+- Title: the help, the language question and the error of -c show one language only.
+- Reason for the request: the administrator wants each text in English only or in French only, never both on the same line.
+- Changes: `aide()`: each option line holds "OPTION French @@ English" and only the description in the display language is shown (the English of --anonymize and --sqli-from completed: what is replaced, the date format); "Usage :" / "Usage:" by language; the first question "Langue des messages et des rapports / messages and reports language" goes through `t`; "option -c : fichier attendu / file expected" (shown before the language is chosen) picks French or English from NGINX_TOOLS_LANG, LC_ALL, LC_MESSAGES or LANG. Help blocks of doc/fr and doc/en 28-collect-all-advise.md resynchronized. Version set to 1.31.20261208.135555.
+- Bugs fixed: none.
+- Safeguards and edge cases: option names unchanged (English); the description always starts at the same column, so the help stays aligned in both languages.
+- Checks performed: bash -n; ShellCheck 0.11.0 (0 finding); --help in French and with --lang en; -c without a file with LANG French and English; test_collect_all_advise OK.
+- Action required: none.
+
+### 1.30.20261208.090340 - An impossible date no longer stops the SQL injection analysis
+
+- Title: An impossible date no longer stops the SQL injection analysis.
+- Reason for the request: security review of the repository (2026-12-08): a name such as 2026-99-99 99:99:99 typed by a visitor made the analysis of the evidence fail.
+- Changes: PY_SQLI: new function epoch, used for the dates of odoo-sql-maint, of the Odoo journal and of the nginx logs. test_collect_all_advise.py: impossible dates added to the main test.
+- Bugs fixed: symptom: evidence analysis failed, no verdict; diagnosis: ValueError not handled; correction: the impossible date is ignored, the rest of the line is read.
+- Safeguards and edge cases: an nginx line without a valid date is left out (its time is unknown).
+- Checks performed: test_collect_all_advise, ShellCheck.
+- Action required: none.
 
 ### 1.29.20261207.081148 - Common options --menu and --theme, error report, test conventions
 
