@@ -1,0 +1,872 @@
+# Traduction en anglais des messages de nginx-link-page.sh (msgid = fragment français du code, msgstr = traduction).
+# Format PO standard : Poedit, Weblate, Crowdin... Un msgstr vide = non traduit ; identique au msgid = valable dans les deux langues.
+# Les fragments sont des morceaux de phrases : garder les espaces de début et de fin, et l'ordre des morceaux.
+# Les lignes identiques au msgid sont les textes qui ne sont pas des messages (contenu des pages, fichiers générés, listes de valeurs, menus).
+msgid ""
+msgstr ""
+"Project-Id-Version: nginx-link-page.sh\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "/apps/_config.py introuvable"
+msgstr "/apps/_config.py not found"
+
+msgid "amber, arctic, aurora, auto, berry, blossom, boreal, console, dark, lavender, light, ls-aurora, ls-dark, ls-dawn, ls-misty-rain, maple, pastel, photo, quebec, retro, river, rosegold, solar, sunset, terminal, tux ou winter ; all : tous, l'un après l'autre"
+msgstr "amber, arctic, aurora, auto, berry, blossom, boreal, console, dark, lavender, light, ls-aurora, ls-dark, ls-dawn, ls-misty-rain, maple, pastel, photo, quebec, retro, river, rosegold, solar, sunset, terminal, tux or winter ; all: all, one after the other"
+
+msgid ".sh [OPTION]..."
+msgstr ".sh [OPTION]..."
+
+msgid "Construit et installe une ou plusieurs pages de liens sur le site Odoo, à partir du fichier de configuration."
+msgstr "Builds and installs one or more link pages on the Odoo site, from the configuration file."
+
+msgid "                affiche le journal des modifications"
+msgstr "                show the change log"
+
+msgid "                    vérifie la configuration, n'écrit rien (défaut)"
+msgstr "                    check the configuration, writes nothing (default)"
+
+msgid "Options (ordre alphabétique) :"
+msgstr "Options (alphabetical order):"
+
+msgid "              demande chaque adresse des liens et signale les liens morts (404, sans réponse...)"
+msgstr "              request every link address and report the dead links (404, no answer...)"
+
+msgid "          lit SEUL ce fichier"
+msgstr "          read ONLY this file"
+
+msgid "             vérifie la configuration (refus s'il y a un problème), la réécrit d'après le nouveau modèle en gardant ses valeurs (copie FICHIER.bak-...), puis quitte"
+msgstr "             check the configuration (refused when there is a problem), rewrite it from the new template keeping its values (copy FILE.bak-...), then exit"
+
+msgid "                 affiche cette aide"
+msgstr "                 show this help"
+
+msgid "                     crée la configuration depuis le modèle"
+msgstr "                     create the configuration from the template"
+
+msgid "                langue des messages : fr ou en"
+msgstr "                message language: fr or en"
+
+msgid "                     menu interactif des opérations courantes (dialog si installé ; terminal requis)"
+msgstr "                     interactive menu of the common operations (dialog if installed; terminal required)"
+
+msgid "      ajoute ou change le mot de passe de USER dans le groupe d'accès GROUP (LINK_n_ACCESS) ; saisie cachée, deux fois, 12 caractères au moins (root)"
+msgstr "      add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)"
+
+msgid " retire USER du groupe d'accès GROUP (root)"
+msgstr " remove USER from the access group GROUP (root)"
+
+msgid "            groupes d'accès et leurs comptes (jamais les mots de passe)"
+msgstr "            access groups and their accounts (never the passwords)"
+
+msgid "               rapport d'erreurs à copier-coller à la fin"
+msgstr "               error report to copy and paste at the end"
+
+msgid "                 remet les pages et le fragment nginx d'avant le dernier --update"
+msgstr "                 put back the pages and the nginx snippet of before the last --update"
+
+msgid "                    visites (provenance, par jour) et clics de chaque lien, lus dans les journaux d'accès de nginx"
+msgstr "                    visits (origin, per day) and clicks of each link, read in the nginx access logs"
+
+msgid "                  thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)"
+msgstr "                  color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)"
+
+msgid "                   installe ou met à jour les pages, et les paquets qui manquent : git, curl, python3, qrencode (root, confirmation)"
+msgstr "                   install or update the pages, and the missing packages: git, curl, python3, qrencode (root, confirmation)"
+
+msgid "              affiche chaque commande externe lancée"
+msgstr "              show each external command run"
+
+msgid "                  affiche la version"
+msgstr "                  show the version"
+
+msgid "                      avec --update : sans question"
+msgstr "                      with --update: no question"
+
+msgid "Configuration lue : /etc/default/"
+msgstr "Configuration read: /etc/default/"
+
+msgid ".conf (le dernier gagne), ou seulement -c FILE."
+msgstr ".conf (the last one wins), or only -c FILE."
+
+msgid "Clés (voir doc/fr/nginx-link-page.conf.example, section 5) :"
+msgstr "Keys (see doc/en/nginx-link-page.conf.example, section 5):"
+
+msgid "  SITE_* (contenu partagé), LINK_n_* (liens : ICON, ICON_DARK, LABEL, LABEL_EN, MENU, PAGES, URL),"
+msgstr "  SITE_* (shared content), LINK_n_* (links: ICON, ICON_DARK, LABEL, LABEL_EN, MENU, PAGES, URL),"
+
+msgid "  TITLE_EN : une page par bloc) ; une clé inconnue est refusée"
+msgstr "  TITLE_EN: one page per block); an unknown key is refused"
+
+msgid "/doc/en/nginx-link-page.conf.example"
+msgstr "/doc/en/nginx-link-page.conf.example"
+
+msgid "modele introuvable : "
+msgstr "template not found: "
+
+msgid "ecriture impossible dans "
+msgstr "cannot write to "
+
+msgid " : lancer avec sudo"
+msgstr ": run with sudo"
+
+msgid "Aucune configuration trouvee : le modele a ete copie dans "
+msgstr "No configuration found: the template was copied to "
+
+msgid "  Remplissez ce fichier (decommenter les lignes utiles), puis relancez. Rien n'a ete installe."
+msgstr "  Fill in this file (uncomment the lines you need), then run again. Nothing was installed."
+
+msgid "configuration creee : "
+msgstr "configuration created: "
+
+msgid "  Ensuite : editer ce fichier (decommenter les lignes utiles), puis --check, puis --update --yes."
+msgstr "  Next: edit this file (uncomment the lines you need), then --check, then --update --yes."
+
+msgid "--check|Vérifier la configuration (n'écrit rien)|Check the configuration (writes nothing)|0"
+msgstr "--check|Vérifier la configuration (n'écrit rien)|Check the configuration (writes nothing)|0"
+
+msgid "--check-links|Vérifier les liens (liens morts)|Check the links (dead links)|0"
+msgstr "--check-links|Vérifier les liens (liens morts)|Check the links (dead links)|0"
+
+msgid "--stats|Statistiques des clics|Click statistics|0"
+msgstr "--stats|Statistiques des clics|Click statistics|0"
+
+msgid "--update|Installer ou mettre à jour la page|Install or update the page|1"
+msgstr "--update|Installer ou mettre à jour la page|Install or update the page|1"
+
+msgid "Changelog introuvable : "
+msgstr "Changelog not found: "
+
+msgid "Argument inconnu : "
+msgstr "Unknown argument: "
+
+msgid "css fonts images js index.html autre.html en fr qr.svg qr.png contact.vcf"
+msgstr "css fonts images js index.html autre.html en fr qr.svg qr.png contact.vcf"
+
+msgid "aucun groupe d'accès ("
+msgstr "no access group ("
+
+msgid "les mots de passe sont lus par nginx : lancer avec sudo."
+msgstr "the passwords are read by nginx: run with sudo."
+
+msgid " : lettres minuscules, chiffres et -, 32 au plus"
+msgstr ": lower-case letters, digits and -, 32 at most"
+
+msgid " : lettres, chiffres et . _ @ -, 64 au plus"
+msgstr ": letters, digits and . _ @ -, 64 at most"
+
+msgid " : pas dans le groupe "
+msgstr ": not in the group "
+
+msgid "retiré du groupe"
+msgstr "removed from the group"
+
+msgid "openssl absent (sudo apt install openssl)"
+msgstr "openssl not found (sudo apt install openssl)"
+
+msgid "Mot de passe de "
+msgstr "Password of "
+
+msgid "Encore une fois : "
+msgstr "Once more: "
+
+msgid "les deux saisies diffèrent : rien n'est changé"
+msgstr "the two entries differ: nothing is changed"
+
+msgid "mot de passe de 12 à 128 caractères : rien n'est changé"
+msgstr "password of 12 to 128 characters: nothing is changed"
+
+msgid "openssl passwd en échec"
+msgstr "openssl passwd failed"
+
+msgid "mot de passe enregistré dans le groupe"
+msgstr "password saved in the group"
+
+msgid "Aucun rechargement de nginx n'est nécessaire : le fichier est lu à chaque demande."
+msgstr "No reload of nginx is needed: the file is read at each request."
+
+msgid "--rollback écrit dans les dossiers des pages : lancer avec sudo."
+msgstr "--rollback writes to the page folders: run with sudo."
+
+msgid "aucune version précédente ("
+msgstr "no previous version ("
+
+msgid "Version précédente du "
+msgstr "Previous version of "
+
+msgid "fichiers communs remis : "
+msgstr "shared files put back: "
+
+msgid "nginx -t réussi, nginx rechargé"
+msgstr "nginx -t passed, nginx reloaded"
+
+msgid "nginx -t refuse la configuration après le retour arrière"
+msgstr "nginx -t refuses the configuration after the rollback"
+
+msgid " fr en es de it pt nl "
+msgstr " fr en es de it pt nl "
+
+msgid " est une adresse d'Odoo (ex. /r : liens suivis des courriels) ; choisir un autre chemin"
+msgstr " is an address of Odoo (e.g. /r: tracked links of the e-mails); choose another path"
+
+msgid "Installation des paquets : "
+msgstr "Installing packages: "
+
+msgid "installation en échec : lancer « sudo apt-get install "
+msgstr "installation failed: run \"sudo apt-get install "
+
+msgid " » et lire l'erreur"
+msgstr "\" and read the error"
+
+msgid "installé : "
+msgstr "installed: "
+
+msgid " écrite deux fois ("
+msgstr " written twice ("
+
+msgid ") : seule la dernière ligne compte ; renuméroter ou supprimer l'autre"
+msgstr "): only the last line counts; renumber or delete the other"
+
+msgid " : lu comme « photo » (thème générique) ; image de fond : PAGE_"
+msgstr ": read as \"photo\" (generic theme); background image: PAGE_"
+
+msgid "_BACKGROUND=… (URL, chemin ou file:/CHEMIN)"
+msgstr "_BACKGROUND=... (URL, path or file:/PATH)"
+
+msgid " : ligne ignorée, pas de forme CLE=VALEUR"
+msgstr ": line ignored, not a KEY=VALUE form"
+
+msgid " (clé inconnue, "
+msgstr " (unknown key, "
+
+msgid "SITE_BASE_URL doit être une adresse https://"
+msgstr "SITE_BASE_URL must be an https:// address"
+
+msgid " : adresse courriel invalide"
+msgstr ": invalid e-mail address"
+
+msgid " : numéro invalide (chiffres, espaces, + ( ) . -)"
+msgstr ": invalid number (digits, spaces, + ( ) . -)"
+
+msgid "SITE_VCARD_URL : adresse https:// attendue"
+msgstr "SITE_VCARD_URL: https:// address expected"
+
+msgid "SITE_NEWSLETTER_URL : adresse https:// ou chemin relatif du formulaire d'inscription"
+msgstr "SITE_NEWSLETTER_URL: https:// address or relative path of the sign-up form"
+
+msgid "SITE_TITLE absent"
+msgstr "SITE_TITLE missing"
+
+msgid " (fr ou en)"
+msgstr " (fr or en)"
+
+msgid "SITE_LOGO_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL"
+msgstr "SITE_LOGO_URL must be an https:// address or a path with SITE_BASE_URL"
+
+msgid "SITE_SHARE_IMAGE_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL"
+msgstr "SITE_SHARE_IMAGE_URL must be an https:// address or a path with SITE_BASE_URL"
+
+msgid "SITE_SHARE_IMAGE_URL demande SITE_BASE_URL (l'aperçu exige l'adresse publique complète de l'image)"
+msgstr "SITE_SHARE_IMAGE_URL needs SITE_BASE_URL (the preview requires the full public address of the image)"
+
+msgid " sans lien précédent (pas de trou)"
+msgstr " without a previous link (no gap)"
+
+msgid " : le lien "
+msgstr ": the link "
+
+msgid " n'existe pas (LINK_"
+msgstr " does not exist (LINK_"
+
+msgid " : un lien ne peut pas être dans son propre menu"
+msgstr ": a link cannot be in its own menu"
+
+msgid "_MENU : le lien "
+msgstr "_MENU: the link "
+
+msgid " est un menu : un menu ne peut pas être dans un autre menu (un seul niveau)"
+msgstr " is a menu: a menu cannot be in another menu (one level only)"
+
+msgid "_URL : le lien "
+msgstr "_URL: the link "
+
+msgid " est un menu (LINK_n_MENU="
+msgstr " is a menu (LINK_n_MENU="
+
+msgid ") : il n'a pas d'adresse, retirer LINK_"
+msgstr "): it has no address, remove LINK_"
+
+msgid "_STYLE=icon : un menu ou un lien de menu ne peut pas être une icône de la rangée"
+msgstr "_STYLE=icon: a menu or a menu link cannot be an icon of the row"
+
+msgid "_PAGES : le lien "
+msgstr "_PAGES: the link "
+
+msgid " est dans un menu : il va sur les pages de son menu (LINK_"
+msgstr " is in a menu: it goes to the pages of its menu (LINK_"
+
+msgid "_LABEL vide ou trop long (80 caractères au plus)"
+msgstr "_LABEL empty or too long (80 characters at most)"
+
+msgid "_LABEL_EN trop long (80 caractères au plus)"
+msgstr "_LABEL_EN too long (80 characters at most)"
+
+msgid "_URL doit être une adresse https:// ou un chemin relatif (SITE_BASE_URL, ou un seul certificat sur le serveur)"
+msgstr "_URL must be an https:// address or a relative path (SITE_BASE_URL, or a single certificate on the server)"
+
+msgid " : builtin:NOM ou https://"
+msgstr ": builtin:NAME or https://"
+
+msgid "_IMAGE : adresse https:// ou chemin relatif d'une image (PNG, JPEG, WebP, SVG)"
+msgstr "_IMAGE: https:// address or relative path of an image (PNG, JPEG, WebP, SVG)"
+
+msgid "aucun lien (LINK_1_LABEL et LINK_1_URL)"
+msgstr "no link (LINK_1_LABEL and LINK_1_URL)"
+
+msgid " sans page précédente (pas de trou)"
+msgstr " without a previous page (no gap)"
+
+msgid "aucune page (PAGE_1_PATH, PAGE_1_DIR)"
+msgstr "no page (PAGE_1_PATH, PAGE_1_DIR)"
+
+msgid " : numéros de page N, N-M, séparés par des virgules, ou all (ex. 2-4 ou 1,3)"
+msgstr ": page numbers N, N-M, separated by commas, or all (e.g. 2-4 or 1,3)"
+
+msgid " : la page "
+msgstr ": the page "
+
+msgid " n'existe pas (pages : "
+msgstr " does not exist (pages: "
+
+msgid "aucune"
+msgstr "none"
+
+msgid " (normal, featured ou icon)"
+msgstr " (normal, featured or icon)"
+
+msgid " : le lien ne serait jamais affiché"
+msgstr ": the link would never be shown"
+
+msgid " : nombre d'événements de 0 à 10"
+msgstr ": number of events from 0 to 10"
+
+msgid " (yes ou no)"
+msgstr " (yes or no)"
+
+msgid " : date AAAA-MM-JJ ou AAAA-MM-JJ HH:MM attendue"
+msgstr ": date YYYY-MM-DD or YYYY-MM-DD HH:MM expected"
+
+msgid "SITE_COUNTDOWN_LABEL : nom de l'événement du compte à rebours manquant"
+msgstr "SITE_COUNTDOWN_LABEL: name of the countdown event missing"
+
+msgid "SITE_COUNTDOWN_URL : adresse https:// attendue"
+msgstr "SITE_COUNTDOWN_URL: https:// address expected"
+
+msgid " : adresse https:// du site Odoo (par défaut SITE_BASE_URL)"
+msgstr ": https:// address of the Odoo site (default SITE_BASE_URL)"
+
+msgid "EVENTS_ODOO_DB : base de données Odoo manquante (PAGE_n_EVENTS)"
+msgstr "EVENTS_ODOO_DB: Odoo database missing (PAGE_n_EVENTS)"
+
+msgid "EVENTS_ODOO_LOGIN : compte Odoo en lecture seule manquant (PAGE_n_EVENTS)"
+msgstr "EVENTS_ODOO_LOGIN: read-only Odoo account missing (PAGE_n_EVENTS)"
+
+msgid " : fichier absent (la clé d'API seule, chmod 600)"
+msgstr ": file missing (the API key only, chmod 600)"
+
+msgid " : lisible par d'autres comptes : chmod 600"
+msgstr ": readable by other accounts: chmod 600"
+
+msgid " : aucun lien ne va sur cette page (voir les LINK_n_PAGES)"
+msgstr ": no link goes to this page (see LINK_n_PAGES)"
+
+msgid "ENGINE=linkstack : moteur réservé, pas encore pris en charge (PHP/Laravel + base de données)"
+msgstr "ENGINE=linkstack: engine reserved, not yet supported (PHP/Laravel + database)"
+
+msgid " (moteurs pris en charge / supported: "
+msgstr " (supported engines: "
+
+msgid " (ex. /links/ ou /links2/)"
+msgstr " (e.g. /links/ or /links2/)"
+
+msgid " déjà utilisé (majuscules et minuscules confondues)"
+msgstr " already used (upper and lower case alike)"
+
+msgid " (chemin absolu, pas /)"
+msgstr " (absolute path, not /)"
+
+msgid " imbriqué avec un autre dossier"
+msgstr " nested with another folder"
+
+msgid " : nombre de secondes de 3 à 3600"
+msgstr ": number of seconds from 3 to 3600"
+
+msgid "SCRIPT=yes (le script de la page change le thème)"
+msgstr "SCRIPT=yes (the page script changes the theme)"
+
+msgid " : un seul thème ici ; pour le bouton Thème, écrire "
+msgstr ": only one theme here; for the Theme button, write "
+
+msgid " (avec un S)"
+msgstr " (with an S)"
+
+msgid " absent (livré avec le dépôt)"
+msgstr " missing (shipped with the repository)"
+
+msgid " : fichier absent ("
+msgstr ": file missing ("
+
+msgid "BACKGROUND : https://, chemin relatif ou file:/CHEMIN d'une image (PNG, JPEG, WebP, SVG)"
+msgstr "BACKGROUND: https://, relative path or file:/PATH of an image (PNG, JPEG, WebP, SVG)"
+
+msgid "BACKGROUND : sert seulement au thème photo (PAGE_n_THEME ou PAGE_n_THEMES)"
+msgstr "BACKGROUND: used only by the photo theme (PAGE_n_THEME or PAGE_n_THEMES)"
+
+msgid "THEME=photo : sans "
+msgstr "THEME=photo: without "
+
+msgid " (pale ou plain)"
+msgstr " (pale or plain)"
+
+msgid "/linkstack.css absent (livré avec le dépôt)"
+msgstr "/linkstack.css missing (shipped with the repository)"
+
+msgid " (fr, en, fr,en ou en,fr)"
+msgstr " (fr, en, fr,en or en,fr)"
+
+msgid " (default ou brand)"
+msgstr " (default or brand)"
+
+msgid " (none, soft ou rounded)"
+msgstr " (none, soft or rounded)"
+
+msgid " (vide ou couleur #RRGGBB)"
+msgstr " (empty or color #RRGGBB)"
+
+msgid "THEMES : thème inconnu « "
+msgstr "THEMES: unknown theme \""
+
+msgid ", ou all)"
+msgstr ", or all)"
+
+msgid "SCRIPT=yes (le script de la page demande à Odoo qui est connecté)"
+msgstr "SCRIPT=yes (the page script asks Odoo who is logged in)"
+
+msgid "VCARD=yes : SITE_VCARD_EMAIL, SITE_VCARD_PHONE ou SITE_VCARD_URL à remplir"
+msgstr "VCARD=yes: SITE_VCARD_EMAIL, SITE_VCARD_PHONE or SITE_VCARD_URL to fill in"
+
+msgid "QR=yes : qrencode absent (sudo apt install qrencode, ou sudo nginx-link-page.sh --update l'installe)"
+msgstr "QR=yes: qrencode missing (sudo apt install qrencode, or sudo nginx-link-page.sh --update installs it)"
+
+msgid "QR=yes : adresse publique inconnue : SITE_BASE_URL (ou un seul certificat sur le serveur)"
+msgstr "QR=yes: public address unknown: SITE_BASE_URL (or a single certificate on the server)"
+
+msgid " : dans "
+msgstr ": in "
+
+msgid " : déjà le chemin d'une page"
+msgstr ": already the path of a page"
+
+msgid " : imbriqué avec le dossier d'une page ("
+msgstr ": nested with the folder of a page ("
+
+msgid " : dossier non vide qui n'a pas été créé par ce programme (--update le remplace) : choisir un dossier vide ou nouveau"
+msgstr ": non-empty folder not created by this program (--update replaces it): choose an empty or new folder"
+
+msgid "configuration"
+msgstr "configuration"
+
+msgid "défaut"
+msgstr "default"
+
+msgid " : odoo, ou odoo:XMLID d'un groupe Odoo (ex. odoo:base.group_user)"
+msgstr ": odoo, or odoo:XMLID of an Odoo group (e.g. odoo:base.group_user)"
+
+msgid " : nom de groupe : lettres minuscules, chiffres et -, 32 au plus"
+msgstr ": group name: lower-case letters, digits and -, 32 at most"
+
+msgid "_ACCESS : le lien est dans le menu LINK_"
+msgstr "_ACCESS: the link is in the menu LINK_"
+
+msgid "_ACCESS sur le menu (tous ses liens sont alors protégés)"
+msgstr "_ACCESS on the menu (all its links are then protected)"
+
+msgid " : aucun compte dans ce groupe : sudo "
+msgstr ": no account in this group: sudo "
+
+msgid " NOM ("
+msgstr " NAME ("
+
+msgid " : chemin sur le même site, ex. /rlq/session/me"
+msgstr ": path on the same site, e.g. /rlq/session/me"
+
+msgid "détectée : "
+msgstr "detected: "
+
+msgid " : adresse http(s)://HÔTE[:PORT]/CHEMIN d'Odoo vue du serveur (ex. http://127.0.0.1:8069/rlq/session/check)"
+msgstr ": http(s)://HOST[:PORT]/PATH address of Odoo as seen from the server (e.g. http://127.0.0.1:8069/rlq/session/check)"
+
+msgid " : 404 : installer le module rlq_session_check (dépôt rlq-odoo-addons) dans Odoo"
+msgstr ": 404: install the rlq_session_check module (rlq-odoo-addons repository) in Odoo"
+
+msgid " : réponse "
+msgstr ": response "
+
+msgid " (401 attendu ; tant qu'Odoo ne répond pas 204, les liens réservés aux membres sont refusés)"
+msgstr " (401 expected; as long as Odoo does not answer 204, the links reserved for members are refused)"
+
+msgid " : imbriqué avec "
+msgstr ": nested with "
+
+msgid "Configuration lue : aucune (valeurs par défaut)"
+msgstr "Configuration read: none (default values)"
+
+msgid "  Base des chemins relatifs : "
+msgstr "  Base of relative paths: "
+
+msgid "  Fichiers communs : "
+msgstr "  Shared files: "
+
+msgid "  Liens protégés : "
+msgstr "  Protected links: "
+
+msgid " (mot de passe : "
+msgstr " (password: "
+
+msgid "le mot de passe passe par HTTPS : avec Cloudflare, le mode SSL/TLS doit être « Full (strict) » (jamais « Flexible »)"
+msgstr "the password goes over HTTPS: with Cloudflare, the SSL/TLS mode must be \"Full (strict)\" (never \"Flexible\")"
+
+msgid ") : renuméroter ou supprimer l'autre ligne"
+msgstr "): renumber or delete the other line"
+
+msgid ".sh --init cree la configuration a partir du modele."
+msgstr ".sh --init creates the configuration from the template."
+
+msgid "Fusion refusée, rien n'est modifié : corriger d'abord ces problèmes, puis relancer --config-merge (--check pour vérifier)."
+msgstr "Merge refused, nothing is changed: fix these problems first, then run --config-merge again (--check to verify)."
+
+msgid "fichier absent ou illisible : "
+msgstr "file missing or unreadable: "
+
+msgid "fichier trop gros (plus de "
+msgstr "file too large (more than "
+
+msgid "le serveur repond HTTP "
+msgstr "the server answers HTTP "
+
+msgid "serveur injoignable ou certificat refuse (curl "
+msgstr "server unreachable or certificate refused (curl "
+
+msgid "echec du telechargement (curl "
+msgstr "download failed (curl "
+
+msgid "ce n'est pas une image PNG, JPEG, WebP ou SVG"
+msgstr "it is not a PNG, JPEG, WebP or SVG image"
+
+msgid "affiché aujourd'hui"
+msgstr "shown today"
+
+msgid "caché aujourd'hui"
+msgstr "hidden today"
+
+msgid "configuration valide"
+msgstr "configuration valid"
+
+msgid " [mot de passe : "
+msgstr " [password: "
+
+msgid "aucun journal d'accès ("
+msgstr "no access log ("
+
+msgid "journal illisible (lancer avec sudo) : "
+msgstr "log unreadable (run with sudo): "
+
+msgid "Statistiques (journaux : "
+msgstr "Statistics (logs: "
+
+msgid " fichier(s), "
+msgstr " file(s), "
+
+msgid " adresses) ; robots écartés : "
+msgstr " addresses); robots excluded: "
+
+msgid "    Par jour (visites / clics), 14 derniers jours :"
+msgstr "    Per day (visits / clicks), last 14 days:"
+
+msgid "    Clics : non comptés (PAGE_"
+msgstr "    Clicks: not counted (PAGE_"
+
+msgid "    aucun clic"
+msgstr "    no click"
+
+msgid "curl absent"
+msgstr "curl missing"
+
+msgid "Vérification des liens :"
+msgstr "Link check:"
+
+msgid " : le site refuse les robots ou demande une connexion : à vérifier dans un navigateur"
+msgstr ": the site refuses robots or asks for a login: check in a browser"
+
+msgid "pas de réponse "
+msgstr "no answer "
+
+msgid " : adresse, nom de domaine ou certificat à vérifier"
+msgstr ": address, domain name or certificate to check"
+
+msgid " : lien mort ou en erreur"
+msgstr ": dead or failing link"
+
+msgid " lien(s) mort(s) ou en erreur, "
+msgstr " dead or failing link(s), "
+
+msgid " à vérifier à la main"
+msgstr " to check by hand"
+
+msgid "aucun lien mort"
+msgstr "no dead link"
+
+msgid " à vérifier à la main)"
+msgstr " to check by hand)"
+
+msgid "paquets absents : "
+msgstr "missing packages: "
+
+msgid " (sudo nginx-link-page.sh --update les installe)"
+msgstr " (sudo nginx-link-page.sh --update installs them)"
+
+msgid "Rien n'a ete modifie (--check). Lancer avec --update (root) pour installer."
+msgstr "Nothing was changed (--check). Run with --update (root) to install."
+
+msgid "--update ecrit dans les dossiers des pages et dans "
+msgstr "--update writes to the page folders and to "
+
+msgid " : lancer avec sudo."
+msgstr ": run with sudo."
+
+msgid "  Paquets à installer : "
+msgstr "  Packages to install: "
+
+msgid "paquets absents et "
+msgstr "missing packages and "
+
+msgid " introuvable : installer "
+msgstr " not found: install "
+
+msgid "pas de terminal : ajouter --yes pour confirmer."
+msgstr "no terminal: add --yes to confirm."
+
+msgid " écrit dans "
+msgstr " written to "
+
+msgid " : à ajouter dans la configuration (fichier non modifiable) : "
+msgstr ": to add to the configuration (file not editable): "
+
+msgid " absent"
+msgstr " missing"
+
+msgid "clonage de LittleLink "
+msgstr "cloning LittleLink "
+
+msgid "inconnu"
+msgstr "unknown"
+
+msgid " different du commit epingle : refuse."
+msgstr " differs from the pinned commit: refused."
+
+msgid "/ absent"
+msgstr "/ missing"
+
+msgid " different du commit epingle : non utilise."
+msgstr " differs from the pinned commit: not used."
+
+msgid "LittleLink Extended : css/brands-extended.css ou images/icons-extended/ absent : non utilise."
+msgstr "LittleLink Extended: css/brands-extended.css or images/icons-extended/ missing: not used."
+
+msgid " non telechargeable (reseau ?) : pages construites sans ses icones."
+msgstr " not downloadable (network?): pages built without its icons."
+
+msgid "logo non telechargeable ou pas une image : "
+msgstr "logo not downloadable or not an image: "
+
+msgid "image d'apercu non telechargeable ou pas une image : "
+msgstr "preview image not downloadable or not an image: "
+
+msgid "SITE_SHARE_IMAGE_URL : image SVG refusee par les reseaux sociaux ; fournir un PNG ou un JPEG (1200 x 627 conseille)"
+msgstr "SITE_SHARE_IMAGE_URL: SVG image refused by social networks; provide a PNG or a JPEG (1200 x 627 recommended)"
+
+msgid "apercu sur les reseaux sociaux : logo utilise (SITE_SHARE_IMAGE_URL absent ; image de 1200 x 627 conseillee)"
+msgstr "social networks preview: logo used (SITE_SHARE_IMAGE_URL missing; 1200 x 627 image recommended)"
+
+msgid "apercu sur les reseaux sociaux : aucune image (definir SITE_SHARE_IMAGE_URL et SITE_BASE_URL)"
+msgstr "social networks preview: no image (set SITE_SHARE_IMAGE_URL and SITE_BASE_URL)"
+
+msgid "icone integree inconnue : "
+msgstr "unknown built-in icon: "
+
+msgid "icone non telechargeable ou pas une image : "
+msgstr "icon not downloadable or not an image: "
+
+msgid "vignette non téléchargeable ou pas une image : "
+msgstr "thumbnail not downloadable or not an image: "
+
+msgid "événements Odoo ("
+msgstr "Odoo events ("
+
+msgid "événements Odoo non lus, section omise ("
+msgstr "Odoo events not read, section omitted ("
+
+msgid "aurore boréale"
+msgstr "aurore boréale"
+
+msgid "forêt boréale"
+msgstr "forêt boréale"
+
+msgid "coucher de soleil"
+msgstr "coucher de soleil"
+
+msgid "écran ambre"
+msgstr "écran ambre"
+
+msgid "fleurs de cerisier"
+msgstr "fleurs de cerisier"
+
+msgid "Passer au thème "
+msgstr "Passer au thème "
+
+msgid "en cours"
+msgstr "in progress"
+
+msgid "dans "
+msgstr "in "
+
+msgid " jours"
+msgstr " days"
+
+msgid "      <section class=\"events\" aria-labelledby=\"events-title\">"
+msgstr "      <section class=\"events\" aria-labelledby=\"events-title\">"
+
+msgid "Prochains événements"
+msgstr "Prochains événements"
+
+msgid "      </section>"
+msgstr "      </section>"
+
+msgid "Réseaux sociaux"
+msgstr "Réseaux sociaux"
+
+msgid "Réservé aux membres connectés"
+msgstr "Réservé aux membres connectés"
+
+msgid "Accès réservé : mot de passe"
+msgstr "Accès réservé : mot de passe"
+
+msgid "mot de passe"
+msgstr "mot de passe"
+
+msgid "<!-- Genere par "
+msgstr "<!-- Genere par "
+
+msgid " a partir de la configuration. Ne pas editer a la main. -->"
+msgstr " a partir de la configuration. Ne pas editer a la main. -->"
+
+msgid "    <meta property=\"og:locale\" content=\"en\">"
+msgstr "    <meta property=\"og:locale\" content=\"en\">"
+
+msgid "\" data-done=\"Lien copié\">Partager</button>"
+msgstr "\" data-done=\"Lien copié\">Partager</button>"
+
+msgid "Ajouter à mes contacts"
+msgstr "Ajouter à mes contacts"
+
+msgid "Code QR de cette page"
+msgstr "Code QR de cette page"
+
+msgid " : aucun lien affiché aujourd'hui ("
+msgstr ": no link shown today ("
+
+msgid ", voir LINK_n_FROM et LINK_n_UNTIL)"
+msgstr ", see LINK_n_FROM and LINK_n_UNTIL)"
+
+msgid "_SWITCH=yes ignore : le bouton Theme (PAGE_"
+msgstr "_SWITCH=yes ignored: the Theme button (PAGE_"
+
+msgid "_THEMES) le remplace"
+msgstr "_THEMES) replaces it"
+
+msgid "_BACKGROUND : image non lisible : "
+msgstr "_BACKGROUND: image unreadable: "
+
+msgid "Français"
+msgstr "Français"
+
+msgid "code QR non créé (qrencode) : "
+msgstr "QR code not created (qrencode): "
+
+msgid "# Genere par "
+msgstr "# Genere par "
+
+msgid ".sh : ne pas editer a la main."
+msgstr ".sh : ne pas editer a la main."
+
+msgid "        add_header X-Content-Type-Options \"nosniff\" always;"
+msgstr "        add_header X-Content-Type-Options \"nosniff\" always;"
+
+msgid "version précédente gardée (--rollback) : "
+msgstr "previous version kept (--rollback): "
+
+msgid "copie impossible dans "
+msgstr "cannot copy to "
+
+msgid "fichiers communs installés dans "
+msgstr "shared files installed in "
+
+msgid "pages protégées installées dans "
+msgstr "protected pages installed in "
+
+msgid "plus aucun lien protégé : retiré "
+msgstr "no protected link left: removed "
+
+msgid "fichiers installes dans "
+msgstr "files installed in "
+
+msgid "nginx -t reussi mais rechargement impossible : systemctl status nginx --no-pager"
+msgstr "nginx -t passed but reload impossible: systemctl status nginx --no-pager"
+
+msgid ".sh : liens dates (LINK_n_FROM, LINK_n_UNTIL) ou evenements Odoo (PAGE_n_EVENTS), pages reconstruites chaque jour. Ne pas editer a la main."
+msgstr ".sh : liens dates (LINK_n_FROM, LINK_n_UNTIL) ou evenements Odoo (PAGE_n_EVENTS), pages reconstruites chaque jour. Ne pas editer a la main."
+
+msgid "liens datés ou événements : pages reconstruites chaque jour à 00:05 ("
+msgstr "dated links or events: pages rebuilt every day at 00:05 ("
+
+msgid "plus de lien daté ni d'événement : tâche quotidienne retirée ("
+msgstr "no more dated link or event: daily task removed ("
+
+msgid "nginx -t refuse la configuration : ancien fragment restaure, nginx NON recharge"
+msgstr "nginx -t refuses the configuration: old snippet restored, nginx NOT reloaded"
+
+msgid "Configuration lue : "
+msgstr "Configuration read: "
+
+msgid "Site : "
+msgstr "Site: "
+
+msgid " liens"
+msgstr " links"
+
+msgid "Astuce : "
+msgstr "Tip: "
+
+msgid " : "
+msgstr ": "
+
+msgid "comme --stats"
+msgstr "same as --stats"
+
+msgid "Usage : "
+msgstr "Usage: "
+
+msgid ".conf puis ~/."
+msgstr ".conf then ~/."

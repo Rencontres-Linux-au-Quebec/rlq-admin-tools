@@ -8476,6 +8476,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.65.20261208.215314 - English catalogue for the messages and the help
+
+- Title: the messages of nginx-link-page.sh are written in French only in the code; the English comes from a translation catalogue (lang/nginx-link-page.en.po), as in the other programs.
+- Reason for the request: the administrator asked for the translation catalogue of nginx-link-page.sh (the one-language rule of 1.64 kept only 29 messages in English; the others had no English at all with --lang en).
+- Changes: nginx-link-page.sh: the French help is the only help in the code (the English block is removed); the bilingual helper m() is removed; `i18n_relancer` (apps/_i18n.sh) runs the program behind the translator apps/_traduire.py when --lang en or an English LANG is given (NGINX_LINK_PAGE_LANG in the configuration); the template copied by --init stays in the language of --lang (doc/en or doc/fr); the menu keeps its entries FR|EN (one language is chosen per run). Two strings written in both languages in the code are now French only (the shared site path, the "Configuration lue" line). New file lang/nginx-link-page.en.po: 287 entries, one per French fragment of the code; the entries identical to the French text are the content of the generated pages, the generated files, the menu entries and the lists of values, which are not program messages. nginx-tools-tests/test_i18n.py: nginx-link-page is listed in PROGRAMMES_BASH, so its catalogue is checked by the test suite.
+- Bugs fixed: none.
+- Safeguards and edge cases: options and configuration keys stay in English; the help and the messages follow the same rule as the other programs (--lang, then LANG / LC_ALL); without python3 or apps/_traduire.py, the program stays in French (as before); the site language (SITE_LANGUAGE, PAGE_n_LANGUAGES) is not changed by this version.
+- Checks performed: bash -n; the catalogue covers every French fragment of the code (test_i18n, test class of the bash programs); `--help`, `--check` and `--stats` with a sample configuration, with LANG=en_US.UTF-8 and in French.
+- Action required: none. Known limit: a count is shown as "1 links" in English (the translator does not change the plural).
+
 ### 1.64.20261208.134803 - Each message and the help in one language only
 
 - Title: the help and the messages that showed French and English on the same line ("français / English") are now in one language only.
