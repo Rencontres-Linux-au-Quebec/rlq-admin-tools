@@ -55,7 +55,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.7.20261208.135122"
+__version__ = "0.8.20261209.065633"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -892,7 +892,7 @@ def build_parser():
                              f"(default: OUTAGE_MARGIN of the configuration, else {OUTAGE_MARGIN_S})")
     parser.add_argument("--output", default=None, metavar="DIR", help=f"Folder of the results (default: {DEFAULT_OUTPUT})")
     parser.add_argument("--report-err", action="store_true",
-                        help="error report to copy and paste at the end")
+                        help="rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end")
     parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
                         help="color theme 0 to 4: 0 = terminal colors (default), 1 and 2 dark and light background, 3 and 4 high contrast (THEME)")
     parser.add_argument("-v", "--verbose", action="store_true",

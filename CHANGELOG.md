@@ -176,6 +176,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.8.20261209.065633 - Help of --report-err in both languages
+
+- Title: "rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end".
+- Reason: test_conventions.RapportErreurs failed in the user's run: every program's help must name the error report in French.
+- Changes: build_parser(): bilingual help of --report-err, like --menu. Files: linux-scores.py, CHANGELOG.md.
+- Bugs fixed: Symptom: test failure only. Diagnosis: the help of 0.7 was in English only. Fix: bilingual text.
+- Safeguards and edge cases: none.
+- Checks: test_conventions.RapportErreurs OK.
+- Action required: none.
+
 ### 0.7.20261208.135122 - Help of --report-err, --theme and --verbose in English only
 
 - Title: Help of --report-err, --theme and --verbose in English only.
