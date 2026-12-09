@@ -10865,6 +10865,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.17.20261209.065633 - --sudo-admins named in the configuration template
+
+- Title: the line SUDO_ADMINS of the template names the option --sudo-admins.
+- Reason: test_config_defaut.ModelesComplets failed: every option of the help must appear in doc/en/system-hardening.conf.example.
+- Changes: doc/en/system-hardening.conf.example and doc/fr/system-hardening.conf.example: "option --sudo-admins NAMES (commas or spaces)" on the line SUDO_ADMINS; doc/conf-history/system-hardening.history updated (python3 apps/_config.py --history system-hardening). Files: system-hardening.sh (version), doc/en/system-hardening.conf.example, doc/fr/system-hardening.conf.example, doc/conf-history/system-hardening.history, CHANGELOG.md.
+- Bugs fixed: Symptom: test failure only. Diagnosis: option added in 1.16 without its mention in the template. Fix: mention added.
+- Safeguards and edge cases: the line stays a comment: no key is set.
+- Checks: test_config_defaut, test_config_commune, test_system_hardening OK.
+- Action required: none.
+
 ### 1.16.20261208.221225 - Sudo roles: --sudo-admins option
 
 - Title: Sudo roles: --sudo-admins option, the accounts with full root set on the command line.
