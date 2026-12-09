@@ -49,7 +49,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.34.20261209.082058"
+__version__ = "1.35.20261209.083959"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -2687,31 +2687,38 @@ def repo_init_script(folder, name):
 
 
 def repo_init(args, names, running):
-    """1.34: --repo-init: clones or updates rlq-admin-tools (/opt/rlq-admin-tools) and rlq-odoo-addons (args.repo_odoo_dir) on this
-    host, or in the guests of --guests. Lists the plan, then asks « y » (--yes: no question; no terminal and no --yes: refused)."""
-    folders = [(SYNC_DEST_DEFAULT, "rlq-admin-tools"), (args.repo_odoo_dir or REPO_ODOO_DEFAULT, "rlq-odoo-addons")]
+    """1.35: --repo-init: clones or updates rlq-admin-tools (/opt/rlq-admin-tools) on this host or in the guests of --guests, and
+    rlq-odoo-addons (args.repo_odoo_dir) ONLY in the guests whose name contains « odoo » (never on the Proxmox host).
+    Lists the plan, then asks « y » (--yes: no question; no terminal and no --yes: refused)."""
+    admin = (SYNC_DEST_DEFAULT, "rlq-admin-tools")
+    odoo = (args.repo_odoo_dir or REPO_ODOO_DEFAULT, "rlq-odoo-addons")
     if args.guests:
-        targets = [(vmid, problem) for vmid, problem in resolve_guests(args.guests, names, running)]
+        targets = resolve_guests(args.guests, names, running)
         if not targets:
             eprint("ERROR: --repo-init: no guest given (--guests 101,105 or « all »).")
             return 2
     else:
         targets = [("host", "")]
     print("\nREPOSITORIES - clone or update to origin/main (local changes are never overwritten)")
-    for folder, name in folders:
-        print(f"  {name}: {folder}  <- {REPO_BASE_URL}/{name}.git")
-    todo = []
+    todo = []                                 # (vmid, kind, name, [(folder, repo)])
     for vmid, problem in targets:
         if vmid == "host":
-            todo.append((vmid, "host", "", ""))
+            todo.append((vmid, "host", "", [admin]))
             continue
         kind, name = names.get(vmid, ("?", ""))[:2]
+        who = f"{vmid} ({name or '?'})"
         if problem:
-            print(f"  {tag('warn')} {vmid} ({name or '?'}): left out — {problem}")
+            print(f"  {tag('warn')} {who}: left out - {problem}")
             continue
-        todo.append((vmid, kind, name, ""))
+        repos = [admin] + ([odoo] if "odoo" in name.lower() else [])
+        todo.append((vmid, kind, name, repos))
+        if len(repos) == 1:
+            print(f"  {who}: not an Odoo container, rlq-odoo-addons left out")
     if not todo:
         return 2
+    for vmid, kind, name, repos in todo:
+        for folder, repo in repos:
+            print(f"  {'this host' if vmid == 'host' else vmid}: {repo} -> {folder}  <- {REPO_BASE_URL}/{repo}.git")
     if not args.yes:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             eprint("ERROR: --repo-init asks before changing anything: run it in a terminal or add --yes.")
@@ -2724,9 +2731,9 @@ def repo_init(args, names, running):
             print("  Nothing changed.")
             return 2
     failures = 0
-    for vmid, kind, name, _ in todo:
+    for vmid, kind, name, repos in todo:
         who = "this host" if vmid == "host" else f"{vmid} ({name or '?'})"
-        for folder, repo in folders:
+        for folder, repo in repos:
             script = repo_init_script(folder, repo)
             if vmid == "host":
                 try:

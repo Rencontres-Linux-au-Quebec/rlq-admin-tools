@@ -4198,6 +4198,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## host-perf-audit.py
 
+### 1.35.20261209.083959 - rlq-odoo-addons only in the Odoo containers
+
+- Motif: Martial asked that rlq-odoo-addons be copied only to the Odoo containers, not to every guest nor to the Proxmox host.
+- Changes: repo_init decides the repositories per target. This host and the guests without « odoo » in their name get rlq-admin-tools only; a guest whose name contains « odoo » (case ignored) also gets rlq-odoo-addons. The plan shows which guests are left out for that reason. Files touched: host-perf-audit.py.
+- Bugs corrected: 1.34 cloned rlq-odoo-addons on this host too, which is not an Odoo container. Symptom: /opt/rlq-odoo-addons created on the Proxmox host. Diagnosis: repo_init applied the two repositories to every target. Correction: the rule above.
+- Guards and edge cases: the name test is the only criterion (the PVE name of the guest); a container named differently from its role is not detected and must be renamed or left out of --guests. The refusal rules of 1.34 are unchanged.
+- Checks: local test on this host (only rlq-admin-tools cloned, no rlq-odoo-addons folder), py_compile, --version.
+- Action required: none. Odoo containers must contain "odoo" in their PVE name (pct set ID --hostname, or rename) to receive rlq-odoo-addons.
+
 ### 1.34.20261209.082058 - Clone or update the rlq-admin-tools and rlq-odoo-addons repositories
 
 - Motif: the servers had no git clone of the repositories; the setup had to be typed by hand in each host and guest. Request of Martial (2026-12-09).
