@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.156.20261208.210201"
+readonly SCRIPT_VERSION="2.157.20261209.065633"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -640,7 +640,7 @@ revert_base_executer() {
             exit 1
         fi
         local rep_revert=""
-        read -r -p "Remettre la configuration de base (fichiers ci-dessus) ? [o/N] " rep_revert || rep_revert=""
+        tty_ligne; read -e -r -p "Remettre la configuration de base (fichiers ci-dessus) ? [o/N] " rep_revert || rep_revert=""
         [[ "$rep_revert" =~ ^[oOyY]$ ]] || { echo "Annulé : aucune modification."; exit 0; }
     fi
     if ! journal_restaurer | sed 's/^/  /'; then
@@ -780,7 +780,7 @@ ipv6_appliquer() {    # ipv6_appliquer disable|enable
     fi
     if [[ "$ROLLBACK_YES" != "1" ]]; then
         if [[ -t 0 ]]; then
-            read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
+            tty_ligne; read -e -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
             case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé : aucune modification."; exit 0 ;; esac
         else
             echo "Pas de terminal : rien n'est modifié. Ajoutez --yes pour confirmer sans question." >&2
@@ -873,7 +873,7 @@ nfs_appliquer() {    # nfs_appliquer disable|enable
     fi
     if [[ "$ROLLBACK_YES" != "1" ]]; then
         if [[ -t 0 ]]; then
-            read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
+            tty_ligne; read -e -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
             case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé : aucune modification."; exit 0 ;; esac
         else
             echo "Pas de terminal : rien n'est modifié. Ajoutez --yes pour confirmer sans question." >&2
@@ -948,7 +948,7 @@ ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
     fi
     if [[ "$ROLLBACK_YES" != "1" ]]; then
         if [[ -t 0 ]]; then
-            read -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
+            tty_ligne; read -e -r -p "Appliquer ce changement ? / Apply this change? [o/N] " reponse || reponse=""
             case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) echo "Annulé : aucune modification."; exit 0 ;; esac
         else
             echo "Pas de terminal : rien n'est modifié. Ajoutez --yes pour confirmer sans question." >&2
@@ -1781,6 +1781,7 @@ jail_blocked_probes_installer() {
                 jail_blocked_probes > /etc/fail2ban/jail.d/nginx-blocked-probes.conf
             else
                 fail "Journal : fichiers nginx-blocked-probes non consignés ; aucune modification faite."
+                return 0                # 2.157: "installed" was then announced (and fail2ban restarted) although nothing was written
             fi
             [[ -e /var/log/nginx/blocked-probes.log ]] || { touch /var/log/nginx/blocked-probes.log; chown --reference=/var/log/nginx /var/log/nginx/blocked-probes.log 2>/dev/null || true; }
             pass "Jail nginx-blocked-probes installée (5 refus en 10 min : bannissement 24 h seulement si nginx-log-audit.sh le confirme)."
@@ -2807,7 +2808,7 @@ else
     if [[ "$CHECK_ONLY" == "1" ]]; then
         warn "Page de liens non configurée — relancer avec --update dans un terminal pour la créer."
     elif [[ -t 0 && -t 2 ]]; then
-        tty_ligne; read -r -p "  Créer une page de liens (LittleLink, /links/) maintenant ? [o/N] : " lien_rep || lien_rep=""
+        tty_ligne; read -e -r -p "  Créer une page de liens (LittleLink, /links/) maintenant ? [o/N] : " lien_rep || lien_rep=""
         case "${lien_rep,,}" in
             o|oui|y|yes)
                 # Without a configuration, nginx-link-page.sh copies its commented template and stops: nothing is installed yet.
@@ -4906,7 +4907,7 @@ if [[ "${ODOO_SPECIFIC_STEPS:-yes}" == "yes" && -n "$ODOO_LOGFILE" ]]; then
             lr_odoo="$LOGROTATE_DIR/odoo"                              # 2.51: directory of NGINX_HARDENING_LOGROTATE_DIR (was hard-coded /etc/logrotate.d)
             [[ -e "$lr_odoo" ]] && lr_odoo="$LOGROTATE_DIR/odoo-nginx-hardening"       # an "odoo" file already exists (other content): never overwritten
             lr_su=""
-            lr_odoo_n=$(( (RETENTION_CIBLE + 6) / 7 ))                  # weekly rotation: copies needed for the retention target (183 days -> 26)
+            lr_odoo_n=$(( (RETENTION_CIBLE + 6) / 7 ))                  # weekly rotation: copies needed for the retention target (183 days -> 27)
             lr_proprio=$(stat -c '%U %G' "$ODOO_LOGFILE" 2>/dev/null) || lr_proprio=""
             [[ -n "$lr_proprio" && "$lr_proprio" != "root root" ]] && lr_su="    su $lr_proprio"$'\n'
             if printf '%s\n' "# Généré par nginx-hardening.sh : rotation du journal d'Odoo (logfile de sa configuration)." \

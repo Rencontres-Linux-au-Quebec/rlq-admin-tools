@@ -6813,6 +6813,18 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.157.20261209.065633 - No "installed" message when the journal refused the nginx-blocked-probes files; prompts in line mode
+
+- Title: jail_blocked_probes_installer() stops after the journal refusal; the five yes/no questions added recently use tty_ligne and read -e.
+- Reason: found while fixing test_multi_app.DurcissementBBB of the user's run.
+- Changes: jail_blocked_probes_installer(): return after "Journal : fichiers nginx-blocked-probes non consignés ; aucune modification faite.". The questions "Remettre la configuration de base", "Appliquer ce changement ?" (three places) and "Créer une page de liens" go through tty_ligne and read -e, as the other questions (rule of test_saisie_terminal). Comment of the Odoo log rotation: 183 days -> 27 copies. Files: nginx-hardening.sh, CHANGELOG.md.
+- Bugs fixed:
+  - Symptom: after a Ctrl+C or a program that left the terminal in raw mode, these questions did not echo the keys and the arrows printed codes. Diagnosis: read without tty_ligne nor readline. Fix: tty_ligne; read -e.
+  - Symptom: "[FAIL] ... aucune modification faite" followed by "[OK] Jail nginx-blocked-probes installée", and a restart of fail2ban was asked, although no file was written. Diagnosis: no return after the failure. Fix: return 0 after the [FAIL] line.
+- Safeguards and edge cases: the jail is then not counted in F2B_INSTALLED_JAILS, and NEED_FAIL2BAN_RESTART is not set.
+- Checks: test_multi_app.DurcissementBBB, test_saisie_terminal OK; ShellCheck: no report.
+- Action required: none.
+
 ### 2.156.20261208.210201 - Action nginx-gate-ban: 300 seconds instead of 60
 
 - Title: fail2ban no longer kills the gate before its decision.
