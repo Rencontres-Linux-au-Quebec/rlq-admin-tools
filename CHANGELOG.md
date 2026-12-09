@@ -26,6 +26,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.23.20261209.135500 - --bbb-update: complete BigBlueButton update of one VM
+
+- Motif: Martial asked for an option that updates a complete BigBlueButton VM with bbb-install.sh, the e-mail and the host being in variables (configuration file), not on the command line. He agreed to the BBB_* keys and asked for a key for future options.
+- Changes: new option --bbb-update (with --only VMID, exactly one KVM VM). Steps: check of the values; plan shown with the e-mail masked (s***@domain); confirmation (--yes without terminal); backup (Docker databases and compose files with DockerManager, then /etc/bigbluebutton and /etc/nginx in /var/backups/pve-security-audit/bbb/STAMP/etc.tar.gz); bbb-install.sh run in the VM (log bbb-install.log in the backup folder); nginx-hardening.sh --update and bbb-conf --check when present. New functions: bbb_arguments, bbb_update, mask_email. New configuration keys: BBB_HOST, BBB_EMAIL (required), BBB_VERSION (default jammy-300), BBB_GREENLIGHT (default yes, -g), BBB_KEYCLOAK (default no, -k), BBB_OTHERS (any other bbb-install.sh options, for the future; restricted characters). The option is exclusive with the other Docker options (group). Files touched: pve-security-audit.py.
+- Bugs corrected: none.
+- Guards and edge cases: refused without --yes and without terminal; refused for a container (LXC) or several VMs; nothing is changed when a backup fails (exit 4); BBB_* values are validated before anything runs (host name, e-mail, version, BBB_OTHERS without shell characters); bbb-install.sh failure: exit 5 with the restore hint; the -w option of the first request is not used (deprecated in bbb-install.sh). The e-mail address is still passed to bbb-install.sh inside the VM (its -e option), so it is visible in the VM process list while the script runs.
+- Checks: 12 unit tests of test_pve_security_audit.py OK; bbb_arguments on valid and invalid values; a complete run simulated with a fake VM (backup, install, nginx-hardening, bbb-conf) with the masked e-mail in the report.
+- Action required: put the keys in /etc/default/pve-security-audit.conf on the Proxmox host (BBB_HOST, BBB_EMAIL, and BBB_KEYCLOAK only if you want -k), then run: pve-security-audit.py --bbb-update --only 430 (answer y). The documentation (fr/en) of these keys is not updated yet.
+
 ### 1.22.20261209.132545 - rlq.sh install at each audit run
 
 - Motif: Martial asked that one of the pve scripts runs "/opt/rlq-admin-tools/rlq.sh install", so that the PATH and the aliases of rlq-admin-tools reach every user without a manual step.

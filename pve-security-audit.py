@@ -24,7 +24,8 @@
 #     automatic rollback when a container does not start again; --docker-rollback [STAMP|list] puts a backup back. No image is deleted.
 #   * Targets: the host (local), containers with pct exec (TRANSPORT_<VMID>=pct), VMs with the QEMU guest agent (TRANSPORT_<VMID>=agent,
 #     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
-# Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, CACHE_DIR,
+# Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, BBB_EMAIL,
+# BBB_GREENLIGHT, BBB_HOST, BBB_KEYCLOAK, BBB_OTHERS, BBB_VERSION (--bbb-update), CACHE_DIR,
 # CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_INTERNAL_IMAGES, DOCKER_LOCAL_BINARIES, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
 # NEEDRESTART_INSTALL, RESTART_EXCLUDE, RESTART_PROMPT, SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
 # ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
@@ -70,7 +71,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.22.20261209.132545"
+__version__ = "1.23.20261209.135500"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -567,6 +568,12 @@ HELP = {
                      "Delete the rollback images (pve-audit-rollback/*) of the old versions of each Docker Compose project and keep "
                      "the N most recent (N >= 1); the backups of the databases and compose files are kept; asks for confirmation "
                      "(--yes without terminal)"),
+    "bbb-update": ("Mise à jour complète de BigBlueButton d'une VM (--only VMID) : sauvegarde (bases Docker, fichiers compose, "
+                   "/etc/bigbluebutton et /etc/nginx), puis bbb-install.sh avec les valeurs BBB_* de la configuration, puis "
+                   "nginx-hardening.sh --update et bbb-conf --check ; demande confirmation (--yes sans terminal)",
+                   "Complete BigBlueButton update of one VM (--only VMID): backup (Docker databases, compose files, "
+                   "/etc/bigbluebutton and /etc/nginx), then bbb-install.sh with the BBB_* values of the configuration, then "
+                   "nginx-hardening.sh --update and bbb-conf --check; asks for confirmation (--yes without terminal)"),
     "docker-update": ("Met à jour les conteneurs Docker Compose des cibles (pull puis up -d) après une sauvegarde de leurs bases de "
                       "données (PostgreSQL, MariaDB, MySQL), de leurs fichiers compose et des images en place ; retour arrière "
                       "automatique si un conteneur ne repart pas ; aucune image supprimée",
@@ -848,6 +855,13 @@ class Settings:
         self.smtp_host = cfg.get("SMTP_HOST", "localhost")
         self.docker_internal = set(split_list(cfg.get("DOCKER_INTERNAL_IMAGES", ",".join(DOCKER_INTERNAL_IMAGES))))      # 1.19
         self.docker_local = split_list(cfg.get("DOCKER_LOCAL_BINARIES", ",".join(DOCKER_LOCAL_BINARIES)))            # 1.19
+        # 1.23: --bbb-update (bbb-install.sh with these values; the e-mail and the host are never on the command line)
+        self.bbb_host = cfg.get("BBB_HOST", "").strip()
+        self.bbb_email = cfg.get("BBB_EMAIL", "").strip()
+        self.bbb_version = cfg.get("BBB_VERSION", "jammy-300").strip()
+        self.bbb_greenlight = CONFIG.booleen(cfg.get("BBB_GREENLIGHT", "yes"), True)
+        self.bbb_keycloak = CONFIG.booleen(cfg.get("BBB_KEYCLOAK", "no"), False)
+        self.bbb_others = cfg.get("BBB_OTHERS", "").strip()
         self.smtp_port = int(cfg.get("SMTP_PORT", "25"))
         self.smtp_starttls = CONFIG.booleen(cfg.get("SMTP_STARTTLS", "no"), False)
         self.smtp_user = cfg.get("SMTP_USER", "")
@@ -1677,6 +1691,119 @@ def docker_operations(targets, settings, args, warnings):
                 stamp = os.path.basename(manager.current)
                 print(tr("docker_rollback_hint", target.vmid, stamp), file=sys.stderr)
             raise
+
+
+# 1.23: complete BigBlueButton update of one VM with bbb-install.sh. The values come from the BBB_* keys of the configuration.
+BBB_INSTALL_URL = "https://raw.githubusercontent.com/bigbluebutton/bbb-install/v3.0.x-release/bbb-install.sh"
+BBB_OTHER_RE = re.compile(r"[A-Za-z0-9_@:.,/=+-]+")
+
+
+def mask_email(address):
+    """1.23: the address as shown in the report: s***@domain.tld."""
+    local, _, domain = (address or "").partition("@")
+    return (local[:1] + "***@" + domain) if domain else "***"
+
+
+def bbb_arguments(settings):
+    """1.23: the arguments of bbb-install.sh from the BBB_* keys (ConfigError when a value is not acceptable).
+    BBB_OTHERS: any other option of bbb-install.sh (-L, -t key:secret, -p...), one token per option or value."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", settings.bbb_host or ""):
+        raise ConfigError("BBB_HOST: a host name is required (e.g. bbb.example.org)")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", settings.bbb_email or ""):
+        raise ConfigError("BBB_EMAIL: an e-mail address is required")
+    if not re.fullmatch(r"[a-z]+-[0-9]+", settings.bbb_version or ""):
+        raise ConfigError("BBB_VERSION: such as jammy-300 (see bbb-install.sh -v)")
+    arguments = ["-v", settings.bbb_version, "-s", settings.bbb_host, "-e", settings.bbb_email]
+    if settings.bbb_greenlight:
+        arguments.append("-g")
+    if settings.bbb_keycloak:
+        arguments.append("-k")
+    try:
+        others = shlex.split(settings.bbb_others)
+    except ValueError as exc:
+        raise ConfigError("BBB_OTHERS: %s" % exc)
+    for token in others:
+        if not BBB_OTHER_RE.fullmatch(token):
+            raise ConfigError("BBB_OTHERS: %r is not accepted (letters, digits and _@:.,/=+- only)" % token)
+        arguments.append(token)
+    return arguments
+
+
+def bbb_update(targets, settings, args, warnings):
+    """1.23: --bbb-update --only VMID. Steps: backup (Docker databases and compose files through DockerManager, then
+    /etc/bigbluebutton and /etc/nginx), confirmation, bbb-install.sh with BBB_* (log kept in the backup folder), then
+    nginx-hardening.sh --update and bbb-conf --check when present. Nothing is changed before the backup succeeded."""
+    if len(args.only) != 1:
+        print(tr("err_config", "--bbb-update needs one VM: --only VMID"), file=sys.stderr)
+        return 2
+    target = next((item for item in targets if item.vmid == args.only[0]), None)
+    if target is None or target.skipped or not target.reachable:
+        print(tr("err_config", "--bbb-update: VM %s not reachable" % args.only[0]), file=sys.stderr)
+        return 2
+    if target.kind != "vm":
+        print(tr("err_config", "--bbb-update: a KVM virtual machine is expected (BigBlueButton runs in a VM)"), file=sys.stderr)
+        return 2
+    try:
+        install_args = bbb_arguments(settings)
+    except ConfigError as exc:
+        print(tr("err_config", exc), file=sys.stderr)
+        return 3
+    shown = " ".join(shlex.quote(item.replace(settings.bbb_email, mask_email(settings.bbb_email))) for item in install_args)
+    print("\nBIGBLUEBUTTON UPDATE - VM %s (%s) - BBB_* values" % (target.vmid, target.name))
+    print("  bbb-install.sh %s" % shown)
+    print("  Backup first: Docker databases and compose files, then /etc/bigbluebutton and /etc/nginx.")
+    if not args.yes:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print("ERROR: --bbb-update changes the server: run it in a terminal or add --yes.", file=sys.stderr)
+            return 2
+        if ask("  Start the update of VM %s now? [o/N] " % target.vmid) not in YES_ANSWERS:
+            print("  Nothing changed.")
+            return 0
+    stamp = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+    folder = "/var/backups/pve-security-audit/bbb/%s" % stamp
+    manager = DockerManager(target, settings, warnings)
+    try:
+        if manager.discover():
+            for project in manager.projects:
+                info, reason = manager.backup(project, "bbb-update")
+                if info is None:
+                    print("ERROR: backup of %s failed (%s): BigBlueButton not updated" % (project["name"], reason), file=sys.stderr)
+                    return 4
+    except CommandError as exc:
+        print("ERROR: Docker backup failed: %s: BigBlueButton not updated" % exc, file=sys.stderr)
+        return 4
+    _, out, _ = target.run("umask 077; mkdir -p %s && tar -czf %s/etc.tar.gz /etc/bigbluebutton /etc/nginx 2>/dev/null; "
+                           "rc=$?; [ $rc -le 1 ] && echo CFG_RC=0 || echo CFG_RC=$rc" % (shlex.quote(folder), shlex.quote(folder)), 600)
+    if parse_kv(out).get("CFG_RC") != "0":
+        print("ERROR: backup of /etc/bigbluebutton and /etc/nginx failed: BigBlueButton not updated", file=sys.stderr)
+        return 4
+    print("  backup: %s" % folder)
+    inner = "set -o pipefail; wget -qO- %s | bash -s -- %s" % (BBB_INSTALL_URL, " ".join(shlex.quote(item) for item in install_args))
+    log = folder + "/bbb-install.log"
+    script = ("umask 077; command -v wget >/dev/null || { echo BBB_RC=127; exit 0; }; "
+              "( bash -c %s ) > %s 2>&1; rc=$?; tail -n 5 %s | sed 's/^/LOG /'; echo BBB_RC=$rc" % (
+                  shlex.quote(inner), shlex.quote(log), shlex.quote(log)))
+    _, out, _ = target.run(script, 7200)
+    code = parse_kv(out).get("BBB_RC", "1")
+    print("  bbb-install.sh: exit %s (log: %s)" % (code, log))
+    for line in out.splitlines():
+        if line.startswith("LOG "):
+            print("    " + line[4:].strip())
+    if code != "0":
+        print("ERROR: bbb-install.sh failed: see the log in the VM. Restore: /etc/bigbluebutton and /etc/nginx from %s/etc.tar.gz"
+              % folder, file=sys.stderr)
+        return 5
+    _, out, _ = target.run("if [ -x /opt/rlq-admin-tools/nginx-hardening.sh ]; then "
+                           "/opt/rlq-admin-tools/nginx-hardening.sh --update > %s/nginx.log 2>&1; echo NGX_RC=$?; "
+                           "else echo NGX_RC=absent; fi; "
+                           "if command -v bbb-conf >/dev/null 2>&1; then bbb-conf --check > %s/bbb-check.log 2>&1; echo CHECK_RC=$?; "
+                           "else echo CHECK_RC=absent; fi" % (shlex.quote(folder), shlex.quote(folder)), 1800)
+    values = parse_kv(out)
+    print("  nginx-hardening.sh --update: %s" % values.get("NGX_RC", "?"))
+    print("  bbb-conf --check: %s" % values.get("CHECK_RC", "?"))
+    if values.get("NGX_RC") not in ("0", "absent") or values.get("CHECK_RC") not in ("0", "absent"):
+        warnings.append("BigBlueButton updated, but a check failed (see %s)" % folder)
+    return 0
 
 
 def restart_phase(targets, settings, args, report_path):
@@ -2681,6 +2808,7 @@ def build_parser():
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--docker-purge", metavar="N", type=int, default=None, help=pick(HELP["docker-purge"]))
     group.add_argument("--docker-rollback", metavar="STAMP", nargs="?", const="last", default=None, help=pick(HELP["docker-rollback"]))
+    group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--docker-update", action="store_true", help=pick(HELP["docker-update"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
@@ -2808,6 +2936,8 @@ def main(argv=None):
     warnings = []
     targets = discover_targets(settings, args.only, warnings)
     rlq_install(warnings)                      # 1.22: PATH and aliases of rlq-admin-tools for every user (root)
+    if args.bbb_update:                        # 1.23: complete BigBlueButton update of one VM, then its own result (no audit)
+        return bbb_update(targets, settings, args, warnings)
     if args.docker_update or args.docker_rollback is not None or args.docker_purge is not None:   # before the audit (1.17)
         docker_operations(targets, settings, args, warnings)
         if args.docker_rollback == "list":
