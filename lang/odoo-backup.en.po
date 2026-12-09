@@ -180,7 +180,7 @@ msgstr " failed: "
 msgid "dump de "
 msgstr "dump of "
 
-msgid " incomplet (marque de fin de pg_dump absente) — sauvegarde rejetée."
+msgid " incomplet (marque de fin de pg_dump absente) - sauvegarde rejetée."
 msgstr " incomplete (pg_dump end marker missing) — backup rejected."
 
 msgid "manifest.json de "

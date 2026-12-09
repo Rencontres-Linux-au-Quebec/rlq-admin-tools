@@ -70,7 +70,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.28.20261207.081148"
+readonly SCRIPT_VERSION="1.30.20261208.134909"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -459,15 +459,24 @@ json.dump({"odoo_dump": "1", "db_name": os.environ["DB"], "version": major, "maj
            "pg_version": f"{pg.group(1)}.{pg.group(2) or 0}", "modules": modules}, open(sys.argv[1], "w"), indent=4)
 PY
 }
-archiver() {           # archiver FORMAT SORTIE DOSSIER_TEMP FILESTORE : dump.sql + manifest.json + filestore/
-    local fmt="$1" sortie="$2" tmp="$3" fs="$4"
-    if [[ "$fmt" == "zip" ]]; then
-        trace python3 - "$sortie" "$tmp" "$fs"
-        python3 - "$sortie" "$tmp" "$fs" <<'PY'
-import os, sys, zipfile
+# zip_stream DB OUTPUT TEMP_FOLDER FILESTORE (1.30): pg_dump goes straight into the .zip: dump.sql is never written on the disk. The filestore is read
+# after the dump, as before. Code 3: the end mark of pg_dump is missing (the filestore is then not read). TEMP_FOLDER/pg_dump.rc: code of pg_dump.
+# Only through run_interruptible (a subshell): "exec" makes Python the process that Ctrl+C stops; pg_dump then ends by itself (closed pipe).
+zip_stream() {
+    local db="$1" sortie="$2" tmp="$3" fs="$4"
+    exec python3 /dev/fd/4 "$sortie" "$tmp" "$fs" 4<<'PY' < <(rc=0; pg pg_dump --no-owner -d "$db" 2> "$tmp/pg_dump.err" || rc=$?; echo "$rc" > "$tmp/pg_dump.rc")
+import os, sys, time, zipfile
 sortie, tmp, fs = sys.argv[1:4]
 with zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
-    z.write(os.path.join(tmp, "dump.sql"), "dump.sql")
+    info = zipfile.ZipInfo("dump.sql", time.localtime()[:6])
+    info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o600 << 16
+    tail = b""
+    with z.open(info, "w", force_zip64=True) as f:
+        for block in iter(lambda: sys.stdin.buffer.read(1 << 20), b""):
+            f.write(block)
+            tail = (tail + block)[-4096:]
+    if b"PostgreSQL database dump complete" not in tail:
+        sys.exit(3)
     z.write(os.path.join(tmp, "manifest.json"), "manifest.json")
     if fs and os.path.isdir(fs):
         for racine, dossiers, fichiers in os.walk(fs):
@@ -475,22 +484,23 @@ with zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
             for f in sorted(fichiers):
                 chemin = os.path.join(racine, f)
                 z.write(chemin, os.path.join("filestore", os.path.relpath(chemin, fs)))
-with zipfile.ZipFile(sortie) as z:                  # relecture complète (CRC de chaque fichier)
+with zipfile.ZipFile(sortie) as z:                  # read again in full (CRC of each file)
     noms = set(z.namelist())
     if z.testzip() is not None or not {"dump.sql", "manifest.json"} <= noms:
         sys.exit("archive ZIP illisible ou incomplète")
 PY
+}
+archiver_tar_xz() {    # archiver_tar_xz OUTPUT TEMP_FOLDER FILESTORE: dump.sql + manifest.json + filestore/ (tar needs the size first: dump.sql on the disk)
+    local sortie="$1" tmp="$2" fs="$3"
+    if [[ -n "$fs" ]]; then
+        trace tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json -C "$(dirname "$fs")" "$(basename "$fs")"
+        XZ_OPT="${XZ_OPT:--6 -T0}" run_interruptible tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json \
+            -C "$(dirname "$fs")" --transform "s,^$(basename "$fs"),filestore," "$(basename "$fs")"
     else
-        if [[ -n "$fs" ]]; then
-            trace tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json -C "$(dirname "$fs")" "$(basename "$fs")"
-            XZ_OPT="${XZ_OPT:--6 -T0}" run_interruptible tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json \
-                -C "$(dirname "$fs")" --transform "s,^$(basename "$fs"),filestore," "$(basename "$fs")"
-        else
-            trace tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json
-            XZ_OPT="${XZ_OPT:--6 -T0}" run_interruptible tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json
-        fi
-        tar -tJf "$sortie" | grep_q -x 'dump.sql' || { echo "archive tar.xz illisible ou incomplète" >&2; return 1; }
+        trace tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json
+        XZ_OPT="${XZ_OPT:--6 -T0}" run_interruptible tar -cJf "$sortie" -C "$tmp" dump.sql manifest.json
     fi
+    tar -tJf "$sortie" | grep_q -x 'dump.sql' || { echo "archive tar.xz illisible ou incomplète" >&2; return 1; }
 }
 sauvegarder() {
     local db="$1" ts fs tmp nom final besoin libre taille_db taille_fs=0 nb_fichiers=0
@@ -505,23 +515,35 @@ sauvegarder() {
         return 0
     fi
     mkdir -p "$DEST/$db"; chmod 700 "$DEST" "$DEST/$db" 2>/dev/null || true
-    besoin=$(( (2 * taille_db + taille_fs) * 12 / 10 ))          # dump.sql temporaire + archive
+    besoin=$(( (2 * taille_db + taille_fs) * 12 / 10 ))          # tar.xz: temporary dump.sql + archive
+    if [[ "$FORMAT" == "zip" ]]; then besoin=$(( (taille_db + taille_fs) * 12 / 10 )); fi      # 1.30: no temporary dump.sql
     libre=$(df -B1 --output=avail "$DEST" 2>/dev/null | tail -1 | tr -d ' ') || libre=0
     if [[ "$libre" =~ ^[0-9]+$ ]] && (( libre > 0 && besoin > libre )); then
         ko "espace insuffisant dans $DEST : $(octets "$libre") libres, $(octets "$besoin") nécessaires — sauvegarde de $db ANNULÉE."
         return 1
     fi
     tmp=$(mktemp -d "$DEST/$db/.partial-XXXXXX"); chmod 700 "$tmp"
-    if ! run_interruptible pg pg_dump --no-owner -d "$db" > "$tmp/dump.sql" 2> "$tmp/errors.txt"; then      # 1.x: Ctrl+C answered at once, "no" lets the dump finish
-        ko "pg_dump de $db en échec : $(head -c 300 "$tmp/errors.txt")"; rm -rf "$tmp"; return 1
-    fi
-    if ! tail -c 4096 "$tmp/dump.sql" | grep_q 'PostgreSQL database dump complete'; then
-        ko "dump de $db incomplet (marque de fin de pg_dump absente) — sauvegarde rejetée."; rm -rf "$tmp"; return 1
-    fi
     if ! manifest_json "$db" "$tmp/manifest.json" 2>> "$tmp/errors.txt"; then
         ko "manifest.json de $db impossible à produire : $(tail -c 300 "$tmp/errors.txt")"; rm -rf "$tmp"; return 1
     fi
-    if ! archiver "$FORMAT" "$tmp/$nom" "$tmp" "$fs" 2>> "$tmp/errors.txt"; then
+    local rc_arch=0 rc_dump=0 complet=1
+    if [[ "$FORMAT" == "zip" ]]; then
+        run_interruptible zip_stream "$db" "$tmp/$nom" "$tmp" "$fs" 2>> "$tmp/errors.txt" || rc_arch=$?
+        rc_dump=$(cat "$tmp/pg_dump.rc" 2>/dev/null) || rc_dump=0      # no file: the archive failed first (its own message below)
+        if (( rc_arch == 3 )); then complet=0
+        elif (( rc_arch != 0 )); then rc_dump=0; fi                      # disk full...: pg_dump only saw its pipe closed
+    else
+        run_interruptible pg pg_dump --no-owner -d "$db" > "$tmp/dump.sql" 2> "$tmp/pg_dump.err" || rc_dump=$?      # 1.x: Ctrl+C answered at once, "no" lets the dump finish
+        tail -c 4096 "$tmp/dump.sql" | grep_q 'PostgreSQL database dump complete' || complet=0
+    fi
+    if [[ "$rc_dump" != 0 ]]; then
+        ko "pg_dump de $db en échec : $(head -c 300 "$tmp/pg_dump.err")"; rm -rf "$tmp"; return 1
+    fi
+    if (( complet == 0 )); then
+        ko "dump de $db incomplet (marque de fin de pg_dump absente) - sauvegarde rejetée."; rm -rf "$tmp"; return 1
+    fi
+    if [[ "$FORMAT" != "zip" ]]; then archiver_tar_xz "$tmp/$nom" "$tmp" "$fs" 2>> "$tmp/errors.txt" || rc_arch=$?; fi
+    if (( rc_arch != 0 )); then
         ko "archive de $db en échec : $(tail -c 300 "$tmp/errors.txt")"; rm -rf "$tmp"; return 1
     fi
     (cd "$tmp" && sha256sum -- "$nom" > "$nom.sha256")
@@ -533,13 +555,14 @@ sauvegarder() {
     noter success "$db $final $total"
     if [[ -n "$REMOTE" ]]; then
         trace rsync -a --partial --mkpath "$final" "$final.sha256" "$REMOTE/$db/"
-        if run_interruptible rsync -a --partial --mkpath "$final" "$final.sha256" "$REMOTE/$db/" 2>/tmp/odoo-backup-rsync.$$; then
+        local journal_copie; journal_copie=$(mktemp "${TMPDIR:-/var/tmp}/odoo-backup-rsync.XXXXXX")
+        if run_interruptible rsync -a --partial --mkpath "$final" "$final.sha256" "$REMOTE/$db/" 2>"$journal_copie"; then
             ok "copie hors du serveur : $REMOTE/$db/$nom"
         else
-            attn "copie vers $REMOTE en échec ($(head -c 200 /tmp/odoo-backup-rsync.$$)) — la sauvegarde locale reste valable."
+            attn "copie vers $REMOTE en échec ($(head -c 200 "$journal_copie")) — la sauvegarde locale reste valable."
             noter failure "copie rsync vers $REMOTE en échec"
         fi
-        rm -f /tmp/odoo-backup-rsync.$$
+        rm -f -- "$journal_copie"
     fi
     retention "$db"
     retention_distante "$db"
@@ -700,8 +723,8 @@ PY
     role=$(valeur_odoo db_user); [[ "$role" == "False" ]] && role=""
     [[ -z "$essai" ]] && echo "  Restauration dans la base $cible${role:+ (propriétaire : $role)}…"
     if ! pg createdb ${role:+--owner "$role"} "$cible"; then rm -rf "$tmp"; ko "createdb $cible impossible"; return 1; fi
-    chmod 755 "$tmp"; chmod 644 "$tmp/dump.sql"                    # lisible par le compte PostgreSQL
-    pg psql -q -d "$cible" ${role:+-c "SET ROLE \"$role\""} -f "$tmp/dump.sql" > /dev/null 2> "$tmp/errors.txt" || true
+    # 1.29: the dump goes through standard input: the folder stays 0700 (the whole database was readable by every local account)
+    pg psql -q -d "$cible" ${role:+-c "SET ROLE \"$role\""} -f - < "$tmp/dump.sql" > /dev/null 2> "$tmp/errors.txt" || true
     # Harmless errors (as during a restoration by Odoo): comment of an extension created by
     # the superuser. Any other error is reported.
     erreurs=$(grep -E 'ERROR:' "$tmp/errors.txt" | grep -vc 'must be owner of extension') || erreurs=0
@@ -712,7 +735,10 @@ PY
     fi
     local n_fs=0
     if [[ -d "$tmp/filestore" && -n "$fs_cible" ]]; then
-        mkdir -p "$fs_cible" && cp -a "$tmp/filestore/." "$fs_cible/"
+        # 1.30: moved, not copied (same file system, always the case of --test-restore: nothing is written again)
+        mkdir -p "$(dirname "$fs_cible")"
+        rmdir "$fs_cible" 2>/dev/null || true                         # empty (checked above); a mount point stays: copied into it
+        if [[ -e "$fs_cible" ]]; then cp -a "$tmp/filestore/." "$fs_cible/"; else mv -T "$tmp/filestore" "$fs_cible"; fi
         proprio=$(stat -c '%U:%G' "$(dirname "$fs_cible")" 2>/dev/null) || proprio=""
         if [[ -n "$proprio" && "$EUID" -eq 0 ]]; then chown -R "$proprio" "$fs_cible" 2>/dev/null || true; fi
         n_fs=$(find "$fs_cible" -type f | wc -l)

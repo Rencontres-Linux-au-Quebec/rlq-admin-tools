@@ -13,7 +13,7 @@ from helpers import sans_origine, EnvTest, sans_date
 FAUX_PSQL = r'''
 tout="$*"
 case "$tout" in
-  *" -f "*) echo "$tout" >> "$D/psql.log"; exit 0 ;;
+  *" -f "*) echo "$tout" >> "$D/psql.log"; cat > "$D/psql.stdin"; stat -c %a "$D"/odoo-restore-?????? > "$D/restore.mode" 2>/dev/null; exit 0 ;;
   *pg_database_size*) echo 1048576 ;;
   *"FROM pg_database WHERE datname"*)
       nom=$(printf '%s' "$tout" | sed -n "s/.*datname = '\([^']*\)'.*/\1/p")
@@ -111,6 +111,8 @@ class OdooBackup(EnvTest):
                 self.assertEqual(rc, 0, out + err)
                 self.assertIn(f"--owner odoo18 {cible}", open(self.path("createdb.log")).read())
                 self.assertIn('SET ROLE "odoo18"', open(self.path("psql.log")).read())
+                self.assertIn("PostgreSQL database dump complete", open(self.path("psql.stdin")).read())      # 1.29: the dump comes on standard input
+                self.assertEqual(open(self.path("restore.mode")).read().split(), ["700"])                     # folder closed during the restoration
                 self.assertEqual(len(os.listdir(os.path.join(os.path.dirname(self.fsdir), cible, "ab"))), 3)
                 self.assertIn("Manifest : base d'origine base1, Odoo 18.0, PostgreSQL 16.4, 2 modules", out)
                 self.assertIn("odoo-bin neutralize", out)
@@ -135,6 +137,15 @@ class OdooBackup(EnvTest):
         self.assertFalse(os.path.exists(self.path("createdb.log")))
 
     @unittest.skipUnless(os.geteuid() == 0, "exige root")
+    def test_zip_dump_never_on_the_disk(self):
+        """1.30: with the zip format, pg_dump goes straight into the archive: no dump.sql in the temporary folder while it runs."""
+        self.mock("pg_dump", f'ls -A {self.dest}/base1/.partial-* > "$D/during.txt"; echo "SELECT 1;"; echo "-- PostgreSQL database dump complete"')
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("dump.sql", open(self.path("during.txt")).read())
+        with zipfile.ZipFile(os.path.join(self.dest, "base1", self.archives()[0])) as z:
+            self.assertEqual(z.read("dump.sql"), b"SELECT 1;\n-- PostgreSQL database dump complete\n")
+
     def test_echecs_de_pg_dump_et_dump_incomplet(self):
         self.mock("pg_dump", 'echo "pg_dump: error: connection to server failed" >&2; exit 1')
         rc, out, err = self.lancer()
