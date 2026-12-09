@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.15.20261208.203757"
+readonly SCRIPT_VERSION="1.16.20261208.221225"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -221,6 +221,8 @@ usage() {
         "daily summary: printed, and sent by e-mail when something needs attention (used by the timer)")"
     opt "--report-err" "$(t "rapport d'erreurs à copier-coller à la fin" "error report to copy and paste at the end")"
     opt "--rollback" "$(t "retire les fichiers écrits par --update (les paquets restent installés)" "remove the files written by --update (packages stay installed)")"
+    opt "--sudo-admins NAMES" "$(t "comptes avec root complet (--sudo-roles), séparés par des virgules ; remplace SUDO_ADMINS de la configuration ; vide : aucun" \
+        "accounts with full root (--sudo-roles), separated by commas; replaces SUDO_ADMINS of the configuration; empty: none")"
     opt "--sudo-roles" "$(t "rôles sudo des bénévoles (rlq-logs, rlq-ban, ...) : vérifie ; avec --update, installe les groupes et /etc/sudoers.d/rlq-* (mot de passe gardé 10 min ; SUDO_ADMINS : root complet, SUDO_ADMIN_MINUTES)" \
         "sudo roles of the volunteers (rlq-logs, rlq-ban, ...): check; with --update, install the groups and /etc/sudoers.d/rlq-* (password kept 10 min; SUDO_ADMINS: full root, SUDO_ADMIN_MINUTES)")"
     opt "--theme N" "$(t "thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)" "color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)")"
@@ -270,6 +272,20 @@ load_settings() {
     done
     SUDO_ADMIN_MIN="${CFG[SUDO_ADMIN_MINUTES]:-15}"
     if [[ ! "$SUDO_ADMIN_MIN" =~ ^[1-9][0-9]?$ ]] || (( SUDO_ADMIN_MIN > 60 )); then CFG_PROBLEMES+=("SUDO_ADMIN_MINUTES=$SUDO_ADMIN_MIN"); SUDO_ADMIN_MIN=15; fi
+}
+
+# sudo_admins_from_list LIST: the accounts of --sudo-admins, separated by commas or spaces ("" clears the list). Same names as the
+# configuration. Sets SUDO_ADMINS; returns 1 and the refused name in SUDO_ADMIN_BAD when a name is not a plain account name.
+sudo_admins_from_list() {
+    local -a noms=()
+    local name
+    SUDO_ADMINS=""; SUDO_ADMIN_BAD=""
+    IFS=', ' read -r -a noms <<< "$1" || true
+    for name in ${noms[@]+"${noms[@]}"}; do
+        [[ -n "$name" ]] || continue
+        if [[ "$name" =~ ^[a-z_][a-z0-9_.-]*$ ]]; then SUDO_ADMINS+="${SUDO_ADMINS:+ }$name"
+        else SUDO_ADMIN_BAD="$name"; return 1; fi
+    done
 }
 
 # show_config: the configuration file(s) really read, and a one-line summary of the important options.
@@ -1241,7 +1257,7 @@ roles_check() {
     f="$(role_sudoers "$ADMINS_FILE_NAME")"
     if [[ -n "$SUDO_ADMINS" ]]; then
         if [[ -f "$f" ]] && cmp -s "$f" <(admins_content); then pass "SUDO_ADMINS : $SUDO_ADMINS ($(t "root complet, mot de passe gardé" "full root, password kept") $SUDO_ADMIN_MIN min)"
-        else fail "SUDO_ADMINS : $(t "règle absente ou ancienne" "rule missing or old") ($f) : system-hardening.sh --update --sudo-roles"; fi
+        else fail "SUDO_ADMINS : $SUDO_ADMINS : $(t "règle absente ou ancienne" "rule missing or old") ($f) : system-hardening.sh --update --sudo-roles"; fi
     elif [[ -f "$f" ]]; then fail "$(t "SUDO_ADMINS est vide, mais la règle existe encore :" "SUDO_ADMINS is empty, but the rule still exists:") $f : system-hardening.sh --update --sudo-roles"; fi
     info "$(t "ajouter un bénévole : usermod -aG rlq-logs,adm,systemd-journal NOM (journaux), puis un rôle : usermod -aG rlq-ban NOM" \
         "add a volunteer: usermod -aG rlq-logs,adm,systemd-journal NAME (logs), then a role: usermod -aG rlq-ban NAME")"
@@ -1370,6 +1386,7 @@ MENU_ENTREES=(
 if declare -F menu_si_demande >/dev/null; then menu_si_demande "$SCRIPT_DIR/$SCRIPT_FILE" "$@"; fi
 
 IPV6FW_ACTION=""; YES_CONFIRM=0
+SUDO_ADMINS_CLI=""; SUDO_ADMINS_CLI_SET=0       # --sudo-admins (1.16): replaces SUDO_ADMINS of the configuration
 MODE="check"; DO_CHANGELOG=0; DO_HELP=0; DO_VERSION=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1405,6 +1422,10 @@ while [[ $# -gt 0 ]]; do
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         --rollback) MODE="rollback"; shift ;;
+        --sudo-admins)
+            if [[ $# -lt 2 ]]; then { t "option --sudo-admins : noms de comptes séparés par des virgules attendus" "option --sudo-admins: account names separated by commas expected"; echo; } >&2; exit 2; fi
+            SUDO_ADMINS_CLI="$2"; SUDO_ADMINS_CLI_SET=1; shift 2 ;;
+        --sudo-admins=*) SUDO_ADMINS_CLI="${1#--sudo-admins=}"; SUDO_ADMINS_CLI_SET=1; shift ;;
         --sudo-roles) SUDO_ROLES=1; shift ;;
         --update) MODE="update"; shift ;;
         -v|--verbose) VERBOSE=1; shift ;;
@@ -1416,6 +1437,17 @@ while [[ $# -gt 0 ]]; do
             exit 2 ;;
     esac
 done
+
+if (( SUDO_ADMINS_CLI_SET == 1 )); then
+    if (( SUDO_ROLES == 0 )); then
+        { t "--sudo-admins va avec --sudo-roles (ajouter --sudo-roles)" "--sudo-admins goes with --sudo-roles (add --sudo-roles)"; echo; } >&2
+        exit 2
+    fi
+    if ! sudo_admins_from_list "$SUDO_ADMINS_CLI"; then
+        { t "--sudo-admins : nom de compte invalide (minuscules, chiffres, _ . et -) :" "--sudo-admins: invalid account name (lower case, digits, _ . and -):"; echo " $SUDO_ADMIN_BAD"; } >&2
+        exit 2
+    fi
+fi
 
 if (( DO_VERSION == 1 )); then echo "$SCRIPT_FILE version $SCRIPT_VERSION"; exit 0; fi
 if (( DO_HELP == 1 )); then usage; exit 0; fi
