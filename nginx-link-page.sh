@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.64.20261208.134803"
+readonly SCRIPT_VERSION="1.65.20261208.215314"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -42,6 +42,12 @@ lire_journal() {
 }
 readonly SCRIPT_NAME="nginx-link-page"
 # 1.59: first line of EVERY run, even --help: name and version (--version prints it by itself), as the other programs do
+# 1.65: messages are written in French; apps/_i18n.sh runs the program behind the translator when another language is asked (--lang, LANG...),
+# with the catalogue lang/nginx-link-page.en.po (one language per run, never both on one line)
+if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_i18n.sh"; i18n_relancer "$SCRIPT_NAME" NGINX_LINK_PAGE_LANG "$0" "$@"
+fi
 case " $* " in *" --version "*) ;; *) echo "$SCRIPT_NAME.sh v$SCRIPT_VERSION" ;; esac
 # --config-merge: same rule as the other programs (apps/_config.py fusionner): the configuration file is rewritten from the new template,
 # keeping its active values; the old file is copied to FILE.bak-YYYYMMDD-HHMMSS. Then exit.
@@ -126,7 +132,6 @@ fi
 # ---- language: fr by default, en when LANG / LC_ALL say so (messages only) ----
 MSG_EN=0
 case "$LANG_C" in en*|EN*) MSG_EN=1 ;; esac
-m() { if (( MSG_EN )); then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 ok()   { echo "  ${C_GREEN}[OK]${C_RESET}   $1"; }
 attn() { echo "  ${C_YELLOW}[ATTN]${C_RESET} $1"; }
@@ -137,44 +142,8 @@ changelog_section() {
 }
 
 usage() {
-    # 1.64: the help in ONE language (French, or English with --lang en / LANG=en...), never both on one line
-    if (( MSG_EN )); then
-        cat <<AIDE
-Usage: $SCRIPT_NAME.sh [OPTION]...
-Builds and installs one or more link pages on the Odoo site, from the configuration file.
-
-Options (alphabetical order):
-  ${C_OPT}--changelog${C_RESET}                show the change log
-  ${C_OPT}--check${C_RESET}                    check only, writes nothing (default)
-  ${C_OPT}--check-links${C_RESET}              request every link address and report the dead links (404, no answer...)
-  ${C_OPT}--clicks${C_RESET}                   same as --stats
-  ${C_OPT}-c, --config FILE${C_RESET}          read ONLY this file
-  ${C_OPT}--config-merge${C_RESET}             checks the configuration (refused when there is a problem), rewrites it from the new template, keeping its values (copy FILE.bak-...), then exit
-  ${C_OPT}-h, --help${C_RESET}                 show this help
-  ${C_OPT}--init${C_RESET}                     create the configuration from the template
-  ${C_OPT}--lang LANG${C_RESET}                message language: fr or en
-  ${C_OPT}--menu${C_RESET}                     interactive menu of the common operations (dialog if installed; terminal required)
-  ${C_OPT}--password GROUP USER${C_RESET}      add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)
-  ${C_OPT}--password-delete GROUP USER${C_RESET} remove USER from the access group GROUP (root)
-  ${C_OPT}--password-list${C_RESET}            access groups and their accounts (never the passwords)
-  ${C_OPT}--report-err${C_RESET}               error report to copy and paste at the end
-  ${C_OPT}--rollback${C_RESET}                 put back the pages and the nginx snippet of before the last --update
-  ${C_OPT}--stats${C_RESET}                    visits (origin, per day) and clicks of each link, read in the nginx access logs
-  ${C_OPT}--theme N${C_RESET}                  color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
-  ${C_OPT}--update${C_RESET}                   install or update the pages, and the missing packages: git, curl, python3, qrencode (root, asks first)
-  ${C_OPT}-v, --verbose${C_RESET}              show each external command run
-  ${C_OPT}--version${C_RESET}                  show the version
-  ${C_OPT}--yes${C_RESET}                      with --update: no question
-
-Configuration read: /etc/default/$SCRIPT_NAME.conf then ~/.$SCRIPT_NAME.conf (the last one wins), or only -c FILE.
-
-Keys (see doc/en/nginx-link-page.conf.example, section 5):
-  SITE_* (shared content), LINK_n_* (links: ICON, ICON_DARK, LABEL, LABEL_EN, MENU, PAGES, URL),
-  PAGE_n_* (ACCENT, AVATAR, BUTTONS, DIR, ENABLED, ENGINE, LANGUAGES, PATH, SCRIPT, SHARE, SWITCH, THEME, THEMES, TITLE,
-  TITLE_EN: one page per block); an unknown key is refused
-AIDE
-    else
-        cat <<AIDE
+    # 1.65: the help is written in French; apps/_i18n.sh translates it (lang/nginx-link-page.en.po) for --lang en or LANG=en
+    cat <<AIDE
 Usage : $SCRIPT_NAME.sh [OPTION]...
 Construit et installe une ou plusieurs pages de liens sur le site Odoo, à partir du fichier de configuration.
 
@@ -208,7 +177,7 @@ Clés (voir doc/fr/nginx-link-page.conf.example, section 5) :
   PAGE_n_* (ACCENT, AVATAR, BUTTONS, DIR, ENABLED, ENGINE, LANGUAGES, PATH, SCRIPT, SHARE, SWITCH, THEME, THEMES, TITLE,
   TITLE_EN : une page par bloc) ; une clé inconnue est refusée
 AIDE
-    fi
+
 }
 
 # ---- argument scan before the configuration: --config, --lang ----
@@ -269,19 +238,19 @@ fi
 init_config() {   # init_config CIBLE [auto] : "auto" means no configuration was found at all
     local cible="$1" modele="$SCRIPT_DIR/doc/fr/nginx-link-page.conf.example"
     (( MSG_EN )) && modele="$SCRIPT_DIR/doc/en/nginx-link-page.conf.example"      # 1.47: template in the language of the messages (--lang)
-    if [[ ! -r "$modele" ]]; then err "$(m "modele introuvable : $modele" "template not found: $modele")"; exit 1; fi
-    if [[ -e "$cible" ]]; then err "$(m "existe deja, rien n'a ete ecrit : $cible" "already exists, nothing written: $cible")"; exit 1; fi
+    if [[ ! -r "$modele" ]]; then err "modele introuvable : $modele"; exit 1; fi
+    if [[ -e "$cible" ]]; then err "existe deja, rien n'a ete ecrit : $cible"; exit 1; fi
     if ! mkdir -p "$(dirname "$cible")" 2>/dev/null || ! cp "$modele" "$cible" 2>/dev/null; then
-        err "$(m "ecriture impossible dans $cible : lancer avec sudo" "cannot write to $cible: run with sudo")"; exit 1
+        err "ecriture impossible dans $cible : lancer avec sudo"; exit 1
     fi
     chmod 644 "$cible"
     if [[ "${2:-}" == "auto" ]]; then
-        attn "$(m "Aucune configuration trouvee : le modele a ete copie dans $cible." "No configuration found: the template was copied to $cible.")"
-        echo "  $(m "Remplissez ce fichier (decommenter les lignes utiles), puis relancez. Rien n'a ete installe." "Fill in this file (uncomment the lines you need), then run again. Nothing was installed.")"
+        attn "Aucune configuration trouvee : le modele a ete copie dans $cible."
+        echo "  Remplissez ce fichier (decommenter les lignes utiles), puis relancez. Rien n'a ete installe."
         exit 1
     fi
-    ok "$(m "configuration creee" "configuration created") : $cible"
-    echo "  $(m "Ensuite : editer ce fichier (decommenter les lignes utiles), puis --check, puis --update --yes." "Next: edit this file (uncomment the lines you need), then --check, then --update --yes.")"
+    ok "configuration creee : $cible"
+    echo "  Ensuite : editer ce fichier (decommenter les lignes utiles), puis --check, puis --update --yes."
     exit 0
 }
 
@@ -324,7 +293,7 @@ while [[ $# -gt 0 ]]; do
         -c|--config|--lang) shift 2 ;;
         --config=*|--lang=*) shift ;;
         --changelog)
-            if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "$(m "Changelog introuvable : " "Changelog not found: ")$CHANGELOG_FILE" >&2; exit 1; fi
+            if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "Changelog introuvable : $CHANGELOG_FILE" >&2; exit 1; fi
             if [[ -t 1 ]]; then
                 changelog_section | sed -E $'s/([0-9]+\\.[0-9]+\\.[0-9]{8}\\.[0-9]{6})/\\x1b[1;36m\\1\\x1b[0m/' || true
             else
@@ -346,14 +315,14 @@ while [[ $# -gt 0 ]]; do
         --password|--password-delete)                       # 1.50: accounts of an access group (LINK_n_ACCESS)
             MODE="${1#--}"; ACC_GROUPE="${2:-}"; ACC_COMPTE="${3:-}"
             if [[ -z "$ACC_GROUPE" || -z "$ACC_COMPTE" || "$ACC_GROUPE" == -* || "$ACC_COMPTE" == -* ]]; then
-                echo "$1 GROUP USER : $(m "deux arguments" "two arguments")" >&2; exit 2
+                echo "$1 GROUP USER : deux arguments" >&2; exit 2
             fi
             shift 3 ;;
         --password-list) MODE="password-list"; shift ;;
         --yes) YES=1; shift ;;
         -h|--help) usage; exit 0 ;;
         --version) echo "$SCRIPT_NAME.sh version $SCRIPT_VERSION"; exit 0 ;;
-        *) echo "$(m "Argument inconnu : " "Unknown argument: ")$1" >&2; usage >&2; exit 2 ;;
+        *) echo "Argument inconnu : $1" >&2; usage >&2; exit 2 ;;
     esac
 done
 
@@ -376,14 +345,14 @@ if [[ "$MODE" == password || "$MODE" == password-delete || "$MODE" == password-l
         for f in "$ACCES_DIR"/*.htpasswd; do
             [[ -e "$f" ]] || continue
             trouve=1; g="$(basename "$f" .htpasswd)"
-            echo "$g : $(comptes_du_groupe "$g" | paste -sd ' ' -) ($(comptes_du_groupe "$g" | grep -c .) $(m "compte(s)" "account(s)"))"
+            echo "$g : $(comptes_du_groupe "$g" | paste -sd ' ' -) ($(comptes_du_groupe "$g" | grep -c .) compte(s))"
         done
-        (( trouve )) || echo "$(m "aucun groupe d'accès" "no access group") ($ACCES_DIR)"
+        (( trouve )) || echo "aucun groupe d'accès ($ACCES_DIR)"
         exit 0
     fi
-    if [[ "$(id -u)" -ne 0 ]]; then err "$(m "les mots de passe sont lus par nginx : lancer avec sudo." "the passwords are read by nginx: run with sudo.")"; exit 1; fi
-    [[ "$ACC_GROUPE" =~ $GROUPE_RE ]] || { err "GROUP=$ACC_GROUPE : $(m "lettres minuscules, chiffres et -, 32 au plus" "lower-case letters, digits and -, 32 at most")"; exit 2; }
-    [[ "$ACC_COMPTE" =~ $COMPTE_RE ]] || { err "USER=$ACC_COMPTE : $(m "lettres, chiffres et . _ @ -, 64 au plus" "letters, digits and . _ @ -, 64 at most")"; exit 2; }
+    if [[ "$(id -u)" -ne 0 ]]; then err "les mots de passe sont lus par nginx : lancer avec sudo."; exit 1; fi
+    [[ "$ACC_GROUPE" =~ $GROUPE_RE ]] || { err "GROUP=$ACC_GROUPE : lettres minuscules, chiffres et -, 32 au plus"; exit 2; }
+    [[ "$ACC_COMPTE" =~ $COMPTE_RE ]] || { err "USER=$ACC_COMPTE : lettres, chiffres et . _ @ -, 64 au plus"; exit 2; }
     fichier="$ACCES_DIR/$ACC_GROUPE.htpasswd"
     gn="$(groupe_nginx)"
     mkdir -p "$ACCES_DIR"; chmod 750 "$ACCES_DIR"; [[ -n "$gn" ]] && chgrp "$gn" "$ACCES_DIR"
@@ -391,38 +360,38 @@ if [[ "$MODE" == password || "$MODE" == password-delete || "$MODE" == password-l
     trap 'rm -f "$nouveau"' EXIT
     [[ -f "$fichier" ]] && grep -v "^${ACC_COMPTE}:" "$fichier" > "$nouveau"
     if [[ "$MODE" == password-delete ]]; then
-        if ! grep -q "^${ACC_COMPTE}:" "$fichier" 2>/dev/null; then err "$ACC_COMPTE : $(m "pas dans le groupe" "not in the group") $ACC_GROUPE"; exit 1; fi
-        quoi="$(m "retiré du groupe" "removed from the group")"
+        if ! grep -q "^${ACC_COMPTE}:" "$fichier" 2>/dev/null; then err "$ACC_COMPTE : pas dans le groupe $ACC_GROUPE"; exit 1; fi
+        quoi="retiré du groupe"
     else
-        command -v openssl >/dev/null 2>&1 || { err "openssl $(m "absent (sudo apt install openssl)" "not found (sudo apt install openssl)")"; exit 1; }
+        command -v openssl >/dev/null 2>&1 || { err "openssl absent (sudo apt install openssl)"; exit 1; }
         if [[ -t 0 ]]; then
-            read -r -s -p "$(m "Mot de passe de" "Password of") $ACC_COMPTE ($ACC_GROUPE) : " mdp; echo >&2
-            read -r -s -p "$(m "Encore une fois" "Once more") : " mdp2; echo >&2
-            [[ "$mdp" == "$mdp2" ]] || { err "$(m "les deux saisies diffèrent : rien n'est changé" "the two entries differ: nothing is changed")"; exit 1; }
+            read -r -s -p "Mot de passe de $ACC_COMPTE ($ACC_GROUPE) : " mdp; echo >&2
+            read -r -s -p "Encore une fois : " mdp2; echo >&2
+            [[ "$mdp" == "$mdp2" ]] || { err "les deux saisies diffèrent : rien n'est changé"; exit 1; }
         else
             IFS= read -r mdp || true                       # from a pipe (scripts): one line, never on the command line
         fi
-        if (( ${#mdp} < 12 )) || (( ${#mdp} > 128 )); then err "$(m "mot de passe de 12 à 128 caractères : rien n'est changé" "password of 12 to 128 characters: nothing is changed")"; exit 1; fi
+        if (( ${#mdp} < 12 )) || (( ${#mdp} > 128 )); then err "mot de passe de 12 à 128 caractères : rien n'est changé"; exit 1; fi
         # SHA-512 crypt ($6$, salted), read by nginx through crypt(3); the password goes through a pipe, never through the arguments
-        empreinte="$(printf '%s\n' "$mdp" | openssl passwd -6 -stdin)" || { err "openssl passwd $(m "en échec" "failed")"; exit 1; }
+        empreinte="$(printf '%s\n' "$mdp" | openssl passwd -6 -stdin)" || { err "openssl passwd en échec"; exit 1; }
         unset mdp mdp2
         # shellcheck disable=SC2016   # the literal prefix of a SHA-512 crypt hash
-        [[ "$empreinte" == '$6$'* ]] || { err "openssl passwd $(m "en échec" "failed")"; exit 1; }
+        [[ "$empreinte" == '$6$'* ]] || { err "openssl passwd en échec"; exit 1; }
         printf '%s:%s\n' "$ACC_COMPTE" "$empreinte" >> "$nouveau"
-        quoi="$(m "mot de passe enregistré dans le groupe" "password saved in the group")"
+        quoi="mot de passe enregistré dans le groupe"
     fi
     chmod 640 "$nouveau"; [[ -n "$gn" ]] && chgrp "$gn" "$nouveau"
     mv "$nouveau" "$fichier"; trap - EXIT
-    ok "$ACC_COMPTE : $quoi $ACC_GROUPE ($fichier, $(comptes_du_groupe "$ACC_GROUPE" | grep -c .) $(m "compte(s)" "account(s)"))"
-    m "Aucun rechargement de nginx n'est nécessaire : le fichier est lu à chaque demande." "No reload of nginx is needed: the file is read at each request."; echo
+    ok "$ACC_COMPTE : $quoi $ACC_GROUPE ($fichier, $(comptes_du_groupe "$ACC_GROUPE" | grep -c .) compte(s))"
+    printf '%s' "Aucun rechargement de nginx n'est nécessaire : le fichier est lu à chaque demande."; echo
     exit 0
 fi
 
 if [[ "$MODE" == "rollback" ]]; then
-    if [[ "$(id -u)" -ne 0 ]]; then err "$(m "--rollback écrit dans les dossiers des pages : lancer avec sudo." "--rollback writes to the page folders: run with sudo.")"; exit 1; fi
+    if [[ "$(id -u)" -ne 0 ]]; then err "--rollback écrit dans les dossiers des pages : lancer avec sudo."; exit 1; fi
     prec="$ETAT_DIR/previous"
-    if [[ ! -s "$prec/manifest" ]]; then err "$(m "aucune version précédente" "no previous version") ($prec)"; exit 1; fi
-    echo "$(m "Version précédente du" "Previous version of") $(cat "$prec/date" 2>/dev/null || echo "?") :"
+    if [[ ! -s "$prec/manifest" ]]; then err "aucune version précédente ($prec)"; exit 1; fi
+    echo "Version précédente du $(cat "$prec/date" 2>/dev/null || echo "?") :"
     snippet_remis=""
     while IFS=$'\t' read -r type nom chemin; do
         case "$type" in
@@ -430,21 +399,21 @@ if [[ "$MODE" == "rollback" ]]; then
                 mkdir -p "$chemin"
                 for x in $FICHIERS_GERES; do rm -rf "${chemin:?}/$x"; done
                 rm -f "${chemin:?}"/theme-*.html
-                if cp -a "$prec/$nom/." "$chemin/"; then ok "$(m "page remise" "page put back") : $chemin"; else err "$(m "copie impossible" "copy failed") : $chemin"; exit 1; fi ;;
+                if cp -a "$prec/$nom/." "$chemin/"; then ok "page remise : $chemin"; else err "copie impossible : $chemin"; exit 1; fi ;;
             shared)                                       # 1.49: the shared files
                 rm -rf "${chemin:?}"; mkdir -p "$(dirname "$chemin")"
-                if cp -a "$prec/$nom" "$chemin"; then ok "$(m "fichiers communs remis" "shared files put back") : $chemin"; else err "$(m "copie impossible" "copy failed") : $chemin"; exit 1; fi ;;
+                if cp -a "$prec/$nom" "$chemin"; then ok "fichiers communs remis : $chemin"; else err "copie impossible : $chemin"; exit 1; fi ;;
             snippet)
-                cp -a "$prec/$nom" "$chemin" && snippet_remis="$chemin" && ok "$(m "fragment nginx remis" "nginx snippet put back") : $chemin" ;;
+                cp -a "$prec/$nom" "$chemin" && snippet_remis="$chemin" && ok "fragment nginx remis : $chemin" ;;
             cron)
                 if [[ "$nom" == "-" ]]; then rm -f "$chemin"; else mkdir -p "$(dirname "$chemin")"; cp -a "$prec/$nom" "$chemin"; fi ;;
         esac
     done < "$prec/manifest"
     if [[ -n "$snippet_remis" ]]; then
         if nginx_erreur=$(nginx -t 2>&1); then
-            { systemctl reload nginx >/dev/null 2>&1 || nginx -s reload >/dev/null 2>&1; } && ok "$(m "nginx -t réussi, nginx rechargé" "nginx -t passed, nginx reloaded")"
+            { systemctl reload nginx >/dev/null 2>&1 || nginx -s reload >/dev/null 2>&1; } && ok "nginx -t réussi, nginx rechargé"
         else
-            err "$(m "nginx -t refuse la configuration après le retour arrière" "nginx -t refuses the configuration after the rollback")"
+            err "nginx -t refuse la configuration après le retour arrière"
             printf '%s\n' "$nginx_erreur" | head -8 | sed 's/^/        nginx -t : /'
             exit 1
         fi
@@ -476,7 +445,7 @@ chemin_odoo() {   # chemin_odoo KEY PATH: a problem when the first part of PATH 
     local premier="${2#/}"; premier="${premier%%/*}"; premier="${premier,,}"
     [[ -n "$premier" ]] || return 0
     if [[ " $CHEMINS_ODOO " == *" $premier "* || "$premier" =~ ^[a-z]{2}(_[a-z]{2})?$ && " fr en es de it pt nl " == *" ${premier%%_*} "* ]]; then
-        PROBLEMES+=("$1=$2 : $(m "/$premier est une adresse d'Odoo (ex. /r : liens suivis des courriels) ; choisir un autre chemin" "/$premier is an address of Odoo (e.g. /r: tracked links of the e-mails); choose another path")")
+        PROBLEMES+=("$1=$2 : /$premier est une adresse d'Odoo (ex. /r : liens suivis des courriels) ; choisir un autre chemin")
     fi
     return 0
 }
@@ -492,22 +461,22 @@ paquet_manque() {   # paquet_manque COMMAND PACKAGE: PACKAGE added to A_INSTALLE
 }
 installer_paquets() {   # installer_paquets: apt-get install of A_INSTALLER (apt-get update first only when the first try fails)
     (( ${#A_INSTALLER[@]} )) || return 0
-    echo "$(m "Installation des paquets" "Installing the packages") : ${A_INSTALLER[*]}"
+    echo "Installation des paquets : ${A_INSTALLER[*]}"
     if ! DEBIAN_FRONTEND=noninteractive "$APT_BIN" install -y -qq "${A_INSTALLER[@]}" >/dev/null 2>&1; then
         DEBIAN_FRONTEND=noninteractive "$APT_BIN" update -qq >/dev/null 2>&1 || true
         if ! DEBIAN_FRONTEND=noninteractive "$APT_BIN" install -y -qq "${A_INSTALLER[@]}" >/dev/null 2>&1; then
-            err "$(m "installation en échec : lancer « sudo apt-get install ${A_INSTALLER[*]} » et lire l'erreur" "installation failed: run \"sudo apt-get install ${A_INSTALLER[*]}\" and read the error")"
+            err "installation en échec : lancer « sudo apt-get install ${A_INSTALLER[*]} » et lire l'erreur"
             exit 1
         fi
     fi
-    ok "$(m "installé" "installed") : ${A_INSTALLER[*]}"
+    ok "installé : ${A_INSTALLER[*]}"
 }
 PROBLEMES=()
 valeur_ou() { local v="${CFG[$1]:-}"; [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$2"; }
 
 # 1.44: a key written twice in the same file: only its last line counts (a link renumbered by mistake, a block copied...)
 for d in ${DOUBLONS[@]+"${DOUBLONS[@]}"}; do
-    attn "${d%% *} $(m "écrite deux fois" "written twice") (${d#* }) : $(m "seule la dernière ligne compte ; renuméroter ou supprimer l'autre" "only the last line counts; renumber or remove the other one")"
+    attn "${d%% *} écrite deux fois (${d#* }) : seule la dernière ligne compte ; renuméroter ou supprimer l'autre"
 done
 # 1.41: tux-quebec, tux-flag and tux-poster were themes made with the images of one group; the program stays generic: these names are
 # read as the theme photo, whose image is given by PAGE_n_BACKGROUND (kept by the group outside the repository)
@@ -523,7 +492,7 @@ for cle in "${!CFG[@]}"; do
     done
     if (( change )); then
         CFG[$cle]="$nouveau"
-        attn "$cle=$ancien : $(m "lu comme « photo » (thème générique) ; image de fond : PAGE_${num_alias}_BACKGROUND=… (URL, chemin ou file:/CHEMIN)" "read as \"photo\" (generic theme); background image: PAGE_${num_alias}_BACKGROUND=... (URL, path or file:/PATH)")"
+        attn "$cle=$ancien : lu comme « photo » (thème générique) ; image de fond : PAGE_${num_alias}_BACKGROUND=… (URL, chemin ou file:/CHEMIN)"
     fi
 done
 
@@ -551,13 +520,13 @@ cle_proche() {   # cle_proche KEY: the closest known key (same LINK_n or PAGE_n 
     python3 -I -c 'import difflib, sys; m = difflib.get_close_matches(sys.argv[1], sys.argv[2:], 1, 0.7); print(m[0] if m else "")' "$k" "${candidats[@]}" 2>/dev/null || true
 }
 for ligne_inv in ${LIGNES_INVALIDES[@]+"${LIGNES_INVALIDES[@]}"}; do
-    PROBLEMES+=("$ligne_inv : $(m "ligne ignorée, pas de forme CLE=VALEUR" "line ignored, not in the form KEY=VALUE")")
+    PROBLEMES+=("$ligne_inv : ligne ignorée, pas de forme CLE=VALEUR")
 done
 while IFS= read -r cle; do
     [[ -z "$cle" ]] && continue
     cle_connue "$cle" && continue
     proche="$(cle_proche "$cle")"
-    PROBLEMES+=("$cle ($(m "clé inconnue" "unknown key"), ${CFG_LIGNE[$cle]:-?})${proche:+ : $(m "vouliez-vous dire" "did you mean") $proche ?}")
+    PROBLEMES+=("$cle (clé inconnue, ${CFG_LIGNE[$cle]:-?})${proche:+ : vouliez-vous dire $proche ?}")
 done < <(printf '%s\n' "${!CFG[@]}" | sort)
 URL_RE='^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$'
 CHEMIN_RE='^/[A-Za-z0-9_-]+/$'
@@ -614,41 +583,41 @@ SITE_SHARE_TITLE_EN_V=$(valeur_ou SITE_SHARE_TITLE_EN "")
 SITE_SHARE_DESCRIPTION_V=$(valeur_ou SITE_SHARE_DESCRIPTION "")
 SITE_SHARE_DESCRIPTION_EN_V=$(valeur_ou SITE_SHARE_DESCRIPTION_EN "")
 if [[ -n "$SITE_BASE_URL_V" ]] && ! [[ "$SITE_BASE_URL_V" =~ $URL_RE ]]; then
-    PROBLEMES+=("$(m "SITE_BASE_URL doit être une adresse https://" "SITE_BASE_URL must be an https:// address")")
+    PROBLEMES+=("SITE_BASE_URL doit être une adresse https://")
 fi
 if [[ -n "$SITE_LOGO_URL_V" ]] && abs="$(resoudre_url "$SITE_LOGO_URL_V")"; then SITE_LOGO_URL_V="$abs"; fi
 if [[ -n "$SITE_SHARE_IMAGE_URL_V" ]] && abs="$(resoudre_url "$SITE_SHARE_IMAGE_URL_V")"; then SITE_SHARE_IMAGE_URL_V="$abs"; fi
 # 1.39: contact card (contact.vcf): e-mail, phone and address checked
 if [[ -n "${CFG[SITE_VCARD_EMAIL]:-}" && ! "${CFG[SITE_VCARD_EMAIL]}" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$ ]]; then
-    PROBLEMES+=("SITE_VCARD_EMAIL=${CFG[SITE_VCARD_EMAIL]} : $(m "adresse courriel invalide" "invalid e-mail address")")
+    PROBLEMES+=("SITE_VCARD_EMAIL=${CFG[SITE_VCARD_EMAIL]} : adresse courriel invalide")
 fi
 if [[ -n "${CFG[SITE_VCARD_PHONE]:-}" && ! "${CFG[SITE_VCARD_PHONE]}" =~ ^\+?[0-9][0-9\ ().-]{5,}$ ]]; then
-    PROBLEMES+=("SITE_VCARD_PHONE=${CFG[SITE_VCARD_PHONE]} : $(m "numéro invalide (chiffres, espaces, + ( ) . -)" "invalid number (digits, spaces, + ( ) . -)")")
+    PROBLEMES+=("SITE_VCARD_PHONE=${CFG[SITE_VCARD_PHONE]} : numéro invalide (chiffres, espaces, + ( ) . -)")
 fi
 if [[ -n "${CFG[SITE_VCARD_URL]:-}" ]]; then
     if abs="$(resoudre_url "${CFG[SITE_VCARD_URL]}")"; then CFG[SITE_VCARD_URL]="$abs"; fi
-    [[ "${CFG[SITE_VCARD_URL]}" =~ $URL_RE ]] || PROBLEMES+=("SITE_VCARD_URL : $(m "adresse https:// attendue" "https:// address expected")")
+    [[ "${CFG[SITE_VCARD_URL]}" =~ $URL_RE ]] || PROBLEMES+=("SITE_VCARD_URL : adresse https:// attendue")
 fi
 # 1.38: SITE_NEWSLETTER_URL: button "Recevoir l'infolettre" to the subscription form of Odoo (a link: the pages send no form)
 SITE_NEWSLETTER_URL_V=$(valeur_ou SITE_NEWSLETTER_URL "")
 if [[ -n "$SITE_NEWSLETTER_URL_V" ]]; then
     if abs="$(resoudre_url "$SITE_NEWSLETTER_URL_V")"; then SITE_NEWSLETTER_URL_V="$abs"; fi
-    [[ "$SITE_NEWSLETTER_URL_V" =~ $URL_RE ]] || PROBLEMES+=("SITE_NEWSLETTER_URL : $(m "adresse https:// ou chemin relatif du formulaire d'inscription" "https:// address or relative path of the subscription form")")
+    [[ "$SITE_NEWSLETTER_URL_V" =~ $URL_RE ]] || PROBLEMES+=("SITE_NEWSLETTER_URL : adresse https:// ou chemin relatif du formulaire d'inscription")
 fi
 SNIPPETS_DIR="${NGINX_LINK_PAGE_SNIPPETS_DIR:-/etc/nginx/snippets}"
 LIEN_FICHIER="$SNIPPETS_DIR/liens-publics.conf"
 
-[[ -n "$SITE_TITLE_V" ]] || PROBLEMES+=("$(m "SITE_TITLE absent" "SITE_TITLE missing")")
-[[ "$SITE_LANGUAGE_V" =~ ^(fr|en)$ ]] || PROBLEMES+=("SITE_LANGUAGE=$SITE_LANGUAGE_V ($(m "fr ou en" "fr or en"))")
+[[ -n "$SITE_TITLE_V" ]] || PROBLEMES+=("SITE_TITLE absent")
+[[ "$SITE_LANGUAGE_V" =~ ^(fr|en)$ ]] || PROBLEMES+=("SITE_LANGUAGE=$SITE_LANGUAGE_V (fr ou en)")
 if [[ -n "$SITE_LOGO_URL_V" ]] && ! [[ "$SITE_LOGO_URL_V" =~ $URL_RE ]]; then
-    PROBLEMES+=("$(m "SITE_LOGO_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL" "SITE_LOGO_URL must be an https:// address or a path with SITE_BASE_URL")")
+    PROBLEMES+=("SITE_LOGO_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL")
 fi
 
 if [[ -n "$SITE_SHARE_IMAGE_URL_V" ]] && ! [[ "$SITE_SHARE_IMAGE_URL_V" =~ $URL_RE ]]; then
-    PROBLEMES+=("$(m "SITE_SHARE_IMAGE_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL" "SITE_SHARE_IMAGE_URL must be an https:// address or a path with SITE_BASE_URL")")
+    PROBLEMES+=("SITE_SHARE_IMAGE_URL doit être une adresse https:// ou un chemin avec SITE_BASE_URL")
 fi
 if [[ -n "$SITE_SHARE_IMAGE_URL_V" && -z "$SITE_BASE_URL_V" ]]; then
-    PROBLEMES+=("$(m "SITE_SHARE_IMAGE_URL demande SITE_BASE_URL (l'aperçu exige l'adresse publique complète de l'image)" "SITE_SHARE_IMAGE_URL needs SITE_BASE_URL (the preview requires the full public address of the image)")")
+    PROBLEMES+=("SITE_SHARE_IMAGE_URL demande SITE_BASE_URL (l'aperçu exige l'adresse publique complète de l'image)")
 fi
 
 # shared links: LINK_1_..., LINK_2_... without gaps
@@ -657,7 +626,7 @@ n=1
 while [[ -n "${CFG[LINK_${n}_LABEL]:-}${CFG[LINK_${n}_URL]:-}" ]]; do LIENS_N+=("$n"); n=$((n + 1)); done
 for k in "${!CFG[@]}"; do
     if [[ "$k" =~ ^LINK_([0-9]+)_ ]] && (( BASH_REMATCH[1] >= n )); then
-        PROBLEMES+=("$(m "$k sans lien précédent (pas de trou)" "$k without a previous link (no gap)")")
+        PROBLEMES+=("$k sans lien précédent (pas de trou)")
     fi
 done
 # 1.26: LINK_m_MENU=n puts link m in the menu of link n (a button that opens its links below it); one level only
@@ -666,53 +635,53 @@ for i in ${LIENS_N[@]+"${LIENS_N[@]}"}; do
     mv="${CFG[LINK_${i}_MENU]:-}"
     [[ -z "$mv" ]] && continue
     if [[ ! "$mv" =~ ^[0-9]+$ || " ${LIENS_N[*]} " != *" $((10#$mv)) "* ]]; then
-        PROBLEMES+=("LINK_${i}_MENU=$mv : $(m "le lien $mv n'existe pas (LINK_${mv}_LABEL)" "link $mv does not exist (LINK_${mv}_LABEL)")")
+        PROBLEMES+=("LINK_${i}_MENU=$mv : le lien $mv n'existe pas (LINK_${mv}_LABEL)")
         continue
     fi
     mv=$((10#$mv))
     if (( mv == i )); then
-        PROBLEMES+=("LINK_${i}_MENU=$mv : $(m "un lien ne peut pas être dans son propre menu" "a link cannot be in its own menu")")
+        PROBLEMES+=("LINK_${i}_MENU=$mv : un lien ne peut pas être dans son propre menu")
         continue
     fi
     MENU_ENFANTS[$mv]+="$i "; EST_ENFANT[$i]=1
 done
 for mv in "${!MENU_ENFANTS[@]}"; do
     if [[ -n "${CFG[LINK_${mv}_MENU]:-}" ]]; then
-        PROBLEMES+=("LINK_${mv}_MENU : $(m "le lien $mv est un menu : un menu ne peut pas être dans un autre menu (un seul niveau)" "link $mv is a menu: a menu cannot be in another menu (one level only)")")
+        PROBLEMES+=("LINK_${mv}_MENU : le lien $mv est un menu : un menu ne peut pas être dans un autre menu (un seul niveau)")
     fi
     if [[ -n "${CFG[LINK_${mv}_URL]:-}" ]]; then
-        PROBLEMES+=("LINK_${mv}_URL : $(m "le lien $mv est un menu (LINK_n_MENU=$mv) : il n'a pas d'adresse, retirer LINK_${mv}_URL" "link $mv is a menu (LINK_n_MENU=$mv): it has no address, remove LINK_${mv}_URL")")
+        PROBLEMES+=("LINK_${mv}_URL : le lien $mv est un menu (LINK_n_MENU=$mv) : il n'a pas d'adresse, retirer LINK_${mv}_URL")
     fi
 done
 for i in ${LIENS_N[@]+"${LIENS_N[@]}"}; do                  # 1.35: icon links are in the row of icons, not in a menu
     if [[ "${CFG[LINK_${i}_STYLE]:-}" == icon && ( -n "${MENU_ENFANTS[$i]:-}" || -n "${EST_ENFANT[$i]:-}" ) ]]; then
-        PROBLEMES+=("LINK_${i}_STYLE=icon : $(m "un menu ou un lien de menu ne peut pas être une icône de la rangée" "a menu or a link of a menu cannot be an icon of the row")")
+        PROBLEMES+=("LINK_${i}_STYLE=icon : un menu ou un lien de menu ne peut pas être une icône de la rangée")
     fi
 done
 for i in "${!EST_ENFANT[@]}"; do
     if [[ -n "${CFG[LINK_${i}_PAGES]:-}" ]]; then
-        PROBLEMES+=("LINK_${i}_PAGES : $(m "le lien $i est dans un menu : il va sur les pages de son menu (LINK_${CFG[LINK_${i}_MENU]}_PAGES)" "link $i is in a menu: it goes on the pages of its menu (LINK_${CFG[LINK_${i}_MENU]}_PAGES)")")
+        PROBLEMES+=("LINK_${i}_PAGES : le lien $i est dans un menu : il va sur les pages de son menu (LINK_${CFG[LINK_${i}_MENU]}_PAGES)")
     fi
 done
 for i in "${LIENS_N[@]}"; do
     lab="${CFG[LINK_${i}_LABEL]:-}"; url="${CFG[LINK_${i}_URL]:-}"
-    [[ -n "$lab" && ${#lab} -le 80 ]] || PROBLEMES+=("$(m "LINK_${i}_LABEL vide ou trop long (80 caractères au plus)" "LINK_${i}_LABEL empty or too long (80 characters at most)")")
-    [[ -z "${CFG[LINK_${i}_LABEL_EN]:-}" || ${#CFG[LINK_${i}_LABEL_EN]} -le 80 ]] || PROBLEMES+=("$(m "LINK_${i}_LABEL_EN trop long (80 caractères au plus)" "LINK_${i}_LABEL_EN too long (80 characters at most)")")
+    [[ -n "$lab" && ${#lab} -le 80 ]] || PROBLEMES+=("LINK_${i}_LABEL vide ou trop long (80 caractères au plus)")
+    [[ -z "${CFG[LINK_${i}_LABEL_EN]:-}" || ${#CFG[LINK_${i}_LABEL_EN]} -le 80 ]] || PROBLEMES+=("LINK_${i}_LABEL_EN trop long (80 caractères au plus)")
     if [[ -n "$url" ]] && abs="$(resoudre_url "$url")"; then url="$abs"; CFG[LINK_${i}_URL]="$abs"; fi
-    [[ -n "${MENU_ENFANTS[$i]:-}" || "$url" =~ $URL_RE ]] || PROBLEMES+=("$(m "LINK_${i}_URL doit être une adresse https:// ou un chemin relatif (SITE_BASE_URL, ou un seul certificat sur le serveur)" "LINK_${i}_URL must be an https:// address or a relative path (SITE_BASE_URL, or a single certificate on the server)")")
+    [[ -n "${MENU_ENFANTS[$i]:-}" || "$url" =~ $URL_RE ]] || PROBLEMES+=("LINK_${i}_URL doit être une adresse https:// ou un chemin relatif (SITE_BASE_URL, ou un seul certificat sur le serveur)")
     for cle in LINK_${i}_ICON LINK_${i}_ICON_DARK; do
         ic="${CFG[$cle]:-}"
         [[ -z "$ic" ]] && continue
         if [[ "$ic" != builtin:* ]] && abs="$(resoudre_url "$ic")"; then ic="$abs"; CFG[$cle]="$abs"; fi
-        [[ "$ic" =~ ^builtin:[a-z0-9-]+$ || "$ic" =~ $URL_RE ]] || PROBLEMES+=("$cle : $(m "builtin:NOM ou https://" "builtin:NAME or https://")")
+        [[ "$ic" =~ ^builtin:[a-z0-9-]+$ || "$ic" =~ $URL_RE ]] || PROBLEMES+=("$cle : builtin:NOM ou https://")
     done
     im="${CFG[LINK_${i}_IMAGE]:-}"                             # 1.36: thumbnail of the link
     if [[ -n "$im" ]]; then
         if abs="$(resoudre_url "$im")"; then im="$abs"; CFG[LINK_${i}_IMAGE]="$abs"; fi
-        [[ "$im" =~ $URL_RE ]] || PROBLEMES+=("LINK_${i}_IMAGE : $(m "adresse https:// ou chemin relatif d'une image (PNG, JPEG, WebP, SVG)" "https:// address or relative path of an image (PNG, JPEG, WebP, SVG)")")
+        [[ "$im" =~ $URL_RE ]] || PROBLEMES+=("LINK_${i}_IMAGE : adresse https:// ou chemin relatif d'une image (PNG, JPEG, WebP, SVG)")
     fi
 done
-(( ${#LIENS_N[@]} > 0 )) || PROBLEMES+=("$(m "aucun lien (LINK_1_LABEL et LINK_1_URL)" "no link (LINK_1_LABEL and LINK_1_URL)")")
+(( ${#LIENS_N[@]} > 0 )) || PROBLEMES+=("aucun lien (LINK_1_LABEL et LINK_1_URL)")
 
 # pages: PAGE_1_..., PAGE_2_... without gaps; each page has its own engine, path, folder and theme
 PAGES_N=()
@@ -720,10 +689,10 @@ p=1
 while [[ -n "${CFG[PAGE_${p}_PATH]:-}${CFG[PAGE_${p}_DIR]:-}${CFG[PAGE_${p}_ENGINE]:-}" ]]; do PAGES_N+=("$p"); p=$((p + 1)); done
 for k in "${!CFG[@]}"; do
     if [[ "$k" =~ ^PAGE_([0-9]+)_ ]] && (( BASH_REMATCH[1] >= p )); then
-        PROBLEMES+=("$(m "$k sans page précédente (pas de trou)" "$k without a previous page (no gap)")")
+        PROBLEMES+=("$k sans page précédente (pas de trou)")
     fi
 done
-(( ${#PAGES_N[@]} > 0 )) || PROBLEMES+=("$(m "aucune page (PAGE_1_PATH, PAGE_1_DIR)" "no page (PAGE_1_PATH, PAGE_1_DIR)")")
+(( ${#PAGES_N[@]} > 0 )) || PROBLEMES+=("aucune page (PAGE_1_PATH, PAGE_1_DIR)")
 # 1.25: LINK_n_PAGES: the pages that show the link (N, N-M, comma list, or all; default: every page)
 pages_du_lien() {   # pages_du_lien N: page numbers of link N, one per line; return 1 when the value is invalid
     local v="${CFG[LINK_${1}_PAGES]:-all}" morceau a b q morceaux=()
@@ -740,12 +709,12 @@ pages_du_lien() {   # pages_du_lien N: page numbers of link N, one per line; ret
 declare -A LIEN_SUR_PAGE=()      # "LINK:PAGE" -> 1
 for i in ${LIENS_N[@]+"${LIENS_N[@]}"}; do
     if ! liste_pages="$(pages_du_lien "$i")"; then
-        PROBLEMES+=("LINK_${i}_PAGES=${CFG[LINK_${i}_PAGES]} : $(m "numéros de page N, N-M, séparés par des virgules, ou all (ex. 2-4 ou 1,3)" "page numbers N, N-M, separated by commas, or all (e.g. 2-4 or 1,3)")")
+        PROBLEMES+=("LINK_${i}_PAGES=${CFG[LINK_${i}_PAGES]} : numéros de page N, N-M, séparés par des virgules, ou all (ex. 2-4 ou 1,3)")
         continue
     fi
     for q in $liste_pages; do
         if [[ " ${PAGES_N[*]:-} " != *" $q "* ]]; then
-            PROBLEMES+=("LINK_${i}_PAGES=${CFG[LINK_${i}_PAGES]} : $(m "la page $q n'existe pas (pages : ${PAGES_N[*]:-aucune})" "page $q does not exist (pages: ${PAGES_N[*]:-none})")")
+            PROBLEMES+=("LINK_${i}_PAGES=${CFG[LINK_${i}_PAGES]} : la page $q n'existe pas (pages : ${PAGES_N[*]:-aucune})")
             continue
         fi
         LIEN_SUR_PAGE["$i:$q"]=1
@@ -763,14 +732,14 @@ AUJOURDHUI="${NGINX_LINK_PAGE_TODAY:-$(date +%F)}"
 date_valide() { [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && date -d "$1" +%F >/dev/null 2>&1 && [[ "$(date -d "$1" +%F)" == "$1" ]]; }
 for i in ${LIENS_N[@]+"${LIENS_N[@]}"}; do
     sv="${CFG[LINK_${i}_STYLE]:-normal}"                     # 1.31: featured link
-    [[ "$sv" =~ ^(normal|featured|icon)$ ]] || PROBLEMES+=("LINK_${i}_STYLE=$sv (normal, featured $(m "ou" "or") icon)")
+    [[ "$sv" =~ ^(normal|featured|icon)$ ]] || PROBLEMES+=("LINK_${i}_STYLE=$sv (normal, featured ou icon)")
     for cle in FROM UNTIL; do
         dv="${CFG[LINK_${i}_${cle}]:-}"
         [[ -z "$dv" ]] && continue
-        date_valide "$dv" || PROBLEMES+=("LINK_${i}_${cle}=$dv : $(m "date AAAA-MM-JJ attendue (ex. 2026-11-21)" "date YYYY-MM-DD expected (e.g. 2026-11-21)")")
+        date_valide "$dv" || PROBLEMES+=("LINK_${i}_${cle}=$dv : date AAAA-MM-JJ attendue (ex. 2026-11-21)")
     done
     if [[ -n "${CFG[LINK_${i}_FROM]:-}" && -n "${CFG[LINK_${i}_UNTIL]:-}" && "${CFG[LINK_${i}_FROM]}" > "${CFG[LINK_${i}_UNTIL]}" ]]; then
-        PROBLEMES+=("LINK_${i}_FROM=${CFG[LINK_${i}_FROM]} > LINK_${i}_UNTIL=${CFG[LINK_${i}_UNTIL]} : $(m "le lien ne serait jamais affiché" "the link would never be shown")")
+        PROBLEMES+=("LINK_${i}_FROM=${CFG[LINK_${i}_FROM]} > LINK_${i}_UNTIL=${CFG[LINK_${i}_UNTIL]} : le lien ne serait jamais affiché")
     fi
 done
 LIENS_DATES=0
@@ -782,7 +751,7 @@ EVENTS_CLE_V="$(valeur_ou EVENTS_ODOO_KEY_FILE "${NGINX_LINK_PAGE_ETC_DEFAULT:-/
 for i in ${PAGES_N[@]+"${PAGES_N[@]}"}; do
     ev="$(valeur_ou "PAGE_${i}_EVENTS" 0)"
     if [[ ! "$ev" =~ ^[0-9]+$ ]] || (( 10#$ev > 10 )); then
-        PROBLEMES+=("PAGE_${i}_EVENTS=$ev : $(m "nombre d'événements de 0 à 10" "number of events from 0 to 10")"); continue
+        PROBLEMES+=("PAGE_${i}_EVENTS=$ev : nombre d'événements de 0 à 10"); continue
     fi
     (( 10#$ev > EVENEMENTS_MAX )) && EVENEMENTS_MAX=$((10#$ev))
 done
@@ -796,23 +765,23 @@ for i in ${PAGES_N[@]+"${PAGES_N[@]}"}; do
 done
 if [[ -n "$CD_DATE_V" ]]; then
     { [[ "$CD_DATE_V" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?$ ]] && date_valide "${CD_DATE_V:0:10}"; } \
-        || PROBLEMES+=("SITE_COUNTDOWN_DATE=$CD_DATE_V : $(m "date AAAA-MM-JJ ou AAAA-MM-JJ HH:MM attendue" "date YYYY-MM-DD or YYYY-MM-DD HH:MM expected")")
-    [[ -n "${CFG[SITE_COUNTDOWN_LABEL]:-}" ]] || PROBLEMES+=("SITE_COUNTDOWN_LABEL : $(m "nom de l'événement du compte à rebours manquant" "name of the event of the countdown missing")")
+        || PROBLEMES+=("SITE_COUNTDOWN_DATE=$CD_DATE_V : date AAAA-MM-JJ ou AAAA-MM-JJ HH:MM attendue")
+    [[ -n "${CFG[SITE_COUNTDOWN_LABEL]:-}" ]] || PROBLEMES+=("SITE_COUNTDOWN_LABEL : nom de l'événement du compte à rebours manquant")
     if [[ -n "${CFG[SITE_COUNTDOWN_URL]:-}" ]]; then
         if abs="$(resoudre_url "${CFG[SITE_COUNTDOWN_URL]}")"; then CFG[SITE_COUNTDOWN_URL]="$abs"; fi
-        [[ "${CFG[SITE_COUNTDOWN_URL]}" =~ $URL_RE ]] || PROBLEMES+=("SITE_COUNTDOWN_URL : $(m "adresse https:// attendue" "https:// address expected")")
+        [[ "${CFG[SITE_COUNTDOWN_URL]}" =~ $URL_RE ]] || PROBLEMES+=("SITE_COUNTDOWN_URL : adresse https:// attendue")
     fi
 elif (( COMPTE_A_REBOURS && EVENEMENTS_MAX == 0 )); then
     EVENEMENTS_MAX=1                                    # the countdown of the next event of Odoo needs the events
 fi
 if (( EVENEMENTS_MAX > 0 )); then
-    [[ "$EVENTS_URL_V" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || PROBLEMES+=("EVENTS_ODOO_URL=${EVENTS_URL_V:-?} : $(m "adresse https:// du site Odoo (par défaut SITE_BASE_URL)" "https:// address of the Odoo site (SITE_BASE_URL by default)")")
-    [[ -n "${CFG[EVENTS_ODOO_DB]:-}" ]] || PROBLEMES+=("EVENTS_ODOO_DB : $(m "base de données Odoo manquante (PAGE_n_EVENTS)" "Odoo database missing (PAGE_n_EVENTS)")")
-    [[ -n "${CFG[EVENTS_ODOO_LOGIN]:-}" ]] || PROBLEMES+=("EVENTS_ODOO_LOGIN : $(m "compte Odoo en lecture seule manquant (PAGE_n_EVENTS)" "read-only Odoo account missing (PAGE_n_EVENTS)")")
+    [[ "$EVENTS_URL_V" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || PROBLEMES+=("EVENTS_ODOO_URL=${EVENTS_URL_V:-?} : adresse https:// du site Odoo (par défaut SITE_BASE_URL)")
+    [[ -n "${CFG[EVENTS_ODOO_DB]:-}" ]] || PROBLEMES+=("EVENTS_ODOO_DB : base de données Odoo manquante (PAGE_n_EVENTS)")
+    [[ -n "${CFG[EVENTS_ODOO_LOGIN]:-}" ]] || PROBLEMES+=("EVENTS_ODOO_LOGIN : compte Odoo en lecture seule manquant (PAGE_n_EVENTS)")
     if [[ ! -e "$EVENTS_CLE_V" ]]; then
-        PROBLEMES+=("EVENTS_ODOO_KEY_FILE=$EVENTS_CLE_V : $(m "fichier absent (la clé d'API seule, chmod 600)" "file missing (the API key only, chmod 600)")")
+        PROBLEMES+=("EVENTS_ODOO_KEY_FILE=$EVENTS_CLE_V : fichier absent (la clé d'API seule, chmod 600)")
     elif [[ -r "$EVENTS_CLE_V" && -n "$(find "$EVENTS_CLE_V" -perm /077 2>/dev/null)" ]]; then
-        PROBLEMES+=("EVENTS_ODOO_KEY_FILE=$EVENTS_CLE_V : $(m "lisible par d'autres comptes : chmod 600" "readable by other accounts: chmod 600")")
+        PROBLEMES+=("EVENTS_ODOO_KEY_FILE=$EVENTS_CLE_V : lisible par d'autres comptes : chmod 600")
     fi
 fi
 lien_visible() {   # lien_visible N: 0 when link N is shown today (no dates, or today between LINK_n_FROM and LINK_n_UNTIL)
@@ -853,18 +822,18 @@ for i in "${PAGES_N[@]}"; do
     theme="$(valeur_ou "${pre}THEME" auto)"
     [[ "$enabled" =~ ^(yes|no|oui|non|1|0)$ ]] || PROBLEMES+=("${pre}ENABLED=$enabled (yes ou no)")
     if [[ "$enabled" =~ ^(yes|oui|1)$ && ${#LIENS_N[@]} -gt 0 && -z "$(liens_de_la_page "$i")" ]]; then      # 1.25
-        PROBLEMES+=("PAGE_${i} : $(m "aucun lien ne va sur cette page (voir les LINK_n_PAGES)" "no link goes on this page (see the LINK_n_PAGES)")")
+        PROBLEMES+=("PAGE_${i} : aucun lien ne va sur cette page (voir les LINK_n_PAGES)")
     fi
     case "$engine" in
         littlelink) ;;
-        linkstack) PROBLEMES+=("${pre}ENGINE=linkstack : $(m "moteur réservé, pas encore pris en charge (PHP/Laravel + base de données)" "engine reserved, not yet supported (PHP/Laravel + database)")") ;;
+        linkstack) PROBLEMES+=("${pre}ENGINE=linkstack : moteur réservé, pas encore pris en charge (PHP/Laravel + base de données)") ;;
         *) PROBLEMES+=("${pre}ENGINE=$engine (moteurs pris en charge / supported: $MOTEURS_PRIS_EN_CHARGE)") ;;
     esac
     [[ "$chemin" =~ $CHEMIN_RE ]] || PROBLEMES+=("${pre}PATH=$chemin (ex. /links/ ou /links2/)")
     chemin_odoo "${pre}PATH" "$chemin"                       # 1.56: never an address that Odoo uses (/r of the link tracker...)
     if [[ -n "$chemin" ]]; then
         # 1.13: the paths are reached whatever their case (/L/ = /l/): two paths that differ only by their case are the same page
-        [[ -z "${CHEMINS_VUS[${chemin,,}]:-}" ]] || PROBLEMES+=("${pre}PATH=$chemin $(m "déjà utilisé (majuscules et minuscules confondues)" "already used (case ignored)")")
+        [[ -z "${CHEMINS_VUS[${chemin,,}]:-}" ]] || PROBLEMES+=("${pre}PATH=$chemin déjà utilisé (majuscules et minuscules confondues)")
         CHEMINS_VUS["${chemin,,}"]=1
     fi
     [[ "$dossier" == /* && "$dossier" != "/" ]] || PROBLEMES+=("${pre}DIR=$dossier (chemin absolu, pas /)")
@@ -874,7 +843,7 @@ for i in "${PAGES_N[@]}"; do
         if (( ${#DOSSIERS_LISTE[@]} )); then
             for autre in "${DOSSIERS_LISTE[@]}"; do
                 if [[ "$d2/" == "$autre/"* || "$autre/" == "$d2/"* ]]; then
-                    PROBLEMES+=("${pre}DIR=$dossier $(m "imbriqué avec un autre dossier" "nested with another folder")")
+                    PROBLEMES+=("${pre}DIR=$dossier imbriqué avec un autre dossier")
                 fi
             done
         fi
@@ -884,42 +853,42 @@ for i in "${PAGES_N[@]}"; do
     # 1.54: PAGE_n_THEME=all: the themes one after the other (PAGE_n_THEMES, or all of them), every PAGE_n_THEME_SECONDS (10 by default)
     sec_v="$(valeur_ou "${pre}THEME_SECONDS" 10)"
     if [[ ! "$sec_v" =~ ^[0-9]{1,4}$ ]] || (( 10#$sec_v < 3 || 10#$sec_v > 3600 )); then
-        PROBLEMES+=("${pre}THEME_SECONDS=$sec_v : $(m "nombre de secondes de 3 à 3600" "number of seconds from 3 to 3600")")
+        PROBLEMES+=("${pre}THEME_SECONDS=$sec_v : nombre de secondes de 3 à 3600")
     fi
     if [[ "$theme" == all && "$(valeur_ou "${pre}SCRIPT" yes)" != yes ]]; then
-        PROBLEMES+=("${pre}THEME=all : $(m "demande ${pre}SCRIPT=yes (le script de la page change le thème)" "needs ${pre}SCRIPT=yes (the script of the page changes the theme)")")
+        PROBLEMES+=("${pre}THEME=all : demande ${pre}SCRIPT=yes (le script de la page change le thème)")
     fi
     if [[ "$theme" != all && ! "$theme" =~ ^($THEMES_RE)$ ]]; then
         if [[ "$theme" == *,* ]]; then      # 1.20: a list belongs to PAGE_n_THEMES (1.54: "all" is a theme: the themes one after the other)
-            PROBLEMES+=("${pre}THEME=$theme : $(m "un seul thème ici ; pour le bouton Thème, écrire ${pre}THEMES=$theme (avec un S)" "one theme only here; for the Theme button, write ${pre}THEMES=$theme (with an S)")")
+            PROBLEMES+=("${pre}THEME=$theme : un seul thème ici ; pour le bouton Thème, écrire ${pre}THEMES=$theme (avec un S)")
         else
             PROBLEMES+=("${pre}THEME=$theme ($THEMES_LISTE)")
         fi
     fi
     if [[ "$theme" =~ ^($THEMES_MAISON)$ && ! -r "$THEMES_CSS" ]]; then
-        PROBLEMES+=("${pre}THEME=$theme : $THEMES_CSS $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
+        PROBLEMES+=("${pre}THEME=$theme : $THEMES_CSS absent (livré avec le dépôt)")
     fi
     # 1.41: PAGE_n_BACKGROUND: image of the theme photo (https://, a path with SITE_BASE_URL, or file:/PATH on this server)
     fond="${CFG[${pre}BACKGROUND]:-}"
     if [[ -n "$fond" ]]; then
         if [[ "$fond" == file:* ]]; then
             fl="${fond#file:}"; fl="/${fl#"${fl%%[!/]*}"}"
-            [[ -f "$fl" ]] || PROBLEMES+=("${pre}BACKGROUND=$fond : $(m "fichier absent" "file not found") ($fl)")
+            [[ -f "$fl" ]] || PROBLEMES+=("${pre}BACKGROUND=$fond : fichier absent ($fl)")
         else
             if abs="$(resoudre_url "$fond")"; then fond="$abs"; CFG[${pre}BACKGROUND]="$abs"; fi
-            [[ "$fond" =~ $URL_RE ]] || PROBLEMES+=("${pre}BACKGROUND : $(m "https://, chemin relatif ou file:/CHEMIN d'une image (PNG, JPEG, WebP, SVG)" "https://, relative path or file:/PATH of an image (PNG, JPEG, WebP, SVG)")")
+            [[ "$fond" =~ $URL_RE ]] || PROBLEMES+=("${pre}BACKGROUND : https://, chemin relatif ou file:/CHEMIN d'une image (PNG, JPEG, WebP, SVG)")
         fi
         [[ "$theme" == photo || "$theme" == all || ",$(valeur_ou "${pre}THEMES" ""), " =~ ,(photo|all), ]] \
-            || attn "${pre}BACKGROUND : $(m "sert seulement au thème photo (PAGE_n_THEME ou PAGE_n_THEMES)" "used by the theme photo only (PAGE_n_THEME or PAGE_n_THEMES)")"
+            || attn "${pre}BACKGROUND : sert seulement au thème photo (PAGE_n_THEME ou PAGE_n_THEMES)"
     elif [[ "$theme" == photo ]]; then
-        attn "${pre}THEME=photo : $(m "sans ${pre}BACKGROUND, fond uni" "without ${pre}BACKGROUND, plain background")"
+        attn "${pre}THEME=photo : sans ${pre}BACKGROUND, fond uni"
     fi
-    [[ "$(valeur_ou "${pre}BACKGROUND_STYLE" pale)" =~ ^(pale|plain)$ ]] || PROBLEMES+=("${pre}BACKGROUND_STYLE=$(valeur_ou "${pre}BACKGROUND_STYLE" pale) (pale $(m "ou" "or") plain)")
+    [[ "$(valeur_ou "${pre}BACKGROUND_STYLE" pale)" =~ ^(pale|plain)$ ]] || PROBLEMES+=("${pre}BACKGROUND_STYLE=$(valeur_ou "${pre}BACKGROUND_STYLE" pale) (pale ou plain)")
     if [[ "$theme" == ls-* && ! -r "$THEMES_LINKSTACK/linkstack.css" ]]; then
-        PROBLEMES+=("${pre}THEME=$theme : $THEMES_LINKSTACK/linkstack.css $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
+        PROBLEMES+=("${pre}THEME=$theme : $THEMES_LINKSTACK/linkstack.css absent (livré avec le dépôt)")
     fi
     langues_v="$(valeur_ou "${pre}LANGUAGES" "$SITE_LANGUAGE_V")"
-    [[ "$langues_v" =~ ^(fr|en|fr,en|en,fr)$ ]] || PROBLEMES+=("${pre}LANGUAGES=$langues_v ($(m "fr, en, fr,en ou en,fr" "fr, en, fr,en or en,fr"))")
+    [[ "$langues_v" =~ ^(fr|en|fr,en|en,fr)$ ]] || PROBLEMES+=("${pre}LANGUAGES=$langues_v (fr, en, fr,en ou en,fr)")
     [[ "$(valeur_ou "${pre}BUTTONS" default)" =~ ^(default|brand)$ ]] || PROBLEMES+=("${pre}BUTTONS=$(valeur_ou "${pre}BUTTONS" default) (default ou brand)")
     [[ "$(valeur_ou "${pre}AVATAR" none)" =~ ^(none|soft|rounded)$ ]] || PROBLEMES+=("${pre}AVATAR=$(valeur_ou "${pre}AVATAR" none) (none, soft ou rounded)")
     acc_v="$(valeur_ou "${pre}ACCENT" "")"
@@ -927,7 +896,7 @@ for i in "${PAGES_N[@]}"; do
     [[ "$(valeur_ou "${pre}SWITCH" no)" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}SWITCH=$(valeur_ou "${pre}SWITCH" no) (yes ou no)")
     # 1.17: PAGE_n_THEMES: themes offered by the "Theme" button (comma list, or all)
     for t in $(themes_offerts "$(valeur_ou "${pre}THEMES" "")"); do
-        [[ "$t" =~ ^($THEMES_RE)$ ]] || PROBLEMES+=("${pre}THEMES : $(m "thème inconnu « $t » ($THEMES_LISTE, ou all)" "unknown theme \"$t\" ($THEMES_LISTE, or all)")")
+        [[ "$t" =~ ^($THEMES_RE)$ ]] || PROBLEMES+=("${pre}THEMES : thème inconnu « $t » ($THEMES_LISTE, ou all)")
     done
     # 1.18: PAGE_n_SCRIPT and PAGE_n_SHARE (yes or no, yes by default)
     [[ "$(valeur_ou "${pre}SCRIPT" yes)" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}SCRIPT=$(valeur_ou "${pre}SCRIPT" yes) (yes ou no)")
@@ -935,12 +904,12 @@ for i in "${PAGES_N[@]}"; do
     salut_v="$(valeur_ou "${pre}GREETING" no)"                                          # 1.53: "Bonjour Prénom" (Odoo)
     [[ "$salut_v" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}GREETING=$salut_v (yes ou no)")
     if [[ "$salut_v" == yes && "$(valeur_ou "${pre}SCRIPT" yes)" != yes ]]; then
-        PROBLEMES+=("${pre}GREETING=yes : $(m "demande ${pre}SCRIPT=yes (le script de la page demande à Odoo qui est connecté)" "needs ${pre}SCRIPT=yes (the script of the page asks Odoo who is signed in)")")
+        PROBLEMES+=("${pre}GREETING=yes : demande ${pre}SCRIPT=yes (le script de la page demande à Odoo qui est connecté)")
     fi
     vc_v="$(valeur_ou "${pre}VCARD" no)"                                               # 1.39: contact card
     [[ "$vc_v" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}VCARD=$vc_v (yes ou no)")
     if [[ "$vc_v" == yes && -z "${CFG[SITE_VCARD_EMAIL]:-}${CFG[SITE_VCARD_PHONE]:-}${CFG[SITE_VCARD_URL]:-}$SITE_BASE_URL_V" ]]; then
-        PROBLEMES+=("${pre}VCARD=yes : $(m "SITE_VCARD_EMAIL, SITE_VCARD_PHONE ou SITE_VCARD_URL à remplir" "fill in SITE_VCARD_EMAIL, SITE_VCARD_PHONE or SITE_VCARD_URL")")
+        PROBLEMES+=("${pre}VCARD=yes : SITE_VCARD_EMAIL, SITE_VCARD_PHONE ou SITE_VCARD_URL à remplir")
     fi
     [[ "$(valeur_ou "${pre}NEWSLETTER" yes)" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}NEWSLETTER=$(valeur_ou "${pre}NEWSLETTER" yes) (yes ou no)")   # 1.38
     [[ "$(valeur_ou "${pre}CLICKS" no)" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}CLICKS=$(valeur_ou "${pre}CLICKS" no) (yes ou no)")      # 1.30
@@ -948,16 +917,16 @@ for i in "${PAGES_N[@]}"; do
     [[ "$qr_v" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}QR=$qr_v (yes ou no)")
     if [[ "$qr_v" == yes ]]; then
         if ! command -v qrencode >/dev/null 2>&1 && ! peut_installer; then      # 1.48: --update (root) installs it
-            PROBLEMES+=("${pre}QR=yes : $(m "qrencode absent (sudo apt install qrencode, ou sudo nginx-link-page.sh --update l'installe)" "qrencode not found (sudo apt install qrencode, or sudo nginx-link-page.sh --update installs it)")")
+            PROBLEMES+=("${pre}QR=yes : qrencode absent (sudo apt install qrencode, ou sudo nginx-link-page.sh --update l'installe)")
         fi
         paquet_manque qrencode qrencode || true
-        [[ -n "$SITE_BASE_URL_V" ]] || PROBLEMES+=("${pre}QR=yes : $(m "adresse publique inconnue : SITE_BASE_URL (ou un seul certificat sur le serveur)" "public address unknown: SITE_BASE_URL (or a single certificate on the server)")")
+        [[ -n "$SITE_BASE_URL_V" ]] || PROBLEMES+=("${pre}QR=yes : adresse publique inconnue : SITE_BASE_URL (ou un seul certificat sur le serveur)")
     fi
     if [[ "$(valeur_ou "${pre}SCRIPT" yes)" == yes && ! -r "$LINK_PAGE_JS" ]]; then
-        PROBLEMES+=("${pre}SCRIPT=yes : $LINK_PAGE_JS $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
+        PROBLEMES+=("${pre}SCRIPT=yes : $LINK_PAGE_JS absent (livré avec le dépôt)")
     fi
     if [[ -n "$(valeur_ou "${pre}THEMES" "")" && ! -r "$THEME_MENU_CSS" ]]; then
-        PROBLEMES+=("${pre}THEMES : $THEME_MENU_CSS $(m "absent (livré avec le dépôt)" "missing (shipped with the repository)")")
+        PROBLEMES+=("${pre}THEMES : $THEME_MENU_CSS absent (livré avec le dépôt)")
     fi
 done
 # 1.43: an image given by file:/PATH must not be in what --update replaces in a page folder (css, images, js... see FICHIERS_GERES):
@@ -971,7 +940,7 @@ for i in ${PAGES_N[@]+"${PAGES_N[@]}"}; do
         d="$(realpath -m -- "$d")"
         for x in $FICHIERS_GERES; do
             if [[ "$fl" == "$d/$x" || "$fl" == "$d/$x/"* ]]; then
-                PROBLEMES+=("PAGE_${i}_BACKGROUND=$fond : $(m "dans $d/$x, que --update remplace : mettre l'image ailleurs (ex. /var/www/images/)" "in $d/$x, which --update replaces: put the image elsewhere (e.g. /var/www/images/)")")
+                PROBLEMES+=("PAGE_${i}_BACKGROUND=$fond : dans $d/$x, que --update remplace : mettre l'image ailleurs (ex. /var/www/images/)")
             fi
         done
     done
@@ -984,17 +953,17 @@ PARTAGE_URL="$(valeur_ou SITE_SHARED_PATH /link-page-shared/)"
 readonly PARTAGE_MARQUE=".nginx-link-page-shared"      # marks a folder written by this program: never another folder is replaced
 [[ "$PARTAGE_URL" =~ $CHEMIN_RE ]] || PROBLEMES+=("SITE_SHARED_PATH=$PARTAGE_URL (ex. /link-page-shared/)")
 chemin_odoo SITE_SHARED_PATH "$PARTAGE_URL"                   # 1.56
-[[ -z "${CHEMINS_VUS[${PARTAGE_URL,,}]:-}" ]] || PROBLEMES+=("SITE_SHARED_PATH=$PARTAGE_URL : $(m "déjà le chemin d'une page" "already the path of a page")")
+[[ -z "${CHEMINS_VUS[${PARTAGE_URL,,}]:-}" ]] || PROBLEMES+=("SITE_SHARED_PATH=$PARTAGE_URL : déjà le chemin d'une page")
 if [[ "$PARTAGE_DIR" != /?* ]]; then
-    PROBLEMES+=("SITE_SHARED_DIR=$PARTAGE_DIR (chemin absolu, pas / / absolute path, not /)")
+    PROBLEMES+=("SITE_SHARED_DIR=$PARTAGE_DIR (chemin absolu, pas /)")
 else
     for autre in ${DOSSIERS_LISTE[@]+"${DOSSIERS_LISTE[@]}"}; do
         if [[ "$PARTAGE_DIR/" == "$autre/"* || "$autre/" == "$PARTAGE_DIR/"* ]]; then
-            PROBLEMES+=("SITE_SHARED_DIR=$PARTAGE_DIR : $(m "imbriqué avec le dossier d'une page" "nested with the folder of a page") ($autre)")
+            PROBLEMES+=("SITE_SHARED_DIR=$PARTAGE_DIR : imbriqué avec le dossier d'une page ($autre)")
         fi
     done
     if [[ -d "$PARTAGE_DIR" && ! -e "$PARTAGE_DIR/$PARTAGE_MARQUE" && -n "$(ls -A "$PARTAGE_DIR" 2>/dev/null)" ]]; then
-        PROBLEMES+=("SITE_SHARED_DIR=$PARTAGE_DIR : $(m "dossier non vide qui n'a pas été créé par ce programme (--update le remplace) : choisir un dossier vide ou nouveau" "folder not empty and not created by this program (--update replaces it): choose an empty or new folder")")
+        PROBLEMES+=("SITE_SHARED_DIR=$PARTAGE_DIR : dossier non vide qui n'a pas été créé par ce programme (--update le remplace) : choisir un dossier vide ou nouveau")
     fi
 fi
 
@@ -1007,7 +976,7 @@ PROTEGES=0; PROTEGES_MDP=0; PROTEGES_ODOO=0
 # (auth_request to SITE_ODOO_CHECK_URL, route /rlq/session/check of the module rlq_session_check of rlq-odoo-addons) with the cookie
 # of the browser; not signed in: /web/login, then back to the page; anything else than 204 (Odoo stopped, module missing): refused
 readonly ODOO_ACCES_RE='^odoo(:[a-z0-9_]{1,64}[.][a-z0-9_]{1,128})?$'
-ODOO_CHECK_URL_V="${CFG[SITE_ODOO_CHECK_URL]:-}"; ODOO_CHECK_SOURCE="$(m "configuration" "configuration")"; ODOO_CHECK_A_ECRIRE=0
+ODOO_CHECK_URL_V="${CFG[SITE_ODOO_CHECK_URL]:-}"; ODOO_CHECK_SOURCE="configuration"; ODOO_CHECK_A_ECRIRE=0
 # 1.52: detecter_odoo_check: candidate addresses of the route, best first, "URL<TAB>SOURCE": the port and interface of the Odoo
 # configuration file (apps/_odoo_conf.sh: same search as the other programs), then the upstream of nginx named odoo, then the default
 detecter_odoo_check() {
@@ -1033,7 +1002,7 @@ detecter_odoo_check() {
             if [[ "$ligne" =~ $re_fin ]]; then amont=""; fi
         done < <(nginx -T 2>/dev/null)
     fi
-    printf 'http://127.0.0.1:8069/rlq/session/check\t%s\n' "$(m "défaut" "default")"
+    printf 'http://127.0.0.1:8069/rlq/session/check\t%s\n' "défaut"
 }
 acces_odoo() { [[ "${CFG[LINK_${1}_ACCESS]:-}" == odoo || "${CFG[LINK_${1}_ACCESS]:-}" == odoo:* ]]; }
 for i in "${LIENS_N[@]}"; do
@@ -1043,23 +1012,23 @@ for i in "${LIENS_N[@]}"; do
     if [[ "$g" == odoo || "$g" == odoo:* ]]; then
         PROTEGES_ODOO=$((PROTEGES_ODOO + 1))
         if [[ ! "$g" =~ $ODOO_ACCES_RE ]]; then
-            PROBLEMES+=("LINK_${i}_ACCESS=$g : $(m "odoo, ou odoo:XMLID d'un groupe Odoo (ex. odoo:base.group_user)" "odoo, or odoo:XMLID of an Odoo group (e.g. odoo:base.group_user)")"); continue
+            PROBLEMES+=("LINK_${i}_ACCESS=$g : odoo, ou odoo:XMLID d'un groupe Odoo (ex. odoo:base.group_user)"); continue
         fi
     elif [[ ! "$g" =~ $GROUPE_RE ]]; then
-        PROBLEMES+=("LINK_${i}_ACCESS=$g : $(m "nom de groupe : lettres minuscules, chiffres et -, 32 au plus" "group name: lower-case letters, digits and -, 32 at most")"); continue
+        PROBLEMES+=("LINK_${i}_ACCESS=$g : nom de groupe : lettres minuscules, chiffres et -, 32 au plus"); continue
     fi
     if [[ -n "${EST_ENFANT[$i]:-}" ]]; then
-        PROBLEMES+=("LINK_${i}_ACCESS : $(m "le lien est dans le menu LINK_${CFG[LINK_${i}_MENU]}, mettre LINK_${CFG[LINK_${i}_MENU]}_ACCESS sur le menu (tous ses liens sont alors protégés)" "the link is in the menu LINK_${CFG[LINK_${i}_MENU]}, set LINK_${CFG[LINK_${i}_MENU]}_ACCESS on the menu (all its links are then protected)")")
+        PROBLEMES+=("LINK_${i}_ACCESS : le lien est dans le menu LINK_${CFG[LINK_${i}_MENU]}, mettre LINK_${CFG[LINK_${i}_MENU]}_ACCESS sur le menu (tous ses liens sont alors protégés)")
     fi
     acces_odoo "$i" && continue
     PROTEGES_MDP=$((PROTEGES_MDP + 1))
     if [[ -z "$(comptes_du_groupe "$g")" ]]; then
-        PROBLEMES+=("LINK_${i}_ACCESS=$g : $(m "aucun compte dans ce groupe : sudo $SCRIPT_NAME.sh --password $g NOM" "no account in this group: sudo $SCRIPT_NAME.sh --password $g NAME") ($ACCES_DIR/$g.htpasswd)")
+        PROBLEMES+=("LINK_${i}_ACCESS=$g : aucun compte dans ce groupe : sudo $SCRIPT_NAME.sh --password $g NOM ($ACCES_DIR/$g.htpasswd)")
     fi
 done
 # 1.53: PAGE_n_GREETING=yes: the script asks this route of Odoo (module rlq_session_check), on the same site, who is signed in
 ODOO_PROFIL_V="$(valeur_ou SITE_ODOO_PROFILE_PATH /rlq/session/me)"
-[[ "$ODOO_PROFIL_V" =~ ^/[A-Za-z0-9/._-]+$ ]] || PROBLEMES+=("SITE_ODOO_PROFILE_PATH=$ODOO_PROFIL_V : $(m "chemin sur le même site, ex. /rlq/session/me" "path on the same site, e.g. /rlq/session/me")")
+[[ "$ODOO_PROFIL_V" =~ ^/[A-Za-z0-9/._-]+$ ]] || PROBLEMES+=("SITE_ODOO_PROFILE_PATH=$ODOO_PROFIL_V : chemin sur le même site, ex. /rlq/session/me")
 if (( PROTEGES_ODOO )) && [[ -z "$ODOO_CHECK_URL_V" ]]; then
     # 1.52: SITE_ODOO_CHECK_URL not given: the first candidate where the route answers 401 (installed, no cookie), otherwise the first one
     premier=""; premier_source=""
@@ -1070,61 +1039,61 @@ if (( PROTEGES_ODOO )) && [[ -z "$ODOO_CHECK_URL_V" ]]; then
             premier="$candidat"; premier_source="$source_c"; break
         fi
     done < <(detecter_odoo_check | awk -F'\t' '!vu[$1]++')
-    ODOO_CHECK_URL_V="$premier"; ODOO_CHECK_SOURCE="$(m "détectée" "detected") : $premier_source"
-    [[ "$premier_source" == "$(m "défaut" "default")" ]] || ODOO_CHECK_A_ECRIRE=1
+    ODOO_CHECK_URL_V="$premier"; ODOO_CHECK_SOURCE="détectée : $premier_source"
+    [[ "$premier_source" == "défaut" ]] || ODOO_CHECK_A_ECRIRE=1
 fi
 if (( PROTEGES_ODOO )); then
     if [[ ! "$ODOO_CHECK_URL_V" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9/._-]*$ ]]; then
-        PROBLEMES+=("SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : $(m "adresse http(s)://HÔTE[:PORT]/CHEMIN d'Odoo vue du serveur (ex. http://127.0.0.1:8069/rlq/session/check)" "http(s)://HOST[:PORT]/PATH address of Odoo seen from the server (e.g. http://127.0.0.1:8069/rlq/session/check)")")
+        PROBLEMES+=("SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : adresse http(s)://HÔTE[:PORT]/CHEMIN d'Odoo vue du serveur (ex. http://127.0.0.1:8069/rlq/session/check)")
     elif command -v curl >/dev/null 2>&1; then           # without a cookie, the route must answer 401
         code_odoo="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$ODOO_CHECK_URL_V" 2>/dev/null || true)"
         case "$code_odoo" in
             401) ;;
-            404) PROBLEMES+=("SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : $(m "404 : installer le module rlq_session_check (dépôt rlq-odoo-addons) dans Odoo" "404: install the module rlq_session_check (repository rlq-odoo-addons) in Odoo")") ;;
-            *) attn "SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : $(m "réponse" "answer") ${code_odoo:-000} ($(m "401 attendu ; tant qu'Odoo ne répond pas 204, les liens réservés aux membres sont refusés" "401 expected; as long as Odoo does not answer 204, the links reserved to the members are refused"))" ;;
+            404) PROBLEMES+=("SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : 404 : installer le module rlq_session_check (dépôt rlq-odoo-addons) dans Odoo") ;;
+            *) attn "SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : réponse ${code_odoo:-000} (401 attendu ; tant qu'Odoo ne répond pas 204, les liens réservés aux membres sont refusés)" ;;
         esac
     fi
 fi
 if (( PROTEGES )); then
     for autre in ${DOSSIERS_LISTE[@]+"${DOSSIERS_LISTE[@]}"} "$PARTAGE_DIR"; do
         if [[ "$PRIVE_DIR/" == "$autre/"* || "$autre/" == "$PRIVE_DIR/"* ]]; then
-            PROBLEMES+=("NGINX_LINK_PAGE_PRIVATE_DIR=$PRIVE_DIR : $(m "imbriqué avec" "nested with") $autre")
+            PROBLEMES+=("NGINX_LINK_PAGE_PRIVATE_DIR=$PRIVE_DIR : imbriqué avec $autre")
         fi
     done
 fi
 
 # ---- summary of the files read and of the pages ----
 if (( ${#CFG_FICHIERS[@]} > 0 )); then
-    echo "Configuration lue / configuration read : ${CFG_FICHIERS[*]}"
+    echo "Configuration lue : ${CFG_FICHIERS[*]}"
 else
-    m "Configuration lue : aucune (valeurs par défaut)" "Configuration read: none (default values)"; echo
+    printf '%s' "Configuration lue : aucune (valeurs par défaut)"; echo
 fi
-echo "  $(m "Site" "Site") : ${SITE_TITLE_V:-?} · ${#LIENS_N[@]} $(m "liens" "links") · ${#PAGES_N[@]} $(m "page(s)" "page(s)")"
+echo "  Site : ${SITE_TITLE_V:-?} · ${#LIENS_N[@]} liens · ${#PAGES_N[@]} page(s)"
 if [[ -n "$SITE_BASE_URL_V" ]]; then
-    echo "  $(m "Base des chemins relatifs" "Base for relative paths") : $SITE_BASE_URL_V ($SITE_BASE_SOURCE)"
+    echo "  Base des chemins relatifs : $SITE_BASE_URL_V ($SITE_BASE_SOURCE)"
 fi
-echo "  $(m "Fichiers communs" "Shared files") : $PARTAGE_URL -> $PARTAGE_DIR"      # 1.49
+echo "  Fichiers communs : $PARTAGE_URL -> $PARTAGE_DIR"      # 1.49
 if (( PROTEGES )); then                                                                          # 1.50
-    echo "  $(m "Liens protégés" "Protected links") : $PROTEGES ($(m "mot de passe" "password") : $PROTEGES_MDP, Odoo : $PROTEGES_ODOO$( (( PROTEGES_ODOO )) && echo " -> $ODOO_CHECK_URL_V, $ODOO_CHECK_SOURCE")) ($(m "comptes" "accounts") : $ACCES_DIR, $(m "pages" "pages") : $PRIVE_DIR)"
-    (( PROTEGES_MDP )) && attn "$(m "le mot de passe passe par HTTPS : avec Cloudflare, le mode SSL/TLS doit être « Full (strict) » (jamais « Flexible »)" "the password goes over HTTPS: with Cloudflare, the SSL/TLS mode must be \"Full (strict)\" (never \"Flexible\")")"
+    echo "  Liens protégés : $PROTEGES (mot de passe : $PROTEGES_MDP, Odoo : $PROTEGES_ODOO$( (( PROTEGES_ODOO )) && echo " -> $ODOO_CHECK_URL_V, $ODOO_CHECK_SOURCE")) (comptes : $ACCES_DIR, pages : $PRIVE_DIR)"
+    (( PROTEGES_MDP )) && attn "le mot de passe passe par HTTPS : avec Cloudflare, le mode SSL/TLS doit être « Full (strict) » (jamais « Flexible »)"
 fi
 for i in "${PAGES_N[@]}"; do
-    echo "    PAGE_${i} : $(valeur_ou "PAGE_${i}_PATH" "?") -> $(valeur_ou "PAGE_${i}_DIR" "?") · $(valeur_ou "PAGE_${i}_ENGINE" littlelink) · $(valeur_ou "PAGE_${i}_ENABLED" yes) · $(nb_liens_page "$i") $(m "liens" "links")"
+    echo "    PAGE_${i} : $(valeur_ou "PAGE_${i}_PATH" "?") -> $(valeur_ou "PAGE_${i}_DIR" "?") · $(valeur_ou "PAGE_${i}_ENGINE" littlelink) · $(valeur_ou "PAGE_${i}_ENABLED" yes) · $(nb_liens_page "$i") liens"
 done
 
 # 1.45: for --config-merge a key written twice is a problem: which line to keep is for the administrator to decide
 if [[ "$MODE" == merge ]]; then
     for d in ${DOUBLONS[@]+"${DOUBLONS[@]}"}; do
-        PROBLEMES+=("${d%% *} $(m "écrite deux fois" "written twice") (${d#* }) : $(m "renuméroter ou supprimer l'autre ligne" "renumber or remove the other line")")
+        PROBLEMES+=("${d%% *} écrite deux fois (${d#* }) : renuméroter ou supprimer l'autre ligne")
     done
 fi
 if (( ${#PROBLEMES[@]} > 0 )); then
     if (( ${#CFG_FICHIERS[@]} == 0 )); then
-        echo "  $(m "Astuce : sudo $SCRIPT_NAME.sh --init cree la configuration a partir du modele." "Tip: sudo $SCRIPT_NAME.sh --init creates the configuration from the template.")" >&2
+        echo "  Astuce : sudo $SCRIPT_NAME.sh --init cree la configuration a partir du modele." >&2
     fi
     for pb in "${PROBLEMES[@]}"; do err "$pb"; done
     if [[ "$MODE" == merge ]]; then
-        err "$(m "Fusion refusée, rien n'est modifié : corriger d'abord ces problèmes, puis relancer --config-merge (--check pour vérifier)." "Merge refused, nothing is changed: first fix these problems, then run --config-merge again (--check to verify).")"
+        err "Fusion refusée, rien n'est modifié : corriger d'abord ces problèmes, puis relancer --config-merge (--check pour vérifier)."
     fi
     exit 1
 fi
@@ -1162,7 +1131,7 @@ telecharger() {
     tmp=$(mktemp) || return 1
     if [[ "$url" == file:* ]]; then                            # 1.41: image kept on this server (PAGE_n_BACKGROUND=file:/PATH)
         local fl="${url#file:}"; fl="/${fl#"${fl%%[!/]*}"}"
-        if [[ ! -f "$fl" || ! -r "$fl" ]]; then RES_ERREUR="$(m "fichier absent ou illisible" "file missing or not readable") : $fl"; rm -f "$tmp"; return 1; fi
+        if [[ ! -f "$fl" || ! -r "$fl" ]]; then RES_ERREUR="fichier absent ou illisible : $fl"; rm -f "$tmp"; return 1; fi
         taille=$(stat -c %s "$fl"); code="200 $taille"; rc=0
         if (( taille > max )); then rc=63; else cp "$fl" "$tmp" || rc=1; fi
     else
@@ -1173,15 +1142,15 @@ telecharger() {
     if (( rc == 0 )) && [[ "$taille" =~ ^[0-9]+$ ]] && (( taille > max )); then rc=63; fi
     if (( rc != 0 )); then
         case "$rc" in
-            63) RES_ERREUR="$(m "fichier trop gros (plus de $((max / 1024)) Kio)" "file too big (more than $((max / 1024)) KiB)")" ;;
-            22) RES_ERREUR="$(m "le serveur repond HTTP $http" "the server answers HTTP $http")" ;;
-            28) RES_ERREUR="$(m "delai depasse (30 s)" "timed out (30 s)")" ;;
-            6|7|35|60) RES_ERREUR="$(m "serveur injoignable ou certificat refuse (curl $rc)" "server unreachable or certificate refused (curl $rc)")" ;;
-            *) RES_ERREUR="$(m "echec du telechargement (curl $rc)" "download failed (curl $rc)")" ;;
+            63) RES_ERREUR="fichier trop gros (plus de $((max / 1024)) Kio)" ;;
+            22) RES_ERREUR="le serveur repond HTTP $http" ;;
+            28) RES_ERREUR="delai depasse (30 s)" ;;
+            6|7|35|60) RES_ERREUR="serveur injoignable ou certificat refuse (curl $rc)" ;;
+            *) RES_ERREUR="echec du telechargement (curl $rc)" ;;
         esac
         rm -f "$tmp"; return 1
     fi
-    type=$(type_image "$tmp") || { RES_ERREUR="$(m "ce n'est pas une image PNG, JPEG, WebP ou SVG" "not a PNG, JPEG, WebP or SVG image")"; rm -f "$tmp"; return 1; }
+    type=$(type_image "$tmp") || { RES_ERREUR="ce n'est pas une image PNG, JPEG, WebP ou SVG"; rm -f "$tmp"; return 1; }
     case "$type" in jpg) ext=jpg ;; *) ext="$type" ;; esac
     if install -m 644 "$tmp" "$base.$ext"; then RES_FICHIER="$base.$ext"; fi
     rm -f "$tmp"
@@ -1192,23 +1161,23 @@ telecharger() {
 periode_lien() {
     local du="${CFG[LINK_${1}_FROM]:-}" au="${CFG[LINK_${1}_UNTIL]:-}"
     [[ -z "$du$au" ]] && return 0
-    local periode="${du:+$(m "du" "from") $du}"
-    [[ -n "$au" ]] && periode+="${periode:+ }$(m "au" "until") $au"
+    local periode="${du:+du $du}"
+    [[ -n "$au" ]] && periode+="${periode:+ }au $au"
     local etat
-    if lien_visible "$1"; then etat="$(m "affiché aujourd'hui" "shown today")"; else etat="$(m "caché aujourd'hui" "hidden today")"; fi
+    if lien_visible "$1"; then etat="affiché aujourd'hui"; else etat="caché aujourd'hui"; fi
     printf ' (%s : %s)' "$periode" "$etat"
 }
 # ---- --check: nothing is written, no network ----
 echo
-echo "$(m "Verification" "Check") :"
-ok "$(m "configuration valide" "valid configuration")"
+echo "Verification :"
+ok "configuration valide"
 for i in "${LIENS_N[@]}"; do
     [[ -n "${EST_ENFANT[$i]:-}" ]] && continue                 # 1.26: shown under its menu
     if [[ -n "${MENU_ENFANTS[$i]:-}" ]]; then
-        echo "  - ${CFG[LINK_${i}_LABEL]} -> $(m "menu" "menu")$( [[ -n "${CFG[LINK_${i}_ACCESS]:-}" ]] && echo " [$(m "mot de passe" "password") : ${CFG[LINK_${i}_ACCESS]}]")"
+        echo "  - ${CFG[LINK_${i}_LABEL]} -> menu$( [[ -n "${CFG[LINK_${i}_ACCESS]:-}" ]] && echo " [mot de passe : ${CFG[LINK_${i}_ACCESS]}]")"
         for e in ${MENU_ENFANTS[$i]}; do echo "      - ${CFG[LINK_${e}_LABEL]} -> ${CFG[LINK_${e}_URL]:-}$(periode_lien "$e")"; done
     else
-        echo "  - ${CFG[LINK_${i}_LABEL]} -> ${CFG[LINK_${i}_URL]:-}$(periode_lien "$i")$( [[ -n "${CFG[LINK_${i}_ACCESS]:-}" ]] && echo " [$(m "mot de passe" "password") : ${CFG[LINK_${i}_ACCESS]}]")"
+        echo "  - ${CFG[LINK_${i}_LABEL]} -> ${CFG[LINK_${i}_URL]:-}$(periode_lien "$i")$( [[ -n "${CFG[LINK_${i}_ACCESS]:-}" ]] && echo " [mot de passe : ${CFG[LINK_${i}_ACCESS]}]")"
     fi
 done
 # 1.30: --clicks; 1.37: --stats (same option): visits of each page (robots set apart), where they come from (QR code, sites, direct),
@@ -1219,9 +1188,9 @@ if [[ "$MODE" == "clicks" ]]; then
     journaux=(${NGINX_LINK_PAGE_ACCESS_LOGS:-/var/log/nginx/access.log*})
     shopt -u nullglob
     echo
-    if (( ${#journaux[@]} == 0 )); then err "$(m "aucun journal d'accès" "no access log") (${NGINX_LINK_PAGE_ACCESS_LOGS:-/var/log/nginx/access.log*})"; exit 1; fi
-    for j in "${journaux[@]}"; do [[ -r "$j" ]] || { err "$(m "journal illisible (lancer avec sudo)" "log not readable (run with sudo)") : $j"; exit 1; }; done
-    echo "$(m "Statistiques" "Statistics") ($(m "journaux" "logs") : ${#journaux[@]} $(m "fichier(s)" "file(s)"), ${journaux[0]%/*}) :"
+    if (( ${#journaux[@]} == 0 )); then err "aucun journal d'accès (${NGINX_LINK_PAGE_ACCESS_LOGS:-/var/log/nginx/access.log*})"; exit 1; fi
+    for j in "${journaux[@]}"; do [[ -r "$j" ]] || { err "journal illisible (lancer avec sudo) : $j"; exit 1; }; done
+    echo "Statistiques (journaux : ${#journaux[@]} fichier(s), ${journaux[0]%/*}) :"
     for i in "${PAGES_N[@]}"; do
         chemin="$(valeur_ou "PAGE_${i}_PATH" "")"
         clics="$(valeur_ou "PAGE_${i}_CLICKS" no)"
@@ -1254,23 +1223,23 @@ if [[ "$MODE" == "clicks" ]]; then
                   for (d in jours) printf "D %s %d %d\n", d, parjour_v[d], parjour_c[d]
                   for (n in clic) printf "C %d %d %s\n", clic[n], ipc[n], n }')"
         read -r _ visites ips robots <<< "$(grep '^V ' <<< "$resultat")"
-        echo "    $(m "Visites" "Visits") : ${visites:-0} (${ips:-0} $(m "adresses" "addresses")) ; $(m "robots écartés" "robots set apart") : ${robots:-0}"
+        echo "    Visites : ${visites:-0} (${ips:-0} adresses) ; robots écartés : ${robots:-0}"
         sources="$(grep '^S ' <<< "$resultat" | sort -k2,2nr | head -8 | while read -r _ nb src; do
-            case "$src" in QR) src="$(m "code QR" "QR code")" ;; -) src="$(m "direct" "direct")" ;; esac
+            case "$src" in QR) src="code QR" ;; -) src="direct" ;; esac
             printf '%s %s · ' "$src" "$nb"; done)"
-        [[ -n "$sources" ]] && echo "    $(m "Provenance" "Origin") : ${sources% · }"
+        [[ -n "$sources" ]] && echo "    Provenance : ${sources% · }"
         if grep -q '^D ' <<< "$resultat"; then
-            echo "    $(m "Par jour (visites / clics), 14 derniers jours" "Per day (visits / clicks), last 14 days") :"
+            echo "    Par jour (visites / clics), 14 derniers jours :"
             grep '^D ' <<< "$resultat" | sort -k2,2 | tail -14 | while read -r _ d v c; do printf '      %s  %5s / %s\n' "$d" "$v" "$c"; done
         fi
         if [[ "$clics" != yes ]]; then
-            echo "    $(m "Clics : non comptés (PAGE_${i}_CLICKS=no)" "Clicks: not counted (PAGE_${i}_CLICKS=no)")"
+            echo "    Clics : non comptés (PAGE_${i}_CLICKS=no)"
         elif ! grep -q '^C ' <<< "$resultat"; then
-            echo "    $(m "aucun clic" "no click")"
+            echo "    aucun clic"
         else
-            echo "    $(m "Clics" "Clicks") :"
+            echo "    Clics :"
             grep '^C ' <<< "$resultat" | sort -k2,2nr -k4,4n | while read -r _ total ipn n; do
-                printf '    %6s %s, %s %s  LINK_%s %s\n' "$total" "$(m "clics" "clicks")" "$ipn" "$(m "adresses" "addresses")" "$n" "${CFG[LINK_${n}_LABEL]:-?}"
+                printf '    %6s %s, %s %s  LINK_%s %s\n' "$total" "clics" "$ipn" "adresses" "$n" "${CFG[LINK_${n}_LABEL]:-?}"
             done
         fi
     done
@@ -1278,9 +1247,9 @@ if [[ "$MODE" == "clicks" ]]; then
 fi
 # 1.28: --check-links: every address is requested (HEAD, then GET when HEAD is refused); dead links make the exit code 1
 if [[ "$MODE" == "links" ]]; then
-    command -v curl >/dev/null 2>&1 || { err "curl $(m "absent" "not found")"; exit 1; }
+    command -v curl >/dev/null 2>&1 || { err "curl absent"; exit 1; }
     echo
-    echo "$(m "Vérification des liens" "Checking the links") :"
+    echo "Vérification des liens :"
     morts=0; douteux=0
     for i in "${LIENS_N[@]}"; do
         [[ -n "${MENU_ENFANTS[$i]:-}" ]] && continue                 # a menu has no address
@@ -1294,47 +1263,47 @@ if [[ "$MODE" == "links" ]]; then
         quoi="LINK_${i} ${CFG[LINK_${i}_LABEL]} -> $url"
         case "$code" in
             2??|3??) ok "$code $quoi" ;;
-            401|403|429|999) attn "$code $quoi : $(m "le site refuse les robots ou demande une connexion : à vérifier dans un navigateur" "the site refuses robots or asks for a sign-in: check it in a browser")"; douteux=$((douteux + 1)) ;;
-            000) err "$(m "pas de réponse" "no answer") $quoi : $(m "adresse, nom de domaine ou certificat à vérifier" "check the address, the domain name or the certificate")"; morts=$((morts + 1)) ;;
-            *) err "$code $quoi : $(m "lien mort ou en erreur" "dead link or error")"; morts=$((morts + 1)) ;;
+            401|403|429|999) attn "$code $quoi : le site refuse les robots ou demande une connexion : à vérifier dans un navigateur"; douteux=$((douteux + 1)) ;;
+            000) err "pas de réponse $quoi : adresse, nom de domaine ou certificat à vérifier"; morts=$((morts + 1)) ;;
+            *) err "$code $quoi : lien mort ou en erreur"; morts=$((morts + 1)) ;;
         esac
     done
     echo
     if (( morts )); then
-        err "$(m "$morts lien(s) mort(s) ou en erreur, $douteux à vérifier à la main" "$morts dead or failing link(s), $douteux to check by hand")"
+        err "$morts lien(s) mort(s) ou en erreur, $douteux à vérifier à la main"
         exit 1
     fi
-    ok "$(m "aucun lien mort" "no dead link")$( (( douteux )) && echo " ($douteux $(m "à vérifier à la main" "to check by hand"))")"
+    ok "aucun lien mort$( (( douteux )) && echo " ($douteux à vérifier à la main)")"
     exit 0
 fi
 paquet_manque git git || true; paquet_manque curl curl || true; paquet_manque python3 python3 || true      # 1.48
 if [[ "$MODE" == "check" ]]; then
     if (( ${#A_INSTALLER[@]} )); then
-        attn "$(m "paquets absents" "missing packages") : ${A_INSTALLER[*]} ($(m "sudo nginx-link-page.sh --update les installe" "sudo nginx-link-page.sh --update installs them"))"
+        attn "paquets absents : ${A_INSTALLER[*]} (sudo nginx-link-page.sh --update les installe)"
     fi
     echo
-    printf '%s\n' "$(m "Rien n'a ete modifie (--check). Lancer avec --update (root) pour installer." "Nothing was changed (--check). Run with --update (root) to install.")"
+    printf '%s\n' "Rien n'a ete modifie (--check). Lancer avec --update (root) pour installer."
     exit 0
 fi
 
 # ---- --update ----
 if [[ "$(id -u)" -ne 0 ]]; then
-    err "$(m "--update ecrit dans les dossiers des pages et dans $SNIPPETS_DIR : lancer avec sudo." "--update writes to the page folders and to $SNIPPETS_DIR: run with sudo.")"
+    err "--update ecrit dans les dossiers des pages et dans $SNIPPETS_DIR : lancer avec sudo."
     exit 1
 fi
 if (( ${#A_INSTALLER[@]} )); then
     if command -v "$APT_BIN" >/dev/null 2>&1; then
-        echo "  $(m "Paquets à installer" "Packages to install") : ${A_INSTALLER[*]}"
+        echo "  Paquets à installer : ${A_INSTALLER[*]}"
     else
-        err "$(m "paquets absents et $APT_BIN introuvable : installer" "missing packages and $APT_BIN not found: install") ${A_INSTALLER[*]}"; exit 1
+        err "paquets absents et $APT_BIN introuvable : installer ${A_INSTALLER[*]}"; exit 1
     fi
 fi
 if (( ! YES )); then
     if [[ -t 0 ]]; then
-        read -r -p "$(m "Installer ces pages ? [o/N] " "Install these pages? [y/N] ")" rep || rep=""
-        [[ "$rep" =~ ^[OoYy] ]] || { attn "$(m "Rien n'a ete modifie." "Nothing was changed.")"; exit 0; }
+        read -r -p "Installer ces pages ? [o/N] " rep || rep=""
+        [[ "$rep" =~ ^[OoYy] ]] || { attn "Rien n'a ete modifie."; exit 0; }
     else
-        err "$(m "pas de terminal : ajouter --yes pour confirmer." "no terminal: add --yes to confirm.")"; exit 1
+        err "pas de terminal : ajouter --yes pour confirmer."; exit 1
     fi
 fi
 installer_paquets                                   # 1.48: after the confirmation
@@ -1353,16 +1322,16 @@ if (( ODOO_CHECK_A_ECRIRE )); then
             END { if (!fait) print ligne "   # " "detected by --update" }' "$conf_cible" > "$conf_tmp"
         chmod --reference="$conf_cible" "$conf_tmp"; chown --reference="$conf_cible" "$conf_tmp" 2>/dev/null || true
         mv "$conf_tmp" "$conf_cible"
-        ok "SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V $(m "écrit dans" "written in") $conf_cible ($ODOO_CHECK_SOURCE)"
+        ok "SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V écrit dans $conf_cible ($ODOO_CHECK_SOURCE)"
     else
-        attn "SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : $(m "à ajouter dans la configuration (fichier non modifiable)" "to add in the configuration (file not writable)") : $conf_cible"
+        attn "SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V : à ajouter dans la configuration (fichier non modifiable) : $conf_cible"
     fi
 fi
 for c in git curl nginx; do
-    command -v "$c" >/dev/null 2>&1 || { err "$c $(m "absent" "not found")$([[ "$c" == nginx ]] && echo " (sudo apt install nginx)")"; exit 1; }
+    command -v "$c" >/dev/null 2>&1 || { err "$c absent$([[ "$c" == nginx ]] && echo " (sudo apt install nginx)")"; exit 1; }
 done
 
-TMP=$(mktemp -d) || { err "$(m "dossier temporaire" "temporary folder")"; exit 1; }
+TMP=$(mktemp -d) || { err "dossier temporaire"; exit 1; }
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/assets/images/site"
 
@@ -1379,14 +1348,14 @@ for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
 done
 if (( needs_littlelink )); then
     if ! timeout --foreground 180 git clone --quiet --depth 1 --branch "$LINKPAGE_TAG" "$LINKPAGE_REPO" "$TMP/littlelink" >/dev/null 2>&1; then
-        err "$(m "clonage de LittleLink $LINKPAGE_TAG impossible (reseau ?)" "cannot clone LittleLink $LINKPAGE_TAG (network?)")"; exit 1
+        err "clonage de LittleLink $LINKPAGE_TAG impossible (reseau ?)"; exit 1
     fi
     sha=$(git -C "$TMP/littlelink" rev-parse HEAD 2>/dev/null || true)
     if [[ "$sha" != "$LINKPAGE_SHA" ]]; then
-        err "$(m "LittleLink $LINKPAGE_TAG : commit ${sha:-inconnu} different du commit epingle : refuse." "LittleLink $LINKPAGE_TAG: commit ${sha:-unknown} differs from the pinned commit: refused.")"; exit 1
+        err "LittleLink $LINKPAGE_TAG : commit ${sha:-inconnu} different du commit epingle : refuse."; exit 1
     fi
     for d in css fonts images; do
-        [[ -d "$TMP/littlelink/$d" ]] || { err "LittleLink : $d/ $(m "absent" "missing")"; exit 1; }
+        [[ -d "$TMP/littlelink/$d" ]] || { err "LittleLink : $d/ absent"; exit 1; }
     done
     ok "LittleLink $LINKPAGE_TAG (${sha:0:12})"
     # 1.11: LittleLink Extended, at its pinned tag and commit. Not reachable or another commit: [ATTN], the pages are built
@@ -1394,41 +1363,41 @@ if (( needs_littlelink )); then
     if timeout --foreground 180 git clone --quiet --depth 1 --branch "$LINKPAGE_EXT_TAG" "$LINKPAGE_EXT_REPO" "$TMP/littlelink-extended" >/dev/null 2>&1; then
         sha_ext=$(git -C "$TMP/littlelink-extended" rev-parse HEAD 2>/dev/null || true)
         if [[ "$sha_ext" != "$LINKPAGE_EXT_SHA" ]]; then
-            attn "$(m "LittleLink Extended $LINKPAGE_EXT_TAG : commit ${sha_ext:-inconnu} different du commit epingle : non utilise." "LittleLink Extended $LINKPAGE_EXT_TAG: commit ${sha_ext:-unknown} differs from the pinned commit: not used.")"
+            attn "LittleLink Extended $LINKPAGE_EXT_TAG : commit ${sha_ext:-inconnu} different du commit epingle : non utilise."
         elif [[ -f "$TMP/littlelink-extended/css/brands-extended.css" && -d "$TMP/littlelink-extended/images/icons-extended" ]]; then
             cp "$TMP/littlelink-extended/css/brands-extended.css" "$TMP/littlelink/css/"
             cp -r "$TMP/littlelink-extended/images/icons-extended" "$TMP/littlelink/images/"
             ok "LittleLink Extended $LINKPAGE_EXT_TAG (${sha_ext:0:12})"
         else
-            attn "$(m "LittleLink Extended : css/brands-extended.css ou images/icons-extended/ absent : non utilise." "LittleLink Extended: css/brands-extended.css or images/icons-extended/ missing: not used.")"
+            attn "LittleLink Extended : css/brands-extended.css ou images/icons-extended/ absent : non utilise."
         fi
     else
-        attn "$(m "LittleLink Extended $LINKPAGE_EXT_TAG non telechargeable (reseau ?) : pages construites sans ses icones." "LittleLink Extended $LINKPAGE_EXT_TAG cannot be cloned (network?): pages built without its icons.")"
+        attn "LittleLink Extended $LINKPAGE_EXT_TAG non telechargeable (reseau ?) : pages construites sans ses icones."
     fi
 fi
 
 # 2) logo and icons: downloaded once, checked, kept in the work folder (pages load nothing from other sites)
 LOGO_LOCAL=""
 if [[ -n "$SITE_LOGO_URL_V" ]]; then
-    telecharger "$SITE_LOGO_URL_V" "$TMP/assets/images/site/logo" || { err "$(m "logo non telechargeable ou pas une image : $SITE_LOGO_URL_V ($RES_ERREUR)" "logo not downloadable or not an image: $SITE_LOGO_URL_V ($RES_ERREUR)")"; exit 1; }
+    telecharger "$SITE_LOGO_URL_V" "$TMP/assets/images/site/logo" || { err "logo non telechargeable ou pas une image : $SITE_LOGO_URL_V ($RES_ERREUR)"; exit 1; }
     LOGO_LOCAL="images/site/${RES_FICHIER##*/}"
-    ok "$(m "logo" "logo") -> $LOGO_LOCAL"
+    ok "logo -> $LOGO_LOCAL"
 fi
 # 1.10: image of the preview on social networks. PNG, JPEG or WebP only (LinkedIn and Facebook do not show an SVG).
 # Without SITE_SHARE_IMAGE_URL: the logo, when it is not an SVG (small square preview).
 PARTAGE_LOCAL=""; PARTAGE_CARTE="summary"
 if [[ -n "$SITE_SHARE_IMAGE_URL_V" ]]; then
-    telecharger "$SITE_SHARE_IMAGE_URL_V" "$TMP/assets/images/site/share" "$MAX_SHARE_BYTES" || { err "$(m "image d'apercu non telechargeable ou pas une image : $SITE_SHARE_IMAGE_URL_V ($RES_ERREUR)" "preview image not downloadable or not an image: $SITE_SHARE_IMAGE_URL_V ($RES_ERREUR)")"; exit 1; }
+    telecharger "$SITE_SHARE_IMAGE_URL_V" "$TMP/assets/images/site/share" "$MAX_SHARE_BYTES" || { err "image d'apercu non telechargeable ou pas une image : $SITE_SHARE_IMAGE_URL_V ($RES_ERREUR)"; exit 1; }
     if [[ "$RES_FICHIER" == *.svg ]]; then
-        err "$(m "SITE_SHARE_IMAGE_URL : image SVG refusee par les reseaux sociaux ; fournir un PNG ou un JPEG (1200 x 627 conseille)" "SITE_SHARE_IMAGE_URL: SVG images are not shown by social networks; give a PNG or a JPEG (1200 x 627 advised)")"; exit 1
+        err "SITE_SHARE_IMAGE_URL : image SVG refusee par les reseaux sociaux ; fournir un PNG ou un JPEG (1200 x 627 conseille)"; exit 1
     fi
     PARTAGE_LOCAL="images/site/${RES_FICHIER##*/}"; PARTAGE_CARTE="summary_large_image"
-    ok "$(m "image d'apercu (reseaux sociaux)" "preview image (social networks)") -> $PARTAGE_LOCAL"
+    ok "image d'apercu (reseaux sociaux) -> $PARTAGE_LOCAL"
 elif [[ -n "$LOGO_LOCAL" && "$LOGO_LOCAL" != *.svg && -n "$SITE_BASE_URL_V" ]]; then
     PARTAGE_LOCAL="$LOGO_LOCAL"
-    attn "$(m "apercu sur les reseaux sociaux : logo utilise (SITE_SHARE_IMAGE_URL absent ; image de 1200 x 627 conseillee)" "preview on social networks: logo used (SITE_SHARE_IMAGE_URL missing; a 1200 x 627 image is advised)")"
+    attn "apercu sur les reseaux sociaux : logo utilise (SITE_SHARE_IMAGE_URL absent ; image de 1200 x 627 conseillee)"
 else
-    attn "$(m "apercu sur les reseaux sociaux : aucune image (definir SITE_SHARE_IMAGE_URL et SITE_BASE_URL)" "preview on social networks: no image (set SITE_SHARE_IMAGE_URL and SITE_BASE_URL)")"
+    attn "apercu sur les reseaux sociaux : aucune image (definir SITE_SHARE_IMAGE_URL et SITE_BASE_URL)"
 fi
 declare -A ICONE_RESOLUE=()
 RES_ICONE=""
@@ -1440,10 +1409,10 @@ icone_resoudre() {   # icone_resoudre VALEUR CLE : sets RES_ICONE (path relative
         # 1.11: LittleLink first, then LittleLink Extended (same builtin:NAME)
         if [[ -f "$TMP/littlelink/images/icons/$nom.svg" ]]; then RES_ICONE="${PARTAGE_URL}images/icons/$nom.svg"; return 0; fi
         if [[ -f "$TMP/littlelink/images/icons-extended/$nom.svg" ]]; then RES_ICONE="${PARTAGE_URL}images/icons-extended/$nom.svg"; return 0; fi
-        err "$(m "icone integree inconnue : $nom" "unknown built-in icon: $nom")"; return 1
+        err "icone integree inconnue : $nom"; return 1
     fi
     if [[ -n "${ICONE_RESOLUE[$v]:-}" ]]; then RES_ICONE="${ICONE_RESOLUE[$v]}"; return 0; fi
-    telecharger "$v" "$TMP/assets/images/site/icon-$cle" || { err "$(m "icone non telechargeable ou pas une image : $v ($RES_ERREUR)" "icon not downloadable or not an image: $v ($RES_ERREUR)")"; return 1; }
+    telecharger "$v" "$TMP/assets/images/site/icon-$cle" || { err "icone non telechargeable ou pas une image : $v ($RES_ERREUR)"; return 1; }
     ICONE_RESOLUE[$v]="images/site/${RES_FICHIER##*/}"
     RES_ICONE="${ICONE_RESOLUE[$v]}"
 }
@@ -1465,7 +1434,7 @@ for i in "${LIENS_N[@]}"; do
     VIGNETTE[$i]=""                                          # 1.36: thumbnail (LINK_n_IMAGE), downloaded like the icons
     if [[ -n "${CFG[LINK_${i}_IMAGE]:-}" ]]; then
         telecharger "${CFG[LINK_${i}_IMAGE]}" "$TMP/assets/images/site/thumb-$i" "$MAX_THUMB_BYTES" \
-            || { err "$(m "vignette non téléchargeable ou pas une image" "thumbnail not downloadable or not an image") : ${CFG[LINK_${i}_IMAGE]} ($RES_ERREUR)"; exit 1; }
+            || { err "vignette non téléchargeable ou pas une image : ${CFG[LINK_${i}_IMAGE]} ($RES_ERREUR)"; exit 1; }
         VIGNETTE[$i]="images/site/${RES_FICHIER##*/}"
     fi
 done
@@ -1480,10 +1449,10 @@ if (( EVENEMENTS_MAX > 0 )); then
         if [[ "$lg" == en ]]; then lg_odoo="$(valeur_ou EVENTS_ODOO_LANG_EN en_US)"; else lg_odoo="$(valeur_ou EVENTS_ODOO_LANG_FR fr_FR)"; fi    # 1.41
         if ODOO_URL="$EVENTS_URL_V" ODOO_DB="${CFG[EVENTS_ODOO_DB]:-}" ODOO_LOGIN="${CFG[EVENTS_ODOO_LOGIN]:-}" ODOO_KEY_FILE="$EVENTS_CLE_V" ODOO_LANG="$lg_odoo" \
            python3 -I "$SCRIPT_DIR/apps/link-page-events.py" "$EVENEMENTS_MAX" "$lg" > "$TMP/events-$lg.tsv" 2> "$TMP/events-$lg.err"; then
-            ok "$(m "événements Odoo" "Odoo events") ($lg) : $(wc -l < "$TMP/events-$lg.tsv") ($EVENTS_URL_V)"
+            ok "événements Odoo ($lg) : $(wc -l < "$TMP/events-$lg.tsv") ($EVENTS_URL_V)"
         else
             : > "$TMP/events-$lg.tsv"
-            attn "$(m "événements Odoo non lus, section omise" "Odoo events not read, section left out") ($lg) : $(head -1 "$TMP/events-$lg.err")"
+            attn "événements Odoo non lus, section omise ($lg) : $(head -1 "$TMP/events-$lg.err")"
         fi
     done
 fi
@@ -1909,7 +1878,7 @@ for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
     site="$TMP/page-$i"
     mkdir -p "$site"
     mapfile -t P_LIENS < <(liens_visibles_de_la_page "$i")   # 1.25: links of this page; 1.27: shown today
-    if (( ${#P_LIENS[@]} == 0 )); then attn "PAGE_${i} : $(m "aucun lien affiché aujourd'hui ($AUJOURDHUI, voir LINK_n_FROM et LINK_n_UNTIL)" "no link shown today ($AUJOURDHUI, see LINK_n_FROM and LINK_n_UNTIL)")"; fi
+    if (( ${#P_LIENS[@]} == 0 )); then attn "PAGE_${i} : aucun lien affiché aujourd'hui ($AUJOURDHUI, voir LINK_n_FROM et LINK_n_UNTIL)"; fi
     P_THEME="$(valeur_ou "PAGE_${i}_THEME" auto)"
     P_TITRE="$(valeur_ou "PAGE_${i}_TITLE" "$SITE_TITLE_V")"
     P_BOUTONS="$(valeur_ou "PAGE_${i}_BUTTONS" default)"
@@ -1934,7 +1903,7 @@ for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
         mapfile -t P_MENU < <(themes_offerts "$P_THEME,$(valeur_ou "PAGE_${i}_THEMES" "")")
         if (( ${#P_MENU[@]} < 2 )); then P_MENU=(); fi
         if [[ "$P_BASCULE" == yes && ${#P_MENU[@]} -gt 0 ]]; then
-            attn "PAGE_${i}_SWITCH=yes $(m "ignore : le bouton Theme (PAGE_${i}_THEMES) le remplace" "ignored: the Theme button (PAGE_${i}_THEMES) replaces it")"
+            attn "PAGE_${i}_SWITCH=yes ignore : le bouton Theme (PAGE_${i}_THEMES) le remplace"
             P_BASCULE=no
         fi
     fi
@@ -1952,7 +1921,7 @@ for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
     P_FOND=""                                                 # 1.41: background image of the theme photo
     if [[ -n "${CFG[PAGE_${i}_BACKGROUND]:-}" ]]; then
         telecharger "${CFG[PAGE_${i}_BACKGROUND]}" "$TMP/fond-$i" "$MAX_SHARE_BYTES" \
-            || { err "PAGE_${i}_BACKGROUND : $(m "image non lisible" "image not readable") : ${CFG[PAGE_${i}_BACKGROUND]} ($RES_ERREUR)"; exit 1; }
+            || { err "PAGE_${i}_BACKGROUND : image non lisible : ${CFG[PAGE_${i}_BACKGROUND]} ($RES_ERREUR)"; exit 1; }
         P_FOND="$RES_FICHIER"
     fi                     # 1.32: qr.svg and qr.png of the page, link above the footer
     P_SALUT="$(valeur_ou "PAGE_${i}_GREETING" no)"             # 1.53: "Bonjour Prénom" and the profile button (Odoo)
@@ -2020,9 +1989,9 @@ for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
         if [[ "$P_QR" == yes ]]; then                          # 1.32: QR code of the public address of this language
             # 1.37: ?qr=1 tells --stats the visits that come from the QR code
             if qrencode -t SVG -l M -m 2 -s 6 -o "$dossier/qr.svg" "${L_URL_PUBLIQUE}?qr=1" && qrencode -t PNG -l M -m 4 -s 12 -o "$dossier/qr.png" "${L_URL_PUBLIQUE}?qr=1"; then
-                ok "$(m "code QR" "QR code") : ${L_URL_PUBLIQUE}qr.png"
+                ok "code QR : ${L_URL_PUBLIQUE}qr.png"
             else
-                attn "$(m "code QR non créé (qrencode)" "QR code not created (qrencode)") : $L_URL_PUBLIQUE"; rm -f "$dossier/qr.svg" "$dossier/qr.png"
+                attn "code QR non créé (qrencode) : $L_URL_PUBLIQUE"; rm -f "$dossier/qr.svg" "$dossier/qr.png"
             fi
         fi
         # 1.49: the style sheets of the menus and extras are shared: only whether this page links them is decided here
@@ -2065,7 +2034,7 @@ for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
             fi
         done
     done
-    ok "$(m "page" "page") PAGE_${i} $(m "preparee" "prepared") ($(nb_liens_page "$i") $(m "liens" "links"))"
+    ok "page PAGE_${i} preparee ($(nb_liens_page "$i") liens)"
 done
 
 # 1.29: entetes_page PAGE INDENT CACHE: the add_header lines of a page (Content-Security-Policy, nosniff, Referrer-Policy, Cache-Control)
@@ -2244,7 +2213,7 @@ if [[ "${NGINX_LINK_PAGE_NO_BACKUP:-0}" != 1 ]]; then
     if [[ -f "$cron_f" ]]; then cp -a "$cron_f" "$nouv/cron"; printf 'cron\tcron\t%s\n' "$cron_f" >> "$nouv/manifest"; else printf 'cron\t-\t%s\n' "$cron_f" >> "$nouv/manifest"; fi
     if grep -q '^page' "$nouv/manifest" || grep -q '^snippet' "$nouv/manifest"; then
         rm -rf "$ETAT_DIR/previous"; mv "$nouv" "$ETAT_DIR/previous"; chmod 700 "$ETAT_DIR"
-        ok "$(m "version précédente gardée (--rollback)" "previous version kept (--rollback)") : $ETAT_DIR/previous"
+        ok "version précédente gardée (--rollback) : $ETAT_DIR/previous"
     else
         rm -rf "$nouv"                                     # first install: nothing to put back
     fi
@@ -2254,42 +2223,42 @@ LIEN_ANCIEN=""; [[ -f "$LIEN_FICHIER" ]] && LIEN_ANCIEN=$(cat "$LIEN_FICHIER")
 if (( ${#ACTIVES[@]} )) && [[ -d "$TMP/shared" ]]; then      # 1.49: the shared files, replaced as a whole (new folder, then renamed)
     mkdir -p "$(dirname "$PARTAGE_DIR")"
     rm -rf "${PARTAGE_DIR:?}.new" "${PARTAGE_DIR:?}.old"
-    if ! cp -r "$TMP/shared" "$PARTAGE_DIR.new"; then err "$(m "copie impossible dans" "copy failed in") $PARTAGE_DIR.new"; exit 1; fi
+    if ! cp -r "$TMP/shared" "$PARTAGE_DIR.new"; then err "copie impossible dans $PARTAGE_DIR.new"; exit 1; fi
     chmod -R a+rX "$PARTAGE_DIR.new"
     if [[ -d "$PARTAGE_DIR" ]]; then mv "$PARTAGE_DIR" "$PARTAGE_DIR.old"; fi
     mv "$PARTAGE_DIR.new" "$PARTAGE_DIR" && rm -rf "${PARTAGE_DIR:?}.old"
-    ok "$(m "fichiers communs installés dans" "shared files installed in") $PARTAGE_DIR ($PARTAGE_URL)"
+    ok "fichiers communs installés dans $PARTAGE_DIR ($PARTAGE_URL)"
 fi
 # 1.50: the protected pages: root and the group of nginx only (750 and 640), replaced as a whole; removed when nothing is protected
 if [[ -d "$TMP/prive" ]]; then
     gn="$(groupe_nginx)"
     rm -rf "${PRIVE_DIR:?}.new" "${PRIVE_DIR:?}.old"; mkdir -p "$(dirname "$PRIVE_DIR")"
-    if ! cp -r "$TMP/prive" "$PRIVE_DIR.new"; then err "$(m "copie impossible dans" "copy failed in") $PRIVE_DIR.new"; exit 1; fi
+    if ! cp -r "$TMP/prive" "$PRIVE_DIR.new"; then err "copie impossible dans $PRIVE_DIR.new"; exit 1; fi
     printf '%s\n' "Written by $SCRIPT_NAME.sh --update: replaced at each run." > "$PRIVE_DIR.new/$PRIVE_MARQUE"
     [[ -n "$gn" ]] && chgrp -R "$gn" "$PRIVE_DIR.new"
     find "$PRIVE_DIR.new" -type d -exec chmod 750 {} + ; find "$PRIVE_DIR.new" -type f -exec chmod 640 {} +
     if [[ -d "$PRIVE_DIR" ]]; then mv "$PRIVE_DIR" "$PRIVE_DIR.old"; fi
     mv "$PRIVE_DIR.new" "$PRIVE_DIR" && rm -rf "${PRIVE_DIR:?}.old"
-    ok "$(m "pages protégées installées dans" "protected pages installed in") $PRIVE_DIR"
+    ok "pages protégées installées dans $PRIVE_DIR"
 elif [[ -e "$PRIVE_DIR/$PRIVE_MARQUE" ]]; then
-    rm -rf "${PRIVE_DIR:?}"; ok "$(m "plus aucun lien protégé : retiré" "no protected link any more: removed") $PRIVE_DIR"
+    rm -rf "${PRIVE_DIR:?}"; ok "plus aucun lien protégé : retiré $PRIVE_DIR"
 fi
 for i in ${ACTIVES[@]+"${ACTIVES[@]}"}; do
     dossier="$(valeur_ou "PAGE_${i}_DIR" "")"
     mkdir -p "$dossier"
     for x in $FICHIERS_GERES; do rm -rf "${dossier:?}/$x"; done      # 1.18: js; 1.32: qr; 1.33: FICHIERS_GERES
     rm -f "${dossier:?}"/theme-*.html                    # 1.17: pages of the "Theme" button of the previous run
-    cp -r "$TMP/page-$i/." "$dossier/" || { err "$(m "copie impossible dans" "copy failed in") $dossier"; exit 1; }
+    cp -r "$TMP/page-$i/." "$dossier/" || { err "copie impossible dans $dossier"; exit 1; }
     chmod -R a+rX "$dossier"
-    ok "$(m "fichiers installes dans" "files installed in") $dossier"
+    ok "fichiers installes dans $dossier"
 done
 LIEN_TMP=$(mktemp "$SNIPPETS_DIR/.liens-publics.XXXXXX")
 printf '%s' "$LIEN_NOUVEAU" > "$LIEN_TMP" && chmod 644 "$LIEN_TMP" && mv -f "$LIEN_TMP" "$LIEN_FICHIER"
 if nginx_erreur=$(nginx -t 2>&1); then
     if systemctl reload nginx >/dev/null 2>&1 || nginx -s reload >/dev/null 2>&1; then
-        ok "$(m "nginx -t reussi, nginx recharge" "nginx -t passed, nginx reloaded") ($LIEN_FICHIER)"
+        ok "nginx -t reussi, nginx recharge ($LIEN_FICHIER)"
     else
-        attn "$(m "nginx -t reussi mais rechargement impossible : systemctl status nginx --no-pager" "nginx -t passed but reload failed: systemctl status nginx --no-pager")"
+        attn "nginx -t reussi mais rechargement impossible : systemctl status nginx --no-pager"
     fi
     # 1.27: dated links: a daily task (/etc/cron.d/nginx-link-page) rebuilds the pages at 00:05; removed when no link is dated
     CRON_FICHIER="${NGINX_LINK_PAGE_CRON_DIR:-/etc/cron.d}/$SCRIPT_NAME"
@@ -2301,14 +2270,14 @@ if nginx_erreur=$(nginx -t 2>&1); then
             echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
             echo "5 0 * * * root NGINX_LINK_PAGE_NO_BACKUP=1 $SCRIPT_DIR/$SCRIPT_NAME.sh --update --yes${CONFIG_EXPLICIT:+ -c $CONFIG_EXPLICIT} 2>&1 | logger -t $SCRIPT_NAME"
         } > "$CRON_FICHIER.tmp" && chmod 644 "$CRON_FICHIER.tmp" && mv -f "$CRON_FICHIER.tmp" "$CRON_FICHIER"
-        ok "$(m "liens datés ou événements : pages reconstruites chaque jour à 00:05" "dated links or events: pages rebuilt every day at 00:05") ($CRON_FICHIER)"
+        ok "liens datés ou événements : pages reconstruites chaque jour à 00:05 ($CRON_FICHIER)"
     elif [[ -f "$CRON_FICHIER" ]]; then
         rm -f "$CRON_FICHIER"
-        ok "$(m "plus de lien daté ni d'événement : tâche quotidienne retirée" "no dated link nor event any more: daily task removed") ($CRON_FICHIER)"
+        ok "plus de lien daté ni d'événement : tâche quotidienne retirée ($CRON_FICHIER)"
     fi
 else
     if [[ -n "$LIEN_ANCIEN" ]]; then printf '%s\n' "$LIEN_ANCIEN" > "$LIEN_FICHIER"; else printf '%s\n' "# liens : inactif" > "$LIEN_FICHIER"; fi
-    err "$(m "nginx -t refuse la configuration : ancien fragment restaure, nginx NON recharge" "nginx -t refuses the configuration: previous snippet restored, nginx NOT reloaded")"
+    err "nginx -t refuse la configuration : ancien fragment restaure, nginx NON recharge"
     printf '%s\n' "$nginx_erreur" | head -8 | sed 's/^/        nginx -t : /'
     exit 1
 fi
