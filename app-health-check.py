@@ -66,7 +66,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.39.20261207.081148"
+__version__ = "2.40.20261209.075247"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1704,6 +1704,11 @@ def main():
                    traduire=I18N.tr if I18N else None, langue=I18N.langue if I18N else "fr",
                    configuration=_menu.configuration_de(SCRIPT_DIR, "app-health-check", sys.argv[1:]),
                    nom=f"app-health-check.py v{__version__}")
+    # Missing software (rule of 2026-12-09, apps/_requis.py): checked at startup, installed after a question (root, terminal); without a
+    # terminal or without root, one line with the command at most once a day. The program goes on in every case.
+    _requis = os.path.join(SCRIPT_DIR, "apps", "_requis.py")
+    if os.path.isfile(_requis) and not getattr(args, "changelog", False) and not getattr(args, "config_merge", False):
+        subprocess.run([sys.executable, _requis, "--program", "app-health-check.py", "--lang", I18N.langue if I18N else "fr", "dig:bind9-dnsutils:DNS checks of the public names", "host:bind9-host:reverse DNS", "openssl:openssl:TLS certificates"], check=False)
     for problem in problems:
         print(f"  WARNING: configuration value ignored: {problem}", file=sys.stderr)
 

@@ -761,6 +761,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-health-check.py
 
+### 2.40.20261209.075247 - Missing software installed after a question
+
+- Title: at startup the program checks dig, host and openssl and offers to install the missing ones (apps/_requis.py).
+- Reason: the administrator asked that every program install the missing software (2026-12-09: "sqlite3 n'est pas installé, il faut que tous les programmes installent les logiciels manquants"); chosen behaviour: a question before installing, required and optional tools.
+- Changes: call of the common check after the reading of the options. Files: app-health-check.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: --help, --version and --changelog stop before the check; every tool present: nothing is started; without a terminal or without root: one line with the command, at most once a day; the program goes on in every case.
+- Checks: test_requis.py (call present, COMMAND:PACKAGE:REASON form); ShellCheck / ruff: no report; test_i18n catalogues OK.
+- Action required: none. On the next start as root in a terminal, answer o to install the missing tools.
+
 ### 2.39.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.
