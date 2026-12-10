@@ -406,5 +406,82 @@ class TrivyDatabase(Base):
             self.p.Settings({"TRIVY_DB_REPOSITORIES": "ghcr.io/x;rm -rf /"}, [])
 
 
+class FullUpgrade(Base):
+    """1.29: --full-upgrade: space check, upgrade, reboot from the host, wait for a new boot identifier."""
+
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+        self.state = {"boot": "boot-1", "kernel": "6.8.0-1", "apt_rc": "0", "free": 5000, "reboot_rc": 0}
+        self.p.time.sleep = lambda seconds: None
+        program = self.p
+
+        def run_cmd(argv, timeout=600):
+            self.calls.append(" ".join(argv))
+            if argv[1] == "reboot":
+                if self.state["reboot_rc"] == 0:
+                    self.state["boot"] += "+"                        # a new boot identifier at each reboot
+                    self.state["kernel"] = "6.8.0-2"
+                return self.state["reboot_rc"], "", "VM quit/powerdown failed" if self.state["reboot_rc"] else ""
+            if argv[1] == "status":
+                return 0, "status: running\n", ""
+            return 1, "", ""
+        self.p.run_cmd = run_cmd
+        self.ct = program.Target("ct", "101", "odoo", "pct")
+        self.vm = program.Target("vm", "430", "bbb", "agent")
+        for target in (self.ct, self.vm):
+            target.run = self.fake_run(target)
+
+    def fake_run(self, target):
+        def run(command, timeout=600):
+            self.calls.append("%s:%s" % (target.vmid, command.split(";")[0][:20]))
+            if command == self.p.FULL_UPGRADE_PROBE:
+                return 0, "FREE / %d\nFREE /var/cache/apt %d\nBOOT_ID=%s\nKERNEL=%s\n" % (
+                    self.state["free"], self.state["free"], self.state["boot"], self.state["kernel"]), ""
+            if command == self.p.BOOT_PROBE:
+                return 0, "BOOT_ID=%s\nKERNEL=%s\nREBOOT=0\n" % (self.state["boot"], self.state["kernel"]), ""
+            if "full-upgrade" in command:
+                return 0, "LOG done\nFULL_UPGRADE_RC=%s\n" % self.state["apt_rc"], ""
+            return 0, "", ""
+        return run
+
+    def go(self, only, targets=None):
+        args = type("Args", (), {"only": only, "yes": True})()
+        host = self.p.Target("host", "0", "pve", "local")
+        return self.p.full_upgrade(targets or [host, self.ct, self.vm], self.settings, args, [])
+
+    def test_upgrade_then_reboot_in_order(self):
+        self.assertEqual(self.go(["430", "101"]), 0)
+        reboots = [call for call in self.calls if " reboot " in call]
+        self.assertEqual(reboots, ["qm reboot 430 --timeout 300", "pct reboot 101 --timeout 300"])
+
+    def test_host_and_missing_only_refused(self):
+        self.assertEqual(self.go([]), 2)
+        self.assertEqual(self.go(["0"]), 2)
+        self.assertEqual(self.go(["999"]), 2)
+        self.assertEqual(self.calls, [])
+
+    def test_low_space_changes_nothing(self):
+        self.state["free"] = 200
+        self.assertEqual(self.go(["101"]), 4)
+        self.assertFalse(any("full-up" in call or " reboot " in call for call in self.calls))
+
+    def test_failed_upgrade_no_reboot_and_stop(self):
+        self.state["apt_rc"] = "100"
+        self.assertEqual(self.go(["101", "430"]), 5)
+        self.assertFalse(any(" reboot " in call for call in self.calls))
+        self.assertFalse(any(call.startswith("430:") for call in self.calls))
+
+    def test_reboot_failure_and_same_boot(self):
+        self.state["reboot_rc"] = 2
+        self.assertEqual(self.go(["430"]), 6)
+        self.state["reboot_rc"] = 0
+        self.p.run_cmd = lambda argv, timeout=600: (0, "status: running\n", "")     # reboot "works" but boot id unchanged
+        clock = iter(range(0, 10000, 100))
+        original = self.p.wait_back
+        self.p.wait_back = lambda target, boot, limit: original(target, boot, limit, clock=lambda: next(clock))
+        self.assertEqual(self.go(["430"]), 6)
+
+
 if __name__ == "__main__":
     unittest.main()

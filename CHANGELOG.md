@@ -36,6 +36,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.29.20261209.223618 - --full-upgrade: complete upgrade and reboot of containers and VMs
+
+- Title: new option --full-upgrade, complete APT upgrade of the LXC containers and KVM VMs named with --only, then reboot of each from the Proxmox host.
+- Reason: Martial asked for an option of pve-security-audit.py (or another program running on Proxmox) that makes a complete update and reboots the LXC container or the VM (pct reboot or qm reboot VMID).
+- Changes: new option --full-upgrade (help in alphabetical order, fr and en) and new function full_upgrade, called in main() right after the discovery of the targets (no audit, like --bbb-update). For each guest of --only, in the order given, one at a time: question [o/N] (--yes without terminal); FULL_UPGRADE_PROBE (free MB of / and /var/cache/apt, boot identifier, kernel); FULL_UPGRADE (apt-get update, full-upgrade, then --purge autoremove; DPkg::Lock::Timeout=600, --force-confdef and --force-confold, NEEDRESTART_MODE=l; log /var/log/pve-security-audit/full-upgrade-DATE.log in the guest, its last 5 lines shown); pct reboot or qm reboot VMID --timeout 300 from the host; wait_back waits until pct/qm status says running and the guest answers BOOT_PROBE with a new boot identifier; the old and new kernel are shown, with "reboot still required". New functions free_space_low, guest_status, wait_back. New configuration keys FULL_UPGRADE_WAIT (default 600 s, 30 or more), FULL_UPGRADE_MIN_FREE_MB (default 1000), FULL_UPGRADE_AUTOREMOVE (default yes). New messages fu_* and "no". Files touched: pve-security-audit.py, doc/en and doc/fr/24-pve-security-audit.md (new section), doc/en and doc/fr/pve-security-audit.conf.example, doc/conf-history/pve-security-audit.history, nginx-tools-tests/test_pve_security_audit.py.
+- Bugs fixed: none.
+- Guards and edge cases: never the Proxmox host (--only 0 refused, exit 2); --only is required; a VMID that is not a running container or VM of the host is refused before anything runs; disk space checked first, nothing changed below the minimum (exit 4); an unreachable guest changes nothing (exit 4); a failed upgrade does not reboot the guest (exit 5); a failed reboot never forces the guest off (exit 6); a guest that answers with the same boot identifier, or not at all within FULL_UPGRADE_WAIT, is an error (exit 6); the first error stops the run and lists the guests not processed; APT waits up to 600 s for the dpkg lock (unattended-upgrades); modified configuration files are kept.
+- Checks: test_pve_security_audit: 23 tests OK (5 new: upgrade then reboot in the order of --only, host and missing --only refused, low space changes nothing, failed upgrade gives no reboot and stops, reboot failure and same boot identifier); FULL_UPGRADE checked with sh -n; FULL_UPGRADE_PROBE run on a real system; test_conventions and test_config_commune OK.
+- Action required: update the tools on the Proxmox host, then for example: pve-security-audit.py --only 101 --full-upgrade (answer o). Optional: FULL_UPGRADE_* keys in /etc/default/pve-security-audit.conf (--config-merge).
+
 ### 1.28.20261209.210351 - Disk space checked before Trivy
 
 - Title: the free space of /var/tmp and of the Trivy cache is checked before Trivy is installed or its database downloaded.

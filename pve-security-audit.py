@@ -25,7 +25,7 @@
 #   * Targets: the host (local), containers with pct exec (TRANSPORT_<VMID>=pct), VMs with the QEMU guest agent (TRANSPORT_<VMID>=agent,
 #     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
 # Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, BBB_EMAIL,
-# BBB_GREENLIGHT, BBB_HOST, BBB_KEYCLOAK, BBB_OTHERS, BBB_VERSION (--bbb-update), CACHE_DIR,
+# BBB_GREENLIGHT, BBB_HOST, BBB_KEYCLOAK, BBB_OTHERS, BBB_VERSION (--bbb-update), CACHE_DIR, FULL_UPGRADE_AUTOREMOVE, FULL_UPGRADE_MIN_FREE_MB, FULL_UPGRADE_WAIT (--full-upgrade),
 # CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_INTERNAL_IMAGES, DOCKER_LOCAL_BINARIES, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
 # NEEDRESTART_INSTALL, RESTART_EXCLUDE, RESTART_PROMPT, SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
 # ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
@@ -37,6 +37,7 @@
 #   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable)
 #   pve-security-audit.py --format json   the same result as JSON, for another program
 #   pve-security-audit.py --show-config   the files read and the effective configuration
+#   pve-security-audit.py --only 101 --only 430 --full-upgrade   complete upgrade, then reboot of 101, then of 430
 #   pve-security-audit.py --only 430 --docker-update        Docker containers of the VM 430 updated, database saved first
 #   pve-security-audit.py --only 430 --docker-rollback list the Docker backups of the VM 430
 #   pve-security-audit.py --only 430 --docker-purge 3       rollback images of the VM 430: only the 3 most recent versions kept
@@ -71,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.28.20261209.210351"
+__version__ = "1.29.20261209.223618"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -128,6 +129,18 @@ APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
 APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_ALL=C apt-get -y -q "
                         "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
                         "install --only-upgrade %s 2>&1; echo APT_INSTALL_RC=$?")
+# 1.29: --full-upgrade. Free space (MB) of / and /var/cache/apt, the boot identifier (proves the reboot), then the
+# complete upgrade (update, full-upgrade, autoremove) with its log kept in the guest.
+FULL_UPGRADE_PROBE = ("for d in / /var/cache/apt; do df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" "
+                      "'NR==2 {print \"FREE \" d \" \" $4}'; done; echo \"BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)\"; "
+                      "echo \"KERNEL=$(uname -r)\"; true")
+FULL_UPGRADE = ("umask 077; mkdir -p /var/log/pve-security-audit; log=%s; "
+                "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_ALL=C; "
+                "o='-o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold'; "
+                "{ apt-get -q $o update && apt-get -y -q $o full-upgrade && { [ %s = no ] || apt-get -y -q $o --purge autoremove; }; } "
+                "> \"$log\" 2>&1; rc=$?; tail -n 5 \"$log\" | sed 's/^/LOG /'; echo FULL_UPGRADE_RC=$rc")
+BOOT_PROBE = ("echo \"BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)\"; echo \"KERNEL=$(uname -r)\"; "
+              "if [ -f /var/run/reboot-required ]; then echo REBOOT=1; else echo REBOOT=0; fi")
 # unattended-upgrades: state, automatic reboot, the end of the APT history and the packages waiting for a reboot.
 UPDATES_PROBE = r'''
 echo "UU=$(systemctl is-enabled unattended-upgrades 2>/dev/null || echo absent)"
@@ -390,6 +403,40 @@ MESSAGES = {
     "docker_db_error": ("présent, images non analysées : base de vulnérabilités Trivy non téléchargée (cause dans les avertissements)",
                         "present, images not scanned: Trivy vulnerability database not downloaded (cause in the warnings)"),
     "trivy_low_space": ("espace disque faible : %s", "low disk space: %s"),
+    "fu_title": ("MISE À JOUR COMPLÈTE ET REDÉMARRAGE - %s %s (%s)", "COMPLETE UPGRADE AND REBOOT - %s %s (%s)"),
+    "fu_kind_ct": ("conteneur LXC", "LXC container"),
+    "fu_kind_vm": ("VM KVM", "KVM VM"),
+    "fu_plan": ("  Étapes : apt-get update, apt-get full-upgrade%s, puis %s reboot %s depuis l'hôte et attente du retour (%d s au plus)",
+                "  Steps: apt-get update, apt-get full-upgrade%s, then %s reboot %s from the host and wait for it (%d s at most)"),
+    "fu_question": ("  Mettre à jour et redémarrer %s (%s) maintenant ? [o/N] ", "  Upgrade and reboot %s (%s) now? [y/N] "),
+    "fu_nothing": ("  Rien n'a été changé sur %s.", "  Nothing changed on %s."),
+    "fu_need_only": ("--full-upgrade : nommer les conteneurs ou VM avec --only VMID (une ou plusieurs fois)",
+                     "--full-upgrade: name the containers or VMs with --only VMID (once or more)"),
+    "fu_no_host": ("--full-upgrade ne redémarre jamais l'hôte Proxmox (--only 0 refusé) : le mettre à jour et le redémarrer à la main",
+                   "--full-upgrade never reboots the Proxmox host (--only 0 refused): upgrade and reboot it by hand"),
+    "fu_unknown": ("--full-upgrade : %s n'est pas un conteneur ou une VM en marche de cet hôte (ou il est exclu)",
+                   "--full-upgrade: %s is not a running container or VM of this host (or it is excluded)"),
+    "fu_tty": ("--full-upgrade change et redémarre des machines : le lancer dans un terminal ou ajouter --yes",
+               "--full-upgrade changes and reboots machines: run it in a terminal or add --yes"),
+    "fu_unreachable": ("  ERREUR : %s injoignable (%s) : rien n'a été changé", "  ERROR: %s unreachable (%s): nothing changed"),
+    "fu_space": ("  ERREUR : espace disque insuffisant sur %s (%s ; minimum FULL_UPGRADE_MIN_FREE_MB=%d MB) : rien n'a été changé. "
+                 "Libérer de l'espace (ex. apt-get clean, journalctl --vacuum-size=200M) puis relancer",
+                 "  ERROR: not enough disk space on %s (%s; minimum FULL_UPGRADE_MIN_FREE_MB=%d MB): nothing changed. "
+                 "Free some space (e.g. apt-get clean, journalctl --vacuum-size=200M), then run it again"),
+    "fu_apt": ("  apt-get full-upgrade : code %s (journal dans la machine : %s)", "  apt-get full-upgrade: exit %s (log in the machine: %s)"),
+    "fu_apt_failed": ("  ERREUR : la mise à jour a échoué sur %s : PAS de redémarrage. Voir le journal %s dans la machine",
+                      "  ERROR: the upgrade failed on %s: NO reboot. See the log %s in the machine"),
+    "fu_rebooting": ("  Redémarrage : %s", "  Reboot: %s"),
+    "fu_reboot_failed": ("  ERREUR : %s a échoué (code %s) : %s. La machine n'est pas forcée à s'arrêter ; vérifier son état avec %s status %s",
+                         "  ERROR: %s failed (exit %s): %s. The machine is not forced off; check its state with %s status %s"),
+    "fu_back": ("  De retour en %d s : noyau %s -> %s, redémarrage encore demandé : %s",
+                "  Back after %d s: kernel %s -> %s, reboot still required: %s"),
+    "fu_not_back": ("  ERREUR : %s n'a pas répondu dans les %d s après le redémarrage (FULL_UPGRADE_WAIT) ; vérifier sa console",
+                    "  ERROR: %s did not answer within %d s after the reboot (FULL_UPGRADE_WAIT); check its console"),
+    "fu_same_boot": ("  ERREUR : %s répond mais n'a pas redémarré (même identifiant de démarrage)",
+                     "  ERROR: %s answers but did not reboot (same boot identifier)"),
+    "fu_stopped": ("  Arrêt : les machines suivantes ne sont pas traitées : %s", "  Stopped: the following machines are not processed: %s"),
+    "fu_done": ("Mise à jour complète et redémarrage réussis : %s", "Complete upgrade and reboot succeeded: %s"),
     "docker_no_space": ("présent, images non analysées : espace disque insuffisant pour Trivy (voir les avertissements)",
                         "present, images not scanned: not enough disk space for Trivy (see the warnings)"),
     "warn_trivy_no_space": ("Analyse Docker sautée sur %s : espace disque insuffisant (%s ; minimum TRIVY_MIN_FREE_MB=%d MB). "
@@ -422,6 +469,7 @@ MESSAGES = {
     "outdated": ("en retard", "outdated"),
     "current": ("à jour", "up to date"),
     "yes": ("oui", "yes"),
+    "no": ("non", "no"),
     "action_upgrade": ("Appliquer les mises à jour (sécurité en premier) : apt-get upgrade",
                        "Apply the updates (security first): apt-get upgrade"),
     "action_reboot": ("Planifier un redémarrage", "Schedule a reboot"),
@@ -578,6 +626,12 @@ MESSAGES = {
 HELP = {
     "apply-security": ("Installe les mises à jour de sécurité en attente sur les cibles auditées (apt-get install --only-upgrade) ; l'hôte Proxmox n'est mis à jour que s'il est nommé avec --only 0 ; ne redémarre aucun service ni machine",
                        "Install the pending security updates on the audited targets (apt-get install --only-upgrade); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),
+    "full-upgrade": ("Mise à jour complète (apt-get full-upgrade, puis autoremove) des conteneurs LXC et VM nommés avec --only VMID, "
+                     "puis redémarrage de chacun depuis l'hôte (pct reboot ou qm reboot) et attente de son retour ; une machine à la fois, "
+                     "arrêt à la première erreur ; jamais l'hôte ; vérifie l'espace disque avant ; demande confirmation (--yes sans terminal)",
+                     "Complete upgrade (apt-get full-upgrade, then autoremove) of the LXC containers and VMs named with --only VMID, "
+                     "then reboot of each from the host (pct reboot or qm reboot) and wait until it is back; one machine at a time, "
+                     "stops at the first error; never the host; checks the disk space first; asks for confirmation (--yes without terminal)"),
     "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
                   "Show this program's section of the change log, then exit"),
     "report-err": ("rapport d'erreurs à copier-coller à la fin de l'exécution (apps/_rapport.py)",
@@ -931,6 +985,15 @@ class Settings:
         self.bbb_greenlight = CONFIG.booleen(cfg.get("BBB_GREENLIGHT", "yes"), True)
         self.bbb_keycloak = CONFIG.booleen(cfg.get("BBB_KEYCLOAK", "no"), False)
         self.bbb_others = cfg.get("BBB_OTHERS", "").strip()
+        # 1.29: --full-upgrade
+        try:
+            self.full_upgrade_wait = int(cfg.get("FULL_UPGRADE_WAIT", "600").strip() or 600)
+            self.full_upgrade_min_free_mb = int(cfg.get("FULL_UPGRADE_MIN_FREE_MB", "1000").strip() or 1000)
+        except ValueError:
+            raise ConfigError("FULL_UPGRADE_WAIT and FULL_UPGRADE_MIN_FREE_MB must be whole numbers")
+        if self.full_upgrade_wait < 30 or self.full_upgrade_min_free_mb < 0:
+            raise ConfigError("FULL_UPGRADE_WAIT must be 30 or more, FULL_UPGRADE_MIN_FREE_MB 0 or more")
+        self.full_upgrade_autoremove = CONFIG.booleen(cfg.get("FULL_UPGRADE_AUTOREMOVE", "yes"), True)
         self.smtp_port = int(cfg.get("SMTP_PORT", "25"))
         self.smtp_starttls = CONFIG.booleen(cfg.get("SMTP_STARTTLS", "no"), False)
         self.smtp_user = cfg.get("SMTP_USER", "")
@@ -1911,6 +1974,141 @@ def bbb_update(targets, settings, args, warnings):
     if values.get("NGX_RC") not in ("0", "absent") or values.get("CHECK_RC") not in ("0", "absent"):
         warnings.append("BigBlueButton updated, but a check failed (see %s)" % folder)
     return 0
+
+
+def free_space_low(text, minimum_mb):
+    """1.29: "path N MB" of the FREE <path> <MB> lines under minimum_mb (a missing line is not counted)."""
+    low = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0] == "FREE" and fields[2].isdigit() and int(fields[2]) < minimum_mb:
+            low.append("%s %s MB" % (fields[1], fields[2]))
+    return ", ".join(low)
+
+
+def guest_status(command, vmid):
+    """1.29: "running", "stopped", ... as printed by pct status or qm status ("" when unknown)."""
+    try:
+        code, out, _ = run_cmd([command, "status", vmid], 60)
+    except CommandError:
+        return ""
+    match = re.search(r"status:\s*(\S+)", out)
+    return match.group(1) if code == 0 and match else ""
+
+
+def wait_back(target, boot_before, limit, clock=time.monotonic, pause=5):
+    """1.29: wait until the guest runs again and answers with a new boot identifier.
+
+    Returns (seconds, BOOT_PROBE values) or (seconds, None) at the end of the wait, (seconds, {}) when it answers
+    with the same boot identifier until the end."""
+    command = "pct" if target.kind == "ct" else "qm"
+    start = clock()
+    values = {}
+    while clock() - start < limit:
+        if guest_status(command, target.vmid) == "running":
+            try:
+                _, out, _ = target.run(BOOT_PROBE, 60)
+                values = parse_kv(out)
+                if values.get("BOOT_ID") and values.get("BOOT_ID") != boot_before:
+                    return int(clock() - start), values
+            except CommandError:
+                pass
+        time.sleep(pause)
+    return int(clock() - start), ({} if values.get("BOOT_ID") == boot_before and boot_before else None)
+
+
+def full_upgrade(targets, settings, args, warnings):
+    """1.29: --full-upgrade --only VMID [...]: for each guest named, in the order given, one at a time: disk space
+    check, apt-get update + full-upgrade (+ autoremove), then reboot from the host (pct reboot or qm reboot) and wait
+    until the guest answers with a new boot identifier. Never the host. The first error stops the run: a guest whose
+    upgrade failed is not rebooted, and the next guests are not touched. Exit codes: 0 done, 2 usage, 4 disk space or
+    unreachable, 5 upgrade failed, 6 reboot failed or guest not back."""
+    if not args.only:
+        print(tr("err_config", tr("fu_need_only")), file=sys.stderr)
+        return 2
+    if "0" in args.only:
+        print(tr("err_config", tr("fu_no_host")), file=sys.stderr)
+        return 2
+    chosen = []
+    for vmid in dict.fromkeys(args.only):          # order of --only, each once
+        target = next((item for item in targets if item.vmid == vmid and item.kind in ("ct", "vm")), None)
+        if target is None or target.skipped:
+            print(tr("err_config", tr("fu_unknown", vmid)), file=sys.stderr)
+            return 2
+        chosen.append(target)
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if not args.yes and not interactive:
+        print("ERROR: " + tr("fu_tty"), file=sys.stderr)
+        return 2
+    done = []
+    for position, target in enumerate(chosen):
+        command = "pct" if target.kind == "ct" else "qm"
+        print("\n" + tr("fu_title", tr("fu_kind_" + target.kind), target.vmid, target.name))
+        print(tr("fu_plan", " + autoremove" if settings.full_upgrade_autoremove else "", command, target.vmid,
+                 settings.full_upgrade_wait))
+        if not args.yes and ask(tr("fu_question", target.vmid, target.name)) not in YES_ANSWERS:
+            print(tr("fu_nothing", target.name))
+            continue
+        rest = ", ".join(item.vmid for item in chosen[position + 1:])
+        try:
+            _, out, _ = target.run(FULL_UPGRADE_PROBE, 120)
+        except CommandError as exc:
+            print(tr("fu_unreachable", target.name, exc), file=sys.stderr)
+            code = 4
+            break
+        before = parse_kv(out)
+        low = free_space_low(out, settings.full_upgrade_min_free_mb)
+        if low:
+            print(tr("fu_space", target.name, low, settings.full_upgrade_min_free_mb), file=sys.stderr)
+            code = 4
+            break
+        log = "/var/log/pve-security-audit/full-upgrade-%s.log" % dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+        try:
+            _, out, _ = target.run(FULL_UPGRADE % (shlex.quote(log), "yes" if settings.full_upgrade_autoremove else "no"), 7200)
+            rc = parse_kv(out).get("FULL_UPGRADE_RC", "1")
+        except CommandError as exc:
+            out, rc = "LOG %s" % exc, "?"
+        print(tr("fu_apt", rc, log))
+        for line in out.splitlines():
+            if line.startswith("LOG "):
+                print("    " + line[4:].strip())
+        if rc != "0":
+            print(tr("fu_apt_failed", target.name, log), file=sys.stderr)
+            code = 5
+            break
+        argv = [command, "reboot", target.vmid, "--timeout", "300"]
+        print(tr("fu_rebooting", " ".join(argv)), flush=True)
+        try:
+            rc, _, err = run_cmd(argv, 420)
+        except CommandError as exc:
+            rc, err = "?", str(exc)
+        if rc != 0:
+            print(tr("fu_reboot_failed", " ".join(argv), rc, (err or "").strip()[:200] or "-", command, target.vmid),
+                  file=sys.stderr)
+            code = 6
+            break
+        seconds, after = wait_back(target, before.get("BOOT_ID", ""), settings.full_upgrade_wait)
+        if after is None:
+            print(tr("fu_not_back", target.name, settings.full_upgrade_wait), file=sys.stderr)
+            code = 6
+            break
+        if not after:
+            print(tr("fu_same_boot", target.name), file=sys.stderr)
+            code = 6
+            break
+        print(tr("fu_back", seconds, before.get("KERNEL", "?"), after.get("KERNEL", "?"),
+                 tr("yes") if after.get("REBOOT") == "1" else tr("no")))
+        done.append(target.vmid)
+    else:
+        code = 0
+        rest = ""
+    if code and rest:
+        print(tr("fu_stopped", rest), file=sys.stderr)
+    if done:
+        print("\n" + tr("fu_done", ", ".join(done)))
+    for warning in warnings:
+        print("WARNING: " + warning, file=sys.stderr)
+    return code
 
 
 def restart_phase(targets, settings, args, report_path):
@@ -2920,6 +3118,7 @@ def build_parser():
     group.add_argument("--docker-rollback", metavar="STAMP", nargs="?", const="last", default=None, help=pick(HELP["docker-rollback"]))
     group.add_argument("--docker-update", action="store_true", help=pick(HELP["docker-update"]))
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
+    group.add_argument("--full-upgrade", action="store_true", help=pick(HELP["full-upgrade"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
     group.add_argument("--lang", "--language", dest="language", metavar="LANG", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
     group.add_argument("--menu", action="store_true", help=pick(HELP["menu"]))
@@ -3047,6 +3246,8 @@ def main(argv=None):
     rlq_install(warnings)                      # 1.22: PATH and aliases of rlq-admin-tools for every user (root)
     if args.bbb_update:                        # 1.23: complete BigBlueButton update of one VM, then its own result (no audit)
         return bbb_update(targets, settings, args, warnings)
+    if args.full_upgrade:                      # 1.29: complete upgrade and reboot of the guests named, then its own result
+        return full_upgrade(targets, settings, args, warnings)
     if args.docker_update or args.docker_rollback is not None or args.docker_purge is not None:   # before the audit (1.17)
         docker_operations(targets, settings, args, warnings)
         if args.docker_rollback == "list":
