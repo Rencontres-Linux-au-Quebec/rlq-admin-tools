@@ -336,11 +336,37 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 0, out + err)
         contenu = open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read()
         self.assertIn("ExecStop=", contenu)
-        self.assertIn("--stop-postgresql --wait-sec 120", contenu)
+        self.assertIn("--stop-postgresql --wait-sec 10800", contenu)     # 180 minutes by default
         self.assertIn("After=erplibre_erplibre.service postgresql.service", contenu)
         a = self.appels()
         self.assertIn("systemctl daemon-reload", a)
         self.assertTrue([l for l in a if l.startswith("systemctl enable --now odoo-update-module-stop.service")])
+
+    def test_2_4_remove_service_supprime_l_unite(self):
+        """2.4 --remove-service --yes : l'unité écrite par --install-service est désactivée et supprimée ; sans --yes et sans terminal : refusé."""
+        os.makedirs(os.path.join(self.d, "units"))
+        dossier = os.path.join(self.d, "units")
+        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 0, out + err)
+        rc, out, err = self.lancer("--remove-service", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 1, out + err)                                                    # no terminal, no --yes: refused
+        self.assertTrue(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
+        rc, out, err = self.lancer("--remove-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
+        a = self.appels()
+        self.assertTrue([l for l in a if l.startswith("systemctl disable --now odoo-update-module-stop.service")])
+
+    def test_2_4_remove_service_sans_unite_et_incompatible(self):
+        """2.4 --remove-service sans unité : rien à faire, rc 0 ; --install-service avec --remove-service : refusé."""
+        dossier = os.path.join(self.d, "units")
+        os.makedirs(dossier)
+        rc, out, err = self.lancer("--remove-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("aucune unité à supprimer", out)
+        rc, out, err = self.lancer("--install-service", "--remove-service")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("incompatibles", err)
 
     def test_134_redemarrage_seulement(self):
         """1.34 --restart-only : arrêt puis démarrage, aucune mise à jour de module, aucune copie des modules, durées affichées."""

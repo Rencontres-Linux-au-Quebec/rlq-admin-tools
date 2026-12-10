@@ -6615,6 +6615,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.4.20261210.111043 - --remove-service, shutdown wait in minutes (default 180)
+
+- Title: new option --remove-service disables and removes the clean-stop unit written by --install-service; the wait before a shutdown is now set in minutes (SHUTDOWN_WAIT_MIN, default 180).
+- Reason: the administrator asked for the removal counterpart of --install-service, and for a default shutdown wait of 180 minutes.
+- Changes: odoo-update-module.sh: option --remove-service (REMOVE_SERVICE), function supprimer_service_arret (confirmation as for the install: terminal question or --yes; --dry-run shows what would happen; the unit is disabled with --now, removed, then systemctl daemon-reload); it does not need the Odoo service to be detected, so it works even if the service is gone. --install-service with --remove-service is refused. The configuration key SHUTDOWN_WAIT_SEC (seconds) becomes SHUTDOWN_WAIT_MIN (minutes, default 180); the unit uses --wait-sec (SHUTDOWN_WAIT_MIN x 60) and TimeoutStopSec (that value + 180 s). Tests: two new (removal with refusal then --yes; no unit and incompatible options); the install test checks 10800 s. lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, odoo-update-module.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing unit is not an error; a refusal removes nothing; if disabling fails (already absent) a warning is shown and the file is still removed; only the single unit file is deleted (unlink, not a recursive removal). The 180-minute wait only applies while the site is busy at shutdown; when it is calm the stop is immediate.
+- Checks performed: bash -n; --help order (between --remove-missing and --report-err); test_i18n; the new tests and the install tests (see the pull request).
+- Action required: none for the removal. If SHUTDOWN_WAIT_SEC was set in a configuration file, rename it to SHUTDOWN_WAIT_MIN and give minutes. Caution: the hypervisor may stop a container that takes longer than its own shutdown timeout (for example Proxmox "shutdown timeout"); check that timeout before relying on a long wait.
+
 ### 2.3.20261210.105712 - New option --install-service: clean stop of Odoo and PostgreSQL before shutdown
 
 - Title: --install-service writes and enables the systemd unit odoo-update-module-stop.service, which stops Odoo then PostgreSQL before the system shuts down.
