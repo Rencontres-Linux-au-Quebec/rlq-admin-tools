@@ -736,8 +736,8 @@ msgstr "invalid value: « "
 msgid " » ; valeur par défaut conservée ("
 msgstr " » ; default value kept ("
 
-msgid "paramètres (pas de terminal, valeurs par défaut) : seuil "
-msgstr "settings (no terminal, default values): threshold "
+msgid "paramètres (pas de terminal ou --yes : valeurs par défaut) : seuil "
+msgstr "settings (no terminal or --yes: default values): threshold "
 
 msgid " visiteurs, fenêtre "
 msgstr " visitors, window "
@@ -1135,8 +1135,8 @@ msgstr "  --remove-missing             like --update-list, then REMOVES from the
 msgid "                               icône répond 404 dans le menu Applications) ; confirmation [o/N] sur un terminal, --yes sinon ; un module installé n'est jamais retiré"
 msgstr "                               icon answers 404 in the Apps menu); confirmation [y/N] on a terminal, --yes otherwise; an installed module is never removed"
 
-msgid "  --yes                        confirme --remove-missing sans question (sans terminal : obligatoire)"
-msgstr "  --yes                        confirms --remove-missing without a question (required without a terminal)"
+msgid "  --yes                        confirme --remove-missing sans question (sans terminal : obligatoire) ; prend les valeurs par défaut des autres questions sans attendre"
+msgstr "  --yes                        confirms --remove-missing without a question (required without a terminal); other questions take their default value without waiting"
 
 msgid "--remove-missing|Retirer les modules sans code sur le disque|Remove the modules without code on the disk|1"
 msgstr "--remove-missing|Remove the modules without code on the disk|Remove the modules without code on the disk|1"

@@ -363,6 +363,14 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("plus de 1500 secondes", out)
         self.assertIn("--wait-sec 1800", open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read())
 
+    def test_2_9_yes_sur_un_terminal_ne_pose_pas_de_question(self):
+        """2.9 : sur un vrai terminal, --yes prend les valeurs par défaut tout de suite (pas d'attente de réponse)."""
+        import time
+        debut = time.monotonic()
+        texte, _ = self.run_pty(["bash", self.prog, "--lang", "fr", "--dry-run", "--yes"], [], timeout=60)
+        self.assertLess(time.monotonic() - debut, 8, texte)     # without --yes each question waits 10 s
+        self.assertIn("--yes : valeurs par défaut", texte)
+
     def test_2_8_anciens_noms_toujours_acceptes(self):
         """2.8 : --install-service et --remove-service restent acceptés comme anciens noms de --systemd-install et --systemd-remove."""
         os.makedirs(os.path.join(self.d, "units"))

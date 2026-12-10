@@ -6635,6 +6635,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.9.20261210.130044 - --yes takes the default answers without waiting
+
+- Title: with --yes, the questions asked at the start (threshold, window, waits), the rollback question and the installation of missing software take their default at once.
+- Reason: on a one-shot run, each question waited up to 10 s (or 60 s), which delays the start or the stop. The administrator asked that --yes use the default.
+- Changes: odoo-update-module.sh: question_reponse returns the default at once with --yes (the prompt is shown with the default, on stderr); demander_parametres_demarrage uses the default values with --yes; the rollback question (default O) is skipped with --yes; the missing-software check runs with NGINX_TOOLS_INSTALL=no under --yes (default N); the unit ExecStop passes --yes. The confirmations of --systemd-install, --systemd-remove and --remove-missing keep their meaning: --yes confirms them. Help line for --yes and catalogue updated. nginx-tools-tests/test_odoo_update_module.py: terminal test (pseudo-terminal, 8 s limit, before 2.9 each question waited 10 s).
+- Bugs fixed: symptom: on a terminal, --yes still asked the startup questions and waited for an answer. Diagnosis: question_reponse and the startup questions only checked the terminal, not --yes.
+- Safeguards and edge cases: without --yes, nothing changes. Software is not installed under --yes (the default answer is N); install it by hand or run the program without --yes.
+- Checks performed: bash -n; test_i18n; install, remove, alias, no-Odoo, startup-parameters tests; terminal test under --yes.
+- Action required: on odoo-dev, the unit must be rewritten with --systemd-install --yes after this version is deployed (the ExecStop changes).
+
 ### 2.8.20261210.124612 - Same names for systemd services in all programs: --systemd-install and --systemd-remove
 
 - Title: the options that install and remove the clean-stop service are named --systemd-install and --systemd-remove, as in odoo-warmup.py.

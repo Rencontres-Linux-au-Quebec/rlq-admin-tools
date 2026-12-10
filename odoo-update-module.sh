@@ -70,7 +70,7 @@
 #   --version                    affiche la version et quitte
 #   --visitor-window MIN         fenêtre de comptage des visiteurs actifs, en minutes (défaut : VISITOR_WINDOW, soit 5)
 #   --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : avec --check-activity, attend au plus N s que le site se calme ; à la mise à jour ou au redémarrage, remplace les délais selon le profil ; 0 = un seul contrôle
-#   --yes                        confirme --remove-missing sans question (sans terminal : obligatoire)
+#   --yes                        confirme --remove-missing sans question (sans terminal : obligatoire) ; prend les valeurs par défaut des autres questions sans attendre
 #   --zip FILE                   archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; option répétable :
 #                                plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus
 #                                récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser
@@ -117,7 +117,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.8.20261210.124612"
+readonly SCRIPT_VERSION="2.9.20261210.130044"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -291,6 +291,7 @@ done
 if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_requis.sh"
+    if (( DO_YES )); then export NGINX_TOOLS_INSTALL=no; fi     # 2.9: --yes: missing software is not installed without a question (default N)
     requis_verifier "$SCRIPT_NAME.sh" "curl:curl:vérification du site après la mise à jour|check of the site after the update"
 fi
 
@@ -1374,6 +1375,8 @@ peut_demander() { [[ -t 0 && -t 1 ]]; }
 # question_reponse TEXTE DEFAUT SECONDES: asks on the terminal (on stderr); prints the answer, or DEFAUT when empty or when nothing comes within SECONDES.
 question_reponse() {
     local reponse=""
+    # 2.9: with --yes no question waits: the default is taken at once (the prompt is shown with it, on stderr)
+    if (( ${DO_YES:-0} )); then printf '%s%s (--yes)\n' "$1" "$2" >&2; echo "$2"; return 0; fi
     # 1.25: readline (read -e): ^H AND ^? erase; before, a terminal that sends ^H showed "3^H^H" and the answer kept the ^H. The prompt and the echo
     # go to standard error (this function runs inside $(...)).
     if ! { tty_ligne; IFS= read -e -r -t "$3" -p "$1" reponse; }; then echo >&2; reponse=""; fi
@@ -1402,8 +1405,8 @@ demander_attentes() {
 
 # demander_parametres_demarrage: questions at the start (threshold, window, maximal waits), before any check. A value given on the command line is not asked again.
 demander_parametres_demarrage() {
-    if ! peut_demander; then
-        detail "paramètres (pas de terminal, valeurs par défaut) : seuil $BUSY_VISITORS visiteurs, fenêtre $VISITOR_WINDOW min, attente connecté $WAIT_CONNECTED min, attente anonyme $WAIT_ANONYMOUS min"
+    if ! peut_demander || (( DO_YES )); then      # 2.9: --yes: no question, the default values
+        detail "paramètres (pas de terminal ou --yes : valeurs par défaut) : seuil $BUSY_VISITORS visiteurs, fenêtre $VISITOR_WINDOW min, attente connecté $WAIT_CONNECTED min, attente anonyme $WAIT_ANONYMOUS min"
         return 0
     fi
     echo
@@ -1624,7 +1627,7 @@ Conflicts=shutdown.target reboot.target halt.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
-ExecStop=$SCRIPT_PATH --service $SERVICE --check-activity --wait-sec $SHUTDOWN_WAIT_SEC
+ExecStop=$SCRIPT_PATH --service $SERVICE --check-activity --wait-sec $SHUTDOWN_WAIT_SEC --yes
 TimeoutStopSec=$(( SHUTDOWN_WAIT_SEC + 180 ))
 
 [Install]
@@ -1718,7 +1721,7 @@ rollback() {
     if (( ! CODE_REPLACED )); then attn "pas de retour arrière : ce programme n'a pas remplacé le code des modules (pas d'archive .zip) ; copie : ${MODULES_BACKUP:-aucune}"; return 1; fi
     if [[ -z "$MODULES_BACKUP" ]]; then attn "pas de retour arrière : aucune copie des modules d'avant (nouveaux modules seulement)"; return 1; fi
     echo
-    if [[ -t 0 && -t 1 ]]; then
+    if [[ -t 0 && -t 1 ]] && (( ! DO_YES )); then        # 2.9: with --yes the default (O, rollback) is kept without asking
         tty_ligne; read -e -r -p "  Retour arrière vers les versions d'avant (copie $(basename "$MODULES_BACKUP")) ? [O/n] " rep || rep=""
         case "${rep,,}" in n|non|no) attn "pas de retour arrière : copie d'avant disponible : $MODULES_BACKUP (tar -xzPf, puis mise à jour)"; return 1 ;; esac
     fi
