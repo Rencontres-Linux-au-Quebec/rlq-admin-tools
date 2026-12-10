@@ -32,6 +32,18 @@ class ProfilYunohost(unittest.TestCase):
         ancienne = os.environ.get("APP_DETECT_ROOT")
         os.environ["APP_DETECT_ROOT"] = self.racine
         self.addCleanup(self._restaurer, ancienne)
+        # Le serveur simulé n'a pas de systemd : les unités réelles de la machine qui lance les tests (odoo.service
+        # sur le serveur Odoo) ne doivent pas compter. Le test de détection par systemctl mocké est dans test_multi_app.
+        ancien_unite = _profile._unite_existe
+        _profile._unite_existe = lambda unite: False
+        self.addCleanup(setattr, _profile, "_unite_existe", ancien_unite)
+        # Même chose pour bash : un systemctl qui ne connaît aucune unité passe en tête du PATH (sinon le systemctl
+        # réel de la machine répond pour odoo.service et la détection bash diverge de celle de Python).
+        self.sans_systemd = tempfile.mkdtemp(prefix="test-rlq-systemctl-")
+        self.addCleanup(shutil.rmtree, self.sans_systemd, True)
+        with open(os.path.join(self.sans_systemd, "systemctl"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(self.sans_systemd, "systemctl"), 0o755)
 
     @staticmethod
     def _restaurer(ancienne):
@@ -78,7 +90,7 @@ class ProfilYunohost(unittest.TestCase):
 
     def test_bash_et_python_identiques(self):
         self.marquer("/etc/yunohost/current_host")
-        env = dict(os.environ)
+        env = dict(os.environ, PATH=self.sans_systemd + os.pathsep + os.environ.get("PATH", ""))
         rc, sortie, erreur = self._bash(env)
         self.assertEqual(rc, 0, erreur)
         self.assertEqual(sortie.strip(), "yunohost")
