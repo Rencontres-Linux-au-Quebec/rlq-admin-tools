@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.2.20261209.161437 - ShellCheck: two A && B || C chains made explicit
+
+- Title: ShellCheck (SC2015) no longer reports two chains in rlq.sh.
+- Reason: the full run of run-all.sh (2026-12-09) reported "shellcheck rlq.sh : 2 signalements" (SC2015 at lines 57 and 78).
+- Changes: rlq.sh: the update step (git checkout main, fetch, reset to origin/main) is an explicit if with a group; the profile write (chmod then mv) is an explicit if; the same error messages and the same cleanup of the temporary file. Version 1.2.
+- Bugs fixed: symptom: ShellCheck failure in run-all.sh; diagnosis: A && B || C, where C also runs when B fails; correction: if/then, same behaviour (C runs when A or B fails).
+- Safeguards and edge cases: the update still stops with "git update failed" when one of the three git commands fails; a failed chmod or mv still removes the temporary file and stops.
+- Checks performed: ShellCheck 0.11.0 on rlq.sh; bash -n.
+- Action required: none.
+
 ### 1.1.20261209.134218 - Dialog menu for the volunteers
 
 - Motif: Martial asked that rlq.sh without argument starts a dialog menu, that admin-menu.sh is in the menu, and that the other useful commands for the volunteers are there too.

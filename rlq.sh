@@ -7,7 +7,7 @@
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.1.20261209.134218"
+SCRIPT_VERSION="1.2.20261209.161437"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -54,7 +54,7 @@ cmd_fetch() {
         git -c core.fileMode=false status --short --untracked-files=no >&2
         exit 5
     fi
-    git checkout main && git fetch origin && git reset --hard origin/main || die "git update failed"
+    if ! { git checkout main && git fetch origin && git reset --hard origin/main; }; then die "git update failed"; fi
     chmod a+rx ./*.py 2>/dev/null
     echo "OK: $REPO_DIR at $(git rev-parse --short HEAD)"
 }
@@ -75,7 +75,7 @@ alias rlq_fetch='$REPO_DIR/$SCRIPT_NAME fetch'
 alias rlq_status='$REPO_DIR/$SCRIPT_NAME status'
 alias rlq_version='$REPO_DIR/$SCRIPT_NAME version'
 EOF
-    chmod 644 "$tmp" && mv -f "$tmp" "$PROFILE_FILE" || { rm -f "$tmp"; die "cannot write $PROFILE_FILE"; }
+    if ! chmod 644 "$tmp" || ! mv -f "$tmp" "$PROFILE_FILE"; then rm -f "$tmp"; die "cannot write $PROFILE_FILE"; fi
     echo "OK: $PROFILE_FILE written (PATH with $REPO_DIR, aliases rlq_fetch, rlq_status, rlq_version)"
 }
 
