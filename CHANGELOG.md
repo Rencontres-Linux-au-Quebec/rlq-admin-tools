@@ -6635,6 +6635,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.12.20261210.163604 - nginx stays up until Odoo has stopped
+
+- Title: the shutdown wait unit starts after nginx and the Odoo service starts after nginx, so nginx is stopped after Odoo.
+- Reason: during a test, the website stopped answering while Odoo was still stopping: nginx had been stopped first. The wait itself also reads the nginx logs.
+- Changes: odoo-update-module.sh: new config key NGINX_SERVICE (default nginx.service); the unit has After=nginx.service; --systemd-install writes the drop-in /etc/systemd/system/SERVICE.d/odoo-wait-low-activity.conf containing After=nginx.service, so Odoo stops before nginx; --systemd-remove removes that drop-in; the dry-run shows it; the help line and the documentation describe the order. nginx-tools-tests/test_odoo_update_module.py: test of the unit, the drop-in and the removal. lang/odoo-update-module.en.po, doc/fr and doc/en 09 and conf.example.
+- Bugs fixed: symptom: the site did not answer during a shutdown test. Diagnosis: nginx had no ordering with the wait unit or with Odoo, so systemd could stop it first.
+- Safeguards and edge cases: the drop-in changes the start order of the Odoo service (nginx starts before it at boot, which is harmless). It is written only after the confirmation of --systemd-install, and removed by --systemd-remove. Without nginx installed, the ordering on a missing unit has no effect.
+- Checks performed: bash -n; test_i18n; install, drop-in, removal, warning and alias tests.
+- Action required: on odoo-dev, run --systemd-install --yes after deployment (it writes the drop-in), then check the order as described in the documentation (systemctl show -p After erplibre.service).
+
 ### 2.11.20261210.161016 - Shutdown wait unit renamed odoo-wait-low-activity
 
 - Title: the unit is named odoo-wait-low-activity.service, since it waits for a quiet site and does not stop Odoo itself.

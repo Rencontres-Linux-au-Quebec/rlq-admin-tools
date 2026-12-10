@@ -1003,8 +1003,8 @@ msgstr "  --stop-only                  stop Odoo cleanly WITHOUT restarting it (
 msgid "  --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur"
 msgstr "  --stop-postgresql            like --stop-only, and also stops PostgreSQL after Odoo (service PG_SERVICE); nothing is restarted: for a clean stop before stopping the container or the server"
 
-msgid "  --systemd-install           installer le service systemd d'arrêt propre (odoo-wait-low-activity.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)"
-msgstr "  --systemd-install           install the clean-stop systemd service (odoo-wait-low-activity.service): stops Odoo then PostgreSQL before the system shuts down; --dry-run shows the unit without writing it; asks for confirmation (--yes: no question)"
+msgid "  --systemd-install           installer le service systemd d'arrêt propre (odoo-wait-low-activity.service) : attente d'un site calme, puis arrêt d'Odoo, de PostgreSQL et de nginx, dans cet ordre ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)"
+msgstr "  --systemd-install           install the clean-stop systemd service (odoo-wait-low-activity.service): waits for a quiet site, then stops Odoo, PostgreSQL and nginx, in that order; --dry-run shows the unit without writing it; asks for confirmation (--yes: no question)"
 
 msgid "  --systemd-remove             désactiver et supprimer le service d'arrêt propre (odoo-wait-low-activity.service) écrit par --systemd-install ; confirmation demandée (--yes : sans question)"
 msgstr "  --systemd-remove             disable and remove the clean-stop service (odoo-wait-low-activity.service) written by --systemd-install; asks for confirmation (--yes: no question)"
@@ -1351,3 +1351,30 @@ msgstr "old unit odoo-update-module-stop.service exists: remove it (systemctl di
 
 msgid "Service d'attente d'activité faible : "
 msgstr "Low-activity wait service: "
+
+msgid "  NGINX_SERVICE=nginx.service    service systemd du site web : démarré avant Odoo et arrêté après lui (--systemd-install)"
+msgstr "  NGINX_SERVICE=nginx.service    systemd service of the web site: started before Odoo and stopped after it (--systemd-install)"
+
+msgid "ordre d'arrêt pour "
+msgstr "shutdown order for "
+
+
+msgid ", drop-in "
+msgstr ", drop-in "
+
+
+
+
+msgid "ordre d'arrêt écrit : "
+msgstr "shutdown order written: "
+
+
+msgid " (nginx reste démarré jusqu'à l'arrêt de "
+msgstr " (nginx stays up until the stop of "
+
+
+msgid ")"
+msgstr ")"
+
+msgid " et son drop-in, systemctl daemon-reload"
+msgstr " and its drop-in, systemctl daemon-reload"
