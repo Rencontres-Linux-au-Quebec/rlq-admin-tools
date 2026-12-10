@@ -36,7 +36,7 @@ import time
 import unicodedata
 import unittest
 
-__version__ = "1.4.20261209.205440"
+__version__ = "1.5.20261209.222500"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROG_DIR = os.environ.get("TEST_SCRIPTS_DIR") or os.path.dirname(HERE)
 KINDS = ("unit", "functional", "interactive", "conformity")
@@ -213,7 +213,9 @@ def run(stats_path, modules):
 
 CLASS_ENV = "RLQ_TEST_CLASS"            # 1.3: set during each test: module.Class of the running test (read by the awk wrapper of run-all.sh)
 MODULE_ENV = "RLQ_TEST_MODULE"          # set in each worker: name of the test module it runs (read by the awk wrapper of run-all.sh)
-SUMMARY_RE = re.compile(r"\n?-{70}\nRan (\d+) tests? in [0-9.]+s\n\n(OK|FAILED)(?: \(([^)]*)\))?\s*\Z")
+# 1.5: not anchored at the end of the output any more: a test that prints on sys.stdout (block-buffered in a file) gets its text
+# flushed at the exit of the worker, AFTER the summary that unittest writes on stderr. The LAST summary is taken; what follows it is kept.
+SUMMARY_RE = re.compile(r"\n?-{70}\nRan (\d+) tests? in [0-9.]+s\n\n(OK|FAILED)(?: \(([^)]*)\))?[ \t]*(?:\n|\Z)")
 DEFAULT_ESTIMATE = 2.0                   # seconds assumed for a test never measured before
 
 
@@ -303,7 +305,9 @@ def plan(modules, jobs, history):
 
 def _merge_summary(text, counts):
     """Removes the final summary of a worker's output and adds its counters to `counts`; None if the summary is missing (crash)."""
-    m = SUMMARY_RE.search(text)
+    m = None
+    for m in SUMMARY_RE.finditer(text):                    # the last summary of the output (a test may print one of its own)
+        pass
     if not m:
         return text, None
     counts["ran"] += int(m.group(1))
@@ -311,7 +315,7 @@ def _merge_summary(text, counts):
         key, _, value = pair.strip().partition("=")
         if key and value.isdigit():
             counts[key] = counts.get(key, 0) + int(value)
-    return text[:m.start()], m.group(2) == "OK"
+    return text[:m.start()] + "\n" + text[m.end():], m.group(2) == "OK"
 
 
 def run_parallel(stats_path, modules, jobs, history_path=None):
@@ -330,7 +334,7 @@ def run_parallel(stats_path, modules, jobs, history_path=None):
                 chunk = pending.pop(0)
                 i = order[id(chunk)]
                 out = open(os.path.join(work, f"{i}.out"), "w", encoding="utf-8")
-                env = dict(os.environ, **{MODULE_ENV: chunk[0]})
+                env = dict(os.environ, **{MODULE_ENV: chunk[0]}, PYTHONUNBUFFERED="1")    # 1.5: the output of the tests in order, before the summary
                 proc = subprocess.Popen([sys.executable, "-W", "ignore", os.path.abspath(__file__), "--worker", os.path.join(work, f"{i}.json"), *chunk[1]],
                                         stdout=out, stderr=subprocess.STDOUT, env=env, cwd=os.getcwd())
                 running.append((proc, out, i, chunk))

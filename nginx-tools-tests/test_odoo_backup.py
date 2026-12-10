@@ -178,7 +178,7 @@ class OdooBackup(EnvTest):
         self.assertEqual(rc, 0, out + err)
         self.assertTrue(os.path.exists(copy))
         self.assertTrue(os.path.exists(copy + ".sha256"))
-        self.assertIn("copie distante EN CLAIR", self.lancer("--status")[1])
+        self.assertIn("serait EN CLAIR", self.lancer("--status")[1])   # 1.41: message of 1.39 (REMOTE without ENCRYPT_TO)
 
     @unittest.skipUnless(os.geteuid() == 0, "exige root")
     def test_encryption_failure_sends_nothing(self):

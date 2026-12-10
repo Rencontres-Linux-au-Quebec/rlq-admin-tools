@@ -383,3 +383,9 @@ msgstr "age-keygen:age:tests de odoo-backup (clés)|odoo-backup tests (keys)"
 
 msgid "rsync:rsync:tests de odoo-backup (copie distante)|odoo-backup tests (remote copy)"
 msgstr "rsync:rsync:tests de odoo-backup (copie distante)|odoo-backup tests (remote copy)"
+
+msgid " lignes d'anciens tests retirées de "
+msgstr " rows of old tests removed from "
+
+msgid " (elles nommaient un dossier de test)"
+msgstr " (they named a test folder)"

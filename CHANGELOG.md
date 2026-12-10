@@ -6348,6 +6348,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.41.20261209.222045 - Test of the clear remote copy follows the message of 1.39
+
+- Title: test_remote_copy_encrypted_and_restored expects the encryption warning of 1.39.
+- Reason: the full run of 2026-12-09 22:13 (root, age installed) failed this test in the three awk passes: it expected "copie distante EN CLAIR", a line removed in 1.39.
+- Changes: nginx-tools-tests/test_odoo_backup.py: the last check expects "serait EN CLAIR" (warning "ENCRYPT_TO n'est pas défini ; une copie hors du serveur (REMOTE) serait EN CLAIR"). odoo-backup.sh: version only. Files: nginx-tools-tests/test_odoo_backup.py, odoo-backup.sh, CHANGELOG.md.
+- Bugs fixed: symptom: AssertionError "'copie distante EN CLAIR' not found". Diagnosis: the test needs root and age, so it did not run where 1.39 was checked (age missing). Fix: expected text updated.
+- Safeguards and edge cases: no change to the program's output or behaviour.
+- Checks performed: the expected text is in the --status output pasted by the user; the test is skipped here (age missing), the other tests of the module give the same result as on origin/main.
+- Action required: none.
+
 ### 1.40.20261209.105341 - Test fixes after the full run (warnings count, duplicate catalogue key)
 
 - Title: the test suite of odoo-backup passes the report test and the catalogue checks again.
@@ -12842,6 +12852,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.212.20261209.222045 - System files: only NEW test traces count; old test rows removed from the real results table
+
+- Motif: the run of 2026-12-09 22:13 on the Odoo server again reported "la suite de tests a ÉCRIT 1 fichiers du système : /var/lib/nginx-tools/resultats-ip.sqlite", while stats_runner.py 1.4 named no test.
+- Changes: nginx-tools-tests/run-all.sh: new function traces_tests() (names test-rlq-XXXXXXXX found in files, binary included); TRACES_AVANT notes, before the suite, the names already written in /etc, /var/backups and /var/lib/nginx-tools. After the suite, a modified file is blamed on the tests only if it holds a name absent before. Then the rows of the real table /var/lib/nginx-tools/resultats-ip.sqlite whose reason or report names a test folder are deleted (root only), with a [NETTOYÉ] line. lang/run-all.en.po: two entries.
+- Bugs corrected: symptom: the same system file reported at every run. Diagnosis: the real table holds rows written by old runs (before 1.207, the tests used it as root); the server updates it during the suite (nginx-log-audit.sh), so it is newer than the mark and grep finds the old test-rlq- text. stats_runner.py saw nothing because the file already existed. Correction: only new names count, and the old rows are removed so that the false report stops.
+- Guards and edge cases: a file written by a test during this run still has a new name and stays a failure; requis-* files keep their rule; the deletion touches only rows that name a test folder, never a real investigation; without root, without python3, or with a locked or unreadable table, nothing is changed.
+- Checks: bash -n and ShellCheck 0.11.0 (-x): OK; test_conventions, test_i18n: OK.
+- Action required: none. The next run removes the old rows and the report should disappear.
+
 ### 1.211.20261209.214009 - Catalogue of the software the tests install (age, age-keygen, rsync)
 
 - Motif: the 1.210 check of the software passed the i18n test with a failure (the messages of the three packages were missing from lang/run-all.en.po). The server run also showed that age was not installed: the message "[ATTN] ... apt-get install -y age" appears only outside a root terminal, as CLAUDE.md section 6 bis requires; the question [o/N] is asked only in a root terminal.
@@ -13054,6 +13073,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none.
 
 ## nginx-tools-tests/stats_runner.py
+
+### 1.5.20261209.222045 - A worker whose tests print on stdout is no longer reported "stopped without a result"
+
+- Motif: the run of 2026-12-09 on the Odoo server reported "ERROR: worker of test_odoo_mail_retry / test_odoo_warmup / test_web_monitor stopped without a result (exit code 0)" while their summaries said "OK".
+- Changes: SUMMARY_RE no longer requires the summary at the very end of the output; _merge_summary() takes the last summary and keeps the text after it; run_parallel() starts the workers with PYTHONUNBUFFERED=1.
+- Bugs corrected: symptom: three modules counted as errors though all their tests passed. Diagnosis: these tests run program code in the worker process that prints on sys.stdout; in a file, stdout is block-buffered and its last block is flushed at the exit of the worker, after the summary that unittest writes on stderr. The anchored expression then found no summary. Correction: unbuffered output (the text comes in order) and a summary searched anywhere in the output.
+- Guards and edge cases: a worker that really crashes (no summary at all) is still an error; the text printed after the summary is still shown; a test that prints a summary of its own before the real one is ignored (the last one counts).
+- Checks: _merge_summary() on an output with text after "OK", on "FAILED (failures=1)" and on an output without summary; --run --jobs 3 on test_odoo_mail_retry, test_odoo_warmup, test_odoo_backup, test_i18n: no "stopped without a result".
+- Action required: none.
 
 ### 1.3.20261209.065633 - Class of the running test for the awk wrapper; plan() keeps the classes asked
 
