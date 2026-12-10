@@ -135,6 +135,9 @@ msgstr "Unknown argument: "
 msgid "ERREUR: --timeout attend un nombre de secondes (reçu : « "
 msgstr "ERROR: --timeout expects a number of seconds (got: « "
 
+msgid "ERREUR: --wait-sec attend un nombre de secondes (reçu : « "
+msgstr "ERROR: --wait-sec expects a number of seconds (got: « "
+
 msgid "ERREUR: WAIT attend un nombre de secondes (reçu : « "
 msgstr "ERROR: WAIT expects a number of seconds (got: « "
 
@@ -787,6 +790,12 @@ msgstr "  --wait-quiet MIN             fixed wait for a quiet site, in minutes (
 msgid "  WAIT_QUIET=                   délai fixe, en minutes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)"
 msgstr "  WAIT_QUIET=                   fixed delay, in minutes (empty: delays by profile below; 0 = a single check)"
 
+msgid "  --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : prime sur --wait-quiet ; avec --check-activity, attend au plus N s que le site se calme (0 = un seul contrôle)"
+msgstr "  --wait-sec N                 maximum wait for a quiet site, in seconds (WAIT_SEC): overrides --wait-quiet; with --check-activity, waits at most N s for a calm site (0 = a single check)"
+
+msgid "  WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : désactivée ; prime sur WAIT_QUIET et les délais selon le profil)"
+msgstr "  WAIT_SEC=                     maximum wait for a quiet site, in seconds (empty: disabled; overrides WAIT_QUIET and the delays by profile)"
+
 msgid "  WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif"
 msgstr "  WAIT_CONNECTED=60             maximum wait, in minutes, when a logged-in user is active"
 
@@ -804,6 +813,18 @@ msgstr "  LOW_REQUESTS=10               low activity: fewer than N requests (rob
 
 msgid "délai fixe (WAIT_QUIET)"
 msgstr "fixed delay (WAIT_QUIET)"
+
+msgid "délai fixe (WAIT_SEC)"
+msgstr "fixed delay (WAIT_SEC)"
+
+msgid "attente de "
+msgstr "waited "
+
+msgid " s sur "
+msgstr " s of "
+
+msgid " s au plus"
+msgstr " s at most"
 
 msgid "utilisateur connecté, activité faible"
 msgstr "logged-in user, low activity"

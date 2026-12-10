@@ -88,6 +88,7 @@ Options (in alphabetical order):
   --version                    show the version and quit
   --visitor-window MIN         window for counting active visitors, in minutes (default: VISITOR_WINDOW, i.e. 5)
   --wait-quiet MIN             fixed wait for a quiet site, in minutes (WAIT_QUIET): replaces both delays by profile; 0 = a single check
+  --wait-sec N                 maximum wait for a quiet site, in seconds (WAIT_SEC): overrides --wait-quiet; with --check-activity, waits at most N s for a calm site (0 = a single check)
   --yes                        confirms --remove-missing without a question (required without a terminal)
   --zip FILE                   modules' .zip archive to unpack before the update (a file, or a folder: the newest one); repeatable option:
                                several archives, unpacked in order; a module can be in only one; default: ZIP, else the newest
@@ -115,6 +116,7 @@ executed; the command line overrides the files):
   WAIT=90                       maximum wait for startup (service active, then port listening), in seconds
   PG_SERVICE=postgresql         systemd service of PostgreSQL restarted by --restart-postgresql
   WAIT_QUIET=                   fixed delay, in minutes (empty: delays by profile below; 0 = a single check)
+  WAIT_SEC=                     maximum wait for a quiet site, in seconds (empty: disabled; overrides WAIT_QUIET and the delays by profile)
   WAIT_CONNECTED=60             maximum wait, in minutes, when a logged-in user is active
   WAIT_CONNECTED_LOW=3          same when activity is low (fewer than LOW_REQUESTS requests)
 anonymous visitors

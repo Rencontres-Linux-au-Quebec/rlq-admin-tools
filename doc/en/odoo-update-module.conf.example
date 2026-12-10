@@ -75,6 +75,8 @@
 # --check-activity : state of the site now (visitors, HTTP writes, PostgreSQL), changes nothing: exit 0 = quiet, 3 = busy
 # --wait-quiet: fixed wait for a quiet site, in minutes (0 = a single check); empty (default): delays by profile below
 #WAIT_QUIET=
+# --wait-sec: maximum wait for a quiet site, in seconds (0 = a single check); overrides WAIT_QUIET; empty (default): disabled
+#WAIT_SEC=
 # préchauffer le cache d'Odoo après le redémarrage (odoo-warmup.py : pages publiques, derniers événements et sondages, administration) ; no = --no-warmup
 #WARMUP=yes
 # a write of the Odoo administration (call_kw: web_save, action_...) over for more than N seconds no longer blocks the update, unless a

@@ -6615,6 +6615,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 1.47.20261210.093500 - Maximum wait for a quiet site in seconds (--wait-sec)
+
+- Title: new option --wait-sec N: at most N seconds of waiting for a quiet site, with --check-activity and before an update.
+- Reason: the administrator wants to know the best moment to restart an Odoo server: --check-activity must wait up to N seconds for the site to become calm (exit 0) instead of answering at once. --wait-quiet only works in whole minutes.
+- Changes: odoo-update-module.sh: option --wait-sec N (WAIT_SEC configuration key, validated as a number of seconds); rapport_activite waits, polling every ODOO_UPDATE_MODULE_QUIET_POLL seconds (30), until the site is calm or N seconds have passed (exit 0 calm, 3 busy, as before); attente_maximale sets ATTENTE_SEC (seconds) used by the update wait, and attente_profil_minutes keeps the profile logic; demander_attentes is not asked when WAIT_SEC or WAIT_QUIET is fixed. Help, configuration reading, lang/odoo-update-module.en.po, doc/fr and doc/en (09-odoo-update-module.md and odoo-update-module.conf.example), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: WAIT_SEC wins over WAIT_QUIET and the profiles; 0 means one check only; a non-number is refused at start; the update still never goes ahead while a write is in progress (WAIT_SEC only sets how long the program waits); with WAIT_SEC the minutes shown in the messages are rounded to a decimal value.
+- Checks performed: bash -n; test_odoo_update_module and test_i18n (see the commit message for the results); manual check of --help and of a refused value.
+- Action required: none. Example: odoo-update-module.sh --check-activity --wait-sec 300 (exit 0 = calm, 3 = still busy after 5 minutes).
+
 ### 1.46.20261210.092924 - Database name read from the PostgreSQL processes
 
 - Title: when neither the service, nor the configuration nor --db names the database, the name is read from the PostgreSQL process list.

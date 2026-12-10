@@ -172,6 +172,7 @@ Options (par ordre alphabétique) :
   --version                    affiche la version et quitte
   --visitor-window MIN         fenêtre de comptage des visiteurs actifs, en minutes (défaut : VISITOR_WINDOW, soit 5)
   --wait-quiet MIN             délai fixe d'attente d'un site calme, en minutes (WAIT_QUIET) : remplace les deux délais selon le profil ; 0 = un seul contrôle
+  --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : prime sur --wait-quiet ; avec --check-activity, attend au plus N s que le site se calme (0 = un seul contrôle)
   --yes                        confirme --remove-missing sans question (sans terminal : obligatoire)
   --zip FILE                   archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; option répétable :
                                plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus
@@ -199,6 +200,7 @@ exécutée ; la ligne de commande l'emporte sur les fichiers) :
   WAIT=90                       attente maximale du démarrage (service actif, puis port à l'écoute), en secondes
   PG_SERVICE=postgresql         service systemd de PostgreSQL redémarré par --restart-postgresql
   WAIT_QUIET=                   délai fixe, en minutes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
+  WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : désactivée ; prime sur WAIT_QUIET et les délais selon le profil)
   WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif
   WAIT_CONNECTED_LOW=3          idem si l'activité est faible (moins de LOW_REQUESTS requêtes)
   WAIT_ANONYMOUS=30             attente maximale, en minutes, si seuls des visiteurs non connectés sont actifs
