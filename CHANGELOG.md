@@ -6635,6 +6635,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.11.20261210.161016 - Shutdown wait unit renamed odoo-wait-low-activity
+
+- Title: the unit is named odoo-wait-low-activity.service, since it waits for a quiet site and does not stop Odoo itself.
+- Reason: the name odoo-update-module-stop.service suggested a stop, which the unit no longer does since 2.7.
+- Changes: odoo-update-module.sh: NOM_SERVICE_ARRET, help lines, step title and unit description renamed; --systemd-install warns when the former unit odoo-update-module-stop.service still exists, with the commands to remove it. nginx-tools-tests/test_odoo_update_module.py: renamed references and a test of the warning. doc/fr and doc/en 09, lang/odoo-update-module.en.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: the former unit is not removed automatically (it would stop a unit the administrator may have changed); the warning gives the commands. Both units would wait for the same site if both were enabled.
+- Checks performed: bash -n; test_i18n; install, remove, alias, warning tests.
+- Action required: on odoo-dev, remove the former unit (systemctl disable --now odoo-update-module-stop.service, delete /etc/systemd/system/odoo-update-module-stop.service, systemctl daemon-reload), then run --systemd-install --yes with this version.
+
 ### 2.10.20261210.132707 - Clear message when Odoo and PostgreSQL are stopped
 
 - Title: when the database cannot be read because PostgreSQL is not running, the program says so clearly.

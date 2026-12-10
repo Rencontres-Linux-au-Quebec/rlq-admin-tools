@@ -1003,11 +1003,11 @@ msgstr "  --stop-only                  stop Odoo cleanly WITHOUT restarting it (
 msgid "  --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur"
 msgstr "  --stop-postgresql            like --stop-only, and also stops PostgreSQL after Odoo (service PG_SERVICE); nothing is restarted: for a clean stop before stopping the container or the server"
 
-msgid "  --systemd-install           installer le service systemd d'arrêt propre (odoo-update-module-stop.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)"
-msgstr "  --systemd-install           install the clean-stop systemd service (odoo-update-module-stop.service): stops Odoo then PostgreSQL before the system shuts down; --dry-run shows the unit without writing it; asks for confirmation (--yes: no question)"
+msgid "  --systemd-install           installer le service systemd d'arrêt propre (odoo-wait-low-activity.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)"
+msgstr "  --systemd-install           install the clean-stop systemd service (odoo-wait-low-activity.service): stops Odoo then PostgreSQL before the system shuts down; --dry-run shows the unit without writing it; asks for confirmation (--yes: no question)"
 
-msgid "  --systemd-remove             désactiver et supprimer le service d'arrêt propre (odoo-update-module-stop.service) écrit par --systemd-install ; confirmation demandée (--yes : sans question)"
-msgstr "  --systemd-remove             disable and remove the clean-stop service (odoo-update-module-stop.service) written by --systemd-install; asks for confirmation (--yes: no question)"
+msgid "  --systemd-remove             désactiver et supprimer le service d'arrêt propre (odoo-wait-low-activity.service) écrit par --systemd-install ; confirmation demandée (--yes : sans question)"
+msgstr "  --systemd-remove             disable and remove the clean-stop service (odoo-wait-low-activity.service) written by --systemd-install; asks for confirmation (--yes: no question)"
 
 msgid "  --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,"
 msgstr "  --restart-postgresql         like --restart-only, and also restarts PostgreSQL between the stop and the start of Odoo (setting that needs it,"
@@ -1241,8 +1241,8 @@ msgstr "(stopped at the end, not restarted)"
 msgid "Installation du service d'arrêt propre"
 msgstr "Installing the clean-stop service"
 
-msgid "odoo-update-module-stop.service"
-msgstr "odoo-update-module-stop.service"
+msgid "odoo-wait-low-activity.service"
+msgstr "odoo-wait-low-activity.service"
 
 msgid "Service d'arrêt propre : "
 msgstr "Clean-stop service: "
@@ -1345,3 +1345,9 @@ msgstr " : more than 1500 seconds (25 minutes). The hypervisor may stop the cont
 
 msgid "Odoo et PostgreSQL ne tournent pas : la base ne peut pas être lue dans les processus PostgreSQL. Indiquer --db NOM, ou db_name dans la configuration d'Odoo"
 msgstr "Odoo and PostgreSQL are not running: the database cannot be read from the PostgreSQL processes. Give --db NAME, or db_name in the Odoo configuration"
+
+msgid "ancienne unité odoo-update-module-stop.service présente : la retirer (systemctl disable --now odoo-update-module-stop.service ; supprimer /etc/systemd/system/odoo-update-module-stop.service ; systemctl daemon-reload) pour ne pas avoir deux unités d'attente"
+msgstr "old unit odoo-update-module-stop.service exists: remove it (systemctl disable --now odoo-update-module-stop.service; delete /etc/systemd/system/odoo-update-module-stop.service; systemctl daemon-reload) so that there are not two waiting units"
+
+msgid "Service d'attente d'activité faible : "
+msgstr "Low-activity wait service: "

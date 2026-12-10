@@ -327,7 +327,7 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("ExecStop=", out)
         self.assertIn("--check-activity --wait-sec", out)
         self.assertNotIn("systemctl stop", out)
-        self.assertFalse(os.path.exists(os.path.join(self.d, "units", "odoo-update-module-stop.service")))
+        self.assertFalse(os.path.exists(os.path.join(self.d, "units", "odoo-wait-low-activity.service")))
         self.assertFalse([l for l in self.appels() if "enable" in l])
 
     def test_2_3_install_service_ecrit_l_unite(self):
@@ -335,7 +335,7 @@ class OdooUpdateModule(EnvTest):
         os.makedirs(os.path.join(self.d, "units"))
         rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
-        contenu = open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read()
+        contenu = open(os.path.join(self.d, "units", "odoo-wait-low-activity.service"), encoding="utf-8").read()
         self.assertIn("ExecStop=", contenu)
         self.assertIn("--check-activity --wait-sec 180", contenu)       # 2.7: wait only, 180 seconds by default
         self.assertNotIn("--stop-postgresql", contenu)                  # 2.7: never stops Odoo or PostgreSQL from ExecStop (deadlock)
@@ -344,7 +344,7 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("After=erplibre_erplibre.service postgresql.service", contenu)
         a = self.appels()
         self.assertIn("systemctl daemon-reload", a)
-        self.assertTrue([l for l in a if l.startswith("systemctl enable --now odoo-update-module-stop.service")])
+        self.assertTrue([l for l in a if l.startswith("systemctl enable --now odoo-wait-low-activity.service")])
 
     def test_2_6_attente_defaut_sans_avertissement(self):
         """2.6 : SHUTDOWN_WAIT_SEC vaut 180 secondes par défaut, sans avertissement."""
@@ -352,7 +352,7 @@ class OdooUpdateModule(EnvTest):
         rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("[ATTN]", out)
-        self.assertIn("--wait-sec 180", open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read())
+        self.assertIn("--wait-sec 180", open(os.path.join(self.d, "units", "odoo-wait-low-activity.service"), encoding="utf-8").read())
 
     def test_2_6_attente_superieure_a_1500_secondes_avertit(self):
         """2.6 : au-delà de 1500 secondes, un avertissement est affiché et la valeur est respectée."""
@@ -361,7 +361,7 @@ class OdooUpdateModule(EnvTest):
         rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         self.assertIn("plus de 1500 secondes", out)
-        self.assertIn("--wait-sec 1800", open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read())
+        self.assertIn("--wait-sec 1800", open(os.path.join(self.d, "units", "odoo-wait-low-activity.service"), encoding="utf-8").read())
 
     def test_2_9_yes_sur_un_terminal_ne_pose_pas_de_question(self):
         """2.9 : sur un vrai terminal, --yes prend les valeurs par défaut tout de suite (pas d'attente de réponse)."""
@@ -371,12 +371,22 @@ class OdooUpdateModule(EnvTest):
         self.assertLess(time.monotonic() - debut, 8, texte)     # without --yes each question waits 10 s
         self.assertIn("--yes : valeurs par défaut", texte)
 
+    def test_2_11_ancienne_unite_signalee(self):
+        """2.11 : l'ancienne unité odoo-update-module-stop.service est signalée à l'installation de la nouvelle (odoo-wait-low-activity)."""
+        units = os.path.join(self.d, "units")
+        os.makedirs(units)
+        open(os.path.join(units, "odoo-update-module-stop.service"), "w").close()
+        rc, out, err = self.lancer("--systemd-install", "--dry-run", ODOO_UPDATE_MODULE_UNITS=units)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("ancienne unité odoo-update-module-stop.service présente", out)
+        self.assertIn("odoo-wait-low-activity.service", out)
+
     def test_2_8_anciens_noms_toujours_acceptes(self):
         """2.8 : --install-service et --remove-service restent acceptés comme anciens noms de --systemd-install et --systemd-remove."""
         os.makedirs(os.path.join(self.d, "units"))
         rc, out, err = self.lancer("--install-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("odoo-update-module-stop.service", out)
+        self.assertIn("odoo-wait-low-activity.service", out)
         rc, out, err = self.lancer("--remove-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
 
@@ -388,12 +398,12 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 0, out + err)
         rc, out, err = self.lancer("--systemd-remove", ODOO_UPDATE_MODULE_UNITS=dossier)
         self.assertEqual(rc, 1, out + err)                                                    # no terminal, no --yes: refused
-        self.assertTrue(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
+        self.assertTrue(os.path.exists(os.path.join(dossier, "odoo-wait-low-activity.service")))
         rc, out, err = self.lancer("--systemd-remove", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
         self.assertEqual(rc, 0, out + err)
-        self.assertFalse(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
+        self.assertFalse(os.path.exists(os.path.join(dossier, "odoo-wait-low-activity.service")))
         a = self.appels()
-        self.assertTrue([l for l in a if l.startswith("systemctl disable --now odoo-update-module-stop.service")])
+        self.assertTrue([l for l in a if l.startswith("systemctl disable --now odoo-wait-low-activity.service")])
 
     def test_2_4_remove_service_sans_unite_et_incompatible(self):
         """2.4 --systemd-remove sans unité : rien à faire, rc 0 ; --systemd-install avec --systemd-remove : refusé."""
