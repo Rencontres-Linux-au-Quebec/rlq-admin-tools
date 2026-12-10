@@ -36,6 +36,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.27.20261209.193645 - Config history regenerated for the Trivy database keys documented in 1.26
+
+- Motif: the full run of run-all.sh on the Odoo server fails test_config_commune.FusionAncienModele.test_historique_contient_les_modeles_actuels for doc/en and doc/fr pve-security-audit.conf.example: the comments added in 1.26 (TRIVY_DB_REPOSITORIES) are not in the configuration history.
+- Changes: doc/conf-history/pve-security-audit.history: fingerprints added with python3 apps/_config.py --history pve-security-audit. pve-security-audit.py: version only.
+- Bugs corrected: symptom: two subtests fail with "Lists differ". Diagnosis: the history of a model is updated only by --history, which was not run with the 1.26 change. Correction: the history is regenerated; no line removed.
+- Guards and edge cases: the history is a list of fingerprints; the diff adds lines and removes none.
+- Checks: test_config_commune (33 tests) OK; test_conventions (35 tests) OK.
+- Action required: none.
+
 ### 1.26.20261209.164425 - Trivy database: fallback repositories and real cause of the error
 
 - Title: the Trivy vulnerability database is downloaded from several repositories in turn, and the report keeps the real cause of a failure.
