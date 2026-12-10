@@ -309,6 +309,16 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("incompatibles", err)
         self.assertFalse([l for l in self.appels() if l.startswith("systemctl stop")])
 
+    def test_2_2_stop_postgresql_arrete_odoo_puis_postgresql(self):
+        """2.2 --stop-postgresql : Odoo arrêté, puis PostgreSQL arrêté dans cet ordre ; rien n'est démarré, aucun module n'est touché."""
+        rc, out, err = self.lancer("--stop-postgresql")
+        self.assertEqual(rc, 0, out + err)
+        a = self.appels()
+        self.assertLess(a.index("systemctl stop erplibre_erplibre.service"), a.index("systemctl stop postgresql"))
+        self.assertFalse([l for l in a if l.startswith("systemctl start")])
+        self.assertFalse([l for l in a if l.startswith("odoo ")])
+        self.assertIn("arrêt terminé", out)
+
     def test_134_redemarrage_seulement(self):
         """1.34 --restart-only : arrêt puis démarrage, aucune mise à jour de module, aucune copie des modules, durées affichées."""
         rc, out, err = self.lancer("--restart-only")

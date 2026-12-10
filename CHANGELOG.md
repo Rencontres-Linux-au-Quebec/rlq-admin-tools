@@ -6615,6 +6615,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.2.20261210.101450 - New option --stop-postgresql: PostgreSQL stopped cleanly after Odoo
+
+- Title: --stop-postgresql stops Odoo, then PostgreSQL, and starts nothing again.
+- Reason: before a container shutdown, PostgreSQL must also be stopped cleanly, not only Odoo.
+- Changes: odoo-update-module.sh: option --stop-postgresql (implies --stop-only, sets STOP_PG); new function arreter_postgresql (systemctl stop PG_SERVICE, verified as not active, like Odoo); the stop branch of redemarrer_seulement stops PostgreSQL after Odoo; title, PostgreSQL line and step count adapted. Still refused with --restart-postgresql. nginx-tools-tests/test_odoo_update_module.py: test of the order (Odoo stopped, then PostgreSQL, nothing started). lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: the quiet-site wait covers database sessions and writes before anything is stopped, so PostgreSQL is not stopped under a busy site (exit 3, nothing stopped). PostgreSQL is stopped only after Odoo is verified stopped. The stop is verified or the program exits 1. --dry-run only simulates. Note: stopping PostgreSQL stops every database of that cluster, so use it only on a server or container whose PostgreSQL serves Odoo alone.
+- Checks performed: bash -n; --help order (after --stop-only); test_i18n; the new test (order of stops, nothing started).
+- Action required: before a shutdown, call "odoo-update-module.sh --stop-postgresql --wait-sec N" (exit 0 = both stopped, 3 = busy and nothing stopped, 1 = error). Start Odoo and PostgreSQL again afterwards, by hand or at boot.
+
 ### 2.1.20261210.100557 - New option --stop-only: stop Odoo without restarting it
 
 - Title: --stop-only stops Odoo cleanly and leaves it stopped, for use just before stopping the container or the server.

@@ -997,6 +997,9 @@ msgstr "                               warm-up, check of the journal, durations 
 msgid "  --stop-only                  arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) : utile juste avant d'arrêter le conteneur ou le serveur ; aucun module n'est touché"
 msgstr "  --stop-only                  stop Odoo cleanly WITHOUT restarting it (after waiting for a quiet site): useful just before stopping the container or the server; no module is touched"
 
+msgid "  --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur"
+msgstr "  --stop-postgresql            like --stop-only, and also stops PostgreSQL after Odoo (service PG_SERVICE); nothing is restarted: for a clean stop before stopping the container or the server"
+
 msgid "  --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,"
 msgstr "  --restart-postgresql         like --restart-only, and also restarts PostgreSQL between the stop and the start of Odoo (setting that needs it,"
 
@@ -1207,3 +1210,21 @@ msgstr "stop completed"
 
 msgid " (Odoo reste arrêté ; relancer avec systemctl start "
 msgstr " (Odoo stays stopped; start it again with systemctl start "
+
+msgid "Arrêt d'Odoo et de PostgreSQL (sans démarrage ni mise à jour de modules)"
+msgstr "Stopping Odoo and PostgreSQL (without starting them or updating modules)"
+
+msgid "Arrêt de PostgreSQL"
+msgstr "Stopping PostgreSQL"
+
+msgid " (Odoo et PostgreSQL restent arrêtés ; relancer avec systemctl start "
+msgstr " (Odoo and PostgreSQL stay stopped; start them again with systemctl start "
+
+msgid " puis "
+msgstr " then "
+
+msgid "PostgreSQL :"
+msgstr "PostgreSQL:"
+
+msgid "(arrêté à la fin, sans redémarrage)"
+msgstr "(stopped at the end, not restarted)"

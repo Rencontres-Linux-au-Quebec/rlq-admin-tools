@@ -80,6 +80,7 @@ Options (in alphabetical order):
                                e.g. shared_preload_libraries); waits until it accepts connections before starting Odoo again
   --service NAME               Odoo systemd service (default: SERVICE, otherwise auto-detected: erplibre* or odoo*)
   --stop-only                  stop Odoo cleanly WITHOUT restarting it (after waiting for a quiet site): useful just before stopping the container or the server; no module is touched
+  --stop-postgresql            like --stop-only, and also stops PostgreSQL after Odoo (service PG_SERVICE); nothing is restarted: for a clean stop before stopping the container or the server
   --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
   --timeout SECONDS            maximum duration of the update (default: TIMEOUT, i.e. 1800)
   --update-list                update the list of applications of Odoo (like Apps > Update Apps List), WITHOUT
