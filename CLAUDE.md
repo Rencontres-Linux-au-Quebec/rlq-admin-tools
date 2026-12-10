@@ -88,6 +88,17 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 - Avant chaque push, rebaser sur `origin/main`. Si `main` a changé, recalculer le numéro de version (MINEUR +0.1 par rapport à la version actuelle de `main`) et l'entrée du CHANGELOG dans le même commit.
 - Pousser une branche rebasée avec `git push --force-with-lease=BRANCHE:SHA_ATTENDU origin BRANCHE`. Ne jamais utiliser `--force` seul.
 - Une PR n'est signalée comme prête que si elle est mergeable : `gh api repos/OWNER/REPO/pulls/N --jq .mergeable` doit renvoyer `true`.
+
+### 9 bis. Jamais de commit sur une branche dont la PR est fusionnée ou fermée
+
+Incident du 2026-12-09 : deux commits ont été poussés sur `fix/stats-runner-fichiers-systeme` et `fix/run-all-requis` quelques minutes après la fusion de leur PR (#563, #566). Ils sont restés orphelins sur GitHub, sans PR, en conflit avec `main`.
+
+- Juste AVANT chaque push sur une branche qui existe déjà sur GitHub, vérifier l'état de sa PR, fermées comprises : `gh api "repos/OWNER/REPO/pulls?state=all&head=OWNER:BRANCHE" --jq '.[]|"\(.number) \(.state) \(.merged_at)"'`. Une vérification faite plus tôt dans la session ne compte pas : l'utilisateur fusionne pendant que Claude travaille.
+- Si la PR est fusionnée ou fermée : ne rien pousser sur cette branche. Créer une NOUVELLE branche depuis `origin/main` à jour, y rejouer seulement les commits absents de `main` (`git cherry -v origin/main HEAD` : les lignes `+`), recalculer la version et l'entrée du CHANGELOG, puis ouvrir une nouvelle PR.
+- Ne jamais réutiliser le nom d'une branche dont la PR est fusionnée ou fermée : pousser sur ce nom recrée une branche orpheline.
+- Juste APRÈS chaque push, relire l'état de la PR (`state`, `merged_at`, `mergeable`). Si elle a été fusionnée entre-temps, ou si le push a créé une branche sans PR, le signaler à l'utilisateur dans la même réponse, avec le nom de la branche à supprimer.
+- Au début de chaque travail sur le dépôt, en plus des PR ouvertes : signaler les branches sans PR ouverte dont tous les commits sont déjà dans `main` (`git cherry -v origin/main origin/BRANCHE` ne donne que des lignes `-`). Ce sont des restes à supprimer.
+- Claude ne peut pas supprimer de branche sur GitHub depuis cette session (le mandataire refuse `git push --delete` et l'API `git/refs`). Il donne la liste des branches à supprimer à l'utilisateur, qui le fait dans GitHub (Branches, icône de corbeille). Réglage conseillé du dépôt : Settings, General, « Automatically delete head branches », pour que la branche disparaisse à la fusion.
 - Messages de commit et descriptions de PR : sans les caractères interdits de la section 1, avec les lignes d'attribution demandées par l'environnement (`Co-Authored-By` et `Claude-Session` pour les commits, lien de session pour les PR).
 - Donner le lien de chaque PR. Ne jamais fusionner ni approuver une PR : c'est l'utilisateur qui valide.
 - Ne pas générer de fichier `.zip` pour livrer un changement.
