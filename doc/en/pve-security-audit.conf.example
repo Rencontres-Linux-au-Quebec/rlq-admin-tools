@@ -12,6 +12,7 @@
 #   CVE_DATES_MAX    CVE looked up on NVD per run at most (default 300; the others wait for the next run)
 #   APT_REFRESH      yes: apt-get update before the simulation of the upgrades (default)
 #   DOCKER_SCAN      yes (default): Trivy scans the images of the running Docker containers of each guest
+#   TRIVY_DB_REPOSITORIES Trivy database repositories tried in turn (default mirror.gcr.io, then ghcr.io, then public.ecr.aws)
 #   TRIVY_INSTALL    yes (default): install Trivy from its official APT repository when Docker runs without it
 #   NEEDRESTART_INSTALL yes (default): install needrestart when missing, in "list only" mode (never restarts by itself)
 #   RESTART_PROMPT   yes (default): after the report, ask machine by machine before restarting the services (--no-restart: no)
@@ -53,6 +54,7 @@ SMTP_STARTTLS=no
 SMTP_USER=
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #THEME=0
+TRIVY_DB_REPOSITORIES=mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2
 TRIVY_INSTALL=yes
 WATCH_KEYWORDS=linux kernel,odoo,bigbluebutton,yunohost,python,openjdk,php,openssl
 WINDOW_DAYS=90
