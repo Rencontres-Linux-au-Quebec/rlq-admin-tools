@@ -97,11 +97,11 @@ class OdooUpdateModule(EnvTest):
     def test_199_attente_annulee_meme_avec_force_busy_si_ecriture(self):
         self._journal_exemple()
         occupe = self._epoch("2026-10-22 16:09:00 UTC")
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=occupe)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=occupe)
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)
         self.assertNotIn("systemctl stop erplibre_erplibre.service", self.appels())          # nothing was stopped
-        rc, out, err = self.lancer("--wait-quiet", "0", "--force-busy", ODOO_UPDATE_MODULE_NOW=occupe)     # 1.17: une ECRITURE bloque toujours
+        rc, out, err = self.lancer("--wait-sec", "0", "--force-busy", ODOO_UPDATE_MODULE_NOW=occupe)     # 1.17: une ECRITURE bloque toujours
         self.assertEqual(rc, 3, out + err)
         self.assertNotIn("systemctl stop erplibre_erplibre.service", self.appels())
 
@@ -122,13 +122,13 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 3, out + err)                     # 1.39: LIGHT_WRITES_WAIT=yes (default): the chat delays the update
         self.assertIn("écritures légères", out)
         self.assertNotIn("écritures HTTP (POST", out)
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)                           # still busy at the end of the wait: cancelled, nothing stopped
         self.write("etc/odoo-update-module.conf", "LIGHT_WRITES_WAIT=no\n")
         rc, out, err = self.lancer("--check-activity", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertEqual(rc, 0, out + err)                     # 1.32: LIGHT_WRITES_WAIT=no: a note only
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertNotIn("ANNULÉE", out, out + err)
         self.assertIn("site calme", out)
 
@@ -141,7 +141,7 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 3, out + err)
         self.assertIn("1 visiteurs actifs (connectés à Odoo ou en écriture)", out)
         self.assertIn("leur session n'est pas coupée", out)
-        rc, out, err = self.lancer("--wait-quiet", "0")
+        rc, out, err = self.lancer("--wait-sec", "0")
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)
         self.assertNotIn("systemctl stop erplibre_erplibre.service", self.appels())
@@ -152,7 +152,7 @@ class OdooUpdateModule(EnvTest):
 
     def test_226_vraie_ecriture_bloque_toujours_et_light_writes(self):
         maintenant = self._journal_post("/survey/submit/abc/def", "/bus/has_missed_notifications")
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)
         self.assertIn("/survey/submit", out)
@@ -183,7 +183,7 @@ class OdooUpdateModule(EnvTest):
         for ecriture in ("/web/dataset/call_kw/res.partner/web_save", "/web/dataset/call_kw/res.partner/unlink", "/xmlrpc/2/object",
                          "/web/dataset/call_kw/project.task/action_done"):
             maintenant = self._journal_post(ecriture, *lectures)
-            rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+            rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
             self.assertEqual(rc, 3, ecriture + out + err)
             self.assertIn("ANNULÉE", out, ecriture)
 
@@ -807,11 +807,11 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         a = self.appels()
         self.assertLess(a.index("sleep 0"), a.index("systemctl stop erplibre_erplibre.service"))
 
-    def test_site_calme_aucune_attente_et_wait_quiet_0(self):
+    def test_site_calme_aucune_attente_et_wait_sec_0(self):
         self.journal_nginx(["198.51.100.1"])
         rc, out, err = self.lancer()
         self.assertIn("site calme : aucune écriture HTTP ni en base, aucun utilisateur connecté actif", out)
-        rc, out, err = self.lancer("--wait-quiet", "0")
+        rc, out, err = self.lancer("--wait-sec", "0")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("attente maximale : 0 min", out)   # a single check, no wait
         self.journal_nginx([f"198.51.100.{i}" for i in range(5)])
@@ -936,7 +936,7 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
     def test_aide_options_1_11_en_ordre_alphabetique(self):
         rc, out, err = self.lancer("--help")
         options = [l.split()[0] for l in out.splitlines() if l.startswith("  --") or l.startswith("  -")]
-        for o in ("--busy-visitors", "--no-rollback", "--wait-quiet"):
+        for o in ("--busy-visitors", "--no-rollback", "--wait-sec"):
             self.assertIn(o, options)
         cles = [o.lstrip("-").split(",")[0] for o in options]
         self.assertEqual([c for c in cles if c not in ("c", "h", "v")], sorted(c for c in cles if c not in ("c", "h", "v")))

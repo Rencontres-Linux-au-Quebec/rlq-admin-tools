@@ -11,8 +11,8 @@
 # odoo-update-module.sh - updates Odoo modules (by default those of Rencontres Linux Quebec: rlq_*) then restarts Odoo through systemd.
 #
 # Sequence: (1) detection of the systemd service, its account, its folder, the database and the Odoo configuration; (2) modules
-# found in the addons_path; (3) optional backup of the database (--backup); (4) waiting for a QUIET site (at most --wait-quiet minutes,
-# 15 by default: fewer than --busy-visitors active visitors in the nginx logs); (5) copy of the previous modules (.tar.gz); (6) service
+# found in the addons_path; (3) optional backup of the database (--backup); (4) waiting for a QUIET site (at most --wait-sec seconds, or the delays by profile,
+# 15 minutes by default: fewer than --busy-visitors active visitors in the nginx logs); (5) copy of the previous modules (.tar.gz); (6) service
 # STOPPED (no second Odoo on the database, no port conflict); (7) archive extracted (--zip); (8) update through "odoo -d BASE -u MODULES
 # --stop-after-init --no-http --workers=0 --max-cron-threads=0" under the service's account, with a maximum delay (--timeout) that kills the process
 # if it does not finish - Ctrl+C answers at once; (9) update log checked (ERROR / CRITICAL); (10) service STARTED by
@@ -65,8 +65,7 @@
 #   -v, --verbose                afficher chaque commande externe exécutée (systemctl, runuser, odoo, ss)
 #   --version                    affiche la version et quitte
 #   --visitor-window MIN         fenêtre de comptage des visiteurs actifs, en minutes (défaut : VISITOR_WINDOW, soit 5)
-#   --wait-quiet MIN             délai fixe d'attente d'un site calme, en minutes (WAIT_QUIET) : remplace les deux délais selon le profil ; 0 = un seul contrôle
-#   --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : prime sur --wait-quiet ; avec --check-activity, attend au plus N s que le site se calme (0 = un seul contrôle)
+#   --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : avec --check-activity, attend au plus N s que le site se calme ; à la mise à jour ou au redémarrage, remplace les délais selon le profil ; 0 = un seul contrôle
 #   --yes                        confirme --remove-missing sans question (sans terminal : obligatoire)
 #   --zip FILE                   archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; option répétable :
 #                                plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus
@@ -93,8 +92,7 @@
 #   TIMEOUT=1800                  durée maximale de la mise à jour, en secondes
 #   WAIT=90                       attente maximale du démarrage (service actif, puis port à l'écoute), en secondes
 #   PG_SERVICE=postgresql         service systemd de PostgreSQL redémarré par --restart-postgresql
-#   WAIT_QUIET=                   délai fixe, en minutes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
-#   WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : désactivée ; prime sur WAIT_QUIET et les délais selon le profil)
+#   WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
 #   WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif
 #   WAIT_CONNECTED_LOW=3          idem si l'activité est faible (moins de LOW_REQUESTS requêtes)
 #   WAIT_ANONYMOUS=30             attente maximale, en minutes, si seuls des visiteurs non connectés sont actifs
@@ -114,7 +112,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="1.47.20261210.093500"
+readonly SCRIPT_VERSION="2.0.20261210.095739"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -158,7 +156,7 @@ fi
 # --- Options -----------------------------------------------------------------------------------------------------------
 SERVICE=""; SERVICE_DETECTE=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
 TIMEOUT=1800; WAIT=90; DO_BACKUP=0; DO_DRY_RUN=0; DO_FORCE=0; DO_WARMUP=1; DO_I18N_OVERWRITE=0; VERBOSE=0; CLI_MODULES=0; ADDONS_DIR=""; ZIP_ARG=""; ZIP_ARGS=(); CLI_ZIP=0
-LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; WAIT_QUIET=""; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
+LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
 NGINX_LOG_DIR="${ODOO_UPDATE_MODULE_NGINX_DIR:-/var/log/nginx}"
 MODULES_BACKUP_DIR="${ODOO_UPDATE_MODULE_BACKUP_DIR:-/var/backups/odoo-update-module}"
 LOG_DIR="${ODOO_UPDATE_MODULE_LOG_DIR:-/var/log/odoo-update-module}"
@@ -183,7 +181,6 @@ if declare -F config_lire >/dev/null; then
     config_defaut VISITOR_WINDOW VISITOR_WINDOW --visitor-window nombre
     config_defaut MODULES_BACKUP_DIR MODULES_BACKUP_DIR MODULES_BACKUP_DIR texte
     config_defaut DO_ROLLBACK ROLLBACK --no-rollback booleen
-    config_defaut WAIT_QUIET WAIT_QUIET --wait-quiet nombre
     config_defaut WAIT_SEC WAIT_SEC --wait-sec nombre
     config_defaut WAIT_CONNECTED WAIT_CONNECTED WAIT_CONNECTED nombre
     config_defaut WAIT_CONNECTED_LOW WAIT_CONNECTED_LOW WAIT_CONNECTED_LOW nombre
@@ -273,7 +270,6 @@ while [[ $# -gt 0 ]]; do
         -v|--verbose) VERBOSE=1; shift ;;
         --version) echo "odoo-update-module.sh version $SCRIPT_VERSION"; exit 0 ;;
         --visitor-window) VISITOR_WINDOW="${2:-}"; CLI_WINDOW=1; shift 2 ;;
-        --wait-quiet) WAIT_QUIET="${2:-}"; shift 2 ;;
         --wait-sec) WAIT_SEC="${2:-}"; shift 2 ;;
         --zip) if (( CLI_ZIP == 0 )); then ZIP_ARG=""; CLI_ZIP=1; fi          # 1.37: repeatable; the first --zip replaces the ZIP of the configuration
                ZIP_ARGS+=("${2:-}"); shift 2 ;;
@@ -1326,10 +1322,9 @@ visiteurs_connectes() {
     pg_query "SELECT count(*) FROM website_visitor WHERE partner_id IS NOT NULL AND last_connection_datetime > (now() AT TIME ZONE 'UTC') - interval '${CONNECTED_WINDOW} minutes'" || echo "?"
 }
 
-# attente_profil_minutes: sets ATTENTE_MAX (minutes) and ATTENTE_PROFIL from the profile of the site now. A fixed WAIT_QUIET (command line or configuration) wins.
+# attente_profil_minutes: sets ATTENTE_MAX (minutes) and ATTENTE_PROFIL from the profile of the site now.
 attente_profil_minutes() {
     local connectes requetes
-    if [[ -n "$WAIT_QUIET" ]]; then ATTENTE_MAX="$WAIT_QUIET"; ATTENTE_PROFIL="délai fixe (WAIT_QUIET)"; return 0; fi
     connectes=$(visiteurs_connectes 2>/dev/null || echo "?")
     requetes=$(requetes_recentes 2>/dev/null || echo "?")
     if [[ "$connectes" == "?" || "$connectes" -gt 0 ]]; then
@@ -1347,7 +1342,7 @@ attente_profil_minutes() {
     fi
 }
 
-# attente_maximale (1.47): ATTENTE_SEC (seconds, used by the checks) and ATTENTE_MAX (minutes, for the messages). A fixed WAIT_SEC wins over WAIT_QUIET and the profile.
+# attente_maximale (1.47): ATTENTE_SEC (seconds, used by the checks) and ATTENTE_MAX (minutes, for the messages). A fixed WAIT_SEC wins over the profile.
 attente_maximale() {
     attente_profil_minutes
     ATTENTE_SEC=$(( ATTENTE_MAX * 60 ))
@@ -1383,9 +1378,9 @@ lire_nombre() {
     fi
 }
 
-# demander_attentes: asks the two maxima (logged-in users, anonymous visitors), unless WAIT_QUIET fixes one delay or the value came from the command line.
+# demander_attentes: asks the two maxima (logged-in users, anonymous visitors), unless WAIT_SEC fixes one delay or the value came from the command line.
 demander_attentes() {
-    [[ -z "$WAIT_QUIET" && -z "$WAIT_SEC" ]] || return 0
+    [[ -z "$WAIT_SEC" ]] || return 0
     lire_nombre "  Attente maximale si un utilisateur connecté est actif (minutes) ? [$WAIT_CONNECTED] " WAIT_CONNECTED "$WAIT_CONNECTED" 0
     lire_nombre "  Attente maximale si seuls des visiteurs non connectés sont actifs (minutes) ? [$WAIT_ANONYMOUS] " WAIT_ANONYMOUS "$WAIT_ANONYMOUS" 0
 }
@@ -1789,7 +1784,7 @@ demander_parametres_demarrage                                 # 1.17: questions 
 echecs=0
 find_module_dirs
 if (( DO_BACKUP )); then sauvegarder || exit 1; fi
-wait_for_quiet_site                                           # 1.11: Odoo stops when the site is quiet (at most WAIT_QUIET min of waiting)
+wait_for_quiet_site                                           # 1.11: Odoo stops when the site is quiet (at most WAIT_SEC seconds, or the delays by profile)
 if (( RESTART_ONLY )); then redemarrer_seulement; fi          # 1.34: never returns
 backup_modules || exit 1                                      # 1.11: copy of the previous modules: base of the rollback
 VERS_AVANT=$(versions_lire)                                   # versions before the update (read-only)

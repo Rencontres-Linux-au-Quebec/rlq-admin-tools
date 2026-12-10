@@ -6615,6 +6615,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.0.20261210.095739 - --wait-quiet removed: --wait-sec works everywhere
+
+- Title: option --wait-quiet MIN (and key WAIT_QUIET) removed; --wait-sec N (WAIT_SEC) is the only maximum wait, usable with every other option.
+- Reason: the administrator asked to remove --wait-quiet, which duplicated --wait-sec in minutes, while keeping --wait-sec usable with all options (or alone).
+- Changes: odoo-update-module.sh: --wait-quiet, WAIT_QUIET, the minutes branch of attente_profil_minutes and the question about the maxima when WAIT_QUIET is fixed are removed; --wait-sec is checked by the update and restart waits (wait_for_quiet_site, before --restart-only and --restart-postgresql), by --check-activity and by --dry-run (simulation only). nginx-tools-tests/test_odoo_update_module.py: --wait-quiet 0 replaced by --wait-sec 0 (same meaning: a single check). lang/odoo-update-module.en.po, doc/fr and doc/en (09-odoo-update-module.md, odoo-update-module.conf.example), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: compatibility break, hence the major number. A script still passing --wait-quiet now gets the usual "unknown argument" error (exit 1), nothing is stopped. A WAIT_QUIET key left in a configuration file is ignored (no warning). --wait-sec 0 is a single check; without --wait-sec the delays by profile apply as before; a write still cancels the update, whatever the delay.
+- Checks performed: bash -n; test_i18n; test_odoo_update_module (see the pull request for the results).
+- Action required: replace "--wait-quiet MIN" by "--wait-sec N" (N = MIN x 60) in your scripts, and "WAIT_QUIET=MIN" by "WAIT_SEC=N" in /etc/default/odoo-update-module.conf and ~/.odoo-update-module.conf if they are set.
+
 ### 1.47.20261210.093500 - Maximum wait for a quiet site in seconds (--wait-sec)
 
 - Title: new option --wait-sec N: at most N seconds of waiting for a quiet site, with --check-activity and before an update.
