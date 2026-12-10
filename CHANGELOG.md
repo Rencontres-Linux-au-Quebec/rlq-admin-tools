@@ -1754,6 +1754,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.250.20261210.165452 - Service app-log-live starts before nginx and stops after it
+
+- Reason: the administrator asked that app-log-live.service start before nginx and stop after nginx (2026-12-10: "il faut que le service app-log-live.service démarre en premier avant NGINX et à l'arrêt après NGINX").
+- Changes: app-log-live.py: the unit written by --install-service has "After=network-online.target" and "Before=nginx.service" (it had "After=network-online.target nginx.service"). Systemd then starts this service before nginx, and when the server stops it stops nginx first. Files: app-log-live.py, nginx-tools-tests/test_app_log_live.py, CHANGELOG.md.
+- Bugs fixed: none. The unit was ordered the other way round: nginx started first and stopped first.
+- Guards and edge cases: only the order changes; the service still starts with the server (WantedBy=multi-user.target), Restart=always is unchanged. Before=nginx.service does not start nginx and does not require it: if nginx is absent, the service starts as before.
+- Checks: test_app_log_live.AppLogLive216 (5 tests): OK, including test_unite_systemd, which checks both lines of the unit.
+- Action required: on each server where the service is installed, run "app-log-live.py --install-service" as root once: the unit is rewritten only when its text differs, then daemon-reload and restart. Check the order with "systemctl show -p Before -p After app-log-live.service": Before must show nginx.service and After must not.
+
 ### 1.249.20261209.205728 - Ban question delay set by APP_LOG_LIVE_BAN_DELAY (tests: 2 s instead of 10 s)
 
 - Motif: the full run of run-all.sh on the Odoo server is long: the test test_adresse_bannie_souvent_sans_reponse_ou_verdict_different_ou_option waits about 100 s, mostly for the 10 s question of the ban proposal, which is fixed in the program.

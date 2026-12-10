@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.249.20261209.205728"
+__version__ = "1.250.20261210.165452"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7995,14 +7995,16 @@ def service_running():
 
 
 def service_unit_text(config=None):
-    """1.216: the systemd unit of the service: --daemon, started with the server (after the network and nginx), restarted when it stops."""
+    """1.216: the systemd unit of the service: --daemon, started with the server, restarted when it stops.
+    1.250: started BEFORE nginx and stopped AFTER it (Before=nginx.service: systemd stops nginx first, then the service)."""
     command = [sys.executable, os.path.realpath(__file__), "--daemon"] + (["-c", os.path.abspath(config)] if config else [])
     return "\n".join([
         "# Written by app-log-live.py --install-service (rlq-admin-tools); removed by --uninstall-service",
         "[Unit]",
         "Description=app-log-live: daily log of the requests and alert history of the application (rlq-admin-tools)",
         "Wants=network-online.target",
-        "After=network-online.target nginx.service",
+        "After=network-online.target",
+        "Before=nginx.service",
         "",
         "[Service]",
         "Type=simple",
