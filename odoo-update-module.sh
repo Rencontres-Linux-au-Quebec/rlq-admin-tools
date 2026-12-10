@@ -117,7 +117,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.9.20261210.130044"
+readonly SCRIPT_VERSION="2.10.20261210.132707"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -419,7 +419,7 @@ trouver_base() {
         DB=$(base_des_processus)
         if [[ -n "$DB" ]]; then detail "base lue dans les processus PostgreSQL : $DB"; fi
     fi
-    [[ -n "$DB" ]] || { ko "base introuvable : ni --db, ni « -d » dans la commande du service, ni db_name dans la configuration d'Odoo"; exit 1; }
+    [[ -n "$DB" ]] || { if ps -eo args= 2>/dev/null | grep -q '^postgres: '; then ko "base introuvable : ni --db, ni « -d » dans la commande du service, ni db_name dans la configuration d'Odoo"; else ko "Odoo et PostgreSQL ne tournent pas : la base ne peut pas être lue dans les processus PostgreSQL. Indiquer --db NOM, ou db_name dans la configuration d'Odoo"; fi; exit 1; }
     [[ "$DB" =~ ^[A-Za-z0-9_.-]+$ ]] || { ko "nom de base invalide : « $DB »"; exit 1; }
 }
 

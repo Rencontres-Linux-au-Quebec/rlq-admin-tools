@@ -824,11 +824,29 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertEqual(rc, 0, out + err)
         self.assertIn("-d base_conf", next(l for l in self.appels() if l.startswith("odoo ")))
 
+    def test_2_10_odoo_et_postgresql_arretes_message_clair(self):
+        """2.10 : sans processus PostgreSQL, la base ne peut pas être lue : le message dit que Odoo et PostgreSQL ne tournent pas."""
+        self.mock("ps", "echo 'bash -c sleep'")
+        self.write("prop.ExecStart", "{ path=/x/run.sh ; argv[]=/x/run.sh ; ignore_errors=no }\n")
+        rc, out, err = self.lancer("--stop-only", "--dry-run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("Odoo et PostgreSQL ne tournent pas", out)
+        self.assertNotIn("base introuvable", out)
+        self.assertFalse([l for l in self.appels() if " stop " in l])
+
+    def test_2_10_postgresql_actif_base_introuvable_inchangee(self):
+        self.mock("ps", "echo 'postgres: 18/main: checkpointer  '; echo 'postgres: 18/main: mathben postgres [local] idle'")
+        self.write("prop.ExecStart", "{ path=/x/run.sh ; argv[]=/x/run.sh ; ignore_errors=no }\n")
+        rc, out, err = self.lancer("--stop-only", "--dry-run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("base introuvable", out)
+
     def test_base_introuvable_rien_n_est_arrete(self):
+        self.mock("ps", "echo 'bash -c sleep'")                             # 2.10: no PostgreSQL process at all
         self.write("prop.ExecStart", "{ path=/x/run.sh ; argv[]=/x/run.sh ; ignore_errors=no }\n")
         rc, out, err = self.lancer()
         self.assertEqual(rc, 1, out + err)
-        self.assertIn("base introuvable", out)
+        self.assertIn("ne tournent pas", out)
         self.assertFalse([l for l in self.appels() if " stop " in l])
 
     def test_service_inconnu_modules_absents_et_motif_invalide(self):

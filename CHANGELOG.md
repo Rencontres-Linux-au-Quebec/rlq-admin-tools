@@ -6635,6 +6635,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.10.20261210.132707 - Clear message when Odoo and PostgreSQL are stopped
+
+- Title: when the database cannot be read because PostgreSQL is not running, the program says so clearly.
+- Reason: after a stop, the database is read from the PostgreSQL processes; with both stopped the message "base introuvable" was misleading, and the administrator asked for a clear statement.
+- Changes: odoo-update-module.sh: trouver_base checks for PostgreSQL processes; without any, the message says that Odoo and PostgreSQL are not running, and asks for --db NAME or db_name in the Odoo configuration. With PostgreSQL running, the former message is kept. nginx-tools-tests/test_odoo_update_module.py: two tests (stopped, running) and the older test adjusted. lang/odoo-update-module.en.po: new message.
+- Bugs fixed: symptom: "base introuvable" after "--stop-postgresql" had stopped Odoo and PostgreSQL. Diagnosis: the database is read from the process list, which is empty once the services are stopped.
+- Safeguards and edge cases: nothing is stopped in this case (exit 1). Giving --db NAME or db_name in the Odoo configuration still works without PostgreSQL running for the stop. A later improvement could write the database name into the shutdown unit at --systemd-install, so the shutdown does not depend on the process list (not done here).
+- Checks performed: bash -n; test_i18n; the two new tests and the database tests (service, configuration, options, not found).
+- Action required: none.
+
 ### 2.9.20261210.130044 - --yes takes the default answers without waiting
 
 - Title: with --yes, the questions asked at the start (threshold, window, waits), the rollback question and the installation of missing software take their default at once.
