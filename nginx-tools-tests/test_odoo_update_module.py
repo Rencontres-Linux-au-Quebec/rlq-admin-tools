@@ -321,11 +321,12 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("arrêt terminé", out)
 
     def test_2_3_install_service_simulation(self):
-        """2.3 --systemd-install --dry-run : l'unité est affichée avec ExecStop (--stop-postgresql), rien n'est écrit ni activé."""
+        """2.3 --systemd-install --dry-run : l'unité est affichée avec ExecStop (2.7 : --check-activity), rien n'est écrit ni activé."""
         rc, out, err = self.lancer("--systemd-install", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         self.assertIn("ExecStop=", out)
-        self.assertIn("--stop-postgresql", out)
+        self.assertIn("--check-activity --wait-sec", out)
+        self.assertNotIn("systemctl stop", out)
         self.assertFalse(os.path.exists(os.path.join(self.d, "units", "odoo-update-module-stop.service")))
         self.assertFalse([l for l in self.appels() if "enable" in l])
 
