@@ -45,7 +45,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.2.20261207.081148"
+__version__ = "1.3.20261209.193406"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]

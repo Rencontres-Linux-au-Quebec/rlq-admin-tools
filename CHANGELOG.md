@@ -4278,6 +4278,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-watch.py
 
+### 1.3.20261209.193406 - Test isolation: the guest probe no longer reads the real systemctl
+
+- Motif: the full run of run-all.sh on the Odoo server fails test_pve_watch.test_alert_only_when_new_then_back_to_normal (exit code 1 instead of 0). The output shows "[WARN] 105 (odoo18): fail2ban is inactive": the fake pct runs the guest probe on the test machine, and the probe reads the real systemctl and /etc/fail2ban of the server.
+- Changes: nginx-tools-tests/test_pve_watch.py, setUp: a systemctl mock answers "active" to is-active. pve-watch.py: version only.
+- Bugs corrected: symptom: the test fails on any machine where fail2ban is stopped, with a warning that does not exist in the fake host. Diagnosis: reproduced by a fake /etc/fail2ban and a systemctl answering "inactive": the test fails the same way. Correction: the probe is isolated like the other commands (df, iptables, zpool).
+- Guards and edge cases: the other tests of the module are unchanged; the mock answers exit 0 for the other systemctl calls, as an empty output does on a machine without systemd.
+- Checks: test_pve_watch (6 tests) OK, with and without the simulated fail2ban.
+- Action required: none.
+
 ### 1.2.20261207.081148 - Common options --menu and --theme
 
 - Title: Common options --menu and --theme.
