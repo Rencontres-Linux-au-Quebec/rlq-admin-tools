@@ -1754,6 +1754,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.251.20261210.174119 - Service options standardized: --systemd-install and --systemd-remove
+
+- Reason: the administrator asked that every program install and remove its systemd services with the same options (2026-12-10: "standardiser l'installation de nos services SystemD", with --install-service and --uninstall-service named as the ones to rename).
+- Changes: app-log-live.py: --install-service becomes --systemd-install, --uninstall-service becomes --systemd-remove. The former names stay accepted as aliases. Messages, menu entry, unit comment and the docstring use the new names. Files: app-log-live.py, lang/app-log-live.fr.po (the three messages that name the options), nginx-tools-tests/test_app_log_live.py, doc/fr and doc/en 07-app-log-live.md, app-log-live.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the old names still work (test test_1_251_anciens_noms_toujours_acceptes). The unit written earlier is rewritten only if its text changes; the unit text itself is unchanged (it runs --daemon).
+- Checks: test_app_log_live.AppLogLive216 (6 tests) and test_i18n: see the PR description.
+- Action required: none. The new name is the one to use from now on: app-log-live.py --systemd-install / --systemd-remove.
+
 ### 1.250.20261210.165452 - Service app-log-live starts before nginx and stops after it
 
 - Reason: the administrator asked that app-log-live.service start before nginx and stop after nginx (2026-12-10: "il faut que le service app-log-live.service démarre en premier avant NGINX et à l'arrêt après NGINX").
