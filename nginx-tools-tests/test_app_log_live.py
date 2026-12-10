@@ -6473,7 +6473,10 @@ class AppLogLive216(unittest.TestCase):
         self.assertIn("--daemon", texte)
         self.assertIn("Restart=always", texte)
         self.assertIn("WantedBy=multi-user.target", texte)
-        self.assertIn("After=network-online.target nginx.service", texte)
+        # 1.250: started before nginx, so that systemd stops nginx first and this service after it
+        self.assertIn("After=network-online.target", texte.split("\n"))
+        self.assertIn("Before=nginx.service", texte.split("\n"))
+        self.assertNotIn("nginx.service", [l for l in texte.split("\n") if l.startswith("After=")][0])
         self.assertIn(os.path.realpath(script_path("app-log-live.py")), texte)
 
     def test_installer_et_retirer_le_service(self):
