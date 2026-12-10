@@ -12803,6 +12803,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.209.20261209.205440 - Test runner: a file written in the system folder is named with the test that wrote it
+
+- Motif: the full run of run-all.sh on the Odoo server reports "la suite de tests a ÉCRIT 1 fichiers du système : /var/lib/nginx-tools/resultats-ip.sqlite" without saying which test wrote it. The file is created as root by nginx-log-audit.sh when a test runs it without the variable NGINX_TOOLS_RESULTATS=off.
+- Changes: nginx-tools-tests/stats_runner.py 1.4: before each test, the names in /var/lib/nginx-tools are noted; after it, each new name is printed on stderr with the test identifier, and the test is counted as failed in the statistics. run-all.sh: version only.
+- Bugs corrected: symptom: an unnamed file in the system folder after a run. Diagnosis: the check of run-all.sh runs after the suite and has no test name. Correction: the detection runs in each test process, so the name of the test is known. Limit: with several workers, a file written at the same time by two tests is reported for both.
+- Guards and edge cases: a folder that does not exist counts as empty; files already present before a test are not reported; the test still passes in unittest (the failure is in the statistics and the printed line), so the check of run-all.sh remains the blocking one.
+- Checks: a test module that writes /var/lib/nginx-tools/leak-demo.sqlite is reported with its identifier; 38 modules calling nginx-log-audit.sh (without the large app-log-live modules, 809 tests) write nothing there on this machine.
+- Action required: none. The next run-all.sh on the server names the test if the file reappears.
+
 ### 1.208.20261209.075247 - Tests of the missing software check; never an installation during the tests
 
 - Title: new module test_requis.py; helpers.py sets NGINX_TOOLS_INSTALL=no.
