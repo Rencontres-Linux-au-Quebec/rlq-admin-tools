@@ -336,7 +336,9 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 0, out + err)
         contenu = open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read()
         self.assertIn("ExecStop=", contenu)
-        self.assertIn("--stop-postgresql --wait-sec 180", contenu)       # 180 seconds by default
+        self.assertIn("--check-activity --wait-sec 180", contenu)       # 2.7: wait only, 180 seconds by default
+        self.assertNotIn("--stop-postgresql", contenu)                  # 2.7: never stops Odoo or PostgreSQL from ExecStop (deadlock)
+        self.assertNotIn("systemctl stop", contenu)
         self.assertIn("TimeoutStopSec=360", contenu)
         self.assertIn("After=erplibre_erplibre.service postgresql.service", contenu)
         a = self.appels()

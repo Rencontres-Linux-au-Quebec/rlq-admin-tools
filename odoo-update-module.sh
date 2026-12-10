@@ -117,7 +117,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.6.20261210.114051"
+readonly SCRIPT_VERSION="2.7.20261210.121924"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -1609,8 +1609,11 @@ installer_service_arret() {     # 2.3 (--install-service): writes and enables th
     local fichier="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$NOM_SERVICE_ARRET" pg_unite="$PG_SERVICE" contenu actuel="" reponse
     [[ "$pg_unite" == *.service ]] || pg_unite="$pg_unite.service"
     if (( SHUTDOWN_WAIT_SEC > 1500 )); then attn "SHUTDOWN_WAIT_SEC=$SHUTDOWN_WAIT_SEC : plus de 1500 secondes (25 minutes). L'hyperviseur peut arrêter le conteneur avant la fin de l'attente ; réduire la valeur si l'arrêt propre doit être garanti."; fi
+    # 2.7: ExecStop only waits for a quiet site. It must not stop $SERVICE or PostgreSQL itself: they come after this unit
+    # in the shutdown order, so a "systemctl stop" from here waits for this unit and blocks until TimeoutStopSec (deadlock).
+    # systemd then stops Odoo and PostgreSQL in their normal dependency order.
     contenu="[Unit]
-Description=Clean stop of Odoo ($SERVICE) then PostgreSQL ($pg_unite) before the system shuts down
+Description=Wait for a quiet site before Odoo ($SERVICE) and PostgreSQL ($pg_unite) stop at system shutdown
 DefaultDependencies=no
 Wants=$SERVICE $pg_unite
 After=$SERVICE $pg_unite
@@ -1621,7 +1624,7 @@ Conflicts=shutdown.target reboot.target halt.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
-ExecStop=$SCRIPT_PATH --service $SERVICE --stop-postgresql --wait-sec $SHUTDOWN_WAIT_SEC
+ExecStop=$SCRIPT_PATH --service $SERVICE --check-activity --wait-sec $SHUTDOWN_WAIT_SEC
 TimeoutStopSec=$(( SHUTDOWN_WAIT_SEC + 180 ))
 
 [Install]
