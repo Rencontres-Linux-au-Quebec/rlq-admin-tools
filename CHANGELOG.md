@@ -6625,6 +6625,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.6.20261210.114051 - Shutdown wait in seconds (default 180), warning above 1500
+
+- Title: the wait before a clean shutdown is set in seconds with SHUTDOWN_WAIT_SEC (default 180), and a warning is shown above 1500 seconds.
+- Reason: the administrator asked for a value in seconds, with 180 seconds by default, and a warning for longer waits, since the hypervisor may stop the container before the end of the wait.
+- Changes: odoo-update-module.sh: SHUTDOWN_WAIT_MIN replaced by SHUTDOWN_WAIT_SEC (configuration key, default 180); installer_service_arret uses seconds for ExecStop (--wait-sec) and TimeoutStopSec (value + 180 s) and prints an [ATTN] line when the value is above 1500. nginx-tools-tests/test_odoo_update_module.py: install test expects 180 s, two new tests (default without warning, 1800 s with warning). lang/odoo-update-module.en.po, doc/fr and doc/en odoo-update-module.conf.example.
+- Bugs fixed: none.
+- Safeguards and edge cases: the value must be a whole number of seconds (checked by the configuration reader); a value above 1500 is still used, only warned about. The unit is not rewritten when unchanged.
+- Checks performed: bash -n; test_2_3, test_2_6 (default and 1800 s); test_i18n.
+- Action required: if SHUTDOWN_WAIT_MIN was set in a configuration file, replace it with SHUTDOWN_WAIT_SEC in seconds, then run --install-service again to rewrite the unit.
+
+### 2.5.20261210.113819 - Clear message when no Odoo service is installed
+
+- Title: a server without an erplibre* or odoo* service gets a clear message and no action, instead of a generic "service introuvable".
+- Reason: the administrator asked that the program only runs on a server where Odoo is installed, and says so otherwise.
+- Changes: odoo-update-module.sh: SERVICE_FOURNI records a service given by --service or the configuration (never guessed); when nothing is given and no Odoo service is detected, detecter_service prints "Odoo n'est pas installé sur ce serveur ..." and exits 1. Every mode that works on Odoo goes through this check (update, --restart-*, --stop-*, --check-activity, --update-list, --install-service, --dry-run). --remove-service does not check for Odoo, so an orphan unit can still be removed. nginx-tools-tests/test_odoo_update_module.py: test with no Odoo unit (LoadState not-found). lang/odoo-update-module.en.po, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: a service named with --service or in the configuration keeps its previous message when it is missing; the check is read-only, nothing is stopped or written.
+- Checks performed: bash -n; the new test and the install and remove tests; test_i18n (see the pull request).
+- Action required: none.
+
 ### 2.4.20261210.111043 - --remove-service, shutdown wait in minutes (default 180)
 
 - Title: new option --remove-service disables and removes the clean-stop unit written by --install-service; the wait before a shutdown is now set in minutes (SHUTDOWN_WAIT_MIN, default 180).
