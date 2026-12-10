@@ -19,6 +19,7 @@ case "$1" in
   show) shift; nom="${2:-}"; [ "$1" = "-p" ] && nom="$2"; cat "$D/prop.$nom" 2>/dev/null; exit 0 ;;
   is-active) cat "$D/etat" 2>/dev/null || echo inactive; [ "$(cat "$D/etat" 2>/dev/null)" = active ] ;;
   stop) echo inactive > "$D/etat" ;;
+  is-enabled) echo enabled ;;
   start) [ -e "$D/demarrage_impossible" ] && exit 1; echo active > "$D/etat" ;;
 esac
 '''
@@ -318,6 +319,28 @@ class OdooUpdateModule(EnvTest):
         self.assertFalse([l for l in a if l.startswith("systemctl start")])
         self.assertFalse([l for l in a if l.startswith("odoo ")])
         self.assertIn("arrêt terminé", out)
+
+    def test_2_3_install_service_simulation(self):
+        """2.3 --install-service --dry-run : l'unité est affichée avec ExecStop (--stop-postgresql), rien n'est écrit ni activé."""
+        rc, out, err = self.lancer("--install-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("ExecStop=", out)
+        self.assertIn("--stop-postgresql", out)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "units", "odoo-update-module-stop.service")))
+        self.assertFalse([l for l in self.appels() if "enable" in l])
+
+    def test_2_3_install_service_ecrit_l_unite(self):
+        """2.3 --install-service --yes : l'unité est écrite dans le dossier demandé, daemon-reload puis activation."""
+        os.makedirs(os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+        contenu = open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read()
+        self.assertIn("ExecStop=", contenu)
+        self.assertIn("--stop-postgresql --wait-sec 120", contenu)
+        self.assertIn("After=erplibre_erplibre.service postgresql.service", contenu)
+        a = self.appels()
+        self.assertIn("systemctl daemon-reload", a)
+        self.assertTrue([l for l in a if l.startswith("systemctl enable --now odoo-update-module-stop.service")])
 
     def test_134_redemarrage_seulement(self):
         """1.34 --restart-only : arrêt puis démarrage, aucune mise à jour de module, aucune copie des modules, durées affichées."""

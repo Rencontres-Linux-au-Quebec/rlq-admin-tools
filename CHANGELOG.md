@@ -6615,6 +6615,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.3.20261210.105712 - New option --install-service: clean stop of Odoo and PostgreSQL before shutdown
+
+- Title: --install-service writes and enables the systemd unit odoo-update-module-stop.service, which stops Odoo then PostgreSQL before the system shuts down.
+- Reason: the administrator needs the clean stop of Odoo and PostgreSQL to run automatically before the container shuts down, without writing the unit by hand.
+- Changes: odoo-update-module.sh: option --install-service (INSTALL_SERVICE); new function installer_service_arret: builds the unit from the detected service ($SERVICE), PostgreSQL unit (PG_SERVICE) and the absolute path of this script; the unit is oneshot with ExecStart=/bin/true and ExecStop=SCRIPT --service SERVICE --stop-postgresql --wait-sec SHUTDOWN_WAIT_SEC; it is ordered After and Wants the two services and Before/Conflicts shutdown.target, reboot.target and halt.target; writes /etc/systemd/system/odoo-update-module-stop.service (ODOO_UPDATE_MODULE_UNITS overrides the folder, for tests), runs systemctl daemon-reload and enables it now. New configuration key SHUTDOWN_WAIT_SEC (default 120). Tests: two new (dry-run shows the unit without writing or enabling; install with --yes writes it, reloads and enables it); the fake systemctl answers is-enabled. lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, odoo-update-module.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: root is required for a real install (dry-run does not need it); the unit is written only after confirmation: a terminal question, or --yes; an identical unit is not rewritten; a different one is replaced after confirmation; a refusal writes nothing; the unit is checked with systemd-analyze verify when available; the program reports an error if the unit is not enabled afterwards. If the site is busy during shutdown the stop is cancelled (exit 3) and systemd then stops the services as before.
+- Checks performed: bash -n; --help order; test_i18n; the two new module tests (see the pull request).
+- Action required: as root, from /opt/rlq-admin-tools, run "./odoo-update-module.sh --install-service" in a terminal and answer o. Then test a reboot of the DEV container before relying on it in production. Optional: set SHUTDOWN_WAIT_SEC in /etc/default/odoo-update-module.conf.
+
 ### 2.2.20261210.101450 - New option --stop-postgresql: PostgreSQL stopped cleanly after Odoo
 
 - Title: --stop-postgresql stops Odoo, then PostgreSQL, and starts nothing again.

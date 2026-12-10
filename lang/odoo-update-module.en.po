@@ -787,6 +787,9 @@ msgstr " last minutes: their session is not cut"
 msgid "  --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : avec --check-activity, attend au plus N s que le site se calme ; à la mise à jour ou au redémarrage, remplace les délais selon le profil ; 0 = un seul contrôle"
 msgstr "  --wait-sec N                 maximum wait for a quiet site, in seconds (WAIT_SEC): with --check-activity, waits at most N s for a calm site; for an update or a restart, replaces the delays by profile; 0 = a single check"
 
+msgid "  SHUTDOWN_WAIT_SEC=120         attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --install-service)"
+msgstr "  SHUTDOWN_WAIT_SEC=120         maximum wait for a quiet site before the system shuts down, in seconds (service of --install-service)"
+
 msgid "  WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)"
 msgstr "  WAIT_SEC=                     maximum wait for a quiet site, in seconds (empty: delays by profile below; 0 = a single check)"
 
@@ -999,6 +1002,9 @@ msgstr "  --stop-only                  stop Odoo cleanly WITHOUT restarting it (
 
 msgid "  --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur"
 msgstr "  --stop-postgresql            like --stop-only, and also stops PostgreSQL after Odoo (service PG_SERVICE); nothing is restarted: for a clean stop before stopping the container or the server"
+
+msgid "  --install-service           installer le service systemd d'arrêt propre (odoo-update-module-stop.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)"
+msgstr "  --install-service           install the clean-stop systemd service (odoo-update-module-stop.service): stops Odoo then PostgreSQL before the system shuts down; --dry-run shows the unit without writing it; asks for confirmation (--yes: no question)"
 
 msgid "  --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,"
 msgstr "  --restart-postgresql         like --restart-only, and also restarts PostgreSQL between the stop and the start of Odoo (setting that needs it,"
@@ -1228,3 +1234,66 @@ msgstr "PostgreSQL:"
 
 msgid "(arrêté à la fin, sans redémarrage)"
 msgstr "(stopped at the end, not restarted)"
+
+msgid "Installation du service d'arrêt propre"
+msgstr "Installing the clean-stop service"
+
+msgid "odoo-update-module-stop.service"
+msgstr "odoo-update-module-stop.service"
+
+msgid "Service d'arrêt propre : "
+msgstr "Clean-stop service: "
+
+msgid "unité à écrire dans "
+msgstr "unit to write to "
+
+msgid " :"
+msgstr "  :"
+
+msgid "écrire "
+msgstr "write "
+
+msgid ", systemctl daemon-reload, systemctl enable --now "
+msgstr ", systemctl daemon-reload, systemctl enable --now "
+
+msgid "unité déjà installée et à jour : "
+msgstr "unit already installed and up to date: "
+
+msgid " existe et sera remplacé"
+msgstr " exists and will be replaced"
+
+msgid "  Écrire "
+msgstr " Write "
+
+msgid " et l'activer ? [o/N] "
+msgstr " and enable it? [y/N] "
+
+msgid "confirmation requise : lancer dans un terminal, ou ajouter --yes"
+msgstr "confirmation required: run it in a terminal, or add --yes"
+
+msgid "installation annulée, rien n'a été écrit"
+msgstr "installation cancelled, nothing was written"
+
+msgid "écriture impossible : "
+msgstr "cannot write: "
+
+msgid "unité écrite : "
+msgstr "unit written: "
+
+msgid "systemctl daemon-reload a échoué"
+msgstr "systemctl daemon-reload failed"
+
+msgid "systemd-analyze signale un problème avec "
+msgstr " systemd-analyze reports a problem with "
+
+msgid " (voir systemd-analyze verify)"
+msgstr " (see systemd-analyze verify)"
+
+msgid "activation impossible : "
+msgstr "cannot enable: "
+
+msgid " activé : Odoo puis PostgreSQL seront arrêtés proprement à l'arrêt du système"
+msgstr " enabled: Odoo then PostgreSQL will be stopped cleanly when the system shuts down"
+
+msgid " n'est pas activé après l'installation"
+msgstr " is not enabled after the installation"
