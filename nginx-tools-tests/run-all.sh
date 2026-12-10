@@ -49,7 +49,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.212.20261209.222045"
+readonly SCRIPT_VERSION="1.213.20261209.223930"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -163,20 +163,6 @@ installer_manquants() {
     fi
     return 0
 }
-# Software the TESTS need (rule of 2026-12-09, apps/_requis.sh, as for the programs): checked at startup, installed after one
-# question (root, terminal); without a terminal or without root, one line with the command, at most once a day. The tests
-# then run with what is installed: a test never skips a package that run-all.sh can install itself.
-if [[ -r "$PROG_DIR/apps/_requis.sh" ]] && (( ! LISTE_SEULE )); then
-    # shellcheck source=/dev/null  # library shipped next to the program
-    . "$PROG_DIR/apps/_requis.sh"
-    requis_verifier "run-all.sh" \
-        "mawk:mawk:tests awk (mawk)|awk tests (mawk)" \
-        "gawk:gawk:tests awk (gawk)|awk tests (gawk)" \
-        "busybox:busybox:tests awk (BusyBox)|awk tests (BusyBox)" \
-        "age:age:tests de odoo-backup (chiffrement)|odoo-backup tests (encryption)" \
-        "age-keygen:age:tests de odoo-backup (clés)|odoo-backup tests (keys)" \
-        "rsync:rsync:tests de odoo-backup (copie distante)|odoo-backup tests (remote copy)"
-fi
 if (( INSTALLER_MANQUANTS )); then
     installer_manquants shellcheck shellcheck
     installer_manquants ruff ruff ruff
@@ -209,6 +195,39 @@ elif [[ -r "$PROG_DIR/apps/_profile.py" ]] && command -v python3 >/dev/null 2>&1
     if [[ -n "$detecte" ]]; then ENV_APP=${detecte%%|*}; ENV_LABEL=${detecte#*|}; ENV_ORIGINE="détecté automatiquement"; fi
 fi
 if (( TOUS_ENVIRONNEMENTS )); then ENV_ORIGINE="${ENV_ORIGINE:+$ENV_ORIGINE ; }tous les environnements demandés (--all-environments)"; fi
+
+# Software the TESTS need (rule of 2026-12-09, apps/_requis.sh, as for the programs): checked at startup, installed after one
+# question (root, terminal); without a terminal or without root, one line with the command, at most once a day. The tests
+# then run with what is installed: a test never skips a package that run-all.sh can install itself.
+# 1.213: the same single question also covers the software of the programs that step 6 runs on THIS server (Odoo:
+# app-health-check.py, which runs nginx-hardening.sh --check, which runs nginx-link-page.sh --check). Their entries are read in
+# their own requirement call, so the list follows the programs. Step 6 then runs them with NGINX_TOOLS_INSTALL=no: no question
+# in the middle of its output (qrencode was asked there, at the end of the run).
+requis_des_programmes() {     # requis_des_programmes FILE...: the "COMMAND:PACKAGE:reason" entries of the requirement call of each program
+    local p
+    for p in "$@"; do
+        [[ -r "$PROG_DIR/$p" ]] || continue
+        grep -E 'requis_verifier "|"--program"' "$PROG_DIR/$p" | grep -oE '"[A-Za-z0-9._+-]+:[a-z0-9.+-]+:[^"]*"' | tr -d '"'
+    done | sort -u -t: -k1,1
+}
+PROGRAMMES_ETAPE6=()
+case "$ENV_APP" in
+    odoo) PROGRAMMES_ETAPE6=(app-health-check.py nginx-hardening.sh nginx-link-page.sh) ;;
+esac
+REQUIS_ETAPE6=()
+if (( ${#PROGRAMMES_ETAPE6[@]} > 0 )); then mapfile -t REQUIS_ETAPE6 < <(requis_des_programmes "${PROGRAMMES_ETAPE6[@]}"); fi
+if [[ -r "$PROG_DIR/apps/_requis.sh" ]] && (( ! LISTE_SEULE )); then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$PROG_DIR/apps/_requis.sh"
+    requis_verifier "run-all.sh" \
+        "mawk:mawk:tests awk (mawk)|awk tests (mawk)" \
+        "gawk:gawk:tests awk (gawk)|awk tests (gawk)" \
+        "busybox:busybox:tests awk (BusyBox)|awk tests (BusyBox)" \
+        "age:age:tests de odoo-backup (chiffrement)|odoo-backup tests (encryption)" \
+        "age-keygen:age:tests de odoo-backup (clés)|odoo-backup tests (keys)" \
+        "rsync:rsync:tests de odoo-backup (copie distante)|odoo-backup tests (remote copy)" \
+        ${REQUIS_ETAPE6[@]+"${REQUIS_ETAPE6[@]}"}
+fi
 
 # Test modules: the ENVIRONNEMENT = "..." label of each one (commun, odoo, bbb) decides whether it runs on this server.
 MODULES=(); MODULES_ECARTES=(); ECARTES_ENV=""
@@ -578,7 +597,7 @@ titre "6) Contrôles du serveur réel, en lecture seule (${ENV_LABEL:-environnem
 # For information: the state of a server is not a defect of the code, so nothing here enters the verdict.
 controle_reel() {          # controle_reel LABEL COMMAND...: [OK]/[ATTN]/[FAIL] lines of the output, in a summary
     local libelle="$1" sortie n_fail n_attn; shift
-    sortie=$(timeout --foreground 300 "$@" 2>&1) || true
+    sortie=$(NGINX_TOOLS_INSTALL=no timeout --foreground 300 "$@" 2>&1 </dev/null) || true     # 1.213: software asked at startup
     n_fail=$(printf '%s\n' "$sortie" | grep -cE '^\s*(\x1b\[[0-9;]*m)?\[(FAIL|ÉCHEC)\]' || true)
     n_attn=$(printf '%s\n' "$sortie" | grep -cE '^\s*(\x1b\[[0-9;]*m)?\[ATTN\]' || true)
     echo "  [INFO]  $libelle : $n_fail échecs, $n_attn avertissements sur ce serveur"

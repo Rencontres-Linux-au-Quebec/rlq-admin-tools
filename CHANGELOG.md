@@ -12852,6 +12852,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.213.20261209.223930 - One question at startup also covers the software of the step 6 programs (qrencode, dig, curl...)
+
+- Motif: the run of 2026-12-09 22:13 asked "Logiciel manquant pour nginx-link-page.sh : qrencode ... [o/N]" at the very end, in the middle of a line of step 6, and not with age and rsync at startup. The user asked that all the missing software be asked once, at the beginning.
+- Changes: nginx-tools-tests/run-all.sh: new function requis_des_programmes() reads the "COMMAND:PACKAGE:reason" entries of the requirement call of the programs step 6 runs (Odoo: app-health-check.py, nginx-hardening.sh, nginx-link-page.sh: curl, dig, host, openssl, qrencode); they are added to the requis_verifier call of startup, now placed after the detection of the environment. controle_reel() runs step 6 with NGINX_TOOLS_INSTALL=no and stdin from /dev/null.
+- Bugs corrected: symptom: a [o/N] question at the end of the run, mixed with the [INFO] line of step 6. Diagnosis: run-all.sh asked only for the software of the tests; step 6 runs app-health-check.py, which runs nginx-hardening.sh --check, which runs nginx-link-page.sh --check, and that program asked for its own missing package on the terminal. Correction: the entries are asked at startup with the others; step 6 never asks.
+- Guards and edge cases: the entries are read from the programs, so a package added to one of them is asked without changing run-all.sh; a program absent from the folder is skipped; same command listed by two programs: asked once; BigBlueButton or unknown environment: no extra entry (apps/_bbb.py has no requirement call); --list asks nothing, as before.
+- Checks: bash -n and ShellCheck 0.11.0 (-x): OK; requis_des_programmes on the three programs gives curl, dig, host, openssl, qrencode; run-all.sh --list; test_requis, test_i18n, test_conventions.
+- Action required: none. The next run asks for qrencode (and any other missing package) in the single question at startup.
+
 ### 1.212.20261209.222045 - System files: only NEW test traces count; old test rows removed from the real results table
 
 - Motif: the run of 2026-12-09 22:13 on the Odoo server again reported "la suite de tests a ÉCRIT 1 fichiers du système : /var/lib/nginx-tools/resultats-ip.sqlite", while stats_runner.py 1.4 named no test.
