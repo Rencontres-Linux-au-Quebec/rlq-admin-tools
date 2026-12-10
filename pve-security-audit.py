@@ -71,7 +71,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.27.20261209.193645"
+__version__ = "1.28.20261209.210351"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -202,11 +202,19 @@ TRIVY_ERR_LINES = ("if [ $rc -ne 0 ]; then { grep -E 'FATAL|ERROR' /tmp/pve-triv
 # On failure, the free space of /var/tmp and of the Trivy cache is printed as TRIVY_SPACE <path> <MB>.
 TRIVY_DB = ("rc=1; repo=; : > /tmp/pve-trivy.err; for repo in %s; do "
             "TMPDIR=/var/tmp trivy image --download-db-only --no-progress --db-repository \"$repo\" "
-            ">/dev/null 2>>/tmp/pve-trivy.err; rc=$?; [ $rc -eq 0 ] && break; done; "
+            ">/dev/null 2>>/tmp/pve-trivy.err; rc=$?; [ $rc -eq 0 ] && break; "
+            "grep -q 'no space left on device' /tmp/pve-trivy.err && break; done; "
             "echo TRIVY_DB_RC=$rc; echo \"TRIVY_DB_REPO=$repo\"; "
             "if [ $rc -ne 0 ]; then mkdir -p \"${HOME:-/root}/.cache\"; for d in /var/tmp \"${HOME:-/root}/.cache\"; do "
             "df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" 'NR==2 {print \"TRIVY_SPACE \" d \" \" $4}'; done; fi; "
             + TRIVY_ERR_LINES)
+# 1.28: free space (MB) of the Trivy temporary folder and of its cache, checked BEFORE Trivy is installed or its
+# database downloaded: TRIVY_SPACE <path> <MB>, one line per folder.
+TRIVY_CACHE = "${XDG_CACHE_HOME:-${HOME:-/root}/.cache}"
+TRIVY_SPACE_PROBE = ("mkdir -p \"%s\" 2>/dev/null; for d in /var/tmp \"%s\"; do "
+                     "df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" 'NR==2 {print \"TRIVY_SPACE \" d \" \" $4}'; done; true"
+                     % (TRIVY_CACHE, TRIVY_CACHE))
+TRIVY_MIN_FREE_MB = 1500
 # 1.26: wrappers that Trivy repeats before the real cause of an error ("init error: DB error: ...").
 TRIVY_WRAPPERS = re.compile(r"^(FATAL\s+)?(Fatal error(\s+run error)?|run error|init error|DB error|OCI artifact error|oci download error|"
                             r"download error|failed to download vulnerability DB)$", re.I)
@@ -382,6 +390,14 @@ MESSAGES = {
     "docker_db_error": ("présent, images non analysées : base de vulnérabilités Trivy non téléchargée (cause dans les avertissements)",
                         "present, images not scanned: Trivy vulnerability database not downloaded (cause in the warnings)"),
     "trivy_low_space": ("espace disque faible : %s", "low disk space: %s"),
+    "docker_no_space": ("présent, images non analysées : espace disque insuffisant pour Trivy (voir les avertissements)",
+                        "present, images not scanned: not enough disk space for Trivy (see the warnings)"),
+    "warn_trivy_no_space": ("Analyse Docker sautée sur %s : espace disque insuffisant (%s ; minimum TRIVY_MIN_FREE_MB=%d MB). "
+                            "Trivy n'a rien téléchargé. Libérer de l'espace (ex. apt-get clean, journalctl --vacuum-size=200M, "
+                            "docker system prune) puis relancer l'audit",
+                            "Docker scan skipped on %s: not enough disk space (%s; minimum TRIVY_MIN_FREE_MB=%d MB). "
+                            "Trivy downloaded nothing. Free some space (e.g. apt-get clean, journalctl --vacuum-size=200M, "
+                            "docker system prune), then run the audit again"),
     "score_docker": ("images Docker avec failles critiques ou hautes corrigeables", "Docker images with fixable critical or high vulnerabilities"),
     "restart_none": ("aucun", "none"),
     "restart_why": ("Chacun utilise encore un fichier remplacé par une mise à jour",
@@ -880,6 +896,12 @@ class Settings:
         self.docker_scan = CONFIG.booleen(cfg.get("DOCKER_SCAN", "yes"), True)
         self.trivy_install = CONFIG.booleen(cfg.get("TRIVY_INSTALL", "yes"), True)
         # 1.26: Trivy database repositories tried in turn (only registry names and paths are accepted).
+        try:                                     # 1.28: free space needed before Trivy runs
+            self.trivy_min_free_mb = int(cfg.get("TRIVY_MIN_FREE_MB", str(TRIVY_MIN_FREE_MB)).strip() or TRIVY_MIN_FREE_MB)
+        except ValueError:
+            raise ConfigError("TRIVY_MIN_FREE_MB must be a number of MB")
+        if self.trivy_min_free_mb < 0:
+            raise ConfigError("TRIVY_MIN_FREE_MB must be 0 or more")
         self.trivy_db_repositories = split_list(cfg.get("TRIVY_DB_REPOSITORIES", TRIVY_DB_REPOSITORIES))
         for repository in self.trivy_db_repositories:
             if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]*$", repository):
@@ -1149,6 +1171,19 @@ class Target:
         self.docker["present"] = True
         images = sorted({line[len("IMAGE "):] for line in out.splitlines() if line.startswith("IMAGE ")})
         trivy = "TRIVY=1" in out.splitlines()
+        if settings.docker_scan and settings.trivy_min_free_mb:
+            # 1.28: disk space checked first; when it is too low, nothing is installed nor downloaded (in 1.26 and 1.27
+            # each repository was tried and each failed with "no space left on device").
+            try:
+                _, space, _ = self.run(TRIVY_SPACE_PROBE, 120)
+                low = trivy_low_space(space, settings.trivy_min_free_mb)
+            except CommandError:
+                low = ""
+            if low:
+                self.docker["trivy"] = trivy
+                self.docker["no_space"] = low
+                self.notes.append(tr("warn_trivy_no_space", self.name, low, settings.trivy_min_free_mb))
+                return
         if not trivy and settings.trivy_install:
             _, out, _ = self.run(TRIVY_INSTALL, 1800)
             code = parse_kv(out).get("TRIVY_INSTALL_RC", "1")
@@ -2544,7 +2579,9 @@ def render_target(target):
         lines.append(row(tr("label_applied"), tr("applied_result", count, code) if count else tr("applied_none")))
     if target.docker["present"]:
         docker = target.docker
-        if not docker["trivy"]:
+        if docker.get("no_space"):             # 1.28: checked before Trivy is installed or run
+            value = tr("docker_no_space")
+        elif not docker["trivy"]:
             value = tr("docker_no_trivy")
         elif not docker["scanned"]:
             value = tr("docker_not_scanned")
@@ -3067,10 +3104,6 @@ def main(argv=None):
         except (OSError, smtplib.SMTPException, ssl.SSLError) as exc:
             warnings.append(tr("email_failed", exc))
 
-    sys.stdout.flush()                         # 1.26: the warnings come after the report, also when the output is piped
-    for warning in warnings:
-        print("WARNING: " + warning, file=sys.stderr)
-
     if args.format == "json":
         shown_ids = set(displayed_cve_ids(targets)) | {cve["id"] for cve in watch}
         document = {
@@ -3093,6 +3126,10 @@ def main(argv=None):
         print(colorize_report(text) if USE_COLOR else text, end="")
         if report_path:
             print(tr("report_written", report_path))
+    # 1.28: the WARNING lines come after the report (in 1.26 they were printed before it, the report being printed later)
+    sys.stdout.flush()
+    for warning in warnings:
+        print("WARNING: " + warning, file=sys.stderr)
 
     restart_phase(targets, settings, args, report_path)          # 1.17: after the report, the question per machine
     if unreachable:

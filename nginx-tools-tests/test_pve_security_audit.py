@@ -373,6 +373,34 @@ class TrivyDatabase(Base):
         self.assertEqual(self.p.trivy_low_space("TRIVY_SPACE /var/tmp 512\nTRIVY_SPACE /root/.cache 90000\n"),
                          "/var/tmp 512 MB")
 
+    def collect_with_space(self, free_mb):
+        """1.28: collect_docker with canned outputs; returns the commands run."""
+        settings = self.p.Settings({"TRIVY_MIN_FREE_MB": "1500"}, [])
+        commands = []
+
+        def run(command, timeout=None):
+            commands.append(command)
+            if command == self.p.DOCKER_PROBE:
+                return 0, "DOCKER=1\nTRIVY=0\nIMAGE redis:7\n", ""
+            if command == self.p.TRIVY_SPACE_PROBE:
+                return 0, "TRIVY_SPACE /var/tmp %d\nTRIVY_SPACE /root/.cache %d\n" % (free_mb, free_mb), ""
+            return 0, "TRIVY_INSTALL_RC=1\n", ""
+        self.target.run = run
+        self.target.notes = []
+        self.target.collect_docker(settings)
+        return commands
+
+    def test_low_space_stops_before_install_and_download(self):
+        commands = self.collect_with_space(245)
+        self.assertEqual(commands, [self.p.DOCKER_PROBE, self.p.TRIVY_SPACE_PROBE])
+        self.assertEqual(self.target.docker["no_space"], "/var/tmp 245 MB, /root/.cache 245 MB")
+        self.assertIn("TRIVY_MIN_FREE_MB=1500", self.target.notes[0])
+
+    def test_enough_space_goes_on(self):
+        commands = self.collect_with_space(20000)
+        self.assertIn(self.p.TRIVY_INSTALL, commands)
+        self.assertNotIn("no_space", self.target.docker)
+
     def test_invalid_repository_refused(self):
         with self.assertRaises(self.p.ConfigError):
             self.p.Settings({"TRIVY_DB_REPOSITORIES": "ghcr.io/x;rm -rf /"}, [])
