@@ -12832,6 +12832,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.211.20261209.214009 - Catalogue of the software the tests install (age, age-keygen, rsync)
+
+- Motif: the 1.210 check of the software passed the i18n test with a failure (the messages of the three packages were missing from lang/run-all.en.po). The server run also showed that age was not installed: the message "[ATTN] ... apt-get install -y age" appears only outside a root terminal, as CLAUDE.md section 6 bis requires; the question [o/N] is asked only in a root terminal.
+- Changes: lang/run-all.en.po: three msgid entries, exact text of the requirement messages of run-all.sh (age, age-keygen, rsync). nginx-tools-tests/run-all.sh 1.211 (version only).
+- Bugs corrected: symptom: test_i18n.Catalogues.test_catalogue_de_chaque_programme_bash fails with "age:age:tests de odoo-backup (chiffrement)". Diagnosis: the extractor reads the full argument of requis_verifier, and the catalogue has no entry for it. Correction: the entries are added, as in odoo-backup.en.po.
+- Guards and edge cases: no behaviour change in run-all.sh; the messages stay bilingual (msgstr identical to msgid, as for odoo-backup).
+- Checks: test_i18n Catalogues (see the PR).
+- Action required: run run-all.sh as root in a terminal (without a pipe) to get the question that installs the missing packages. Without a terminal, the program only prints the command.
+
 ### 1.210.20261209.211445 - The tests install their own software (awk, age, rsync) through apps/_requis.sh
 
 - Motif: the full run of run-all.sh on the Odoo server skips the tests of odoo-backup ("root, age and rsync needed") and the awk tests that need gawk or BusyBox. The user had to install the packages by hand. Each program installs its own missing software; the test runner must do the same for the tests.

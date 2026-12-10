@@ -374,3 +374,12 @@ msgstr " modules or test classes (only those that ran awk during the first pass)
 
 msgid " : aucun module n'exécute awk"
 msgstr ": no module runs awk"
+
+msgid "age:age:tests de odoo-backup (chiffrement)|odoo-backup tests (encryption)"
+msgstr "age:age:tests de odoo-backup (chiffrement)|odoo-backup tests (encryption)"
+
+msgid "age-keygen:age:tests de odoo-backup (clés)|odoo-backup tests (keys)"
+msgstr "age-keygen:age:tests de odoo-backup (clés)|odoo-backup tests (keys)"
+
+msgid "rsync:rsync:tests de odoo-backup (copie distante)|odoo-backup tests (remote copy)"
+msgstr "rsync:rsync:tests de odoo-backup (copie distante)|odoo-backup tests (remote copy)"
