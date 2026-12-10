@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.248.20261209.075247"
+__version__ = "1.249.20261209.205728"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -8166,7 +8166,13 @@ def audit_verdict(ip, app_args=()):
 
 
 REPEAT_MIN = seuil_commun("REPEAT_MIN", 2)            # past fail2ban bans from which an address is "often banned" (same threshold as nginx-log-audit.sh: "recidivism")
-BAN_DELAY = 10              # seconds left to answer the ban proposal; without an answer, the tracking continues
+try:                                                                              # seconds left to answer the ban proposal; without an answer, the tracking continues
+    BAN_DELAY = float(os.environ.get("APP_LOG_LIVE_BAN_DELAY", "10"))         # APP_LOG_LIVE_BAN_DELAY: the tests use a shorter delay
+except ValueError:
+    BAN_DELAY = 10.0
+if BAN_DELAY <= 0:
+    BAN_DELAY = 10.0
+BAN_DELAY = int(BAN_DELAY) if BAN_DELAY == int(BAN_DELAY) else BAN_DELAY
 KEYS = {b"\x07": "g", b"\x14": "t", b"\r": "enter", b"\n": "enter"}      # Ctrl-G: dashboard; Ctrl-T: only what changed since the last time; Enter: status bar with the time (1.162)
 # Simple keys of the menu (? or h): toggles and settings of the command-line options, and a few commands
 MENU_KEYS = {b"?": "legend", b"h": "help", b"i": "i", b"m": "m", b"n": "n", b"r": "r", b"s": "s", b"v": "v", b"d": "dns", b"t": "dnst", b"H": "H", b"o": "o", b"V": "V",
