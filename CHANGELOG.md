@@ -8866,6 +8866,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.68.20261209.195530 - Test isolation: the Let's Encrypt certificates and the Odoo configuration of the host are not read by the tests
+
+- Motif: the full run of run-all.sh on the Odoo server fails test_nginx_link_page.Configuration.test_chemin_relatif_sans_base_refuse ("aucune page" printed, no LINK_1_URL error) and Installation.test_151_liens_reserves_aux_membres_odoo (returncode 0 instead of an error). The server has a single certificate in /etc/letsencrypt/live and a real Odoo configuration.
+- Changes: nginx-tools-tests/test_nginx_link_page.py, Base.lancer: the default environment sets NGINX_LINK_PAGE_LETSENCRYPT_DIR to an absent directory and ODOO_CONF_PATHS to an absent file. Tests that need them still override them. nginx-link-page.sh: version only.
+- Bugs corrected: symptom: with one certificate on the machine, the program takes https://NAME/ as SITE_BASE_URL, so a relative LINK_1_URL is valid and the expected error is missing. Diagnosis: reproduced with a fake certificate in /etc/letsencrypt/live: the original test fails with the same message as on the server. Correction: the tests no longer read the host.
+- Guards and edge cases: the tests that check the certificate or the Odoo address keep their own overrides (self.certificat, ODOO_CONF_PATHS in the Odoo tests).
+- Checks: test_nginx_link_page (module) run; test_chemin_relatif_sans_base_refuse and test_151_liens_reserves_aux_membres_odoo OK with and without a fake certificate.
+- Action required: none.
+
 ### 1.67.20261209.075247 - Missing software installed after a question
 
 - Title: at startup the program checks curl, openssl and qrencode and offers to install the missing ones (apps/_requis.sh).
