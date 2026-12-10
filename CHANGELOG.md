@@ -4322,6 +4322,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## host-perf-audit.py
 
+### 1.37.20261209.163743 - Config history regenerated for the REPO keys documented in 1.36
+
+- Motif: the full run of run-all.sh on the Odoo server fails test_config_commune.FusionAncienModele.test_historique_contient_les_modeles_actuels for doc/en and doc/fr host-perf-audit.conf.example: the comments added in 1.36 (REPO_ODOO_DIR and --repo-init) are not in the configuration history.
+- Changes: doc/conf-history/host-perf-audit.history: three fingerprints added with python3 apps/_config.py --history host-perf-audit. host-perf-audit.py: version only.
+- Bugs corrected: symptom: two subtests fail with "Lists differ" (one per language). Diagnosis: the history of a model is updated only by --history, which was not run with the 1.36 change. Correction: the history is regenerated; no line removed.
+- Guards and edge cases: the history is a list of fingerprints; the diff adds three lines and removes none.
+- Checks: test_config_commune OK (33 tests); test_conventions OK (35 tests).
+- Action required: none.
+
 ### 1.36.20261209.130433 - Test fixes: REPO_ODOO_DIR and --repo-init documented, English message catalogue
 
 - Motif: the full run of run-all.sh fails on main for host-perf-audit: the options --repo-init and --repo-odoo-dir and the key REPO_ODOO_DIR (added in 1.34 and 1.35) are missing from the configuration models, and the French catalogue still has the former text of the --yes help.
