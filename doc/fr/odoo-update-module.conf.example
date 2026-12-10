@@ -73,8 +73,10 @@
 # idem si l'activité est faible (moins de LOW_REQUESTS requêtes dans la fenêtre)
 #WAIT_CONNECTED_LOW=3
 # --check-activity : état du site maintenant (visiteurs, écritures HTTP, PostgreSQL), sans rien changer : 0 = calme, 3 = occupé
-# --wait-quiet : délai fixe d'attente d'un site calme, en minutes (0 = un seul contrôle) ; vide (défaut) : délais selon le profil ci-dessous
-#WAIT_QUIET=
+# --wait-sec : attente maximale d'un site calme, en secondes (0 = un seul contrôle) ; vide (défaut) : délais selon le profil
+#WAIT_SEC=
+# SHUTDOWN_WAIT_MIN : attente maximale d'un site calme avant l'arrêt du système, en minutes (service de --install-service ; défaut 180)
+#SHUTDOWN_WAIT_MIN=180
 # préchauffer le cache d'Odoo après le redémarrage (odoo-warmup.py : pages publiques, derniers événements et sondages, administration) ; no = --no-warmup
 #WARMUP=yes
 # une écriture de l'administration d'Odoo (call_kw : web_save, action_...) terminée depuis plus de N secondes ne bloque plus la mise à jour, sauf si

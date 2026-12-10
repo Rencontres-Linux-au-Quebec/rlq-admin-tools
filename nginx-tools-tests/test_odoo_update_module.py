@@ -19,6 +19,7 @@ case "$1" in
   show) shift; nom="${2:-}"; [ "$1" = "-p" ] && nom="$2"; cat "$D/prop.$nom" 2>/dev/null; exit 0 ;;
   is-active) cat "$D/etat" 2>/dev/null || echo inactive; [ "$(cat "$D/etat" 2>/dev/null)" = active ] ;;
   stop) echo inactive > "$D/etat" ;;
+  is-enabled) echo enabled ;;
   start) [ -e "$D/demarrage_impossible" ] && exit 1; echo active > "$D/etat" ;;
 esac
 '''
@@ -97,11 +98,11 @@ class OdooUpdateModule(EnvTest):
     def test_199_attente_annulee_meme_avec_force_busy_si_ecriture(self):
         self._journal_exemple()
         occupe = self._epoch("2026-10-22 16:09:00 UTC")
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=occupe)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=occupe)
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)
         self.assertNotIn("systemctl stop erplibre_erplibre.service", self.appels())          # nothing was stopped
-        rc, out, err = self.lancer("--wait-quiet", "0", "--force-busy", ODOO_UPDATE_MODULE_NOW=occupe)     # 1.17: une ECRITURE bloque toujours
+        rc, out, err = self.lancer("--wait-sec", "0", "--force-busy", ODOO_UPDATE_MODULE_NOW=occupe)     # 1.17: une ECRITURE bloque toujours
         self.assertEqual(rc, 3, out + err)
         self.assertNotIn("systemctl stop erplibre_erplibre.service", self.appels())
 
@@ -122,13 +123,13 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 3, out + err)                     # 1.39: LIGHT_WRITES_WAIT=yes (default): the chat delays the update
         self.assertIn("écritures légères", out)
         self.assertNotIn("écritures HTTP (POST", out)
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)                           # still busy at the end of the wait: cancelled, nothing stopped
         self.write("etc/odoo-update-module.conf", "LIGHT_WRITES_WAIT=no\n")
         rc, out, err = self.lancer("--check-activity", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertEqual(rc, 0, out + err)                     # 1.32: LIGHT_WRITES_WAIT=no: a note only
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertNotIn("ANNULÉE", out, out + err)
         self.assertIn("site calme", out)
 
@@ -141,7 +142,7 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 3, out + err)
         self.assertIn("1 visiteurs actifs (connectés à Odoo ou en écriture)", out)
         self.assertIn("leur session n'est pas coupée", out)
-        rc, out, err = self.lancer("--wait-quiet", "0")
+        rc, out, err = self.lancer("--wait-sec", "0")
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)
         self.assertNotIn("systemctl stop erplibre_erplibre.service", self.appels())
@@ -152,7 +153,7 @@ class OdooUpdateModule(EnvTest):
 
     def test_226_vraie_ecriture_bloque_toujours_et_light_writes(self):
         maintenant = self._journal_post("/survey/submit/abc/def", "/bus/has_missed_notifications")
-        rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+        rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
         self.assertEqual(rc, 3, out + err)
         self.assertIn("ANNULÉE", out)
         self.assertIn("/survey/submit", out)
@@ -183,7 +184,7 @@ class OdooUpdateModule(EnvTest):
         for ecriture in ("/web/dataset/call_kw/res.partner/web_save", "/web/dataset/call_kw/res.partner/unlink", "/xmlrpc/2/object",
                          "/web/dataset/call_kw/project.task/action_done"):
             maintenant = self._journal_post(ecriture, *lectures)
-            rc, out, err = self.lancer("--wait-quiet", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
+            rc, out, err = self.lancer("--wait-sec", "0", ODOO_UPDATE_MODULE_NOW=maintenant)
             self.assertEqual(rc, 3, ecriture + out + err)
             self.assertIn("ANNULÉE", out, ecriture)
 
@@ -289,6 +290,83 @@ class OdooUpdateModule(EnvTest):
         self.assertRegex(out, r"Durées :.*arrêt \d+ s · mise à jour des modules \d+ s · démarrage \d+ s · première réponse")
         self.assertIn("Site coupé :", out)
         self.assertTrue(any(l.startswith("curl ") and "127.0.0.1:10000/web/login" in l for l in self.appels()))
+
+    def test_2_1_stop_only_arrete_sans_redemarrer(self):
+        """2.1 --stop-only : attente d'un site calme, arrêt, puis fin : Odoo n'est pas redémarré, aucun module n'est touché, PostgreSQL intact."""
+        rc, out, err = self.lancer("--stop-only")
+        self.assertEqual(rc, 0, out + err)
+        a = self.appels()
+        self.assertIn("systemctl stop erplibre_erplibre.service", a)
+        self.assertFalse([l for l in a if l.startswith("systemctl start")])                  # Odoo stays stopped
+        self.assertFalse([l for l in a if l.startswith("odoo ")])                             # no update of the modules
+        self.assertNotIn("systemctl restart postgresql", a)
+        self.assertIn("arrêt terminé", out)
+        self.assertIn("aucun (arrêt seulement)", out)
+
+    def test_2_1_stop_only_incompatible_avec_restart_postgresql(self):
+        """2.1 --stop-only et --restart-postgresql ensemble : refusé avant toute action."""
+        rc, out, err = self.lancer("--stop-only", "--restart-postgresql")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("incompatibles", err)
+        self.assertFalse([l for l in self.appels() if l.startswith("systemctl stop")])
+
+    def test_2_2_stop_postgresql_arrete_odoo_puis_postgresql(self):
+        """2.2 --stop-postgresql : Odoo arrêté, puis PostgreSQL arrêté dans cet ordre ; rien n'est démarré, aucun module n'est touché."""
+        rc, out, err = self.lancer("--stop-postgresql")
+        self.assertEqual(rc, 0, out + err)
+        a = self.appels()
+        self.assertLess(a.index("systemctl stop erplibre_erplibre.service"), a.index("systemctl stop postgresql"))
+        self.assertFalse([l for l in a if l.startswith("systemctl start")])
+        self.assertFalse([l for l in a if l.startswith("odoo ")])
+        self.assertIn("arrêt terminé", out)
+
+    def test_2_3_install_service_simulation(self):
+        """2.3 --install-service --dry-run : l'unité est affichée avec ExecStop (--stop-postgresql), rien n'est écrit ni activé."""
+        rc, out, err = self.lancer("--install-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("ExecStop=", out)
+        self.assertIn("--stop-postgresql", out)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "units", "odoo-update-module-stop.service")))
+        self.assertFalse([l for l in self.appels() if "enable" in l])
+
+    def test_2_3_install_service_ecrit_l_unite(self):
+        """2.3 --install-service --yes : l'unité est écrite dans le dossier demandé, daemon-reload puis activation."""
+        os.makedirs(os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+        contenu = open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read()
+        self.assertIn("ExecStop=", contenu)
+        self.assertIn("--stop-postgresql --wait-sec 10800", contenu)     # 180 minutes by default
+        self.assertIn("After=erplibre_erplibre.service postgresql.service", contenu)
+        a = self.appels()
+        self.assertIn("systemctl daemon-reload", a)
+        self.assertTrue([l for l in a if l.startswith("systemctl enable --now odoo-update-module-stop.service")])
+
+    def test_2_4_remove_service_supprime_l_unite(self):
+        """2.4 --remove-service --yes : l'unité écrite par --install-service est désactivée et supprimée ; sans --yes et sans terminal : refusé."""
+        os.makedirs(os.path.join(self.d, "units"))
+        dossier = os.path.join(self.d, "units")
+        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 0, out + err)
+        rc, out, err = self.lancer("--remove-service", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 1, out + err)                                                    # no terminal, no --yes: refused
+        self.assertTrue(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
+        rc, out, err = self.lancer("--remove-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
+        a = self.appels()
+        self.assertTrue([l for l in a if l.startswith("systemctl disable --now odoo-update-module-stop.service")])
+
+    def test_2_4_remove_service_sans_unite_et_incompatible(self):
+        """2.4 --remove-service sans unité : rien à faire, rc 0 ; --install-service avec --remove-service : refusé."""
+        dossier = os.path.join(self.d, "units")
+        os.makedirs(dossier)
+        rc, out, err = self.lancer("--remove-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("aucune unité à supprimer", out)
+        rc, out, err = self.lancer("--install-service", "--remove-service")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("incompatibles", err)
 
     def test_134_redemarrage_seulement(self):
         """1.34 --restart-only : arrêt puis démarrage, aucune mise à jour de module, aucune copie des modules, durées affichées."""
@@ -807,11 +885,11 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         a = self.appels()
         self.assertLess(a.index("sleep 0"), a.index("systemctl stop erplibre_erplibre.service"))
 
-    def test_site_calme_aucune_attente_et_wait_quiet_0(self):
+    def test_site_calme_aucune_attente_et_wait_sec_0(self):
         self.journal_nginx(["198.51.100.1"])
         rc, out, err = self.lancer()
         self.assertIn("site calme : aucune écriture HTTP ni en base, aucun utilisateur connecté actif", out)
-        rc, out, err = self.lancer("--wait-quiet", "0")
+        rc, out, err = self.lancer("--wait-sec", "0")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("attente maximale : 0 min", out)   # a single check, no wait
         self.journal_nginx([f"198.51.100.{i}" for i in range(5)])
@@ -936,7 +1014,7 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
     def test_aide_options_1_11_en_ordre_alphabetique(self):
         rc, out, err = self.lancer("--help")
         options = [l.split()[0] for l in out.splitlines() if l.startswith("  --") or l.startswith("  -")]
-        for o in ("--busy-visitors", "--no-rollback", "--wait-quiet"):
+        for o in ("--busy-visitors", "--no-rollback", "--wait-sec"):
             self.assertIn(o, options)
         cles = [o.lstrip("-").split(",")[0] for o in options]
         self.assertEqual([c for c in cles if c not in ("c", "h", "v")], sorted(c for c in cles if c not in ("c", "h", "v")))

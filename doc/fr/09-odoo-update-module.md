@@ -25,7 +25,7 @@ odoo-update-module.sh --help
 
 ## Le site doit être calme
 
-Avant d'arrêter Odoo, le programme vérifie l'activité : visiteurs connectés, écritures HTTP, sessions et verrous de la base. Si le site est occupé, il attend (contrôle toutes les 30 secondes) pendant `--wait-quiet` minutes, puis **annule** la mise à jour sans rien arrêter. Il indique alors qui il attend : les adresses actives, les utilisateurs d'Odoo derrière elles, et le nombre de requêtes.
+Avant d'arrêter Odoo, le programme vérifie l'activité : visiteurs connectés, écritures HTTP, sessions et verrous de la base. Si le site est occupé, il attend (contrôle toutes les 30 secondes) pendant `--wait-sec` secondes (défaut : les délais selon le profil), puis **annule** la mise à jour sans rien arrêter. Il indique alors qui il attend : les adresses actives, les utilisateurs d'Odoo derrière elles, et le nombre de requêtes.
 
 - Les utilisateurs **connectés** ne sont jamais coupés : leur activité récente retarde la mise à jour.
 - Les visiteurs anonymes qui ne font que lire ne la retardent pas.
@@ -77,7 +77,7 @@ Le journal de la mise à jour est gardé `LOG_KEEP_DAYS` jours ; son chemin est 
 
 ## Configuration
 
-Fichier : `/etc/default/odoo-update-module.conf`, puis `~/.odoo-update-module.conf`. Clés principales : `ADDONS_DIR`, `BACKUP`, `MODULES`, `ZIP`, `ROLLBACK`, `WARMUP`, `TIMEOUT` (1800 secondes), `VISITOR_WINDOW` (5 minutes), `WAIT_QUIET`, `FORCE_BUSY`, `LANGUAGE`.
+Fichier : `/etc/default/odoo-update-module.conf`, puis `~/.odoo-update-module.conf`. Clés principales : `ADDONS_DIR`, `BACKUP`, `MODULES`, `ZIP`, `ROLLBACK`, `WARMUP`, `TIMEOUT` (1800 secondes), `VISITOR_WINDOW` (5 minutes), `WAIT_SEC`, `FORCE_BUSY`, `LANGUAGE`.
 
 ## Guide par profil
 
@@ -97,7 +97,7 @@ Fichier : `/etc/default/odoo-update-module.conf`, puis `~/.odoo-update-module.co
    odoo-update-module.sh --check-activity
    ```
 
-**Ce que le programme fait avant d'arrêter Odoo** : il attend que le site soit calme. Si des personnes sont connectées, il attend jusqu'à `--wait-quiet` minutes puis annule, sans avoir rien arrêté.
+**Ce que le programme fait avant d'arrêter Odoo** : il attend que le site soit calme. Si des personnes sont connectées, il attend jusqu'à `--wait-sec` secondes (ou les délais selon le profil) puis annule, sans avoir rien arrêté.
 
 ### Administrateur Odoo (root)
 
@@ -115,6 +115,8 @@ sudo odoo-update-module.sh --backup --zip ~/Téléchargements --addons-dir /opt/
 **Les commandes utiles** :
 
 - `--restart-only` : redémarrer Odoo sans mettre à jour (après un changement de configuration).
+- `--stop-only` : arrêter Odoo proprement sans le redémarrer, par exemple juste avant d'arrêter le conteneur.
+- `--stop-postgresql` : comme `--stop-only`, et arrête aussi PostgreSQL après Odoo (pour un arrêt propre avant l'arrêt du conteneur).
 - `--update-list` : mettre à jour la liste des applications, sans arrêter Odoo.
 - `--remove-missing --yes` : retirer de la base les modules dont le code n'est plus sur le disque (icônes en 404 dans le menu).
 
@@ -163,6 +165,10 @@ Options (par ordre alphabétique) :
   --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,
                                p. ex. shared_preload_libraries) ; attend qu'il accepte les connexions avant de relancer Odoo
   --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
+  --stop-only                  arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) : utile juste avant d'arrêter le conteneur ou le serveur ; aucun module n'est touché
+  --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur
+  --install-service           installer le service systemd d'arrêt propre (odoo-update-module-stop.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)
+  --remove-service             désactiver et supprimer le service d'arrêt propre (odoo-update-module-stop.service) écrit par --install-service ; confirmation demandée (--yes : sans question)
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
   --update-list                mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
@@ -171,7 +177,7 @@ Options (par ordre alphabétique) :
   -v, --verbose                afficher chaque commande externe exécutée (systemctl, runuser, odoo, ss)
   --version                    affiche la version et quitte
   --visitor-window MIN         fenêtre de comptage des visiteurs actifs, en minutes (défaut : VISITOR_WINDOW, soit 5)
-  --wait-quiet MIN             délai fixe d'attente d'un site calme, en minutes (WAIT_QUIET) : remplace les deux délais selon le profil ; 0 = un seul contrôle
+  --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : avec --check-activity, attend au plus N s que le site se calme ; à la mise à jour ou au redémarrage, remplace les délais selon le profil ; 0 = un seul contrôle
   --yes                        confirme --remove-missing sans question (sans terminal : obligatoire)
   --zip FILE                   archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; option répétable :
                                plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus
@@ -198,7 +204,7 @@ exécutée ; la ligne de commande l'emporte sur les fichiers) :
   TIMEOUT=1800                  durée maximale de la mise à jour, en secondes
   WAIT=90                       attente maximale du démarrage (service actif, puis port à l'écoute), en secondes
   PG_SERVICE=postgresql         service systemd de PostgreSQL redémarré par --restart-postgresql
-  WAIT_QUIET=                   délai fixe, en minutes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
+  WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
   WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif
   WAIT_CONNECTED_LOW=3          idem si l'activité est faible (moins de LOW_REQUESTS requêtes)
   WAIT_ANONYMOUS=30             attente maximale, en minutes, si seuls des visiteurs non connectés sont actifs

@@ -73,8 +73,10 @@
 # same when activity is low (fewer than LOW_REQUESTS requests in the window)
 #WAIT_CONNECTED_LOW=3
 # --check-activity : state of the site now (visitors, HTTP writes, PostgreSQL), changes nothing: exit 0 = quiet, 3 = busy
-# --wait-quiet: fixed wait for a quiet site, in minutes (0 = a single check); empty (default): delays by profile below
-#WAIT_QUIET=
+# --wait-sec: maximum wait for a quiet site, in seconds (0 = a single check); empty (default): delays by profile
+#WAIT_SEC=
+# SHUTDOWN_WAIT_MIN: maximum wait for a quiet site before the system shuts down, in minutes (service of --install-service; default 180)
+#SHUTDOWN_WAIT_MIN=180
 # préchauffer le cache d'Odoo après le redémarrage (odoo-warmup.py : pages publiques, derniers événements et sondages, administration) ; no = --no-warmup
 #WARMUP=yes
 # a write of the Odoo administration (call_kw: web_save, action_...) over for more than N seconds no longer blocks the update, unless a

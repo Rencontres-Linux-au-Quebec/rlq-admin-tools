@@ -6625,6 +6625,76 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.4.20261210.111043 - --remove-service, shutdown wait in minutes (default 180)
+
+- Title: new option --remove-service disables and removes the clean-stop unit written by --install-service; the wait before a shutdown is now set in minutes (SHUTDOWN_WAIT_MIN, default 180).
+- Reason: the administrator asked for the removal counterpart of --install-service, and for a default shutdown wait of 180 minutes.
+- Changes: odoo-update-module.sh: option --remove-service (REMOVE_SERVICE), function supprimer_service_arret (confirmation as for the install: terminal question or --yes; --dry-run shows what would happen; the unit is disabled with --now, removed, then systemctl daemon-reload); it does not need the Odoo service to be detected, so it works even if the service is gone. --install-service with --remove-service is refused. The configuration key SHUTDOWN_WAIT_SEC (seconds) becomes SHUTDOWN_WAIT_MIN (minutes, default 180); the unit uses --wait-sec (SHUTDOWN_WAIT_MIN x 60) and TimeoutStopSec (that value + 180 s). Tests: two new (removal with refusal then --yes; no unit and incompatible options); the install test checks 10800 s. lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, odoo-update-module.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: a missing unit is not an error; a refusal removes nothing; if disabling fails (already absent) a warning is shown and the file is still removed; only the single unit file is deleted (unlink, not a recursive removal). The 180-minute wait only applies while the site is busy at shutdown; when it is calm the stop is immediate.
+- Checks performed: bash -n; --help order (between --remove-missing and --report-err); test_i18n; the new tests and the install tests (see the pull request).
+- Action required: none for the removal. If SHUTDOWN_WAIT_SEC was set in a configuration file, rename it to SHUTDOWN_WAIT_MIN and give minutes. Caution: the hypervisor may stop a container that takes longer than its own shutdown timeout (for example Proxmox "shutdown timeout"); check that timeout before relying on a long wait.
+
+### 2.3.20261210.105712 - New option --install-service: clean stop of Odoo and PostgreSQL before shutdown
+
+- Title: --install-service writes and enables the systemd unit odoo-update-module-stop.service, which stops Odoo then PostgreSQL before the system shuts down.
+- Reason: the administrator needs the clean stop of Odoo and PostgreSQL to run automatically before the container shuts down, without writing the unit by hand.
+- Changes: odoo-update-module.sh: option --install-service (INSTALL_SERVICE); new function installer_service_arret: builds the unit from the detected service ($SERVICE), PostgreSQL unit (PG_SERVICE) and the absolute path of this script; the unit is oneshot with ExecStart=/bin/true and ExecStop=SCRIPT --service SERVICE --stop-postgresql --wait-sec SHUTDOWN_WAIT_SEC; it is ordered After and Wants the two services and Before/Conflicts shutdown.target, reboot.target and halt.target; writes /etc/systemd/system/odoo-update-module-stop.service (ODOO_UPDATE_MODULE_UNITS overrides the folder, for tests), runs systemctl daemon-reload and enables it now. New configuration key SHUTDOWN_WAIT_SEC (default 120). Tests: two new (dry-run shows the unit without writing or enabling; install with --yes writes it, reloads and enables it); the fake systemctl answers is-enabled. lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, odoo-update-module.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: root is required for a real install (dry-run does not need it); the unit is written only after confirmation: a terminal question, or --yes; an identical unit is not rewritten; a different one is replaced after confirmation; a refusal writes nothing; the unit is checked with systemd-analyze verify when available; the program reports an error if the unit is not enabled afterwards. If the site is busy during shutdown the stop is cancelled (exit 3) and systemd then stops the services as before.
+- Checks performed: bash -n; --help order; test_i18n; the two new module tests (see the pull request).
+- Action required: as root, from /opt/rlq-admin-tools, run "./odoo-update-module.sh --install-service" in a terminal and answer o. Then test a reboot of the DEV container before relying on it in production. Optional: set SHUTDOWN_WAIT_SEC in /etc/default/odoo-update-module.conf.
+
+### 2.2.20261210.101450 - New option --stop-postgresql: PostgreSQL stopped cleanly after Odoo
+
+- Title: --stop-postgresql stops Odoo, then PostgreSQL, and starts nothing again.
+- Reason: before a container shutdown, PostgreSQL must also be stopped cleanly, not only Odoo.
+- Changes: odoo-update-module.sh: option --stop-postgresql (implies --stop-only, sets STOP_PG); new function arreter_postgresql (systemctl stop PG_SERVICE, verified as not active, like Odoo); the stop branch of redemarrer_seulement stops PostgreSQL after Odoo; title, PostgreSQL line and step count adapted. Still refused with --restart-postgresql. nginx-tools-tests/test_odoo_update_module.py: test of the order (Odoo stopped, then PostgreSQL, nothing started). lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: the quiet-site wait covers database sessions and writes before anything is stopped, so PostgreSQL is not stopped under a busy site (exit 3, nothing stopped). PostgreSQL is stopped only after Odoo is verified stopped. The stop is verified or the program exits 1. --dry-run only simulates. Note: stopping PostgreSQL stops every database of that cluster, so use it only on a server or container whose PostgreSQL serves Odoo alone.
+- Checks performed: bash -n; --help order (after --stop-only); test_i18n; the new test (order of stops, nothing started).
+- Action required: before a shutdown, call "odoo-update-module.sh --stop-postgresql --wait-sec N" (exit 0 = both stopped, 3 = busy and nothing stopped, 1 = error). Start Odoo and PostgreSQL again afterwards, by hand or at boot.
+
+### 2.1.20261210.100557 - New option --stop-only: stop Odoo without restarting it
+
+- Title: --stop-only stops Odoo cleanly and leaves it stopped, for use just before stopping the container or the server.
+- Reason: the administrator needs to stop Odoo properly right before a container shutdown.
+- Changes: odoo-update-module.sh: option --stop-only (RESTART_ONLY is set, so no module, archive or update command is touched); redemarrer_seulement stops the service after the quiet-site wait (WAIT_SEC, or the delays by profile) and exits without starting it; --stop-only with --restart-postgresql is refused. Summary title and steps adapted. nginx-tools-tests/test_odoo_update_module.py: two tests (stop-only leaves Odoo stopped, incompatibility). lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: the quiet-site rules are unchanged: a write (HTTP, session, lock, database write) cancels the stop with exit 3 and nothing is stopped; --force-busy never overrides a write; --dry-run only simulates; --wait-sec 0 is a single check. The stop is verified (service no longer active) or the program exits 1. PostgreSQL is not touched.
+- Checks performed: bash -n; --help order (after --service, before --theme); test_i18n and the two new module tests (see the pull request).
+- Action required: to stop Odoo before a shutdown, call "odoo-update-module.sh --stop-only --wait-sec N" (exit 0 = stopped, 3 = site busy and nothing stopped, 1 = error). Odoo must be started again by hand or by the service at boot.
+
+### 2.0.20261210.095739 - --wait-quiet removed: --wait-sec works everywhere
+
+- Title: option --wait-quiet MIN (and key WAIT_QUIET) removed; --wait-sec N (WAIT_SEC) is the only maximum wait, usable with every other option.
+- Reason: the administrator asked to remove --wait-quiet, which duplicated --wait-sec in minutes, while keeping --wait-sec usable with all options (or alone).
+- Changes: odoo-update-module.sh: --wait-quiet, WAIT_QUIET, the minutes branch of attente_profil_minutes and the question about the maxima when WAIT_QUIET is fixed are removed; --wait-sec is checked by the update and restart waits (wait_for_quiet_site, before --restart-only and --restart-postgresql), by --check-activity and by --dry-run (simulation only). nginx-tools-tests/test_odoo_update_module.py: --wait-quiet 0 replaced by --wait-sec 0 (same meaning: a single check). lang/odoo-update-module.en.po, doc/fr and doc/en (09-odoo-update-module.md, odoo-update-module.conf.example), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: compatibility break, hence the major number. A script still passing --wait-quiet now gets the usual "unknown argument" error (exit 1), nothing is stopped. A WAIT_QUIET key left in a configuration file is ignored (no warning). --wait-sec 0 is a single check; without --wait-sec the delays by profile apply as before; a write still cancels the update, whatever the delay.
+- Checks performed: bash -n; test_i18n; test_odoo_update_module (see the pull request for the results).
+- Action required: replace "--wait-quiet MIN" by "--wait-sec N" (N = MIN x 60) in your scripts, and "WAIT_QUIET=MIN" by "WAIT_SEC=N" in /etc/default/odoo-update-module.conf and ~/.odoo-update-module.conf if they are set.
+
+### 1.47.20261210.093500 - Maximum wait for a quiet site in seconds (--wait-sec)
+
+- Title: new option --wait-sec N: at most N seconds of waiting for a quiet site, with --check-activity and before an update.
+- Reason: the administrator wants to know the best moment to restart an Odoo server: --check-activity must wait up to N seconds for the site to become calm (exit 0) instead of answering at once. --wait-quiet only works in whole minutes.
+- Changes: odoo-update-module.sh: option --wait-sec N (WAIT_SEC configuration key, validated as a number of seconds); rapport_activite waits, polling every ODOO_UPDATE_MODULE_QUIET_POLL seconds (30), until the site is calm or N seconds have passed (exit 0 calm, 3 busy, as before); attente_maximale sets ATTENTE_SEC (seconds) used by the update wait, and attente_profil_minutes keeps the profile logic; demander_attentes is not asked when WAIT_SEC or WAIT_QUIET is fixed. Help, configuration reading, lang/odoo-update-module.en.po, doc/fr and doc/en (09-odoo-update-module.md and odoo-update-module.conf.example), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: WAIT_SEC wins over WAIT_QUIET and the profiles; 0 means one check only; a non-number is refused at start; the update still never goes ahead while a write is in progress (WAIT_SEC only sets how long the program waits); with WAIT_SEC the minutes shown in the messages are rounded to a decimal value.
+- Checks performed: bash -n; test_odoo_update_module and test_i18n (see the commit message for the results); manual check of --help and of a refused value.
+- Action required: none. Example: odoo-update-module.sh --check-activity --wait-sec 300 (exit 0 = calm, 3 = still busy after 5 minutes).
+
+### 1.46.20261210.092924 - Database name read from the PostgreSQL processes
+
+- Title: when neither the service, nor the configuration nor --db names the database, the name is read from the PostgreSQL process list.
+- Reason: on Odoo-dev, the program stopped with "base introuvable" although the database was served (the process list showed it).
+- Changes: odoo-update-module.sh: new function base_des_processus (reads "postgres: VERSION/main: USER BASE [local] idle" from ps, ignores postgres, template0 and template1); trouver_base uses it as the last fallback and prints "base lue dans les processus PostgreSQL : NAME". lang/odoo-update-module.en.po: translation of that line. CHANGELOG.md.
+- Bugs fixed: symptom: "base introuvable" on Odoo-dev; diagnosis: db_name is False in the configuration and the service command has no -d, so only the PostgreSQL backends name the database; correction: the name is read from them when exactly one user database is served.
+- Safeguards and edge cases: with two or more user databases in the process list, nothing is guessed and the program still asks for --db (same error as before); --db and -d of the service keep priority; the name must match the same pattern as before.
+- Checks performed: extraction tested on the process line reported (linux_meetup_odoo_18_2026-10-13_dev), postgres and template databases ignored; bash -n; test_odoo_update_module (62 of 64 passed; the two failures also appear without this change in this sandbox: cleanup refused by the rm guard, and the busy-site test which also fails on main); test_i18n: no missing message.
+- Action required: none.
+
 ### 1.45.20261209.075247 - Missing software installed after a question
 
 - Title: at startup the program checks curl and offers to install the missing ones (apps/_requis.sh).
