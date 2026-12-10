@@ -156,8 +156,8 @@ msgstr "/odoo-update-module.lock) — aborting."
 msgid "service « "
 msgstr "service « "
 
-msgid " » introuvable (systemctl) — voir --service ou SERVICE dans la configuration"
-msgstr " » not found (systemctl) — see --service or SERVICE in the configuration"
+msgid " » introuvable (systemctl) : voir --service ou SERVICE dans la configuration"
+msgstr " » not found (systemctl): see --service or SERVICE in the configuration"
 
 msgid "configuration d'Odoo illisible : "
 msgstr "Odoo configuration unreadable: "
@@ -787,8 +787,8 @@ msgstr " last minutes: their session is not cut"
 msgid "  --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : avec --check-activity, attend au plus N s que le site se calme ; à la mise à jour ou au redémarrage, remplace les délais selon le profil ; 0 = un seul contrôle"
 msgstr "  --wait-sec N                 maximum wait for a quiet site, in seconds (WAIT_SEC): with --check-activity, waits at most N s for a calm site; for an update or a restart, replaces the delays by profile; 0 = a single check"
 
-msgid "  SHUTDOWN_WAIT_MIN=180         attente maximale d'un site calme avant l'arrêt du système, en minutes (service de --install-service)"
-msgstr "  SHUTDOWN_WAIT_MIN=180         maximum wait for a quiet site before the system shuts down, in minutes (service of --install-service)"
+msgid "  SHUTDOWN_WAIT_SEC=180         attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --install-service ; avertissement au-delà de 1500)"
+msgstr "  SHUTDOWN_WAIT_SEC=180         maximum wait for a quiet site before the system shuts down, in seconds (service of --install-service; warning above 1500)"
 
 msgid "  WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)"
 msgstr "  WAIT_SEC=                     maximum wait for a quiet site, in seconds (empty: delays by profile below; 0 = a single check)"
@@ -1336,3 +1336,9 @@ msgstr "unit removed: "
 
 msgid "ERREUR: --install-service et --remove-service sont incompatibles."
 msgstr "ERROR: --install-service and --remove-service are incompatible."
+
+msgid "Odoo n'est pas installé sur ce serveur : aucun service systemd erplibre* ou odoo* trouvé. Ce programme ne s'exécute que sur un serveur Odoo (utiliser --service NOM si le service porte un autre nom)."
+msgstr "Odoo is not installed on this server: no erplibre* or odoo* systemd service found. This program only runs on an Odoo server (use --service NAME if the service has another name)."
+
+msgid " : plus de 1500 secondes (25 minutes). L'hyperviseur peut arrêter le conteneur avant la fin de l'attente ; réduire la valeur si l'arrêt propre doit être garanti."
+msgstr " : more than 1500 seconds (25 minutes). The hypervisor may stop the container before the end of the wait; lower the value if a clean stop must be guaranteed."

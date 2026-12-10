@@ -97,7 +97,7 @@
 #   WAIT=90                       attente maximale du démarrage (service actif, puis port à l'écoute), en secondes
 #   PG_SERVICE=postgresql         service systemd de PostgreSQL redémarré par --restart-postgresql
 #   WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
-#   SHUTDOWN_WAIT_MIN=180         attente maximale d'un site calme avant l'arrêt du système, en minutes (service de --install-service)
+#   SHUTDOWN_WAIT_SEC=180         attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --install-service ; avertissement au-delà de 1500)
 #   WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif
 #   WAIT_CONNECTED_LOW=3          idem si l'activité est faible (moins de LOW_REQUESTS requêtes)
 #   WAIT_ANONYMOUS=30             attente maximale, en minutes, si seuls des visiteurs non connectés sont actifs
@@ -117,7 +117,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.4.20261210.111043"
+readonly SCRIPT_VERSION="2.6.20261210.114051"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -159,9 +159,9 @@ if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
 fi
 
 # --- Options -----------------------------------------------------------------------------------------------------------
-SERVICE=""; SERVICE_DETECTE=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
+SERVICE=""; SERVICE_DETECTE=0; SERVICE_FOURNI=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
 TIMEOUT=1800; WAIT=90; DO_BACKUP=0; DO_DRY_RUN=0; DO_FORCE=0; DO_WARMUP=1; DO_I18N_OVERWRITE=0; VERBOSE=0; CLI_MODULES=0; ADDONS_DIR=""; ZIP_ARG=""; ZIP_ARGS=(); CLI_ZIP=0
-LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; STOP_PG=0; INSTALL_SERVICE=0; REMOVE_SERVICE=0; SHUTDOWN_WAIT_MIN=180; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
+LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; STOP_PG=0; INSTALL_SERVICE=0; REMOVE_SERVICE=0; SHUTDOWN_WAIT_SEC=180; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
 NGINX_LOG_DIR="${ODOO_UPDATE_MODULE_NGINX_DIR:-/var/log/nginx}"
 MODULES_BACKUP_DIR="${ODOO_UPDATE_MODULE_BACKUP_DIR:-/var/backups/odoo-update-module}"
 LOG_DIR="${ODOO_UPDATE_MODULE_LOG_DIR:-/var/log/odoo-update-module}"
@@ -187,7 +187,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut MODULES_BACKUP_DIR MODULES_BACKUP_DIR MODULES_BACKUP_DIR texte
     config_defaut DO_ROLLBACK ROLLBACK --no-rollback booleen
     config_defaut WAIT_SEC WAIT_SEC --wait-sec nombre
-    config_defaut SHUTDOWN_WAIT_MIN SHUTDOWN_WAIT_MIN SHUTDOWN_WAIT_MIN nombre
+    config_defaut SHUTDOWN_WAIT_SEC SHUTDOWN_WAIT_SEC SHUTDOWN_WAIT_SEC nombre
     config_defaut WAIT_CONNECTED WAIT_CONNECTED WAIT_CONNECTED nombre
     config_defaut WAIT_CONNECTED_LOW WAIT_CONNECTED_LOW WAIT_CONNECTED_LOW nombre
     config_defaut WAIT_ANONYMOUS WAIT_ANONYMOUS WAIT_ANONYMOUS nombre
@@ -340,7 +340,7 @@ deviner_service() {
     fi
     SERVICE="$candidats"; SERVICE_DETECTE=1
 }
-[[ -n "$SERVICE" ]] || deviner_service
+if [[ -n "$SERVICE" ]]; then SERVICE_FOURNI=1; else deviner_service; fi     # 2.5: a service given by --service or the configuration is never guessed
 
 [[ "$TIMEOUT" =~ ^[0-9]+$ && "$TIMEOUT" -ge 1 ]] || { echo "ERREUR: --timeout attend un nombre de secondes (reçu : « $TIMEOUT »)." >&2; exit 1; }
 [[ "$WAIT" =~ ^[0-9]+$ ]] || { echo "ERREUR: WAIT attend un nombre de secondes (reçu : « $WAIT »)." >&2; exit 1; }
@@ -369,7 +369,11 @@ detecter_service() {
     local charge exec_start argv
     charge=$(propriete LoadState)
     if [[ "$charge" == "not-found" || -z "$charge" ]]; then
-        ko "service « $SERVICE » introuvable (systemctl) — voir --service ou SERVICE dans la configuration"
+        if (( SERVICE_FOURNI )); then
+            ko "service « $SERVICE » introuvable (systemctl) : voir --service ou SERVICE dans la configuration"
+        else                                                    # 2.5: nothing guessed: this server has no Odoo service
+            ko "Odoo n'est pas installé sur ce serveur : aucun service systemd erplibre* ou odoo* trouvé. Ce programme ne s'exécute que sur un serveur Odoo (utiliser --service NOM si le service porte un autre nom)."
+        fi
         exit 1
     fi
     [[ -n "$RUN_USER" ]] || RUN_USER=$(propriete User)
@@ -1604,6 +1608,7 @@ NOM_SERVICE_ARRET="odoo-update-module-stop.service"
 installer_service_arret() {     # 2.3 (--install-service): writes and enables the unit that stops Odoo, then PostgreSQL, before a shutdown
     local fichier="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$NOM_SERVICE_ARRET" pg_unite="$PG_SERVICE" contenu actuel="" reponse
     [[ "$pg_unite" == *.service ]] || pg_unite="$pg_unite.service"
+    if (( SHUTDOWN_WAIT_SEC > 1500 )); then attn "SHUTDOWN_WAIT_SEC=$SHUTDOWN_WAIT_SEC : plus de 1500 secondes (25 minutes). L'hyperviseur peut arrêter le conteneur avant la fin de l'attente ; réduire la valeur si l'arrêt propre doit être garanti."; fi
     contenu="[Unit]
 Description=Clean stop of Odoo ($SERVICE) then PostgreSQL ($pg_unite) before the system shuts down
 DefaultDependencies=no
@@ -1616,8 +1621,8 @@ Conflicts=shutdown.target reboot.target halt.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
-ExecStop=$SCRIPT_PATH --service $SERVICE --stop-postgresql --wait-sec $(( SHUTDOWN_WAIT_MIN * 60 ))
-TimeoutStopSec=$(( SHUTDOWN_WAIT_MIN * 60 + 180 ))
+ExecStop=$SCRIPT_PATH --service $SERVICE --stop-postgresql --wait-sec $SHUTDOWN_WAIT_SEC
+TimeoutStopSec=$(( SHUTDOWN_WAIT_SEC + 180 ))
 
 [Install]
 WantedBy=multi-user.target"

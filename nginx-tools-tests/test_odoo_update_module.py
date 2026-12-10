@@ -336,11 +336,29 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 0, out + err)
         contenu = open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read()
         self.assertIn("ExecStop=", contenu)
-        self.assertIn("--stop-postgresql --wait-sec 10800", contenu)     # 180 minutes by default
+        self.assertIn("--stop-postgresql --wait-sec 180", contenu)       # 180 seconds by default
+        self.assertIn("TimeoutStopSec=360", contenu)
         self.assertIn("After=erplibre_erplibre.service postgresql.service", contenu)
         a = self.appels()
         self.assertIn("systemctl daemon-reload", a)
         self.assertTrue([l for l in a if l.startswith("systemctl enable --now odoo-update-module-stop.service")])
+
+    def test_2_6_attente_defaut_sans_avertissement(self):
+        """2.6 : SHUTDOWN_WAIT_SEC vaut 180 secondes par défaut, sans avertissement."""
+        os.makedirs(os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("[ATTN]", out)
+        self.assertIn("--wait-sec 180", open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read())
+
+    def test_2_6_attente_superieure_a_1500_secondes_avertit(self):
+        """2.6 : au-delà de 1500 secondes, un avertissement est affiché et la valeur est respectée."""
+        self.write("etc/odoo-update-module.conf", "SHUTDOWN_WAIT_SEC=1800\n")
+        os.makedirs(os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("plus de 1500 secondes", out)
+        self.assertIn("--wait-sec 1800", open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read())
 
     def test_2_4_remove_service_supprime_l_unite(self):
         """2.4 --remove-service --yes : l'unité écrite par --install-service est désactivée et supprimée ; sans --yes et sans terminal : refusé."""
@@ -367,6 +385,15 @@ class OdooUpdateModule(EnvTest):
         rc, out, err = self.lancer("--install-service", "--remove-service")
         self.assertEqual(rc, 1, out + err)
         self.assertIn("incompatibles", err)
+
+    def test_2_5_serveur_sans_odoo_message_clair(self):
+        """2.5 : aucun service erplibre*/odoo* sur le serveur et aucun --service : message clair « Odoo n'est pas installé », rc 1, rien n'est arrêté."""
+        self.write("unites", "nginx.service loaded active running nginx\n")
+        self.write("prop.LoadState", "not-found\n")          # systemd: no erplibre*/odoo* unit on this server
+        rc, out, err = self.lancer("--dry-run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("n'est pas installé sur ce serveur", out + err)
+        self.assertFalse([l for l in self.appels() if l.startswith("systemctl stop")])
 
     def test_134_redemarrage_seulement(self):
         """1.34 --restart-only : arrêt puis démarrage, aucune mise à jour de module, aucune copie des modules, durées affichées."""
@@ -786,7 +813,10 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
 
     def test_service_inconnu_modules_absents_et_motif_invalide(self):
         self.write("prop.LoadState", "not-found\n")
-        rc, out, err = self.lancer()
+        rc, out, err = self.lancer()                                   # 2.5: no --service and no Odoo unit
+        self.assertEqual(rc, 1)
+        self.assertIn("n'est pas installé sur ce serveur", out)
+        rc, out, err = self.lancer("--service", "erplibre_absent.service")   # explicit name: former message
         self.assertEqual(rc, 1)
         self.assertIn("introuvable (systemctl)", out)
         self.write("prop.LoadState", "loaded\n")
