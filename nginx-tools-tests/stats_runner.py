@@ -36,7 +36,7 @@ import time
 import unicodedata
 import unittest
 
-__version__ = "1.3.20261209.065633"
+__version__ = "1.4.20261209.205440"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROG_DIR = os.environ.get("TEST_SCRIPTS_DIR") or os.path.dirname(HERE)
 KINDS = ("unit", "functional", "interactive", "conformity")
@@ -110,12 +110,24 @@ class Probe:
         self.spawned = self.ptys = 0
 
 
+SYSTEM_STATE_DIR = "/var/lib/nginx-tools"     # where the tools write as root; a test must never leave a file there
+
+
+def _system_files():
+    """Names in SYSTEM_STATE_DIR now (empty if the folder does not exist)."""
+    try:
+        return set(os.listdir(SYSTEM_STATE_DIR))
+    except OSError:
+        return set()
+
+
 class StatsResult(unittest.TextTestResult):
     probe = None
     records = []
 
     def startTest(self, test):
         self._t0 = time.monotonic()
+        self._system_before = _system_files()
         self.probe.reset()
         self._outcome = "ok"
         # 1.3: the class of the running test, read by the awk wrapper of run-all.sh (the other awk passes rerun only the classes that
@@ -165,6 +177,13 @@ class StatsResult(unittest.TextTestResult):
             kind = "conformity"
         else:
             kind = "unit"
+        # A file created in the system folder during this test: the test is failed in the statistics and the name is printed.
+        # Several workers run at the same time: when two tests of two workers write together, both names are shown.
+        created = sorted(_system_files() - self._system_before)
+        for name in created:
+            self._outcome = "failed"
+            print(f"  [ÉCRIT SUR LE SYSTÈME / WRITTEN ON THE SYSTEM] {test.id()} a créé {SYSTEM_STATE_DIR}/{name} "
+                  f"/ created {SYSTEM_STATE_DIR}/{name}", file=sys.stderr, flush=True)
         explicit = getattr(sys.modules.get(module), "PROGRAMME", None)
         if not isinstance(explicit, str):          # a test module may define PROGRAMME = <module> (test_record): only a name counts
             explicit = None
