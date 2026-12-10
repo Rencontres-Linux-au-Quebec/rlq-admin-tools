@@ -155,6 +155,30 @@ class Static404Ignored(unittest.TestCase):
             with self.subTest(statut=statut):
                 self.assertFalse(ignoree(directe("GET /mentions-legales HTTP/1.1", statut), self.motifs))
 
+    def test_pages_d_entreprise_inexistantes_2_159(self):
+        # 2.159, 34.59.48.166 (2026-12-09, 12:36:4x, "1eye AI Bot" on Google Cloud): 16 usual names of a company site, no Referer,
+        # 15 answers 404 (the site root answered 200), banned 24 h by nginx-badrequests. None of these 404 is counted any more.
+        chemins = ["/about", "/about-us", "/case-studies", "/company", "/contact", "/customers", "/industries", "/platform",
+                   "/pricing", "/product", "/products", "/services", "/solutions", "/what-we-do", "/who-we-are"]
+        self.assertEqual(len(chemins), 15)
+        lignes = [directe(f"GET {c} HTTP/1.1") for c in chemins]
+        self.assertEqual(sum(ignoree(x, self.motifs) for x in lignes), 15)
+        for url in ("/about-us/", "/pricing.html", "/contact-us.htm", "/fr/about", "/en_CA/pricing/", "/products?ref=x", "/faq"):
+            with self.subTest(url=url):
+                self.assertTrue(ignoree(directe(f"GET {url} HTTP/1.1"), self.motifs), url)
+                self.assertTrue(ignoree(directe(f"HEAD {url} HTTP/1.1"), self.motifs), url)
+
+    def test_pages_d_entreprise_gardent_les_sondes(self):
+        # exact names only: a suffix, a sub-path, a script or a dot file under these names is still counted
+        for req in ("GET /pricing.php HTTP/1.1", "GET /about-us/.env HTTP/1.1", "GET /products/x HTTP/1.1",
+                    "GET /contact/../../etc/passwd HTTP/1.1", "GET /company.bak HTTP/1.1", "GET /aboutxyz HTTP/1.1",
+                    "POST /contact HTTP/1.1", "POST /contact-us HTTP/1.1", "GET /support/wp-login.php HTTP/1.1"):
+            with self.subTest(req=req):
+                self.assertFalse(ignoree(directe(req), self.motifs), req)
+        for statut in (400, 403, 405):
+            with self.subTest(statut=statut):
+                self.assertFalse(ignoree(directe("GET /pricing HTTP/1.1", statut), self.motifs))
+
     def test_pas_de_pourcent(self):
         # a "%" alone is an interpolation error in a fail2ban configuration file
         r = bash("f2b_static404_regex")

@@ -547,6 +547,57 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("[ ] Balayage systématique : non", out)
         self.assertIn("[ ] User-Agent de navigateur incomplet : non", out)
 
+    def _bans_fail2ban(self, ip, n, jail="nginx-badrequests"):
+        os.makedirs(self.path("f2b"), exist_ok=True)
+        self.write("f2b/fail2ban.log", "".join(f"2026-12-0{k + 1} 12:36:56,220 fail2ban.actions [812]: NOTICE  [{jail}] Ban {ip}\n" for k in range(n)))
+        self.env["FAIL2BAN_LOG_FILE"] = self.path("f2b", "fail2ban.log")
+
+    def test_2140_recidive_fail2ban_ajoute_un_point_sans_hostilite(self):
+        """2.140 : bannie 3 fois par fail2ban (seuil F2B_REPEAT_BANS) : +1 au score. Cas de 34.59.48.166 (2026-12-09, « 1eye AI Bot ») : rafale de
+        16 pages et serveur loué = 2/7 ; la récidive le porte à 3/7, mais sans signe d'hostilité aucun bannissement n'est proposé."""
+        ip = "11.55.161.77"         # DNS mock: *.bc.googleusercontent.com (rented server)
+        pages = ["/about", "/about-us", "/case-studies", "/company", "/contact", "/customers", "/industries", "/platform",
+                 "/pricing", "/product", "/products", "/services", "/solutions", "/what-we-do", "/who-we-are", "/"]
+        self.add(*(acc(ip, "09/Dec/2026", f"12:36:4{k // 2}", u, 200 if u == "/" else 404, "Mozilla/5.0 (1eye AI Bot)") for k, u in enumerate(pages)))
+        self._bans_fail2ban(ip, 3)
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("[✓] Récidive : bannie 3 fois par fail2ban (seuil : 3)", out)
+        self.assertIn("Récidive : récidive : bannie 3 fois par fail2ban (compte dans le score, pas un signe d'hostilité)", out)
+        self.assertIn("Signes d'hostilité : 0", out)
+        self.assertIn("Score 3/7", out)
+        self.assertIn("signes d'AUTOMATISATION seulement", out)
+        self.assertNotIn("bannissement recommandé", out)
+        # under the threshold: the line is shown, nothing is added
+        self._bans_fail2ban(ip, 2)
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+        self.assertIn("[ ] Récidive : bannie 2 fois par fail2ban (seuil : 3)", out)
+        self.assertIn("Score 2/7", out)
+        # 0: never counted
+        self._bans_fail2ban(ip, 5)
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", "--f2b-repeat-bans", "0"])
+        self.assertNotIn("Récidive :", out)
+        self.assertIn("Score 2/7", out)
+        rc, _, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", "--f2b-repeat-bans", "x"])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("--f2b-repeat-bans attend un entier >= 0", err)
+
+    def test_2140_recidive_porte_une_adresse_hostile_au_seuil(self):
+        """2.140 : avec un signe d'hostilité (User-Agent de navigateur incomplet) et un serveur loué (2/7), la récidive donne 3/7 : bannissement
+        recommandé. La raison « revient malgré N bannissements » n'est pas répétée dans le verdict (déjà dans les motifs du score)."""
+        ip = "11.55.161.77"
+        faux_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        self.add(*(acc(ip, "09/Dec/2026", f"13:{k:02d}:00", u, 200, faux_ua) for k, u in enumerate(["/event", "/blog", "/shop", "/forum"] * 5)))     # 20: threshold of the clue
+        self._bans_fail2ban(ip, 1)
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+        self.assertIn("Score 2/7", out)
+        self.assertNotIn("bannissement recommandé", out)
+        self._bans_fail2ban(ip, 4)
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+        self.assertIn("[✓] Récidive : bannie 4 fois par fail2ban", out)
+        self.assertIn("Score 3/7 : bannissement recommandé", out)
+        self.assertNotIn("revient malgré 4 bannissements", out)
+
     def test_283_aucun_avertissement_awk_et_nature_des_requetes(self):
         """2.83 : STATIC_RE passe à awk par ENVIRON (pas -v : « awk: warning: escape sequence » et expression déformée). Les fichiers statiques
         restent écartés de la nature des requêtes, qui reste détectée (découverte de flux RSS)."""
