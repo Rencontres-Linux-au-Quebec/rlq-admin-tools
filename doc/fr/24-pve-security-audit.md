@@ -8,6 +8,7 @@ pve-security-audit.py --quiet          # pour cron : le verdict global et le che
 pve-security-audit.py --only 101       # seulement le conteneur 101 (option répétable)
 pve-security-audit.py --format json    # le même résultat en JSON, pour un autre programme
 pve-security-audit.py --show-config    # fichiers lus et configuration effective
+pve-security-audit.py --only 101 --full-upgrade           # conteneur 101 mis à jour (full-upgrade) puis redémarré
 pve-security-audit.py --only 430 --docker-update          # conteneurs Docker de la VM 430 mis à jour, base sauvegardée d'abord
 pve-security-audit.py --only 430 --docker-rollback list   # sauvegardes Docker de la VM 430
 pve-security-audit.py --only 430 --docker-rollback        # retour arrière de la dernière mise à jour Docker
@@ -81,6 +82,21 @@ Le programme indique les fichiers lus sur la première ligne de son rapport (« 
 Les secrets ne sont jamais écrits dans le fichier de configuration. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` et `SMTP_PASSWORD_FILE` désignent des fichiers qui contiennent le jeton, la clé NVD et le mot de passe SMTP. Un jeton GitHub et une clé NVD sont facultatifs, mais ils évitent les limites de requêtes.
 
 Un exemple complet se trouve dans `doc/fr/pve-security-audit.conf.example`.
+
+## Mise à jour complète et redémarrage d'un conteneur ou d'une VM
+
+`--full-upgrade` met à jour complètement les conteneurs LXC et les VM nommés avec `--only`, puis les redémarre depuis l'hôte, une machine à la fois et dans l'ordre donné :
+
+```
+pve-security-audit.py --only 101 --only 430 --full-upgrade
+```
+
+1. Question `[o/N]` pour chaque machine (`--yes` sans terminal).
+2. Vérification de l'espace libre de `/` et de `/var/cache/apt` dans la machine (`FULL_UPGRADE_MIN_FREE_MB`, 1000 Mo par défaut) : en dessous, rien n'est changé.
+3. `apt-get update`, `apt-get full-upgrade`, puis `apt-get --purge autoremove` (`FULL_UPGRADE_AUTOREMOVE=no` pour ne pas le faire). Les fichiers de configuration modifiés sont gardés. Journal dans la machine : `/var/log/pve-security-audit/full-upgrade-DATE.log`.
+4. `pct reboot VMID` ou `qm reboot VMID` depuis l'hôte, puis attente du retour (`FULL_UPGRADE_WAIT`, 600 s par défaut) : la machine doit répondre avec un nouvel identifiant de démarrage. Le programme affiche l'ancien et le nouveau noyau.
+
+La première erreur arrête tout : une machine dont la mise à jour a échoué n'est pas redémarrée, et les machines suivantes ne sont pas touchées. L'hôte Proxmox n'est jamais redémarré (`--only 0` est refusé). Codes de sortie : 0 réussi, 2 usage, 4 espace disque ou machine injoignable, 5 mise à jour échouée, 6 redémarrage échoué ou machine pas revenue.
 
 ## Mise à jour des conteneurs Docker
 

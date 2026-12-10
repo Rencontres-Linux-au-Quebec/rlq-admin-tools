@@ -8,6 +8,7 @@ pve-security-audit.py --quiet          # for cron: the global verdict and the pa
 pve-security-audit.py --only 101       # only container 101 (option repeatable)
 pve-security-audit.py --format json    # the same result as JSON, for another program
 pve-security-audit.py --show-config    # files read and effective configuration
+pve-security-audit.py --only 101 --full-upgrade           # container 101 upgraded (full-upgrade), then rebooted
 pve-security-audit.py --only 430 --docker-update          # Docker containers of the VM 430 updated, database saved first
 pve-security-audit.py --only 430 --docker-rollback list   # Docker backups of the VM 430
 pve-security-audit.py --only 430 --docker-rollback        # rollback of the last Docker update
@@ -83,6 +84,21 @@ The program prints the files it reads on the first line of its report ("Configur
 Secrets are never written in the configuration file. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` and `SMTP_PASSWORD_FILE` name files that contain the token, the NVD key and the SMTP password. A GitHub token and an NVD key are optional, but they avoid rate limits.
 
 A complete example is in `doc/en/pve-security-audit.conf.example`.
+
+## Complete upgrade and reboot of a container or VM
+
+`--full-upgrade` completely upgrades the LXC containers and VMs named with `--only`, then reboots them from the host, one machine at a time, in the order given:
+
+```
+pve-security-audit.py --only 101 --only 430 --full-upgrade
+```
+
+1. A `[y/N]` question for each machine (`--yes` without terminal).
+2. Check of the free space of `/` and `/var/cache/apt` in the machine (`FULL_UPGRADE_MIN_FREE_MB`, 1000 MB by default): below it, nothing is changed.
+3. `apt-get update`, `apt-get full-upgrade`, then `apt-get --purge autoremove` (`FULL_UPGRADE_AUTOREMOVE=no` to skip it). Modified configuration files are kept. Log in the machine: `/var/log/pve-security-audit/full-upgrade-DATE.log`.
+4. `pct reboot VMID` or `qm reboot VMID` from the host, then wait until it is back (`FULL_UPGRADE_WAIT`, 600 s by default): the machine must answer with a new boot identifier. The program shows the old and the new kernel.
+
+The first error stops everything: a machine whose upgrade failed is not rebooted, and the next machines are not touched. The Proxmox host is never rebooted (`--only 0` is refused). Exit codes: 0 done, 2 usage, 4 disk space or machine unreachable, 5 upgrade failed, 6 reboot failed or machine not back.
 
 ## Update of the Docker containers
 

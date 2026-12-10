@@ -20,6 +20,8 @@
 #   RESTART_EXCLUDE  services never restarted, besides the sessions, LXC containers, VMs and dbus (e.g. nginx freeswitch)
 #   DOCKER_BACKUP_DIR folder of the Docker backups ON EACH MACHINE (databases, compose files, manifest), never deleted
 #   DOCKER_AUTO_ROLLBACK yes (default): --docker-update rolls back when a container does not start again
+#   FULL_UPGRADE_WAIT --full-upgrade: seconds to wait for a guest after its reboot (default 600)
+#   FULL_UPGRADE_MIN_FREE_MB --full-upgrade: free MB needed on / and /var/cache/apt of the guest (default 1000)
 #   TRANSPORT_<VMID> per guest: pct (container, default), agent (QEMU guest agent, default for VMs), ssh or skip
 #   SSH_TARGET_<VMID> required with TRANSPORT_<VMID>=ssh, e.g. root@bbb.example.org
 #
@@ -38,6 +40,9 @@ DOCKER_SCAN=yes
 EMAIL_FROM=pve-security-audit@localhost
 EMAIL_POLICY=always
 EXCLUDE=
+FULL_UPGRADE_AUTOREMOVE=yes
+FULL_UPGRADE_MIN_FREE_MB=1000
+FULL_UPGRADE_WAIT=600
 GITHUB_TOKEN_FILE=
 # Message language: fr, en or both. Commented: the LANG variable chooses (fr_* gives fr, en_* gives en, other locales give both).
 #LANGUAGE=fr
