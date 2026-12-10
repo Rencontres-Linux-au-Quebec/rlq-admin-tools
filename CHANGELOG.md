@@ -6625,6 +6625,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.7.20261210.121924 - Clean shutdown no longer deadlocks: ExecStop only waits for a quiet site
+
+- Title: the shutdown unit waits for a quiet site and lets systemd stop Odoo and PostgreSQL, instead of stopping them itself.
+- Reason: on odoo-dev, the stop unit stayed in "deactivating (stop)" until its timeout, and Odoo was stopped only at that moment, so the clean stop did not happen before the shutdown.
+- Changes: odoo-update-module.sh: ExecStop is now "--check-activity --wait-sec SHUTDOWN_WAIT_SEC" (no stop of erplibre or PostgreSQL from the unit); the unit description and the comment in installer_service_arret explain the order. --stop-only and --stop-postgresql keep their behaviour for manual use. nginx-tools-tests/test_odoo_update_module.py: the install test checks the new ExecStop and that the unit never calls systemctl stop. doc/fr and doc/en 09: wording of --install-service.
+- Bugs fixed: symptom: "systemctl status odoo-update-module-stop.service" showed the unit deactivating for minutes, then "Result: timeout", while Odoo still ran; erplibre.service stopped only at that timeout. Diagnosis: the unit has After=erplibre.service and After=postgresql.service, so during a stop systemd stops this unit first; its ExecStop ran "systemctl stop erplibre.service", which waited for this unit, a deadlock until TimeoutStopSec. Fix: the unit no longer stops its dependencies.
+- Safeguards and edge cases: if the site stays busy until the wait ends, --check-activity exits 3 and systemd logs the failed ExecStop, but the shutdown continues. The wait is still bounded by SHUTDOWN_WAIT_SEC (default 180) and TimeoutStopSec = wait + 180 s. An already installed unit must be rewritten with --install-service (identical content is not rewritten).
+- Checks performed: bash -n; test_2_3 install test (new ExecStop, no systemctl stop in the unit); test_i18n; full suite run by the testeur agent (see the pull request).
+- Action required: on odoo-dev, run "sudo /opt/rlq-admin-tools/odoo-update-module.sh --install-service --yes" after this change is deployed, then "systemctl start erplibre.service" (erplibre was stopped by the timeout and does not restart by itself).
+
 ### 2.6.20261210.114051 - Shutdown wait in seconds (default 180), warning above 1500
 
 - Title: the wait before a clean shutdown is set in seconds with SHUTDOWN_WAIT_SEC (default 180), and a warning is shown above 1500 seconds.
