@@ -5288,6 +5288,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-warmup.py
 
+### 1.45.20261210.124452 - Odoo server detection: app-log-live is no longer taken for Odoo
+
+- Title: --systemd-install attaches the warm-up to the Odoo server unit, not to a tool that names it.
+- Reason: on odoo-dev, --systemd-install created odoo-warmup-app-log-live.service, because the log viewer app-log-live.py runs journalctl -u erplibre.service and its command line contained "erplibre" and "python". The warm-up was therefore attached to the wrong unit, and the real Odoo (erplibre.service) got none.
+- Changes: odoo-warmup.py: new function est_serveur_odoo (a Python program whose executable is odoo-bin, odoo or odoo_bin); odoo_units uses it instead of the words "odoo" or "erplibre" in any Python command line. nginx-tools-tests/test_odoo_warmup.py: regression test with a log viewer that names erplibre.service.
+- Bugs fixed: symptom: odoo-warmup-app-log-live.service created instead of odoo-warmup-erplibre.service. Diagnosis: odoo_units read the cgroup of every Python process mentioning erplibre or odoo, and took the last .service. Fix: only the Odoo server process counts.
+- Safeguards and edge cases: a unit that already exists is not changed by this version; remove it with --systemd-remove, then install again. Detection stays read-only.
+- Checks performed: test_odoo_warmup.py (25 tests, OK).
+- Action required: on odoo-dev, run "odoo-warmup.py --systemd-remove" for app-log-live (or remove odoo-warmup-app-log-live.service), then "odoo-warmup.py --systemd-install" with the new version so the unit is attached to erplibre.service.
+
 ### 1.44.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.

@@ -417,6 +417,13 @@ class OdooWarmup(EnvTest):
             with open(os.path.join(proc, pid, "cgroup"), "w") as f:
                 f.write(cgroupe)
         self.assertEqual(module.odoo_units(proc), ["erplibre-worker.service", "erplibre.service"])
+        # 2.x: a log viewer that names erplibre.service in its arguments is not the Odoo server
+        os.makedirs(os.path.join(proc, "104"))
+        with open(os.path.join(proc, "104", "cmdline"), "wb") as f:
+            f.write(b"/bin/python3\0-u\0/opt/rlq-admin-tools/apps/_logs_merge.py\0--\0journalctl\0-u\0erplibre.service\0")
+        with open(os.path.join(proc, "104", "cgroup"), "w") as f:
+            f.write("0::/system.slice/app-log-live.service\n")
+        self.assertEqual(module.odoo_units(proc), ["erplibre-worker.service", "erplibre.service"])
         self.assertEqual(module.odoo_units(os.path.join(self.d, "vide")), [])
 
     def test_ports_lus_dans_la_ligne_de_commande_du_service(self):
