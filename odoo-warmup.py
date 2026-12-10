@@ -66,7 +66,7 @@ try:                    # line editing in prompts
 except ImportError:
     pass
 
-__version__ = "1.44.20261207.081148"
+__version__ = "1.45.20261210.124452"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -604,14 +604,23 @@ def est_processus_odoo(commande):
     return b"python" in commande and (b"odoo" in commande or b"erplibre" in commande)
 
 
+def est_serveur_odoo(commande):
+    """2.x: True only for the Odoo server itself: a Python process whose program is odoo-bin, odoo or odoo_bin.
+    A tool that merely mentions Odoo or erplibre in its arguments (e.g. app-log-live.py reading journalctl -u erplibre.service) is not one."""
+    arguments = [a for a in commande.lower().split(b"\0") if a]
+    if not arguments or b"python" not in arguments[0]:
+        return False
+    return any(os.path.basename(a) in (b"odoo-bin", b"odoo", b"odoo_bin") for a in arguments[:3])
+
+
 def odoo_units(proc="/proc"):
-    """systemd units (NAME.service) that run an Odoo Python process, read in /proc/PID/cgroup (readable without root)."""
+    """systemd units (NAME.service) that run an Odoo server process, read in /proc/PID/cgroup (readable without root)."""
     unites = set()
     for dossier in glob.glob(os.path.join(proc, "[0-9]*")):
         try:
             with open(os.path.join(dossier, "cmdline"), "rb") as f:
                 commande = f.read().lower()
-            if not est_processus_odoo(commande):
+            if not est_serveur_odoo(commande):
                 continue
             with open(os.path.join(dossier, "cgroup"), encoding="utf-8", errors="replace") as f:
                 for ligne in f:
