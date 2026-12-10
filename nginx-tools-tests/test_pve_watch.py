@@ -56,6 +56,9 @@ class PveWatch(EnvTest):
                            'else echo "Volid Format Type Size VMID"; echo "backup:backup/vzdump-qemu-433-2020_01_01-01_00_00.vma.zst vma.zst backup 1 433"; '
                            'echo "backup:backup/vzdump-lxc-105-%s-01_00_00.tar.zst tar.zst backup 1 105"; fi' % time.strftime("%Y_%m_%d"))
         self.mock("df", 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; [ "$FAKE_GUEST" = 105 ] && echo "/dev/loop0 1000000 960000 40000 96% /"; exit 0')
+        # The guest probe runs on this machine through the fake pct: its fail2ban check must not read the real systemctl
+        # (on the Odoo server fail2ban may be stopped, which made a warning appear in the tests).
+        self.mock("systemctl", 'case "$1" in is-active) echo active; exit 0;; esac; exit 0')
         alerts = self.write("guest-alerts/alert-history.tsv", time.strftime("%Y-%m-%d %H:%M") + "\tAttack: 40 attempts\t203.0.113.9\n")
         now = int(time.time())
         self.write("tasks/index", f"UPID:node:0001:0002:{now - 3600:08X}:vzdump::root@pam: {now - 3500:08X} job errors\n"
