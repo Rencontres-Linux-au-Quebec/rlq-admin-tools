@@ -49,7 +49,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.209.20261209.205440"
+readonly SCRIPT_VERSION="1.210.20261209.211445"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -163,6 +163,20 @@ installer_manquants() {
     fi
     return 0
 }
+# Software the TESTS need (rule of 2026-12-09, apps/_requis.sh, as for the programs): checked at startup, installed after one
+# question (root, terminal); without a terminal or without root, one line with the command, at most once a day. The tests
+# then run with what is installed: a test never skips a package that run-all.sh can install itself.
+if [[ -r "$PROG_DIR/apps/_requis.sh" ]] && (( ! LISTE_SEULE )); then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$PROG_DIR/apps/_requis.sh"
+    requis_verifier "run-all.sh" \
+        "mawk:mawk:tests awk (mawk)|awk tests (mawk)" \
+        "gawk:gawk:tests awk (gawk)|awk tests (gawk)" \
+        "busybox:busybox:tests awk (BusyBox)|awk tests (BusyBox)" \
+        "age:age:tests de odoo-backup (chiffrement)|odoo-backup tests (encryption)" \
+        "age-keygen:age:tests de odoo-backup (clés)|odoo-backup tests (keys)" \
+        "rsync:rsync:tests de odoo-backup (copie distante)|odoo-backup tests (remote copy)"
+fi
 if (( INSTALLER_MANQUANTS )); then
     installer_manquants shellcheck shellcheck
     installer_manquants ruff ruff ruff

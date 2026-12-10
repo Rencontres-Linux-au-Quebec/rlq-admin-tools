@@ -12832,6 +12832,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.210.20261209.211445 - The tests install their own software (awk, age, rsync) through apps/_requis.sh
+
+- Motif: the full run of run-all.sh on the Odoo server skips the tests of odoo-backup ("root, age and rsync needed") and the awk tests that need gawk or BusyBox. The user had to install the packages by hand. Each program installs its own missing software; the test runner must do the same for the tests.
+- Changes: nginx-tools-tests/run-all.sh: at startup, after the options (not with --list), requis_verifier checks mawk, gawk, busybox, age, age-keygen and rsync (packages mawk, gawk, busybox, age, rsync). As for the programs: one [o/N] question for all the missing packages in a root terminal, then apt-get install; without a terminal or without root, one line with the exact command, at most once a day. shellcheck and ruff keep their --install-missing option.
+- Bugs corrected: symptom: tests skipped for a missing package the runner could install. Diagnosis: the awk and odoo-backup tests only print the skip; nothing installs the package. Correction: the requirement check runs before the tests.
+- Guards and edge cases: the library returns at once when NGINX_TOOLS_INSTALL=no; the check is not run for --list; a refusal is kept 30 days by apps/_requis.py, as for the programs. The tests of the programs themselves do not install anything (NGINX_TOOLS_TESTS is not set by run-all.sh).
+- Checks: bash -n and ShellCheck (-x) of run-all.sh: OK. Outside a terminal (sandbox, root, rsync missing): one line "[ATTN] rsync ... apt-get install -y rsync" and no installation. The root terminal path (question and apt-get) is not run here: the network is off for installs on this machine.
+- Action required: none. Run run-all.sh as root in a terminal: answer o to install the missing packages.
+
 ### 1.209.20261209.205440 - Test runner: a file written in the system folder is named with the test that wrote it
 
 - Motif: the full run of run-all.sh on the Odoo server reports "la suite de tests a ÉCRIT 1 fichiers du système : /var/lib/nginx-tools/resultats-ip.sqlite" without saying which test wrote it. The file is created as root by nginx-log-audit.sh when a test runs it without the variable NGINX_TOOLS_RESULTATS=off.
