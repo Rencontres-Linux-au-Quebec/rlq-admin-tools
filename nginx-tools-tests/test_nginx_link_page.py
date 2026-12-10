@@ -18,6 +18,33 @@ SHA = "3c9162c9f8324d5e002259ed8b4b3cc377b08486"
 SHA_EXT = "d7034f83a6bf71c4a663d2d046a03b37ec74ae45"
 VERSION = re.search(r'^readonly SCRIPT_VERSION="([^"]+)"', PROG.read_text(encoding="utf-8"), re.M).group(1)
 
+# Commands a test must be able to simulate as ABSENT, even when the test machine has them installed (odoo-dev, 2026-12-09:
+# the real /usr/bin/qrencode made test_132 and test_148 fail, "qrencode absent" could no longer be simulated).
+COMMANDES_MASQUEES = {"qrencode"}
+_CHEMINS_MASQUES = {}
+
+
+def path_without_masked(path):
+    """PATH where only the directories that hold one of COMMANDES_MASQUEES are replaced by a folder of links to their other
+    executables; the other directories stay as they are (built once per PATH value and per session, removed at exit)."""
+    if path not in _CHEMINS_MASQUES:
+        import atexit
+        reps = []
+        for rep in path.split(":"):
+            if not os.path.isdir(rep) or not any(os.path.lexists(os.path.join(rep, nom)) for nom in COMMANDES_MASQUEES):
+                reps.append(rep)
+                continue
+            dossier = tempfile.mkdtemp(prefix="test-rlq-link-path-")
+            atexit.register(shutil.rmtree, dossier, True)
+            for nom in os.listdir(rep):
+                cible = os.path.join(rep, nom)
+                if nom in COMMANDES_MASQUEES or not (os.path.isfile(cible) and os.access(cible, os.X_OK)):
+                    continue
+                os.symlink(cible, os.path.join(dossier, nom))
+            reps.append(dossier)
+        _CHEMINS_MASQUES[path] = ":".join(reps)
+    return _CHEMINS_MASQUES[path]
+
 MINIMAL = """SITE_TITLE=Test
 SITE_LANGUAGE=fr
 LINK_1_LABEL=Accueil
@@ -356,7 +383,7 @@ class Installation(Base):
         self.commun = self.www / "commun"          # 1.49: shared files (SITE_SHARED_DIR)
         self.snippets = self.tmp / "snippets"
         self.snippets.mkdir()
-        self.env = {"PATH": f"{self.bin}:{os.environ['PATH']}",
+        self.env = {"PATH": f"{self.bin}:{path_without_masked(os.environ['PATH'])}",      # real qrencode hidden (test_132, test_148)
                     "NGINX_LINK_PAGE_SNIPPETS_DIR": str(self.snippets)}
 
     def seul_script_local(self, html):
@@ -958,7 +985,7 @@ printf '\\211PNG\\r\\n\\032\\nxxxx' > "$out"; printf '200 12'; exit 0
         r = self.lancer("-c", str(self.conf(texte.replace("PAGE_1_QR=yes", "PAGE_1_QR=no"))), "--update", "--yes", env=self.env)
         self.assertFalse((page / "qr.png").exists())
         self.assertNotIn("qr-link", (page / "index.html").read_text(encoding="utf-8"))
-        r = self.lancer("-c", str(self.conf(MINIMAL + "PAGE_1_QR=yes\n")), "--check", env={"PATH": "/usr/bin:/bin", "NGINX_LINK_PAGE_LETSENCRYPT_DIR": str(self.tmp / "aucun")})
+        r = self.lancer("-c", str(self.conf(MINIMAL + "PAGE_1_QR=yes\n")), "--check", env={"PATH": path_without_masked("/usr/bin:/bin"), "NGINX_LINK_PAGE_LETSENCRYPT_DIR": str(self.tmp / "aucun")})
         self.assertIn("qrencode absent (sudo apt install qrencode, ou sudo nginx-link-page.sh --update l'installe)", r.stderr)
         self.assertIn("adresse publique inconnue", r.stderr)
 

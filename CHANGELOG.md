@@ -12862,6 +12862,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## run-all.sh
 
+### 1.214.20261210.082540 - Tests of nginx-link-page.sh: qrencode simulated as absent even when it is installed
+
+- Motif: the run of 2026-12-09 on odoo-dev failed with test_nginx_link_page.Installation.test_132_code_qr ("qrencode absent ..." not found) and test_148_update_installe_les_paquets ("0 == 0"). Since run-all.sh 1.213 installs qrencode at startup, the real /usr/bin/qrencode is found by the program and its absence can no longer be simulated.
+- Changes: nginx-tools-tests/test_nginx_link_page.py: new COMMANDES_MASQUEES ({"qrencode"}) and path_without_masked(PATH): the directories of PATH that hold a masked command are replaced by a folder of links to their other executables; the other directories are kept as they are. Used by Installation.setUp() (self.env) and by the "--check without qrencode" step of test_132 (PATH /usr/bin:/bin). nginx-tools-tests/run-all.sh 1.214.20261210.082540 (version only).
+- Bugs corrected: symptom: two failures on a server where qrencode is installed, none where it is not. Diagnosis: the tests kept the real PATH (os.environ PATH, or /usr/bin:/bin), so "command -v qrencode" found the real program; test_148 then saw --check succeed (return code 0) and test_132 got only the "adresse publique inconnue" problem. Correction: the real qrencode is hidden from these tests; the stub written in self.bin by the tests that need one stays first in PATH.
+- Guards and edge cases: only the directories that hold qrencode are replaced (a wrapper that finds itself through its own directory keeps working); the folders are built once per PATH value and removed at exit; nothing changes on a machine without qrencode. The flaky test_nginx_log_audit.ChkNginxLogs.test_unban_check_verdicts of the same run is not changed here (passes alone; its detail is in last-instable.log).
+- Checks: test_132 and test_148 with a qrencode in /usr/bin: 2 failures before, OK after; without qrencode: OK; whole test_nginx_link_page module with a qrencode in /usr/bin: 91 tests OK.
+- Action required: none.
+
 ### 1.213.20261209.223930 - One question at startup also covers the software of the step 6 programs (qrencode, dig, curl...)
 
 - Motif: the run of 2026-12-09 22:13 asked "Logiciel manquant pour nginx-link-page.sh : qrencode ... [o/N]" at the very end, in the middle of a line of step 6, and not with age and rsync at startup. The user asked that all the missing software be asked once, at the beginning.
