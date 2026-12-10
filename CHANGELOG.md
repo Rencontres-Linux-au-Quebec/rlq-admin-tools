@@ -36,6 +36,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.28.20261209.210351 - Disk space checked before Trivy
+
+- Title: the free space of /var/tmp and of the Trivy cache is checked before Trivy is installed or its database downloaded.
+- Reason: Martial asked that the disk space be checked BEFORE, in /var/tmp, and that the Docker scan stop at the start. On MAB-R7-2700-U24 the audit of 2026-12-09 20:49 tried the three repositories, each failed with "no space left on device" (/var/tmp 245 MB, /root/.cache 250 MB), and the long error was printed before the report.
+- Changes: new probe TRIVY_SPACE_PROBE (free MB of /var/tmp and of ${XDG_CACHE_HOME:-$HOME/.cache}); Target.collect_docker runs it right after the Docker probe; below the new key TRIVY_MIN_FREE_MB (default 1500, 0 = no check), Trivy is neither installed nor run, the Docker line says "not enough disk space for Trivy" and one warning names the folders, their free space, the minimum and what to clean. TRIVY_DB stops trying the other repositories after "no space left on device". Settings.trivy_min_free_mb, validated. New messages docker_no_space and warn_trivy_no_space. main(): the WARNING lines are printed after the report (the flush of 1.26 was placed before the report was printed). Files touched: pve-security-audit.py, doc/en and doc/fr/pve-security-audit.conf.example, doc/conf-history/pve-security-audit.history (python3 apps/_config.py --history pve-security-audit), nginx-tools-tests/test_pve_security_audit.py.
+- Bugs fixed: symptom: three downloads of the Trivy database on a full disk, each failing. Diagnosis: no space check, and the loop went on after a disk error. Correction: check before, and stop on "no space left on device". Symptom: WARNING printed before the report. Diagnosis: the warnings were printed before the report text. Correction: printed after it.
+- Guards and edge cases: a failed space probe (df missing) does not block the scan; TRIVY_MIN_FREE_MB must be a whole number of 0 or more (ConfigError otherwise); with DOCKER_SCAN=no nothing is checked; the program never deletes files to free space by itself.
+- Checks: test_pve_security_audit: 18 tests OK (2 new: low space stops before the install and the download, enough space goes on); test_conventions and test_config_commune OK.
+- Action required: free some space on MAB-R7-2700-U24 (the root file system has about 250 MB free; Trivy needs about 1 GB for its database), for example apt-get clean, journalctl --vacuum-size=200M, docker system prune, then run the audit again. Optional: TRIVY_MIN_FREE_MB in /etc/default/pve-security-audit.conf (--config-merge).
+
 ### 1.27.20261209.193645 - Config history regenerated for the Trivy database keys documented in 1.26
 
 - Motif: the full run of run-all.sh on the Odoo server fails test_config_commune.FusionAncienModele.test_historique_contient_les_modeles_actuels for doc/en and doc/fr pve-security-audit.conf.example: the comments added in 1.26 (TRIVY_DB_REPOSITORIES) are not in the configuration history.
