@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.29.20261209.223618"
+__version__ = "1.30.20261210.090719"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -232,6 +232,7 @@ TRIVY_MIN_FREE_MB = 1500
 TRIVY_WRAPPERS = re.compile(r"^(FATAL\s+)?(Fatal error(\s+run error)?|run error|init error|DB error|OCI artifact error|oci download error|"
                             r"download error|failed to download vulnerability DB)$", re.I)
 TRIVY_DB_REPOSITORIES = "mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2"
+TRIVY_DB_MISSING = "cannot skip downloading DB"   # 1.30: trivy message when its database is not in the cache
 TRIVY_SCAN = ("trivy image --skip-db-update --no-progress --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
               "--output /tmp/pve-trivy.json %s >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_RC=$rc; "
               + TRIVY_ERR_LINES + "; python3 -c %s /tmp/pve-trivy.json %s; rm -f /tmp/pve-trivy.json")
@@ -287,6 +288,10 @@ RESTART_SHELLS = ("zsh", "bash", "sh", "dash", "fish", "ksh", "tcsh", "csh", "sd
                   "screen", "tmux", "login", "systemd")
 # 1.17: units restarted last and without waiting: restarting them cuts the link that runs the commands of the program.
 RESTART_LAST = {"agent": ("qemu-guest-agent.service",), "ssh": ("ssh.service", "sshd.service")}
+# 1.30: firewall rules: iptables -S (one "-A" line per rule) and nftables -a (one "# handle" per rule), -1 when absent.
+FIREWALL_PROBE = r'''if command -v iptables >/dev/null 2>&1 && iptables -S >/dev/null 2>&1; then echo "FW_IPT=$(iptables -S | grep -c "^-A")"; else echo FW_IPT=-1; fi
+if command -v nft >/dev/null 2>&1 && nft list ruleset >/dev/null 2>&1; then echo "FW_NFT=$(nft -a list ruleset | grep -c "# handle")"; else echo FW_NFT=-1; fi
+'''
 RESTART_CMD = 'systemctl restart %s >/dev/null 2>&1; echo "RST %s $? $(systemctl is-active %s 2>/dev/null)"'
 RESTART_CMD_LATE = 'systemctl --no-block restart %s >/dev/null 2>&1; echo "RST %s $? queued"'
 YES_ANSWERS = ("o", "oui", "y", "yes")
@@ -365,6 +370,16 @@ MESSAGES = {
                       "manual reboot required: automatic updates do not reboot the machine"),
     "reboot_auto": ("redémarrage automatique prévu à %s", "automatic reboot planned at %s"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
+    "label_firewall": ("Règles de pare-feu", "Firewall rules"),
+    "firewall_count": ("iptables : %s ; nftables : %s", "iptables: %s; nftables: %s"),
+    "firewall_absent": ("absent", "absent"),
+    "firewall_unknown": ("inconnu (commande impossible)", "unknown (command failed)"),
+    "firewall_none": ("AUCUNE règle de pare-feu : iptables ou fail2ban à installer et à activer",
+                      "NO firewall rule: iptables or fail2ban to install and enable"),
+    "auto_restart_line": ("%s : redémarré sans question (RESTART_AUTO, code %s, état %s)",
+                          "%s: restarted without question (RESTART_AUTO, exit %s, state %s)"),
+    "trivy_db_refetch": ("Base Trivy absente du cache sur %s : analyse relancée avec téléchargement de la base",
+                         "Trivy database missing from the cache on %s: scan run again with a database download"),
     "label_docker": ("Docker", "Docker"),
     "urgency_unknown": ("urgence non précisée", "urgency not given"),
     "action_docker": ("Mettre à jour les images Docker signalées (failles corrigeables) et les redéployer",
@@ -1013,6 +1028,7 @@ class Settings:
         if not 10 <= self.docker_health_wait <= 1800:
             raise ConfigError("DOCKER_HEALTH_WAIT must be between 10 and 1800")
         self.docker_projects = split_list(cfg.get("DOCKER_PROJECTS", ""))
+        self.restart_auto = split_list(cfg.get("RESTART_AUTO", "app-log-live.service"))   # 1.30: restarted without question
         self.window_days = int(cfg.get("WINDOW_DAYS", "90"))
         if not 1 <= self.window_days <= 120:
             raise ConfigError("WINDOW_DAYS must be between 1 and 120")
@@ -1059,6 +1075,8 @@ class Target:
         self.pve_version = ""
         self.findings = []
         self.restart = []
+        self.firewall = None                          # 1.30: iptables and nftables rules
+        self.auto_restarts = []                       # 1.30: services restarted by RESTART_AUTO
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
@@ -1122,6 +1140,9 @@ class Target:
             self.setup_needrestart()
         _, out, _ = self.run(RESTART_PROBE, 300)
         self.restart = parse_restart_output(out)
+        self.firewall = self.firewall_rules()           # 1.30
+        if settings.restart_auto and not settings.offline:
+            self.auto_restart(settings)                 # 1.30: before the verdict of the machine
         _, out, _ = self.run(UPDATES_PROBE, 120)
         self.updates = parse_updates_output(out)
 
@@ -1151,6 +1172,31 @@ class Target:
             self.nr_installed = True
         elif code is not None:
             self.notes.append(tr("warn_nr_install", self.name, code))
+
+    def firewall_rules(self):
+        # 1.30: iptables and nftables rules of the machine (-1 when the tool is absent), None when the probe fails.
+        try:
+            _, out, _ = self.run(FIREWALL_PROBE, 120)
+        except CommandError:
+            return None
+        values = parse_kv(out)
+        try:
+            return {"iptables": int(values.get("FW_IPT", "-1")), "nftables": int(values.get("FW_NFT", "-1"))}
+        except ValueError:
+            return None
+
+    def auto_restart(self, settings):
+        # 1.30: restart without question the services of RESTART_AUTO whose decision is restart_ok, then check again.
+        units = [item[1] for item, decision in self.restart_list(settings)
+                 if item[0] == "SVC" and decision == "restart_ok" and item[1] in settings.restart_auto]
+        if not units:
+            return
+        self.auto_restarts = self.restart_services(units)
+        for unit, code, state in self.auto_restarts:
+            log_action(settings, self, "systemctl restart %s (RESTART_AUTO) : exit %s, state %s" % (unit, code, state))
+        error = self.recheck_restart()
+        if error:
+            self.notes.append(tr("restart_recheck_failed", self.name, error))
 
     def restart_decision(self, item, settings):
         """1.17: reason key of an item of the restart list: restart_ok, or the reason why the program never restarts it."""
@@ -1274,6 +1320,7 @@ class Target:
             self.notes.append(tr("warn_trivy_db", self.name, ", ".join(settings.trivy_db_repositories),
                                  self.docker["db_error"]))
             return
+        refetched = False                           # 1.30
         for image in images[:MAX_IMAGES]:
             try:
                 _, out, _ = self.run(TRIVY_SCAN % (shlex.quote(image), shlex.quote(TRIVY_SUMMARY),
@@ -1281,6 +1328,19 @@ class Target:
             except CommandError as exc:                  # 1.11: one image that fails does not stop the others
                 self.docker["images"].append({"image": image, "error": "?", "message": str(exc)})
                 continue
+            if TRIVY_DB_MISSING in out:             # 1.30: no database in the cache for the scan: download it, scan again
+                repo = self.docker.get("db_repository", "")
+                option = ("--db-repository %s" % shlex.quote(repo)) if repo else "--no-progress"
+                fresh = (TRIVY_SCAN % (shlex.quote(image), shlex.quote(TRIVY_SUMMARY),
+                                       shlex.quote(",".join(settings.docker_local)))).replace("--skip-db-update", option, 1)
+                if not refetched:
+                    self.notes.append(tr("trivy_db_refetch", self.name))
+                    refetched = True
+                try:
+                    _, out, _ = self.run(fresh, 3600)
+                except CommandError as exc:
+                    self.docker["images"].append({"image": image, "error": "?", "message": str(exc)})
+                    continue
             rc = parse_kv(out).get("TRIVY_RC", "1")
             summary = next((line[len("SCAN "):] for line in out.splitlines() if line.startswith("SCAN ")), "")
             if rc != "0" or not summary:
@@ -1347,7 +1407,11 @@ class Target:
 
     def needs_update(self):
         return self.reachable and bool(self.security_pending() or self.fixable() or self.outdated_apps()
-                                       or self.docker_serious())
+                                       or self.docker_serious() or self.docker_unscanned())
+
+    def docker_unscanned(self):
+        # 1.30: an image that could not be scanned (error) means the machine cannot be declared up to date.
+        return not self.skipped and any("error" in image for image in self.docker["images"])
 
     def docker_score(self):
         """1.15: Docker score of the machine, mean of its scanned images (None without scanned image), and the
@@ -2817,9 +2881,18 @@ def render_target(target):
                     lines.extend(table_lines(header, tables[index], width_rows=all_rows))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
+    if target.firewall is None:                      # 1.30: number of firewall rules of the machine
+        lines.append(row(tr("label_firewall"), tr("firewall_unknown")))
+    else:
+        counts = [str(n) if n >= 0 else tr("firewall_absent") for n in (target.firewall["iptables"], target.firewall["nftables"])]
+        lines.append(row(tr("label_firewall"), tr("firewall_count", *counts)))
+        if target.firewall["iptables"] <= 0 and target.firewall["nftables"] <= 0:
+            lines.append("    " + tr("firewall_none"))
     services = target.restart_list(SETTINGS) if SETTINGS else [(item, "restart_ok") for item in target.restart if item[2] != "inactive"]
     allowed = sum(1 for _, decision in services if decision == "restart_ok")
     lines.append(row(tr("label_restart"), tr("restart_count", len(services), allowed) if services else tr("restart_none")))
+    for unit, code, state in target.auto_restarts:  # 1.30
+        lines.append("    " + tr("auto_restart_line", unit, code, state))
     if target.nr_installed:
         lines.append("    " + tr("nr_installed"))
     if services:                                     # 1.16: one aligned table instead of one sentence per line
