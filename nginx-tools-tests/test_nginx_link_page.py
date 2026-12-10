@@ -102,7 +102,11 @@ class Base(unittest.TestCase):
     def lancer(self, *args, env=None):
         e = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C", "NGINX_LINK_PAGE_LANG": "fr", "NGINX_TOOLS_INSTALL": "no",
              "NGINX_LINK_PAGE_ETC_DEFAULT": str(self.etc), "NGINX_LINK_PAGE_SHARED_DIR": str(self.tmp / "www" / "commun"),
-             "NGINX_LINK_PAGE_ACCESS_DIR": str(self.tmp / "acces"), "NGINX_LINK_PAGE_PRIVATE_DIR": str(self.tmp / "prive")}
+             "NGINX_LINK_PAGE_ACCESS_DIR": str(self.tmp / "acces"), "NGINX_LINK_PAGE_PRIVATE_DIR": str(self.tmp / "prive"),
+             # Isolation from the host: the Let's Encrypt certificates and the Odoo configuration of the machine running the
+             # tests (the Odoo server has both) must not give a base URL or an Odoo address. Tests that need them set them.
+             "NGINX_LINK_PAGE_LETSENCRYPT_DIR": str(self.tmp / "sans-certificat"),
+             "ODOO_CONF_PATHS": str(self.tmp / "absent-odoo.conf")}
         e.update(env or {})
         return subprocess.run(["bash", str(PROG), *args], capture_output=True, text=True, env=e, timeout=120)
 
