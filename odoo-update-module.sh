@@ -112,7 +112,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="1.45.20261209.075247"
+readonly SCRIPT_VERSION="1.46.20261210.092924"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -381,6 +381,15 @@ trouver_conf() {
     [[ -n "$ODOO_CONF_UTILISEE" ]] || { ko "configuration d'Odoo introuvable (voir --odoo-conf ou ODOO_CONF)"; exit 1; }
 }
 
+# base_des_processus (1.46): name of the database read from the PostgreSQL process list ("postgres: 18/main: USER BASE [local] idle"), used when neither
+# the service nor the configuration names it (db_name False). Only when exactly one user database is served; otherwise empty (the program asks for --db).
+base_des_processus() {
+    local bases
+    bases=$(ps -eo args= 2>/dev/null | sed -n 's/^postgres: [^:]*: [^ ]* \([A-Za-z0-9_.-]*\) \[local\].*$/\1/p' | grep -v -x -e postgres -e template0 -e template1 | sort -u || true)
+    if [[ -n "$bases" && "$(grep -c . <<< "$bases")" -eq 1 ]]; then echo "$bases"; fi
+    return 0
+}
+
 trouver_base() {
     local v
     DB="$ONLY_DB"
@@ -388,6 +397,10 @@ trouver_base() {
     if [[ -z "$DB" ]]; then
         v=$(odoo_conf_valeur "$ODOO_CONF_UTILISEE" db_name 2>/dev/null || true)
         if [[ -n "$v" && "$v" != "False" && "$v" != *","* ]]; then DB="$v"; fi
+    fi
+    if [[ -z "$DB" ]]; then
+        DB=$(base_des_processus)
+        if [[ -n "$DB" ]]; then detail "base lue dans les processus PostgreSQL : $DB"; fi
     fi
     [[ -n "$DB" ]] || { ko "base introuvable : ni --db, ni « -d » dans la commande du service, ni db_name dans la configuration d'Odoo"; exit 1; }
     [[ "$DB" =~ ^[A-Za-z0-9_.-]+$ ]] || { ko "nom de base invalide : « $DB »"; exit 1; }

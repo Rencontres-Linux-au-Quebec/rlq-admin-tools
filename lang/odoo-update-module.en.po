@@ -835,6 +835,9 @@ msgstr "  Change the settings (threshold, window, waits)? [y/N] "
 msgid "Attente d'un site calme (occupé dès un utilisateur connecté actif, ou dès une écriture HTTP, une session ou un verrou PostgreSQL, ou une écriture en base)"
 msgstr "Waiting for a quiet site (busy from a connected active user, or from an HTTP write, a session or a PostgreSQL lock, or a database write)"
 
+msgid "base lue dans les processus PostgreSQL : "
+msgstr "database read from the PostgreSQL processes: "
+
 msgid "attente maximale : "
 msgstr "maximum wait: "
 

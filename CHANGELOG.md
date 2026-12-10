@@ -6615,6 +6615,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 1.46.20261210.092924 - Database name read from the PostgreSQL processes
+
+- Title: when neither the service, nor the configuration nor --db names the database, the name is read from the PostgreSQL process list.
+- Reason: on Odoo-dev, the program stopped with "base introuvable" although the database was served (the process list showed it).
+- Changes: odoo-update-module.sh: new function base_des_processus (reads "postgres: VERSION/main: USER BASE [local] idle" from ps, ignores postgres, template0 and template1); trouver_base uses it as the last fallback and prints "base lue dans les processus PostgreSQL : NAME". lang/odoo-update-module.en.po: translation of that line. CHANGELOG.md.
+- Bugs fixed: symptom: "base introuvable" on Odoo-dev; diagnosis: db_name is False in the configuration and the service command has no -d, so only the PostgreSQL backends name the database; correction: the name is read from them when exactly one user database is served.
+- Safeguards and edge cases: with two or more user databases in the process list, nothing is guessed and the program still asks for --db (same error as before); --db and -d of the service keep priority; the name must match the same pattern as before.
+- Checks performed: extraction tested on the process line reported (linux_meetup_odoo_18_2026-10-13_dev), postgres and template databases ignored; bash -n; test_odoo_update_module (62 of 64 passed; the two failures also appear without this change in this sandbox: cleanup refused by the rm guard, and the busy-site test which also fails on main); test_i18n: no missing message.
+- Action required: none.
+
 ### 1.45.20261209.075247 - Missing software installed after a question
 
 - Title: at startup the program checks curl and offers to install the missing ones (apps/_requis.sh).
