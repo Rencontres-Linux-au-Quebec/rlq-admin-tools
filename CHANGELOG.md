@@ -1734,6 +1734,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.249.20261209.205728 - Ban question delay set by APP_LOG_LIVE_BAN_DELAY (tests: 2 s instead of 10 s)
+
+- Motif: the full run of run-all.sh on the Odoo server is long: the test test_adresse_bannie_souvent_sans_reponse_ou_verdict_different_ou_option waits about 100 s, mostly for the 10 s question of the ban proposal, which is fixed in the program.
+- Changes: app-log-live.py: BAN_DELAY reads APP_LOG_LIVE_BAN_DELAY (default 10 s, the same behaviour). An invalid or zero value gives 10 s. nginx-tools-tests/test_app_log_live.py: the test sets APP_LOG_LIVE_BAN_DELAY=2 and waits for the text "Pas de réponse en 2 s"; its first run has a timeout of 25 s instead of 70 s.
+- Bugs corrected: none; the wait was the program's fixed delay.
+- Guards and edge cases: only the value of the environment variable changes; the default and the displayed text are the same for users. The other tests that wait for "10 s" (in the pages of the summary) do not depend on the ban question.
+- Checks: test_app_log_live.AppLogLive.test_adresse_bannie_souvent_sans_reponse_ou_verdict_different_ou_option: OK, 53 s instead of 98 s on the same machine. test_conventions: OK.
+- Action required: none.
+
 ### 1.248.20261209.075247 - Missing software installed after a question
 
 - Title: at startup the program checks curl, openssl and geoiplookup and offers to install the missing ones (apps/_requis.py).

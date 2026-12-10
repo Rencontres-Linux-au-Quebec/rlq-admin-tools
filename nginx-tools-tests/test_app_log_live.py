@@ -2156,8 +2156,9 @@ class AppLogLive(EnvTest):
         """Sans réponse en 10 s : le suivi continue, rien n'est banni ; verdict autre que « BANNIR » ou une seule fois : aucune question ; --no-ban-prompt : aucune enquête."""
         self.faux_audit_recidive()
         self.journal([werkzeug(DNS, "/wp-login.php", 404)], after="sleep 40")
-        sequence = [(b"Pas de r\xc3\xa9ponse en 10 s", b"\x03", 0.5)]
-        text, envoyees = self.run_pty(["python3", self.prog, "--no-history", "--no-isp", "--no-presence", "--no-banned", "--lines", "5"], sequence, timeout=70)
+        sequence = [(b"Pas de r\xc3\xa9ponse en 2 s", b"\x03", 0.5)]
+        text, envoyees = self.run_pty(["python3", self.prog, "--no-history", "--no-isp", "--no-presence", "--no-banned", "--lines", "5"], sequence, timeout=25,
+                                      env_extra={"APP_LOG_LIVE_BAN_DELAY": "2"})
         self.assertEqual(envoyees, 1, text)
         self.assertNotIn("--ban", open(os.path.join(self.d, "ban.log")).read())
         for verdict, bans, extra in (("AUCUNE ACTION", 3, []), ("BANNIR", 1, []), ("BANNIR", 3, ["--no-ban-prompt"])):
