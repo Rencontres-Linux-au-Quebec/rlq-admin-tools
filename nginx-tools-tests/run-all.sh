@@ -49,7 +49,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.211.20261209.214009"
+readonly SCRIPT_VERSION="1.212.20261209.222045"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -374,6 +374,11 @@ empreinte_configs() {
 }
 CONFIGS_AVANT=$(empreinte_configs)
 MARQUE_SYSTEME=$(mktemp)                                         # 1.190: any file of /etc or /var/backups modified AFTER this point is examined at the end
+# 1.212: names of test folders (test-rlq-XXXXXXXX) already written in system files BEFORE the suite (old runs). A file modified during
+# the suite is blamed on the tests only if it holds a NEW name: the real results table per IP, updated by the server itself during the
+# suite (nginx-log-audit.sh timer), still holds rows of old runs and was reported every time.
+traces_tests() { grep -rasho 'test-rlq-[A-Za-z0-9_]*' "$@" 2>/dev/null | sort -u; }
+TRACES_AVANT=$(traces_tests /etc /var/backups /var/lib/nginx-tools) || true
 AWKS=()
 for a in mawk gawk original-awk; do command -v "$a" >/dev/null 2>&1 && AWKS+=("$(command -v "$a")"); done
 BB_WRAP=""
@@ -497,9 +502,29 @@ ECRITS_PAR_TESTS=(); ECRITS_AUTRES=()
 while IFS= read -r f; do
     [[ -z "$f" ]] && continue
     # 1.208: a reminder or refusal of apps/_requis.py written during the suite comes from a test that ran a program without NGINX_TOOLS_INSTALL=no
-    if grep -qs 'test-rlq-' "$f" || [[ "$f" == /var/lib/nginx-tools/requis-* ]]; then ECRITS_PAR_TESTS+=("$f"); else ECRITS_AUTRES+=("$f"); fi
+    nouvelles=$(comm -13 <(printf '%s\n' "$TRACES_AVANT") <(traces_tests "$f") | grep . || true)
+    if [[ -n "$nouvelles" || "$f" == /var/lib/nginx-tools/requis-* ]]; then ECRITS_PAR_TESTS+=("$f"); else ECRITS_AUTRES+=("$f"); fi
 done < <(find /etc /var/backups /var/lib/nginx-tools -xdev -type f -newer "$MARQUE_SYSTEME" 2>/dev/null | sort)      # 1.207: also the results table per IP
 rm -f "$MARQUE_SYSTEME"
+# 1.212: rows left by old test runs in the REAL results table per IP (before 1.207, the tests wrote it as root): their reason or report
+# names a test folder. They are deleted, so that a cached verdict of a test is never reused for a real address.
+TABLE_REELLE=/var/lib/nginx-tools/resultats-ip.sqlite
+if [[ "$EUID" -eq 0 && -f "$TABLE_REELLE" ]] && command -v python3 >/dev/null 2>&1; then
+    n_lignes_test=$(python3 -I - "$TABLE_REELLE" <<'PYEOF' 2>/dev/null || true
+import sqlite3, sys
+try:
+    con = sqlite3.connect(sys.argv[1], timeout=10)
+    n = con.execute("DELETE FROM resultats WHERE raison LIKE '%test-rlq-%' OR rapport LIKE '%test-rlq-%'").rowcount
+    con.commit()
+    print(n)
+except sqlite3.Error:
+    print(0)
+PYEOF
+)
+    if [[ "${n_lignes_test:-0}" =~ ^[0-9]+$ ]] && (( n_lignes_test > 0 )); then
+        echo "  ${C_YELLOW}[NETTOYÉ]${C_RESET} $n_lignes_test lignes d'anciens tests retirées de $TABLE_REELLE (elles nommaient un dossier de test)"
+    fi
+fi
 if (( ${#ECRITS_PAR_TESTS[@]} > 0 )); then
     ko "la suite de tests a ÉCRIT ${#ECRITS_PAR_TESTS[@]} fichiers du système (ils nomment un dossier de test) — à supprimer :"
     printf '      %s\n' "${ECRITS_PAR_TESTS[@]}"
