@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.158.20261209.075247"
+readonly SCRIPT_VERSION="2.159.20261209.195016"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -4439,20 +4439,27 @@ f2b_static404_regex() {   # ignoreregex lines (one per line): 404 on static reso
     # /mentions_legales.html, /cgv, /legal-notice, /impressum... with no Referer, so the rule of 2.122 did not apply). A visitor
     # who types or guesses such a name is not a probe. Only GET/HEAD, only status 404, never ".." nor a name starting with a dot.
     local legal='mentions|mentionslegales|legal|cgv|conditions-generales|impressum|informations-legales|infos-legales'
+    # 2.159: usual page names of a company site that do not exist here (2026-12-09, 34.59.48.166, "1eye AI Bot" on Google Cloud: 16 names
+    # such as /about-us, /pricing, /case-studies, /what-we-do in 10 s, no Referer, 15 answers 404, banned 24 h; score 2/7, no hostility).
+    # Exact names only (optional ".html" or ".htm" and trailing slash): /pricing.php, /about-us/.env or /products/x still count.
+    local corp='about|about-us|aboutus|company|contact|contact-us|contactus|customers|case-studies|industries|platform|pricing'
+    corp="$corp|product|products|services|solutions|what-we-do|who-we-are|team|our-team|partners|features|faq|support"
     printf '%s\n' \
         "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/[A-Za-z0-9_]+/static/(?:$seg/)*$seg\\.$ext$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/web/(?:image|assets)(?:/[^\" ?]*)?$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/website/image(?:/[^\" ?]*)?$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*$nodot)$lang/(?:$routes)(?:/[^\" ?]*)?$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/(?:$legal)[^\" ?/]*/?$tail" \
+        "\"(?:GET|HEAD) (?![^\" ]*\\.\\.)$lang/(?:$corp)(?:\\.html?)?/?$tail" \
         "\"(?:GET|HEAD) (?![^\" ]*$nodot)/[^\" ]* HTTP/[0-9.]+\" 404 [0-9-]+ \"https?://([^/\"]+)(?:/[^\"]*)?\" \"[^\"]*\" host=\"\\1\""
 }
 f2b_static404_local() {   # $1 filter .conf of the jail: content of the .local file (stdout)
     echo "$F2B_BADREQ_MARK"
     echo "# 404 answered to a browser of Odoo on static files (icons of modules missing on the disk, deleted images,"
     echo "# bundles of a previous version), pages hidden to this visitor (unpublished, members only, /chat/ links of internal"
-    echo "# users), 404 reached from a link of the site itself, and legal-notice pages that do not exist (2.139): never a probe,"
-    echo "# never counted. See CHANGELOG.md, nginx-hardening.sh 2.120-2.139."
+    echo "# users), 404 reached from a link of the site itself, legal-notice pages that do not exist (2.139) and usual page"
+    echo "# names of a company site (/about-us, /pricing..., 2.159): never a probe, never counted. See CHANGELOG.md,"
+    echo "# nginx-hardening.sh 2.120-2.159."
     echo "[Definition]"
     if grep -Eq '^[[:space:]]*ignoreregex[[:space:]]*=' "$1" 2>/dev/null; then
         echo "ignoreregex = %(known/ignoreregex)s"

@@ -7161,6 +7161,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.159.20261209.195016 - Step 9c: 404 on usual company page names never counted by the jail nginx-badrequests
+
+- Title: the generated file filter.d/nginx-badrequests.local also ignores the 404 answered to usual page names of a company site (/about-us, /pricing, /case-studies, /what-we-do...).
+- Reason for the request: on 2026-12-09 at 12:36, the address 34.59.48.166 (Google Cloud, User-Agent "Mozilla/5.0 (1eye AI Bot)", no Referer, no Odoo session) was banned 24 h by the jail nginx-badrequests. nginx-log-audit.sh --investigate gave a score of 2/7, no sign of hostility, and the verdict "lift the ban". The administrator asked why it was banned and approved the change (same limit as announced in 2.139: "a robot that tests other names, for example /contact-us, is still banned").
+- Changes: f2b_static404_regex: new variable corp (about, about-us, aboutus, company, contact, contact-us, contactus, customers, case-studies, industries, platform, pricing, product, products, services, solutions, what-we-do, who-we-are, team, our-team, partners, features, faq, support) and one ignoreregex line: GET or HEAD, status 404, optional language prefix, exact name, optional ".html" or ".htm", optional trailing slash, optional query string. f2b_static404_local: header comment of the generated file updated. Files: nginx-hardening.sh, nginx-tools-tests/test_badrequests_static404.py, CHANGELOG.md.
+- Bugs fixed: symptom: a robot with no hostile request banned 24 h for 15 guessed page names; diagnosis: the filter of the jail (written by hand on the server) counts every 404 with maxretry 10 in 60 seconds, and the rules of 2.122 (Referer of the site) and 2.139 (legal-notice names) did not apply; fix: those 404 are ignored by the generated .local file.
+- Safeguards and edge cases: exact names only, unlike the legal-notice line of 2.139 (no prefix match): /pricing.php, /company.bak, /aboutxyz, /products/x and /about-us/.env still count; never ".."; only GET and HEAD (a POST to /contact or /contact-us, a form sending, still counts); only 404 (400, 403, 405 still count). The hand-written filter is still never touched; a hand-written .local is still left as is. Other names of a company site are still counted: a list, not a pattern, on purpose.
+- Checks performed: bash -n nginx-hardening.sh; test_badrequests_static404.py: 17 tests OK, including the 15 lines of 2026-12-09 answered 404 (all ignored), the variants (language prefix, .html, slash, query string, HEAD) and the probes and other statuses (still counted).
+- Action required: on the Odoo PROD server: cd /opt/rlq-admin-tools && git pull, then nginx-hardening.sh --update (rewrites filter.d/nginx-badrequests.local and reloads the jail). Optional check: fail2ban-regex /var/log/nginx/rencontres_linux_quebec_prod-access.log /etc/fail2ban/filter.d/nginx-badrequests.conf | grep -i ignored.
+
 ### 2.158.20261209.075247 - Missing software installed after a question
 
 - Title: at startup the program checks curl and openssl and offers to install the missing ones (apps/_requis.sh).
