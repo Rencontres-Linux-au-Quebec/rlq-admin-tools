@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.139.20261209.101857"
+readonly SCRIPT_VERSION="2.140.20261209.195329"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -248,6 +248,7 @@ BAN_THRESHOLD=3
 BLOC_ENV_MIN=3                     # 2.125: addresses of the same /24 block requesting .env files from which the block is hostile (--bloc-env-min)
 THEME=""                    # 2.86: color theme 0 to 4 (--theme, THEME of the configuration, NGINX_TOOLS_THEME, then 0); see apps/_theme.py
 PAGE_BURST=8
+F2B_REPEAT_BANS=3           # 2.140: fail2ban bans of one address (fail2ban.log and rotations) from which recidivism adds 1 to the score (0: off)
 SCRIPT_SWEEP=10              # 2.109: distinct script files (.php, .asp, .jsp, .cgi) not served (not 2xx) from one address: strong sign from this number
 ACCOUNT_FORM_POSTS=5         # 2.102: sendings of the password reset / sign-up forms from one address: strong sign from this number
 FACET_SWEEP_N=60             # 2.102: combinations of filters of a listing from one address: sign from this number (strong sign from 5 times)
@@ -268,7 +269,7 @@ fi
 # --export-bans writes a LIST of addresses meant to be redirected into a file then re-imported: the version goes to the error output.
 case " $* " in *" --version "*) ;; *" --export-bans "*) echo "nginx-log-audit.sh v$SCRIPT_VERSION" >&2 ;; *) echo "nginx-log-audit.sh v$SCRIPT_VERSION" ;; esac
 # Configuration (/etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf; -c/--config: this file ONLY): default values of the options, the command line wins.
-# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
+# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, BLOC_ENV_MIN, F2B_REPEAT_BANS, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
 if declare -F config_lire >/dev/null; then
     config_lire nginx-log-audit "$@"
     config_defaut ACCOUNT_FORM_POSTS ACCOUNT_FORM_POSTS --account-form-posts nombre
@@ -280,6 +281,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut BLOC_ENV_MIN BLOC_ENV_MIN --bloc-env-min nombre
     config_defaut NO_PROMPT NO_PROMPT --no-prompt booleen
     config_defaut PAGE_BURST PAGE_BURST --page-burst nombre
+    config_defaut F2B_REPEAT_BANS F2B_REPEAT_BANS --f2b-repeat-bans nombre
     config_defaut FACET_SWEEP_N FACET_SWEEP --facet-sweep nombre
     config_defaut PARALLEL_THRESHOLD PARALLEL_THRESHOLD --parallel-threshold nombre
     config_defaut SCRIPT_SWEEP SCRIPT_SWEEP --script-sweep nombre
@@ -365,6 +367,7 @@ while [[ $# -gt 0 ]]; do
         --bloc-env-min) BLOC_ENV_MIN="${2:-}"; shift 2 ;;
         --page-burst) PAGE_BURST="${2:-}"; shift 2 ;;
         --account-form-posts) ACCOUNT_FORM_POSTS="${2:-}"; shift 2 ;;
+        --f2b-repeat-bans) F2B_REPEAT_BANS="${2:-}"; shift 2 ;;
         --facet-sweep) FACET_SWEEP_N="${2:-}"; shift 2 ;;
         --theme) THEME="${2:-}"; shift 2 ;;
         --theme=*) THEME="${1#--theme=}"; shift ;;
@@ -421,6 +424,7 @@ Options (par ordre alphabétique) :
   --details                    avec --stats : détail de chaque indicateur
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
+  --f2b-repeat-bans N          bannissements par fail2ban d'une adresse à partir desquels la récidive ajoute 1 au score de l'enquête (défaut : 3 ; 0 : jamais)
   --facet-sweep N              combinaisons de filtres d'une liste (/event?tags=[..], /blog/tag/a,b) d'une adresse à partir desquelles l'indice est retenu (défaut : 60)
   --fail2ban                   état des jails et historique des bannissements de fail2ban
   --format                     format du tableau de --table : text (défaut) ou csv
@@ -535,6 +539,10 @@ for pair in "BAN_THRESHOLD:--ban-threshold" "BLOC_ENV_MIN:--bloc-env-min" "PAGE_
         exit 1
     fi
 done
+if ! [[ "$F2B_REPEAT_BANS" =~ ^[0-9]+$ ]]; then          # 2.140: 0 = recidivism never counted
+    echo "ERREUR: --f2b-repeat-bans attend un entier >= 0 (reçu: '$F2B_REPEAT_BANS')" >&2
+    exit 1
+fi
 for pair in "BAN_DAYS:--ban-days" "BAN_DAYS_HOSTING:--ban-days-hosting" "BAN_DAYS_ISP:--ban-days-isp" "BAN_DAYS_OTHER:--ban-days-other"; do
     var="${pair%%:*}"; opt="${pair##*:}"
     if [[ -n "${!var}" ]] && ! [[ "${!var}" =~ ^[0-9]+$ && "${!var}" -le 36500 ]]; then        # 2.73: 0 = no expiry; 100 years at most
@@ -1444,6 +1452,7 @@ afficher_bannissements() {
     local ip="$1" ind="${2:-  }" ipre trouve=0 j quand n=0 d=""
     local -a jails_actuels=() jails_hist=()
     ETAT_PARE_FEU=0; ETAT_JAILS=(); ETAT_CROWDSEC=""; ETAT_F2B_BANS=0; ETAT_ECHEANCE=""; ETAT_LISIBLE=0      # 2.78: for the advice of --investigate
+    ETAT_F2B_IP="$ip"           # 2.140: ETAT_F2B_BANS belongs to this address (read by the score of investigate_and_propose)
     ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
     progres "Bannissements de $ip : pare-feu, fail2ban, liste CrowdSec, journal des bannissements manuels"
     echo "${ind}${C_BOLD}Bannissements de $ip${C_RESET} (quand, et pourquoi)"
@@ -3118,6 +3127,20 @@ investigate_and_propose() {
     else
         echo "      $no Injection SQL : aucune requête dans les journaux"
     fi
+    # 2.140: recidivism. An address that fail2ban banned again and again comes back after each temporary ban: +1 to the score, from
+    # F2B_REPEAT_BANS bans (fail2ban.log and its rotations, the current ban included). Not a sign of hostility: alone it never makes a ban
+    # proposed (a robot that only reads fast stays "automation only"), it pushes over the threshold an address that has one.
+    # Counted only when the bans of THIS address were read (afficher_bannissements, --investigate): elsewhere the line is not shown.
+    local n_f2b=0
+    if [[ "${ETAT_F2B_IP:-}" == "$ip" ]] && (( F2B_REPEAT_BANS > 0 )); then
+        n_f2b=${ETAT_F2B_BANS:-0}
+        if (( n_f2b >= F2B_REPEAT_BANS )); then
+            score=$((score+1)); motifs+=("récidive : bannie $n_f2b fois par fail2ban")
+            echo "      $ok Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS) : revient après chaque bannissement temporaire"
+        else
+            echo "      $no Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS)"
+        fi
+    fi
     echo
     # Indications (outside the score): session open in the back office, URL repeated in a loop.
     local n_bo top_n top_u logins=""
@@ -3211,11 +3234,12 @@ investigate_and_propose() {
     # au moins un signe d'hostilite.
     # 2.105: the two lists name only the indicators that fired (they were fixed texts before, shown whatever the evidence).
     # Automation signs: burst, script tool, double identity, rented server. Everything else in motifs is a sign of hostility.
-    local -a sig_hostile=() sig_auto=()
+    local -a sig_hostile=() sig_auto=() sig_recid=()
     local motif_sig
     for motif_sig in "${motifs[@]}"; do
         case "$motif_sig" in
             rafale*|"outil de script"*|"double identité"*|"serveur loué"*) sig_auto+=("$motif_sig") ;;
+            récidive*) sig_recid+=("$motif_sig") ;;      # 2.140: counted in the score, neither automation nor hostility
             *) sig_hostile+=("$motif_sig") ;;
         esac
     done
@@ -3224,6 +3248,7 @@ investigate_and_propose() {
     liste_auto=$(IFS='; '; printf '%s' "${sig_auto[*]:-aucun}")
     echo "      Signes d'hostilité : $hostile ($liste_hostile)"
     echo "      Signes d'automatisation : ${#sig_auto[@]} ($liste_auto)"
+    if (( ${#sig_recid[@]} > 0 )); then echo "      Récidive : ${sig_recid[0]} (compte dans le score, pas un signe d'hostilité)"; fi
     if (( score_brut > 7 )); then echo "      Score : $score_brut points pondérés, ramené à 7/7 (échelle fixe N/7 ; le seuil s'applique à 7)"; fi
     if (( score < BAN_THRESHOLD )); then
         echo "      → Score $score/7 (seuil de proposition : $BAN_THRESHOLD) — à surveiller, pas de bannissement proposé."
@@ -3988,7 +4013,10 @@ recommander() {
     elif [[ "$SIGNE_FORT" == "1" ]] || (( INV_SCORE >= BAN_THRESHOLD && INV_HOSTILE > 0 )); then
         if (( ${#INV_MOTIFS_LISTE[@]} > 0 )); then raisons+=("${INV_MOTIFS_LISTE[@]}")
         elif [[ -n "$INV_MOTIFS" ]]; then raisons+=("$INV_MOTIFS"); else raisons+=("signes d'hostilité"); fi
-        (( ETAT_F2B_BANS >= 2 )) && raisons+=("revient malgré $ETAT_F2B_BANS bannissements temporaires de fail2ban")
+        # 2.140: when the recidivism is already a reason of the score (motifs above), it is not repeated
+        if (( ETAT_F2B_BANS >= 2 )) && { (( F2B_REPEAT_BANS == 0 )) || (( ETAT_F2B_BANS < F2B_REPEAT_BANS )); }; then
+            raisons+=("revient malgré $ETAT_F2B_BANS bannissements temporaires de fail2ban")
+        fi
         if (( ETAT_PARE_FEU )); then
             verdict="GARDER LE BANNISSEMENT"; notes+=("bannissement manuel en place : $(texte_echeance "$ETAT_ECHEANCE")")
         elif (( INV_TOTAL > 0 && INV_SCORE >= BAN_THRESHOLD )); then

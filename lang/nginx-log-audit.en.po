@@ -3624,3 +3624,31 @@ msgstr "dig:bind9-dnsutils:vérification DNS des moteurs de recherche|DNS check 
 
 msgid "whois:whois:propriétaire du bloc d adresses sans rdap.org|owner of the address block without rdap.org"
 msgstr "whois:whois:propriétaire du bloc d adresses sans rdap.org|owner of the address block without rdap.org"
+
+# 2.140: recidivism in the score of the investigation (--f2b-repeat-bans, F2B_REPEAT_BANS)
+msgid "  --f2b-repeat-bans N          bannissements par fail2ban d'une adresse à partir desquels la récidive ajoute 1 au score de l'enquête (défaut : 3 ; 0 : jamais)"
+msgstr "  --f2b-repeat-bans N          fail2ban bans of one address from which the recidivism adds 1 to the score of the investigation (default: 3; 0: never)"
+
+msgid "ERREUR: --f2b-repeat-bans attend un entier >= 0 (reçu: '"
+msgstr "ERROR: --f2b-repeat-bans expects an integer >= 0 (got: '"
+
+msgid "récidive : bannie "
+msgstr "recidivism: banned "
+
+msgid " fois par fail2ban"
+msgstr " times by fail2ban"
+
+msgid " Récidive : bannie "
+msgstr " Recidivism: banned "
+
+msgid " fois par fail2ban (seuil : "
+msgstr " times by fail2ban (threshold: "
+
+msgid ") : revient après chaque bannissement temporaire"
+msgstr "): comes back after each temporary ban"
+
+msgid "      Récidive : "
+msgstr "      Recidivism: "
+
+msgid " (compte dans le score, pas un signe d'hostilité)"
+msgstr " (counted in the score, not a sign of hostility)"

@@ -30,6 +30,9 @@
 #BLOC_ENV_MIN=3
 # --bot-exempt-days (2.97) : durée en jours d'une exemption du refus par User-Agent écrite par --bot-exempt ou --verify-bots (0 : sans fin)
 #BOT_EXEMPT_DAYS=30
+# --f2b-repeat-bans (2.140) : bannissements par fail2ban d'une adresse (fail2ban.log et rotations) à partir desquels la récidive
+# ajoute 1 au score de l'enquête ; jamais un signe d'hostilité à elle seule (0 : jamais compté)
+#F2B_REPEAT_BANS=3
 # --facet-sweep (2.102) : combinaisons de filtres d'une liste (/event?tags=[7,+3], /blog/tag/a,b) d'une même adresse à partir desquelles
 # l'indice est retenu ; 5 fois ce nombre : signe fort (énumération massive)
 #FACET_SWEEP=60
