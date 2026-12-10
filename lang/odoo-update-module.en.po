@@ -1342,3 +1342,6 @@ msgstr "Odoo is not installed on this server: no erplibre* or odoo* systemd serv
 
 msgid " : plus de 1500 secondes (25 minutes). L'hyperviseur peut arrêter le conteneur avant la fin de l'attente ; réduire la valeur si l'arrêt propre doit être garanti."
 msgstr " : more than 1500 seconds (25 minutes). The hypervisor may stop the container before the end of the wait; lower the value if a clean stop must be guaranteed."
+
+msgid "Odoo et PostgreSQL ne tournent pas : la base ne peut pas être lue dans les processus PostgreSQL. Indiquer --db NOM, ou db_name dans la configuration d'Odoo"
+msgstr "Odoo and PostgreSQL are not running: the database cannot be read from the PostgreSQL processes. Give --db NAME, or db_name in the Odoo configuration"
