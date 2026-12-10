@@ -6615,6 +6615,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.1.20261210.100557 - New option --stop-only: stop Odoo without restarting it
+
+- Title: --stop-only stops Odoo cleanly and leaves it stopped, for use just before stopping the container or the server.
+- Reason: the administrator needs to stop Odoo properly right before a container shutdown.
+- Changes: odoo-update-module.sh: option --stop-only (RESTART_ONLY is set, so no module, archive or update command is touched); redemarrer_seulement stops the service after the quiet-site wait (WAIT_SEC, or the delays by profile) and exits without starting it; --stop-only with --restart-postgresql is refused. Summary title and steps adapted. nginx-tools-tests/test_odoo_update_module.py: two tests (stop-only leaves Odoo stopped, incompatibility). lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: the quiet-site rules are unchanged: a write (HTTP, session, lock, database write) cancels the stop with exit 3 and nothing is stopped; --force-busy never overrides a write; --dry-run only simulates; --wait-sec 0 is a single check. The stop is verified (service no longer active) or the program exits 1. PostgreSQL is not touched.
+- Checks performed: bash -n; --help order (after --service, before --theme); test_i18n and the two new module tests (see the pull request).
+- Action required: to stop Odoo before a shutdown, call "odoo-update-module.sh --stop-only --wait-sec N" (exit 0 = stopped, 3 = site busy and nothing stopped, 1 = error). Odoo must be started again by hand or by the service at boot.
+
 ### 2.0.20261210.095739 - --wait-quiet removed: --wait-sec works everywhere
 
 - Title: option --wait-quiet MIN (and key WAIT_QUIET) removed; --wait-sec N (WAIT_SEC) is the only maximum wait, usable with every other option.

@@ -290,6 +290,25 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("Site coupé :", out)
         self.assertTrue(any(l.startswith("curl ") and "127.0.0.1:10000/web/login" in l for l in self.appels()))
 
+    def test_2_1_stop_only_arrete_sans_redemarrer(self):
+        """2.1 --stop-only : attente d'un site calme, arrêt, puis fin : Odoo n'est pas redémarré, aucun module n'est touché, PostgreSQL intact."""
+        rc, out, err = self.lancer("--stop-only")
+        self.assertEqual(rc, 0, out + err)
+        a = self.appels()
+        self.assertIn("systemctl stop erplibre_erplibre.service", a)
+        self.assertFalse([l for l in a if l.startswith("systemctl start")])                  # Odoo stays stopped
+        self.assertFalse([l for l in a if l.startswith("odoo ")])                             # no update of the modules
+        self.assertNotIn("systemctl restart postgresql", a)
+        self.assertIn("arrêt terminé", out)
+        self.assertIn("aucun (arrêt seulement)", out)
+
+    def test_2_1_stop_only_incompatible_avec_restart_postgresql(self):
+        """2.1 --stop-only et --restart-postgresql ensemble : refusé avant toute action."""
+        rc, out, err = self.lancer("--stop-only", "--restart-postgresql")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("incompatibles", err)
+        self.assertFalse([l for l in self.appels() if l.startswith("systemctl stop")])
+
     def test_134_redemarrage_seulement(self):
         """1.34 --restart-only : arrêt puis démarrage, aucune mise à jour de module, aucune copie des modules, durées affichées."""
         rc, out, err = self.lancer("--restart-only")

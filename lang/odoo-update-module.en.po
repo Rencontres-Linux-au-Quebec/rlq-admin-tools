@@ -994,6 +994,9 @@ msgstr "  --restart-only               restart Odoo WITHOUT updating modules: wa
 msgid "                               préchauffage, contrôle du journal, durées (changement de odoo.conf ou de run.sh, TMPDIR...)"
 msgstr "                               warm-up, check of the journal, durations (change of odoo.conf or of run.sh, TMPDIR...)"
 
+msgid "  --stop-only                  arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) : utile juste avant d'arrêter le conteneur ou le serveur ; aucun module n'est touché"
+msgstr "  --stop-only                  stop Odoo cleanly WITHOUT restarting it (after waiting for a quiet site): useful just before stopping the container or the server; no module is touched"
+
 msgid "  --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,"
 msgstr "  --restart-postgresql         like --restart-only, and also restarts PostgreSQL between the stop and the start of Odoo (setting that needs it,"
 
@@ -1189,3 +1192,18 @@ msgstr "removal of the uninstalled modules without code on disk (after confirmat
 # apps/_requis.sh arguments (2026-12-09): "COMMAND:PACKAGE:french|english", the language is chosen by apps/_requis.py: same text in both languages
 msgid "curl:curl:vérification du site après la mise à jour|check of the site after the update"
 msgstr "curl:curl:vérification du site après la mise à jour|check of the site after the update"
+
+msgid "Arrêt d'Odoo (sans démarrage ni mise à jour de modules)"
+msgstr "Stopping Odoo (without starting it or updating modules)"
+
+msgid "aucun (arrêt seulement)"
+msgstr "none (stop only)"
+
+msgid "ERREUR: --stop-only et --restart-postgresql sont incompatibles."
+msgstr "ERROR: --stop-only and --restart-postgresql are incompatible."
+
+msgid "arrêt terminé"
+msgstr "stop completed"
+
+msgid " (Odoo reste arrêté ; relancer avec systemctl start "
+msgstr " (Odoo stays stopped; start it again with systemctl start "

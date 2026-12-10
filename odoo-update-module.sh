@@ -57,6 +57,7 @@
 #   --restart-postgresql         comme --restart-only, et redémarre aussi PostgreSQL entre l'arrêt et le démarrage d'Odoo (réglage qui l'exige,
 #                                p. ex. shared_preload_libraries) ; attend qu'il accepte les connexions avant de relancer Odoo
 #   --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
+#   --stop-only                  arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) : utile juste avant d'arrêter le conteneur ou le serveur ; aucun module n'est touché
 #   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
 #   --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
 #   --update-list                mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
@@ -112,7 +113,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.0.20261210.095739"
+readonly SCRIPT_VERSION="2.1.20261210.100557"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -156,7 +157,7 @@ fi
 # --- Options -----------------------------------------------------------------------------------------------------------
 SERVICE=""; SERVICE_DETECTE=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
 TIMEOUT=1800; WAIT=90; DO_BACKUP=0; DO_DRY_RUN=0; DO_FORCE=0; DO_WARMUP=1; DO_I18N_OVERWRITE=0; VERBOSE=0; CLI_MODULES=0; ADDONS_DIR=""; ZIP_ARG=""; ZIP_ARGS=(); CLI_ZIP=0
-LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
+LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
 NGINX_LOG_DIR="${ODOO_UPDATE_MODULE_NGINX_DIR:-/var/log/nginx}"
 MODULES_BACKUP_DIR="${ODOO_UPDATE_MODULE_BACKUP_DIR:-/var/backups/odoo-update-module}"
 LOG_DIR="${ODOO_UPDATE_MODULE_LOG_DIR:-/var/log/odoo-update-module}"
@@ -258,6 +259,7 @@ while [[ $# -gt 0 ]]; do
         --odoo-conf) ODOO_CONF_OPT="${2:-}"; shift 2 ;;
         --restart-only) RESTART_ONLY=1; shift ;;
         --restart-postgresql) RESTART_ONLY=1; RESTART_PG=1; shift ;;
+        --stop-only) STOP_ONLY=1; RESTART_ONLY=1; shift ;;     # 2.1: stop only (RESTART_ONLY skips the modules); redemarrer_seulement stops there
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
@@ -335,6 +337,7 @@ deviner_service() {
 [[ "$TIMEOUT" =~ ^[0-9]+$ && "$TIMEOUT" -ge 1 ]] || { echo "ERREUR: --timeout attend un nombre de secondes (reçu : « $TIMEOUT »)." >&2; exit 1; }
 [[ "$WAIT" =~ ^[0-9]+$ ]] || { echo "ERREUR: WAIT attend un nombre de secondes (reçu : « $WAIT »)." >&2; exit 1; }
 [[ -z "$WAIT_SEC" || "$WAIT_SEC" =~ ^[0-9]+$ ]] || { echo "ERREUR: --wait-sec attend un nombre de secondes (reçu : « $WAIT_SEC »)." >&2; exit 1; }
+(( ! (STOP_ONLY && RESTART_PG) )) || { echo "ERREUR: --stop-only et --restart-postgresql sont incompatibles." >&2; exit 1; }
 [[ "$SERVICE" =~ ^[A-Za-z0-9@_.:-]+$ ]] || { echo "ERREUR: nom de service invalide : « $SERVICE »." >&2; exit 1; }
 [[ "$SERVICE" == *.* ]] || SERVICE="$SERVICE.service"
 
@@ -1581,6 +1584,13 @@ redemarrer_seulement() {
     ETAIT_ACTIF=0
     if [[ "$(sc is-active "$SERVICE" 2>/dev/null || true)" == "active" ]]; then ETAIT_ACTIF=1; fi
     arreter || exit 1
+    if (( STOP_ONLY )); then                                  # 2.1 --stop-only: stopped, not started again
+        echo
+        if (( DO_DRY_RUN )); then echo "${C_BOLD}Simulation terminée.${C_RESET}"; exit 0; fi
+        echo "${C_GREEN}✔ ${C_BOLD}arrêt terminé${C_RESET} (Odoo reste arrêté ; relancer avec systemctl start $SERVICE)"
+        resume_durees
+        exit 0
+    fi
     if (( RESTART_PG )); then redemarrer_postgresql || echecs=$((echecs + 1)); fi
     if demarrer; then
         DEMARRAGE_EPOCH=$(date +%s)
@@ -1732,7 +1742,8 @@ if (( ! DO_DRY_RUN )) && [[ "$EUID" -ne 0 && -z "${NGINX_TOOLS_TESTS:-}" ]]; the
 fi
 if (( ! DO_DRY_RUN )); then prendre_verrou; fi
 titre="Mise à jour des modules Odoo"
-if (( RESTART_PG )); then titre="Redémarrage d'Odoo et de PostgreSQL (sans mise à jour de modules)"
+if (( STOP_ONLY )); then titre="Arrêt d'Odoo (sans démarrage ni mise à jour de modules)"
+elif (( RESTART_PG )); then titre="Redémarrage d'Odoo et de PostgreSQL (sans mise à jour de modules)"
 elif (( RESTART_ONLY )); then titre="Redémarrage d'Odoo (sans mise à jour de modules)"
 elif (( REMOVE_MISSING )); then titre="Mise à jour de la liste des applications d'Odoo et retrait des modules sans code"
 elif (( UPDATE_LIST )); then titre="Mise à jour de la liste des applications d'Odoo"; fi
@@ -1761,7 +1772,7 @@ fi
 echo
 champ "Service :" "${C_BOLD}$SERVICE${C_RESET}$( (( SERVICE_DETECTE )) && printf ' (détecté)' )"
 champ "Base :" "${C_BOLD}${C_YELLOW}$DB${C_RESET}"
-if (( RESTART_ONLY )); then champ "Modules :" "${C_DIM}aucun (redémarrage seulement)${C_RESET}"; else champ "Modules :" "${C_CYAN}${MODULES_TROUVES[*]-}${C_RESET}"; fi
+if (( STOP_ONLY )); then champ "Modules :" "${C_DIM}aucun (arrêt seulement)${C_RESET}"; elif (( RESTART_ONLY )); then champ "Modules :" "${C_DIM}aucun (redémarrage seulement)${C_RESET}"; else champ "Modules :" "${C_CYAN}${MODULES_TROUVES[*]-}${C_RESET}"; fi
 if (( ${#MODULES_SERVEUR[@]} > 0 )); then champ "Server-wide :" "${C_CYAN}${MODULES_SERVEUR[*]}${C_RESET} ${C_DIM}(jamais installés dans la base : code remplacé, pris au redémarrage)${C_RESET}"; fi
 if (( RESTART_PG )); then champ "PostgreSQL :" "${C_BOLD}$PG_SERVICE${C_RESET} ${C_DIM}(redémarré entre l'arrêt et le démarrage d'Odoo)${C_RESET}"; fi
 for f in "${ZIP_FICHIERS[@]}"; do champ "Archive :" "${C_BOLD}$f${C_RESET} ${C_DIM}→ $DESTINATION${C_RESET}"
@@ -1777,6 +1788,7 @@ if (( ${#ZIP_FICHIERS[@]} > 0 )); then ETAPES=$((ETAPES + ${#ZIP_FICHIERS[@]}));
 ETAPES=$((ETAPES + 1))
 if (( RESTART_ONLY )); then                                    # 1.34: quiet site, stop, (PostgreSQL), start, (warm-up), check of the journal
     ETAPES=4; if (( RESTART_PG )); then ETAPES=5; fi; if (( DO_WARMUP )); then ETAPES=$((ETAPES + 1)); fi; if (( DO_BACKUP )); then ETAPES=$((ETAPES + 1)); fi
+    if (( STOP_ONLY )); then ETAPES=2; fi                     # 2.1: quiet site, stop
 fi
 
 if (( CHECK_ACTIVITY )); then rapport_activite; exit $?; fi
