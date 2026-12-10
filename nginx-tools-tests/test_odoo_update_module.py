@@ -381,6 +381,20 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("ancienne unité odoo-update-module-stop.service présente", out)
         self.assertIn("odoo-wait-low-activity.service", out)
 
+    def test_2_12_nginx_reste_apres_odoo(self):
+        """2.12 : l'unité attend après nginx ; un drop-in d'erplibre fait démarrer Odoo après nginx (nginx s'arrête après Odoo)."""
+        units = os.path.join(self.d, "units")
+        os.makedirs(units)
+        rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=units)
+        self.assertEqual(rc, 0, out + err)
+        contenu = open(os.path.join(units, "odoo-wait-low-activity.service"), encoding="utf-8").read()
+        self.assertIn("After=erplibre_erplibre.service postgresql.service nginx.service", contenu)
+        dropin = os.path.join(units, "erplibre_erplibre.service.d", "odoo-wait-low-activity.conf")
+        self.assertIn("After=nginx.service", open(dropin, encoding="utf-8").read())
+        rc, out, err = self.lancer("--systemd-remove", "--yes", ODOO_UPDATE_MODULE_UNITS=units)
+        self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.exists(dropin))
+
     def test_2_8_anciens_noms_toujours_acceptes(self):
         """2.8 : --install-service et --remove-service restent acceptés comme anciens noms de --systemd-install et --systemd-remove."""
         os.makedirs(os.path.join(self.d, "units"))

@@ -59,7 +59,7 @@
 #   --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
 #   --stop-only                  arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) : utile juste avant d'arrêter le conteneur ou le serveur ; aucun module n'est touché
 #   --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur
-#   --systemd-install           installer le service systemd d'arrêt propre (odoo-wait-low-activity.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)
+#   --systemd-install           installer le service systemd d'arrêt propre (odoo-wait-low-activity.service) : attente d'un site calme, puis arrêt d'Odoo, de PostgreSQL et de nginx, dans cet ordre ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)
 #   --systemd-remove             désactiver et supprimer le service d'arrêt propre (odoo-wait-low-activity.service) écrit par --systemd-install ; confirmation demandée (--yes : sans question)
 #   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
 #   --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
@@ -96,6 +96,7 @@
 #   TIMEOUT=1800                  durée maximale de la mise à jour, en secondes
 #   WAIT=90                       attente maximale du démarrage (service actif, puis port à l'écoute), en secondes
 #   PG_SERVICE=postgresql         service systemd de PostgreSQL redémarré par --restart-postgresql
+#   NGINX_SERVICE=nginx.service    service systemd du site web : démarré avant Odoo et arrêté après lui (--systemd-install)
 #   WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
 #   SHUTDOWN_WAIT_SEC=180         attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --systemd-install ; avertissement au-delà de 1500)
 #   WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif
@@ -117,7 +118,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.11.20261210.161016"
+readonly SCRIPT_VERSION="2.12.20261210.163604"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -161,7 +162,7 @@ fi
 # --- Options -----------------------------------------------------------------------------------------------------------
 SERVICE=""; SERVICE_DETECTE=0; SERVICE_FOURNI=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
 TIMEOUT=1800; WAIT=90; DO_BACKUP=0; DO_DRY_RUN=0; DO_FORCE=0; DO_WARMUP=1; DO_I18N_OVERWRITE=0; VERBOSE=0; CLI_MODULES=0; ADDONS_DIR=""; ZIP_ARG=""; ZIP_ARGS=(); CLI_ZIP=0
-LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; STOP_PG=0; INSTALL_SERVICE=0; REMOVE_SERVICE=0; SHUTDOWN_WAIT_SEC=180; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
+NGINX_SERVICE=nginx.service; LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; STOP_PG=0; INSTALL_SERVICE=0; REMOVE_SERVICE=0; SHUTDOWN_WAIT_SEC=180; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
 NGINX_LOG_DIR="${ODOO_UPDATE_MODULE_NGINX_DIR:-/var/log/nginx}"
 MODULES_BACKUP_DIR="${ODOO_UPDATE_MODULE_BACKUP_DIR:-/var/backups/odoo-update-module}"
 LOG_DIR="${ODOO_UPDATE_MODULE_LOG_DIR:-/var/log/odoo-update-module}"
@@ -205,6 +206,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut TIMEOUT TIMEOUT --timeout nombre
     config_defaut WAIT WAIT WAIT nombre
     config_defaut PG_SERVICE PG_SERVICE PG_SERVICE texte
+    config_defaut NGINX_SERVICE NGINX_SERVICE NGINX_SERVICE texte     # 2.12: web server, kept up until Odoo has stopped
     config_defaut DO_WARMUP WARMUP --no-warmup booleen
     config_defaut VERBOSE VERBOSE --verbose booleen
     config_defaut ZIP_ARG ZIP --zip texte
@@ -1611,6 +1613,12 @@ NOM_SERVICE_ARRET="odoo-wait-low-activity.service"
 installer_service_arret() {     # 2.3 (--systemd-install): writes and enables the unit that stops Odoo, then PostgreSQL, before a shutdown
     local fichier="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$NOM_SERVICE_ARRET" pg_unite="$PG_SERVICE" contenu actuel="" reponse
     [[ "$pg_unite" == *.service ]] || pg_unite="$pg_unite.service"
+    local nginx_unite="$NGINX_SERVICE" dropin_dir dropin contenu_dropin
+    [[ "$nginx_unite" == *.service ]] || nginx_unite="$nginx_unite.service"
+    dropin_dir="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$SERVICE.d"
+    dropin="$dropin_dir/odoo-wait-low-activity.conf"
+    contenu_dropin="[Unit]
+After=$nginx_unite"
     if (( SHUTDOWN_WAIT_SEC > 1500 )); then attn "SHUTDOWN_WAIT_SEC=$SHUTDOWN_WAIT_SEC : plus de 1500 secondes (25 minutes). L'hyperviseur peut arrêter le conteneur avant la fin de l'attente ; réduire la valeur si l'arrêt propre doit être garanti."; fi
     # 2.7: ExecStop only waits for a quiet site. It must not stop $SERVICE or PostgreSQL itself: they come after this unit
     # in the shutdown order, so a "systemctl stop" from here waits for this unit and blocks until TimeoutStopSec (deadlock).
@@ -1619,7 +1627,7 @@ installer_service_arret() {     # 2.3 (--systemd-install): writes and enables th
 Description=Wait for a quiet site before Odoo ($SERVICE) and PostgreSQL ($pg_unite) stop at system shutdown
 DefaultDependencies=no
 Wants=$SERVICE $pg_unite
-After=$SERVICE $pg_unite
+After=$SERVICE $pg_unite $nginx_unite
 Before=shutdown.target reboot.target halt.target
 Conflicts=shutdown.target reboot.target halt.target
 
@@ -1636,7 +1644,9 @@ WantedBy=multi-user.target"
     etape "Service d'attente d'activité faible : $NOM_SERVICE_ARRET"
     detail "unité à écrire dans $fichier :"
     sed 's/^/      /' <<< "$contenu"
-    if (( DO_DRY_RUN )); then sim "écrire $fichier, systemctl daemon-reload, systemctl enable --now $NOM_SERVICE_ARRET"; return 0; fi
+    detail "ordre d'arrêt pour $SERVICE, drop-in $dropin :"
+    sed 's/^/      /' <<< "$contenu_dropin"
+    if (( DO_DRY_RUN )); then sim "écrire $fichier et $dropin, systemctl daemon-reload, systemctl enable --now $NOM_SERVICE_ARRET"; return 0; fi
     if [[ -r "$fichier" ]]; then actuel=$(cat "$fichier"); fi
     if [[ "$actuel" == "$contenu" ]]; then
         ok "unité déjà installée et à jour : $fichier"
@@ -1652,6 +1662,8 @@ WantedBy=multi-user.target"
         printf '%s\n' "$contenu" > "$fichier" || { ko "écriture impossible : $fichier"; return 1; }
         chmod 644 "$fichier"
         ok "unité écrite : $fichier"
+        mkdir -p "$dropin_dir" && printf '%s\n' "$contenu_dropin" > "$dropin" || { ko "écriture impossible : $dropin"; return 1; }     # 2.12: Odoo stops before nginx
+        ok "ordre d'arrêt écrit : $dropin (nginx reste démarré jusqu'à l'arrêt de $SERVICE)"
     fi
     sc daemon-reload || { ko "systemctl daemon-reload a échoué"; return 1; }
     if command -v systemd-analyze >/dev/null 2>&1; then systemd-analyze verify "$fichier" >/dev/null 2>&1 || attn "systemd-analyze signale un problème avec $fichier (voir systemd-analyze verify)"; fi
@@ -1665,7 +1677,7 @@ supprimer_service_arret() {     # 2.4 (--systemd-remove): disables and removes t
     etape "Suppression du service d'arrêt propre : $NOM_SERVICE_ARRET"
     if [[ ! -e "$fichier" ]]; then ok "aucune unité à supprimer : $fichier n'existe pas"; return 0; fi
     detail "unité à supprimer : $fichier"
-    if (( DO_DRY_RUN )); then sim "systemctl disable --now $NOM_SERVICE_ARRET, supprimer $fichier, systemctl daemon-reload"; return 0; fi
+    if (( DO_DRY_RUN )); then sim "systemctl disable --now $NOM_SERVICE_ARRET, supprimer $fichier et son drop-in, systemctl daemon-reload"; return 0; fi
     if (( DO_YES )); then reponse="o"
     elif peut_demander; then reponse=$(question_reponse "  Désactiver et supprimer $fichier ? [o/N] " "n" 60)
     else ko "confirmation requise : lancer dans un terminal, ou ajouter --yes"; return 1; fi
@@ -1675,6 +1687,9 @@ supprimer_service_arret() {     # 2.4 (--systemd-remove): disables and removes t
     esac
     sc disable --now "$NOM_SERVICE_ARRET" >/dev/null 2>&1 || attn "$NOM_SERVICE_ARRET n'a pas pu être désactivé (déjà absent ?)"
     unlink -- "$fichier" 2>/dev/null || { ko "suppression impossible : $fichier"; return 1; }
+    local dropin="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$SERVICE.d/odoo-wait-low-activity.conf"     # 2.12: the order drop-in
+    unlink -- "$dropin" 2>/dev/null || true
+    rmdir -- "${dropin%/*}" 2>/dev/null || true
     sc daemon-reload || { ko "systemctl daemon-reload a échoué"; return 1; }
     ok "unité supprimée : $fichier"
     return 0
