@@ -321,8 +321,8 @@ class OdooUpdateModule(EnvTest):
         self.assertIn("arrêt terminé", out)
 
     def test_2_3_install_service_simulation(self):
-        """2.3 --install-service --dry-run : l'unité est affichée avec ExecStop (--stop-postgresql), rien n'est écrit ni activé."""
-        rc, out, err = self.lancer("--install-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        """2.3 --systemd-install --dry-run : l'unité est affichée avec ExecStop (--stop-postgresql), rien n'est écrit ni activé."""
+        rc, out, err = self.lancer("--systemd-install", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         self.assertIn("ExecStop=", out)
         self.assertIn("--stop-postgresql", out)
@@ -330,9 +330,9 @@ class OdooUpdateModule(EnvTest):
         self.assertFalse([l for l in self.appels() if "enable" in l])
 
     def test_2_3_install_service_ecrit_l_unite(self):
-        """2.3 --install-service --yes : l'unité est écrite dans le dossier demandé, daemon-reload puis activation."""
+        """2.3 --systemd-install --yes : l'unité est écrite dans le dossier demandé, daemon-reload puis activation."""
         os.makedirs(os.path.join(self.d, "units"))
-        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         contenu = open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read()
         self.assertIn("ExecStop=", contenu)
@@ -348,7 +348,7 @@ class OdooUpdateModule(EnvTest):
     def test_2_6_attente_defaut_sans_avertissement(self):
         """2.6 : SHUTDOWN_WAIT_SEC vaut 180 secondes par défaut, sans avertissement."""
         os.makedirs(os.path.join(self.d, "units"))
-        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("[ATTN]", out)
         self.assertIn("--wait-sec 180", open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read())
@@ -357,34 +357,43 @@ class OdooUpdateModule(EnvTest):
         """2.6 : au-delà de 1500 secondes, un avertissement est affiché et la valeur est respectée."""
         self.write("etc/odoo-update-module.conf", "SHUTDOWN_WAIT_SEC=1800\n")
         os.makedirs(os.path.join(self.d, "units"))
-        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         self.assertIn("plus de 1500 secondes", out)
         self.assertIn("--wait-sec 1800", open(os.path.join(self.d, "units", "odoo-update-module-stop.service"), encoding="utf-8").read())
 
+    def test_2_8_anciens_noms_toujours_acceptes(self):
+        """2.8 : --install-service et --remove-service restent acceptés comme anciens noms de --systemd-install et --systemd-remove."""
+        os.makedirs(os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--install-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("odoo-update-module-stop.service", out)
+        rc, out, err = self.lancer("--remove-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        self.assertEqual(rc, 0, out + err)
+
     def test_2_4_remove_service_supprime_l_unite(self):
-        """2.4 --remove-service --yes : l'unité écrite par --install-service est désactivée et supprimée ; sans --yes et sans terminal : refusé."""
+        """2.4 --systemd-remove --yes : l'unité écrite par --systemd-install est désactivée et supprimée ; sans --yes et sans terminal : refusé."""
         os.makedirs(os.path.join(self.d, "units"))
         dossier = os.path.join(self.d, "units")
-        rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        rc, out, err = self.lancer("--systemd-install", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
         self.assertEqual(rc, 0, out + err)
-        rc, out, err = self.lancer("--remove-service", ODOO_UPDATE_MODULE_UNITS=dossier)
+        rc, out, err = self.lancer("--systemd-remove", ODOO_UPDATE_MODULE_UNITS=dossier)
         self.assertEqual(rc, 1, out + err)                                                    # no terminal, no --yes: refused
         self.assertTrue(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
-        rc, out, err = self.lancer("--remove-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        rc, out, err = self.lancer("--systemd-remove", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
         self.assertEqual(rc, 0, out + err)
         self.assertFalse(os.path.exists(os.path.join(dossier, "odoo-update-module-stop.service")))
         a = self.appels()
         self.assertTrue([l for l in a if l.startswith("systemctl disable --now odoo-update-module-stop.service")])
 
     def test_2_4_remove_service_sans_unite_et_incompatible(self):
-        """2.4 --remove-service sans unité : rien à faire, rc 0 ; --install-service avec --remove-service : refusé."""
+        """2.4 --systemd-remove sans unité : rien à faire, rc 0 ; --systemd-install avec --systemd-remove : refusé."""
         dossier = os.path.join(self.d, "units")
         os.makedirs(dossier)
-        rc, out, err = self.lancer("--remove-service", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
+        rc, out, err = self.lancer("--systemd-remove", "--yes", ODOO_UPDATE_MODULE_UNITS=dossier)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("aucune unité à supprimer", out)
-        rc, out, err = self.lancer("--install-service", "--remove-service")
+        rc, out, err = self.lancer("--systemd-install", "--systemd-remove")
         self.assertEqual(rc, 1, out + err)
         self.assertIn("incompatibles", err)
 

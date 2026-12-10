@@ -167,8 +167,8 @@ Options (par ordre alphabétique) :
   --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
   --stop-only                  arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) : utile juste avant d'arrêter le conteneur ou le serveur ; aucun module n'est touché
   --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur
-  --install-service           installer le service systemd d'arrêt propre (odoo-update-module-stop.service) : attend un site calme avant l'arrêt du système ; systemd arrête ensuite Odoo puis PostgreSQL ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)
-  --remove-service             désactiver et supprimer le service d'arrêt propre (odoo-update-module-stop.service) écrit par --install-service ; confirmation demandée (--yes : sans question)
+  --systemd-install           installer le service systemd d'arrêt propre (odoo-update-module-stop.service) : attend un site calme avant l'arrêt du système ; systemd arrête ensuite Odoo puis PostgreSQL ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)
+  --systemd-remove             désactiver et supprimer le service d'arrêt propre (odoo-update-module-stop.service) écrit par --systemd-install ; confirmation demandée (--yes : sans question)
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
   --update-list                mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
