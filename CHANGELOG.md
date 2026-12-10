@@ -6635,6 +6635,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.8.20261210.124612 - Same names for systemd services in all programs: --systemd-install and --systemd-remove
+
+- Title: the options that install and remove the clean-stop service are named --systemd-install and --systemd-remove, as in odoo-warmup.py.
+- Reason: the administrator asked for the same option names for systemd services in every program.
+- Changes: odoo-update-module.sh: --install-service becomes --systemd-install, --remove-service becomes --systemd-remove (help lines moved to their alphabetical place); the former names are still accepted as aliases, so existing commands keep working. lang/odoo-update-module.en.po, doc/fr and doc/en 09, nginx-tools-tests/test_odoo_update_module.py: new names, and a test that the former names still work.
+- Bugs fixed: none.
+- Safeguards and edge cases: the alias does not appear in the help (the new names only); using both names in one command is refused as before.
+- Checks performed: bash -n; test_2_8 (aliases), test_2_3, test_2_4, test_2_5, test_2_6 (install and remove); test_i18n.
+- Action required: none. Scripts and notes using --install-service keep working; new scripts should use --systemd-install.
+
 ### 2.7.20261210.121924 - Clean shutdown no longer deadlocks: ExecStop only waits for a quiet site
 
 - Title: the shutdown unit waits for a quiet site and lets systemd stop Odoo and PostgreSQL, instead of stopping them itself.

@@ -40,7 +40,6 @@
 #   -h, --help                   affiche cette aide et quitte
 #   --i18n-overwrite             remplacer les traductions déjà chargées dans la base par celles des fichiers .po des modules (option --i18n-overwrite d'Odoo) ;
 #                                sans elle, une traduction déjà chargée est gardée même si le module la corrige
-#   --install-service           installer le service systemd d'arrêt propre (odoo-update-module-stop.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)
 #   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
 #   --menu   menu interactif des opérations courantes (dialog si installé ; terminal requis)
 #   --module PATTERN             module à mettre à jour ; motif accepté (« rlq_* »), option répétable (défaut : MODULES, soit rlq_*)
@@ -51,7 +50,6 @@
 #   --odoo-conf FILE             configuration d'Odoo (défaut : ODOO_CONF, sinon config.conf du dossier du service, sinon emplacements connus)
 #   --remove-missing             comme --update-list, puis RETIRE de la base les modules non installés dont le code n'est plus sur le disque (leur
 #                                icône répond 404 dans le menu Applications) ; confirmation [o/N] sur un terminal, --yes sinon ; un module installé n'est jamais retiré
-#   --remove-service             désactiver et supprimer le service d'arrêt propre (odoo-update-module-stop.service) écrit par --install-service ; confirmation demandée (--yes : sans question)
 #   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
 #                                échecs, avertissements) ; désactive couleurs et questions interactives
 #   --restart-only               redémarrer Odoo SANS mettre à jour de modules : attente d'un site calme, arrêt, démarrage, première réponse,
@@ -61,6 +59,8 @@
 #   --service NAME               service systemd d'Odoo (défaut : SERVICE, sinon détection automatique : erplibre* ou odoo*)
 #   --stop-only                  arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) : utile juste avant d'arrêter le conteneur ou le serveur ; aucun module n'est touché
 #   --stop-postgresql            comme --stop-only, et arrête aussi PostgreSQL après Odoo (service PG_SERVICE) ; rien n'est redémarré : pour un arrêt propre avant l'arrêt du conteneur ou du serveur
+#   --systemd-install           installer le service systemd d'arrêt propre (odoo-update-module-stop.service) : arrêt d'Odoo puis de PostgreSQL avant l'arrêt du système ; --dry-run affiche l'unité sans l'écrire ; confirmation demandée (--yes : sans question)
+#   --systemd-remove             désactiver et supprimer le service d'arrêt propre (odoo-update-module-stop.service) écrit par --systemd-install ; confirmation demandée (--yes : sans question)
 #   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
 #   --timeout SECONDS            durée maximale de la mise à jour (défaut : TIMEOUT, soit 1800)
 #   --update-list                mettre à jour la liste des applications d'Odoo (comme Applications > Mettre à jour la liste des applications), SANS
@@ -97,7 +97,7 @@
 #   WAIT=90                       attente maximale du démarrage (service actif, puis port à l'écoute), en secondes
 #   PG_SERVICE=postgresql         service systemd de PostgreSQL redémarré par --restart-postgresql
 #   WAIT_SEC=                     attente maximale d'un site calme, en secondes (vide : délais selon le profil ci-dessous ; 0 = un seul contrôle)
-#   SHUTDOWN_WAIT_SEC=180         attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --install-service ; avertissement au-delà de 1500)
+#   SHUTDOWN_WAIT_SEC=180         attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --systemd-install ; avertissement au-delà de 1500)
 #   WAIT_CONNECTED=60             attente maximale, en minutes, si un utilisateur connecté est actif
 #   WAIT_CONNECTED_LOW=3          idem si l'activité est faible (moins de LOW_REQUESTS requêtes)
 #   WAIT_ANONYMOUS=30             attente maximale, en minutes, si seuls des visiteurs non connectés sont actifs
@@ -117,7 +117,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.7.20261210.121924"
+readonly SCRIPT_VERSION="2.8.20261210.124612"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -266,8 +266,8 @@ while [[ $# -gt 0 ]]; do
         --restart-postgresql) RESTART_ONLY=1; RESTART_PG=1; shift ;;
         --stop-only) STOP_ONLY=1; RESTART_ONLY=1; shift ;;
         --stop-postgresql) STOP_ONLY=1; STOP_PG=1; RESTART_ONLY=1; shift ;;
-        --install-service) INSTALL_SERVICE=1; shift ;;
-        --remove-service) REMOVE_SERVICE=1; shift ;;      # 2.4: disables and removes the unit written by --install-service     # 2.3: writes and enables the unit that stops Odoo then PostgreSQL before a shutdown     # 2.2: --stop-only, then PostgreSQL is stopped too     # 2.1: stop only (RESTART_ONLY skips the modules); redemarrer_seulement stops there
+        --systemd-install|--install-service) INSTALL_SERVICE=1; shift ;;      # 2.8: --install-service is the former name, still accepted
+        --systemd-remove|--remove-service) REMOVE_SERVICE=1; shift ;;      # 2.8: --remove-service is the former name, still accepted      # 2.4: disables and removes the unit written by --systemd-install     # 2.3: writes and enables the unit that stops Odoo then PostgreSQL before a shutdown     # 2.2: --stop-only, then PostgreSQL is stopped too     # 2.1: stop only (RESTART_ONLY skips the modules); redemarrer_seulement stops there
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
@@ -1605,7 +1605,7 @@ arreter_postgresql() {     # 2.2 (--stop-postgresql): stops PG_SERVICE after Odo
 }
 
 NOM_SERVICE_ARRET="odoo-update-module-stop.service"
-installer_service_arret() {     # 2.3 (--install-service): writes and enables the unit that stops Odoo, then PostgreSQL, before a shutdown
+installer_service_arret() {     # 2.3 (--systemd-install): writes and enables the unit that stops Odoo, then PostgreSQL, before a shutdown
     local fichier="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$NOM_SERVICE_ARRET" pg_unite="$PG_SERVICE" contenu actuel="" reponse
     [[ "$pg_unite" == *.service ]] || pg_unite="$pg_unite.service"
     if (( SHUTDOWN_WAIT_SEC > 1500 )); then attn "SHUTDOWN_WAIT_SEC=$SHUTDOWN_WAIT_SEC : plus de 1500 secondes (25 minutes). L'hyperviseur peut arrêter le conteneur avant la fin de l'attente ; réduire la valeur si l'arrêt propre doit être garanti."; fi
@@ -1656,7 +1656,7 @@ WantedBy=multi-user.target"
     ko "$NOM_SERVICE_ARRET n'est pas activé après l'installation"; return 1
 }
 
-supprimer_service_arret() {     # 2.4 (--remove-service): disables and removes the unit written by --install-service
+supprimer_service_arret() {     # 2.4 (--systemd-remove): disables and removes the unit written by --systemd-install
     local fichier="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$NOM_SERVICE_ARRET" reponse
     etape "Suppression du service d'arrêt propre : $NOM_SERVICE_ARRET"
     if [[ ! -e "$fichier" ]]; then ok "aucune unité à supprimer : $fichier n'existe pas"; return 0; fi
@@ -1851,7 +1851,7 @@ elif (( RESTART_ONLY )); then titre="Redémarrage d'Odoo (sans mise à jour de m
 elif (( REMOVE_MISSING )); then titre="Mise à jour de la liste des applications d'Odoo et retrait des modules sans code"
 elif (( UPDATE_LIST )); then titre="Mise à jour de la liste des applications d'Odoo"; fi
 echo "${C_BOLD}${titre}${C_RESET}  ${C_DIM}$(date "+%Y-%m-%d %H:%M:%S $(zone_locale 2>/dev/null || date +%Z)")${C_RESET}"
-(( ! (INSTALL_SERVICE && REMOVE_SERVICE) )) || { echo "ERREUR: --install-service et --remove-service sont incompatibles." >&2; exit 1; }
+(( ! (INSTALL_SERVICE && REMOVE_SERVICE) )) || { echo "ERREUR: --systemd-install et --systemd-remove sont incompatibles." >&2; exit 1; }
 if (( REMOVE_SERVICE )); then echo "${C_BOLD}Suppression du service d'arrêt propre${C_RESET}"; supprimer_service_arret; exit $?; fi     # 2.4
 detecter_service
 if (( INSTALL_SERVICE )); then titre="Installation du service d'arrêt propre"; echo "${C_BOLD}${titre}${C_RESET}"; installer_service_arret; exit $?; fi     # 2.3
