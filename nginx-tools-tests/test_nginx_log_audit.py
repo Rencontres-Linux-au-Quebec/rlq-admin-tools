@@ -7,6 +7,7 @@ import time
 import re
 import subprocess
 import unittest
+import tempfile
 
 from helpers import EnvTest
 
@@ -370,11 +371,41 @@ class ChkNginxLogs(EnvTest):
         with open(self.prog, encoding="utf-8") as f:
             src = f.read()
         bloc = src[src.index("# --- --unban-recommended :"):src.index("# --- --unban-expired")]
-        self.assertEqual(bloc.count("URL suspectes à l'origine du bannissement"), 2, "avant la question de levée et avant la question de bannissement")
+        # 2.141: the URLs are shown by afficher_justification, with the reason of the investigation and the fail2ban traces.
+        self.assertEqual(bloc.count('afficher_justification "$ip"'), 2, "avant la question de levée et avant la question de bannissement")
         self.assertEqual(bloc.count('URLS_OF["$ip"]=$(urls_suspectes_ip "$ip")'), 2)
-        fonction = src[src.index("urls_suspectes_ip() {"):src.index("lire_enquete() {")]
+        justif = src[src.index("afficher_justification() {"):src.index("lire_enquete() {")]
+        for morceau in ("URL suspectes à l'origine du bannissement", "traces_fail2ban_ip", "RAISON_OF", "[ATTN]"):
+            self.assertIn(morceau, justif)
+        fonction = src[src.index("urls_suspectes_ip() {"):src.index("traces_fail2ban_ip() {")]
         for source in ("urls_refusees", "access.sel", "catchall"):
             self.assertIn(source, fonction)
+
+    def test_unban_recommended_lecture_partagee_inclut_les_adresses_en_cache(self):
+        """2.141 : la lecture partagée garde les lignes de TOUTES les adresses bannies ; une adresse tirée du cache affichait « aucune URL suspecte »."""
+        with open(self.prog, encoding="utf-8") as f:
+            src = f.read()
+        bloc = src[src.index("# --- --unban-recommended :"):src.index("# --- --unban-expired")]
+        self.assertIn('lot_preparer "${IPS_TRIEES[@]}"', bloc)
+        self.assertNotIn('lot_preparer "${a_enqueter[@]}"', bloc)
+        self.assertIn('enqueter_lot "${a_enqueter[@]}"', bloc)
+
+    def test_traces_fail2ban_ip(self):
+        """2.141 : détections et bannissements de l'adresse par jail, tirés de fail2ban.log, montrés avant la question."""
+        with open(self.prog, encoding="utf-8") as f:
+            src = f.read()
+        fonction = src[src.index("traces_fail2ban_ip() {"):src.index("# afficher_justification IP")]
+        with tempfile.TemporaryDirectory(prefix="test-rlq-f2b-") as d:
+            log = os.path.join(d, "fail2ban.log")
+            with open(log, "w", encoding="utf-8") as f:
+                f.write("2026-12-08 10:00:01,1 fail2ban.filter [9]: INFO    [nginx-blocked-probes] Found 20.217.192.216 - 2026-12-08 10:00:01\n"
+                        "2026-12-09 14:20:59,1 fail2ban.filter [9]: INFO    [nginx-blocked-probes] Found 20.217.192.216 - 2026-12-09 14:20:59\n"
+                        "2026-12-09 14:21:00,1 fail2ban.actions [9]: NOTICE  [nginx-blocked-probes] Ban 20.217.192.216\n"
+                        "2026-12-09 14:21:00,1 fail2ban.filter [9]: INFO    [nginx-blocked-probes] Found 20.217.192.2160 - x\n"
+                        "2026-12-09 14:22:00,1 fail2ban.filter [9]: INFO    [sshd] Found 1.2.3.4 - x\n")
+            bash = ('lire_chrono() { cat -- "$@"; }\n' + fonction + '\ntraces_fail2ban_ip 20.217.192.216\n')
+            r = subprocess.run(["bash", "-c", bash], capture_output=True, text=True, env=dict(os.environ, FAIL2BAN_LOG_FILE=log))
+        self.assertEqual(r.stdout.strip(), "nginx-blocked-probes : 2 détections, 1 bannissements (2026-12-08 -> 2026-12-09)", r.stderr)
 
     def test_unban_low_score_la_levee_exige_le_verdict_de_l_enquete(self):
         """2.81 : le code ne lève une adresse que si l'enquête dit « LEVER LE BANNISSEMENT », même avec --yes."""

@@ -99,6 +99,14 @@ class CacheUnbanCheck(unittest.TestCase):
         i = next(n for n, l in enumerate(lignes) if "ANALYSE ET RECOMMANDATION" in l)
         self.assertIn("résultat en cache", lignes[i + 1])
 
+    def test_sans_rapport_complet_nouvelle_enquete(self):
+        """2.141 : un résultat sans rapport complet (enquête directe ou porte de fail2ban) n'est pas tiré du cache : la question de
+        bannissement arrivait avec un bloc « ANALYSE ET RECOMMANDATION » vide, sans aucune justification."""
+        self.assertEqual(self.py("--write", "20.217.192.216", "6", "1", "0", "BANNIR", "motif", self.cle()).returncode, 0)
+        code, texte, res = self.cache("20.217.192.216")
+        self.assertEqual(code, 1, "no full report: a new investigation must run")
+        self.assertEqual(res, "")
+
     def test_autre_machine_ou_environnement_jamais_utilise(self):
         self.enregistrer("45.153.34.41", "GARDER LE BANNISSEMENT", self.cle(host="srv-prod", env="prod"))
         self.assertEqual(self.cache("45.153.34.41", host="srv-dev", env="dev")[0], 1, "another machine")

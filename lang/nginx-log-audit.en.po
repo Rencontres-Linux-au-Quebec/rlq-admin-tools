@@ -3579,8 +3579,8 @@ msgstr "inconsistent:"
 msgid "désactivée (NGINX_TOOLS_RESULTATS=off)"
 msgstr "disabled (NGINX_TOOLS_RESULTATS=off)"
 
-msgid "  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures, de cette machine et de cet environnement, sauf une levée (défaut : 24 ; 0 : jamais)"
-msgstr "  --cache-hours N              with --unban-check and --unban-recommended: reuse the table result less than N hours old, from this machine and environment, except a lift (default: 24; 0: never)"
+msgid "  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures, de cette machine et de cet environnement, sauf une levée et sauf un résultat sans rapport complet (défaut : 24 ; 0 : jamais)"
+msgstr "  --cache-hours N              with --unban-check and --unban-recommended: reuse the table result less than N hours old, from this machine and environment, except a lift and a result without full report (default: 24; 0: never)"
 
 msgid "  --format                     format du tableau de --table : text (défaut) ou csv"
 msgstr "  --format                     table format for --table: text (default) or csv"
@@ -3652,3 +3652,24 @@ msgstr "      Recidivism: "
 
 msgid " (compte dans le score, pas un signe d'hostilité)"
 msgstr " (counted in the score, not a sign of hostility)"
+
+msgid " détections, "
+msgstr " detections, "
+
+msgid "Justification du verdict pour "
+msgstr "Justification of the verdict for "
+
+msgid "      raison retenue par l'enquête : "
+msgstr "      reason kept by the investigation: "
+
+msgid "Traces dans fail2ban.log (détections et bannissements par jail) :"
+msgstr "Traces in fail2ban.log (detections and bans per jail):"
+
+msgid "      aucune trace dans les journaux de fail2ban conservés"
+msgstr "      no trace in the kept fail2ban logs"
+
+msgid " aucune preuve retrouvée : vérifier avec nginx-log-audit.sh --investigate "
+msgstr " no evidence found: check with nginx-log-audit.sh --investigate "
+
+msgid " --refresh avant de répondre."
+msgstr " --refresh before answering."

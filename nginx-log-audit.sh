@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.140.20261209.195329"
+readonly SCRIPT_VERSION="2.141.20261209.204554"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -415,7 +415,7 @@ Options (par ordre alphabétique) :
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
-  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures, de cette machine et de cet environnement, sauf une levée (défaut : 24 ; 0 : jamais)
+  --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures, de cette machine et de cet environnement, sauf une levée et sauf un résultat sans rapport complet (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
@@ -1004,13 +1004,14 @@ cache_enquete() {
     # 2.126: the full report of the last investigation is read back from the table (same version, not older than CACHE_HEURES);
     # without it, only the summary line is shown, as before.
     # 2.135: the cached report always says so, right under its title (it used to look like a new investigation).
-    if rapport_txt=$(python3 "$RESULTATS_PY" --read-report "$ip" --max-hours "$CACHE_HEURES" --program-version "$cle" 2>/dev/null) && [[ -n "$rapport_txt" ]]; then
-        printf '%s\n' "$rapport_txt" | awk -v note="(résultat en cache, enquête du $date : --refresh pour une nouvelle enquête)" '
-            { print } !vu && /ANALYSE ET RECOMMANDATION/ { print " " note; vu = 1 }
-            END { if (!vu) print note }' > "$sortie"
-    else
-        printf 'ANALYSE ET RECOMMANDATION\n(résultat en cache, enquête du %s : --refresh pour une nouvelle enquête)\n' "$date" > "$sortie"
-    fi
+    # 2.141: without the full report (result written by a direct --investigate or by the gate of fail2ban, which do not keep it), the cache
+    # is not used: a new investigation runs. The question "Bannir durablement ?" used to come with an empty "ANALYSE ET RECOMMANDATION"
+    # block and no justification at all (20.217.192.216, score 6/7).
+    rapport_txt=$(python3 "$RESULTATS_PY" --read-report "$ip" --max-hours "$CACHE_HEURES" --program-version "$cle" 2>/dev/null) || rapport_txt=""
+    [[ -n "$rapport_txt" ]] || return 1
+    printf '%s\n' "$rapport_txt" | awk -v note="(résultat en cache, enquête du $date : --refresh pour une nouvelle enquête)" '
+        { print } !vu && /ANALYSE ET RECOMMANDATION/ { print " " note; vu = 1 }
+        END { if (!vu) print note }' > "$sortie"
     printf '  RÉSUMÉ|%s|%s|%s|0|%s\n' "$ip" "$verdict" "$raison" "$score" >> "$resume"
     return 0
 }
@@ -3338,13 +3339,47 @@ urls_suspectes_ip() {
     {
         urls_refusees "$ip" 6 | awk -F'\t' '{ printf "%d\t%s [nginx]\n", $1, $2 }'
         site="${NGINX_TOOLS_BATCH_CACHE:-}/access.sel"
-        if [[ -r "$site" ]]; then
-            SENSITIVE_RE="$SENSITIVE_RE" awk -v ip="$ip" '$1 == ip { u = $7; sub(/\?.*/, "", u); if (u ~ ENVIRON["SENSITIVE_RE"]) c[u " (" $9 ")"]++ }
-                END { for (k in c) printf "%d\t%s [site]\n", c[k], k }' "$site"
-        fi
+        # 2.141: without the shared read (every address came from the cache), the site logs are read for this address.
+        if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -r "$site" ]]; then cat -- "$site"
+        else lire_chrono "${ORIG_ACCESS_LOG:-$ACCESS_LOG}"* 2>/dev/null | { grep -E "^$ipre " || true; }
+        fi | SENSITIVE_RE="$SENSITIVE_RE" awk -v ip="$ip" '$1 == ip { u = $7; sub(/\?.*/, "", u); if (u ~ ENVIRON["SENSITIVE_RE"]) c[u " (" $9 ")"]++ }
+                END { for (k in c) printf "%d\t%s [site]\n", c[k], k }'
         lire_chrono /var/log/nginx/*catchall*.log* 2>/dev/null | { grep -E "^$ipre " || true; } \
             | awk '{ u = $7; sub(/\?.*/, "", u); c[u " (" $9 ")"]++ } END { for (k in c) printf "%d\t%s [catch-all]\n", c[k], k }'
     } | sort -t"$(printf '\t')" -k1,1nr -k2,2 | awk -F'\t' 'NR <= 8 { printf "%dx %s\n", $1, $2 }'
+}
+
+# traces_fail2ban_ip IP (2.141): the detections and bans of the address in fail2ban.log and its rotations, one line per jail:
+# "<jail> : N détections, M bannissements (first date -> last date)". Shown with the suspicious URLs before a ban or lift question.
+traces_fail2ban_ip() {
+    local ip="$1" ipre
+    ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
+    lire_chrono "${FAIL2BAN_LOG_FILE:-/var/log/fail2ban.log}"* 2>/dev/null | { grep -E "\] (Ban|Found) $ipre( |$)" || true; } | awk '
+        { if (match($0, /\[[^]]+\] (Ban|Found) /)) {
+              s = substr($0, RSTART, RLENGTH); j = s; sub(/^\[/, "", j); sub(/\].*/, "", j)
+              if (!(j in J)) { J[j] = 1; ordre[++n] = j; prem[j] = $1 }
+              dern[j] = $1
+              if (s ~ /Ban $/) b[j]++; else f[j]++ } }
+        END { for (i = 1; i <= n; i++) { j = ordre[i]
+                  printf "%s : %d détections, %d bannissements (%s", j, f[j] + 0, b[j] + 0, prem[j]
+                  if (dern[j] != prem[j]) printf " -> %s", dern[j]
+                  print ")" } }'
+}
+# afficher_justification IP (2.141): what is shown right before a ban or lift question, to confirm the verdict by eye: the reason
+# kept by the investigation, the suspicious URLs and the fail2ban traces. [ATTN] when none of them was found.
+afficher_justification() {
+    local ip="$1" traces
+    echo "${C_BOLD}Justification du verdict pour $ip :${C_RESET}"
+    echo "      verdict : ${VERDICT_OF[$ip]:-aucun}, score ${SCORE_OF[$ip]:-?}/7"
+    [[ -n "${RAISON_OF[$ip]:-}" ]] && echo "      raison retenue par l'enquête : ${RAISON_OF[$ip]}"
+    echo "${C_BOLD}URL suspectes à l'origine du bannissement (pour confirmer le verdict) :${C_RESET}"
+    if [[ -n "${URLS_OF[$ip]:-}" ]]; then printf '%s\n' "${URLS_OF[$ip]}" | sed 's/^/      /'; else echo "      aucune URL suspecte retrouvée dans les journaux conservés (site, refus de nginx, capteur catch-all)"; fi
+    traces=$(traces_fail2ban_ip "$ip")
+    echo "${C_BOLD}Traces dans fail2ban.log (détections et bannissements par jail) :${C_RESET}"
+    if [[ -n "$traces" ]]; then printf '%s\n' "$traces" | sed 's/^/      /'; else echo "      aucune trace dans les journaux de fail2ban conservés"; fi
+    if [[ -z "${URLS_OF[$ip]:-}" && -z "$traces" && -z "${RAISON_OF[$ip]:-}" ]]; then
+        echo "      ${C_YELLOW}[ATTN]${C_RESET} aucune preuve retrouvée : vérifier avec nginx-log-audit.sh --investigate $ip --refresh avant de répondre."
+    fi
 }
 
 lire_enquete() {      # lire_enquete IP SORTIE RESUME: reads the output and the RÉSUMÉ line of one --investigate run
@@ -3577,7 +3612,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
     declare -A VERDICT_OF=()
     declare -A BLOC_OF=()
     declare -A SORTIE_OF=()
-    declare -A URLS_OF=()
+    declare -A URLS_OF=() RAISON_OF=()
     declare -a LOW_IPS=()
     declare -a BAN_IPS=()
     if command -v fail2ban-client >/dev/null 2>&1 && run fail2ban-client ping >/dev/null 2>&1; then
@@ -3610,7 +3645,9 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
         fi
     done
     if (( ${#a_enqueter[@]} > 0 )); then
-        lot_preparer "${a_enqueter[@]}"
+        # 2.141: the shared read keeps the lines of EVERY banned address, the cached ones too: their suspicious URLs are read
+        # from it below (it used to hold only the investigated addresses, and a cached address showed "aucune URL suspecte").
+        lot_preparer "${IPS_TRIEES[@]}"
         if [[ -n "$LOT_DIR" ]]; then enqueter_lot "${a_enqueter[@]}"; fi
     fi
     for ip in "${IPS_TRIEES[@]}"; do
@@ -3624,6 +3661,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
         SCORE_OF["$ip"]="${ENQUETE_SCORE:-?}"
         VERDICT_OF["$ip"]="${ENQUETE_VERDICT:-(aucun verdict)}"
         BLOC_OF["$ip"]="$ENQUETE_BLOC"
+        RAISON_OF["$ip"]="${ENQUETE_RAISON:-}"
         if [[ "$ENQUETE_VERDICT" == "LEVER LE BANNISSEMENT" ]]; then
             LOW_IPS+=("$ip"); SORTIE_OF["$ip"]="$ENQUETE_SORTIE"; URLS_OF["$ip"]=$(urls_suspectes_ip "$ip")
         elif [[ "$ENQUETE_VERDICT" == "BANNIR" ]]; then
@@ -3668,8 +3706,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
         echo "${C_BOLD}==== Résultat complet de nginx-log-audit.sh --investigate $ip ====${C_RESET}"
         printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /'
         echo "${C_BOLD}==== Fin du résultat pour $ip ====${C_RESET}"
-        echo "${C_BOLD}URL suspectes à l'origine du bannissement (pour confirmer le verdict) :${C_RESET}"
-        if [[ -n "${URLS_OF[$ip]:-}" ]]; then printf '%s\n' "${URLS_OF[$ip]}" | sed 's/^/      /'; else echo "      aucune URL suspecte retrouvée dans les journaux conservés (site, refus de nginx, capteur catch-all)"; fi
+        afficher_justification "$ip"
         if [[ "$ASSUME_YES" == "1" ]]; then
             ok=1
         elif (( interactif )); then
@@ -3706,8 +3743,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
             echo "${C_BOLD}==== Résultat complet de nginx-log-audit.sh --investigate $ip ====${C_RESET}"
             printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /'
             echo "${C_BOLD}==== Fin du résultat pour $ip ====${C_RESET}"
-            echo "${C_BOLD}URL suspectes à l'origine du bannissement (pour confirmer le verdict) :${C_RESET}"
-            if [[ -n "${URLS_OF[$ip]:-}" ]]; then printf '%s\n' "${URLS_OF[$ip]}" | sed 's/^/      /'; else echo "      aucune URL suspecte retrouvée dans les journaux conservés (site, refus de nginx, capteur catch-all)"; fi
+            afficher_justification "$ip"
             if prot=$(protected_ip_reason "$ip"); then
                 echo "  $ip : IP protégée ($(printf '%s\n' "$prot" | head -1)) - jamais bannie par ce programme."
                 continue
