@@ -139,6 +139,23 @@ class Requis(unittest.TestCase):
         self.assertIn("rc=0", r.stdout)
 
 
+class TerminalReel(unittest.TestCase):
+    """A real pseudo-terminal, not a simulation (2026-12-09): open("/dev/tty", "r+") is refused by Python, so the question never appeared.
+    Terminal writes the question and reads the answer on the terminal's file descriptor."""
+    def test_question_et_reponse_sur_un_vrai_terminal(self):
+        import pty
+        maitre, esclave = pty.openpty()
+        self.addCleanup(os.close, maitre)
+        self.addCleanup(os.close, esclave)
+        with charger().Terminal(os.dup(esclave)) as t:
+            t.write("Question [o/N] ")
+            t.flush()
+            os.write(maitre, b"o\n")
+            reponse = t.readline().strip()
+        self.assertEqual(reponse, "o")
+        self.assertIn(b"Question", os.read(maitre, 1024))
+
+
 class Programmes(unittest.TestCase):
     """Each program that uses outside tools calls the common check (rule of 2026-12-09)."""
     def test_chaque_programme_appelle_requis(self):

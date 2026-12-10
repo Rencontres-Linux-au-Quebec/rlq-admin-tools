@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.0.20261209.075247"
+__version__ = "1.1.20261209.214528"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REFUS_JOURS = 30                     # a "no" is remembered this many days per package
 RAPPEL_HEURES = 24                   # without a terminal: the line with the command at most once in this many hours, per program
@@ -128,14 +128,57 @@ def _rappel_du(programme):
     return True
 
 
+class Terminal:
+    """Question and answer on a terminal file descriptor. Not open("/dev/tty", "r+"): Python refuses that mode on a terminal
+    (io.UnsupportedOperation: not seekable), so the question never appeared. Two file objects share the descriptor."""
+
+    def __init__(self, fd):
+        self._fd = fd
+        self._lecture = os.fdopen(os.dup(fd), "r", encoding="utf-8", errors="replace")
+        self._ecriture = os.fdopen(os.dup(fd), "w", encoding="utf-8", errors="replace")
+
+    @classmethod
+    def ouvrir(cls):
+        """The controlling terminal (/dev/tty), or None when there is none (cron, ssh without -t, no terminal)."""
+        try:
+            fd = os.open("/dev/tty", os.O_RDWR)
+        except OSError:
+            return None
+        return cls(fd)
+
+    def write(self, texte):
+        self._ecriture.write(texte)
+
+    def flush(self):
+        self._ecriture.flush()
+
+    def readline(self):
+        return self._lecture.readline()
+
+    def close(self):
+        for f in (self._lecture, self._ecriture):
+            try:
+                f.close()
+            except OSError:
+                pass
+        try:
+            os.close(self._fd)
+        except OSError:
+            pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+
 def _terminal():
     """The terminal of the user (read and write), or None: the question never goes through a pipe (bash programs run behind the translator)."""
     if not sys.stdin.isatty():
         return None
-    try:
-        return open("/dev/tty", "r+", encoding="utf-8", errors="replace")
-    except OSError:
-        return None
+    return Terminal.ouvrir()
 
 
 def _apt(paquets):
