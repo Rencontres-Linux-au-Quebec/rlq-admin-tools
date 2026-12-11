@@ -36,6 +36,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.35.20261211.082339 - debsecan on Debian machines
+
+- Title: the report shows the number of vulnerable packages of each Debian machine (host Proxmox, LXC containers), with those that have a fix; debsecan is installed by the program when missing.
+- Reason: Martial asked to install debsecan to check the packages of the LXC containers, which Trivy does not do without a database per container.
+- Changes: new settings DEBSECAN_INSTALL (default yes); constants DEBSECAN_SETUP (APT install when missing) and DEBSECAN_REPORT (debsecan --update, then the packages of the suite of the machine, with and without fix); new method Target.debsecan_report, called in collect after needrestart; new row "Vulnerable packages (debsecan, Debian)" in red when a fix exists; Ubuntu machines show "not applicable" (another security tracker). Files touched: pve-security-audit.py, CHANGELOG.md, doc/en and doc/fr/pve-security-audit.conf.example.
+- Bugs fixed: none.
+- Guards and edge cases: the install is skipped with --offline; an install or update failure is shown as a warning and the row as unknown; the value is informational and does not change the verdict; Ubuntu is not checked.
+- Checks: test_pve_security_audit run; colour rules checked on sample rows; py_compile OK.
+- Action required: none. To install debsecan by hand before the next audit: apt-get install -y debsecan.
 ### 1.34.20261211.082010 - Trivy database freshness and copies cleanup
 
 - Title: the report shows the date of the Trivy vulnerability database and whether it is up to date; the copies of the database left in /tmp/trivy/db and /var/tmp/trivy/db are offered in the cleaning actions.

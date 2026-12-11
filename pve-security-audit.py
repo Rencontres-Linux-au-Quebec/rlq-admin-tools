@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.34.20261211.082010"
+__version__ = "1.35.20261211.082339"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -324,6 +324,20 @@ RESTART_SHELLS = ("zsh", "bash", "sh", "dash", "fish", "ksh", "tcsh", "csh", "sd
                   "screen", "tmux", "login", "systemd")
 # 1.17: units restarted last and without waiting: restarting them cuts the link that runs the commands of the program.
 RESTART_LAST = {"agent": ("qemu-guest-agent.service",), "ssh": ("ssh.service", "sshd.service")}
+# 1.35: debsecan (Debian security tracker): installed with APT when missing, its database updated, then the number of
+# vulnerable packages of the suite of the machine, and of those with a fix (DS_SUITE, DS_ALL, DS_FIXED).
+DEBSECAN_SETUP = r'''if command -v debsecan >/dev/null 2>&1; then echo DS_INSTALL_RC=0; exit 0; fi
+DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get install -y -q -o DPkg::Lock::Timeout=120 debsecan >/dev/null 2>&1
+echo DS_INSTALL_RC=$?
+'''
+DEBSECAN_REPORT = r'''suite=$(. /etc/os-release 2>/dev/null; echo "${VERSION_CODENAME:-}")
+if ! command -v debsecan >/dev/null 2>&1 || [ -z "$suite" ]; then echo DS_SUITE=; exit 0; fi
+debsecan --update >/dev/null 2>&1
+echo "DS_SUITE=$suite"
+echo "DS_ALL=$(debsecan --suite "$suite" --format packages 2>/dev/null | grep -c .)"
+echo "DS_FIXED=$(debsecan --suite "$suite" --only-fixed --format packages 2>/dev/null | grep -c .)"
+true
+'''
 # 1.30: firewall rules: iptables -S (one "-A" line per rule) and nftables -a (one "# handle" per rule), -1 when absent.
 FIREWALL_PROBE = r'''if command -v iptables >/dev/null 2>&1 && iptables -S >/dev/null 2>&1; then echo "FW_IPT=$(iptables -S | grep -c "^-A")"; else echo FW_IPT=-1; fi
 if command -v nft >/dev/null 2>&1 && nft list ruleset >/dev/null 2>&1; then echo "FW_NFT=$(nft -a list ruleset | grep -c "# handle")"; else echo FW_NFT=-1; fi
@@ -415,6 +429,11 @@ MESSAGES = {
                     "Free space in /var on %s: %s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
     "clean_question": ("  Lancer : %s (taille : %s) ? [o/N] ", "  Run: %s (size: %s)? [y/N] "),
     "clean_skipped": ("passé", "skipped"),
+    "label_debsecan": ("Paquets vulnérables (debsecan, Debian)", "Vulnerable packages (debsecan, Debian)"),
+    "debsecan_value": ("%d (corrigeables : %d ; suite %s)", "%d (fixable: %d; suite %s)"),
+    "debsecan_na": ("non applicable (Ubuntu : autre suivi de sécurité)", "not applicable (Ubuntu: another security tracker)"),
+    "warn_debsecan_install": ("Installation de debsecan échouée sur %s (code %s)",
+                              "debsecan installation failed on %s (exit %s)"),
     "label_trivy_db": ("Base de vulnérabilités Trivy", "Trivy vulnerability database"),
     "trivy_db_fresh": ("à jour", "up to date"),
     "trivy_db_stale": ("PÉRIMÉE, prochaine mise à jour prévue le %s", "OUT OF DATE, next update planned on %s"),
@@ -1086,6 +1105,7 @@ class Settings:
             raise ConfigError("DOCKER_HEALTH_WAIT must be between 10 and 1800")
         self.docker_projects = split_list(cfg.get("DOCKER_PROJECTS", ""))
         self.restart_auto = split_list(cfg.get("RESTART_AUTO", "app-log-live.service"))   # 1.30: restarted without question
+        self.debsecan_install = CONFIG.booleen(cfg.get("DEBSECAN_INSTALL", "yes"), True)  # 1.35: debsecan installed on Debian
         self.var_min_free_mb = int(cfg.get("VAR_MIN_FREE_MB", "1024").strip() or 1024)     # 1.31: free space of /var before an upgrade
         if self.var_min_free_mb < 0:
             raise ConfigError("VAR_MIN_FREE_MB must be 0 or more")
@@ -1140,6 +1160,7 @@ class Target:
         self.var_free_mb = None                       # 1.31: free MB of /var, None when unknown
         self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
         self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
+        self.debsecan = None                          # 1.35: {"suite", "all", "fixed"} of debsecan, None when not known
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
@@ -1216,6 +1237,7 @@ class Target:
         self.pending = parse_apt_simulation(out)
         if settings.needrestart_install and not settings.offline and self.os_id in ("debian", "ubuntu"):
             self.setup_needrestart()
+        self.debsecan = self.debsecan_report(settings)  # 1.35
         _, out, _ = self.run(RESTART_PROBE, 300)
         self.restart = parse_restart_output(out)
         self.firewall = self.firewall_rules()           # 1.30
@@ -1448,6 +1470,29 @@ class Target:
         _, out, _ = self.run(APT_INSTALL_SECURITY % quoted, 3600)
         code = parse_kv(out).get("APT_INSTALL_RC", "1")
         return len(names), int(code) if code.isdigit() else 1
+
+    def debsecan_report(self, settings):
+        # 1.35: debsecan on Debian machines (Ubuntu uses another tracker, left out). Installed by the program when
+        # DEBSECAN_INSTALL=yes. Returns {"suite", "all", "fixed"} or None when the value is not known.
+        if self.os_id != "debian" or settings.offline:
+            return None
+        if settings.debsecan_install:
+            try:
+                _, out, _ = self.run(DEBSECAN_SETUP, 900)
+                code = parse_kv(out).get("DS_INSTALL_RC", "1")
+                if code != "0":
+                    self.notes.append(tr("warn_debsecan_install", self.name, code))
+            except CommandError as exc:
+                self.notes.append(tr("warn_debsecan_install", self.name, exc))
+        try:
+            _, out, _ = self.run(DEBSECAN_REPORT, 900)
+        except CommandError:
+            return None
+        values = parse_kv(out)
+        if not values.get("DS_SUITE") or not values.get("DS_ALL", "").isdigit():
+            return None
+        fixed = values.get("DS_FIXED", "0")
+        return {"suite": values["DS_SUITE"], "all": int(values["DS_ALL"]), "fixed": int(fixed) if fixed.isdigit() else 0}
 
     def read_trivy_db_state(self, settings):
         # 1.34: age of the Trivy vulnerability database (trivy version --format json). NextUpdate in the past means
@@ -3028,6 +3073,14 @@ def render_target(target):
                     lines.extend(table_lines(header, tables[index], width_rows=all_rows))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
+    if target.os_id == "ubuntu":                     # 1.35: debsecan row (Debian only)
+        lines.append(row(tr("label_debsecan"), tr("debsecan_na")))
+    elif target.os_id == "debian":
+        if target.debsecan is None:
+            lines.append(row(tr("label_debsecan"), tr("unknown_value")))
+        else:
+            lines.append(row(tr("label_debsecan"), tr("debsecan_value", target.debsecan["all"],
+                                                      target.debsecan["fixed"], target.debsecan["suite"])))
     if target.docker.get("db_next"):                 # 1.34: date and freshness of the Trivy database
         state = tr("trivy_db_fresh") if target.docker.get("db_fresh") else tr("trivy_db_stale", target.docker["db_next"])
         lines.append(row(tr("label_trivy_db"), "%s (%s)" % (target.docker["db_updated"], state)))
@@ -3235,6 +3288,12 @@ def colour_rows(line):
         if security:
             return tint(line, value, *(("red", "bold") if int(security.group(1)) > 0 else ("green", "bold")))
         return line
+    value = value_of(line, "label_debsecan")
+    if value is not None:                             # 1.35: packages with a fix in red when there are some
+        fixed = re.search(r"(?:corrigeables|fixable)\s*:\s*(\d+)", value)
+        if fixed is None:
+            return tint(line, value, "yellow", "bold")
+        return tint(line, value, *(("red", "bold") if int(fixed.group(1)) > 0 else ("green", "bold")))
     value = value_of(line, "label_trivy_db")
     if value is not None:                             # 1.34: database out of date in red
         return tint(line, value, *(("red", "bold") if "PÉRIMÉE" in value or "OUT OF DATE" in value else ("green", "bold")))
