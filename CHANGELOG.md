@@ -36,6 +36,33 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.35.20261211.082339 - debsecan on Debian machines
+
+- Title: the report shows the number of vulnerable packages of each Debian machine (host Proxmox, LXC containers), with those that have a fix; debsecan is installed by the program when missing.
+- Reason: Martial asked to install debsecan to check the packages of the LXC containers, which Trivy does not do without a database per container.
+- Changes: new settings DEBSECAN_INSTALL (default yes); constants DEBSECAN_SETUP (APT install when missing) and DEBSECAN_REPORT (debsecan --update, then the packages of the suite of the machine, with and without fix); new method Target.debsecan_report, called in collect after needrestart; new row "Vulnerable packages (debsecan, Debian)" in red when a fix exists; Ubuntu machines show "not applicable" (another security tracker). Files touched: pve-security-audit.py, CHANGELOG.md, doc/en and doc/fr/pve-security-audit.conf.example.
+- Bugs fixed: none.
+- Guards and edge cases: the install is skipped with --offline; an install or update failure is shown as a warning and the row as unknown; the value is informational and does not change the verdict; Ubuntu is not checked.
+- Checks: test_pve_security_audit run; colour rules checked on sample rows; py_compile OK.
+- Action required: none. To install debsecan by hand before the next audit: apt-get install -y debsecan.
+### 1.34.20261211.082010 - Trivy database freshness and copies cleanup
+
+- Title: the report shows the date of the Trivy vulnerability database and whether it is up to date; the copies of the database left in /tmp/trivy/db and /var/tmp/trivy/db are offered in the cleaning actions.
+- Reason: Martial found three Trivy database copies (about 2 GB each) and asked that the program check that the database is up to date.
+- Changes: new method Target.read_trivy_db_state reads UpdatedAt and NextUpdate of trivy version --format json after the database download, before the scans; a database still out of date is reported in the warnings and in red; new row "Trivy vulnerability database" in the Docker section; new cleaning action trivy_copies (refused while a trivy process runs). Files touched: pve-security-audit.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the copies are not deleted while a trivy process runs; the default cache /root/.cache/trivy is never deleted by the program; an unreadable version output shows no row.
+- Checks: test_pve_security_audit run (23 OK); the parsing of the database dates checked on a sample output.
+- Action required: none. Delete the copies now with: rm -rf /tmp/trivy/db /var/tmp/trivy/db (no trivy process must run).
+### 1.33.20261211.080752 - Colours in the report and interactive free space in /var
+
+- Title: the rows that differ from one server to another are coloured on the terminal (green fine, red to look at, yellow unknown); when /var is too full, the cleaning actions are offered one by one, with their size, and only the ones answered yes run.
+- Reason: Martial asked to spot the differences between the servers quickly, and that the program run commands to free space when /var is low, after a confirmation.
+- Changes: colour_rows (called by colorize_report, so the report file stays plain text): free space of /var, failed services, firewall rules, security updates waiting, and the refused upgrades; new constant CLEANUP_ACTIONS (APT cache, unused dependencies, systemd journals reduced to 500 MB, Trivy database cache, Docker build cache); Target.free_space asks each action on the terminal with its measured size, stops as soon as /var has enough space, logs each action; Target.refresh_var reads /var again. main() offers the cleaning only on an interactive terminal (not with --quiet, --format json or without a terminal). Files touched: pve-security-audit.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: nothing is deleted without a yes for that action; no action removes the images, the BigBlueButton recordings or the rollback backups; without a terminal the upgrade is refused as before with the warning; an unknown size is shown as "?"; the free space is checked again after each action.
+- Checks: test_pve_security_audit run (23 OK); colour rules checked on sample rows; size commands checked in a shell (nothing removed).
+- Action required: none. Run the audit from a terminal on a server with a low /var to see the offers.
 ### 1.32.20261211.074331 - Failed systemd services in the report
 
 - Title: the report lists the services in the failed state (systemctl --failed) for each machine: Proxmox host, LXC containers and VMs.

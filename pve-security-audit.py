@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.32.20261211.074331"
+__version__ = "1.35.20261211.082339"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -89,6 +89,34 @@ URGENCY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 CRITICAL_SOURCE_RE = re.compile(r"^(linux|openssl|openssh|python3|openjdk|php)")
 INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
 ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36", "reverse": "7"}
+# 1.33: cleaning actions offered when /var is too full (each one asked on the terminal, none runs without a yes).
+# Each action: key, (fr, en) label, command printing the size, command. Never the images, recordings or rollback backups.
+CLEANUP_ACTIONS = (
+    ("apt_clean", ("Vider le cache APT (paquets téléchargés)", "Empty the APT package cache"),
+     "du -sm /var/cache/apt 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
+     "apt-get clean"),
+    ("apt_autoremove", ("Supprimer les dépendances inutilisées (apt-get autoremove --purge)",
+                        "Remove unused dependencies (apt-get autoremove --purge)"),
+     "apt-get -s autoremove 2>/dev/null | grep -c '^Remv' | sed 's/$/ paquet(s) \\/ package(s)/'",
+     "DEBIAN_FRONTEND=noninteractive apt-get -y -q autoremove --purge"),
+    ("journal", ("Réduire les journaux systemd à 500 Mo (journalctl --vacuum-size=500M)",
+                 "Shrink the systemd journals to 500 MB (journalctl --vacuum-size=500M)"),
+     "du -sm /var/log/journal 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
+     "journalctl --vacuum-size=500M"),
+    ("trivy_cache", ("Supprimer le cache de la base Trivy (/var/tmp/trivy, retéléchargé au prochain audit)",
+                     "Remove the Trivy database cache (/var/tmp/trivy, downloaded again by the next audit)"),
+     "du -sm /var/tmp/trivy 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
+     "rm -rf /var/tmp/trivy"),
+    ("docker_builder", ("Vider le cache de construction Docker (docker builder prune)",
+                        "Empty the Docker build cache (docker builder prune)"),
+     "docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | grep '^Build' || echo 'Docker absent'",
+     "docker builder prune -f"),
+    ("trivy_copies", ("Supprimer les copies de la base Trivy dans /tmp/trivy/db et /var/tmp/trivy/db (non utilisées par les scans)",
+                      "Remove the Trivy database copies in /tmp/trivy/db and /var/tmp/trivy/db (not used by the scans)"),
+     "du -smc /tmp/trivy/db /var/tmp/trivy/db 2>/dev/null | tail -n 1 | cut -f1 | sed 's/$/ MB/'",
+     "if ps -C trivy -o pid= 2>/dev/null | grep -q .; then echo 'trivy en cours : rien supprimé'; false; "
+     "else rm -rf /tmp/trivy/db /var/tmp/trivy/db; fi"),
+)
 MAX_FINDINGS = 30
 MAX_PENDING = 60
 MAX_IMAGES = 40
@@ -296,6 +324,20 @@ RESTART_SHELLS = ("zsh", "bash", "sh", "dash", "fish", "ksh", "tcsh", "csh", "sd
                   "screen", "tmux", "login", "systemd")
 # 1.17: units restarted last and without waiting: restarting them cuts the link that runs the commands of the program.
 RESTART_LAST = {"agent": ("qemu-guest-agent.service",), "ssh": ("ssh.service", "sshd.service")}
+# 1.35: debsecan (Debian security tracker): installed with APT when missing, its database updated, then the number of
+# vulnerable packages of the suite of the machine, and of those with a fix (DS_SUITE, DS_ALL, DS_FIXED).
+DEBSECAN_SETUP = r'''if command -v debsecan >/dev/null 2>&1; then echo DS_INSTALL_RC=0; exit 0; fi
+DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get install -y -q -o DPkg::Lock::Timeout=120 debsecan >/dev/null 2>&1
+echo DS_INSTALL_RC=$?
+'''
+DEBSECAN_REPORT = r'''suite=$(. /etc/os-release 2>/dev/null; echo "${VERSION_CODENAME:-}")
+if ! command -v debsecan >/dev/null 2>&1 || [ -z "$suite" ]; then echo DS_SUITE=; exit 0; fi
+debsecan --update >/dev/null 2>&1
+echo "DS_SUITE=$suite"
+echo "DS_ALL=$(debsecan --suite "$suite" --format packages 2>/dev/null | grep -c .)"
+echo "DS_FIXED=$(debsecan --suite "$suite" --only-fixed --format packages 2>/dev/null | grep -c .)"
+true
+'''
 # 1.30: firewall rules: iptables -S (one "-A" line per rule) and nftables -a (one "# handle" per rule), -1 when absent.
 FIREWALL_PROBE = r'''if command -v iptables >/dev/null 2>&1 && iptables -S >/dev/null 2>&1; then echo "FW_IPT=$(iptables -S | grep -c "^-A")"; else echo FW_IPT=-1; fi
 if command -v nft >/dev/null 2>&1 && nft list ruleset >/dev/null 2>&1; then echo "FW_NFT=$(nft -a list ruleset | grep -c "# handle")"; else echo FW_NFT=-1; fi
@@ -383,6 +425,24 @@ MESSAGES = {
     "label_var_free": ("Espace libre dans /var", "Free space in /var"),
     "uptime_line": ("%d h (%d jour(s))", "%d h (%d day(s))"),
     "unknown_value": ("inconnu", "unknown"),
+    "clean_title": ("Libération d'espace dans /var sur %s : %s MB libres (minimum VAR_MIN_FREE_MB=%s MB)",
+                    "Free space in /var on %s: %s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
+    "clean_question": ("  Lancer : %s (taille : %s) ? [o/N] ", "  Run: %s (size: %s)? [y/N] "),
+    "clean_skipped": ("passé", "skipped"),
+    "label_debsecan": ("Paquets vulnérables (debsecan, Debian)", "Vulnerable packages (debsecan, Debian)"),
+    "debsecan_value": ("%d (corrigeables : %d ; suite %s)", "%d (fixable: %d; suite %s)"),
+    "debsecan_na": ("non applicable (Ubuntu : autre suivi de sécurité)", "not applicable (Ubuntu: another security tracker)"),
+    "warn_debsecan_install": ("Installation de debsecan échouée sur %s (code %s)",
+                              "debsecan installation failed on %s (exit %s)"),
+    "label_trivy_db": ("Base de vulnérabilités Trivy", "Trivy vulnerability database"),
+    "trivy_db_fresh": ("à jour", "up to date"),
+    "trivy_db_stale": ("PÉRIMÉE, prochaine mise à jour prévue le %s", "OUT OF DATE, next update planned on %s"),
+    "warn_trivy_db_stale": ("Base Trivy périmée sur %s après le téléchargement (prochaine mise à jour prévue le %s) : "
+                            "vérifier la connexion aux dépôts de la base",
+                            "Trivy database out of date on %s after the download (next update planned on %s): "
+                            "check the connection to the database repositories"),
+    "clean_done": ("%s : code %s", "%s: exit %s"),
+    "clean_enough": ("espace suffisant : %s MB libres dans /var", "enough space: %s MB free in /var"),
     "var_free_line": ("%s MB libres (minimum VAR_MIN_FREE_MB=%s MB)", "%s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
     "var_refused": ("Mise à jour refusée sur %s : %s MB libres dans /var (minimum VAR_MIN_FREE_MB=%s MB) : libérez de l'espace, puis relancez.",
                     "Update refused on %s: %s MB free in /var (minimum VAR_MIN_FREE_MB=%s MB): free some space, then run again."),
@@ -1045,6 +1105,7 @@ class Settings:
             raise ConfigError("DOCKER_HEALTH_WAIT must be between 10 and 1800")
         self.docker_projects = split_list(cfg.get("DOCKER_PROJECTS", ""))
         self.restart_auto = split_list(cfg.get("RESTART_AUTO", "app-log-live.service"))   # 1.30: restarted without question
+        self.debsecan_install = CONFIG.booleen(cfg.get("DEBSECAN_INSTALL", "yes"), True)  # 1.35: debsecan installed on Debian
         self.var_min_free_mb = int(cfg.get("VAR_MIN_FREE_MB", "1024").strip() or 1024)     # 1.31: free space of /var before an upgrade
         if self.var_min_free_mb < 0:
             raise ConfigError("VAR_MIN_FREE_MB must be 0 or more")
@@ -1099,6 +1160,7 @@ class Target:
         self.var_free_mb = None                       # 1.31: free MB of /var, None when unknown
         self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
         self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
+        self.debsecan = None                          # 1.35: {"suite", "all", "fixed"} of debsecan, None when not known
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
@@ -1175,6 +1237,7 @@ class Target:
         self.pending = parse_apt_simulation(out)
         if settings.needrestart_install and not settings.offline and self.os_id in ("debian", "ubuntu"):
             self.setup_needrestart()
+        self.debsecan = self.debsecan_report(settings)  # 1.35
         _, out, _ = self.run(RESTART_PROBE, 300)
         self.restart = parse_restart_output(out)
         self.firewall = self.firewall_rules()           # 1.30
@@ -1357,6 +1420,7 @@ class Target:
             self.notes.append(tr("warn_trivy_db", self.name, ", ".join(settings.trivy_db_repositories),
                                  self.docker["db_error"]))
             return
+        self.read_trivy_db_state(settings)          # 1.34: is the database up to date?
         refetched = False                           # 1.30
         for image in images[:MAX_IMAGES]:
             try:
@@ -1406,6 +1470,86 @@ class Target:
         _, out, _ = self.run(APT_INSTALL_SECURITY % quoted, 3600)
         code = parse_kv(out).get("APT_INSTALL_RC", "1")
         return len(names), int(code) if code.isdigit() else 1
+
+    def debsecan_report(self, settings):
+        # 1.35: debsecan on Debian machines (Ubuntu uses another tracker, left out). Installed by the program when
+        # DEBSECAN_INSTALL=yes. Returns {"suite", "all", "fixed"} or None when the value is not known.
+        if self.os_id != "debian" or settings.offline:
+            return None
+        if settings.debsecan_install:
+            try:
+                _, out, _ = self.run(DEBSECAN_SETUP, 900)
+                code = parse_kv(out).get("DS_INSTALL_RC", "1")
+                if code != "0":
+                    self.notes.append(tr("warn_debsecan_install", self.name, code))
+            except CommandError as exc:
+                self.notes.append(tr("warn_debsecan_install", self.name, exc))
+        try:
+            _, out, _ = self.run(DEBSECAN_REPORT, 900)
+        except CommandError:
+            return None
+        values = parse_kv(out)
+        if not values.get("DS_SUITE") or not values.get("DS_ALL", "").isdigit():
+            return None
+        fixed = values.get("DS_FIXED", "0")
+        return {"suite": values["DS_SUITE"], "all": int(values["DS_ALL"]), "fixed": int(fixed) if fixed.isdigit() else 0}
+
+    def read_trivy_db_state(self, settings):
+        # 1.34: age of the Trivy vulnerability database (trivy version --format json). NextUpdate in the past means
+        # out of date: a warning is shown, and the row of the Docker section gives the date of the database.
+        try:
+            _, out, _ = self.run("trivy version --format json 2>/dev/null", 120)
+        except CommandError:
+            return
+        def stamp(key):
+            found = re.search(r'"%s"\s*:\s*"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)' % key, out)
+            return dt.datetime.strptime(found.group(1), "%Y-%m-%dT%H:%M:%S") if found else None
+        updated, nxt = stamp("UpdatedAt"), stamp("NextUpdate")
+        if updated is None or nxt is None:
+            return
+        fresh = nxt > dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+        self.docker.update({"db_updated": updated.strftime("%Y-%m-%d %H:%M"), "db_next": nxt.strftime("%Y-%m-%d %H:%M"),
+                            "db_fresh": fresh})
+        if not fresh:
+            self.notes.append(tr("warn_trivy_db_stale", self.name, self.docker["db_next"]))
+
+    def refresh_var(self):
+        # 1.33: /var free space read again after a cleaning action
+        try:
+            _, out, _ = self.run(VAR_PROBE, 120)
+            value = parse_kv(out).get("VAR_FREE_MB", "")
+            self.var_free_mb = int(value) if value.isdigit() else None
+        except CommandError:
+            self.var_free_mb = None
+
+    def free_space(self, settings):
+        # 1.33: /var too full on an interactive terminal: each cleaning action is offered with its size, nothing runs
+        # without a yes, and the offers stop as soon as /var has enough free space.
+        print("=== %s ===" % tr("clean_title", self.name, self.var_free_mb if self.var_free_mb is not None else tr("unknown_value"),
+                                settings.var_min_free_mb))
+        for key, labels, probe, command in CLEANUP_ACTIONS:
+            if not self.var_refused(settings):
+                break
+            label = pick(labels)
+            try:
+                _, out, _ = self.run(probe, 120)
+                size = out.strip().splitlines()[-1] if out.strip() else "?"
+            except CommandError:
+                size = "?"
+            if ask(tr("clean_question", label, size)) not in YES_ANSWERS:
+                print("  " + tr("clean_skipped"))
+                continue
+            code = "?"
+            try:
+                _, out, _ = self.run("%s; echo CLEAN_RC=$?" % command, 1800)
+                code = parse_kv(out).get("CLEAN_RC", "?")
+            except CommandError as exc:
+                code = str(exc)[:80]
+            log_action(settings, self, "clean %s : exit %s" % (key, code))
+            print("  " + tr("clean_done", label, code))
+            self.refresh_var()
+        if not self.var_refused(settings):
+            print("  " + tr("clean_enough", self.var_free_mb))
 
     def var_refused(self, settings):
         # 1.31: True when /var has less free space than VAR_MIN_FREE_MB (0 = no check); an unknown value is refused too.
@@ -2929,6 +3073,17 @@ def render_target(target):
                     lines.extend(table_lines(header, tables[index], width_rows=all_rows))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
+    if target.os_id == "ubuntu":                     # 1.35: debsecan row (Debian only)
+        lines.append(row(tr("label_debsecan"), tr("debsecan_na")))
+    elif target.os_id == "debian":
+        if target.debsecan is None:
+            lines.append(row(tr("label_debsecan"), tr("unknown_value")))
+        else:
+            lines.append(row(tr("label_debsecan"), tr("debsecan_value", target.debsecan["all"],
+                                                      target.debsecan["fixed"], target.debsecan["suite"])))
+    if target.docker.get("db_next"):                 # 1.34: date and freshness of the Trivy database
+        state = tr("trivy_db_fresh") if target.docker.get("db_fresh") else tr("trivy_db_stale", target.docker["db_next"])
+        lines.append(row(tr("label_trivy_db"), "%s (%s)" % (target.docker["db_updated"], state)))
     if target.firewall is None:                      # 1.30: number of firewall rules of the machine
         lines.append(row(tr("label_firewall"), tr("firewall_unknown")))
     else:
@@ -3092,6 +3247,64 @@ def score_style(value):
     return next(styles for bound, styles in SCORE_BANDS if value >= bound)
 
 
+def value_of(line, key):
+    """1.33: value of the row of a message key (text after the first colon), None when the line is another row."""
+    stripped = line.strip()
+    if ":" in line and any(stripped.startswith(label) for label in MESSAGES[key]):
+        return line.split(":", 1)[1].strip()
+    return None
+
+
+def tint(line, value, *styles):
+    """1.33: colour the value of a row (the first occurrence in the line)."""
+    return line.replace(value, paint(value, *styles), 1)
+
+
+def colour_rows(line):
+    """1.33: colour of the rows that differ from one server to another (green fine, red to look at, yellow unknown)."""
+    value = value_of(line, "label_var_free")
+    if value is not None:
+        found, minimum = re.search(r"(\d+) MB", value), re.search(r"VAR_MIN_FREE_MB=(\d+)", value)
+        if value in MESSAGES["unknown_value"] or not (found and minimum):
+            return tint(line, value, "yellow", "bold")
+        low = int(found.group(1)) < int(minimum.group(1))
+        return tint(line, value, *(("red", "bold") if low else ("green", "bold")))
+    value = value_of(line, "label_failed")
+    if value is not None:
+        if value in MESSAGES["restart_none"]:
+            return tint(line, value, "green", "bold")
+        if value.isdigit():
+            return tint(line, value, *(("red", "bold") if int(value) > 0 else ("green", "bold")))
+        return tint(line, value, "yellow", "bold")
+    value = value_of(line, "label_firewall")
+    if value is not None:
+        numbers = [int(n) for n in re.findall(r"\d+", value)]
+        if not numbers:
+            return tint(line, value, "yellow", "bold")
+        return tint(line, value, *(("red", "bold") if sum(numbers) == 0 else ("green", "bold")))
+    value = value_of(line, "label_apt_pending")
+    if value is not None:
+        security = re.search(r"(?:sécurité|security) : (\d+)", value)
+        if security:
+            return tint(line, value, *(("red", "bold") if int(security.group(1)) > 0 else ("green", "bold")))
+        return line
+    value = value_of(line, "label_debsecan")
+    if value is not None:                             # 1.35: packages with a fix in red when there are some
+        fixed = re.search(r"(?:corrigeables|fixable)\s*:\s*(\d+)", value)
+        if fixed is None:
+            return tint(line, value, "yellow", "bold")
+        return tint(line, value, *(("red", "bold") if int(fixed.group(1)) > 0 else ("green", "bold")))
+    value = value_of(line, "label_trivy_db")
+    if value is not None:                             # 1.34: database out of date in red
+        return tint(line, value, *(("red", "bold") if "PÉRIMÉE" in value or "OUT OF DATE" in value else ("green", "bold")))
+    for text in MESSAGES["firewall_none"]:
+        if text in line:
+            return line.replace(text, paint(text, "red", "bold"))
+    if "refusée sur" in line or "refused on" in line:          # 1.31 warning: upgrade refused for lack of space in /var
+        return paint(line, "red", "bold")
+    return line
+
+
 def colorize_report(text):
     """Colour headings and verdicts for a terminal."""
     red = (MESSAGES["verdict_update"][0], MESSAGES["verdict_update"][1],
@@ -3114,7 +3327,7 @@ def colorize_report(text):
             line = line.replace(word, paint(word, "green", "bold"))
         for word in ("analyse impossible", "scan impossible"):                 # 1.11: Docker images not scanned
             line = line.replace(word, paint(word, "yellow", "bold"))
-        out.append(line)
+        out.append(colour_rows(line))                 # 1.33
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
@@ -3400,6 +3613,9 @@ def main(argv=None):
             if target.kind == "host" and "0" not in args.only:
                 continue                                # the Proxmox host is upgraded only when named with --only 0
             try:
+                interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.quiet and args.format != "json"
+                if target.var_refused(settings) and interactive:   # 1.33: offer the cleaning actions, each one asked
+                    target.free_space(settings)
                 if target.var_refused(settings):    # 1.31: no upgrade when /var is too full
                     warnings.append(tr("var_refused", target.name,
                                        target.var_free_mb if target.var_free_mb is not None else tr("unknown_value"),
