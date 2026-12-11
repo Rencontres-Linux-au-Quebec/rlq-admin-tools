@@ -66,7 +66,7 @@ try:                    # line editing in prompts
 except ImportError:
     pass
 
-__version__ = "1.46.20261210.192812"
+__version__ = "1.47.20261210.201000"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1219,8 +1219,8 @@ def main():
     parser.add_argument("--service", default=None, metavar="UNIT", help="Odoo systemd unit for --install-service and --uninstall-service (default: the unit that runs the Odoo Python process, else SERVICE of the configuration)")
     parser.add_argument("--site-languages", default=None, metavar="LIST", help=f"Site languages warmed up for every public page, comma-separated (default: {DEFAULT_LANGUAGES}; none: none). Key LANGS")
     parser.add_argument("--delay", type=int, default=None, metavar="SECONDS", help=f"With --install-service: seconds after the start of the Odoo unit before the warm-up runs (default: {WARMUP_DELAY}); reinstall to change it")
-    parser.add_argument("--install-service", "--systemd-install", dest="systemd_install", action="store_true", help="Install a separate unit that runs the warm-up after every start of the Odoo unit (root; a former drop-in is removed)")
-    parser.add_argument("--uninstall-service", "--systemd-remove", dest="systemd_remove", action="store_true", help="Remove the warm-up unit installed by --install-service (and a former drop-in)")
+    parser.add_argument("--install-service", dest="systemd_install", action="store_true", help="Install a separate unit that runs the warm-up after every start of the Odoo unit (root; a former drop-in is removed)")
+    parser.add_argument("--uninstall-service", dest="systemd_remove", action="store_true", help="Remove the warm-up unit installed by --install-service (and a former drop-in)")
     parser.add_argument("--url", default=None, metavar="URL", help="Odoo address (default: automatic detection from the Odoo configuration file and the listening Odoo processes, then http://127.0.0.1:8069 ; bypasses nginx)")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each external command run")
     parser.add_argument("--version", action="version", version=f"odoo-warmup.py version {__version__}")
