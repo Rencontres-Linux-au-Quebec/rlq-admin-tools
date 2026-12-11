@@ -30,11 +30,13 @@
 #   --busy-visitors N            sans effet depuis 1.39 : tout utilisateur connecté actif retarde la mise à jour ; conservé pour compatibilité (BUSY_VISITORS)
 #   --changelog                  affiche le journal des modifications
 #   --check-activity             état du site maintenant (visiteurs, écritures HTTP, base PostgreSQL) sans rien changer : 0 = calme, 3 = occupé
+#   --check-order                vérifier l'ordre de démarrage et d'arrêt des services (Odoo, PostgreSQL, nginx, app-log-live, préchauffage) ; lecture seule, rien n'est modifié
 #   -c, --config FILE            ce fichier de configuration SEUL (défaut : /etc/default/odoo-update-module.conf, puis
 #                                ~/.odoo-update-module.conf s'il existe ; la ligne de commande est prioritaire)
 #   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
 #   --db NAME                    base à mettre à jour (défaut : « -d » de la commande du service, sinon db_name d'Odoo)
 #   --dry-run                    montrer ce qui serait fait (service, base, modules, commandes), sans rien arrêter ni écrire
+#   --fix-order                  corriger l'ordre d'arrêt (unité odoo-wait-low-activity.service et drop-in d'Odoo) puis le revérifier ; confirmation demandée (--yes : sans question)
 #   --force                      continuer malgré un Odoo lancé à la main (il est alors ignoré, pas arrêté)
 #   --force-busy                 conservée pour compatibilité : les lectures seules ne bloquent jamais la mise à jour, les écritures la bloquent toujours (même avec cette option) ; FORCE_BUSY
 #   -h, --help                   affiche cette aide et quitte
@@ -118,7 +120,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.14.20261210.200929"
+readonly SCRIPT_VERSION="2.15.20261210.205956"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -162,7 +164,7 @@ fi
 # --- Options -----------------------------------------------------------------------------------------------------------
 SERVICE=""; SERVICE_DETECTE=0; SERVICE_FOURNI=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
 TIMEOUT=1800; WAIT=90; DO_BACKUP=0; DO_DRY_RUN=0; DO_FORCE=0; DO_WARMUP=1; DO_I18N_OVERWRITE=0; VERBOSE=0; CLI_MODULES=0; ADDONS_DIR=""; ZIP_ARG=""; ZIP_ARGS=(); CLI_ZIP=0
-NGINX_SERVICE=nginx.service; LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; STOP_PG=0; INSTALL_SERVICE=0; REMOVE_SERVICE=0; SHUTDOWN_WAIT_SEC=180; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
+NGINX_SERVICE=nginx.service; LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; STOP_PG=0; INSTALL_SERVICE=0; REMOVE_SERVICE=0; CHECK_ORDER=0; FIX_ORDER=0; SHUTDOWN_WAIT_SEC=180; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
 NGINX_LOG_DIR="${ODOO_UPDATE_MODULE_NGINX_DIR:-/var/log/nginx}"
 MODULES_BACKUP_DIR="${ODOO_UPDATE_MODULE_BACKUP_DIR:-/var/backups/odoo-update-module}"
 LOG_DIR="${ODOO_UPDATE_MODULE_LOG_DIR:-/var/log/odoo-update-module}"
@@ -268,6 +270,8 @@ while [[ $# -gt 0 ]]; do
         --restart-postgresql) RESTART_ONLY=1; RESTART_PG=1; shift ;;
         --stop-only) STOP_ONLY=1; RESTART_ONLY=1; shift ;;
         --stop-postgresql) STOP_ONLY=1; STOP_PG=1; RESTART_ONLY=1; shift ;;
+        --check-order) CHECK_ORDER=1; shift ;;      # 2.15: read only, see verifier_ordre
+        --fix-order) FIX_ORDER=1; shift ;;      # 2.15: rewrites the stop order when verifier_ordre finds it wrong
         --install-service) INSTALL_SERVICE=1; shift ;;      # 2.13: --install-service is the only name for this option
         --uninstall-service|--remove-service) REMOVE_SERVICE=1; shift ;;      # 2.8: --remove-service is a former name, still accepted
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
@@ -1611,9 +1615,10 @@ arreter_postgresql() {     # 2.2 (--stop-postgresql): stops PG_SERVICE after Odo
 
 NOM_SERVICE_ARRET="odoo-wait-low-activity.service"
 installer_service_arret() {     # 2.3 (--install-service): writes and enables the unit that stops Odoo, then PostgreSQL, before a shutdown
-    local fichier="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$NOM_SERVICE_ARRET" pg_unite="$PG_SERVICE" contenu actuel="" reponse
+    local fichier="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$NOM_SERVICE_ARRET" pg_unite="$PG_SERVICE" contenu actuel="" actuel_dropin="" reponse
     [[ "$pg_unite" == *.service ]] || pg_unite="$pg_unite.service"
     local nginx_unite="$NGINX_SERVICE" dropin_dir dropin contenu_dropin
+    ETAPE=0; ETAPES=1                                       # 2.15: the step counter reads [1/1], not [1/0]
     [[ "$nginx_unite" == *.service ]] || nginx_unite="$nginx_unite.service"
     dropin_dir="${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/$SERVICE.d"
     dropin="$dropin_dir/odoo-wait-low-activity.conf"
@@ -1648,10 +1653,12 @@ WantedBy=multi-user.target"
     sed 's/^/      /' <<< "$contenu_dropin"
     if (( DO_DRY_RUN )); then sim "écrire $fichier et $dropin, systemctl daemon-reload, systemctl enable --now $NOM_SERVICE_ARRET"; return 0; fi
     if [[ -r "$fichier" ]]; then actuel=$(cat "$fichier"); fi
-    if [[ "$actuel" == "$contenu" ]]; then
-        ok "unité déjà installée et à jour : $fichier"
+    if [[ -r "$dropin" ]]; then actuel_dropin=$(cat "$dropin"); fi     # 2.15: the drop-in is compared on its own: an up-to-date unit can lack it
+    if [[ "$actuel" == "$contenu" && "$actuel_dropin" == "$contenu_dropin" ]]; then
+        ok "unité et ordre d'arrêt déjà installés et à jour : $fichier"
     else
-        if [[ -n "$actuel" ]]; then attn "$fichier existe et sera remplacé"; fi
+        if [[ -n "$actuel" && "$actuel" != "$contenu" ]]; then attn "$fichier existe et sera remplacé"; fi
+        if [[ -n "$actuel_dropin" && "$actuel_dropin" != "$contenu_dropin" ]]; then attn "$dropin existe et sera remplacé"; fi
         if (( DO_YES )); then reponse="o"
         elif peut_demander; then reponse=$(question_reponse "  Écrire $fichier et l'activer ? [o/N] " "n" 60)
         else ko "confirmation requise : lancer dans un terminal, ou ajouter --yes"; return 1; fi
@@ -1659,11 +1666,15 @@ WantedBy=multi-user.target"
             o|oui|y|yes) ;;
             *) ko "installation annulée, rien n'a été écrit"; return 1 ;;
         esac
-        printf '%s\n' "$contenu" > "$fichier" || { ko "écriture impossible : $fichier"; return 1; }
-        chmod 644 "$fichier"
-        ok "unité écrite : $fichier"
-        mkdir -p "$dropin_dir" && printf '%s\n' "$contenu_dropin" > "$dropin" || { ko "écriture impossible : $dropin"; return 1; }     # 2.12: Odoo stops before nginx
-        ok "ordre d'arrêt écrit : $dropin (nginx reste démarré jusqu'à l'arrêt de $SERVICE)"
+        if [[ "$actuel" != "$contenu" ]]; then
+            mkdir -p "${fichier%/*}" && printf '%s\n' "$contenu" > "$fichier" || { ko "écriture impossible : $fichier"; return 1; }
+            chmod 644 "$fichier"
+            ok "unité écrite : $fichier"
+        fi
+        if [[ "$actuel_dropin" != "$contenu_dropin" ]]; then
+            mkdir -p "$dropin_dir" && printf '%s\n' "$contenu_dropin" > "$dropin" || { ko "écriture impossible : $dropin"; return 1; }     # 2.12: Odoo stops before nginx
+            ok "ordre d'arrêt écrit : $dropin (nginx reste démarré jusqu'à l'arrêt de $SERVICE)"
+        fi
     fi
     sc daemon-reload || { ko "systemctl daemon-reload a échoué"; return 1; }
     if command -v systemd-analyze >/dev/null 2>&1; then systemd-analyze verify "$fichier" >/dev/null 2>&1 || attn "systemd-analyze signale un problème avec $fichier (voir systemd-analyze verify)"; fi
@@ -1693,6 +1704,44 @@ supprimer_service_arret() {     # 2.4 (--uninstall-service): disables and remove
     sc daemon-reload || { ko "systemctl daemon-reload a échoué"; return 1; }
     ok "unité supprimée : $fichier"
     return 0
+}
+
+ORDRE_A_CORRIGER=0; ORDRE_AUTRES=0
+ordre_attendu() {     # 2.15: $1 must be ordered After $2 (systemd then stops $1 before $2). $3: "--fix-order", or the command that fixes it.
+    # $4 = "facultatif" when the unit may not be installed. Counts the failures in ORDRE_A_CORRIGER / ORDRE_AUTRES; always returns 0 (set -e).
+    local unite="$1" cible="$2" correctif="$3" facultatif="${4:-}" apres=""
+    if [[ "$(systemctl show -p LoadState --value -- "$unite" 2>/dev/null || true)" != "loaded" ]]; then
+        if [[ -n "$facultatif" ]]; then detail "$unite : non installée (facultatif, rien à vérifier)"; return 0; fi
+        ko "$unite : unité absente de systemd (corriger : $correctif)"
+        if [[ "$correctif" == "--fix-order" ]]; then ORDRE_A_CORRIGER=1; else ORDRE_AUTRES=$((ORDRE_AUTRES + 1)); fi
+        return 0
+    fi
+    apres=$(systemctl show -p After --value -- "$unite" 2>/dev/null || true)
+    if tr ' ' '\n' <<< "$apres" | grep -qxF -- "$cible"; then
+        ok "$unite : démarre après $cible, donc s'arrête avant lui"
+        return 0
+    fi
+    ko "$unite : ne démarre pas après $cible, l'arrêt peut se faire dans le mauvais ordre (corriger : $correctif)"
+    if [[ "$correctif" == "--fix-order" ]]; then ORDRE_A_CORRIGER=1; else ORDRE_AUTRES=$((ORDRE_AUTRES + 1)); fi
+    return 0
+}
+
+verifier_ordre() {    # 2.15 (--check-order): reads the systemd order of the services, changes nothing; returns 0 when every required link is right
+    local nginx_unite="${NGINX_SERVICE%.service}.service" pg_unite="${PG_SERVICE%.service}.service" warm
+    warm="odoo-warmup-${SERVICE%.service}.service"
+    ORDRE_A_CORRIGER=0; ORDRE_AUTRES=0
+    # Stop order wanted: wait unit, then Odoo (erplibre), then PostgreSQL; nginx stops after Odoo; app-log-live stops after nginx.
+    ordre_attendu "$NOM_SERVICE_ARRET" "$SERVICE" --fix-order
+    ordre_attendu "$NOM_SERVICE_ARRET" "$pg_unite" --fix-order
+    ordre_attendu "$NOM_SERVICE_ARRET" "$nginx_unite" --fix-order
+    ordre_attendu "$SERVICE" "$nginx_unite" --fix-order
+    ordre_attendu "$nginx_unite" "app-log-live.service" "app-log-live.py --install-service"
+    ordre_attendu "$warm" "$SERVICE" "odoo-warmup.py --install-service --service $SERVICE" facultatif
+    if (( ORDRE_A_CORRIGER + ORDRE_AUTRES == 0 )); then
+        ok "ordre de démarrage et d'arrêt correct"
+        return 0
+    fi
+    return 1
 }
 
 redemarrer_seulement() {
@@ -1873,7 +1922,19 @@ echo "${C_BOLD}${titre}${C_RESET}  ${C_DIM}$(date "+%Y-%m-%d %H:%M:%S $(zone_loc
 (( ! (INSTALL_SERVICE && REMOVE_SERVICE) )) || { echo "ERREUR: --install-service et --uninstall-service sont incompatibles." >&2; exit 1; }
 if (( REMOVE_SERVICE )); then echo "${C_BOLD}Suppression du service d'arrêt propre${C_RESET}"; supprimer_service_arret; exit $?; fi     # 2.4
 detecter_service
-if (( INSTALL_SERVICE )); then titre="Installation du service d'arrêt propre"; echo "${C_BOLD}${titre}${C_RESET}"; installer_service_arret; exit $?; fi     # 2.3
+(( ! ((CHECK_ORDER || FIX_ORDER) && (INSTALL_SERVICE || REMOVE_SERVICE)) )) || { echo "ERREUR: --check-order et --fix-order ne se combinent pas avec --install-service ni --uninstall-service." >&2; exit 1; }
+if (( CHECK_ORDER || FIX_ORDER )); then                     # 2.15: --check-order (read only) ; --fix-order rewrites the stop order when it is wrong
+    echo "${C_BOLD}Ordre de démarrage et d'arrêt des services${C_RESET}"
+    rc=0; verifier_ordre || rc=$?
+    if (( FIX_ORDER && ORDRE_A_CORRIGER )); then
+        echo; echo "${C_BOLD}Correction de l'ordre d'arrêt${C_RESET}"
+        installer_service_arret || exit 1
+        echo; echo "${C_BOLD}Nouvelle vérification${C_RESET}"
+        rc=0; verifier_ordre || rc=$?
+    fi
+    exit $rc
+fi
+if (( INSTALL_SERVICE )); then titre="Installation du service d'arrêt propre"; echo "${C_BOLD}${titre}${C_RESET}"; installer_service_arret || exit 1; echo; echo "${C_BOLD}Vérification de l'ordre des services${C_RESET}"; verifier_ordre || attn "ordre incorrect : voir ci-dessus (--check-order ; --fix-order pour corriger ce programme)"; exit 0; fi     # 2.3, 2.15: the order check after the install is advisory
 trouver_conf
 if declare -F odoo_conf_charger >/dev/null; then odoo_conf_charger "$ODOO_CONF_UTILISEE" 2>/dev/null || true; fi
 trouver_base

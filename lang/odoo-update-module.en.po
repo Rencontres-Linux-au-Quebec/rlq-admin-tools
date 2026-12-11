@@ -1378,3 +1378,51 @@ msgstr ")"
 
 msgid " et son drop-in, systemctl daemon-reload"
 msgstr " and its drop-in, systemctl daemon-reload"
+
+msgid "Ordre de démarrage et d'arrêt des services"
+msgstr "Start and stop order of the services"
+
+msgid "Correction de l'ordre d'arrêt"
+msgstr "Fixing the stop order"
+
+msgid "Nouvelle vérification"
+msgstr "Checking again"
+
+msgid "Vérification de l'ordre des services"
+msgstr "Checking the order of the services"
+
+msgid "ERREUR: --check-order et --fix-order ne se combinent pas avec --install-service ni --uninstall-service."
+msgstr "ERROR: --check-order and --fix-order cannot be combined with --install-service or --uninstall-service."
+
+msgid "ordre de démarrage et d'arrêt correct"
+msgstr "start and stop order is correct"
+
+msgid "  --check-order                vérifier l'ordre de démarrage et d'arrêt des services (Odoo, PostgreSQL, nginx, app-log-live, préchauffage) ; lecture seule, rien n'est modifié"
+msgstr "  --check-order                check the start and stop order of the services (Odoo, PostgreSQL, nginx, app-log-live, warm-up); read only, nothing is changed"
+
+msgid "  --fix-order                  corriger l'ordre d'arrêt (unité odoo-wait-low-activity.service et drop-in d'Odoo) puis le revérifier ; confirmation demandée (--yes : sans question)"
+msgstr "  --fix-order                  fix the stop order (odoo-wait-low-activity.service unit and the Odoo drop-in), then check it again; asks for confirmation (--yes: no question)"
+
+msgid "unité et ordre d'arrêt déjà installés et à jour : "
+msgstr "clean-stop unit and order already installed and up to date: "
+
+msgid " : non installée (facultatif, rien à vérifier)"
+msgstr " : not installed (optional, nothing to check)"
+
+msgid " : unité absente de systemd (corriger : "
+msgstr " : unit missing from systemd (fix: "
+
+msgid " : démarre après "
+msgstr " : starts after "
+
+msgid ", donc s'arrête avant lui"
+msgstr ", so it stops before it"
+
+msgid " : ne démarre pas après "
+msgstr " : does not start after "
+
+msgid ", l'arrêt peut se faire dans le mauvais ordre (corriger : "
+msgstr ", the stop may happen in the wrong order (fix: "
+
+msgid "ordre incorrect : voir ci-dessus (--check-order ; --fix-order pour corriger ce programme)"
+msgstr "wrong order: see above (--check-order; --fix-order to fix this program)"

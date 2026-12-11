@@ -16,7 +16,7 @@ FAUX_SYSTEMCTL = r'''
 echo "systemctl $*" >> "$D/appels.log"
 case "$1" in
   list-units) cat "$D/unites" 2>/dev/null; exit 0 ;;
-  show) shift; nom="${2:-}"; [ "$1" = "-p" ] && nom="$2"; cat "$D/prop.$nom" 2>/dev/null; exit 0 ;;
+  show) shift; nom="${2:-}"; [ "$1" = "-p" ] && nom="$2"; unite="${!#}"; if [ -e "$D/prop.$nom.$unite" ]; then cat "$D/prop.$nom.$unite"; else cat "$D/prop.$nom" 2>/dev/null; fi; exit 0 ;;
   is-active) cat "$D/etat" 2>/dev/null || echo inactive; [ "$(cat "$D/etat" 2>/dev/null)" = active ] ;;
   stop) echo inactive > "$D/etat" ;;
   is-enabled) echo enabled ;;
@@ -349,9 +349,14 @@ class OdooUpdateModule(EnvTest):
     def test_2_6_attente_defaut_sans_avertissement(self):
         """2.6 : SHUTDOWN_WAIT_SEC vaut 180 secondes par défaut, sans avertissement."""
         os.makedirs(os.path.join(self.d, "units"))
+        # 2.15: the order check after the install reads systemd: a correct order is simulated, so no warning is due to it
+        self.write("prop.After.odoo-wait-low-activity.service", "erplibre_erplibre.service postgresql.service nginx.service\n")
+        self.write("prop.After.erplibre_erplibre.service", "nginx.service\n")
+        self.write("prop.After.nginx.service", "app-log-live.service\n")
+        self.write("prop.LoadState.odoo-warmup-erplibre_erplibre.service", "not-found\n")
         rc, out, err = self.lancer("--install-service", "--yes", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
-        self.assertNotIn("[ATTN]", out)
+        self.assertNotIn("[ATTN]", out, [l for l in out.split("\n") if "ATTN" in l])
         self.assertIn("--wait-sec 180", open(os.path.join(self.d, "units", "odoo-wait-low-activity.service"), encoding="utf-8").read())
 
     def test_2_6_attente_superieure_a_1500_secondes_avertit(self):
@@ -1110,6 +1115,92 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
             self.assertIn(o, options)
         cles = [o.lstrip("-").split(",")[0] for o in options]
         self.assertEqual([c for c in cles if c not in ("c", "h", "v")], sorted(c for c in cles if c not in ("c", "h", "v")))
+
+
+class OrdreServices(EnvTest):
+    """2.15 : --check-order (lecture seule) et --fix-order (réécrit l'unité d'attente et le drop-in d'Odoo) : l'ordre lu dans systemd est vérifié."""
+
+    def setUp(self):
+        super().setUp()
+        self.prog = self.prepare("odoo-update-module.sh")
+        self.odoo = os.path.dirname(self.path("odoo", "x"))
+        self.write("odoo/config.conf", "[options]\nhttp_port = 10000\ndb_name = False\n")
+        self.write("prop.LoadState", "loaded\n")
+        self.write("prop.User", getpass.getuser() + "\n")
+        self.write("prop.WorkingDirectory", self.odoo + "\n")
+        self.write("prop.ExecStart", "{ path=/x/run.sh ; argv[]=/x/run.sh -d base_prod ; ignore_errors=no ; start_time=[n/a] }\n")
+        self.mock("systemctl", FAUX_SYSTEMCTL)
+        self.units = os.path.join(self.d, "units")
+        self.env.update(D=self.d, NGINX_TOOLS_ETC_DEFAULT=os.path.join(self.d, "etc"), NGINX_TOOLS_CONFIG_CREER="0", TMPDIR=self.d,
+                        ODOO_UPDATE_MODULE_UNITS=self.units)
+
+    def lancer(self, *args):
+        return self.run_cmd(["bash", self.prog, "--lang", "fr", "--service", "erplibre.service", *args])
+
+    def ordres(self, attente=("erplibre.service", "postgresql.service", "nginx.service"), erplibre=("nginx.service",),
+               nginx=("app-log-live.service",)):
+        """Simule systemd : After= de l'unité d'attente, d'erplibre et de nginx ; le préchauffage n'est pas installé."""
+        self.write("prop.After.odoo-wait-low-activity.service", " ".join(attente) + "\n")
+        self.write("prop.After.erplibre.service", " ".join(erplibre) + "\n")
+        self.write("prop.After.nginx.service", " ".join(nginx) + "\n")
+        self.write("prop.LoadState.odoo-wait-low-activity.service", "loaded\n")
+        self.write("prop.LoadState.odoo-warmup-erplibre.service", "not-found\n")
+
+    def test_2_15_ordre_correct_rc_0(self):
+        """2.15 --check-order : ordre attendu (attente après Odoo, PostgreSQL et nginx ; Odoo après nginx) : rc 0, rien n'est écrit."""
+        self.ordres()
+        rc, out, err = self.lancer("--check-order")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("ordre de démarrage et d'arrêt correct", out)
+        self.assertFalse(os.path.exists(self.units))
+
+    def test_2_15_drop_in_absent_signale_la_correction(self):
+        """2.15 --check-order : sans drop-in, Odoo ne démarre pas après nginx : rc 1 et la correction est indiquée."""
+        self.ordres(attente=("erplibre.service", "postgresql.service"), erplibre=())
+        rc, out, err = self.lancer("--check-order")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("ne démarre pas après nginx.service", out)
+        self.assertIn("--fix-order", out)
+        self.assertFalse(os.path.exists(self.units))
+
+    def test_2_15_app_log_live_absent_indique_la_commande(self):
+        """2.15 --check-order : nginx doit démarrer après app-log-live (son programme) ; sinon la commande de ce programme est indiquée, sans rien corriger ici."""
+        self.ordres(nginx=())
+        rc, out, err = self.lancer("--check-order")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("app-log-live.py --install-service", out)
+        ligne = [l for l in out.split("\n") if "ne démarre pas après app-log-live.service" in l]
+        self.assertEqual(len(ligne), 1, out)
+        self.assertNotIn("--fix-order", ligne[0])                  # not this program's job: the command is printed instead
+
+    def test_2_15_fix_order_ecrit_unite_et_drop_in(self):
+        """2.15 --fix-order --yes : l'unité d'attente (après nginx) et le drop-in d'erplibre sont écrits, puis le contrôle est refait."""
+        self.ordres(attente=("erplibre.service", "postgresql.service"), erplibre=())
+        rc, out, err = self.lancer("--fix-order", "--yes")
+        self.assertIn("Correction de l'ordre d'arrêt", out, out + err)
+        self.assertIn("Nouvelle vérification", out)
+        with open(os.path.join(self.units, "odoo-wait-low-activity.service"), encoding="utf-8") as f:
+            self.assertIn("After=erplibre.service postgresql.service nginx.service", f.read())
+        with open(os.path.join(self.units, "erplibre.service.d", "odoo-wait-low-activity.conf"), encoding="utf-8") as f:
+            self.assertIn("After=nginx.service", f.read())
+
+    def test_2_15_drop_in_reecrit_si_unite_deja_a_jour(self):
+        """2.15 (correction) : une unité déjà à jour sans drop-in : --install-service réécrit le drop-in (avant, il était oublié)."""
+        self.ordres()
+        self.lancer("--install-service", "--yes")
+        dropin = os.path.join(self.units, "erplibre.service.d", "odoo-wait-low-activity.conf")
+        self.assertTrue(os.path.exists(dropin))
+        os.remove(dropin)
+        rc, out, err = self.lancer("--install-service", "--yes")
+        self.assertTrue(os.path.exists(dropin), out + err)
+        self.assertIn("ordre d'arrêt écrit", out)
+
+    def test_2_15_check_et_install_incompatibles(self):
+        """2.15 : --check-order ne se combine pas avec --install-service : erreur, rien n'est lancé."""
+        self.ordres()
+        rc, out, err = self.lancer("--check-order", "--install-service", "--yes")
+        self.assertEqual(rc, 1)
+        self.assertIn("ne se combinent pas", err)
 
 
 class DetailVif140(unittest.TestCase):
