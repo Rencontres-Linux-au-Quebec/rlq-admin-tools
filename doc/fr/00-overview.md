@@ -97,15 +97,25 @@ Chaque programme d'administration a ces dix options, avec le même sens partout.
 
 ## Installation (administrateur)
 
+Les programmes s'installent depuis le dépôt Git. Le cloner une fois, puis lancer les programmes depuis ce dossier :
+
 ```bash
-cd /root/scripts
-unzip -o nginx-tools.<VERSION>.zip && cp -r nginx-tools/* . && rm -rf nginx-tools
+sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
+cd /opt/rlq-admin-tools
 ./nginx-hardening.sh --check          # audit, ne change rien
 sudo ./nginx-hardening.sh --update    # installe ce qui manque (sauvegarde les fichiers modifiés)
-unzip -o nginx-tools-tests.<VERSION>.zip && nginx-tools-tests/run-all.sh
+nginx-tools-tests/run-all.sh          # tests de la même version
 ```
 
-Déployer l'archive des programmes et celle des tests **ensemble**, avec le même majeur et mineur. `zip-versions.py` vérifie la concordance.
+Pour passer à la dernière version :
+
+```bash
+sudo git -C /opt/rlq-admin-tools pull
+```
+
+Si le clone pointe vers une autre adresse, la corriger avec `sudo git -C /opt/rlq-admin-tools remote set-url origin https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git`.
+
+Les programmes et leurs tests viennent du même commit : ils concordent toujours. Il n'y a plus d'archive à décompresser.
 
 ## Prérequis
 

@@ -136,7 +136,7 @@ DNS : MX, SPF, DKIM, DMARC), `doc/app-health-check.conf.example`, `doc/bbb-upgra
 ## 5. Déploiement (par serveur)
 
 ```bash
-cd /root/scripts && unzip -o nginx-tools.<MAJEUR.MINEUR>.zip && cp -r nginx-tools/* . && rm -rf nginx-tools
+sudo git -C /opt/rlq-admin-tools pull    # programmes et tests ensemble (dépôt Git ; plus d'archive nginx-tools)
 # Odoo seulement - dans CET ordre (les fichiers inclus doivent exister avant la configuration qui les inclut ; team-ips-geo.conf et team-ips-allow.conf sont inclus par leur nom exact, et l'include ÉCHOUE sans fichier : lancer nginx-hardening.sh --update avant tout nginx -t / rechargement) :
 unzip -o nginx-odoo-config.<MAJEUR.MINEUR>.zip
 cp nginx-odoo/snippets/securite-commune.conf /etc/nginx/snippets/      # team-ips-*.conf : GÉNÉRÉS par nginx-hardening.sh, jamais livrés
