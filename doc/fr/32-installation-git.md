@@ -47,6 +47,16 @@ Dans une session root, l'alias `rlq_fetch` fait la même chose. Avec `sudo`, uti
 /opt/rlq-admin-tools/rlq.sh list        # programmes du dépôt et leurs versions
 ```
 
+## Fusionner la configuration de tous les programmes
+
+Après une mise à jour, les modèles de configuration peuvent avoir changé. `--config-merge-all` lance `--config-merge` sur chaque programme du dépôt qui le gère (Python et Bash) :
+
+```bash
+sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all
+```
+
+Chaque programme garde une copie `FICHIER.bak-AAAAMMJJ-HHMMSS` avant d'écrire. Un programme qui refuse la fusion (valeur fausse, par exemple) n'écrit rien et ses problèmes sont affichés. Le code de sortie vaut 0 seulement si tous les programmes ont fusionné.
+
 ## Changer l'adresse du dépôt
 
 Si `git -C /opt/rlq-admin-tools remote -v` montre une autre adresse que celle de GitHub, corrigez-la, puis mettez à jour :

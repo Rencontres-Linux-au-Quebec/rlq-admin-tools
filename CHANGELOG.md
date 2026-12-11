@@ -19,6 +19,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.4.20261211.170553 - config-merge-all becomes the option --config-merge-all; options with -- and colour in the help
+
+- Title: the merge of every program is the option `--config-merge-all`, like the other options of the suite.
+- Reason: the administrator noticed that the new command was written as a bare word while the options of the programs all start with `--`.
+- Changes: `config-merge-all` is now `--config-merge-all` (command line and help; it is listed among the options, in alphabetical order, before `--force`). The bare word is refused. The help colours the option names on a terminal (not when the output is redirected or NO_COLOR is set). The documentation is updated: doc/fr and doc/en 00-overview.md (common options, conventions, examples) and 32-installation-git.md (new section "Merge the configuration of every program"). Files: rlq.sh, CHANGELOG.md, doc/fr/00-overview.md, doc/en/00-overview.md, doc/fr/32-installation-git.md, doc/en/32-installation-git.md.
+- Bugs fixed: the new command did not follow the convention of the options (`--`).
+- Guards and edge cases: the other commands (menu, fetch, install, list, status, version, changelog) keep their names: the aliases rlq_fetch, rlq_status and rlq_version and the menu use them. An unknown argument still prints the help and exits with 2.
+- Checks performed: bash -n; help output with and without a terminal; a temporary repository: `--config-merge-all` merges, refuses and reports as expected, exit code 1 when a program refuses; the bare word `config-merge-all` is refused. A scan of the help of the 25 programs with --config-merge and of their option parsing found no option written without `--` (the only single-dash words are values of --highlight, and external tools' options).
+- Action required: none.
+
 ### 1.3.20261211.170212 - New command config-merge-all: merge the configuration of every program
 
 - Title: rlq.sh config-merge-all runs --config-merge of every program of the repository that has it.

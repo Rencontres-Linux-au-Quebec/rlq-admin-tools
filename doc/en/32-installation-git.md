@@ -47,6 +47,16 @@ In a root session, the alias `rlq_fetch` does the same thing. With `sudo`, use t
 /opt/rlq-admin-tools/rlq.sh list        # programs of the repository and their versions
 ```
 
+## Merge the configuration of every program
+
+After an update, the configuration templates may have changed. `--config-merge-all` runs `--config-merge` on every program of the repository that handles it (Python and Bash):
+
+```bash
+sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all
+```
+
+Each program keeps a copy `FILE.bak-YYYYMMDD-HHMMSS` before it writes. A program that refuses the merge (a wrong value, for example) writes nothing and its problems are shown. The exit code is 0 only when every program merged.
+
 ## Change the repository address
 
 If `git -C /opt/rlq-admin-tools remote -v` shows an address other than the GitHub one, correct it, then update:

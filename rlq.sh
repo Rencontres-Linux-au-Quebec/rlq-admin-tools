@@ -1,21 +1,31 @@
 #!/bin/bash
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
 # Commands: menu (dialog menu, also started without argument on a terminal), fetch (update to origin/main), install (PATH and
-# aliases for every user), status, version, changelog, list (the administration programs and their versions),
-# config-merge-all (--config-merge of every program that has it).
+# aliases for every user), status, version, changelog, list (the administration programs and their versions).
+# Options: --config-merge-all (--config-merge of every program that has it), --force, --help, --version.
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG.
 #
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.3.20261211.170212"
+SCRIPT_VERSION="1.4.20261211.170553"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
 
 usage() {
+    local texte
+    texte="$(usage_texte)"
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+        printf '%s\n' "$texte" | sed -E 's/^(  )(--?[a-z][^ ]*)/\1'"$(printf '\033')"'[1;36m\2'"$(printf '\033')"'[0m/'
+    else
+        printf '%s\n' "$texte"
+    fi
+}
+
+usage_texte() {
     cat <<EOF
-Usage: $SCRIPT_NAME [COMMAND] [--force]
+Usage: $SCRIPT_NAME [COMMAND | --config-merge-all] [--force]
 Without COMMAND on a terminal: the menu (dialog). Without terminal: this help.
 
 Commands:
@@ -26,13 +36,13 @@ Commands:
   status     show the branch, the last commit and the local changes
   version    show the version of this script and the commit of the repository
   changelog  show the change log of this script
-  config-merge-all  --config-merge of every program of the repository that has it (root for /etc/default;
-             each program keeps a copy FICHIER.bak-... before it writes, and writes nothing when it refuses)
 
 Options:
-  --force    fetch: also when the repository holds local changes (they are lost)
-  --help     this help
-  --version  the version of this script
+  --config-merge-all  --config-merge of every program of the repository that has it (root for /etc/default; each
+                      program keeps a copy FICHIER.bak-... before it writes, and writes nothing when it refuses)
+  --force             fetch: also when the repository holds local changes (they are lost)
+  --help              this help
+  --version           the version of this script
 
 Aliases after "install" (new login shell, or "source $PROFILE_FILE"):
   rlq_fetch    $SCRIPT_NAME fetch
@@ -229,7 +239,8 @@ for arg in "$@"; do
         --force) force="yes" ;;
         --help|-h) usage; exit 0 ;;
         --version) echo "$SCRIPT_NAME $SCRIPT_VERSION"; exit 0 ;;
-        menu|fetch|install|list|status|version|changelog|config-merge-all) command_name="$arg" ;;
+        --config-merge-all) command_name="config-merge-all" ;;
+        menu|fetch|install|list|status|version|changelog) command_name="$arg" ;;
         *) echo "ERROR: unknown argument: $arg" >&2; usage >&2; exit 2 ;;
     esac
 done

@@ -72,6 +72,8 @@ Un programme qui modifie le système refuse de démarrer sans root, avant tout t
 - **Première ligne** : chaque exécution affiche d'abord `NOM vVERSION`, même pour `--help`.
 - **Versions** : `MAJEUR.MINEUR.AAAAMMJJ.HHMMSS` (heure locale). `--version` l'affiche, `--changelog` montre les modifications du programme.
 - **Configuration en couches** : `/etc/default/NOM.conf` est lu d'abord, puis `~/.NOM.conf` s'il existe, puis la ligne de commande, qui est prioritaire. Au démarrage, le programme indique les fichiers lus. Les fichiers sont analysés, jamais exécutés.
+- **Valeurs vérifiées** : chaque valeur de configuration est contrôlée d'après son nom au démarrage (base PostgreSQL existante pour `*DB`, entier pour `*_DAYS`, `*_MAX`, `*_TIMEOUT`..., port de 1 à 65535, fichier ou dossier existant, adresse `http://` ou `https://`, adresse courriel). Une valeur fausse est signalée avec sa raison ; le programme continue avec ses valeurs par défaut.
+- **Messages importants en rouge** : les erreurs et les avertissements de configuration sont affichés en rouge gras dans un terminal (pas dans une sortie redirigée, et pas si `NO_COLOR` est défini).
 - **Langue** : anglais ou français (`--lang`, ou la variable `LANGUAGE` / `LC_ALL` / `LANG`).
 - **Couleurs** : `--theme N` adapte les couleurs au fond du terminal (0 = couleurs du terminal, 1 et 2 fond sombre et clair, 3 et 4 contraste élevé).
 - **Options** : toujours en anglais, classées par ordre alphabétique dans l'aide.
@@ -87,7 +89,7 @@ Chaque programme d'administration a ces dix options, avec le même sens partout.
 |---|---|---|
 | `--changelog` | Affiche la section du programme dans `CHANGELOG.md`, version la plus récente en premier ; numéros de version en couleur dans un terminal seulement | aucune |
 | `-c, --config FICHIER` | Lit ce fichier de configuration SEUL (au lieu de `/etc/default/NOM.conf` et `~/.NOM.conf`) | aucune |
-| `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord), puis quitte | aucune |
+| `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord), puis quitte. Pour tous les programmes à la fois : `rlq.sh --config-merge-all` | aucune |
 | `-h, --help` | Affiche l'aide : options par ordre alphabétique, en couleur dans un terminal | aucune |
 | `--lang LANG` | Langue des messages : `fr` ou `en` | `LANGUAGE` |
 | `--menu` | Menu interactif des opérations courantes du programme (`dialog` s'il est installé, sinon texte ; terminal requis) | aucune |
@@ -108,6 +110,7 @@ sudo /opt/rlq-admin-tools/rlq.sh install            # PATH et alias pour tous le
 /opt/rlq-admin-tools/nginx-hardening.sh --check     # audit, ne change rien
 sudo /opt/rlq-admin-tools/nginx-hardening.sh --update   # installe ce qui manque (sauvegarde les fichiers modifiés)
 sudo /opt/rlq-admin-tools/rlq.sh fetch              # mise à jour, plus tard
+sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all # après une mise à jour : fusionne la configuration de tous les programmes
 ```
 
 Les programmes et les tests viennent du même dépôt : ils sont toujours à la même version.
