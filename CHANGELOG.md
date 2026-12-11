@@ -49,6 +49,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.36.20261211.170828 - Calls rlq.sh --install
+
+- Title: the PATH and alias check runs `rlq.sh --install`.
+- Reason: rlq.sh now takes its commands as options (`--install`).
+- Changes: the call of rlq.sh and its messages (French and English) use `--install`. Files: pve-security-audit.py.
+- Bugs fixed: none. The check would have depended on the old word, which rlq.sh still accepts with a warning; the call now uses the option.
+- Guards and edge cases: unchanged (root only, idempotent, the report says when it is not done).
+- Checks performed: py_compile.
+- Action required: none.
+
 ### 1.35.20261211.082339 - debsecan on Debian machines
 
 - Title: the report shows the number of vulnerable packages of each Debian machine (host Proxmox, LXC containers), with those that have a fix; debsecan is installed by the program when missing.
