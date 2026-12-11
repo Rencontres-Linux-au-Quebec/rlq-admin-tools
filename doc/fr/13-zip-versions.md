@@ -66,7 +66,7 @@ Le programme indique quels programmes sont en retard par rapport aux archives re
 2. Sauvegarder l'installation actuelle (`odoo-backup.sh` pour Odoo, et une copie de `/opt/rlq-admin-tools`).
 3. Mettre à jour le dépôt Git, qui contient les programmes et les tests (voir [Installation et mise à jour avec Git](32-installation-git.md)) :
    ```bash
-   sudo /opt/rlq-admin-tools/rlq.sh fetch
+   sudo /opt/rlq-admin-tools/rlq.sh --fetch
    ```
 4. Lancer les tests avant de mettre en service.
 

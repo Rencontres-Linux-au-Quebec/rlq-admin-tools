@@ -22,17 +22,19 @@ Pour cette page, trois mots suffisent :
 
 ```bash
 sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
-sudo /opt/rlq-admin-tools/rlq.sh install
+sudo /opt/rlq-admin-tools/rlq.sh --install
 ```
 
 La seconde commande ajoute `/opt/rlq-admin-tools` au PATH de tous les utilisateurs et crée les alias `rlq_fetch`, `rlq_status` et `rlq_version`. Pour les voir, ouvrez une nouvelle session, ou tapez `source /etc/profile.d/rlq-admin-tools.sh`.
+
+Les aliases installés avant cette version appellent encore `rlq.sh fetch` (sans `--`), ce qui fonctionne avec un avertissement. Relancez `sudo /opt/rlq-admin-tools/rlq.sh --install` une fois pour les réécrire avec les options (`--fetch`, `--status`, `--version`).
 
 Sur un hôte Proxmox, `host-perf-audit.py --repo-init` fait ces étapes, et `--guests` les fait aussi dans les conteneurs ou les machines virtuelles.
 
 ## Mettre à jour
 
 ```bash
-sudo /opt/rlq-admin-tools/rlq.sh fetch
+sudo /opt/rlq-admin-tools/rlq.sh --fetch
 ```
 
 Cette commande amène la copie sur la version la plus récente de `origin/main`. Si des fichiers ont été modifiés dans `/opt/rlq-admin-tools`, la mise à jour s'arrête et les liste : elle ne les écrase pas. L'option `--force` les perdrait ; ne l'utilisez qu'en sachant ce qui sera perdu.
@@ -42,10 +44,20 @@ Dans une session root, l'alias `rlq_fetch` fait la même chose. Avec `sudo`, uti
 ## Vérifier la version et l'état
 
 ```bash
-/opt/rlq-admin-tools/rlq.sh version     # commit installé
-/opt/rlq-admin-tools/rlq.sh status      # branche, dernier commit, modifications locales
-/opt/rlq-admin-tools/rlq.sh list        # programmes du dépôt et leurs versions
+/opt/rlq-admin-tools/rlq.sh --version     # commit installé
+/opt/rlq-admin-tools/rlq.sh --status      # branche, dernier commit, modifications locales
+/opt/rlq-admin-tools/rlq.sh --list        # programmes du dépôt et leurs versions
 ```
+
+## Fusionner la configuration de tous les programmes
+
+Après une mise à jour, les modèles de configuration peuvent avoir changé. `--config-merge-all` lance `--config-merge` sur chaque programme du dépôt qui le gère (Python et Bash) :
+
+```bash
+sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all
+```
+
+Chaque programme garde une copie `FICHIER.bak-AAAAMMJJ-HHMMSS` avant d'écrire. Un programme qui refuse la fusion (valeur fausse, par exemple) n'écrit rien et ses problèmes sont affichés. Le code de sortie vaut 0 seulement si tous les programmes ont fusionné.
 
 ## Changer l'adresse du dépôt
 
@@ -53,7 +65,7 @@ Si `git -C /opt/rlq-admin-tools remote -v` montre une autre adresse que celle de
 
 ```bash
 sudo git -C /opt/rlq-admin-tools remote set-url origin https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git
-sudo /opt/rlq-admin-tools/rlq.sh fetch
+sudo /opt/rlq-admin-tools/rlq.sh --fetch
 ```
 
 ## Tests

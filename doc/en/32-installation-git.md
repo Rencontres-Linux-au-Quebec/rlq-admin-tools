@@ -22,17 +22,19 @@ For this page, three words are enough:
 
 ```bash
 sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
-sudo /opt/rlq-admin-tools/rlq.sh install
+sudo /opt/rlq-admin-tools/rlq.sh --install
 ```
 
 The second command adds `/opt/rlq-admin-tools` to the PATH of every user and creates the aliases `rlq_fetch`, `rlq_status` and `rlq_version`. To see them, open a new session, or type `source /etc/profile.d/rlq-admin-tools.sh`.
+
+Aliases installed before this version still call `rlq.sh fetch` (without `--`), which works with a warning. Run `sudo /opt/rlq-admin-tools/rlq.sh --install` once to rewrite them with the options (`--fetch`, `--status`, `--version`).
 
 On a Proxmox host, `host-perf-audit.py --repo-init` does these steps; with `--guests`, it does them in the containers and virtual machines too.
 
 ## Update
 
 ```bash
-sudo /opt/rlq-admin-tools/rlq.sh fetch
+sudo /opt/rlq-admin-tools/rlq.sh --fetch
 ```
 
 This brings the copy to the most recent version of `origin/main`. If files were modified in `/opt/rlq-admin-tools`, the update stops and lists them: it does not overwrite them. The `--force` option would discard them; use it only when you know what will be lost.
@@ -42,10 +44,20 @@ In a root session, the alias `rlq_fetch` does the same thing. With `sudo`, use t
 ## Check the version and the state
 
 ```bash
-/opt/rlq-admin-tools/rlq.sh version     # installed commit
-/opt/rlq-admin-tools/rlq.sh status      # branch, last commit, local changes
-/opt/rlq-admin-tools/rlq.sh list        # programs of the repository and their versions
+/opt/rlq-admin-tools/rlq.sh --version     # installed commit
+/opt/rlq-admin-tools/rlq.sh --status      # branch, last commit, local changes
+/opt/rlq-admin-tools/rlq.sh --list        # programs of the repository and their versions
 ```
+
+## Merge the configuration of every program
+
+After an update, the configuration templates may have changed. `--config-merge-all` runs `--config-merge` on every program of the repository that handles it (Python and Bash):
+
+```bash
+sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all
+```
+
+Each program keeps a copy `FILE.bak-YYYYMMDD-HHMMSS` before it writes. A program that refuses the merge (a wrong value, for example) writes nothing and its problems are shown. The exit code is 0 only when every program merged.
 
 ## Change the repository address
 
@@ -53,7 +65,7 @@ If `git -C /opt/rlq-admin-tools remote -v` shows an address other than the GitHu
 
 ```bash
 sudo git -C /opt/rlq-admin-tools remote set-url origin https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git
-sudo /opt/rlq-admin-tools/rlq.sh fetch
+sudo /opt/rlq-admin-tools/rlq.sh --fetch
 ```
 
 ## Tests

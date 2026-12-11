@@ -19,6 +19,36 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.5.20261211.170841 - Every command of rlq.sh is an option (--fetch, --install, ...)
+
+- Title: rlq.sh commands become options with -- like every other program of the suite.
+- Reason: the administrator asked for `--fetch` and `--install` (and the others), the same convention as the options of the programs.
+- Changes: `--changelog`, `--config-merge-all`, `--fetch`, `--force`, `--help`, `--install`, `--list`, `--menu`, `--status`, `--version` (alphabetical in the help). `--version` also shows the commit of the repository (the former `version` command). The aliases written by `--install` call `--fetch`, `--status`, `--version`. The old words (fetch, install, list, menu, status, version, changelog) still work with a deprecation warning, so the aliases already installed on the servers keep working until `--install` is run again. Documentation updated (doc/fr and doc/en 00-overview.md and 32-installation-git.md). Files: rlq.sh, CHANGELOG.md, doc/fr/00-overview.md, doc/en/00-overview.md, doc/fr/13-zip-versions.md, doc/fr/32-installation-git.md, doc/en/32-installation-git.md, pve-security-audit.py.
+- Bugs fixed: none.
+- Guards and edge cases: unknown arguments still print the help and exit with 2; --force applies to --fetch only; --install still needs root and writes the file atomically.
+- Checks performed: bash -n; --help and --version output; a temporary repository for --config-merge-all and --status; the old word prints the warning; no `rlq.sh <word>` left in the documentation or in the code.
+- Action required: as root, run `/opt/rlq-admin-tools/rlq.sh --install` once after the update to rewrite the aliases.
+
+### 1.4.20261211.170553 - config-merge-all becomes the option --config-merge-all; options with -- and colour in the help
+
+- Title: the merge of every program is the option `--config-merge-all`, like the other options of the suite.
+- Reason: the administrator noticed that the new command was written as a bare word while the options of the programs all start with `--`.
+- Changes: `config-merge-all` is now `--config-merge-all` (command line and help; it is listed among the options, in alphabetical order, before `--force`). The bare word is refused. The help colours the option names on a terminal (not when the output is redirected or NO_COLOR is set). The documentation is updated: doc/fr and doc/en 00-overview.md (common options, conventions, examples) and 32-installation-git.md (new section "Merge the configuration of every program"). Files: rlq.sh, CHANGELOG.md, doc/fr/00-overview.md, doc/en/00-overview.md, doc/fr/32-installation-git.md, doc/en/32-installation-git.md.
+- Bugs fixed: the new command did not follow the convention of the options (`--`).
+- Guards and edge cases: the other commands (menu, fetch, install, list, status, version, changelog) keep their names: the aliases rlq_fetch, rlq_status and rlq_version and the menu use them. An unknown argument still prints the help and exits with 2.
+- Checks performed: bash -n; help output with and without a terminal; a temporary repository: `--config-merge-all` merges, refuses and reports as expected, exit code 1 when a program refuses; the bare word `config-merge-all` is refused. A scan of the help of the 25 programs with --config-merge and of their option parsing found no option written without `--` (the only single-dash words are values of --highlight, and external tools' options).
+- Action required: none.
+
+### 1.3.20261211.170212 - New command config-merge-all: merge the configuration of every program
+
+- Title: rlq.sh config-merge-all runs --config-merge of every program of the repository that has it.
+- Reason: the administrator asked for one command to merge the configuration files of all the programs (Python and Bash) after an update of the defaults.
+- Changes: new command config-merge-all (help, menu unchanged). The programs are found in the sources (config-merge, config_fusion_si_demande or fusionner_cli); rlq.sh itself is skipped. Each program is run with --config-merge (Bash: bash PROGRAM, Python: python3 PROGRAM). Summary per program: [OK] merged, [REFUS] refused (its problems shown, nothing written), [ERREUR] exit code other than 0 or 1. Exit code 0 only when every program merged; colours off when the output is redirected or NO_COLOR is set. Files: rlq.sh, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: no program is merged twice in one run; a refused merge keeps the old file (the program's own rule); a missing repository is refused with a message; the programs are run from the repository folder.
+- Checks performed: bash -n; a temporary repository with a merged program, a refused Python program and a program with an exit code of 3: the summary and the exit code 1 are correct.
+- Action required: as root (or with the rights to write /etc/default), run rlq_fetch then rlq.sh config-merge-all; the copies FICHIER.bak-AAAAMMJJ-HHMMSS are kept.
+
 ### 1.2.20261209.161437 - ShellCheck: two A && B || C chains made explicit
 
 - Title: ShellCheck (SC2015) no longer reports two chains in rlq.sh.
