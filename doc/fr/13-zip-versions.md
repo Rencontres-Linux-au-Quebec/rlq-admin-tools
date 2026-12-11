@@ -64,10 +64,9 @@ Le programme indique quels programmes sont en retard par rapport aux archives re
 
 1. Lire la section « ARCHIVES À JOINDRE » et vérifier le majeur et le mineur de chaque archive.
 2. Sauvegarder l'installation actuelle (`odoo-backup.sh` pour Odoo, et une copie de `/root/scripts`).
-3. Copier les programmes et les tests dans le même dossier, puis relancer le contrôle :
+3. Mettre à jour le dépôt Git (programmes et tests ensemble), puis relancer le contrôle :
    ```bash
-   cd /root/scripts
-   unzip -o nginx-tools.<VERSION>.zip && cp -r nginx-tools/* . && rm -rf nginx-tools
+   sudo git -C /opt/rlq-admin-tools pull
    ```
 4. Lancer les tests avant de mettre en service.
 

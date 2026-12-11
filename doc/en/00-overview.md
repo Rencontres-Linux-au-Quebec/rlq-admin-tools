@@ -47,15 +47,25 @@ Shared components live in `apps/` (profile detection, report generator, i18n, an
 
 ## Installation
 
+The programs are installed from the Git repository. Clone it once, then run them from that folder:
+
 ```bash
-cd /root/scripts
-unzip -o nginx-tools.<VERSION>.zip && cp -r nginx-tools/* . && rm -rf nginx-tools
+sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
+cd /opt/rlq-admin-tools
 ./nginx-hardening.sh --check          # audit, changes nothing
-./nginx-hardening.sh --update         # install/repair what is missing (backs up modified files)
-unzip -o nginx-tools-tests.<VERSION>.zip && nginx-tools-tests/run-all.sh
+sudo ./nginx-hardening.sh --update    # install/repair what is missing (backs up modified files)
+nginx-tools-tests/run-all.sh          # tests of the same version
 ```
 
-Always deploy the program archive and the test archive **together** (same MAJOR.MINOR). `zip-versions.py` checks that names and contents agree.
+To update to the latest version:
+
+```bash
+sudo git -C /opt/rlq-admin-tools pull
+```
+
+If the clone points to another address, correct it with `sudo git -C /opt/rlq-admin-tools remote set-url origin https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git`.
+
+The programs and their tests come from the same commit, so they always match. No archive is unpacked any more.
 
 ## Conventions shared by every program
 
