@@ -994,6 +994,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-health-check.py
 
+### 2.41.20261211.152059 - Dropped database named in the configuration reported at startup
+
+- Title: app-health-check.py stops with a clear error when ODOO_DB names a database that PostgreSQL does not have.
+- Reason: the administrator found that ODOO_DB pointed to a development database deleted earlier; every hourly run then ended with a PostgreSQL FATAL line (database does not exist) that did not say which setting was wrong. Request: each program should report a configuration error at its startup.
+- Changes: function verifier_base_configuree() (app-health-check.py), called right after the configuration is read; new function base_existe() (apps/_odoo_db.py), one read-only query on pg_database; French text in lang/app-health-check.fr.po.
+- Bugs fixed: symptom: hourly "FATAL: database ... does not exist" in the PostgreSQL log, with no pointer to the setting. Diagnosis: ODOO_DB in /etc/default/app-health-check.conf (line 46) named a dropped database. Correction: the program checks the name first and prints the setting to correct.
+- Safeguards and edge cases: no check when ODOO_DB is empty or when PostgreSQL cannot be queried (not root, psql absent): no false alarm; the name must match letters, digits, dots, dashes and underscores before any SQL is built; --help, --version, --changelog and --config-merge are not affected.
+- Checks performed: base_existe() refuses names with quotes or spaces (no query made); ruff and py_compile on the changed files; French catalogue complete for the new message.
+- Action required: on dev, correct ODOO_DB in /etc/default/app-health-check.conf (the database of 2026-08-06 no longer exists); the program will then run normally.
+
 ### 2.40.20261209.075247 - Missing software installed after a question
 
 - Title: at startup the program checks dig, host and openssl and offers to install the missing ones (apps/_requis.py).
@@ -1187,6 +1197,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 2.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## app-log-check.py
+
+### 2.32.20261211.152059 - Login lookups limited and configurable
+
+- Title: the user lookups of the report (known noise section) are cached per run and their number and timeout can be set in the configuration file.
+- Reason: the administrator asked that the limits be set in a file in /etc (LOGIN_MAX, LOGIN_TIMEOUT), and noted that each report opened one PostgreSQL session per user found, with no cache.
+- Changes: LOGIN_MAX (default 10) and LOGIN_TIMEOUT (default 15 seconds) in SCHEMA_CONFIG, with the options --login-max N and --login-timeout SECONDS; login_odoo() keeps the answer of each (database, uid) in LOGIN_CACHE; both keys documented in doc/fr and doc/en app-log-check.conf.example.
+- Bugs fixed: symptom: many runuser sessions in the journal during a report; diagnosis: login_odoo() was called once per displayed user, with no cache and a fixed limit of 10; correction: one lookup per user and per run, limits set by the configuration.
+- Safeguards and edge cases: --login-max 0 disables the lookups; a negative value or a timeout below 1 second is refused on the command line; the --errors-only mode does not look users up (unchanged).
+- Checks performed: test_app_log_check (new test: the same user is looked up once); ruff and py_compile; test_cles_modeles (keys present in both models).
+- Action required: none. To change the limits, set LOGIN_MAX or LOGIN_TIMEOUT in /etc/default/app-log-check.conf.
 
 ### 2.31.20261208.090340 - Control characters of the logs shown as text
 

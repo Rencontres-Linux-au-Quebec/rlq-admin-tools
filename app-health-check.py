@@ -66,7 +66,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.40.20261209.075247"
+__version__ = "2.41.20261211.152059"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1005,6 +1005,18 @@ SMTP_SESSION_LIMIT_RE = re.compile(r"messages per session|Multiple MAIL commands
 MAIL_SESSION_LABEL = "Outgoing e-mail: limit of messages per SMTP session"
 
 
+def verifier_base_configuree(cfg):
+    """Error text when ODOO_DB names a database that PostgreSQL does not have (dropped, or a stale copy of the configuration),
+    None otherwise. Not checked (None) when PostgreSQL cannot be queried (not root, psql absent): no false alarm."""
+    nom = (cfg.get("ODOO_DB") or "").strip()
+    if not nom:
+        return None
+    module = load_odoo_db()
+    if module is None or module.base_existe(nom) is not False:
+        return None
+    return TR("ERROR: ODOO_DB={nom} is configured, but PostgreSQL has no database with this name. Correct ODOO_DB in the configuration file, then run again.").format(nom=nom)
+
+
 def load_odoo_db():
     """Component apps/_odoo_db.py (read-only PostgreSQL access), or None."""
     path = os.path.join(SCRIPT_DIR, "apps", "_odoo_db.py")
@@ -1769,6 +1781,10 @@ def main():
     # Always displayed (and no longer only in --verbose): several locations are read, and a "forgotten" setting
     # (e.g. EXPECT_RESTRICTED_ACCESS) often comes from reading a different file from the one that was edited.
     show_config_read(cfg, config_paths, bool(args.config))
+    erreur_base = verifier_base_configuree(cfg)          # 2.41: a dropped database is reported at startup, not as a PostgreSQL FATAL
+    if erreur_base:
+        print(erreur_base, file=sys.stderr)
+        sys.exit(2)
     notice = _non_root_notice()                         # 2.34: what a run without root does not see, said at the start
     if notice:
         print(notice, file=sys.stderr)

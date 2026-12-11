@@ -60,7 +60,7 @@ import urllib.parse
 from collections import Counter, OrderedDict
 from datetime import datetime, timedelta
 
-__version__ = "2.31.20261208.090340"
+__version__ = "2.32.20261211.152059"
 
 DEFAULT_SERVICE = "erplibre_erplibre.service"
 STATE_DIR = os.environ.get("APP_LOG_CHECK_STATE_DIR") or os.path.expanduser("~/.local/state/app-log-check")
@@ -104,7 +104,10 @@ if I18N:
 # Configuration file options (/etc/default/app-log-check.conf, then the personal file .app-log-check.conf): KEY -> (command-line option, type).
 # LANGUAGE: en, fr or auto (follow LC_ALL / LANG).
 SCHEMA_CONFIG = {"APP": ("app", str), "BY_HOUR": ("by_hour", bool), "DAYS": ("days", int), "ERRORS_ONLY": ("errors_only", bool), "FULL_TRACE": ("full_trace", bool), "NAMESPACE": ("namespace", str),
+                 "LOGIN_MAX": ("login_max", int), "LOGIN_TIMEOUT": ("login_timeout", int),
                  "SERVICE": ("service", str), "TOP": ("top", int), "VERBOSE": ("verbose", bool)}
+LOGIN_MAX_DEFAUT = 10        # users looked up per known-noise label (--login-max)
+LOGIN_TIMEOUT_DEFAUT = 15    # seconds allowed to each PostgreSQL lookup (--login-timeout)
 
 
 def vcmd(cmd):
@@ -311,9 +314,17 @@ ACL_RE = re.compile(r"\d+ INFO (\S+) odoo\.addons\.base\.models\.ir_model: Acces
 ACL_LABEL = "Access rights check refused (Access Denied by ACLs, INFO level) — page served normally"
 
 
-def login_odoo(database, uid):
+LOGIN_CACHE = {}     # (database, uid) -> login, or None when the lookup failed: one PostgreSQL call per user and per run
+
+
+def login_odoo(database, uid, timeout=LOGIN_TIMEOUT_DEFAUT):
     """Login of an Odoo user (read-only in PostgreSQL, as postgres); None if
-    impossible (psql missing, database unreachable, not root)."""
+    impossible (psql missing, database unreachable, not root, timeout).
+    Each (database, uid) is looked up ONCE per run: the answer, even None, is kept in LOGIN_CACHE."""
+    cle = (database, str(uid))
+    if cle in LOGIN_CACHE:
+        return LOGIN_CACHE[cle]
+    LOGIN_CACHE[cle] = None
     if not re.fullmatch(r"[\w-]+", database or "") or not re.fullmatch(r"\d+", str(uid)):
         return None
     try:
@@ -322,11 +333,12 @@ def login_odoo(database, uid):
                             f"CASE WHEN u.share THEN 'portal/public' ELSE 'internal' END || ')' "
                             f"FROM res_users u JOIN res_partner p ON p.id = u.partner_id WHERE u.id = {int(uid)}"],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                           universal_newlines=True, timeout=15)
+                           universal_newlines=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
     text_value = r.stdout.strip()
-    return text_value if r.returncode == 0 and text_value else None
+    LOGIN_CACHE[cle] = text_value if r.returncode == 0 and text_value else None
+    return LOGIN_CACHE[cle]
 
 
 KNOWN_BENIGN = [
@@ -1213,7 +1225,7 @@ def main():
         add_help=True,
     )
     parser.add_argument("-c", "--config", metavar="FILE",
-                        help="Configuration file to read ALONE (otherwise: /etc/default/app-log-check.conf, then the personal file .app-log-check.conf; options in UPPERCASE: APP, DAYS, ERRORS_ONLY, FULL_TRACE, LANGUAGE, NAMESPACE, SERVICE, TOP, VERBOSE)")
+                        help="Configuration file to read ALONE (otherwise: /etc/default/app-log-check.conf, then the personal file .app-log-check.conf; options in UPPERCASE: APP, DAYS, ERRORS_ONLY, FULL_TRACE, LANGUAGE, LOGIN_MAX, LOGIN_TIMEOUT, NAMESPACE, SERVICE, TOP, VERBOSE)")
     parser.add_argument("--lang", choices=I18N.disponibles if I18N else ["fr"], metavar="LANG",
                         help="Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)")
     parser.add_argument("--menu", action="store_true", help="interactive menu of the common operations (dialog if installed; terminal required)")
@@ -1227,6 +1239,10 @@ def main():
     parser.add_argument("--top", type=int, default=15, metavar="N", help="With --by-hour: pages and messages shown (default: 15)")
     parser.add_argument("--init", action="store_true", help="Analyze the whole available history of the log")
     parser.add_argument("--last", type=int, metavar="HOURS", help="Restrict to the last HOURS hours")
+    parser.add_argument("--login-max", type=int, default=LOGIN_MAX_DEFAUT, metavar="N",
+                        help=f"Users looked up in PostgreSQL per known-noise label, 0 = none (default: {LOGIN_MAX_DEFAUT}; key LOGIN_MAX)")
+    parser.add_argument("--login-timeout", type=int, default=LOGIN_TIMEOUT_DEFAUT, metavar="SECONDS",
+                        help=f"Seconds allowed to each user lookup (default: {LOGIN_TIMEOUT_DEFAUT}; key LOGIN_TIMEOUT)")
     parser.add_argument("--errors-only", action="store_true",
                         help="Only the DETAIL of the errors: Python tracebacks [2], other errors [3] and diagnostics [5] (no protocol attacks, no known noise, no summary)")
     parser.add_argument("--full-trace", action="store_true", help="Show the full traceback for each group (not just an example)")
@@ -1257,6 +1273,10 @@ def main():
                    traduire=I18N.tr if I18N else None, langue=I18N.langue if I18N else "fr",
                    configuration=_menu.configuration_de(SCRIPT_DIR, "app-log-check", sys.argv[1:]),
                    nom=f"app-log-check.py v{__version__}")
+    if args.login_max < 0:
+        parser.error("--login-max must be 0 or more")
+    if args.login_timeout < 1:
+        parser.error("--login-timeout must be 1 second or more")
     if args.config and not os.path.isfile(args.config):
         parser.error(f"configuration file not found: {args.config}")
     if I18N:
@@ -1409,8 +1429,8 @@ def main():
                 print(f"  [{info['count']}x] {label}")
                 print(f"      Example: {info['example'][0].strip()}")
                 print(textwrap.fill(TR(info["explanation"]), width=110, initial_indent="      ", subsequent_indent="      "))
-                for (database, operation, uid, model), n in sorted((info.get("details") or {}).items(), key=lambda kv: -kv[1])[:10]:
-                    who = login_odoo(database, uid)
+                for (database, operation, uid, model), n in sorted((info.get("details") or {}).items(), key=lambda kv: -kv[1])[:args.login_max]:
+                    who = login_odoo(database, uid, args.login_timeout)
                     print(f"      {n:5d}x  " + TR("{operation} on {model}").format(operation=operation, model=model) + f" — user uid {uid}"
                           + (f" : {who}" if who else f" (form: /web#id={uid}&model=res.users&view_type=form)")
                           + f" — database {database}")
