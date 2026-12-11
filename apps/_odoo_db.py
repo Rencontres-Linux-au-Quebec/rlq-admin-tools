@@ -443,6 +443,17 @@ def langue_defaut(base, delai=20):
     return lignes[0][0] if lignes and lignes[0] and lignes[0][0] else None
 
 
+def base_existe(nom):
+    """True if the PostgreSQL database `nom` exists, False if it does not, None if it cannot be checked (psql absent, not root,
+    name not made of letters, digits, dots, dashes or underscores). Used at startup to report a configured database that was dropped."""
+    if not re.fullmatch(r"[\w.-]+", nom or ""):
+        return None
+    lignes = _requete("postgres", "SELECT count(*) FROM pg_database WHERE datname = '" + nom + "'")
+    if not lignes or not lignes[0]:
+        return None
+    return lignes[0][0].strip() == "1"
+
+
 def bases_odoo():
     """Bases PostgreSQL qui contiennent la table des courriels d'Odoo (mail_mail) ; None si PostgreSQL est inaccessible (psql absent, pas root)."""
     noms = _requete("postgres", "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1")

@@ -1,8 +1,11 @@
 """app-log-check.py — bruit connu, regroupement de la section [3] avec la raison PostgreSQL, détection du service."""
 # Environnement de ces tests, lu par run-all.sh : commun (tous les serveurs), odoo ou bbb.
 ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
+import importlib.util
 import os
+import subprocess
 import unittest
+from unittest import mock
 
 from helpers import EnvTest
 
@@ -468,6 +471,43 @@ esac''')
     def test_verbose_affiche_les_commandes(self):
         rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--verbose"])
         self.assertIn("+ journalctl -u erplibre.service", err + out)
+
+    def _module_alc(self):
+        spec = importlib.util.spec_from_file_location("alc_login", self.prog)
+        alc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(alc)
+        return alc
+
+    def test_login_une_seule_recherche_par_utilisateur(self):
+        # 2.32: the same user found several times in one run is looked up ONCE (LOGIN_CACHE), an absent answer too
+        alc = self._module_alc()
+        appels = []
+
+        def faux_runuser(cmd, **kwargs):
+            appels.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout="admin (Martial, internal)\n", stderr="")
+
+        with mock.patch.object(alc.subprocess, "run", faux_runuser):
+            alc.LOGIN_CACHE.clear()
+            premier = alc.login_odoo("linux_meetup_7_nov_2026", 42, 5)
+            second = alc.login_odoo("linux_meetup_7_nov_2026", 42, 5)
+        self.assertEqual(len(appels), 1)
+        self.assertEqual(premier, second)
+        self.assertIn("admin", premier)
+
+    def test_login_uid_invalide_aucune_recherche(self):
+        alc = self._module_alc()
+        appels = []
+        with mock.patch.object(alc.subprocess, "run", lambda cmd, **kw: appels.append(cmd)):
+            alc.LOGIN_CACHE.clear()
+            self.assertIsNone(alc.login_odoo("linux_meetup_7_nov_2026", "4; DROP"))
+        self.assertEqual(appels, [])
+
+    def test_login_max_et_timeout_negatifs_refuses(self):
+        rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--login-max", "-1"])
+        self.assertNotEqual(rc, 0, out + err)
+        rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--login-timeout", "0"])
+        self.assertNotEqual(rc, 0, out + err)
 
 
 if __name__ == "__main__":

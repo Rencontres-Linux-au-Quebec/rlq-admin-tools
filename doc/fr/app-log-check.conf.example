@@ -23,6 +23,10 @@
 # en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG). Ordre de choix : --lang, NGINX_TOOLS_LANG, APP_LOG_CHECK_LANG, cette clé, LC_ALL, LC_MESSAGES, LANG.
 # Ajouter une langue = ajouter le fichier lang/app-log-check.XX.po (format PO : Poedit, Weblate...) - voir lang/README.md.
 #LANGUAGE=auto
+# --login-max : utilisateurs recherchés dans PostgreSQL par libellé de bruit connu (0 = aucun ; défaut : 10)
+#LOGIN_MAX=10
+# --login-timeout : secondes accordées à chaque recherche d'utilisateur (défaut : 15)
+#LOGIN_TIMEOUT=15
 # --namespace : espace de noms du journal (défaut : celui du service, détecté)
 #NAMESPACE=
 # --service : unité systemd (défaut : détecté automatiquement parmi erplibre.service, erplibre_erplibre.service)
