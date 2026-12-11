@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.30.20261210.090719"
+__version__ = "1.32.20261211.074331"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -121,6 +121,14 @@ OS_PROBE = "\n".join([
     'printf "KERNEL=%s\\n" "$(uname -r)"',
     "if [ -f /var/run/reboot-required ]; then echo REBOOT=1; else echo REBOOT=0; fi",
 ])
+# 1.31: free space of /var (MB) and uptime in seconds (process 1: the start of the container, of the VM or of the host).
+VAR_PROBE = ("df -Pm /var 2>/dev/null | awk 'NR==2 {print \"VAR_FREE_MB=\" $4}'; "
+             "echo \"UPTIME_S=$(ps -o etimes= -p 1 2>/dev/null | tr -d ' ')\"")
+# 1.32: units in the failed state (systemctl --failed); SYSTEMCTL_NA when systemd does not answer (no systemd in the machine).
+FAILED_PROBE = ("if systemctl list-units --failed >/dev/null 2>&1; then "
+                "systemctl list-units --failed --no-legend --plain 2>/dev/null | "
+                "sed -n 's/^[^[:alnum:]]*\\([^[:space:]]*\\).*/FAILED \\1/p'; "
+                "else echo SYSTEMCTL_NA; fi")
 PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Package}\\t"
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
@@ -131,7 +139,7 @@ APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_AL
                         "install --only-upgrade %s 2>&1; echo APT_INSTALL_RC=$?")
 # 1.29: --full-upgrade. Free space (MB) of / and /var/cache/apt, the boot identifier (proves the reboot), then the
 # complete upgrade (update, full-upgrade, autoremove) with its log kept in the guest.
-FULL_UPGRADE_PROBE = ("for d in / /var/cache/apt; do df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" "
+FULL_UPGRADE_PROBE = ("for d in / /var /var/cache/apt; do df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" "
                       "'NR==2 {print \"FREE \" d \" \" $4}'; done; echo \"BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)\"; "
                       "echo \"KERNEL=$(uname -r)\"; true")
 FULL_UPGRADE = ("umask 077; mkdir -p /var/log/pve-security-audit; log=%s; "
@@ -370,6 +378,14 @@ MESSAGES = {
                       "manual reboot required: automatic updates do not reboot the machine"),
     "reboot_auto": ("redémarrage automatique prévu à %s", "automatic reboot planned at %s"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
+    "label_uptime": ("Durée de fonctionnement (uptime)", "Uptime"),
+    "label_failed": ("Services en échec (systemctl --failed)", "Failed services (systemctl --failed)"),
+    "label_var_free": ("Espace libre dans /var", "Free space in /var"),
+    "uptime_line": ("%d h (%d jour(s))", "%d h (%d day(s))"),
+    "unknown_value": ("inconnu", "unknown"),
+    "var_free_line": ("%s MB libres (minimum VAR_MIN_FREE_MB=%s MB)", "%s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
+    "var_refused": ("Mise à jour refusée sur %s : %s MB libres dans /var (minimum VAR_MIN_FREE_MB=%s MB) : libérez de l'espace, puis relancez.",
+                    "Update refused on %s: %s MB free in /var (minimum VAR_MIN_FREE_MB=%s MB): free some space, then run again."),
     "label_firewall": ("Règles de pare-feu", "Firewall rules"),
     "firewall_count": ("iptables : %s ; nftables : %s", "iptables: %s; nftables: %s"),
     "firewall_absent": ("absent", "absent"),
@@ -1029,6 +1045,9 @@ class Settings:
             raise ConfigError("DOCKER_HEALTH_WAIT must be between 10 and 1800")
         self.docker_projects = split_list(cfg.get("DOCKER_PROJECTS", ""))
         self.restart_auto = split_list(cfg.get("RESTART_AUTO", "app-log-live.service"))   # 1.30: restarted without question
+        self.var_min_free_mb = int(cfg.get("VAR_MIN_FREE_MB", "1024").strip() or 1024)     # 1.31: free space of /var before an upgrade
+        if self.var_min_free_mb < 0:
+            raise ConfigError("VAR_MIN_FREE_MB must be 0 or more")
         self.window_days = int(cfg.get("WINDOW_DAYS", "90"))
         if not 1 <= self.window_days <= 120:
             raise ConfigError("WINDOW_DAYS must be between 1 and 120")
@@ -1077,6 +1096,9 @@ class Target:
         self.restart = []
         self.firewall = None                          # 1.30: iptables and nftables rules
         self.auto_restarts = []                       # 1.30: services restarted by RESTART_AUTO
+        self.var_free_mb = None                       # 1.31: free MB of /var, None when unknown
+        self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
+        self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
@@ -1116,6 +1138,21 @@ class Target:
         self.os_pretty = info.get("PRETTY", "") or self.os_id
         self.kernel = info.get("KERNEL", "")
         self.reboot = info.get("REBOOT") == "1"
+        try:                                          # 1.32: failed systemd units
+            _, out, _ = self.run(FAILED_PROBE, 120)
+            if "SYSTEMCTL_NA" in out:
+                self.failed_units = None
+            else:
+                self.failed_units = [line[len("FAILED "):].strip() for line in out.splitlines() if line.startswith("FAILED ")]
+        except CommandError:
+            self.failed_units = None
+        try:                                          # 1.31: /var space and uptime
+            _, out, _ = self.run(VAR_PROBE, 120)
+            values = parse_kv(out)
+            self.var_free_mb = int(values["VAR_FREE_MB"]) if values.get("VAR_FREE_MB", "").isdigit() else None
+            self.uptime_s = int(values["UPTIME_S"]) if values.get("UPTIME_S", "").isdigit() else None
+        except CommandError:
+            pass
 
         self.packages = {}
         _, out, _ = self.run(PKG_QUERY, 300)
@@ -1369,6 +1406,10 @@ class Target:
         _, out, _ = self.run(APT_INSTALL_SECURITY % quoted, 3600)
         code = parse_kv(out).get("APT_INSTALL_RC", "1")
         return len(names), int(code) if code.isdigit() else 1
+
+    def var_refused(self, settings):
+        # 1.31: True when /var has less free space than VAR_MIN_FREE_MB (0 = no check); an unknown value is refused too.
+        return settings.var_min_free_mb > 0 and (self.var_free_mb is None or self.var_free_mb < settings.var_min_free_mb)
 
     def fixable(self):
         """Fixes that APT already offers: the only actions of the verdict."""
@@ -2762,6 +2803,13 @@ def render_target(target):
 
     system = target.os_pretty if (target.codename or "") in target.os_pretty else "%s (%s)" % (target.os_pretty, target.codename or "?")
     lines.append(row(tr("label_os"), system))
+    if target.uptime_s is None:                      # 1.31: uptime in hours and days
+        lines.append(row(tr("label_uptime"), tr("unknown_value")))
+    else:
+        lines.append(row(tr("label_uptime"), tr("uptime_line", target.uptime_s // 3600, target.uptime_s // 86400)))
+    lines.append(row(tr("label_var_free"), tr("var_free_line",
+                     "%d" % target.var_free_mb if target.var_free_mb is not None else tr("unknown_value"),
+                     SETTINGS.var_min_free_mb if SETTINGS else 0)))
     lines.append(row(tr("label_kernel"), target.kernel or "?"))
     lines.append(row(tr("label_packages"), str(len(target.packages))))
     lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
@@ -2891,6 +2939,14 @@ def render_target(target):
     services = target.restart_list(SETTINGS) if SETTINGS else [(item, "restart_ok") for item in target.restart if item[2] != "inactive"]
     allowed = sum(1 for _, decision in services if decision == "restart_ok")
     lines.append(row(tr("label_restart"), tr("restart_count", len(services), allowed) if services else tr("restart_none")))
+    if target.failed_units is None:                  # 1.32: services in the failed state
+        lines.append(row(tr("label_failed"), tr("unknown_value")))
+    elif not target.failed_units:
+        lines.append(row(tr("label_failed"), tr("restart_none")))
+    else:
+        lines.append(row(tr("label_failed"), str(len(target.failed_units))))
+        for unit in target.failed_units[:MAX_FINDINGS]:
+            lines.append("    - " + unit)
     for unit, code, state in target.auto_restarts:  # 1.30
         lines.append("    " + tr("auto_restart_line", unit, code, state))
     if target.nr_installed:
@@ -3344,6 +3400,11 @@ def main(argv=None):
             if target.kind == "host" and "0" not in args.only:
                 continue                                # the Proxmox host is upgraded only when named with --only 0
             try:
+                if target.var_refused(settings):    # 1.31: no upgrade when /var is too full
+                    warnings.append(tr("var_refused", target.name,
+                                       target.var_free_mb if target.var_free_mb is not None else tr("unknown_value"),
+                                       settings.var_min_free_mb))
+                    continue
                 count, code = target.apply_security()
                 target.applied = (count, code)
                 if code != 0:
