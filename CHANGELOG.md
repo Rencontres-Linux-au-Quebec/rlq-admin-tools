@@ -6644,6 +6644,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.13.20261210.191527 - Service options: --install-service and --uninstall-service everywhere
+
+- Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout").
+- Changes: --install-service and --uninstall-service are the names used; --systemd-install, --systemd-remove and --remove-service stay as aliases. Help, documentation, configuration examples, catalogue (lang/odoo-update-module.en.po), tests and the Odoo-side order page (doc/fr and doc/en 31) follow. Files: odoo-update-module.sh, lang/odoo-update-module.en.po, nginx-tools-tests/test_odoo_update_module.py, doc/fr and doc/en 09 and 31, odoo-update-module.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the aliases are tested (test_2_8_anciens_noms_toujours_acceptes); the unit written by the program is unchanged.
+- Checks: test_odoo_update_module (2.3, 2.4, 2.8 tests) and test_i18n, see the PR.
+- Action required: none.
+
 ### 2.12.20261210.163604 - nginx stays up until Odoo has stopped
 
 - Title: the shutdown wait unit starts after nginx and the Odoo service starts after nginx, so nginx is stopped after Odoo.

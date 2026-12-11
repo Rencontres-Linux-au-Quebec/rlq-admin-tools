@@ -50,8 +50,8 @@ L'arrêt suit l'ordre inverse des liens ci-dessus.
 ## Ce qui reste à faire sur chaque serveur
 
 - Après la fusion de la PR 583, lancer une fois `app-log-live.py --install-service` en root. L'unité n'est réécrite que si son texte a changé.
-- Après la fusion de la PR 582, lancer une fois `odoo-update-module.sh --systemd-install` (ou `--install-service` selon la version) en root, pour écrire le drop-in de nginx.
-- Pour le préchauffage, `odoo-warmup.py --systemd-install` installe l'unité avec le bon nom (`odoo-warmup-erplibre.service`). Une ancienne unité nommée d'après un autre service (par exemple `odoo-warmup-app-log-live.service`) ne se retire pas avec cette option : la désactiver avec `systemctl disable --now`, supprimer son fichier dans `/etc/systemd/system`, puis `systemctl daemon-reload`.
+- Après la fusion de la PR 582, lancer une fois `odoo-update-module.sh --install-service` (ou `--install-service` selon la version) en root, pour écrire le drop-in de nginx.
+- Pour le préchauffage, `odoo-warmup.py --install-service` installe l'unité avec le bon nom (`odoo-warmup-erplibre.service`). Une ancienne unité nommée d'après un autre service (par exemple `odoo-warmup-app-log-live.service`) ne se retire pas avec cette option : la désactiver avec `systemctl disable --now`, supprimer son fichier dans `/etc/systemd/system`, puis `systemctl daemon-reload`.
 
 ## Vérifier l'ordre
 
