@@ -19,6 +19,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.3.20261211.170212 - New command config-merge-all: merge the configuration of every program
+
+- Title: rlq.sh config-merge-all runs --config-merge of every program of the repository that has it.
+- Reason: the administrator asked for one command to merge the configuration files of all the programs (Python and Bash) after an update of the defaults.
+- Changes: new command config-merge-all (help, menu unchanged). The programs are found in the sources (config-merge, config_fusion_si_demande or fusionner_cli); rlq.sh itself is skipped. Each program is run with --config-merge (Bash: bash PROGRAM, Python: python3 PROGRAM). Summary per program: [OK] merged, [REFUS] refused (its problems shown, nothing written), [ERREUR] exit code other than 0 or 1. Exit code 0 only when every program merged; colours off when the output is redirected or NO_COLOR is set. Files: rlq.sh, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: no program is merged twice in one run; a refused merge keeps the old file (the program's own rule); a missing repository is refused with a message; the programs are run from the repository folder.
+- Checks performed: bash -n; a temporary repository with a merged program, a refused Python program and a program with an exit code of 3: the summary and the exit code 1 are correct.
+- Action required: as root (or with the rights to write /etc/default), run rlq_fetch then rlq.sh config-merge-all; the copies FICHIER.bak-AAAAMMJJ-HHMMSS are kept.
+
 ### 1.2.20261209.161437 - ShellCheck: two A && B || C chains made explicit
 
 - Title: ShellCheck (SC2015) no longer reports two chains in rlq.sh.

@@ -1,13 +1,14 @@
 #!/bin/bash
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
 # Commands: menu (dialog menu, also started without argument on a terminal), fetch (update to origin/main), install (PATH and
-# aliases for every user), status, version, changelog, list (the administration programs and their versions).
+# aliases for every user), status, version, changelog, list (the administration programs and their versions),
+# config-merge-all (--config-merge of every program that has it).
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG.
 #
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.2.20261209.161437"
+SCRIPT_VERSION="1.3.20261211.170212"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -25,6 +26,8 @@ Commands:
   status     show the branch, the last commit and the local changes
   version    show the version of this script and the commit of the repository
   changelog  show the change log of this script
+  config-merge-all  --config-merge of every program of the repository that has it (root for /etc/default;
+             each program keeps a copy FICHIER.bak-... before it writes, and writes nothing when it refuses)
 
 Options:
   --force    fetch: also when the repository holds local changes (they are lost)
@@ -124,6 +127,44 @@ cmd_list() {
     fi
 }
 
+# config-merge-all: runs --config-merge of each program of the repository that handles it (the list is found in the sources).
+# Exit 0 when every program merged, 1 when one refused (its problems are shown) or failed.
+lancer_config_merge() {       # lancer_config_merge PROGRAMME: its exit code, its output on the standard output
+    case "$1" in
+        *.py) python3 "./$1" --config-merge ;;
+        *) bash "./$1" --config-merge ;;
+    esac
+}
+
+cmd_config_merge_all() {
+    local f name rc out n_ok=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
+    cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
+    echo "config-merge-all : $REPO_DIR"
+    for f in ./*.sh ./*.py; do
+        [ -f "$f" ] || continue
+        name="${f#./}"
+        [ "$name" = "$SCRIPT_NAME" ] && continue
+        grep -q -E 'config-merge\)|config_fusion_si_demande|fusionner_cli' "$f" || continue
+        rc=0
+        out="$(lancer_config_merge "$name" 2>&1)" || rc=$?
+        if [ "$rc" -eq 0 ]; then
+            n_ok=$((n_ok + 1))
+            echo "${vert}[OK]${fin}     $name : configuration fusionnée / configuration merged"
+        elif [ "$rc" -eq 1 ]; then
+            n_refus=$((n_refus + 1))
+            echo "${rouge}[REFUS]${fin}  $name : fusion refusée, rien n'est écrit / merge refused, nothing written"
+            printf '%s\n' "$out" | sed 's/^/    /' >&2
+        else
+            n_erreur=$((n_erreur + 1))
+            echo "${rouge}[ERREUR]${fin} $name : code $rc / exit code $rc"
+            printf '%s\n' "$out" | sed 's/^/    /' >&2
+        fi
+    done
+    echo "Résumé / Summary : $n_ok fusionnée(s) / merged, ${jaune}$n_refus refusée(s) / refused${fin}, ${rouge}$n_erreur erreur(s) / error(s)${fin}"
+    [ $((n_refus + n_erreur)) -eq 0 ]
+}
+
 cmd_menu() {
     if ! command -v "$DIALOG_BIN" >/dev/null 2>&1; then
         echo "dialog is missing. Install it as root: apt-get install -y dialog" >&2
@@ -188,7 +229,7 @@ for arg in "$@"; do
         --force) force="yes" ;;
         --help|-h) usage; exit 0 ;;
         --version) echo "$SCRIPT_NAME $SCRIPT_VERSION"; exit 0 ;;
-        menu|fetch|install|list|status|version|changelog) command_name="$arg" ;;
+        menu|fetch|install|list|status|version|changelog|config-merge-all) command_name="$arg" ;;
         *) echo "ERROR: unknown argument: $arg" >&2; usage >&2; exit 2 ;;
     esac
 done
@@ -205,4 +246,5 @@ case "$command_name" in
     status) cmd_status ;;
     version) cmd_version ;;
     changelog) cmd_changelog ;;
+    config-merge-all) cmd_config_merge_all ;;
 esac
