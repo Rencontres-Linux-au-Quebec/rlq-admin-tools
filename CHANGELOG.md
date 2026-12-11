@@ -6671,6 +6671,33 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.15.20261210.205956 - Start and stop order check: --check-order and --fix-order
+
+- Reason: on odoo-dev the shutdown wait unit had no After= for nginx and erplibre had no drop-in, so nginx could stop about 3 minutes before Odoo while a visitor was still connected (2026-12-10 shutdown logs). The administrator asked for a program that checks that all services start and stop in the right order, and fixes what is wrong.
+- Changes: odoo-update-module.sh: new options --check-order (read only: reads the After= order of the units with systemctl show and reports each link that is wrong) and --fix-order (rewrites the wait unit and the Odoo drop-in when a link is wrong, after confirmation, then checks again). --install-service now runs the check after the install. The checked links: the wait unit after Odoo, PostgreSQL and nginx; Odoo after nginx; nginx after app-log-live.service (its own program: the command is printed, not run); the warm-up unit after Odoo (optional, only when installed). Function ordre_attendu and verifier_ordre; the installer rewrites the Odoo drop-in on its own (the unit may be up to date while the drop-in is missing). Files: odoo-update-module.sh, lang/odoo-update-module.en.po (16 entries), nginx-tools-tests/test_odoo_update_module.py (class OrdreServices, 6 tests; the fake systemctl reads properties per unit; the fixture of test 2.6 simulates a correct order), CHANGELOG.md.
+- Bugs fixed: symptom: after a shutdown test, nginx stopped before Odoo and the visitor lost the site. Diagnosis: the wait unit on odoo-dev has no nginx in After=, and erplibre.service has no drop-in (systemctl cat shows neither). The installer skipped the drop-in when the unit was already up to date, so it could never be written in that case. Correction: the drop-in is compared and written on its own; the installer creates the unit directory if missing; the step counter prints [1/1] instead of [1/0].
+- Guards and edge cases: --check-order and --fix-order never run with --install-service or --uninstall-service (error, nothing done). --check-order writes nothing; --fix-order asks for confirmation (--yes skips it, no terminal and no --yes stops). A missing wait unit counts as a fixable failure; a missing warm-up unit is not an error. The check returns 1 when a link is wrong, so a script can test it.
+- Checks: test_odoo_update_module (class OrdreServices, the install and drop-in tests, the full module), test_i18n, bash -n, no forbidden character in the diff.
+- Action required: after the merge, on odoo-dev run odoo-update-module.sh --install-service --service erplibre.service (rewrites the wait unit and the drop-in, then checks the order). If the check still reports app-log-live, run app-log-live.py --install-service. Then check with odoo-update-module.sh --check-order.
+
+### 2.14.20261210.200929 - Former names --systemd-install and --systemd-remove removed
+
+- Reason: the administrator asked to remove the --systemd-* aliases (2026-12-10: "tu peux enlever les alias sur --systemd-*").
+- Changes: odoo-update-module.sh: --systemd-install and --systemd-remove are no longer accepted; --install-service and --uninstall-service are the names. --remove-service (2.8) is kept as a former name: it does not start with --systemd-. Files: odoo-update-module.sh, nginx-tools-tests/test_odoo_update_module.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: a call with --systemd-install or --systemd-remove now stops with the usual unknown-option error.
+- Checks: test_odoo_update_module (2.3, 2.4, 2.8 and the help order test) and test_i18n, see the PR.
+- Action required: none, unless a script still calls --systemd-install or --systemd-remove: use --install-service or --uninstall-service.
+
+### 2.13.20261210.191527 - Service options: --install-service and --uninstall-service everywhere
+
+- Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout").
+- Changes: --install-service and --uninstall-service are the names used; --systemd-install, --systemd-remove and --remove-service stay as aliases. Help, documentation, configuration examples, catalogue (lang/odoo-update-module.en.po), tests and the Odoo-side order page (doc/fr and doc/en 31) follow. Files: odoo-update-module.sh, lang/odoo-update-module.en.po, nginx-tools-tests/test_odoo_update_module.py, doc/fr and doc/en 09 and 31, odoo-update-module.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the aliases are tested (test_2_8_anciens_noms_toujours_acceptes); the unit written by the program is unchanged.
+- Checks: test_odoo_update_module (2.3, 2.4, 2.8 tests) and test_i18n, see the PR.
+- Action required: none.
+
 ### 2.12.20261210.163604 - nginx stays up until Odoo has stopped
 
 - Title: the shutdown wait unit starts after nginx and the Odoo service starts after nginx, so nginx is stopped after Odoo.
