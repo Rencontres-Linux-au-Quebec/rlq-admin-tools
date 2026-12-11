@@ -143,3 +143,12 @@ msgstr "e-mail address expected, several separated by commas"
 
 msgid "dossier introuvable"
 msgstr "folder not found"
+
+msgid "ATTENTION"
+msgstr "WARNING"
+
+msgid "valeur de configuration à vérifier"
+msgstr "configuration value to check"
+
+msgid "valeur en français, écrire l'anglais dans le fichier de configuration"
+msgstr "value in French, write the English word in the configuration file"
