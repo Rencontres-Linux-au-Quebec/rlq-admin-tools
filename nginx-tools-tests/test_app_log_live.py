@@ -6479,6 +6479,13 @@ class AppLogLive216(unittest.TestCase):
         self.assertNotIn("nginx.service", [l for l in texte.split("\n") if l.startswith("After=")][0])
         self.assertIn(os.path.realpath(script_path("app-log-live.py")), texte)
 
+    def test_1_252_noms_standard_et_alias_systemd(self):
+        # 1.252: --install-service / --uninstall-service are the names used everywhere
+        for option in ("--install-service", "--uninstall-service"):
+            r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), option, "--help"], capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("--install-service", r.stdout)
+
     def test_installer_et_retirer_le_service(self):
         bin_ = os.path.join(self.d, "bin")
         os.makedirs(bin_)
