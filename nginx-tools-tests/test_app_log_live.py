@@ -6480,8 +6480,8 @@ class AppLogLive216(unittest.TestCase):
         self.assertIn(os.path.realpath(script_path("app-log-live.py")), texte)
 
     def test_1_252_noms_standard_et_alias_systemd(self):
-        # 1.252: --install-service / --uninstall-service are the names used everywhere; --systemd-install / --systemd-remove stay as aliases
-        for option in ("--systemd-install", "--systemd-remove", "--install-service", "--uninstall-service"):
+        # 1.252: --install-service / --uninstall-service are the names used everywhere
+        for option in ("--install-service", "--uninstall-service"):
             r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), option, "--help"], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("--install-service", r.stdout)

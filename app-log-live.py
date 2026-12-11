@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.252.20261210.191419"
+__version__ = "1.253.20261210.200828"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -10951,14 +10951,14 @@ def main():
                              "(with the nginx logs) is written to the daily log and the problems to the alert history, whatever the display filters")
     parser.add_argument("--day-pager", default=None, metavar="CMD",
                         help="Command that shows a daily log with its colors (--show-day, key #; default: less -R; less -r also keeps the colors)")
-    parser.add_argument("--install-service", "--systemd-install", dest="install_service", action="store_true",
+    parser.add_argument("--install-service", dest="install_service", action="store_true",
                         help="Install and start the systemd service app-log-live (--daemon, started with the server, restarted if it stops), then exit; root")
     parser.add_argument("--live", action="store_true",
                         help="Live follow on screen (the default); while the service app-log-live runs, it writes the daily log and the alert history, "
                              "this session only shows (key #: the log of a day)")
     parser.add_argument("--show-day", nargs="?", const="0", default=None, metavar="DATE",
                         help="Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default: today) with --day-pager (less -R), colors kept, then exit")
-    parser.add_argument("--uninstall-service", "--systemd-remove", dest="uninstall_service", action="store_true", help="Stop, disable and remove the systemd service app-log-live, then exit; root")
+    parser.add_argument("--uninstall-service", dest="uninstall_service", action="store_true", help="Stop, disable and remove the systemd service app-log-live, then exit; root")
     parser.add_argument("--alert-history", action="store_true",
                         help="Alert history of the last --days days (default 7), by web-monitor.py --alert-history: attacks, stops of Odoo, nginx, PostgreSQL "
                              "and problems seen live by this program (key !), alerts of web-monitor.py, bans and lifts, refusals of the gate; then exit")

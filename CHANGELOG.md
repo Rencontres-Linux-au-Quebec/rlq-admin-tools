@@ -1754,6 +1754,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.253.20261210.200828 - Former names --systemd-install and --systemd-remove removed
+
+- Reason: the administrator asked to remove the --systemd-* aliases (2026-12-10: "tu peux enlever les alias sur --systemd-*").
+- Changes: app-log-live.py: --systemd-install and --systemd-remove are no longer accepted; --install-service and --uninstall-service are the only names. Files: app-log-live.py, nginx-tools-tests/test_app_log_live.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: a call with the former names now stops with the usual argparse error (exit 2). The unit written by the program is unchanged.
+- Checks: test_app_log_live.AppLogLive216 (test_1_252 checks the standard names), see the PR.
+- Action required: none, unless a script still calls --systemd-install or --systemd-remove: use --install-service or --uninstall-service.
+
 ### 1.252.20261210.191419 - Service options: --install-service and --uninstall-service everywhere
 
 - Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout"). The 1.251 names are reverted.
