@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.32.20261211.074331"
+__version__ = "1.33.20261211.080752"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -89,6 +89,29 @@ URGENCY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 CRITICAL_SOURCE_RE = re.compile(r"^(linux|openssl|openssh|python3|openjdk|php)")
 INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
 ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36", "reverse": "7"}
+# 1.33: cleaning actions offered when /var is too full (each one asked on the terminal, none runs without a yes).
+# Each action: key, (fr, en) label, command printing the size, command. Never the images, recordings or rollback backups.
+CLEANUP_ACTIONS = (
+    ("apt_clean", ("Vider le cache APT (paquets téléchargés)", "Empty the APT package cache"),
+     "du -sm /var/cache/apt 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
+     "apt-get clean"),
+    ("apt_autoremove", ("Supprimer les dépendances inutilisées (apt-get autoremove --purge)",
+                        "Remove unused dependencies (apt-get autoremove --purge)"),
+     "apt-get -s autoremove 2>/dev/null | grep -c '^Remv' | sed 's/$/ paquet(s) \\/ package(s)/'",
+     "DEBIAN_FRONTEND=noninteractive apt-get -y -q autoremove --purge"),
+    ("journal", ("Réduire les journaux systemd à 500 Mo (journalctl --vacuum-size=500M)",
+                 "Shrink the systemd journals to 500 MB (journalctl --vacuum-size=500M)"),
+     "du -sm /var/log/journal 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
+     "journalctl --vacuum-size=500M"),
+    ("trivy_cache", ("Supprimer le cache de la base Trivy (/var/tmp/trivy, retéléchargé au prochain audit)",
+                     "Remove the Trivy database cache (/var/tmp/trivy, downloaded again by the next audit)"),
+     "du -sm /var/tmp/trivy 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
+     "rm -rf /var/tmp/trivy"),
+    ("docker_builder", ("Vider le cache de construction Docker (docker builder prune)",
+                        "Empty the Docker build cache (docker builder prune)"),
+     "docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | grep '^Build' || echo 'Docker absent'",
+     "docker builder prune -f"),
+)
 MAX_FINDINGS = 30
 MAX_PENDING = 60
 MAX_IMAGES = 40
@@ -383,6 +406,12 @@ MESSAGES = {
     "label_var_free": ("Espace libre dans /var", "Free space in /var"),
     "uptime_line": ("%d h (%d jour(s))", "%d h (%d day(s))"),
     "unknown_value": ("inconnu", "unknown"),
+    "clean_title": ("Libération d'espace dans /var sur %s : %s MB libres (minimum VAR_MIN_FREE_MB=%s MB)",
+                    "Free space in /var on %s: %s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
+    "clean_question": ("  Lancer : %s (taille : %s) ? [o/N] ", "  Run: %s (size: %s)? [y/N] "),
+    "clean_skipped": ("passé", "skipped"),
+    "clean_done": ("%s : code %s", "%s: exit %s"),
+    "clean_enough": ("espace suffisant : %s MB libres dans /var", "enough space: %s MB free in /var"),
     "var_free_line": ("%s MB libres (minimum VAR_MIN_FREE_MB=%s MB)", "%s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
     "var_refused": ("Mise à jour refusée sur %s : %s MB libres dans /var (minimum VAR_MIN_FREE_MB=%s MB) : libérez de l'espace, puis relancez.",
                     "Update refused on %s: %s MB free in /var (minimum VAR_MIN_FREE_MB=%s MB): free some space, then run again."),
@@ -1406,6 +1435,44 @@ class Target:
         _, out, _ = self.run(APT_INSTALL_SECURITY % quoted, 3600)
         code = parse_kv(out).get("APT_INSTALL_RC", "1")
         return len(names), int(code) if code.isdigit() else 1
+
+    def refresh_var(self):
+        # 1.33: /var free space read again after a cleaning action
+        try:
+            _, out, _ = self.run(VAR_PROBE, 120)
+            value = parse_kv(out).get("VAR_FREE_MB", "")
+            self.var_free_mb = int(value) if value.isdigit() else None
+        except CommandError:
+            self.var_free_mb = None
+
+    def free_space(self, settings):
+        # 1.33: /var too full on an interactive terminal: each cleaning action is offered with its size, nothing runs
+        # without a yes, and the offers stop as soon as /var has enough free space.
+        print("=== %s ===" % tr("clean_title", self.name, self.var_free_mb if self.var_free_mb is not None else tr("unknown_value"),
+                                settings.var_min_free_mb))
+        for key, labels, probe, command in CLEANUP_ACTIONS:
+            if not self.var_refused(settings):
+                break
+            label = pick(labels)
+            try:
+                _, out, _ = self.run(probe, 120)
+                size = out.strip().splitlines()[-1] if out.strip() else "?"
+            except CommandError:
+                size = "?"
+            if ask(tr("clean_question", label, size)) not in YES_ANSWERS:
+                print("  " + tr("clean_skipped"))
+                continue
+            code = "?"
+            try:
+                _, out, _ = self.run("%s; echo CLEAN_RC=$?" % command, 1800)
+                code = parse_kv(out).get("CLEAN_RC", "?")
+            except CommandError as exc:
+                code = str(exc)[:80]
+            log_action(settings, self, "clean %s : exit %s" % (key, code))
+            print("  " + tr("clean_done", label, code))
+            self.refresh_var()
+        if not self.var_refused(settings):
+            print("  " + tr("clean_enough", self.var_free_mb))
 
     def var_refused(self, settings):
         # 1.31: True when /var has less free space than VAR_MIN_FREE_MB (0 = no check); an unknown value is refused too.
@@ -3092,6 +3159,55 @@ def score_style(value):
     return next(styles for bound, styles in SCORE_BANDS if value >= bound)
 
 
+def value_of(line, key):
+    """1.33: value of the row of a message key (text after the first colon), None when the line is another row."""
+    stripped = line.strip()
+    if ":" in line and any(stripped.startswith(label) for label in MESSAGES[key]):
+        return line.split(":", 1)[1].strip()
+    return None
+
+
+def tint(line, value, *styles):
+    """1.33: colour the value of a row (the first occurrence in the line)."""
+    return line.replace(value, paint(value, *styles), 1)
+
+
+def colour_rows(line):
+    """1.33: colour of the rows that differ from one server to another (green fine, red to look at, yellow unknown)."""
+    value = value_of(line, "label_var_free")
+    if value is not None:
+        found, minimum = re.search(r"(\d+) MB", value), re.search(r"VAR_MIN_FREE_MB=(\d+)", value)
+        if value in MESSAGES["unknown_value"] or not (found and minimum):
+            return tint(line, value, "yellow", "bold")
+        low = int(found.group(1)) < int(minimum.group(1))
+        return tint(line, value, *(("red", "bold") if low else ("green", "bold")))
+    value = value_of(line, "label_failed")
+    if value is not None:
+        if value in MESSAGES["restart_none"]:
+            return tint(line, value, "green", "bold")
+        if value.isdigit():
+            return tint(line, value, *(("red", "bold") if int(value) > 0 else ("green", "bold")))
+        return tint(line, value, "yellow", "bold")
+    value = value_of(line, "label_firewall")
+    if value is not None:
+        numbers = [int(n) for n in re.findall(r"\d+", value)]
+        if not numbers:
+            return tint(line, value, "yellow", "bold")
+        return tint(line, value, *(("red", "bold") if sum(numbers) == 0 else ("green", "bold")))
+    value = value_of(line, "label_apt_pending")
+    if value is not None:
+        security = re.search(r"(?:sécurité|security) : (\d+)", value)
+        if security:
+            return tint(line, value, *(("red", "bold") if int(security.group(1)) > 0 else ("green", "bold")))
+        return line
+    for text in MESSAGES["firewall_none"]:
+        if text in line:
+            return line.replace(text, paint(text, "red", "bold"))
+    if "refusée sur" in line or "refused on" in line:          # 1.31 warning: upgrade refused for lack of space in /var
+        return paint(line, "red", "bold")
+    return line
+
+
 def colorize_report(text):
     """Colour headings and verdicts for a terminal."""
     red = (MESSAGES["verdict_update"][0], MESSAGES["verdict_update"][1],
@@ -3114,7 +3230,7 @@ def colorize_report(text):
             line = line.replace(word, paint(word, "green", "bold"))
         for word in ("analyse impossible", "scan impossible"):                 # 1.11: Docker images not scanned
             line = line.replace(word, paint(word, "yellow", "bold"))
-        out.append(line)
+        out.append(colour_rows(line))                 # 1.33
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
@@ -3400,6 +3516,9 @@ def main(argv=None):
             if target.kind == "host" and "0" not in args.only:
                 continue                                # the Proxmox host is upgraded only when named with --only 0
             try:
+                interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.quiet and args.format != "json"
+                if target.var_refused(settings) and interactive:   # 1.33: offer the cleaning actions, each one asked
+                    target.free_space(settings)
                 if target.var_refused(settings):    # 1.31: no upgrade when /var is too full
                     warnings.append(tr("var_refused", target.name,
                                        target.var_free_mb if target.var_free_mb is not None else tr("unknown_value"),

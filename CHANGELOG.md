@@ -36,6 +36,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.33.20261211.080752 - Colours in the report and interactive free space in /var
+
+- Title: the rows that differ from one server to another are coloured on the terminal (green fine, red to look at, yellow unknown); when /var is too full, the cleaning actions are offered one by one, with their size, and only the ones answered yes run.
+- Reason: Martial asked to spot the differences between the servers quickly, and that the program run commands to free space when /var is low, after a confirmation.
+- Changes: colour_rows (called by colorize_report, so the report file stays plain text): free space of /var, failed services, firewall rules, security updates waiting, and the refused upgrades; new constant CLEANUP_ACTIONS (APT cache, unused dependencies, systemd journals reduced to 500 MB, Trivy database cache, Docker build cache); Target.free_space asks each action on the terminal with its measured size, stops as soon as /var has enough space, logs each action; Target.refresh_var reads /var again. main() offers the cleaning only on an interactive terminal (not with --quiet, --format json or without a terminal). Files touched: pve-security-audit.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: nothing is deleted without a yes for that action; no action removes the images, the BigBlueButton recordings or the rollback backups; without a terminal the upgrade is refused as before with the warning; an unknown size is shown as "?"; the free space is checked again after each action.
+- Checks: test_pve_security_audit run (23 OK); colour rules checked on sample rows; size commands checked in a shell (nothing removed).
+- Action required: none. Run the audit from a terminal on a server with a low /var to see the offers.
 ### 1.32.20261211.074331 - Failed systemd services in the report
 
 - Title: the report lists the services in the failed state (systemctl --failed) for each machine: Proxmox host, LXC containers and VMs.
