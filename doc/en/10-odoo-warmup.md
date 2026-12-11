@@ -5,8 +5,8 @@ After a restart the first visitors pay for compiling assets, loading registries 
 ```bash
 odoo-warmup.py                              # warm http://127.0.0.1:8069 (bypasses nginx)
 odoo-warmup.py --wait 300 --latest 5 --links 6 --site-languages fr,en
-odoo-warmup.py --systemd-install --service erplibre.service   # run after every start of the unit
-odoo-warmup.py --systemd-remove
+odoo-warmup.py --install-service --service erplibre.service   # run after every start of the unit
+odoo-warmup.py --uninstall-service
 ```
 
 ## Administration warm-up
@@ -27,8 +27,8 @@ Each warm-up is written in `/var/lib/odoo-warmup/runs`: `app-log-live.py` names 
 usage: odoo-warmup.py [--anonymize] [--changelog] [-c FILE] [--config-merge] [--db NAME]
                       [--delay SECONDS] [-h] [--lang LANG] [--latest N] [--links N] [--menu]
                       [--pages-file FILE] [--profile SECONDS] [--repeat N] [--report-err]
-                      [--service UNIT] [--site-languages LIST] [--systemd-install]
-                      [--systemd-remove] [--theme N] [--url URL] [-v] [--version] [--wait SECONDS]
+                      [--service UNIT] [--site-languages LIST] [--install-service]
+                      [--uninstall-service] [--theme N] [--url URL] [-v] [--version] [--wait SECONDS]
                       [--worker-lanes N]
 
 Warms up the Odoo cache (public pages, assets, administration screens) after a restart.
@@ -46,7 +46,7 @@ options:
                         that file only). Then exit
   --db NAME             Odoo database for administration (required with LOGIN if Odoo has several
                         databases)
-  --delay SECONDS       With --systemd-install: seconds after the start of the Odoo unit before
+  --delay SECONDS       With --install-service: seconds after the start of the Odoo unit before
                         the warm-up runs (default: 120); reinstall to change it
   -h, --help            show this help message and exit
   --lang LANG           Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
@@ -65,14 +65,14 @@ options:
                         plusieurs processus d'Odoo
   --report-err          Print at the end an error report to copy and paste (program, version,
                         server, failures, warnings)
-  --service UNIT        Odoo systemd unit for --systemd-install and --systemd-remove (default: the
+  --service UNIT        Odoo systemd unit for --install-service and --uninstall-service (default: the
                         unit that runs the Odoo Python process, else SERVICE of the configuration)
   --site-languages LIST
                         Site languages warmed up for every public page, comma-separated (default:
                         fr,en,es; none: none). Key LANGS
-  --systemd-install     Install a separate unit that runs the warm-up after every start of the
+  --install-service     Install a separate unit that runs the warm-up after every start of the
                         Odoo unit (root; a former drop-in is removed)
-  --systemd-remove      Remove the warm-up unit installed by --systemd-install (and a former drop-
+  --uninstall-service      Remove the warm-up unit installed by --install-service (and a former drop-
                         in)
   --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
                         background; 2 = light background; 3 = dark background, high contrast; 4 =

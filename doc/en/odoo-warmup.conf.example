@@ -37,7 +37,7 @@
 #PROFILE=60
 # --repeat : passages en parallèle de chaque appel d'administration (plusieurs processus d'Odoo)
 #REPEAT=4
-# --service : unité systemd d'Odoo (--systemd-install et --systemd-remove)
+# --service : unité systemd d'Odoo (--install-service et --uninstall-service)
 #SERVICE=odoo.service
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #THEME=0
@@ -56,7 +56,7 @@
 #   --changelog       Affiche le journal des modifications
 #   --config-merge    Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
 #   --report-err      Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
-#   --systemd-install Lancer le préchauffage après chaque démarrage de l'unité d'Odoo (fichier .d systemd, root)
-#   --systemd-remove  Retirer le démarrage automatique installé par --systemd-install
+#   --install-service Lancer le préchauffage après chaque démarrage de l'unité d'Odoo (fichier .d systemd, root)
+#   --uninstall-service  Retirer le démarrage automatique installé par --install-service
 #   --verbose         Affiche chaque commande externe exécutée
 #   --version         affiche la version et quitte

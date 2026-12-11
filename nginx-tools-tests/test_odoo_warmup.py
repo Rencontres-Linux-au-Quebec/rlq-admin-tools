@@ -251,7 +251,7 @@ class OdooWarmup(EnvTest):
         os.makedirs(os.path.dirname(ancien), exist_ok=True)
         with open(ancien, "w") as f:
             f.write("[Service]\nExecStartPost=-+/usr/bin/systemd-run\n")
-        code, out, err = self.lancer("--systemd-install", "--service", "odoo-test.service", "--wait", "90")
+        code, out, err = self.lancer("--install-service", "--service", "odoo-test.service", "--wait", "90")
         self.assertEqual(code, 0, out + err)
         with open(fichier) as f:
             contenu = f.read()
@@ -262,29 +262,29 @@ class OdooWarmup(EnvTest):
         self.assertIn("WantedBy=odoo-test.service", contenu)
         self.assertNotIn("ExecStartPost", contenu)
         self.assertFalse(os.path.exists(ancien), "l'ancien drop-in doit etre retire")
-        code, out, err = self.lancer("--systemd-remove", "--service", "odoo-test.service")
+        code, out, err = self.lancer("--uninstall-service", "--service", "odoo-test.service")
         self.assertEqual(code, 0, out + err)
         self.assertFalse(os.path.exists(fichier))
-        code, out, err = self.lancer("--systemd-remove", "--service", "odoo-test.service")
+        code, out, err = self.lancer("--uninstall-service", "--service", "odoo-test.service")
         self.assertIn("Rien à retirer", out)
 
     def test_delai_du_prechauffage_dans_le_fichier_d_environnement(self):
         unite = os.path.join(self.d, "systemd", "odoo-warmup-odoo-test.service")
         environnement = os.path.join(self.etc, "odoo-warmup-odoo-test")
-        code, out, err = self.lancer("--systemd-install", "--service", "odoo-test.service", "--delay", "30")
+        code, out, err = self.lancer("--install-service", "--service", "odoo-test.service", "--delay", "30")
         self.assertEqual(code, 0, out + err)
         with open(environnement) as f:
             self.assertIn("WARMUP_DELAY=30", f.read())
-        code, out, err = self.lancer("--systemd-install", "--service", "odoo-test.service")
+        code, out, err = self.lancer("--install-service", "--service", "odoo-test.service")
         self.assertEqual(code, 0, out + err)
         with open(environnement) as f:
             self.assertIn("WARMUP_DELAY=30", f.read())
         self.assertRegex(out, r"(runs|exécute) 30 s")          # la langue de la session (fr par défaut) : phrase traduite
         with open(environnement, "w") as f:
             f.write("WARMUP_DELAY=45\n")
-        code, out, err = self.lancer("--systemd-install", "--service", "odoo-test.service", "--delay", "-5")
+        code, out, err = self.lancer("--install-service", "--service", "odoo-test.service", "--delay", "-5")
         self.assertNotEqual(code, 0)
-        code, out, err = self.lancer("--systemd-remove", "--service", "odoo-test.service")
+        code, out, err = self.lancer("--uninstall-service", "--service", "odoo-test.service")
         self.assertFalse(os.path.exists(unite))
 
     def test_140_fichiers_statiques_de_chaque_worker(self):

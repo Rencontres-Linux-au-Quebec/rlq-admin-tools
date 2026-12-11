@@ -5324,6 +5324,24 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-warmup.py
 
+### 1.47.20261210.201000 - Former names --systemd-install and --systemd-remove removed
+
+- Reason: the administrator asked to remove the --systemd-* aliases (2026-12-10: "tu peux enlever les alias sur --systemd-*").
+- Changes: odoo-warmup.py: --systemd-install and --systemd-remove are no longer accepted; --install-service and --uninstall-service are the names. Files: odoo-warmup.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: a call with the former names now stops with the usual unknown-option error. The unit written by the program is unchanged.
+- Checks: test_odoo_warmup (25 tests) and test_i18n, see the PR.
+- Action required: none, unless a script still calls --systemd-install or --systemd-remove: use --install-service or --uninstall-service.
+
+### 1.46.20261210.192812 - Service options: --install-service and --uninstall-service everywhere
+
+- Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout").
+- Changes: --install-service and --uninstall-service are the names used; --systemd-install and --systemd-remove stay as aliases. Help, menu, unit comment, catalogue (lang/odoo-warmup.fr.po), tests and documentation (fr and en, odoo-warmup.conf.example) follow. Files: odoo-warmup.py, lang/odoo-warmup.fr.po, nginx-tools-tests/test_odoo_warmup.py, doc/fr and doc/en 10-odoo-warmup.md, odoo-warmup.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the generated unit text is unchanged apart from its comment; the aliases are parsed with the same destinations, so the mutual exclusion check is unchanged.
+- Checks: test_odoo_warmup (25 tests) and test_i18n, see the PR.
+- Action required: none.
+
 ### 1.45.20261210.124452 - Odoo server detection: app-log-live is no longer taken for Odoo
 
 - Title: --systemd-install attaches the warm-up to the Odoo server unit, not to a tool that names it.
