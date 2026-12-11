@@ -36,6 +36,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.34.20261211.082010 - Trivy database freshness and copies cleanup
+
+- Title: the report shows the date of the Trivy vulnerability database and whether it is up to date; the copies of the database left in /tmp/trivy/db and /var/tmp/trivy/db are offered in the cleaning actions.
+- Reason: Martial found three Trivy database copies (about 2 GB each) and asked that the program check that the database is up to date.
+- Changes: new method Target.read_trivy_db_state reads UpdatedAt and NextUpdate of trivy version --format json after the database download, before the scans; a database still out of date is reported in the warnings and in red; new row "Trivy vulnerability database" in the Docker section; new cleaning action trivy_copies (refused while a trivy process runs). Files touched: pve-security-audit.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the copies are not deleted while a trivy process runs; the default cache /root/.cache/trivy is never deleted by the program; an unreadable version output shows no row.
+- Checks: test_pve_security_audit run (23 OK); the parsing of the database dates checked on a sample output.
+- Action required: none. Delete the copies now with: rm -rf /tmp/trivy/db /var/tmp/trivy/db (no trivy process must run).
 ### 1.33.20261211.080752 - Colours in the report and interactive free space in /var
 
 - Title: the rows that differ from one server to another are coloured on the terminal (green fine, red to look at, yellow unknown); when /var is too full, the cleaning actions are offered one by one, with their size, and only the ones answered yes run.

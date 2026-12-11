@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.33.20261211.080752"
+__version__ = "1.34.20261211.082010"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -111,6 +111,11 @@ CLEANUP_ACTIONS = (
                         "Empty the Docker build cache (docker builder prune)"),
      "docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | grep '^Build' || echo 'Docker absent'",
      "docker builder prune -f"),
+    ("trivy_copies", ("Supprimer les copies de la base Trivy dans /tmp/trivy/db et /var/tmp/trivy/db (non utilisées par les scans)",
+                      "Remove the Trivy database copies in /tmp/trivy/db and /var/tmp/trivy/db (not used by the scans)"),
+     "du -smc /tmp/trivy/db /var/tmp/trivy/db 2>/dev/null | tail -n 1 | cut -f1 | sed 's/$/ MB/'",
+     "if ps -C trivy -o pid= 2>/dev/null | grep -q .; then echo 'trivy en cours : rien supprimé'; false; "
+     "else rm -rf /tmp/trivy/db /var/tmp/trivy/db; fi"),
 )
 MAX_FINDINGS = 30
 MAX_PENDING = 60
@@ -410,6 +415,13 @@ MESSAGES = {
                     "Free space in /var on %s: %s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
     "clean_question": ("  Lancer : %s (taille : %s) ? [o/N] ", "  Run: %s (size: %s)? [y/N] "),
     "clean_skipped": ("passé", "skipped"),
+    "label_trivy_db": ("Base de vulnérabilités Trivy", "Trivy vulnerability database"),
+    "trivy_db_fresh": ("à jour", "up to date"),
+    "trivy_db_stale": ("PÉRIMÉE, prochaine mise à jour prévue le %s", "OUT OF DATE, next update planned on %s"),
+    "warn_trivy_db_stale": ("Base Trivy périmée sur %s après le téléchargement (prochaine mise à jour prévue le %s) : "
+                            "vérifier la connexion aux dépôts de la base",
+                            "Trivy database out of date on %s after the download (next update planned on %s): "
+                            "check the connection to the database repositories"),
     "clean_done": ("%s : code %s", "%s: exit %s"),
     "clean_enough": ("espace suffisant : %s MB libres dans /var", "enough space: %s MB free in /var"),
     "var_free_line": ("%s MB libres (minimum VAR_MIN_FREE_MB=%s MB)", "%s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
@@ -1386,6 +1398,7 @@ class Target:
             self.notes.append(tr("warn_trivy_db", self.name, ", ".join(settings.trivy_db_repositories),
                                  self.docker["db_error"]))
             return
+        self.read_trivy_db_state(settings)          # 1.34: is the database up to date?
         refetched = False                           # 1.30
         for image in images[:MAX_IMAGES]:
             try:
@@ -1435,6 +1448,25 @@ class Target:
         _, out, _ = self.run(APT_INSTALL_SECURITY % quoted, 3600)
         code = parse_kv(out).get("APT_INSTALL_RC", "1")
         return len(names), int(code) if code.isdigit() else 1
+
+    def read_trivy_db_state(self, settings):
+        # 1.34: age of the Trivy vulnerability database (trivy version --format json). NextUpdate in the past means
+        # out of date: a warning is shown, and the row of the Docker section gives the date of the database.
+        try:
+            _, out, _ = self.run("trivy version --format json 2>/dev/null", 120)
+        except CommandError:
+            return
+        def stamp(key):
+            found = re.search(r'"%s"\s*:\s*"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)' % key, out)
+            return dt.datetime.strptime(found.group(1), "%Y-%m-%dT%H:%M:%S") if found else None
+        updated, nxt = stamp("UpdatedAt"), stamp("NextUpdate")
+        if updated is None or nxt is None:
+            return
+        fresh = nxt > dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+        self.docker.update({"db_updated": updated.strftime("%Y-%m-%d %H:%M"), "db_next": nxt.strftime("%Y-%m-%d %H:%M"),
+                            "db_fresh": fresh})
+        if not fresh:
+            self.notes.append(tr("warn_trivy_db_stale", self.name, self.docker["db_next"]))
 
     def refresh_var(self):
         # 1.33: /var free space read again after a cleaning action
@@ -2996,6 +3028,9 @@ def render_target(target):
                     lines.extend(table_lines(header, tables[index], width_rows=all_rows))
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
+    if target.docker.get("db_next"):                 # 1.34: date and freshness of the Trivy database
+        state = tr("trivy_db_fresh") if target.docker.get("db_fresh") else tr("trivy_db_stale", target.docker["db_next"])
+        lines.append(row(tr("label_trivy_db"), "%s (%s)" % (target.docker["db_updated"], state)))
     if target.firewall is None:                      # 1.30: number of firewall rules of the machine
         lines.append(row(tr("label_firewall"), tr("firewall_unknown")))
     else:
@@ -3200,6 +3235,9 @@ def colour_rows(line):
         if security:
             return tint(line, value, *(("red", "bold") if int(security.group(1)) > 0 else ("green", "bold")))
         return line
+    value = value_of(line, "label_trivy_db")
+    if value is not None:                             # 1.34: database out of date in red
+        return tint(line, value, *(("red", "bold") if "PÉRIMÉE" in value or "OUT OF DATE" in value else ("green", "bold")))
     for text in MESSAGES["firewall_none"]:
         if text in line:
             return line.replace(text, paint(text, "red", "bold"))
