@@ -75,7 +75,7 @@ Section **6** (2.80): the program itself runs `--investigate` for each address o
 To run it every morning, as root:
 
 ```
-0 7 * * * root /root/scripts/nginx-log-audit.sh prod --unban-check --no-prompt
+0 7 * * * root /opt/rlq-admin-tools/nginx-log-audit.sh prod --unban-check --no-prompt
 ```
 
 ## Duration of bans (expiry)
