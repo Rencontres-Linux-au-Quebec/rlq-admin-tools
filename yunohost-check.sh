@@ -13,7 +13,7 @@
 #   --external (other machine)    : each application is reached by its public name, from the Internet (--targets FILE).
 # Read only: no data is sent, no form is submitted, no login is attempted.
 # ========================================================================================================================
-SCRIPT_VERSION="0.5.20261209.075247"
+SCRIPT_VERSION="0.6.20261211.163009"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -52,6 +52,16 @@ lire_config() {
             esac
         done < "$f"
     done
+    # Value check by name (apps/_valeurs.sh), before the values are cleaned up below: a wrong value is reported, the defaults apply.
+    if [[ -r "$SCRIPT_DIR/apps/_valeurs.sh" ]]; then
+        # shellcheck source=/dev/null  # library shipped next to the program
+        . "$SCRIPT_DIR/apps/_valeurs.sh"
+        # shellcheck disable=SC2034  # read by valeurs_verifier through its name
+        local -A controle=([TIMEOUT]="$TIMEOUT" [CERT_ALERT_DAYS]="$CERT_ALERT_DAYS")
+        local -a problemes=()
+        valeurs_verifier controle problemes
+        if (( ${#problemes[@]} > 0 )); then valeurs_afficher "${problemes[@]}"; fi
+    fi
     TIMEOUT="${TIMEOUT//[!0-9]/}"; TIMEOUT="${TIMEOUT:-15}"
     CERT_ALERT_DAYS="${CERT_ALERT_DAYS//[!0-9]/}"; CERT_ALERT_DAYS="${CERT_ALERT_DAYS:-14}"
 }

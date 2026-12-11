@@ -14,6 +14,7 @@
 déclare un SCHÉMA {CLÉ: (option argparse, type)} : les valeurs du fichier deviennent les valeurs par défaut des options, que la ligne de commande remplace.
 Variable NGINX_TOOLS_ETC_DEFAULT : autre dossier à la place de /etc/default (tests)."""
 import hashlib
+import importlib.util
 import os
 import re
 import sys
@@ -344,7 +345,80 @@ def defauts_options(cfg, schema):
                 raise ValueError(valeur)
         except (ValueError, TypeError, Exception) as e:       # noqa: B014 - function type provided by the program (may raise ArgumentTypeError)
             problemes.append(f"{cle}={valeur} ({e})")
+    # 2.x: the VALUE of every setting is checked by its name, schema or not (see verifier_valeur). One problem per setting.
+    deja = {p.split("=", 1)[0] for p in problemes}
+    for cle, valeur in cfg.items():
+        if cle in deja or not str(valeur).strip():
+            continue
+        raison = verifier_valeur(cle, str(valeur).strip())
+        if raison:
+            problemes.append(f"{cle}={valeur} ({raison})")
     return res, problemes
+
+
+# Rules by NAME of the setting (2.x): the same rules are applied by apps/_i18n.sh (config_verifier_valeurs) for the Bash programs.
+# A problem is reported, the program goes on: the value is then checked by the program itself, as before.
+TEXTES_VALEUR = {                       # French texts (msgid of lang/_config.en.po; _traduit translates them)
+    "base": "base PostgreSQL absente, corriger le nom, ou supprimer la clé",
+    "port": "port attendu, entier de 1 à 65535",
+    "entier": "entier attendu, 0 ou plus",
+    "fichier": "fichier introuvable",
+    "hote": "nom d'hôte attendu, sans http:// ni espace",
+    "url": "adresse http:// ou https:// attendue",
+    "dossier": "dossier introuvable",
+    "courriel": "adresse courriel attendue, plusieurs séparées par des virgules",
+}
+ENTIERS = ("_DAYS", "_TOP", "_MAX", "_MIN", "_TIMEOUT", "_LIMIT", "_SECONDS", "_COUNT")
+COURRIEL_RE = re.compile(r"^[^@\s,]+@[^@\s,]+\.[^@\s,]+$")
+HOTE_RE = re.compile(r"^[A-Za-z0-9.-]+$")
+_BASE_CACHE = {}
+
+
+def base_existe_defaut(nom):
+    """True / False / None: the database exists (apps/_odoo_db.py, one read-only query, root only); None when it cannot be checked."""
+    if nom not in _BASE_CACHE:
+        try:
+            spec = importlib.util.spec_from_file_location("_odoo_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "_odoo_db.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _BASE_CACHE[nom] = module.base_existe(nom)
+        except Exception:                                    # noqa: BLE001 - a check must never stop a program
+            _BASE_CACHE[nom] = None
+    return _BASE_CACHE[nom]
+
+
+def verifier_valeur(cle, valeur, base_existe=None):
+    """Reason (translated text) why the value of the setting `cle` looks wrong, or None. Rules by name:
+    *DB (ODOO_DB...): the PostgreSQL database must exist; *_PORT: 1-65535; ENTIERS suffixes: whole number;
+    *_FILE: the file must exist; *_HOST: a host name; *_URL: http:// or https://; *_EMAIL and NOTIFY_EMAIL_TO: e-mail address(es)."""
+    base_existe = base_existe or base_existe_defaut
+    cle = cle.upper()
+    nom = "_" + cle          # a bare TIMEOUT or DB follows the same rule as LOGIN_TIMEOUT or ODOO_DB
+    if nom.endswith("_DB"):
+        if base_existe(valeur) is False:
+            return _traduit(TEXTES_VALEUR["base"])
+    elif nom.endswith("_PORT"):
+        if not (valeur.isdigit() and 1 <= int(valeur) <= 65535):
+            return _traduit(TEXTES_VALEUR["port"])
+    elif nom.endswith(ENTIERS) or "_KEEP_" in nom:
+        if not valeur.isdigit():
+            return _traduit(TEXTES_VALEUR["entier"])
+    elif nom.endswith(("_FILE", "_CONF")):
+        if not os.path.isfile(valeur):
+            return _traduit(TEXTES_VALEUR["fichier"])
+    elif nom.endswith("_DIR"):
+        if not os.path.isdir(valeur):
+            return _traduit(TEXTES_VALEUR["dossier"])
+    elif nom.endswith("_HOST"):
+        if not HOTE_RE.match(valeur):
+            return _traduit(TEXTES_VALEUR["hote"])
+    elif nom.endswith("_URL"):
+        if not re.match(r"^https?://\S+$", valeur):
+            return _traduit(TEXTES_VALEUR["url"])
+    elif nom.endswith(("_EMAIL", "_EMAILS", "_NOTIFY_EMAIL_TO")):
+        if not all(COURRIEL_RE.match(p.strip()) for p in valeur.split(",") if p.strip()):
+            return _traduit(TEXTES_VALEUR["courriel"])
+    return None
 
 
 def date_modification(chemin):

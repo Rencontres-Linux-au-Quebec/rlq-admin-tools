@@ -479,7 +479,7 @@ class ConfigurationBash(EnvTest):
         self.assertRegex(out, r"Configuration lue : .*/etc/demo\.conf \(modifié le [0-9: -]+\), puis .*/home/\.demo\.conf \(modifié le [0-9: -]+\) \(le dernier l'emporte\)")
         self.assertIn("--a 5 · --b deux mots · --c yes", out)
         self.assertIn("A=5 B=deux mots C=1 N=", out)
-        self.assertIn("ATTENTION : valeur de configuration ignorée : N=abc (entier attendu)", err)
+        self.assertIn("ATTENTION : valeur de configuration à vérifier : N=abc (entier attendu)", err)
 
     def test_option_config_lit_ce_fichier_seul(self):
         """-c / --config FICHIER : ce fichier SEUL (ni /etc/default ni ~)."""

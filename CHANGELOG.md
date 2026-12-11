@@ -1313,6 +1313,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.33.20261211.163009 - Configuration value check at start
+
+- Title: check the value of every configuration setting by its name, at start.
+- Reason: the administrator asked that every program validate the content of each configuration value and show a clear message when it is wrong (existing database, whole number, host name, text to check...).
+- Changes: after the configuration files are read, the value of each setting is checked by its name with apps/_valeurs.sh (new shared library). The program reads TIMEOUT, LOG_MAX and the other keys of its configuration file through lire_config (no change of its reader). A wrong value is reported on the error output, in French and English, with the setting name, the value read and the reason; the program goes on with its defaults. Shared Bash configuration reader apps/_i18n.sh (config_lire) and Python reader apps/_config.py (defauts_options, verifier_valeur) apply the same rules. Files: collect-all-advise.sh, apps/_valeurs.sh (new), apps/_i18n.sh, apps/_config.py, lang/_config.en.po, nginx-tools-tests/test_valeurs.py (new), nginx-tools-tests/test_i18n.py, nginx-tools-tests/run-all.sh.
+- Bugs fixed: a wrong value (for example TIMEOUT=abc) was read without any message; a database name that no longer exists in ODOO_DB was not reported at start.
+- Guards and edge cases: empty values are not checked; the database check runs only as root with psql present, otherwise it is skipped (no false alarm); a check never changes a value; the rules match the key names with or without a prefix (TIMEOUT and LOGIN_TIMEOUT); the warning wording is shared by _i18n.sh and _i18n.py ("valeur de configuration a verifier" in French); a faulty value does not stop the program.
+- Checks performed: bash -n and ShellCheck 0.11.0 on the touched Bash files (0 finding); python3 -m py_compile; manual runs with a faulty configuration file (TIMEOUT=abc, LOG_MAX=abc, WEB_PORT=70000, NOTIFY_EMAIL_TO with a bad address), each problem shown with its reason; unittest test_valeurs (Python and Bash rules), test_i18n ConfigurationBash, test_web_monitor, test_system_hardening (rollback cases fail in this sandbox because rm is not in the test PATH, not related to this change).
+- Action required: none.
+
 ### 1.32.20261210.192952 - Timer option: --uninstall-timer (the name used by the other programs)
 
 - Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout", and --uninstall-timer for the timers, as the other programs use).
@@ -6521,6 +6531,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-backup.sh
 
+### 1.42.20261211.163009 - Configuration value check at start
+
+- Title: check the value of every configuration setting by its name, at start.
+- Reason: the administrator asked that every program validate the content of each configuration value and show a clear message when it is wrong (existing database, whole number, host name, text to check...).
+- Changes: after the configuration files are read, the value of each setting is checked by its name with apps/_valeurs.sh (new shared library). FILESTORE_DIR (*_DIR), ODOO_CONF (*_CONF) and KEEP_RECENT_DAYS, KEEP_DAILY, KEEP_WEEKLY, KEEP_MONTHLY are checked; the existing refusal of an invalid KEEP_* value is unchanged. A wrong value is reported on the error output, in French and English, with the setting name, the value read and the reason; the program goes on with its defaults. Shared Bash configuration reader apps/_i18n.sh (config_lire) and Python reader apps/_config.py (defauts_options, verifier_valeur) apply the same rules. Files: odoo-backup.sh, apps/_valeurs.sh (new), apps/_i18n.sh, apps/_config.py, lang/_config.en.po, nginx-tools-tests/test_valeurs.py (new), nginx-tools-tests/test_i18n.py, nginx-tools-tests/run-all.sh.
+- Bugs fixed: a wrong value (for example TIMEOUT=abc) was read without any message; a database name that no longer exists in ODOO_DB was not reported at start.
+- Guards and edge cases: empty values are not checked; the database check runs only as root with psql present, otherwise it is skipped (no false alarm); a check never changes a value; the rules match the key names with or without a prefix (TIMEOUT and LOGIN_TIMEOUT); the warning wording is shared by _i18n.sh and _i18n.py ("valeur de configuration a verifier" in French); an invalid KEEP_* value still stops the program, as before.
+- Checks performed: bash -n and ShellCheck 0.11.0 on the touched Bash files (0 finding); python3 -m py_compile; manual runs with a faulty configuration file (TIMEOUT=abc, LOG_MAX=abc, WEB_PORT=70000, NOTIFY_EMAIL_TO with a bad address), each problem shown with its reason; unittest test_valeurs (Python and Bash rules), test_i18n ConfigurationBash, test_web_monitor, test_system_hardening (rollback cases fail in this sandbox because rm is not in the test PATH, not related to this change).
+- Action required: none.
+
 ### 1.41.20261209.222045 - Test of the clear remote copy follows the message of 1.39
 
 - Title: test_remote_copy_encrypted_and_restored expects the encryption warning of 1.39.
@@ -7473,6 +7493,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action requise: relancer nginx-hardening.sh --update sur chaque serveur pour installer la regle ; aucune autre action.
 
 ## yunohost-check.sh
+
+### 0.6.20261211.163009 - Configuration value check at start
+
+- Title: check the value of every configuration setting by its name, at start.
+- Reason: the administrator asked that every program validate the content of each configuration value and show a clear message when it is wrong (existing database, whole number, host name, text to check...).
+- Changes: after the configuration files are read, the value of each setting is checked by its name with apps/_valeurs.sh (new shared library). TIMEOUT and CERT_ALERT_DAYS are checked before they are cleaned up, so that a text value is reported and not silently replaced by the default. A wrong value is reported on the error output, in French and English, with the setting name, the value read and the reason; the program goes on with its defaults. Shared Bash configuration reader apps/_i18n.sh (config_lire) and Python reader apps/_config.py (defauts_options, verifier_valeur) apply the same rules. Files: yunohost-check.sh, apps/_valeurs.sh (new), apps/_i18n.sh, apps/_config.py, lang/_config.en.po, nginx-tools-tests/test_valeurs.py (new), nginx-tools-tests/test_i18n.py, nginx-tools-tests/run-all.sh.
+- Bugs fixed: a wrong value (for example TIMEOUT=abc) was read without any message; a database name that no longer exists in ODOO_DB was not reported at start.
+- Guards and edge cases: empty values are not checked; the database check runs only as root with psql present, otherwise it is skipped (no false alarm); a check never changes a value; the rules match the key names with or without a prefix (TIMEOUT and LOGIN_TIMEOUT); the warning wording is shared by _i18n.sh and _i18n.py ("valeur de configuration a verifier" in French); the default values are used as before for these two keys.
+- Checks performed: bash -n and ShellCheck 0.11.0 on the touched Bash files (0 finding); python3 -m py_compile; manual runs with a faulty configuration file (TIMEOUT=abc, LOG_MAX=abc, WEB_PORT=70000, NOTIFY_EMAIL_TO with a bad address), each problem shown with its reason; unittest test_valeurs (Python and Bash rules), test_i18n ConfigurationBash, test_web_monitor, test_system_hardening (rollback cases fail in this sandbox because rm is not in the test PATH, not related to this change).
+- Action required: none.
 
 ### 0.5.20261209.075247 - Missing software installed after a question
 
@@ -9254,6 +9284,16 @@ Earlier history was archived outside this repository when this file was created.
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.69.20261211.163009 - Configuration value check at start
+
+- Title: check the value of every configuration setting by its name, at start.
+- Reason: the administrator asked that every program validate the content of each configuration value and show a clear message when it is wrong (existing database, whole number, host name, text to check...).
+- Changes: after the configuration files are read, the value of each setting is checked by its name with apps/_valeurs.sh (new shared library). All the keys read from the configuration files are checked (WEB_PORT, *_FILE, *_URL, e-mail addresses...). A wrong value is reported on the error output, in French and English, with the setting name, the value read and the reason; the program goes on with its defaults. Shared Bash configuration reader apps/_i18n.sh (config_lire) and Python reader apps/_config.py (defauts_options, verifier_valeur) apply the same rules. Files: nginx-link-page.sh, apps/_valeurs.sh (new), apps/_i18n.sh, apps/_config.py, lang/_config.en.po, nginx-tools-tests/test_valeurs.py (new), nginx-tools-tests/test_i18n.py, nginx-tools-tests/run-all.sh.
+- Bugs fixed: a wrong value (for example TIMEOUT=abc) was read without any message; a database name that no longer exists in ODOO_DB was not reported at start.
+- Guards and edge cases: empty values are not checked; the database check runs only as root with psql present, otherwise it is skipped (no false alarm); a check never changes a value; the rules match the key names with or without a prefix (TIMEOUT and LOGIN_TIMEOUT); the warning wording is shared by _i18n.sh and _i18n.py ("valeur de configuration a verifier" in French); the page is still built with the valid values.
+- Checks performed: bash -n and ShellCheck 0.11.0 on the touched Bash files (0 finding); python3 -m py_compile; manual runs with a faulty configuration file (TIMEOUT=abc, LOG_MAX=abc, WEB_PORT=70000, NOTIFY_EMAIL_TO with a bad address), each problem shown with its reason; unittest test_valeurs (Python and Bash rules), test_i18n ConfigurationBash, test_web_monitor, test_system_hardening (rollback cases fail in this sandbox because rm is not in the test PATH, not related to this change).
+- Action required: none.
 
 ### 1.68.20261209.195530 - Test isolation: the Let's Encrypt certificates and the Odoo configuration of the host are not read by the tests
 
