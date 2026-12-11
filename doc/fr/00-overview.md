@@ -106,10 +106,10 @@ Les programmes s'installent et se mettent à jour avec **Git**. La procédure co
 
 ```bash
 sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
-sudo /opt/rlq-admin-tools/rlq.sh install            # PATH et alias pour tous les utilisateurs (root, une fois)
+sudo /opt/rlq-admin-tools/rlq.sh --install            # PATH et alias pour tous les utilisateurs (root, une fois)
 /opt/rlq-admin-tools/nginx-hardening.sh --check     # audit, ne change rien
 sudo /opt/rlq-admin-tools/nginx-hardening.sh --update   # installe ce qui manque (sauvegarde les fichiers modifiés)
-sudo /opt/rlq-admin-tools/rlq.sh fetch              # mise à jour, plus tard
+sudo /opt/rlq-admin-tools/rlq.sh --fetch              # mise à jour, plus tard
 sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all # après une mise à jour : fusionne la configuration de tous les programmes
 ```
 

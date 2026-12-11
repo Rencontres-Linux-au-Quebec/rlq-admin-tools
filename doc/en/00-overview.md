@@ -51,10 +51,10 @@ The programs are installed and updated with **Git**. The full procedure, the fir
 
 ```bash
 sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
-sudo /opt/rlq-admin-tools/rlq.sh install                     # PATH and aliases for every user (root, once)
+sudo /opt/rlq-admin-tools/rlq.sh --install                     # PATH and aliases for every user (root, once)
 /opt/rlq-admin-tools/nginx-hardening.sh --check              # audit, changes nothing
 sudo /opt/rlq-admin-tools/nginx-hardening.sh --update        # install/repair what is missing (backs up modified files)
-sudo /opt/rlq-admin-tools/rlq.sh fetch                       # update, later
+sudo /opt/rlq-admin-tools/rlq.sh --fetch                       # update, later
 sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all          # after an update: merge the configuration of every program
 ```
 

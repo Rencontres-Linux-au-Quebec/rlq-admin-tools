@@ -19,6 +19,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.5.20261211.170841 - Every command of rlq.sh is an option (--fetch, --install, ...)
+
+- Title: rlq.sh commands become options with -- like every other program of the suite.
+- Reason: the administrator asked for `--fetch` and `--install` (and the others), the same convention as the options of the programs.
+- Changes: `--changelog`, `--config-merge-all`, `--fetch`, `--force`, `--help`, `--install`, `--list`, `--menu`, `--status`, `--version` (alphabetical in the help). `--version` also shows the commit of the repository (the former `version` command). The aliases written by `--install` call `--fetch`, `--status`, `--version`. The old words (fetch, install, list, menu, status, version, changelog) still work with a deprecation warning, so the aliases already installed on the servers keep working until `--install` is run again. Documentation updated (doc/fr and doc/en 00-overview.md and 32-installation-git.md). Files: rlq.sh, CHANGELOG.md, doc/fr/00-overview.md, doc/en/00-overview.md, doc/fr/13-zip-versions.md, doc/fr/32-installation-git.md, doc/en/32-installation-git.md, pve-security-audit.py.
+- Bugs fixed: none.
+- Guards and edge cases: unknown arguments still print the help and exit with 2; --force applies to --fetch only; --install still needs root and writes the file atomically.
+- Checks performed: bash -n; --help and --version output; a temporary repository for --config-merge-all and --status; the old word prints the warning; no `rlq.sh <word>` left in the documentation or in the code.
+- Action required: as root, run `/opt/rlq-admin-tools/rlq.sh --install` once after the update to rewrite the aliases.
+
 ### 1.4.20261211.170553 - config-merge-all becomes the option --config-merge-all; options with -- and colour in the help
 
 - Title: the merge of every program is the option `--config-merge-all`, like the other options of the suite.

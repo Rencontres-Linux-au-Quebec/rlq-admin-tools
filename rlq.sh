@@ -1,14 +1,14 @@
 #!/bin/bash
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
-# Commands: menu (dialog menu, also started without argument on a terminal), fetch (update to origin/main), install (PATH and
-# aliases for every user), status, version, changelog, list (the administration programs and their versions).
-# Options: --config-merge-all (--config-merge of every program that has it), --force, --help, --version.
+# Options (all start with --): --changelog, --config-merge-all (--config-merge of every program that has it), --fetch (update
+# to origin/main), --force, --help, --install (PATH and aliases for every user), --list (the administration programs and their
+# versions), --menu (dialog menu, also the default on a terminal), --status, --version.
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG.
 #
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.4.20261211.170553"
+SCRIPT_VERSION="1.5.20261211.170841"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -25,29 +25,28 @@ usage() {
 
 usage_texte() {
     cat <<EOF
-Usage: $SCRIPT_NAME [COMMAND | --config-merge-all] [--force]
-Without COMMAND on a terminal: the menu (dialog). Without terminal: this help.
-
-Commands:
-  menu       the dialog menu of the everyday commands (also the default on a terminal)
-  fetch      update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
-  install    add $REPO_DIR to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)
-  list       the administration programs of the repository and their versions (admin-menu.sh --list)
-  status     show the branch, the last commit and the local changes
-  version    show the version of this script and the commit of the repository
-  changelog  show the change log of this script
+Usage: $SCRIPT_NAME [OPTION]
+Without option on a terminal: the menu (--menu). Without terminal: this help.
 
 Options:
+  --changelog         show the change log of this script
   --config-merge-all  --config-merge of every program of the repository that has it (root for /etc/default; each
                       program keeps a copy FICHIER.bak-... before it writes, and writes nothing when it refuses)
-  --force             fetch: also when the repository holds local changes (they are lost)
-  --help              this help
-  --version           the version of this script
+  --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
+  --force             with --fetch: also when the repository holds local changes (they are lost)
+  --help              this help (also -h)
+  --install           add $REPO_DIR to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)
+  --list              the administration programs of the repository and their versions (admin-menu.sh --list)
+  --menu              the dialog menu of the everyday commands (also the default on a terminal)
+  --status            show the branch, the last commit and the local changes
+  --version           the version of this script and the commit of the repository
 
-Aliases after "install" (new login shell, or "source $PROFILE_FILE"):
-  rlq_fetch    $SCRIPT_NAME fetch
-  rlq_status   $SCRIPT_NAME status
-  rlq_version  $SCRIPT_NAME version
+Aliases after "--install" (new login shell, or "source $PROFILE_FILE"):
+  rlq_fetch    $SCRIPT_NAME --fetch
+  rlq_status   $SCRIPT_NAME --status
+  rlq_version  $SCRIPT_NAME --version
+
+The words without -- (fetch, install, list, menu, status, version, changelog) still work for now, with a warning.
 EOF
 }
 
@@ -74,19 +73,19 @@ cmd_fetch() {
 
 # install: PATH and aliases for every login shell (root only).
 cmd_install() {
-    [ "$(id -u)" -eq 0 ] || die "install needs root (it writes $PROFILE_FILE)"
+    [ "$(id -u)" -eq 0 ] || die "--install needs root (it writes $PROFILE_FILE)"
     local tmp
     tmp="$(mktemp "${PROFILE_FILE}.XXXXXX")" || die "cannot write $PROFILE_FILE"
     cat > "$tmp" <<EOF
-# rlq-admin-tools: written by $REPO_DIR/$SCRIPT_NAME install (do not edit by hand, rerun install instead)
+# rlq-admin-tools: written by $REPO_DIR/$SCRIPT_NAME --install (do not edit by hand, rerun --install instead)
 case ":\$PATH:" in
     *:$REPO_DIR:*) ;;
     *) PATH="\$PATH:$REPO_DIR" ;;
 esac
 export PATH
-alias rlq_fetch='$REPO_DIR/$SCRIPT_NAME fetch'
-alias rlq_status='$REPO_DIR/$SCRIPT_NAME status'
-alias rlq_version='$REPO_DIR/$SCRIPT_NAME version'
+alias rlq_fetch='$REPO_DIR/$SCRIPT_NAME --fetch'
+alias rlq_status='$REPO_DIR/$SCRIPT_NAME --status'
+alias rlq_version='$REPO_DIR/$SCRIPT_NAME --version'
 EOF
     if ! chmod 644 "$tmp" || ! mv -f "$tmp" "$PROFILE_FILE"; then rm -f "$tmp"; die "cannot write $PROFILE_FILE"; fi
     echo "OK: $PROFILE_FILE written (PATH with $REPO_DIR, aliases rlq_fetch, rlq_status, rlq_version)"
@@ -236,11 +235,19 @@ command_name=""
 force="no"
 for arg in "$@"; do
     case "$arg" in
+        --changelog) command_name="changelog" ;;
+        --config-merge-all) command_name="config-merge-all" ;;
+        --fetch) command_name="fetch" ;;
         --force) force="yes" ;;
         --help|-h) usage; exit 0 ;;
-        --version) echo "$SCRIPT_NAME $SCRIPT_VERSION"; exit 0 ;;
-        --config-merge-all) command_name="config-merge-all" ;;
-        menu|fetch|install|list|status|version|changelog) command_name="$arg" ;;
+        --install) command_name="install" ;;
+        --list) command_name="list" ;;
+        --menu) command_name="menu" ;;
+        --status) command_name="status" ;;
+        --version) command_name="version" ;;
+        fetch|install|list|menu|status|version|changelog)          # words without --: still accepted, with a warning
+            echo "WARNING: '$arg' without -- is deprecated, use --$arg" >&2
+            command_name="$arg" ;;
         *) echo "ERROR: unknown argument: $arg" >&2; usage >&2; exit 2 ;;
     esac
 done
