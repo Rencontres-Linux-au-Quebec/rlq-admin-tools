@@ -1,6 +1,7 @@
 #!/bin/bash
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
-# Options (all start with --): --changelog, --config-merge-all (--config-merge of every program that has it), --fetch (update
+# Options (all start with --): --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
+# is accepted too), --fetch (update
 # to origin/main), --force, --help, --install (PATH and aliases for every user), --list (the administration programs and their
 # versions), --menu (dialog menu, also the default on a terminal), --status, --version.
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG.
@@ -8,7 +9,7 @@
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.5.20261211.170841"
+SCRIPT_VERSION="1.6.20261211.172812"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -30,8 +31,9 @@ Without option on a terminal: the menu (--menu). Without terminal: this help.
 
 Options:
   --changelog         show the change log of this script
-  --config-merge-all  --config-merge of every program of the repository that has it (root for /etc/default; each
-                      program keeps a copy FICHIER.bak-... before it writes, and writes nothing when it refuses)
+  --config-merge      rlq.sh has no configuration of its own: --config-merge of every program of the repository that
+                      has it (root for /etc/default; each program keeps a copy FICHIER.bak-... before it writes, and
+                      writes nothing when it refuses). --config-merge-all is accepted too.
   --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
   --force             with --fetch: also when the repository holds local changes (they are lost)
   --help              this help (also -h)
@@ -149,7 +151,7 @@ cmd_config_merge_all() {
     local f name rc out n_ok=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
-    echo "config-merge-all : $REPO_DIR"
+    echo "--config-merge : $REPO_DIR"
     for f in ./*.sh ./*.py; do
         [ -f "$f" ] || continue
         name="${f#./}"
@@ -236,7 +238,7 @@ force="no"
 for arg in "$@"; do
     case "$arg" in
         --changelog) command_name="changelog" ;;
-        --config-merge-all) command_name="config-merge-all" ;;
+        --config-merge|--config-merge-all) command_name="config-merge-all" ;;
         --fetch) command_name="fetch" ;;
         --force) force="yes" ;;
         --help|-h) usage; exit 0 ;;

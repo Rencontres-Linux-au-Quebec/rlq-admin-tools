@@ -89,7 +89,7 @@ Chaque programme d'administration a ces dix options, avec le même sens partout.
 |---|---|---|
 | `--changelog` | Affiche la section du programme dans `CHANGELOG.md`, version la plus récente en premier ; numéros de version en couleur dans un terminal seulement | aucune |
 | `-c, --config FICHIER` | Lit ce fichier de configuration SEUL (au lieu de `/etc/default/NOM.conf` et `~/.NOM.conf`) | aucune |
-| `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord), puis quitte. Pour tous les programmes à la fois : `rlq.sh --config-merge-all` | aucune |
+| `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord), puis quitte. Pour tous les programmes à la fois : `rlq.sh --config-merge` | aucune |
 | `-h, --help` | Affiche l'aide : options par ordre alphabétique, en couleur dans un terminal | aucune |
 | `--lang LANG` | Langue des messages : `fr` ou `en` | `LANGUAGE` |
 | `--menu` | Menu interactif des opérations courantes du programme (`dialog` s'il est installé, sinon texte ; terminal requis) | aucune |
@@ -110,7 +110,7 @@ sudo /opt/rlq-admin-tools/rlq.sh --install            # PATH et alias pour tous 
 /opt/rlq-admin-tools/nginx-hardening.sh --check     # audit, ne change rien
 sudo /opt/rlq-admin-tools/nginx-hardening.sh --update   # installe ce qui manque (sauvegarde les fichiers modifiés)
 sudo /opt/rlq-admin-tools/rlq.sh --fetch              # mise à jour, plus tard
-sudo /opt/rlq-admin-tools/rlq.sh --config-merge-all # après une mise à jour : fusionne la configuration de tous les programmes
+sudo /opt/rlq-admin-tools/rlq.sh --config-merge # après une mise à jour : fusionne la configuration de tous les programmes
 ```
 
 Les programmes et les tests viennent du même dépôt : ils sont toujours à la même version.

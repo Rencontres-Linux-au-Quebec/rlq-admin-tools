@@ -19,6 +19,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.6.20261211.172812 - Option --config-merge (the common option of the suite)
+
+- Title: rlq.sh takes the common option --config-merge, like the other programs.
+- Reason: the administrator noticed that rlq.sh has options, so it should have the common option --config-merge.
+- Changes: --config-merge runs --config-merge of every program of the repository that has it (same behaviour as the former --config-merge-all, which is still accepted). rlq.sh has no configuration file of its own, so the option applies to the other programs. Help line and header updated. Documentation (doc/fr and doc/en 00-overview.md and 32-installation-git.md) now uses rlq.sh --config-merge. Files: rlq.sh, CHANGELOG.md, doc/fr/00-overview.md, doc/en/00-overview.md, doc/fr/32-installation-git.md, doc/en/32-installation-git.md.
+- Bugs fixed: none.
+- Guards and edge cases: --config-merge-all keeps working; the banner line now reads --config-merge; the refusal of the bare word config-merge is unchanged (not a command).
+- Checks performed: bash -n; help output; a temporary repository: --config-merge and --config-merge-all both merge the program.
+- Action required: none.
+
 ### 1.5.20261211.170841 - Every command of rlq.sh is an option (--fetch, --install, ...)
 
 - Title: rlq.sh commands become options with -- like every other program of the suite.
