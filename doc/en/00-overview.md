@@ -47,25 +47,17 @@ Shared components live in `apps/` (profile detection, report generator, i18n, an
 
 ## Installation
 
-The programs are installed from the Git repository. Clone it once, then run them from that folder:
+The programs are installed and updated with **Git**. The full procedure, the first installation, the update and first steps with Git are in [Installation and updates with Git](32-installation-git.md).
 
 ```bash
 sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
-cd /opt/rlq-admin-tools
-./nginx-hardening.sh --check          # audit, changes nothing
-sudo ./nginx-hardening.sh --update    # install/repair what is missing (backs up modified files)
-nginx-tools-tests/run-all.sh          # tests of the same version
+sudo /opt/rlq-admin-tools/rlq.sh install                     # PATH and aliases for every user (root, once)
+/opt/rlq-admin-tools/nginx-hardening.sh --check              # audit, changes nothing
+sudo /opt/rlq-admin-tools/nginx-hardening.sh --update        # install/repair what is missing (backs up modified files)
+sudo /opt/rlq-admin-tools/rlq.sh fetch                       # update, later
 ```
 
-To update to the latest version:
-
-```bash
-sudo git -C /opt/rlq-admin-tools pull
-```
-
-If the clone points to another address, correct it with `sudo git -C /opt/rlq-admin-tools remote set-url origin https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git`.
-
-The programs and their tests come from the same commit, so they always match. No archive is unpacked any more.
+The programs and the tests come from the same repository: they are always at the same version.
 
 ## Conventions shared by every program
 

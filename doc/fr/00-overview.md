@@ -16,6 +16,8 @@
 
 **Vous n'êtes pas administrateur ?** Vous pouvez lancer la plupart des programmes en lecture, sans root. Chaque page de programme commence par la section « Pour commencer (sans root) ». Le message « Droits limités (pas root) » indique ce qui sera incomplet.
 
+**Vous installez les programmes pour la première fois, ou vous voulez les mettre à jour ?** Voir [Installation et mise à jour avec Git](32-installation-git.md).
+
 **Vous voulez surveiller le serveur ?** Commencez par [web-monitor.py](04-web-monitor.md) : il lance les autres outils selon un horaire et n'alerte que s'il faut agir.
 
 **Vous devez intervenir après un incident ?** Le trio le plus utile est [nginx-log-audit.sh](02-nginx-log-audit.md) (enquête sur une adresse), [app-log-live.py](07-app-log-live.md) (ce qui se passe maintenant) et [app-log-check.py](06-app-log-check.md) (les erreurs d'Odoo).
@@ -54,6 +56,7 @@
 
 Pages de référence :
 
+- [Installation et mise à jour avec Git](32-installation-git.md) : première installation, mise à jour, premiers pas dans Git.
 - [Qui doit être root](15-permissions-and-security.md) : droits et rôles sudo, programme par programme.
 - [Tests et contribution](16-testing-and-contributing.md) : suite de tests et traduction (développeurs).
 - [Lexique](25-glossary.md) : définition des acronymes et des logiciels utilisés (NGINX, fail2ban, iptables...).
@@ -97,25 +100,17 @@ Chaque programme d'administration a ces dix options, avec le même sens partout.
 
 ## Installation (administrateur)
 
-Les programmes s'installent depuis le dépôt Git. Le cloner une fois, puis lancer les programmes depuis ce dossier :
+Les programmes s'installent et se mettent à jour avec **Git**. La procédure complète, la première installation, la mise à jour et les premiers pas dans Git sont dans [Installation et mise à jour avec Git](32-installation-git.md).
 
 ```bash
 sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
-cd /opt/rlq-admin-tools
-./nginx-hardening.sh --check          # audit, ne change rien
-sudo ./nginx-hardening.sh --update    # installe ce qui manque (sauvegarde les fichiers modifiés)
-nginx-tools-tests/run-all.sh          # tests de la même version
+sudo /opt/rlq-admin-tools/rlq.sh install            # PATH et alias pour tous les utilisateurs (root, une fois)
+/opt/rlq-admin-tools/nginx-hardening.sh --check     # audit, ne change rien
+sudo /opt/rlq-admin-tools/nginx-hardening.sh --update   # installe ce qui manque (sauvegarde les fichiers modifiés)
+sudo /opt/rlq-admin-tools/rlq.sh fetch              # mise à jour, plus tard
 ```
 
-Pour passer à la dernière version :
-
-```bash
-sudo git -C /opt/rlq-admin-tools pull
-```
-
-Si le clone pointe vers une autre adresse, la corriger avec `sudo git -C /opt/rlq-admin-tools remote set-url origin https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git`.
-
-Les programmes et leurs tests viennent du même commit : ils concordent toujours. Il n'y a plus d'archive à décompresser.
+Les programmes et les tests viennent du même dépôt : ils sont toujours à la même version.
 
 ## Prérequis
 
