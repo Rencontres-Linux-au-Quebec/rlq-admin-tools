@@ -4,7 +4,7 @@ Reads `.zip` archives **without extracting them** and reports the versions of th
 
 ```bash
 zip-versions.py ~/Downloads                   # section "ARCHIVES TO ATTACH"
-zip-versions.py --installed /root/scripts --nginx-dir /etc/nginx   # compare with what is installed
+zip-versions.py --installed /opt/rlq-admin-tools --nginx-dir /etc/nginx   # compare with what is installed
 ```
 
 Archive naming: program name, then `MAJOR.MINOR` without the date (`nginx-tools.1.111.zip`, `nginx-tools-tests.1.170.zip`, `rlq_survey_report.18.0.1.107.0.zip`); the top-level folder inside has **no version** (`nginx-tools/`). A generic name such as `tests.zip` would overwrite other programs' `tests/` folder.

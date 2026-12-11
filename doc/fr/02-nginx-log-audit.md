@@ -81,7 +81,7 @@ sudo nginx-log-audit.sh --import-bans bans.txt   # importer (aperçu, puis confi
 - Revue quotidienne des bannissements manuels, en root :
 
 ```
-0 7 * * * root /root/scripts/nginx-log-audit.sh prod --unban-check --no-prompt
+0 7 * * * root /opt/rlq-admin-tools/nginx-log-audit.sh prod --unban-check --no-prompt
 ```
 
 ### Notes pour les administrateurs

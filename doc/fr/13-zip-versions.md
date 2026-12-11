@@ -28,7 +28,7 @@ Déployez toujours l'archive des programmes et celle des tests **ensemble**, ave
 ## Comparer avec ce qui est installé
 
 ```bash
-zip-versions.py --installed /root/scripts --nginx-dir /etc/nginx
+zip-versions.py --installed /opt/rlq-admin-tools --nginx-dir /etc/nginx
 ```
 
 Le programme compare les versions installées avec celles des archives, pour voir ce qui reste à mettre à jour.
@@ -55,7 +55,7 @@ Le programme compare les versions installées avec celles des archives, pour voi
 **Comparer avec ce qui est installé** :
 
 ```bash
-zip-versions.py --installed /root/scripts --nginx-dir /etc/nginx
+zip-versions.py --installed /opt/rlq-admin-tools --nginx-dir /etc/nginx
 ```
 
 Le programme indique quels programmes sont en retard par rapport aux archives reçues.
