@@ -19,6 +19,7 @@
 #   RESTART_PROMPT   yes (default): after the report, ask machine by machine before restarting the services (--no-restart: no)
 #   RESTART_EXCLUDE  services never restarted, besides the sessions, LXC containers, VMs and dbus (e.g. nginx freeswitch)
 #   RESTART_AUTO     services restarted without question, before the verdict of each machine (default app-log-live.service, empty = none)
+#   VAR_MIN_FREE_MB  free space needed in /var, in MB, before an upgrade is installed (default 1024, 0 = no check)
 #   DOCKER_BACKUP_DIR folder of the Docker backups ON EACH MACHINE (databases, compose files, manifest), never deleted
 #   DOCKER_AUTO_ROLLBACK yes (default): --docker-update rolls back when a container does not start again
 #   FULL_UPGRADE_WAIT --full-upgrade: seconds to wait for a guest after its reboot (default 600)
@@ -53,6 +54,7 @@ NVD_API_KEY_FILE=
 REPORT_DIR=/var/log/pve-security-audit
 RESTART_EXCLUDE=
 RESTART_AUTO=app-log-live.service
+VAR_MIN_FREE_MB=1024
 RESTART_PROMPT=yes
 SEVERITY_MIN=high
 SMTP_HOST=localhost

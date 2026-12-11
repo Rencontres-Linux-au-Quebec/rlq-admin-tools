@@ -36,6 +36,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.31.20261211.072741 - Free space of /var checked before an upgrade, uptime and /var space in the report
+
+- Title: an upgrade is refused when /var has less free space than VAR_MIN_FREE_MB (default 1024 MB); the report shows the free space of /var and the uptime of each machine (VM, container or Proxmox host).
+- Reason: Martial could not update the BigBlueButton VM 430 because /var had too little space (373 MB free on the root file system holding /var, 1.9 GB in /var/tmp/trivy, 4.0 GB of journals, 633 MB of APT cache). He asked that at least 1 GB stay free in /var and that the report show the free space and the uptime of each machine.
+- Changes: new configuration key VAR_MIN_FREE_MB (default 1024, 0 = no check, validated); new probe VAR_PROBE (df -Pm /var and the elapsed time of process 1 through ps -o etimes); Target.collect reads var_free_mb and uptime_s; new method Target.var_refused (an unknown value is refused too); main() refuses --apply-security on a machine with too little space in /var, prints a warning and goes on with the other machines; render_target adds the rows "Uptime" and "Free space in /var"; FULL_UPGRADE_PROBE checks /var too, with FULL_UPGRADE_MIN_FREE_MB. Files touched: pve-security-audit.py, doc/en and doc/fr/pve-security-audit.conf.example, CHANGELOG.md.
+- Bugs fixed: symptom: the update of the VM 430 was impossible for lack of space in /var, with no check before the install and no figure in the report. Diagnosis: /var is on the root file system (373 MB free of 57 GB), the program had no free-space check for the upgrade of the security updates. Correction: the check before the install and the figure in the report.
+- Guards and edge cases: process 1 is the start of the container, of the VM or of the host, so the uptime is the one of the machine itself; a missing value (df or ps absent, unreachable machine) is shown as unknown and an upgrade is refused on an unknown value; VAR_MIN_FREE_MB=0 disables the check; the program never deletes files to free space by itself.
+- Checks: test_pve_security_audit run; py_compile OK; configuration examples checked for the new key.
+- Action required: free space in /var on the VM 430 before the update (see the commands in the last answer), or lower VAR_MIN_FREE_MB in /etc/default/pve-security-audit.conf with --config-merge (not recommended below 1024).
+
 ### 1.30.20261210.090719 - Automatic restart of RESTART_AUTO services, firewall rule count, Trivy first-run fix
 
 - Title: services of RESTART_AUTO are restarted without question before each machine verdict; the firewall rules are counted; a Trivy scan that finds no database in its cache downloads it and scans again; a Docker image that could not be scanned no longer gives SYSTEMS UP TO DATE.
