@@ -5,7 +5,7 @@ Gathers, over a day (or more), the reports of the nginx-tools programs and the u
 - **Anonymised by default**: IP addresses, e-mail addresses and names are replaced by pseudonyms. `--no-anonymize` keeps the real values; reserve it for internal use.
 - **SQL injection investigation**: evidence of SQL injection in every running Odoo container is collected by default (`--no-sqli-evidence` leaves it out).
 - **Security updates**: checked by default (`--no-security` leaves them out). `--sync`, or the prompt, updates the suite in the guests that are behind.
-- **Scheduling**: `--install-timer` installs a daily systemd service and timer (root); `--remove-timer` removes them.
+- **Scheduling**: `--install-timer` installs a daily systemd service and timer (root); `--uninstall-timer` removes them.
 
 > **Rights**: the collection requires root (for the logs and the containers). For the VMs, `--ssh-user` names the account that has passwordless sudo.
 
@@ -34,7 +34,7 @@ sudo collect-all-advise.sh --help                               # all options
 
 ```bash
 sudo collect-all-advise.sh --install-timer   # daily systemd service and timer
-sudo collect-all-advise.sh --remove-timer    # removes the timer
+sudo collect-all-advise.sh --uninstall-timer    # removes the timer
 ```
 
 The program's configuration is read from `/etc/default/collect-all-advise.conf`, then `~/.collect-all-advise.conf` (the last one wins).
@@ -66,7 +66,7 @@ Options (triées par ordre alphabétique) :
   --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
   --no-sync                    ne propose pas de mettre à jour la suite dans les invités
   --program PATH               app-log-live.py sur les machines
-  --remove-timer               supprime le minuteur systemd (root)
+  --uninstall-timer               supprime le minuteur systemd (root)
   --report-err                 rapport d'erreurs à copier-coller à la fin
   --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut)
   --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days)

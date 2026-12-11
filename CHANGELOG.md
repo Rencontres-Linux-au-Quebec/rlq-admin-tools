@@ -1233,6 +1233,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.32.20261210.192952 - Timer option: --uninstall-timer (the name used by the other programs)
+
+- Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout", and --uninstall-timer for the timers, as the other programs use).
+- Changes: --remove-timer becomes --uninstall-timer; --remove-timer stays as an alias. Help, messages, documentation (fr and en 28-collect-all-advise.md) and tests follow. Files: collect-all-advise.sh, nginx-tools-tests/test_collect_all_advise.py, doc/fr and doc/en 28-collect-all-advise.md, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the installed timer is not changed; the alias is parsed in the same branch.
+- Checks: test_collect_all_advise, see the PR.
+- Action required: none.
+
 ### 1.31.20261208.135555 - Help and messages in one language only
 
 - Title: the help, the language question and the error of -c show one language only.
