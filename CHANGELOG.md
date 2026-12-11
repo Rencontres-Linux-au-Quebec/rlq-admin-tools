@@ -994,6 +994,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-health-check.py
 
+### 2.42.20261211.165855 - Important messages in bold red, translated warning prefix
+
+- Title: configuration warnings and the startup error are shown in bold red on a terminal.
+- Reason: the administrator did not see the warning about ODOO_DB, and the wording of the prefix and of the reason did not follow the same language.
+- Changes: the startup error (ODOO_DB names a database that does not exist) is printed in bold red; apps/_i18n.py rouge() colours the configuration warnings (also used by the other Python programs, without any change of their code); apps/_valeurs.sh colours the Bash warnings the same way. The prefix "ATTENTION" and the warning text are translated through lang/_config.en.po, like the reason. Files: app-health-check.py, apps/_i18n.py, apps/_valeurs.sh, lang/_config.en.po.
+- Bugs fixed: the warning was printed in plain text, easy to miss; the prefix stayed in French while the reason was in English (the two parts now use the same translation catalogue).
+- Guards and edge cases: no colour when the output is redirected (pipe, file) or when NO_COLOR is set; the theme (apps/_theme.py) still remaps the colour; the text itself is unchanged apart from translation.
+- Checks: bash -n and py_compile; output checked on a terminal (script) and redirected (cat -v); test_valeurs and test_i18n ConfigurationBash.
+- Action required: none.
+
 ### 2.41.20261211.152059 - Dropped database named in the configuration reported at startup
 
 - Title: app-health-check.py stops with a clear error when ODOO_DB names a database that PostgreSQL does not have.

@@ -66,7 +66,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.41.20261211.152059"
+__version__ = "2.42.20261211.165855"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1005,6 +1005,13 @@ SMTP_SESSION_LIMIT_RE = re.compile(r"messages per session|Multiple MAIL commands
 MAIL_SESSION_LABEL = "Outgoing e-mail: limit of messages per SMTP session"
 
 
+def _rouge_erreur(texte):
+    """Startup error in bold red on a terminal (not when the output is redirected, nor with NO_COLOR)."""
+    if os.environ.get("NO_COLOR") or not sys.stderr.isatty():
+        return texte
+    return f"\x1b[1;31m{texte}\x1b[0m"
+
+
 def verifier_base_configuree(cfg):
     """Error text when ODOO_DB names a database that PostgreSQL does not have (dropped, or a stale copy of the configuration),
     None otherwise. Not checked (None) when PostgreSQL cannot be queried (not root, psql absent): no false alarm."""
@@ -1783,7 +1790,7 @@ def main():
     show_config_read(cfg, config_paths, bool(args.config))
     erreur_base = verifier_base_configuree(cfg)          # 2.41: a dropped database is reported at startup, not as a PostgreSQL FATAL
     if erreur_base:
-        print(erreur_base, file=sys.stderr)
+        print(_rouge_erreur(erreur_base), file=sys.stderr)
         sys.exit(2)
     notice = _non_root_notice()                         # 2.34: what a run without root does not see, said at the start
     if notice:

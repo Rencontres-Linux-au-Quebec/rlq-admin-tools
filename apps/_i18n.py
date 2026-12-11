@@ -472,14 +472,24 @@ class Contexte:
         except Exception:
             return
         sortie("  Options : " + self.options_importantes(defauts) + " (ligne de commande prioritaire)")
-        for p in problemes:
-            self.print(f"  ATTENTION : valeur de configuration à vérifier : {p}", file=sys.stderr)
+        cfg = _module_voisin("_config")
+        for p in problemes:            # important: bold red on a terminal (rouge)
+            self._print(rouge(f"  {cfg._traduit('ATTENTION')} : {cfg._traduit('valeur de configuration à vérifier')} : {p}"), file=sys.stderr)
         try:
             francais = _module_voisin("_config").valeurs_francaises(self.config)
         except Exception:
             francais = []
         for p in francais:                 # 1.19: values in English only; the old French value is still read anyway
-            self.print(f"  ATTENTION : valeur en français, écrire l'anglais dans le fichier de configuration : {p}", file=sys.stderr)
+            self._print(rouge(f"  {cfg._traduit('ATTENTION')} : {cfg._traduit('valeur en français, écrire l' + chr(39) + 'anglais dans le fichier de configuration')} : {p}"), file=sys.stderr)
+
+
+def rouge(texte, flux=None):
+    """Important message (error or warning) in bold red, only when the stream is a terminal and NO_COLOR is not set.
+    apps/_theme.py remaps the colour when the person chose another theme."""
+    flux = flux or sys.stderr
+    if os.environ.get("NO_COLOR") or not flux.isatty():
+        return texte
+    return f"\x1b[1;31m{texte}\x1b[0m"
 
 
 def _analyseur(ctx):

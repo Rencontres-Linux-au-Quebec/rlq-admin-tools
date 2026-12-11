@@ -54,9 +54,10 @@ valeurs_raison() {
 
 # valeurs_afficher PROBLEME...: prints each problem on the error output, in the language of the program.
 valeurs_afficher() {
-    local p
+    local p rouge="" fin=""
+    if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then rouge=$'\e[1;31m'; fin=$'\e[0m'; fi      # important: bold red on a terminal
     for p in "$@"; do
-        echo "  $(valeurs_msg "ATTENTION : valeur de configuration à vérifier : " "WARNING: configuration value to check: ")$p" >&2
+        echo "${rouge}  $(valeurs_msg "ATTENTION : valeur de configuration à vérifier : " "WARNING: configuration value to check: ")$p${fin}" >&2
     done
 }
 
