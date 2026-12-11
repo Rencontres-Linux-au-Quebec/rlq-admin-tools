@@ -63,10 +63,10 @@ Le programme indique quels programmes sont en retard par rapport aux archives re
 **Procédure de mise à jour** :
 
 1. Lire la section « ARCHIVES À JOINDRE » et vérifier le majeur et le mineur de chaque archive.
-2. Sauvegarder l'installation actuelle (`odoo-backup.sh` pour Odoo, et une copie de `/root/scripts`).
-3. Mettre à jour le dépôt Git (programmes et tests ensemble), puis relancer le contrôle :
+2. Sauvegarder l'installation actuelle (`odoo-backup.sh` pour Odoo, et une copie de `/opt/rlq-admin-tools`).
+3. Mettre à jour le dépôt Git, qui contient les programmes et les tests (voir [Installation et mise à jour avec Git](32-installation-git.md)) :
    ```bash
-   sudo git -C /opt/rlq-admin-tools pull
+   sudo /opt/rlq-admin-tools/rlq.sh fetch
    ```
 4. Lancer les tests avant de mettre en service.
 

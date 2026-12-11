@@ -4,6 +4,19 @@ Version numbers follow `MAJOR.MINOR.YYYYMMDD.HHMMSS` (local time of the change).
 Each program has its own section; the most recent version comes first.
 Earlier history was archived outside this repository when this file was created.
 
+## nginx-tools suite (doc/nginx-tools.version)
+
+### 1.156.20261211.083749 - Installation with Git: new documentation page, zip commands removed
+
+- Title: installation and updates with Git, in a new documentation page (fr and en); the zip archive commands are removed from the installation pages.
+- Follows the merged commit c3ed9df (PR #592), which removed the unzip steps from the installation sections and set the update to git pull. This change keeps the update through rlq.sh fetch (it refuses to overwrite local changes), and adds the page.
+- Motif: Martial asked for a page on the new way to install the programs (a Git clone in /opt/rlq-admin-tools, updated with rlq.sh fetch), with a link to first steps in Git for those who start; the zip commands (cd /root/scripts, unzip, cp, rm) must go, and Git must be the way indicated.
+- Changes: doc/fr/32-installation-git.md and doc/en/32-installation-git.md (new): first installation (git clone, rlq.sh install), update (rlq.sh fetch), version and state (rlq.sh version, status, list), change of the origin address (git -C /opt/rlq-admin-tools remote set-url origin ...), tests, short troubleshooting, link to Pro Git (git-scm.com/book, chapter "Getting Started"). doc/fr/00-overview.md and doc/en/00-overview.md: installation section rewritten with Git, link to the new page, new reference entry (fr). doc/fr/13-zip-versions.md: update procedure step 3 uses rlq.sh fetch; step 2 names /opt/rlq-admin-tools. doc/nginx-tools.version: 1.156.
+- Bugs fixed: none (documentation change).
+- Guards and edge cases: the page documents the rules already in rlq.sh (fetch refuses local changes unless --force; sudo does not keep the aliases, so the full path is used; the configuration stays in /etc/default and ~/.NOM.conf). The fr and en pages have the same name, as test_docs requires. No personal data in the pages.
+- Checks performed: full run of run-all.sh. test_docs stops at build time on a naming mismatch that predates this change: doc/fr/31-ordre-demarrage-arret.md and doc/en/31-start-stop-order.md (not renamed here). The new pages 32-installation-git.md have the same name in both languages. The other failures of the run (ShellCheck of odoo-update-module.sh, configuration model tests, mawk test run) are on main before this change; this change touches no script and no configuration model. Command lines copied from rlq.sh (usage) and host-perf-audit.py (repo_init_script).
+- Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
+
 ## rlq.sh
 
 ### 1.2.20261209.161437 - ShellCheck: two A && B || C chains made explicit
