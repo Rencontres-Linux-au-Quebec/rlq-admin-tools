@@ -38,11 +38,11 @@ Chaque préchauffage est noté dans `/var/lib/odoo-warmup/runs`. `app-log-live.p
 ## Options avancées (root)
 
 ```bash
-sudo odoo-warmup.py --systemd-install --service erplibre.service   # préchauffer après chaque démarrage de l'unité
-sudo odoo-warmup.py --systemd-remove
+sudo odoo-warmup.py --install-service --service erplibre.service   # préchauffer après chaque démarrage de l'unité
+sudo odoo-warmup.py --uninstall-service
 ```
 
-- `--delay SECONDS` (avec `--systemd-install`) : attendre ce délai après le démarrage d'Odoo, 120 secondes par défaut.
+- `--delay SECONDS` (avec `--install-service`) : attendre ce délai après le démarrage d'Odoo, 120 secondes par défaut.
 
 ## Guide par profil
 
@@ -71,10 +71,10 @@ sudo odoo-warmup.py --systemd-remove
 **Lancer automatiquement après chaque démarrage** :
 
 ```bash
-sudo odoo-warmup.py --systemd-install --service erplibre.service --delay 120
+sudo odoo-warmup.py --install-service --service erplibre.service --delay 120
 ```
 
-`--delay` attend 120 secondes après le démarrage d'Odoo, le temps qu'il soit prêt. Pour retirer : `sudo odoo-warmup.py --systemd-remove`.
+`--delay` attend 120 secondes après le démarrage d'Odoo, le temps qu'il soit prêt. Pour retirer : `sudo odoo-warmup.py --uninstall-service`.
 
 **Plusieurs workers** : Odoo compile les gabarits dans chaque worker la première fois qu'il les affiche. Le programme demande donc les mêmes pages à plusieurs files en parallèle, avec une file pour deux workers, pour laisser les autres libres. `--worker-lanes 0` désactive cette étape.
 
@@ -89,8 +89,8 @@ sudo odoo-warmup.py --systemd-install --service erplibre.service --delay 120
 usage : odoo-warmup.py [--anonymize] [--changelog] [-c FILE] [--config-merge] [--db NAME]
                       [--delay SECONDS] [-h] [--lang LANG] [--latest N] [--links N] [--menu]
                       [--pages-file FILE] [--profile SECONDS] [--repeat N] [--report-err]
-                      [--service UNIT] [--site-languages LIST] [--systemd-install]
-                      [--systemd-remove] [--theme N] [--url URL] [-v] [--version] [--wait SECONDS]
+                      [--service UNIT] [--site-languages LIST] [--install-service]
+                      [--uninstall-service] [--theme N] [--url URL] [-v] [--version] [--wait SECONDS]
                       [--worker-lanes N]
 
 Préchauffe le cache d'Odoo (pages publiques, assets, écrans d'administration) après un
@@ -109,7 +109,7 @@ options :
                         that file only). Then exit
   --db NAME             Base Odoo pour l'administration (obligatoire avec LOGIN si Odoo a
                         plusieurs bases)
-  --delay SECONDS       With --systemd-install: seconds après the start of the Odoo unit before le
+  --delay SECONDS       With --install-service: seconds après the start of the Odoo unit before le
                         préchauffage s'exécute (default: 120); reinstall to change it
   -h, --help            affiche cette aide et quitte
   --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
@@ -130,15 +130,15 @@ options :
                         touche plusieurs processus d'Odoo
   --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
                         version, serveur, échecs, avertissements)
-  --service UNIT        Unité systemd d'Odoo pour --systemd-install et --systemd-remove (défaut :
+  --service UNIT        Unité systemd d'Odoo pour --install-service et --uninstall-service (défaut :
                         the unit that runs the Odoo Python process, else SERVICE of the
                         configuration)
   --site-languages LIST
                         Langues du site préchauffées pour chaque page publique, séparées par des
                         virgules (défaut : fr,en,es ; aucune : aucune). Clé LANGS
-  --systemd-install     Installe une unité séparée qui lance le préchauffage après chaque
+  --install-service     Installe une unité séparée qui lance le préchauffage après chaque
                         démarrage de l'unité d'Odoo (root ; un ancien fichier .d est retiré)
-  --systemd-remove      Retirer l'unité de préchauffage installée par --systemd-install (et un
+  --uninstall-service      Retirer l'unité de préchauffage installée par --install-service (et un
                         ancien fichier .d)
   --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
                         sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond
