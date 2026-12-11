@@ -473,7 +473,7 @@ class Contexte:
             return
         sortie("  Options : " + self.options_importantes(defauts) + " (ligne de commande prioritaire)")
         for p in problemes:
-            self.print(f"  ATTENTION : valeur de configuration ignorée : {p}", file=sys.stderr)
+            self.print(f"  ATTENTION : valeur de configuration à vérifier : {p}", file=sys.stderr)
         try:
             francais = _module_voisin("_config").valeurs_francaises(self.config)
         except Exception:

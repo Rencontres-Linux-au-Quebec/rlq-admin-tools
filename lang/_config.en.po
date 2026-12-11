@@ -119,3 +119,27 @@ msgstr " not found"
 
 msgid " empreinte(s) ajoutée(s)"
 msgstr " fingerprint(s) added"
+
+msgid "base PostgreSQL absente, corriger le nom, ou supprimer la clé"
+msgstr "PostgreSQL database missing, correct the name or remove the setting"
+
+msgid "port attendu, entier de 1 à 65535"
+msgstr "port expected, whole number from 1 to 65535"
+
+msgid "entier attendu, 0 ou plus"
+msgstr "whole number expected, 0 or more"
+
+msgid "fichier introuvable"
+msgstr "file not found"
+
+msgid "nom d'hôte attendu, sans http:// ni espace"
+msgstr "host name expected, no http:// and no space"
+
+msgid "adresse http:// ou https:// attendue"
+msgstr "http:// or https:// address expected"
+
+msgid "adresse courriel attendue, plusieurs séparées par des virgules"
+msgstr "e-mail address expected, several separated by commas"
+
+msgid "dossier introuvable"
+msgstr "folder not found"

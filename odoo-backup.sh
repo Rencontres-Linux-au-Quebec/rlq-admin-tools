@@ -73,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.41.20261209.222045"
+readonly SCRIPT_VERSION="1.42.20261211.163009"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -292,6 +292,16 @@ for fichier_config in ${FICHIERS_CONFIG[@]+"${FICHIERS_CONFIG[@]}"}; do
         printf -v "${BASH_REMATCH[1]}" '%s' "$valeur"
     done < "$fichier_config"
 done
+# Value check by name (apps/_valeurs.sh): a wrong value is reported at start, the program goes on with the values read.
+if [[ -r "$SCRIPT_DIR/apps/_valeurs.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_valeurs.sh"
+    # shellcheck disable=SC2034  # read by valeurs_verifier through its name
+    declare -A CONTROLE=([FILESTORE_DIR]="$FILESTORE_DIR" [KEEP_DAILY]="$KEEP_DAILY" [KEEP_MONTHLY]="$KEEP_MONTHLY" [KEEP_RECENT_DAYS]="$KEEP_RECENT_DAYS" [KEEP_WEEKLY]="$KEEP_WEEKLY" [ODOO_CONF]="$ODOO_CONF")
+    declare -a PROBLEMES=()
+    valeurs_verifier CONTROLE PROBLEMES
+    if (( ${#PROBLEMES[@]} > 0 )); then valeurs_afficher "${PROBLEMES[@]}"; fi
+fi
 # COMMON file for all the programs (app-default.conf, then ~/.app-default.conf): VERBOSE and DEBUG_LEVEL read here; LANGUAGE and ANONYMIZE are read by apps/_i18n.sh; the program's file key wins.
 if (( ! CONFIG_EXPLICITE )); then
     commun_perso="${HOME:-/root}/.app-default.conf"

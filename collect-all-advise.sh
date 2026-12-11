@@ -86,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.32.20261210.192952"
+readonly SCRIPT_VERSION="1.33.20261211.163009"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -178,6 +178,14 @@ lire_config() {
     done
     if (( ${#CONFIG_LUES[@]} == 0 )) && [[ -z "$CONFIG_EXPLICITE" ]]; then
         creer_config
+    fi
+    # Value check by name (apps/_valeurs.sh): a wrong value is reported at start, the program goes on with its defaults.
+    if [[ -r "$SCRIPT_DIR/apps/_valeurs.sh" ]]; then
+        # shellcheck source=/dev/null  # library shipped next to the program
+        . "$SCRIPT_DIR/apps/_valeurs.sh"
+        declare -a CFG_PROBLEMES=()
+        valeurs_verifier CFG CFG_PROBLEMES
+        if (( ${#CFG_PROBLEMES[@]} > 0 )); then valeurs_afficher "${CFG_PROBLEMES[@]}"; fi
     fi
 }
 

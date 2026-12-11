@@ -418,6 +418,18 @@ config_lire() {
     fi
     # LOG_KEEP_DAYS (common or program file): days of retention of the logs specific to the programs, exported for those they launch.
     [[ "${CFG[LOG_KEEP_DAYS]:-}" =~ ^[0-9]+$ ]] && export NGINX_TOOLS_LOG_KEEP_DAYS="${CFG[LOG_KEEP_DAYS]}"
+    config_verifier_valeurs          # the value of every setting, by its name (apps/_valeurs.sh)
+    return 0
+}
+
+# config_verifier_valeurs: checks the value of every setting by its name (apps/_valeurs.sh); problems go to CFG_PROBLEMES.
+config_verifier_valeurs() {
+    local dossier
+    dossier="$(dirname "${BASH_SOURCE[0]}")"
+    [[ -r "$dossier/_valeurs.sh" ]] || return 0
+    # shellcheck source=/dev/null  # library shipped next to this file
+    . "$dossier/_valeurs.sh"
+    valeurs_verifier CFG CFG_PROBLEMES
     return 0
 }
 
@@ -478,7 +490,9 @@ config_afficher() {
     opts="--lang ${NGINX_TOOLS_I18N_LANGUE:-fr}${NGINX_TOOLS_I18N_ORIGINE:+ ($NGINX_TOOLS_I18N_ORIGINE)}"
     for p in "${CFG_OPTIONS[@]}"; do opts+=" · $p"; done
     echo "  Options : $opts (ligne de commande prioritaire)"
-    for p in "${CFG_PROBLEMES[@]}"; do echo "  ATTENTION : valeur de configuration ignorée : $p" >&2; done
+    if (( ${#CFG_PROBLEMES[@]} > 0 )); then
+        if declare -F valeurs_afficher >/dev/null; then valeurs_afficher "${CFG_PROBLEMES[@]}"; else printf '  ATTENTION : %s\n' "${CFG_PROBLEMES[@]}" >&2; fi
+    fi
     for p in "${CFG_FRANCAIS[@]}"; do echo "  ATTENTION : valeur en français, écrire l'anglais dans le fichier de configuration : $p" >&2; done
     return 0
 }

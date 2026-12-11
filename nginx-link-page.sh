@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.68.20261209.195530"
+readonly SCRIPT_VERSION="1.69.20261211.163009"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -232,6 +232,14 @@ if [[ -n "$CONFIG_EXPLICIT" ]]; then
 else
     lire_fichier "${NGINX_LINK_PAGE_ETC_DEFAULT:-/etc/default}/$SCRIPT_NAME.conf"
     lire_fichier "${HOME:-/root}/.$SCRIPT_NAME.conf"
+fi
+# Value check by name (apps/_valeurs.sh): a wrong value is reported at start, the defaults apply.
+if [[ -r "$SCRIPT_DIR/apps/_valeurs.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_valeurs.sh"
+    declare -a VALEURS_PROBLEMES=()
+    valeurs_verifier CFG VALEURS_PROBLEMES
+    if (( ${#VALEURS_PROBLEMES[@]} > 0 )); then valeurs_afficher "${VALEURS_PROBLEMES[@]}"; fi
 fi
 
 # init_config CIBLE : writes the commented template to CIBLE; never overwrites an existing file.
