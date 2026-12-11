@@ -36,6 +36,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.32.20261211.074331 - Failed systemd services in the report
+
+- Title: the report lists the services in the failed state (systemctl --failed) for each machine: Proxmox host, LXC containers and VMs.
+- Reason: Martial asked that the failed systemd services be added to the report of every server.
+- Changes: new probe FAILED_PROBE (systemctl list-units --failed, one FAILED line per unit; SYSTEMCTL_NA when systemd does not answer); Target.collect reads failed_units (None when unknown); render_target adds the row "Failed services (systemctl --failed)" with the count, then the unit names (at most MAX_FINDINGS). The verdict is not changed by failed services. Files touched: pve-security-audit.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: a machine without systemd (or where systemctl does not answer) shows "unknown" instead of zero; a failed probe is shown as unknown; the unit names are read without the status bullet.
+- Checks: test_pve_security_audit run; py_compile OK; probe checked on the local machine.
+- Action required: none.
+
 ### 1.31.20261211.072741 - Free space of /var checked before an upgrade, uptime and /var space in the report
 
 - Title: an upgrade is refused when /var has less free space than VAR_MIN_FREE_MB (default 1024 MB); the report shows the free space of /var and the uptime of each machine (VM, container or Proxmox host).

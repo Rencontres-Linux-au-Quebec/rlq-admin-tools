@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.31.20261211.072741"
+__version__ = "1.32.20261211.074331"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -124,6 +124,11 @@ OS_PROBE = "\n".join([
 # 1.31: free space of /var (MB) and uptime in seconds (process 1: the start of the container, of the VM or of the host).
 VAR_PROBE = ("df -Pm /var 2>/dev/null | awk 'NR==2 {print \"VAR_FREE_MB=\" $4}'; "
              "echo \"UPTIME_S=$(ps -o etimes= -p 1 2>/dev/null | tr -d ' ')\"")
+# 1.32: units in the failed state (systemctl --failed); SYSTEMCTL_NA when systemd does not answer (no systemd in the machine).
+FAILED_PROBE = ("if systemctl list-units --failed >/dev/null 2>&1; then "
+                "systemctl list-units --failed --no-legend --plain 2>/dev/null | "
+                "sed -n 's/^[^[:alnum:]]*\\([^[:space:]]*\\).*/FAILED \\1/p'; "
+                "else echo SYSTEMCTL_NA; fi")
 PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Package}\\t"
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
@@ -374,6 +379,7 @@ MESSAGES = {
     "reboot_auto": ("redémarrage automatique prévu à %s", "automatic reboot planned at %s"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
     "label_uptime": ("Durée de fonctionnement (uptime)", "Uptime"),
+    "label_failed": ("Services en échec (systemctl --failed)", "Failed services (systemctl --failed)"),
     "label_var_free": ("Espace libre dans /var", "Free space in /var"),
     "uptime_line": ("%d h (%d jour(s))", "%d h (%d day(s))"),
     "unknown_value": ("inconnu", "unknown"),
@@ -1092,6 +1098,7 @@ class Target:
         self.auto_restarts = []                       # 1.30: services restarted by RESTART_AUTO
         self.var_free_mb = None                       # 1.31: free MB of /var, None when unknown
         self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
+        self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
@@ -1131,6 +1138,14 @@ class Target:
         self.os_pretty = info.get("PRETTY", "") or self.os_id
         self.kernel = info.get("KERNEL", "")
         self.reboot = info.get("REBOOT") == "1"
+        try:                                          # 1.32: failed systemd units
+            _, out, _ = self.run(FAILED_PROBE, 120)
+            if "SYSTEMCTL_NA" in out:
+                self.failed_units = None
+            else:
+                self.failed_units = [line[len("FAILED "):].strip() for line in out.splitlines() if line.startswith("FAILED ")]
+        except CommandError:
+            self.failed_units = None
         try:                                          # 1.31: /var space and uptime
             _, out, _ = self.run(VAR_PROBE, 120)
             values = parse_kv(out)
@@ -2924,6 +2939,14 @@ def render_target(target):
     services = target.restart_list(SETTINGS) if SETTINGS else [(item, "restart_ok") for item in target.restart if item[2] != "inactive"]
     allowed = sum(1 for _, decision in services if decision == "restart_ok")
     lines.append(row(tr("label_restart"), tr("restart_count", len(services), allowed) if services else tr("restart_none")))
+    if target.failed_units is None:                  # 1.32: services in the failed state
+        lines.append(row(tr("label_failed"), tr("unknown_value")))
+    elif not target.failed_units:
+        lines.append(row(tr("label_failed"), tr("restart_none")))
+    else:
+        lines.append(row(tr("label_failed"), str(len(target.failed_units))))
+        for unit in target.failed_units[:MAX_FINDINGS]:
+            lines.append("    - " + unit)
     for unit, code, state in target.auto_restarts:  # 1.30
         lines.append("    " + tr("auto_restart_line", unit, code, state))
     if target.nr_installed:
