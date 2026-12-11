@@ -6644,6 +6644,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.14.20261210.200929 - Former names --systemd-install and --systemd-remove removed
+
+- Reason: the administrator asked to remove the --systemd-* aliases (2026-12-10: "tu peux enlever les alias sur --systemd-*").
+- Changes: odoo-update-module.sh: --systemd-install and --systemd-remove are no longer accepted; --install-service and --uninstall-service are the names. --remove-service (2.8) is kept as a former name: it does not start with --systemd-. Files: odoo-update-module.sh, nginx-tools-tests/test_odoo_update_module.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: a call with --systemd-install or --systemd-remove now stops with the usual unknown-option error.
+- Checks: test_odoo_update_module (2.3, 2.4, 2.8 and the help order test) and test_i18n, see the PR.
+- Action required: none, unless a script still calls --systemd-install or --systemd-remove: use --install-service or --uninstall-service.
+
 ### 2.13.20261210.191527 - Service options: --install-service and --uninstall-service everywhere
 
 - Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout").

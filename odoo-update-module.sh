@@ -118,7 +118,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.13.20261210.191527"
+readonly SCRIPT_VERSION="2.14.20261210.200929"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -268,8 +268,8 @@ while [[ $# -gt 0 ]]; do
         --restart-postgresql) RESTART_ONLY=1; RESTART_PG=1; shift ;;
         --stop-only) STOP_ONLY=1; RESTART_ONLY=1; shift ;;
         --stop-postgresql) STOP_ONLY=1; STOP_PG=1; RESTART_ONLY=1; shift ;;
-        --install-service|--systemd-install) INSTALL_SERVICE=1; shift ;;      # 2.8: --systemd-install is an alias (standard name: --install-service)
-        --uninstall-service|--systemd-remove|--remove-service) REMOVE_SERVICE=1; shift ;;      # 2.8: --systemd-remove and --remove-service are aliases      # 2.4: disables and removes the unit written by --install-service     # 2.3: writes and enables the unit that stops Odoo then PostgreSQL before a shutdown     # 2.2: --stop-only, then PostgreSQL is stopped too     # 2.1: stop only (RESTART_ONLY skips the modules); redemarrer_seulement stops there
+        --install-service) INSTALL_SERVICE=1; shift ;;      # 2.13: --install-service is the only name for this option
+        --uninstall-service|--remove-service) REMOVE_SERVICE=1; shift ;;      # 2.8: --remove-service is a former name, still accepted
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;

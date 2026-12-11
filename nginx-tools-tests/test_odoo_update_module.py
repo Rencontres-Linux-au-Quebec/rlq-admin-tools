@@ -396,14 +396,12 @@ class OdooUpdateModule(EnvTest):
         self.assertFalse(os.path.exists(dropin))
 
     def test_2_8_anciens_noms_toujours_acceptes(self):
-        """2.8 : --systemd-install, --systemd-remove et --remove-service restent acceptés comme alias de --install-service et --uninstall-service (1.252)."""
+        """2.8 : --remove-service reste accepté comme ancien nom de --uninstall-service (les alias --systemd-* sont retirés en 2.14)."""
         os.makedirs(os.path.join(self.d, "units"))
-        rc, out, err = self.lancer("--systemd-install", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
+        rc, out, err = self.lancer("--install-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
         self.assertIn("odoo-wait-low-activity.service", out)
         rc, out, err = self.lancer("--remove-service", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
-        self.assertEqual(rc, 0, out + err)
-        rc, out, err = self.lancer("--systemd-remove", "--dry-run", ODOO_UPDATE_MODULE_UNITS=os.path.join(self.d, "units"))
         self.assertEqual(rc, 0, out + err)
 
     def test_2_4_remove_service_supprime_l_unite(self):
