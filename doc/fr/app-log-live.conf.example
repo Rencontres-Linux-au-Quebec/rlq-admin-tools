@@ -193,10 +193,10 @@
 #   --alert-history          Historique des alertes des --days derniers jours (7 par défaut) : attaques, arrêts d'Odoo, nginx, PostgreSQL,
 #                            problèmes vus en direct (touche !), alertes de web-monitor.py, bannissements et levées, refus de la porte ; puis quitte
 #   --daemon                 Mode service (service systemd app-log-live) : ni écran ni clavier, tout est écrit dans le journal quotidien et l'historique des alertes
-#   --systemd-install        Installe et démarre le service systemd app-log-live (démarré avec le serveur), puis quitte ; root
+#   --install-service        Installe et démarre le service systemd app-log-live (démarré avec le serveur), puis quitte ; root
 #   --live                   Suivi en direct à l'écran (par défaut) ; pendant que le service tourne, cette session ne fait qu'afficher
 #   --show-day [DATE]        Journal quotidien de DATE (AAAA-MM-JJ ou il y a N jours ; défaut aujourd'hui) avec ses couleurs (less -R), puis quitte
-#   --systemd-remove      Arrête et retire le service systemd app-log-live, puis quitte ; root
+#   --uninstall-service      Arrête et retire le service systemd app-log-live, puis quitte ; root
 #   --unack CODE             Retire la vérification d'un constat, puis quitte
 #   --profile [SECONDES]     Échantillonne le Python d'Odoo avec py-spy (60 s par défaut), montre où va le temps, puis quitte
 #   --warmup-lines           Chaque requête d'odoo-warmup.py une par une (défaut : une ligne de résumé par préchauffage)

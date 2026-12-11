@@ -22,11 +22,11 @@ app-log-live.py --summary --no-follow      # print the summary and leave
 ## Service always running and log of each day (1.216)
 
 ```bash
-sudo app-log-live.py --systemd-install     # systemd service app-log-live: started now and at each start of the server, restarted if it stops
+sudo app-log-live.py --install-service     # systemd service app-log-live: started now and at each start of the server, restarted if it stops
 sudo app-log-live.py --live                # live follow on screen (as without option)
 sudo app-log-live.py --show-day            # log of today with its colors (less -R)
 sudo app-log-live.py --show-day 1          # yesterday's; --show-day 2026-12-01: a given day
-sudo app-log-live.py --systemd-remove   # stops and removes the service
+sudo app-log-live.py --uninstall-service   # stops and removes the service
 ```
 
 - The **service** runs `app-log-live.py --daemon`: no screen nor keyboard. It writes the whole live stream, **nginx requests
@@ -281,7 +281,7 @@ app-log-live.py --log-nginx -g ' 404 '           # the 404 answers of nginx and 
 
 <!-- AIDE:DEBUT -->
 ```text
-                       [--systemd-install] [--live] [--show-day [DATE]] [--systemd-remove]
+                       [--install-service] [--live] [--show-day [DATE]] [--uninstall-service]
                        [--alert-history] [--accentuate-group NAME] [--changelog] [--ack CODE]
                        [--ack-days N] [--ack-list] [--ack-note TEXT] [--apply] [--advise [DAYS]]
                        [--unack CODE] [--cms CMS] [--connections PCT] [-c FILE] [--config-merge]
@@ -433,7 +433,7 @@ options:
                         POST,webclient,discuss,avatar,20-ans,21-ans,portes,ouvertes,-2026-.
                         HIGHLIGHT key of the configuration file; key l of the menu
   --idle MIN            Minutes without activity before « no more activity » (default: 15)
-  --systemd-install     Install and start the systemd service app-log-live (--daemon, started with
+  --install-service     Install and start the systemd service app-log-live (--daemon, started with
                         the server, restarted if it stops), then exit; root
   --lang LANG           Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
   --level N             Detail level of the dashboard and summary: 1 = one-line verdict … 5 = the
@@ -571,7 +571,7 @@ options:
   --underline [N]       One log line out of N underlined on screen, up to 80 percent of the screen
                         width (without N: 10; default: 10; 0 = none); U key of the menu; UNDERLINE
                         of the configuration file
-  --systemd-remove   Stop, disable and remove the systemd service app-log-live, then exit; root
+  --uninstall-service   Stop, disable and remove the systemd service app-log-live, then exit; root
   -U, --until TIME      Show only the lines BEFORE TIME (same formats as --since); a date alone
                         includes the whole day. With the live stream, the program stops at that
                         time

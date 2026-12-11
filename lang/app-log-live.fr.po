@@ -3770,8 +3770,8 @@ msgstr "Historique des alertes des --days derniers jours (7 par défaut), par we
 msgid "{n} in one hour, e.g. {url}"
 msgstr "{n} en une heure, par exemple {url}"
 
-msgid "--systemd-install / --systemd-remove: root only (sudo)."
-msgstr "--systemd-install / --systemd-remove : root seulement (sudo)."
+msgid "--install-service / --uninstall-service: root only (sudo)."
+msgstr "--install-service / --uninstall-service : root seulement (sudo)."
 
 msgid "Service {unit} stopped and removed."
 msgstr "Service {unit} arrêté et retiré."
@@ -3797,8 +3797,8 @@ msgstr "Aucun journal quotidien pour le {day} dans {folder}."
 msgid "Days available: {days}"
 msgstr "Jours disponibles : {days}"
 
-msgid "The daily log is written while app-log-live.py runs: app-log-live.py --systemd-install writes it all the time."
-msgstr "Le journal quotidien n'est écrit que pendant qu'app-log-live.py tourne : app-log-live.py --systemd-install l'écrit en tout temps."
+msgid "The daily log is written while app-log-live.py runs: app-log-live.py --install-service writes it all the time."
+msgstr "Le journal quotidien n'est écrit que pendant qu'app-log-live.py tourne : app-log-live.py --install-service l'écrit en tout temps."
 
 msgid "{cmd}: cannot be run ({e})."
 msgstr "{cmd} : ne peut pas être lancé ({e})."
@@ -3824,8 +3824,8 @@ msgstr "Journal d'hier (couleurs, less -R)"
 msgid "Install the service app-log-live (started with the server)"
 msgstr "Installer le service app-log-live (démarré avec le serveur)"
 
-msgid "Service mode (started by the systemd service app-log-live, see --systemd-install): no screen and no keyboard, the live stream (with the nginx logs) is written to the daily log and the problems to the alert history, whatever the display filters"
-msgstr "Mode service (lancé par le service systemd app-log-live, voir --systemd-install) : ni écran ni clavier, le flux en direct (avec les journaux nginx) est écrit dans le journal quotidien et les problèmes dans l'historique des alertes, quels que soient les filtres d'affichage"
+msgid "Service mode (started by the systemd service app-log-live, see --install-service): no screen and no keyboard, the live stream (with the nginx logs) is written to the daily log and the problems to the alert history, whatever the display filters"
+msgstr "Mode service (lancé par le service systemd app-log-live, voir --install-service) : ni écran ni clavier, le flux en direct (avec les journaux nginx) est écrit dans le journal quotidien et les problèmes dans l'historique des alertes, quels que soient les filtres d'affichage"
 
 msgid "Command that shows a daily log with its colors (--show-day, key #; default: less -R; less -r also keeps the colors)"
 msgstr "Commande qui affiche un journal quotidien avec ses couleurs (--show-day, touche # ; défaut : less -R ; less -r garde aussi les couleurs)"

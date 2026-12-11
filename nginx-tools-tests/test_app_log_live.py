@@ -6479,12 +6479,12 @@ class AppLogLive216(unittest.TestCase):
         self.assertNotIn("nginx.service", [l for l in texte.split("\n") if l.startswith("After=")][0])
         self.assertIn(os.path.realpath(script_path("app-log-live.py")), texte)
 
-    def test_1_251_anciens_noms_toujours_acceptes(self):
-        # 1.251: --systemd-install / --systemd-remove; the former names --install-service / --uninstall-service stay as aliases
-        for option in ("--install-service", "--uninstall-service"):
+    def test_1_252_noms_standard_et_alias_systemd(self):
+        # 1.252: --install-service / --uninstall-service are the names used everywhere; --systemd-install / --systemd-remove stay as aliases
+        for option in ("--systemd-install", "--systemd-remove", "--install-service", "--uninstall-service"):
             r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), option, "--help"], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("--systemd-install", r.stdout)
+            self.assertIn("--install-service", r.stdout)
 
     def test_installer_et_retirer_le_service(self):
         bin_ = os.path.join(self.d, "bin")
@@ -6494,12 +6494,12 @@ class AppLogLive216(unittest.TestCase):
             f.write(f'#!/bin/sh\necho "$@" >> {trace}\nexit 0\n')
         os.chmod(os.path.join(bin_, "systemctl"), 0o755)
         env = dict(os.environ, APP_LOG_LIVE_SYSTEMD_DIR=self.d, PATH=bin_ + os.pathsep + os.environ["PATH"], APP_LOG_LIVE_LANG="fr")
-        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--systemd-install"], capture_output=True, text=True, env=env, timeout=120)
+        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--install-service"], capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertTrue(os.path.isfile(os.path.join(self.d, "app-log-live.service")))
         self.assertIn("enable --now app-log-live.service", open(trace).read())
         self.assertIn("démarré avec le serveur", r.stdout)
-        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--systemd-remove"], capture_output=True, text=True, env=env, timeout=120)
+        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--uninstall-service"], capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.d, "app-log-live.service")))
         self.assertIn("disable --now app-log-live.service", open(trace).read())
@@ -6521,7 +6521,7 @@ class AppLogLive216(unittest.TestCase):
                            capture_output=True, text=True, timeout=120, env=dict(os.environ, APP_LOG_LIVE_LANG="fr", APP_LOG_LIVE_SERVICE_ACTIVE="0"))
         self.assertEqual(r.returncode, 1)
         self.assertIn(hier, r.stderr)                                                    # the days available
-        self.assertIn("--systemd-install", r.stderr)
+        self.assertIn("--install-service", r.stderr)
 
     def test_service_actif_la_session_ne_fait_qu_afficher(self):
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
@@ -6540,7 +6540,7 @@ class AppLogLive216(unittest.TestCase):
     def test_touches_et_menu(self):
         self.assertEqual(self.m.MENU_KEYS[b"#"], "showday")
         entrees = [e[0] for e in self.m.MENU_ENTREES]
-        for attendu in (["--show-day"], ["--show-day", "1"], ["--systemd-install"]):
+        for attendu in (["--show-day"], ["--show-day", "1"], ["--install-service"]):
             self.assertIn(attendu, entrees)
 
 

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.251.20261210.174119"
+__version__ = "1.252.20261210.191419"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7999,7 +7999,7 @@ def service_unit_text(config=None):
     1.250: started BEFORE nginx and stopped AFTER it (Before=nginx.service: systemd stops nginx first, then the service)."""
     command = [sys.executable, os.path.realpath(__file__), "--daemon"] + (["-c", os.path.abspath(config)] if config else [])
     return "\n".join([
-        "# Written by app-log-live.py --systemd-install (rlq-admin-tools); removed by --systemd-remove",
+        "# Written by app-log-live.py --install-service (rlq-admin-tools); removed by --uninstall-service",
         "[Unit]",
         "Description=app-log-live: daily log of the requests and alert history of the application (rlq-admin-tools)",
         "Wants=network-online.target",
@@ -8020,10 +8020,10 @@ def service_unit_text(config=None):
 
 
 def install_service(remove=False, config=None):
-    """1.216: --systemd-install: writes the unit, systemctl daemon-reload, enable --now (started now and with the server).
-    --systemd-remove: disable --now, unit removed, daemon-reload. Root only. 0 = done."""
+    """1.216: --install-service: writes the unit, systemctl daemon-reload, enable --now (started now and with the server).
+    --uninstall-service: disable --now, unit removed, daemon-reload. Root only. 0 = done."""
     if os.geteuid() != 0 and not os.environ.get("APP_LOG_LIVE_SYSTEMD_DIR"):
-        eprint(TR("--systemd-install / --systemd-remove: root only (sudo)."))
+        eprint(TR("--install-service / --uninstall-service: root only (sudo)."))
         return 1
     def systemctl(*arguments):
         try:
@@ -8095,7 +8095,7 @@ def show_day(day, folder=None, pager=None):
         eprint(TR("No daily log for {day} in {folder}.").format(day=date, folder=where)
                + (" " + TR("Days available: {days}").format(days=", ".join(days)) if days else ""))
         if not SERVICE_WRITES[0] and not service_running():
-            eprint(TR("The daily log is written while app-log-live.py runs: app-log-live.py --systemd-install writes it all the time."))
+            eprint(TR("The daily log is written while app-log-live.py runs: app-log-live.py --install-service writes it all the time."))
         return 1
     command = shlex.split(pager or DAY_PAGER_DEFAULT) + [path]
     if not sys.stdout.isatty():                         # a pipe: the file as it is (colors kept)
@@ -10932,7 +10932,7 @@ MENU_ENTREES = [
     (['--alert-history'], 'Alert history: attacks, stops of Odoo, nginx, PostgreSQL, problems, bans', 'Alert history: attacks, stops of Odoo, nginx, PostgreSQL, problems, bans', False),
     (['--show-day'], 'Daily log of today (colors, less -R)', 'Daily log of today (colors, less -R)', False),
     (['--show-day', '1'], 'Daily log of yesterday (colors, less -R)', 'Daily log of yesterday (colors, less -R)', False),
-    (['--systemd-install'], 'Install the service app-log-live (started with the server)', 'Install the service app-log-live (started with the server)', True),
+    (['--install-service'], 'Install the service app-log-live (started with the server)', 'Install the service app-log-live (started with the server)', True),
     (['--diagnose'], 'Site diagnosis (maintenance page)', 'Site diagnosis (maintenance page)', False),
     (['--modules', '--modules-sort', 'date'], 'Odoo modules table (sorted by date)', 'Odoo modules table (sorted by date)', False),
     (['--modules', '--modules-sort', 'name'], 'Odoo modules table (sorted by name)', 'Odoo modules table (sorted by name)', False),
@@ -10947,18 +10947,18 @@ def main():
         description="Real-time application log: local ISO time without duplicates, each IP address replaced by the name of the person already signed in (otherwise DNS name, otherwise owner of the address block), presence of people, colors.")
     parser.add_argument("--app", metavar="NAME", help="Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected automatically by default")
     parser.add_argument("--daemon", action="store_true",
-                        help="Service mode (started by the systemd service app-log-live, see --systemd-install): no screen and no keyboard, the live stream "
+                        help="Service mode (started by the systemd service app-log-live, see --install-service): no screen and no keyboard, the live stream "
                              "(with the nginx logs) is written to the daily log and the problems to the alert history, whatever the display filters")
     parser.add_argument("--day-pager", default=None, metavar="CMD",
                         help="Command that shows a daily log with its colors (--show-day, key #; default: less -R; less -r also keeps the colors)")
-    parser.add_argument("--systemd-install", "--install-service", dest="install_service", action="store_true",
+    parser.add_argument("--install-service", "--systemd-install", dest="install_service", action="store_true",
                         help="Install and start the systemd service app-log-live (--daemon, started with the server, restarted if it stops), then exit; root")
     parser.add_argument("--live", action="store_true",
                         help="Live follow on screen (the default); while the service app-log-live runs, it writes the daily log and the alert history, "
                              "this session only shows (key #: the log of a day)")
     parser.add_argument("--show-day", nargs="?", const="0", default=None, metavar="DATE",
                         help="Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default: today) with --day-pager (less -R), colors kept, then exit")
-    parser.add_argument("--systemd-remove", "--uninstall-service", dest="uninstall_service", action="store_true", help="Stop, disable and remove the systemd service app-log-live, then exit; root")
+    parser.add_argument("--uninstall-service", "--systemd-remove", dest="uninstall_service", action="store_true", help="Stop, disable and remove the systemd service app-log-live, then exit; root")
     parser.add_argument("--alert-history", action="store_true",
                         help="Alert history of the last --days days (default 7), by web-monitor.py --alert-history: attacks, stops of Odoo, nginx, PostgreSQL "
                              "and problems seen live by this program (key !), alerts of web-monitor.py, bans and lifts, refusals of the gate; then exit")

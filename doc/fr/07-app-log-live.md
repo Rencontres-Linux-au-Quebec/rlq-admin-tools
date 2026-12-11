@@ -59,8 +59,8 @@ Les options qui décident de ce qui est affiché (`--app`, `--level`, `--slow`, 
 > **Rôles** : `rlq-logs` pour les lectures sans mot de passe (`ufw status`, `iptables -S INPUT`, `nft list ruleset`, `fail2ban-client status`) ; `rlq-ban` pour bannir depuis le programme ; root pour tout le reste (PostgreSQL, `nginx -T`, service systemd).
 
 ```bash
-sudo app-log-live.py --systemd-install       # service systemd : démarré maintenant et à chaque démarrage, relancé s'il s'arrête
-sudo app-log-live.py --systemd-remove     # retire le service
+sudo app-log-live.py --install-service       # service systemd : démarré maintenant et à chaque démarrage, relancé s'il s'arrête
+sudo app-log-live.py --uninstall-service     # retire le service
 app-log-live.py --alert-history --days 7     # historique des alertes des 7 derniers jours (lecture)
 app-log-live.py --ack ABC123 --ack-note "bénévole, boucle du client web"   # marquer un constat comme vérifié
 app-log-live.py --ack-list                   # constats vérifiés et leur échéance
@@ -68,7 +68,7 @@ app-log-live.py --diagnose --diagnose-host www.example.org   # diagnostic du sit
 sudo app-log-live.py --apply --advise 7      # propose les corrections une à une (bannir, courriels en échec, préchauffage)
 ```
 
-- `--systemd-install` écrit une unité systemd ; le journal quotidien reste dans le dossier des journaux du programme (`--log-dir`, conservé `LOG_KEEP_DAYS` jours).
+- `--install-service` écrit une unité systemd ; le journal quotidien reste dans le dossier des journaux du programme (`--log-dir`, conservé `LOG_KEEP_DAYS` jours).
 - `--apply` demande une question par correction. Le bannissement passe toujours par `nginx-log-audit.sh`, qui vérifie la liste blanche et le score avant d'agir.
 - Pour tous les réglages de service et de journal, voir [Toutes les options](#toutes-les-options).
 
@@ -132,7 +132,7 @@ app-log-live.py --anonymize
 **Tourner en permanence** : installer le service, qui redémarre tout seul :
 
 ```bash
-sudo app-log-live.py --systemd-install
+sudo app-log-live.py --install-service
 ```
 
 Le journal quotidien est gardé `LOG_KEEP_DAYS` jours dans le dossier de `--log-dir`.
@@ -167,7 +167,7 @@ app-log-live.py --diagnose --diagnose-host www.example.org
 
 <!-- AIDE:DEBUT -->
 ```text
-                       [--systemd-install] [--live] [--show-day [DATE]] [--systemd-remove]
+                       [--install-service] [--live] [--show-day [DATE]] [--uninstall-service]
                        [--alert-history] [--accentuate-group NAME] [--changelog] [--ack CODE]
                        [--ack-days N] [--ack-list] [--ack-note TEXT] [--apply] [--advise [DAYS]]
                        [--unack CODE] [--cms CMS] [--connections PCT] [-c FILE] [--config-merge]
@@ -331,7 +331,7 @@ options :
                         POST,webclient,discuss,avatar,20-ans,21-ans,portes,ouvertes,-2026-. Clé
                         HIGHLIGHT du fichier de configuration ; touche l du menu
   --idle MIN            Minutes sans activité avant « plus d'activité » (défaut : 15)
-  --systemd-install     Installe et démarre le service systemd app-log-live (--daemon, démarré
+  --install-service     Installe et démarre le service systemd app-log-live (--daemon, démarré
                         avec le serveur, relancé s'il s'arrête), puis quitte ; root
   --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
   --level N             Niveau de détail du tableau de bord et du résumé : 1 = verdict en une
@@ -483,7 +483,7 @@ options :
   --underline [N]       Une ligne du journal sur N soulignée à l'écran, jusqu'à 80 pour cent de la
                         largeur de l'écran (sans N : 10 ; par défaut : 10 ; 0 = aucune) ; touche U
                         du menu ; UNDERLINE du fichier de configuration
-  --systemd-remove   Arrête, désactive et retire le service systemd app-log-live, puis quitte ;
+  --uninstall-service   Arrête, désactive et retire le service systemd app-log-live, puis quitte ;
                         root
   -U, --until TIME      N'affiche que les lignes AVANT TEMPS (mêmes formats que --since) ; une
                         date seule inclut toute la journée. En direct, le programme s'arrête à ce

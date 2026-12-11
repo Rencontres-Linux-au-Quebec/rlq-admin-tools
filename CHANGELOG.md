@@ -1754,6 +1754,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.252.20261210.191419 - Service options: --install-service and --uninstall-service everywhere
+
+- Reason: the administrator changed the convention (2026-12-10: "c'est mieux d'utiliser --install-service et --uninstall-service partout"). The 1.251 names are reverted.
+- Changes: app-log-live.py: --install-service and --uninstall-service are the names used; --systemd-install and --systemd-remove stay as aliases. Messages, menu, unit comment, catalogue (lang/app-log-live.fr.po), tests, documentation and app-log-live.conf.example follow. Files: app-log-live.py, lang/app-log-live.fr.po, nginx-tools-tests/test_app_log_live.py, doc/fr and doc/en 07-app-log-live.md, app-log-live.conf.example (fr and en), CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: the unit text is unchanged; the aliases are tested (test_1_252_noms_standard_et_alias_systemd).
+- Checks: test_app_log_live.AppLogLive216 and test_i18n, see the PR.
+- Action required: none. Use app-log-live.py --install-service and --uninstall-service.
+
 ### 1.251.20261210.174119 - Service options standardized: --systemd-install and --systemd-remove
 
 - Reason: the administrator asked that every program install and remove its systemd services with the same options (2026-12-10: "standardiser l'installation de nos services SystemD", with --install-service and --uninstall-service named as the ones to rename).
