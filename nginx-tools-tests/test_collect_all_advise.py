@@ -749,7 +749,7 @@ echo "# fake report" > "$dest"
         self.assertIn("Environment=COLLECT_NO_PROMPT=1", service)
         self.assertIn("ExecStart=" + os.path.realpath(PROG), service)
         self.assertIn("enable --now collect-all-advise.timer", open(journal).read())
-        r = self.lancer("--remove-timer", config="TIMER_TIME=03:30\n")
+        r = self.lancer("--uninstall-timer", config="TIMER_TIME=03:30\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertFalse(os.path.exists(os.path.join(dossier_systemd, "collect-all-advise.timer")))
 

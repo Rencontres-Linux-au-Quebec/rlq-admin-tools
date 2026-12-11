@@ -5,7 +5,7 @@ Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tool
 - **Anonymisé par défaut** : adresses IP, courriels et noms sont remplacés par des pseudonymes. `--no-anonymize` garde les vraies valeurs ; à réserver à un usage interne.
 - **Enquête sur les injections SQL** : les preuves d'injection SQL dans chaque conteneur Odoo en marche sont collectées par défaut (`--no-sqli-evidence` pour les omettre).
 - **Mises à jour de sécurité** : vérifiées par défaut (`--no-security` pour les omettre). `--sync` ou l'invite met à jour la suite dans les invités en retard.
-- **Planification** : `--install-timer` installe un service et un minuteur systemd quotidiens (root) ; `--remove-timer` les retire.
+- **Planification** : `--install-timer` installe un service et un minuteur systemd quotidiens (root) ; `--uninstall-timer` les retire.
 
 > **Droits** : la collecte demande root (les journaux et les conteneurs). Pour les VM, `--ssh-user` nomme le compte qui a sudo sans mot de passe.
 
@@ -34,7 +34,7 @@ sudo collect-all-advise.sh --help                              # toutes les opti
 
 ```bash
 sudo collect-all-advise.sh --install-timer   # service et minuteur systemd, une fois par jour
-sudo collect-all-advise.sh --remove-timer    # retire le minuteur
+sudo collect-all-advise.sh --uninstall-timer    # retire le minuteur
 ```
 
 La configuration du programme est lue dans `/etc/default/collect-all-advise.conf`, puis `~/.collect-all-advise.conf` (le dernier l'emporte).
@@ -66,7 +66,7 @@ Options (triées par ordre alphabétique) :
   --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
   --no-sync                    ne propose pas de mettre à jour la suite dans les invités
   --program PATH               app-log-live.py sur les machines
-  --remove-timer               supprime le minuteur systemd (root)
+  --uninstall-timer               supprime le minuteur systemd (root)
   --report-err                 rapport d'erreurs à copier-coller à la fin
   --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut)
   --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days)

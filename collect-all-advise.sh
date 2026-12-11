@@ -38,7 +38,7 @@
 #   --no-sqli-evidence           no search of the SQL injection evidence in the Odoo containers
 #   --no-sync                    never offer to update the suite in the guests before the collection
 #   --program PATH               app-log-live.py on the guests (default: /opt/rlq-admin-tools/app-log-live.py)
-#   --remove-timer               disable and remove the systemd timer (root)
+#   --uninstall-timer               disable and remove the systemd timer (root)
 #   --sqli-evidence              SQL injection evidence in EVERY running Odoo container (default; --no-sqli-evidence: none)
 #   --sqli-from "AAAA-MM-JJ HH:MM:SS"  start of the attack window, local time (default: --days before now)
 #   --sqli-to "AAAA-MM-JJ HH:MM:SS"    end of the attack window, local time (default: now)
@@ -86,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.31.20261208.135555"
+readonly SCRIPT_VERSION="1.32.20261210.192952"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -363,7 +363,7 @@ aide() {
 --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo @@ no SQL injection evidence in the Odoo containers
 --no-sync                    ne propose pas de mettre à jour la suite dans les invités @@ never offer to update the suite in the guests
 --program PATH               app-log-live.py sur les machines @@ app-log-live.py on the guests
---remove-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
+--uninstall-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
 --report-err                 rapport d'erreurs à copier-coller à la fin @@ error report to copy and paste at the end
 --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut) @@ SQL injection evidence in EVERY running Odoo container (default)
 --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days) @@ start of the attack window, YYYY-MM-DD HH:MM:SS, local time (default: --days)
@@ -755,8 +755,8 @@ UNIT
 # desinstaller_minuteur: disables and removes the service and the timer. Root only.
 desinstaller_minuteur() {
     if (( EUID != 0 )); then
-        echo "[ATTN] $(t "la suppression du minuteur se fait en root : sudo $SCRIPT_FILE --remove-timer" \
-            "the timer is removed as root: sudo $SCRIPT_FILE --remove-timer")" >&2
+        echo "[ATTN] $(t "la suppression du minuteur se fait en root : sudo $SCRIPT_FILE --uninstall-timer" \
+            "the timer is removed as root: sudo $SCRIPT_FILE --uninstall-timer")" >&2
         return 1
     fi
     if command -v systemctl >/dev/null 2>&1; then
@@ -1436,7 +1436,7 @@ while [[ $# -gt 0 ]]; do
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --program : chemin attendu" "option --program: path expected")" >&2; exit 2; fi
             PROGRAM="$2"; shift 2 ;;
         --program=*) PROGRAM="${1#--program=}"; shift ;;
-        --remove-timer) DO_TIMER="remove"; shift ;;
+        --uninstall-timer|--remove-timer) DO_TIMER="remove"; shift ;;
         --no-sqli-evidence) SQLI_EVIDENCE=0; shift ;;
         --sqli-evidence) SQLI_EVIDENCE=1; shift ;;
         --sqli-from)
