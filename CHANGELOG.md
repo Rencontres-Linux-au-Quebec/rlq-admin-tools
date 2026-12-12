@@ -10195,6 +10195,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.143.20261211.223409 - --investigate: SSH attempts of the address (ports, count, accounts, time range, successful logins)
+
+- Title: --investigate reads the sshd journal for the investigated address and shows the SSH attempts.
+- Reason: the investigation of a ban by the fail2ban jail sshd gave no detail (ports attacked, number of attempts, accounts tried, time range). The verdict only read the web logs, so a ban for SSH failures was judged on web traces alone.
+- Changes: new function tentatives_ssh (read-only, 100 days, units ssh.service and sshd.service), called in section 4a of --investigate, after the system-log section. It prints the attempts count, the time range of the attempts, the number of distinct ports with the most targeted first, the accounts tried (an account that does not exist on the server is marked), and each successful SSH login with its time, account and port. The score and the verdict are not changed by this version. Files: nginx-log-audit.sh, nginx-tools-tests/test_tentatives_ssh.py (new), CHANGELOG.md.
+- Bugs fixed: none.
+- Guards and edge cases: no output when the address made no password or key attempt (an 'Invalid user' line alone is not counted as an attempt); a missing journalctl or an empty journal prints nothing; the journal read is capped at 30 seconds; the counters are reset at each call. The time range covers the attempts only, so a successful login is shown on its own line.
+- Checks performed: bash -n; ShellCheck (nginx-tools-tests/tools/shellcheck -x) with no finding; nginx-tools-tests/test_tentatives_ssh.py (5 tests: counters, ports, accounts, time range, successful login, no attempt, empty journal) passes. The full run-all.sh was not run in this change.
+- Action required: none. Note: a successful SSH login from a banned address is shown but does not yet change the score; decide separately whether it should.
+
 ### 2.142.20261211.215429 - Options --init and --init-all renamed --history-active and --history-all
 
 - Title: rename --init to --history-active and --init-all to --history-all.

@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.142.20261211.215429"
+readonly SCRIPT_VERSION="2.143.20261211.223409"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1390,6 +1390,11 @@ preuves_ip() {
             echo "    aucune ligne (journal peut-être plus court que l'historique de fail2ban)"
         fi
     fi
+    # --- 4a) 2.143: SSH attempts (sshd journal): ports, attempts, accounts, time range, successful logins ---
+    if command -v journalctl >/dev/null 2>&1; then
+        progres "Preuves pour $ip : tentatives SSH (journal sshd)"
+        tentatives_ssh "$ip"
+    fi
     # --- 4b) 2.103: failed logins to Odoo, by account (information: never a reason alone, the score decides) ---
     if command -v journalctl >/dev/null 2>&1; then
         charger_echecs                       # outside any sub-shell: the journal is read once
@@ -1645,6 +1650,47 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
     [[ -z "$ECHECS_TABLE" ]] && return 0
     printf '%s\n' "$ECHECS_TABLE" | awk -v ip="$1" '$1 == ip { n[$2]++; d[$2] = $3 }
         END { for (l in n) printf "%s (%d échec(s), dernier %s)\n", l, n[l], substr(d[l], 1, 16) }'
+}
+
+# 2.143: tentatives SSH of an address (journal of sshd, 100 days), for --investigate: the ports targeted, the number of attempts,
+# the accounts tried (an account that does not exist on the server is marked), the time range and the SUCCESSFUL logins.
+# Read-only. Prints nothing when the address made no password or key attempt. Sets SSH_ESSAIS and SSH_REUSSIES (global counters).
+SSH_ESSAIS=0
+SSH_REUSSIES=0
+tentatives_ssh() {
+    local ip="$1" ipre tsv premier dernier nports ports comptes reussies
+    SSH_ESSAIS=0
+    SSH_REUSSIES=0
+    command -v journalctl >/dev/null 2>&1 || return 0
+    ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
+    # One line per attempt: time, kind (Failed/Accepted), account, port, "invalid user " when the account does not exist.
+    tsv=$(timeout --foreground 30 journalctl -u ssh.service -u sshd.service -q --no-pager -o short-iso --since "-100 days" -g "$ipre" 2>/dev/null \
+          | sed -nE "s/^([^ ]+) .* (Failed [^ ]+|Accepted [^ ]+) for (invalid user )?([^ ]+) from ${ipre} port ([0-9]+).*/\1\t\2\t\4\t\5\t\3/p") || tsv=""
+    [[ -n "$tsv" ]] || return 0
+    SSH_ESSAIS=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n++ } END { print n + 0 }')
+    SSH_REUSSIES=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { n++ } END { print n + 0 }')
+    (( SSH_ESSAIS + SSH_REUSSIES > 0 )) || return 0
+    # Time range of the ATTEMPTS only (the journal is in chronological order): a successful login is shown on its own line below.
+    premier=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { print substr($1, 1, 19); exit }' | tr T ' ')
+    dernier=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { t = substr($1, 1, 19) } END { print t }' | tr T ' ')
+    nports=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { print $4 }' | sort -u | awk 'END { print NR + 0 }')
+    ports=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n[$4]++ } END { for (p in n) print n[p], p }' | sort -k1,1nr -k2,2n | head -n 8)
+    comptes=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n[$3]++; if ($5 != "") inconnu[$3] = 1 }
+        END { for (u in n) print n[u], u, (u in inconnu ? "inexistant" : "-") }' | sort -k1,1nr -k2,2 | head -n 8)
+    echo
+    echo "  Tentatives SSH (journal de sshd, 100 jours)"
+    echo "    ${SSH_ESSAIS} essai(s) de mot de passe ou de clé refusé(s), du $premier au $dernier"
+    if (( SSH_ESSAIS > 0 )); then
+        echo "    Ports visés : ${nports} (les plus visés) :"
+        printf '%s\n' "$ports" | awk '{ printf "      %5d essai(s)  port %s\n", $1, $2 }'
+        echo "    Comptes essayés (les plus essayés) :"
+        printf '%s\n' "$comptes" | awk '{ printf "      %5d essai(s)  %s%s\n", $1, $2, ($3 == "inexistant" ? "  (compte inexistant)" : "") }'
+    fi
+    if (( SSH_REUSSIES > 0 )); then
+        reussies=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { t = substr($1, 1, 19); gsub(/T/, " ", t); printf "%s  compte %s  port %s\n", t, $3, $4 }')
+        echo "    ${C_MAL}${SSH_REUSSIES} connexion(s) SSH RÉUSSIE(S) depuis cette adresse${C_RESET} :"
+        printf '%s\n' "$reussies" | sed 's/^/      /' | surligner
+    fi
 }
 
 # limites_debit_ip IP (2.65) : zones de limitation nginx ("limiting requests") qui ont refusé l'IP, lues dans error.log et ses rotations
