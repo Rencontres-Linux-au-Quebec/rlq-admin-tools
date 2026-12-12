@@ -11942,6 +11942,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.19.20261212.123217 - AIDE: summary without duplicates, changes grouped by directory, step 8 wording
+
+- Title: the AIDE check (step 3, and the daily mail) warns only for changes in system directories; the other changes are summarised by directory. The summary no longer repeats the labels. Step 8 reports a ban refused by the gate of nginx-log-audit.sh as information to check, not as a warning.
+- Reason for the request: the check reported "Added entries: 4823, Removed entries: 45, Changed entries: 33926, Added entries:, Removed entries:, Changed entries:" (the labels of the detail section were counted too), and 33926 changed entries gave one warning with no way to see where they are. The administrator asked for the log reading to be automated, since the changes are almost always in the same places.
+- Changes: aide_last_result reads only the numbered lines, first occurrence of each label. New functions aide_chemins (paths of the report, unique), aide_sensibles (paths under /etc, /usr, /bin, /sbin, /boot, /lib, /lib64, /root: AIDE_SENSIBLES_RE), aide_repartition (the five directories with the most changes, two levels under /var, /opt and /srv). aide_check (step 3) and notify (daily mail) now: WARN or ATTN with the first five sensitive paths when there are some; INFO with the repartition when there are none; the former warning when the report has no path to read. Step 8: a ban refused by the gate of nginx-log-audit.sh and still listed by fail2ban is information with "to check in the jail" (it used to say "normal"). Files: system-hardening.sh, nginx-tools-tests/test_system_hardening_aide.py (new).
+- Bugs fixed: the AIDE summary counted the labels of the detail section (symptom: "Added entries:," without number in the warning). Diagnosis: grep matched every line beginning with the label. Correction: only the numbered lines, first occurrence of each label.
+- Safeguards and edge cases: a change under /etc, /usr, /bin, /sbin, /boot, /lib, /lib64 or /root stays a warning (or an alert in the mail); the daily mail is not sent for other changes alone. A report without readable paths keeps the old wording. The baseline is never updated here: --baseline-update remains the administrator's decision. Step 8 still fails when an address is banned but missing from the firewall with no known cause.
+- Checks performed: bash -n system-hardening.sh; shellcheck -x system-hardening.sh (no report); test_system_hardening_aide.py: 6 tests OK (fixture report shaped like the real one: summary, empty detail headers, paths under /var and /etc); test_system_hardening_ssh_pq.py: 7 tests OK; test_system_hardening: the four failures that already existed on main (rm missing in this environment) are unchanged.
+- Action required: after git pull on each server: system-hardening.sh --check. Step 3 then shows the repartition instead of the duplicated labels. Read the first changes in the sensitive directories if any are listed.
+
 ### 1.18.20261212.112009 - Step 5 bis: post-quantum SSH key exchange and host keys checked
 
 - Title: new check 5 bis reads the key exchanges offered by sshd and the host keys; it reports whether the post-quantum exchange is offered.
