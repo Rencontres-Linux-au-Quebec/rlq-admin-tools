@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 ENVIRONNEMENT = "commun"   # sshd journal: Odoo and BigBlueButton servers
-# Tests of tentatives_ssh (nginx-log-audit.sh 2.143), used by --investigate: SSH attempts of one address read from the sshd
-# journal (ports targeted, number of attempts, accounts tried, time range, successful logins). The function is extracted from
-# the script and run with a fake journalctl that prints the lines given by each test.
+# Tests of tentatives_ssh (nginx-log-audit.sh 2.143 and 2.144), used by --investigate: SSH attempts of one address read from the
+# sshd journal (ports targeted, number of attempts, accounts tried, time range, successful logins). The function is extracted from
+# the script and run with a fake journalctl that prints the lines given by each test. 2.144: "Invalid user" connections count
+# as attempts (the scan seen on bbb3 on 2026-12-11: 11 connections, unknown accounts, no password tried).
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -21,30 +23,61 @@ LIGNES = """\
 2026-12-11T16:50:37-0500 bbb sshd[106]: Accepted password for martial from 43.163.89.122 port 2222 ssh2
 """
 
+# Lines of bbb3 on 2026-12-11 (journalctl -g on the address): unknown accounts, connection closed before any password.
+SCAN = """\
+Dec 11 15:51:26 bbb3 sshd[973837]: Invalid user user1 from 43.163.89.122 port 57234
+Dec 11 15:51:26 bbb3 sshd[973837]: Connection closed by invalid user user1 43.163.89.122 port 57234 [preauth]
+Dec 11 15:51:27 bbb3 sshd[973860]: Invalid user user1 from 43.163.89.122 port 32932
+Dec 11 15:51:28 bbb3 sshd[973860]: Connection closed by invalid user user1 43.163.89.122 port 32932 [preauth]
+Dec 11 15:51:29 bbb3 sshd[973916]: Invalid user user1 from 43.163.89.122 port 32934
+Dec 11 15:51:29 bbb3 sshd[973916]: Connection closed by invalid user user1 43.163.89.122 port 32934 [preauth]
+Dec 11 16:01:26 bbb3 sshd[989272]: Invalid user tibero from 43.163.89.122 port 45880
+Dec 11 16:01:27 bbb3 sshd[989272]: Connection closed by invalid user tibero 43.163.89.122 port 45880 [preauth]
+Dec 11 16:01:28 bbb3 sshd[989298]: Invalid user tibero from 43.163.89.122 port 45886
+Dec 11 16:01:28 bbb3 sshd[989298]: Connection closed by invalid user tibero 43.163.89.122 port 45886 [preauth]
+Dec 11 16:17:47 bbb3 sshd[1018281]: Invalid user steam from 43.163.89.122 port 51764
+Dec 11 16:17:47 bbb3 sshd[1018281]: Connection closed by invalid user steam 43.163.89.122 port 51764 [preauth]
+Dec 11 16:17:49 bbb3 sshd[1018318]: Invalid user steam from 43.163.89.122 port 51778
+Dec 11 16:17:49 bbb3 sshd[1018318]: Connection closed by invalid user steam 43.163.89.122 port 51778 [preauth]
+Dec 11 16:26:03 bbb3 sshd[1028892]: Invalid user vinay from 43.163.89.122 port 55392
+Dec 11 16:26:03 bbb3 sshd[1028892]: Connection closed by invalid user vinay 43.163.89.122 port 55392 [preauth]
+Dec 11 16:50:35 bbb3 sshd[1062905]: Invalid user claude from 43.163.89.122 port 60392
+Dec 11 16:50:35 bbb3 sshd[1062905]: Connection closed by invalid user claude 43.163.89.122 port 60392 [preauth]
+Dec 11 16:50:37 bbb3 sshd[1062937]: Invalid user claude from 43.163.89.122 port 44334
+Dec 11 16:50:37 bbb3 sshd[1062937]: Connection closed by invalid user claude 43.163.89.122 port 44334 [preauth]
+Dec 11 17:31:31 bbb3 sshd[1132479]: Invalid user sde from 43.163.89.122 port 53014
+Dec 11 17:31:31 bbb3 sshd[1132479]: Connection closed by invalid user sde 43.163.89.122 port 53014 [preauth]
+"""
+
+
+def en_iso(lignes):
+    """The script reads the journal with -o short-iso: the lines of the scan are given in that format (2026-12-11T15:51:26-0500)."""
+    return "".join(re.sub(r"^Dec 11 (\S+) ", r"2026-12-11T\1-0500 ", ligne) for ligne in lignes.splitlines(True))
+
 
 def executer(lignes_journal):
     """Runs tentatives_ssh 43.163.89.122 with a fake journalctl; returns the completed process."""
     d = tempfile.mkdtemp(prefix="test-rlq-ssh-")
-    journal = os.path.join(d, "journal.txt")
-    with open(journal, "w", encoding="utf-8") as f:
-        f.write(lignes_journal)
-    faux = os.path.join(d, "journalctl")
-    with open(faux, "w", encoding="utf-8") as f:
-        f.write(f'#!/bin/bash\ncat "{journal}"\n')
-    os.chmod(faux, 0o755)
-    with open(SCRIPT, encoding="utf-8") as f:
-        texte = f.read()
-    debut = texte.index("\nSSH_ESSAIS=0") + 1
-    fin = texte.index("\n}\n", texte.index("\ntentatives_ssh() {", debut)) + 3
-    prog = ("set -uo pipefail\n"
-            'C_MAL=""; C_RESET=""\n'
-            'surligner() { cat; }\n'
-            'progres() { :; }\n'
-            + texte[debut:fin] + "\n"
-            'tentatives_ssh 43.163.89.122\n'
-            'echo "ESSAIS=$SSH_ESSAIS REUSSIES=$SSH_REUSSIES"\n')
-    env = dict(os.environ, PATH=d + os.pathsep + os.environ.get("PATH", ""), TMPDIR=d)
     try:
+        journal = os.path.join(d, "journal.txt")
+        with open(journal, "w", encoding="utf-8") as f:
+            f.write(lignes_journal)
+        faux = os.path.join(d, "journalctl")
+        with open(faux, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/bash\ncat "{journal}"\n')
+        os.chmod(faux, 0o755)
+        with open(SCRIPT, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("\nSSH_ESSAIS=0") + 1
+        fin = texte.index("\n}\n", texte.index("\ntentatives_ssh() {", debut)) + 3
+        prog = ("set -uo pipefail\n"
+                'C_MAL=""; C_RESET=""\n'
+                'surligner() { cat; }\n'
+                'progres() { :; }\n'
+                + texte[debut:fin] + "\n"
+                'tentatives_ssh 43.163.89.122\n'
+                'echo "ESSAIS=$SSH_ESSAIS REUSSIES=$SSH_REUSSIES"\n')
+        env = dict(os.environ, PATH=d + os.pathsep + os.environ.get("PATH", ""), TMPDIR=d)
         return subprocess.run(["bash", "-c", prog], capture_output=True, text=True, env=env)
     finally:
         shutil.rmtree(d, ignore_errors=True)
@@ -54,24 +87,34 @@ class TentativesSsh(unittest.TestCase):
     def test_compteurs_essais_et_reussites(self):
         r = executer(LIGNES)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("ESSAIS=4 REUSSIES=1", r.stdout)     # the 'Invalid user' line is not an attempt
+        self.assertIn("ESSAIS=5 REUSSIES=1", r.stdout)     # 4 failed passwords + 1 'Invalid user' connection
 
     def test_ports_comptes_et_plage_horaire(self):
         r = executer(LIGNES)
         self.assertIn("du 2026-12-11 15:51:26 au 2026-12-11 16:02:00", r.stdout)
-        self.assertIn("Ports visés : 3", r.stdout)
-        self.assertRegex(r.stdout, r"2 essai\(s\)  port 22")
-        self.assertRegex(r.stdout, r"1 essai\(s\)  port 51000")
+        self.assertIn("Ports visés : 4", r.stdout)
+        self.assertRegex(r.stdout, r"2 essai\(s\)  port 22\n")
         self.assertRegex(r.stdout, r"2 essai\(s\)  root\n")
-        self.assertRegex(r.stdout, r"1 essai\(s\)  admin  \(compte inexistant\)")
+        self.assertRegex(r.stdout, r"2 essai\(s\)  admin  \(compte inexistant\)")
 
     def test_connexion_reussie_signalee(self):
         r = executer(LIGNES)
         self.assertIn("1 connexion(s) SSH RÉUSSIE(S)", r.stdout)
         self.assertRegex(r.stdout, r"2026-12-11 16:50:37  compte martial  port 2222")
 
-    def test_rien_si_aucune_tentative(self):
-        r = executer("2026-12-11T15:52:10-0500 bbb sshd[102]: Invalid user admin from 43.163.89.122 port 51001\n")
+    def test_scan_sans_mot_de_passe_compte_chaque_connexion(self):
+        r = executer(en_iso(SCAN))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ESSAIS=11 REUSSIES=0", r.stdout)     # 11 connections, not 22 lines, not 11 ports twice
+        self.assertIn("11 tentative(s) de connexion SSH refusée(s), dont 11 sur un compte inconnu", r.stdout)
+        self.assertIn("du 2026-12-11 15:51:26 au 2026-12-11 17:31:31", r.stdout)
+        self.assertIn("Ports visés : 11", r.stdout)
+        self.assertRegex(r.stdout, r"3 essai\(s\)  user1\s+\(compte inexistant\)")
+        self.assertRegex(r.stdout, r"2 essai\(s\)  claude\s+\(compte inexistant\)")
+        self.assertNotIn("RÉUSSIE", r.stdout)
+
+    def test_rien_si_aucune_connexion(self):
+        r = executer("Dec 11 15:51:26 bbb3 sshd[1]: Connection closed by invalid user admin 43.163.89.122 port 1 [preauth]\n")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("ESSAIS=0 REUSSIES=0", r.stdout)
         self.assertNotIn("Tentatives SSH", r.stdout)

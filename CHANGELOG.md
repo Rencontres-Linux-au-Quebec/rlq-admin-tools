@@ -10195,6 +10195,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.144.20261211.225902 - --investigate: "Invalid user" connections are counted as SSH attempts
+
+- Title: the SSH section of --investigate counts the connections with an unknown account (the usual scan), not only the failed passwords.
+- Reason: the investigation of 43.163.89.122 on bbb3 showed 11 SSH connections with unknown accounts (user1, tibero, steam, vinay, claude, sde) and no password attempt. Version 2.143 read only the "Failed password" lines, so this scan would have printed nothing.
+- Changes: tentatives_ssh reads the "Invalid user X from IP port P" lines too (as attempts with the flag "invalid user"). The "Connection closed by invalid user" lines repeat the same port and are not counted. The summary gives the attempts and how many were on an unknown account. Files: nginx-log-audit.sh, nginx-tools-tests/test_tentatives_ssh.py, CHANGELOG.md.
+- Bugs fixed: symptom: the SSH section was silent for a scan without password attempt. Diagnosis: the sed expression only matched "Failed" and "Accepted" lines. Correction: second sed expression for "Invalid user" lines.
+- Guards and edge cases: a connection is counted once (not once per journal line); the time range covers attempts only; "Connection closed" alone counts nothing; the score and the verdict are unchanged.
+- Checks performed: bash -n; ShellCheck (nginx-tools-tests/tools/shellcheck -x) with no finding; test_tentatives_ssh.py (6 tests, including the 11 real connections of 2026-12-11 with their ports and accounts) passes. run-all.sh was not run for this change.
+- Action required: none.
+
 ### 2.143.20261211.223409 - --investigate: SSH attempts of the address (ports, count, accounts, time range, successful logins)
 
 - Title: --investigate reads the sshd journal for the investigated address and shows the SSH attempts.
