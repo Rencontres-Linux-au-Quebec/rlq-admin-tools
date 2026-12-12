@@ -1,0 +1,31 @@
+# Fichier de configuration de attack-daily-report.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est toujours prioritaire :
+#   1. /etc/default/app-default.conf          (commun à tous les programmes : LANGUAGE)
+#   2. /etc/default/attack-daily-report.conf (fichier du système)
+#   3. ~/.attack-daily-report.conf           (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis un résumé des options importantes.
+# Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs ; booléens : yes / no. Ce fichier est LU, jamais exécuté.
+
+# --- Options (ordre alphabétique) ---
+# Journaux d'accès nginx, glob (fichiers courants et rotations, .gz et .xz inclus) ; plusieurs motifs séparés par des espaces
+#ACCESS_LOG=/var/log/nginx/*access.log*
+# --app : applications à traiter (odoo, bbb, yunohost), au lieu de la détection (vide : détection automatique)
+#APP=
+# Journaux d'authentification SSH, glob (rotations incluses)
+#AUTH_LOG=/var/log/auth.log* /var/log/secure*
+# --days : nombre de jours du rapport (1 à 366)
+#DAYS=30
+# Journal de fail2ban, glob (rotations incluses)
+#FAIL2BAN_LOG=/var/log/fail2ban.log*
+# --format : text, csv, json ou html
+#FORMAT=text
+# en ou fr (suit LC_ALL / LC_MESSAGES / LANG si absent)
+#LANGUAGE=fr
+# Dossier d'état de nginx-log-audit.sh (bans.tsv, gate-refusals.tsv)
+#NGINX_LOG_AUDIT_STATE_DIR=~/.local/state/nginx-log-audit
+# --output : fichier du rapport, écrit en mode 600 (vide : affichage à l'écran)
+#OUTPUT=
+# Journaux de PostgreSQL, glob (rotations incluses)
+#POSTGRES_LOG=/var/log/postgresql/*.log*
+# Dossier d'état de web-monitor.py (alert-history.tsv)
+#WEB_MONITOR_STATE_DIR=/var/lib/web-monitor

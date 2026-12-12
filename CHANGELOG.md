@@ -619,6 +619,18 @@ Earlier history was archived outside this repository when this file was created.
 - Checks: run on the logs collected on 2026-11-29 (four LXC and the Proxmox host, 0 error, 220 host-day rows, HTML with 229 internal links, all targets present, no external file needed). Lynis has NOT been run in this version's tests (no access to the servers from the development machine); the parser of the Lynis report has not been tested on a real report.dat yet.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
+## attack-daily-report.py
+
+### 0.1.20261212.141101 - Daily report of the attacks, in text, CSV, JSON or HTML
+
+- Title: new program attack-daily-report.py: daily report of the attacks over the last N days (30 by default), in read-only mode.
+- Reason for the request: the administrator wants one report per day, for the last 30 days, of the attacks on the servers: SQL injections, bans, SSH, PostgreSQL, alerts, with the applications detected automatically (nginx, PostgreSQL, BigBlueButton, Odoo, YunoHost, SSH, fail2ban), and several formats: text table, CSV, JSON, and an HTML page where the columns and details can be shown or hidden.
+- Changes: new file attack-daily-report.py (standard library only). Detection of the applications from apps/*.conf (DETECT_FILES, DETECT_UNITS) and of the services nginx, postgresql, ssh and fail2ban. Reads the nginx access logs (rotations, .gz and .xz included; SQL injection families and sensitive file probes on the decoded URL), the fail2ban log (bans per day), the ban and gate journals of nginx-log-audit.sh (bans.tsv, gate-refusals.tsv), the alert history of web-monitor.py (alert-history.tsv), the SSH authentication log and the PostgreSQL log. Options: --app, --days, --details, --format (text, csv, json, html), --output (written with mode 600), and the common options --changelog, -c/--config, --config-merge, --lang, --menu, --report-err, --theme, -v/--verbose, --version. Configuration: /etc/default/app-default.conf, then /etc/default/attack-daily-report.conf, then ~/.attack-daily-report.conf.
+- Bugs fixed: none (new program).
+- Safeguards and edge cases: read-only (never bans, unbans or restarts anything). A missing file, a missing state file or a denied read gives a warning in the report, not an error. Syslog dates (no year) use the current year, or the previous one when the date would be in the future. nginx timestamps are converted to local time; month names are read without the locale. HTML values are escaped. The report contains IP addresses: --output writes it with mode 600.
+- Checks performed: python3 -m py_compile; unit tests nginx-tools-tests/test_attack_daily_report.py (fixtures, RFC 5737 addresses); the four formats and the error cases checked by hand on fixture logs; test_conventions (options, version, changelog).
+- Action required: none. Optional: copy doc/attack-daily-report.conf.example to /etc/default/attack-daily-report.conf to change the default values.
+
 ## sqli-investigate.py
 
 ### 0.7.20261208.135122 - Help of the French page follows the program

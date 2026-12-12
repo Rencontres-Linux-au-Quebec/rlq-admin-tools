@@ -1,0 +1,31 @@
+# Configuration file of attack-daily-report.py (example: every key, commented out = default value).
+# The files below are READ IN THIS ORDER (the last one wins); the command line always has priority:
+#   1. /etc/default/app-default.conf          (common to all programs: LANGUAGE)
+#   2. /etc/default/attack-daily-report.conf (system file)
+#   3. ~/.attack-daily-report.conf           (if it exists: personal settings)
+# -c/--config FILE: this file ALONE. The program always shows which file(s) it reads, then a summary of the important options.
+# Format: KEY=value, one per line; # = comment; quotes optional; booleans: yes / no. This file is READ, never executed.
+
+# --- Options (alphabetical order) ---
+# Nginx access logs, glob (current files and rotations, .gz and .xz included); several patterns separated by spaces
+#ACCESS_LOG=/var/log/nginx/*access.log*
+# --app: applications to report (odoo, bbb, yunohost), instead of the detection (empty: automatic detection)
+#APP=
+# SSH authentication logs, glob (rotations included)
+#AUTH_LOG=/var/log/auth.log* /var/log/secure*
+# --days: number of days in the report (1 to 366)
+#DAYS=30
+# fail2ban log, glob (rotations included)
+#FAIL2BAN_LOG=/var/log/fail2ban.log*
+# --format: text, csv, json or html
+#FORMAT=text
+# en or fr (follows LC_ALL / LC_MESSAGES / LANG when absent)
+#LANGUAGE=en
+# nginx-log-audit.sh state folder (bans.tsv, gate-refusals.tsv)
+#NGINX_LOG_AUDIT_STATE_DIR=~/.local/state/nginx-log-audit
+# --output: file of the report, written in mode 600 (empty: standard output)
+#OUTPUT=
+# PostgreSQL logs, glob (rotations included)
+#POSTGRES_LOG=/var/log/postgresql/*.log*
+# web-monitor.py state folder (alert-history.tsv)
+#WEB_MONITOR_STATE_DIR=/var/lib/web-monitor

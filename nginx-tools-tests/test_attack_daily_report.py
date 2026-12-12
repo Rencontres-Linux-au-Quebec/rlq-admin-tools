@@ -1,0 +1,296 @@
+"""attack-daily-report.py (0.1) : rapport quotidien, en lecture seule, des attaques : jours et fuseau horaire des journaux nginx,
+injections SQL et sondes, bannissements fail2ban, journaux d'etat de nginx-log-audit.sh et de web-monitor.py, SSH, PostgreSQL,
+formats texte, CSV, JSON et HTML (details affichables), options, erreurs et configuration.
+Les journaux de test utilisent les adresses de documentation (RFC 5737) : aucune adresse ni nom reel."""
+import datetime as dt
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import time
+import unittest
+
+from helpers import SCRIPTS_DIR
+
+ENVIRONNEMENT = "commun"
+PROGRAMME = "attack-daily-report.py"                        # nom du programme (lu par stats_runner)
+SCRIPT = os.path.join(SCRIPTS_DIR, PROGRAMME)
+
+
+def charger():
+    spec = importlib.util.spec_from_file_location("attack_daily_report_t", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+PROG = charger()
+AUJOURDHUI = dt.date.today()
+HIER = AUJOURDHUI - dt.timedelta(days=1)
+
+
+def jour(delta):
+    """Date (AAAA-MM-JJ) decalee de delta jours par rapport a aujourd'hui."""
+    return (AUJOURDHUI + dt.timedelta(days=delta)).isoformat()
+
+
+def ligne_nginx(ip, quand, url, statut=200):
+    return f'{ip} - - [{quand}] "GET {url} HTTP/1.1" {statut} 512 "-" "Agent test"'
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._dossier = tempfile.TemporaryDirectory()
+        self.racine = self._dossier.name
+        self.avertissements = []
+
+    def tearDown(self):
+        self._dossier.cleanup()
+
+    def ecrire(self, nom, contenu):
+        chemin = os.path.join(self.racine, nom)
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write(contenu)
+        return chemin
+
+    def valides(self, jours):
+        return {(AUJOURDHUI + dt.timedelta(days=-i)).isoformat() for i in range(jours)}
+
+    def maintenant(self):
+        """Horodatage nginx d'aujourd'hui, a l'heure locale (le programme le relit en heure locale)."""
+        return dt.datetime.now().astimezone().strftime("%d/%b/%Y:%H:%M:%S %z")
+
+
+class Journaux(Base):
+    def test_sqli_familles_et_sondes_par_jour(self):
+        acces = self.ecrire("nginx/odoo-access.log", "\n".join([
+            ligne_nginx("198.51.100.10", self.maintenant(), "/web?id=1%20UNION%20SELECT%20password--"),
+            ligne_nginx("198.51.100.10", self.maintenant(), "/x?a=1%27%20AND%20SLEEP(5)"),
+            ligne_nginx("203.0.113.7", self.maintenant(), "/.env", 404),
+            ligne_nginx("203.0.113.7", self.maintenant(), "/en_CA/event"),
+            ligne_nginx("192.0.2.1", "01/Jan/2001:00:00:00 +0000", "/ancien"),
+        ]) + "\n")
+        agg = {}
+        PROG.read_access(agg, [acces], self.valides(3), 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements)
+        jour_courant = agg[AUJOURDHUI.isoformat()]
+        self.assertEqual(sum(jour_courant["odoo.requests"].values()), 4)           # la ligne de 2001 est hors periode
+        self.assertEqual(sorted(jour_courant["odoo.sqli_family"]), ["boolean", "time", "union"])
+        self.assertEqual(sum(jour_courant["odoo.sqli"].values()), 2)
+        self.assertEqual(len(jour_courant["odoo.sqli"]), 1)                       # une seule adresse distincte
+        self.assertEqual(sum(jour_courant["odoo.probes"].values()), 1)            # /.env : sonde, pas injection
+        self.assertNotIn("203.0.113.7", jour_courant["odoo.sqli"])
+
+    def test_fuseau_horaire_nginx_converti_en_heure_locale(self):
+        ancien_fuseau = os.environ.get("TZ")
+        os.environ["TZ"] = "America/Toronto"
+        time.tzset()
+        try:
+            local = PROG.nginx_local("12/Dec/2026:18:30:00 +0000")
+            self.assertEqual(local, dt.datetime(2026, 12, 12, 13, 30, 0))         # UTC-5 en decembre
+            self.assertIsNone(PROG.nginx_local("pas une date"))
+        finally:
+            if ancien_fuseau is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = ancien_fuseau
+            time.tzset()
+
+    def test_portee_des_journaux_par_profil(self):
+        apps = [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}},
+                {"name": "bbb", "profile": {"ACCESS_LOGS": "bigbluebutton.access.log"}}]
+        self.assertEqual(PROG.scope_of_file("bigbluebutton.access.log", apps), "bbb")   # motif le plus precis
+        self.assertEqual(PROG.scope_of_file("site-access.log", apps), "odoo")
+        self.assertIsNone(PROG.scope_of_file("autre.log", apps))
+
+    def test_fail2ban_bannissements_seulement(self):
+        jail = self.ecrire("f2b.log", "\n".join([
+            f"{AUJOURDHUI.isoformat()} 04:18:44,123 fail2ban.actions [1234]: NOTICE  [nginx-sqli] Ban 198.51.100.10",
+            f"{AUJOURDHUI.isoformat()} 04:25:00,000 fail2ban.actions [1234]: NOTICE  [nginx-sqli] Unban 198.51.100.10",
+            f"{AUJOURDHUI.isoformat()} 04:26:00,000 fail2ban.filter  [1234]: INFO    [sshd] Found 192.0.2.1",
+            f"{AUJOURDHUI.isoformat()} 04:27:00,000 fail2ban.actions [1234]: NOTICE  [sshd] Ban 192.0.2.2",
+        ]) + "\n")
+        agg = {}
+        PROG.read_fail2ban(agg, [jail], self.valides(2), 0, self.avertissements)
+        jour_courant = agg[AUJOURDHUI.isoformat()]
+        self.assertEqual(sorted(jour_courant["fail2ban"]), ["192.0.2.2", "198.51.100.10"])
+        self.assertEqual(sorted(jour_courant["fail2ban_jail"]), ["nginx-sqli", "sshd"])
+
+    def test_etat_nginx_log_audit_et_web_monitor(self):
+        dossier = os.path.join(self.racine, "audit")
+        self.ecrire("audit/bans.tsv", "\n".join([
+            f"{AUJOURDHUI.isoformat()} 10:00\tbanni\t198.51.100.20\tmanuel\tadmin",
+            f"{AUJOURDHUI.isoformat()} 11:00\tlevee\t198.51.100.20\tmanuel\tadmin",
+            f"{jour(-40)} 11:00\tbanni\t198.51.100.21\tancien\tadmin",
+        ]) + "\n")
+        self.ecrire("audit/gate-refusals.tsv", f"{AUJOURDHUI.isoformat()} 09:00\tnginx-sqli\t192.0.2.30\tscore 1\n")
+        alertes = self.ecrire("web/alert-history.tsv", "\n".join([
+            f"{AUJOURDHUI.isoformat()} 12:00\tAttaque\tdetail\tattack",
+            f"{AUJOURDHUI.isoformat()} 12:05\tAlerte\tdetail",
+        ]) + "\n")
+        agg = {}
+        PROG.read_state(agg, dossier, alertes, self.valides(3), self.avertissements)
+        jour_courant = agg[AUJOURDHUI.isoformat()]
+        self.assertEqual(sum(jour_courant["audit_bans"].values()), 1)
+        self.assertEqual(sum(jour_courant["audit_lifts"].values()), 1)
+        self.assertEqual(sum(jour_courant["gate_refusals"].values()), 1)
+        self.assertEqual(sorted(jour_courant["alerts"]), ["alert", "attack"])
+        self.assertNotIn(jour(-40), agg)                                          # hors de la periode
+
+    def test_etat_absent_signale_une_fois(self):
+        agg = {}
+        PROG.read_state(agg, os.path.join(self.racine, "absent"), None, self.valides(2), self.avertissements)
+        self.assertEqual(len(self.avertissements), 2)                             # bans.tsv et gate-refusals.tsv
+        self.assertEqual(agg, {})
+
+    def test_ssh_sans_annee_et_date_future(self):
+        aujourdhui = dt.date(2026, 12, 12)
+        self.assertEqual(PROG.syslog_date("Dec", "12", aujourdhui), dt.date(2026, 12, 12))
+        self.assertEqual(PROG.syslog_date("Dec", "20", aujourdhui), dt.date(2025, 12, 20))  # date future : annee precedente
+        self.assertIsNone(PROG.syslog_date("Xyz", "1", aujourdhui))
+        self.assertIsNone(PROG.syslog_date("Feb", "30", aujourdhui))
+
+    def test_ssh_echecs_comptes(self):
+        auth = self.ecrire("auth.log", "\n".join([
+            f"Dec 12 10:00:00 vm sshd[10]: Failed password for root from 198.51.100.40 port 22 ssh2",
+            f"Dec 12 10:00:01 vm sshd[11]: Invalid user admin from 198.51.100.41 port 22",
+            "Dec 12 10:00:02 vm sshd[12]: Accepted publickey for martial from 192.0.2.50 port 22",
+        ]) + "\n")
+        agg = {}
+        PROG.read_ssh(agg, [auth], {"2026-12-12"}, 0, dt.date(2026, 12, 12), self.avertissements)
+        self.assertEqual(sorted(agg["2026-12-12"]["ssh_failed"]), ["198.51.100.40", "198.51.100.41"])
+
+    def test_postgresql_authentification_et_syntaxe(self):
+        pg = self.ecrire("pg.log", "\n".join([
+            f"{AUJOURDHUI.isoformat()} 10:00:00.123 EST [42] FATAL:  password authentication failed for user \"x\"",
+            f"{AUJOURDHUI.isoformat()} 10:00:01.456 EST [43] ERROR:  syntax error at or near \"UNION\"",
+            f"{AUJOURDHUI.isoformat()} 10:00:02.789 EST [44] LOG:  connection received",
+        ]) + "\n")
+        agg = {}
+        PROG.read_postgres(agg, [pg], self.valides(2), 0, self.avertissements)
+        jour_courant = agg[AUJOURDHUI.isoformat()]
+        self.assertEqual(sum(jour_courant["pg_errors"].values()), 2)
+        self.assertEqual(sum(jour_courant["pg_auth"].values()), 1)
+        self.assertEqual(sum(jour_courant["pg_syntax"].values()), 1)
+
+    def test_journal_absent_ou_illisible_signale(self):
+        agg = {}
+        PROG.read_access(agg, [os.path.join(self.racine, "nulle-part", "*access.log*")], self.valides(2), 0,
+                         [], "nginx", self.avertissements)
+        self.assertTrue(any("aucun fichier recent" in a or "no recent file" in a for a in self.avertissements))
+
+
+class Rapports(Base):
+    def rapport(self):
+        """Rapport de deux jours : une attaque aujourd'hui, un bannissement hier, avec un nom de jail qui contient du HTML."""
+        agg = {}
+        valides = self.valides(2)
+        PROG.add(agg, AUJOURDHUI.isoformat(), "odoo.requests", "198.51.100.10", 3)
+        PROG.add(agg, AUJOURDHUI.isoformat(), "odoo.sqli", "198.51.100.10", 2)
+        PROG.add(agg, AUJOURDHUI.isoformat(), "odoo.sqli_family", "union", 2)
+        PROG.add(agg, HIER.isoformat(), "fail2ban", "198.51.100.11")
+        PROG.add(agg, HIER.isoformat(), "fail2ban_jail", "<b>nginx-sqli</b>")
+        colonnes = PROG.build_columns(["odoo"], ["fail2ban", "nginx"], False)
+        meta = {"host": "serveur-test", "generated": "2026-12-12T13:00:00-05:00",
+                "applications": [{"name": "odoo", "label": "Odoo"}], "components": ["fail2ban", "nginx"],
+                "warnings": []}
+        return PROG.build_report(agg, sorted(valides), colonnes, meta)
+
+    def test_colonnes_et_totaux(self):
+        rapport = self.rapport()
+        ids = [c["id"] for c in rapport["columns"]]
+        self.assertIn("odoo.sqli_ips", ids)
+        self.assertIn("fail2ban_ips", ids)
+        self.assertEqual(rapport["totals"]["odoo.sqli"], 2)
+        self.assertEqual(rapport["totals"]["odoo.sqli_ips"], 1)
+        self.assertEqual(rapport["totals"]["fail2ban"], 1)
+
+    def test_csv(self):
+        lignes = PROG.render_csv(self.rapport()).splitlines()
+        self.assertEqual(lignes[0].split(",")[0], "date")
+        self.assertTrue(lignes[-1].startswith("total,"))
+        self.assertEqual(len(lignes), 2 + 2)                                       # entete, deux jours, total
+
+    def test_json(self):
+        payload = json.loads(PROG.render_json(self.rapport()))
+        self.assertEqual(payload["program"], "attack-daily-report")
+        self.assertEqual(payload["period"]["days"], 2)
+        self.assertEqual(payload["totals"]["odoo.sqli"], 2)
+        self.assertEqual(payload["days"][-1]["details"]["odoo.sqli"], [["198.51.100.10", 2]])
+
+    def test_html_details_et_echappement(self):
+        page = PROG.render_html(self.rapport())
+        self.assertIn('id="toggle-details"', page)
+        self.assertIn('class="col-toggle"', page)
+        self.assertIn("details.det", page)                                       # details ouvrables
+        self.assertNotIn("<b>nginx-sqli</b>", page)                              # echappe
+        self.assertIn("&lt;b&gt;nginx-sqli&lt;/b&gt;", page)
+        self.assertIn("fail2ban_ips", page)
+        self.assertIn('style="display:none"', page)                              # colonnes IP masquees par defaut
+
+    def test_texte_avec_details_et_legende(self):
+        texte = PROG.render_text(self.rapport(), True)
+        self.assertIn("odoo.sqli", texte)
+        self.assertIn("198.51.100.10 (2)", texte)
+        self.assertIn("Column legend:", texte)
+        sans_details = PROG.render_text(self.rapport(), False)
+        self.assertNotIn("198.51.100.10 (2)", sans_details)
+
+
+class Options(Base):
+    def lancer(self, *args, env=None):
+        return subprocess.run(["python3", SCRIPT] + list(args), capture_output=True, text=True, timeout=120,
+                              env=dict(os.environ, **(env or {})))
+
+    def test_version_dynamique(self):
+        resultat = self.lancer("--version")
+        self.assertEqual(resultat.returncode, 0)
+        self.assertIn(PROG.__version__, resultat.stdout)
+
+    def test_aide_options_triees(self):
+        resultat = self.lancer("--help")
+        self.assertEqual(resultat.returncode, 0)
+        for option in ("--changelog", "--config", "--config-merge", "--days", "--details", "--format", "--lang", "--menu",
+                       "--output", "--report-err", "--theme", "--verbose", "--version"):
+            self.assertIn(option, resultat.stdout)
+
+    def test_format_et_jours_invalides(self):
+        self.assertEqual(self.lancer("--format", "xml").returncode, 2)
+        self.assertEqual(self.lancer("--days", "0").returncode, 2)
+        self.assertEqual(self.lancer("--days", "400").returncode, 2)
+
+    def test_configuration_explicite_absente(self):
+        resultat = self.lancer("-c", os.path.join(tempfile.gettempdir(), "absent-attack-daily-report.conf"))
+        self.assertEqual(resultat.returncode, 2)
+        self.assertIn("configuration file not found", resultat.stderr)
+
+    def test_changelog_du_programme(self):
+        resultat = self.lancer("--changelog")
+        self.assertEqual(resultat.returncode, 0)
+        self.assertIn(PROG.__version__, resultat.stdout)
+
+    def test_lecture_configuration_et_priorite_ligne_de_commande(self):
+        conf = self.ecrire("adr.conf", "FORMAT=json\nDAYS=3\nACCESS_LOG=/nonexistent/*\n")
+        valeurs, fichiers = PROG.read_config(conf)
+        self.assertEqual(fichiers, [conf])
+        self.assertEqual(valeurs["FORMAT"], "json")
+        self.assertEqual(PROG.setting("DAYS", valeurs, "7"), "7")                 # la ligne de commande gagne
+        self.assertEqual(PROG.setting("DAYS", valeurs), "3")
+        self.assertEqual(PROG.setting("FAIL2BAN_LOG", valeurs), PROG.DEFAULTS["FAIL2BAN_LOG"])
+
+    def test_rapport_complet_sur_fichiers_de_test(self):
+        acces = self.ecrire("nginx/odoo-access.log", ligne_nginx("198.51.100.10", self.maintenant(), "/x?a=1%20UNION%20SELECT") + "\n")
+        conf = self.ecrire("adr.conf", f"ACCESS_LOG={acces}\nNGINX_LOG_AUDIT_STATE_DIR={self.racine}/vide\n"
+                                       f"WEB_MONITOR_STATE_DIR={self.racine}/vide\nFAIL2BAN_LOG={self.racine}/vide*\n"
+                                       f"AUTH_LOG={self.racine}/vide*\nPOSTGRES_LOG={self.racine}/vide*\n")
+        resultat = self.lancer("-c", conf, "--app", "odoo", "--days", "2", "--format", "json")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        payload = json.loads(resultat.stdout)
+        self.assertEqual(payload["totals"]["odoo.sqli"], 1)
+        self.assertEqual(payload["period"]["days"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
