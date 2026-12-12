@@ -7685,6 +7685,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.160.20261212.103850 - Step 10 ter: certificate chain and post-quantum key exchange checked for each HTTPS name
+
+- Title: new step 10 ter checks, for each name served over HTTPS, the certificate chain and whether nginx accepts the post-quantum hybrid key exchange X25519MLKEM768.
+- Reason for the request: the administrator asked whether our encryption is ready for post-quantum cryptography, and asked for the check to be added to nginx-hardening.sh, with a check of the SSL certificate chain.
+- Changes: new function tls_controler_nom (one name at a time, through 127.0.0.1:443 with SNI, as a client sees it): the chain is verified against the system CA store with -verify_hostname (complete chain, incomplete chain, self-signed, name not covered, expired, less than 14 days left), then a second handshake offers ONLY X25519MLKEM768 to tell whether nginx negotiates it. New step 10 ter after step 10: it reports the OpenSSL version linked to nginx (nginx -V) and the openssl of the server, warns when nginx is linked to OpenSSL older than 3.5, warns on ssl_ecdh_curve or ssl_conf_command Groups directives that exclude the hybrid group, and then runs the function on each name read from nginx -T (same reading as step 10). Diagnostic only: no file is edited. Files: nginx-hardening.sh, nginx-tools-tests/test_nginx_hardening_tls.py (new), lang/nginx-hardening.en.po (28 entries), CHANGELOG.md.
+- Bugs fixed: none (new check).
+- Safeguards and edge cases: a name served over HTTP only, or without a 443 block, is reported as not testable, not as a failure. A client OpenSSL older than 3.5 cannot offer the hybrid group: the line says the test is impossible there, and gives no verdict. An expired certificate is reported once (as a failure), not twice. The configuration of the site is read, never written. The certificate itself stays classical (RSA or ECDSA): the step says that the post-quantum exchange protects sessions already encrypted, not the server identity.
+- Checks performed: bash -n nginx-hardening.sh; shellcheck -x nginx-hardening.sh (no report); test_nginx_hardening_tls.py: 10 tests OK (fake openssl: complete chain with the hybrid group, incomplete chain, self-signed, name not covered, expiry, expired without a second warning, no handshake, group refused by nginx, client without post-quantum support). test_i18n and test_conventions: no new failure. The failures that remain in test_nginx_hardening (PostgreSQL, ZFS) and test_i18n (nginx-log-audit) are the same before and after this change: they need root, PostgreSQL or files this session does not have. Not run against the production server: this session cannot reach it.
+- Action required: on the PROD server, after pulling this version: cd /opt/rlq-admin-tools && git pull, then nginx-hardening.sh --check, and read the lines of step 10 ter. Run openssl version there: the post-quantum test needs OpenSSL 3.5 or newer, both for the client and for nginx (nginx -V).
+
 ### 2.159.20261209.195016 - Step 9c: 404 on usual company page names never counted by the jail nginx-badrequests
 
 - Title: the generated file filter.d/nginx-badrequests.local also ignores the 404 answered to usual page names of a company site (/about-us, /pricing, /case-studies, /what-we-do...).

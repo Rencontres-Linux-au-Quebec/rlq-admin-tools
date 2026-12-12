@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.159.20261209.195016"
+readonly SCRIPT_VERSION="2.160.20261212.103850"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -4643,6 +4643,95 @@ else
             fi
         done <<< "$hsts_names"
     fi
+fi
+echo
+
+# tls_controler_nom NOM (2.160): one name served in HTTPS, checked the way a client sees it: a TLS handshake on 127.0.0.1:443 with the
+# name in SNI, the chain verified against the system CA store for that name (-verify_hostname), and the expiry of the leaf certificate.
+# Post-quantum: a handshake that offers ONLY the hybrid group X25519MLKEM768 (ML-KEM-768 + X25519; needs an OpenSSL 3.5 or newer client)
+# tells whether nginx accepts it. Diagnostic only: never edits a file.
+tls_controler_nom() {
+    local nom="$1" sortie code grp grp_pq feuille fin nb_certs pq_ok=0
+    sortie=$(timeout 15 openssl s_client -connect 127.0.0.1:443 -servername "$nom" -verify_hostname "$nom" \
+        -CAfile /etc/ssl/certs/ca-certificates.crt -showcerts </dev/null 2>&1) || true
+    code=$(sed -n 's/^ *Verify return code: *//p' <<<"$sortie" | tail -n 1)
+    if [[ -z "$code" ]]; then
+        warn "$nom : pas de poignée de main TLS en local (port 443) : chaîne non testable. Nom servi en HTTP seulement, ou bloc 443 absent ?"
+        return 0
+    fi
+    grp=$(sed -n 's/^ *Negotiated TLS1.3 group: *//p' <<<"$sortie" | head -n 1)
+    nb_certs=$(grep -cE '^ *[0-9]+ s:' <<<"$sortie") || nb_certs=0
+    case "${code%% *}" in
+        0)
+            pass "$nom : chaîne valide, présentée au complet ($nb_certs certificat(s)), autorité reconnue par le système" ;;
+        21|27)
+            fail "$nom : chaîne INCOMPLÈTE ou autorité inconnue (vérification : $code). Quoi faire : ssl_certificate doit pointer vers fullchain.pem (/etc/letsencrypt/live/$nom/fullchain.pem), pas cert.pem ; puis nginx -t && systemctl reload nginx." ;;
+        18|19)
+            fail "$nom : certificat AUTO-SIGNÉ ou émis par une autorité privée (vérification : $code). Souvent le certificat de secours « snakeoil » d'un bloc server par défaut. Quoi faire : certbot --nginx -d $nom, puis nginx -t && systemctl reload nginx." ;;
+        10)
+            fail "$nom : certificat EXPIRÉ (vérification : $code). Quoi faire : certbot renew, puis systemctl reload nginx ; renouvellement automatique : systemctl status certbot.timer." ;;
+        62)
+            fail "$nom : le certificat ne couvre pas ce nom (vérification : $code). Quoi faire : certbot --nginx --expand -d $nom, puis nginx -t && systemctl reload nginx." ;;
+        *)
+            fail "$nom : vérification TLS refusée (vérification : $code). Voir : nginx -T | grep -n -A12 'server_name $nom'" ;;
+    esac
+    # Expiry: less than 14 days left is a warning (an expired certificate was already reported above).
+    feuille=$(awk '/BEGIN CERTIFICATE/{p=1} p{print} /END CERTIFICATE/{exit}' <<<"$sortie")
+    if [[ -n "$feuille" ]] && [[ "${code%% *}" != 10 ]] && ! openssl x509 -noout -checkend 1209600 <<<"$feuille" >/dev/null 2>&1; then
+        fin=$(openssl x509 -noout -enddate <<<"$feuille" 2>/dev/null | cut -d= -f2) || fin=""
+        warn "$nom : certificat expire dans moins de 14 jours (${fin:-date inconnue}). Vérifier : certbot renew --dry-run ; systemctl status certbot.timer."
+    fi
+    # Post-quantum key exchange.
+    if [[ "$grp" == "X25519MLKEM768" ]]; then
+        pq_ok=1
+    elif openssl list -tls-groups 2>/dev/null | grep -q 'X25519MLKEM768'; then
+        grp_pq=$(timeout 15 openssl s_client -connect 127.0.0.1:443 -servername "$nom" -groups X25519MLKEM768 </dev/null 2>&1 \
+            | sed -n 's/^ *Negotiated TLS1.3 group: *//p' | head -n 1) || grp_pq=""
+        [[ "$grp_pq" == "X25519MLKEM768" ]] && pq_ok=1
+    fi
+    if (( pq_ok )); then
+        pass "$nom : échange de clés POST-QUANTIQUE actif (X25519MLKEM768 : ML-KEM-768 + X25519)"
+    elif openssl list -tls-groups 2>/dev/null | grep -q 'X25519MLKEM768'; then
+        warn "$nom : pas d'échange post-quantique (groupe négocié : ${grp:-inconnu}). Vérifier ssl_ecdh_curve et ssl_conf_command Groups (voir ci-dessus) et que nginx est lié à OpenSSL 3.5 ou plus récent."
+    else
+        echo "  [--]   $nom : groupe négocié ${grp:-inconnu} ; test post-quantique impossible avec cet openssl ($(openssl version 2>/dev/null | awk '{print $2}')) : OpenSSL 3.5 ou plus récent requis pour le tester."
+    fi
+}
+echo "--- 10 ter) Chaîne de certificat et échange de clés post-quantique (TLS) ---"
+if ! command -v nginx >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+    warn "nginx ou openssl introuvable : étape ignorée."
+else
+    tls_dump=$(run nginx -T 2>/dev/null) || true
+    tls_ossl_nginx=$(nginx -V 2>&1 | grep -oE 'OpenSSL [0-9][0-9.a-z]*' | head -n 1) || tls_ossl_nginx=""
+    tls_ossl_mm=$(grep -oE '[0-9]+\.[0-9]+' <<<"$tls_ossl_nginx" | head -n 1) || tls_ossl_mm=""
+    echo "  nginx est lié à : ${tls_ossl_nginx:-OpenSSL inconnu} ; openssl de ce serveur : $(openssl version 2>/dev/null | awk '{print $2}')"
+    if [[ -z "$tls_ossl_mm" ]] || ! awk -v v="$tls_ossl_mm" 'BEGIN { split(v, a, "."); exit !(a[1] > 3 || (a[1] == 3 && a[2] >= 5)) }'; then
+        warn "nginx n'est pas lié à OpenSSL 3.5 ou plus récent : il ne peut pas négocier X25519MLKEM768 (post-quantique). Mettre à jour nginx et OpenSSL (paquets de la distribution)."
+    fi
+    # Directives that restrict the key exchange groups without the hybrid one (commented lines are not directives).
+    tls_groupes=$(printf '%s\n' "$tls_dump" | grep -E '^[[:space:]]*(ssl_ecdh_curve|ssl_conf_command)' | sed 's/^[[:space:]]*//' | sort -u) || tls_groupes=""
+    if [[ -n "$tls_groupes" ]] && grep -qvE 'auto|X25519MLKEM768' <<<"$tls_groupes"; then
+        warn "Directive de groupes TLS restrictive dans la configuration (sans X25519MLKEM768) : $(tr '\n' ' ' <<<"$tls_groupes")"
+    fi
+    tls_noms=$(printf '%s\n' "$tls_dump" | awk '
+        { line = $0; c = index(line, "#"); if (c > 0) line = substr(line, 1, c - 1)
+          while ((p = index(line, "server_name")) > 0) {
+              before = (p > 1) ? substr(line, p - 1, 1) : " "
+              line = substr(line, p + 11)
+              if (before !~ /[[:space:];{]/ || line !~ /^[[:space:]]/) continue
+              e = index(line, ";"); part = (e > 0) ? substr(line, 1, e - 1) : line
+              n = split(part, names, /[[:space:]]+/)
+              for (i = 1; i <= n; i++) if (names[i] != "" && names[i] != "_" && names[i] !~ /^~/ && names[i] !~ /\*/) print names[i]
+          } }' | sort -u) || tls_noms=""
+    if [[ -z "$tls_noms" ]]; then
+        warn "Aucun server_name testable trouvé dans nginx -T : rien à tester en TLS."
+    else
+        while IFS= read -r tls_nom; do
+            [[ -z "$tls_nom" ]] && continue
+            tls_controler_nom "$tls_nom"
+        done <<< "$tls_noms"
+    fi
+    echo "  Note : les certificats restent classiques (RSA ou ECDSA). Le post-quantique ici protège les échanges déjà chiffrés (récolte pour déchiffrement ultérieur), pas l'identité du serveur."
 fi
 echo
 
