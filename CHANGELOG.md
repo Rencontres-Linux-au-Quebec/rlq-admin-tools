@@ -1358,6 +1358,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-check.py
 
+### 2.35.20261212.135501 - Access refusals grouped by date
+
+- Title: the Access Denied by ACLs details of section [4] are grouped by date, then by user.
+- Reason for the request: the administrator read the list of refusals of several weeks in one block and could not see on which days each user was refused.
+- Changes: analyze keys the ACL details by day (first 10 characters of the entry header), then by database, operation, uid and model. The section [4] prints one line per day with its total, then the users of that day (same limit as before, --login-max, per day). The explanation text says the details are per day, then per user. Files: app-log-check.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: the lookup of the logins is still done once per user and per run (cache); entries without a date header keep the first 10 characters of their header; the other known noise is unchanged.
+- Checks performed: py_compile; test_app_log_check.py: 24 tests OK; analyze checked on synthetic entries over two days (keys per day, counts 2 and 1).
+- Action required: aucune.
+
 ### 2.34.20261211.224614 - French catalogue in step with --help (LOGIN_MAX, LOGIN_TIMEOUT)
 
 - Reason: test_i18n reported an entry of lang/app-log-check.fr.po absent from the code: the --config help text had gained LOGIN_MAX and LOGIN_TIMEOUT, but the catalogue still had the old text.

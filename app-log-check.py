@@ -67,7 +67,7 @@ import urllib.parse
 from collections import Counter, OrderedDict
 from datetime import datetime, timedelta
 
-__version__ = "2.34.20261211.224614"
+__version__ = "2.35.20261212.135501"
 
 DEFAULT_SERVICE = "erplibre_erplibre.service"
 STATE_DIR = os.environ.get("APP_LOG_CHECK_STATE_DIR") or os.path.expanduser("~/.local/state/app-log-check")
@@ -363,7 +363,7 @@ KNOWN_BENIGN = [
      "A browser asks to subscribe, through the websocket, to an editor channel (collaboration on a record) the user has no right to — typically a tab left open after a sign-out or a change of rights. Odoo 18 bug: the function raises an error instead of ignoring that channel, so the browser subscribes to NO channel (real-time notifications lost until the page is reloaded). Not an attack. Fixed upstream (« [FIX] web_editor: don't raise when subscribing », task 6545047): update the Odoo 18 sources (ERPLibre) to include it."),
     (ACL_RE,
      ACL_LABEL,
-     "Odoo checked whether a user had the right to perform an operation (most often « write », modify) on a model, the answer was no, and Odoo logs this refusal at INFO level. This is not a modification attempted by the visitor nor an attack: most often, the website checks while displaying a page whether the signed-in person can edit it (« Edit » button, editable fields), and the page is served normally — the werkzeug « 200 » line of the same process follows immediately. Harmless. Look into it only if the user SHOULD have this right (rights missing from their group), or if the operation is create/unlink in large numbers from an unknown account. Details per user below."),
+     "Odoo checked whether a user had the right to perform an operation (most often « write », modify) on a model, the answer was no, and Odoo logs this refusal at INFO level. This is not a modification attempted by the visitor nor an attack: most often, the website checks while displaying a page whether the signed-in person can edit it (« Edit » button, editable fields), and the page is served normally — the werkzeug « 200 » line of the same process follows immediately. Harmless. Look into it only if the user SHOULD have this right (rights missing from their group), or if the operation is create/unlink in large numbers from an unknown account. Details per day, then per user, below."),
     (re.compile(r"InvalidVapidError: Invalid VAPID public key"),
      "Subscription to push notifications with an old VAPID key",
      "A browser retries to subscribe to push notifications with the public VAPID key from before a regeneration; Odoo simply compares this key to the one in the database (mail.push.device) and refuses. The server's keys are valid; the browser will subscribe again with the right key. No action required, unless the message repeats in large numbers from the same user."),
@@ -386,8 +386,8 @@ def analyze(entries):
             if m_benin:
                 b = benign.setdefault(label, {"count": 0, "explanation": explanation, "example": entry})
                 b["count"] += 1
-                if rx is ACL_RE:                     # detail: (database, operation, uid, model) -> count
-                    key_value = m_benin.groups()
+                if rx is ACL_RE:                     # detail: (day, database, operation, uid, model) -> count (2.35: the day first)
+                    key_value = (head[:10],) + m_benin.groups()
                     b.setdefault("details", OrderedDict())[key_value] = b.get("details", {}).get(key_value, 0) + 1
                 matched = True
                 break
@@ -1437,11 +1437,16 @@ def main():
                 print(f"  [{info['count']}x] {label}")
                 print(f"      Example: {info['example'][0].strip()}")
                 print(textwrap.fill(TR(info["explanation"]), width=110, initial_indent="      ", subsequent_indent="      "))
-                for (database, operation, uid, model), n in sorted((info.get("details") or {}).items(), key=lambda kv: -kv[1])[:args.login_max]:
-                    who = login_odoo(database, uid, args.login_timeout)
-                    print(f"      {n:5d}x  " + TR("{operation} on {model}").format(operation=operation, model=model) + f" — user uid {uid}"
-                          + (f" : {who}" if who else f" (form: /web#id={uid}&model=res.users&view_type=form)")
-                          + f" — database {database}")
+                by_day = OrderedDict()             # 2.35: the details grouped by date (the day of the entries)
+                for (day, database, operation, uid, model), n in (info.get("details") or {}).items():
+                    by_day.setdefault(day, []).append(((database, operation, uid, model), n))
+                for day, rows in sorted(by_day.items()):
+                    print(f"      {day} : {sum(n for _, n in rows)}x")
+                    for (database, operation, uid, model), n in sorted(rows, key=lambda kv: -kv[1])[:args.login_max]:
+                        who = login_odoo(database, uid, args.login_timeout)
+                        print(f"        {n:5d}x  " + TR("{operation} on {model}").format(operation=operation, model=model) + f" — user uid {uid}"
+                              + (f" : {who}" if who else f" (form: /web#id={uid}&model=res.users&view_type=form)")
+                              + f" — database {database}")
 
     if diag:
         show_diagnostics(diag)
