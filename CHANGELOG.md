@@ -19,6 +19,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.7.20261212.130139 - Option --applicable: the programs that can run on this machine
+
+- Title: rlq.sh --applicable lists the programs of the repository that can run here, from the software installed (Odoo, nginx, Proxmox, YunoHost, Linux), without starting any program.
+- Reason for the request: many programs run on a desktop Linux when their software is installed, and the administrator wants to see at a glance which ones apply to a machine.
+- Changes: new option --applicable (rlq.sh), with a table APPLICABLE_TABLE (program and platform), platform_present (presence of the software), platform_label (names). Programs not in the table are listed as unclassified. Help line added in alphabetical order. Files: rlq.sh, CHANGELOG.md, nginx-tools-tests/test_rlq_applicable.py (new).
+- Bugs fixed: none.
+- Safeguards and edge cases: only the presence of the software is checked, not that a service works; nothing is started; a program that is not in the repository is not listed; BBB has no program in the table yet (the BBB helper is used by several programs, the mapping is not declared).
+- Checks performed: bash -n rlq.sh; shellcheck -x rlq.sh (no report); test_rlq_applicable.py: 5 tests OK.
+- Action required: aucune. Run rlq.sh --applicable on each machine after git pull. Tell the maintainer which unclassified programs should get a platform in the table.
+
 ### 1.6.20261211.172812 - Option --config-merge (the common option of the suite)
 
 - Title: rlq.sh takes the common option --config-merge, like the other programs.
