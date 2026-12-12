@@ -1,6 +1,6 @@
 # nginx-log-audit.sh - nginx log report, investigations, bans
 
-Reads the nginx access logs (the site log of `dev`, `lab` or `prod`; default: the detected profile) and produces a numbered report: robots, refusals, attacks, sensitive-file probes, bursts, parallel requests, rotated identities, followed by a proposal to ban offenders. It keeps a reading position, so each run analyses **what is new** (`--full-history` re-reads the active file, `--full-history-all` the whole history with rotations).
+Reads the nginx access logs (the site log of `dev`, `lab` or `prod`; default: the detected profile) and produces a numbered report: robots, refusals, attacks, sensitive-file probes, bursts, parallel requests, rotated identities, followed by a proposal to ban offenders. It keeps a reading position, so each run analyses **what is new** (`--history-active` re-reads the active file, `--history-all` the whole history with rotations).
 
 ```bash
 nginx-log-audit.sh prod                    # report, then offer bans
@@ -132,8 +132,8 @@ Options (in alphabetical order):
   --format                     table format for --table: text (default) or csv
   -h, --help                   show this help and exit
   --import-bans FILE|-         import bans (- : standard input); preview, then confirmation
-  --full-history                       analyse the whole active file (not only what is new since the last run)
-  --full-history-all                   analyse the whole history, rotations included
+  --history-active                       analyse the whole active file (not only what is new since the last run)
+  --history-all                   analyse the whole history, rotations included
   --investigate IP [IP...]     full investigation (whole history, block owner, VPN or Tor), then verdict and recommendation; several IPs: summary
                                and the active Odoo accounts during its requests (PostgreSQL database, read-only)
   --ip ADDRESS                 limit the report to one address

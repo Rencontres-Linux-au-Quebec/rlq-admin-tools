@@ -21,7 +21,7 @@ nginx-log-audit.sh prod --last 24 --no-prompt   # rapport des 24 dernières heur
 nginx-log-audit.sh --stats --details             # statistiques : codes, adresses, identités des robots
 nginx-log-audit.sh --investigate 203.0.113.7     # enquête sur une adresse : tout l'historique et le propriétaire du bloc (RDAP)
 nginx-log-audit.sh --evidence 203.0.113.7        # preuves pour et contre un bannissement, en lecture seule
-nginx-log-audit.sh --full-history-all                    # analyser tout l'historique, rotations comprises
+nginx-log-audit.sh --history-all                    # analyser tout l'historique, rotations comprises
 ```
 
 Le rapport est numéroté : chaque section indique ce qu'elle a trouvé et pourquoi c'est signalé. Une adresse n'est jamais bannie par la simple lecture du rapport.
@@ -215,8 +215,8 @@ Options (par ordre alphabétique) :
   --format                     format du tableau de --table : text (défaut) ou csv
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
-  --full-history                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
-  --full-history-all                   analyser tout l'historique, rotations comprises
+  --history-active                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
+  --history-all                   analyser tout l'historique, rotations comprises
   --investigate IP [IP...]     enquête complète (tout l'historique, propriétaire du bloc, VPN ou Tor), puis verdict et recommandation ; plusieurs IP : synthèse
                                et les comptes Odoo actifs pendant ses requêtes (base PostgreSQL, lecture seule)
   --ip ADDRESS                 limiter le rapport à une adresse

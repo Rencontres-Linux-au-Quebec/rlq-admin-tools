@@ -10185,14 +10185,14 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
-### 2.142.20261211.212956 - Options --init and --init-all renamed --full-history and --full-history-all
+### 2.142.20261211.215429 - Options --init and --init-all renamed --history-active and --history-all
 
-- Title: rename --init to --full-history and --init-all to --full-history-all.
-- Reason: the administrator asked for one option name per task across all programs. --init here means "analyse the whole active file", the same task as --full-history in app-log-check.py. The -all variant gets the matching suffix.
-- Changes: nginx-log-audit.sh: new options --full-history and --full-history-all (same actions). --init and --init-all are still accepted; each prints a deprecation warning on stderr. Usage, help, comments, messages (including the "(--full-history actif ...)" line) updated. doc/fr and doc/en 02-nginx-log-audit.md, the nginx-log-audit.conf.example files (fr, en) and lang/nginx-log-audit.en.po updated. Tests test_nginx_log_audit.py, test_multi_app.py and test_nginx_log_audit_yunohost.py use the new names.
+- Title: rename --init to --history-active and --init-all to --history-all.
+- Reason: the administrator asked for one option name per task across all programs. --init reads the active log file (usually the file started at midnight, from its first line). --init-all reads every log file on disk, rotated and compressed ones included, so "all" describes the scope better than "full". "active" and "all" make the scope visible in the name.
+- Changes: nginx-log-audit.sh: new options --history-active (same action as the former --init) and --history-all (same action as the former --init-all). --init and --init-all are still accepted; each prints a deprecation warning on stderr pointing to the new name. Usage, help, comments and messages updated. doc/fr and doc/en 02-nginx-log-audit.md, the nginx-log-audit.conf.example files (fr, en) and lang/nginx-log-audit.en.po updated. Tests test_nginx_log_audit.py, test_multi_app.py and test_nginx_log_audit_yunohost.py use the new names.
 - Bugs fixed: none.
-- Guards and edge cases: --init-all is recognised before --init in the parser (exact match, so no overlap). The old names keep their effect, so existing aliases and scripts keep working. The saved position is not changed by the rename.
-- Checks performed: bash -n and ShellCheck 0.11.0 (0 finding); --init prints the warning and the version line; test modules test_nginx_log_audit, test_multi_app and test_nginx_log_audit_yunohost: results in the PR description.
+- Guards and edge cases: --history-all is matched exactly, so it does not overlap with --history-active. The old names keep their effect, so existing aliases and scripts keep working. The saved position is not changed by the rename.
+- Checks performed: bash -n and ShellCheck 0.11.0 (0 finding); --init and --init-all print the warning; test_nginx_log_audit: 176 tests, the same 95 failures as on main without this change (sandbox environment), so no new failure; test_nginx_log_audit_yunohost and test_multi_app: the same failures as on main.
 - Action required: none. Scripts that call --init or --init-all should use the new names.
 
 ### 2.141.20261209.204554 - --unban-recommended: justification shown before the durable ban question

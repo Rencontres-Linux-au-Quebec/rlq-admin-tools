@@ -72,8 +72,8 @@
 #   --fail2ban            état des jails et historique des bannissements de fail2ban
 #   --format FORMAT       table format for --table: text (default) or csv
 #   --import-bans FILE|-  importer des bannissements (- : entrée standard)
-#   --full-history                analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
-#   --full-history-all            analyser tout l'historique, rotations comprises
+#   --history-active                analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
+#   --history-all            analyser tout l'historique, rotations comprises
 #   --investigate IP [IP...]  enquête complète (tout l'historique, propriétaire du bloc, VPN ou Tor), puis verdict et recommandation ; plusieurs IP : synthèse
 #   --ip ADDRESS          limiter le rapport à une adresse
 #   --last HOURS          limiter toutes les sections aux HOURS dernières heures

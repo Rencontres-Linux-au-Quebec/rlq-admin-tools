@@ -65,7 +65,7 @@ class Base(unittest.TestCase):
 class JournauxParDomaine(Base):
 
     def test_tous_les_domaines_lus_et_tries(self):
-        rc, sortie = self.lancer("--full-history", "--no-prompt")
+        rc, sortie = self.lancer("--history-active", "--no-prompt")
         self.assertNotIn("impossible de lire", sortie)
         self.assertEqual(rc, 0, sortie[-2000:])
         self.assertIn("Rapport nginx", sortie)
@@ -75,7 +75,7 @@ class JournauxParDomaine(Base):
         self.assertEqual(heures, sorted(heures))
 
     def test_lignes_nouvelles_suivies_par_fichier(self):
-        self.lancer("--full-history", "--no-prompt")
+        self.lancer("--history-active", "--no-prompt")
         self.ecrire("nuage.exemple.org-access.log",
                     '9.9.9.9 - - [05/Dec/2026:09:05:00 -0500] "GET /.env HTTP/1.1" 302 1 "-" "x"\n', "a")
         rc, sortie = self.lancer("--no-prompt")
