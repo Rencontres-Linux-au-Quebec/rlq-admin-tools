@@ -757,7 +757,7 @@ class SetupNginxOdoo(BaseNginxHardening):
 
     def test_hsts_empirique_a_travers_les_include(self):
         """1.14 : l'analyse statique croyait que « nginx -T » développe les include — faux [FAIL] et faux « sans nom »."""
-        e10 = self.etape(self.setup(), 10)
+        e10 = self.etape(self.setup(), 10).split("--- 10 ter)")[0]     # 10 ter (certificat, post-quantique) : dépend de l'hôte, pas de HSTS
         self.assertIn("HSTS présent — www.rencontres-linux.quebec", e10)
         self.assertIn("HSTS présent — odoo18.rencontres-linux.quebec (HTTP 301, max-age=300s", e10)
         self.assertIn("http-seulement.example : aucune réponse HTTPS", e10)      # name in compact line (fixed in 1.14)

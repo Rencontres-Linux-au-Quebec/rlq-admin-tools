@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.162.20261212.111934"
+readonly SCRIPT_VERSION="2.163.20261212.132839"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -4652,7 +4652,7 @@ echo
 # tells whether nginx accepts it. Diagnostic only: never edits a file.
 tls_controler_nom() {
     local nom="$1" sortie code grp grp_pq feuille fin nb_certs pq_ok=0
-    sortie=$(timeout 15 openssl s_client -connect 127.0.0.1:443 -servername "$nom" -verify_hostname "$nom" \
+    sortie=$(timeout --foreground 15 openssl s_client -connect 127.0.0.1:443 -servername "$nom" -verify_hostname "$nom" \
         -CAfile /etc/ssl/certs/ca-certificates.crt -showcerts </dev/null 2>&1) || true
     code=$(sed -n 's/^ *Verify return code: *//p' <<<"$sortie" | tail -n 1)
     if [[ -z "$code" ]]; then
@@ -4685,7 +4685,7 @@ tls_controler_nom() {
     if [[ "$grp" == "X25519MLKEM768" ]]; then
         pq_ok=1
     elif openssl list -tls-groups 2>/dev/null | grep -q 'X25519MLKEM768'; then
-        grp_pq=$(timeout 15 openssl s_client -connect 127.0.0.1:443 -servername "$nom" -groups X25519MLKEM768 </dev/null 2>&1 \
+        grp_pq=$(timeout --foreground 15 openssl s_client -connect 127.0.0.1:443 -servername "$nom" -groups X25519MLKEM768 </dev/null 2>&1 \
             | sed -n 's/^ *Negotiated TLS1.3 group: *//p' | head -n 1) || grp_pq=""
         [[ "$grp_pq" == "X25519MLKEM768" ]] && pq_ok=1
     fi

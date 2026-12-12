@@ -155,6 +155,7 @@ class HstsRedirection(EnvTest):
         """2.15 : HSTS est enregistré par le navigateur sur la réponse finale : redirection sans HSTS mais arrivée avec
         → conforme ([OK]), ni avertissement ni échec (cas réel de BBB de PROD : « / » → /rooms/…/join)."""
         bloc = self.lancer(True)
+        bloc = bloc.split("--- 10 ter)")[0]          # 10 ter (certificat, post-quantique) dépend de l'hôte et de son openssl : testé à part
         self.assertIn("HSTS présent — bbb3.exemple.org (la redirection HTTP 301 n'en porte pas, mais la page d'arrivée /b l'envoie : max-age=31536000", bloc)
         self.assertNotIn("[FAIL]", bloc)
         self.assertNotIn("[ATTN]", bloc)
