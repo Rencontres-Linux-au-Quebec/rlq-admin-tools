@@ -145,7 +145,7 @@ class TestEtapeScript(unittest.TestCase):
             texte = f.read()
         self.assertIn("--- 10 ter) Chaîne de certificat et échange de clés post-quantique (TLS) ---", texte)
         self.assertIn("tls_controler_nom \"$tls_nom\"", texte)
-        self.assertIsNotNone(re.search(r'SCRIPT_VERSION="2\.160\.\d{8}\.\d{6}"', texte))
+        self.assertIsNotNone(re.search(r'SCRIPT_VERSION="2\.16\d\.\d{8}\.\d{6}"', texte))
 
 
 if __name__ == "__main__":

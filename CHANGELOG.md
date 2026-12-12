@@ -7685,6 +7685,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.161.20261212.110203 - Step 10 quater: SSH post-quantum key exchange and host keys checked
+
+- Title: new step 10 quater checks the SSH key exchange offered by sshd and the host keys.
+- Reason for the request: the administrator asked the same question as for TLS, for the SSH keys.
+- Changes: new function ssh_controler_pq, run by step 10 quater after step 10 ter. It reads the effective configuration (sshd -T): kexalgorithms must offer mlkem768x25519-sha256 (OpenSSH 10.0 and newer) or sntrup761x25519-sha512 (OpenSSH 9.0 and newer); it warns when only sntrup is offered or when no post-quantum exchange is offered. It then reads each host key (hostkey lines of sshd -T) with ssh-keygen -lf: RSA under 3072 bits and DSA are warned, a missing or unreadable key is warned, other types are reported. The version of OpenSSH is shown. Files: nginx-hardening.sh, nginx-tools-tests/test_nginx_hardening_ssh.py (new), nginx-tools-tests/test_nginx_hardening_tls.py (version check widened to 2.16x), lang/nginx-hardening.en.po (new entries), CHANGELOG.md.
+- Bugs fixed: none (new check).
+- Safeguards and edge cases: no sshd or no root (empty sshd -T output): a warning, no verdict. The authentication keys of the accounts are not read: the note says they stay classical. Diagnostic only: sshd_config and the keys are never edited.
+- Checks performed: bash -n nginx-hardening.sh; shellcheck -x nginx-hardening.sh (no report); test_nginx_hardening_ssh.py: 7 tests OK (fake sshd, ssh and ssh-keygen: hybrid offered, sntrup only, none offered, RSA 2048 warned, RSA 4096 accepted, unreadable key, step present); test_nginx_hardening_tls.py: 10 tests OK; test_i18n and test_conventions: no new failure.
+- Action required: on the PROD server, after git pull, nginx-hardening.sh --check (as root, so that sshd -T reads the whole configuration) and read the step 10 quater lines. If a KexAlgorithms directive exists in /etc/ssh/sshd_config or sshd_config.d/, it decides the list: remove the directive to get the OpenSSH default, or add mlkem768x25519-sha256 to it.
+
 ### 2.160.20261212.103850 - Step 10 ter: certificate chain and post-quantum key exchange checked for each HTTPS name
 
 - Title: new step 10 ter checks, for each name served over HTTPS, the certificate chain and whether nginx accepts the post-quantum hybrid key exchange X25519MLKEM768.

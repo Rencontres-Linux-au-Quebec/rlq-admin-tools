@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.160.20261212.103850"
+readonly SCRIPT_VERSION="2.161.20261212.110203"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -4733,6 +4733,58 @@ else
     fi
     echo "  Note : les certificats restent classiques (RSA ou ECDSA). Le post-quantique ici protège les échanges déjà chiffrés (récolte pour déchiffrement ultérieur), pas l'identité du serveur."
 fi
+echo
+
+# ssh_controler_pq (2.161): the key exchange offered by sshd (effective configuration, sshd -T) and the host keys. OpenSSH 10.0 and
+# newer offer the hybrid post-quantum exchange mlkem768x25519-sha256; sntrup761x25519-sha512 is offered since OpenSSH 9.0. The
+# authentication keys of the accounts (ed25519, ecdsa, rsa) stay classical. Diagnostic only: never edits a file.
+ssh_controler_pq() {
+    local kex hks hk ligne bits type ver
+    if ! command -v sshd >/dev/null 2>&1; then
+        warn "sshd introuvable : clés SSH non contrôlées."
+        return 0
+    fi
+    ver=$(ssh -V 2>&1 | head -n 1) || ver=""
+    echo "  Version : ${ver:-OpenSSH inconnu}"
+    kex=$(sshd -T 2>/dev/null | awk '$1 == "kexalgorithms" {print $2}') || kex=""
+    if [[ -z "$kex" ]]; then
+        warn "sshd -T ne donne pas la liste des échanges de clés (droits root requis ?)."
+    elif grep -q 'mlkem768x25519-sha256' <<<"$kex"; then
+        pass "SSH : échange de clés POST-QUANTIQUE offert (mlkem768x25519-sha256)."
+    elif grep -q 'sntrup761x25519-sha512' <<<"$kex"; then
+        warn "SSH : échange post-quantique sntrup761x25519-sha512 offert, mais pas mlkem768x25519-sha256 (OpenSSH 10.0 ou plus récent). Retirer la directive KexAlgorithms qui l'exclut si elle n'est pas voulue."
+    else
+        warn "SSH : aucun échange de clés post-quantique offert. OpenSSH 10.0 propose mlkem768x25519-sha256 : vérifier la directive KexAlgorithms de sshd_config et sshd_config.d/."
+    fi
+    hks=$(sshd -T 2>/dev/null | awk '$1 == "hostkey" {print $2}') || hks=""
+    while IFS= read -r hk; do
+        [[ -z "$hk" ]] && continue
+        if [[ ! -r "$hk" ]]; then
+            warn "Clé d'hôte SSH absente ou illisible : $hk"
+            continue
+        fi
+        ligne=$(ssh-keygen -lf "$hk" 2>/dev/null) || ligne=""
+        bits=$(awk '{print $1}' <<<"$ligne")
+        type=$(awk '{print $NF}' <<<"$ligne" | tr -d '()')
+        case "$type" in
+            RSA)
+                if [[ "$bits" =~ ^[0-9]+$ ]] && (( bits < 3072 )); then
+                    warn "Clé d'hôte RSA de $bits bits ($hk) : 3072 au minimum, 4096 recommandé, ou une clé ed25519."
+                else
+                    pass "Clé d'hôte RSA de ${bits:-?} bits ($hk)."
+                fi ;;
+            DSA)
+                warn "Clé d'hôte DSA ($hk) : algorithme faible, à remplacer par ed25519." ;;
+            "")
+                warn "Clé d'hôte non lisible par ssh-keygen : $hk" ;;
+            *)
+                pass "Clé d'hôte $type (${bits:-?} bits) : $hk." ;;
+        esac
+    done <<< "$hks"
+    echo "  Note : les clés d'authentification des comptes restent classiques. L'échange post-quantique protège la session, pas l'identité des comptes."
+}
+echo "--- 10 quater) Clés SSH : échange de clés post-quantique et clés d'hôte ---"
+ssh_controler_pq
 echo
 
 if ! [[ "$LOG_RETENTION_MONTHS" =~ ^[0-9]+$ ]] || (( LOG_RETENTION_MONTHS < 1 || LOG_RETENTION_MONTHS > 24 )); then
