@@ -544,8 +544,11 @@ msgstr "the password goes over HTTPS: with Cloudflare, the SSL/TLS mode must be 
 msgid ") : renuméroter ou supprimer l'autre ligne"
 msgstr "): renumber or delete the other line"
 
-msgid ".sh --init cree la configuration a partir du modele."
-msgstr ".sh --init creates the configuration from the template."
+msgid ".sh --create-config cree la configuration a partir du modele."
+msgstr ".sh --create-config creates the configuration from the template."
+
+msgid "            crée la configuration depuis le modèle (ancien nom : --init, toujours accepté)"
+msgstr "            create the configuration from the template (old name: --init, still accepted)"
 
 msgid "Fusion refusée, rien n'est modifié : corriger d'abord ces problèmes, puis relancer --config-merge (--check pour vérifier)."
 msgstr "Merge refused, nothing is changed: fix these problems first, then run --config-merge again (--check to verify)."

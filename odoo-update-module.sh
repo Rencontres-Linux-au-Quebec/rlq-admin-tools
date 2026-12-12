@@ -120,7 +120,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.15.20261210.205956"
+readonly SCRIPT_VERSION="2.16.20261211.224614"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -425,6 +425,7 @@ trouver_base() {
         DB=$(base_des_processus)
         if [[ -n "$DB" ]]; then detail "base lue dans les processus PostgreSQL : $DB"; fi
     fi
+    # shellcheck disable=SC2009  # ps (not pgrep) is deliberate: the test suite simulates the postgres processes through a mocked ps
     [[ -n "$DB" ]] || { if ps -eo args= 2>/dev/null | grep -q '^postgres: '; then ko "base introuvable : ni --db, ni « -d » dans la commande du service, ni db_name dans la configuration d'Odoo"; else ko "Odoo et PostgreSQL ne tournent pas : la base ne peut pas être lue dans les processus PostgreSQL. Indiquer --db NOM, ou db_name dans la configuration d'Odoo"; fi; exit 1; }
     [[ "$DB" =~ ^[A-Za-z0-9_.-]+$ ]] || { ko "nom de base invalide : « $DB »"; exit 1; }
 }
@@ -1648,9 +1649,9 @@ WantedBy=multi-user.target"
     if [[ -e ${ODOO_UPDATE_MODULE_UNITS:-/etc/systemd/system}/odoo-update-module-stop.service ]]; then attn "ancienne unité odoo-update-module-stop.service présente : la retirer (systemctl disable --now odoo-update-module-stop.service ; supprimer /etc/systemd/system/odoo-update-module-stop.service ; systemctl daemon-reload) pour ne pas avoir deux unités d'attente"; fi     # 2.11: renamed unit
     etape "Service d'attente d'activité faible : $NOM_SERVICE_ARRET"
     detail "unité à écrire dans $fichier :"
-    sed 's/^/      /' <<< "$contenu"
+    while IFS= read -r ligne; do printf '      %s\n' "$ligne"; done <<< "$contenu"
     detail "ordre d'arrêt pour $SERVICE, drop-in $dropin :"
-    sed 's/^/      /' <<< "$contenu_dropin"
+    while IFS= read -r ligne; do printf '      %s\n' "$ligne"; done <<< "$contenu_dropin"
     if (( DO_DRY_RUN )); then sim "écrire $fichier et $dropin, systemctl daemon-reload, systemctl enable --now $NOM_SERVICE_ARRET"; return 0; fi
     if [[ -r "$fichier" ]]; then actuel=$(cat "$fichier"); fi
     if [[ -r "$dropin" ]]; then actuel_dropin=$(cat "$dropin"); fi     # 2.15: the drop-in is compared on its own: an up-to-date unit can lack it
@@ -1667,12 +1668,13 @@ WantedBy=multi-user.target"
             *) ko "installation annulée, rien n'a été écrit"; return 1 ;;
         esac
         if [[ "$actuel" != "$contenu" ]]; then
-            mkdir -p "${fichier%/*}" && printf '%s\n' "$contenu" > "$fichier" || { ko "écriture impossible : $fichier"; return 1; }
+            if ! { mkdir -p "${fichier%/*}" && printf '%s\n' "$contenu" > "$fichier"; }; then ko "écriture impossible : $fichier"; return 1; fi
             chmod 644 "$fichier"
             ok "unité écrite : $fichier"
         fi
         if [[ "$actuel_dropin" != "$contenu_dropin" ]]; then
-            mkdir -p "$dropin_dir" && printf '%s\n' "$contenu_dropin" > "$dropin" || { ko "écriture impossible : $dropin"; return 1; }     # 2.12: Odoo stops before nginx
+            # 2.12: Odoo stops before nginx
+            if ! { mkdir -p "$dropin_dir" && printf '%s\n' "$contenu_dropin" > "$dropin"; }; then ko "écriture impossible : $dropin"; return 1; fi
             ok "ordre d'arrêt écrit : $dropin (nginx reste démarré jusqu'à l'arrêt de $SERVICE)"
         fi
     fi

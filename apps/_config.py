@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.17.20261208.135316"
+__version__ = "1.18.20261211.224614"
 OUI = ("1", "true", "yes", "oui", "on", "vrai")
 NON = ("0", "false", "no", "non", "off", "faux", "")
 # 1.9: values are written in English only; these old French values are still read (same meaning), with a warning (valeurs_francaises).
@@ -401,7 +401,8 @@ def verifier_valeur(cle, valeur, base_existe=None):
         if not (valeur.isdigit() and 1 <= int(valeur) <= 65535):
             return _traduit(TEXTES_VALEUR["port"])
     elif nom.endswith(ENTIERS) or "_KEEP_" in nom:
-        if not valeur.isdigit():
+        # 2.x: MIN is a yes/no setting of app-log-live ("_MIN" suffix): a yes/no value is not an integer error (defauts_options checks its type)
+        if not valeur.isdigit() and booleen(valeur, None) is None:
             return _traduit(TEXTES_VALEUR["entier"])
     elif nom.endswith(("_FILE", "_CONF")):
         if not os.path.isfile(valeur):

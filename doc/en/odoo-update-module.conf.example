@@ -38,14 +38,14 @@
 #MODULES=rlq_*
 # Copies des modules AVANT chaque mise à jour (.tar.gz, droits 700, les 10 dernières gardées) : base du retour arrière
 #MODULES_BACKUP_DIR=/var/backups/odoo-update-module
+# NGINX_SERVICE: web server service, kept up until Odoo has stopped (--install-service; default nginx.service)
+#NGINX_SERVICE=nginx.service
 # configuration d'Odoo (--odoo-conf) ; vide : config.conf du dossier du service, sinon emplacements connus (défaut : config.conf du dossier du service)
 #ODOO_CONF=
 # dossier d'Odoo ; vide : WorkingDirectory= du service (défaut : WorkingDirectory= du service)
 #ODOO_DIR=
 # --restart-postgresql: systemd service of PostgreSQL restarted between the stop and the start of Odoo
 #PG_SERVICE=postgresql
-# NGINX_SERVICE: web server service, kept up until Odoo has stopped (--install-service; default nginx.service)
-#NGINX_SERVICE=nginx.service
 # read-only POST requests in addition to the known ones (sign-in, access checks, probes; regular expression of the
 # addresses, without the first "/", e.g. my_module/status|other/list): ignored, they neither delay nor cancel the update
 #READ_REQUESTS=
@@ -56,6 +56,8 @@
 #RUN_USER=
 # service systemd d'Odoo (--service) ; vide (défaut) : détection automatique parmi les unités erplibre* et odoo*, sinon erplibre_erplibre.service
 #SERVICE=
+# SHUTDOWN_WAIT_SEC: maximum wait for a quiet site before the system shuts down, in seconds (service of --install-service; default 180; a warning is shown above 1500)
+#SHUTDOWN_WAIT_SEC=180
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #THEME=0
 # durée maximale de la mise à jour, en secondes (--timeout) ; au-delà, le processus est tué
@@ -77,8 +79,6 @@
 # --check-activity : state of the site now (visitors, HTTP writes, PostgreSQL), changes nothing: exit 0 = quiet, 3 = busy
 # --wait-sec: maximum wait for a quiet site, in seconds (0 = a single check); empty (default): delays by profile
 #WAIT_SEC=
-# SHUTDOWN_WAIT_SEC: maximum wait for a quiet site before the system shuts down, in seconds (service of --install-service; default 180; a warning is shown above 1500)
-#SHUTDOWN_WAIT_SEC=180
 # préchauffer le cache d'Odoo après le redémarrage (odoo-warmup.py : pages publiques, derniers événements et sondages, administration) ; no = --no-warmup
 #WARMUP=yes
 # a write of the Odoo administration (call_kw: web_save, action_...) over for more than N seconds no longer blocks the update, unless a
@@ -91,11 +91,16 @@
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : aucune clé ici) ---
 # Les voici, pour mémoire (« odoo-update-module.sh --help » donne le détail). Elles se donnent sur la ligne de commande, jamais dans ce fichier.
 #   --changelog          affiche le journal des modifications
+#   --check-order      check the start and stop order of the services; read only, nothing is changed
 #   --config-merge       Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
 #   --dry-run            montrer ce qui serait fait (service, base, modules, commandes), sans rien arrêter ni écrire
+#   --fix-order        fix the stop order (unit and Odoo drop-in), then check it again; asks for confirmation (--yes: no question)
 #   --force              continuer malgré un Odoo lancé à la main (il est alors ignoré, pas arrêté)
 #   --i18n-overwrite     replace the translations already loaded in the database with those of the .po files of the modules (Odoo option --i18n-overwrite)
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
+#   --stop-only        stop Odoo cleanly WITHOUT restarting it (after waiting for a quiet site); no module is touched
+#   --stop-postgresql  like --stop-only, and also stops PostgreSQL after Odoo; nothing is restarted
+#   --uninstall-servicedisable and remove the clean-stop service written by --install-service; asks for confirmation (--yes: no question)
 #   --verbose            afficher chaque commande externe exécutée (systemctl, runuser, odoo, ss)
 #   --version            affiche la version et quitte
 

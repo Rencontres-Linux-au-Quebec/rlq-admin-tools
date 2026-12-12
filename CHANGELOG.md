@@ -89,6 +89,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.37.20261211.224614 - Model keys in alphabetical order
+
+- Reason: test_cles_modeles failed: in doc/en and doc/fr pve-security-audit.conf.example, DEBSECAN_INSTALL, VAR_MIN_FREE_MB, RESTART_EXCLUDE and RESTART_AUTO were out of alphabetical order.
+- Changes: doc/en and doc/fr pve-security-audit.conf.example: keys moved to alphabetical order, values and comments unchanged. doc/conf-history/pve-security-audit.history regenerated. pve-security-audit.py: version only.
+- Bugs fixed: symptom: alphabetical-order test failure on the two models. Diagnosis: keys added at the end of the list. Fix: reordered.
+- Guards and edge cases: the program reads keys by name, so the order has no effect on its behaviour.
+- Checks: test_cles_modeles, test_config_commune history test for pve-security-audit.
+- Action required: none.
+
 ### 1.36.20261211.170828 - Calls rlq.sh --install
 
 - Title: the PATH and alias check runs `rlq.sh --install`.
@@ -1044,6 +1053,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-health-check.py
 
+### 2.43.20261211.224614 - English message placeholder and French catalogue in step
+
+- Reason: test_i18n reported a French word in the English code of app-health-check.py: the placeholder {nom} of the ODOO_DB error message matched the French word "nom".
+- Changes: app-health-check.py: the placeholder of the ODOO_DB error message renamed {database} (the text rendered is the same). lang/app-health-check.fr.po: msgid and msgstr updated to the new placeholder.
+- Bugs fixed: symptom: test_catalogue_de_chaque_programme_python failed. Diagnosis: a false positive on the placeholder, and the catalogue key was the old text. Fix: placeholder renamed, catalogue aligned.
+- Guards and edge cases: the msgid must equal the code string, or the translation lookup fails; test_i18n checks both sides.
+- Checks: test_i18n (36 tests, all pass).
+- Action required: none.
+
 ### 2.42.20261211.165855 - Important messages in bold red, translated warning prefix
 
 - Title: configuration warnings and the startup error are shown in bold red on a terminal.
@@ -1258,6 +1276,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-check.py
 
+### 2.34.20261211.224614 - French catalogue in step with --help (LOGIN_MAX, LOGIN_TIMEOUT)
+
+- Reason: test_i18n reported an entry of lang/app-log-check.fr.po absent from the code: the --config help text had gained LOGIN_MAX and LOGIN_TIMEOUT, but the catalogue still had the old text.
+- Changes: lang/app-log-check.fr.po: msgid and msgstr updated to the current --config help text. app-log-check.py: version only. doc/conf-history/app-log-check.history regenerated (the model text changed without a history entry).
+- Bugs fixed: symptom: catalogue test failure. Diagnosis: stale catalogue entry. Fix: updated.
+- Guards and edge cases: the translation is used only when the text matches exactly; the French output is the translated text.
+- Checks: test_i18n, test_config_commune history test for app-log-check.
+- Action required: none.
+
 ### 2.33.20261211.215454 - Option --init renamed --history-all
 
 - Title: rename --init to --history-all, the option that analyses the whole available history.
@@ -1382,6 +1409,15 @@ Earlier history was archived outside this repository when this file was created.
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.34.20261211.224614 - Help options in alphabetical order
+
+- Reason: test_conventions (AideTriee) failed: --uninstall-timer and --report-err were out of alphabetical order in --help.
+- Changes: collect-all-advise.sh: help text only. --report-err moved after --program, --uninstall-timer moved after --theme. No option, default or behaviour changed.
+- Bugs fixed: symptom: alphabetical-order test failure on --help. Diagnosis: the two lines were added at the end of their group. Fix: the lines were moved.
+- Guards and edge cases: none needed, the parser is unchanged.
+- Checks: test_conventions.AideTriee (passes), shellcheck (0 warnings), bash -n.
+- Action required: none.
 
 ### 1.33.20261211.163009 - Configuration value check at start
 
@@ -6868,6 +6904,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.16.20261211.224614 - Test suite fixes: ShellCheck, model options and key order, French start-stop page name
+
+- Reason: run-all.sh of 2026-12-11 failed on ShellCheck (SC2009, SC2001 x2, SC2015 x2), on the model tests (five options missing from the model, keys out of alphabetical order, history not up to date) and on test_docs (the French start-stop page had a different slug from the English one).
+- Changes: odoo-update-module.sh: the indentation of the printed unit and drop-in is done by a read loop instead of sed (same output); the two "A && B || C" write checks are if-blocks (same message and exit 1 on failure); the ps call of the postgres check is kept on purpose, with a ShellCheck directive, because the test suite simulates ps. doc/en and doc/fr odoo-update-module.conf.example: --check-order, --fix-order, --stop-only, --stop-postgresql and --uninstall-service listed; keys in alphabetical order (NGINX_SERVICE, SHUTDOWN_WAIT_SEC). doc/conf-history/odoo-update-module.history regenerated. doc/fr/31-ordre-demarrage-arret.md renamed doc/fr/31-start-stop-order.md, the slug of the English page, so the two pages pair up.
+- Bugs fixed: symptom: ShellCheck reported 5 warnings on this file; test_toutes_les_options_sont_dans_le_modele, test_cles_modeles, test_historique_contient_les_modeles_actuels and test_docs failed. Diagnosis: the options and keys were added without updating the model, the history and the page slug. Fix: the lines above.
+- Guards and edge cases: no change of the postgres detection (ps is still used, as the tests expect). The write fallbacks keep their exit code 1 and their message. The read loop prints empty lines the same way sed did.
+- Checks: shellcheck on odoo-update-module.sh (0 warnings), bash -n, test_config_defaut, test_cles_modeles, test_config_commune, test_docs, test_i18n. Not fixed here: two tests of test_odoo_update_module (test_erreurs_apres_le_demarrage_retour_arriere_automatique, test_site_occupe_attente_puis_mise_a_jour_quand_il_devient_calme) also fail on main in the sandbox used for this change; they need the reference server to be compared.
+- Action required: none.
+
 ### 2.15.20261210.205956 - Start and stop order check: --check-order and --fix-order
 
 - Reason: on odoo-dev the shutdown wait unit had no After= for nginx and erplibre had no drop-in, so nginx could stop about 3 minutes before Odoo while a visitor was still connected (2026-12-10 shutdown logs). The administrator asked for a program that checks that all services start and stop in the right order, and fixes what is wrong.
@@ -9355,6 +9400,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.71.20261211.224614 - Translation of the --create-config messages
+
+- Reason: test_i18n reported two French fragments without an English entry: the help line "crée la configuration ... (ancien nom : --init ...)" and the tip that still named --init.
+- Changes: lang/nginx-link-page.en.po: new entry for the --create-config help line; the tip entry now says --create-config. nginx-link-page.sh: version only.
+- Bugs fixed: symptom: catalogue test failure. Diagnosis: the option was renamed in the code (1.70) but the tip's English entry still had the old option. Fix: entries updated.
+- Guards and edge cases: the entries are matched on exact fragments, so the spacing of the help line is kept in the msgid.
+- Checks: test_i18n (36 tests, all pass).
+- Action required: none.
+
 ### 1.70.20261211.195000 - Option --create-config replaces --init
 
 - Title: rename --init to --create-config, the same name as the other programs use for creating a configuration.
@@ -10194,6 +10248,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.146.20261212.101538 - Help option order: --import-bans after --history-all
+
+- Reason: test_conventions (AideTriee) failed: --import-bans was listed before --history-active and --history-all.
+- Changes: nginx-log-audit.sh: help text only, the --import-bans line moved after --history-all. No option or behaviour changed. doc/conf-history/nginx-log-audit.history regenerated (the model text changed without a history entry).
+- Bugs fixed: symptom: alphabetical-order test failure on --help. Diagnosis: the line was placed before the history options. Fix: moved.
+- Guards and edge cases: the option parser is unchanged, so --import-bans and the history options keep their behaviour.
+- Checks: test_conventions.AideTriee (passes), test_config_commune history test for nginx-log-audit, shellcheck (0 warnings), bash -n.
+- Action required: none.
 
 ### 2.145.20261211.230832 - --investigate: SSH attempts shown and counted in the score
 
@@ -12599,6 +12662,15 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_config.py
+
+### 1.18.20261211.224614 - A yes/no value of a setting named *_MIN is no longer an integer error
+
+- Reason: test_reglages_bannis_limites.test_relecture_des_valeurs_ecrites reported "MIN=no (entier attendu, 0 ou plus)". MIN is a yes/no setting of app-log-live (--min), but the name rule for integers (suffix _MIN) also applied to it.
+- Changes: apps/_config.py, verifier_valeur: the integer rule accepts a yes/no value (booleen). Any other value of an integer setting is still reported. The schema type check of defauts_options is unchanged, so an integer setting given yes or no is still rejected there.
+- Bugs fixed: symptom: the values written by the C key of app-log-live were re-read with a false warning on MIN. Diagnosis: the name rule _MIN (ENTIERS) matched the boolean key MIN. Fix: the rule skips yes/no values.
+- Guards and edge cases: values such as "x" or "3x" are still reported; "0" and "10" are still accepted.
+- Checks: test_reglages_bannis_limites (22 tests, all pass), test_config_commune, test_config_defaut.
+- Action required: none.
 
 ### 1.17.20261208.135316 - --history in one language
 
