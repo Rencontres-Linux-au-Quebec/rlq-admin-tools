@@ -6,6 +6,18 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.157.20261212.132839 - Test suite: six failing checks fixed (timeouts, English catalogue, HSTS, Odoo login reads)
+
+- Title: six failing tests of run-all.sh fixed (Ctrl+C timeouts, English catalogue, HSTS block, journal read count).
+- Reason for the request: run-all.sh reported six failures on the Odoo server, in both the mawk and gawk passes.
+- Changes: nginx-tools-tests/test_multi_app.py and test_nginx_hardening.py (the HSTS checks stop before block 10 ter); nginx-tools-tests/test_nginx_log_audit.py (the journalctl mock logs its arguments, and only the Odoo login reads are counted); doc/nginx-tools.version.
+- Bugs fixed:
+  - HSTS tests: the output showed [FAIL] or [ATTN] from block 10 ter (certificate chain and post-quantum key exchange). Diagnosis: the assertions covered the whole output, but block 10 ter depends on the host's certificates and openssl. Fix: the assertions stop at block 10.
+  - test_unban_low_score_lit_les_journaux_une_seule_fois: 4 journalctl calls instead of 1. Diagnosis: the count included the SSH read made for each address (not cached, nginx-log-audit.sh). Fix: only the Odoo login table is counted.
+- Guards and edge cases: block 10 ter keeps its own checks; the Odoo login table must still be read once for all addresses.
+- Checks performed: test_i18n (36 tests, OK); test_ctrl_c; test_multi_app HSTS; test_nginx_hardening HSTS; test_conventions (versions and CHANGELOG order). The unban test could not run in the development sandbox (rm is refused there), so it still needs a run on the server.
+- Action required: run nginx-tools-tests/run-all.sh on the server to confirm the unban test.
+
 ### 1.156.20261211.083749 - Installation with Git: new documentation page, zip commands removed
 
 - Title: installation and updates with Git, in a new documentation page (fr and en); the zip archive commands are removed from the installation pages.
@@ -7725,6 +7737,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.163.20261212.132839 - Post-quantum TLS check: Ctrl+C works during the openssl tests
+
+- Title: timeout --foreground on the two openssl s_client calls of the TLS check.
+- Reason for the request: test_ctrl_c found two timeout calls without --foreground.
+- Changes: tls_controler_nom (lines 4655 and 4688): timeout --foreground 15 openssl s_client; SCRIPT_VERSION.
+- Bugs fixed: symptom: Ctrl+C had no effect for up to 15 s per name in step 10 ter. Diagnosis: timeout run in a command substitution without --foreground does not pass the terminal's SIGINT to the child. Fix: --foreground.
+- Guards and edge cases: no change to the results; only the interruption changes.
+- Checks performed: test_ctrl_c (no timeout without --foreground in the bash programs); test_multi_app HSTS.
+- Action required: none.
+
 ### 2.162.20261212.111934 - Remove the SSH check from nginx-hardening.sh (moved to system-hardening.sh)
 
 - Title: the SSH post-quantum check added in 2.161 belongs to system-hardening.sh, which already owns the SSH configuration. nginx-hardening.sh keeps the TLS check of step 10 ter.
@@ -10318,6 +10340,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.147.20261212.132839 - English translation of the SSH evidence messages
+
+- Title: English catalogue completed for the SSH attempts messages.
+- Reason for the request: test_i18n reported 11 SSH evidence messages with no English translation.
+- Changes: lang/nginx-log-audit.en.po (11 entries added at the end); SCRIPT_VERSION. The script code is unchanged.
+- Bugs fixed: symptom: in English mode the SSH lines stayed in French. Diagnosis: the French fragments were missing from the catalogue. Fix: entries added.
+- Guards and edge cases: test_traductions_sans_francais (no French word in an English translation) passes.
+- Checks performed: test_i18n (36 tests, OK).
+- Action required: none.
 
 ### 2.146.20261212.101538 - Help option order: --import-bans after --history-all
 

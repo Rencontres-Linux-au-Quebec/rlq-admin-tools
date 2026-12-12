@@ -3673,3 +3673,36 @@ msgstr " no evidence found: check with nginx-log-audit.sh --investigate "
 
 msgid " --refresh avant de répondre."
 msgstr " --refresh before answering."
+
+msgid " : tentatives SSH (journal sshd)"
+msgstr " : SSH attempts (sshd journal)"
+
+msgid "  Tentatives SSH (journal de sshd, 100 jours)"
+msgstr "  SSH attempts (sshd journal, 100 days)"
+
+msgid " tentative(s) de connexion SSH refusée(s), dont "
+msgstr " SSH connection attempt(s) refused, including "
+
+msgid " sur un compte inconnu, du "
+msgstr " on an unknown account, from "
+
+msgid "    Ports visés : "
+msgstr "    Ports targeted: "
+
+msgid " (les plus visés) :"
+msgstr " (most targeted):"
+
+msgid "    Comptes essayés (les plus essayés) :"
+msgstr "    Accounts tried (most tried):"
+
+msgid " connexion(s) SSH RÉUSSIE(S) depuis cette adresse"
+msgstr " successful SSH login(s) from this address"
+
+msgid " tentatives de connexion SSH (journal sshd)"
+msgstr " SSH connection attempts (sshd journal)"
+
+msgid "connexion SSH réussie ("
+msgstr "successful SSH login ("
+
+msgid " Connexion SSH RÉUSSIE : "
+msgstr " Successful SSH login: "
