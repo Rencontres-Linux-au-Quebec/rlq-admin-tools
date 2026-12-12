@@ -169,14 +169,21 @@ class Configuration(Base):
         self.assertFalse((self.tmp / "absent.conf").exists())
         self.assertFalse((self.etc / "nginx-link-page.conf").exists())
 
-    def test_init_cree_puis_refuse_l_ecrasement(self):
+    def test_create_config_cree_puis_refuse_l_ecrasement(self):
         cible = self.tmp / "sous" / "nginx-link-page.conf"
-        r = self.lancer("--init", "-c", str(cible))
+        r = self.lancer("--create-config", "-c", str(cible))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(cible.read_text(encoding="utf-8"), EXEMPLE.read_text(encoding="utf-8"))
-        r = self.lancer("--init", "-c", str(cible))
+        r = self.lancer("--create-config", "-c", str(cible))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("existe", r.stderr)
+
+    def test_init_ancien_nom_accepte_avec_avertissement(self):
+        cible = self.tmp / "ancien" / "nginx-link-page.conf"
+        r = self.lancer("--init", "-c", str(cible))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("deprecated", r.stderr)
+        self.assertTrue(cible.exists())
 
     def test_minimal_valide(self):
         r = self.lancer("-c", str(self.conf(MINIMAL)), "--check")

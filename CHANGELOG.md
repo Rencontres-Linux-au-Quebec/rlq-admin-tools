@@ -9335,6 +9335,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.70.20261211.195000 - Option --create-config replaces --init
+
+- Title: rename --init to --create-config, the same name as the other programs use for creating a configuration.
+- Reason: the administrator asked for one option name per task across all programs. --init meant "create the configuration" here, but "analyse the whole history" in app-log-check.py and nginx-log-audit.sh.
+- Changes: nginx-link-page.sh: new option --create-config (same action as the old --init). --init is still accepted and prints a deprecation warning on stderr. The help lists --create-config in alphabetical order and mentions the old name. The missing configuration hint now suggests --create-config. doc/fr and doc/en 27-nginx-link-page.md updated. nginx-tools-tests/test_nginx_link_page.py: the creation test uses --create-config; a new test checks that --init still works with the warning.
+- Bugs fixed: none.
+- Guards and edge cases: the old name is not removed, so existing aliases, scripts and cron jobs keep working. The --create-config run still refuses to overwrite an existing file, as before.
+- Checks performed: bash -n and ShellCheck 0.11.0 on nginx-link-page.sh (0 finding); help shows --create-config once; --init prints the warning; test_nginx_link_page module: 92 tests OK.
+- Action required: none. Use --create-config in new commands; --init can be removed from scripts when convenient.
+
 ### 1.69.20261211.163009 - Configuration value check at start
 
 - Title: check the value of every configuration setting by its name, at start.
