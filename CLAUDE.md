@@ -126,3 +126,5 @@ Incident du 2026-12-09 : deux commits ont été poussés sur `fix/stats-runner-f
 - Quand une demande vise un programme, ajouter `rlq-admin-tools` à la session (`add_repo` avec `access=push`), le cloner et lire le code source avant de répondre. Si un programme n'y est pas, lister les dépôts accessibles (`list_repos`) avant de conclure qu'il manque.
 - Une pièce jointe qui contient la SORTIE d'un programme n'en est pas le code source : aller chercher le code dans le dépôt.
 - Si l'ajout du dépôt est refusé, le dire à l'utilisateur avec le nom exact du dépôt demandé, sans chercher de contournement.
+- Ne jamais affirmer qu'un programme ou un dépôt est inaccessible sans avoir appelé `list_repos` puis `add_repo`. Une sortie de test ou un message d'erreur collé (`run-all.sh`, `[ÉCHEC]`, `FAIL:`, `ERROR:`) désigne un programme de ce dépôt : l'ajouter avant toute réponse.
+- Ce fichier n'est lu qu'après le clonage du dépôt. Les règles qui doivent s'appliquer dès le début d'une session (comme l'ajout du dépôt) doivent donc aussi figurer dans les instructions du projet claude.ai.
