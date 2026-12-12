@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.38.20261212.112049"
+__version__ = "1.39.20261212.132326"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -586,8 +586,8 @@ MESSAGES = {
                     "Recent CVE watch (NVD, last %d days, high or critical severity, installed software only)"),
     "watch_none": ("Aucune CVE haute ou critique touchant les logiciels installés sur la période.",
                    "No high or critical CVE affecting the installed software in the period."),
-    "watch_stats": ("Écartées (ne touchent pas les logiciels installés) : %d ; sans configuration NVD (pas encore analysées, à surveiller) : %d",
-                    "Dropped (not affecting installed software): %d; without NVD configuration (not analysed yet, to watch): %d"),
+    "watch_stats": ("Non listées, aucun logiciel installé touché (en dehors de la liste ci-dessus) : %d ; sans configuration NVD (pas encore analysées, à surveiller) : %d",
+                    "Not listed, no installed software affected (outside the list above): %d; without NVD configuration (not analysed yet, to watch): %d"),
     "label_pending_list": ("Mises à jour en attente", "Pending updates"),
     "score_title": ("Pointages de sécurité (100 % = tout est sécuritaire)", "Security scores (100 % = everything is secure)"),
     "label_score": ("Pointage de sécurité", "Security score"),
@@ -3177,11 +3177,13 @@ def render_target(target):
             cells = ["%d x %d = -%d" % found[key] if key in found else "-" for key in keys]
             rows.append([image["image"], "%d %%" % score] + cells)
         lines.extend(table_lines([tr("col_image"), tr("col_image_score")] + [tr(key) for key in keys], rows, indent="    "))
+        notes = []                                   # 2.0: each note once, whatever the number of images that show it
         for image, _, _ in images:
             if image.get("local"):
-                lines.append("    " + tr("docker_local", image["local"], image.get("local_binaries", "")))
+                notes.append(tr("docker_local", image["local"], image.get("local_binaries", "")))
             if image.get("internal"):
-                lines.append("    " + tr("docker_internal_note"))
+                notes.append(tr("docker_internal_note"))
+        lines.extend("    " + note for note in dict.fromkeys(notes))
     lines.append(row(tr("verdict_machine"), tr("verdict_update") if target.needs_update() else tr("verdict_ok")))
     if target.needs_update():
         actions = []
@@ -3327,6 +3329,14 @@ def colour_rows(line):
         if fixed is None:
             return tint(line, value, "yellow", "bold")
         return tint(line, value, *(("red", "bold") if int(fixed.group(1)) > 0 else ("green", "bold")))
+    value = value_of(line, "label_reboot")
+    if value is not None:                             # 2.0: a reboot required is shown in red
+        return tint(line, value, *(("red", "bold") if value in MESSAGES["pq_yes"] else ("green", "bold")))
+    value = value_of(line, "label_pq")
+    if value is not None:                             # 2.0: a post-quantum exchange missing (a "non") is shown in red
+        if re.search(r": (?:non|no)\b", value):
+            return tint(line, value, "red", "bold")
+        return tint(line, value, *(("green", "bold") if re.search(r": (?:oui|yes)\b", value) else ("yellow", "bold")))
     value = value_of(line, "label_trivy_db")
     if value is not None:                             # 1.34: database out of date in red
         return tint(line, value, *(("red", "bold") if "PÉRIMÉE" in value or "OUT OF DATE" in value else ("green", "bold")))
@@ -3360,7 +3370,10 @@ def colorize_report(text):
             line = line.replace(word, paint(word, "green", "bold"))
         for word in ("analyse impossible", "scan impossible"):                 # 1.11: Docker images not scanned
             line = line.replace(word, paint(word, "yellow", "bold"))
-        out.append(colour_rows(line))                 # 1.33
+        line = colour_rows(line)                      # 1.33
+        if not line.startswith("      ") and not line.startswith("=== "):
+            line = re.sub(r"(?<![\w.])-\d+(?![\d.])", lambda m: paint(m.group(0), "red", "bold"), line)   # 2.0: negative points in red
+        out.append(line)
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
