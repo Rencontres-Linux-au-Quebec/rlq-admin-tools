@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.18.20261212.112009"
+readonly SCRIPT_VERSION="1.19.20261212.123217"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -753,12 +753,29 @@ aide_last_result() {
     local when summary
     when="$(date -r "$AIDE_LOG" '+%Y-%m-%d %H:%M' 2>/dev/null || echo '?')"
     if grep -qE 'found differences' "$AIDE_LOG" 2>/dev/null; then
-        summary="$(grep -E '^[[:space:]]*(Added|Removed|Changed) entries' "$AIDE_LOG" 2>/dev/null | tr -s ' \t' ' ' | sed 's/^ //' | tr '\n' ';' | sed 's/;$//; s/;/, /g' || true)"
+        # 1.19: the report repeats the labels (summary, then detail) and the detail lines have no number: only the first numbered line of each label counts
+        summary="$(awk '/^[[:space:]]*(Added|Removed|Changed) entries:[[:space:]]*[0-9]+/ { lab = $1 " " $2; if (!(lab in val)) { val[lab] = $3; order[++n] = lab } }
+            END { for (i = 1; i <= n; i++) printf "%s%s %s", (i > 1 ? ", " : ""), order[i], val[order[i]] }' "$AIDE_LOG" 2>/dev/null || true)"
         echo "$when|differences|$summary"
     elif grep -qE 'Looks okay|NO differences' "$AIDE_LOG" 2>/dev/null; then
         echo "$when|ok"
     fi
     return 0
+}
+
+# 1.19: where the changes are. aide_chemins: the paths listed in the AIDE log (one per line, unique). aide_sensibles: those under the system
+# directories (a change there is a real alert: binaries, configuration, root). aide_repartition: the five directories with the most changes
+# (/var/log, /var/lib... for the noise, two levels under /var, /opt and /srv). The detailed lines look like "f   > ....: /path".
+AIDE_SENSIBLES_RE='^/(etc|usr|bin|sbin|boot|lib|lib64|root)(/|$)'
+aide_chemins() {
+    [[ -r "$AIDE_LOG" ]] || return 0
+    awk '/^[fdlpsbc]/ && /: \// { p = $0; sub(/.*: /, "", p); print p }' "$AIDE_LOG" | sort -u
+}
+aide_sensibles() { aide_chemins | grep -E "$AIDE_SENSIBLES_RE" || true; }
+aide_repartition() {
+    aide_chemins | awk -F/ 'NF > 1 { d = "/" $2; if ($3 != "" && ($2 == "var" || $2 == "opt" || $2 == "srv")) d = d "/" $3; c[d]++ }
+        END { for (k in c) printf "%d\t%s\n", c[k], k }' | sort -rn -k1,1 | head -n 5 \
+        | awk -F'\t' '{ printf "%s%s (%s)", (NR > 1 ? ", " : ""), $2, $1 }'
 }
 
 # ------------------------------------------------------------------------------------------------------------------------
@@ -841,7 +858,14 @@ aide_check() {
     result="$(aide_last_result)"
     case "$result" in
         *"|ok") pass "$(t "dernière vérification" "last check") (${result%%|*}) : $(t "aucune différence" "no difference")" ;;
-        *"|differences|"*) warn "$(t "dernière vérification" "last check") (${result%%|*}) : $(t "fichiers changés" "files changed") (${result##*|}) : $(t "lire" "read") $AIDE_LOG ; $(t "si les changements sont voulus :" "if the changes are wanted:") system-hardening.sh --baseline-update" ;;
+        *"|differences|"*)
+            if [[ -z "$(aide_chemins)" ]]; then
+                warn "$(t "dernière vérification" "last check") (${result%%|*}) : $(t "fichiers changés" "files changed") (${result##*|}) : $(t "lire" "read") $AIDE_LOG ; $(t "si les changements sont voulus :" "if the changes are wanted:") system-hardening.sh --baseline-update"
+            elif [[ -n "$(aide_sensibles)" ]]; then
+                warn "$(t "dernière vérification" "last check") (${result%%|*}) : $(t "changements dans des dossiers système" "changes in system directories") : $(aide_sensibles | head -n 5 | tr '\n' ' ')($(t "au total" "in total"): $(aide_sensibles | wc -l) ; $(t "lire" "read") $AIDE_LOG) ; $(t "si les changements sont voulus :" "if the changes are wanted:") system-hardening.sh --baseline-update"
+            else
+                info "$(t "dernière vérification" "last check") (${result%%|*}) : $(t "aucun changement dans les dossiers système" "no change in system directories") (${result##*|}) ; $(t "répartition" "by directory") : $(aide_repartition) ; $(t "lire" "read") $AIDE_LOG ; $(t "si les changements sont voulus :" "if the changes are wanted:") system-hardening.sh --baseline-update"
+            fi ;;
         *) info "$(t "aucun résultat de vérification pour l'instant" "no check result yet") ($AIDE_LOG)" ;;
     esac
 }
@@ -1004,7 +1028,14 @@ notify() {
     if (( DO_AIDE == 1 )); then
         result="$(aide_last_result)"
         case "$result" in
-            *"|differences|"*) add "[ATTN] AIDE (${result%%|*}) : $(t "fichiers changés" "files changed") (${result##*|}) : $AIDE_LOG ; $(t "changements voulus :" "wanted changes:") system-hardening.sh --baseline-update"; attention=1 ;;
+            *"|differences|"*)
+                if [[ -z "$(aide_chemins)" ]]; then
+                    add "[ATTN] AIDE (${result%%|*}) : $(t "fichiers changés" "files changed") (${result##*|}) : $AIDE_LOG ; $(t "changements voulus :" "wanted changes:") system-hardening.sh --baseline-update"; attention=1
+                elif [[ -n "$(aide_sensibles)" ]]; then
+                    add "[ATTN] AIDE (${result%%|*}) : $(t "changements dans des dossiers système" "changes in system directories") : $(aide_sensibles | head -n 5 | tr '\n' ' ')($(t "au total" "in total"): $(aide_sensibles | wc -l)) ; $(t "changements voulus :" "wanted changes:") system-hardening.sh --baseline-update"; attention=1
+                else
+                    add "[INFO] AIDE (${result%%|*}) : $(t "aucun changement dans les dossiers système" "no change in system directories") (${result##*|}) ; $(t "répartition" "by directory") : $(aide_repartition)"
+                fi ;;
             *"|ok") add "[OK] AIDE (${result%%|*}) : $(t "aucune différence" "no difference")" ;;
             *) add "[INFO] AIDE : $(t "aucun résultat de vérification" "no check result")" ;;
         esac
@@ -1993,7 +2024,7 @@ fail2ban_check() {
         fail "$(t "adresses bannies par fail2ban mais absentes du pare-feu (le bannissement ne bloque rien) :" "addresses banned by fail2ban but missing from the firewall (the ban blocks nothing):") $not_found ; $(t "vérifier : fail2ban-client get JAIL actions, iptables -S" "check: fail2ban-client get JAIL actions, iptables -S")"
     fi
     if [[ -n "$refused" ]]; then
-        warn "$(t "refusées par la porte de nginx-log-audit.sh (score, liste blanche ou CDN) : fail2ban les garde en mémoire, sans règle au pare-feu, normal :" "refused by the gate of nginx-log-audit.sh (score, white list or CDN): fail2ban keeps them in memory, with no firewall rule, expected:") $refused"
+        info "$(t "banies par fail2ban alors que la porte de nginx-log-audit.sh a refusé ce bannissement (score, liste blanche ou CDN) : aucune règle au pare-feu dans ce conteneur, donc sans effet ; à vérifier dans la jail :" "banned by fail2ban although the gate of nginx-log-audit.sh refused this ban (score, white list or CDN): no firewall rule in this container, so no effect; to check in the jail:") $refused"
     fi
     if [[ -n "$levees" ]]; then
         warn "$(t "levées par nginx-log-audit.sh, encore listées par fail2ban (fail2ban-client set JAIL unbanip IP pour les retirer) :" "lifted by nginx-log-audit.sh, still listed by fail2ban (fail2ban-client set JAIL unbanip IP to remove them):") $levees"
