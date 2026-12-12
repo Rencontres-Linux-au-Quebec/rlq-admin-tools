@@ -110,7 +110,7 @@ class TestAideRapport(unittest.TestCase):
     def test_etape_et_version(self):
         with open(SCRIPT, encoding="utf-8") as f:
             texte = f.read()
-        self.assertIn('SCRIPT_VERSION="1.19.', texte)
+        self.assertIn('SCRIPT_VERSION="1.20.', texte)
         self.assertIn('aide_sensibles | head -n 5', texte)
 
 

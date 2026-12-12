@@ -11942,6 +11942,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## system-hardening.sh
 
+### 1.20.20261212.124907 - Step 8: a ban refused by the gate is a warning, the jail bypasses the gate
+
+- Title: an address banned by fail2ban although the gate of nginx-log-audit.sh refused it is a warning, not information, and the message says the ban blocks nothing in this container.
+- Reason for the request: the administrator noticed that the 1.19 wording hid the problem. A ban refused by the gate means that a fail2ban jail acts outside the score rule (threshold 3, white list, CDN check), which the project forbids. In an LXC container without a firewall rule for the address, the ban has no effect, but the jail is still wrong.
+- Changes: fail2ban_check (step 8) uses warn for the refused list and the French and English text names the bypass. Test test_system_hardening.py (test_1_12) and test_system_hardening_aide.py (version check) updated. No address is unbanned automatically.
+- Bugs fixed: the 1.19 wording downgraded a refused ban to information. Diagnosis: the refused list is built only for addresses absent from iptables, ip6tables, ipset and nft output, so the message "no effect" was right but the bypass was hidden. Correction: warning with the bypass wording.
+- Safeguards and edge cases: an address still listed in the firewall output is not classified here (unchanged). An address with no known reason stays a failure. CDN addresses are not unbanned by this check.
+- Checks performed: bash -n and shellcheck on system-hardening.sh; test_system_hardening_aide.py and test_system_hardening.py (test_1_12) updated to the new wording.
+- Action required: check the jails on each server with fail2ban-client get JAIL actions and fail2ban-client status JAIL; compare the banned addresses with gate-refusals.tsv in the state directory of nginx-log-audit.sh.
+
 ### 1.19.20261212.123217 - AIDE: summary without duplicates, changes grouped by directory, step 8 wording
 
 - Title: the AIDE check (step 3, and the daily mail) warns only for changes in system directories; the other changes are summarised by directory. The summary no longer repeats the labels. Step 8 reports a ban refused by the gate of nginx-log-audit.sh as information to check, not as a warning.

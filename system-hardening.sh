@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.19.20261212.123217"
+readonly SCRIPT_VERSION="1.20.20261212.124907"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -2024,7 +2024,7 @@ fail2ban_check() {
         fail "$(t "adresses bannies par fail2ban mais absentes du pare-feu (le bannissement ne bloque rien) :" "addresses banned by fail2ban but missing from the firewall (the ban blocks nothing):") $not_found ; $(t "vérifier : fail2ban-client get JAIL actions, iptables -S" "check: fail2ban-client get JAIL actions, iptables -S")"
     fi
     if [[ -n "$refused" ]]; then
-        info "$(t "banies par fail2ban alors que la porte de nginx-log-audit.sh a refusé ce bannissement (score, liste blanche ou CDN) : aucune règle au pare-feu dans ce conteneur, donc sans effet ; à vérifier dans la jail :" "banned by fail2ban although the gate of nginx-log-audit.sh refused this ban (score, white list or CDN): no firewall rule in this container, so no effect; to check in the jail:") $refused"
+        warn "$(t "fail2ban a banni des adresses refusées par la porte de nginx-log-audit.sh (score, liste blanche ou CDN) : le bannissement ne bloque rien dans ce conteneur, mais la jail contourne la porte ; à corriger dans la jail :" "fail2ban banned addresses refused by the gate of nginx-log-audit.sh (score, white list or CDN): the ban blocks nothing in this container, but the jail bypasses the gate; to fix in the jail:") $refused"
     fi
     if [[ -n "$levees" ]]; then
         warn "$(t "levées par nginx-log-audit.sh, encore listées par fail2ban (fail2ban-client set JAIL unbanip IP pour les retirer) :" "lifted by nginx-log-audit.sh, still listed by fail2ban (fail2ban-client set JAIL unbanip IP to remove them):") $levees"
