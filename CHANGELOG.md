@@ -1258,6 +1258,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-check.py
 
+### 2.33.20261211.215454 - Option --init renamed --history-all
+
+- Title: rename --init to --history-all, the option that analyses the whole available history.
+- Reason: the administrator asked for one option name per task across all programs. --init here means "the whole history available in the journal". The name --history-all is the same as the one used for the whole-history option of nginx-log-audit.sh, so the same task has the same name in both programs.
+- Changes: app-log-check.py: new option --history-all (same action as --init). --init is still accepted through the custom argparse action _AncienNom, which prints "WARNING: '--init' is deprecated, use --history-all" on stderr. Usage, docstring, report messages (window line, incremental hint) and the French catalogue lang/app-log-check.fr.po updated. doc/fr and doc/en 06-app-log-check.md and the app-log-check.conf.example files (fr, en) updated. nginx-tools-tests/test_app_log_check.py: tests use --history-all; test test_init_ancien_nom_accepte_avec_avertissement checks the old name.
+- Bugs fixed: none.
+- Guards and edge cases: the old name keeps its effect (args.init is set the same way), so scripts and the menu keep working. --last and the saved position are unchanged.
+- Checks performed: py_compile; test_app_log_check: 24 tests OK, including the alias test; test_i18n: the 2 catalogue failures (app-health-check, app-log-check) already exist on main and are not caused by this change.
+- Action required: none. Scripts that call --init should use --history-all.
+
 ### 2.32.20261211.152059 - Login lookups limited and configurable
 
 - Title: the user lookups of the report (known noise section) are cached per run and their number and timeout can be set in the configuration file.
