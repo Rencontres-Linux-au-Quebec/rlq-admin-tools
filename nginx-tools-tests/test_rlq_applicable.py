@@ -28,7 +28,7 @@ class RlqApplicable(unittest.TestCase):
         self.bin = os.path.join(self.d, "bin")
         os.makedirs(self.repo)
         os.makedirs(self.bin)
-        for nom in ("nginx-hardening.sh", "pve-watch.py", "web-monitor.py", "odoo-backup.sh", "app-log-live.py"):
+        for nom in ("nginx-hardening.sh", "pve-watch.py", "app-health-check.py", "odoo-backup.sh", "app-log-live.py", "programme-inconnu.sh"):
             with open(os.path.join(self.repo, nom), "w", encoding="utf-8") as f:
                 f.write("#!/bin/bash\n")
         with open(os.path.join(self.bin, "nginx"), "w", encoding="utf-8") as f:
@@ -52,7 +52,7 @@ class RlqApplicable(unittest.TestCase):
     def test_programme_non_classe_listé_a_part(self):
         rc, out, err = self.lancer("--applicable")
         self.assertIn("Non classés / unclassified", out)
-        self.assertIn("  web-monitor.py", out.split("Non classés / unclassified", 1)[1])
+        self.assertIn("  programme-inconnu.sh", out.split("Non classés / unclassified", 1)[1])
 
     @unittest.skipUnless(pve_absent(), "Proxmox installed on this machine")
     def test_bbb_installe_rend_app_log_live_applicable(self):
@@ -80,7 +80,7 @@ class RlqApplicable(unittest.TestCase):
 
     def test_version_dynamique(self):
         rc, out, err = self.lancer("--version")
-        self.assertIn("rlq.sh 1.8.", out)
+        self.assertIn("rlq.sh 1.10.", out)
 
 
 if __name__ == "__main__":
