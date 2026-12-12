@@ -99,6 +99,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.39.20261212.132326 - Report: negative values in red, the CVE count reworded, Docker notes once
+
+- Title: the negative values of the report are red (reboot required, post-quantum missing, negative points), the count of CVE not listed is reworded, and the Docker notes are printed once.
+- Reason for the request: the administrator read the report and saw that the reboot required, the missing post-quantum exchange and the negative points were not red. The line "Ecartees (ne touchent pas les logiciels installes)" was read as if the CVE listed under it were discarded; they are not (they affect installed software, the count is for the others). The two Docker notes were printed once per image that showed them.
+- Changes: colour_rows colours label_reboot (oui: red) and label_pq (a non: red, an oui: green, otherwise yellow); colorize_report colours the negative points (-N) in red on the table rows, not in the CVE descriptions; watch_stats wording (FR and EN) now says "Non listees, aucun logiciel installe touche" / "Not listed, no installed software affected"; render_target prints each Docker note once. Files: pve-security-audit.py, CHANGELOG.md, nginx-tools-tests/test_pve_security_audit_couleurs.py (new).
+- Bugs fixed: the Docker notes "N CVE du binaire gosu ..." and "Base ou cache sans trafic HTTP externe ..." were printed twice (once per image). Diagnosis: the note was appended inside the loop over the images. Correction: one list of notes, deduplicated in order.
+- Safeguards and edge cases: the CVE list is unchanged (only CVE that touch installed software are listed, matched by CPE version); the firewall, services and Trivy-database rows keep their colours; the negative pattern does not match dates or the parts of a CVE description.
+- Checks performed: py_compile; test_pve_security_audit.py and test_pve_security_audit_pq.py OK (26 tests); test_pve_security_audit_couleurs.py: 5 tests OK.
+- Action required: aucune. The Docker notes appear once per report from the next run.
+
 ### 1.38.20261212.112049 - OpenSSH and OpenSSL versions and post-quantum readiness per machine
 
 - Title: each machine line shows the OpenSSH and OpenSSL versions and whether they allow the post-quantum key exchange.
