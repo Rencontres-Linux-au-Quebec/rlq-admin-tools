@@ -9,7 +9,7 @@
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.9.20261212.134900"
+SCRIPT_VERSION="1.10.20261212.135000"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -145,6 +145,9 @@ APPLICABLE_TABLE=(
     "sqli-investigate.py|nginx"
     "web-monitor.py|nginx"
     "zip-versions.py|odoo"
+    "app-health-check.py|odoo"
+    "app-log-check.py|odoo"
+    "linux-scores.py|proxmox"
     "pve-security-audit.py|proxmox"
     "pve-watch.py|proxmox"
     "pve-config-sync.py|proxmox"

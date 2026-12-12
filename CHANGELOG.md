@@ -31,6 +31,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.10.20261212.135000 - --applicable: app-health-check.py and app-log-check.py for Odoo, linux-scores.py for Proxmox
+
+- Title: three more programs are declared in the table of --applicable.
+- Reason for the request: the administrator placed app-health-check.py and app-log-check.py on Odoo, and linux-scores.py on Proxmox.
+- Changes: APPLICABLE_TABLE gets app-health-check.py|odoo, app-log-check.py|odoo and linux-scores.py|proxmox. Files: rlq.sh, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: the classification is the one given by the administrator; no program is left unclassified in the repository except those not in the table.
+- Checks performed: bash -n rlq.sh; shellcheck -x rlq.sh (no report); rlq.sh --applicable run on the repository.
+- Action required: aucune.
+
 ### 1.9.20261212.134900 - --applicable: classification of the remaining programs
 
 - Title: five more programs are declared in the table of --applicable, so they are no longer listed as unclassified.
