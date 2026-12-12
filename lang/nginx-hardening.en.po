@@ -4038,3 +4038,89 @@ msgstr "curl:curl:essai des règles (--test-rules) et vérifications HTTP|trial 
 
 msgid "openssl:openssl:certificats TLS|TLS certificates"
 msgstr "openssl:openssl:certificats TLS|TLS certificates"
+
+# Step 10 ter (2.160): certificate chain and post-quantum key exchange
+
+msgid " : pas de poignée de main TLS en local (port 443) : chaîne non testable. Nom servi en HTTP seulement, ou bloc 443 absent ?"
+msgstr " : no TLS handshake from this server on port 443: chain not testable. Name served over HTTP only, or 443 block missing?"
+
+msgid " : chaîne valide, présentée au complet ("
+msgstr " : valid chain, sent in full ("
+
+msgid " certificat(s)), autorité reconnue par le système"
+msgstr " certificate(s)), authority recognised by the system"
+
+msgid " : chaîne INCOMPLÈTE ou autorité inconnue (vérification : "
+msgstr " : INCOMPLETE chain or unknown authority (check: "
+
+msgid "/fullchain.pem), pas cert.pem ; puis nginx -t && systemctl reload nginx."
+msgstr "/fullchain.pem), not cert.pem; then nginx -t && systemctl reload nginx."
+
+msgid " : certificat AUTO-SIGNÉ ou émis par une autorité privée (vérification : "
+msgstr " : SELF-SIGNED certificate or one issued by a private authority (check: "
+
+msgid "). Souvent le certificat de secours « snakeoil » d'un bloc server par défaut. Quoi faire : certbot --nginx -d "
+msgstr "). Often the fallback \"snakeoil\" certificate of a default server block. What to do: certbot --nginx -d "
+
+msgid " : certificat EXPIRÉ (vérification : "
+msgstr " : certificate EXPIRED (check: "
+
+msgid " : le certificat ne couvre pas ce nom (vérification : "
+msgstr " : the certificate does not cover this name (check: "
+
+msgid " : vérification TLS refusée (vérification : "
+msgstr " : TLS check refused (check: "
+
+msgid " : certificat expire dans moins de 14 jours ("
+msgstr " : certificate expires in less than 14 days ("
+
+msgid "date inconnue"
+msgstr "unknown date"
+
+msgid "). Vérifier : certbot renew --dry-run ; systemctl status certbot.timer."
+msgstr "). Check: certbot renew --dry-run ; systemctl status certbot.timer."
+
+msgid " : échange de clés POST-QUANTIQUE actif (X25519MLKEM768 : ML-KEM-768 + X25519)"
+msgstr " : POST-QUANTUM key exchange active (X25519MLKEM768: ML-KEM-768 + X25519)"
+
+msgid " : pas d'échange post-quantique (groupe négocié : "
+msgstr " : no post-quantum key exchange (negotiated group: "
+
+msgid "). Vérifier ssl_ecdh_curve et ssl_conf_command Groups (voir ci-dessus) et que nginx est lié à OpenSSL 3.5 ou plus récent."
+msgstr "). Check ssl_ecdh_curve and ssl_conf_command Groups (see above) and that nginx is linked to OpenSSL 3.5 or newer."
+
+msgid " : groupe négocié "
+msgstr " : negotiated group "
+
+msgid " ; test post-quantique impossible avec cet openssl ("
+msgstr " ; post-quantum test impossible with this openssl ("
+
+msgid ") : OpenSSL 3.5 ou plus récent requis pour le tester."
+msgstr ") : OpenSSL 3.5 or newer required to test it."
+
+msgid "--- 10 ter) Chaîne de certificat et échange de clés post-quantique (TLS) ---"
+msgstr "--- 10 ter) Certificate chain and post-quantum key exchange (TLS) ---"
+
+msgid "nginx ou openssl introuvable : étape ignorée."
+msgstr "nginx or openssl not found: step skipped."
+
+msgid "  nginx est lié à : "
+msgstr "  nginx is linked to: "
+
+msgid "OpenSSL inconnu"
+msgstr "OpenSSL unknown"
+
+msgid " ; openssl de ce serveur : "
+msgstr " ; openssl of this server: "
+
+msgid "nginx n'est pas lié à OpenSSL 3.5 ou plus récent : il ne peut pas négocier X25519MLKEM768 (post-quantique). Mettre à jour nginx et OpenSSL (paquets de la distribution)."
+msgstr "nginx is not linked to OpenSSL 3.5 or newer: it cannot negotiate X25519MLKEM768 (post-quantum). Update nginx and OpenSSL (distribution packages)."
+
+msgid "Directive de groupes TLS restrictive dans la configuration (sans X25519MLKEM768) : "
+msgstr "TLS key-group directive restricting the configuration (without X25519MLKEM768): "
+
+msgid "Aucun server_name testable trouvé dans nginx -T : rien à tester en TLS."
+msgstr "No testable server_name found in nginx -T: nothing to test in TLS."
+
+msgid "  Note : les certificats restent classiques (RSA ou ECDSA). Le post-quantique ici protège les échanges déjà chiffrés (récolte pour déchiffrement ultérieur), pas l'identité du serveur."
+msgstr "  Note: certificates stay classical (RSA or ECDSA). Post-quantum here protects sessions already encrypted (harvest now, decrypt later), not the server's identity."
