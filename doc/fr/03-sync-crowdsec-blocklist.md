@@ -30,7 +30,7 @@ sudo sync-crowdsec-blocklist.sh                          # synchroniser maintena
 sudo sync-crowdsec-blocklist.sh --install-cron --cron-hours 6 --ufw-hook   # synchronisation automatique et crochet ufw
 sudo sync-crowdsec-blocklist.sh --status                 # dernière synchronisation, échec en cours, taille, adresses protégées
 sudo sync-crowdsec-blocklist.sh --blocked --top 20       # adresses réellement rejetées (compteurs du pare-feu)
-sudo sync-crowdsec-blocklist.sh --uninstall              # retire cron, règles et ensembles
+sudo sync-crowdsec-blocklist.sh --uninstall-cron              # retire cron, règles et ensembles
 ```
 
 - `--ufw-hook` réinsère les règles à chaque rechargement d'ufw, sinon un `ufw reload` les effacerait.
@@ -86,7 +86,7 @@ sudo sync-crowdsec-blocklist.sh --blocked --top 20   # adresses réellement reje
 sudo nginx-log-audit.sh --unban 198.51.100.4 --reason "membre légitime, vérifié"
 ```
 
-**Retirer le programme** : `sudo sync-crowdsec-blocklist.sh --uninstall` retire cron, règles et ensembles, sans toucher au reste du pare-feu.
+**Retirer le programme** : `sudo sync-crowdsec-blocklist.sh --uninstall-cron` retire cron, règles et ensembles, sans toucher au reste du pare-feu.
 
 ## Toutes les options
 
@@ -120,7 +120,7 @@ Options (par ordre alphabétique) :
   --ufw-hook                   installer le crochet ufw (règles réinsérées à chaque rechargement d'ufw)
   --ufw-hook-remove            retirer le crochet ufw
   --ufw-start                  (interne) appelé par le crochet ufw
-  --uninstall                  retirer cron, règles et ipsets
+  --uninstall-cron                  retirer cron, règles et ipsets
   -v, --verbose                affiche chaque commande lancée
   --version                    affiche la version et quitte
 ```

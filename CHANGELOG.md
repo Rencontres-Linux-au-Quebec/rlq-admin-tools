@@ -11590,6 +11590,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.41.20261211.205337 - Option --uninstall renamed --uninstall-cron
+
+- Title: rename --uninstall to --uninstall-cron, so the name tells what it removes.
+- Reason: the administrator asked for one option name per task across all programs. --install-cron creates a cron file (/etc/cron.d/sync-crowdsec-blocklist), so its counterpart is --uninstall-cron. The option is not a timer or a service.
+- Changes: sync-crowdsec-blocklist.sh: new option --uninstall-cron (same action as --uninstall: removes cron, rules, ipsets and cache). --uninstall is still accepted and prints a deprecation warning on stderr. Menu entry, usage line, help and the section comment updated. doc/fr and doc/en 03-sync-crowdsec-blocklist.md, the two conf.example files, doc/DROITS.md, lang/sync-crowdsec-blocklist.en.po updated.
+- Bugs fixed: none.
+- Guards and edge cases: --uninstall-cron keeps the root check and the same removal order. The old name is not removed, so existing scripts and the menu of installed copies keep working. --install-cron is unchanged.
+- Checks performed: bash -n and ShellCheck 0.11.0 on sync-crowdsec-blocklist.sh (0 finding); test_menu OK; test_sync_crowdsec: the same 5 failures as on main (the sandbox has no ipset binary, exit 127), so no new failure. test_i18n: the 2 catalogue failures (app-health-check, app-log-check) already exist on main.
+- Action required: none. Scripts that call --uninstall keep working but should use --uninstall-cron.
+
 ### 1.40.20261209.135738 - filter_list without the ^ operator (busybox awk)
 
 - Title: filter_list without the ^ operator (busybox awk).

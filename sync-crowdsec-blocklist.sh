@@ -30,7 +30,7 @@
 #
 #
 # Usage : sync-crowdsec-blocklist.sh [--dry-run] [--status] [--blocked [--top N]] [--source URL] [--install-cron
-#                                    [--cron-hours N]] [--uninstall] [--min-ips N] [--max-drop PCT] [-v|--verbose] [--version]
+#                                    [--cron-hours N]] [--uninstall-cron] [--min-ips N] [--max-drop PCT] [-v|--verbose] [--version]
 #                                    [--changelog]
 #   - (aucune option) : installe au besoin les paquets manquants, telecharge la liste, met a jour les ipsets
 #                        (remplacement atomique), s'assure que les regles existent, sauvegarde l'etat. Root requis.
@@ -44,7 +44,7 @@
 #   - --install-cron  : cree /etc/cron.d/sync-crowdsec-blocklist (fichier neuf et autonome) : une synchronisation
 #                        toutes les --cron-hours heures, plus une au demarrage (@reboot). Root requis.
 #   - --cron-hours N  : interval of the cron, in hours (1 to 24, default: 1 - see the changelog 1.1 for the choice).
-#   - --uninstall     : retire regles, ipsets, cron et cache, puis resauvegarde l'etat persistant pour que rien ne
+#   - --uninstall-cron     : retire regles, ipsets, cron et cache, puis resauvegarde l'etat persistant pour que rien ne
 #                        soit restaure au prochain demarrage. Ne desinstalle AUCUN paquet. Root requis.
 #   - --stale-days N  : avertit (sortie, --status et journal systeme via logger) si la liste n'a pas change depuis N
 #                        jours ou plus (defaut : 3 ; la source se met a jour environ toutes les 2 h). Une liste figee
@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.40.20261209.135738"
+readonly SCRIPT_VERSION="1.41.20261211.205337"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -190,7 +190,7 @@ MENU_ENTREES=(
     "--blocked|IP effectivement bloquées|Addresses actually blocked|0"
     "--install-cron|Installer la synchronisation automatique|Install automatic sync|1"
     "--ufw-hook|Installer le crochet ufw|Install the ufw hook|1"
-    "--uninstall|Retirer cron, règles et ipsets|Remove cron, rules and ipsets|1"
+    "--uninstall-cron|Retirer cron, règles et ipsets|Remove cron, rules and ipsets|1"
 )
 declare -F menu_si_demande >/dev/null && menu_si_demande "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "$@"
 
@@ -210,7 +210,10 @@ while [[ $# -gt 0 ]]; do
         --ufw-hook) DO_UFW_HOOK=1; shift ;;
         --ufw-hook-remove) DO_UFW_HOOK_REMOVE=1; shift ;;
         --ufw-start) DO_UFW_START=1; shift ;;   # interne : appele par /etc/ufw/after.init
-        --uninstall) DO_UNINSTALL=1; shift ;;
+        --uninstall-cron) DO_UNINSTALL=1; shift ;;
+        --uninstall)                            # 1.41: old name of --uninstall-cron, still accepted
+            echo "WARNING: '--uninstall' is deprecated, use --uninstall-cron" >&2
+            DO_UNINSTALL=1; shift ;;
         --min-ips) MIN_IPS="${2:-}"; shift 2 ;;
         --max-drop) MAX_DROP="${2:-}"; shift 2 ;;
         -v|--verbose) VERBOSE=1; shift ;;
@@ -259,7 +262,7 @@ Options (par ordre alphabétique) :
   --ufw-hook                   installer le crochet ufw (règles réinsérées à chaque rechargement d'ufw)
   --ufw-hook-remove            retirer le crochet ufw
   --ufw-start                  (interne) appelé par le crochet ufw
-  --uninstall                  retirer cron, règles et ipsets
+  --uninstall-cron                  retirer cron, règles et ipsets
   -v, --verbose                affiche chaque commande lancée
   --version                    affiche la version et quitte
 AIDE
@@ -1003,9 +1006,9 @@ if [[ "$DO_BLOCKED" == "1" ]]; then
     exit 0
 fi
 
-# --- --uninstall ------------------------------------------------------------------------------------------------------
+# --- --uninstall-cron ------------------------------------------------------------------------------------------------------
 if [[ "$DO_UNINSTALL" == "1" ]]; then
-    require_root "--uninstall"
+    require_root "--uninstall-cron"
     echo "=============================================================="
     echo " DÉSINSTALLATION"
     echo "=============================================================="
