@@ -31,6 +31,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.11.20261212.174404 - --lang and one language only; attack-daily-report.py declared for Linux
+
+- Title: the messages of rlq.sh are shown in one language (en or fr), chosen from LANGUAGE in /etc/default/app-default.conf, and attack-daily-report.py is declared as able to run on Linux.
+- Reason for the request: the administrator asked where attack-daily-report.py can run and wanted it listed by --applicable instead of being unclassified; he also asked that rlq.sh read /etc/default/app-default.conf so that its output shows one language only, not French and English on each line.
+- Changes: new option --lang (en or fr, help line in alphabetical order); LANGUAGE read from /etc/default/app-default.conf, then ~/.app-default.conf (the last one read wins); then NGINX_TOOLS_LANG, then LC_ALL, LC_MESSAGES and LANG. New functions lire_langue_fichier, choisir_langue and t (text of the chosen language only). --applicable, --config-merge-all, the pause prompt, the menu and its dialog messages use t. APPLICABLE_TABLE gets attack-daily-report.py|linux. The help gets a configuration line. Files: rlq.sh, CHANGELOG.md, nginx-tools-tests/test_rlq_applicable.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: an unknown or missing --lang value is refused (exit 2); a missing file or a file without LANGUAGE is ignored; LANGUAGE=auto follows the environment; without anything set, English. The help text and the messages of the other commands (fetch, install, list, status) are still in English only; they are not translated yet. attack-daily-report.py needs only Linux; the logs it reads (nginx, fail2ban, auth, PostgreSQL) must be readable (root or the adm group).
+- Checks performed: bash -n rlq.sh; rlq.sh --applicable run with --lang fr, --lang en, with LANGUAGE in ~/.app-default.conf and with an unknown value; test_rlq_applicable.py: 11 tests OK.
+- Action required: aucune. To fix the language of every program, set LANGUAGE in /etc/default/app-default.conf (en or fr); otherwise the locale is followed.
+
 ### 1.10.20261212.135000 - --applicable: app-health-check.py and app-log-check.py for Odoo, linux-scores.py for Proxmox
 
 - Title: three more programs are declared in the table of --applicable.
@@ -620,6 +630,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## attack-daily-report.py
+
+### 0.3.20261212.183137 - HTML report: no backslash or reused quote inside f-string expressions (Python 3.8)
+
+- Title: the dynamic HTML report is built without f-string expressions that Python 3.8 rejects.
+- Reason for the request: the full test suite (ruff with target Python 3.8) reported three invalid-syntax errors in attack-daily-report.py; the suite fails on them.
+- Changes: render_html builds the header cells and the total cells in loops with plain variables (hidden attribute), instead of backslashes and nested quotes inside f-string braces. Output unchanged. Files: attack-daily-report.py, CHANGELOG.md, doc/conf-history/attack-daily-report.history (new: history of the comments of doc/*/attack-daily-report.conf.example, required by test_config_commune).
+- Bugs fixed: the program would not even be parsed by Python 3.8 (the minimum of the suite); symptom: ruff invalid-syntax on lines of the HTML rendering; diagnosis: f-string expressions containing backslashes and reused quotes are valid only from Python 3.12; correction: variables built before the f-strings.
+- Safeguards and edge cases: the two HTML tables keep the same data-col and display:none attributes for the columns that are not events; the ruff style warnings of the file (not errors of the suite) are not changed.
+- Checks performed: ruff check --target-version py38 (no invalid-syntax left); test_attack_daily_report (22 tests OK); test_config_commune (33 tests OK, one skipped).
+- Action required: aucune.
 
 ### 0.2.20261212.143915 - Manual pages in French and English
 

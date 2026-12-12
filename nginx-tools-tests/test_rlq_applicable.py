@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Tests of rlq.sh --applicable (1.7): which programs can run on this machine, from the installed software only."""
+"""Tests of rlq.sh --applicable (1.7): which programs can run on this machine, from the installed software only.
+
+Since 1.11 the messages are shown in one language only: --lang fr or --lang en, or LANGUAGE of app-default.conf."""
 import os
 import shutil
 import subprocess
@@ -28,7 +30,8 @@ class RlqApplicable(unittest.TestCase):
         self.bin = os.path.join(self.d, "bin")
         os.makedirs(self.repo)
         os.makedirs(self.bin)
-        for nom in ("nginx-hardening.sh", "pve-watch.py", "app-health-check.py", "odoo-backup.sh", "app-log-live.py", "programme-inconnu.sh"):
+        for nom in ("nginx-hardening.sh", "pve-watch.py", "app-health-check.py", "odoo-backup.sh", "app-log-live.py",
+                    "attack-daily-report.py", "programme-inconnu.sh"):
             with open(os.path.join(self.repo, nom), "w", encoding="utf-8") as f:
                 f.write("#!/bin/bash\n")
         with open(os.path.join(self.bin, "nginx"), "w", encoding="utf-8") as f:
@@ -38,21 +41,50 @@ class RlqApplicable(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
 
-    def lancer(self, *args):
+    def lancer(self, *args, langue="fr", home=None):
+        # --lang fr by default, so that the assertions are the French ones; the English ones are tested apart
         env = dict(os.environ, RLQ_ADMIN_DIR=self.repo, NO_COLOR="1",
-                   PATH=self.bin + ":/usr/bin:/bin:/usr/sbin:/sbin")
-        r = subprocess.run(["bash", RLQ, *args], env=env, capture_output=True, text=True, timeout=60)
+                   PATH=self.bin + ":/usr/bin:/bin:/usr/sbin:/sbin", HOME=home or self.d)
+        options = ["--lang", langue] if langue else []
+        r = subprocess.run(["bash", RLQ, *options, *args], env=env, capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout, r.stderr
 
     def test_nginx_installe_est_applicable(self):
         rc, out, err = self.lancer("--applicable")
         self.assertEqual(rc, 0, err)
-        self.assertIn("[OK]     nginx-hardening.sh : nginx présent / nginx installed", out)
+        self.assertIn("[OK]     nginx-hardening.sh : nginx présent", out)
+        self.assertNotIn("installed", out)
+
+    def test_une_seule_langue_en_anglais(self):
+        rc, out, err = self.lancer("--applicable", langue="en")
+        self.assertIn("[OK]     nginx-hardening.sh : nginx installed", out)
+        self.assertIn("Can run here :", out)
+        self.assertNotIn("présent", out)
+        self.assertNotIn("Peut tourner", out)
+
+    def test_langue_du_fichier_de_configuration(self):
+        # ~/.app-default.conf is read last; without --lang, its LANGUAGE is the choice
+        home = os.path.join(self.d, "maison")
+        os.makedirs(home)
+        with open(os.path.join(home, ".app-default.conf"), "w", encoding="utf-8") as f:
+            f.write("# commentaire\nLANGUAGE=en\n")
+        rc, out, err = self.lancer("--applicable", langue=None, home=home)
+        self.assertIn("nginx-hardening.sh : nginx installed", out)
+        self.assertNotIn("présent", out)
+
+    def test_option_lang_inconnue_refusee(self):
+        rc, out, err = self.lancer("--applicable", langue="de")
+        self.assertEqual(rc, 2)
+        self.assertIn("--lang expects en or fr", err)
+
+    def test_attack_daily_report_applicable_sous_linux(self):
+        rc, out, err = self.lancer("--applicable")
+        self.assertIn("[OK]     attack-daily-report.py : Linux présent", out)
 
     def test_programme_non_classe_listé_a_part(self):
         rc, out, err = self.lancer("--applicable")
-        self.assertIn("Non classés / unclassified", out)
-        self.assertIn("  programme-inconnu.sh", out.split("Non classés / unclassified", 1)[1])
+        self.assertIn("Non classés (aucune plateforme", out)
+        self.assertIn("  programme-inconnu.sh", out.split("Non classés (aucune plateforme", 1)[1])
 
     @unittest.skipUnless(pve_absent(), "Proxmox installed on this machine")
     def test_bbb_installe_rend_app_log_live_applicable(self):
@@ -61,6 +93,7 @@ class RlqApplicable(unittest.TestCase):
         os.chmod(os.path.join(self.bin, "bbb-conf"), 0o755)
         rc, out, err = self.lancer("--applicable")
         self.assertIn("[OK]     app-log-live.py : Odoo / BigBlueButton présent", out)
+        self.assertNotIn("installed", out)
 
     @unittest.skipUnless(not os.path.isdir("/etc/bigbluebutton") and not os.path.isdir("/etc/odoo") and not glob_odoo(),
                          "BigBlueButton or Odoo installed on this machine")
@@ -71,7 +104,7 @@ class RlqApplicable(unittest.TestCase):
     @unittest.skipUnless(pve_absent(), "Proxmox installed on this machine")
     def test_proxmox_absent_est_signale(self):
         rc, out, err = self.lancer("--applicable")
-        self.assertIn("[ATTN]   pve-watch.py : Proxmox absent / Proxmox not installed", out)
+        self.assertIn("[ATTN]   pve-watch.py : Proxmox absent", out)
         self.assertNotIn("[OK]     pve-watch.py", out)
 
     def test_aide_options_triees(self):
@@ -80,7 +113,7 @@ class RlqApplicable(unittest.TestCase):
 
     def test_version_dynamique(self):
         rc, out, err = self.lancer("--version")
-        self.assertIn("rlq.sh 1.10.", out)
+        self.assertIn("rlq.sh 1.11.", out)
 
 
 if __name__ == "__main__":
