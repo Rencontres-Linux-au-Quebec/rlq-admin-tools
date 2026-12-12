@@ -7685,6 +7685,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.162.20261212.111934 - Remove the SSH check from nginx-hardening.sh (moved to system-hardening.sh)
+
+- Title: the SSH post-quantum check added in 2.161 belongs to system-hardening.sh, which already owns the SSH configuration. nginx-hardening.sh keeps the TLS check of step 10 ter.
+- Reason for the request: the administrator asked whether the SSH check should be in nginx-hardening.sh, pve-security-audit.py or both. Answer: the SSH configuration is checked and corrected by system-hardening.sh, the version inventory of the machines by pve-security-audit.py, and the TLS endpoint by nginx-hardening.sh.
+- Changes: removed function ssh_controler_pq and step 10 quater from nginx-hardening.sh; removed nginx-tools-tests/test_nginx_hardening_ssh.py; removed the SSH entries of lang/nginx-hardening.en.po. The step 10 ter (TLS) is unchanged. Files: nginx-hardening.sh, lang/nginx-hardening.en.po, nginx-tools-tests/test_nginx_hardening_ssh.py (removed), CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: no behaviour change for step 10 ter. Version 2.161 stays in the history above.
+- Checks performed: bash -n nginx-hardening.sh; shellcheck -x nginx-hardening.sh (no report); test_nginx_hardening_tls.py: 10 tests OK; test_i18n and test_conventions: no new failure.
+- Action required: none beyond the update of this program (git pull, then nginx-hardening.sh --check).
+
 ### 2.161.20261212.110203 - Step 10 quater: SSH post-quantum key exchange and host keys checked
 
 - Title: new step 10 quater checks the SSH key exchange offered by sshd and the host keys.
