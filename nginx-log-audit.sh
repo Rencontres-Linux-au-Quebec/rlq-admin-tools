@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.143.20261211.223409"
+readonly SCRIPT_VERSION="2.144.20261211.225902"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1654,7 +1654,9 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
 
 # 2.143: tentatives SSH of an address (journal of sshd, 100 days), for --investigate: the ports targeted, the number of attempts,
 # the accounts tried (an account that does not exist on the server is marked), the time range and the SUCCESSFUL logins.
-# Read-only. Prints nothing when the address made no password or key attempt. Sets SSH_ESSAIS and SSH_REUSSIES (global counters).
+# 2.144: an attempt is a connection: "Failed password" (account known or not) or "Invalid user" (account unknown, no password tried,
+# the usual scan). The "Connection closed by invalid user" lines repeat the same port: they are not counted.
+# Read-only. Prints nothing when the address made no connection attempt. Sets SSH_ESSAIS and SSH_REUSSIES (global counters).
 SSH_ESSAIS=0
 SSH_REUSSIES=0
 tentatives_ssh() {
@@ -1664,8 +1666,10 @@ tentatives_ssh() {
     command -v journalctl >/dev/null 2>&1 || return 0
     ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
     # One line per attempt: time, kind (Failed/Accepted), account, port, "invalid user " when the account does not exist.
+    # "Invalid user X" (no password tried) is an attempt too: it is written as Failed with the flag set.
     tsv=$(timeout --foreground 30 journalctl -u ssh.service -u sshd.service -q --no-pager -o short-iso --since "-100 days" -g "$ipre" 2>/dev/null \
-          | sed -nE "s/^([^ ]+) .* (Failed [^ ]+|Accepted [^ ]+) for (invalid user )?([^ ]+) from ${ipre} port ([0-9]+).*/\1\t\2\t\4\t\5\t\3/p") || tsv=""
+          | sed -nE -e "s/^([^ ]+) .* (Failed [^ ]+|Accepted [^ ]+) for (invalid user )?([^ ]+) from ${ipre} port ([0-9]+).*/\1\t\2\t\4\t\5\t\3/p" \
+                    -e "s/^([^ ]+) .* Invalid user ([^ ]+) from ${ipre} port ([0-9]+).*/\1\tFailed\t\2\t\3\tinvalid user /p") || tsv=""
     [[ -n "$tsv" ]] || return 0
     SSH_ESSAIS=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n++ } END { print n + 0 }')
     SSH_REUSSIES=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { n++ } END { print n + 0 }')
@@ -1679,7 +1683,9 @@ tentatives_ssh() {
         END { for (u in n) print n[u], u, (u in inconnu ? "inexistant" : "-") }' | sort -k1,1nr -k2,2 | head -n 8)
     echo
     echo "  Tentatives SSH (journal de sshd, 100 jours)"
-    echo "    ${SSH_ESSAIS} essai(s) de mot de passe ou de clé refusé(s), du $premier au $dernier"
+    local inconnus
+    inconnus=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ && $5 != "" { n++ } END { print n + 0 }')
+    echo "    ${SSH_ESSAIS} tentative(s) de connexion SSH refusée(s), dont ${inconnus} sur un compte inconnu, du $premier au $dernier"
     if (( SSH_ESSAIS > 0 )); then
         echo "    Ports visés : ${nports} (les plus visés) :"
         printf '%s\n' "$ports" | awk '{ printf "      %5d essai(s)  port %s\n", $1, $2 }'
