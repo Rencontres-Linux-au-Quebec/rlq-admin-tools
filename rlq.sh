@@ -1,6 +1,6 @@
 #!/bin/bash
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
-# Options (all start with --): --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
+# Options (all start with --): --applicable (the programs that can run on this machine), --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
 # is accepted too), --fetch (update
 # to origin/main), --force, --help, --install (PATH and aliases for every user), --list (the administration programs and their
 # versions), --menu (dialog menu, also the default on a terminal), --status, --version.
@@ -9,7 +9,7 @@
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.6.20261211.172812"
+SCRIPT_VERSION="1.7.20261212.130139"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -30,6 +30,7 @@ Usage: $SCRIPT_NAME [OPTION]
 Without option on a terminal: the menu (--menu). Without terminal: this help.
 
 Options:
+  --applicable        the programs of the repository that can run here (installed software only, nothing is started)
   --changelog         show the change log of this script
   --config-merge      rlq.sh has no configuration of its own: --config-merge of every program of the repository that
                       has it (root for /etc/default; each program keeps a copy FICHIER.bak-... before it writes, and
@@ -122,6 +123,91 @@ run_in_repo() {
     else
         echo "$program not found in $REPO_DIR (update the tools first: rlq_fetch)"
     fi
+}
+
+# applicable: the programs that can run on this machine. Only the presence of the software is checked (nothing is started).
+# Each entry: PROGRAM|PLATFORM. A program whose platform is absent is listed with the reason; a program without an entry is unclassified.
+APPLICABLE_TABLE=(
+    "nginx-hardening.sh|nginx"
+    "nginx-log-audit.sh|nginx"
+    "nginx-link-page.sh|nginx"
+    "odoo-backup.sh|odoo"
+    "odoo-update-module.sh|odoo"
+    "odoo-warmup.py|odoo"
+    "odoo-mail-retry.py|odoo"
+    "odoo-chat-post.py|odoo"
+    "odoo-docs.py|odoo"
+    "yunohost-check.sh|yunohost"
+    "pve-security-audit.py|proxmox"
+    "pve-watch.py|proxmox"
+    "pve-config-sync.py|proxmox"
+    "host-perf-audit.py|proxmox"
+    "system-hardening.sh|linux"
+    "sync-crowdsec-blocklist.sh|linux"
+)
+
+# platform_present PLATFORM: 0 when the software of that platform is installed here.
+platform_present() {
+    case "$1" in
+        linux) [ "$(uname -s 2>/dev/null)" = "Linux" ] ;;
+        nginx) command -v nginx >/dev/null 2>&1 ;;
+        odoo) command -v odoo >/dev/null 2>&1 || command -v odoo-bin >/dev/null 2>&1 || compgen -G '/etc/odoo*' >/dev/null || [ -d /opt/odoo ] ;;
+        proxmox) command -v pveversion >/dev/null 2>&1 || [ -d /etc/pve ] ;;
+        yunohost) command -v yunohost >/dev/null 2>&1 || [ -d /etc/yunohost ] ;;
+        *) return 1 ;;
+    esac
+}
+
+# platform_label PLATFORM: the name of the platform, bilingual.
+platform_label() {
+    case "$1" in
+        linux) echo "Linux" ;;
+        nginx) echo "nginx" ;;
+        odoo) echo "Odoo" ;;
+        proxmox) echo "Proxmox" ;;
+        yunohost) echo "YunoHost" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+cmd_applicable() {
+    local entry program plateforme label vert="" rouge="" fin="" connus=" " ici n_ok=0 n_non=0 n_hors=0
+    cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
+    ici="$(uname -s 2>/dev/null || echo unknown)"
+    echo "--applicable : $REPO_DIR ($ici)"
+    echo "Peut tourner ici / can run here :"
+    for entry in "${APPLICABLE_TABLE[@]}"; do
+        program="${entry%%|*}"; plateforme="${entry#*|}"
+        [ -f "./$program" ] || continue
+        connus+="$program "
+        label="$(platform_label "$plateforme")"
+        if platform_present "$plateforme"; then
+            n_ok=$((n_ok + 1))
+            echo "  ${vert}[OK]${fin}     $program : $label présent / $label installed"
+        else
+            n_hors=$((n_hors + 1))
+        fi
+    done
+    echo "Ne peut pas tourner ici / cannot run here :"
+    for entry in "${APPLICABLE_TABLE[@]}"; do
+        program="${entry%%|*}"; plateforme="${entry#*|}"
+        [ -f "./$program" ] || continue
+        label="$(platform_label "$plateforme")"
+        if ! platform_present "$plateforme"; then
+            echo "  ${rouge}[ATTN]${fin}   $program : $label absent / $label not installed"
+        fi
+    done
+    echo "Non classés / unclassified (no platform declared, check them by hand) :"
+    for program in ./*.sh ./*.py; do
+        [ -f "$program" ] || continue
+        program="${program#./}"
+        [ "$program" = "$SCRIPT_NAME" ] && continue
+        [[ "$connus" == *" $program "* ]] && continue
+        n_non=$((n_non + 1))
+        echo "  $program"
+    done
+    echo "Résumé / Summary : $n_ok pouvant tourner / can run, $n_hors hors plateforme / off platform, $n_non non classé(s) / unclassified"
 }
 
 cmd_changelog() {
@@ -237,6 +323,7 @@ command_name=""
 force="no"
 for arg in "$@"; do
     case "$arg" in
+        --applicable) command_name="applicable" ;;
         --changelog) command_name="changelog" ;;
         --config-merge|--config-merge-all) command_name="config-merge-all" ;;
         --fetch) command_name="fetch" ;;
@@ -266,5 +353,6 @@ case "$command_name" in
     status) cmd_status ;;
     version) cmd_version ;;
     changelog) cmd_changelog ;;
+    applicable) cmd_applicable ;;
     config-merge-all) cmd_config_merge_all ;;
 esac
