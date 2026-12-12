@@ -12,6 +12,11 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RLQ = os.path.join(RACINE, "rlq.sh")
 
 
+def glob_odoo():
+    import glob
+    return bool(glob.glob("/etc/odoo*")) or shutil.which("odoo") is not None or shutil.which("odoo-bin") is not None
+
+
 def pve_absent():
     return shutil.which("pveversion") is None and not os.path.isdir("/etc/pve")
 
@@ -23,7 +28,7 @@ class RlqApplicable(unittest.TestCase):
         self.bin = os.path.join(self.d, "bin")
         os.makedirs(self.repo)
         os.makedirs(self.bin)
-        for nom in ("nginx-hardening.sh", "pve-watch.py", "web-monitor.py", "odoo-backup.sh"):
+        for nom in ("nginx-hardening.sh", "pve-watch.py", "web-monitor.py", "odoo-backup.sh", "app-log-live.py"):
             with open(os.path.join(self.repo, nom), "w", encoding="utf-8") as f:
                 f.write("#!/bin/bash\n")
         with open(os.path.join(self.bin, "nginx"), "w", encoding="utf-8") as f:
@@ -50,6 +55,20 @@ class RlqApplicable(unittest.TestCase):
         self.assertIn("  web-monitor.py", out.split("Non classés / unclassified", 1)[1])
 
     @unittest.skipUnless(pve_absent(), "Proxmox installed on this machine")
+    def test_bbb_installe_rend_app_log_live_applicable(self):
+        with open(os.path.join(self.bin, "bbb-conf"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(os.path.join(self.bin, "bbb-conf"), 0o755)
+        rc, out, err = self.lancer("--applicable")
+        self.assertIn("[OK]     app-log-live.py : Odoo / BigBlueButton présent", out)
+
+    @unittest.skipUnless(not os.path.isdir("/etc/bigbluebutton") and not os.path.isdir("/etc/odoo") and not glob_odoo(),
+                         "BigBlueButton or Odoo installed on this machine")
+    def test_ni_bbb_ni_odoo_signale_app_log_live(self):
+        rc, out, err = self.lancer("--applicable")
+        self.assertIn("[ATTN]   app-log-live.py : Odoo / BigBlueButton absent", out)
+
+    @unittest.skipUnless(pve_absent(), "Proxmox installed on this machine")
     def test_proxmox_absent_est_signale(self):
         rc, out, err = self.lancer("--applicable")
         self.assertIn("[ATTN]   pve-watch.py : Proxmox absent / Proxmox not installed", out)
@@ -61,7 +80,7 @@ class RlqApplicable(unittest.TestCase):
 
     def test_version_dynamique(self):
         rc, out, err = self.lancer("--version")
-        self.assertIn("rlq.sh 1.7.", out)
+        self.assertIn("rlq.sh 1.8.", out)
 
 
 if __name__ == "__main__":
