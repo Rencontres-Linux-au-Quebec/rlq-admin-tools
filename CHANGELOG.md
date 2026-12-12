@@ -89,6 +89,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.38.20261212.112049 - OpenSSH and OpenSSL versions and post-quantum readiness per machine
+
+- Title: each machine line shows the OpenSSH and OpenSSL versions and whether they allow the post-quantum key exchange.
+- Reason for the request: the administrator asked whether the SSH and TLS keys were ready for post-quantum cryptography, and where the check belongs. Answer: this program inventories the versions of the whole fleet; the configuration is checked by system-hardening.sh and nginx-hardening.sh.
+- Changes: new constant PQ_PROBE (ssh -V and openssl version, read on each machine with the other OS probe); OS_PROBE includes it. collect() stores self.openssh and self.openssl. New functions pq_versions_ok (OpenSSH 10.0 or newer, OpenSSL 3.5 or newer; None when a version is unknown) and pq_summary. The report shows a line "Post-quantique (versions)" after the kernel. Messages: label_pq, pq_line, pq_yes, pq_no, pq_unknown (French and English). Files: pve-security-audit.py, nginx-tools-tests/test_pve_security_audit_pq.py (new).
+- Bugs fixed: none (new line).
+- Safeguards and edge cases: versions only: the program does not read sshd_config nor the nginx configuration. A machine where ssh or openssl is absent shows "?" and "inconnu" / "unknown", not a failure. Containers reached by pct exec and VMs reached by agent or SSH are read the same way.
+- Checks performed: py_compile; ruff E9,F (no report); pq_versions_ok thresholds (10.0 / 3.5, 9.6 / 3.0.13, unknown); PQ_PROBE run in a shell (OpenSSL line read, OpenSSH line empty without ssh); test_pve_security_audit.py (existing tests) and test_pve_security_audit_pq.py (3 tests): all OK.
+- Action required: none. The new line appears at the next report.
+
 ### 1.37.20261211.224614 - Model keys in alphabetical order
 
 - Reason: test_cles_modeles failed: in doc/en and doc/fr pve-security-audit.conf.example, DEBSECAN_INSTALL, VAR_MIN_FREE_MB, RESTART_EXCLUDE and RESTART_AUTO were out of alphabetical order.
@@ -11931,6 +11941,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.18.20261212.112009 - Step 5 bis: post-quantum SSH key exchange and host keys checked
+
+- Title: new check 5 bis reads the key exchanges offered by sshd and the host keys; it reports whether the post-quantum exchange is offered.
+- Reason for the request: the administrator asked whether the SSH keys were ready for post-quantum cryptography. The SSH configuration belongs to this program, which already checks sshd_config.
+- Changes: new function ssh_check_pq, run after ssh_check in the check and apply modes. It reads sshd -T: kexalgorithms must offer mlkem768x25519-sha256 (OpenSSH 10.0 and newer); sntrup761x25519-sha512 alone is warned; no post-quantum exchange is warned. Each host key (hostkey lines of sshd -T) is read with ssh-keygen -lf: RSA under 3072 bits and DSA are warned, a missing or unreadable key is warned, other types are reported. The OpenSSH version is shown. Files: system-hardening.sh, nginx-tools-tests/test_system_hardening_ssh_pq.py (new).
+- Bugs fixed: none (new check).
+- Safeguards and edge cases: sshd_config is never read for writing nor changed: a wrong KexAlgorithms line can cut SSH, so the correction stays with the administrator. Without sshd or without root (empty sshd -T output), a warning and no verdict. Account authentication keys are not read; the note says they stay classical.
+- Checks performed: bash -n system-hardening.sh; shellcheck -x system-hardening.sh (no report); test_system_hardening_ssh_pq.py: 7 tests OK (fake sshd, ssh and ssh-keygen; includes a check that the function never writes to /etc/ssh).
+- Action required: on each server where this program runs, after git pull: system-hardening.sh --check, and read step 5 bis.
 
 ### 1.17.20261209.065633 - --sudo-admins named in the configuration template
 

@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.37.20261211.224614"
+__version__ = "1.38.20261212.112049"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -143,11 +143,16 @@ DOCKER_LOCAL_BINARIES = ("gosu",)
 RANGE_KEYS = ("versionStartIncluding", "versionStartExcluding", "versionEndIncluding", "versionEndExcluding")
 KIND_KEYS = {"host": "kind_host", "ct": "kind_ct", "vm": "kind_vm"}
 
+# 1.39: versions of OpenSSH and OpenSSL. OpenSSH 10.0 offers the post-quantum exchange mlkem768x25519-sha256 by default; OpenSSL 3.5
+# provides ML-KEM, which nginx needs for the hybrid key exchange X25519MLKEM768. Versions only: the configuration is not read here.
+PQ_PROBE = r'''printf "OPENSSH=%s\n" "$(ssh -V 2>&1 | sed -n 's/^OpenSSH_\([0-9.]*\).*/\1/p' | head -n 1)"
+printf "OPENSSL=%s\n" "$(openssl version 2>/dev/null | awk '{print $2}')"'''
 OS_PROBE = "\n".join([
     ". /etc/os-release 2>/dev/null",
     'printf "ID=%s\\nCODENAME=%s\\nPRETTY=%s\\n" "$ID" "${VERSION_CODENAME:-}" "${PRETTY_NAME:-}"',
     'printf "KERNEL=%s\\n" "$(uname -r)"',
     "if [ -f /var/run/reboot-required ]; then echo REBOOT=1; else echo REBOOT=0; fi",
+    PQ_PROBE,
 ])
 # 1.31: free space of /var (MB) and uptime in seconds (process 1: the start of the container, of the VM or of the host).
 VAR_PROBE = ("df -Pm /var 2>/dev/null | awk 'NR==2 {print \"VAR_FREE_MB=\" $4}'; "
@@ -399,6 +404,11 @@ MESSAGES = {
     "unreachable": ("INJOIGNABLE", "UNREACHABLE"),
     "label_os": ("Système", "System"),
     "label_kernel": ("Noyau", "Kernel"),
+    "label_pq": ("Post-quantique (versions)", "Post-quantum (versions)"),
+    "pq_line": ("OpenSSH %s : %s ; OpenSSL %s : %s", "OpenSSH %s: %s ; OpenSSL %s: %s"),
+    "pq_yes": ("oui", "yes"),
+    "pq_no": ("non", "no"),
+    "pq_unknown": ("inconnu", "unknown"),
     "label_packages": ("Paquets installés", "Installed packages"),
     "label_apt_pending": ("MAJ APT en attente", "Pending APT upgrades"),
     "label_security": ("sécurité", "security"),
@@ -834,6 +844,24 @@ def pick(pair):
     return fr if fr == en else fr + " / " + en
 
 
+def pq_versions_ok(openssh, openssl):
+    """(OpenSSH >= 10.0, OpenSSL >= 3.5) from the versions read on the machine: True, False, or None when a version is unknown."""
+    def at_least(version, minimum):
+        try:
+            return tuple(int(x) for x in version.split(".")[:2]) >= minimum
+        except (AttributeError, ValueError):
+            return None
+    return at_least(openssh, (10, 0)), at_least(openssl, (3, 5))
+
+
+def pq_summary(target):
+    """Post-quantum readiness of a machine, from its versions only (the configuration of sshd and nginx is not read here)."""
+    def yes_no(value):
+        return tr("pq_unknown") if value is None else tr("pq_yes" if value else "pq_no")
+    ssh_ok, ssl_ok = pq_versions_ok(target.openssh, target.openssl)
+    return tr("pq_line", target.openssh or "?", yes_no(ssh_ok), target.openssl or "?", yes_no(ssl_ok))
+
+
 def tr(key, *args):
     """Return the message in the configured language(s), formatted with args (each language is formatted on its own)."""
     fr, en = MESSAGES[key]
@@ -1146,6 +1174,8 @@ class Target:
         self.codename = ""
         self.os_pretty = ""
         self.kernel = ""
+        self.openssh = ""
+        self.openssl = ""
         self.reboot = False
         self.packages = {}
         self.pending = []
@@ -1199,6 +1229,8 @@ class Target:
         self.codename = info.get("CODENAME", "").lower()
         self.os_pretty = info.get("PRETTY", "") or self.os_id
         self.kernel = info.get("KERNEL", "")
+        self.openssh = info.get("OPENSSH", "")
+        self.openssl = info.get("OPENSSL", "")
         self.reboot = info.get("REBOOT") == "1"
         try:                                          # 1.32: failed systemd units
             _, out, _ = self.run(FAILED_PROBE, 120)
@@ -2955,6 +2987,7 @@ def render_target(target):
                      "%d" % target.var_free_mb if target.var_free_mb is not None else tr("unknown_value"),
                      SETTINGS.var_min_free_mb if SETTINGS else 0)))
     lines.append(row(tr("label_kernel"), target.kernel or "?"))
+    lines.append(row(tr("label_pq"), pq_summary(target)))
     lines.append(row(tr("label_packages"), str(len(target.packages))))
     lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
         len(target.pending), tr("label_security"), target.security_pending())))

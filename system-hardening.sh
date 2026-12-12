@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.17.20261209.065633"
+readonly SCRIPT_VERSION="1.18.20261212.112009"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1633,6 +1633,56 @@ ssh_check() {
     esac
 }
 
+# ssh_check_pq (1.18): the key exchange offered by sshd (effective configuration, sshd -T) and the host keys. OpenSSH 10.0 and newer
+# offer the hybrid post-quantum exchange mlkem768x25519-sha256; sntrup761x25519-sha512 is offered since OpenSSH 9.0. The authentication
+# keys of the accounts stay classical. Check only: sshd_config is never changed here (a wrong KexAlgorithms line can cut SSH).
+ssh_check_pq() {
+    title "5 bis. $(t "Clés SSH : échange post-quantique et clés d'hôte" "SSH keys: post-quantum key exchange and host keys")"
+    if ! have sshd; then
+        warn "$(t "sshd introuvable : clés SSH non contrôlées" "sshd not found: SSH keys not checked")"
+        return 0
+    fi
+    local kex hks hk ligne bits type ver
+    ver="$(ssh -V 2>&1 | head -n 1)" || ver=""
+    echo "  $(t "Version" "Version") : ${ver:-OpenSSH ?}"
+    kex="$(sshd -T 2>/dev/null | awk '$1 == "kexalgorithms" {print $2}')" || kex=""
+    if [[ -z "$kex" ]]; then
+        warn "$(t "sshd -T ne donne pas la liste des échanges de clés (droits root requis ?)" "sshd -T does not list the key exchanges (root rights required?)")"
+    elif grep -q 'mlkem768x25519-sha256' <<<"$kex"; then
+        pass "$(t "échange de clés POST-QUANTIQUE offert (mlkem768x25519-sha256)" "POST-QUANTUM key exchange offered (mlkem768x25519-sha256)")"
+    elif grep -q 'sntrup761x25519-sha512' <<<"$kex"; then
+        warn "$(t "échange post-quantique sntrup761x25519-sha512 seulement (mlkem768x25519-sha256 absent : OpenSSH 10.0 ou plus récent). Retirer la directive KexAlgorithms qui l'exclut si elle n'est pas voulue" "post-quantum exchange sntrup761x25519-sha512 only (mlkem768x25519-sha256 missing: OpenSSH 10.0 or newer). Remove the KexAlgorithms directive that excludes it if not wanted")"
+    else
+        warn "$(t "aucun échange de clés post-quantique offert. OpenSSH 10.0 propose mlkem768x25519-sha256 : vérifier la directive KexAlgorithms de sshd_config et de sshd_config.d/" "no post-quantum key exchange offered. OpenSSH 10.0 offers mlkem768x25519-sha256: check the KexAlgorithms directive of sshd_config and sshd_config.d/")"
+    fi
+    hks="$(sshd -T 2>/dev/null | awk '$1 == "hostkey" {print $2}')" || hks=""
+    while IFS= read -r hk; do
+        [[ -z "$hk" ]] && continue
+        if [[ ! -r "$hk" ]]; then
+            warn "$(t "clé d'hôte SSH absente ou illisible" "SSH host key missing or unreadable") : $hk"
+            continue
+        fi
+        ligne="$(ssh-keygen -lf "$hk" 2>/dev/null)" || ligne=""
+        bits="$(awk '{print $1}' <<<"$ligne")"
+        type="$(awk '{print $NF}' <<<"$ligne" | tr -d '()')"
+        case "$type" in
+            RSA)
+                if [[ "$bits" =~ ^[0-9]+$ ]] && (( bits < 3072 )); then
+                    warn "$(t "clé d'hôte RSA de $bits bits" "RSA host key of $bits bits") ($hk) : $(t "3072 bits au minimum, 4096 recommandé, ou une clé ed25519" "3072 bits minimum, 4096 recommended, or an ed25519 key")"
+                else
+                    pass "$(t "clé d'hôte RSA de ${bits:-?} bits" "RSA host key of ${bits:-?} bits") ($hk)"
+                fi ;;
+            DSA)
+                warn "$(t "clé d'hôte DSA" "DSA host key") ($hk) : $(t "algorithme faible, à remplacer par ed25519" "weak algorithm, replace it with ed25519")" ;;
+            "")
+                warn "$(t "clé d'hôte non lisible par ssh-keygen" "host key not readable by ssh-keygen") : $hk" ;;
+            *)
+                pass "$(t "clé d'hôte" "host key") $type (${bits:-?} bits) : $hk" ;;
+        esac
+    done <<< "$hks"
+    echo "  $(t "Note : les clés d'authentification des comptes restent classiques. L'échange post-quantique protège la session, pas l'identité des comptes." "Note: account authentication keys stay classical. The post-quantum exchange protects the session, not the identity of the accounts.")"
+}
+
 # --- 7. Firewall (1.7): an active firewall on every kind of machine. firewall_check only reads; a wrong rule on a remote ---
 # machine can cut SSH, so on a VM or a host the commands to run are printed and left to the administrator.
 #   Proxmox host: pve-firewall enabled, and the network cards of the guests (pct/qm config) with firewall=1.
@@ -1970,10 +2020,10 @@ fail2ban_apply() {
 case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; firewall_apply; fail2ban_apply ;;
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply ;;
     rollback) rollback ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; firewall_check; fail2ban_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check ;;
 esac
 
 echo
