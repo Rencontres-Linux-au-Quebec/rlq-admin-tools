@@ -19,6 +19,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.8.20261212.131354 - --applicable: BigBlueButton platform, app-log-live.py declared for Odoo and BigBlueButton
+
+- Title: --applicable recognises BigBlueButton, and app-log-live.py is listed for Odoo and BigBlueButton.
+- Reason for the request: the administrator asked for BigBlueButton in the list. app-log-live.py has a BigBlueButton profile (its own lines and the bbb-conf status), so it applies to a BigBlueButton server. The presence of apps/_bbb.py was not used as the test: it is loaded only when a profile is set, so it does not prove the program runs on BigBlueButton.
+- Changes: platform bbb in platform_present (bbb-conf, /etc/bigbluebutton, or bigbluebutton.properties) and platform_label; a table entry may list several platforms (any of them is enough): app-log-live.py|odoo,bbb. New functions plateformes_applicables and libelles_plateformes. Files: rlq.sh, CHANGELOG.md, nginx-tools-tests/test_rlq_applicable.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: web-monitor.py keeps no platform (its BigBlueButton section runs only with a BigBlueButton profile and its other sections are not classified here); nginx-hardening.sh keeps nginx; the BigBlueButton check reads the installation files, not the helper.
+- Checks performed: bash -n rlq.sh; shellcheck -x rlq.sh (no report); test_rlq_applicable.py: the new cases pass with and without a fake bbb-conf.
+- Action required: aucune. Tell the maintainer if web-monitor.py should get a platform.
+
 ### 1.7.20261212.130139 - Option --applicable: the programs that can run on this machine
 
 - Title: rlq.sh --applicable lists the programs of the repository that can run here, from the software installed (Odoo, nginx, Proxmox, YunoHost, Linux), without starting any program.

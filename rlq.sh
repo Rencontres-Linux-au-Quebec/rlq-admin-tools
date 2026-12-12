@@ -9,7 +9,7 @@
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.7.20261212.130139"
+SCRIPT_VERSION="1.8.20261212.131354"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -126,7 +126,8 @@ run_in_repo() {
 }
 
 # applicable: the programs that can run on this machine. Only the presence of the software is checked (nothing is started).
-# Each entry: PROGRAM|PLATFORM. A program whose platform is absent is listed with the reason; a program without an entry is unclassified.
+# Each entry: PROGRAM|PLATFORM[,PLATFORM...]. The program is applicable when at least one of its platforms is installed.
+# A program whose platforms are all absent is listed with the reason; a program without an entry is unclassified.
 APPLICABLE_TABLE=(
     "nginx-hardening.sh|nginx"
     "nginx-log-audit.sh|nginx"
@@ -138,6 +139,7 @@ APPLICABLE_TABLE=(
     "odoo-chat-post.py|odoo"
     "odoo-docs.py|odoo"
     "yunohost-check.sh|yunohost"
+    "app-log-live.py|odoo,bbb"
     "pve-security-audit.py|proxmox"
     "pve-watch.py|proxmox"
     "pve-config-sync.py|proxmox"
@@ -154,6 +156,7 @@ platform_present() {
         odoo) command -v odoo >/dev/null 2>&1 || command -v odoo-bin >/dev/null 2>&1 || compgen -G '/etc/odoo*' >/dev/null || [ -d /opt/odoo ] ;;
         proxmox) command -v pveversion >/dev/null 2>&1 || [ -d /etc/pve ] ;;
         yunohost) command -v yunohost >/dev/null 2>&1 || [ -d /etc/yunohost ] ;;
+        bbb) command -v bbb-conf >/dev/null 2>&1 || [ -d /etc/bigbluebutton ] || [ -f /usr/share/bbb-web/WEB-INF/classes/bigbluebutton.properties ] ;;
         *) return 1 ;;
     esac
 }
@@ -166,8 +169,29 @@ platform_label() {
         odoo) echo "Odoo" ;;
         proxmox) echo "Proxmox" ;;
         yunohost) echo "YunoHost" ;;
+        bbb) echo "BigBlueButton" ;;
         *) echo "$1" ;;
     esac
+}
+
+# plateformes_applicables LISTE: 0 when at least one platform of the comma-separated list is installed.
+plateformes_applicables() {
+    local plateforme
+    local IFS=,
+    for plateforme in $1; do
+        platform_present "$plateforme" && return 0
+    done
+    return 1
+}
+
+# libelles_plateformes LISTE: the names of the platforms of the list, joined with " / ".
+libelles_plateformes() {
+    local plateforme resultat=""
+    local IFS=,
+    for plateforme in $1; do
+        resultat+="${resultat:+ / }$(platform_label "$plateforme")"
+    done
+    echo "$resultat"
 }
 
 cmd_applicable() {
@@ -181,8 +205,8 @@ cmd_applicable() {
         program="${entry%%|*}"; plateforme="${entry#*|}"
         [ -f "./$program" ] || continue
         connus+="$program "
-        label="$(platform_label "$plateforme")"
-        if platform_present "$plateforme"; then
+        label="$(libelles_plateformes "$plateforme")"
+        if plateformes_applicables "$plateforme"; then
             n_ok=$((n_ok + 1))
             echo "  ${vert}[OK]${fin}     $program : $label présent / $label installed"
         else
@@ -193,8 +217,8 @@ cmd_applicable() {
     for entry in "${APPLICABLE_TABLE[@]}"; do
         program="${entry%%|*}"; plateforme="${entry#*|}"
         [ -f "./$program" ] || continue
-        label="$(platform_label "$plateforme")"
-        if ! platform_present "$plateforme"; then
+        label="$(libelles_plateformes "$plateforme")"
+        if ! plateformes_applicables "$plateforme"; then
             echo "  ${rouge}[ATTN]${fin}   $program : $label absent / $label not installed"
         fi
     done
