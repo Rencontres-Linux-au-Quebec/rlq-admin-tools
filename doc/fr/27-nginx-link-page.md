@@ -20,7 +20,7 @@ Construit et installe une ou plusieurs **pages de liens** (style « arbre de lie
 ## Pour commencer
 
 ```bash
-sudo nginx-link-page.sh --init           # crée /etc/default/nginx-link-page.conf depuis le modèle
+sudo nginx-link-page.sh --create-config   # crée /etc/default/nginx-link-page.conf depuis le modèle
 sudo nginx-link-page.sh --check          # vérifie la configuration, n'écrit rien
 sudo nginx-link-page.sh --update --yes   # installe les pages et recharge nginx
 ```
@@ -71,7 +71,7 @@ Options (ordre alphabétique) :
   -c, --config FILE          lit SEUL ce fichier
   --config-merge             vérifie la configuration (refus s'il y a un problème), la réécrit d'après le nouveau modèle en gardant ses valeurs (copie FICHIER.bak-...), puis quitte
   -h, --help                 affiche cette aide
-  --init                     crée la configuration depuis le modèle
+  --create-config            crée la configuration depuis le modèle (ancien nom --init, accepté)
   --lang LANG                langue des messages : fr ou en
   --menu                     menu interactif des opérations courantes (dialog si installé ; terminal requis)
   --password GROUP USER      ajoute ou change le mot de passe de USER dans le groupe d'accès GROUP (LINK_n_ACCESS) ; saisie cachée, deux fois, 12 caractères au moins (root)

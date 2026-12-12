@@ -20,7 +20,7 @@ Builds and installs one or more **link pages** (a "link tree" style page) on the
 ## Getting started
 
 ```bash
-sudo nginx-link-page.sh --init           # creates /etc/default/nginx-link-page.conf from the template
+sudo nginx-link-page.sh --create-config   # creates /etc/default/nginx-link-page.conf from the template
 sudo nginx-link-page.sh --check          # checks the configuration, writes nothing
 sudo nginx-link-page.sh --update --yes   # installs the pages and reloads nginx
 ```
@@ -71,7 +71,7 @@ Options (alphabetical order):
   -c, --config FILE          read ONLY this file
   --config-merge             check the configuration (refused when there is a problem), rewrite it from the new template keeping its values (copy FILE.bak-...), then exit
   -h, --help                 show this help
-  --init                     create the configuration from the template
+  --create-config            create the configuration from the template (old name --init, still accepted)
   --lang LANG                message language: fr or en
   --menu                     interactive menu of the common operations (dialog if installed; terminal required)
   --password GROUP USER      add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)

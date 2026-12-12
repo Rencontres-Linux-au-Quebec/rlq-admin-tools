@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.69.20261211.163009"
+readonly SCRIPT_VERSION="1.70.20261211.195000"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -154,8 +154,8 @@ Options (ordre alphabétique) :
   ${C_OPT}--clicks${C_RESET}                   comme --stats
   ${C_OPT}-c, --config FILE${C_RESET}          lit SEUL ce fichier
   ${C_OPT}--config-merge${C_RESET}             vérifie la configuration (refus s'il y a un problème), la réécrit d'après le nouveau modèle en gardant ses valeurs (copie FICHIER.bak-...), puis quitte
+  ${C_OPT}--create-config${C_RESET}            crée la configuration depuis le modèle (ancien nom : --init, toujours accepté)
   ${C_OPT}-h, --help${C_RESET}                 affiche cette aide
-  ${C_OPT}--init${C_RESET}                     crée la configuration depuis le modèle
   ${C_OPT}--lang LANG${C_RESET}                langue des messages : fr ou en
   ${C_OPT}--menu${C_RESET}                     menu interactif des opérations courantes (dialog si installé ; terminal requis)
   ${C_OPT}--password GROUP USER${C_RESET}      ajoute ou change le mot de passe de USER dans le groupe d'accès GROUP (LINK_n_ACCESS) ; saisie cachée, deux fois, 12 caractères au moins (root)
@@ -312,7 +312,10 @@ while [[ $# -gt 0 ]]; do
         --check-links) MODE="links"; shift ;;
         --config-merge) MODE="merge"; shift ;;
         --clicks|--stats) MODE="clicks"; shift ;;
-        --init) MODE="init"; shift ;;
+        --create-config) MODE="init"; shift ;;
+        --init)                                     # 1.70: old name of --create-config, still accepted
+            echo "WARNING: '--init' is deprecated, use --create-config" >&2
+            MODE="init"; shift ;;
         --update) MODE="update"; shift ;;
         --rollback) MODE="rollback"; shift ;;
         --report-err) shift ;;                      # read before (apps/_rapport.sh, below)
@@ -1105,7 +1108,7 @@ if [[ "$MODE" == merge ]]; then
 fi
 if (( ${#PROBLEMES[@]} > 0 )); then
     if (( ${#CFG_FICHIERS[@]} == 0 )); then
-        echo "  Astuce : sudo $SCRIPT_NAME.sh --init cree la configuration a partir du modele." >&2
+        echo "  Astuce : sudo $SCRIPT_NAME.sh --create-config cree la configuration a partir du modele." >&2
     fi
     for pb in "${PROBLEMES[@]}"; do err "$pb"; done
     if [[ "$MODE" == merge ]]; then
