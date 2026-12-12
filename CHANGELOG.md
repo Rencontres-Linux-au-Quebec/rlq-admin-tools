@@ -621,6 +621,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.2.20261212.143915 - Manual pages in French and English
+
+- Title: manual pages of attack-daily-report.py in French and English (doc/fr and doc/en, page 33).
+- Reason for the request: the administrator asked for the manual pages to be added to the pull request of the new program.
+- Changes: doc/fr/33-attack-daily-report.md and doc/en/33-attack-daily-report.md (new): what is counted, output formats, configuration files, options, known limits. The program code is unchanged; __version__ set to 0.2.20261212.143915.
+- Bugs fixed: none.
+- Safeguards and edge cases: the pages state that the program changes nothing; the limits (log retention, syslog years, 2xx answers, NGINX_LOG_AUDIT_STATE_DIR under root, version line with a configured machine format) are documented.
+- Checks performed: test_attack_daily_report, test_conventions, test_cles_modeles, test_config_defaut, test_docs, test_requis: 89 tests OK. test_i18n: one failure on app-log-check, a program not touched by this change (it also fails on main).
+- Action required: none.
+
 ### 0.1.20261212.141101 - Daily report of the attacks, in text, CSV, JSON or HTML
 
 - Title: new program attack-daily-report.py: daily report of the attacks over the last N days (30 by default), in read-only mode.
