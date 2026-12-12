@@ -10185,6 +10185,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.142.20261211.212956 - Options --init and --init-all renamed --full-history and --full-history-all
+
+- Title: rename --init to --full-history and --init-all to --full-history-all.
+- Reason: the administrator asked for one option name per task across all programs. --init here means "analyse the whole active file", the same task as --full-history in app-log-check.py. The -all variant gets the matching suffix.
+- Changes: nginx-log-audit.sh: new options --full-history and --full-history-all (same actions). --init and --init-all are still accepted; each prints a deprecation warning on stderr. Usage, help, comments, messages (including the "(--full-history actif ...)" line) updated. doc/fr and doc/en 02-nginx-log-audit.md, the nginx-log-audit.conf.example files (fr, en) and lang/nginx-log-audit.en.po updated. Tests test_nginx_log_audit.py, test_multi_app.py and test_nginx_log_audit_yunohost.py use the new names.
+- Bugs fixed: none.
+- Guards and edge cases: --init-all is recognised before --init in the parser (exact match, so no overlap). The old names keep their effect, so existing aliases and scripts keep working. The saved position is not changed by the rename.
+- Checks performed: bash -n and ShellCheck 0.11.0 (0 finding); --init prints the warning and the version line; test modules test_nginx_log_audit, test_multi_app and test_nginx_log_audit_yunohost: results in the PR description.
+- Action required: none. Scripts that call --init or --init-all should use the new names.
+
 ### 2.141.20261209.204554 - --unban-recommended: justification shown before the durable ban question
 
 - Title: before each "Bannir durablement ?" or "Débannir ?" question, --unban-recommended shows the reason kept by the investigation, the suspicious URLs and the fail2ban traces of the address; a cached result without its full report is no longer used.
