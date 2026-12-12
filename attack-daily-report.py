@@ -48,7 +48,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.2.20261212.143915"
+__version__ = "0.3.20261212.183137"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -640,9 +640,12 @@ def render_html(report):
         lines.append(f"<label><input type=\"checkbox\" class=\"col-toggle\" data-col=\"{index}\"{checked}> "
                      f"{html.escape(column['id'])}</label>")
     lines.append("</div>")
-    header = "".join(f"<th data-col=\"{i}\"{'' if c['kind'] == 'events' else ' style=\"display:none\"'}>"
-                     f"<span title=\"{html.escape(label_of(c))}\">{html.escape(c['id'])}</span></th>"
-                     for i, c in enumerate(columns))
+    header_cells = []
+    for i, c in enumerate(columns):
+        hidden = "" if c["kind"] == "events" else ' style="display:none"'
+        header_cells.append(f'<th data-col="{i}"{hidden}>'
+                            f'<span title="{html.escape(label_of(c))}">{html.escape(c["id"])}</span></th>')
+    header = "".join(header_cells)
     lines.append(f"<table><thead><tr><th>{html.escape(tr('Date', 'Date'))}</th>{header}</tr></thead><tbody>")
     for row in report["rows"]:
         cells = []
@@ -653,9 +656,11 @@ def render_html(report):
         note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{details}</ul></details>"
                 if details else "")
         lines.append(f"<tr><td>{row['date']}{note}</td>{''.join(cells)}</tr>")
-    total_cells = "".join(
-        f"<td data-col=\"{i}\"{'' if c['kind'] == 'events' else ' style=\"display:none\"'}>{report['totals'][c['id']]}</td>"
-        for i, c in enumerate(columns))
+    total_cell_list = []
+    for i, c in enumerate(columns):
+        hidden = "" if c["kind"] == "events" else ' style="display:none"'
+        total_cell_list.append(f'<td data-col="{i}"{hidden}>{report["totals"][c["id"]]}</td>')
+    total_cells = "".join(total_cell_list)
     total_details = html_list(report["total_details"], columns)
     total_note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{total_details}</ul>"
                   f"</details>" if total_details else "")
