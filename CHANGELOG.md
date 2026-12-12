@@ -798,6 +798,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## admin-menu.sh
 
+### 1.7.20261212.134612 - --list: the version column holds only the version
+
+- Title: admin-menu.sh --list shows the version alone in its second column; the name is no longer printed twice.
+- Reason for the request: the administrator read rlq.sh --list and saw each program name twice, because the programs print their name before their version.
+- Changes: lister strips the program name, then "version", then a leading "v" before a digit, from the --version output of each program. Files: admin-menu.sh, CHANGELOG.md.
+- Bugs fixed: duplicated name in the version column. Diagnosis: the --version output of the programs starts with their name ("nginx-hardening.sh v2.163...", "rlq.sh 1.8..."). Correction: removed from the output before printing.
+- Safeguards and edge cases: a program whose --version prints no name, or nothing, is shown as before ("?" when empty); the output of --menu and the other options is unchanged.
+- Checks performed: bash -n admin-menu.sh; shellcheck -x admin-menu.sh (no report); admin-menu.sh --list run on the repository: each row has one name and one version.
+- Action required: aucune.
+
 ### 1.6.20261207.081148 - Common option --theme
 
 - Title: Common option --theme.
