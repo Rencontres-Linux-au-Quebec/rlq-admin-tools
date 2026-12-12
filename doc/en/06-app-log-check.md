@@ -2,7 +2,7 @@
 
 Reads the systemd journal of the Odoo service (auto-detected among `erplibre.service`, `erplibre_erplibre.service`; or `--service`; `--namespace` if the unit uses `LogNamespace=`) and sorts what it finds into numbered sections: protocol attacks, Python tracebacks grouped by signature [2], other errors [3], known noise, diagnostics [5], undelivered e-mails.
 
-By default it analyses what is new since the last run; `--full-history` takes the whole available history; `--last HOURS` restricts the window.
+By default it analyses what is new since the last run; `--history-all` takes the whole available history; `--last HOURS` restricts the window.
 
 ```bash
 app-log-check.py                        # new since the last run
@@ -22,7 +22,7 @@ Typical causes diagnosed (read-only; Odoo is never modified): 452 "Maximum numbe
 <!-- AIDE:DEBUT -->
 ```text
 usage: app-log-check.py [--anonymize] [--app NAME] [--by-hour] [--changelog] [-c FILE]
-                        [--config-merge] [--days N] [--errors-only] [--full-trace] [-h] [--full-history]
+                        [--config-merge] [--days N] [--errors-only] [--full-trace] [-h] [--history-all]
                         [--lang LANG] [--last HOURS] [--menu] [--namespace NAMESPACE]
                         [--report-err] [--service SERVICE] [--theme N] [--top N] [-v] [--version]
 
@@ -50,7 +50,7 @@ options:
                         diagnostics [5] (no protocol attacks, no known noise, no summary)
   --full-trace          Show the full traceback for each group (not just an example)
   -h, --help            show this help message and exit
-  --full-history                Analyze the whole available history of the log
+  --history-all                Analyze the whole available history of the log
   --lang LANG           Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
   --last HOURS          Restrict to the last HOURS hours
   --menu                interactive menu of the common operations (dialog if installed; terminal

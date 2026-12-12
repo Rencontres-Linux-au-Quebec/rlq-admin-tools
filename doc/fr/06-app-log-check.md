@@ -2,7 +2,7 @@
 
 Lit le journal systemd du service d'Odoo (détecté parmi `erplibre.service` et `erplibre_erplibre.service`, ou `--service`) et classe ce qu'il trouve en sections numérotées : attaques de protocole, traces Python regroupées par signature, autres erreurs, bruit connu, diagnostics, courriels non envoyés.
 
-Par défaut, il n'analyse que ce qui est **nouveau** depuis la dernière exécution. `--full-history` prend tout l'historique disponible, `--last HEURES` limite la fenêtre.
+Par défaut, il n'analyse que ce qui est **nouveau** depuis la dernière exécution. `--history-all` prend tout l'historique disponible, `--last HEURES` limite la fenêtre.
 
 > **Droits** : un utilisateur ordinaire ne lit que les journaux auxquels il a accès ; le rapport est alors partiel (avis « Droits limités »). Les courriels non envoyés et les données d'Odoo demandent root. Pour lire le journal systemd sans root, le rôle `rlq-logs` ajoute les groupes `adm` et `systemd-journal`.
 
@@ -90,14 +90,14 @@ sudo app-log-check.py --service erplibre.service
 
 Le programme ne modifie jamais Odoo. Pour renvoyer les courriels en échec, voir [odoo-mail-retry.py](11-odoo-mail-retry.md).
 
-**Règle à retenir** : le rapport ne montre que ce qui est nouveau. Pour une analyse complète d'une période, ajoutez `--full-history` ou `--last HEURES`.
+**Règle à retenir** : le rapport ne montre que ce qui est nouveau. Pour une analyse complète d'une période, ajoutez `--history-all` ou `--last HEURES`.
 
 ## Toutes les options
 
 <!-- AIDE:DEBUT -->
 ```text
 usage : app-log-check.py [--anonymize] [--app NAME] [--by-hour] [--changelog] [-c FILE]
-                        [--config-merge] [--days N] [--errors-only] [--full-trace] [-h] [--full-history]
+                        [--config-merge] [--days N] [--errors-only] [--full-trace] [-h] [--history-all]
                         [--lang LANG] [--last HOURS] [--menu] [--namespace NAMESPACE]
                         [--report-err] [--service SERVICE] [--theme N] [--top N] [-v] [--version]
 
@@ -125,7 +125,7 @@ options :
                         diagnostics [5] (ni attaques protocole, ni bruit connu, ni sommaire)
   --full-trace          Affiche la trace complete pour chaque groupe (pas juste un exemple)
   -h, --help            affiche cette aide et quitte
-  --full-history                Analyse tout l'historique disponible du journal
+  --history-all                Analyse tout l'historique disponible du journal
   --lang LANG           Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
   --last HOURS          Restreint aux HEURES dernieres heures
   --menu                menu interactif des opérations courantes (dialog si installé ; terminal
