@@ -1,0 +1,923 @@
+#!/usr/bin/env python3
+# ========================================================================================================================
+# Copyright (C) 2026 Services-Conseils Linux Inc.
+# Copyright (C) 2026 Rencontres Linux au Quebec contributors
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+# License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+# Full text: https://www.gnu.org/licenses/agpl-3.0.html
+# ========================================================================================================================
+#
+# attack-daily-report.py - READ-ONLY daily report of the attacks on this server, over the last N days (30 by default).
+#   * Detects the installed components: nginx, PostgreSQL, SSH, fail2ban, and the applications described by the profiles
+#     apps/*.conf (Odoo, BigBlueButton, YunoHost), or the ones given by --app.
+#   * Counts for each day: HTTP requests, SQL injection attempts (decoded URL: UNION, ERROR, ORDER BY, BOOLEAN, TIME, SCHEMA),
+#     probes of sensitive files, IP addresses banned by fail2ban, bans and lifts of nginx-log-audit.sh, refusals of its gate,
+#     failed SSH logins, PostgreSQL errors, and the alerts of web-monitor.py.
+#   * Formats: text table (--format text), CSV, JSON, or a self-contained HTML page whose columns and details are shown or hidden.
+#   * Never bans, unbans, restarts a service or changes a file. The output contains IP addresses: write it to a private place.
+#
+# Configuration (common rule): /etc/default/app-default.conf, then /etc/default/attack-daily-report.conf, then
+# ~/.attack-daily-report.conf (the last one wins). Keys: ACCESS_LOG, AUTH_LOG, DAYS, FAIL2BAN_LOG, FORMAT, LANGUAGE,
+# NGINX_LOG_AUDIT_STATE_DIR, OUTPUT, POSTGRES_LOG, WEB_MONITOR_STATE_DIR. -c/--config: that file ALONE. The command line wins.
+#
+# Usage:
+#   attack-daily-report.py                          text table, 30 days, applications detected automatically
+#   attack-daily-report.py --format html --output /var/lib/attack-daily-report/report.html
+#   attack-daily-report.py --days 7 --format json --app odoo,bbb
+#   attack-daily-report.py --details                text table with the addresses of each day
+
+import argparse
+import collections
+import csv
+import datetime as dt
+import fnmatch
+import glob
+import gzip
+import html
+import importlib.util
+import io
+import json
+import lzma
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import urllib.parse
+
+__version__ = "0.2.20261212.143915"
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
+CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
+APPS_DIR = os.path.join(SCRIPT_DIR, "apps")
+ETC_DEFAULT = os.environ.get("NGINX_TOOLS_ETC_DEFAULT", "/etc/default")      # variable: tests only
+COMMON_CONF = os.path.join(ETC_DEFAULT, "app-default.conf")
+SYSTEM_CONF = os.path.join(ETC_DEFAULT, SCRIPT_NAME + ".conf")
+USER_CONF = "~/." + SCRIPT_NAME + ".conf"
+FORMATS = ("text", "csv", "json", "html")
+DEFAULT_DAYS = 30
+MAX_DAYS = 366
+DETAIL_TEXT = 5          # addresses shown per day and column with --details (text)
+DETAIL_FILE = 50         # addresses kept per day and column in JSON and HTML
+DEFAULTS = {
+    "ACCESS_LOG": "/var/log/nginx/*access.log*",
+    "AUTH_LOG": "/var/log/auth.log* /var/log/secure*",
+    "DAYS": str(DEFAULT_DAYS),
+    "FAIL2BAN_LOG": "/var/log/fail2ban.log*",
+    "FORMAT": "text",
+    "POSTGRES_LOG": "/var/log/postgresql/*.log*",
+    "WEB_MONITOR_STATE_DIR": "/var/lib/web-monitor",
+    "NGINX_LOG_AUDIT_STATE_DIR": "~/.local/state/nginx-log-audit",
+}
+
+# Attack families, searched in the DECODED URL (sqli-investigate.py uses the same families).
+FAMILIES = [
+    ("union", re.compile(r"union(?:\s|/\*.*?\*/)+(?:all(?:\s)+)?select", re.I | re.S)),
+    ("error", re.compile(r"\b(?:extractvalue|updatexml)\s*\(|\bconcat\s*\(\s*0x|\belt\s*\(\s*\d+\s*=", re.I)),
+    ("order-by", re.compile(r"order\s+by\s+\d+", re.I)),
+    ("boolean", re.compile(r"['\")]\s*(?:and|or)\s|\b(?:and|or)\s+\(?\s*\d+\s*=\s*\d+|\b(?:and|or)\s*\(\s*'[^']*'\s*=", re.I)),
+    ("time", re.compile(r"\b(?:sleep|benchmark|pg_sleep)\s*\(", re.I)),
+    ("schema", re.compile(r"information_schema|load_file\s*\(|into\s+(?:out|dump)file", re.I)),
+]
+PROBE_RE = re.compile(r"/\.(?:env|git|svn|aws|htaccess|ds_store)\b|wp-(?:login|admin|content|includes)|phpmyadmin"
+                      r"|/\.\./|/cgi-bin/|/xmlrpc\.php|\.php(?:\?|$)|/actuator/", re.I)
+# Combined nginx format: ip - user [time] "method url protocol" status ...
+ACCESS_RE = re.compile(r'^(?P<ip>\S+) \S+ \S+ \[(?P<ts>[^\]]+)\] "(?P<method>[A-Z]+) (?P<url>\S*)[^"]*" (?P<status>\d{3}) ')
+NGINX_TS_RE = re.compile(r"(\d{2})/(\w{3})/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})")
+F2B_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2}[,.]\d+\s.*?\[([^\]]+)\]\s+(Ban|Unban)\s+(\S+)")
+SSH_RE = re.compile(r"^(\w{3}) +(\d{1,2}) \d{2}:\d{2}:\d{2} \S+ sshd(?:-session)?\[\d+\]: "
+                    r"(Failed password|Invalid user|Failed publickey)")
+SSH_IP_RE = re.compile(r" from (\S+)")
+PG_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) [\d:.]+ .*?\b(FATAL|ERROR):\s+(.*)$")
+MONTHS = {name: index + 1 for index, name in enumerate(
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
+ALERT_KINDS = ("alert", "attack", "odoo", "nginx", "postgresql", "problem", "health")
+TRUE_WORDS = ("1", "true", "yes", "oui", "on", "vrai")
+
+# Metrics per scope (application or "nginx"/"other"): (identifier, with distinct-IP column)
+APP_METRICS = [("requests", True), ("sqli", True), ("probes", True)]
+# Labels: identifier -> (French, English). The identifier is the column name in CSV and JSON, and the header of the text table.
+LABELS = {
+    "requests": ("requetes HTTP", "HTTP requests"),
+    "sqli": ("injections SQL", "SQL injections"),
+    "probes": ("sondes de fichiers sensibles", "sensitive file probes"),
+    "fail2ban": ("bannissements fail2ban", "fail2ban bans"),
+    "audit_bans": ("bannissements (nginx-log-audit)", "bans (nginx-log-audit)"),
+    "audit_lifts": ("levees de bannissement (nginx-log-audit)", "ban lifts (nginx-log-audit)"),
+    "gate_refusals": ("refus de la porte (nginx-log-audit)", "gate refusals (nginx-log-audit)"),
+    "alerts": ("alertes web-monitor", "web-monitor alerts"),
+    "ssh_failed": ("echecs de connexion SSH", "failed SSH logins"),
+    "pg_errors": ("erreurs PostgreSQL", "PostgreSQL errors"),
+    "pg_auth": ("echecs d'authentification PostgreSQL", "PostgreSQL authentication failures"),
+    "pg_syntax": ("erreurs de syntaxe SQL PostgreSQL", "PostgreSQL SQL syntax errors"),
+}
+
+LANG = "en"
+VERBOSE = False
+
+
+def tr(french, english):
+    """Bilingual text: the language chosen with --lang, LANGUAGE in the configuration, or the environment."""
+    return french if LANG == "fr" else english
+
+
+def eprint(*args):
+    print(*args, file=sys.stderr, flush=True)
+
+
+def trace(text):
+    if VERBOSE:
+        eprint("  [verbose] " + text)
+
+
+def detect_language(argv, values=None):
+    """--lang on the command line, then LANGUAGE in the configuration, then the environment (fr* -> French)."""
+    for i, item in enumerate(argv):
+        if item == "--lang" and i + 1 < len(argv) and argv[i + 1] in ("en", "fr"):
+            return argv[i + 1]
+        if item.startswith("--lang=") and item[7:] in ("en", "fr"):
+            return item[7:]
+    if values and values.get("LANGUAGE") in ("en", "fr"):
+        return values["LANGUAGE"]
+    suite = os.environ.get("NGINX_TOOLS_LANG", "")                 # language of the whole suite (set by the installation)
+    if suite in ("en", "fr"):
+        return suite
+    env = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    return "fr" if env.lower().startswith("fr") else "en"
+
+
+def yes_no(value, default=False):
+    if value is None or value == "":
+        return default
+    return str(value).strip().lower() in TRUE_WORDS
+
+
+def read_key_values(path, values):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.match(r'^\s*([A-Z][A-Z0-9_]*)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^#\s]*))', line)
+            if m:
+                values[m.group(1)] = next(g for g in (m.group(2), m.group(3), m.group(4)) if g is not None)
+
+
+def read_config(explicit=None):
+    """(values, files read): explicit (-c/--config) = that file ALONE, which must exist; otherwise the common file, the program
+    file, then the user file (the last one read wins). apps/_config.py does the reading when present (config.lire)."""
+    if explicit and not os.path.isfile(explicit):
+        raise FileNotFoundError(f"configuration file not found: {explicit}")
+    config = load_shared("_config")
+    if config is not None:
+        return config.lire(SCRIPT_NAME, explicit)
+    values, files = {}, []
+    for path in ([explicit] if explicit else [COMMON_CONF, SYSTEM_CONF, os.path.expanduser(USER_CONF)]):
+        try:
+            read_key_values(path, values)
+        except OSError:
+            continue
+        files.append(path)
+    return values, files
+
+
+def setting(key, values, cli=None):
+    """Value of a key: command line first, then the configuration file, then the environment, then the default."""
+    if cli not in (None, ""):
+        return cli
+    if values.get(key) not in (None, ""):
+        return values[key]
+    return os.environ.get(key) or DEFAULTS.get(key, "")
+
+
+def load_profile(path):
+    profile = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            m = re.match(r'^\s*([A-Z_][A-Z0-9_]*)=(?:"([^"]*)"|(\S*))', line)
+            if m:
+                profile[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
+    return profile
+
+
+def unit_exists(unit):
+    if not shutil.which("systemctl"):
+        return False
+    try:
+        r = subprocess.run(["systemctl", "list-unit-files", unit, "--no-legend"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(line.split()[:1] == [unit] for line in r.stdout.splitlines())
+
+
+def detect_applications(forced, warnings):
+    """[{name, label, profile}] : the applications named by --app, or the profiles of apps/*.conf whose files or units exist."""
+    found, known = [], []
+    for path in sorted(glob.glob(os.path.join(APPS_DIR, "*.conf"))):
+        try:
+            profile = load_profile(path)
+        except OSError:
+            continue
+        name = profile.get("APP_NAME", "")
+        if not name:
+            continue
+        known.append(name)
+        if forced:
+            present = name in forced
+        else:
+            present = any(os.path.exists(p) for p in profile.get("DETECT_FILES", "").split()) or \
+                any(unit_exists(u) for u in profile.get("DETECT_UNITS", "").split())
+        trace(f"application {name}: {'detected' if present else 'absent'}")
+        if present:
+            found.append({"name": name, "label": profile.get("APP_LABEL", name), "profile": profile})
+    for name in forced or []:
+        if name not in known:
+            warnings.append(tr(f"application inconnue : {name} (profils : {' '.join(known) or 'aucun'})",
+                               f"unknown application: {name} (profiles: {' '.join(known) or 'none'})"))
+    return found
+
+
+def detect_components():
+    """Services present on this server: nginx, postgresql, ssh, fail2ban."""
+    components = []
+    if shutil.which("nginx") or os.path.isdir("/etc/nginx"):
+        components.append("nginx")
+    if glob.glob("/var/log/postgresql/*.log*") or os.path.isdir("/etc/postgresql") or shutil.which("psql"):
+        components.append("postgresql")
+    if os.path.exists("/etc/ssh/sshd_config") or os.path.exists("/usr/sbin/sshd"):
+        components.append("ssh")
+    if os.path.isdir("/etc/fail2ban") or shutil.which("fail2ban-client"):
+        components.append("fail2ban")
+    trace("components: " + (" ".join(components) or "none"))
+    return components
+
+
+def open_text(path):
+    if path.endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
+    if path.endswith(".xz"):
+        return lzma.open(path, "rt", encoding="utf-8", errors="replace")
+    return open(path, encoding="utf-8", errors="replace")
+
+
+def matching_files(patterns, since_ts, warnings, what):
+    """Files of the patterns modified since the start of the period (rotations included, compressed or not)."""
+    found = set()
+    for pattern in patterns:
+        for path in glob.glob(os.path.expanduser(pattern)):
+            try:
+                if os.path.isfile(path) and os.path.getmtime(path) >= since_ts:
+                    found.add(path)
+            except OSError:
+                pass
+    if not found:
+        warnings.append(tr(f"aucun fichier recent pour {what} ({' '.join(patterns)})",
+                           f"no recent file for {what} ({' '.join(patterns)})"))
+    return sorted(found)
+
+
+def add(agg, day, source, label, count=1):
+    agg.setdefault(day, {}).setdefault(source, collections.Counter())[label] += count
+
+
+def nginx_local(ts):
+    """Naive local time of an nginx timestamp (dd/Mon/yyyy:hh:mm:ss +zzzz); month names are read without the locale."""
+    m = NGINX_TS_RE.match(ts)
+    if not m or m.group(2) not in MONTHS:
+        return None
+    sign = 1 if m.group(7) == "+" else -1
+    zone = dt.timezone(sign * dt.timedelta(hours=int(m.group(8)), minutes=int(m.group(9))))
+    stamp = dt.datetime(int(m.group(3)), MONTHS[m.group(2)], int(m.group(1)), int(m.group(4)), int(m.group(5)),
+                        int(m.group(6)), tzinfo=zone)
+    return stamp.astimezone().replace(tzinfo=None)
+
+
+def scope_of_file(name, applications):
+    """Application whose ACCESS_LOGS pattern names this file: the most specific pattern wins (no '*' before a '*')."""
+    matches = []
+    for app in applications:
+        for pattern in app["profile"].get("ACCESS_LOGS", "").split():
+            if fnmatch.fnmatch(name, pattern):
+                matches.append((pattern.count("*"), app["name"]))
+    return sorted(matches)[0][1] if matches else None
+
+
+def read_access(agg, patterns, valid, since_ts, applications, default_scope, warnings):
+    for path in matching_files(patterns, since_ts, warnings, tr("les journaux d'acces nginx", "the nginx access logs")):
+        scope = scope_of_file(os.path.basename(path), applications) or default_scope
+        trace(f"access log {path} -> {scope}")
+        try:
+            with open_text(path) as f:
+                for line in f:
+                    m = ACCESS_RE.match(line)
+                    if not m:
+                        continue
+                    stamp = nginx_local(m.group("ts"))
+                    if stamp is None or stamp.date().isoformat() not in valid:
+                        continue
+                    day, ip = stamp.date().isoformat(), m.group("ip")
+                    url = urllib.parse.unquote_plus(m.group("url"))
+                    add(agg, day, f"{scope}.requests", ip)
+                    families = [name for name, rx in FAMILIES if rx.search(url)]
+                    if families:
+                        add(agg, day, f"{scope}.sqli", ip)
+                        for name in families:
+                            add(agg, day, f"{scope}.sqli_family", name)
+                    elif PROBE_RE.search(url):
+                        add(agg, day, f"{scope}.probes", ip)
+        except PermissionError:
+            warnings.append(tr(f"lecture refusee : {path} (droits root ou groupe adm ?)",
+                               f"read denied: {path} (root or adm group needed?)"))
+        except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
+            warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+
+
+def read_fail2ban(agg, patterns, valid, since_ts, warnings):
+    for path in matching_files(patterns, since_ts, warnings, "fail2ban"):
+        try:
+            with open_text(path) as f:
+                for line in f:
+                    m = F2B_RE.match(line)
+                    if not m or m.group(1) not in valid or m.group(3) != "Ban":
+                        continue
+                    add(agg, m.group(1), "fail2ban", m.group(4))
+                    add(agg, m.group(1), "fail2ban_jail", m.group(2))
+        except PermissionError:
+            warnings.append(tr(f"lecture refusee : {path}", f"read denied: {path}"))
+        except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
+            warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+
+
+def read_tsv(path, warnings, what):
+    """Rows of a tab-separated state file written by the suite; a missing file is reported once, and gives no rows."""
+    if not os.path.isfile(path):
+        warnings.append(tr(f"fichier d'etat absent : {path} ({what})", f"state file not found: {path} ({what})"))
+        return []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return [line.rstrip("\n").split("\t") for line in f if line.strip()]
+    except OSError as err:
+        warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+        return []
+
+
+def read_state(agg, audit_dir, alert_file, valid, warnings):
+    """Bans and lifts of nginx-log-audit.sh, refusals of its gate (when nginx is present), alerts of web-monitor.py (local time)."""
+    if audit_dir:
+        for cols in read_tsv(os.path.join(audit_dir, "bans.tsv"), warnings, "nginx-log-audit"):
+            if len(cols) < 3 or cols[0][:10] not in valid:
+                continue
+            day, action = cols[0][:10], cols[1]
+            if action.startswith("bann"):
+                add(agg, day, "audit_bans", cols[2])
+                add(agg, day, "audit_origin", cols[4] if len(cols) > 4 and cols[4] not in ("", "-") else "-")
+            elif action.startswith("lev"):
+                add(agg, day, "audit_lifts", cols[2])
+        for cols in read_tsv(os.path.join(audit_dir, "gate-refusals.tsv"), warnings, "nginx-log-audit gate"):
+            if len(cols) >= 3 and cols[0][:10] in valid:
+                add(agg, cols[0][:10], "gate_refusals", cols[2])
+    if alert_file is None:
+        return
+    for cols in read_tsv(alert_file, warnings, "web-monitor"):
+        if len(cols) >= 2 and cols[0][:10] in valid:
+            kind = cols[3] if len(cols) > 3 and cols[3] in ALERT_KINDS else "alert"
+            add(agg, cols[0][:10], "alerts", kind)
+
+
+def syslog_date(month, day, today):
+    """Syslog lines carry no year: the current year, or the previous one when the date would be in the future."""
+    if month not in MONTHS:
+        return None
+    for year in (today.year, today.year - 1):
+        try:
+            stamp = dt.date(year, MONTHS[month], int(day))
+        except ValueError:
+            return None
+        if stamp <= today:
+            return stamp
+    return None
+
+
+def read_ssh(agg, patterns, valid, since_ts, today, warnings):
+    for path in matching_files(patterns, since_ts, warnings, "SSH"):
+        try:
+            with open_text(path) as f:
+                for line in f:
+                    m = SSH_RE.match(line)
+                    if not m:
+                        continue
+                    stamp = syslog_date(m.group(1), m.group(2), today)
+                    ip = SSH_IP_RE.search(line)
+                    if stamp is None or stamp.isoformat() not in valid:
+                        continue
+                    add(agg, stamp.isoformat(), "ssh_failed", ip.group(1) if ip else "-")
+        except PermissionError:
+            warnings.append(tr(f"lecture refusee : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
+        except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
+            warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+
+
+def read_postgres(agg, patterns, valid, since_ts, warnings):
+    for path in matching_files(patterns, since_ts, warnings, "PostgreSQL"):
+        try:
+            with open_text(path) as f:
+                for line in f:
+                    m = PG_RE.match(line)
+                    if not m or m.group(1) not in valid:
+                        continue
+                    day, level, message = m.group(1), m.group(2), m.group(3)
+                    add(agg, day, "pg_errors", level)
+                    if "authentication failed" in message:
+                        add(agg, day, "pg_auth", level)
+                    if "syntax error at or near" in message:
+                        add(agg, day, "pg_syntax", level)
+        except PermissionError:
+            warnings.append(tr(f"lecture refusee : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
+        except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
+            warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+
+
+def build_columns(scopes, components, alerts_present):
+    """Columns of the report: {id, source, kind ('events' or 'ips'), label}. The id names the column in CSV and JSON."""
+    columns = []
+
+    def column(source, kind, key):
+        french, english = LABELS[key]
+        suffix = ("", "") if kind == "events" else (" - IP distinctes", " - distinct IPs")
+        columns.append({"id": source + ("" if kind == "events" else "_ips"), "source": source, "kind": kind,
+                        "label": (french + suffix[0], english + suffix[1]), "key": key})
+
+    for scope in scopes:
+        for key, with_ips in APP_METRICS:
+            source = f"{scope}.{key}"
+            column(source, "events", key)
+            if with_ips:
+                column(source, "ips", key)
+    if "fail2ban" in components:
+        column("fail2ban", "events", "fail2ban")
+        column("fail2ban", "ips", "fail2ban")
+    if "nginx" in components:
+        column("audit_bans", "events", "audit_bans")
+        column("audit_bans", "ips", "audit_bans")
+        column("audit_lifts", "events", "audit_lifts")
+        column("gate_refusals", "events", "gate_refusals")
+    if alerts_present:
+        column("alerts", "events", "alerts")
+    if "ssh" in components:
+        column("ssh_failed", "events", "ssh_failed")
+        column("ssh_failed", "ips", "ssh_failed")
+    if "postgresql" in components:
+        column("pg_errors", "events", "pg_errors")
+        column("pg_auth", "events", "pg_auth")
+        column("pg_syntax", "events", "pg_syntax")
+    return columns
+
+
+def value_of(column, counter):
+    return len(counter) if column["kind"] == "ips" else sum(counter.values())
+
+
+def top_details(counters, limit):
+    """{source: [[label, count], ...]} of the most frequent labels (addresses, families, kinds)."""
+    return {source: [[label, count] for label, count in counter.most_common(limit)] for source, counter in counters.items() if counter}
+
+
+def build_report(agg, days, columns, meta):
+    rows = []
+    totals = {}
+    for day in days:
+        counters = agg.get(day, {})
+        for source, counter in counters.items():
+            totals.setdefault(source, collections.Counter()).update(counter)
+        rows.append({"date": day,
+                     "values": {c["id"]: value_of(c, counters.get(c["source"], collections.Counter())) for c in columns},
+                     "details": top_details(counters, DETAIL_FILE)})
+    total_values = {c["id"]: value_of(c, totals.get(c["source"], collections.Counter())) for c in columns}
+    report = dict(meta)
+    report.update({"columns": columns, "rows": rows, "totals": total_values,
+                   "total_details": top_details(totals, DETAIL_FILE), "days": days})
+    return report
+
+
+def label_of(column):
+    return column["label"][0] if LANG == "fr" else column["label"][1]
+
+
+def render_text(report, with_details):
+    out = []
+    start, end = report["days"][0], report["days"][-1]
+    title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
+    out += [title, "=" * len(title)]
+    out.append(tr(f"Periode : {start} a {end} ({len(report['days'])} jours)",
+                  f"Period: {start} to {end} ({len(report['days'])} days)"))
+    out.append(tr("Applications : ", "Applications: ") + (", ".join(a["label"] for a in report["applications"]) or tr("aucune", "none")))
+    out.append(tr("Composants : ", "Components: ") + (", ".join(report["components"]) or tr("aucun", "none")))
+    for warning in report["warnings"]:
+        out.append("[ATTN] " + warning)
+    out.append("")
+    headers = ["date"] + [c["id"] for c in report["columns"]]
+    table = [[row["date"]] + [str(row["values"][c["id"]]) for c in report["columns"]] for row in report["rows"]]
+    table.append([tr("TOTAL", "TOTAL")] + [str(report["totals"][c["id"]]) for c in report["columns"]])
+    widths = [max(len(headers[i]), *(len(line[i]) for line in table)) for i in range(len(headers))]
+    out.append("  ".join(h.rjust(widths[i]) if i else h.ljust(widths[i]) for i, h in enumerate(headers)))
+    out.append("  ".join("-" * w for w in widths))
+    for index, line in enumerate(table):
+        if index == len(table) - 1:
+            out.append("  ".join("-" * w for w in widths))
+        out.append("  ".join(v.rjust(widths[i]) if i else v.ljust(widths[i]) for i, v in enumerate(line)))
+        if with_details and index < len(report["rows"]):
+            details = report["rows"][index]["details"]
+            for source in detail_sources(details, report["columns"]):
+                items = details.get(source) or []
+                if items:
+                    out.append(f"      {source}: " + ", ".join(f"{label} ({n})" for label, n in items[:DETAIL_TEXT]))
+    width = max([len(c["id"]) for c in report["columns"]] or [0])
+    out += ["", tr("Legende des colonnes :", "Column legend:")]
+    out += [f"  {c['id']:<{width}}  {label_of(c)}" for c in report["columns"]]
+    return "\n".join(out) + "\n"
+
+
+def render_csv(report):
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(["date"] + [c["id"] for c in report["columns"]])
+    for row in report["rows"]:
+        writer.writerow([row["date"]] + [row["values"][c["id"]] for c in report["columns"]])
+    writer.writerow(["total"] + [report["totals"][c["id"]] for c in report["columns"]])
+    return buffer.getvalue()
+
+
+def render_json(report):
+    payload = {
+        "schema": 1, "program": SCRIPT_NAME, "version": __version__, "host": report["host"], "generated": report["generated"],
+        "period": {"start": report["days"][0], "end": report["days"][-1], "days": len(report["days"])},
+        "applications": [{"name": a["name"], "label": a["label"]} for a in report["applications"]],
+        "components": report["components"], "warnings": report["warnings"],
+        "columns": [{"id": c["id"], "source": c["source"], "kind": c["kind"], "label_fr": c["label"][0], "label_en": c["label"][1]}
+                    for c in report["columns"]],
+        "days": [{"date": r["date"], "values": r["values"], "details": {k: v for k, v in r["details"].items()}} for r in report["rows"]],
+        "totals": report["totals"], "total_details": report["total_details"],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
+HTML_STYLE = """
+body{font-family:system-ui,sans-serif;margin:1.5em;color:#1d1d1f;background:#fbfbfd}
+h1{font-size:1.35em}table{border-collapse:collapse;width:100%;font-size:0.9em;background:#fff}
+th,td{border:1px solid #d2d2d7;padding:0.3em 0.5em;text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left;white-space:nowrap}
+th{background:#f0f0f5;position:sticky;top:0}tr.total td{font-weight:bold;background:#f0f0f5}
+.controls{margin:0.8em 0;display:flex;flex-wrap:wrap;gap:0.6em 1.2em}.controls label{white-space:nowrap}
+.warn{color:#8a4b00}details summary{cursor:pointer;color:#0a58ca}
+details ul{margin:0.2em 0 0.4em 1em;padding:0;text-align:left;list-style:none}
+.muted{color:#6e6e73;font-size:0.85em}
+@media (prefers-color-scheme:dark){body{background:#1c1c1e;color:#f5f5f7}table{background:#2c2c2e}
+th{background:#3a3a3c}th,td{border-color:#48484a}tr.total td{background:#3a3a3c}.warn{color:#ffd60a}
+details summary{color:#64d2ff}}
+"""
+HTML_SCRIPT = """
+(function () {
+  var boxes = document.querySelectorAll('input.col-toggle');
+  function apply() {
+    boxes.forEach(function (box) {
+      var shown = box.checked;
+      document.querySelectorAll('[data-col="' + box.dataset.col + '"]').forEach(function (cell) {
+        cell.style.display = shown ? '' : 'none';
+      });
+    });
+  }
+  boxes.forEach(function (box) { box.addEventListener('change', apply); });
+  var all = document.getElementById('toggle-details');
+  if (all) {
+    all.addEventListener('change', function () {
+      document.querySelectorAll('details.det').forEach(function (d) { d.open = all.checked; });
+    });
+  }
+  apply();
+})();
+"""
+
+
+def detail_sources(details, columns):
+    """Sources with details, columns first (in column order), then the detail-only sources (families, jails, origins)."""
+    order = []
+    for column in columns:
+        if column["source"] not in order:
+            order.append(column["source"])
+    return order + [source for source in details if source not in order]
+
+
+def html_list(details, columns):
+    parts = []
+    for source in detail_sources(details, columns):
+        items = details.get(source) or []
+        if not items:
+            continue
+        shown = "".join(f"<li>{html.escape(str(label))} ({n})</li>" for label, n in items)
+        parts.append(f"<li><strong>{html.escape(source)}</strong><ul>{shown}</ul></li>")
+    return "".join(parts)
+
+
+def render_html(report):
+    columns = report["columns"]
+    start, end = report["days"][0], report["days"][-1]
+    title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
+    lines = [f"<!DOCTYPE html>\n<html lang=\"{LANG}\"><head><meta charset=\"utf-8\">",
+             f"<title>{html.escape(title)}</title><style>{HTML_STYLE}</style></head><body>",
+             f"<h1>{html.escape(title)}</h1>",
+             f"<p class=\"muted\">{html.escape(tr('Periode', 'Period'))} : {start} - {end} ({len(report['days'])} "
+             f"{tr('jours', 'days')}) &middot; {html.escape(tr('genere le', 'generated on'))} {html.escape(report['generated'])}</p>",
+             f"<p>{html.escape(tr('Applications', 'Applications'))} : "
+             f"{html.escape(', '.join(a['label'] for a in report['applications']) or tr('aucune', 'none'))} &middot; "
+             f"{html.escape(tr('Composants', 'Components'))} : {html.escape(', '.join(report['components']) or tr('aucun', 'none'))}</p>"]
+    for warning in report["warnings"]:
+        lines.append(f"<p class=\"warn\">[ATTN] {html.escape(warning)}</p>")
+    lines.append("<div class=\"controls\"><label><input type=\"checkbox\" id=\"toggle-details\"> "
+                 + html.escape(tr("Afficher tous les details", "Show all details")) + "</label>")
+    for index, column in enumerate(columns):
+        checked = "" if column["kind"] == "ips" else " checked"
+        lines.append(f"<label><input type=\"checkbox\" class=\"col-toggle\" data-col=\"{index}\"{checked}> "
+                     f"{html.escape(column['id'])}</label>")
+    lines.append("</div>")
+    header = "".join(f"<th data-col=\"{i}\"{'' if c['kind'] == 'events' else ' style=\"display:none\"'}>"
+                     f"<span title=\"{html.escape(label_of(c))}\">{html.escape(c['id'])}</span></th>"
+                     for i, c in enumerate(columns))
+    lines.append(f"<table><thead><tr><th>{html.escape(tr('Date', 'Date'))}</th>{header}</tr></thead><tbody>")
+    for row in report["rows"]:
+        cells = []
+        for i, c in enumerate(columns):
+            hidden = "" if c["kind"] == "events" else ' style="display:none"'
+            cells.append(f"<td data-col=\"{i}\"{hidden}>{row['values'][c['id']]}</td>")
+        details = html_list(row["details"], columns)
+        note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{details}</ul></details>"
+                if details else "")
+        lines.append(f"<tr><td>{row['date']}{note}</td>{''.join(cells)}</tr>")
+    total_cells = "".join(
+        f"<td data-col=\"{i}\"{'' if c['kind'] == 'events' else ' style=\"display:none\"'}>{report['totals'][c['id']]}</td>"
+        for i, c in enumerate(columns))
+    total_details = html_list(report["total_details"], columns)
+    total_note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{total_details}</ul>"
+                  f"</details>" if total_details else "")
+    lines.append(f"<tr class=\"total\"><td>{html.escape(tr('TOTAL', 'TOTAL'))}{total_note}</td>{total_cells}</tr>")
+    lines.append("</tbody></table>")
+    lines.append("<h2>" + html.escape(tr("Legende", "Legend")) + "</h2><ul>")
+    lines += [f"<li><code>{html.escape(c['id'])}</code> : {html.escape(label_of(c))}</li>" for c in columns]
+    lines.append("</ul><script>" + HTML_SCRIPT + "</script></body></html>\n")
+    return "\n".join(lines)
+
+
+def render(report, fmt, with_details):
+    if fmt == "csv":
+        return render_csv(report)
+    if fmt == "json":
+        return render_json(report)
+    if fmt == "html":
+        return render_html(report)
+    return render_text(report, with_details)
+
+
+def write_output(text, path):
+    if not path:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+        return
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)     # the report holds addresses: owner only
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    eprint(tr(f"Rapport ecrit : {path}", f"Report written: {path}"))
+
+
+def build(args, values, files, warnings):
+    days = args.days
+    today = dt.date.today()
+    start = today - dt.timedelta(days=days - 1)
+    valid = {(start + dt.timedelta(days=i)).isoformat() for i in range(days)}
+    since_ts = dt.datetime.combine(start, dt.time.min).timestamp() - 86400
+    forced = [n.strip() for n in (args.app or values.get("APP") or "").split(",") if n.strip()]
+    applications = detect_applications(forced, warnings)
+    components = detect_components()
+    if len(applications) == 1:
+        default_scope = applications[0]["name"]
+    elif applications:
+        default_scope = "other"
+    else:
+        default_scope = "nginx"
+    scopes = [a["name"] for a in applications]
+    if not applications and "nginx" in components:
+        scopes = ["nginx"]
+    elif len(applications) > 1:
+        scopes.append("other")
+    audit_dir = os.path.expanduser(setting("NGINX_LOG_AUDIT_STATE_DIR", values))
+    alert_file = os.path.join(os.path.expanduser(setting("WEB_MONITOR_STATE_DIR", values)), "alert-history.tsv")
+    alert_file = alert_file if os.path.isfile(alert_file) else None
+    agg = {}
+    if "nginx" in components or applications:
+        read_access(agg, setting("ACCESS_LOG", values).split(), valid, since_ts, applications, default_scope, warnings)
+    if "fail2ban" in components:
+        read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings)
+    read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings)
+    if "ssh" in components:
+        read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
+    if "postgresql" in components:
+        read_postgres(agg, setting("POSTGRES_LOG", values).split(), valid, since_ts, warnings)
+    columns = build_columns(scopes, components, alert_file is not None)
+    columns = [c for c in columns if c["source"].split(".")[0] in scopes or "." not in c["source"]]
+    meta = {"host": socket.gethostname(), "generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "applications": [{"name": a["name"], "label": a["label"]} for a in applications],
+            "components": components, "warnings": warnings}
+    return build_report(agg, sorted(valid), columns, meta)
+
+
+def show_changelog():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    try:
+        with open(CHANGELOG_FILE, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        eprint(f"Changelog not found: {CHANGELOG_FILE}")
+        return 1
+    section, inside = [], False
+    for line in lines:
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line[3:].strip() == SCRIPT_NAME + ".py"
+            if inside:
+                section.append(line)
+        elif inside:
+            section.append(line)
+    text = "\n".join(section) + "\n" if section else f"No entry for {SCRIPT_NAME}.py in {CHANGELOG_FILE}\n"
+    if sys.stdout.isatty():
+        text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return 0
+
+
+def load_shared(name):
+    """Component of apps/ (None if absent)."""
+    path = os.path.join(APPS_DIR, name + ".py")
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def apply_common_options(args):
+    """Common options --theme (apps/_theme.py) and -v/--verbose. A missing module changes nothing."""
+    try:
+        theme = load_shared("_theme")
+        if theme is not None:
+            theme.install(getattr(args, "theme", None), SCRIPT_NAME, getattr(args, "config", None))
+    except (OSError, ImportError):
+        pass
+
+
+# Entries of --menu (apps/_menu.py): options to run again, label (English), label (French), confirmation
+MENU_ENTRIES = [
+    ([], "Text report, 30 days", "Rapport texte, 30 jours", False),
+    (["--format", "html"], "HTML report, 30 days", "Rapport HTML, 30 jours", False),
+    (["--format", "csv"], "CSV report, 30 days", "Rapport CSV, 30 jours", False),
+    (["--format", "json", "--days", "7"], "JSON report, 7 days", "Rapport JSON, 7 jours", False),
+]
+
+
+def build_parser(argv):
+    global LANG
+    LANG = detect_language(argv)
+    parser = argparse.ArgumentParser(
+        add_help=False,
+        prog=SCRIPT_NAME + ".py",
+        description=tr("Rapport quotidien, en lecture seule, des attaques sur le serveur : injections SQL, sondes, bannissements, "
+                       "echecs SSH, erreurs PostgreSQL, alertes.",
+                       "Read-only daily report of the attacks on the server: SQL injections, probes, bans, failed SSH logins, "
+                       "PostgreSQL errors, alerts."))
+    parser.add_argument("--app", metavar="NAME[,NAME]", help=tr("applications a traiter (odoo, bbb, yunohost) au lieu de la detection",
+                                                               "applications to report (odoo, bbb, yunohost) instead of detecting them"))
+    parser.add_argument("--changelog", action="store_true", help=tr("Affiche le journal de ce programme", "Show the changelog of this program"))
+    parser.add_argument("-c", "--config", metavar="FILE", help=tr("ce fichier de configuration SEULEMENT", "this configuration file ONLY"))
+    parser.add_argument("--config-merge", action="store_true",
+                        help=tr("Fusionne le fichier de configuration avec le modele, puis quitte",
+                                "Merge the configuration file with the new default model, then exit"))
+    parser.add_argument("--days", type=int, metavar="N", default=None,
+                        help=tr(f"Nombre de jours (1 a {MAX_DAYS}, defaut : {DEFAULT_DAYS})", f"Number of days (1 to {MAX_DAYS}, default: {DEFAULT_DAYS})"))
+    parser.add_argument("--details", action="store_true",
+                        help=tr("Texte : adresses de chaque jour sous la ligne", "Text: addresses of each day under its line"))
+    parser.add_argument("--format", choices=FORMATS, default=None,
+                        help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
+    parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
+    parser.add_argument("--lang", choices=("en", "fr"), default=None, help=tr("Langue des messages : en ou fr", "Message language: en or fr"))
+    parser.add_argument("--menu", action="store_true", help=tr("Menu des operations courantes (dialog si installe)",
+                                                               "Menu of the common operations (dialog if installed)"))
+    parser.add_argument("--output", metavar="FILE", default=None,
+                        help=tr("Ecrit le rapport dans ce fichier (mode 600) au lieu de l'afficher",
+                                "Write the report to this file (mode 600) instead of printing it"))
+    parser.add_argument("--report-err", action="store_true",
+                        help=tr("Affiche un rapport d'erreurs à copier-coller à la fin de l'exécution", "Show an error report to copy and paste at the end of the run"))
+    parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
+                        help=tr("Theme de couleurs : 0 a 4", "Color theme: 0 to 4"))
+    parser.add_argument("-v", "--verbose", action="store_true", help=tr("Affiche chaque etape sur l'erreur standard", "Show each step on the standard error"))
+    parser.add_argument("--version", action="version", version=f"{SCRIPT_NAME}.py version {__version__}")
+    return parser
+
+
+def machine_stdout(argv):
+    """True when the report goes to the standard output in CSV, JSON or HTML (the first line must then be data)."""
+    if "--output" in argv or any(a.startswith("--output=") for a in argv):
+        return False
+    for i, item in enumerate(argv):
+        value = item.split("=", 1)[1] if item.startswith("--format=") else (argv[i + 1] if item == "--format" and i + 1 < len(argv) else "")
+        if value in ("csv", "json", "html"):
+            return True
+    return False
+
+
+def main(argv=None):
+    global LANG, VERBOSE
+    argv = sys.argv[1:] if argv is None else argv
+    if "--version" not in argv and not machine_stdout(argv):       # first line of every run: name and version
+        print(f"{SCRIPT_NAME}.py v{__version__}", flush=True)
+    parser = build_parser(argv)
+    args = parser.parse_args(argv)
+    apply_common_options(args)
+    if args.menu:
+        menu = load_shared("_menu")
+        if menu is not None:
+            menu.menu(os.path.abspath(__file__), argv, MENU_ENTRIES, traduire=None, langue=LANG,
+                      configuration=menu.configuration_de(SCRIPT_DIR, SCRIPT_NAME, argv),
+                      nom=f"{SCRIPT_NAME}.py v{__version__}")
+        else:
+            eprint("--menu unavailable (apps/_menu.py missing).")
+            return 2
+    VERBOSE = args.verbose
+    if args.config_merge:
+        config = load_shared("_config")
+        if config is None:
+            eprint("--config-merge unavailable (apps/_config.py missing).")
+            return 2
+        return config.fusionner_cli(SCRIPT_NAME, args.config, LANG)
+    if args.changelog:
+        return show_changelog()
+    try:
+        values, files = read_config(args.config)
+    except FileNotFoundError as err:
+        eprint(f"ERROR: {err}")
+        return 2
+    LANG = detect_language(argv, values)
+    print(tr("Configuration lue : ", "Configuration read: ") + (", ".join(files) or tr("aucun fichier (valeurs par defaut)",
+                                                                                        "no file (default values)")), file=sys.stderr)
+    fmt = args.format or values.get("FORMAT") or "text"
+    if fmt not in FORMATS:
+        eprint(tr(f"ERREUR : format inconnu : {fmt}", f"ERROR: unknown format: {fmt}"))
+        return 2
+    days_value = args.days if args.days is not None else values.get("DAYS") or DEFAULT_DAYS
+    try:
+        args.days = int(days_value)
+    except ValueError:
+        eprint(tr(f"ERREUR : --days doit etre un nombre entier : {days_value}", f"ERROR: --days must be an integer: {days_value}"))
+        return 2
+    if not 1 <= args.days <= MAX_DAYS:
+        eprint(tr(f"ERREUR : --days entre 1 et {MAX_DAYS}", f"ERROR: --days between 1 and {MAX_DAYS}"))
+        return 2
+    warnings = []
+    report = build(args, values, files, warnings)
+    text = render(report, fmt, args.details)
+    output = args.output or values.get("OUTPUT") or ""
+    write_output(text, output)
+    return 0
+
+
+def protected_main():
+    try:
+        return main()
+    except KeyboardInterrupt:
+        eprint("\nInterrupted (Ctrl-C).")
+        return 130
+
+
+def launch_with_report(function):
+    """--report-err: paste-ready error report at the end of the run (apps/_rapport.py, if next to this file)."""
+    arguments = sys.argv[1:]
+    if "--report-err" in arguments and not {"-h", "--help", "--version", "--changelog"} & set(arguments):
+        module = load_shared("_rapport")
+        if module is None:
+            eprint("--report-err unavailable (apps/_rapport.py missing): normal run.")
+            return function()
+        return module.lancer(function, os.path.basename(__file__), __version__, SCRIPT_DIR)
+    return function()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(launch_with_report(protected_main))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)
