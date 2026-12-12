@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.144.20261211.225902"
+readonly SCRIPT_VERSION="2.145.20261211.230832"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1659,8 +1659,11 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
 # Read-only. Prints nothing when the address made no connection attempt. Sets SSH_ESSAIS and SSH_REUSSIES (global counters).
 SSH_ESSAIS=0
 SSH_REUSSIES=0
+SSH_IP=""                  # 2.145: the address the counters above belong to (read by the score of investigate_and_propose)
+SSH_SEUIL_SCORE=3          # 2.145: connections from which the SSH attempts add 1 to the score; a successful login adds 2
 tentatives_ssh() {
     local ip="$1" ipre tsv premier dernier nports ports comptes reussies
+    SSH_IP="$ip"
     SSH_ESSAIS=0
     SSH_REUSSIES=0
     command -v journalctl >/dev/null 2>&1 || return 0
@@ -3196,6 +3199,21 @@ investigate_and_propose() {
             echo "      $no Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS)"
         fi
     fi
+    # 2.145: SSH attempts of this address (sshd journal, read by --investigate just before): +1 from SSH_SEUIL_SCORE connections
+    # (a scan of unknown accounts without password counts too), +2 for a successful SSH login. Not a sign of hostility by itself:
+    # the ban is still decided by the hostility signs (as for the recidivism).
+    if [[ "${SSH_IP:-}" == "$ip" ]]; then
+        if (( SSH_ESSAIS >= SSH_SEUIL_SCORE )); then
+            score=$((score+1)); motifs+=("$SSH_ESSAIS tentatives de connexion SSH (journal sshd)")
+            echo "      $ok Connexions SSH : $SSH_ESSAIS tentatives (seuil : $SSH_SEUIL_SCORE)"
+        else
+            echo "      $no Connexions SSH : $SSH_ESSAIS tentative(s) (seuil : $SSH_SEUIL_SCORE)"
+        fi
+        if (( SSH_REUSSIES > 0 )); then
+            score=$((score+2)); motifs+=("connexion SSH réussie ($SSH_REUSSIES)")
+            echo "      $ok Connexion SSH RÉUSSIE : $SSH_REUSSIES (+2)"
+        fi
+    fi
     echo
     # Indications (outside the score): session open in the back office, URL repeated in a loop.
     local n_bo top_n top_u logins=""
@@ -4396,6 +4414,8 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     echo
     # 2.40: first WHEN and WHY the address was banned (firewall, fail2ban, CrowdSec) - even without any request to the site.
     afficher_bannissements "$INVESTIGATE_IP" "  "
+    # 2.145: SSH attempts of the address (sshd journal): shown here, and counted in the score of investigate_and_propose below.
+    tentatives_ssh "$INVESTIGATE_IP"
     INV_SRC="$STATE_DIR/.investigate.$$"
     INIT_ALL_TMP_FILES+=("$INV_SRC")
     trap 'rm -f "${INIT_ALL_TMP_FILES[@]}"' EXIT

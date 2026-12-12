@@ -10195,6 +10195,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-log-audit.sh
 
+### 2.145.20261211.230832 - --investigate: SSH attempts shown and counted in the score
+
+- Title: the SSH attempts of the address are shown by --investigate and add to the score.
+- Reason: 2.143 and 2.144 showed the SSH attempts only in --evidence and --ban, because --investigate never called preuves_ip: the investigation of 43.163.89.122 showed no SSH detail. Also, the verdict ignored SSH: a scan of unknown accounts could lead to LIFT THE BAN.
+- Changes: --investigate calls tentatives_ssh after the bans section. investigate_and_propose adds +1 to the score from 3 SSH connections (SSH_SEUIL_SCORE, a scan of unknown accounts without password counts too) and +2 for a successful SSH login. The score is still capped at 7. New globals SSH_IP and SSH_SEUIL_SCORE. The counters apply only to the address that was read (SSH_IP). Files: nginx-log-audit.sh, nginx-tools-tests/test_tentatives_ssh.py, CHANGELOG.md.
+- Bugs fixed: symptom: no SSH section in --investigate. Diagnosis: the call was in preuves_ip, which only --evidence and --ban run. Correction: a call in the --investigate branch.
+- Guards and edge cases: the SSH counters are used only for the investigated address; no SSH attempt means no point; the score does not add hostility (the ban still needs the hostility signs, as before), so an SSH-only address can reach the score without being proposed for a ban.
+- Checks performed: bash -n; ShellCheck (nginx-tools-tests/tools/shellcheck -x) with no finding; test_tentatives_ssh.py (9 tests: counters, ports, accounts, time range, successful login, scan of 11 connections, no attempt, empty journal, and static checks of the wiring) passes. run-all.sh and an end-to-end --investigate run on a real journal were not done for this change.
+- Action required: none. Decide whether SSH scans should also count as hostility (this would make them proposable for a ban on their own).
 ### 2.144.20261211.225902 - --investigate: "Invalid user" connections are counted as SSH attempts
 
 - Title: the SSH section of --investigate counts the connections with an unknown account (the usual scan), not only the failed passwords.
