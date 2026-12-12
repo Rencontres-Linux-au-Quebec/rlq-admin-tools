@@ -13,7 +13,7 @@ sync-crowdsec-blocklist.sh                    # synchronise now
 sync-crowdsec-blocklist.sh --install-cron --cron-hours 6 --ufw-hook
 sync-crowdsec-blocklist.sh --status           # last sync, current failure, size, protected IPs
 sync-crowdsec-blocklist.sh --blocked --top 20 # addresses actually dropped (firewall counters)
-sync-crowdsec-blocklist.sh --uninstall        # remove cron, rules and ipsets
+sync-crowdsec-blocklist.sh --uninstall-cron        # remove cron, rules and ipsets
 ```
 
 `app-log-live.py` marks addresses present in these sets as `[banned: CrowdSec]` (a `nomatch` entry is an exception).
@@ -49,7 +49,7 @@ Options (in alphabetical order):
   --ufw-hook                   install the ufw hook (rules reinserted at every ufw reload)
   --ufw-hook-remove            remove the ufw hook
   --ufw-start                  (internal) called by the ufw hook
-  --uninstall                  remove cron, rules and ipsets
+  --uninstall-cron                  remove cron, rules and ipsets
   -v, --verbose                show every command run
   --version                    show the version and exit
 ```

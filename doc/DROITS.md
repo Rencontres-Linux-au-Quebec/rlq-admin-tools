@@ -18,7 +18,7 @@ La lecture de PostgreSQL passe par le compte `postgres` (`runuser`) : tout ce qu
 | `nginx-hardening.sh` | **Oui** : `--check` (défaut, ne modifie rien) | `--update` : refusé dès le début, avant même le verrou |
 | `odoo-update-module.sh` | **Oui** : `--dry-run` (simulation) | Mise à jour réelle (arrêt/démarrage du service, compte d'Odoo) |
 | `odoo-backup.sh` | **Oui** : `--dry-run` ; ou si l'on est déjà le compte PostgreSQL | Sauvegarde sous le compte PostgreSQL, `--install-timer`, `--uninstall-timer` |
-| `sync-crowdsec-blocklist.sh` | **Oui** : `--dry-run` | Synchronisation, `--status`, `--blocked`, `--install-cron`, `--uninstall`, `--ufw-hook` |
+| `sync-crowdsec-blocklist.sh` | **Oui** : `--dry-run` | Synchronisation, `--status`, `--blocked`, `--install-cron`, `--uninstall-cron`, `--ufw-hook` |
 | `odoo-chat-post.py` | **Oui, entièrement** (API externe d'Odoo avec une clé API ; aucune lecture de PostgreSQL) | Jamais ; seulement pour lire `/etc/default/odoo-chat-post.conf` (clé API, droits 600) : sinon `~/.odoo-chat-post.conf` |
 | `odoo-mail-retry.py` | **Non** | **Toujours** (tout passe par PostgreSQL) : refusé dès le début |
 

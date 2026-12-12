@@ -40,5 +40,5 @@
 #   --ufw-hook         installer le crochet ufw (règles réinsérées à chaque rechargement d'ufw)
 #   --ufw-hook-remove  retirer le crochet ufw
 #   --ufw-start        (interne) appelé par le crochet ufw
-#   --uninstall        retirer cron, règles et ipsets
+#   --uninstall-cron        retirer cron, règles et ipsets
 #   --version          affiche la version et quitte
