@@ -612,7 +612,7 @@ esac''')
         self.write("state-nginx-log-audit/gate-refusals.tsv", "2026-12-06 10:00\tnginx-catchall\t5.6.7.8\tscore 2/7\n")
         self.write("state-nginx-log-audit/bans.tsv", "2026-12-03 21:45\tbanni\t9.9.9.9\tx\n2026-12-05 04:23\tleve\t9.9.9.9\tlevé\n")
         rc, out, err = self.lancer(env_extra={"NGINX_LOG_AUDIT_STATE_DIR": etat})
-        self.assertIn("banies par fail2ban alors que la porte de nginx-log-audit.sh a refusé ce bannissement", out, out + err)   # 1.19: information, not a warning
+        self.assertIn("fail2ban a banni des adresses refusées par la porte de nginx-log-audit.sh", out, out + err)   # 1.20: a warning, the jail bypasses the gate
         self.assertIn("5.6.7.8 (nginx-catchall)", out)
         self.assertIn("levées par nginx-log-audit.sh, encore listées par fail2ban", out)
         self.assertIn("9.9.9.9 (nginx-catchall)", out)
