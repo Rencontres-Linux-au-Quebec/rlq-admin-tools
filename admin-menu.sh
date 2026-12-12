@@ -38,7 +38,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.6.20261207.081148"
+readonly SCRIPT_VERSION="1.7.20261212.134612"
 readonly SCRIPT_NAME="admin-menu"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -260,6 +260,9 @@ lister() {
     if (( ${#PROGRAMMES[@]} == 0 )); then echo "  $(t "aucun" "none")"; fi
     for nom in ${PROGRAMMES[@]+"${PROGRAMMES[@]}"}; do
         version="$("$SCRIPT_DIR/$nom" --version 2>/dev/null | head -n 1 || true)"
+        # 1.7: the programs print their name before the version ("nom version 1.2", "nom v2.1"): only the version is shown
+        version="${version#"$nom"}"; version="${version# }"; version="${version#version }"
+        [[ "$version" =~ ^v[0-9] ]] && version="${version#v}"
         printf '  %s%-26s%s %s\n' "$C_CYAN" "$nom" "$C_RESET" "${version:-?}"
     done
     if dialog_presente; then
