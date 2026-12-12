@@ -16,7 +16,7 @@
 #
 #
 # Usage:
-#   python3 app-log-check.py [--service NOM] [--init] [--last HEURES] [--errors-only] [--full-trace] [-v|--verbose] [--version]
+#   python3 app-log-check.py [--service NOM] [--full-history] [--last HEURES] [--errors-only] [--full-trace] [-v|--verbose] [--version]
 #   app-log-check.py --by-hour [--days N] [--top N]   report of problems PER HOUR AND PER DAY (pages in error, "Session expired")
 #                            [--changelog]
 #
@@ -28,7 +28,7 @@
 #                      LogNamespace= in a systemd override). Without this option: default namespace, as
 #                      before any isolation. Part of the remembered position (incremental): switching from one
 #                      namespace to another never mixes the positions of the two.
-#   --init          : analyzes the whole history available in the journal (limited by journald's retention,
+#   --full-history          : analyzes the whole history available in the journal (limited by journald's retention,
 #                      not by this script). Without this option: only the entries since the last run
 #                      (position remembered per service in ~/.local/state/app-log-check/).
 #   --last HOURS    : restricts to the last HOURS hours, independently of the remembered position (like
@@ -54,13 +54,20 @@ import os
 import re
 import subprocess
 import sys
+
+
+class _AncienNom(argparse.Action):
+    """2.33: --init is the former name of --full-history: still accepted, with a warning on stderr."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        sys.stderr.write(f"WARNING: '{option_string}' is deprecated, use --full-history\n")
+        setattr(namespace, self.dest, True)
 import tempfile
 import time
 import urllib.parse
 from collections import Counter, OrderedDict
 from datetime import datetime, timedelta
 
-__version__ = "2.32.20261211.152059"
+__version__ = "2.33.20261211.212824"
 
 DEFAULT_SERVICE = "erplibre_erplibre.service"
 STATE_DIR = os.environ.get("APP_LOG_CHECK_STATE_DIR") or os.path.expanduser("~/.local/state/app-log-check")
@@ -681,7 +688,7 @@ def normalize(text_line):
 def analyze_files(profile, args):
     """Application journal in FILES (e.g. BBB: /var/log/bigbluebutton/bbb-web.log): ERROR/FATAL and
     WARN lines grouped by normalized message. Incremental follow-up by position (byte + inode) in the state folder;
-    --init: the whole active file; --last HOURS: timestamped lines of the last HOURS hours."""
+    --full-history: the whole active file; --last HOURS: timestamped lines of the last HOURS hours."""
     fichiers = [f for f in profile.get("APP_LOG_FILES", "").split()]
     print("=" * 100)
     print(f" Log analysis — {profile['APP_LABEL']} ({profile['APP_DETECTION']}) — {', '.join(fichiers) or 'no file'}")
@@ -690,7 +697,7 @@ def analyze_files(profile, args):
         cutoff = datetime.now() - timedelta(hours=args.last)
         print(f" Window: last {args.last}h (--last) — saved position not modified.")
     elif args.init:
-        print(" Window: the whole active file (--init).")
+        print(" Window: the whole active file (--full-history).")
     print("=" * 100)
     grouped = {"error": {}, "warning": {}}
     for path in fichiers:
@@ -1237,7 +1244,8 @@ def main():
                         help="Report of problems BY HOUR AND BY DAY (errors, error pages, « Session expired » and their peaks) over the last --days days; neither uses nor modifies the saved position")
     parser.add_argument("--days", type=int, default=7, metavar="N", help="With --by-hour: days analyzed (default: 7)")
     parser.add_argument("--top", type=int, default=15, metavar="N", help="With --by-hour: pages and messages shown (default: 15)")
-    parser.add_argument("--init", action="store_true", help="Analyze the whole available history of the log")
+    parser.add_argument("--full-history", dest="init", action="store_true", help="Analyze the whole available history of the log")
+    parser.add_argument("--init", dest="init", action=_AncienNom, nargs=0, default=False, help=argparse.SUPPRESS)   # 2.33: old name of --full-history
     parser.add_argument("--last", type=int, metavar="HOURS", help="Restrict to the last HOURS hours")
     parser.add_argument("--login-max", type=int, default=LOGIN_MAX_DEFAUT, metavar="N",
                         help=f"Users looked up in PostgreSQL per known-noise label, 0 = none (default: {LOGIN_MAX_DEFAUT}; key LOGIN_MAX)")
@@ -1340,7 +1348,7 @@ def main():
         print(f" Window: last {args.last}h (--last) — saved position not modified.")
     elif args.init:
         since = None
-        print(" Window: the whole history available in the journal (--init).")
+        print(" Window: the whole history available in the journal (--full-history).")
     else:
         last_run = read_last_run(service, args.namespace)
         since = last_run if last_run else None
@@ -1348,7 +1356,7 @@ def main():
             print(f" Window: since the last run ({last_run}).")
         else:
             print(" Window: no previous run found — analyzing the whole available history.")
-            print(" (the next calls, without --init/--last, will become incremental from now on)")
+            print(" (the next calls, without --full-history/--last, will become incremental from now on)")
 
     print("=" * 100)
 

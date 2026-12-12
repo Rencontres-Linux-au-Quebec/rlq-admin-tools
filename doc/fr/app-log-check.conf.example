@@ -43,7 +43,7 @@
 #   --by-hour     Rapport des problèmes PAR HEURE ET PAR JOUR (erreurs, pages en erreur, « Session expired » et leurs pics)
 #   --changelog   Affiche le changelog
 #   --config-merge Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
-#   --init        Analyse tout l'historique disponible du journal
+#   --full-history        Analyse tout l'historique disponible du journal
 #   --last HOURS  Restreint aux HEURES dernieres heures
 #   --report-err  Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --version     affiche la version et quitte

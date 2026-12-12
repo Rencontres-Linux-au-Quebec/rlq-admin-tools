@@ -304,8 +304,8 @@ msgstr " Fenêtre : dernieres "
 msgid "h (--last) — saved position not modified."
 msgstr "h (--last) — position memorisee non modifiee."
 
-msgid " Window: the whole active file (--init)."
-msgstr " Fenêtre : tout le fichier actif (--init)."
+msgid " Window: the whole active file (--full-history)."
+msgstr " Fenêtre : tout le fichier actif (--full-history)."
 
 msgid ") — run again as root."
 msgstr ") — relancer en root."
@@ -538,8 +538,8 @@ msgstr " Analyse du journal — service : "
 msgid " (auto-detected)"
 msgstr " (auto-détecté)"
 
-msgid " Window: the whole history available in the journal (--init)."
-msgstr " Fenêtre : tout l'historique disponible dans le journal (--init)."
+msgid " Window: the whole history available in the journal (--full-history)."
+msgstr " Fenêtre : tout l'historique disponible dans le journal (--full-history)."
 
 msgid " Window: since the last run ("
 msgstr " Fenêtre : depuis le dernier passage ("
@@ -547,8 +547,8 @@ msgstr " Fenêtre : depuis le dernier passage ("
 msgid " Window: no previous run found — analyzing the whole available history."
 msgstr " Fenêtre : aucune execution precedente trouvee — analyse tout l'historique disponible."
 
-msgid " (the next calls, without --init/--last, will become incremental from now on)"
-msgstr " (les appels suivants, sans --init/--last, deviendront incrementaux a partir de maintenant)"
+msgid " (the next calls, without --full-history/--last, will become incremental from now on)"
+msgstr " (les appels suivants, sans --full-history/--last, deviendront incrementaux a partir de maintenant)"
 
 msgid "No entry found in this window."
 msgstr "Aucune entree trouvee dans cette fenetre."

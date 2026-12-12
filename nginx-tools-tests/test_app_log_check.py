@@ -60,7 +60,7 @@ class ChkOdooLogs(EnvTest):
         self.assertIn("[data: ", alc.abbreviate("image " + blob))
 
     def lancer(self, *args):
-        rc, out, err = self.run_cmd(["python3", self.prog, "--init", *args])
+        rc, out, err = self.run_cmd(["python3", self.prog, "--full-history", *args])
         self.assertNotIn("Traceback", err, err)
         return out
 
@@ -78,11 +78,11 @@ class ChkOdooLogs(EnvTest):
         self.assertIn("--- [4]", complet)                                  # without the option: unchanged
 
     def test_report_err(self):
-        rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--report-err"])
+        rc, out, err = self.run_cmd(["python3", self.prog, "--full-history", "--report-err"])
         self.assertNotIn("Traceback", err, err)
         self.assertIn("RAPPORT D'ERREURS (--report-err)", out)
         rapport = out[out.index("RAPPORT D'ERREURS"):]
-        self.assertRegex(rapport, r"Programme : app-log-check\.py v2\.\d+\.\d{8}\.\d{6} — commande : app-log-check\.py --init\n")
+        self.assertRegex(rapport, r"Programme : app-log-check\.py v2\.\d+\.\d{8}\.\d{6} — commande : app-log-check\.py --full-history\n")
         self.assertIn(f"code de sortie {rc}", rapport)
         self.assertTrue(rapport.rstrip().endswith("FIN DU RAPPORT " + "=" * 38))
 
@@ -461,15 +461,23 @@ esac''')
         out = self.lancer("--verbose")
         self.assertIn("service : erplibre_erplibre.service", out)
 
+    def test_init_ancien_nom_accepte_avec_avertissement(self):
+        """2.33: --init is the former name of --full-history: still accepted, with a warning on stderr."""
+        self.mock("journalctl", "printf '2026-12-08 13:00:00,000 10 ERROR db odoo.http: ancien nom\\n'")
+        rc, out, err = self.run_cmd(["python3", self.prog, "--init"])
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("deprecated, use --full-history", err)
+        self.assertIn("(--full-history)", out)
+
     def test_control_characters_neutralized(self):
         """2.31: terminal codes written by a visitor in a log line are shown as text, never sent to the terminal."""
         self.mock("journalctl", r"printf '2026-12-08 13:00:00,000 10 ERROR db odoo.http: login \033]0;X\007\302\2332J\tend\n'")
-        rc, out, err = self.run_cmd(["python3", self.prog, "--init"])
+        rc, out, err = self.run_cmd(["python3", self.prog, "--full-history"])
         self.assertIn("\\x1b]0;X\\x07\\x9b2J\tend", out, err)
         self.assertNotRegex(out, "[\x07\x1b\x9b]")
 
     def test_verbose_affiche_les_commandes(self):
-        rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--verbose"])
+        rc, out, err = self.run_cmd(["python3", self.prog, "--full-history", "--verbose"])
         self.assertIn("+ journalctl -u erplibre.service", err + out)
 
     def _module_alc(self):
@@ -504,9 +512,9 @@ esac''')
         self.assertEqual(appels, [])
 
     def test_login_max_et_timeout_negatifs_refuses(self):
-        rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--login-max", "-1"])
+        rc, out, err = self.run_cmd(["python3", self.prog, "--full-history", "--login-max", "-1"])
         self.assertNotEqual(rc, 0, out + err)
-        rc, out, err = self.run_cmd(["python3", self.prog, "--init", "--login-timeout", "0"])
+        rc, out, err = self.run_cmd(["python3", self.prog, "--full-history", "--login-timeout", "0"])
         self.assertNotEqual(rc, 0, out + err)
 
 
