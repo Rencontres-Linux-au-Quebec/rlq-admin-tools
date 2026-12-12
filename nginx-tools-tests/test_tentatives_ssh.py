@@ -126,5 +126,27 @@ class TentativesSsh(unittest.TestCase):
         self.assertNotIn("Tentatives SSH", r.stdout)
 
 
+class ScoreSsh(unittest.TestCase):
+    """2.145: --investigate shows the SSH attempts and counts them in the score (static checks on the script: the score
+    needs the whole investigation, which the tests of nginx-log-audit do not rebuild)."""
+
+    def setUp(self):
+        with open(SCRIPT, encoding="utf-8") as f:
+            self.texte = f.read()
+
+    def test_investigate_appelle_tentatives_ssh_avant_le_score(self):
+        appel = self.texte.index('    tentatives_ssh "$INVESTIGATE_IP"')
+        score = self.texte.index("investigate_and_propose \"$INV_REC\"")
+        self.assertLess(appel, score, "les compteurs SSH doivent exister avant le calcul du score")
+
+    def test_score_lit_les_compteurs_de_la_meme_adresse(self):
+        self.assertIn('if [[ "${SSH_IP:-}" == "$ip" ]]; then', self.texte)
+        self.assertIn("(( SSH_ESSAIS >= SSH_SEUIL_SCORE ))", self.texte)
+        self.assertIn("score=$((score+2)); motifs+=(\"connexion SSH réussie", self.texte)
+
+    def test_tentatives_ssh_retient_l_adresse(self):
+        self.assertIn('SSH_IP="$ip"', self.texte)
+
+
 if __name__ == "__main__":
     unittest.main()
