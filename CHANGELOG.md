@@ -31,6 +31,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.9.20261212.134900 - --applicable: classification of the remaining programs
+
+- Title: five more programs are declared in the table of --applicable, so they are no longer listed as unclassified.
+- Reason for the request: the administrator read the output on a Proxmox-free Odoo and nginx machine and asked for the programs without a platform to be placed by use: admin-menu.sh on every Linux machine, collect-all-advise.sh on Proxmox, sqli-investigate.py and web-monitor.py on nginx, zip-versions.py on Odoo.
+- Changes: APPLICABLE_TABLE gets admin-menu.sh|linux, collect-all-advise.sh|proxmox, sqli-investigate.py|nginx, web-monitor.py|nginx, zip-versions.py|odoo. Files: rlq.sh, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: the classification is the one given by the administrator, checked against the name of each program only; app-health-check.py, app-log-check.py, linux-scores.py and zip-versions.py are checked by hand as before where not declared; the BigBlueButton entry is unchanged.
+- Checks performed: bash -n rlq.sh; shellcheck -x rlq.sh (no report); rlq.sh --applicable run on the repository.
+- Action required: aucune. Tell the maintainer if one of these programs should get another platform.
+
 ### 1.8.20261212.131354 - --applicable: BigBlueButton platform, app-log-live.py declared for Odoo and BigBlueButton
 
 - Title: --applicable recognises BigBlueButton, and app-log-live.py is listed for Odoo and BigBlueButton.

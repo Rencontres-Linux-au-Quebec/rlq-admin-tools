@@ -9,7 +9,7 @@
 # Configuration: none. The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.8.20261212.131354"
+SCRIPT_VERSION="1.9.20261212.134900"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -140,6 +140,11 @@ APPLICABLE_TABLE=(
     "odoo-docs.py|odoo"
     "yunohost-check.sh|yunohost"
     "app-log-live.py|odoo,bbb"
+    "admin-menu.sh|linux"
+    "collect-all-advise.sh|proxmox"
+    "sqli-investigate.py|nginx"
+    "web-monitor.py|nginx"
+    "zip-versions.py|odoo"
     "pve-security-audit.py|proxmox"
     "pve-watch.py|proxmox"
     "pve-config-sync.py|proxmox"
