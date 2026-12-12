@@ -38,14 +38,14 @@
 #MODULES=rlq_*
 # Copies des modules AVANT chaque mise à jour (.tar.gz, droits 700, les 10 dernières gardées) : base du retour arrière
 #MODULES_BACKUP_DIR=/var/backups/odoo-update-module
+# NGINX_SERVICE : service du site web, gardé démarré jusqu'à l'arrêt d'Odoo (--install-service ; défaut nginx.service)
+#NGINX_SERVICE=nginx.service
 # configuration d'Odoo (--odoo-conf) ; vide : config.conf du dossier du service, sinon emplacements connus (défaut : config.conf du dossier du service)
 #ODOO_CONF=
 # dossier d'Odoo ; vide : WorkingDirectory= du service (défaut : WorkingDirectory= du service)
 #ODOO_DIR=
 # --restart-postgresql : service systemd de PostgreSQL redémarré entre l'arrêt et le démarrage d'Odoo
 #PG_SERVICE=postgresql
-# NGINX_SERVICE : service du site web, gardé démarré jusqu'à l'arrêt d'Odoo (--install-service ; défaut nginx.service)
-#NGINX_SERVICE=nginx.service
 # requêtes POST en lecture seule en plus de celles connues (connexion, vérifications de droits, sondes ; expression régulière des
 # adresses, sans le « / » du début, ex. : my_module/status|other/list) : ignorées, elles ne retardent ni n'annulent la mise à jour
 #READ_REQUESTS=
@@ -56,6 +56,8 @@
 #RUN_USER=
 # service systemd d'Odoo (--service) ; vide (défaut) : détection automatique parmi les unités erplibre* et odoo*, sinon erplibre_erplibre.service
 #SERVICE=
+# SHUTDOWN_WAIT_SEC : attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --install-service ; défaut 180 ; avertissement au-delà de 1500)
+#SHUTDOWN_WAIT_SEC=180
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 #THEME=0
 # durée maximale de la mise à jour, en secondes (--timeout) ; au-delà, le processus est tué
@@ -77,8 +79,6 @@
 # --check-activity : état du site maintenant (visiteurs, écritures HTTP, PostgreSQL), sans rien changer : 0 = calme, 3 = occupé
 # --wait-sec : attente maximale d'un site calme, en secondes (0 = un seul contrôle) ; vide (défaut) : délais selon le profil
 #WAIT_SEC=
-# SHUTDOWN_WAIT_SEC : attente maximale d'un site calme avant l'arrêt du système, en secondes (service de --install-service ; défaut 180 ; avertissement au-delà de 1500)
-#SHUTDOWN_WAIT_SEC=180
 # préchauffer le cache d'Odoo après le redémarrage (odoo-warmup.py : pages publiques, derniers événements et sondages, administration) ; no = --no-warmup
 #WARMUP=yes
 # une écriture de l'administration d'Odoo (call_kw : web_save, action_...) terminée depuis plus de N secondes ne bloque plus la mise à jour, sauf si
@@ -91,11 +91,16 @@
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : aucune clé ici) ---
 # Les voici, pour mémoire (« odoo-update-module.sh --help » donne le détail). Elles se donnent sur la ligne de commande, jamais dans ce fichier.
 #   --changelog          affiche le journal des modifications
+#   --check-order      vérifier l'ordre de démarrage et d'arrêt des services ; lecture seule, rien n'est modifié
 #   --config-merge       Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
 #   --dry-run            montrer ce qui serait fait (service, base, modules, commandes), sans rien arrêter ni écrire
+#   --fix-order        corriger l'ordre d'arrêt (unité et drop-in d'Odoo) puis le revérifier ; confirmation demandée (--yes : sans question)
 #   --force              continuer malgré un Odoo lancé à la main (il est alors ignoré, pas arrêté)
 #   --i18n-overwrite     remplacer les traductions déjà chargées dans la base par celles des fichiers .po des modules (option --i18n-overwrite d'Odoo)
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
+#   --stop-only        arrêter Odoo proprement SANS le redémarrer (après l'attente d'un site calme) ; aucun module n'est touché
+#   --stop-postgresql  comme --stop-only, et arrête aussi PostgreSQL après Odoo ; rien n'est redémarré
+#   --uninstall-servicedésactiver et supprimer le service d'arrêt propre écrit par --install-service ; confirmation demandée (--yes : sans question)
 #   --verbose            afficher chaque commande externe exécutée (systemctl, runuser, odoo, ss)
 #   --version            affiche la version et quitte
 

@@ -86,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.33.20261211.163009"
+readonly SCRIPT_VERSION="1.34.20261211.224614"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -371,7 +371,6 @@ aide() {
 --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo @@ no SQL injection evidence in the Odoo containers
 --no-sync                    ne propose pas de mettre à jour la suite dans les invités @@ never offer to update the suite in the guests
 --program PATH               app-log-live.py sur les machines @@ app-log-live.py on the guests
---uninstall-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
 --report-err                 rapport d'erreurs à copier-coller à la fin @@ error report to copy and paste at the end
 --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut) @@ SQL injection evidence in EVERY running Odoo container (default)
 --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days) @@ start of the attack window, YYYY-MM-DD HH:MM:SS, local time (default: --days)
@@ -379,6 +378,7 @@ aide() {
 --ssh-user USER              compte des VM (sudo sans mot de passe) @@ account of the VMs (sudo without a password)
 --sync                       met à jour sans question la suite dans les invités en retard @@ update the suite in the guests that are behind, no question
 --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) @@ color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
+--uninstall-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
 -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités @@ show each step and each command run in the guests
 --version                    affiche la version et quitte @@ show the version and exit
 EOF

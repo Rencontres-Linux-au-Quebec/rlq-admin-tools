@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.145.20261211.230832"
+readonly SCRIPT_VERSION="2.146.20261212.101538"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -431,9 +431,9 @@ Options (par ordre alphabétique) :
   --fail2ban                   état des jails et historique des bannissements de fail2ban
   --format                     format du tableau de --table : text (défaut) ou csv
   -h, --help                   affiche cette aide et quitte
-  --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
   --history-active                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
   --history-all                   analyser tout l'historique, rotations comprises
+  --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
   --investigate IP [IP...]     enquête complète (tout l'historique, propriétaire du bloc, VPN ou Tor), puis verdict et recommandation ; plusieurs IP : synthèse
                                et les comptes Odoo actifs pendant ses requêtes (base PostgreSQL, lecture seule)
   --ip ADDRESS                 limiter le rapport à une adresse
