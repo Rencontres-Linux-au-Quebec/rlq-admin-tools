@@ -259,7 +259,7 @@ class BigBlueButton(EnvTest):
         self.write("nginx/error.log", "")
         self.mock_exit("curl", 1); self.mock_exit("host", 1)
         self.env["NGINX_LOG_AUDIT_STATE_DIR"] = os.path.dirname(self.path("st", "x"))
-        rc, out, err = self.run_cmd(["bash", prog, "--init", "--no-prompt"])
+        rc, out, err = self.run_cmd(["bash", prog, "--history-active", "--no-prompt"])
         self.assertNotIn("ARRÊT INATTENDU", err, err)
         self.assertIn("Rapport nginx — bbb", out)
         self.assertIn("Sans objet : pas de capteur catch-all dans la configuration de BigBlueButton", out)

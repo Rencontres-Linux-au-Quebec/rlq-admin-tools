@@ -12,7 +12,7 @@
 # catch-all) + statistiques de type goaccess + verification cible d'une IP.
 #
 #
-# Usage : nginx-log-audit.sh [dev|lab|prod] [-v|--verbose] [--ip ADRESSE] [--init] [--init-all] [--stats] [--last HEURES]
+# Usage : nginx-log-audit.sh [dev|lab|prod] [-v|--verbose] [--ip ADRESSE] [--history-active] [--history-all] [--stats] [--last HEURES]
 #                            [--details] [--fail2ban] [--ban IP [--yes] [--reason TEXT]] [--unban IP] [--ban-history] [--investigate IP [IP...]] [--evidence IP]
 #                            [--ban-days N] [--ban-days-hosting N] [--ban-days-isp N] [--ban-days-other N] [--unban-expired]
 #                            [--unban-check] [--unban-cdn] [--unban-recommended] [--ban-threshold N] [--bloc-env-min N] [--page-burst N] [--parallel-threshold N] [--no-prompt] [--version]
@@ -20,9 +20,9 @@
 #   - [dev|lab|prod]  : optional, auto-detected from the files present in /var/log/nginx/.
 #   - -v/--verbose    : affiche aussi la commande shell exacte utilisee pour chaque verification.
 #   - --ip ADDRESS    : dedicated section that searches this precise IP in the logs (complete file, not the delta).
-#   - --init          : reaffiche TOUT l'historique du fichier (ignore la position memorisee), puis remet la
+#   - --history-active          : reaffiche TOUT l'historique du fichier (ignore la position memorisee), puis remet la
 #                        up-to-date position - the following calls become incremental again from now on.
-#   - --init-all      : comme --init, mais fusionne D'ABORD tous les fichiers de log connus pour l'environnement
+#   - --history-all      : comme --history-active, mais fusionne D'ABORD tous les fichiers de log connus pour l'environnement
 #                        chosen - active + rotations (.1, .2...) + compressed (.gz), decompressed on the fly -
 #                        avant d'analyser l'ensemble comme un seul historique complet. Combinable avec --last
 #                        to restrict this complete history to a recent time window (useful for
@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.141.20261209.204554"
+readonly SCRIPT_VERSION="2.142.20261211.215429"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -315,14 +315,16 @@ while [[ $# -gt 0 ]]; do
         dev|lab|prod) ENV="$1"; shift ;;
         -v|--verbose) VERBOSE=1; shift ;;
         --ip) TARGET_IP="${2:-}"; shift 2 ;;
-        --init) DO_INIT=1; shift ;;
+        --history-active) DO_INIT=1; shift ;;
+        --init) echo "WARNING: '--init' is deprecated, use --history-active" >&2; DO_INIT=1; shift ;;   # 2.142: old name
         --stats) DO_STATS=1; shift ;;
         --compare) DO_COMPARE=1
             if [[ -n "${2:-}" && "${2:0:2}" != "--" ]]; then COMPARE_FILE="$2"; shift 2; else COMPARE_FILE=""; shift; fi ;;   # 2.63: read-only, written to a file (mode 600)
         --last) LAST_HOURS="${2:-}"; shift 2 ;;
         --details) DO_DETAILS=1; shift ;;
         --fail2ban) DO_FAIL2BAN=1; shift ;;
-        --init-all) DO_INIT_ALL=1; shift ;;
+        --history-all) DO_INIT_ALL=1; shift ;;
+        --init-all) echo "WARNING: '--init-all' is deprecated, use --history-all" >&2; DO_INIT_ALL=1; shift ;;   # 2.142: old name
         --ban) BAN_IP="${2:-}"; shift 2 ;;
         --ban-sqli) DO_BAN_SQLI=1; shift ;;
         --unban) UNBAN_IP="${2:-}"; shift 2 ;;
@@ -430,8 +432,8 @@ Options (par ordre alphabétique) :
   --format                     format du tableau de --table : text (défaut) ou csv
   -h, --help                   affiche cette aide et quitte
   --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation
-  --init                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
-  --init-all                   analyser tout l'historique, rotations comprises
+  --history-active                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)
+  --history-all                   analyser tout l'historique, rotations comprises
   --investigate IP [IP...]     enquête complète (tout l'historique, propriétaire du bloc, VPN ou Tor), puis verdict et recommandation ; plusieurs IP : synthèse
                                et les comptes Odoo actifs pendant ses requêtes (base PostgreSQL, lecture seule)
   --ip ADDRESS                 limiter le rapport à une adresse
@@ -1755,7 +1757,7 @@ protected_ip_reason() {
 
 # Fusionne un fichier de log et toutes ses rotations (actif + .N + .N.gz) dans $2, decompressant les .gz a la
 # volee. Affiche sur stdout la liste des fichiers effectivement traites (un par ligne), pour affichage par
-# the caller - the merge itself is silent. Used by --init-all to analyze the WHOLE history
+# the caller - the merge itself is silent. Used by --history-all to analyze the WHOLE history
 # disponible d'un coup, pas seulement le fichier actif.
 # 2.136: optional third argument IP: only the lines of this address are kept (--investigate reads 6 months of logs, rotations and
 # archives included; it used to copy every line of every address, then filter them several times).
@@ -2339,7 +2341,7 @@ mkdir -p "$STATE_DIR"
 # 2.106: a profile pattern with a wildcard (YunoHost: one log per domain, "*-access.log", "*-error.log") was taken as a file
 # name ("ERREUR: impossible de lire /var/log/nginx/*-access.log"). The matching active logs are now read: ACCESS_LOG and
 # ERROR_LOG become a snapshot of them in STATE_DIR (access sorted by time), the new lines are tracked per file, and the
-# rotations (--init-all, investigations) are read through the pattern (ACCESS_GLOB, ERROR_GLOB).
+# rotations (--history-all, investigations) are read through the pattern (ACCESS_GLOB, ERROR_GLOB).
 ACCESS_GLOB=""; ERROR_GLOB=""
 MULTI_ACCESS=(); MULTI_ERROR=()
 # journaux_combines OUT FILE...: the access lines of FILE... sorted by their nginx time ([dd/Mon/yyyy:HH:MM:SS]), stable.
@@ -2395,9 +2397,9 @@ else
     echo "Journal d'erreur lu : $ERROR_LOG" >&2
 fi
 
-# --- --init-all : remplace les 3 logs (access/error/catchall) par la fusion de TOUTES leurs rotations connues
+# --- --history-all : remplace les 3 logs (access/error/catchall) par la fusion de TOUTES leurs rotations connues
 # (active + .N + .N.gz, decompressed on the fly) - the rest of the script then processes this merge exactly like
-# le fichier actif normal, sans distinction. Force le comportement "fichier complet" (comme --init) : la position
+# le fichier actif normal, sans distinction. Force le comportement "fichier complet" (comme --history-active) : la position
 # incrementale normale n'a pas de sens contre un fichier temporaire regenere a chaque appel.
 # --ban-sqli (2.53) : adresses ayant envoyé une injection SQL (UNION SELECT, EXTRACTVALUE, ORDER BY n, etc.) dans le journal
 # d'accès. Chaque adresse passe par --ban (mêmes protections : adresses de l'équipe, serveur, journal des bannissements).
@@ -2668,7 +2670,7 @@ fi
 ORIG_ACCESS_LOG="${ACCESS_GLOB:-$ACCESS_LOG}"          # 2.106: the pattern of the profile when there is one (rotations)
 INIT_ALL_TMP_FILES=()
 if [[ "$DO_INIT_ALL" == "1" ]]; then
-    echo "--init-all : fusion de tous les fichiers de log disponibles (actifs + tournés + compressés) —"
+    echo "--history-all : fusion de tous les fichiers de log disponibles (actifs + tournés + compressés) —"
     echo "peut prendre quelques secondes selon le volume d'historique présent sur ce serveur."
     echo
 
@@ -4720,7 +4722,7 @@ LASTRUN_PREVIOUS="jamais executee avant"
 [[ -f "$LASTRUN_FILE" ]] && LASTRUN_PREVIOUS=$(cat "$LASTRUN_FILE")
 date "+%Y-%m-%d %H:%M:%S $(zone_locale 2>/dev/null || date +%Z)" > "$LASTRUN_FILE"
 
-# Displays the lines added to $1 since the last call (position kept in $2), UNLESS --init is active:
+# Displays the lines added to $1 since the last call (position kept in $2), UNLESS --history-active is active:
 # in that case, the whole file is displayed (last_pos forced to 0), and the position is still updated at the
 # end - the following calls become incremental normally again.
 new_lines() {
@@ -4813,7 +4815,7 @@ echo " Système d'exploitation    : $OS_NAME"
 if [[ -n "$LAST_HOURS" ]]; then
     echo " (--last ${LAST_HOURS}h actif : uniquement les entrées des $LAST_HOURS dernières heures, TOUTES sections)"
 elif [[ "$DO_INIT" == "1" ]]; then
-    echo " (--init actif : historique COMPLET du fichier, pas seulement le delta)"
+    echo " (--history-active actif : historique COMPLET du fichier, pas seulement le delta)"
 else
     echo " (lignes nouvelles depuis la dernière exécution seulement)"
 fi

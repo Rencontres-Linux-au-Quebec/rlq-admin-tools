@@ -56,7 +56,7 @@ class ChkNginxLogs(EnvTest):
             f.writelines(lines)
 
     def report(self, *args, env_extra=None):
-        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--init", "--no-prompt", *args], env_extra)
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--history-active", "--no-prompt", *args], env_extra)
         self.assertNotIn("ARRÊT INATTENDU", err, err)
         return rc, out, err
 
@@ -534,11 +534,11 @@ class ChkNginxLogs(EnvTest):
         lab = os.path.join(self.logs, "rencontres_linux_quebec_lab-access.log")
         open(lab, "w").close()
         open(os.path.join(self.logs, "rencontres_linux_quebec_lab-error.log"), "w").close()
-        rc, out, err = self.run_cmd(["bash", self.prog, "--init", "--no-prompt"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "--history-active", "--no-prompt"])
         self.assertNotIn("aucun fichier /var/log", err)
         self.assertIn("Rapport nginx — lab", out)                                  # the detected environment is "lab"
         open(self.access, "w").close()                                                  # prod AND lab: the auto-detection does not choose
-        rc, out, err = self.run_cmd(["bash", self.prog, "--init", "--no-prompt"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "--history-active", "--no-prompt"])
         self.assertEqual(rc, 1)
         self.assertIn("plusieurs jeux de logs (prod lab)", err)
 
@@ -883,7 +883,7 @@ class ChkNginxLogs(EnvTest):
             f.writelines([L("127.0.0.1", "/some/page?file=../conf/conf.php", 404, "Mozilla/5.0 Chrome/131 app-health-check/2.3")] * 3
                          + humain("24.1.1.1", IPHONE) + humain("24.1.1.2", IPHONE) + humain("24.1.1.3", PC)
                          + [L("35.1.1.1", "/event", 200, PC)] * 4)                                # scraper sans CSS/JS
-        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--init", "--no-prompt"])
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--history-active", "--no-prompt"])
         self.assertIn("3 requêtes de nos propres programmes exclues de ce rapport", out)
         self.assertNotIn("127.0.0.1 - -", out)
         rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--stats", "--no-prompt"])
@@ -1151,7 +1151,7 @@ class ChkNginxLogs(EnvTest):
     def test_ctrl_c_a_la_question_vaut_non_et_rapport_continue(self):
         """1.26 : Ctrl-C arrêtait tout le rapport (et bash 5.2 reprend un « read » après un piège INT)."""
         self._burst_aws()
-        text, sent = self.run_pty(["bash", self.prog, "prod", "--init"], [(b"maintenant ? [o/N]", b"\x03", 0.3)])
+        text, sent = self.run_pty(["bash", self.prog, "prod", "--history-active"], [(b"maintenant ? [o/N]", b"\x03", 0.3)])
         self.assertEqual(sent, 1)
         self.assertIn("Ctrl-C : non banni, le rapport continue", text)
         self.assertIn("RÉSUMÉ", text)
@@ -1169,7 +1169,7 @@ class ChkNginxLogs(EnvTest):
                 with open(self.access, "w"):
                     pass
                 self._burst_aws()
-                text, _ = self.run_pty(["bash", self.prog, "prod", "--init"],
+                text, _ = self.run_pty(["bash", self.prog, "prod", "--history-active"],
                                        [(b"maintenant ? [o/N]", b"n" + effacement + b"o\n", 0.2), (b"> ", b"\n", 0.3)])
                 self.assertIn("Règle iptables ajoutée", text, "réponse « n », effacée, puis « o » : doit bannir")
 
@@ -1177,7 +1177,7 @@ class ChkNginxLogs(EnvTest):
     def test_reponse_tapee_lentement_acceptee(self):
         """1.26 : « $? » après un « if » sans « else » valait 0 — une réponse tapée en plus d'1 s était ignorée."""
         self._burst_aws()
-        text, _ = self.run_pty(["bash", self.prog, "prod", "--init"], [(b"maintenant ? [o/N]", b"o\n", 1.5), (b"> ", b"\n", 0.3)])
+        text, _ = self.run_pty(["bash", self.prog, "prod", "--history-active"], [(b"maintenant ? [o/N]", b"o\n", 1.5), (b"> ", b"\n", 0.3)])
         self.assertIn("Règle iptables ajoutée", text)
         self.assertIn("11.22.62.38", open(os.path.join(self.d, "rules")).read())
 

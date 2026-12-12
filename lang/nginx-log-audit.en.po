@@ -74,11 +74,11 @@ msgstr "  -h, --help                   show this help and exit"
 msgid "  --import-bans FILE|-         importer des bannissements (- : entrée standard) ; aperçu, puis confirmation"
 msgstr "  --import-bans FILE|-         import bans (- : standard input); preview, then confirmation"
 
-msgid "  --init                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)"
-msgstr "  --init                       analyse the whole active file (not only what is new since the last run)"
+msgid "  --history-active                       analyser tout le fichier actif (et non seulement le nouveau depuis le dernier passage)"
+msgstr "  --history-active                       analyse the whole active file (not only what is new since the last run)"
 
-msgid "  --init-all                   analyser tout l'historique, rotations comprises"
-msgstr "  --init-all                   analyse the whole history, rotations included"
+msgid "  --history-all                   analyser tout l'historique, rotations comprises"
+msgstr "  --history-all                   analyse the whole history, rotations included"
 
 msgid "  --investigate IP             enquête complète sur une IP (tout l'historique), avec le propriétaire de son bloc d'adresses (RDAP)"
 msgstr "  --investigate IP             full investigation of an IP (whole history), with the owner of its address block (RDAP)"
@@ -686,8 +686,8 @@ msgstr " (file found in /var/log/nginx/)"
 msgid "ERREUR: impossible de lire "
 msgstr "ERROR: cannot read "
 
-msgid "--init-all : fusion de tous les fichiers de log disponibles (actifs + tournés + compressés) —"
-msgstr "--init-all: merging all available log files (active + rotated + compressed) —"
+msgid "--history-all : fusion de tous les fichiers de log disponibles (actifs + tournés + compressés) —"
+msgstr "--history-all: merging all available log files (active + rotated + compressed) —"
 
 msgid "peut prendre quelques secondes selon le volume d'historique présent sur ce serveur."
 msgstr "may take a few seconds depending on the history volume present on this server."
@@ -1106,8 +1106,8 @@ msgstr "h active: only the entries of the last "
 msgid " dernières heures, TOUTES sections)"
 msgstr " hours, ALL sections)"
 
-msgid " (--init actif : historique COMPLET du fichier, pas seulement le delta)"
-msgstr " (--init active: COMPLETE history of the file, not only the delta)"
+msgid " (--history-active actif : historique COMPLET du fichier, pas seulement le delta)"
+msgstr " (--history-active active: COMPLETE history of the file, not only the delta)"
 
 msgid " (lignes nouvelles depuis la dernière exécution seulement)"
 msgstr " (lines new since the last run only)"
