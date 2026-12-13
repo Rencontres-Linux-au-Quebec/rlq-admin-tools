@@ -2,16 +2,17 @@
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
 # Options (all start with --): --applicable (the programs that can run on this machine), --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
 # is accepted too), --fetch (update
-# to origin/main), --force, --help, --install (PATH and aliases for every user), --lang (en or fr), --list (the administration programs and their
+# to origin/main), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
 # versions), --menu (dialog menu, also the default on a terminal), --status, --version.
-# Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG.
+# Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG,
+# RLQ_BASH_COMPLETION_DIR, RLQ_ZSH_COMPLETION_DIR.
 #
 # Configuration: only LANGUAGE (en, fr or auto), read from /etc/default/app-default.conf, then ~/.app-default.conf
 # (the last one read wins). --lang overrides it. The messages are shown in one language only.
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.11.20261212.174404"
+SCRIPT_VERSION="1.12.20261213.180512"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -41,6 +42,8 @@ Options:
   --force             with --fetch: also when the repository holds local changes (they are lost)
   --help              this help (also -h)
   --install           add $REPO_DIR to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)
+  --install-completions  copy the bash completion files to /etc/bash_completion.d and the zsh ones to the zsh
+                      site-functions folder (root; files made by completions/make-completions.py)
   --lang LANG         the language of the messages: en or fr (default: LANGUAGE of app-default.conf, else the locale)
   --list              the administration programs of the repository and their versions (admin-menu.sh --list)
   --menu              the dialog menu of the everyday commands (also the default on a terminal)
@@ -118,6 +121,28 @@ cmd_fetch() {
     if ! { git checkout main && git fetch origin && git reset --hard origin/main; }; then die "git update failed"; fi
     chmod a+rx ./*.py 2>/dev/null
     echo "OK: $REPO_DIR at $(git rev-parse --short HEAD)"
+}
+
+# install-completions: the completion files of completions/bash and completions/zsh, copied to the system folders (root only).
+cmd_install_completions() {
+    [ "$(id -u)" -eq 0 ] || die "$(t "--install-completions needs root (it writes the completion folders)" "--install-completions needs root (it writes the completion folders)")"
+    local src="$REPO_DIR/completions" bash_dir zsh_dir n=0 f
+    bash_dir="${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}"
+    zsh_dir="${RLQ_ZSH_COMPLETION_DIR:-/usr/local/share/zsh/site-functions}"
+    [ -d "$src/bash" ] && [ -d "$src/zsh" ] || die "$(t "$src introuvable (mettre le dépôt à jour : rlq.sh --fetch)" "$src not found (update the repository: rlq.sh --fetch)")"
+    mkdir -p "$bash_dir" "$zsh_dir" || die "$(t "impossible de créer $bash_dir ou $zsh_dir" "cannot create $bash_dir or $zsh_dir")"
+    for f in "$src"/bash/*; do
+        [ -f "$f" ] || continue
+        install -m 644 "$f" "$bash_dir/$(basename "$f")" || die "cannot write $bash_dir/$(basename "$f")"
+        n=$((n + 1))
+    done
+    for f in "$src"/zsh/_*; do
+        [ -f "$f" ] || continue
+        install -m 644 "$f" "$zsh_dir/$(basename "$f")" || die "cannot write $zsh_dir/$(basename "$f")"
+        n=$((n + 1))
+    done
+    [ "$n" -gt 0 ] || die "$(t "aucun fichier de complétion dans $src" "no completion file in $src")"
+    echo "$(t "OK : $n fichiers de complétion installés dans $bash_dir et $zsh_dir" "OK: $n completion files installed in $bash_dir and $zsh_dir")"
 }
 
 # install: PATH and aliases for every login shell (root only).
@@ -410,6 +435,7 @@ while [ $# -gt 0 ]; do
         --force) force="yes" ;;
         --help|-h) usage; exit 0 ;;
         --install) command_name="install" ;;
+        --install-completions) command_name="install-completions" ;;
         --lang) [ $# -gt 0 ] || die "--lang needs a value: en or fr"; langue_option="$1"; shift ;;
         --lang=*) langue_option="${arg#--lang=}" ;;
         --list) command_name="list" ;;
@@ -437,6 +463,7 @@ case "$command_name" in
     menu) cmd_menu ;;
     fetch) cmd_fetch "$force" ;;
     install) cmd_install ;;
+    install-completions) cmd_install_completions ;;
     list) cmd_list ;;
     status) cmd_status ;;
     version) cmd_version ;;

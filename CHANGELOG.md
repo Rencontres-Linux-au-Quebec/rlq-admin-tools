@@ -4,6 +4,28 @@ Version numbers follow `MAJOR.MINOR.YYYYMMDD.HHMMSS` (local time of the change).
 Each program has its own section; the most recent version comes first.
 Earlier history was archived outside this repository when this file was created.
 
+## make-completions.py
+
+### 1.1.20261213.174901 - make-completions.py: the --install option moves to rlq.sh
+
+- Reason for the request: the copy to the system folders is done by rlq.sh --install-completions (one path for everyone).
+- Changes: option --install and function install() removed from completions/make-completions.py; usage comment updated; unused import removed. The generated files are unchanged except for rlq.sh (new option).
+- Bugs fixed: none.
+- Guards: the generator no longer writes outside completions/.
+- Checks: --check passes after regeneration; nginx-tools-tests/test_completions.py (6 tests, including rlq.sh --install-completions into temporary folders as root).
+- Action required from the user: none (replace "make-completions.py --install" by "rlq.sh --install-completions" if you had noted it).
+
+### 1.0.20261213.174901 - Bash and zsh completion files for all programs
+
+- Reason for the request: a completion file in /etc/bash_completion.d (bash) and in the zsh site-functions folder for each program of the repository.
+- Changes: new generator completions/make-completions.py; it runs `PROGRAM --help` of the 27 programs (python3 for .py, bash for .sh) in a whitelisted environment (PATH, HOME), reads the options and writes completions/bash/PROGRAM and completions/zsh/_PROGRAM. Options: --check (reports the files to generate again), --install (root: copies to /etc/bash_completion.d and /usr/local/share/zsh/site-functions), --version.
+- New generated files: completions/bash/* (27) and completions/zsh/* (27).
+- New test: nginx-tools-tests/test_completions.py (files up to date, every program has its two files, bash -n valid, no em dash in zsh files).
+- Bugs fixed: none.
+- Guards: typographic characters of the help texts (em dash, ellipsis, curly quotes) are replaced before writing; the help is run with a whitelisted environment so the test environment does not change the result.
+- Checks: bash -n on the 27 bash files; bash completion simulated for nginx-log-audit.sh (--ba, --config); python3 -m unittest test_completions.
+- Action required from the user: as root, run `rlq.sh --install-completions`. For zsh, the folder must be in $fpath; zsh is not installed on the workspace, so zsh files are not tested by a shell.
+
 ## nginx-tools suite (doc/nginx-tools.version)
 
 ### 1.162.20261213.172055 - Test: RDAP organisation of an address block (apps/_reseau.py 1.5)
@@ -66,6 +88,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.12.20261213.180512 - --install-completions: bash and zsh completion files
+
+- Reason for the request: install the completion files of all programs with rlq.sh, rather than with the generator.
+- Changes: new option --install-completions (root) in usage(), the header comment and the dispatch (cmd_install_completions); copies completions/bash/* to /etc/bash_completion.d and completions/zsh/_* to /usr/local/share/zsh/site-functions; the folders can be changed by the tests with RLQ_BASH_COMPLETION_DIR and RLQ_ZSH_COMPLETION_DIR.
+- Bugs fixed: none.
+- Guards and edge cases: refused without root; refused with a clear message when completions/ is missing (update first with --fetch); folders created when missing; files installed with mode 644; error when no file was copied.
+- Checks: bash -n; nginx-tools-tests/test_completions.py (copy into temporary folders as root, help lists the option); test_rlq_applicable (version expectation updated to 1.12).
+- Action required from the user: as root, after updating the repository (rlq.sh --fetch): rlq.sh --install-completions. Then open a new shell.
 
 ### 1.11.20261212.174404 - --lang and one language only; attack-daily-report.py declared for Linux
 
