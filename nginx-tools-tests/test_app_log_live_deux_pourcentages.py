@@ -138,12 +138,13 @@ class DeuxPourcentages(unittest.TestCase):
         self.assertEqual(barre.probe_ips, set())
         self.assertEqual(barre.attack_percent(), 100)
 
-    def test_affichage_des_deux_pourcentages(self):
+    def test_compteur_d_attaques_dans_la_barre(self):
         barre = self.module.StatusBar()
         barre.banned.add("1.2.3.4")
         texte = "".join(part for part, _ in barre.pieces())
-        self.assertIn("100 %", texte)
-        self.assertIn("98 %", texte)
+        self.assertIn(self.module.TR("attacks") + " 1", texte)
+        self.assertIn(f"({self.module.TR('SQLi')} 0, {self.module.TR('banned IPs')} 1,", texte)
+        self.assertEqual(barre.attack_total(), 1)
 
     def test_liste_a_corriger_du_detail(self):
         barre = self.module.StatusBar()
@@ -169,7 +170,7 @@ class DeuxPourcentages(unittest.TestCase):
         self.assertIn(self.module.TR("banned addresses"), texte)
         self.assertIn("198.51.100.7", texte)
         self.assertIn("203.0.113.99", texte)
-        self.assertIn(f"{barre.attack_percent()} %", texte)
+        self.assertIn(self.module.TR("──── Attacks: {n} ────").format(n=barre.attack_total()), texte)
 
 
 if __name__ == "__main__":

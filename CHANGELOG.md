@@ -2123,6 +2123,22 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.256.20261213.105751 - Attack counter in the status bar, replaces the attack percentage
+
+- Title: the attack detection is a counter starting at 0 in the status bar, with its sub-counts in brackets.
+- Reason for the request: a percentage of attack detection starting at 100 % reads as a health. The administrator asked for a counter of attacks next to the other counters (SQLi, banned IPs, hostile 4xx...).
+- Changes:
+  - app-log-live.py: the status bar shows "attacks N (SQLi a, banned IPs b, hostile 4xx c, scanners d)" in place of the attack percentage and the separate SQLi line.
+  - app-log-live.py: new hostile_4xx(), attack_counts() (SQLi requests, banned addresses, hostile 4xx requests, scanner addresses) and attack_total() (their sum).
+  - app-log-live.py: key * shows the same counts (attack_lines()) instead of the points.
+  - app-log-live.py: attack_percent() is kept for its tests but is no longer displayed.
+  - lang/app-log-live.fr.po: French strings of the counter.
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: the bar and key * tests check the counter.
+- Bugs fixed: none.
+- Guards and edge cases: the counter counts requests for SQLi and hostile 4xx and addresses for banned and scanners, so the total mixes units; it is a count of attacks seen, not a rate. Reset by Ctrl-T and g like the other counters.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 418 tests OK.
+- Action required: none.
+
 ### 1.255.20261213.101632 - Key * explains the attack detection
 
 - Title: the key * lists why the attack detection went down: the points of each kind of attack, then the last attack causes.

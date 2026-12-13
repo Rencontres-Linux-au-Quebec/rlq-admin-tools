@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.255.20261213.101632"
+__version__ = "1.256.20261213.105751"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7522,6 +7522,7 @@ HEALTH_CAUSES = ("5xx", "slow", "service", "firewall")     # 1.254: the causes o
 ATTACK_LABELS = {"SQLi": "SQL injections", "banned": "banned addresses", "4xx": "hostile 4xx (400, 403, 429, 444...)",
                  "probe": "scanners"}     # 1.255: the kinds of attack of attack_lines()
 ATTACK_LINES_MAX = 20          # 1.255: the last attack causes listed under key *
+ATTACK_SHORT = {"SQLi": "SQLi", "banned": "banned IPs", "4xx": "hostile 4xx", "probe": "scanners"}     # 1.256: the sub-counts of the status bar
 
 
 def cause_group(cause):
@@ -7664,9 +7665,9 @@ class StatusBar:
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar."""
         groups = [
             [(TR("health state") + " ", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
-            [(TR("attack detection") + " ", None), (f"{self.attack_percent()} %", "32" if self.attack_percent() >= 90 else "33" if self.attack_percent() >= 70 else "31")],     # 1.254
             [(TR("to fix") + " ", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
-            [(TR("SQLi attacks") + " ", None), (f"{self.sqli}", criticite(self.sqli, 1, 5))],
+            [(TR("attacks") + " ", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
+             (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])} {count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: counter, sub-counts in brackets
             self.codes_pieces(400, self.e4),
             self.codes_pieces(500, self.e5),
             [(TR("banned") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],
@@ -7783,17 +7784,30 @@ class StatusBar:
         out.append("  " + TR("Odoo errors logged: {n}").format(n=self.odoo_err))
         return out
 
+    def hostile_4xx(self):
+        """1.256: the 4xx answers that count as attacks (400, 403 not for a refused robot, 405, 429, 444...): not the 499, not the 404 of
+        listed pages, not the 404 of a scan (that one counts by address, see note_probe)."""
+        return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.e499)
+
+    def attack_counts(self):
+        """1.256: the attacks since the start of the session, by kind: requests for SQL injections and hostile 4xx, addresses for the
+        banned addresses and the scanners."""
+        return [("SQLi", self.sqli), ("banned", len(self.banned)), ("4xx", self.hostile_4xx()), ("probe", len(self.probe_ips))]
+
+    def attack_total(self):
+        """1.256: the attack counter shown in the status bar: the sum of attack_counts(), starting at 0."""
+        return sum(count for _, count in self.attack_counts())
+
     def attack_lines(self):
-        """1.255: the lines of the * key that explain the attack detection: the points of each kind of attack since the start of
+        """1.255: the lines of the * key that explain the attack detection: the count of each kind of attack since the start of
         the session, then the last attack causes (address, code, URL). Nothing listed when no attack was seen."""
-        out = [color_code("1;36", TR("──── Attack detection: {p} % ────").format(p=self.attack_percent()))]
-        points = {cause: value for cause, value in self.penalties("attack").items() if value}
-        if not points:
+        out = [color_code("1;36", TR("──── Attacks: {n} ────").format(n=self.attack_total()))]
+        counts = {kind: count for kind, count in self.attack_counts() if count}
+        if not counts:
             out.append("  " + TR("No attack seen since the start of this session."))
             return out
-        for cause, value in points.items():
-            label = TR(ATTACK_LABELS.get(cause, str(cause)))
-            out.append(f"  {value:6.1f}  {label}")
+        for kind, count in counts.items():
+            out.append(f"  {count:6d}  {TR(ATTACK_LABELS[kind])}")
         out.append("  " + TR("Last attack causes:"))
         recent = [entry for entry in self.causes_log if cause_group(entry[1]) == "attack"][-ATTACK_LINES_MAX:]
         for seq, cause, text in recent:
