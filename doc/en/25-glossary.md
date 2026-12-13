@@ -54,7 +54,7 @@ This glossary explains the words you will meet in the documentation. You do not 
 - **Score**: the rating given to an address by `nginx-log-audit.sh`; an automatic ban requires a minimum score (threshold 3).
 - **SSH**: secure remote connection to the terminal of a server.
 - **root**: the administrator account with all rights on the system.
-- **sudo**: lets a user run a command as root after proving their identity. A **sudo role** only allows a few precise commands (for example `rlq-role-run ban`).
+- **sudo**: lets a user run a command as root after proving their identity. A **sudo role** only allows a few precise commands (for example `rlq-role-run.sh ban`).
 - **Hardening**: settings that reduce the ways a server can be attacked.
 - **AIDE**: an integrity check; it compares files with a reference and reports changes.
 - **auditd**: the system audit log; it records changes to sensitive files.

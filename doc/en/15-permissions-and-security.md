@@ -31,12 +31,12 @@ PostgreSQL is read through the `postgres` account (`runuser`): anything involvin
 
 ## Sudo roles of the volunteers (system-hardening.sh --sudo-roles)
 
-`system-hardening.sh --update --sudo-roles` creates one group and one `/etc/sudoers.d/rlq-*` rule per role. The password is asked, then kept 10 minutes (`timestamp_timeout=10`). Every root action goes through `/opt/rlq-admin-tools/rlq-role-run` (nothing is copied to `/usr/local`), which fixes the options and checks the IP address and the reason: a rule on `nginx-log-audit.sh --ban *` would let a volunteer add `--config` or `--export-bans`, so become root.
+`system-hardening.sh --update --sudo-roles` creates one group and one `/etc/sudoers.d/rlq-*` rule per role. The password is asked, then kept 10 minutes (`timestamp_timeout=10`). Every root action goes through `/opt/rlq-admin-tools/rlq-role-run.sh` (nothing is copied to `/usr/local`), which fixes the options and checks the IP address and the reason: a rule on `nginx-log-audit.sh --ban *` would let a volunteer add `--config` or `--export-bans`, so become root.
 
 | Role (group) | What it allows |
 |---|---|
 | `rlq-logs` | `app-log-live.py`: read-only commands without password (`ufw status`, `iptables -S INPUT`, `nft list ruleset`, `fail2ban-client status`); also add `adm` and `systemd-journal` |
-| `rlq-ban` | `sudo rlq-role-run ban IP REASON`, `unban IP REASON`, `investigate IP`, `ban-history` |
+| `rlq-ban` | `sudo rlq-role-run.sh ban IP REASON`, `unban IP REASON`, `investigate IP`, `ban-history` |
 | `rlq-check-hardening` | `hardening-check`, `linux-check` (checks only) |
 | `rlq-upd-hardening` | `hardening-update` (nginx-hardening.sh --update) |
 | `rlq-upd-linux` | `linux-update` (system-hardening.sh --update) |

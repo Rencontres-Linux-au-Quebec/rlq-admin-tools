@@ -49,7 +49,7 @@ Chaque contrôle est affiché avec un état : `[OK]`, `[ATTN]` (à regarder) ou 
 
 ## Options avancées (root ou rôle sudo)
 
-> **Rôles** : `rlq-upd-hardening` (`sudo rlq-role-run hardening-update`) pour `--update` ; `rlq-rollback` (`sudo rlq-role-run hardening-rollback`) pour `--rollback` ; `rlq-check-hardening` (`sudo rlq-role-run hardening-check`) pour la vérification. Sans rôle : root.
+> **Rôles** : `rlq-upd-hardening` (`sudo rlq-role-run.sh hardening-update`) pour `--update` ; `rlq-rollback` (`sudo rlq-role-run.sh hardening-rollback`) pour `--rollback` ; `rlq-check-hardening` (`sudo rlq-role-run.sh hardening-check`) pour la vérification. Sans rôle : root.
 
 ```bash
 sudo ./nginx-hardening.sh --update                    # installe ou répare ce qui manque (sauvegarde les fichiers modifiés)

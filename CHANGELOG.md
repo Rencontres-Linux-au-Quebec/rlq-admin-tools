@@ -28,6 +28,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.165.20261213.182903 - rlq-role-run.sh: the program carries the .sh extension
+
+- Title: rlq-role-run becomes rlq-role-run.sh, like the other programs of the tools folder.
+- Reason for the request: consistency of the names: every program ends with .sh.
+- Changes: rlq-role-run renamed to rlq-role-run.sh (git mv); system-hardening.sh 1.21 (ROLE_RUN path, messages, sudo rules generated with the new name); nginx-tools-tests/test_role_run.py and test_system_hardening.py; doc/en and doc/fr (15, 25; fr 01, 02, 19); doc/nginx-tools.version.
+- Bugs fixed: none.
+- Guards and edge cases: the old copy /usr/local/sbin/rlq-role-run (installed before 1.15) is still recognised and removed by --update (its name and its header "# rlq-role-run - " are unchanged). The logger tag stays "rlq-role-run" so the journal searches keep working.
+- Checks performed: bash -n rlq-role-run.sh and system-hardening.sh; test_role_run (9 passed, 1 skipped); test_system_hardening -k role (3 passed).
+- Action required: after the update, run `sudo system-hardening.sh --update --sudo-roles` on each server: the rules /etc/sudoers.d/rlq-* must name rlq-role-run.sh, and the volunteers must use `sudo rlq-role-run.sh ...`.
 ### 1.164.20261213.181910 - Programs renamed with the .sh extension: odoo-sql-maint.sh, rlq-role-run.sh
 
 - Title: odoo-sql-maint becomes odoo-sql-maint.sh; rlq-role-run.sh (see the suite entry of 1.163 for rlq-role-run) is in its own pull request.
@@ -12442,6 +12451,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.21.20261213.181747 - Sudo roles call rlq-role-run.sh
+
+- Title: the sudo roles name rlq-role-run.sh in the tools folder.
+- Reason for the request: consistency of the names (every program ends with .sh).
+- Changes: ROLE_RUN points to rlq-role-run.sh; the messages to the volunteers show `sudo rlq-role-run.sh`; the old copy /usr/local/sbin/rlq-role-run is still removed.
+- Bugs fixed: none.
+- Guards and edge cases: the old copy is recognised by its header "# rlq-role-run - " (unchanged).
+- Checks performed: bash -n; test_system_hardening -k role (3 passed); test_role_run (9 passed, 1 skipped).
+- Action required: run `sudo system-hardening.sh --update --sudo-roles` on each server to rewrite the rules.
 
 ### 1.20.20261212.124907 - Step 8: a ban refused by the gate is a warning, the jail bypasses the gate
 

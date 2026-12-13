@@ -10,7 +10,7 @@ import unittest
 from helpers import script_path
 
 ENVIRONNEMENT = "commun"
-WRAPPER = script_path("rlq-role-run")
+WRAPPER = script_path("rlq-role-run.sh")
 
 
 class RoleRun(unittest.TestCase):

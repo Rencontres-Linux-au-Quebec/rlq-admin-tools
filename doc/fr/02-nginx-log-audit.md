@@ -63,7 +63,7 @@ La durée d'un bannissement dépend de la **provenance** de l'adresse : héberge
 
 ## Options avancées (root ou rôle sudo)
 
-> **Rôle `rlq-ban`** : `sudo rlq-role-run ban IP RAISON`, `sudo rlq-role-run unban IP RAISON`, `sudo rlq-role-run investigate IP`, `sudo rlq-role-run ban-history`. Sans ce rôle : root.
+> **Rôle `rlq-ban`** : `sudo rlq-role-run.sh ban IP RAISON`, `sudo rlq-role-run.sh unban IP RAISON`, `sudo rlq-role-run.sh investigate IP`, `sudo rlq-role-run.sh ban-history`. Sans ce rôle : root.
 
 ```bash
 sudo nginx-log-audit.sh --ban 203.0.113.7 --reason "scanner de fichiers .env"

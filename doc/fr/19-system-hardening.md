@@ -2,7 +2,7 @@
 
 Durcit le système d'exploitation lui-même, où qu'il tourne : un **hôte Proxmox VE 9** (Debian 13), une **machine virtuelle** (Ubuntu 20.04 et plus, Debian 12 et plus) ou un **conteneur LXC** (Debian 12 et plus). Comme `nginx-hardening.sh`, il **vérifie seulement** par défaut ; `--update` applique les changements.
 
-> **Droits** : un utilisateur ordinaire peut lancer la vérification. `--update` demande root ou le rôle `rlq-upd-linux` (`sudo rlq-role-run linux-update`) ; `--rollback` demande root ou le rôle `rlq-rollback` (`sudo rlq-role-run linux-rollback`).
+> **Droits** : un utilisateur ordinaire peut lancer la vérification. `--update` demande root ou le rôle `rlq-upd-linux` (`sudo rlq-role-run.sh linux-update`) ; `--rollback` demande root ou le rôle `rlq-rollback` (`sudo rlq-role-run.sh linux-rollback`).
 
 ## Sommaire
 
@@ -44,7 +44,7 @@ sudo system-hardening.sh --rollback                 # retire les fichiers écrit
 sudo system-hardening.sh --update --sudo-roles      # crée les groupes et les règles sudo des rôles de bénévoles
 ```
 
-Avec les rôles : `sudo rlq-role-run linux-update`, `sudo rlq-role-run linux-check`, `sudo rlq-role-run linux-rollback`.
+Avec les rôles : `sudo rlq-role-run.sh linux-update`, `sudo rlq-role-run.sh linux-check`, `sudo rlq-role-run.sh linux-rollback`.
 
 ## Fichiers écrits
 
@@ -78,7 +78,7 @@ Seulement des fichiers propres au programme, retirés par `--rollback` : `/etc/a
 sudo system-hardening.sh --update        # paquets, configuration, règles d'audit, référence AIDE, minuteur quotidien
 ```
 
-Rôle équivalent : `sudo rlq-role-run linux-update`.
+Rôle équivalent : `sudo rlq-role-run.sh linux-update`.
 
 **Après un changement voulu** (nouveau logiciel, nouvelle configuration) : mettre la référence de contrôle à jour, sinon chaque changement sera signalé comme une anomalie.
 
@@ -86,7 +86,7 @@ Rôle équivalent : `sudo rlq-role-run linux-update`.
 sudo system-hardening.sh --baseline-update
 ```
 
-**Revenir en arrière** : `sudo system-hardening.sh --rollback` retire les fichiers écrits par `--update`. Les paquets installés restent. Rôle équivalent : `sudo rlq-role-run linux-rollback`.
+**Revenir en arrière** : `sudo system-hardening.sh --rollback` retire les fichiers écrits par `--update`. Les paquets installés restent. Rôle équivalent : `sudo rlq-role-run.sh linux-rollback`.
 
 **Créer les rôles de bénévoles** (une seule fois) : `sudo system-hardening.sh --update --sudo-roles`. Cela crée les groupes et les règles sudo, sans donner de droits supplémentaires à personne tant qu'un compte n'est pas ajouté à un groupe.
 
