@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.160.20261213.163615 - Test suite: catalogue entries, stale SQLi entry, summary version line
+
+- Title: fixes for the three catalogue failures of run-all.sh, and version date in the summary.
+- Reason for the request: run-all.sh reported two catalogue failures (sync-crowdsec-blocklist, app-log-live) and a duplicate msgid; the summary did not show the version of the tests.
+- Changes: nginx-tools-tests/run-all.sh (summary line); lang/sync-crowdsec-blocklist.en.po; lang/app-log-live.fr.po; lang/run-all.en.po; doc/nginx-tools.version.
+- Bugs fixed: symptom: test_catalogue_de_chaque_programme_bash (sync-crowdsec-blocklist), test_catalogue_de_chaque_programme_python (app-log-live) and test_en_tete_et_entrees_vides (app-log-live.fr.po, duplicate msgid). Diagnosis: messages added to the code without catalogue entries; an obsolete entry "SQLi attacks" kept in app-log-live.fr.po; "banned addresses" written twice. Fix: entries added, the obsolete one and the duplicate removed.
+- Guards and edge cases: the summary line shows "non disponible" when doc/nginx-tools.version is not deployed with the tests.
+- Checks performed: test_i18n (36 tests, OK).
+- Action required: none.
+
 ### 1.159.20261213.100758 - Ruff: f-strings without placeholders removed in test_attack_daily_report.py
 
 - Title: two f-strings without placeholders turned into plain strings (ruff F541).
@@ -2142,6 +2152,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.258.20261213.163615 - Catalogue: obsolete entry removed, duplicate msgid removed
+
+- Title: app-log-live French catalogue cleaned.
+- Reason for the request: test_catalogue_de_chaque_programme_python and test_en_tete_et_entrees_vides failed.
+- Changes: lang/app-log-live.fr.po (entry "SQLi attacks" removed: no longer in the code; second entry "banned addresses" removed); __version__.
+- Bugs fixed: symptom: catalogue tests failed (run-all.sh, mawk pass). Diagnosis: an obsolete entry and a duplicate msgid. Fix: both removed.
+- Guards and edge cases: the remaining "banned addresses" entry keeps the same translation.
+- Checks performed: test_i18n (36 tests, OK).
+- Action required: none.
 
 ### 1.257.20261213.114519 - Attack counter counts requests; banned addresses have their own counter
 
@@ -12042,6 +12062,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.44.20261213.163615 - Catalogue: YunoHost and installation error messages translated
+
+- Title: English catalogue completed for the YunoHost and apt installation messages.
+- Reason for the request: test_catalogue_de_chaque_programme_bash reported untranslated messages.
+- Changes: lang/sync-crowdsec-blocklist.en.po (4 entries); SCRIPT_VERSION. The script code is unchanged.
+- Bugs fixed: symptom: in English mode these messages stayed in French. Diagnosis: the fragments were missing from the catalogue. Fix: entries added.
+- Guards and edge cases: the fragment " (apt refuse ...)" keeps its leading space, as in the code.
+- Checks performed: test_i18n (36 tests, OK).
+- Action required: none.
+
 ### 1.43.20261213.125931 - The reason of an installation failure is kept in the failure file
 
 - Title: when the package installation fails, the failure file and the status carry the reason, so the alert history shows it.
@@ -13812,6 +13842,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.215.20261213.163615 - Summary: version of run-all.sh, of the test suite and date of the run
+
+- Title: the summary now shows the version of the tests and the date of the run.
+- Reason for the request: a pasted result must say which version of the tests produced it.
+- Changes: nginx-tools-tests/run-all.sh (line before the verdict; SCRIPT_VERSION); lang/run-all.en.po (two new fragments).
+- Bugs fixed: none.
+- Guards and edge cases: if doc/nginx-tools.version is absent (tests deployed without doc/), the suite version reads "non disponible".
+- Checks performed: test_i18n (36 tests, OK).
+- Action required: none.
 
 ### 1.214.20261210.082540 - Tests of nginx-link-page.sh: qrencode simulated as absent even when it is installed
 
