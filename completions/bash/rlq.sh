@@ -8,7 +8,7 @@ _rlq_rlq_sh() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--applicable --changelog --config-merge --fetch --force --install --lang --list --menu --status --version" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--applicable --changelog --config-merge --fetch --force --install --install-completions --lang --list --menu --status --version" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

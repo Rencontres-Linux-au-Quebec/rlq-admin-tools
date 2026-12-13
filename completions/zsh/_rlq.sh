@@ -7,6 +7,7 @@ _arguments -s \
   '--fetch[update /opt/rlq-admin-tools to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)]' \
   '--force[with --fetch - also when the repository holds local changes (they are lost)]' \
   '--install[add /opt/rlq-admin-tools to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)]' \
+  '--install-completions[copy the bash completion files to /etc/bash_completion.d and the zsh ones to the zsh site-functions folder (root; files made by completions/make-completions.py)]' \
   '--lang[the language of the messages - en or fr (default - LANGUAGE of app-default.conf, else the locale)]:LANG:' \
   '--list[the administration programs of the repository and their versions (admin-menu.sh --list)]' \
   '--menu[the dialog menu of the everyday commands (also the default on a terminal)]' \

@@ -113,7 +113,7 @@ class RlqApplicable(unittest.TestCase):
 
     def test_version_dynamique(self):
         rc, out, err = self.lancer("--version")
-        self.assertIn("rlq.sh 1.11.", out)
+        self.assertIn("rlq.sh 1.12.", out)
 
 
 if __name__ == "__main__":

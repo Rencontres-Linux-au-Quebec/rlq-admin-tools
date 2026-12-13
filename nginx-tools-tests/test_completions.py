@@ -13,13 +13,18 @@ Completion files generated from --help: they must be up to date, valid bash, and
 import glob
 import importlib.util
 import os
+import shutil
 import subprocess
+import tempfile
 import sys
 import unittest
 
 from helpers import SCRIPTS_DIR
 
 COMPLETIONS_DIR = os.path.join(SCRIPTS_DIR, "completions")
+ENVIRONNEMENT = "commun"   # fichiers générés et rlq.sh --install-completions : tous les serveurs
+NATURE_TESTS = "fonctionnel"   # lance rlq.sh --help et --install-completions (dossiers temporaires)
+
 GENERATEUR = os.path.join(COMPLETIONS_DIR, "make-completions.py")
 
 
@@ -56,6 +61,27 @@ class Completions(unittest.TestCase):
             with self.subTest(fichier=os.path.basename(path)):
                 with open(path, encoding="utf-8") as f:
                     self.assertNotIn("—", f.read())
+
+
+    def test_rlq_install_completions(self):
+        """rlq.sh --install-completions copie les fichiers dans les dossiers indiqués (root requis : sinon refusé)."""
+        if os.geteuid() != 0:
+            self.skipTest("--install-completions écrit dans les dossiers système : root requis")
+        d = tempfile.mkdtemp(prefix="test-rlq-completions-")
+        try:
+            bash_dir, zsh_dir = os.path.join(d, "bash"), os.path.join(d, "zsh")
+            env = dict(os.environ, RLQ_ADMIN_DIR=SCRIPTS_DIR, RLQ_BASH_COMPLETION_DIR=bash_dir, RLQ_ZSH_COMPLETION_DIR=zsh_dir)
+            done = subprocess.run(["bash", os.path.join(SCRIPTS_DIR, "rlq.sh"), "--install-completions", "--lang", "en"],
+                                  capture_output=True, text=True, env=env, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(len(os.listdir(bash_dir)), len(glob.glob(os.path.join(COMPLETIONS_DIR, "bash", "*"))))
+            self.assertEqual(len(os.listdir(zsh_dir)), len(glob.glob(os.path.join(COMPLETIONS_DIR, "zsh", "_*"))))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_rlq_aide_contient_l_option(self):
+        done = subprocess.run(["bash", os.path.join(SCRIPTS_DIR, "rlq.sh"), "--help", "--lang", "en"], capture_output=True, text=True, timeout=60)
+        self.assertIn("--install-completions", done.stdout)
 
 
 if __name__ == "__main__":

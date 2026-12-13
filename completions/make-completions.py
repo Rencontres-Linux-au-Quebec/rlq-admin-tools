@@ -13,17 +13,16 @@
 # The options come from each program's --help (the same text the administrator reads): no program is run with a configuration
 # file (NGINX_TOOLS_ETC_DEFAULT points to a folder that does not exist) and no program changes anything.
 #
-# Usage: python3 completions/make-completions.py [--check] [--install] [--version] [--help]
+# Usage: python3 completions/make-completions.py [--check] [--version] [--help]
 #   --check    : regenerates in memory and reports the files that differ from the ones in completions/ (exit 1 if any)
-#   --install  : copies the files to /etc/bash_completion.d/ and /usr/local/share/zsh/site-functions/ (root)
+#   (the copy to the system folders is done by: rlq.sh --install-completions)
 """Genere les fichiers de complétion bash et zsh des programmes du dépôt, à partir de leur aide (--help)."""
 
-__version__ = "1.0.20261213.174901"
+__version__ = "1.1.20261213.174901"
 
 import argparse
 import os
 import re
-import shutil
 import subprocess
 import sys
 
@@ -210,22 +209,9 @@ def check(files):
     return differ
 
 
-def install(files):
-    """Copies the bash files to /etc/bash_completion.d and the zsh files to the zsh site-functions folder (root only)."""
-    if os.geteuid() != 0:
-        raise SystemExit("make-completions.py --install : root is needed to write into /etc and /usr/local/share")
-    for rel in files:
-        kind, name = rel.split(os.sep, 1)
-        target = BASH_TARGET if kind == "bash" else ZSH_TARGET
-        os.makedirs(target, exist_ok=True)
-        shutil.copyfile(os.path.join(HERE, rel), os.path.join(target, name))
-    return len(files)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Bash and zsh completion files of the programs of the repository.")
     parser.add_argument("--check", action="store_true", help="Report the completion files that differ from the programs' --help (exit 1)")
-    parser.add_argument("--install", action="store_true", help="Copy the files to /etc/bash_completion.d and the zsh site-functions folder (root)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
     files = generate()
@@ -237,8 +223,6 @@ def main(argv=None):
         return 1 if differ else 0
     write(files)
     print(f"{len(files)} files written in completions/bash and completions/zsh")
-    if args.install:
-        print(f"{install(files)} files installed")
     return 0
 
 
