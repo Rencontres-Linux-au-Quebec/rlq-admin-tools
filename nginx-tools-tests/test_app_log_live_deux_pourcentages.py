@@ -153,5 +153,24 @@ class DeuxPourcentages(unittest.TestCase):
         self.assertIn("1", texte)
 
 
+    def test_attack_lines_sans_attaque(self):
+        barre = self.module.StatusBar()
+        texte = "\n".join(barre.attack_lines())
+        self.assertIn(self.module.TR("No attack seen since the start of this session."), texte)
+
+    def test_attack_lines_explique_le_scanner_et_la_baisse(self):
+        barre = self.module.StatusBar()
+        for n in range(self.module.PROBE_PATHS):
+            self.observer(barre, requete(404, f"/wp-admin/{n}.php", "198.51.100.7"), "198.51.100.7")
+        barre.banned.add("203.0.113.99")
+        barre.note_cause("banned", "203.0.113.99")
+        texte = "\n".join(barre.attack_lines())
+        self.assertIn(self.module.TR("scanners"), texte)
+        self.assertIn(self.module.TR("banned addresses"), texte)
+        self.assertIn("198.51.100.7", texte)
+        self.assertIn("203.0.113.99", texte)
+        self.assertIn(f"{barre.attack_percent()} %", texte)
+
+
 if __name__ == "__main__":
     unittest.main()

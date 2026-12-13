@@ -2123,6 +2123,20 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.255.20261213.101632 - Key * explains the attack detection
+
+- Title: the key * lists why the attack detection went down: the points of each kind of attack, then the last attack causes.
+- Reason for the request: the administrator saw the attack detection drop under key * without any explanation. The detection should also start at 0 and not at 100 %.
+- Changes:
+  - app-log-live.py: new attack_lines(), shown by key * before the problems to fix (maintenance_lines()). It lists the points of each kind of attack since the start of the session (SQL injections, banned addresses, hostile 4xx, scanners), then the last 20 attack causes (address, code, URL).
+  - app-log-live.py: new constants ATTACK_LABELS and ATTACK_LINES_MAX.
+  - lang/app-log-live.fr.po: French strings of the new lines.
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: 2 tests (no attack, scanner and ban listed).
+- Bugs fixed: none.
+- Guards and edge cases: no attack gives one line saying so; the causes come from causes_log, which keeps the last 300 causes (no growing memory); the health causes are not listed here.
+- Checks: test_app_log_live_deux_pourcentages (13 tests) OK.
+- Action required: none.
+
 ### 1.254.20261212.203331 - Two percentages (site health, attack detection) and a count of what to fix on the site
 
 - Title: the health percentage follows the site only; attacks have their own percentage; 404 of listed pages and Odoo errors are counted apart, with no points.

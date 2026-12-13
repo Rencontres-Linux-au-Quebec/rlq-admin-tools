@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.254.20261212.203331"
+__version__ = "1.255.20261213.101632"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7519,6 +7519,9 @@ PROBE_TABLE_MAX = 50000        # 1.254: addresses remembered for the scans (the 
 MAINTENANCE_MAX = 500          # 1.254: distinct URLs remembered among the 404 of listed pages
 REFERER_RE = re.compile(r'"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s[^"]*" \d{3} \S+ "([^"]*)"')     # 1.254: the referer of an nginx line
 HEALTH_CAUSES = ("5xx", "slow", "service", "firewall")     # 1.254: the causes of penalties() that lower the health of the site (the others: attack_percent())
+ATTACK_LABELS = {"SQLi": "SQL injections", "banned": "banned addresses", "4xx": "hostile 4xx (400, 403, 429, 444...)",
+                 "probe": "scanners"}     # 1.255: the kinds of attack of attack_lines()
+ATTACK_LINES_MAX = 20          # 1.255: the last attack causes listed under key *
 
 
 def cause_group(cause):
@@ -7778,6 +7781,23 @@ class StatusBar:
             label = TR("internal link") if kind == "internal" else TR("external or unknown link")
             out.append(f"  {count:6d}  {label:24}  {url}")
         out.append("  " + TR("Odoo errors logged: {n}").format(n=self.odoo_err))
+        return out
+
+    def attack_lines(self):
+        """1.255: the lines of the * key that explain the attack detection: the points of each kind of attack since the start of
+        the session, then the last attack causes (address, code, URL). Nothing listed when no attack was seen."""
+        out = [color_code("1;36", TR("──── Attack detection: {p} % ────").format(p=self.attack_percent()))]
+        points = {cause: value for cause, value in self.penalties("attack").items() if value}
+        if not points:
+            out.append("  " + TR("No attack seen since the start of this session."))
+            return out
+        for cause, value in points.items():
+            label = TR(ATTACK_LABELS.get(cause, str(cause)))
+            out.append(f"  {value:6.1f}  {label}")
+        out.append("  " + TR("Last attack causes:"))
+        recent = [entry for entry in self.causes_log if cause_group(entry[1]) == "attack"][-ATTACK_LINES_MAX:]
+        for seq, cause, text in recent:
+            out.append(f"  {seq:6d}  {cause:8}  {text}")
         return out
 
     def top_ips(self):
@@ -10658,7 +10678,7 @@ def follow(cmd, people, resolver, options, output):
             if code:
                 write_out(["  " + TR("No daily log for this day (key #).")])
         elif key_value == "healthhistory":                   # 1.227: z key - the changes of the health percentage, with the date, time and causes
-            write_out(health_history.lines(status.health(), health_name) + [""] + status.maintenance_lines())     # 1.254: the problems to fix are listed under the history
+            write_out(health_history.lines(status.health(), health_name) + [""] + status.attack_lines() + [""] + status.maintenance_lines())     # 1.255: why the attack detection moved     # 1.254: the problems to fix are listed under the history
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
             answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
             if answer is None:
