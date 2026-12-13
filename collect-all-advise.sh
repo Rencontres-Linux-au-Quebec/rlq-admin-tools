@@ -62,7 +62,7 @@
 #   SQLI_ODOO_USER=             OS user that runs odoo-sql-maint in each Odoo container (empty: owner of the running odoo-bin; then odoo)
 #   SQLI_ODOO_DB=               Odoo database for odoo-sql-maint (empty: the -d of the running odoo-bin, then db_name of /etc/odoo/*.conf)
 #   SQLI_ODOO_UNITS=...         systemd units of Odoo whose journal is searched (default: erplibre erplibre_erplibre)
-#   ODOO_SQL_MAINT=PATH         odoo-sql-maint in an Odoo container (default: /opt/rlq-admin-tools/odoo-sql-maint)
+#   ODOO_SQL_MAINT=PATH         odoo-sql-maint in an Odoo container (default: /opt/rlq-admin-tools/odoo-sql-maint.sh)
 #   SQLI_NGINX_LOGS=...         nginx access logs searched for the injection requests, plain, .gz or .xz (default: /var/log/nginx/*access.log*)
 #   SQLI_RESTART_MARGIN=120     seconds after a start of the Odoo service still counted as stopped: a row modified only while Odoo was
 #                               stopped (update) is not counted in criterion 1 (CRITERE1A_ARRET)
@@ -86,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.35.20261213.121820"
+readonly SCRIPT_VERSION="1.36.20261213.181910"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -275,7 +275,7 @@ LOGS=yes
 LXC_LOGS=yes
 # paths or globs looked for in each LXC container, separated by spaces.
 LXC_LOG_PATHS=$LXC_LOG_PATHS_DEFAUT
-# yes: evidence of an SQL injection (Odoo journal, injection requests of nginx, odoo-sql-maint) in every running Odoo container, copied as they are
+# yes: evidence of an SQL injection (Odoo journal, injection requests of nginx, odoo-sql-maint.sh) in every running Odoo container, copied as they are
 # into one root-only archive *.sqli-evidence.tar.xz, with a verdict per container; no: none.
 SQLI_EVIDENCE=yes
 # OS user of the Odoo service in each Odoo container (runs odoo-sql-maint; empty: owner of the running odoo-bin, then odoo),
@@ -286,7 +286,7 @@ SQLI_ODOO_DB=
 SQLI_FROM=
 SQLI_TO=
 # odoo-sql-maint in the Odoo containers.
-ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint
+ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint.sh
 # seconds after a start of the Odoo service still counted as stopped: a row modified only while Odoo was stopped (update) is not counted.
 SQLI_RESTART_MARGIN=120
 # git folders of the Odoo code, separated by spaces (empty: the working folder of the running odoo-bin, e.g. /opt/odoo/erplibre).
@@ -576,7 +576,7 @@ signaler_aucune() {
 }
 
 # LXC_LOG_PATHS_DEFAUT: the logs of our programs and the nginx, Odoo and PostgreSQL logs, searched in every running LXC container (paths or globs, see LXC_LOG_PATHS).
-ODOO_SQL_MAINT_DEFAUT="${NGINX_TOOLS_ODOO_SQL_MAINT:-/opt/rlq-admin-tools/odoo-sql-maint}"
+ODOO_SQL_MAINT_DEFAUT="${NGINX_TOOLS_ODOO_SQL_MAINT:-/opt/rlq-admin-tools/odoo-sql-maint.sh}"
 # SQLI_NGINX_LOGS_DEFAUT: nginx access logs (plain, .gz or .xz rotations) searched for the injection requests in every running LXC container.
 SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/*access.log*}"
 # SQLI_MOTIF: regular expression (case insensitive) of an injection request, used by grep in the containers and by the verdict.
@@ -1183,7 +1183,7 @@ valeur_sqli() {
     printf '%s\n' "$2" | sed -n "s/^$1=//p"
 }
 
-# collecter_preuves_sqli: evidence of an SQL injection in EVERY running Odoo container (the one that has odoo-sql-maint), for the
+# collecter_preuves_sqli: evidence of an SQL injection in EVERY running Odoo container (the one that has odoo-sql-maint.sh), for the
 # attack window SQLI_DEBUT .. SQLI_FIN (local time): the queries of odoo-sql-maint (SQLI_QUERIES, as the odoo user), the lines of
 # the Odoo journal (SQLI_ODOO_UNITS: SQL errors, tracebacks), the injection requests of the nginx access logs (SQLI_NGINX_LOGS),
 # then the verdict of the three criteria (PY_SQLI). The raw excerpts are copied as they are (no anonymisation) into one root-only

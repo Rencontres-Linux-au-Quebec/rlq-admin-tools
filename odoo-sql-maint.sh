@@ -8,8 +8,8 @@
 # Full text: https://www.gnu.org/licenses/agpl-3.0.html
 # ========================================================================================================================
 #
-# odoo-sql-maint - menu-driven runner for maintenance SQL queries on an Odoo PostgreSQL database.
-# odoo-sql-maint - lanceur de menu pour les requetes SQL de maintenance sur une base PostgreSQL d'Odoo.
+# odoo-sql-maint.sh - menu-driven runner for maintenance SQL queries on an Odoo PostgreSQL database.
+# odoo-sql-maint.sh - lanceur de menu pour les requetes SQL de maintenance sur une base PostgreSQL d'Odoo.
 #
 # Every query runs inside a transaction: COMMIT for a real run, ROLLBACK for a dry run. Destructive queries ask for
 # confirmation and are refused on databases whose name matches PROD_PATTERN unless --yes is given.
@@ -24,12 +24,12 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.10.20261128.104906"
+__version__="1.12.20261213.181910"
 
 set -u
 set -o pipefail
 
-PROGRAM="odoo-sql-maint"
+PROGRAM="odoo-sql-maint.sh"
 SCRIPT_PATH="$(readlink -f "$0")"
 SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
 
@@ -824,7 +824,7 @@ list_queries() {
   done
 }
 
-# Prints only this program's section of CHANGELOG.md ("## odoo-sql-maint"), version numbers in colour.
+# Prints only this program's section of CHANGELOG.md ("## odoo-sql-maint.sh"), version numbers in colour.
 show_changelog() {
   local file="" candidate
   for candidate in \
@@ -860,6 +860,7 @@ Usage / Utilisation: $PROGRAM [options]
 Options (alphabetical / ordre alphabetique):
   ${C_OPT}--changelog${C_RST}        Show this program's changelog / Afficher le journal de ce programme
   ${C_OPT}--config FILE${C_RST}      Read only FILE / Lire seulement FILE
+  ${C_OPT}--config-merge${C_RST}     Rewrite the configuration from the new default one, keeping its values (copy FILE.bak-...) / Réécrire la configuration d'après la nouvelle configuration par défaut en gardant ses valeurs (copie FILE.bak-...)
   ${C_OPT}--database NAME${C_RST}    Target database (detected and confirmed when missing) / Base cible (detectee et confirmee si absente)
   ${C_OPT}--dry-run${C_RST}          With --run or --export-drop-table: roll back at the end / Avec --run ou --export-drop-table : annuler a la fin
   ${C_OPT}--export-drop-table T${C_RST} Export table T (no Odoo model uses it) to EXPORT_DIR, then drop it / Exporter la table T (aucun modele d'Odoo) dans EXPORT_DIR, puis la supprimer
@@ -904,6 +905,7 @@ parse_args() {
     case "$opt" in
       --changelog) ACTION="changelog" ;;
       --config)    CONFIG_OVERRIDE="$val" ;;
+      --config-merge) ACTION="config-merge" ;;
       --database)  CLI_DATABASE="$val" ;;
       --dry-run)   DRY_RUN=1 ;;
       --export-drop-table) ACTION="export-drop"; DROP_TABLE="$val" ;;
@@ -942,6 +944,9 @@ main() {
 
   case "$ACTION" in
     version)   printf '%s %s\n' "$PROGRAM" "$__version__"; return 0 ;;
+    config-merge)   # 1.11: --config-merge, same rule as the other programs (apps/_config.py, before any configuration is read)
+      python3 "$SCRIPT_DIR/apps/_config.py" --merge odoo-sql-maint.sh --lang "${CLI_LANG:-fr}" ${CONFIG_OVERRIDE:+--config "$CONFIG_OVERRIDE"}
+      return $? ;;
     changelog) show_changelog; return $? ;;
   esac
 

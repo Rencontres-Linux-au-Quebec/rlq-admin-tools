@@ -55,7 +55,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.8.20261209.065633"
+__version__ = "0.9.20261213.181910"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -784,7 +784,7 @@ pénalités décrites en bas de page ; "n/d" = aucun journal pour ce jour.</p>
 5xx Odoo (4 points chacune, 20 au plus) ; requêtes Odoo lentes, SQL + Python >= 5 s (1 point chacune, 10 au plus) ;
 erreurs ERROR / CRITICAL d'Odoo (1 point par 5, 15 au plus) ; erreurs PostgreSQL (1 point par 10, 10 au plus).
 Une requête d'injection est une requête dont l'URL décodée contient une famille connue (union, error, order-by, boolean, time, schema).
-Un pointage élevé ne prouve pas l'absence d'injection : seul le côté PostgreSQL peut le montrer (sqli-investigate, odoo-sql-maint).</p>
+Un pointage élevé ne prouve pas l'absence d'injection : seul le côté PostgreSQL peut le montrer (sqli-investigate, odoo-sql-maint.sh).</p>
 <p class="small">Arrêts d'Odoo : lus dans les journaux d'app-log-live (lignes systemd « Stopping » puis « Started » du service d'Odoo, et
 connexions refusées par Odoo vues par nginx, regroupées comme dans app-log-live : moins de 5 minutes d'écart) ; deux arrêts à moins de {OUTAGE_MERGE_S} s d'écart n'en font qu'un (une mise à jour redémarre Odoo
 plusieurs fois). Les 5xx nginx, 5xx Odoo, requêtes lentes, erreurs d'Odoo et erreurs PostgreSQL écrites pendant un arrêt, ou dans les

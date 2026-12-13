@@ -1,4 +1,4 @@
-# odoo-sql-maint - maintenance queries for the Odoo database
+# odoo-sql-maint.sh - maintenance queries for the Odoo database
 
 A menu of **maintenance SQL queries** for an Odoo database: check the connection, the state of the push and VAPID keys, find orphan tables, the scheduled backups made inside Odoo, and the traces of an XSS. Some queries **change** the database: they are marked `[destructive]`.
 
@@ -21,9 +21,9 @@ A menu of **maintenance SQL queries** for an Odoo database: check the connection
 ## Getting started
 
 ```bash
-odoo-sql-maint --list                          # available queries
-odoo-sql-maint --database my_db                # opens the menu on this database
-odoo-sql-maint --run connection-test           # one query without the menu (read only)
+odoo-sql-maint.sh --list                          # available queries
+odoo-sql-maint.sh --database my_db                # opens the menu on this database
+odoo-sql-maint.sh --run connection-test           # one query without the menu (read only)
 ```
 
 The first run creates the personal configuration file (`~/.odoo-sql-maint.conf`): set `PG_DATABASE` before any use.
@@ -49,9 +49,9 @@ To remove an orphan table you no longer need: `--export-drop-table NAME` exports
 ## Running without the menu
 
 ```bash
-odoo-sql-maint --run connection-test,vapid-status            # several queries, in order
-odoo-sql-maint --run backup-crons-disable --dry-run          # simulation: everything is rolled back
-odoo-sql-maint --run push-purge --yes                        # destructive: confirmation given in advance
+odoo-sql-maint.sh --run connection-test,vapid-status            # several queries, in order
+odoo-sql-maint.sh --run backup-crons-disable --dry-run          # simulation: everything is rolled back
+odoo-sql-maint.sh --run push-purge --yes                        # destructive: confirmation given in advance
 ```
 
 ## Configuration
@@ -68,4 +68,4 @@ Main keys:
 
 ## All options
 
-Run `odoo-sql-maint --help` for the full list of options, sorted alphabetically.
+Run `odoo-sql-maint.sh --help` for the full list of options, sorted alphabetically.

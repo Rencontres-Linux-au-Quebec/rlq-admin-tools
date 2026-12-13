@@ -73,7 +73,7 @@ La configuration se trouve dans `/etc/default/linux-scores.conf`, puis `~/.linux
 ## Limites
 
 - NGINX tourne ses journaux environ tous les 18 jours ; les autres journaux gardent davantage, selon la collecte.
-- Un pointage élevé ne prouve pas qu'une application n'est pas vulnérable à l'injection : seul le côté PostgreSQL (`sqli-investigate.py`, `odoo-sql-maint`) peut le montrer.
+- Un pointage élevé ne prouve pas qu'une application n'est pas vulnérable à l'injection : seul le côté PostgreSQL (`sqli-investigate.py`, `odoo-sql-maint.sh`) peut le montrer.
 - Les pénalités sont une heuristique : elles sont écrites dans le code et dans la méthode du rapport.
 
 ## Guide par profil

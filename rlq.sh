@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.12.20261213.180512"
+SCRIPT_VERSION="1.13.20261213.181851"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -342,11 +342,26 @@ cmd_config_merge_all() {
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
     echo "--config-merge : $REPO_DIR"
-    for f in ./*.sh ./*.py; do
-        [ -f "$f" ] || continue
-        name="${f#./}"
-        [ "$name" = "$SCRIPT_NAME" ] && continue
-        grep -q -E 'config-merge\)|config_fusion_si_demande|fusionner_cli' "$f" || continue
+    # 1.12: every program of the repository (.sh, .py, and the programs without extension whose first line is a shell or Python
+    # interpreter), in alphabetical order (C locale). A program without --config-merge is listed too: nothing is silently left out.
+    local programmes=() name
+    while IFS= read -r name; do programmes+=("$name"); done < <(
+        for f in ./*; do
+            [ -f "$f" ] || continue
+            name="${f#./}"
+            [ "$name" = "$SCRIPT_NAME" ] && continue
+            case "$name" in
+                *.sh|*.py) ;;
+                *) head -n 1 "$f" 2>/dev/null | grep -q -E '^#!.*(bash|sh|python3)' || continue ;;
+            esac
+            echo "$name"
+        done | LC_ALL=C sort
+    )
+    for name in "${programmes[@]}"; do
+        if ! grep -q -E 'config-merge|config_fusion_si_demande|fusionner_cli' "$name"; then
+            echo "[--]     $name : $(t "pas de --config-merge (aucune configuration à fusionner)" "no --config-merge (no configuration to merge)")"
+            continue
+        fi
         rc=0
         out="$(lancer_config_merge "$name" 2>&1)" || rc=$?
         if [ "$rc" -eq 0 ]; then

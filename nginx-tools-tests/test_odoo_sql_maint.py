@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROG = os.path.join(RACINE, "odoo-sql-maint")
+PROG = os.path.join(RACINE, "odoo-sql-maint.sh")
 INITDB = next(iter(sorted(glob.glob("/usr/lib/postgresql/*/bin/initdb"))), None) or shutil.which("initdb")
 
 

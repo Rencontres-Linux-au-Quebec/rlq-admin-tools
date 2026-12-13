@@ -49,7 +49,7 @@ exec "$@"
 """
 SQLMAINT = """#!/bin/bash
 # fake odoo-sql-maint of a guest: its version (GUEST_SQL_VERSION, default: the version of the suite of the tests)
-if [[ "$1" == "--version" ]]; then echo "odoo-sql-maint ${GUEST_SQL_VERSION:-1.10.20261128.104906}"; exit 0; fi
+if [[ "$1" == "--version" ]]; then echo "odoo-sql-maint.sh ${GUEST_SQL_VERSION:-1.10.20261128.104906}"; exit 0; fi
 exit 0
 """
 APT = """#!/bin/bash
@@ -87,7 +87,7 @@ class CollectAllAdvise(unittest.TestCase):
         self.app_log = os.path.join(self.d, "app.log")
         self.ssh_log = os.path.join(self.d, "ssh.log")
         for nom, contenu in (("pct", PCT), ("qm", QM), ("ssh", SSH), ("sudo", SUDO), ("apt-get", APT), ("app-log-live.py", APP),
-                             ("odoo-sql-maint", SQLMAINT)):
+                             ("odoo-sql-maint.sh", SQLMAINT)):
             chemin = os.path.join(self.bin, nom)
             with open(chemin, "w") as f:
                 f.write(contenu)
@@ -301,7 +301,7 @@ class CollectAllAdvise(unittest.TestCase):
 
     def _preuves_sqli(self, maint_sortie, journal_lignes, nginx_lignes):
         """Fake odoo-sql-maint, journalctl and nginx log in the test folder; returns the window configuration."""
-        maint = os.path.join(self.d, "odoo-sql-maint")
+        maint = os.path.join(self.d, "odoo-sql-maint.sh")
         with open(maint, "w") as f:
             f.write("#!/bin/bash\n" + "".join("echo '%s'\n" % ligne for ligne in maint_sortie))
         os.chmod(maint, 0o755)
@@ -439,7 +439,7 @@ class CollectAllAdvise(unittest.TestCase):
         """1.20: odoo-sql-maint that fails (exit code not 0) gives NON_VERIFIE, never AUCUN."""
         maintenant = datetime.datetime.now(datetime.timezone.utc)
         config = self._preuves_sqli(["x"], [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
-        with open(os.path.join(self.d, "odoo-sql-maint"), "w") as f:
+        with open(os.path.join(self.d, "odoo-sql-maint.sh"), "w") as f:
             f.write("#!/bin/bash\nexit 4\n")
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
@@ -466,7 +466,7 @@ class CollectAllAdvise(unittest.TestCase):
         """1.35: odoo-sql-maint missing (exit 127) gives NON_VERIFIE, never AUCUN, even with a clean window."""
         maintenant = datetime.datetime.now(datetime.timezone.utc)
         config = self._preuves_sqli(["x"], [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
-        with open(os.path.join(self.d, "odoo-sql-maint"), "w") as f:
+        with open(os.path.join(self.d, "odoo-sql-maint.sh"), "w") as f:
             f.write("#!/bin/bash\nexit 127\n")
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
@@ -577,7 +577,7 @@ echo "# fake report" > "$dest"
         with open(os.path.join(suite, "collect-all-advise.sh"), "w") as f:
             f.write(open(PROG, encoding="utf-8").read())
         for nom, contenu in (("app-log-live.py", self.SUITE_APP),
-                             ("odoo-sql-maint", '#!/bin/bash\necho "odoo-sql-maint 1.10.20261128.104906"\n'),
+                             ("odoo-sql-maint.sh", '#!/bin/bash\necho "odoo-sql-maint.sh 1.10.20261128.104906"\n'),
                              ("host-perf-audit.py", f'#!/bin/bash\necho "$*" >> {self.sync_log}\n')):
             with open(os.path.join(suite, nom), "w") as f:
                 f.write(contenu)
@@ -646,11 +646,11 @@ echo "# fake report" > "$dest"
         """1.17: odoo-sql-maint is compared like every file: an older copy triggers the copy of the whole suite."""
         prog = self.suite_locale()
         self.copier_suite_chez_invite()
-        with open(os.path.join(self.guest, "odoo-sql-maint"), "w") as f:
+        with open(os.path.join(self.guest, "odoo-sql-maint.sh"), "w") as f:
             f.write('#!/bin/bash\necho "odoo-sql-maint 1.9.20261101.000000"\n')
         r, sortie = self.lancer_suite(prog, "--sync")
         self.assertEqual(r.returncode, 0, sortie)
-        self.assertIn("[ATTN] LXC 101 bbb-lxc1 : fichiers absents ou différents : odoo-sql-maint", sortie)
+        self.assertIn("[ATTN] LXC 101 bbb-lxc1 : fichiers absents ou différents : odoo-sql-maint.sh", sortie)
         self.assertIn("--guest-sync --guests 101,103,201", open(self.sync_log).read())
         self.assertIn("[OK] suite mise à jour dans : 101,103,201", sortie)
 
@@ -670,9 +670,9 @@ echo "# fake report" > "$dest"
         """1.17: a file missing in the guest is listed, and the guest is behind."""
         prog = self.suite_locale()
         self.copier_suite_chez_invite()
-        os.remove(os.path.join(self.guest, "odoo-sql-maint"))
+        os.remove(os.path.join(self.guest, "odoo-sql-maint.sh"))
         r, sortie = self.lancer_suite(prog)
-        self.assertIn("fichiers absents ou différents : odoo-sql-maint", sortie)
+        self.assertIn("fichiers absents ou différents : odoo-sql-maint.sh", sortie)
         self.assertIn("host-perf-audit.py --guest-sync --guests 101,103,201", sortie)
 
     def test_port_de_la_vm_et_alias_ssh(self):

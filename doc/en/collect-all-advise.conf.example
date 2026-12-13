@@ -27,7 +27,7 @@
 # git folders of the Odoo code, separated by spaces (empty: working folder of the running odoo-bin)
 #ODOO_GIT_DIRS=
 # odoo-sql-maint in an Odoo container
-#ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint
+#ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint.sh
 # app-log-live.py on the guests
 #PROGRAM=/opt/rlq-admin-tools/app-log-live.py
 # yes or no (--no-security): pending security updates of the host and the guests
