@@ -1,12 +1,12 @@
 #!/bin/bash
-# rlq-role-run - the only program the sudo roles of rlq-admin-tools may run as root (the rules
+# rlq-role-run.sh - the only program the sudo roles of rlq-admin-tools may run as root (the rules
 # written by system-hardening.sh --update --sudo-roles name it by its full path in the tools folder: nothing is copied to /usr/local).
 #
 # Why a separate program: a sudo rule such as "nginx-log-audit.sh --ban *" would let a volunteer add any option after the
 # address (--config FILE, --export-bans FILE, --import-bans FILE): a file read or written as root, so root itself. Here each
 # action has FIXED options and each argument is checked (an IP address, a short reason) before the real program runs.
 #
-# Usage (through sudo): rlq-role-run ACTION [ARGUMENTS]
+# Usage (through sudo): rlq-role-run.sh ACTION [ARGUMENTS]
 #   ban IP [REASON...]      nginx-log-audit.sh --ban IP --reason "REASON (by USER)"   (the investigation and its gate still ask)
 #   unban IP [REASON...]    nginx-log-audit.sh --unban IP --reason "REASON (by USER)"
 #   investigate IP          nginx-log-audit.sh --investigate IP
@@ -27,12 +27,12 @@ if [[ "${RLQ_ROLE_RUN_TEST:-}" == 1 ]]; then TOOLS_DIR="${RLQ_ROLE_RUN_TOOLS_DIR
 CALLER="${SUDO_USER:-$(id -un 2>/dev/null || echo unknown)}"
 
 say() { printf '%s\n' "$*" >&2; }
-die() { say "rlq-role-run: $*"; exit 2; }
+die() { say "rlq-role-run.sh: $*"; exit 2; }
 fr() { [[ "${LANG:-}${LC_ALL:-}" == *fr* ]]; }
 msg() { if fr; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 
 usage() {
-    say "$(msg "Usage : sudo rlq-role-run ACTION [ARGUMENTS]" "Usage: sudo rlq-role-run ACTION [ARGUMENTS]")"
+    say "$(msg "Usage : sudo rlq-role-run.sh ACTION [ARGUMENTS]" "Usage: sudo rlq-role-run.sh ACTION [ARGUMENTS]")"
     say "  ban IP [REASON...] · unban IP [REASON...] · investigate IP · ban-history"
     say "  hardening-check · hardening-update · hardening-rollback · linux-check · linux-update · linux-rollback"
 }

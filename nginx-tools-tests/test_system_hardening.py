@@ -657,7 +657,7 @@ esac''')
         for commande in ("ufw enable\n", "iptables -A", "iptables -I", "pve-firewall start", "pct set", "qm set"):
             self.assertNotIn(commande, corps)
 
-    # --- 1.7 : rôles sudo (--sudo-roles), mot de passe gardé 10 minutes, tout passe par rlq-role-run ----------------
+    # --- 1.7 : rôles sudo (--sudo-roles), mot de passe gardé 10 minutes, tout passe par rlq-role-run.sh ----------------
     def preparer_roles(self):
         self.machine("debian12", "kvm")
         self.mock("rm", 'exec /bin/rm "$@"')                                   # rm can be hidden from the PATH of the test machine
@@ -667,7 +667,7 @@ esac''')
         self.sudoers_roles = self.path("sudoers-roles", "x")[:-2]
         os.makedirs(self.sudoers_roles, exist_ok=True)
         self.role_run = os.path.join(self.d, "sbin", "rlq-role-run")                    # copy installed before 1.15
-        shutil.copy(script_path("rlq-role-run"), os.path.dirname(self.prog))
+        shutil.copy(script_path("rlq-role-run.sh"), os.path.dirname(self.prog))
         return {"SYSTEM_HARDENING_SUDOERS_DIR": self.sudoers_roles, "SYSTEM_HARDENING_ROLE_RUN": self.role_run}
 
     def test_roles_absents_signales(self):
@@ -690,7 +690,7 @@ esac''')
             regle = self.lire(os.path.join(self.sudoers_roles, role))
             self.assertIn(f"Defaults:%{role} timestamp_timeout=10", regle, out + err)
         ban = self.lire(os.path.join(self.sudoers_roles, "rlq-ban"))
-        self.assertRegex(ban, r"\(root\) /\S+/rlq-role-run ban \*")                     # 1.15: the program of the tools folder
+        self.assertRegex(ban, r"\(root\) /\S+/rlq-role-run\.sh ban \*")                     # 1.15: the program of the tools folder
         self.assertNotIn(self.role_run, ban)
         self.assertNotIn("nginx-log-audit.sh", ban)                           # never the program itself: its options give root
         self.assertNotIn("NOPASSWD", ban)

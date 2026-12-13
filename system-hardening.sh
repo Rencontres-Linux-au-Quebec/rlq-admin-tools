@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.20.20261212.124907"
+readonly SCRIPT_VERSION="1.21.20261213.181747"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1195,17 +1195,17 @@ collect_apply() {
 
 # ------------------------------------------------------------------------------------------------------------------------
 # Sudo roles (1.8, --sudo-roles): one group and one sudoers file per role, so that volunteers run only some programs as root.
-# Every root action goes through rlq-role-run, in the tools folder: fixed options, checked arguments. A rule
+# Every root action goes through rlq-role-run.sh, in the tools folder: fixed options, checked arguments. A rule
 # on the programs themselves ("nginx-log-audit.sh --ban *") would let a volunteer add --config or --export-bans: root.
 # The password is asked, then kept 10 minutes (timestamp_timeout=10). The read-only commands of app-log-live.py (sudo -n)
 # need no password. Written by --update --sudo-roles: the groups (created once) and /etc/sudoers.d/rlq-* (checked with visudo
 # before they are installed). --rollback removes the files; the groups and their members stay.
 # 1.15: the rules name the programs of the tools folder (/opt/rlq-admin-tools), no copy in /usr/local/sbin any more; secure_path gets this
-# folder LAST ("sudo rlq-role-run ..." works, a system command is never hidden). Whoever can change the folder is then root: the rules are
+# folder LAST ("sudo rlq-role-run.sh ..." works, a system command is never hidden). Whoever can change the folder is then root: the rules are
 # installed only when it belongs to root, its parents too. rlq-zz-admins (SUDO_ADMINS) is read last, so its duration wins over the groups.
 # ------------------------------------------------------------------------------------------------------------------------
 SUDO_ROLES=0
-ROLE_RUN="$SCRIPT_DIR/rlq-role-run"
+ROLE_RUN="$SCRIPT_DIR/rlq-role-run.sh"
 ROLE_RUN_OLD="${SYSTEM_HARDENING_ROLE_RUN:-/usr/local/sbin/rlq-role-run}"      # copy installed before 1.15, removed
 ADMINS_FILE_NAME="rlq-zz-admins"
 SUDO_TIMEOUT_MIN=10
@@ -1349,8 +1349,8 @@ roles_apply() {
     if (( refused == 0 )) && [[ -f "$ROLE_RUN_OLD" ]] && grep -q "^# rlq-role-run - " "$ROLE_RUN_OLD"; then
         rm -f -- "$ROLE_RUN_OLD"; pass "$(t "ancienne copie retirée :" "old copy removed:") $ROLE_RUN_OLD"
     fi
-    info "$(t "ajouter un bénévole : usermod -aG rlq-logs,adm,systemd-journal NOM, puis un rôle : usermod -aG rlq-ban NOM ; il lance : sudo rlq-role-run ban IP RAISON" \
-        "add a volunteer: usermod -aG rlq-logs,adm,systemd-journal NAME, then a role: usermod -aG rlq-ban NAME; they run: sudo rlq-role-run ban IP REASON")"
+    info "$(t "ajouter un bénévole : usermod -aG rlq-logs,adm,systemd-journal NOM, puis un rôle : usermod -aG rlq-ban NOM ; il lance : sudo rlq-role-run.sh ban IP RAISON" \
+        "add a volunteer: usermod -aG rlq-logs,adm,systemd-journal NAME, then a role: usermod -aG rlq-ban NAME; they run: sudo rlq-role-run.sh ban IP REASON")"
 }
 
 # roles_rollback: removes the rlq-* rules (and the copy of rlq-role-run of before 1.15); the groups and their members stay.

@@ -54,7 +54,7 @@ Ce lexique explique les mots que vous rencontrerez dans les pages de la document
 - **Score** : note attribuée à une adresse par `nginx-log-audit.sh` ; un bannissement automatique exige un score minimal (seuil 3).
 - **SSH** : connexion sécurisée à distance vers le terminal d'un serveur.
 - **root** : compte administrateur qui a tous les droits sur le système.
-- **sudo** : permet d'exécuter une commande comme root après avoir prouvé son identité. Un **rôle sudo** ne permet que quelques commandes précises (par exemple `rlq-role-run ban`).
+- **sudo** : permet d'exécuter une commande comme root après avoir prouvé son identité. Un **rôle sudo** ne permet que quelques commandes précises (par exemple `rlq-role-run.sh ban`).
 - **Durcissement (hardening)** : réglages qui réduisent les moyens d'attaque d'un serveur.
 - **AIDE** : contrôle d'intégrité ; il compare les fichiers à une référence et signale les changements.
 - **auditd** : journal d'audit du système ; il garde la trace des modifications de fichiers sensibles.
