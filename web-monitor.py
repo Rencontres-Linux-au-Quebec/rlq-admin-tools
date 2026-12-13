@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.102.20261209.153506"
+__version__ = "2.103.20261213.123110"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -346,7 +346,10 @@ def analyze_sanity(code, out):
         return [("app-health-check.py: failing checks", fails,
                  ["sanity:" + f.replace("[FAIL]", "").split(" — ")[0].strip() for f in fails])]
     if code not in (0, 1):
-        return [("app-health-check.py: the tool itself failed", out.strip().splitlines()[-8:], ["sanity:outil"])]
+        # 2.103: the cause (ERREUR / ERROR lines, e.g. an ODOO_DB that no longer exists in PostgreSQL) goes FIRST: the alert history
+        # keeps only the first line of each alert, and the last lines of the output are usually the version banner or a closing line.
+        causes = [l.strip() for l in out.splitlines() if re.search(r"\b(?:ERREUR|ERROR)\b", l)]
+        return [("app-health-check.py: the tool itself failed", causes[:3] + out.strip().splitlines()[-8:], ["sanity:outil"])]
     return []
 
 

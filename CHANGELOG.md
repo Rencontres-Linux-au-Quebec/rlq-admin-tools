@@ -6445,6 +6445,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.103.20261213.123110 - Cause of a failing app-health-check shown in the alert history
+
+- Title: when app-health-check.py fails, the alert history now shows its cause (for example a missing PostgreSQL database), not its version banner.
+- Reason for the request: on odoo-dev, ODOO_DB named a database that no longer existed after a rename. app-health-check.py stopped with an ERREUR line, but web-monitor.py --alert-history showed only "app-health-check.py: the tool itself failed" with the version line as detail, so the cause was not visible there.
+- Changes: analyze_sanity() puts the ERREUR / ERROR lines of app-health-check.py first in the alert excerpt (at most three), before the last eight lines of its output. record_alert_history() already keeps the first line of each alert, so the history now shows the cause. Files: web-monitor.py (analyze_sanity, __version__), CHANGELOG.md.
+- Bugs fixed: symptom: --alert-history shows "the tool itself failed" with no cause. Diagnosis: the excerpt was the last eight lines of the output, and the history keeps only its first line, which was the version banner. Fix: error lines first.
+- Guards and edge cases: the title and the dedup key (sanity:outil) are unchanged, so no extra e-mail is sent. Without ERREUR / ERROR lines the excerpt is the same as before. Outputs in English and French are both matched.
+- Checks performed: extracted analyze_sanity() from the file and ran it on a failing output (cause first, nine lines in total), on a success (no alert) and on a [FAIL] result (unchanged). py_compile on web-monitor.py.
+- Action required: none, unless the database name must also be fixed on odoo-dev (ODOO_DB in /etc/default/app-health-check.conf).
+
 ### 2.102.20261209.153506 - Colours decided at each use, not at import
 
 - Title: the magenta code of the alerts follows the terminal of the caller and NO_COLOR at each use.
