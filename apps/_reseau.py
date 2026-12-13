@@ -29,7 +29,7 @@ import shutil
 import subprocess
 import sys
 
-__version__ = "1.4.20261022.231529"
+__version__ = "1.5.20261213.172055"
 
 VERBOSE = False     # --verbose : chaque commande externe (curl, wget, whois) est affichee avant son execution
 SEP = "\x1f"
@@ -68,13 +68,20 @@ def lire_rdap(texte):
     """Champs d'une reponse RDAP (JSON) ; None si illisible."""
     try:
         d = json.loads(texte)
-        organisation = abus = ""
+        # 1.5 : the registrant organisation first (role registrant, kind org), then another registrant, then the administrative
+        # contact. Before, the first entity with role administrative won: a group « Admin » (RIPE) hid the real owner.
+        orga_titulaire = titulaire = administratif = abus = ""
         for e in _entites(d):
             roles = e.get("roles") or []
-            if not organisation and ("registrant" in roles or "administrative" in roles):
-                organisation = _vcard(e, "fn")
+            if "registrant" in roles and not orga_titulaire and _vcard(e, "kind") == "org":
+                orga_titulaire = _vcard(e, "fn")
+            elif "registrant" in roles and not titulaire:
+                titulaire = _vcard(e, "fn")
+            elif "administrative" in roles and not administratif:
+                administratif = _vcard(e, "fn")
             if not abus and "abuse" in roles:
                 abus = _vcard(e, "email")
+        organisation = orga_titulaire or titulaire or administratif
         cidrs = ["%s/%s" % (c.get("v4prefix") or c.get("v6prefix"), c.get("length")) for c in d.get("cidr0_cidrs") or []]
         plage = ", ".join(cidrs) or " - ".join(x for x in (d.get("startAddress"), d.get("endAddress")) if x)
         return {"organisation": organisation, "reseau": d.get("name") or "", "plage": plage,

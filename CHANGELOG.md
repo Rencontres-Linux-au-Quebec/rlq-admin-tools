@@ -6,6 +6,14 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.162.20261213.172055 - Test: RDAP organisation of an address block (apps/_reseau.py 1.5)
+
+- Title: new unit tests for the RDAP parser, with the real answer of 185.218.86.26.
+- Reason for the request: see apps/_reseau.py 1.5.
+- Changes: nginx-tools-tests/test_reseau.py (new); doc/nginx-tools.version.
+- Bugs fixed: none in the suite itself.
+- Guards and edge cases: no network access: the tests use fixed JSON answers.
+- Checks performed: test_reseau (3 tests, OK).
 ### 1.161.20261213.171147 - Test: section 3 of --unban-check lists the pages served with 200
 
 - Title: regression test for the new lines of section 3.
@@ -13850,6 +13858,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none.
 
 ## apps/_reseau.py
+
+### 1.5.20261213.172055 - RDAP organisation: the registrant is preferred to the administrative contact
+
+- Title: the organisation of an address block is the registrant (kind org) when there is one, not the first administrative contact.
+- Reason for the request: the --unban-check report of 2026-12-13 (dev) and the RDAP answer for 185.218.86.26 showed "Admin", a RIPE group that is the administrative contact, while the registrant is "TC DATACENTER LIMITED" (entity ORG-TDL21-RIPE).
+- Changes: apps/_reseau.py (function lire_rdap: order of the roles); __version__; nginx-tools-tests/test_reseau.py (new, 3 tests).
+- Bugs fixed: symptom: "Propriétaire : Admin" (and the detection "sans information" of the owner) for addresses whose administrative contact comes first in the RDAP answer. Diagnosis: lire_rdap took the first entity having the role administrative or registrant, in the order of the answer; RIPE lists the administrative group first. Fix: registrant of kind org, then other registrant, then administrative.
+- Guards and edge cases: an answer with only an administrative contact still gives that contact; the abuse contact is unchanged; an unreadable answer still gives None. The permanent IP cache (_cache_ip) keeps the organisation read before this version: the entries must be refreshed to show the new name.
+- Checks performed: test_reseau (3 tests, OK); the first test fails on the previous version (Admin), as expected.
+- Action required: to refresh the cached owners, see the cache options of nginx-log-audit.sh (--refresh) or clear the entry in the cache (apps/_cache_ip.py).
 
 ### 1.4.20261022.231529 - Code comments translated to English
 
