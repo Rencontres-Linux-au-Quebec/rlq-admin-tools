@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.40.20261212.215730"
+__version__ = "1.41.20261213.111538"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -121,6 +121,7 @@ MAX_FINDINGS = 30
 MAX_PENDING = 60
 MAX_IMAGES = 40
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/%s"
+SCORES_FILE = "scores.json"                 # 1.41: score and date of the last run of each machine, in CACHE_DIR
 CVE_DATES_FILE = "cve-dates.json"         # 1.11: NVD publication and modification dates of each CVE, in CACHE_DIR
 CVE_DATES_TTL = 7 * 86400                 # a cached date is checked again after 7 days (the modification date can change)
 CVE_DATES = {}                            # {CVE id: {"published", "modified", "score", "severity", "missing": bool, "checked": epoch}}
@@ -616,6 +617,11 @@ MESSAGES = {
     "score_open_high": ("failles haute ou critique sans correctif", "high or critical vulnerabilities without fix"),
     "score_apps": ("application en retard", "outdated application"),
     "score_reboot": ("redémarrage requis", "reboot required"),
+    "label_score_previous": ("Pointage de sécurité précédent", "Previous security score"),   # 1.41
+    "label_score_delta": ("Différence avec la dernière exécution", "Change since the last run"),   # 1.41
+    "score_previous_value": ("%d %% (exécution du %s)", "%d %% (run of %s)"),   # 1.41
+    "score_previous_none": ("aucune exécution précédente", "no previous run"),   # 1.41
+    "score_delta_value": ("%+d point(s)", "%+d point(s)"),   # 1.41
     "score_failed": ("services en échec (systemctl --failed)", "failed services (systemctl --failed)"),   # 1.40
     "score_pq": ("pas prêt pour le post-quantique (OpenSSH < 10.0 ou OpenSSL < 3.5)", "not ready for post-quantum (OpenSSH < 10.0 or OpenSSL < 3.5)"),   # 1.40
     "global_summary": ("Machines auditées : %d, à mettre à jour : %d, injoignables : %d",
@@ -2775,6 +2781,39 @@ def save_cve_dates(settings, dates):
     os.replace(path + ".tmp", path)
 
 
+def score_key(target):
+    return "%s:%s:%s" % (target.kind, target.vmid, target.name)
+
+
+def load_scores(settings):
+    """1.41: {machine: {"score": int, "date": "YYYY-MM-DD HH:MM"}} of the last run; {} when there is none yet."""
+    try:
+        with open(os.path.join(settings.cache_dir, SCORES_FILE), encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_scores(settings, scores):
+    path = os.path.join(settings.cache_dir, SCORES_FILE)
+    os.makedirs(settings.cache_dir, mode=0o750, exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(scores, handle, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def previous_score_rows(previous, score):
+    """1.41: the rows "previous score" and "change since the last run" (None when the machine has no score)."""
+    if score is None:
+        return []
+    if not previous:
+        return [(tr("label_score_previous"), tr("score_previous_none"))]
+    delta = score - previous["score"]
+    return [(tr("label_score_previous"), tr("score_previous_value", previous["score"], previous["date"])),
+            (tr("label_score_delta"), tr("score_delta_value", delta))]
+
+
 def nvd_cve_dates(cve_id, settings):
     """(published, modified, severity, score) of one CVE from NVD, ("", "", "", None) when NVD does not know it;
     raises SourceError. 1.16: the CVSS base score (out of 10) and its severity come with the dates."""
@@ -3175,6 +3214,8 @@ def render_target(target):
         lines.extend(table_lines([tr("col_criterion"), tr("col_calc"), tr("col_points")],
                                  [[tr(key), "%d x %d" % (count, points), "-%d" % total] for key, count, points, total in deductions],
                                  indent="    "))
+    for label, value in previous_score_rows(getattr(target, "previous_score", None), score):   # 1.41
+        lines.append(row(label, value))
     docker_score, images = target.docker_score()
     if docker_score is not None:                     # 1.15: score of the vulnerabilities of the Docker images
         lines.append(row(tr("label_docker_score"), "%d %%" % docker_score))
@@ -3340,6 +3381,11 @@ def colour_rows(line):
     value = value_of(line, "label_reboot")
     if value is not None:                             # 2.0: a reboot required is shown in red
         return tint(line, value, *(("red", "bold") if value in MESSAGES["pq_yes"] else ("green", "bold")))
+    value = value_of(line, "label_score_delta")      # 1.41: a worse score is red, a better one green
+    if value is not None:
+        if value.startswith("-"):
+            return tint(line, value, "red", "bold")
+        return tint(line, value, "green", "bold") if value.startswith("+") else line
     value = value_of(line, "label_pq")
     if value is not None:                             # 2.0: a post-quantum exchange missing (a "non") is shown in red
         if re.search(r": (?:non|no)\b", value):
@@ -3692,7 +3738,19 @@ def main(argv=None):
 
     update_needed = any(target.needs_update() for target in targets)
     unreachable = sum(1 for target in targets if not target.skipped and not target.reachable)
+    previous_scores = load_scores(settings)          # 1.41: the score of the last run, shown next to this one
+    for target in targets:
+        target.previous_score = previous_scores.get(score_key(target))
     text = render_report(targets, watch, watch_stats, settings, warnings, update_needed, unreachable)
+    scores = dict(previous_scores)
+    for target in targets:
+        score = target.security_score()[0]
+        if score is not None:
+            scores[score_key(target)] = {"score": score, "date": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+    try:
+        save_scores(settings, scores)
+    except OSError as exc:
+        warnings.append(str(exc))
 
     report_path = ""
     if not args.no_report:

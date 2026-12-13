@@ -161,6 +161,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.41.20261213.111538 - Security score: previous score of each machine and the difference
+
+- Title: the report shows the security score of the last run of each machine, and the difference with the new score (red if worse, green if better).
+- Reason for the request: the administrator wants to see at a glance whether a machine got better or worse since the last run.
+- Changes: scores.json in the cache directory keeps the score and the date (YYYY-MM-DD HH:MM) of each machine (key kind:vmid:name), read before the report and written after it (a machine without a score keeps its last one). previous_score_rows gives the rows "previous score" and "change since the last run", after the deductions table; the first run says that there is no previous run. colour_rows colours the change red when negative and green when positive. Messages in FR and EN. Files: pve-security-audit.py, CHANGELOG.md, nginx-tools-tests/test_pve_security_audit_historique.py (new).
+- Bugs fixed: none.
+- Safeguards and edge cases: the file is written through a temporary file then replaced; a write error is a warning and does not stop the report; an unreachable or not audited machine is not written, so its last score stays; a machine not yet in the file shows "no previous run".
+- Checks performed: py_compile; test_pve_security_audit.py, test_pve_security_audit_pq.py, test_pve_security_audit_couleurs.py, test_pve_security_audit_pointage.py and test_pve_security_audit_historique.py: 40 tests OK; the storage, the rows and the colours checked directly. The full run needs a Proxmox host and was not run here.
+- Action required: aucune. The first run after the update shows "aucune exécution précédente"; the next run compares.
+
 ### 1.40.20261212.215730 - Security score: failed services and post-quantum readiness lower it
 
 - Title: the security score takes a deduction for each failed service and for a machine not ready for post-quantum.
