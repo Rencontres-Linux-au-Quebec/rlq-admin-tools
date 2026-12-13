@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.104.20261213.125956"
+__version__ = "2.105.20261213.165003"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4837,9 +4837,18 @@ ALERT_KINDS = ("alert", "attack", "odoo", "nginx", "postgresql", "problem", "hea
 
 
 def detail_history(lines):
-    """2.104: the detail kept in the alert history: the first three non-empty lines of the alert, on one line, 300 characters at most."""
-    parts = [re.sub(r"[\t\r\n]+", " ", str(l)).strip() for l in (lines or [])[:3]]
-    return " | ".join(p for p in parts if p)[:300] or "-"
+    """2.105: the detail kept in the alert history, on one line, 300 characters at most. When the alert lists IP addresses
+    ("▶ IP ..." lines, e.g. repeat offenders), the first line of the alert is followed by "IP : a, b, c" so that the addresses
+    are visible; otherwise the first three non-empty lines are kept (2.104)."""
+    texts = [re.sub(r"[\t\r\n]+", " ", str(l)).strip() for l in (lines or [])]
+    texts = [t for t in texts if t]
+    ips = [re.sub(r"^▶\s*(\S+).*", r"\1", t) for t in texts if t.startswith("▶")]
+    if ips:
+        head = [t for t in texts if not t.startswith("▶")][:1]
+        parts = head + [f"IP : {', '.join(ips)}"]
+    else:
+        parts = texts[:3]
+    return " | ".join(parts)[:300] or "-"
 
 
 def record_alert_history(now, alerts):

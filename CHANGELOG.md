@@ -6465,6 +6465,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.105.20261213.165003 - Alert history lists the IP addresses of repeat offenders
+
+- Title: the alert history (--alert-history, key !) shows the IP addresses of an alert that lists them, such as the repeat offenders.
+- Reason for the request: the history showed "3 IP récidivistes" but not which addresses: the addresses were on the "▶" lines, after the explanatory lines that the three-line detail kept.
+- Changes: detail_history() takes the "▶" lines of the alert, extracts the address of each and writes "IP : a, b, c" after the first line of the alert. Without "▶" lines, the detail is the first three lines as in 2.104. Files: web-monitor.py (detail_history, __version__), CHANGELOG.md.
+- Bugs fixed: symptom: the history did not name the repeat offenders. Diagnosis: the three-line detail stopped before the "▶" lines. Fix: extract the addresses from those lines.
+- Guards and edge cases: the detail stays at 300 characters, so a long list can be cut; the full list remains in the report of the run (/var/log/web-monitor/). Empty or missing lines give "-". Other alerts keep their 2.104 detail.
+- Checks performed: detail_history() run on a repeat-offender alert (header, explanations, two "▶" lines), on a crowdsec alert without "▶" lines, on None and on an empty list. py_compile on web-monitor.py.
+- Action required: none beyond installing the new version. Existing history lines keep their old text.
+
 ### 2.104.20261213.125956 - Alert history keeps three lines of each alert, not only the first
 
 - Title: the alert history (--alert-history, key !) shows the first three lines of each alert, so the cause is visible.
