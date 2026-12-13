@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.259.20261213.171101"
+__version__ = "1.260.20261213.171108"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -9745,6 +9745,24 @@ def follow(cmd, people, resolver, options, output):
         if held:
             write_out(["  " + TR("Not proposed (verdict of nginx-log-audit.sh --investigate):")]
                    + [f"    {ip} — {why}" for ip, why in held])
+        # 1.258: the addresses recommended by web-monitor.py that are NOT proposed (repeat offenders under the threshold, for instance) are listed
+        # with the verdict of nginx-log-audit.sh --investigate, so that the empty answer is explained. Display only: nothing is banned here.
+        stats.load_recommended()
+        proposed = {ip for ip, _ in candidates}
+        watch = [ip for ip in stats.recommended if ip not in proposed and not stats.already_banned(ip) and ip != "?"]
+        if watch:
+            app_args = ["--app", options["app"]] if options.get("app") else []
+            for ip in watch:
+                if stats.audit_fresh(ip) is None:
+                    write_out(["  " + TR("Checking {ip} with nginx-log-audit.sh --investigate...").format(ip=ip)])
+                    with investigation_lock:
+                        verdict, reason, bans = audit_verdict(ip, app_args)
+                    stats.audit[ip] = (time.time(), verdict, reason, bans)
+            write_out(["  " + TR("Recommended by web-monitor.py, not proposed here (verdict of nginx-log-audit.sh --investigate):")]
+                   + [f"    {ip} - {stats.recommended[ip] or '-'} - "
+                      + (f"{stats.audit_fresh(ip)[1] or '?'}" + (f" ({stats.audit_fresh(ip)[2]})" if stats.audit_fresh(ip)[2] else "")
+                         if stats.audit_fresh(ip) is not None else "?")
+                      for ip in watch])
         if not candidates:
             write_out(["  Addresses to ban: none (no suspicious request seen here, nor any web-monitor.py recommendation of an address that is not already banned, from the team, a place or a known person)."]
                    + ([f"  Recommendations from web-monitor.py: {stats.reco_diagnostic()}."] if stats.reco_diagnostic() else []))
