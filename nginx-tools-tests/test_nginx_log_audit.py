@@ -1064,6 +1064,19 @@ class ChkNginxLogs(EnvTest):
             f.write(catchall("11.159.48.202", "25/Sep/2026", "/.env"))
 
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_section3_liste_les_pages_200_et_les_refus_a_part(self):
+        """2.148 : la section 3 (faux positif possible) liste les pages servies en 200 ET les refus, chacun sur sa ligne."""
+        self._bannissements()
+        ip = "198.51.100.80"
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            f.write(f'{ip} - - [26/Oct/2026:09:00:00 +0000] "GET /.env HTTP/1.1" 404 146 "-" "Ruby" host="www.exemple.org"\n')
+        self.add(acc(ip, "26/Oct/2026", "09:00:01", "/accueil"), acc(ip, "26/Oct/2026", "09:00:02", "/accueil"))
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt"])
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"{ip}, refusées : 1x /.env (404)", out)
+        self.assertIn(f"{ip}, servies (200) : 2x /accueil", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_unban_check_verdicts(self):
         self._bannissements()
         rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt"])

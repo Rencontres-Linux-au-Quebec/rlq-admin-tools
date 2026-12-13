@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.147.20261212.132839"
+readonly SCRIPT_VERSION="2.148.20261213.171147"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1225,6 +1225,13 @@ urls_refusees() {
     compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null || return 0
     lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$ipre " || true; } | sans_decouverte \
         | awk '{ u = $7; sub(/\?.*/, "", u); c[u " (" $9 ")"]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }' \
+        | sort -t"$(printf '\t')" -k1,1nr -k2,2 | awk -v n="$n" 'NR <= n'
+}
+# urls_servies IP N FICHIERS... (2.148): the N most requested URLs served with 200 to this address (access logs), with their count.
+urls_servies() {
+    local ip="$1" n="${2:-5}"
+    shift 2
+    lire_chrono "$@" 2>/dev/null | awk -v ip="$ip" '$1 == ip && $9 == 200 { u = $7; sub(/\?.*/, "", u); c[u]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }' \
         | sort -t"$(printf '\t')" -k1,1nr -k2,2 | awk -v n="$n" 'NR <= n'
 }
 preuves_ip() {
@@ -4540,7 +4547,8 @@ revue_controles() {
             echo "   ${C_RED}[ATTN]${C_RESET} ces adresses ont reçu des refus ET des pages 200 (10 maximum) :"
             while IFS= read -r x; do
                 [[ -z "$x" ]] && continue
-                echo "       $x : $(urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
+                echo "       $x, refusées : $(urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
+                echo "       $x, servies (200) : $(urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
             done <<< "$croise"
         else
             echo "   ${C_GREEN}[OK]${C_RESET} aucune adresse refusée n'a reçu de page 200"

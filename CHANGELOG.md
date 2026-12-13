@@ -6,6 +6,14 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.161.20261213.171147 - Test: section 3 of --unban-check lists the pages served with 200
+
+- Title: regression test for the new lines of section 3.
+- Reason for the request: see nginx-log-audit.sh 2.148.
+- Changes: nginx-tools-tests/test_nginx_log_audit.py; lang/nginx-log-audit.en.po (through the program); doc/nginx-tools.version.
+- Bugs fixed: none in the suite itself.
+- Guards and edge cases: the test runs only as root (like the other --unban-check tests).
+- Checks performed: test_i18n.Catalogues.test_catalogue_de_chaque_programme_bash (nginx-log-audit: OK).
 ### 1.160.20261213.163615 - Test suite: catalogue entries, stale SQLi entry, summary version line
 
 - Title: fixes for the three catalogue failures of run-all.sh, and version date in the summary.
@@ -10588,6 +10596,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.148.20261213.171147 - Section 3 of --unban-check: the pages served with 200 are listed
+
+- Title: the section "Adresses refusées par nginx et servies normalement (200)" shows the pages served with 200, on their own line, next to the refused URLs.
+- Reason for the request: the section title announces 200 pages, but the lines listed only the refused URLs (with their 404 status). Report of 2026-12-13 on dev.
+- Changes: nginx-log-audit.sh (new function urls_servies; section 3 prints two lines per address); lang/nginx-log-audit.en.po (two entries); nginx-tools-tests/test_nginx_log_audit.py (new test test_section3_liste_les_pages_200_et_les_refus_a_part); SCRIPT_VERSION.
+- Bugs fixed: symptom: the detail of the false-positive check showed the refusals, not the pages served with 200. Diagnosis: the check selected the addresses correctly (refused_and_served), but the detail printed urls_refusees only. Fix: urls_servies reads the access logs for the 200 responses of the address.
+- Guards and edge cases: the query string is removed from the URL, as for the refusals; at most 2 URLs per line, as before; the selection of addresses is unchanged.
+- Checks performed: the awk logic of urls_servies checked on sample access lines (2 x /a, query removed, 404 ignored); test_i18n.Catalogues (the nginx-log-audit fragments are translated).
+- Action required: run nginx-log-audit.sh --unban-check on the server to see the new lines. The new test needs root and the test logs: it did not run in the development sandbox (same exit 127 as the other --unban-check tests there).
 
 ### 2.147.20261212.132839 - English translation of the SSH evidence messages
 
