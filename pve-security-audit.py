@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.39.20261212.132326"
+__version__ = "1.40.20261212.215730"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -616,6 +616,8 @@ MESSAGES = {
     "score_open_high": ("failles haute ou critique sans correctif", "high or critical vulnerabilities without fix"),
     "score_apps": ("application en retard", "outdated application"),
     "score_reboot": ("redémarrage requis", "reboot required"),
+    "score_failed": ("services en échec (systemctl --failed)", "failed services (systemctl --failed)"),   # 1.40
+    "score_pq": ("pas prêt pour le post-quantique (OpenSSH < 10.0 ou OpenSSL < 3.5)", "not ready for post-quantum (OpenSSH < 10.0 or OpenSSL < 3.5)"),   # 1.40
     "global_summary": ("Machines auditées : %d, à mettre à jour : %d, injoignables : %d",
                        "Machines audited: %d, needing updates: %d, unreachable: %d"),
     "scan_start": ("Audit démarré le %s (heure locale)", "Audit started on %s (local time)"),
@@ -1615,12 +1617,18 @@ class Target:
             ("score_apps", len(self.outdated_apps()), 15, 15),
             ("score_docker", sum(1 for image in self.docker["images"] if image.get("fixable_serious")), 5, 20),
             ("score_reboot", 1 if self.reboot else 0, 5, 5),
+            ("score_failed", len(self.failed_units or []), 5, 15),        # 1.40: a failed service lowers the score
+            ("score_pq", 1 if self.post_quantum_not_ready() else 0, 10, 10),   # 1.40: not ready for post-quantum
         ]
         deductions = []
         for key, count, points, cap in rules:
             if count:
                 deductions.append((key, count, points, min(count * points, cap)))
         return max(0, 100 - sum(item[3] for item in deductions)), deductions
+
+    def post_quantum_not_ready(self):
+        """1.40: True when OpenSSH or OpenSSL is known to be too old for the post-quantum exchange; an unknown version is not counted."""
+        return False in pq_versions_ok(self.openssh, self.openssl)
 
     def needs_update(self):
         return self.reachable and bool(self.security_pending() or self.fixable() or self.outdated_apps()

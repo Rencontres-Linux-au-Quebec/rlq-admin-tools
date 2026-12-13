@@ -151,6 +151,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.40.20261212.215730 - Security score: failed services and post-quantum readiness lower it
+
+- Title: the security score takes a deduction for each failed service and for a machine not ready for post-quantum.
+- Reason for the request: the administrator saw a machine with failed services and a missing post-quantum exchange still at a high score.
+- Changes: two rules in security_score: score_failed (5 points per unit in systemctl --failed, capped at 15) and score_pq (10 points when OpenSSH is below 10.0 or OpenSSL below 3.5, capped at 10). post_quantum_not_ready() is False when a version is unknown. Two messages (FR and EN). Files: pve-security-audit.py, CHANGELOG.md, nginx-tools-tests/test_pve_security_audit_pointage.py (new).
+- Bugs fixed: none.
+- Safeguards and edge cases: a machine whose versions cannot be read is not penalised for post-quantum; a machine with no failed unit is not penalised; the deductions show in the table of the score as before. Failed units inside containers (for example run-rpc_pipefs.mount) are counted like the others.
+- Checks performed: py_compile; test_pve_security_audit.py, test_pve_security_audit_pq.py and test_pve_security_audit_couleurs.py: 31 tests OK; test_pve_security_audit_pointage.py: 3 tests OK.
+- Action required: aucune. The weights (5 per failed service, 10 for post-quantum) can be changed in security_score if the administrator wants them different.
+
 ### 1.39.20261212.132326 - Report: negative values in red, the CVE count reworded, Docker notes once
 
 - Title: the negative values of the report are red (reboot required, post-quantum missing, negative points), the count of CVE not listed is reworded, and the Docker notes are printed once.
