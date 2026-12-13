@@ -3746,8 +3746,8 @@ msgstr "Erreur d'Odoo ({logger})"
 msgid "Health alert since {since}"
 msgstr "Alerte santé depuis {since}"
 
-msgid "Alert history: number of days (Enter = 7, Ctrl-C = cancel): "
-msgstr "Historique des alertes : nombre de jours (Entrée = 7, Ctrl-C = annuler) : "
+msgid "Alert history: number of days (Enter = 1, Ctrl-C = cancel): "
+msgstr "Historique des alertes : nombre de jours (Entrée = 1, Ctrl-C = annuler) : "
 
 msgid "alert history (web-monitor.py --alert-history): attacks, stops of Odoo, nginx, PostgreSQL and problems seen live, alerts of web-monitor.py, bans and lifts, refusals of the gate"
 msgstr "historique des alertes (web-monitor.py --alert-history) : attaques, arrêts d'Odoo, nginx, PostgreSQL et problèmes vus en direct, alertes de web-monitor.py, bannissements et levées, refus de la porte"
@@ -4065,3 +4065,10 @@ msgstr "IP bannies"
 
 msgid "hostile 4xx"
 msgstr "4xx hostiles"
+
+# 1.258: pages removed from the site on purpose (REMOVED_PAGES), to fix on the site
+msgid "page removed from the site"
+msgstr "page retirée du site"
+
+msgid "Pages removed from the site on purpose (also REMOVED_PAGES of the configuration): a 404 there is a page to fix on the site (listed under key *), not an attack and not counted in the health"
+msgstr "Pages retirées du site volontairement (aussi REMOVED_PAGES de la configuration) : un 404 sur ces pages est une page à corriger sur le site (listée sous la touche *), pas une attaque, et ne compte pas dans la santé"

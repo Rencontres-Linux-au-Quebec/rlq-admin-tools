@@ -2161,6 +2161,30 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.260.20261213.171108 - Key b lists the recommended addresses that are not proposed, with their verdict
+
+- Title: the b key (addresses to ban) also lists the addresses recommended by web-monitor.py that are not proposed, with the verdict of nginx-log-audit.sh --investigate.
+- Reason for the request: key b answered "addresses to ban: 0" and nothing else. Repeat offenders under the threshold were recommended, but the screen did not say why they were not proposed, so the administrator could not check them from the menu.
+- Changes: ban() lists the addresses of stats.recommended that are not proposed, checks each one with audit_verdict() when no fresh verdict exists, and shows "IP - reason - verdict (reason)". Display only: nothing is banned here. Files: app-log-live.py (ban, __version__), CHANGELOG.md.
+- Bugs fixed: symptom: an empty answer without explanation. Diagnosis: the recommended addresses that failed the candidate filter were dropped silently. Fix: list them with their verdict.
+- Guards and edge cases: addresses already banned are not listed. The investigation runs only for addresses without a fresh verdict (AUDIT_TTL), under the same lock as before. An investigation that fails shows "?". Without recommended-bans.json, the existing diagnostic message still appears.
+- Checks performed: py_compile on app-log-live.py. The screen was not run against a live log from this session.
+- Action required: none beyond installing the new version. The b key still asks before any ban, as before.
+### 1.259.20261213.171101 - Pages removed on purpose are to fix on the site, not attacks; alert history 1 day by default
+
+- Title: a list of removed pages in the configuration (REMOVED_PAGES); their 404 are counted under "to fix on the site", not as attacks; the alert history asks 1 day by default.
+- Reason for the request: pages deleted or renamed on the site answer 404 but were listed in the sitemap before, so they were not counted as attacks by the sitemap test; they were counted as scans (unknown URL) and as attacks. They must be listed as to fix. The alert history question defaulted to 7 days; the administrator wants 1.
+- Changes:
+  - app-log-live.py: config key REMOVED_PAGES (comma-separated paths, in /etc/default/app-log-live.conf or ~/.app-log-live.conf) and option --removed-pages (same list, repeatable). Loaded into REMOVED_PAGES by main.
+  - app-log-live.py: new removed_page_key() and is_removed(); a 404 on a removed page (query and trailing slash ignored) counts in removed_404, in maintenance with the kind "removed", and takes no points. It is tested before the sitemap and before the scans.
+  - app-log-live.py: note_maintenance() takes the kind; key * shows "page removed from the site" for these pages.
+  - app-log-live.py: alert history (key !) asks for 1 day by default (Enter = 1, the answer 0 or invalid = 1).
+  - lang/app-log-live.fr.po: French strings of the option, the label and the prompt.
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: 2 tests (removed page with query and trailing slash; other unknown page stays a scan).
+- Bugs fixed: a removed page answered 404 and was counted as a scan (unknown URL) and in the attack counter, as the sitemap no longer lists it. Symptom: the attack counter grew because of our own broken links. Diagnosis: the 404 test only knew the sitemap. Correction: the list of removed pages is checked first.
+- Guards and edge cases: an empty list changes nothing; the list is compared without the query and without the trailing slash; a page of the list that still exists (answers 200) is not affected; the count is kept in the maintenance list, so the URLs stay visible under key *.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 420 tests OK; test_conventions: changelog order OK.
+- Action required: add the removed pages to /etc/default/app-log-live.conf, for example REMOVED_PAGES=/a-propos/benevoles-2026-1,/event/journee-portes-ouvertes-sur-linux-2026-125/track/presentation-le-gout-du-libre-174
 ### 1.258.20261213.163615 - Catalogue: obsolete entry removed, duplicate msgid removed
 
 - Title: app-log-live French catalogue cleaned.
