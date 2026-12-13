@@ -2143,6 +2143,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.258.20261213.170514 - Key b lists the recommended addresses that are not proposed, with their verdict
+
+- Title: the b key (addresses to ban) also lists the addresses recommended by web-monitor.py that are not proposed, with the verdict of nginx-log-audit.sh --investigate.
+- Reason for the request: key b answered "addresses to ban: 0" and nothing else. Repeat offenders under the threshold were recommended, but the screen did not say why they were not proposed, so the administrator could not check them from the menu.
+- Changes: ban() lists the addresses of stats.recommended that are not proposed, checks each one with audit_verdict() when no fresh verdict exists, and shows "IP - reason - verdict (reason)". Display only: nothing is banned here. Files: app-log-live.py (ban, __version__), CHANGELOG.md.
+- Bugs fixed: symptom: an empty answer without explanation. Diagnosis: the recommended addresses that failed the candidate filter were dropped silently. Fix: list them with their verdict.
+- Guards and edge cases: addresses already banned are not listed. The investigation runs only for addresses without a fresh verdict (AUDIT_TTL), under the same lock as before. An investigation that fails shows "?". Without recommended-bans.json, the existing diagnostic message still appears.
+- Checks performed: py_compile on app-log-live.py. The screen was not run against a live log from this session.
+- Action required: none beyond installing the new version. The b key still asks before any ban, as before.
+
 ### 1.257.20261213.114519 - Attack counter counts requests; banned addresses have their own counter
 
 - Title: the attack counter counts requests, and the banned addresses are a counter of their own in the status bar.
