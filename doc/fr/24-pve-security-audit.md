@@ -56,7 +56,7 @@ Sinon, la machine est **SYSTÈMES À JOUR**. Le verdict global est « mise à jo
 * **Services à redémarrer.** Les services et processus qui utilisent encore un fichier remplacé par une mise à jour sont présentés en tableau : nom, état du service, PID du processus et décision (redémarrable, ou la raison de l'exclusion).
 * **Pointage de sécurité.** Chaque machine part de 100 %, et on retire des points (plafonnés par ligne) : 5 par mise à jour de sécurité en attente (plafond 30), 1 par autre mise à jour en attente (plafond 10), 10 par faille que APT peut corriger (plafond 40), 3 par correctif publié mais pas encore proposé par APT (plafond 15), 3 par faille haute ou critique ouverte sans correctif (plafond 15), 15 par application en retard (plafond 15), 5 si un redémarrage est requis (plafond 5). Le pointage global est la moyenne des machines auditées. 100 % signifie qu'il n'y a rien à faire. Un invité arrêté n'a pas de pointage.
   Sur un terminal, chaque pourcentage est en couleur selon sa valeur : 100 % vert gras, 90 à 99 % vert, 75 à 89 % jaune, 50 à 74 % rouge, moins de 50 % rouge sur fond inversé (tableau, machines, Docker et pointage global). Les gravités CRITICAL et HIGH sont aussi en couleur.
-* **Pointage des images Docker.** Chaque image analysée par Trivy a son pointage sur 100 : -5 par faille critique corrigeable (au plus -50), -1 par faille haute corrigeable (au plus -30), -2 par faille critique sans correctif (au plus -20). Le pointage Docker d'une machine est la moyenne de ses images ; il est affiché dans le tableau à côté du pointage de la machine, avec le détail de chaque image dans la machine. Le pointage global Docker est la moyenne des machines qui ont des images. Le pointage de la machine ne change pas : il retire toujours 5 points par image avec une faille critique ou haute corrigeable.
+* **Pointage des images Docker.** Chaque image analysée par Trivy a son pointage sur 100 : -5 par faille critique corrigeable (au plus -50), -1 par faille haute corrigeable (au plus -30), -2 par faille critique sans correctif (au plus -20), -15 si le conteneur de l'image n'arrive pas à redémarrer (état « Restarting » de Docker, compté une fois par image). Le pointage Docker d'une machine est la moyenne de ses images ; il est affiché dans le tableau à côté du pointage de la machine, avec le détail de chaque image dans la machine. Le pointage global Docker est la moyenne des machines qui ont des images. Le pointage de la machine ne change pas : il retire toujours 5 points par image avec une faille critique ou haute corrigeable.
 
 ## Configuration
 
@@ -158,6 +158,15 @@ Options:
                         Install the pending security updates on the audited targets (apt-get
                         install --only-upgrade); the Proxmox host is upgraded only when named with
                         --only 0; restarts no service and no machine
+  --bbb-update          Mise à jour complète de BigBlueButton d'une VM (--only VMID) : sauvegarde
+                        (bases Docker, fichiers compose, /etc/bigbluebutton et /etc/nginx), puis
+                        bbb-install.sh avec les valeurs BBB_* de la configuration, puis nginx-
+                        hardening.sh --update et bbb-conf --check ; demande confirmation (--yes
+                        sans terminal) / Complete BigBlueButton update of one VM (--only VMID):
+                        backup (Docker databases, compose files, /etc/bigbluebutton and
+                        /etc/nginx), then bbb-install.sh with the BBB_* values of the
+                        configuration, then nginx-hardening.sh --update and bbb-conf --check; asks
+                        for confirmation (--yes without terminal)
   --changelog           Affiche la section du journal des versions de ce programme, puis quitte /
                         Show this program's section of the change log, then exit
   -c, --config FILE     Fichier de configuration unique à lire (remplace les deux fichiers de la
@@ -168,6 +177,13 @@ Options:
                         quitte / Rewrites the configuration file from the NEW default
                         configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then
                         exits
+  --docker-purge N      Efface les images de retour arrière (pve-audit-rollback/*) des anciennes
+                        versions de chaque projet Docker Compose et garde les N plus récentes (N
+                        >= 1) ; les sauvegardes des bases et des fichiers compose sont gardées ;
+                        demande confirmation (--yes sans terminal) / Delete the rollback images
+                        (pve-audit-rollback/*) of the old versions of each Docker Compose project
+                        and keep the N most recent (N >= 1); the backups of the databases and
+                        compose files are kept; asks for confirmation (--yes without terminal)
   --docker-rollback [STAMP]
                         Retour arrière des projets Docker Compose vers la sauvegarde STAMP
                         (AAAAMMJJ-HHMMSS ; sans valeur : la dernière mise à jour ; « list » :
@@ -177,13 +193,6 @@ Options:
                         backup STAMP (YYYYMMDD-HHMMSS; no value: the last update; "list": list the
                         backups): the current state is saved, then images, compose files and
                         database are restored; asks for confirmation (--yes without terminal)
-  --docker-purge N      Efface les images de retour arrière (pve-audit-rollback/*) des anciennes
-                        versions de chaque projet Docker Compose et garde les N plus récentes (N
-                        >= 1) ; les sauvegardes des bases et des fichiers compose sont gardées ;
-                        demande confirmation (--yes sans terminal) / Delete the rollback images
-                        (pve-audit-rollback/*) of the old versions of each Docker Compose project
-                        and keep the N most recent (N >= 1); the backups of the databases and
-                        compose files are kept; asks for confirmation (--yes without terminal)
   --docker-update       Met à jour les conteneurs Docker Compose des cibles (pull puis up -d)
                         après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB,
                         MySQL), de leurs fichiers compose et des images en place ; retour arrière
@@ -193,6 +202,16 @@ Options:
                         compose files and of the current images; automatic rollback when a
                         container does not start again; no image deleted
   --format {text,json}  Format de la sortie sur stdout / Output format on stdout
+  --full-upgrade        Mise à jour complète (apt-get full-upgrade, puis autoremove) des
+                        conteneurs LXC et VM nommés avec --only VMID, puis redémarrage de chacun
+                        depuis l'hôte (pct reboot ou qm reboot) et attente de son retour ; une
+                        machine à la fois, arrêt à la première erreur ; jamais l'hôte ; vérifie
+                        l'espace disque avant ; demande confirmation (--yes sans terminal) /
+                        Complete upgrade (apt-get full-upgrade, then autoremove) of the LXC
+                        containers and VMs named with --only VMID, then reboot of each from the
+                        host (pct reboot or qm reboot) and wait until it is back; one machine at a
+                        time, stops at the first error; never the host; checks the disk space
+                        first; asks for confirmation (--yes without terminal)
   -h, --help            Affiche cette aide / Show this help
   --lang, --language LANG
                         Langue des messages : fr, en ou both (--language : ancien nom, toujours

@@ -72,7 +72,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.41.20261213.111538"
+__version__ = "1.42.20261213.184054"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -136,6 +136,8 @@ DOCKER_SCORE_RULES = (("dscore_critical_fixable", "fixable_critical", 5, 50),
 # 1.19: images that receive no HTTP traffic from outside (DOCKER_INTERNAL_IMAGES: databases, caches; Greenlight and Keycloak are behind
 # Nginx and keep the normal rules) use these lighter rules instead.
 DOCKER_INTERNAL_IMAGES = ("postgres", "redis", "mariadb", "mysql", "mongo", "memcached", "rabbitmq")
+# 1.42: a container that keeps restarting (Docker status "Restarting") costs this many points once per image.
+DOCKER_RESTART_POINTS = 15
 DOCKER_SCORE_RULES_INTERNAL = (("dscore_critical_fixable", "fixable_critical", 2, 20),
                                ("dscore_high_fixable", "fixable_high", 1, 10),
                                ("dscore_critical_open", "open_critical", 1, 10))
@@ -200,6 +202,7 @@ true
 DOCKER_PROBE = ("if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then "
                 "echo DOCKER=1; if command -v trivy >/dev/null 2>&1; then echo TRIVY=1; else echo TRIVY=0; fi; "
                 "docker ps --format '{{.Image}}' | sort -u | sed 's/^/IMAGE /'; "
+                "docker ps --filter status=restarting --format '{{.Image}}' | sort -u | sed 's/^/RESTART /'; "
                 "else echo DOCKER=0; fi; true")
 # Trivy from the official signed APT repository (Debian and Ubuntu).
 TRIVY_INSTALL = ("export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l; "
@@ -598,6 +601,7 @@ MESSAGES = {
     "dscore_critical_fixable": ("critiques corrigeables", "fixable critical"),
     "dscore_high_fixable": ("hautes corrigeables", "fixable high"),
     "dscore_critical_open": ("critiques sans correctif", "critical without fix"),
+    "dscore_restart_failed": ("conteneur qui n'arrive pas à redémarrer", "container failing to restart"),
     "docker_local": ("%d CVE du binaire %s (lancé seulement au démarrage, n'écoute sur aucun port) : non comptées",
                      "%d CVE from the %s binary (run only at container start, listens on no port): not counted"),
     "docker_internal_note": ("Base ou cache sans trafic HTTP externe : barème réduit (DOCKER_INTERNAL_IMAGES)",
@@ -1419,6 +1423,7 @@ class Target:
             return
         self.docker["present"] = True
         images = sorted({line[len("IMAGE "):] for line in out.splitlines() if line.startswith("IMAGE ")})
+        restarting = {line[len("RESTART "):] for line in out.splitlines() if line.startswith("RESTART ")}   # 1.42
         trivy = "TRIVY=1" in out.splitlines()
         if settings.docker_scan and settings.trivy_min_free_mb:
             # 1.28: disk space checked first; when it is too low, nothing is installed nor downloaded (in 1.26 and 1.27
@@ -1489,7 +1494,7 @@ class Target:
                 continue
             data = json.loads(summary)
             self.docker["images"].append({
-                "image": image, "critical": data["critical"], "high": data["high"],
+                "image": image, "critical": data["critical"], "high": data["high"], "restarting": image in restarting,
                 "fixable": data["fixable"], "examples": data["examples"],
                 "fixable_critical": data.get("fixable_critical", 0), "fixable_high": data.get("fixable_high", 0),
                 "open_critical": data.get("open_critical", 0), "local": data.get("local", 0),
@@ -3261,6 +3266,8 @@ def docker_image_score(image):
         count = image.get(field, 0)
         if count:
             deductions.append((key, count, points, min(count * points, cap)))
+    if image.get("restarting"):                                  # 1.42
+        deductions.append(("dscore_restart_failed", 1, DOCKER_RESTART_POINTS, DOCKER_RESTART_POINTS))
     return max(0, 100 - sum(item[3] for item in deductions)), deductions
 
 
