@@ -6,14 +6,14 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
-### 1.158.20261212.221602 - Ruff: f-strings without placeholders removed in test_attack_daily_report.py
+### 1.159.20261213.100758 - Ruff: f-strings without placeholders removed in test_attack_daily_report.py
 
 - Title: two f-strings without placeholders turned into plain strings (ruff F541).
 - Reason for the request: run-all.sh step 3 (ruff) reported two F541 errors on nginx-tools-tests/test_attack_daily_report.py, lines 157 and 158.
 - Changes: nginx-tools-tests/test_attack_daily_report.py (test_ssh_echecs_comptes); doc/nginx-tools.version.
-- Bugs fixed: symptom: ruff step failed on the Python analysis. Diagnosis: the prefix f was on lines with no placeholder. Fix: prefix removed; the strings are unchanged.
-- Guards and edge cases: none (no change to attack-daily-report.py).
-- Checks performed: ruff check --select F on the file: all checks passed.
+- Bugs fixed: symptom: ruff step failed on the Python analysis. Diagnosis: the prefix f was on lines with no {...} placeholder. Fix: prefix removed; the strings are unchanged.
+- Guards and edge cases: none (no change to the program attack-daily-report.py).
+- Checks performed: ruff check --select F on the file: all checks passed. The sandbox ruff 0.16 also reports DTZ and FLY rules that run-all.sh does not select, so they are not changed here.
 - Action required: none.
 
 ### 1.157.20261212.132839 - Test suite: six failing checks fixed (timeouts, English catalogue, HSTS, Odoo login reads)
