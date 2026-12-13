@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.41.20261211.205337"
+readonly SCRIPT_VERSION="1.43.20261213.125931"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -371,6 +371,12 @@ pkg_installed() {
     dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep_q "install ok installed"
 }
 
+# 1.42: YunoHost ships its own package "yunohost", which conflicts with iptables-persistent: apt refuses the install, so the
+# synchronisation failed at every run (210 failures in a row on a YunoHost server since 2026-12-05).
+yunohost_installed() {
+    dpkg-query -W -f='${Status}' yunohost 2>/dev/null | grep_q "install ok installed"
+}
+
 set_exists() {
     ipset list -n 2>/dev/null | grep_q -xF "$1"
 }
@@ -496,6 +502,9 @@ ensure_packages() {
     if ufw_installed; then
         echo "      ufw est installé : ipset-persistent/iptables-persistent volontairement NON installés (apt"
         echo "      supprimerait ufw pour résoudre un conflit de paquets)."
+    elif yunohost_installed; then
+        echo "      YunoHost est installé : iptables-persistent/ipset-persistent volontairement NON installés (conflit avec"
+        echo "      le paquet yunohost : apt refuse leur installation). Les règles ipset restent en mémoire seulement."
     else
         pkg_installed iptables-persistent || missing+=(iptables-persistent)
         pkg_installed ipset-persistent || missing+=(ipset-persistent)
@@ -518,7 +527,8 @@ ensure_packages() {
     fi
     run apt-get update -qq >/dev/null 2>&1 || echo "      ${C_YELLOW}apt-get update a échoué — tentative d'installation quand même.${C_RESET}"
     if ! run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --no-remove "${missing[@]}" >/dev/null 2>&1; then
-        echo "${C_RED}ERREUR: échec de l'installation de : ${missing[*]} (relancez avec --verbose, ou installez-les vous-même).${C_RESET}" >&2
+        # 1.43: through echec(), so that the failure file (and the alert history of web-monitor.py) keeps the reason.
+        echec "échec de l'installation de : ${missing[*]} (apt refuse l'installation ; relancez avec --verbose, ou installez-les vous-même)"
         exit 1
     fi
     echo "      ${C_GREEN}Installé : ${missing[*]}${C_RESET}"

@@ -12032,6 +12032,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.43.20261213.125931 - The reason of an installation failure is kept in the failure file
+
+- Title: when the package installation fails, the failure file and the status carry the reason, so the alert history shows it.
+- Reason for the request: the alert history showed "synchronization failing" with the counter, but not why. The administrator asked for more detail in the history.
+- Changes: ensure_packages() reports the failed installation through echec(), which sets LAST_ERROR (the first line kept in the failure file, shown by --status and read by web-monitor.py). Files: sync-crowdsec-blocklist.sh (SCRIPT_VERSION, ensure_packages), CHANGELOG.md.
+- Bugs fixed: symptom: the status said "ÉCHEC EN COURS" with no cause. Diagnosis: the install error went to stderr only, and the failure file received the generic message "arrêt avec le code 1". Fix: the reason is recorded in LAST_ERROR.
+- Guards and edge cases: the message is the same for the user (red ERREUR line); exit code unchanged (1). The failure file keeps one line, as before.
+- Checks performed: bash -n on the script; diff reviewed (three lines changed). Not run on the YunoHost server from this session.
+- Action required: none beyond installing the new version. The web-monitor.py side (more lines in the history) is in a separate change.
+
+### 1.42.20261213.125627 - YunoHost: no persistence packages installed, so the synchronisation stops failing
+
+- Title: on a YunoHost server, iptables-persistent and ipset-persistent are no longer installed by the synchronisation.
+- Reason for the request: on a YunoHost server the synchronisation failed at every run ("ERROR: installation failed for: iptables-persistent ipset-persistent"), 210 failures in a row since 2026-12-05. The administrator also asked that the failure show with "!" in the menu.
+- Changes: new function yunohost_installed() (dpkg check of the yunohost package). ensure_packages() skips iptables-persistent and ipset-persistent when yunohost is installed, as it already did when ufw is installed. Files: sync-crowdsec-blocklist.sh (SCRIPT_VERSION, yunohost_installed, ensure_packages), CHANGELOG.md.
+- Bugs fixed: symptom: "installation failed" at each run, failure counter growing. Diagnosis: YunoHost's yunohost package conflicts with iptables-persistent, so apt refused the install and the script exited with code 1 at step 1. Fix: do not ask apt for the conflicting packages on YunoHost. The same choice is already made by nginx-log-audit.sh (rules kept in memory only).
+- Guards and edge cases: ipset and iptables are still installed when missing. Rules kept in memory only on YunoHost: they are not restored after a reboot unless another mechanism reloads them; the message says so. The ufw branch is unchanged. apt-get --no-remove is still used.
+- Checks performed: bash -n on the script. Syntax of the new branch checked by reading. Not run on a YunoHost server from this session.
+- Action required: after the update, run sync-crowdsec-blocklist.sh once on the YunoHost server to confirm step 1 passes. Check that the rules are reloaded at boot by another mechanism if reboots must keep the blocklist.
+
 ### 1.41.20261211.205337 - Option --uninstall renamed --uninstall-cron
 
 - Title: rename --uninstall to --uninstall-cron, so the name tells what it removes.
