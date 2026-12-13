@@ -389,3 +389,9 @@ msgstr " rows of old tests removed from "
 
 msgid " (elles nommaient un dossier de test)"
 msgstr " (they named a test folder)"
+
+msgid "non disponible"
+msgstr "unavailable"
+
+msgid ", lancé le "
+msgstr ", run on "

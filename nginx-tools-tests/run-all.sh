@@ -49,7 +49,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.214.20261210.082540"
+readonly SCRIPT_VERSION="1.215.20261213.163615"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -629,6 +629,9 @@ fi
 [[ -n "${STATS_DIR:-}" ]] && rm -rf "$STATS_DIR"
 echo
 echo "=============================================================="
+SUITE_VERSION=$(cat "$TESTS_DIR/../doc/nginx-tools.version" 2>/dev/null || echo "non disponible")
+RUN_DATE=$(date '+%Y-%m-%d %H:%M')
+echo "  Version : run-all.sh v$SCRIPT_VERSION, suite $SUITE_VERSION, lancé le $RUN_DATE"
 if (( ECHECS > 0 )); then
     echo "${C_RED} VERDICT : $ECHECS ÉCHEC(S) — ne pas déployer.${C_RESET}"
 elif (( ${#NON_VERIFIE[@]} > 0 )); then

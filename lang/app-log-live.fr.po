@@ -2760,9 +2760,6 @@ msgstr "pas le pays"
 msgid "STATUS"
 msgstr "ÉTAT"
 
-msgid "SQLi attacks"
-msgstr "attaques SQLi"
-
 msgid "banned"
 msgstr "bannies"
 
@@ -4052,9 +4049,6 @@ msgstr "Dernières causes d'attaque :"
 
 msgid "SQL injections"
 msgstr "injections SQL"
-
-msgid "banned addresses"
-msgstr "adresses bannies"
 
 msgid "hostile 4xx (400, 403, 429, 444...)"
 msgstr "4xx hostiles (400, 403, 429, 444...)"

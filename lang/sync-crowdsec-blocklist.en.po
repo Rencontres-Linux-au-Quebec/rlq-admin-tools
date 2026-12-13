@@ -198,6 +198,12 @@ msgstr " in a row, since "
 msgid " — dernière synchronisation réussie : "
 msgstr " — last successful synchronisation: "
 
+msgid "      YunoHost est installé : iptables-persistent/ipset-persistent volontairement NON installés (conflit avec"
+msgstr "      YunoHost is installed: iptables-persistent/ipset-persistent deliberately NOT installed (conflict with"
+
+msgid "      le paquet yunohost : apt refuse leur installation). Les règles ipset restent en mémoire seulement."
+msgstr "      the yunohost package: apt refuses to install them). The ipset rules stay in memory only."
+
 msgid "      ufw est installé : ipset-persistent/iptables-persistent volontairement NON installés (apt"
 msgstr "      ufw is installed: ipset-persistent/iptables-persistent deliberately NOT installed (apt"
 
@@ -674,3 +680,9 @@ msgstr "WARNING: CDN ranges not found ("
 
 msgid ") : un CDN présent dans la liste serait bloqué."
 msgstr "): a CDN present in the list would be blocked."
+
+msgid "échec de l'installation de : "
+msgstr "installation failed for: "
+
+msgid " (apt refuse l'installation ; relancez avec --verbose, ou installez-les vous-même)"
+msgstr " (apt refused the installation; rerun with --verbose, or install them yourself)"
