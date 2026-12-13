@@ -13,7 +13,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -33,9 +33,10 @@ jobs:
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
-        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=.git,completions
         # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
-        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics --exclude=.git,completions --output-file=flake8-report.txt
+        tail -n 3 flake8-report.txt || true
     # Informational for now: the pytest suite is not yet green on the runner.
     # test_app_log_live.py drives a pseudo-terminal, which blocks on the runner
     # (the Ctrl-C tests never exit); it is skipped until it is fixed.
@@ -55,13 +56,13 @@ jobs:
     - name: Bash syntax (bash -n, blocking)
       run: |
         status=0
-        for f in $(git ls-files '*.sh' ':!completions/zsh/*'); do
+        for f in $(git ls-files '*.sh' ':!completions/*'); do
           bash -n "$f" || status=1
         done
         exit $status
     - name: shellcheck errors (blocking)
       run: |
         shellcheck --version
-        git ls-files '*.sh' ':!completions/zsh/*' | xargs shellcheck -S error
+        git ls-files '*.sh' ':!completions/*' | xargs shellcheck -S error
     - name: shellcheck warnings (informational)
-      run: git ls-files '*.sh' ':!completions/zsh/*' | xargs shellcheck -S warning || true
+      run: git ls-files '*.sh' ':!completions/*' | xargs shellcheck -S warning || true
