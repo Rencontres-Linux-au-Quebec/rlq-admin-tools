@@ -154,8 +154,8 @@ class Journaux(Base):
 
     def test_ssh_echecs_comptes(self):
         auth = self.ecrire("auth.log", "\n".join([
-            f"Dec 12 10:00:00 vm sshd[10]: Failed password for root from 198.51.100.40 port 22 ssh2",
-            f"Dec 12 10:00:01 vm sshd[11]: Invalid user admin from 198.51.100.41 port 22",
+            "Dec 12 10:00:00 vm sshd[10]: Failed password for root from 198.51.100.40 port 22 ssh2",
+            "Dec 12 10:00:01 vm sshd[11]: Invalid user admin from 198.51.100.41 port 22",
             "Dec 12 10:00:02 vm sshd[12]: Accepted publickey for martial from 192.0.2.50 port 22",
         ]) + "\n")
         agg = {}
