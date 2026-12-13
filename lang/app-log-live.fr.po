@@ -4039,3 +4039,35 @@ msgstr "lien externe ou inconnu"
 
 msgid "Odoo errors logged: {n}"
 msgstr "erreurs Odoo consignées : {n}"
+
+# 1.255: why the attack detection moved (key *)
+msgid "──── Attacks: {n} ────"
+msgstr "──── Attaques : {n} ────"
+
+msgid "No attack seen since the start of this session."
+msgstr "Aucune attaque vue depuis le début de cette session."
+
+msgid "Last attack causes:"
+msgstr "Dernières causes d'attaque :"
+
+msgid "SQL injections"
+msgstr "injections SQL"
+
+msgid "banned addresses"
+msgstr "adresses bannies"
+
+msgid "hostile 4xx (400, 403, 429, 444...)"
+msgstr "4xx hostiles (400, 403, 429, 444...)"
+
+msgid "scanners"
+msgstr "scanneurs"
+
+# 1.256: the attack counter in the status bar, with its sub-counts
+msgid "attacks"
+msgstr "attaques"
+
+msgid "banned IPs"
+msgstr "IP bannies"
+
+msgid "hostile 4xx"
+msgstr "4xx hostiles"

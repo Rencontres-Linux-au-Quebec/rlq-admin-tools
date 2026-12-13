@@ -2133,6 +2133,51 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.257.20261213.114519 - Attack counter counts requests; banned addresses have their own counter
+
+- Title: the attack counter counts requests, and the banned addresses are a counter of their own in the status bar.
+- Reason for the request: the attack counter mixed requests and addresses. The administrator asked for one unit (requests) and a separate counter for banned IP addresses.
+- Changes:
+  - app-log-live.py: attack_counts() now counts requests only: SQL injections, hostile 4xx, and the requests for URLs that never existed (scans, unknown_404). Total = attack_total().
+  - app-log-live.py: new banned_count(); the status bar shows "IP bannies N" on its own line, outside the attack counter.
+  - app-log-live.py: key * lists the banned addresses with the attack counts.
+  - lang/app-log-live.fr.po: no new string (reuses "banned IPs").
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: the counter test checks requests and the banned counter.
+- Bugs fixed: none.
+- Guards and edge cases: the scan requests are all the URLs that never existed, so a visitor's single 404 on an unknown URL also counts as one request; the addresses that scan are still listed under key *.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 405 tests OK.
+- Action required: none.
+
+### 1.256.20261213.105751 - Attack counter in the status bar, replaces the attack percentage
+
+- Title: the attack detection is a counter starting at 0 in the status bar, with its sub-counts in brackets.
+- Reason for the request: a percentage of attack detection starting at 100 % reads as a health. The administrator asked for a counter of attacks next to the other counters (SQLi, banned IPs, hostile 4xx...).
+- Changes:
+  - app-log-live.py: the status bar shows "attacks N (SQLi a, banned IPs b, hostile 4xx c, scanners d)" in place of the attack percentage and the separate SQLi line.
+  - app-log-live.py: new hostile_4xx(), attack_counts() (SQLi requests, banned addresses, hostile 4xx requests, scanner addresses) and attack_total() (their sum).
+  - app-log-live.py: key * shows the same counts (attack_lines()) instead of the points.
+  - app-log-live.py: attack_percent() is kept for its tests but is no longer displayed.
+  - lang/app-log-live.fr.po: French strings of the counter.
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: the bar and key * tests check the counter.
+- Bugs fixed: none.
+- Guards and edge cases: the counter counts requests for SQLi and hostile 4xx and addresses for banned and scanners, so the total mixes units; it is a count of attacks seen, not a rate. Reset by Ctrl-T and g like the other counters.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 418 tests OK.
+- Action required: none.
+
+### 1.255.20261213.101632 - Key * explains the attack detection
+
+- Title: the key * lists why the attack detection went down: the points of each kind of attack, then the last attack causes.
+- Reason for the request: the administrator saw the attack detection drop under key * without any explanation. The detection should also start at 0 and not at 100 %.
+- Changes:
+  - app-log-live.py: new attack_lines(), shown by key * before the problems to fix (maintenance_lines()). It lists the points of each kind of attack since the start of the session (SQL injections, banned addresses, hostile 4xx, scanners), then the last 20 attack causes (address, code, URL).
+  - app-log-live.py: new constants ATTACK_LABELS and ATTACK_LINES_MAX.
+  - lang/app-log-live.fr.po: French strings of the new lines.
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: 2 tests (no attack, scanner and ban listed).
+- Bugs fixed: none.
+- Guards and edge cases: no attack gives one line saying so; the causes come from causes_log, which keeps the last 300 causes (no growing memory); the health causes are not listed here.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 405 tests OK.
+- Action required: none.
+
 ### 1.254.20261212.203331 - Two percentages (site health, attack detection) and a count of what to fix on the site
 
 - Title: the health percentage follows the site only; attacks have their own percentage; 404 of listed pages and Odoo errors are counted apart, with no points.

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.254.20261212.203331"
+__version__ = "1.257.20261213.114519"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7519,6 +7519,10 @@ PROBE_TABLE_MAX = 50000        # 1.254: addresses remembered for the scans (the 
 MAINTENANCE_MAX = 500          # 1.254: distinct URLs remembered among the 404 of listed pages
 REFERER_RE = re.compile(r'"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s[^"]*" \d{3} \S+ "([^"]*)"')     # 1.254: the referer of an nginx line
 HEALTH_CAUSES = ("5xx", "slow", "service", "firewall")     # 1.254: the causes of penalties() that lower the health of the site (the others: attack_percent())
+ATTACK_LABELS = {"SQLi": "SQL injections", "banned": "banned addresses", "4xx": "hostile 4xx (400, 403, 429, 444...)",
+                 "probe": "scanners"}     # 1.255: the kinds of attack of attack_lines()
+ATTACK_LINES_MAX = 20          # 1.255: the last attack causes listed under key *
+ATTACK_SHORT = {"SQLi": "SQLi", "4xx": "hostile 4xx", "probe": "scanners"}     # 1.256: the sub-counts of the status bar (requests)
 
 
 def cause_group(cause):
@@ -7661,9 +7665,10 @@ class StatusBar:
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar."""
         groups = [
             [(TR("health state") + " ", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
-            [(TR("attack detection") + " ", None), (f"{self.attack_percent()} %", "32" if self.attack_percent() >= 90 else "33" if self.attack_percent() >= 70 else "31")],     # 1.254
             [(TR("to fix") + " ", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
-            [(TR("SQLi attacks") + " ", None), (f"{self.sqli}", criticite(self.sqli, 1, 5))],
+            [(TR("attacks") + " ", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
+             (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])} {count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: requests, sub-counts in brackets
+            [(TR("banned IPs") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],     # 1.257: addresses, a counter of its own
             self.codes_pieces(400, self.e4),
             self.codes_pieces(500, self.e5),
             [(TR("banned") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],
@@ -7778,6 +7783,42 @@ class StatusBar:
             label = TR("internal link") if kind == "internal" else TR("external or unknown link")
             out.append(f"  {count:6d}  {label:24}  {url}")
         out.append("  " + TR("Odoo errors logged: {n}").format(n=self.odoo_err))
+        return out
+
+    def hostile_4xx(self):
+        """1.256: the 4xx answers that count as attacks (400, 403 not for a refused robot, 405, 429, 444...): not the 499, not the 404 of
+        listed pages, not the 404 of a scan (that one counts by address, see note_probe)."""
+        return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.e499)
+
+    def attack_counts(self):
+        """1.257: the attack requests since the start of the session, by kind: SQL injections, hostile 4xx, and the requests for
+        URLs that never existed (scans). The banned addresses are counted apart (banned_count())."""
+        return [("SQLi", self.sqli), ("4xx", self.hostile_4xx()), ("probe", self.unknown_404)]
+
+    def banned_count(self):
+        """1.257: the addresses banned since the start of the session, shown as a counter of their own."""
+        return len(self.banned)
+
+    def attack_total(self):
+        """1.256: the attack counter shown in the status bar: the number of attack requests (attack_counts()), starting at 0."""
+        return sum(count for _, count in self.attack_counts())
+
+    def attack_lines(self):
+        """1.255: the lines of the * key that explain the attack detection: the count of each kind of attack since the start of
+        the session, then the last attack causes (address, code, URL). Nothing listed when no attack was seen."""
+        out = [color_code("1;36", TR("──── Attacks: {n} ────").format(n=self.attack_total()))]
+        counts = {kind: count for kind, count in self.attack_counts() if count}
+        if self.banned_count():
+            counts["banned"] = self.banned_count()
+        if not counts:
+            out.append("  " + TR("No attack seen since the start of this session."))
+            return out
+        for kind, count in counts.items():
+            out.append(f"  {count:6d}  {TR(ATTACK_LABELS[kind])}")
+        out.append("  " + TR("Last attack causes:"))
+        recent = [entry for entry in self.causes_log if cause_group(entry[1]) == "attack"][-ATTACK_LINES_MAX:]
+        for seq, cause, text in recent:
+            out.append(f"  {seq:6d}  {cause:8}  {text}")
         return out
 
     def top_ips(self):
@@ -10658,7 +10699,7 @@ def follow(cmd, people, resolver, options, output):
             if code:
                 write_out(["  " + TR("No daily log for this day (key #).")])
         elif key_value == "healthhistory":                   # 1.227: z key - the changes of the health percentage, with the date, time and causes
-            write_out(health_history.lines(status.health(), health_name) + [""] + status.maintenance_lines())     # 1.254: the problems to fix are listed under the history
+            write_out(health_history.lines(status.health(), health_name) + [""] + status.attack_lines() + [""] + status.maintenance_lines())     # 1.255: why the attack detection moved     # 1.254: the problems to fix are listed under the history
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
             answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
             if answer is None:
