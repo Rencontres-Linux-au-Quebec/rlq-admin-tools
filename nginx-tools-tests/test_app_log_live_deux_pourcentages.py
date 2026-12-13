@@ -58,12 +58,15 @@ class DeuxPourcentages(unittest.TestCase):
         self.module._SERVICES_HEALTH["names"] = []
         self.module._SERVICES_HEALTH["since"] = {}
         # the health of this machine (services, firewall) must not change the numbers under test
+        self.origine_removed = self.module.REMOVED_PAGES
+        self.module.REMOVED_PAGES = frozenset({"/a-propos/benevoles-2026-1"})
         self.origine_fonctions = (self.module.services_down_names, self.module.firewall_down_since)
         self.module.services_down_names = lambda: []
         self.module.firewall_down_since = lambda: None
 
     def tearDown(self):
         self.module.SITEMAP = self.origine_sitemap
+        self.module.REMOVED_PAGES = self.origine_removed
         self.module._SERVICES_HEALTH.update(self.origine_services)
         self.module.services_down_names, self.module.firewall_down_since = self.origine_fonctions
 
@@ -175,6 +178,27 @@ class DeuxPourcentages(unittest.TestCase):
         self.assertIn("198.51.100.7", texte)
         self.assertIn("203.0.113.99", texte)
         self.assertIn(self.module.TR("──── Attacks: {n} ────").format(n=barre.attack_total()), texte)
+
+
+    def test_page_retiree_est_a_corriger_sans_points(self):
+        """1.258: a page removed on purpose (REMOVED_PAGES) answers 404: to fix on the site, no points, not a scan."""
+        barre = self.module.StatusBar()
+        for _ in range(12):
+            self.observer(barre, requete(404, "/a-propos/benevoles-2026-1", "198.51.100.20"), "198.51.100.20")
+        self.observer(barre, requete(404, "/a-propos/benevoles-2026-1/?lang=fr", "198.51.100.20"), "198.51.100.20")
+        self.assertEqual(barre.maintenance[("removed", "/a-propos/benevoles-2026-1")], 12)
+        self.assertEqual(barre.maintenance[("removed", "/a-propos/benevoles-2026-1/?lang=fr")], 1)
+        self.assertEqual(barre.to_fix(), 13)
+        self.assertEqual(barre.probe_ips, set())
+        self.assertEqual(barre.health(), 100)
+        self.assertEqual(barre.attack_percent(), 100)
+        self.assertEqual(barre.attack_total(), 0)
+
+    def test_page_non_retiree_reste_un_scan(self):
+        barre = self.module.StatusBar()
+        self.observer(barre, requete(404, "/a-propos/autre", "198.51.100.21"), "198.51.100.21")
+        self.assertEqual(barre.maintenance, {})
+        self.assertEqual(barre.unknown_404, 1)
 
 
 if __name__ == "__main__":

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.258.20261213.163615"
+__version__ = "1.259.20261213.171101"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -261,7 +261,7 @@ UNDERLINE_DEFAULT = 10                                                # --underl
 
 
 SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime", _chime_config), "DNS_MAX_TRUNCATE": ("dns_max_truncate", int), "EXCLUDE_IP": ("exclude_ip", _comma_list), "EXPORT_AI": ("export_ai", str), "ACK_DAYS": ("ack_days", int), "COUNTRY": ("country", _comma_list), "EXCLUDE_COUNTRY": ("exclude_country", _comma_list), "UTC": ("utc", bool), "NO_HOSTNAME": ("no_hostname", bool), "NO_HTML_JOURNAL": ("no_html_journal", bool),
-                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
+                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
                  "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
@@ -5228,6 +5228,18 @@ SITEMAP_OFF_BY_ENV = os.environ.get("APP_LOG_LIVE_SITEMAP", "").strip().lower() 
 DISABLED_URI_CONF = "/etc/nginx/snippets/uri-desactivees.conf"               # 1.143: written by nginx-hardening.sh --disable-uri: one "# uri : CHEMIN" line per path
 NGINX_LOG_DIR = "/var/log/nginx"                                             # 1.143 --log-chk-sitemap: the nginx access logs (current and rotated, .gz)
 DISABLED_RE = None                                                           # 1.143: the paths refused on purpose (set by main); None: none
+REMOVED_PAGES = frozenset()                                                  # 1.258: the pages removed from the site on purpose (REMOVED_PAGES of the configuration, set by main)
+
+
+def removed_page_key(url):
+    """1.258: the path of a URL in the form of REMOVED_PAGES: no query, unescaped, no trailing slash (except "/")."""
+    return unquote(url.split("?", 1)[0]).rstrip("/") or "/"
+
+
+def is_removed(url):
+    """1.258: True when the URL is a page removed from the site on purpose (REMOVED_PAGES): a 404 there is a page to fix on the site,
+    not an attack, not counted in the health."""
+    return bool(REMOVED_PAGES) and removed_page_key(url) in REMOVED_PAGES
 
 
 def disabled_uri_re(path=DISABLED_URI_CONF):
@@ -7570,6 +7582,7 @@ class StatusBar:
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
         self.preview_404 = 0                                        # 1.206: 404 of a link preview walk (Telegram...): no penalty
         self.e499 = 0                                               # 1.254: 499 (client closed the connection): no penalty, not a problem
+        self.removed_404 = 0                                        # 1.258: 404 of a page removed on purpose (REMOVED_PAGES): to fix on the site, no points
         self.probe_paths = {}                                       # 1.254: per address, the distinct URLs never listed that it asked (a scan)
         self.probe_ips = set()                                      # 1.254: addresses that asked PROBE_PATHS such URLs: 2 points each, once
         self.maintenance = collections.Counter()                    # 1.254: (internal or external, URL) of the 404 on listed pages: to fix on the site, no points
@@ -7622,6 +7635,10 @@ class StatusBar:
                     if is_disabled(request.group(1)):                                 # 1.143: refused on purpose: no penalty
                         self.disabled_404 += 1
                         counted = False
+                    elif is_removed(request.group(1)):                               # 1.258: removed on purpose (REMOVED_PAGES): a page to fix on the site, no points
+                        self.removed_404 += 1
+                        self.note_maintenance(L, request.group(1), "removed")
+                        problem = counted = False
                     elif SITEMAP is not None and SITEMAP.paths is not None:          # 1.142: listed = a page to fix on the site; any other = never existed
                         if SITEMAP.listed(request.group(1)):
                             self.gone_404 += 1                                       # 1.254: to fix on the site (maintenance), not an attack, no points
@@ -7735,7 +7752,7 @@ class StatusBar:
         """1.227: the points taken off the health, by cause: {"SQLi": ..., "5xx": ..., "4xx": ..., "banned": ..., "slow": ..., ("service", NAME): 10}.
         The same causes and the same points as before 1.227 (the services: 1.226).
         1.254: group "health" or "attack" keeps only the causes of that percentage (see cause_group())."""
-        never = self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.e499     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
+        never = self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
         out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow,
                "probe": 2 * len(self.probe_ips)}                            # 1.254: a scanner: 2 points once per address, whatever the number of URLs it asked
         since, now = services_down_since(), time.time()
@@ -7764,13 +7781,15 @@ class StatusBar:
             self.note_cause("probe", f"{len(seen)} URLs absentes, scan ({url}) {ip}")
             self.probe_paths.pop(ip, None)
 
-    def note_maintenance(self, L, url):
+    def note_maintenance(self, L, url, kind=None):
         """1.254: a 404 on a page listed in the sitemap, counted by URL and by where the link comes from: internal (a page of the
-        site, a relative link or our domain as referer) or external (another site, or no referer)."""
-        referer = REFERER_RE.search(L.text or "")
-        ref = referer.group(1) if referer else "-"
-        internal = ref.startswith("/") or bool(RLQ_DOMAIN_RE.search(ref))
-        key = ("internal" if internal else "external", url)
+        site, a relative link or our domain as referer) or external (another site, or no referer).
+        1.258: kind "removed" for a page removed on purpose (REMOVED_PAGES): no origin to tell."""
+        if kind is None:
+            referer = REFERER_RE.search(L.text or "")
+            ref = referer.group(1) if referer else "-"
+            kind = "internal" if ref.startswith("/") or bool(RLQ_DOMAIN_RE.search(ref)) else "external"
+        key = (kind, url)
         if key in self.maintenance or len(self.maintenance) < MAINTENANCE_MAX:
             self.maintenance[key] += 1
 
@@ -7780,7 +7799,7 @@ class StatusBar:
         if not self.maintenance:
             out.append("  " + TR("No 404 on a page of the sitemap."))
         for (kind, url), count in self.maintenance.most_common():
-            label = TR("internal link") if kind == "internal" else TR("external or unknown link")
+            label = {"internal": TR("internal link"), "removed": TR("page removed from the site")}.get(kind) or TR("external or unknown link")
             out.append(f"  {count:6d}  {label:24}  {url}")
         out.append("  " + TR("Odoo errors logged: {n}").format(n=self.odoo_err))
         return out
@@ -7788,7 +7807,7 @@ class StatusBar:
     def hostile_4xx(self):
         """1.256: the 4xx answers that count as attacks (400, 403 not for a refused robot, 405, 429, 444...): not the 499, not the 404 of
         listed pages, not the 404 of a scan (that one counts by address, see note_probe)."""
-        return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.e499)
+        return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499)
 
     def attack_counts(self):
         """1.257: the attack requests since the start of the session, by kind: SQL injections, hostile 4xx, and the requests for
@@ -10701,10 +10720,10 @@ def follow(cmd, people, resolver, options, output):
         elif key_value == "healthhistory":                   # 1.227: z key - the changes of the health percentage, with the date, time and causes
             write_out(health_history.lines(status.health(), health_name) + [""] + status.attack_lines() + [""] + status.maintenance_lines())     # 1.255: why the attack detection moved     # 1.254: the problems to fix are listed under the history
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
-            answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
+            answer = ask(TR("Alert history: number of days (Enter = 1, Ctrl-C = cancel): "))
             if answer is None:
                 return
-            days = int(answer) if answer.strip().isdigit() and int(answer) > 0 else 7
+            days = int(answer) if answer.strip().isdigit() and int(answer) > 0 else 1         # 1.258: one day by default
             write_out(alert_history_lines(days, live_history))
         elif key_value == "advise":                          # 1.163: z key - analysis of the problems raised, with recommendations and history
             advise()
@@ -11057,7 +11076,7 @@ MENU_ENTREES = [
 
 
 def main():
-    global VERBOSE, NAME_WIDTH, NAME_TRUNCATE, COLOR, TIME_UTC, SITEMAP, DISABLED_RE, THEME_MODULE
+    global VERBOSE, NAME_WIDTH, NAME_TRUNCATE, COLOR, TIME_UTC, SITEMAP, DISABLED_RE, REMOVED_PAGES, THEME_MODULE
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
         description="Real-time application log: local ISO time without duplicates, each IP address replaced by the name of the person already signed in (otherwise DNS name, otherwise owner of the address block), presence of people, colors.")
     parser.add_argument("--app", metavar="NAME", help="Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected automatically by default")
@@ -11214,6 +11233,9 @@ def main():
     parser.add_argument("--recap", type=float, default=RECAP_DEFAUT, metavar="SEC",
                         help=f"When someone signs in, show again WITH their NAME their lines of the last SEC seconds, shown above "
                              f"without name (default: {RECAP_DEFAUT:g}; 0 = never)")
+    parser.add_argument("--removed-pages", action="append", default=None, metavar="PATH,PATH",
+                        help="Pages removed from the site on purpose (also REMOVED_PAGES of the configuration): a 404 there is a page to fix on the site "
+                             "(listed under key *), not an attack and not counted in the health")     # 1.258
     parser.add_argument("--report-err", action="store_true",
                         help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--service", default=None, help="Systemd unit to follow (default: detected)")
@@ -11426,6 +11448,7 @@ def main():
             print(text_line)
         return 0
     DISABLED_RE = disabled_uri_re()                                   # 1.143: the paths refused on purpose (--disable-uri)
+    REMOVED_PAGES = frozenset(removed_page_key(page) for item in (args.removed_pages or []) for page in item.split(",") if page.strip())     # 1.258
     if args.log_chk_sitemap:                                          # 1.143: report of the 404 answers in the sitemap, then exits
         report_lines, report_code = sitemap_report(args.sitemap or DEFAULT_SITEMAP_URL, days=args.days)
         for text_line in report_lines:

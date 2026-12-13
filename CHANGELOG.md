@@ -2153,6 +2153,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.259.20261213.171101 - Pages removed on purpose are to fix on the site, not attacks; alert history 1 day by default
+
+- Title: a list of removed pages in the configuration (REMOVED_PAGES); their 404 are counted under "to fix on the site", not as attacks; the alert history asks 1 day by default.
+- Reason for the request: pages deleted or renamed on the site answer 404 but were listed in the sitemap before, so they were not counted as attacks by the sitemap test; they were counted as scans (unknown URL) and as attacks. They must be listed as to fix. The alert history question defaulted to 7 days; the administrator wants 1.
+- Changes:
+  - app-log-live.py: config key REMOVED_PAGES (comma-separated paths, in /etc/default/app-log-live.conf or ~/.app-log-live.conf) and option --removed-pages (same list, repeatable). Loaded into REMOVED_PAGES by main.
+  - app-log-live.py: new removed_page_key() and is_removed(); a 404 on a removed page (query and trailing slash ignored) counts in removed_404, in maintenance with the kind "removed", and takes no points. It is tested before the sitemap and before the scans.
+  - app-log-live.py: note_maintenance() takes the kind; key * shows "page removed from the site" for these pages.
+  - app-log-live.py: alert history (key !) asks for 1 day by default (Enter = 1, the answer 0 or invalid = 1).
+  - lang/app-log-live.fr.po: French strings of the option, the label and the prompt.
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: 2 tests (removed page with query and trailing slash; other unknown page stays a scan).
+- Bugs fixed: a removed page answered 404 and was counted as a scan (unknown URL) and in the attack counter, as the sitemap no longer lists it. Symptom: the attack counter grew because of our own broken links. Diagnosis: the 404 test only knew the sitemap. Correction: the list of removed pages is checked first.
+- Guards and edge cases: an empty list changes nothing; the list is compared without the query and without the trailing slash; a page of the list that still exists (answers 200) is not affected; the count is kept in the maintenance list, so the URLs stay visible under key *.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 420 tests OK; test_conventions: changelog order OK.
+- Action required: add the removed pages to /etc/default/app-log-live.conf, for example REMOVED_PAGES=/a-propos/benevoles-2026-1,/event/journee-portes-ouvertes-sur-linux-2026-125/track/presentation-le-gout-du-libre-174
 ### 1.258.20261213.163615 - Catalogue: obsolete entry removed, duplicate msgid removed
 
 - Title: app-log-live French catalogue cleaned.
