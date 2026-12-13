@@ -3706,3 +3706,9 @@ msgstr "successful SSH login ("
 
 msgid " Connexion SSH RÉUSSIE : "
 msgstr " Successful SSH login: "
+
+msgid ", refusées : "
+msgstr ", refused: "
+
+msgid ", servies (200) : "
+msgstr ", served (200): "
