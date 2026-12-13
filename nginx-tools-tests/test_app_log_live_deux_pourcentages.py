@@ -1,0 +1,157 @@
+"""app-log-live.py 1.254 : two percentages (site health, attack detection) and a count of what to fix on the site.
+
+- 499 (the client left before the answer) costs nothing in either percentage;
+- a 404 on a page listed in the sitemap is a problem to fix (to_fix, maintenance list), not an attack, no points;
+- an address that asks PROBE_PATHS distinct URLs that never existed is a scanner: 2 points once for attack detection;
+- 5xx and slow requests lower the health only; bans and scans lower the attack detection only."""
+ENVIRONNEMENT = "commun"
+import importlib.util
+import unittest
+
+from helpers import script_path
+
+
+def charger():
+    spec = importlib.util.spec_from_file_location("app_log_live_deux_pourcentages", script_path("app-log-live.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Ligne:
+    """What StatusBar.observe() reads from an nginx request line: only the attributes it uses."""
+
+    def __init__(self, text):
+        self.text = text
+        self.instant = 0.0
+        self.program_name = "nginx"
+        self.database = "nginx"
+        self.logger = "request"
+        self.level = None
+        self.odoo_times = None
+
+
+class ListeSitemap:
+    """Stands in for the sitemap: paths listed, and the rest never existed."""
+
+    def __init__(self, listed):
+        self.paths = set(listed)
+
+    def listed(self, url):
+        return url.split("?", 1)[0] in self.paths
+
+
+def requete(code, url, ip, referer="-", agent="Mozilla/5.0"):
+    return Ligne(f'{ip} - - [12/Dec/2026:19:00:00 -0500] "GET {url} HTTP/1.1" {code} 123 "{referer}" "{agent}"')
+
+
+class DeuxPourcentages(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = charger()
+
+    def setUp(self):
+        self.origine_sitemap = self.module.SITEMAP
+        self.module.SITEMAP = ListeSitemap(["/event/journee-2026-125"])
+        self.origine_services = dict(self.module._SERVICES_HEALTH)
+        self.module._SERVICES_HEALTH["names"] = []
+        self.module._SERVICES_HEALTH["since"] = {}
+        # the health of this machine (services, firewall) must not change the numbers under test
+        self.origine_fonctions = (self.module.services_down_names, self.module.firewall_down_since)
+        self.module.services_down_names = lambda: []
+        self.module.firewall_down_since = lambda: None
+
+    def tearDown(self):
+        self.module.SITEMAP = self.origine_sitemap
+        self.module._SERVICES_HEALTH.update(self.origine_services)
+        self.module.services_down_names, self.module.firewall_down_since = self.origine_fonctions
+
+    def observer(self, barre, L, ip):
+        barre.observe(L, None, self.module.STATUS_SLOW_S, ip=ip)
+
+    def test_499_ne_pese_ni_sur_la_sante_ni_sur_les_attaques(self):
+        barre = self.module.StatusBar()
+        for _ in range(40):
+            self.observer(barre, requete(499, "/en_CA/event/x", "57.141.0.12"), "57.141.0.12")
+        self.assertEqual(barre.e499, 40)
+        self.assertEqual(barre.health(), 100)
+        self.assertEqual(barre.attack_percent(), 100)
+        self.assertEqual(barre.to_fix(), 0)
+
+    def test_404_sur_page_du_sitemap_est_a_corriger_sans_points(self):
+        barre = self.module.StatusBar()
+        self.observer(barre, requete(404, "/event/journee-2026-125", "203.0.113.5", referer="https://www.rencontres-linux.quebec/"), "203.0.113.5")
+        self.observer(barre, requete(404, "/event/journee-2026-125", "203.0.113.6", referer="https://autre.example/page"), "203.0.113.6")
+        self.assertEqual(barre.maintenance[("internal", "/event/journee-2026-125")], 1)
+        self.assertEqual(barre.maintenance[("external", "/event/journee-2026-125")], 1)
+        self.assertEqual(barre.to_fix(), 2)
+        self.assertEqual(barre.health(), 100)
+        self.assertEqual(barre.attack_percent(), 100)
+
+    def test_relative_referer_is_internal(self):
+        barre = self.module.StatusBar()
+        self.observer(barre, requete(404, "/event/journee-2026-125", "203.0.113.5", referer="/es/blog"), "203.0.113.5")
+        self.assertIn(("internal", "/event/journee-2026-125"), barre.maintenance)
+
+    def test_scanner_compte_une_fois_pour_la_detection(self):
+        barre = self.module.StatusBar()
+        for n in range(self.module.PROBE_PATHS + 3):
+            self.observer(barre, requete(404, f"/wp-admin/{n}.php", "198.51.100.7"), "198.51.100.7")
+        self.assertIn("198.51.100.7", barre.probe_ips)
+        self.assertEqual(barre.attack_percent(), 98)
+        self.assertEqual(barre.health(), 100)
+        self.assertEqual(barre.to_fix(), 0)
+
+    def test_quelques_chemins_inexistants_ne_font_pas_un_scanner(self):
+        barre = self.module.StatusBar()
+        for n in range(self.module.PROBE_PATHS - 1):
+            self.observer(barre, requete(404, f"/page-{n}", "198.51.100.8"), "198.51.100.8")
+        self.assertEqual(barre.probe_ips, set())
+        self.assertEqual(barre.attack_percent(), 100)
+
+    def test_meme_page_repetee_ne_fait_pas_un_scanner(self):
+        barre = self.module.StatusBar()
+        for _ in range(20):
+            self.observer(barre, requete(404, "/wp-login.php", "198.51.100.9"), "198.51.100.9")
+        self.assertEqual(barre.probe_ips, set())
+
+    def test_5xx_et_lenteur_baissent_la_sante_seulement(self):
+        barre = self.module.StatusBar()
+        barre.e5 += 1
+        barre.note_cause("5xx", "500 /x 1.2.3.4")
+        self.assertEqual(barre.health(), 98)
+        self.assertEqual(barre.attack_percent(), 100)
+
+    def test_penalties_groupes(self):
+        barre = self.module.StatusBar()
+        barre.e5 += 1
+        barre.sqli += 1
+        self.assertEqual(barre.penalties("health"), {"5xx": 2, "slow": 0})
+        self.assertEqual(barre.penalties("attack"), {"SQLi": 3, "banned": 0, "4xx": 0.0, "probe": 0})
+
+    def test_remise_a_zero_efface_les_scans(self):
+        barre = self.module.StatusBar()
+        for n in range(self.module.PROBE_PATHS):
+            self.observer(barre, requete(404, f"/x{n}", "198.51.100.10"), "198.51.100.10")
+        barre.reset()
+        self.assertEqual(barre.probe_ips, set())
+        self.assertEqual(barre.attack_percent(), 100)
+
+    def test_affichage_des_deux_pourcentages(self):
+        barre = self.module.StatusBar()
+        barre.banned.add("1.2.3.4")
+        texte = "".join(part for part, _ in barre.pieces())
+        self.assertIn("100 %", texte)
+        self.assertIn("98 %", texte)
+
+    def test_liste_a_corriger_du_detail(self):
+        barre = self.module.StatusBar()
+        self.observer(barre, requete(404, "/event/journee-2026-125", "203.0.113.5", referer="https://www.rencontres-linux.quebec/"), "203.0.113.5")
+        texte = "\n".join(barre.maintenance_lines())
+        self.assertIn("/event/journee-2026-125", texte)
+        self.assertIn("1", texte)
+
+
+if __name__ == "__main__":
+    unittest.main()

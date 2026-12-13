@@ -2093,6 +2093,27 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.254.20261212.203331 - Two percentages (site health, attack detection) and a count of what to fix on the site
+
+- Title: the health percentage follows the site only; attacks have their own percentage; 404 of listed pages and Odoo errors are counted apart, with no points.
+- Reason for the request: a 499 (client left before the answer) and a broken link on our own site lowered the health, and a scanner lowered it in the same way as a server failure. The administrator asked for one percentage for the site and one for attack detection, and for a count of the problems to fix on the site (detail with key *).
+- Changes:
+  - app-log-live.py: penalties(group) keeps the causes of one percentage; cause_group() puts 5xx, slow requests, stopped services and the firewall in "health", all other causes in "attack".
+  - app-log-live.py: health() is the health only; new attack_percent() (SQL injection 3 points, banned address 2 each, scanner 2 each, other hostile 4xx 0.1 each); new to_fix() (404 of listed pages plus Odoo errors, no points).
+  - app-log-live.py: 499 costs nothing (new counter e499).
+  - app-log-live.py: a 404 on a page listed in the sitemap is counted by URL and by origin of the link (note_maintenance: internal when the referer is a relative link or our domain, external otherwise); no points.
+  - app-log-live.py: an address that asks PROBE_PATHS (5) distinct URLs that never existed is a scanner (note_probe): 2 points once, listed as a cause "probe".
+  - app-log-live.py: the status bar shows "health state", "attack detection" and "to fix"; key * (health history) lists the URLs to fix under the history (maintenance_lines()).
+  - app-log-live.py: the health history (key *) follows the health only; bans and scans no longer appear in it.
+  - lang/app-log-live.fr.po: French strings of the new items.
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: new tests (11).
+  - nginx-tools-tests/test_app_log_live_services.py: the tests of the health history now use 5xx (a health cause); bans are tested as attacks only.
+- Bugs fixed: none.
+- Guards and edge cases: the probe table is emptied beyond PROBE_TABLE_MAX addresses; the URLs to fix are capped at MAINTENANCE_MAX; the table of scans is cleared by reset (Ctrl-T, g); an empty or "-" referer counts as external; the 404 of an address that is also a link preview (link_preview) or a test of this server stays without points; the 403 answered to refused robots stays without points.
+- Limits: the slow requests still use the time measured by nginx for lines that were not merged with the Odoo log (--log-merge); the client part of the wait is not separated for them yet.
+- Checks: test_app_log_live_deux_pourcentages (11 tests) OK; test_app_log_live_propres_sondes, test_app_log_live_services, test_app_log_live_pare_feu, test_app_log_live_ban, test_app_log_live_fail2ban OK; test_docs OK; test_i18n: the failure on app-log-check is the same on main.
+- Action required: none. The status bar now shows three figures instead of one percentage; the key * lists the URLs to fix.
+
 ### 1.253.20261210.200828 - Former names --systemd-install and --systemd-remove removed
 
 - Reason: the administrator asked to remove the --systemd-* aliases (2026-12-10: "tu peux enlever les alias sur --systemd-*").

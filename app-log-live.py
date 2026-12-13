@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.253.20261210.200828"
+__version__ = "1.254.20261212.203331"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7514,6 +7514,17 @@ SQLI_RE = re.compile(r"union(?:\s|\+|/\*.*?\*/|%20)+(?:all(?:\s|\+|%20)+)?select
 
 
 STATUS_SLOW_S = 9.0            # 1.119: only the requests slower than this (seconds) change the colour of the status bar
+PROBE_PATHS = 5                # 1.254: distinct URLs that never existed, asked by one address, that make it a scanner
+PROBE_TABLE_MAX = 50000        # 1.254: addresses remembered for the scans (the table is emptied beyond it)
+MAINTENANCE_MAX = 500          # 1.254: distinct URLs remembered among the 404 of listed pages
+REFERER_RE = re.compile(r'"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s[^"]*" \d{3} \S+ "([^"]*)"')     # 1.254: the referer of an nginx line
+HEALTH_CAUSES = ("5xx", "slow", "service", "firewall")     # 1.254: the causes of penalties() that lower the health of the site (the others: attack_percent())
+
+
+def cause_group(cause):
+    """1.254: "health" (the site fails or is slow or a service is stopped) or "attack" (hostile requests), for a key of penalties()."""
+    name = cause if isinstance(cause, str) else cause[0]
+    return "health" if name in HEALTH_CAUSES else "attack"
 
 
 def criticite(valeur, jaune, rouge):
@@ -7554,6 +7565,10 @@ class StatusBar:
         self.sqli = self.e4 = self.e5 = self.slow = 0
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
         self.preview_404 = 0                                        # 1.206: 404 of a link preview walk (Telegram...): no penalty
+        self.e499 = 0                                               # 1.254: 499 (client closed the connection): no penalty, not a problem
+        self.probe_paths = {}                                       # 1.254: per address, the distinct URLs never listed that it asked (a scan)
+        self.probe_ips = set()                                      # 1.254: addresses that asked PROBE_PATHS such URLs: 2 points each, once
+        self.maintenance = collections.Counter()                    # 1.254: (internal or external, URL) of the 404 on listed pages: to fix on the site, no points
         self.bots403 = 0                                                       # 1.130: 403 answered to the bots refused by policy
         self.codes = collections.Counter()               # 1.124: 4xx and 5xx answers by code (403, 404, 500...)
         self.slow_max = 0.0
@@ -7603,15 +7618,21 @@ class StatusBar:
                     if is_disabled(request.group(1)):                                 # 1.143: refused on purpose: no penalty
                         self.disabled_404 += 1
                         counted = False
-                    elif SITEMAP is not None and SITEMAP.paths is not None:          # 1.142: listed = important; any other = never existed
+                    elif SITEMAP is not None and SITEMAP.paths is not None:          # 1.142: listed = a page to fix on the site; any other = never existed
                         if SITEMAP.listed(request.group(1)):
-                            self.gone_404 += 1
+                            self.gone_404 += 1                                       # 1.254: to fix on the site (maintenance), not an attack, no points
+                            self.note_maintenance(L, request.group(1))
+                            problem = counted = False
                         elif link_preview(L):                                        # 1.206: a link preview walk (Telegram...): no penalty, not a problem address
                             self.preview_404 += 1
                             problem = counted = False
                         else:
-                            self.unknown_404 += 1
+                            self.unknown_404 += 1                                    # 1.254: a scan if one address asks many such URLs (see note_probe)
                             counted = False
+                            self.note_probe(ip, request.group(1))
+                if code == 499:                                                     # 1.254: the client left before the answer: not a problem of the site nor an attack
+                    self.e499 += 1
+                    problem = counted = False
                 if counted:
                     self.note_cause("4xx", f"{code} {request.group(1)} {ip or '-'}")  # 1.233: shown by the health history (key z)
             elif code >= 500:
@@ -7640,6 +7661,8 @@ class StatusBar:
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar."""
         groups = [
             [(TR("health state") + " ", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
+            [(TR("attack detection") + " ", None), (f"{self.attack_percent()} %", "32" if self.attack_percent() >= 90 else "33" if self.attack_percent() >= 70 else "31")],     # 1.254
+            [(TR("to fix") + " ", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
             [(TR("SQLi attacks") + " ", None), (f"{self.sqli}", criticite(self.sqli, 1, 5))],
             self.codes_pieces(400, self.e4),
             self.codes_pieces(500, self.e5),
@@ -7689,14 +7712,27 @@ class StatusBar:
         1.226: each stopped service of the health (nginx, Odoo, PostgreSQL, BigBlueButton services) takes points, read every SERVICES_TTL seconds.
         1.232: 10 points at the stop, then 10 more every SERVICE_STEP seconds it stays stopped (see penalties()).
         1.227: the causes and their points are listed by penalties().
+        1.254: the health counts only the site itself (5xx, slow requests, stopped services, firewall); the attacks have their own
+        percentage (attack_percent()), and the 404 on listed pages are to fix on the site (to_fix()), with no points.
         Reset by Ctrl-T and g, like the other counters."""
-        return max(0, round(100 - sum(self.penalties().values())))
+        return max(0, round(100 - sum(self.penalties("health").values())))
 
-    def penalties(self):
+    def attack_percent(self):
+        """1.254: detection of hostile requests, out of 100 %: SQL injection attempts (3 points), banned addresses (2 each), scanners
+        (2 each, see note_probe), other hostile 4xx such as 400, 403 or 429 (0.1 each). The 499 and the 404 of listed pages take none."""
+        return max(0, round(100 - sum(self.penalties("attack").values())))
+
+    def to_fix(self):
+        """1.254: problems to fix, with no points: 404 on pages listed in the sitemap (a broken link or a deleted page) and Odoo errors."""
+        return sum(self.maintenance.values()) + self.odoo_err
+
+    def penalties(self, group=None):
         """1.227: the points taken off the health, by cause: {"SQLi": ..., "5xx": ..., "4xx": ..., "banned": ..., "slow": ..., ("service", NAME): 10}.
-        The same causes and the same points as before 1.227 (the services: 1.226)."""
-        never = self.unknown_404 + self.disabled_404 + self.preview_404     # 1.142: 404 on URLs never in the sitemap (attacks), 1.143: refused on purpose, 1.206: link previews: no penalty
-        out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow}
+        The same causes and the same points as before 1.227 (the services: 1.226).
+        1.254: group "health" or "attack" keeps only the causes of that percentage (see cause_group())."""
+        never = self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.e499     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
+        out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow,
+               "probe": 2 * len(self.probe_ips)}                            # 1.254: a scanner: 2 points once per address, whatever the number of URLs it asked
         since, now = services_down_since(), time.time()
         for name in services_down_names():                                  # 1.226: 10 points per stopped service; 1.232: 10 more every SERVICE_STEP s
             elapsed = max(0.0, now - since.get(name, now))
@@ -7704,6 +7740,44 @@ class StatusBar:
         fw_since = firewall_down_since()                                    # 1.237: inactive firewall: 10 points at once, then 10 more every FIREWALL_STEP s
         if fw_since is not None:
             out[("firewall", "inactive")] = 10 * (1 + int(max(0.0, now - fw_since) // FIREWALL_STEP))
+        if group is None:
+            return out
+        return {cause: points for cause, points in out.items() if cause_group(cause) == group}
+
+    def note_probe(self, ip, url):
+        """1.254: an address that asks PROBE_PATHS distinct URLs that never existed is a scanner: its 2 points are taken once, and
+        the problem is listed (key *) with the first URL that made it so."""
+        if not ip or ip in self.probe_ips:
+            return
+        if len(self.probe_paths) > PROBE_TABLE_MAX:                         # memory: the addresses seen are forgotten when there are too many
+            self.probe_paths.clear()
+        seen = self.probe_paths.setdefault(ip, set())
+        if len(seen) < PROBE_PATHS:
+            seen.add(url)
+        if len(seen) >= PROBE_PATHS:
+            self.probe_ips.add(ip)
+            self.note_cause("probe", f"{len(seen)} URLs absentes, scan ({url}) {ip}")
+            self.probe_paths.pop(ip, None)
+
+    def note_maintenance(self, L, url):
+        """1.254: a 404 on a page listed in the sitemap, counted by URL and by where the link comes from: internal (a page of the
+        site, a relative link or our domain as referer) or external (another site, or no referer)."""
+        referer = REFERER_RE.search(L.text or "")
+        ref = referer.group(1) if referer else "-"
+        internal = ref.startswith("/") or bool(RLQ_DOMAIN_RE.search(ref))
+        key = ("internal" if internal else "external", url)
+        if key in self.maintenance or len(self.maintenance) < MAINTENANCE_MAX:
+            self.maintenance[key] += 1
+
+    def maintenance_lines(self):
+        """1.254: the lines of the * key under the health history: what to fix on the site, the most frequent first."""
+        out = [color_code("1;36", TR("──── To fix on the site: {n} ────").format(n=self.to_fix()))]
+        if not self.maintenance:
+            out.append("  " + TR("No 404 on a page of the sitemap."))
+        for (kind, url), count in self.maintenance.most_common():
+            label = TR("internal link") if kind == "internal" else TR("external or unknown link")
+            out.append(f"  {count:6d}  {label:24}  {url}")
+        out.append("  " + TR("Odoo errors logged: {n}").format(n=self.odoo_err))
         return out
 
     def top_ips(self):
@@ -8297,7 +8371,7 @@ class HealthHistory:
         """The entry written by this change, or None when the percentage did not change.
         1.233: each entry also has the problems read since the previous change, by cause (the addresses, the codes and URLs...)."""
         when = when or time.time()
-        current, health = status.penalties(), status.health()
+        current, health = status.penalties("health"), status.health()          # 1.254: the history follows the health only
         if self.health is None:
             self.seen_seq = status.cause_seq
         if self.health is None or health == self.health:
@@ -10584,7 +10658,7 @@ def follow(cmd, people, resolver, options, output):
             if code:
                 write_out(["  " + TR("No daily log for this day (key #).")])
         elif key_value == "healthhistory":                   # 1.227: z key - the changes of the health percentage, with the date, time and causes
-            write_out(health_history.lines(status.health(), health_name))
+            write_out(health_history.lines(status.health(), health_name) + [""] + status.maintenance_lines())     # 1.254: the problems to fix are listed under the history
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
             answer = ask(TR("Alert history: number of days (Enter = 7, Ctrl-C = cancel): "))
             if answer is None:

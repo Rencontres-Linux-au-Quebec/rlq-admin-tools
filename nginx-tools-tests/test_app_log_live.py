@@ -3903,9 +3903,11 @@ class AppLogLive120(unittest.TestCase):
         sb = self.m.StatusBar()
         self.assertEqual(sb.health(), 100)
         sb.sqli, sb.e5, sb.e4, sb.banned, sb.slow = 2, 1, 10, {"1.2.3.4"}, 3
-        self.assertEqual(sb.health(), 100 - (6 + 2 + 1 + 2 + 3))
+        # 1.254: the health counts the site (5xx 2, slow 3); the attacks have their own percentage (SQLi 6, banned 2, 4xx 1)
+        self.assertEqual(sb.health(), 100 - (2 + 3))
+        self.assertEqual(sb.attack_percent(), 100 - (6 + 2 + 1))
         sb.reset()
-        self.assertEqual((sb.health(), sb.sql_max, sb.odoo_err), (100, 0, 0))
+        self.assertEqual((sb.health(), sb.attack_percent(), sb.sql_max, sb.odoo_err), (100, 100, 0, 0))
 
     def test_120_barre_d_etat_contient_les_nouveaux_compteurs(self):
         sb = self.m.StatusBar()
@@ -4303,19 +4305,23 @@ class AppLogLive142(unittest.TestCase):
                 self.assertLess(entete.index("RL"), entete.index("OS"))
 
     def test_142_404_listee_comptee_inconnue_non_comptee(self):
-        """Pourcentage de santé (barre d'état) : une page du sitemap qui répond 404 le baisse ; une URL absente du sitemap (attaque) ne le baisse pas."""
+        """1.254: a page of the sitemap that answers 404 is to fix on the site (to_fix), not a point off the health; the URLs that never
+        existed, asked by one address, are a scan: 2 points off the attack detection, not the health."""
         m = self.m
         m.SITEMAP = self.Fixe({"/about-us"})
         barre = m.StatusBar()
-        for _ in range(30):                                  # 30 x 0.1 point = 3 points off
+        for _ in range(30):
             barre.observe(m.Line(self.ligne_nginx("/about-us")), None, 0.0, "4.4.4.4")
         self.assertEqual(barre.gone_404, 30)
+        self.assertEqual(barre.to_fix(), 30)
         sante_avant = barre.health()
-        self.assertEqual(sante_avant, 97)
+        self.assertEqual(sante_avant, 100)
+        self.assertEqual(barre.attack_percent(), 100)
         for i in range(40):
             barre.observe(m.Line(self.ligne_nginx(f"/wp-login-{i}.php")), None, 0.0, "4.4.4.5")
         self.assertEqual(barre.unknown_404, 40)
         self.assertEqual(barre.health(), sante_avant)
+        self.assertEqual(barre.attack_percent(), 98)
 
 
 class AppLogLive143(unittest.TestCase):

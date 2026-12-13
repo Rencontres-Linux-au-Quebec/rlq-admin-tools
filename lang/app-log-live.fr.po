@@ -4017,3 +4017,25 @@ msgstr " ? [o] oui  [N] non, le suivi continue  (Ctrl-C à nouveau = quitter) : 
 
 msgid " » : 0, 1, 2 or n."
 msgstr " » : 0, 1, 2 ou n."
+
+# 1.254: two percentages (health, attack detection) and the count of what to fix on the site (key *)
+msgid "attack detection"
+msgstr "détection d'attaques"
+
+msgid "to fix"
+msgstr "à corriger"
+
+msgid "──── To fix on the site: {n} ────"
+msgstr "──── À corriger sur le site : {n} ────"
+
+msgid "No 404 on a page of the sitemap."
+msgstr "Aucun 404 sur une page du sitemap."
+
+msgid "internal link"
+msgstr "lien interne"
+
+msgid "external or unknown link"
+msgstr "lien externe ou inconnu"
+
+msgid "Odoo errors logged: {n}"
+msgstr "erreurs Odoo consignées : {n}"

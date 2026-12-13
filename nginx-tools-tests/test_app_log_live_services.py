@@ -417,21 +417,22 @@ class DetailDuPourcentage(unittest.TestCase):
         self.module._SERVICES_HEALTH.update(self.origine)
 
     def test_adresse_bannie_nommee_dans_la_baisse(self):
+        """1.254: the health history follows the health only: the 5xx of an address name it; a ban is an attack (see test_ban_pese_sur_attaque)."""
         barre, historique = self.module.StatusBar(), self.module.HealthHistory()
         historique.observe(barre)
-        barre.note_cause("banned", "1.2.3.4")
-        barre.banned.add("1.2.3.4")
+        barre.e5 += 1
+        barre.note_cause("5xx", "500 /api/x 1.2.3.4")
         entree = historique.observe(barre)
         self.assertEqual((entree[1], entree[2]), (100, 98))
-        self.assertEqual(entree[4], {"banned": ["1.2.3.4"]})
+        self.assertEqual(entree[4], {"5xx": ["500 /api/x 1.2.3.4"]})
         lignes = self.module.HealthHistory.entry_text(entree).split("\n")
         self.assertIn("1.2.3.4", lignes[1])
 
     def test_seules_les_nouvelles_causes_a_chaque_baisse(self):
         barre, historique = self.module.StatusBar(), self.module.HealthHistory()
         historique.observe(barre)
-        barre.note_cause("banned", "1.2.3.4")
-        barre.banned.add("1.2.3.4")
+        barre.e5 += 1
+        barre.note_cause("5xx", "500 /api/a 1.2.3.4")
         historique.observe(barre)
         barre.e5 += 1
         barre.note_cause("5xx", "500 /api/x 9.9.9.9")
@@ -452,8 +453,8 @@ class DetailDuPourcentage(unittest.TestCase):
     def test_lignes_du_z_montrent_le_detail(self):
         barre, historique = self.module.StatusBar(), self.module.HealthHistory()
         historique.observe(barre)
-        barre.note_cause("banned", "1.2.3.4")
-        barre.banned.add("1.2.3.4")
+        barre.e5 += 1
+        barre.note_cause("5xx", "500 /api/x 1.2.3.4")
         historique.observe(barre)
         texte = "\n".join(historique.lines(98))
         self.assertIn("1.2.3.4", texte)
@@ -464,26 +465,27 @@ class DetailDuPourcentage(unittest.TestCase):
         barre, historique = self.module.StatusBar(), self.module.HealthHistory()
         historique.observe(barre)
         for url in ("/aws_credentials", "/access.log"):
-            barre.e4 += 10
-            barre.note_cause("4xx", f"429 {url} 34.76.15.11")
-        barre.e4 += 10
-        barre.note_cause("4xx", "400 / 183.204.62.121")
+            barre.e5 += 10
+            barre.note_cause("5xx", f"500 {url} 34.76.15.11")
+        barre.e5 += 10
+        barre.note_cause("5xx", "500 / 183.204.62.121")
         entree = historique.observe(barre)
         noms = {"34.76.15.11": "11.15.76.34.bc.googleusercontent.com [34.76.15.11]"}
         detail = self.module.HealthHistory.entry_text(entree, noms.get).split("\n")[1]
-        self.assertIn("11.15.76.34.bc.googleusercontent.com [34.76.15.11] : 429 /aws_credentials, 429 /access.log ; 183.204.62.121 : 400 /", detail)
+        self.assertIn("11.15.76.34.bc.googleusercontent.com [34.76.15.11] : 500 /aws_credentials, 500 /access.log ; 183.204.62.121 : 500 /", detail)
         self.assertEqual(detail.count("34.76.15.11]"), 1)
         lignes = "\n".join(historique.lines(97, noms.get))
-        self.assertIn("googleusercontent.com [34.76.15.11] : 429 /aws_credentials", lignes)
+        self.assertIn("googleusercontent.com [34.76.15.11] : 500 /aws_credentials", lignes)
 
-    def test_243_bannie_nommee(self):
+    def test_ban_pese_sur_attaque_pas_sur_sante(self):
+        """1.254: a ban lowers the attack detection only; the health and the health history do not move."""
         barre, historique = self.module.StatusBar(), self.module.HealthHistory()
         historique.observe(barre)
         barre.note_cause("banned", "165.232.123.159")
         barre.banned.add("165.232.123.159")
-        entree = historique.observe(barre)
-        texte = self.module.HealthHistory.entry_text(entree, lambda ip: f"DigitalOcean, LLC (org) [{ip}]")
-        self.assertIn("adresses bannies -2 : DigitalOcean, LLC (org) [165.232.123.159]", texte.replace("banned addresses", "adresses bannies"))
+        self.assertEqual(barre.attack_percent(), 98)
+        self.assertEqual(barre.health(), 100)
+        self.assertIsNone(historique.observe(barre))
 
     def test_243_adresse_jamais_coupee(self):
         """1.243 : un détail trop long est coupé dans l'URL, jamais dans l'adresse (« 57. » ne pouvait pas être nommée)."""
