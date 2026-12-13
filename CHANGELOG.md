@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.158.20261212.221602 - Ruff: f-strings without placeholders removed in test_attack_daily_report.py
+
+- Title: two f-strings without placeholders turned into plain strings (ruff F541).
+- Reason for the request: run-all.sh step 3 (ruff) reported two F541 errors on nginx-tools-tests/test_attack_daily_report.py, lines 157 and 158.
+- Changes: nginx-tools-tests/test_attack_daily_report.py (test_ssh_echecs_comptes); doc/nginx-tools.version.
+- Bugs fixed: symptom: ruff step failed on the Python analysis. Diagnosis: the prefix f was on lines with no placeholder. Fix: prefix removed; the strings are unchanged.
+- Guards and edge cases: none (no change to attack-daily-report.py).
+- Checks performed: ruff check --select F on the file: all checks passed.
+- Action required: none.
+
 ### 1.157.20261212.132839 - Test suite: six failing checks fixed (timeouts, English catalogue, HSTS, Odoo login reads)
 
 - Title: six failing tests of run-all.sh fixed (Ctrl+C timeouts, English catalogue, HSTS block, journal read count).
@@ -1409,6 +1419,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 2.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## app-log-check.py
+
+### 2.36.20261212.221602 - Catalogue: explanation of access refusals updated for the per-day grouping
+
+- Title: French catalogue entry aligned with the 2.35 explanation text.
+- Reason for the request: test_catalogue_de_chaque_programme_python reported a stale entry in lang/app-log-check.fr.po after the 2.35 change.
+- Changes: lang/app-log-check.fr.po (msgid and msgstr of the access refusal explanation: "Details per day, then per user, below."); __version__.
+- Bugs fixed: symptom: the catalogue test failed (run-all.sh, mawk pass). Diagnosis: 2.35 changed the explanation text in app-log-check.py, but the catalogue kept the old msgid. Fix: catalogue entry updated to the code text.
+- Guards and edge cases: the translation is the French of the new text; no code logic changed.
+- Checks performed: test_i18n (36 tests, OK); test_app_log_check (24 tests, OK).
+- Action required: none.
 
 ### 2.35.20261212.135501 - Access refusals grouped by date
 
