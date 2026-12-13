@@ -12032,6 +12032,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.43.20261213.125931 - The reason of an installation failure is kept in the failure file
+
+- Title: when the package installation fails, the failure file and the status carry the reason, so the alert history shows it.
+- Reason for the request: the alert history showed "synchronization failing" with the counter, but not why. The administrator asked for more detail in the history.
+- Changes: ensure_packages() reports the failed installation through echec(), which sets LAST_ERROR (the first line kept in the failure file, shown by --status and read by web-monitor.py). Files: sync-crowdsec-blocklist.sh (SCRIPT_VERSION, ensure_packages), CHANGELOG.md.
+- Bugs fixed: symptom: the status said "ÉCHEC EN COURS" with no cause. Diagnosis: the install error went to stderr only, and the failure file received the generic message "arrêt avec le code 1". Fix: the reason is recorded in LAST_ERROR.
+- Guards and edge cases: the message is the same for the user (red ERREUR line); exit code unchanged (1). The failure file keeps one line, as before.
+- Checks performed: bash -n on the script; diff reviewed (three lines changed). Not run on the YunoHost server from this session.
+- Action required: none beyond installing the new version. The web-monitor.py side (more lines in the history) is in a separate change.
+
 ### 1.42.20261213.125627 - YunoHost: no persistence packages installed, so the synchronisation stops failing
 
 - Title: on a YunoHost server, iptables-persistent and ipset-persistent are no longer installed by the synchronisation.
