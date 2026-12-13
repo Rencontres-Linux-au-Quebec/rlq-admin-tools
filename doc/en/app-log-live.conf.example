@@ -123,6 +123,10 @@
 #RECAP=120
 # --record-max (1.93): minutes after which a test recording (R key) stops by itself (default and maximum: 60; 0 is refused)
 #RECORD_MAX=60
+# REMOVED_PAGES (1.258) / --removed-pages: pages removed from the site on purpose, paths separated by commas (without the domain). A 404 on these pages
+# is a page to fix on the site (key *, "to fix" counter), not an attack, and not counted in the health. Example: /about-us/old-page,/event/old-event
+#REMOVED_PAGES=
+
 # --request-length: show the request length of the nginx lines (rl=) in its own column (j key on the fly)
 #REQUEST_LENGTH=no
 # (1.100) recording needs psql and PostgreSQL access; without root: « sudo -n -u postgres » and « sudo -n » (sudoers, no password)

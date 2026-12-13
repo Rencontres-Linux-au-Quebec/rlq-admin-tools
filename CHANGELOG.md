@@ -2169,6 +2169,18 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.261.20261213.173758 - REMOVED_PAGES in the configuration templates (--config-merge)
+
+- Title: the key REMOVED_PAGES is written in the configuration templates, so that --config-merge adds it to /etc/default/app-log-live.conf.
+- Reason for the request: after a --config-merge the key REMOVED_PAGES did not appear in the file. The templates were not updated with the 1.258 key.
+- Changes:
+  - doc/fr/app-log-live.conf.example and doc/en/app-log-live.conf.example: block REMOVED_PAGES, commented (empty by default), placed in alphabetical order between RECORD_MAX and REQUEST_LENGTH.
+  - doc/conf-history/app-log-live.history: fingerprints of the new templates (python3 apps/_config.py --history app-log-live).
+- Bugs fixed: a key read by the program but missing from its template was not offered by --config-merge. Symptom: REMOVED_PAGES absent from the merged file. Diagnosis: test_cles_modeles failed on app-log-live (fr and en). Correction: the templates now list the key.
+- Guards and edge cases: a merge keeps an active REMOVED_PAGES value (checked: REMOVED_PAGES=/a-propos/vieille is kept); a file without the key receives the commented line #REMOVED_PAGES=. No other program lacked a key of its schema (test_cles_modeles on all programs). No obsolete key to comment out in app-log-live.
+- Checks: test_cles_modeles (6 tests), test_config_commune and test_config_defaut (47 tests, 1 skipped) OK; a real --config-merge on a temporary file checked in both cases.
+- Action required: run --config-merge once (or add REMOVED_PAGES=... by hand in /etc/default/app-log-live.conf).
+
 ### 1.260.20261213.171108 - Key b lists the recommended addresses that are not proposed, with their verdict
 
 - Title: the b key (addresses to ban) also lists the addresses recommended by web-monitor.py that are not proposed, with the verdict of nginx-log-audit.sh --investigate.

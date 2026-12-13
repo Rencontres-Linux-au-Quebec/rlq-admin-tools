@@ -123,6 +123,10 @@
 #RECAP=120
 # --record-max (1.93) : minutes après lesquelles un enregistrement de test (touche R) s'arrête de lui-même (défaut et maximum : 60 ; 0 refusé)
 #RECORD_MAX=60
+# REMOVED_PAGES (1.258) / --removed-pages : pages retirées du site volontairement, chemins séparés par des virgules (sans le domaine). Un 404 sur ces pages
+# est une page à corriger sur le site (touche *, compteur « à corriger »), pas une attaque, et ne compte pas dans la santé. Exemple : /a-propos/ancienne-page,/event/ancien-evenement
+#REMOVED_PAGES=
+
 # --request-length : afficher la longueur de la requête des lignes nginx (rl=) dans sa colonne (touche j à la volée)
 #REQUEST_LENGTH=no
 # (1.100) l'enregistrement exige psql et l'accès PostgreSQL ; sans root : « sudo -n -u postgres » et « sudo -n » (sudoers, sans mot de passe)
