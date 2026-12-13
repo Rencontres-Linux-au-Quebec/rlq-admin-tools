@@ -4,6 +4,19 @@ Version numbers follow `MAJOR.MINOR.YYYYMMDD.HHMMSS` (local time of the change).
 Each program has its own section; the most recent version comes first.
 Earlier history was archived outside this repository when this file was created.
 
+## make-completions.py
+
+### 1.0.20261213.174901 - Bash and zsh completion files for all programs
+
+- Reason for the request: a completion file in /etc/bash_completion.d (bash) and in the zsh site-functions folder for each program of the repository.
+- Changes: new generator completions/make-completions.py; it runs `PROGRAM --help` of the 27 programs (python3 for .py, bash for .sh) in a whitelisted environment (PATH, HOME), reads the options and writes completions/bash/PROGRAM and completions/zsh/_PROGRAM. Options: --check (reports the files to generate again), --install (root: copies to /etc/bash_completion.d and /usr/local/share/zsh/site-functions), --version.
+- New generated files: completions/bash/* (27) and completions/zsh/* (27).
+- New test: nginx-tools-tests/test_completions.py (files up to date, every program has its two files, bash -n valid, no em dash in zsh files).
+- Bugs fixed: none.
+- Guards: typographic characters of the help texts (em dash, ellipsis, curly quotes) are replaced before writing; the help is run with a whitelisted environment so the test environment does not change the result.
+- Checks: bash -n on the 27 bash files; bash completion simulated for nginx-log-audit.sh (--ba, --config); python3 -m unittest test_completions.
+- Action required from the user: as root, run `python3 completions/make-completions.py --install` (or copy the files by hand). For zsh, the folder must be in $fpath; zsh is not installed on the workspace, so zsh files are not tested by a shell.
+
 ## nginx-tools suite (doc/nginx-tools.version)
 
 ### 1.162.20261213.172055 - Test: RDAP organisation of an address block (apps/_reseau.py 1.5)
