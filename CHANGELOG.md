@@ -6445,6 +6445,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.104.20261213.125956 - Alert history keeps three lines of each alert, not only the first
+
+- Title: the alert history (--alert-history, key !) shows the first three lines of each alert, so the cause is visible.
+- Reason for the request: the history showed "synchronization failing" with the counter, and "the tool itself failed" with a version line, but not the reason on the next line.
+- Changes: new function detail_history(lines) (first three non-empty lines, on one line, joined with " | ", 300 characters at most). record_alert_history() uses it. Files: web-monitor.py (detail_history, record_alert_history, __version__), CHANGELOG.md.
+- Bugs fixed: symptom: the history detail was the version banner or the status title only. Diagnosis: record_alert_history() kept lines[0] only. Fix: keep up to three lines.
+- Guards and edge cases: empty or missing lines give "-". Tabs and newlines are replaced, so the TSV keeps one line per alert. Old history lines are not changed. The alert e-mail body is unchanged.
+- Checks performed: detail_history() extracted and run on a multi-line alert, on tabs and newlines, on None and on an empty list. py_compile on web-monitor.py.
+- Action required: none. Existing history lines keep their old format; new alerts show the three lines.
+
 ### 2.103.20261213.123110 - Cause of a failing app-health-check shown in the alert history
 
 - Title: when app-health-check.py fails, the alert history now shows its cause (for example a missing PostgreSQL database), not its version banner.
