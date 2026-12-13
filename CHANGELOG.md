@@ -12032,6 +12032,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.42.20261213.125627 - YunoHost: no persistence packages installed, so the synchronisation stops failing
+
+- Title: on a YunoHost server, iptables-persistent and ipset-persistent are no longer installed by the synchronisation.
+- Reason for the request: on a YunoHost server the synchronisation failed at every run ("ERROR: installation failed for: iptables-persistent ipset-persistent"), 210 failures in a row since 2026-12-05. The administrator also asked that the failure show with "!" in the menu.
+- Changes: new function yunohost_installed() (dpkg check of the yunohost package). ensure_packages() skips iptables-persistent and ipset-persistent when yunohost is installed, as it already did when ufw is installed. Files: sync-crowdsec-blocklist.sh (SCRIPT_VERSION, yunohost_installed, ensure_packages), CHANGELOG.md.
+- Bugs fixed: symptom: "installation failed" at each run, failure counter growing. Diagnosis: YunoHost's yunohost package conflicts with iptables-persistent, so apt refused the install and the script exited with code 1 at step 1. Fix: do not ask apt for the conflicting packages on YunoHost. The same choice is already made by nginx-log-audit.sh (rules kept in memory only).
+- Guards and edge cases: ipset and iptables are still installed when missing. Rules kept in memory only on YunoHost: they are not restored after a reboot unless another mechanism reloads them; the message says so. The ufw branch is unchanged. apt-get --no-remove is still used.
+- Checks performed: bash -n on the script. Syntax of the new branch checked by reading. Not run on a YunoHost server from this session.
+- Action required: after the update, run sync-crowdsec-blocklist.sh once on the YunoHost server to confirm step 1 passes. Check that the rules are reloaded at boot by another mechanism if reboots must keep the blocklist.
+
 ### 1.41.20261211.205337 - Option --uninstall renamed --uninstall-cron
 
 - Title: rename --uninstall to --uninstall-cron, so the name tells what it removes.
