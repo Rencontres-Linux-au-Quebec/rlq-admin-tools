@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.103.20261213.123110"
+__version__ = "2.104.20261213.125956"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4836,6 +4836,12 @@ ALERT_HISTORY_GLOB = "alert-history*.tsv"
 ALERT_KINDS = ("alert", "attack", "odoo", "nginx", "postgresql", "problem", "health")
 
 
+def detail_history(lines):
+    """2.104: the detail kept in the alert history: the first three non-empty lines of the alert, on one line, 300 characters at most."""
+    parts = [re.sub(r"[\t\r\n]+", " ", str(l)).strip() for l in (lines or [])[:3]]
+    return " | ".join(p for p in parts if p)[:300] or "-"
+
+
 def record_alert_history(now, alerts):
     """2.94: every alert of a run goes to STATE_DIR/alert-history.tsv, whether an e-mail is sent or not (rule of the project since
     2026-12-01: the automatic bans need no e-mail, but every decision is kept). Lines older than 6 months are dropped. Never an error."""
@@ -4849,7 +4855,9 @@ def record_alert_history(now, alerts):
         if os.path.exists(path):
             with open(path, encoding="utf-8", errors="replace") as f:
                 kept = [l for l in f if l[:10] >= limit]
-        kept += [f"{stamp}\t{clean(title)}\t{clean(lines[0]) if lines else '-'}\n" for title, lines, _ in alerts]
+        # 2.104: the first three non-empty lines of each alert (not only the first): the cause is often on the second line
+        # (e.g. the reason of a failed installation, after "ÉCHEC EN COURS"). Joined with " | " on one line.
+        kept += [f"{stamp}\t{clean(title)}\t{detail_history(lines)}\n" for title, lines, _ in alerts]
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.writelines(kept)
