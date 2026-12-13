@@ -28,6 +28,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.164.20261213.181910 - Programs renamed with the .sh extension: odoo-sql-maint.sh, rlq-role-run.sh
+
+- Title: odoo-sql-maint becomes odoo-sql-maint.sh; rlq-role-run.sh (see the suite entry of 1.163 for rlq-role-run) is in its own pull request.
+- Reason for the request: consistency of the names: every program ends with .sh; the programs that called the old names are updated.
+- Changes: odoo-sql-maint renamed to odoo-sql-maint.sh (git mv) and its model moved to doc/en and doc/fr; collect-all-advise.sh 1.36 (default path ODOO_SQL_MAINT); linux-scores.py 0.9 (text); admin-menu.sh (program label); .github/workflows/python-package.yml (shellcheck on *.sh); documentation (00, 21, 29, collect-all-advise.conf.example); nginx-tools-tests (test_odoo_sql_maint, test_collect_all_advise, test_conventions); doc/nginx-tools.version.
+- Bugs fixed: none.
+- Guards and edge cases: the configuration file names do not change (/etc/default/odoo-sql-maint.conf, ~/.odoo-sql-maint.conf, /var/backups/odoo-sql-maint, the history file doc/conf-history/odoo-sql-maint.history): an existing installation keeps its settings. The --changelog option reads the section "## odoo-sql-maint.sh".
+- Checks performed: bash -n and py_compile; test_odoo_sql_maint, test_conventions, test_collect_all_advise (see the pull request).
+- Action required: on each server where collect-all-advise.sh runs, the path of odoo-sql-maint in the Odoo containers becomes odoo-sql-maint.sh (the file is copied by the update of the suite); update NGINX_TOOLS_ODOO_SQL_MAINT if it is set to the old path.
+
 ### 1.163.20261213.181851 - --config-merge of every program: alphabetical, including the programs without extension
 
 - Title: rlq.sh --config-merge lists every program of the repository, in alphabetical order; odoo-sql-maint gets --config-merge.
@@ -655,6 +665,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.9.20261213.181910 - Text names odoo-sql-maint.sh
+
+- Title: the report names the renamed program.
+- Reason for the request: see the suite entry of 1.164.
+- Changes: explanatory text of the SQL injection part.
+- Bugs fixed: none.
+- Checks performed: py_compile.
+- Action required: none.
+
 ### 0.8.20261209.065633 - Help of --report-err in both languages
 
 - Title: "rapport d'erreurs à copier-coller à la fin / error report to copy and paste at the end".
@@ -1066,7 +1085,17 @@ Earlier history was archived outside this repository when this file was created.
   - Not verified here: the dialog window itself (dialog could not be installed in the test environment).
 - Action required: run admin-menu.sh once on a terminal. If dialog is missing, answer o to install it; then check the window menu. No other action.
 
-## odoo-sql-maint
+## odoo-sql-maint.sh
+
+### 1.12.20261213.181910 - Renamed odoo-sql-maint.sh
+
+- Title: the program carries the .sh extension, like the others.
+- Reason for the request: consistency of the names (see the suite entry of 1.164).
+- Changes: odoo-sql-maint renamed to odoo-sql-maint.sh; PROGRAM is odoo-sql-maint.sh (the --version output and the --changelog section); the configuration files keep their names: /etc/default/odoo-sql-maint.conf, ~/.odoo-sql-maint.conf, and the default model of --config-merge (doc/en and doc/fr, odoo-sql-maint.conf.example).
+- Bugs fixed: none.
+- Guards and edge cases: the export directory /var/backups/odoo-sql-maint is unchanged.
+- Checks performed: bash -n; test_odoo_sql_maint.
+- Action required: update the calls of odoo-sql-maint in your scripts to odoo-sql-maint.sh.
 
 ### 1.11.20261213.181112 - --config-merge, and its default model in doc/en and doc/fr
 
@@ -1669,6 +1698,16 @@ Earlier history was archived outside this repository when this file was created.
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.36.20261213.181910 - Default path of odoo-sql-maint.sh
+
+- Title: the Odoo containers get odoo-sql-maint.sh (the renamed program).
+- Reason for the request: see the suite entry of 1.164.
+- Changes: ODOO_SQL_MAINT and NGINX_TOOLS_ODOO_SQL_MAINT default to /opt/rlq-admin-tools/odoo-sql-maint.sh; comments updated.
+- Bugs fixed: none.
+- Guards and edge cases: NGINX_TOOLS_ODOO_SQL_MAINT still overrides the path.
+- Checks performed: bash -n; test_collect_all_advise (see the pull request).
+- Action required: none if the path is not overridden in /etc/default/collect-all-advise.conf.
 
 ### 1.35.20261213.121820 - SQL injection criteria: 200 answers counted, lone apostrophes ignored
 

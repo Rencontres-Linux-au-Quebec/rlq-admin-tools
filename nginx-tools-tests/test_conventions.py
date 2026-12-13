@@ -125,7 +125,7 @@ class Conventions(EnvTest):
 
 class VersionAuDemarrage(EnvTest):
     """Every program prints its name and its version as the FIRST line of a run (--help included); --version prints the version once."""
-    AUTRES = ("nginx-link-page.sh", "odoo-sql-maint")          # programs outside PROGRAMMES that follow the same rule
+    AUTRES = ("nginx-link-page.sh", "odoo-sql-maint.sh")          # programs outside PROGRAMMES that follow the same rule
 
     def test_premiere_ligne_nom_et_version(self):
         for name in list(PROGRAMMES) + list(self.AUTRES):

@@ -240,7 +240,7 @@ description() {
         odoo-chat-post.py) t "Messages dans les canaux de discussion Odoo" "Messages to Odoo discussion channels" ;;
         odoo-docs.py) t "Publication de la documentation dans Odoo" "Publish the documentation into Odoo" ;;
         odoo-mail-retry.py) t "Courriels Odoo non envoyés" "Unsent Odoo e-mails" ;;
-        odoo-sql-maint) t "Requêtes SQL de maintenance Odoo" "Odoo maintenance SQL queries" ;;
+        odoo-sql-maint.sh) t "Requêtes SQL de maintenance Odoo" "Odoo maintenance SQL queries" ;;
         odoo-update-module.sh) t "Mise à jour des modules Odoo" "Odoo module update" ;;
         odoo-warmup.py) t "Préchauffage du cache Odoo" "Odoo cache warm-up" ;;
         sync-crowdsec-blocklist.sh) t "Synchronisation de la liste CrowdSec" "CrowdSec blocklist sync" ;;

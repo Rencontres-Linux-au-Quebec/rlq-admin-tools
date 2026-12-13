@@ -8,8 +8,8 @@
 # Full text: https://www.gnu.org/licenses/agpl-3.0.html
 # ========================================================================================================================
 #
-# odoo-sql-maint - menu-driven runner for maintenance SQL queries on an Odoo PostgreSQL database.
-# odoo-sql-maint - lanceur de menu pour les requetes SQL de maintenance sur une base PostgreSQL d'Odoo.
+# odoo-sql-maint.sh - menu-driven runner for maintenance SQL queries on an Odoo PostgreSQL database.
+# odoo-sql-maint.sh - lanceur de menu pour les requetes SQL de maintenance sur une base PostgreSQL d'Odoo.
 #
 # Every query runs inside a transaction: COMMIT for a real run, ROLLBACK for a dry run. Destructive queries ask for
 # confirmation and are refused on databases whose name matches PROD_PATTERN unless --yes is given.
@@ -24,12 +24,12 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.11.20261213.181112"
+__version__="1.12.20261213.181910"
 
 set -u
 set -o pipefail
 
-PROGRAM="odoo-sql-maint"
+PROGRAM="odoo-sql-maint.sh"
 SCRIPT_PATH="$(readlink -f "$0")"
 SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
 
@@ -824,7 +824,7 @@ list_queries() {
   done
 }
 
-# Prints only this program's section of CHANGELOG.md ("## odoo-sql-maint"), version numbers in colour.
+# Prints only this program's section of CHANGELOG.md ("## odoo-sql-maint.sh"), version numbers in colour.
 show_changelog() {
   local file="" candidate
   for candidate in \
@@ -945,7 +945,7 @@ main() {
   case "$ACTION" in
     version)   printf '%s %s\n' "$PROGRAM" "$__version__"; return 0 ;;
     config-merge)   # 1.11: --config-merge, same rule as the other programs (apps/_config.py, before any configuration is read)
-      python3 "$SCRIPT_DIR/apps/_config.py" --merge odoo-sql-maint --lang "${CLI_LANG:-fr}" ${CONFIG_OVERRIDE:+--config "$CONFIG_OVERRIDE"}
+      python3 "$SCRIPT_DIR/apps/_config.py" --merge odoo-sql-maint.sh --lang "${CLI_LANG:-fr}" ${CONFIG_OVERRIDE:+--config "$CONFIG_OVERRIDE"}
       return $? ;;
     changelog) show_changelog; return $? ;;
   esac

@@ -86,5 +86,5 @@ every option commented (its default value). See `linux-scores.conf.example`.
 
 - nginx rotates its logs about every 18 days; the other logs keep more, depending on the collection.
 - A clean score does not prove that an application is not injectable: only the PostgreSQL side (`sqli-investigate.py`,
-  `odoo-sql-maint`) can show it.
+  `odoo-sql-maint.sh`) can show it.
 - The penalties are a heuristic: they are written in the code and in the method of the report.
