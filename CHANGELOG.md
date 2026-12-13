@@ -266,6 +266,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.42.20261213.184054 - Docker score: -15 when a container cannot restart
+
+- Title: an image whose container keeps restarting loses 15 points in its Docker score.
+- Reason for the request: the administrator asked that an image failing to restart lose points (docker ps showed keycloak with the state "Restarting (2)").
+- Changes: pve-security-audit.py: DOCKER_PROBE also lists the images of the containers in the "restarting" state (RESTART lines); collect_docker marks these images ("restarting"); docker_image_score subtracts DOCKER_RESTART_POINTS (15) once per image, added to the vulnerability deductions; label dscore_restart_failed (fr/en). doc/fr and doc/en 24-pve-security-audit.md: the scoring rule.
+- Bugs fixed: none.
+- Safeguards and edge cases: the penalty counts once per image, however many containers of that image restart; an image whose Trivy scan failed has no image score, so the penalty does not apply to it (the machine still shows it as not scanned); the machine security score is unchanged.
+- Checks performed: py_compile; test_pve_security_audit_pointage (6 tests, including the new TestPointageConteneurQuiRedemarreMal): 85 for a restarting image without vulnerability, 73 with 2 fixable critical and 1 open critical.
+- Action required: none.
+
 ### 1.41.20261213.111538 - Security score: previous score of each machine and the difference
 
 - Title: the report shows the security score of the last run of each machine, and the difference with the new score (red if worse, green if better).

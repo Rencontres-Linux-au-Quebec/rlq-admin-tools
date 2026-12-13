@@ -58,7 +58,7 @@ Otherwise the machine is **SYSTÈMES À JOUR**. The global verdict is update rec
 * **Services to restart.** The services and processes that still use a file replaced by an update are shown as a table: name, service state, process PID and decision (can be restarted, or the reason of the exclusion).
 * **Security score.** Each machine starts at 100 %, and points are removed (capped per line): 5 per pending security upgrade (cap 30), 1 per other pending upgrade (cap 10), 10 per vulnerability that APT can fix (cap 40), 3 per fix published but not yet offered by APT (cap 15), 3 per open high or critical vulnerability without fix (cap 15), 15 per outdated application (cap 15), 5 when a reboot is required (cap 5). The global score is the mean of the audited machines. 100 % means that nothing is to be done. A stopped guest has no score.
   On a terminal, every percentage is coloured by its value: 100 % bold green, 90 to 99 % green, 75 to 89 % yellow, 50 to 74 % red, below 50 % red on reverse video (table, machines, Docker and global score). The CRITICAL and HIGH severities are coloured too.
-* **Docker images score.** Each image scanned by Trivy has its score out of 100: -5 per fixable critical vulnerability (at most -50), -1 per fixable high vulnerability (at most -30), -2 per critical vulnerability without fix (at most -20). The Docker score of a machine is the mean of its images; it is shown in the table next to the machine score, with the detail of each image in the machine. The global Docker score is the mean of the machines that have images. The machine score is unchanged: it still takes 5 points per image with a fixable critical or high vulnerability.
+* **Docker images score.** Each image scanned by Trivy has its score out of 100: -5 per fixable critical vulnerability (at most -50), -1 per fixable high vulnerability (at most -30), -2 per critical vulnerability without fix (at most -20), -15 when a container of the image cannot restart (Docker state "Restarting", counted once per image). The Docker score of a machine is the mean of its images; it is shown in the table next to the machine score, with the detail of each image in the machine. The global Docker score is the mean of the machines that have images. The machine score is unchanged: it still takes 5 points per image with a fixable critical or high vulnerability.
 
 ## Configuration
 
@@ -160,6 +160,15 @@ Options:
                         Install the pending security updates on the audited targets (apt-get
                         install --only-upgrade); the Proxmox host is upgraded only when named with
                         --only 0; restarts no service and no machine
+  --bbb-update          Mise à jour complète de BigBlueButton d'une VM (--only VMID) : sauvegarde
+                        (bases Docker, fichiers compose, /etc/bigbluebutton et /etc/nginx), puis
+                        bbb-install.sh avec les valeurs BBB_* de la configuration, puis nginx-
+                        hardening.sh --update et bbb-conf --check ; demande confirmation (--yes
+                        sans terminal) / Complete BigBlueButton update of one VM (--only VMID):
+                        backup (Docker databases, compose files, /etc/bigbluebutton and
+                        /etc/nginx), then bbb-install.sh with the BBB_* values of the
+                        configuration, then nginx-hardening.sh --update and bbb-conf --check; asks
+                        for confirmation (--yes without terminal)
   --changelog           Affiche la section du journal des versions de ce programme, puis quitte /
                         Show this program's section of the change log, then exit
   -c, --config FILE     Fichier de configuration unique à lire (remplace les deux fichiers de la
@@ -170,6 +179,13 @@ Options:
                         quitte / Rewrites the configuration file from the NEW default
                         configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then
                         exits
+  --docker-purge N      Efface les images de retour arrière (pve-audit-rollback/*) des anciennes
+                        versions de chaque projet Docker Compose et garde les N plus récentes (N
+                        >= 1) ; les sauvegardes des bases et des fichiers compose sont gardées ;
+                        demande confirmation (--yes sans terminal) / Delete the rollback images
+                        (pve-audit-rollback/*) of the old versions of each Docker Compose project
+                        and keep the N most recent (N >= 1); the backups of the databases and
+                        compose files are kept; asks for confirmation (--yes without terminal)
   --docker-rollback [STAMP]
                         Retour arrière des projets Docker Compose vers la sauvegarde STAMP
                         (AAAAMMJJ-HHMMSS ; sans valeur : la dernière mise à jour ; « list » :
@@ -179,13 +195,6 @@ Options:
                         backup STAMP (YYYYMMDD-HHMMSS; no value: the last update; "list": list the
                         backups): the current state is saved, then images, compose files and
                         database are restored; asks for confirmation (--yes without terminal)
-  --docker-purge N      Efface les images de retour arrière (pve-audit-rollback/*) des anciennes
-                        versions de chaque projet Docker Compose et garde les N plus récentes (N
-                        >= 1) ; les sauvegardes des bases et des fichiers compose sont gardées ;
-                        demande confirmation (--yes sans terminal) / Delete the rollback images
-                        (pve-audit-rollback/*) of the old versions of each Docker Compose project
-                        and keep the N most recent (N >= 1); the backups of the databases and
-                        compose files are kept; asks for confirmation (--yes without terminal)
   --docker-update       Met à jour les conteneurs Docker Compose des cibles (pull puis up -d)
                         après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB,
                         MySQL), de leurs fichiers compose et des images en place ; retour arrière
@@ -195,6 +204,16 @@ Options:
                         compose files and of the current images; automatic rollback when a
                         container does not start again; no image deleted
   --format {text,json}  Format de la sortie sur stdout / Output format on stdout
+  --full-upgrade        Mise à jour complète (apt-get full-upgrade, puis autoremove) des
+                        conteneurs LXC et VM nommés avec --only VMID, puis redémarrage de chacun
+                        depuis l'hôte (pct reboot ou qm reboot) et attente de son retour ; une
+                        machine à la fois, arrêt à la première erreur ; jamais l'hôte ; vérifie
+                        l'espace disque avant ; demande confirmation (--yes sans terminal) /
+                        Complete upgrade (apt-get full-upgrade, then autoremove) of the LXC
+                        containers and VMs named with --only VMID, then reboot of each from the
+                        host (pct reboot or qm reboot) and wait until it is back; one machine at a
+                        time, stops at the first error; never the host; checks the disk space
+                        first; asks for confirmation (--yes without terminal)
   -h, --help            Affiche cette aide / Show this help
   --lang, --language LANG
                         Langue des messages : fr, en ou both (--language : ancien nom, toujours

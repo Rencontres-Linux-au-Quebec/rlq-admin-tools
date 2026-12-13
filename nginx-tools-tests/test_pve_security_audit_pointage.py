@@ -54,3 +54,24 @@ class TestPointageServicesEtPostQuantique(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPointageConteneurQuiRedemarreMal(unittest.TestCase):
+    """1.42: an image whose container keeps restarting (Docker status "Restarting") loses points, once."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pve = load_program()
+
+    def test_redemarrage_en_echec_retire_15_points(self):
+        score, deductions = self.pve.docker_image_score({"restarting": True})
+        self.assertEqual(score, 85)
+        self.assertEqual(deductions, [("dscore_restart_failed", 1, 15, 15)])
+
+    def test_sans_redemarrage_en_echec_pas_de_retrait(self):
+        score, deductions = self.pve.docker_image_score({"restarting": False})
+        self.assertEqual((score, deductions), (100, []))
+
+    def test_redemarrage_en_echec_s_ajoute_aux_vulnerabilites(self):
+        score, _ = self.pve.docker_image_score({"restarting": True, "fixable_critical": 2, "open_critical": 1})
+        self.assertEqual(score, 73)    # 100 - 10 (2 critiques corrigeables) - 2 (1 critique sans correctif) - 15
