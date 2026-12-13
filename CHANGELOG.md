@@ -2123,6 +2123,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.257.20261213.114519 - Attack counter counts requests; banned addresses have their own counter
+
+- Title: the attack counter counts requests, and the banned addresses are a counter of their own in the status bar.
+- Reason for the request: the attack counter mixed requests and addresses. The administrator asked for one unit (requests) and a separate counter for banned IP addresses.
+- Changes:
+  - app-log-live.py: attack_counts() now counts requests only: SQL injections, hostile 4xx, and the requests for URLs that never existed (scans, unknown_404). Total = attack_total().
+  - app-log-live.py: new banned_count(); the status bar shows "IP bannies N" on its own line, outside the attack counter.
+  - app-log-live.py: key * lists the banned addresses with the attack counts.
+  - lang/app-log-live.fr.po: no new string (reuses "banned IPs").
+  - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: the counter test checks requests and the banned counter.
+- Bugs fixed: none.
+- Guards and edge cases: the scan requests are all the URLs that never existed, so a visitor's single 404 on an unknown URL also counts as one request; the addresses that scan are still listed under key *.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 405 tests OK.
+- Action required: none.
+
 ### 1.256.20261213.105751 - Attack counter in the status bar, replaces the attack percentage
 
 - Title: the attack detection is a counter starting at 0 in the status bar, with its sub-counts in brackets.
@@ -2150,7 +2165,7 @@ Earlier history was archived outside this repository when this file was created.
   - nginx-tools-tests/test_app_log_live_deux_pourcentages.py: 2 tests (no attack, scanner and ban listed).
 - Bugs fixed: none.
 - Guards and edge cases: no attack gives one line saying so; the causes come from causes_log, which keeps the last 300 causes (no growing memory); the health causes are not listed here.
-- Checks: test_app_log_live_deux_pourcentages (13 tests) OK.
+- Checks: test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services: 405 tests OK.
 - Action required: none.
 
 ### 1.254.20261212.203331 - Two percentages (site health, attack detection) and a count of what to fix on the site

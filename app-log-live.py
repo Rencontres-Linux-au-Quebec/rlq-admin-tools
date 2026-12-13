@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.256.20261213.105751"
+__version__ = "1.257.20261213.114519"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7522,7 +7522,7 @@ HEALTH_CAUSES = ("5xx", "slow", "service", "firewall")     # 1.254: the causes o
 ATTACK_LABELS = {"SQLi": "SQL injections", "banned": "banned addresses", "4xx": "hostile 4xx (400, 403, 429, 444...)",
                  "probe": "scanners"}     # 1.255: the kinds of attack of attack_lines()
 ATTACK_LINES_MAX = 20          # 1.255: the last attack causes listed under key *
-ATTACK_SHORT = {"SQLi": "SQLi", "banned": "banned IPs", "4xx": "hostile 4xx", "probe": "scanners"}     # 1.256: the sub-counts of the status bar
+ATTACK_SHORT = {"SQLi": "SQLi", "4xx": "hostile 4xx", "probe": "scanners"}     # 1.256: the sub-counts of the status bar (requests)
 
 
 def cause_group(cause):
@@ -7667,7 +7667,8 @@ class StatusBar:
             [(TR("health state") + " ", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
             [(TR("to fix") + " ", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
             [(TR("attacks") + " ", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
-             (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])} {count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: counter, sub-counts in brackets
+             (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])} {count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: requests, sub-counts in brackets
+            [(TR("banned IPs") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],     # 1.257: addresses, a counter of its own
             self.codes_pieces(400, self.e4),
             self.codes_pieces(500, self.e5),
             [(TR("banned") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],
@@ -7790,12 +7791,16 @@ class StatusBar:
         return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.e499)
 
     def attack_counts(self):
-        """1.256: the attacks since the start of the session, by kind: requests for SQL injections and hostile 4xx, addresses for the
-        banned addresses and the scanners."""
-        return [("SQLi", self.sqli), ("banned", len(self.banned)), ("4xx", self.hostile_4xx()), ("probe", len(self.probe_ips))]
+        """1.257: the attack requests since the start of the session, by kind: SQL injections, hostile 4xx, and the requests for
+        URLs that never existed (scans). The banned addresses are counted apart (banned_count())."""
+        return [("SQLi", self.sqli), ("4xx", self.hostile_4xx()), ("probe", self.unknown_404)]
+
+    def banned_count(self):
+        """1.257: the addresses banned since the start of the session, shown as a counter of their own."""
+        return len(self.banned)
 
     def attack_total(self):
-        """1.256: the attack counter shown in the status bar: the sum of attack_counts(), starting at 0."""
+        """1.256: the attack counter shown in the status bar: the number of attack requests (attack_counts()), starting at 0."""
         return sum(count for _, count in self.attack_counts())
 
     def attack_lines(self):
@@ -7803,6 +7808,8 @@ class StatusBar:
         the session, then the last attack causes (address, code, URL). Nothing listed when no attack was seen."""
         out = [color_code("1;36", TR("──── Attacks: {n} ────").format(n=self.attack_total()))]
         counts = {kind: count for kind, count in self.attack_counts() if count}
+        if self.banned_count():
+            counts["banned"] = self.banned_count()
         if not counts:
             out.append("  " + TR("No attack seen since the start of this session."))
             return out

@@ -139,12 +139,16 @@ class DeuxPourcentages(unittest.TestCase):
         self.assertEqual(barre.attack_percent(), 100)
 
     def test_compteur_d_attaques_dans_la_barre(self):
+        """1.257: the attack counter counts requests; the banned addresses have a counter of their own."""
         barre = self.module.StatusBar()
         barre.banned.add("1.2.3.4")
+        for n in range(3):
+            self.observer(barre, requete(404, f"/wp-admin/{n}.php", "198.51.100.7"), "198.51.100.7")
         texte = "".join(part for part, _ in barre.pieces())
-        self.assertIn(self.module.TR("attacks") + " 1", texte)
-        self.assertIn(f"({self.module.TR('SQLi')} 0, {self.module.TR('banned IPs')} 1,", texte)
-        self.assertEqual(barre.attack_total(), 1)
+        self.assertEqual(barre.attack_total(), 3)
+        self.assertIn(self.module.TR("attacks") + " 3", texte)
+        self.assertIn(f"{self.module.TR('scanners')} 3)", texte)
+        self.assertIn(self.module.TR("banned IPs") + " 1", texte)
 
     def test_liste_a_corriger_du_detail(self):
         barre = self.module.StatusBar()
