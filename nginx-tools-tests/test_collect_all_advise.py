@@ -347,12 +347,12 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertFalse(any("5.6.7.8" in ligne for ligne in injections))
         self.assertIn("psycopg2.errors.SyntaxError", membres["odoo-journal.txt"])
         # criterion 2 counts 2 lines: the fake journal answers for both Odoo units (erplibre, erplibre_erplibre)
-        self.assertIn("REQUETES=2 CRITERE1A=1 CRITERE1B=0 CRITERE1=1 CRITERE2=2 CRITERE3=1", membres["verdict.txt"].replace("\n", " "))
+        self.assertIn("REQUETES=2 CRITERE1A=1 CRITERE1B=0 CRITERE1=1 CRITERE2=2 CRITERE3=2", membres["verdict.txt"].replace("\n", " "))
         self.assertIn("VERDICT=REEL", membres["verdict.txt"])
         verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read().splitlines()
         self.assertEqual(len(verdicts), 2, verdicts)                # LXC 101 and 103
         self.assertTrue(all(" REEL " in v for v in verdicts), verdicts)
-        self.assertTrue(all("requetes=2 critere1=1 critere2=2 critere3=1" in v for v in verdicts), verdicts)
+        self.assertTrue(all("requetes=2 critere1=1 critere2=2 critere3=2" in v for v in verdicts), verdicts)
 
     def test_preuves_sqli_aucune_preuve_sans_requete_ni_erreur(self):
         maintenant = datetime.datetime.now(datetime.timezone.utc)
@@ -448,6 +448,33 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("NON_VERIFIE", verdicts)
         self.assertNotIn(" AUCUN ", verdicts)
         self.assertNotIn("VRAIE ATTAQUE", r.stdout)
+
+    def test_preuves_sqli_apostrophe_seule_nest_pas_injection(self):
+        """1.35: an apostrophe (%27) alone in an image name answered 200 is not an injection request."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        dedans = maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")
+        config = self._preuves_sqli(["no row"], ["Nov 28 11:22:02 odoo18 erplibre[1]: started"],
+                                    ['1.2.3.4 - - [%s] "GET /web/image/1-x/D%%C3%%AEner%%20%%27Linux%%27 HTTP/1.1" 200 12 "-" "x"' % dedans])
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("aucune preuve d'attaque", r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        self.assertIn("requetes=0 critere1=0 critere2=0 critere3=0", verdicts)
+
+    def test_preuves_sqli_code_127_nest_pas_aucune(self):
+        """1.35: odoo-sql-maint missing (exit 127) gives NON_VERIFIE, never AUCUN, even with a clean window."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        config = self._preuves_sqli(["x"], [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
+        with open(os.path.join(self.d, "odoo-sql-maint"), "w") as f:
+            f.write("#!/bin/bash\nexit 127\n")
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        self.assertIn("NON_VERIFIE", verdicts)
+        self.assertNotIn(" AUCUN ", verdicts)
+        self.assertIn("sql_exit=127", verdicts)
 
     def test_fenetre_par_defaut_suit_days(self):
         """1.16: without --sqli-from / --sqli-to, the window is the last --days days."""

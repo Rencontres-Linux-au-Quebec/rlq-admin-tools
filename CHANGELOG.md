@@ -1584,6 +1584,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.35.20261213.121820 - SQL injection criteria: 200 answers counted, lone apostrophes ignored
+
+- Title: criterion 3 also counts the 200 answers to an injection request; an apostrophe (%27) alone no longer makes a request an injection request.
+- Reason: on 2026-12-07 at 09:57 a scanner (2.27.154.232) sent 60 requests with UNION SELECT, UPDATEXML and @@version to /en_CA/profile/users. 30 of them got a 200 answer and none a 5xx, so the verdict stayed AUCUN. On the 2026-12-12 run REQUETES=1118, mostly image URLs whose event name holds an apostrophe.
+- Changes: collect-all-advise.sh: SQLI_MOTIF loses its bare quote alternatives (%27 and the apostrophe); PY_SQLI counts as criterion 3 the requests answered with 200 or 5xx and prints CRITERE3_200 (number of 200 answers); SCRIPT_VERSION set to 1.35.20261213.121820. nginx-tools-tests/test_collect_all_advise.py: two counts updated (CRITERE3=2 in the window test), two new tests.
+- Bugs fixed: symptom: AUCUN although a SQL injection request got a 200 answer. Diagnosis: criterion 3 only read 5xx answers; REQUETES counted every URL with an encoded apostrophe. Fix: the 200 answers are counted; the apostrophe alone is no longer in the pattern.
+- Guards and edge cases: a 200 answer to an injection keyword is a suspicion, not a proof (the response body is not logged), but it makes VERDICT=REEL; keyword patterns (union select, updatexml, or 1=1, sleep, and so on) still match, so a payload written with quotes only is no longer caught by the pattern alone; a 301 or 404 answer is not counted; a non-zero exit code of odoo-sql-maint still gives NON_VERIFIE unless a hit exists (unchanged, now tested with exit 127).
+- Checks performed: bash -n; test_collect_all_advise: 42 tests (2 new: apostrophe alone gives requetes=0, exit 127 gives NON_VERIFIE; updated counts).
+- Action required: the collector installed on proxmox1 must be updated (its version is not the one of main). Expect REEL on the next run if the window holds injection keywords answered with 200 (for example the 2026-12-07 burst): check nginx-injections.txt and the response bodies before concluding.
+
 ### 1.34.20261211.224614 - Help options in alphabetical order
 
 - Reason: test_conventions (AideTriee) failed: --uninstall-timer and --report-err were out of alphabetical order in --help.

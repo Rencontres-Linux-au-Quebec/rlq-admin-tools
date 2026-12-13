@@ -86,7 +86,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.34.20261211.224614"
+readonly SCRIPT_VERSION="1.35.20261213.121820"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -580,14 +580,14 @@ ODOO_SQL_MAINT_DEFAUT="${NGINX_TOOLS_ODOO_SQL_MAINT:-/opt/rlq-admin-tools/odoo-s
 # SQLI_NGINX_LOGS_DEFAUT: nginx access logs (plain, .gz or .xz rotations) searched for the injection requests in every running LXC container.
 SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/*access.log*}"
 # SQLI_MOTIF: regular expression (case insensitive) of an injection request, used by grep in the containers and by the verdict.
-SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1|%27|'"
+SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1"
 # PY_SQLI: the verdict of the three criteria (run with python3 -I, never from a file of the containers). Arguments: window start
 # and end (epoch seconds, UTC), odoo-sql-maint output, Odoo journal lines, raw nginx lines, file for the window injection lines,
 # injection regular expression, starts and stops of the Odoo service (journal lines), seconds counted as stopped after a start.
 # Standard output: key=value lines. Criteria: 1 = (a) a row of xss-persistence (users, server actions,
 # scheduled actions, API keys, views) with a script pattern created or modified in the window, + (b) an account created in the window
 # whose e-mail domain is in no account created before the window (CRITERE1A and CRITERE1B are printed); 2 = SQL errors or
-# tracebacks in the Odoo journal of the window; 3 = an injection request of the window answered with a 5xx. VERDICT=REEL when at least
+# tracebacks in the Odoo journal of the window; 3 = an injection request of the window answered with a 200 or a 5xx (1.35: a 200 is a suspicion, not proof). VERDICT=REEL when at least
 # one criterion holds (rule to be confirmed by the administrator). 1.27: a row of (a) modified ONLY while the Odoo service was stopped
 # (from "Stopping" to "Started" + SQLI_RESTART_MARGIN s) is not counted: no HTTP request reaches a stopped Odoo, the row was written by
 # an update (odoo-bin -u), not by an injection (PROD 2026-11-27: 350 views, server and scheduled actions rewritten from 03:13 to
@@ -685,6 +685,7 @@ criteres = [suspects_fenetre + nouveaux_domaines, 0, 0]
 with open(journal_fichier, encoding="utf-8", errors="replace") as f:
     criteres[1] = sum(1 for ligne in f if erreurs_sql.search(ligne))
 requetes = 0
+requetes_200 = 0
 with open(brut_fichier, encoding="utf-8", errors="replace") as f, open(sortie_fichier, "w", encoding="utf-8") as out:
     for ligne in f:
         m = acces.search(ligne)
@@ -697,7 +698,9 @@ with open(brut_fichier, encoding="utf-8", errors="replace") as f, open(sortie_fi
             continue
         requetes += 1
         out.write(ligne)
-        if m.group(4).startswith("5"):
+        if m.group(4) == "200":
+            requetes_200 += 1
+        if m.group(4).startswith("5") or m.group(4) == "200":
             criteres[2] += 1
 print("REQUETES=%d" % requetes)
 print("CRITERE1A=%d" % suspects_fenetre)
@@ -706,6 +709,7 @@ for i, valeur in enumerate(criteres, 1):
     print("CRITERE%d=%d" % (i, valeur))
 print("CRITERE1A_ARRET=%d" % suspects_arret)
 print("ARRETS_ODOO=%d" % len(arrets))
+print("CRITERE3_200=%d" % requetes_200)
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
 LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/collect-all-advise}"
