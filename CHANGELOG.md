@@ -28,6 +28,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.163.20261213.181851 - --config-merge of every program: alphabetical, including the programs without extension
+
+- Title: rlq.sh --config-merge lists every program of the repository, in alphabetical order; odoo-sql-maint gets --config-merge.
+- Reason for the request: rlq.sh --config-merge skipped odoo-sql-maint and rlq-role-run (no .sh or .py extension), and app-log-live.py (its --config-merge was not detected); the list was not alphabetical (the .sh first, then the .py).
+- Changes: rlq.sh 1.13 (cmd_config_merge_all: every regular file with a shell or Python shebang, sorted in C locale; a program without --config-merge is shown as [--]). odoo-sql-maint 1.11 (--config-merge; its default model moved from doc/ to doc/en/ and copied to doc/fr/). Files: rlq.sh, odoo-sql-maint, doc/en/odoo-sql-maint.conf.example, doc/fr/odoo-sql-maint.conf.example, doc/nginx-tools.version, CHANGELOG.md.
+- Bugs fixed: symptom: programs missing from the list. Diagnosis: the loop globbed ./*.sh and ./*.py only, and the detection grep did not match app-log-live.py. odoo-sql-maint had no default model in doc/en or doc/fr. Fix: the loop reads every program, and the detection matches config-merge in the file.
+- Guards and edge cases: rlq-role-run has no configuration: it is shown as [--] and nothing is written. The exit code is unchanged (1 on a refusal or an error). Files in the repository that are not programs (documentation, licence) are skipped.
+- Checks performed: bash -n on rlq.sh and odoo-sql-maint; the program list simulated (app-log-live.py and odoo-sql-maint now listed, rlq-role-run as [--]); odoo-sql-maint --help and --version; apps/_config.py --merge odoo-sql-maint on a temporary file (exit 0). rlq.sh --config-merge was not run on a server.
+- Action required: none.
+
 ### 1.162.20261213.172055 - Test: RDAP organisation of an address block (apps/_reseau.py 1.5)
 
 - Title: new unit tests for the RDAP parser, with the real answer of 185.218.86.26.
@@ -89,6 +99,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.13.20261213.181851 - --config-merge of every program, alphabetical, including the programs without extension
+
+- Title: rlq.sh --config-merge runs on every program that has it, in alphabetical order, and shows the others.
+- Reason for the request: see the suite entry of this version.
+- Changes: cmd_config_merge_all() (every regular file with a shell or Python shebang, sorted in C locale; detection of config-merge in the file; [--] for a program without it). Files: rlq.sh (SCRIPT_VERSION, cmd_config_merge_all).
+- Bugs fixed: symptom: odoo-sql-maint and app-log-live.py missing; the list not alphabetical. Diagnosis: the glob ./*.sh then ./*.py, and a detection pattern that missed the argparse --config-merge. Fix: see above.
+- Guards and edge cases: a file without interpreter line and without .sh/.py extension is skipped. The summary counts are unchanged.
+- Checks performed: bash -n; the listing simulated on the repository.
+- Action required: none.
 ### 1.12.20261213.180512 - --install-completions: bash and zsh completion files
 
 - Reason for the request: install the completion files of all programs with rlq.sh, rather than with the generator.
@@ -1048,6 +1067,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run admin-menu.sh once on a terminal. If dialog is missing, answer o to install it; then check the window menu. No other action.
 
 ## odoo-sql-maint
+
+### 1.11.20261213.181112 - --config-merge, and its default model in doc/en and doc/fr
+
+- Title: --config-merge for odoo-sql-maint, same rule as the other programs.
+- Reason for the request: rlq.sh --config-merge did not list odoo-sql-maint; the convention asks for --config-merge in every administration program.
+- Changes: odoo-sql-maint (__version__, parse_args: --config-merge, dispatch before the configuration is read, help line). doc/odoo-sql-maint.conf.example moved to doc/en/ and copied to doc/fr/ (the lookup of apps/_config.py reads doc/LANGUAGE/ then doc/en/ and doc/fr/).
+- Bugs fixed: symptom: --config-merge unknown, and no default model found. Diagnosis: the model was at the root of doc/, where the lookup does not look. Fix: model in doc/en and doc/fr.
+- Guards and edge cases: --config-merge runs before any configuration is read, so a broken file can still be rewritten. -c/--config FILE is honoured.
+- Checks performed: bash -n; --help and --version; apps/_config.py --merge odoo-sql-maint --config FILE on a temporary file (exit 0, default model found).
+- Action required: none.
 
 ### 1.10.20261128.104906 - Several queries in one run (--run NAME,NAME...)
 
