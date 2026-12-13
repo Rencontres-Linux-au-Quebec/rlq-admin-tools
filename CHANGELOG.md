@@ -28,6 +28,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.166.20261213.183035 - CI: zsh completion files are not checked by shellcheck
+
+- Title: the GitHub Actions bash steps skip completions/zsh/.
+- Reason for the request: the Python package workflow failed on main with SC2148 on completions/zsh/_*.sh (zsh files, with a #compdef line, not bash).
+- Changes: .github/workflows/python-package.yml: git ls-files '*.sh' ':!completions/zsh/*' in the bash -n step and in both shellcheck steps; doc/nginx-tools.version.
+- Bugs fixed: symptom: five SC2148 errors on completions/zsh/_odoo-update-module.sh, _rlq.sh, _sync-crowdsec-blocklist.sh, _system-hardening.sh, _yunohost-check.sh. Diagnosis: the glob '*.sh' also matches the zsh completion files, which shellcheck does not read as bash. Correction: they are excluded.
+- Guards and edge cases: the bash files are still checked; the zsh files keep their own check, if any.
+- Checks performed: YAML parsed; the glob lists 35 bash files (shellcheck is not installed in this session, so the lint itself is run by CI).
+- Action required: none.
+
 ### 1.165.20261213.182903 - rlq-role-run.sh: the program carries the .sh extension
 
 - Title: rlq-role-run becomes rlq-role-run.sh, like the other programs of the tools folder.
