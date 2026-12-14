@@ -12402,6 +12402,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.45.20261214.085345 - Daily record of the packets blocked at the firewall
+
+- Title: every synchronisation appends to blocked-daily.tsv the packets dropped by the CrowdSec ipsets since the previous run.
+- Reason for the request: the administrator wants attack-daily-report.py to show, day by day, how many requests were received before the firewall, then before nginx, then by the application; blocked-ips.tsv only keeps a total per address since the first detection, with no daily figure.
+- Changes: new function record_daily_blocked, called at every run in the step "Mise à jour des ipsets" (list changed or not); new files DAILY_DB=$STATE_DIR/blocked-daily.tsv (date YYYY-MM-DD HH:MM, packets, addresses, one line per run, the last 20000 lines kept) and LIVE_DB=$STATE_DIR/blocked-live.tsv (counters seen at the previous run); LIVE_DB emptied after the ipset exchange. doc/fr and doc/en 03-sync-crowdsec-blocklist.md. Test test_145_paquets_bloques_par_passage (fake ipset with packet counters) in test_sync_crowdsec.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: a counter lower than the one kept (ipsets recreated by a reboot) counts from zero; the packets of a run that crosses midnight go to the day of the run (an ipset counter has no time); a failure to write the record never stops the synchronisation; --dry-run writes nothing (it stops before this step); blocked-ips.tsv and --blocked are unchanged.
+- Checks performed: bash -n; ShellCheck 0.11.0 clean; record_daily_blocked run alone on a sequence of counters (growth, unchanged, exchange, reset, line limit). The synchronisation tests of test_sync_crowdsec.py could not run in this workspace ("rm" is refused by its guard; the same 5 tests fail on main here): please run test_sync_crowdsec.
+- Action required: update the suite in the guests; the daily figures start at the first synchronisation after the update (no history before).
+
 ### 1.44.20261213.163615 - Catalogue: YunoHost and installation error messages translated
 
 - Title: English catalogue completed for the YunoHost and apt installation messages.
