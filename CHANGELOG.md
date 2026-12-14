@@ -2357,6 +2357,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.262.20261213.212905 - Orange 404 for a page removed on purpose (REMOVED_PAGES)
+
+- Title: in the live lines, a 404 whose URL is in REMOVED_PAGES is shown in orange; other codes and other 404s keep their colors.
+- Reason for the request: a 404 on a removed page is a page to fix on the site, not an attack; the red 404 of other pages stays.
+- Changes: new function status_style(code, url) (status_style: orange for a 404 on a page of REMOVED_PAGES, otherwise http_style); spans() uses it for the HTTP code of the request line, the URL taken from REQUEST_RE. Files: app-log-live.py, nginx-tools-tests/test_app_log_live_404_retires.py (new).
+- Bugs fixed: none.
+- Guards and edge cases: the query string and the trailing slash are ignored in the comparison (is_removed); no REMOVED_PAGES, nothing changes; codes other than 404 unchanged (500 red, 429 orange, 403 red); no change to the points or counts.
+- Checks: nginx-tools-tests/test_app_log_live_404_retires.py (5 tests); test_app_log_live_services and test_app_log_live_deux_pourcentages pass.
+- Action required from the user: none.
+
 ### 1.261.20261213.173758 - REMOVED_PAGES in the configuration templates (--config-merge)
 
 - Title: the key REMOVED_PAGES is written in the configuration templates, so that --config-merge adds it to /etc/default/app-log-live.conf.

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.261.20261213.173758"
+__version__ = "1.262.20261213.212905"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2458,8 +2458,9 @@ class Formatting:
         if m:
             ajouter(m.start(1), m.end(1), "  ")
         m = STATUS_RE.search(text)
-        if m and http_style(m.group(1)):
-            ajouter(m.start(1), m.end(1), color_code(http_style(m.group(1)), m.group(1)))
+        r_status = REQUEST_RE.search(text)                                                             # 1.262: the URL decides the color of a 404
+        if m and status_style(m.group(1), r_status.group(1) if r_status else ""):
+            ajouter(m.start(1), m.end(1), color_code(status_style(m.group(1), r_status.group(1) if r_status else ""), m.group(1)))
         # URL in INVERSE VIDEO: SUSPICIOUS request (terminal color); otherwise critical 5xx error (red); the login page keeps its style; then 4xx error
         # (yellow). Only the URL is touched (the HTTP code keeps its color).
         r = REQUEST_RE.search(text)
@@ -5240,6 +5241,14 @@ def is_removed(url):
     """1.258: True when the URL is a page removed from the site on purpose (REMOVED_PAGES): a 404 there is a page to fix on the site,
     not an attack, not counted in the health."""
     return bool(REMOVED_PAGES) and removed_page_key(url) in REMOVED_PAGES
+
+
+def status_style(code, url):
+    """1.262: the color of an HTTP code in a request line. A 404 on a page removed on purpose (REMOVED_PAGES) is orange, not red:
+    a page to fix on the site (not an attack). Every other code: http_style()."""
+    if str(code) == "404" and is_removed(url):
+        return ORANGE
+    return http_style(code)
 
 
 def disabled_uri_re(path=DISABLED_URI_CONF):
