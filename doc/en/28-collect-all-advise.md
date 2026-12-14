@@ -1,6 +1,6 @@
 # collect-all-advise.sh - daily report of the programs and logs
 
-Gathers, over a day (or more), the reports of the nginx-tools programs and the useful logs of the team's machines: Odoo and BigBlueButton servers (the Proxmox guests whose name matches `--name`), and, with `--lxc-logs`, the logs of the running LXC containers. The result is a folder of reports, and an optional archive.
+Gathers, over a day (or more), the reports of the nginx-tools programs and the useful logs of the team's machines: Odoo, BigBlueButton and YunoHost servers (the Proxmox guests whose name matches `--name`), and, with `--lxc-logs`, the logs of the running LXC containers. The result is a folder of reports, and an optional archive.
 
 - **Anonymised by default**: IP addresses, e-mail addresses and names are replaced by pseudonyms. `--no-anonymize` keeps the real values; reserve it for internal use.
 - **SQL injection investigation**: evidence of SQL injection in every running Odoo container is collected by default (`--no-sqli-evidence` leaves it out).
@@ -29,7 +29,7 @@ sudo collect-all-advise.sh --help                               # all options
 
 - `--days N`: the window, from 1 to 366 days (2 by default).
 - `--sqli-from` and `--sqli-to`: the attack window for the SQL evidence, in local time (by default, the `--days` window up to now).
-- `--name REGEX`: only the guests whose name matches (`bbb|odoo` by default; for example `bbb|odoo|yuno` to include YunoHost).
+- `--name REGEX`: only the guests whose name matches (`bbb|odoo|yuno` by default: BigBlueButton, Odoo and YunoHost; `.*` for all).
 - `ATTACK_DAYS` (configuration): the period of the attack report, from 1 to 366 days (30 by default), independent of `--days`.
 
 ## Daily scheduling
@@ -60,7 +60,7 @@ Options (triées par ordre alphabétique) :
   --lang fr|en                 langue des messages et des rapports
   --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
-  --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo)
+  --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo|yuno)
   --no-anonymize               garde les vraies adresses, courriels et noms
   --no-archive                 pas d'archive : seulement le dossier
   --no-attack-report           pas de rapport des attaques dans les invités

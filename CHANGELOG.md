@@ -1778,6 +1778,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## collect-all-advise.sh
 
+### 1.38.20261213.220414 - YunoHost guests collected by default (--name bbb|odoo|yuno)
+
+- Title: the default of --name and NAME_REGEX becomes bbb|odoo|yuno, so the YunoHost containers are collected too.
+- Reason for the request: the administrator wants the YunoHost container in the daily collection (attack report included) without giving --name each time.
+- Changes: default of NAME_RE, of the question of the first run and of the configuration template (bbb|odoo|yuno); help line, header comments, systemd service description; doc/fr and doc/en collect-all-advise.conf.example and 28-collect-all-advise.md (help block regenerated); test_collect_all_advise.py (default written in the new configuration).
+- Bugs fixed: none.
+- Safeguards and edge cases: an existing configuration file that sets NAME_REGEX keeps its value (the command line and the files still win over the default): change it by hand, or remove the line; --name still overrides everything.
+- Checks performed: bash -n; ShellCheck clean; test_collect_all_advise; test_config_commune for collect-all-advise.
+- Action required: on the Proxmox host, set NAME_REGEX=bbb|odoo|yuno in /etc/default/collect-all-advise.conf (written as bbb|odoo at the first run), or remove that line.
+
 ### 1.37.20261213.210039 - Attack report with recommendations in every guest
 
 - Title: in every collected guest, collect-all-advise.sh also runs "attack-daily-report.py --advise" and keeps its output as attack-advise-STAMP.md.

@@ -29,7 +29,7 @@
 # Paths or globs looked for in each LXC, separated by spaces (empty: the program's default list)
 #LXC_LOG_PATHS=
 # Guests analysed (regular expression, .* for all)
-#NAME_REGEX=bbb|odoo
+#NAME_REGEX=bbb|odoo|yuno
 # git folders of the Odoo code, separated by spaces (empty: working folder of the running odoo-bin)
 #ODOO_GIT_DIRS=
 # odoo-sql-maint in an Odoo container
