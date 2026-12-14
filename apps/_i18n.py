@@ -27,7 +27,7 @@ try:                    # line editing in all the input() prompts (backspace ^H 
 except ImportError:     # Windows, Python sans readline
     pass
 
-__version__ = "1.25.20261117.143528"
+__version__ = "1.26.20261214.170938"
 LANGUE_SOURCE = "fr"          # langue des messages dans le code
 
 
@@ -457,7 +457,7 @@ class Contexte:
 
     def options_importantes(self, defauts):
         """Résumé « --lang fr · --days 7 · … » des valeurs venant du fichier de configuration."""
-        return " · ".join([f"--lang {self.langue} ({getattr(self, 'origine_langue', '')})" if getattr(self, "origine_langue", "") else f"--lang {self.langue}"] + [f"--{o.replace('_', '-')} {self.oui_non(v) if isinstance(v, bool) else v}" for o, v in sorted(defauts.items())])
+        return " · ".join([f"--lang {self.langue} ({getattr(self, 'origine_langue', '')})" if getattr(self, "origine_langue", "") else f"--lang {self.langue}"] + [f"--{o.replace('_', '-')} {self.oui_non(v) if isinstance(v, bool) else ', '.join(str(x) for x in v) if isinstance(v, (list, tuple)) else v}" for o, v in sorted(defauts.items())])
 
     def afficher_configuration(self, defauts, problemes, sortie=None):
         """Deux lignes de départ : QUEL(S) fichier(s) de configuration ont été lus, et les options importantes qui en résultent (langue comprise)."""

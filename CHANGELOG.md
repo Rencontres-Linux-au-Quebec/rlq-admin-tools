@@ -2457,6 +2457,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.268.20261214.170938 - --not-found prints the 404 list; no quotes in the Options line
+
+- Title: with --not-found, the summary (and so the list of the 404 pages, one per line, alphabetical) is printed at the end of a --no-follow run, without --summary.
+- Reason for the request: the run "--not-found --no-follow" printed no list; the Options line showed the removed pages as a Python list with quotes.
+- Changes: show_summary condition: options["summary"] or options["not_found"]. Files: app-log-live.py.
+- Bugs fixed: symptom: no 404 list with --not-found alone; diagnosis: the summary was printed only with --summary; fix: the condition above.
+- Guards and edge cases: no change without --not-found and without --summary; the Options line change is in apps/_i18n.py 1.26.
+- Checks: test_app_log_live_liste_404, test_app_log_live_404_retires, test_app_log_live_historique, test_i18n; full test_app_log_live run.
+- Action required from the user: none.
+
 ### 1.267.20261214.170000 - Language prefix ignored for removed pages; pages history (sitemap-historic, history file)
 
 - Title: a 404 on a page removed from the site is not an attack, in any language; the pages that existed are kept so that a removed page is never mistaken for a scanner.
@@ -13847,6 +13857,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none.
 
 ## apps/_i18n.py
+
+### 1.26.20261214.170938 - Lists in the Options line without quotes
+
+- Title: a list value (for example REMOVED_PAGES) is shown as "a, b" in the start line "Options : ...", not as a Python list with quotes.
+- Reason for the request: the start line showed ['/a', '/b'] with apostrophes.
+- Changes: options_importantes() joins list and tuple values with ", ". Files: apps/_i18n.py.
+- Bugs fixed: symptom: quotes and brackets in the Options line; diagnosis: the list was formatted with its repr; fix: join.
+- Guards and edge cases: booleans keep yes/no; other values unchanged.
+- Checks: test_i18n; direct test of options_importantes with a list and a boolean.
+- Action required from the user: none.
 
 ### 1.25.20261117.143528 - Time zones HNE / HAE in French, EST / EDT in English
 
