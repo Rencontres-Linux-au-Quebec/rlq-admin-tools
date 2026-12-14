@@ -566,6 +566,27 @@ class ConfigurationEnCouches(EnvTest):
         self.assertIn("instance non publique : yes", out)                       # vient du fichier de ~
         self.assertIn("courriel : smtp.exemple.org:587 → a@exemple.org", out)   # vient de /etc/default
 
+    def test_245_noms_des_sites_lus_dans_nginx(self):
+        """2.45 : sur YunoHost sans ODOO_PUBLIC_HOST, les noms server_name de nginx -T sont vérifiés un par un (HSTS, certificat TLS) ;
+        ni adresse IP, ni localhost, ni « _ »."""
+        prog = self.prepare("app-health-check.py")
+        home = os.path.dirname(self.path("home-245", "x"))
+        conf = self.path("conf-245", "app-health-check.conf")
+        self.write("conf-245/app-health-check.conf", "VERBOSE=false\n")
+        self.write("bin-245/nginx", "#!/bin/sh\nprintf 'server {\\n server_name equipe.exemple.test;\\n}\\n"
+                   "server { server_name exemple.test www.exemple.test; # commentaire\\n}\\nserver { server_name _ localhost 127.0.0.1; }\\n'\n")
+        os.chmod(self.path("bin-245", "nginx"), 0o755)
+        self.env["HOME"] = home
+        self.env["PATH"] = os.path.dirname(self.path("bin-245", "nginx")) + os.pathsep + self.env.get("PATH", os.environ["PATH"])
+        rc, out, err = self.run_cmd(["python3", prog, "--app", "yunohost", "-c", conf, "--target", "local"])
+        self.assertNotIn("Traceback", out + err)
+        self.assertRegex(out, r"\[OK *\] Noms publics lus dans nginx \(server_name\)")
+        self.assertIn("equipe.exemple.test, exemple.test, www.exemple.test", out)
+        self.assertNotIn("localhost", out)
+        self.assertNotIn("Nom public (ODOO_PUBLIC_HOST)", out)
+        for nom in ("equipe.exemple.test", "exemple.test", "www.exemple.test"):
+            self.assertIn(nom, out.split("Noms publics lus dans nginx", 1)[1])
+
     def test_244_sans_nom_public_pas_de_trace(self):
         """2.44 (conteneur YunoHost, 2026-12-13) : sans ODOO_PUBLIC_HOST, 2.43 s'arrêtait sur KeyError (code 1, aucun [FAIL]) et
         web-monitor.py n'y voyait rien. YunoHost : [SKIP] et code 0 ; Odoo : [FAIL] et code 1 ; jamais de trace Python."""

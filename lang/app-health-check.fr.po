@@ -897,3 +897,6 @@ msgstr "Nom public (ODOO_PUBLIC_HOST)"
 
 msgid "not set in the configuration: web checks (HTTP, HSTS, TLS certificate) skipped - set it, or regenerate the file with --create-config"
 msgstr "absent de la configuration : vérifications web (HTTP, HSTS, certificat TLS) ignorées - le renseigner, ou régénérer le fichier avec --create-config"
+
+msgid "Public names read from nginx (server_name)"
+msgstr "Noms publics lus dans nginx (server_name)"
