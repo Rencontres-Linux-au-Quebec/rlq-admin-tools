@@ -805,6 +805,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.7.20261213.220727 - --advise: allowlist, home connections, sshd jail on journald, rotated PostgreSQL logs, no recidive jail
+
+- Title: the recommendations take the context of the server into account better, after a first run on the DEV server.
+- Reason for the request: the run of --advise on the DEV server showed: a command for a recidive jail that does not exist ("the jail 'recidive' does not exist"); PostgreSQL commands that only read the current log (1 error each, while the report counted thousands over 120 days); a home connection of Bell (probably a member) among the high-rate addresses with no hint; 16 failed SSH logins and no sshd ban on a server whose sshd writes to journald only.
+- Changes: build_advice: new rule "Adresses de la liste blanche bannies / Allowlisted addresses banned" (critical), with apps/_listes.py (same allowlist as nginx-log-audit.sh); high-rate addresses marked [liste blanche], [robot d'indexation] or [acces residentiel] (RESIDENTIAL_RE on the reverse DNS name), with a note for home connections, and "au moins / at least" 3000 (the test is >=); bans in a loop: nginx-log-audit.sh --investigate IP and fail2ban-client status instead of the recidive jail; SSH: when sshd writes to journald only and the sshd jail banned nobody, a check of its backend ("Journal matches"); PostgreSQL commands with zgrep on *.log* (rotated and compressed logs) and the STATEMENT text cut to 160 characters. read_ssh and read_ssh_journal return the source ("files", "journald" or None). Files: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py, doc/fr and doc/en 33-attack-daily-report.md, CHANGELOG.md.
+- Bugs fixed: symptom: "Sorry but the jail 'recidive' does not exist" when following the advice; diagnosis: the suite does not install a recidive jail (nginx-hardening.sh lengthens the bans of the sshd jail with bantime.increment, step 9d); correction: no recidive command. Symptom: "uniq -c" gave 1 per error; diagnosis: the commands read *.log only; correction: zgrep on *.log*.
+- Safeguards and edge cases: no new fail2ban rule is proposed (rule of the repository: a fail2ban rule needs a test first); the allowlist is read without exception (a broken file gives no allowlist marks, the report goes on); an address in the allowlist is never shown as a home connection; the home connection pattern only reads the reverse DNS name, so an address without a name is not marked.
+- Checks performed: py_compile; ruff check --target-version py38 (no error); test_attack_daily_report (43 tests OK, 5 new).
+- Action required: aucune. The PostgreSQL syntax error of the DEV log comes from app-log-live.py (PR #650), not from an injection.
+
 ### 0.6.20261213.205814 - Text table: header repeated under the total
 
 - Title: the text table ends with a rule and the column header, under the TOTAL line.

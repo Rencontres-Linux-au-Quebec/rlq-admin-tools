@@ -1,4 +1,4 @@
-"""attack-daily-report.py (0.1 a 0.5) : rapport quotidien, en lecture seule, des attaques : jours et fuseau horaire des journaux nginx,
+"""attack-daily-report.py (0.1 a 0.7) : rapport quotidien, en lecture seule, des attaques : jours et fuseau horaire des journaux nginx,
 injections SQL et sondes, bannissements fail2ban, journaux d'etat de nginx-log-audit.sh et de web-monitor.py, SSH, PostgreSQL,
 formats texte, CSV, JSON et HTML (details affichables), options, erreurs et configuration.
 Les journaux de test utilisent les adresses de documentation (RFC 5737) : aucune adresse ni nom reel."""
@@ -445,6 +445,49 @@ class Recommandations(Base):
         total = next(i for i, l in enumerate(lignes) if l.startswith("TOTAL"))
         self.assertTrue(lignes[total + 1].startswith("----------"))
         self.assertEqual(lignes[total + 2].split(), ["date", "alerts"])
+
+    def test_liste_blanche_bannie_est_critique_et_marquee_au_fort_debit(self):
+        class Entree:
+            libelle = "bureau"
+
+        class Listes:
+            def blanche_de(self, ip):
+                return Entree() if ip == "203.0.113.5" else None
+        PROG.add(self.agg, self.JOURS[0], "fail2ban", "203.0.113.5")
+        PROG.add(self.agg, self.JOURS[0], "odoo.requests", "203.0.113.5", 4000)
+        conseils = self.conseils(listes=Listes())
+        blanche = [c for c in conseils if c["title"] == "Adresses de la liste blanche bannies"][0]
+        self.assertEqual(blanche["level"], "critical")
+        self.assertIn("nginx-log-audit.sh --unban 203.0.113.5", blanche["commands"])
+        debit = [c for c in conseils if c["title"] == "Adresses a fort debit"][0]
+        self.assertTrue(any("[liste blanche : bureau]" in f for f in debit["facts"]))
+
+    def test_acces_residentiel_signale(self):
+        PROG.add(self.agg, self.JOURS[0], "odoo.requests", "198.51.100.88", 6278)
+        conseils = self.conseils(resolver=lambda ip: "bras-base-x-198-51-100-88.dsl.bell.ca")
+        debit = [c for c in conseils if c["title"] == "Adresses a fort debit"][0]
+        self.assertTrue(any("[acces residentiel]" in f for f in debit["facts"]))
+        self.assertTrue(any("membre ou vous-meme" in f for f in debit["facts"]))
+        self.assertTrue(any("au moins 3000" in f for f in debit["facts"]))
+
+    def test_boucle_sans_prison_recidive(self):
+        for d in self.JOURS[:3]:
+            PROG.add(self.agg, d, "fail2ban", "203.0.113.20")
+        boucle = [c for c in self.conseils() if c["title"] == "Bannissements en boucle"][0]
+        self.assertFalse(any("recidive" in c for c in boucle["commands"]))
+        self.assertIn("nginx-log-audit.sh --investigate 203.0.113.20", boucle["commands"])
+
+    def test_ssh_journald_et_prison_sshd(self):
+        PROG.add(self.agg, self.JOURS[0], "ssh_failed", "198.51.100.30", 3)
+        ssh = [c for c in self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_source="journald")
+               if c["title"] == "Attaques SSH"][0]
+        self.assertTrue(any("Journal matches" in f for f in ssh["facts"]))
+
+    def test_commandes_postgresql_lisent_les_journaux_tournes(self):
+        for d in self.JOURS:
+            PROG.add(self.agg, d, "pg_errors", "ERROR", 30)
+        recurrent = [c for c in self.conseils(components=("postgresql",)) if c["title"] == "Erreurs PostgreSQL recurrentes"][0]
+        self.assertTrue(all("zgrep" in c and "*.log*" in c for c in recurrent["commands"]))
 
 if __name__ == "__main__":
     unittest.main()
