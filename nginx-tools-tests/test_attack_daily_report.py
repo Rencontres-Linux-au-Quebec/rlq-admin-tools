@@ -1,4 +1,4 @@
-"""attack-daily-report.py (0.1) : rapport quotidien, en lecture seule, des attaques : jours et fuseau horaire des journaux nginx,
+"""attack-daily-report.py (0.1 a 0.5) : rapport quotidien, en lecture seule, des attaques : jours et fuseau horaire des journaux nginx,
 injections SQL et sondes, bannissements fail2ban, journaux d'etat de nginx-log-audit.sh et de web-monitor.py, SSH, PostgreSQL,
 formats texte, CSV, JSON et HTML (details affichables), options, erreurs et configuration.
 Les journaux de test utilisent les adresses de documentation (RFC 5737) : aucune adresse ni nom reel."""
@@ -316,6 +316,126 @@ class Options(Base):
         payload = json.loads(resultat.stdout)
         self.assertEqual(payload["totals"]["odoo.sqli"], 1)
         self.assertEqual(payload["period"]["days"], 2)
+
+
+class Recommandations(Base):
+    """--advise (0.5) : regles de recommandation, calculees sur les donnees du serveur."""
+    JOURS = [jour(-3), jour(-2), jour(-1), jour(0)]
+
+    def setUp(self):
+        super().setUp()
+        PROG.LANG = "fr"
+        self.agg = {}
+
+    def conseils(self, components=("nginx", "fail2ban"), scopes=("odoo",), resolver=None, **contexte):
+        ctx = {"audit_dir": self.racine, "ssh_read": True, "host": "odoo18", "ssh_password": "no"}
+        ctx.update(contexte)
+        return PROG.build_advice(self.agg, self.JOURS, list(scopes), list(components), ctx,
+                                 resolver=resolver or (lambda ip: ""))
+
+    def titres(self, conseils, niveau=None):
+        return [c["title"] for c in conseils if niveau is None or c["level"] == niveau]
+
+    def test_vagues_consecutives(self):
+        vagues = PROG.waves([("a", 2), ("b", 3), ("c", 0), ("d", 10)])
+        self.assertEqual(vagues, [("d", "d", 10), ("a", "b", 5)])
+
+    def test_sqli_avec_reponse_2xx_est_critique(self):
+        for d in self.JOURS[:2]:
+            PROG.add(self.agg, d, "odoo.sqli", "198.51.100.7", 5)
+        PROG.add(self.agg, self.JOURS[1], "odoo.sqli_2xx", "198.51.100.7", 2)
+        conseils = self.conseils()
+        sqli = [c for c in conseils if c["title"] == "Injections SQL sur odoo"][0]
+        self.assertEqual(sqli["level"], "critical")
+        self.assertEqual(conseils[0]["level"], "critical")                 # le plus grave d'abord
+        self.assertIn("sqli-investigate.py --top 20", sqli["commands"])
+        self.assertTrue(any("198.51.100.7" in c for c in sqli["commands"]))
+        self.assertIn(f"{self.JOURS[0]} -> {self.JOURS[1]} (10)", sqli["facts"][0])
+
+    def test_sqli_sans_reponse_2xx_est_un_avertissement(self):
+        PROG.add(self.agg, self.JOURS[0], "odoo.sqli", "198.51.100.7", 4)
+        PROG.add(self.agg, self.JOURS[0], "odoo.sqli_status", "403", 4)
+        sqli = [c for c in self.conseils() if c["title"] == "Injections SQL sur odoo"][0]
+        self.assertEqual(sqli["level"], "warning")
+        self.assertIn("403 (4)", sqli["facts"][1])
+
+    def test_adresse_de_cdn_bannie_est_critique(self):
+        PROG.add(self.agg, self.JOURS[0], "audit_bans", "203.0.113.9")
+        PROG.add(self.agg, self.JOURS[0], "fail2ban", "203.0.113.10")
+        noms = {"203.0.113.9": "edge-9.cloudflare.example", "203.0.113.10": ""}
+        conseils = self.conseils(resolver=lambda ip: noms[ip])
+        cdn = [c for c in conseils if c["level"] == "critical"]
+        self.assertEqual(self.titres(cdn), ["Adresses de CDN bannies"])
+        self.assertIn("nginx-log-audit.sh --unban 203.0.113.9", cdn[0]["commands"])
+
+    def test_bannissements_sans_cdn(self):
+        PROG.add(self.agg, self.JOURS[0], "audit_bans", "203.0.113.9")
+        conseils = self.conseils(resolver=lambda ip: "host.example.org")
+        self.assertIn("Bannissements sans CDN", self.titres(conseils, "info"))
+
+    def test_bannissements_en_boucle_et_refus_de_la_porte(self):
+        for d in self.JOURS[:3]:
+            PROG.add(self.agg, d, "fail2ban", "203.0.113.20")
+        PROG.add(self.agg, self.JOURS[2], "gate_refusals", "203.0.113.21", 3)
+        titres = self.titres(self.conseils())
+        self.assertIn("Bannissements en boucle", titres)
+        self.assertIn("Bannissements refuses par la porte", titres)
+
+    def test_postgresql_recurrent_et_syntaxe_les_jours_d_injection(self):
+        for d in self.JOURS:
+            PROG.add(self.agg, d, "pg_errors", "ERROR", 30)
+            PROG.add(self.agg, d, "pg_message", 'ERROR: relation "..." does not exist', 30)
+        PROG.add(self.agg, self.JOURS[1], "pg_syntax", "ERROR", 2)
+        PROG.add(self.agg, self.JOURS[1], "odoo.sqli", "198.51.100.7")
+        conseils = self.conseils(components=("nginx", "fail2ban", "postgresql"))
+        self.assertIn("Erreurs PostgreSQL recurrentes", self.titres(conseils, "warning"))
+        self.assertIn("Erreurs de syntaxe SQL les jours d'injection", self.titres(conseils, "critical"))
+        recurrent = [c for c in conseils if c["title"] == "Erreurs PostgreSQL recurrentes"][0]
+        self.assertTrue(any("120 x ERROR: relation" in f for f in recurrent["facts"]))
+
+    def test_alertes_et_nombre_de_jours(self):
+        PROG.add(self.agg, self.JOURS[1], "alerts", "alert", 5)
+        alertes = [c for c in self.conseils() if c["title"] == "Alertes de web-monitor.py"][0]
+        self.assertEqual(alertes["commands"], ["web-monitor.py --alert-history --days 3"])
+
+    def test_fail2ban_absent_est_critique(self):
+        self.assertIn("fail2ban absent", self.titres(self.conseils(components=("nginx",)), "critical"))
+
+    def test_ssh_sans_donnee_et_mot_de_passe(self):
+        conseils = self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_read=False)
+        self.assertIn("Aucune donnee SSH", self.titres(conseils))
+        PROG.add(self.agg, self.JOURS[0], "ssh_failed", "198.51.100.30", 12)
+        conseils = self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_password="yes")
+        ssh = [c for c in conseils if c["title"] == "Attaques SSH"][0]
+        self.assertEqual(ssh["level"], "warning")
+        self.assertIn("fail2ban-client status sshd", ssh["commands"])
+
+    def test_mot_de_passe_ssh_lu_dans_la_configuration(self):
+        self.ecrire("ssh/sshd_config", "PasswordAuthentication yes\n")
+        self.assertEqual(PROG.ssh_password_auth(os.path.join(self.racine, "ssh")), "yes")
+        self.ecrire("ssh/sshd_config.d/10-local.conf", "# local\nPasswordAuthentication no\n")
+        self.assertEqual(PROG.ssh_password_auth(os.path.join(self.racine, "ssh")), "no")
+        self.assertIsNone(PROG.ssh_password_auth(os.path.join(self.racine, "absent")))
+
+    def test_serveur_de_developpement_expose(self):
+        for i in range(60):
+            PROG.add(self.agg, self.JOURS[0], "odoo.requests", f"198.51.100.{i}")
+        self.assertIn("Serveur de developpement expose", self.titres(self.conseils(host="odoo-dev")))
+        self.assertNotIn("Serveur de developpement expose", self.titres(self.conseils(host="odoo18")))
+
+    def test_aucun_probleme(self):
+        self.assertEqual(self.titres(self.conseils()), ["Aucun probleme detecte"])
+
+    def test_texte_json_et_csv(self):
+        PROG.add(self.agg, self.JOURS[0], "alerts", "alert")
+        rapport = PROG.build_report(self.agg, self.JOURS, [], {"host": "h", "generated": "g", "applications": [],
+                                                              "components": [], "warnings": []})
+        rapport["advice"] = self.conseils()
+        self.assertIn("RECOMMANDATIONS (1)", PROG.render_text(rapport, False))
+        self.assertIn("[ATTENTION] Alertes de web-monitor.py", PROG.render_text(rapport, False))
+        self.assertEqual(json.loads(PROG.render_json(rapport))["advice"][0]["level"], "warning")
+        self.assertNotIn("RECOMMANDATIONS", PROG.render_csv(rapport))       # CSV : donnees seulement
+        self.assertIn("Recommandations", PROG.render_html(rapport))
 
 
 if __name__ == "__main__":

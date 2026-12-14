@@ -26,6 +26,7 @@
 #   attack-daily-report.py --format html --output /var/lib/attack-daily-report/report.html
 #   attack-daily-report.py --days 7 --format json --app odoo,bbb
 #   attack-daily-report.py --details                text table with the addresses of each day
+#   attack-daily-report.py --advise --days 60       text table, then recommendations from the problems found
 
 import argparse
 import collections
@@ -48,7 +49,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.4.20261213.202927"
+__version__ = "0.5.20261213.204625"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -324,6 +325,10 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
                     families = [name for name, rx in FAMILIES if rx.search(url)]
                     if families:
                         add(agg, day, f"{scope}.sqli", ip)
+                        status = m.group("status")
+                        add(agg, day, f"{scope}.sqli_status", status)
+                        if status.startswith("2"):             # answered: to check (--advise)
+                            add(agg, day, f"{scope}.sqli_2xx", ip)
                         for name in families:
                             add(agg, day, f"{scope}.sqli_family", name)
                     elif PROBE_RE.search(url):
@@ -409,27 +414,30 @@ def read_ssh_journal(agg, valid, since_ts, warnings):
                                "-u", "ssh", "-u", "sshd"], capture_output=True, text=True, timeout=300)
     except (OSError, subprocess.SubprocessError) as err:
         warnings.append(tr(f"journald illisible pour SSH ({err})", f"journald unreadable for SSH ({err})"))
-        return
+        return False
     if done.returncode != 0:
         first = (done.stderr.strip().splitlines() or ["?"])[0]
         warnings.append(tr(f"journalctl refuse la lecture SSH ({first}) : droits root ou groupe systemd-journal ?",
                            f"journalctl refused the SSH read ({first}): root or systemd-journal group?"))
-        return
+        return False
     for line in done.stdout.splitlines():
         m = SSH_JOURNAL_RE.match(line)
         if not m or m.group(1) not in valid:
             continue
         ip = SSH_IP_RE.search(line)
         add(agg, m.group(1), "ssh_failed", ip.group(1) if ip else "-")
+    return True
 
 
 def read_ssh(agg, patterns, valid, since_ts, today, warnings):
+    """True when a source of SSH logins could be read (files or journald), False otherwise."""
     files = matching_files(patterns, since_ts, warnings, "SSH", warn=False)
     if not files and shutil.which("journalctl"):
-        read_ssh_journal(agg, valid, since_ts, warnings)
-        return
+        return read_ssh_journal(agg, valid, since_ts, warnings)
     if not files:
         matching_files(patterns, since_ts, warnings, "SSH")
+        return False
+    read_any = False
     for path in files:
         try:
             with open_text(path) as f:
@@ -442,10 +450,20 @@ def read_ssh(agg, patterns, valid, since_ts, today, warnings):
                     if stamp is None or stamp.isoformat() not in valid:
                         continue
                     add(agg, stamp.isoformat(), "ssh_failed", ip.group(1) if ip else "-")
+            read_any = True
         except PermissionError:
             warnings.append(tr(f"lecture refusee : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
         except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
             warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+    return read_any
+
+
+def pg_signature(level, message):
+    """Message of a PostgreSQL error without its values (quoted texts and numbers), so that the same error is counted once."""
+    text = re.sub(r'"[^"]*"', '"..."', message)
+    text = re.sub(r"'[^']*'", "'...'", text)
+    text = re.sub(r"\d+", "N", text)
+    return f"{level}: {text.strip()}"[:140]
 
 
 def read_postgres(agg, patterns, valid, since_ts, warnings):
@@ -458,6 +476,7 @@ def read_postgres(agg, patterns, valid, since_ts, warnings):
                         continue
                     day, level, message = m.group(1), m.group(2), m.group(3)
                     add(agg, day, "pg_errors", level)
+                    add(agg, day, "pg_message", pg_signature(level, message))
                     if "authentication failed" in message:
                         add(agg, day, "pg_auth", level)
                     if "syntax error at or near" in message:
@@ -530,6 +549,312 @@ def build_report(agg, days, columns, meta):
     return report
 
 
+# --advise: recommendations deduced from the figures of THIS server. The program checks what it can itself (answers to the
+# SQL injections, banned addresses that name a CDN, recurring PostgreSQL errors, SSH password logins) and gives the exact
+# commands for the rest. It never bans, unbans or changes a configuration.
+CDN_RE = re.compile(r"cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn", re.I)
+BOT_RE = re.compile(r"googlebot|google\.com$|search\.msn\.com$|bingbot|yandex|applebot|duckduckgo|baidu|qwant|ahrefs|semrush|"
+                    r"facebook|meta|petalsearch|seznam", re.I)
+HEAVY_REQUESTS = 3000      # requests of ONE address in ONE day: a robot or a scraper (rate limit rather than ban)
+LOOKUP_LIMIT = 30          # reverse DNS lookups at most (banned and busiest addresses)
+LOOKUP_SECONDS = 8         # total time given to these lookups
+LEVELS = ("critical", "warning", "info")
+
+
+def level_label(level):
+    return {"critical": tr("CRITIQUE", "CRITICAL"), "warning": tr("ATTENTION", "WARNING"), "info": "INFO"}[level]
+
+
+def reverse_names(addresses, resolver=None, seconds=LOOKUP_SECONDS):
+    """{address: name} for at most LOOKUP_LIMIT addresses, in parallel and within `seconds`; "" when there is no answer."""
+    import concurrent.futures
+    resolver = resolver or (lambda ip: socket.gethostbyaddr(ip)[0])
+    names = {}
+    wanted = list(dict.fromkeys(addresses))[:LOOKUP_LIMIT]
+    if not wanted:
+        return names
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+    futures = {pool.submit(resolver, ip): ip for ip in wanted}
+    done, _late = concurrent.futures.wait(futures, timeout=seconds)
+    for future in done:
+        try:
+            names[futures[future]] = future.result() or ""
+        except Exception:  # noqa: BLE001 - no PTR record, unreachable resolver: no name
+            names[futures[future]] = ""
+    pool.shutdown(wait=False)
+    return names
+
+
+def ssh_password_auth(root="/etc/ssh"):
+    """'yes' or 'no' for PasswordAuthentication (first value read wins, drop-ins first as with Include), None if unreadable."""
+    paths = sorted(glob.glob(os.path.join(root, "sshd_config.d", "*.conf"))) + [os.path.join(root, "sshd_config")]
+    readable = False
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                readable = True
+                for line in f:
+                    words = line.split()
+                    if not words or words[0].startswith("#"):
+                        continue
+                    if words[0].lower() == "match":           # options of a Match block apply to some logins only
+                        break
+                    if words[0].lower() == "passwordauthentication" and len(words) > 1:
+                        return words[1].lower()
+        except OSError:
+            continue
+    return "yes" if readable else None
+
+
+def waves(day_counts):
+    """Runs of consecutive days with events: [(start, end, total)], the biggest first."""
+    runs, current = [], None
+    for day, count in day_counts:
+        if count:
+            if current is None:
+                current = [day, day, 0]
+            current[1], current[2] = day, current[2] + count
+        elif current is not None:
+            runs.append(tuple(current))
+            current = None
+    if current is not None:
+        runs.append(tuple(current))
+    return sorted(runs, key=lambda run: -run[2])
+
+
+def wave_text(run):
+    start, end, total = run
+    return f"{start} ({total})" if start == end else f"{start} -> {end} ({total})"
+
+
+def top_text(counter, limit=5):
+    return ", ".join(f"{label} ({n})" for label, n in counter.most_common(limit))
+
+
+def build_advice(agg, days, scopes, components, context, resolver=None):
+    """Recommendations, the most serious first: [{level, title, facts: [...], commands: [...]}]."""
+    advice = []
+
+    def counter(source):
+        total = collections.Counter()
+        for day in days:
+            total.update(agg.get(day, {}).get(source, collections.Counter()))
+        return total
+
+    def per_day(source):
+        return [(day, sum(agg.get(day, {}).get(source, collections.Counter()).values())) for day in days]
+
+    def note(level, title, facts, commands=()):
+        advice.append({"level": level, "title": title, "facts": [f for f in facts if f], "commands": list(commands)})
+
+    end = dt.date.fromisoformat(days[-1])
+    audit_dir = context.get("audit_dir") or ""
+
+    # 1. Protection missing
+    if "fail2ban" not in components and ({"nginx", "ssh"} & set(components)):
+        note("critical", tr("fail2ban absent", "fail2ban missing"),
+             [tr("ce serveur est expose (nginx ou SSH) sans fail2ban : aucune attaque n'est bannie automatiquement",
+                 "this server is exposed (nginx or SSH) without fail2ban: no attack is banned automatically")],
+             ["apt-get install -y fail2ban", "nginx-hardening.sh --update"])
+
+    # 2. SQL injections: waves, and the attempts that got a 2xx answer
+    sqli_days = collections.defaultdict(int)
+    for scope in scopes:
+        attempts = counter(f"{scope}.sqli")
+        if not attempts:
+            continue
+        for day, n in per_day(f"{scope}.sqli"):
+            sqli_days[day] += n
+        answered = counter(f"{scope}.sqli_2xx")
+        runs = waves(per_day(f"{scope}.sqli"))
+        facts = [tr(f"{sum(attempts.values())} tentatives d'injection SQL de {len(attempts)} adresse(s), en {len(runs)} vague(s) : "
+                    f"{', '.join(wave_text(r) for r in runs[:5])}",
+                    f"{sum(attempts.values())} SQL injection attempts from {len(attempts)} address(es), in {len(runs)} wave(s): "
+                    f"{', '.join(wave_text(r) for r in runs[:5])}")]
+        commands = ["sqli-investigate.py --top 20"]
+        if answered:
+            facts.append(tr(f"{sum(answered.values())} de ces requetes ont recu une reponse 2xx : {top_text(answered)}. "
+                            "Une reponse 2xx n'est pas une preuve d'injection, mais seule la base peut l'exclure.",
+                            f"{sum(answered.values())} of these requests got a 2xx answer: {top_text(answered)}. "
+                            "A 2xx answer is not a proof of injection, but only the database can rule it out."))
+            first_ip = answered.most_common(1)[0][0]
+            commands.append(f"zgrep -hF '{first_ip} ' /var/log/nginx/*access.log* | awk '$9 ~ /^2/' | tail -n 20")
+            commands.append("grep -hA1 'ERROR:' /var/log/postgresql/*.log | grep 'STATEMENT' | tail -n 40")
+        else:
+            facts.append(tr(f"aucune n'a recu de reponse 2xx (statuts : {top_text(counter(f'{scope}.sqli_status'))})",
+                            f"none got a 2xx answer (statuses: {top_text(counter(f'{scope}.sqli_status'))})"))
+        note("critical" if answered else "warning",
+             tr(f"Injections SQL sur {scope}", f"SQL injections on {scope}"), facts, commands)
+
+    # 3. PostgreSQL: recurring errors, syntax errors the same days as injections, authentication failures
+    if "postgresql" in components:
+        errors = per_day("pg_errors")
+        total = sum(n for _d, n in errors)
+        active = [d for d, n in errors if n]
+        if total:
+            span = (end - dt.date.fromisoformat(active[0])).days + 1
+            if total >= 50 and len(active) >= max(3, span // 2):
+                messages = counter("pg_message")
+                note("warning", tr("Erreurs PostgreSQL recurrentes", "Recurring PostgreSQL errors"),
+                     [tr(f"{total} erreurs en {len(active)} jours depuis le {active[0]} (moyenne {total // len(active)} par jour)",
+                         f"{total} errors over {len(active)} days since {active[0]} (average {total // len(active)} a day)"),
+                      tr("messages les plus frequents :", "most frequent messages:")]
+                     + [f"  {n} x {label}" for label, n in messages.most_common(3)]
+                     + [tr("la ligne STATEMENT sous chaque erreur donne la requete fautive "
+                           "(log_min_error_statement = error dans postgresql.conf)",
+                           "the STATEMENT line under each error gives the failing query "
+                           "(log_min_error_statement = error in postgresql.conf)")],
+                     ["grep -hoE '(ERROR|FATAL): .*' /var/log/postgresql/*.log | sort | uniq -c | sort -rn | head -20",
+                      "grep -hA1 'ERROR:' /var/log/postgresql/*.log | grep 'STATEMENT' | sort | uniq -c | sort -rn | head -20"])
+        syntax_days = [d for d, n in per_day("pg_syntax") if n and sqli_days.get(d)]
+        if syntax_days:
+            note("critical", tr("Erreurs de syntaxe SQL les jours d'injection", "SQL syntax errors on injection days"),
+                 [tr(f"PostgreSQL a rejete des requetes mal formees les memes jours que des tentatives d'injection : "
+                     f"{', '.join(syntax_days[:8])}. Une injection a peut-etre atteint la base.",
+                     f"PostgreSQL rejected malformed queries on the same days as injection attempts: "
+                     f"{', '.join(syntax_days[:8])}. An injection may have reached the database.")],
+                 ["grep -hA1 'syntax error' /var/log/postgresql/*.log | tail -n 40", "sqli-investigate.py --top 20"])
+        auth = counter("pg_auth")
+        if auth:
+            note("warning", tr("Echecs d'authentification PostgreSQL", "PostgreSQL authentication failures"),
+                 [tr(f"{sum(auth.values())} echec(s) : verifier que PostgreSQL n'ecoute que localement",
+                     f"{sum(auth.values())} failure(s): check that PostgreSQL listens locally only")],
+                 ["grep -h 'authentication failed' /var/log/postgresql/*.log | tail -n 20",
+                  "ss -ltnp | grep 5432", "grep -v '^#' /etc/postgresql/*/main/pg_hba.conf | grep -v '^$'"])
+
+    # 4. Alerts of web-monitor.py
+    alerts = per_day("alerts")
+    active = [d for d, n in alerts if n]
+    if active:
+        since = (end - dt.date.fromisoformat(active[0])).days + 1
+        recent = sum(n for _d, n in alerts[-7:])
+        note("warning", tr("Alertes de web-monitor.py", "web-monitor.py alerts"),
+             [tr(f"{sum(n for _d, n in alerts)} alertes depuis le {active[0]}, dont {recent} ces 7 derniers jours ; "
+                 f"types : {top_text(counter('alerts'))}",
+                 f"{sum(n for _d, n in alerts)} alerts since {active[0]}, {recent} of them in the last 7 days; "
+                 f"kinds: {top_text(counter('alerts'))}")],
+             [f"web-monitor.py --alert-history --days {min(since, MAX_DAYS)}"])
+
+    # 5. Bans: addresses that name a CDN, bans in a loop, busiest addresses (rate limit rather than ban)
+    banned = counter("audit_bans") + counter("fail2ban")
+    heavy = collections.Counter()
+    for scope in scopes:
+        for day in days:
+            for ip, n in agg.get(day, {}).get(f"{scope}.requests", collections.Counter()).items():
+                if n >= HEAVY_REQUESTS and n > heavy[ip]:
+                    heavy[ip] = n
+    names = {}
+    if (banned or heavy) and context.get("lookup", True):
+        names = reverse_names([ip for ip, _n in banned.most_common()][:LOOKUP_LIMIT - 10] + [ip for ip, _n in heavy.most_common(10)],
+                              resolver)
+    if banned:
+        checked = [ip for ip in banned if ip in names]
+        cdn = [ip for ip in checked if CDN_RE.search(names[ip])]
+        if cdn:
+            note("critical", tr("Adresses de CDN bannies", "CDN addresses banned"),
+                 [tr("ces adresses bannies designent un CDN : derriere un CDN, nginx voit le noeud, pas le visiteur, "
+                     "et le bannir coupe des visiteurs legitimes",
+                     "these banned addresses name a CDN: behind a CDN, nginx sees the node, not the visitor, "
+                     "and banning it cuts off legitimate visitors")]
+                 + [f"  {ip} {names[ip]}" for ip in cdn[:10]],
+                 ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in cdn[:3]])
+        elif checked:
+            unknown = sum(1 for ip in checked if not names[ip])
+            note("info", tr("Bannissements sans CDN", "Bans without CDN"),
+                 [tr(f"{len(checked)} adresse(s) bannie(s) verifiee(s) sur {len(banned)} : aucune ne designe un CDN"
+                     + (f" ({unknown} sans nom DNS)" if unknown else ""),
+                     f"{len(checked)} banned address(es) checked out of {len(banned)}: none names a CDN"
+                     + (f" ({unknown} without DNS name)" if unknown else ""))],
+                 ["nginx-log-audit.sh --ban-history"])
+        loop = collections.Counter()
+        for day in days:
+            for ip in set(agg.get(day, {}).get("audit_bans", {})) | set(agg.get(day, {}).get("fail2ban", {})):
+                loop[ip] += 1
+        loop = collections.Counter({ip: n for ip, n in loop.items() if n >= 3})
+        if loop:
+            note("warning", tr("Bannissements en boucle", "Bans in a loop"),
+                 [tr(f"{len(loop)} adresse(s) bannie(s) au moins 3 jours differents : {top_text(loop)} (jours)",
+                     f"{len(loop)} address(es) banned on at least 3 different days: {top_text(loop)} (days)"),
+                  tr("allonger les bannissements des recidivistes (bantime.increment = true dans jail.local), "
+                     "ou une limite de debit si ce sont des robots legitimes",
+                     "lengthen the bans of repeat offenders (bantime.increment = true in jail.local), "
+                     "or a rate limit if they are legitimate robots")],
+                 ["nginx-log-audit.sh --ban-history", "fail2ban-client get recidive bantime"])
+    refusals = counter("gate_refusals")
+    if refusals:
+        path = os.path.join(audit_dir, "gate-refusals.tsv") if audit_dir else "gate-refusals.tsv"
+        note("warning", tr("Bannissements refuses par la porte", "Bans refused by the gate"),
+             [tr(f"{sum(refusals.values())} refus (score, liste blanche ou CDN) : {top_text(refusals)}",
+                 f"{sum(refusals.values())} refusals (score, allowlist or CDN): {top_text(refusals)}"),
+              tr("si des robots legitimes sont vises, une limite de debit vaut mieux qu'un bannissement",
+                 "if legitimate robots are targeted, a rate limit is better than a ban")],
+             [f"tail -n 30 {path}", "web-monitor.py --alert-history --days 14"])
+    if heavy:
+        robots = [ip for ip in heavy if BOT_RE.search(names.get(ip, ""))]
+        note("warning", tr("Adresses a fort debit", "High-rate addresses"),
+             [tr(f"{len(heavy)} adresse(s) a plus de {HEAVY_REQUESTS} requetes en un jour (maximum par jour) :",
+                 f"{len(heavy)} address(es) with more than {HEAVY_REQUESTS} requests in one day (daily maximum):")]
+             + [f"  {ip} ({n}) {names.get(ip, '')}".rstrip() for ip, n in heavy.most_common(5)]
+             + [tr(f"{len(robots)} sont des robots d'indexation connus : les limiter, ne pas les bannir",
+                   f"{len(robots)} are known search robots: limit them, do not ban them") if robots else ""],
+             ["limit_req_zone $binary_remote_addr zone=perip:10m rate=10r/s;   # " + tr("nginx, bloc http", "nginx, http block"),
+              "limit_req zone=perip burst=40 nodelay;                          # "
+              + tr("nginx, bloc server ou location", "nginx, server or location block")])
+
+    # 6. SSH
+    if "ssh" in components:
+        failed = counter("ssh_failed")
+        if not context.get("ssh_read", True):
+            note("warning", tr("Aucune donnee SSH", "No SSH data"),
+                 [tr("ni fichier d'authentification recent ni journald lisible : les attaques SSH ne sont pas vues",
+                     "neither a recent authentication file nor a readable journald: SSH attacks are not seen")],
+                 ["journalctl -u ssh --since '7 days ago' | grep -c 'Failed'"])
+        elif failed:
+            password = context.get("ssh_password", "yes")
+            facts = [tr(f"{sum(failed.values())} echecs de connexion SSH de {len(failed)} adresse(s) : {top_text(failed)}",
+                        f"{sum(failed.values())} failed SSH logins from {len(failed)} address(es): {top_text(failed)}")]
+            commands = []
+            if password == "yes":
+                facts.append(tr("connexion par mot de passe permise (PasswordAuthentication)",
+                                "password logins allowed (PasswordAuthentication)"))
+                commands += ["echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/10-no-password.conf",
+                             "sshd -t && systemctl reload ssh"]
+            if "fail2ban" in components and "sshd" not in counter("fail2ban_jail"):
+                facts.append(tr("aucun bannissement par la prison sshd sur la periode",
+                                "no ban by the sshd jail over the period"))
+                commands.append("fail2ban-client status sshd")
+            note("warning" if password == "yes" else "info",
+                 tr("Attaques SSH", "SSH attacks"), facts, commands)
+
+    # 7. Development server reachable from the Internet (name of the host)
+    host_words = re.split(r"[-._]", context.get("host", "").lower())
+    if {"dev", "test", "staging", "preprod"} & set(host_words):
+        visitors = set()
+        for scope in scopes:
+            visitors |= set(counter(f"{scope}.requests"))
+        if len(visitors) > 50:
+            note("warning", tr("Serveur de developpement expose", "Development server exposed"),
+                 [tr(f"{len(visitors)} adresses differentes l'ont visite : le reserver au reseau local ou au VPN (Tailscale)",
+                     f"{len(visitors)} different addresses visited it: keep it to the local network or the VPN (Tailscale)")])
+
+    if not advice:
+        note("info", tr("Aucun probleme detecte", "No problem found"),
+             [tr("aucune regle de recommandation ne s'applique sur la periode", "no recommendation rule applies over the period")])
+    advice.sort(key=lambda item: LEVELS.index(item["level"]))
+    return advice
+
+
+def render_advice_text(advice):
+    title = tr(f"RECOMMANDATIONS ({len(advice)})", f"RECOMMENDATIONS ({len(advice)})")
+    out = ["", title, "-" * len(title)]
+    for item in advice:
+        out.append(f"[{level_label(item['level'])}] {item['title']}")
+        out += [f"    {fact}" for fact in item["facts"]]
+        out += [f"    $ {command}" for command in item["commands"]]
+        out.append("")
+    return "\n".join(out)
+
+
 def label_of(column):
     return column["label"][0] if LANG == "fr" else column["label"][1]
 
@@ -565,6 +890,8 @@ def render_text(report, with_details):
     width = max([len(c["id"]) for c in report["columns"]] or [0])
     out += ["", tr("Legende des colonnes :", "Column legend:")]
     out += [f"  {c['id']:<{width}}  {label_of(c)}" for c in report["columns"]]
+    if report.get("advice") is not None:
+        out.append(render_advice_text(report["advice"]))
     return "\n".join(out) + "\n"
 
 
@@ -589,6 +916,8 @@ def render_json(report):
         "days": [{"date": r["date"], "values": r["values"], "details": {k: v for k, v in r["details"].items()}} for r in report["rows"]],
         "totals": report["totals"], "total_details": report["total_details"],
     }
+    if report.get("advice") is not None:
+        payload["advice"] = report["advice"]
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -605,6 +934,8 @@ details ul{margin:0.2em 0 0.4em 1em;padding:0;text-align:left;list-style:none}
 @media (prefers-color-scheme:dark){body{background:#1c1c1e;color:#f5f5f7}table{background:#2c2c2e}
 th{background:#3a3a3c}th,td{border-color:#48484a}tr.total td{background:#3a3a3c}.warn{color:#ffd60a}
 details summary{color:#64d2ff}}
+details.advice{margin:0.4em 0;padding:0.3em 0.6em;border-left:4px solid #8e8e93;background:#fff}
+details.advice.critical{border-color:#d70015}details.advice.warning{border-color:#c93400}details.advice.info{border-color:#248a3d}
 """
 HTML_SCRIPT = """
 (function () {
@@ -698,7 +1029,15 @@ def render_html(report):
     lines.append("</tbody></table>")
     lines.append("<h2>" + html.escape(tr("Legende", "Legend")) + "</h2><ul>")
     lines += [f"<li><code>{html.escape(c['id'])}</code> : {html.escape(label_of(c))}</li>" for c in columns]
-    lines.append("</ul><script>" + HTML_SCRIPT + "</script></body></html>\n")
+    lines.append("</ul>")
+    if report.get("advice") is not None:
+        lines.append("<h2>" + html.escape(tr("Recommandations", "Recommendations")) + "</h2>")
+        for item in report["advice"]:
+            facts = "".join(f"<li>{html.escape(fact)}</li>" for fact in item["facts"])
+            commands = "".join(f"<li><code>{html.escape(command)}</code></li>" for command in item["commands"])
+            lines.append(f'<details class="advice {item["level"]}" open><summary><strong>[{html.escape(level_label(item["level"]))}]'
+                         f'</strong> {html.escape(item["title"])}</summary><ul>{facts}{commands}</ul></details>')
+    lines.append("<script>" + HTML_SCRIPT + "</script></body></html>\n")
     return "\n".join(lines)
 
 
@@ -754,8 +1093,9 @@ def build(args, values, files, warnings):
     if "fail2ban" in components:
         read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings)
     read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings)
+    ssh_read = True
     if "ssh" in components:
-        read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
+        ssh_read = read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
     if "postgresql" in components:
         read_postgres(agg, setting("POSTGRES_LOG", values).split(), valid, since_ts, warnings)
     columns = build_columns(scopes, components, alert_file is not None)
@@ -763,7 +1103,12 @@ def build(args, values, files, warnings):
     meta = {"host": socket.gethostname(), "generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
             "applications": [{"name": a["name"], "label": a["label"]} for a in applications],
             "components": components, "warnings": warnings}
-    return build_report(agg, sorted(valid), columns, meta)
+    report = build_report(agg, sorted(valid), columns, meta)
+    if getattr(args, "advise", False):
+        context = {"audit_dir": audit_dir, "ssh_read": ssh_read, "host": meta["host"],
+                   "ssh_password": ssh_password_auth() if "ssh" in components else None}
+        report["advice"] = build_advice(agg, sorted(valid), scopes, components, context)
+    return report
 
 
 def show_changelog():
@@ -819,6 +1164,7 @@ def apply_common_options(args):
 # Entries of --menu (apps/_menu.py): options to run again, label (English), label (French), confirmation
 MENU_ENTRIES = [
     ([], "Text report, 30 days", "Rapport texte, 30 jours", False),
+    (["--advise"], "Text report with recommendations, 30 days", "Rapport texte avec recommandations, 30 jours", False),
     (["--format", "html"], "HTML report, 30 days", "Rapport HTML, 30 jours", False),
     (["--format", "csv"], "CSV report, 30 days", "Rapport CSV, 30 jours", False),
     (["--format", "json", "--days", "7"], "JSON report, 7 days", "Rapport JSON, 7 jours", False),
@@ -835,6 +1181,9 @@ def build_parser(argv):
                        "echecs SSH, erreurs PostgreSQL, alertes.",
                        "Read-only daily report of the attacks on the server: SQL injections, probes, bans, failed SSH logins, "
                        "PostgreSQL errors, alerts."))
+    parser.add_argument("--advise", action="store_true",
+                        help=tr("Ajoute des recommandations selon les problemes trouves (verifications et commandes a lancer)",
+                                "Add recommendations from the problems found (checks and commands to run)"))
     parser.add_argument("--app", metavar="NAME[,NAME]", help=tr("applications a traiter (odoo, bbb, yunohost) au lieu de la detection",
                                                                "applications to report (odoo, bbb, yunohost) instead of detecting them"))
     parser.add_argument("--changelog", action="store_true", help=tr("Affiche le journal de ce programme", "Show the changelog of this program"))
@@ -927,6 +1276,8 @@ def main(argv=None):
     text = render(report, fmt, args.details)
     output = args.output or values.get("OUTPUT") or ""
     write_output(text, output)
+    if fmt == "csv" and report.get("advice") is not None:      # CSV stays pure data: the advice goes to the standard error
+        eprint(render_advice_text(report["advice"]))
     return 0
 
 

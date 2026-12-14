@@ -9,6 +9,7 @@ Produit, jour par jour sur les 30 derniers jours (ou `--days N`), un rapport des
 - [Pour commencer](#pour-commencer)
 - [Ce qui est compté](#ce-qui-est-compté)
 - [Formats de sortie](#formats-de-sortie)
+- [Recommandations (--advise)](#recommandations---advise)
 - [Configuration](#configuration)
 - [Options](#options)
 - [Limites connues](#limites-connues)
@@ -18,6 +19,7 @@ Produit, jour par jour sur les 30 derniers jours (ou `--days N`), un rapport des
 ```bash
 attack-daily-report.py                              # texte, 30 jours, applications détectées
 attack-daily-report.py --details                    # texte, avec les adresses de chaque jour
+sudo attack-daily-report.py --advise --days 60      # texte, avec les recommandations selon les problèmes trouvés
 attack-daily-report.py --days 7 --format json       # JSON, 7 jours
 sudo attack-daily-report.py --format html --output /var/lib/attack-daily-report/rapport.html
 ```
@@ -56,6 +58,23 @@ Familles d'injection SQL reconnues : `union`, `error`, `order-by`, `boolean`, `t
 
 Avec `--output FILE`, le rapport est écrit dans le fichier, en mode 600, car il contient des adresses IP.
 
+## Recommandations (--advise)
+
+`--advise` ajoute au rapport une section de recommandations, de la plus grave à la moins grave : `[CRITIQUE]`, `[ATTENTION]`, `[INFO]`. Chaque recommandation donne les faits trouvés et les commandes à lancer. Le programme vérifie lui-même ce qu'il peut, et ne change rien sur le serveur.
+
+| Situation | Ce que le programme vérifie ou conseille |
+|---|---|
+| injections SQL | vagues (jours consécutifs) ; réponses 2xx aux injections (critique) ; `sqli-investigate.py --top 20` et la ligne STATEMENT de PostgreSQL |
+| erreurs PostgreSQL | erreurs récurrentes et leurs messages les plus fréquents ; erreurs de syntaxe les jours d'injection (critique) ; échecs d'authentification |
+| alertes | `web-monitor.py --alert-history --days N`, N couvrant la première alerte |
+| bannissements | nom DNS inverse des adresses bannies (30 au plus, 8 secondes) : une adresse de CDN bannie est critique ; bannissements en boucle ; refus de la porte (`gate-refusals.tsv`) |
+| fort débit | adresses à plus de 3000 requêtes en un jour : limite de débit nginx (`limit_req`) plutôt qu'un bannissement, surtout pour les robots d'indexation |
+| SSH | aucune source lisible ; connexions par mot de passe permises ; aucun bannissement par la prison `sshd` |
+| fail2ban | absent sur un serveur exposé (critique) |
+| serveur de développement | nom d'hôte avec `dev`, `test`, `staging` ou `preprod` et plus de 50 visiteurs : le réserver au réseau local ou au VPN |
+
+En CSV, les recommandations vont sur l'erreur standard pour que la sortie reste des données ; en JSON, elles sont dans la clé `advice` ; en HTML, dans une section dépliable.
+
 ## Configuration
 
 Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est toujours prioritaire) :
@@ -72,6 +91,7 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 
 | Option | Effet |
 |---|---|
+| `--advise` | ajoute les recommandations selon les problèmes trouvés (voir plus haut) |
 | `--app NAMES` | applications à traiter, séparées par des virgules (`odoo`, `bbb`, `yunohost`), au lieu de la détection |
 | `--changelog` | affiche le journal des modifications du programme |
 | `-c, --config FILE` | lit ce fichier seul |
@@ -93,4 +113,6 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 - Le rapport ne voit que ce que les journaux conservent : la couverture dépend de la rotation et de la durée de conservation de chaque journal.
 - Les heures des journaux nginx sont converties en heure locale. Les journaux syslog n'ont pas d'année : l'année courante est utilisée, ou la précédente si la date serait dans le futur.
 - Une absence de bannissement n'est pas une preuve d'absence d'attaque : une réponse 2xx à une injection SQL ne prouve pas l'absence d'injection. Seuls les journaux PostgreSQL peuvent confirmer les requêtes exécutées.
+- Les recommandations se fondent sur ce serveur seulement. Pour tous les serveurs, lancez le programme sur chacun.
+- La recherche DNS inverse des adresses bannies passe par le résolveur du serveur : une adresse sans nom n'est pas classée.
 - Sur la sortie standard, le format `csv` ou `json` commence par la ligne de version si la configuration (et non la ligne de commande) choisit ce format : utilisez `--output` dans ce cas.

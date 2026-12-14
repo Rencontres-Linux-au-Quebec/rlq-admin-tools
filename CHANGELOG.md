@@ -805,6 +805,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.5.20261213.204625 - --advise: recommendations from the problems found
+
+- Title: new option --advise, which adds to the report recommendations ranked by seriousness (CRITIQUE/CRITICAL, ATTENTION/WARNING, INFO), with the facts found and the commands to run.
+- Reason for the request: after reading the reports of every server, the administrator wanted the program to give itself the advice made by hand: sqli-investigate.py on the injection waves and check the 2xx answers, read the PostgreSQL log for the recurring errors, web-monitor.py --alert-history for the alerts, nginx-log-audit.sh --ban-history to make sure no banned address belongs to a CDN, gate-refusals.tsv, and a rate limit rather than bans for legitimate robots.
+- Changes: new functions build_advice, waves, wave_text, top_text, reverse_names, ssh_password_auth, level_label, render_advice_text, pg_signature. read_access keeps the HTTP status of the injection attempts (sources sqli_status and sqli_2xx); read_postgres keeps the message of each error without its values (source pg_message); read_ssh and read_ssh_journal return whether a source was read. Rules: fail2ban missing; SQL injections (waves, 2xx answers); recurring PostgreSQL errors and their most frequent messages; syntax errors on injection days; PostgreSQL authentication failures; web-monitor.py alerts (--days covering the first alert); banned addresses whose reverse DNS names a CDN; bans in a loop (3 days or more); gate refusals; addresses over 3000 requests a day (limit_req, search robots); SSH without source, password logins, no sshd jail ban; development server reachable (host name). Output: text section after the legend, JSON key "advice", HTML expandable section, CSV on the standard error. New menu entry. Files: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py, doc/fr and doc/en 33-attack-daily-report.md, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only (no ban, unban, reload or configuration change); reverse DNS lookups limited to 30 addresses and 8 seconds in parallel, an address without answer is not classified; a 2xx answer is reported as to be checked, not as a proof; the CSV output stays pure data; PostgreSQL messages are stored without quoted values or numbers; PasswordAuthentication is read with the first value wins rule, drop-ins first, and stops at a Match block; with no rule matching, one INFO line says so.
+- Checks performed: py_compile; ruff check --target-version py38 (no error); test_attack_daily_report (37 tests OK, 14 new for --advise); real runs with --advise in text and CSV; --help shows --advise first in alphabetical order.
+- Action required: aucune. Run "sudo attack-daily-report.py --advise --days 60" on each server; root (or adm and systemd-journal groups) gives the most complete advice.
+
 ### 0.4.20261213.202927 - SSH failures read from journald when there is no auth log
 
 - Title: the failed SSH logins are read from systemd-journald (journalctl) when no recent auth.log or secure file exists.

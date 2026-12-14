@@ -9,6 +9,7 @@ Produces, day by day over the last 30 days (or `--days N`), a report of the atta
 - [Getting started](#getting-started)
 - [What is counted](#what-is-counted)
 - [Output formats](#output-formats)
+- [Recommendations (--advise)](#recommendations---advise)
 - [Configuration](#configuration)
 - [Options](#options)
 - [Known limits](#known-limits)
@@ -18,6 +19,7 @@ Produces, day by day over the last 30 days (or `--days N`), a report of the atta
 ```bash
 attack-daily-report.py                              # text, 30 days, applications detected
 attack-daily-report.py --details                    # text, with the addresses of each day
+sudo attack-daily-report.py --advise --days 60      # text, with recommendations from the problems found
 attack-daily-report.py --days 7 --format json       # JSON, 7 days
 sudo attack-daily-report.py --format html --output /var/lib/attack-daily-report/report.html
 ```
@@ -56,6 +58,23 @@ Recognised SQL injection families: `union`, `error`, `order-by`, `boolean`, `tim
 
 With `--output FILE`, the report is written to the file in mode 600, because it contains IP addresses.
 
+## Recommendations (--advise)
+
+`--advise` adds a section of recommendations to the report, the most serious first: `[CRITICAL]`, `[WARNING]`, `[INFO]`. Each recommendation gives the facts found and the commands to run. The program checks what it can itself, and changes nothing on the server.
+
+| Situation | What the program checks or advises |
+|---|---|
+| SQL injections | waves (consecutive days); 2xx answers to injections (critical); `sqli-investigate.py --top 20` and the PostgreSQL STATEMENT line |
+| PostgreSQL errors | recurring errors and their most frequent messages; syntax errors on injection days (critical); authentication failures |
+| alerts | `web-monitor.py --alert-history --days N`, N covering the first alert |
+| bans | reverse DNS name of the banned addresses (30 at most, 8 seconds): a banned CDN address is critical; bans in a loop; gate refusals (`gate-refusals.tsv`) |
+| high rate | addresses with more than 3000 requests in one day: nginx rate limit (`limit_req`) rather than a ban, above all for search robots |
+| SSH | no readable source; password logins allowed; no ban by the `sshd` jail |
+| fail2ban | missing on an exposed server (critical) |
+| development server | host name with `dev`, `test`, `staging` or `preprod` and more than 50 visitors: keep it to the local network or the VPN |
+
+In CSV, the recommendations go to the standard error so that the output stays data; in JSON, they are in the `advice` key; in HTML, in an expandable section.
+
 ## Configuration
 
 Files read in this order (the last one wins; the command line always has priority):
@@ -72,6 +91,7 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 
 | Option | Effect |
 |---|---|
+| `--advise` | adds the recommendations from the problems found (see above) |
 | `--app NAMES` | applications to report, separated by commas (`odoo`, `bbb`, `yunohost`), instead of detecting them |
 | `--changelog` | shows the change log of the program |
 | `-c, --config FILE` | reads this file only |
@@ -93,4 +113,6 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 - The report only sees what the logs keep: coverage depends on the rotation and retention of each log.
 - nginx times are converted to local time. Syslog lines have no year: the current year is used, or the previous one when the date would be in the future.
 - No ban does not prove there was no attack: a 2xx answer to an SQL injection does not prove the absence of injection. Only the PostgreSQL logs can confirm the queries that were executed.
+- The recommendations rest on this server only. For every server, run the program on each one.
+- The reverse DNS lookup of the banned addresses uses the resolver of the server: an address without a name is not classified.
 - On standard output, the `csv` or `json` format starts with the version line when the configuration (not the command line) selects that format: use `--output` in that case.
