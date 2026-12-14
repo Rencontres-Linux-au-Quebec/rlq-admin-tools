@@ -2377,6 +2377,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.264.20261214.112448 - A missing static file (404) is not an nginx error alert
+
+- Title: the lines "open() ... failed (2: No such file or directory)" of the nginx error log are no longer written to the alert history as "nginx error", nor counted in the nginx errors of the dashboard.
+- Reason for the request: on the YunoHost server, every display of the portal wrote an "nginx error" alert: open() "/usr/share/yunohost/portal/customassets/equipe.rencontres-linux.quebec.custom.css" failed (2: No such file or directory). The administrator asked whether it was normal.
+- Changes: new constant NGINX_NOT_FOUND_RE; LiveHistory.observe: such a line is not recorded; the counting of nginx errors (nginx_errors, nginx_errors_time, nginx_errors_times) leaves it out. nginx-tools-tests/test_app_log_live.py: test_1264_fichier_statique_absent_pas_une_alerte.
+- Bugs fixed: symptom: an "nginx error" alert at each page of the YunoHost portal (visitors and robots: Google, Meta, Bell); diagnosis: nginx writes every missing static file at the [error] level; it is a 404, not a server problem; fix: not an alert, not counted.
+- Safeguards and edge cases: the other errors of open() ("(13: Permission denied)"...) and every other nginx error stay alerts; the requests for sensitive files asked by attackers (/.env, wp-login.php...) are still detected in the access log (ATTACK); the line is still shown in the live stream. nginx-hardening.sh 2.164 (PR #659) also creates the missing style sheet of the YunoHost portal.
+- Checks performed: test_app_log_live and test_app_log_live_propres_sondes (364 tests OK); ruff E9,F clean.
+- Action required: none.
+
 ### 1.263.20261213.220104 - Scheduled actions near the slow requests: query fixed (PostgreSQL syntax error)
 
 - Title: the query of the scheduled actions that ran around the slow requests no longer fails.

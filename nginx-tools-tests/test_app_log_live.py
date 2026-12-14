@@ -6405,6 +6405,21 @@ class AppLogLive215(unittest.TestCase):
         self.assertIn("Tentative d'injection SQL", titres)
         self.assertIn("Énumération des combinaisons de filtres", titres)
 
+    def test_1264_fichier_statique_absent_pas_une_alerte(self):
+        """1.264 (YunoHost, 2026-12-14) : la feuille de style absente du portail (404) écrivait une alerte « nginx error » à chaque page ;
+        une autre erreur d'open() (droits) reste une alerte."""
+        L = self.ligne
+        absent = ('[error] 611#611: *7761 open() "/usr/share/yunohost/portal/customassets/equipe.rencontres-linux.quebec.custom.css" failed '
+                  '(2: No such file or directory), client: 66.249.68.69, server: equipe.rencontres-linux.quebec, '
+                  'request: "GET /yunohost/sso/customassets/custom.css HTTP/1.1", host: "equipe.rencontres-linux.quebec"')
+        droits = ('[error] 611#611: *7762 open() "/var/www/site/index.html" failed (13: Permission denied), client: 66.249.68.69, '
+                  'server: equipe.rencontres-linux.quebec, request: "GET / HTTP/1.1"')
+        self.h.observe(L(absent, "http", "nginx", "error", "ERROR", dt=1))
+        self.h.observe(L(droits, "http", "nginx", "error", "ERROR", dt=2))
+        sortes = [c[3] for c in self.lignes()]
+        self.assertEqual(sortes, ["nginx"], self.lignes())
+        self.assertIn("Permission denied", "\t".join(self.lignes()[0]))
+
     def test_meme_ligne_jamais_deux_fois(self):
         """Deux app-log-live.py en même temps : la même ligne n'est écrite qu'une fois."""
         autre = self.m.LiveHistory(self.d)
