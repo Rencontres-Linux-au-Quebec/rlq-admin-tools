@@ -4037,6 +4037,9 @@ msgstr "lien externe ou inconnu"
 msgid "Odoo errors logged: {n}"
 msgstr "erreurs Odoo consignées : {n}"
 
+msgid "Odoo web client in a loop (429 from a page of the site, not an attack): {n} requests, {a} address(es)"
+msgstr "client web d'Odoo en boucle (429 depuis une page du site, pas une attaque) : {n} requêtes, {a} adresse(s)"
+
 # 1.255: why the attack detection moved (key *)
 msgid "──── Attacks: {n} ────"
 msgstr "──── Attaques : {n} ────"
@@ -4050,8 +4053,8 @@ msgstr "Dernières causes d'attaque :"
 msgid "SQL injections"
 msgstr "injections SQL"
 
-msgid "hostile 4xx (400, 403, 429, 444...)"
-msgstr "4xx hostiles (400, 403, 429, 444...)"
+msgid "hostile 4xx (400, 403, 429 not from the web client, 444...)"
+msgstr "4xx hostiles (400, 403, 429 hors client web, 444...)"
 
 msgid "scanners"
 msgstr "scanneurs"

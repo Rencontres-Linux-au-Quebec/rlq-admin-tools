@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.264.20261214.112448"
+__version__ = "1.265.20261214.144838"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7545,12 +7545,29 @@ STATUS_SLOW_S = 9.0            # 1.119: only the requests slower than this (seco
 PROBE_PATHS = 5                # 1.254: distinct URLs that never existed, asked by one address, that make it a scanner
 PROBE_TABLE_MAX = 50000        # 1.254: addresses remembered for the scans (the table is emptied beyond it)
 MAINTENANCE_MAX = 500          # 1.254: distinct URLs remembered among the 404 of listed pages
+# 1.265: calls of the Odoo web client itself (back office of a signed-in member: JSON-RPC, chat, bus, attendance). A 429 on one of them, asked
+# from a page of this site, is a tab of a member that loops (2026-12-14: OCA web_dialog_size asked get_web_dialog_size_config about 40 times
+# per second after the session expired, 11866 refusals 429): a problem of Odoo to fix, never an attack.
+WEB_CLIENT_RPC_RE = re.compile(r'^/(?:web/dataset/|web/action/|web/webclient/|mail/|bus/|discuss/|hr_attendance/|websocket(?:[/?]|$))')
 REFERER_RE = re.compile(r'"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s[^"]*" \d{3} \S+ "([^"]*)"')     # 1.254: the referer of an nginx line
 HEALTH_CAUSES = ("5xx", "slow", "service", "firewall")     # 1.254: the causes of penalties() that lower the health of the site (the others: attack_percent())
-ATTACK_LABELS = {"SQLi": "SQL injections", "banned": "banned addresses", "4xx": "hostile 4xx (400, 403, 429, 444...)",
+ATTACK_LABELS = {"SQLi": "SQL injections", "banned": "banned addresses", "4xx": "hostile 4xx (400, 403, 429 not from the web client, 444...)",
                  "probe": "scanners"}     # 1.255: the kinds of attack of attack_lines()
 ATTACK_LINES_MAX = 20          # 1.255: the last attack causes listed under key *
 ATTACK_SHORT = {"SQLi": "SQLi", "4xx": "hostile 4xx", "probe": "scanners"}     # 1.256: the sub-counts of the status bar (requests)
+
+
+def web_client_429(text, url):
+    """1.265: True for a 429 answered to a call of the Odoo web client (WEB_CLIENT_RPC_RE) whose referer is a page of this site: a tab of a
+    member in a loop, not an attack. Any other 429 (no referer, another site, a public page) stays a hostile 4xx."""
+    if not WEB_CLIENT_RPC_RE.match(url.split("?", 1)[0]):
+        return False
+    referer = REFERER_RE.search(text or "")
+    ref = referer.group(1) if referer else "-"
+    if ref.startswith("/") or RLQ_DOMAIN_RE.search(ref):
+        return True
+    same = SAME_SITE_REFERER_RE.search(text or "")
+    return bool(same) and same.group(1).lower() == same.group(2).lower()
 
 
 def cause_group(cause):
@@ -7598,6 +7615,8 @@ class StatusBar:
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
         self.preview_404 = 0                                        # 1.206: 404 of a link preview walk (Telegram...): no penalty
         self.e499 = 0                                               # 1.254: 499 (client closed the connection): no penalty, not a problem
+        self.client_429 = 0                                         # 1.265: 429 on a call of the Odoo web client from this site (loop of a tab): no points
+        self.client_429_ips = set()                                 # 1.265: the addresses of those loops: one problem to fix each
         self.removed_404 = 0                                        # 1.258: 404 of a page removed on purpose (REMOVED_PAGES): to fix on the site, no points
         self.probe_paths = {}                                       # 1.254: per address, the distinct URLs never listed that it asked (a scan)
         self.probe_ips = set()                                      # 1.254: addresses that asked PROBE_PATHS such URLs: 2 points each, once
@@ -7667,6 +7686,10 @@ class StatusBar:
                             self.unknown_404 += 1                                    # 1.254: a scan if one address asks many such URLs (see note_probe)
                             counted = False
                             self.note_probe(ip, request.group(1))
+                if code == 429 and web_client_429(L.text, request.group(1)):       # 1.265: a member's tab in a loop: to fix in Odoo, not an attack
+                    self.client_429 += 1
+                    self.client_429_ips.add(ip or "-")
+                    problem = counted = False
                 if code == 499:                                                     # 1.254: the client left before the answer: not a problem of the site nor an attack
                     self.e499 += 1
                     problem = counted = False
@@ -7761,14 +7784,15 @@ class StatusBar:
         return max(0, round(100 - sum(self.penalties("attack").values())))
 
     def to_fix(self):
-        """1.254: problems to fix, with no points: 404 on pages listed in the sitemap (a broken link or a deleted page) and Odoo errors."""
-        return sum(self.maintenance.values()) + self.odoo_err
+        """1.254: problems to fix, with no points: 404 on pages listed in the sitemap (a broken link or a deleted page) and Odoo errors.
+        1.265: and each address whose Odoo web client looped into 429 (client_429_ips), counted once."""
+        return sum(self.maintenance.values()) + self.odoo_err + len(self.client_429_ips)
 
     def penalties(self, group=None):
         """1.227: the points taken off the health, by cause: {"SQLi": ..., "5xx": ..., "4xx": ..., "banned": ..., "slow": ..., ("service", NAME): 10}.
         The same causes and the same points as before 1.227 (the services: 1.226).
         1.254: group "health" or "attack" keeps only the causes of that percentage (see cause_group())."""
-        never = self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
+        never = self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
         out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow,
                "probe": 2 * len(self.probe_ips)}                            # 1.254: a scanner: 2 points once per address, whatever the number of URLs it asked
         since, now = services_down_since(), time.time()
@@ -7818,12 +7842,15 @@ class StatusBar:
             label = {"internal": TR("internal link"), "removed": TR("page removed from the site")}.get(kind) or TR("external or unknown link")
             out.append(f"  {count:6d}  {label:24}  {url}")
         out.append("  " + TR("Odoo errors logged: {n}").format(n=self.odoo_err))
+        if self.client_429:                                                 # 1.265
+            out.append("  " + TR("Odoo web client in a loop (429 from a page of the site, not an attack): {n} requests, {a} address(es)").format(
+                n=self.client_429, a=len(self.client_429_ips)))
         return out
 
     def hostile_4xx(self):
         """1.256: the 4xx answers that count as attacks (400, 403 not for a refused robot, 405, 429, 444...): not the 499, not the 404 of
         listed pages, not the 404 of a scan (that one counts by address, see note_probe)."""
-        return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499)
+        return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429)
 
     def attack_counts(self):
         """1.257: the attack requests since the start of the session, by kind: SQL injections, hostile 4xx, and the requests for

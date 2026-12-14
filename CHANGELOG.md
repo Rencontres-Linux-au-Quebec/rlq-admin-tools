@@ -2427,6 +2427,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.265.20261214.144838 - A 429 on the Odoo web client of a member is a problem to fix, not an attack
+
+- Title: the 429 answered to the Odoo web client from a page of the site are no longer counted as attacks.
+- Reason for the request: 2026-12-14, the status bar showed "attaques 11939 (4xx hostiles 11875)"; 11866 of them were 429 on POST /web/dataset/call_kw/ir.config_parameter/get_web_dialog_size_config from one member (70.27.223.206, referer /odoo/discuss). Cause: his Odoo session had expired and the web client looped (OCA web_dialog_size asks this call for every dialog, the "session expired" error opens a dialog, and so on). The administrator asked to keep such Odoo problems out of the attacks.
+- Changes: app-log-live.py: new WEB_CLIENT_RPC_RE (/web/dataset/, /web/action/, /web/webclient/, /mail/, /bus/, /discuss/, /hr_attendance/, /websocket) and web_client_429(text, url) (referer: a page of this site, a relative path, or the host of the request). StatusBar: new counters client_429 and client_429_ips (reset()); observe(): such a 429 is neither a problem address nor a hostile 4xx; penalties() and hostile_4xx() leave it out; to_fix() counts each such address once; maintenance_lines() (key *) shows "Odoo web client in a loop ... {n} requests, {a} address(es)". ATTACK_LABELS "4xx" reads "hostile 4xx (400, 403, 429 not from the web client, 444...)". lang/app-log-live.fr.po: 1 new string, 1 updated. nginx-tools-tests/test_app_log_live_deux_pourcentages.py: test_web_client_429_loop_is_to_fix_not_an_attack_1_265.
+- Bugs fixed: symptom: 11866 refusals 429 of a member counted as attacks (attack counter 11939, attack percentage lowered). Diagnosis: StatusBar.observe() counted every 4xx other than 499 and the known 404 as hostile, whatever the URL and the referer. Fix: a 429 on a call of the web client asked from a page of this site goes to "to fix" instead.
+- Safeguards and edge cases: only code 429 (a 403 or 400 on the same URL stays hostile); only the web client paths; a 429 without referer (script), from another site, or on a public page (/event...) stays hostile. The address is still shown in the nginx error count and in the 4xx count by code; fail2ban and nginx-log-audit.sh are unchanged.
+- Checks performed: python3 -m unittest test_app_log_live_deux_pourcentages test_app_log_live: 377 tests OK.
+- Action required: none (update the program on the server).
+
 ### 1.264.20261214.112448 - A missing static file (404) is not an nginx error alert
 
 - Title: the lines "open() ... failed (2: No such file or directory)" of the nginx error log are no longer written to the alert history as "nginx error", nor counted in the nginx errors of the dashboard.

@@ -82,6 +82,28 @@ class DeuxPourcentages(unittest.TestCase):
         self.assertEqual(barre.attack_percent(), 100)
         self.assertEqual(barre.to_fix(), 0)
 
+    def test_web_client_429_loop_is_to_fix_not_an_attack_1_265(self):
+        """1.265: 2026-12-14, a member's tab looped on get_web_dialog_size_config (11866 refusals 429). A 429 on a call of the Odoo web
+        client asked from a page of the site is one problem to fix per address, no points; the same 429 without such a referer stays hostile."""
+        barre = self.module.StatusBar()
+        url = "/web/dataset/call_kw/ir.config_parameter/get_web_dialog_size_config"
+        for _ in range(500):
+            self.observer(barre, requete(429, url, "70.27.223.206", referer="https://www.rencontres-linux.quebec/odoo/discuss"), "70.27.223.206")
+        self.assertEqual(barre.client_429, 500)
+        self.assertEqual(barre.hostile_4xx(), 0)
+        self.assertEqual(barre.attack_percent(), 100)
+        self.assertEqual(barre.health(), 100)
+        self.assertEqual(barre.to_fix(), 1)
+        self.assertEqual(barre.problems_by_ip["70.27.223.206"], 0)
+        self.assertTrue(any("500" in ligne for ligne in barre.maintenance_lines()))
+        autre = self.module.StatusBar()
+        self.observer(autre, requete(429, url, "198.51.100.7"), "198.51.100.7")                                   # no referer: a script
+        self.observer(autre, requete(429, "/event", "198.51.100.8", referer="https://www.rencontres-linux.quebec/"), "198.51.100.8")  # public page
+        self.observer(autre, requete(429, url, "198.51.100.9", referer="https://autre.example/"), "198.51.100.9")   # another site
+        self.assertEqual(autre.client_429, 0)
+        self.assertEqual(autre.hostile_4xx(), 3)
+        self.assertGreater(autre.penalties("attack")["4xx"], 0)
+
     def test_404_sur_page_du_sitemap_est_a_corriger_sans_points(self):
         barre = self.module.StatusBar()
         self.observer(barre, requete(404, "/event/journee-2026-125", "203.0.113.5", referer="https://www.rencontres-linux.quebec/"), "203.0.113.5")
