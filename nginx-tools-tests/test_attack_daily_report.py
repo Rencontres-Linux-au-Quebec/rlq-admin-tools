@@ -162,6 +162,32 @@ class Journaux(Base):
         PROG.read_ssh(agg, [auth], {"2026-12-12"}, 0, dt.date(2026, 12, 12), self.avertissements)
         self.assertEqual(sorted(agg["2026-12-12"]["ssh_failed"]), ["198.51.100.40", "198.51.100.41"])
 
+    def test_ssh_journald_si_aucun_fichier_auth(self):
+        # No auth.log (Debian 13): the failures come from journalctl, with the short-iso format
+        bin_dir = os.path.join(self.racine, "bin")
+        os.makedirs(bin_dir)
+        fake = os.path.join(bin_dir, "journalctl")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n"
+                    "cat <<'EOF'\n"
+                    "2026-12-12T10:00:00-0500 vm sshd-session[10]: Failed password for root from 198.51.100.40 port 22 ssh2\n"
+                    "2026-12-12T10:00:01-0500 vm sshd[11]: Invalid user admin from 198.51.100.41 port 22\n"
+                    "2026-12-12T10:00:02-0500 vm sshd[12]: Accepted publickey for martial from 192.0.2.50 port 22\n"
+                    "2026-12-11T09:00:00-0500 vm sshd[13]: Failed password for x from 198.51.100.42 port 22 ssh2\n"
+                    "EOF\n")
+        os.chmod(fake, 0o755)
+        ancien = os.environ.get("PATH", "")
+        os.environ["PATH"] = bin_dir + os.pathsep + ancien
+        try:
+            agg = {}
+            PROG.read_ssh(agg, [os.path.join(self.racine, "absent*.log")], {"2026-12-12"}, 0,
+                          dt.date(2026, 12, 12), self.avertissements)
+        finally:
+            os.environ["PATH"] = ancien
+        self.assertEqual(sorted(agg["2026-12-12"]["ssh_failed"]), ["198.51.100.40", "198.51.100.41"])
+        self.assertNotIn("2026-12-11", agg)
+        self.assertFalse(any("aucun fichier" in w or "no recent file" in w for w in self.avertissements))
+
     def test_postgresql_authentification_et_syntaxe(self):
         pg = self.ecrire("pg.log", "\n".join([
             f"{AUJOURDHUI.isoformat()} 10:00:00.123 EST [42] FATAL:  password authentication failed for user \"x\"",

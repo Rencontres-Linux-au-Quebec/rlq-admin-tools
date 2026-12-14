@@ -48,7 +48,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.3.20261212.183137"
+__version__ = "0.4.20261213.202927"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -91,6 +91,8 @@ NGINX_TS_RE = re.compile(r"(\d{2})/(\w{3})/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-]
 F2B_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2}[,.]\d+\s.*?\[([^\]]+)\]\s+(Ban|Unban)\s+(\S+)")
 SSH_RE = re.compile(r"^(\w{3}) +(\d{1,2}) \d{2}:\d{2}:\d{2} \S+ sshd(?:-session)?\[\d+\]: "
                     r"(Failed password|Invalid user|Failed publickey)")
+SSH_JOURNAL_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})T\S+ \S+ sshd(?:-session)?\[\d+\]: "
+                            r"(?:Failed password|Invalid user|Failed publickey)")
 SSH_IP_RE = re.compile(r" from (\S+)")
 PG_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) [\d:.]+ .*?\b(FATAL|ERROR):\s+(.*)$")
 MONTHS = {name: index + 1 for index, name in enumerate(
@@ -261,7 +263,7 @@ def open_text(path):
     return open(path, encoding="utf-8", errors="replace")
 
 
-def matching_files(patterns, since_ts, warnings, what):
+def matching_files(patterns, since_ts, warnings, what, warn=True):
     """Files of the patterns modified since the start of the period (rotations included, compressed or not)."""
     found = set()
     for pattern in patterns:
@@ -271,7 +273,7 @@ def matching_files(patterns, since_ts, warnings, what):
                     found.add(path)
             except OSError:
                 pass
-    if not found:
+    if not found and warn:
         warnings.append(tr(f"aucun fichier recent pour {what} ({' '.join(patterns)})",
                            f"no recent file for {what} ({' '.join(patterns)})"))
     return sorted(found)
@@ -399,8 +401,36 @@ def syslog_date(month, day, today):
     return None
 
 
+def read_ssh_journal(agg, valid, since_ts, warnings):
+    """SSH failures from systemd-journald (Debian 13 and recent systems keep no auth.log by default)."""
+    since = dt.date.fromtimestamp(since_ts).isoformat()
+    try:
+        done = subprocess.run(["journalctl", "--no-pager", "-o", "short-iso", "--since", since,
+                               "-u", "ssh", "-u", "sshd"], capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as err:
+        warnings.append(tr(f"journald illisible pour SSH ({err})", f"journald unreadable for SSH ({err})"))
+        return
+    if done.returncode != 0:
+        first = (done.stderr.strip().splitlines() or ["?"])[0]
+        warnings.append(tr(f"journalctl refuse la lecture SSH ({first}) : droits root ou groupe systemd-journal ?",
+                           f"journalctl refused the SSH read ({first}): root or systemd-journal group?"))
+        return
+    for line in done.stdout.splitlines():
+        m = SSH_JOURNAL_RE.match(line)
+        if not m or m.group(1) not in valid:
+            continue
+        ip = SSH_IP_RE.search(line)
+        add(agg, m.group(1), "ssh_failed", ip.group(1) if ip else "-")
+
+
 def read_ssh(agg, patterns, valid, since_ts, today, warnings):
-    for path in matching_files(patterns, since_ts, warnings, "SSH"):
+    files = matching_files(patterns, since_ts, warnings, "SSH", warn=False)
+    if not files and shutil.which("journalctl"):
+        read_ssh_journal(agg, valid, since_ts, warnings)
+        return
+    if not files:
+        matching_files(patterns, since_ts, warnings, "SSH")
+    for path in files:
         try:
             with open_text(path) as f:
                 for line in f:

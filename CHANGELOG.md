@@ -805,6 +805,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.4.20261213.202927 - SSH failures read from journald when there is no auth log
+
+- Title: the failed SSH logins are read from systemd-journald (journalctl) when no recent auth.log or secure file exists.
+- Reason for the request: on the Proxmox host and on the Odoo servers, the report showed no SSH data ("aucun fichier recent pour SSH"): Debian 13 keeps SSH logs in journald only, so the failed logins were invisible.
+- Changes: read_ssh uses the files of AUTH_LOG as before when they are recent; otherwise, if journalctl is installed, the new read_ssh_journal runs journalctl --since (from the start of the period) on the units ssh and sshd and counts the lines "Failed password", "Invalid user" and "Failed publickey" (SSH_JOURNAL_RE). matching_files gets a warn parameter so that the warning is printed only when neither source exists. Tests: test_ssh_journald_si_aucun_fichier_auth (fake journalctl on PATH). Files: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py, CHANGELOG.md, doc/fr and doc/en attack-daily-report.conf.example.
+- Bugs fixed: symptom: "[ATTN] aucun fichier recent pour SSH" and 0 failed logins over 60 days on hosts that do log SSH failures; diagnosis: the program read only the text files of AUTH_LOG, which do not exist on Debian 13 by default; correction: journald fallback described above.
+- Safeguards and edge cases: files win over journald, so a day is never counted twice; the journal is read only for the period (--since); a journalctl refusal (no root, no systemd-journal group) gives a warning, not a crash; a line whose date is not in the period is ignored; journalctl must be installed (checked with shutil.which, no requis call yet: the program has none).
+- Checks performed: py_compile; ruff check --target-version py38 (no invalid-syntax); test_attack_daily_report (23 tests OK); a real run with --days 3 on a host without sshd (no error).
+- Action required: aucune. For the journal read, the user running the program must be root or in the systemd-journal group (or adm on some systems).
+
 ### 0.3.20261212.183137 - HTML report: no backslash or reused quote inside f-string expressions (Python 3.8)
 
 - Title: the dynamic HTML report is built without f-string expressions that Python 3.8 rejects.
