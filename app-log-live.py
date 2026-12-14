@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.267.20261214.170000"
+__version__ = "1.268.20261214.170938"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -11110,7 +11110,7 @@ def follow(cmd, people, resolver, options, output):
             output.muted = False
             resolver.lazy = False
             advise(batch=True)
-        if options["summary"]:
+        if options["summary"] or options["not_found"]:       # 1.268: --not-found alone prints the list of the 404 pages (the summary holds it)
             output.write("\n".join(table_rows(heading="Session summary")) + "\n")
             if people is not None and people.odoo_db is not None:
                 output.write("\n".join(rlq_groups_lines()) + "\n")
