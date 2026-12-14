@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.263.20261213.220104"
+__version__ = "1.264.20261214.112448"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5852,14 +5852,16 @@ class Stats:
         if L.database == "nginx" and L.level in ("WARNING", "ERROR", "CRITICAL"):
             # 1.167: a line of the nginx error log. Before, it was counted as an Odoo error and, with "Connection refused" in it (nginx could not reach
             # Odoo), as a failed e-mail: the dashboard showed "Failed e-mails: 40" while Odoo had not failed to send any.
+            # 1.264: a missing static file (404) is not counted (NGINX_NOT_FOUND_RE)
             message = re.sub(r"(?<![A-Za-z\d])\d+", "N", (L.text or "").strip())[:200]
-            self.nginx_errors[(L.level, message)] += 1
-            t = L.instant or time.time()
-            seen = self.nginx_errors_time.setdefault((L.level, message), [t, t])
-            seen[1] = max(seen[1], t)
-            times = self.nginx_errors_times.setdefault((L.level, message), [])
-            times.append(t)
-            del times[:-1000]
+            if not NGINX_NOT_FOUND_RE.search(L.text or ""):
+                self.nginx_errors[(L.level, message)] += 1
+                t = L.instant or time.time()
+                seen = self.nginx_errors_time.setdefault((L.level, message), [t, t])
+                seen[1] = max(seen[1], t)
+                times = self.nginx_errors_times.setdefault((L.level, message), [])
+                times.append(t)
+                del times[:-1000]
         elif L.level in ("WARNING", "ERROR", "CRITICAL") and not benign:          # "bad query" of a retried conflict: counted in the conflicts, NOT in the errors
             message = re.sub(r"(?<![A-Za-z\d])\d+", "N", (L.text or "").strip())[:200]
             self.odoo_errors[(L.level, L.logger, message)] += 1
@@ -6672,6 +6674,11 @@ SERVICE_LIVE_RE = re.compile(r"\b(Stopping|Started|Stopped|Scheduled restart job
 POSTGRES_LIVE_RE = re.compile(r"OperationalError|too many (?:clients|connections)|deadlock detected|could not connect to server|"
                               r"terminating connection|server closed the connection|FATAL:|connection to server .* failed|PoolError", re.I)
 NGINX_LIMIT_RE = re.compile(r"limiting (?:requests|connections)")
+# 1.264 (YunoHost, 2026-12-14): nginx writes at the [error] level every static file that is missing ("open() ... failed (2: No such file or
+# directory)"), for example /yunohost/sso/customassets/custom.css of the portal, asked by every visitor: a 404, not a server problem. Not an
+# alert and not counted in the nginx errors; the sensitive files asked by attackers (/.env, wp-login.php...) are found in the access log
+# (ATTACK). "(13: Permission denied)" and the other errors of open() are still alerts.
+NGINX_NOT_FOUND_RE = re.compile(r'open\(\) "[^"]*" failed \(2: No such file or directory\)')
 ACCOUNT_POST_LIVE_RE = re.compile(r'"POST /(?:[a-z]{2}(?:_[A-Z]{2})?/)?web/(?:reset_password|signup)[?\s]')
 FACET_LIVE_RE = re.compile(r'"GET [^"\s]*(?:/blog/tag/[^/?"\s]+(?:,|%2C)|[?&]tags=(?:\[|%5B)[^&"\s]*(?:,|%2C))', re.I)
 FACET_LIVE_N = 60                                               # combinations of filters from one address in one hour: written once
@@ -6783,7 +6790,7 @@ class LiveHistory:
             elif NGINX_LIMIT_RE.search(text):
                 client = re.search(r"client: (\S+?),", text)
                 self.record("attack", TR("Rate limit of nginx exceeded"), text, key=("limit", client.group(1) if client else ip), every=3600, when=when)
-            elif L.level in ("ERROR", "CRITICAL"):
+            elif L.level in ("ERROR", "CRITICAL") and not NGINX_NOT_FOUND_RE.search(text):
                 self.record("nginx", TR("nginx error"), text, key=("nginx", re.sub(r"\d+", "N", text)[:120]), when=when)
             return
         if L.database == "nginx":
