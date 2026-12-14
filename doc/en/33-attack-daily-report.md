@@ -30,10 +30,18 @@ The HTML report opens in a browser: check boxes show or hide the columns, and ea
 
 Each day of the period has one row. Columns are named `application.measure` for measures tied to an application, and `measure` for the others.
 
+The first columns follow the **path of a request**, left to right: received before the firewall, blocked by the firewall, received by nginx, blocked by nginx (SQL injection or other attack), passed to the application.
+
 | Column | Meaning |
 |---|---|
-| `<app>.requests` | HTTP requests received by the application |
+| `received` | received before the firewall: packets blocked by the firewall + requests received by nginx |
+| `fw_blocked` | packets blocked by the firewall (CrowdSec list), read in `blocked-daily.tsv` of `sync-crowdsec-blocklist.sh` 1.45 or later; `-` before the first day of that record |
+| `<app>.requests` | HTTP requests received by nginx |
+| `<app>.nginx_sqli` | SQL injections blocked by nginx itself (answer 400 or more, without the application) |
+| `<app>.nginx_blocked` | other requests blocked by nginx (probes, rate limit, connections closed with `444`...) |
+| `<app>.app` | requests passed to the application (Odoo, BigBlueButton, YunoHost) |
 | `<app>.sqli` | requests whose **decoded** URL contains an SQL injection |
+| `<app>.sqli_app` | SQL injections passed to the application: always to examine |
 | `<app>.probes` | requests to sensitive files (`/.env`, `/.git`, `wp-login`, etc.) |
 | `fail2ban` | fail2ban bans (all jails) |
 | `audit_bans` | bans recorded by `nginx-log-audit.sh` (manual and automatic) |
@@ -43,7 +51,16 @@ Each day of the period has one row. Columns are named `application.measure` for 
 | `ssh_failed` | failed SSH logins |
 | `pg_errors`, `pg_auth`, `pg_syntax` | PostgreSQL errors, authentication failures, SQL syntax errors |
 
-Columns ending in `_ips` give the number of **distinct** addresses of the day, instead of the number of events.
+Columns ending in `_ip` give the number of **distinct** addresses of the day, instead of the number of events (before version 0.8: `_ips`).
+
+**Blocked by nginx or passed to the application**: the program reads the field `us=` (`$upstream_status`) of the log format installed by `nginx-hardening.sh`. `us=-` with a status of 400 or more means that nginx answered alone (499, the client gone, is left out). In a log without `us=`, only `444` and `429`, which only nginx gives, count as blocked.
+
+**Packets and requests**: the firewall counts packets, not requests (a refused connection can send several packets). `received` is therefore an order of magnitude. `fw_blocked` counts the CrowdSec list only: the fail2ban bans are in the column `fail2ban`.
+
+**Abnormal values**: in color in a terminal and in the HTML page, in the key `flags` of each day in JSON, and listed under the legend when the output is redirected.
+
+- **red**: `sqli_app`, `pg_syntax` or `pg_auth` above 0;
+- **yellow**: a day of at least 3 times the median of its column, and of 10 or more.
 
 Recognised SQL injection families: `union`, `error`, `order-by`, `boolean`, `time`, `schema` (the same families as `sqli-investigate.py`).
 
@@ -62,9 +79,11 @@ With `--output FILE`, the report is written to the file in mode 600, because it 
 
 `--advise` adds a section of recommendations to the report, the most serious first: `[CRITICAL]`, `[WARNING]`, `[INFO]`. Each recommendation gives the facts found and the commands to run. The program checks what it can itself, and changes nothing on the server.
 
+**Commands run** (0.8): the **read-only** commands of the recommendations are run, and their output is shown under each one (40 lines at most), so that the report holds what is needed to decide. Only the commands of an allowlist are run: `grep`, `zgrep`, `awk`, `sort`, `uniq`, `head`, `tail`, `cut`, `wc`, `ss`, `journalctl`, `sqli-investigate.py`, `web-monitor.py --alert-history`, `nginx-log-audit.sh --ban-history` and `--investigate` (with `--no-prompt`), `fail2ban-client status` and `get`. A redirection, a `;`, a `&&` or a substitution is enough for a command not to be run. The commands that change something (install, reload a service, lift a ban, write a file) stay suggestions. Each command gets `ADVISE_RUN_TIMEOUT` seconds (60 by default), and all of them 600 seconds. `--no-advise-run` or `ADVISE_RUN=no`: nothing is run. `sqli-investigate.py` writes its results to its own folder (`/var/lib/sqli-investigate`). The commands read the logs of the configuration (`ACCESS_LOG`, `POSTGRES_LOG`).
+
 | Situation | What the program checks or advises |
 |---|---|
-| SQL injections | waves (consecutive days); 2xx answers to injections (critical); `sqli-investigate.py --top 20` and the PostgreSQL STATEMENT line |
+| SQL injections | waves (consecutive days); 2xx answers to injections (critical); number blocked by nginx and passed to the application; `sqli-investigate.py --top 20` and the PostgreSQL STATEMENT line |
 | PostgreSQL errors | recurring errors and their most frequent messages; syntax errors on injection days (critical); authentication failures |
 | alerts | `web-monitor.py --alert-history --days N`, N covering the first alert |
 | bans | reverse DNS name of the banned addresses (30 at most, 8 seconds): a banned CDN or allowlisted address is critical; bans in a loop; gate refusals (`gate-refusals.tsv`) |
@@ -83,7 +102,7 @@ Files read in this order (the last one wins; the command line always has priorit
 2. `/etc/default/attack-daily-report.conf` (system file)
 3. `~/.attack-daily-report.conf` (if it exists)
 
-The program prints the line "Configuration read: ..." at startup. The full model, with every key, is `doc/en/attack-daily-report.conf.example`. Main keys: `ACCESS_LOG`, `AUTH_LOG`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `NGINX_LOG_AUDIT_STATE_DIR`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+The program prints the line "Configuration read: ..." at startup. The full model, with every key, is `doc/en/attack-daily-report.conf.example`. Main keys: `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `NGINX_LOG_AUDIT_STATE_DIR`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder of the user who ran it. Set the right path in `NGINX_LOG_AUDIT_STATE_DIR` if it is not `/root/.local/state/nginx-log-audit`.
 
@@ -102,6 +121,7 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `-h, --help` | shows the help |
 | `--lang LANG` | message language: `en` or `fr` |
 | `--menu` | menu of the common operations (if `dialog` is installed) |
+| `--no-advise-run` | with `--advise`: show the commands without running them (`ADVISE_RUN=no`) |
 | `--output FILE` | writes the report to this file (mode 600) |
 | `--report-err` | error report to copy and paste at the end of the run |
 | `--theme N` | color theme, from 0 to 4 |

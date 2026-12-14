@@ -11,6 +11,10 @@
 # attack-daily-report.py - READ-ONLY daily report of the attacks on this server, over the last N days (30 by default).
 #   * Detects the installed components: nginx, PostgreSQL, SSH, fail2ban, and the applications described by the profiles
 #     apps/*.conf (Odoo, BigBlueButton, YunoHost), or the ones given by --app.
+#   * 0.8: the path of the requests, left to right: received (before the firewall), blocked by the firewall (CrowdSec, from the
+#     daily record of sync-crowdsec-blocklist.sh), HTTP requests that reached nginx, SQL injections and other attacks blocked by nginx
+#     itself (nginx answered without the application: us=- in the access log), requests that reached the application. Abnormal
+#     values are in color (text in a terminal, HTML). --advise also RUNS the read-only commands it recommends and shows their output.
 #   * Counts for each day: HTTP requests, SQL injection attempts (decoded URL: UNION, ERROR, ORDER BY, BOOLEAN, TIME, SCHEMA),
 #     probes of sensitive files, IP addresses banned by fail2ban, bans and lifts of nginx-log-audit.sh, refusals of its gate,
 #     failed SSH logins, PostgreSQL errors, and the alerts of web-monitor.py.
@@ -18,15 +22,16 @@
 #   * Never bans, unbans, restarts a service or changes a file. The output contains IP addresses: write it to a private place.
 #
 # Configuration (common rule): /etc/default/app-default.conf, then /etc/default/attack-daily-report.conf, then
-# ~/.attack-daily-report.conf (the last one wins). Keys: ACCESS_LOG, AUTH_LOG, DAYS, FAIL2BAN_LOG, FORMAT, LANGUAGE,
-# NGINX_LOG_AUDIT_STATE_DIR, OUTPUT, POSTGRES_LOG, WEB_MONITOR_STATE_DIR. -c/--config: that file ALONE. The command line wins.
+# ~/.attack-daily-report.conf (the last one wins). Keys: ACCESS_LOG, ADVISE_RUN, ADVISE_RUN_TIMEOUT, AUTH_LOG, CROWDSEC_STATE_DIR,
+# DAYS, FAIL2BAN_LOG, FORMAT, LANGUAGE, NGINX_LOG_AUDIT_STATE_DIR, OUTPUT, POSTGRES_LOG, WEB_MONITOR_STATE_DIR. -c/--config: that file ALONE. The command line wins.
 #
 # Usage:
 #   attack-daily-report.py                          text table, 30 days, applications detected automatically
 #   attack-daily-report.py --format html --output /var/lib/attack-daily-report/report.html
 #   attack-daily-report.py --days 7 --format json --app odoo,bbb
 #   attack-daily-report.py --details                text table with the addresses of each day
-#   attack-daily-report.py --advise --days 60       text table, then recommendations from the problems found
+#   attack-daily-report.py --advise --days 60       text table, then recommendations, with the output of their read-only commands
+#   attack-daily-report.py --advise --no-advise-run recommendations without running their commands
 
 import argparse
 import collections
@@ -38,10 +43,12 @@ import gzip
 import html
 import importlib.util
 import io
+import ipaddress
 import json
 import lzma
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -49,7 +56,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.7.20261213.220727"
+__version__ = "0.8.20261214.090447"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -66,6 +73,9 @@ DETAIL_TEXT = 5          # addresses shown per day and column with --details (te
 DETAIL_FILE = 50         # addresses kept per day and column in JSON and HTML
 DEFAULTS = {
     "ACCESS_LOG": "/var/log/nginx/*access.log*",
+    "ADVISE_RUN": "yes",
+    "ADVISE_RUN_TIMEOUT": "60",
+    "CROWDSEC_STATE_DIR": "/var/lib/sync-crowdsec-blocklist",
     "AUTH_LOG": "/var/log/auth.log* /var/log/secure*",
     "DAYS": str(DEFAULT_DAYS),
     "FAIL2BAN_LOG": "/var/log/fail2ban.log*",
@@ -88,6 +98,10 @@ PROBE_RE = re.compile(r"/\.(?:env|git|svn|aws|htaccess|ds_store)\b|wp-(?:login|a
                       r"|/\.\./|/cgi-bin/|/xmlrpc\.php|\.php(?:\?|$)|/actuator/", re.I)
 # Combined nginx format: ip - user [time] "method url protocol" status ...
 ACCESS_RE = re.compile(r'^(?P<ip>\S+) \S+ \S+ \[(?P<ts>[^\]]+)\] "(?P<method>[A-Z]+) (?P<url>\S*)[^"]*" (?P<status>\d{3}) ')
+# 0.8: $upstream_status of the log formats of nginx-hardening.sh (us=200, us=- when nginx answered itself, without the application)
+UPSTREAM_RE = re.compile(r' us="?([^"\s]*)"?\s*$')
+# Without us= in the line: only the answers that nginx alone gives are counted as blocked by nginx (444: connection closed, 429: rate limit)
+NGINX_ONLY_STATUSES = ("444", "429")
 NGINX_TS_RE = re.compile(r"(\d{2})/(\w{3})/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})")
 F2B_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2}[,.]\d+\s.*?\[([^\]]+)\]\s+(Ban|Unban)\s+(\S+)")
 SSH_RE = re.compile(r"^(\w{3}) +(\d{1,2}) \d{2}:\d{2}:\d{2} \S+ sshd(?:-session)?\[\d+\]: "
@@ -101,11 +115,19 @@ MONTHS = {name: index + 1 for index, name in enumerate(
 ALERT_KINDS = ("alert", "attack", "odoo", "nginx", "postgresql", "problem", "health")
 TRUE_WORDS = ("1", "true", "yes", "oui", "on", "vrai")
 
-# Metrics per scope (application or "nginx"/"other"): (identifier, with distinct-IP column)
-APP_METRICS = [("requests", True), ("sqli", True), ("probes", True)]
+# Metrics per scope (application or "nginx"/"other"): (identifier, with distinct-IP column). 0.8: in the order of the path of a
+# request (nginx, blocked by nginx, application), then the attacks.
+APP_METRICS = [("requests", True), ("nginx_sqli", False), ("nginx_blocked", False), ("app", False),
+               ("sqli", True), ("sqli_app", False), ("probes", True)]
 # Labels: identifier -> (French, English). The identifier is the column name in CSV and JSON, and the header of the text table.
 LABELS = {
-    "requests": ("requetes HTTP", "HTTP requests"),
+    "received": ("recues avant le pare-feu (paquets bloques + requetes nginx)", "received before the firewall (blocked packets + nginx requests)"),
+    "fw_blocked": ("paquets bloques par le pare-feu (liste CrowdSec)", "packets blocked by the firewall (CrowdSec list)"),
+    "requests": ("requetes HTTP recues par nginx", "HTTP requests received by nginx"),
+    "nginx_sqli": ("injections SQL bloquees par nginx", "SQL injections blocked by nginx"),
+    "nginx_blocked": ("autres requetes bloquees par nginx (4xx sans l'application)", "other requests blocked by nginx (4xx without the application)"),
+    "app": ("requetes rendues a l'application", "requests that reached the application"),
+    "sqli_app": ("injections SQL rendues a l'application", "SQL injections that reached the application"),
     "sqli": ("injections SQL", "SQL injections"),
     "probes": ("sondes de fichiers sensibles", "sensitive file probes"),
     "fail2ban": ("bannissements fail2ban", "fail2ban bans"),
@@ -306,6 +328,46 @@ def scope_of_file(name, applications):
     return sorted(matches)[0][1] if matches else None
 
 
+def blocked_by_nginx(line, status):
+    """0.8: True when nginx answered the request itself with an error, without the application: us=- (no upstream) and a status of
+    400 or more, 499 excepted (the client closed the connection). Without us= in the line (log format of another origin), only 444
+    and 429, that nginx alone gives, count as blocked."""
+    m = UPSTREAM_RE.search(line.rstrip("\n"))
+    if m is None:
+        return status in NGINX_ONLY_STATUSES
+    return m.group(1) in ("-", "") and status >= "400" and status != "499"
+
+
+def read_firewall(agg, state_dir, valid, warnings):
+    """0.8: packets blocked by the CrowdSec ipsets, per day, from blocked-daily.tsv of sync-crowdsec-blocklist.sh 1.45 (one line per
+    synchronisation: date, packets, addresses). Returns the first day of the record, or None when CrowdSec is absent or the record
+    does not exist yet (the columns are then left out, or shown as "-" before that day)."""
+    if not state_dir or not os.path.isdir(state_dir):
+        return None
+    path = os.path.join(state_dir, "blocked-daily.tsv")
+    if not os.path.isfile(path):
+        warnings.append(tr(f"pare-feu : {path} absent (sync-crowdsec-blocklist.sh 1.45 ou plus recent l'ecrit a chaque "
+                           "synchronisation) : colonnes received et fw_blocked sans valeur",
+                           f"firewall: {path} missing (sync-crowdsec-blocklist.sh 1.45 or later writes it at every "
+                           "synchronisation): columns received and fw_blocked without value"))
+        return "9999-12-31"
+    first = None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                cols = line.rstrip("\n").split("\t")
+                if len(cols) < 2 or not re.match(r"\d{4}-\d{2}-\d{2}", cols[0]) or not cols[1].isdigit():
+                    continue
+                day = cols[0][:10]
+                first = day if first is None or day < first else first
+                if day in valid and int(cols[1]):
+                    add(agg, day, "fw_blocked", "packets", int(cols[1]))
+    except OSError as err:
+        warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+        return "9999-12-31"
+    return first or "9999-12-31"
+
+
 def read_access(agg, patterns, valid, since_ts, applications, default_scope, warnings):
     for path in matching_files(patterns, since_ts, warnings, tr("les journaux d'acces nginx", "the nginx access logs")):
         scope = scope_of_file(os.path.basename(path), applications) or default_scope
@@ -321,18 +383,25 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
                         continue
                     day, ip = stamp.date().isoformat(), m.group("ip")
                     url = urllib.parse.unquote_plus(m.group("url"))
+                    status = m.group("status")
                     add(agg, day, f"{scope}.requests", ip)
+                    blocked = blocked_by_nginx(line, status)
+                    if not blocked:
+                        add(agg, day, f"{scope}.app", ip)
                     families = [name for name, rx in FAMILIES if rx.search(url)]
                     if families:
                         add(agg, day, f"{scope}.sqli", ip)
-                        status = m.group("status")
+                        add(agg, day, f"{scope}.nginx_sqli" if blocked else f"{scope}.sqli_app", ip)
                         add(agg, day, f"{scope}.sqli_status", status)
                         if status.startswith("2"):             # answered: to check (--advise)
                             add(agg, day, f"{scope}.sqli_2xx", ip)
                         for name in families:
                             add(agg, day, f"{scope}.sqli_family", name)
-                    elif PROBE_RE.search(url):
-                        add(agg, day, f"{scope}.probes", ip)
+                    else:
+                        if blocked:
+                            add(agg, day, f"{scope}.nginx_blocked", ip)
+                        if PROBE_RE.search(url):
+                            add(agg, day, f"{scope}.probes", ip)
         except PermissionError:
             warnings.append(tr(f"lecture refusee : {path} (droits root ou groupe adm ?)",
                                f"read denied: {path} (root or adm group needed?)"))
@@ -487,16 +556,20 @@ def read_postgres(agg, patterns, valid, since_ts, warnings):
             warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
 
 
-def build_columns(scopes, components, alerts_present):
-    """Columns of the report: {id, source, kind ('events' or 'ips'), label}. The id names the column in CSV and JSON."""
+def build_columns(scopes, components, alerts_present, firewall=False):
+    """Columns of the report: {id, source, kind ('events', 'ips' or 'received'), label}. The id names the column in CSV and JSON.
+    0.8: the distinct-address columns end with "_ip" (was "_ips"); with the firewall record, received and fw_blocked come first."""
     columns = []
 
     def column(source, kind, key):
         french, english = LABELS[key]
-        suffix = ("", "") if kind == "events" else (" - IP distinctes", " - distinct IPs")
-        columns.append({"id": source + ("" if kind == "events" else "_ips"), "source": source, "kind": kind,
+        suffix = (" - IP distinctes", " - distinct IPs") if kind == "ips" else ("", "")
+        columns.append({"id": source + ("_ip" if kind == "ips" else ""), "source": source, "kind": kind,
                         "label": (french + suffix[0], english + suffix[1]), "key": key})
 
+    if firewall:
+        column("received", "received", "received")
+        column("fw_blocked", "events", "fw_blocked")
     for scope in scopes:
         for key, with_ips in APP_METRICS:
             source = f"{scope}.{key}"
@@ -527,6 +600,50 @@ def value_of(column, counter):
     return len(counter) if column["kind"] == "ips" else sum(counter.values())
 
 
+def day_value(column, counters, day, columns, fw_since):
+    """Value of a column for one day; None ("-") for the firewall columns before the first day of the firewall record. received =
+    packets blocked by the firewall + requests received by nginx (every scope)."""
+    if column["source"] in ("fw_blocked", "received") and (fw_since is None or day < fw_since):
+        return None
+    if column["kind"] == "received":
+        total = sum(counters.get("fw_blocked", collections.Counter()).values())
+        for other in columns:
+            if other["key"] == "requests" and other["kind"] == "events":
+                total += sum(counters.get(other["source"], collections.Counter()).values())
+        return total
+    return value_of(column, counters.get(column["source"], collections.Counter()))
+
+
+# 0.8: abnormal values, in color in the text table (terminal) and the HTML page, and as "flags" in JSON.
+# "bad": any value above 0 is a problem (an injection that reached the application, a malformed SQL query, a refused PostgreSQL login);
+# "high": a day far above the usual level of its column (at least OUTLIER_MIN and OUTLIER_FACTOR times the median of the days).
+BAD_KEYS = ("sqli_app", "pg_syntax", "pg_auth")
+OUTLIER_FACTOR = 3
+OUTLIER_MIN = 10
+
+
+def anomaly_flags(columns, rows):
+    """{column id: {date: 'bad' or 'high'}} for the days whose value is abnormal."""
+    flags = {}
+    for column in columns:
+        if column["kind"] == "received":
+            continue
+        values = sorted(row["values"][column["id"]] for row in rows if row["values"][column["id"]] is not None)
+        if not values:
+            continue
+        median = values[len(values) // 2]
+        limit = max(OUTLIER_MIN, OUTLIER_FACTOR * max(median, 1))
+        for row in rows:
+            value = row["values"][column["id"]]
+            if not value:
+                continue
+            if column["key"] in BAD_KEYS:
+                flags.setdefault(column["id"], {})[row["date"]] = "bad"
+            elif value >= limit:
+                flags.setdefault(column["id"], {})[row["date"]] = "high"
+    return flags
+
+
 def top_details(counters, limit):
     """{source: [[label, count], ...]} of the most frequent labels (addresses, families, kinds)."""
     return {source: [[label, count] for label, count in counter.most_common(limit)] for source, counter in counters.items() if counter}
@@ -535,14 +652,24 @@ def top_details(counters, limit):
 def build_report(agg, days, columns, meta):
     rows = []
     totals = {}
+    fw_since = meta.get("firewall_since")
     for day in days:
         counters = agg.get(day, {})
         for source, counter in counters.items():
             totals.setdefault(source, collections.Counter()).update(counter)
         rows.append({"date": day,
-                     "values": {c["id"]: value_of(c, counters.get(c["source"], collections.Counter())) for c in columns},
+                     "values": {c["id"]: day_value(c, counters, day, columns, fw_since) for c in columns},
                      "details": top_details(counters, DETAIL_FILE)})
-    total_values = {c["id"]: value_of(c, totals.get(c["source"], collections.Counter())) for c in columns}
+    total_values = {}
+    for c in columns:
+        if c["source"] in ("fw_blocked", "received"):
+            known = [row["values"][c["id"]] for row in rows if row["values"][c["id"]] is not None]
+            total_values[c["id"]] = sum(known) if known else None     # the days with a firewall record only
+        else:
+            total_values[c["id"]] = value_of(c, totals.get(c["source"], collections.Counter()))
+    flags = anomaly_flags(columns, rows)
+    for row in rows:
+        row["flags"] = {cid: by_day[row["date"]] for cid, by_day in flags.items() if row["date"] in by_day}
     report = dict(meta)
     report.update({"columns": columns, "rows": rows, "totals": total_values,
                    "total_details": top_details(totals, DETAIL_FILE), "days": days})
@@ -633,6 +760,14 @@ def top_text(counter, limit=5):
     return ", ".join(f"{label} ({n})" for label, n in counter.most_common(limit))
 
 
+def safe_ip(ip):
+    """0.8: an address read in a log goes into a command only when it is a real IP address (nothing else can reach the shell)."""
+    try:
+        return str(ipaddress.ip_address(ip))
+    except ValueError:
+        return None
+
+
 def build_advice(agg, days, scopes, components, context, resolver=None):
     """Recommendations, the most serious first: [{level, title, facts: [...], commands: [...]}]."""
     advice = []
@@ -651,6 +786,10 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
 
     end = dt.date.fromisoformat(days[-1])
     audit_dir = context.get("audit_dir") or ""
+    # 0.8: the commands read the logs of the configuration (ACCESS_LOG, POSTGRES_LOG), not fixed paths
+    # (globs left unquoted for the shell; a value with ; | > ... makes read_only() refuse to run the command)
+    access_logs = " ".join((context.get("access_log") or DEFAULTS["ACCESS_LOG"]).split())
+    pg_logs = " ".join((context.get("postgres_log") or DEFAULTS["POSTGRES_LOG"]).split())
     listes = context.get("listes")
 
     def allowlisted(ip):
@@ -686,12 +825,18 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                             "Une reponse 2xx n'est pas une preuve d'injection, mais seule la base peut l'exclure.",
                             f"{sum(answered.values())} of these requests got a 2xx answer: {top_text(answered)}. "
                             "A 2xx answer is not a proof of injection, but only the database can rule it out."))
-            first_ip = answered.most_common(1)[0][0]
-            commands.append(f"zgrep -hF '{first_ip} ' /var/log/nginx/*access.log* | awk '$9 ~ /^2/' | tail -n 20")
-            commands.append("zgrep -hA1 'ERROR:' /var/log/postgresql/*.log* | grep 'STATEMENT' | tail -n 40")
+            first_ip = next((safe_ip(ip) for ip, _n in answered.most_common() if safe_ip(ip)), None)
+            if first_ip:
+                commands.append(f"zgrep -hF '{first_ip} ' {access_logs} | awk '$9 ~ /^2/' | tail -n 20")
+            commands.append(f"zgrep -hA1 'ERROR:' {pg_logs} | grep 'STATEMENT' | tail -n 40")
         else:
             facts.append(tr(f"aucune n'a recu de reponse 2xx (statuts : {top_text(counter(f'{scope}.sqli_status'))})",
                             f"none got a 2xx answer (statuses: {top_text(counter(f'{scope}.sqli_status'))})"))
+        blocked, reached = sum(counter(f"{scope}.nginx_sqli").values()), sum(counter(f"{scope}.sqli_app").values())
+        if blocked or reached:          # 0.8: where the attempts stopped (us= of the access log)
+            facts.append(tr(f"{blocked} bloquee(s) par nginx, {reached} rendue(s) a l'application (colonnes {scope}.nginx_sqli, "
+                            f"{scope}.sqli_app)",
+                            f"{blocked} blocked by nginx, {reached} reached the application (columns {scope}.nginx_sqli, {scope}.sqli_app)"))
         note("critical" if answered else "warning",
              tr(f"Injections SQL sur {scope}", f"SQL injections on {scope}"), facts, commands)
 
@@ -713,8 +858,8 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                            "(log_min_error_statement = error dans postgresql.conf)",
                            "the STATEMENT line under each error gives the failing query "
                            "(log_min_error_statement = error in postgresql.conf)")],
-                     ["zgrep -hoE '(ERROR|FATAL): .*' /var/log/postgresql/*.log* | sort | uniq -c | sort -rn | head -20",
-                      "zgrep -hA1 'ERROR:' /var/log/postgresql/*.log* | grep -o 'STATEMENT: .*' | cut -c1-160 | sort | uniq -c "
+                     [f"zgrep -hoE '(ERROR|FATAL): .*' {pg_logs} | sort | uniq -c | sort -rn | head -20",
+                      f"zgrep -hA1 'ERROR:' {pg_logs} | grep -o 'STATEMENT: .*' | cut -c1-160 | sort | uniq -c "
                       "| sort -rn | head -20"])
         syntax_days = [d for d, n in per_day("pg_syntax") if n and sqli_days.get(d)]
         if syntax_days:
@@ -723,13 +868,13 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                      f"{', '.join(syntax_days[:8])}. Une injection a peut-etre atteint la base.",
                      f"PostgreSQL rejected malformed queries on the same days as injection attempts: "
                      f"{', '.join(syntax_days[:8])}. An injection may have reached the database.")],
-                 ["zgrep -hA1 'syntax error' /var/log/postgresql/*.log* | tail -n 40", "sqli-investigate.py --top 20"])
+                 [f"zgrep -hA1 'syntax error' {pg_logs} | tail -n 40", "sqli-investigate.py --top 20"])
         auth = counter("pg_auth")
         if auth:
             note("warning", tr("Echecs d'authentification PostgreSQL", "PostgreSQL authentication failures"),
                  [tr(f"{sum(auth.values())} echec(s) : verifier que PostgreSQL n'ecoute que localement",
                      f"{sum(auth.values())} failure(s): check that PostgreSQL listens locally only")],
-                 ["zgrep -h 'authentication failed' /var/log/postgresql/*.log* | tail -n 20",
+                 [f"zgrep -h 'authentication failed' {pg_logs} | tail -n 20",
                   "ss -ltnp | grep 5432", "grep -v '^#' /etc/postgresql/*/main/pg_hba.conf | grep -v '^$'"])
 
     # 4. Alerts of web-monitor.py
@@ -763,7 +908,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
              [tr("ces adresses de la liste blanche ont ete bannies : elles ne doivent jamais l'etre",
                  "these allowlisted addresses were banned: they must never be")]
              + [f"  {ip} ({allowlisted(ip)})" for ip in protected[:10]],
-             ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in protected[:3]])
+             ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in map(safe_ip, protected[:3]) if ip])
     if banned:
         checked = [ip for ip in banned if ip in names]
         cdn = [ip for ip in checked if CDN_RE.search(names[ip])]
@@ -774,7 +919,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                      "these banned addresses name a CDN: behind a CDN, nginx sees the node, not the visitor, "
                      "and banning it cuts off legitimate visitors")]
                  + [f"  {ip} {names[ip]}" for ip in cdn[:10]],
-                 ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in cdn[:3]])
+                 ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in map(safe_ip, cdn[:3]) if ip])
         elif checked:
             unknown = sum(1 for ip in checked if not names[ip])
             note("info", tr("Bannissements sans CDN", "Bans without CDN"),
@@ -796,8 +941,9 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                      "des robots legitimes (la prison sshd allonge deja ses bannissements : nginx-hardening.sh, etape 9d)",
                      "banned then back: check each one before a long ban, a rate limit if they are legitimate robots "
                      "(the sshd jail already lengthens its bans: nginx-hardening.sh, step 9d)")],
-                 ["nginx-log-audit.sh --ban-history", f"nginx-log-audit.sh --investigate {loop.most_common(1)[0][0]}",
-                  "fail2ban-client status"])
+                 ["nginx-log-audit.sh --ban-history"]
+                 + [f"nginx-log-audit.sh --investigate {ip}" for ip in [safe_ip(loop.most_common(1)[0][0])] if ip]
+                 + ["fail2ban-client status"])
     refusals = counter("gate_refusals")
     if refusals:
         path = os.path.join(audit_dir, "gate-refusals.tsv") if audit_dir else "gate-refusals.tsv"
@@ -806,7 +952,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                  f"{sum(refusals.values())} refusals (score, allowlist or CDN): {top_text(refusals)}"),
               tr("si des robots legitimes sont vises, une limite de debit vaut mieux qu'un bannissement",
                  "if legitimate robots are targeted, a rate limit is better than a ban")],
-             [f"tail -n 30 {path}", "web-monitor.py --alert-history --days 14"])
+             [f"tail -n 30 {shlex.quote(path)}", "web-monitor.py --alert-history --days 14"])
     if heavy:
         robots = [ip for ip in heavy if BOT_RE.search(names.get(ip, ""))]
         homes = [ip for ip in heavy if RESIDENTIAL_RE.search(names.get(ip, "")) and not allowlisted(ip)]
@@ -883,13 +1029,137 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
     return advice
 
 
+# 0.8: --advise RUNS the commands it recommends when they only read (allowlist below), and shows their output under each command,
+# so that the report holds what is needed to decide. A command that changes something (install, reload, unban, write a file) is
+# never run: it stays a suggestion. --no-advise-run or ADVISE_RUN=no: nothing is run.
+RUN_LINES = 40            # lines of output kept per command
+RUN_WIDTH = 240           # characters kept per line
+RUN_BUDGET = 600          # seconds for all the commands of one report
+READ_ONLY_TOOLS = {"zgrep", "grep", "awk", "sort", "uniq", "head", "tail", "cut", "wc", "ss", "journalctl",
+                   "sqli-investigate.py", "web-monitor.py", "nginx-log-audit.sh", "fail2ban-client"}
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def read_only(command):
+    """True when every part of the pipeline is a reading command of READ_ONLY_TOOLS, with no redirection, separator or substitution."""
+    if "`" in command or "$(" in command:
+        return False
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return False
+    segments, current = [], []
+    for token in tokens:
+        if token == "|":
+            segments.append(current)
+            current = []
+        elif token and set(token) <= set(";&|<>()"):
+            return False                                   # ; && || > >> < & ( ): never run
+        else:
+            current.append(token)
+    segments.append(current)
+    for words in segments:
+        if not words or words[0] not in READ_ONLY_TOOLS:
+            return False
+        tool, rest = words[0], words[1:]
+        if tool == "web-monitor.py" and (rest[:1] != ["--alert-history"] or any(w.startswith("--") and w not in ("--alert-history", "--days")
+                                                                              for w in rest)):
+            return False
+        if tool == "nginx-log-audit.sh" and (not {"--ban-history", "--investigate"} & set(rest)
+                                             or any(w.startswith("-") and w not in ("--ban-history", "--investigate", "--no-prompt")
+                                                    for w in rest)):
+            return False
+        if tool == "fail2ban-client" and rest[:1] not in (["status"], ["get"]):
+            return False
+        if tool == "journalctl" and any(re.match(r"--(?:vacuum|rotate|flush|relinquish|sync)", w) for w in rest):
+            return False
+        if tool == "sort" and any(w == "-o" or w.startswith("--output") for w in rest):
+            return False
+        if tool == "tail" and any(w in ("-f", "-F", "--follow") for w in rest):
+            return False
+        if tool == "awk" and any(re.search(r"system\s*\(|getline|print[^;]*[>|]|printf[^;]*[>|]", w) for w in rest):
+            return False
+    return True
+
+
+def run_advice_commands(advice, timeout, budget=RUN_BUDGET, runner=None):
+    """Runs the read-only commands of the advice (each once, even when two recommendations name it) and stores their output in
+    item["runs"][command] = {"code", "lines", "truncated", "note"}. runner(command, timeout) -> (code, text): tests only."""
+    import time
+    env = dict(os.environ, PATH=SCRIPT_DIR + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin") + os.pathsep + "/usr/sbin:/sbin",
+               NO_COLOR="1", LC_ALL=os.environ.get("LC_ALL", "C.UTF-8"))
+
+    def default_runner(command, seconds):
+        executed = command
+        if command.startswith("nginx-log-audit.sh") and "--no-prompt" not in command:
+            executed = command.replace("nginx-log-audit.sh", "nginx-log-audit.sh --no-prompt", 1)
+        tool = executed.split(" ", 1)[0]
+        path = os.path.join(SCRIPT_DIR, tool)
+        if tool.endswith((".py", ".sh")) and os.path.isfile(path):      # a program of the suite: its interpreter, executable bit or not
+            executed = ("python3 " if tool.endswith(".py") else "bash ") + shlex.quote(path) + executed[len(tool):]
+        done = subprocess.run(["bash", "-c", executed], capture_output=True, text=True, errors="replace", timeout=seconds,
+                              stdin=subprocess.DEVNULL, env=env)
+        return done.returncode, done.stdout + done.stderr
+
+    runner = runner or default_runner
+    start, cache = time.monotonic(), {}
+    for item in advice:
+        item["runs"] = {}
+        for command in item["commands"]:
+            if not read_only(command):
+                continue
+            if command not in cache:
+                left = budget - (time.monotonic() - start)
+                if left <= 1:
+                    cache[command] = {"code": None, "lines": [], "truncated": False,
+                                      "note": tr("non lancee : temps total ecoule", "not run: total time used up")}
+                else:
+                    try:
+                        code, text = runner(command, min(timeout, left))
+                        lines = [ANSI_RE.sub("", line)[:RUN_WIDTH] for line in text.splitlines() if line.strip()]
+                        cache[command] = {"code": code, "lines": lines[:RUN_LINES], "truncated": len(lines) > RUN_LINES, "note": ""}
+                    except subprocess.TimeoutExpired:
+                        cache[command] = {"code": None, "lines": [], "truncated": False,
+                                          "note": tr(f"arretee apres {int(min(timeout, left))} s", f"stopped after {int(min(timeout, left))} s")}
+                    except OSError as err:
+                        cache[command] = {"code": None, "lines": [], "truncated": False, "note": str(err)}
+            item["runs"][command] = cache[command]
+
+
+def run_text(run):
+    """Lines shown under a command that was run."""
+    out = [f"      | {line}" for line in run["lines"]]
+    if run["truncated"]:
+        out.append(tr(f"      | ... (sortie coupee a {RUN_LINES} lignes)", f"      | ... (output cut at {RUN_LINES} lines)"))
+    if run["note"]:
+        out.append(f"      [ATTN] {run['note']}")
+    elif not run["lines"]:
+        out.append(tr("      | (aucune sortie)", "      | (no output)"))
+    if run["code"] not in (None, 0) and not (run["code"] == 1 and not run["lines"]):   # grep without a match: code 1, not an error
+        out.append(tr(f"      [ATTN] code de sortie {run['code']}", f"      [ATTN] exit code {run['code']}"))
+    return out
+
+
+def html_run(item, command):
+    run = (item.get("runs") or {}).get(command)
+    if not run:
+        return ""
+    return "<pre class=\"run\">" + html.escape("\n".join(line[8:] if line.startswith("      | ") else line.strip() for line in run_text(run))) + "</pre>"
+
+
 def render_advice_text(advice):
     title = tr(f"RECOMMANDATIONS ({len(advice)})", f"RECOMMENDATIONS ({len(advice)})")
     out = ["", title, "-" * len(title)]
     for item in advice:
         out.append(f"[{level_label(item['level'])}] {item['title']}")
         out += [f"    {fact}" for fact in item["facts"]]
-        out += [f"    $ {command}" for command in item["commands"]]
+        for command in item["commands"]:
+            out.append(f"    $ {command}")
+            run = (item.get("runs") or {}).get(command)
+            if run:
+                out += run_text(run)
         out.append("")
     return "\n".join(out)
 
@@ -898,7 +1168,16 @@ def label_of(column):
     return column["label"][0] if LANG == "fr" else column["label"][1]
 
 
-def render_text(report, with_details):
+ANSI = {"bad": "\x1b[1;31m", "high": "\x1b[1;33m"}
+ANSI_RESET = "\x1b[0m"
+
+
+def cell(value):
+    """Text of a value: "-" when unknown (firewall columns before the first day of its record)."""
+    return "-" if value is None else str(value)
+
+
+def render_text(report, with_details, color=False):
     out = []
     start, end = report["days"][0], report["days"][-1]
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
@@ -911,16 +1190,25 @@ def render_text(report, with_details):
         out.append("[ATTN] " + warning)
     out.append("")
     headers = ["date"] + [c["id"] for c in report["columns"]]
-    table = [[row["date"]] + [str(row["values"][c["id"]]) for c in report["columns"]] for row in report["rows"]]
-    table.append([tr("TOTAL", "TOTAL")] + [str(report["totals"][c["id"]]) for c in report["columns"]])
+    table = [[row["date"]] + [cell(row["values"][c["id"]]) for c in report["columns"]] for row in report["rows"]]
+    table.append([tr("TOTAL", "TOTAL")] + [cell(report["totals"][c["id"]]) for c in report["columns"]])
     widths = [max(len(headers[i]), *(len(line[i]) for line in table)) for i in range(len(headers))]
     header_line = "  ".join(h.rjust(widths[i]) if i else h.ljust(widths[i]) for i, h in enumerate(headers))
     rule_line = "  ".join("-" * w for w in widths)
     out += [header_line, rule_line]
+    ids = [c["id"] for c in report["columns"]]
+
+    def painted(text, index, row_index):
+        """0.8: abnormal value in color (terminal only); the padding is computed on the plain text."""
+        if not color or not index or row_index >= len(report["rows"]):
+            return text
+        flag = report["rows"][row_index].get("flags", {}).get(ids[index - 1])
+        return ANSI[flag] + text + ANSI_RESET if flag else text
+
     for index, line in enumerate(table):
         if index == len(table) - 1:
             out.append("  ".join("-" * w for w in widths))
-        out.append("  ".join(v.rjust(widths[i]) if i else v.ljust(widths[i]) for i, v in enumerate(line)))
+        out.append("  ".join(painted(v.rjust(widths[i]) if i else v.ljust(widths[i]), i, index) for i, v in enumerate(line)))
         if with_details and index < len(report["rows"]):
             details = report["rows"][index]["details"]
             for source in detail_sources(details, report["columns"]):
@@ -931,9 +1219,31 @@ def render_text(report, with_details):
     width = max([len(c["id"]) for c in report["columns"]] or [0])
     out += ["", tr("Legende des colonnes :", "Column legend:")]
     out += [f"  {c['id']:<{width}}  {label_of(c)}" for c in report["columns"]]
+    if any(row.get("flags") for row in report["rows"]):
+        out.append(tr(f"  Valeurs anormales{' (en couleur)' if color else ''} : {flag_text('bad')} ; {flag_text('high')}.",
+                      f"  Abnormal values{' (in color)' if color else ''}: {flag_text('bad')}; {flag_text('high')}."))
+        if not color:
+            out.append("  " + abnormal_list(report))
+    if report.get("firewall_since") not in (None, "9999-12-31") and report["firewall_since"] > report["days"][0]:
+        out.append(tr(f"  received et fw_blocked : '-' avant le {report['firewall_since']} (debut du journal du pare-feu)",
+                      f"  received and fw_blocked: '-' before {report['firewall_since']} (start of the firewall record)"))
     if report.get("advice") is not None:
         out.append(render_advice_text(report["advice"]))
     return "\n".join(out) + "\n"
+
+
+def flag_text(flag):
+    if flag == "bad":
+        return tr(f"rouge = {', '.join(BAD_KEYS)} au-dessus de 0", f"red = {', '.join(BAD_KEYS)} above 0")
+    return tr(f"jaune = au moins {OUTLIER_FACTOR} fois la mediane de la colonne (et {OUTLIER_MIN} ou plus)",
+              f"yellow = at least {OUTLIER_FACTOR} times the median of the column (and {OUTLIER_MIN} or more)")
+
+
+def abnormal_list(report):
+    """Without colors (output redirected): the abnormal values listed, so that the problems stay visible."""
+    items = [f"{row['date']} {cid}={row['values'][cid]} [{flag}]" for row in report["rows"] for cid, flag in row.get("flags", {}).items()]
+    shown = ", ".join(items[:15]) + (" ..." if len(items) > 15 else "")
+    return tr("valeurs anormales : ", "abnormal values: ") + shown
 
 
 def render_csv(report):
@@ -941,20 +1251,22 @@ def render_csv(report):
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(["date"] + [c["id"] for c in report["columns"]])
     for row in report["rows"]:
-        writer.writerow([row["date"]] + [row["values"][c["id"]] for c in report["columns"]])
-    writer.writerow(["total"] + [report["totals"][c["id"]] for c in report["columns"]])
+        writer.writerow([row["date"]] + ["" if row["values"][c["id"]] is None else row["values"][c["id"]] for c in report["columns"]])
+    writer.writerow(["total"] + ["" if report["totals"][c["id"]] is None else report["totals"][c["id"]] for c in report["columns"]])
     return buffer.getvalue()
 
 
 def render_json(report):
     payload = {
-        "schema": 1, "program": SCRIPT_NAME, "version": __version__, "host": report["host"], "generated": report["generated"],
+        "schema": 2, "program": SCRIPT_NAME, "version": __version__, "host": report["host"], "generated": report["generated"],
         "period": {"start": report["days"][0], "end": report["days"][-1], "days": len(report["days"])},
         "applications": [{"name": a["name"], "label": a["label"]} for a in report["applications"]],
         "components": report["components"], "warnings": report["warnings"],
         "columns": [{"id": c["id"], "source": c["source"], "kind": c["kind"], "label_fr": c["label"][0], "label_en": c["label"][1]}
                     for c in report["columns"]],
-        "days": [{"date": r["date"], "values": r["values"], "details": {k: v for k, v in r["details"].items()}} for r in report["rows"]],
+        "days": [{"date": r["date"], "values": r["values"], "flags": r.get("flags", {}), "details": {k: v for k, v in r["details"].items()}}
+                 for r in report["rows"]],
+        "firewall_since": None if report.get("firewall_since") == "9999-12-31" else report.get("firewall_since"),
         "totals": report["totals"], "total_details": report["total_details"],
     }
     if report.get("advice") is not None:
@@ -977,6 +1289,10 @@ th{background:#3a3a3c}th,td{border-color:#48484a}tr.total td{background:#3a3a3c}
 details summary{color:#64d2ff}}
 details.advice{margin:0.4em 0;padding:0.3em 0.6em;border-left:4px solid #8e8e93;background:#fff}
 details.advice.critical{border-color:#d70015}details.advice.warning{border-color:#c93400}details.advice.info{border-color:#248a3d}
+td.bad{background:#ffd7d5;color:#8b0000;font-weight:bold}td.high{background:#fff1c2;color:#6b4a00;font-weight:bold}
+@media (prefers-color-scheme:dark){td.bad{background:#5c1a1a;color:#ffb4ab}td.high{background:#4d3b00;color:#ffe08a}}
+pre.run{margin:0.2em 0 0.6em 1em;padding:0.4em;background:#f0f0f5;font-size:0.85em;white-space:pre-wrap;text-align:left}
+@media (prefers-color-scheme:dark){pre.run{background:#3a3a3c}}
 """
 HTML_SCRIPT = """
 (function () {
@@ -1044,7 +1360,7 @@ def render_html(report):
     lines.append("</div>")
     header_cells = []
     for i, c in enumerate(columns):
-        hidden = "" if c["kind"] == "events" else ' style="display:none"'
+        hidden = ' style="display:none"' if c["kind"] == "ips" else ""
         header_cells.append(f'<th data-col="{i}"{hidden}>'
                             f'<span title="{html.escape(label_of(c))}">{html.escape(c["id"])}</span></th>')
     header = "".join(header_cells)
@@ -1052,16 +1368,18 @@ def render_html(report):
     for row in report["rows"]:
         cells = []
         for i, c in enumerate(columns):
-            hidden = "" if c["kind"] == "events" else ' style="display:none"'
-            cells.append(f"<td data-col=\"{i}\"{hidden}>{row['values'][c['id']]}</td>")
+            hidden = ' style="display:none"' if c["kind"] == "ips" else ""
+            flag = row.get("flags", {}).get(c["id"])
+            css = f' class="{flag}"' if flag else ""
+            cells.append(f"<td data-col=\"{i}\"{css}{hidden}>{cell(row['values'][c['id']])}</td>")
         details = html_list(row["details"], columns)
         note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{details}</ul></details>"
                 if details else "")
         lines.append(f"<tr><td>{row['date']}{note}</td>{''.join(cells)}</tr>")
     total_cell_list = []
     for i, c in enumerate(columns):
-        hidden = "" if c["kind"] == "events" else ' style="display:none"'
-        total_cell_list.append(f'<td data-col="{i}"{hidden}>{report["totals"][c["id"]]}</td>')
+        hidden = ' style="display:none"' if c["kind"] == "ips" else ""
+        total_cell_list.append(f'<td data-col="{i}"{hidden}>{cell(report["totals"][c["id"]])}</td>')
     total_cells = "".join(total_cell_list)
     total_details = html_list(report["total_details"], columns)
     total_note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{total_details}</ul>"
@@ -1070,26 +1388,28 @@ def render_html(report):
     lines.append("</tbody></table>")
     lines.append("<h2>" + html.escape(tr("Legende", "Legend")) + "</h2><ul>")
     lines += [f"<li><code>{html.escape(c['id'])}</code> : {html.escape(label_of(c))}</li>" for c in columns]
+    if any(row.get("flags") for row in report["rows"]):
+        lines.append(f'<li><span class="muted">{html.escape(flag_text("bad"))} ; {html.escape(flag_text("high"))}</span></li>')
     lines.append("</ul>")
     if report.get("advice") is not None:
         lines.append("<h2>" + html.escape(tr("Recommandations", "Recommendations")) + "</h2>")
         for item in report["advice"]:
             facts = "".join(f"<li>{html.escape(fact)}</li>" for fact in item["facts"])
-            commands = "".join(f"<li><code>{html.escape(command)}</code></li>" for command in item["commands"])
+            commands = "".join(f"<li><code>{html.escape(command)}</code>{html_run(item, command)}</li>" for command in item["commands"])
             lines.append(f'<details class="advice {item["level"]}" open><summary><strong>[{html.escape(level_label(item["level"]))}]'
                          f'</strong> {html.escape(item["title"])}</summary><ul>{facts}{commands}</ul></details>')
     lines.append("<script>" + HTML_SCRIPT + "</script></body></html>\n")
     return "\n".join(lines)
 
 
-def render(report, fmt, with_details):
+def render(report, fmt, with_details, color=False):
     if fmt == "csv":
         return render_csv(report)
     if fmt == "json":
         return render_json(report)
     if fmt == "html":
         return render_html(report)
-    return render_text(report, with_details)
+    return render_text(report, with_details, color)
 
 
 def write_output(text, path):
@@ -1139,11 +1459,12 @@ def build(args, values, files, warnings):
         ssh_source = read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
     if "postgresql" in components:
         read_postgres(agg, setting("POSTGRES_LOG", values).split(), valid, since_ts, warnings)
-    columns = build_columns(scopes, components, alert_file is not None)
+    fw_since = read_firewall(agg, os.path.expanduser(setting("CROWDSEC_STATE_DIR", values)), valid, warnings)
+    columns = build_columns(scopes, components, alert_file is not None, firewall=fw_since is not None)
     columns = [c for c in columns if c["source"].split(".")[0] in scopes or "." not in c["source"]]
     meta = {"host": socket.gethostname(), "generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
             "applications": [{"name": a["name"], "label": a["label"]} for a in applications],
-            "components": components, "warnings": warnings}
+            "components": components, "warnings": warnings, "firewall_since": fw_since}
     report = build_report(agg, sorted(valid), columns, meta)
     if getattr(args, "advise", False):
         lists = load_shared("_listes")
@@ -1152,8 +1473,17 @@ def build(args, values, files, warnings):
         except Exception:  # noqa: BLE001 - a broken list file must not stop the report
             listes = None
         context = {"audit_dir": audit_dir, "ssh_read": ssh_source is not None, "ssh_source": ssh_source, "host": meta["host"],
+                   "access_log": setting("ACCESS_LOG", values), "postgres_log": setting("POSTGRES_LOG", values),
                    "ssh_password": ssh_password_auth() if "ssh" in components else None, "listes": listes}
         report["advice"] = build_advice(agg, sorted(valid), scopes, components, context)
+        if getattr(args, "advise_run", True):
+            try:
+                timeout = max(5, int(setting("ADVISE_RUN_TIMEOUT", values)))
+            except ValueError:
+                timeout = int(DEFAULTS["ADVISE_RUN_TIMEOUT"])
+            eprint(tr("--advise : lancement des commandes de verification en lecture seule...",
+                      "--advise: running the read-only check commands..."))
+            run_advice_commands(report["advice"], timeout)
     return report
 
 
@@ -1247,6 +1577,9 @@ def build_parser(argv):
     parser.add_argument("--lang", choices=("en", "fr"), default=None, help=tr("Langue des messages : en ou fr", "Message language: en or fr"))
     parser.add_argument("--menu", action="store_true", help=tr("Menu des operations courantes (dialog si installe)",
                                                                "Menu of the common operations (dialog if installed)"))
+    parser.add_argument("--no-advise-run", action="store_true",
+                        help=tr("Avec --advise : affiche les commandes sans les lancer (ADVISE_RUN=no)",
+                                "With --advise: show the commands without running them (ADVISE_RUN=no)"))
     parser.add_argument("--output", metavar="FILE", default=None,
                         help=tr("Ecrit le rapport dans ce fichier (mode 600) au lieu de l'afficher",
                                 "Write the report to this file (mode 600) instead of printing it"))
@@ -1318,9 +1651,11 @@ def main(argv=None):
         eprint(tr(f"ERREUR : --days entre 1 et {MAX_DAYS}", f"ERROR: --days between 1 and {MAX_DAYS}"))
         return 2
     warnings = []
+    args.advise_run = not args.no_advise_run and yes_no(setting("ADVISE_RUN", values), True)
     report = build(args, values, files, warnings)
-    text = render(report, fmt, args.details)
     output = args.output or values.get("OUTPUT") or ""
+    color = fmt == "text" and not output and sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    text = render(report, fmt, args.details, color)
     write_output(text, output)
     if fmt == "csv" and report.get("advice") is not None:      # CSV stays pure data: the advice goes to the standard error
         eprint(render_advice_text(report["advice"]))
