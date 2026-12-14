@@ -42,12 +42,12 @@ class ListeDes404(unittest.TestCase):
         longue = "/event/journee-portes-ouvertes-sur-linux-2026-125/track/mieux-qu-une-feuille-excel-gerez-vos-mots-de-passe-avec-vaultwarden-177?lang=fr"
         lignes = self.m.not_found_lines({longue: 4})
         self.assertIn(longue, lignes[0])
-        self.assertNotIn("…", lignes[0])
+        self.assertNotIn("\u2026", lignes[0])
 
     def test_pas_d_apostrophe_ni_de_points_de_suspension(self):
         lignes = self.m.not_found_lines({"/a-propos/comite-organisateur-2026": 1})
         self.assertNotIn("'", "".join(lignes))
-        self.assertNotIn("…", "".join(lignes))
+        self.assertNotIn("\u2026", "".join(lignes))
 
 
 if __name__ == "__main__":
