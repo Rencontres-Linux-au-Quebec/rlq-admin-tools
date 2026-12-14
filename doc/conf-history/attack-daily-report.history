@@ -1,10 +1,12 @@
 # Comment lines of every shipped version of the template attack-daily-report.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history attack-daily-report
+016972e7dd348901
 10439e1d006637d4
 153c4e27c4264cc8
 19d31b93478da739
 20a3974e559c43f8
+2ced87b6a5fd9ea4
 2fa80d93e514610f
 346f28fe6ca26f49
 35a2716195f36b15

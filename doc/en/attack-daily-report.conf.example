@@ -12,6 +12,7 @@
 # --app: applications to report (odoo, bbb, yunohost), instead of the detection (empty: automatic detection)
 #APP=
 # SSH authentication logs, glob (rotations included)
+# SSH authentication logs, glob (rotations included). Without a recent file, the program reads journald (journalctl).
 #AUTH_LOG=/var/log/auth.log* /var/log/secure*
 # --days: number of days in the report (1 to 366)
 #DAYS=30

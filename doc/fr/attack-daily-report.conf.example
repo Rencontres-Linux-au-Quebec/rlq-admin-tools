@@ -11,7 +11,7 @@
 #ACCESS_LOG=/var/log/nginx/*access.log*
 # --app : applications à traiter (odoo, bbb, yunohost), au lieu de la détection (vide : détection automatique)
 #APP=
-# Journaux d'authentification SSH, glob (rotations incluses)
+# Journaux d'authentification SSH, glob (rotations incluses). Sans fichier recent, le programme lit journald (journalctl).
 #AUTH_LOG=/var/log/auth.log* /var/log/secure*
 # --days : nombre de jours du rapport (1 à 366)
 #DAYS=30

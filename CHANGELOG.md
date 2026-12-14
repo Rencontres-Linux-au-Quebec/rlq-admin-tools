@@ -805,6 +805,36 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.6.20261213.205814 - Text table: header repeated under the total
+
+- Title: the text table ends with a rule and the column header, under the TOTAL line.
+- Reason for the request: with 60 or 120 days, the header scrolls out of the terminal and the totals cannot be read without scrolling back.
+- Changes: render_text writes the header line and its rule again after the TOTAL line (header_line, rule_line). CSV, JSON and HTML unchanged. Files: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: with --details, the header comes after the details of the last day and the total line; the column widths are the same as at the top.
+- Checks performed: real run with --days 2; test_entete_repete_sous_le_total; test_attack_daily_report.
+- Action required: aucune.
+
+### 0.5.20261213.204625 - --advise: recommendations from the problems found
+
+- Title: new option --advise, which adds to the report recommendations ranked by seriousness (CRITIQUE/CRITICAL, ATTENTION/WARNING, INFO), with the facts found and the commands to run.
+- Reason for the request: after reading the reports of every server, the administrator wanted the program to give itself the advice made by hand: sqli-investigate.py on the injection waves and check the 2xx answers, read the PostgreSQL log for the recurring errors, web-monitor.py --alert-history for the alerts, nginx-log-audit.sh --ban-history to make sure no banned address belongs to a CDN, gate-refusals.tsv, and a rate limit rather than bans for legitimate robots.
+- Changes: new functions build_advice, waves, wave_text, top_text, reverse_names, ssh_password_auth, level_label, render_advice_text, pg_signature. read_access keeps the HTTP status of the injection attempts (sources sqli_status and sqli_2xx); read_postgres keeps the message of each error without its values (source pg_message); read_ssh and read_ssh_journal return whether a source was read. Rules: fail2ban missing; SQL injections (waves, 2xx answers); recurring PostgreSQL errors and their most frequent messages; syntax errors on injection days; PostgreSQL authentication failures; web-monitor.py alerts (--days covering the first alert); banned addresses whose reverse DNS names a CDN; bans in a loop (3 days or more); gate refusals; addresses over 3000 requests a day (limit_req, search robots); SSH without source, password logins, no sshd jail ban; development server reachable (host name). Output: text section after the legend, JSON key "advice", HTML expandable section, CSV on the standard error. New menu entry. Files: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py, doc/fr and doc/en 33-attack-daily-report.md, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only (no ban, unban, reload or configuration change); reverse DNS lookups limited to 30 addresses and 8 seconds in parallel, an address without answer is not classified; a 2xx answer is reported as to be checked, not as a proof; the CSV output stays pure data; PostgreSQL messages are stored without quoted values or numbers; PasswordAuthentication is read with the first value wins rule, drop-ins first, and stops at a Match block; with no rule matching, one INFO line says so.
+- Checks performed: py_compile; ruff check --target-version py38 (no error); test_attack_daily_report (37 tests OK, 14 new for --advise); real runs with --advise in text and CSV; --help shows --advise first in alphabetical order.
+- Action required: aucune. Run "sudo attack-daily-report.py --advise --days 60" on each server; root (or adm and systemd-journal groups) gives the most complete advice.
+
+### 0.4.20261213.202927 - SSH failures read from journald when there is no auth log
+
+- Title: the failed SSH logins are read from systemd-journald (journalctl) when no recent auth.log or secure file exists.
+- Reason for the request: on the Proxmox host and on the Odoo servers, the report showed no SSH data ("aucun fichier recent pour SSH"): Debian 13 keeps SSH logs in journald only, so the failed logins were invisible.
+- Changes: read_ssh uses the files of AUTH_LOG as before when they are recent; otherwise, if journalctl is installed, the new read_ssh_journal runs journalctl --since (from the start of the period) on the units ssh and sshd and counts the lines "Failed password", "Invalid user" and "Failed publickey" (SSH_JOURNAL_RE). matching_files gets a warn parameter so that the warning is printed only when neither source exists. Tests: test_ssh_journald_si_aucun_fichier_auth (fake journalctl on PATH). Files: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py, CHANGELOG.md, doc/fr and doc/en attack-daily-report.conf.example.
+- Bugs fixed: symptom: "[ATTN] aucun fichier recent pour SSH" and 0 failed logins over 60 days on hosts that do log SSH failures; diagnosis: the program read only the text files of AUTH_LOG, which do not exist on Debian 13 by default; correction: journald fallback described above.
+- Safeguards and edge cases: files win over journald, so a day is never counted twice; the journal is read only for the period (--since); a journalctl refusal (no root, no systemd-journal group) gives a warning, not a crash; a line whose date is not in the period is ignored; journalctl must be installed (checked with shutil.which, no requis call yet: the program has none).
+- Checks performed: py_compile; ruff check --target-version py38 (no invalid-syntax); test_attack_daily_report (23 tests OK); a real run with --days 3 on a host without sshd (no error).
+- Action required: aucune. For the journal read, the user running the program must be root or in the systemd-journal group (or adm on some systems).
+
 ### 0.3.20261212.183137 - HTML report: no backslash or reused quote inside f-string expressions (Python 3.8)
 
 - Title: the dynamic HTML report is built without f-string expressions that Python 3.8 rejects.
