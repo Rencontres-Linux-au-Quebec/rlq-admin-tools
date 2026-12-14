@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.163.20261212.132839"
+readonly SCRIPT_VERSION="2.164.20261214.110234"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1975,6 +1975,43 @@ ynh_probes_port80() {
 }
 
 # durcir_yunohost (2.146, step 9): the two files above, nginx -t, reload; restored when nginx -t refuses them.
+# --- YunoHost (2.164): style sheet of the portal of each domain ---
+# YunoHost 12 serves /yunohost/sso/customassets/custom.css from /usr/share/yunohost/portal/customassets/<domain>.custom.css, a
+# file that exists only when a custom CSS was entered in the settings of the domain. Without it, every page of the portal wrote
+# "open() ... failed (2: No such file or directory)" at the [error] level in the nginx error log, shown as an alert by
+# app-log-live.py (2026-12-14, equipe.rencontres-linux.quebec). An empty file per domain removes these 404: YunoHost writes the
+# same file when a CSS is entered in the panel (it replaces the empty one), and --revert-base removes the files created here
+# (journal). The domains come from ynh_domaines_inclus (nginx configuration), never from a log line.
+ynh_custom_css() {   # ynh_custom_css DOMAIN...
+    local dossier="${NGINX_HARDENING_YNH_CUSTOMASSETS:-/usr/share/yunohost/portal/customassets}" d f
+    local -a manquants=()
+    (( $# > 0 )) && [[ -d "$dossier" ]] || return 0                     # YunoHost 11: no such portal folder
+    run nginx -T 2>/dev/null | grep -qF "/yunohost/sso/customassets/" || return 0    # no nginx rule: no 404 to avoid
+    for d in "$@"; do
+        renom_valide "$d" || continue                                   # a domain name only: it becomes a file name
+        [[ -e "$dossier/$d.custom.css" ]] || manquants+=("$d")
+    done
+    if (( ${#manquants[@]} == 0 )); then
+        pass "YunoHost : feuille de style du portail présente pour $# domaine(s) (aucune erreur 404 sur /yunohost/sso/customassets/custom.css)."
+        return 0
+    fi
+    if [[ "$CHECK_ONLY" == "1" || "$EUID" -ne 0 ]]; then
+        warn "YunoHost : $dossier/<domaine>.custom.css absent pour ${manquants[*]} : chaque page du portail écrit une erreur 404 dans le journal d'erreurs de nginx ; --update crée un fichier vide par domaine."
+        return 0
+    fi
+    for d in "${manquants[@]}"; do
+        f="$dossier/$d.custom.css"
+        if declare -F journal_preparer >/dev/null; then
+            journal_preparer "$f" || { fail "Journal : $f non consigné ; fichier non créé."; continue; }
+        fi
+        if : > "$f" && chmod 644 "$f"; then
+            pass "YunoHost : $f créé (vide) : plus d'erreur 404 sur la feuille de style du portail de $d."
+        else
+            fail "YunoHost : impossible de créer $f."
+        fi
+    done
+}
+
 durcir_yunohost() {
     local dir="${NGINX_HARDENING_NGINX_DIR:-/etc/nginx}" carte format contenu_carte contenu_format contenu_srv d f n=0 a_jour=1
     local -a domaines=() fichiers=() anciens=()
@@ -1993,6 +2030,7 @@ durcir_yunohost() {
         jail_blocked_probes_installer
         return 0
     fi
+    ynh_custom_css "${domaines[@]}"
     fichiers=("$format" "$carte")
     for d in "${domaines[@]}"; do fichiers+=("$dir/conf.d/$d.d/$YNH_PROBES_SERVER_NAME"); done
     for f in "${fichiers[@]}"; do

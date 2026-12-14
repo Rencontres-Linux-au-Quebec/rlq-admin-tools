@@ -39,7 +39,7 @@ Chaque contrôle est affiché avec un état : `[OK]`, `[ATTN]` (à regarder) ou 
 | 6 | suggestion de limite mémoire pour les workers, les tâches planifiées et le processus gevent |
 | 7 | audit de l'unité systemd d'Odoo et de `run.sh` |
 | 8 | audit d'`odoo.conf` (`list_db`, mode proxy, limites, erreurs de syntaxe qui empêcheraient Odoo de démarrer) |
-| 9 | jails fail2ban : capteur catch-all, échecs de connexion d'Odoo, refus répétés de nginx |
+| 9 | jails fail2ban : capteur catch-all, échecs de connexion d'Odoo, refus répétés de nginx ; YunoHost (2.164) : une feuille de style vide par domaine pour le portail (`/usr/share/yunohost/portal/customassets/<domaine>.custom.css`), sans quoi chaque page du portail écrit une erreur 404 dans le journal d'erreurs de nginx |
 | 10 | HSTS réellement envoyé par chaque nom HTTPS |
 | 11 | rétention des journaux (`--log-retention-months`, 6 mois par défaut) et journal systemd persistant |
 | 12 | listes d'adresses de confiance transformées en fragments nginx |

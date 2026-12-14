@@ -291,3 +291,56 @@ class Port80(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FeuilleDeStyleDuPortail(unittest.TestCase):
+    """2.164 (2026-12-14, equipe.rencontres-linux.quebec): /yunohost/sso/customassets/custom.css answered 404 (no file for the domain)
+    and every page of the portal wrote an [error] line in the nginx error log. --update creates an empty file per domain."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="test-rlq-ynhcss-")
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        self.css = os.path.join(self.d, "customassets")
+        os.makedirs(self.css)
+        os.makedirs(os.path.join(self.d, "bin"))
+        self.regle = True
+
+    def lancer(self, *domaines, check="0"):
+        with open(os.path.join(self.d, "bin", "nginx"), "w") as f:
+            f.write("#!/bin/bash\necho 'location = /yunohost/sso/customassets/custom.css {'\n" if self.regle else "#!/bin/bash\necho 'server {'\n")
+        os.chmod(os.path.join(self.d, "bin", "nginx"), 0o755)
+        renom = re.search(r"^renom_valide\(\) \{.*\}$", TEXTE, re.M).group(0)
+        script = "\n".join([
+            'run() { "$@"; }', 'pass() { echo "[OK] $1"; }', 'warn() { echo "[ATTN] $1"; }', 'fail() { echo "[FAIL] $1"; }',
+            'journal_preparer() { echo "$1" >> "$JOURNAL"; }', renom, fonction("ynh_custom_css"),
+            "ynh_custom_css " + " ".join(f"'{d}'" for d in domaines)])
+        env = dict(os.environ, PATH=os.path.join(self.d, "bin") + os.pathsep + os.environ["PATH"], CHECK_ONLY=check,
+                   NGINX_HARDENING_YNH_CUSTOMASSETS=self.css, JOURNAL=os.path.join(self.d, "journal"))
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, env=env).stdout
+
+    @unittest.skipUnless(os.geteuid() == 0, "--update needs root")
+    def test_fichier_vide_cree_et_consigne(self):
+        open(os.path.join(self.css, "deja.example.org.custom.css"), "w").write("body{color:red}")
+        sortie = self.lancer("equipe.rencontres-linux.quebec", "deja.example.org", "../../etc/passwd")
+        cree = os.path.join(self.css, "equipe.rencontres-linux.quebec.custom.css")
+        self.assertTrue(os.path.isfile(cree), sortie)
+        self.assertEqual(os.path.getsize(cree), 0)
+        self.assertEqual(oct(os.stat(cree).st_mode & 0o777), "0o644")
+        self.assertEqual(open(os.path.join(self.css, "deja.example.org.custom.css")).read(), "body{color:red}")   # a custom CSS kept
+        self.assertEqual(sorted(os.listdir(self.css)), ["deja.example.org.custom.css", "equipe.rencontres-linux.quebec.custom.css"])
+        self.assertEqual(open(os.path.join(self.d, "journal")).read().split(), [cree])           # --revert-base removes it
+        self.assertIn("[OK]", sortie)
+        self.assertIn("[OK] YunoHost : feuille de style du portail présente pour 1 domaine(s)", self.lancer("equipe.rencontres-linux.quebec"))
+
+    def test_verification_seule_ne_cree_rien(self):
+        sortie = self.lancer("equipe.rencontres-linux.quebec", check="1")
+        self.assertIn("[ATTN]", sortie)
+        self.assertIn("--update crée un fichier vide", sortie)
+        self.assertEqual(os.listdir(self.css), [])
+
+    def test_sans_regle_nginx_ou_sans_dossier_rien(self):
+        self.regle = False                       # YunoHost without the customassets location: no 404 to avoid
+        self.assertEqual(self.lancer("equipe.rencontres-linux.quebec"), "")
+        self.regle = True
+        shutil.rmtree(self.css)                  # YunoHost 11: no portal folder
+        self.assertEqual(self.lancer("equipe.rencontres-linux.quebec"), "")
