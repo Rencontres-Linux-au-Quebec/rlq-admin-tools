@@ -6745,6 +6745,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## web-monitor.py
 
+### 2.106.20261214.080817 - A crash of app-health-check.py is an alert, not "nothing to report"
+
+- Title: analyze_sanity reports "the tool itself failed" when app-health-check.py prints a Python traceback, or ends with code 1 without any [FAIL] line.
+- Reason for the request: on the YunoHost container, from 2026-12-13 12:45, app-health-check.py 2.43 stopped on "KeyError: 'ODOO_PUBLIC_HOST'" on every run; Python exits with code 1, and as no [FAIL] line was printed, web-monitor.py wrote "code 1 ... nothing to report" and raised no alert. Found in the analysis of the collection of 2026-12-14 (app-health-check.py is fixed apart, PR of 2.44).
+- Changes: analyze_sanity(): a traceback in the output, or code 1 without [FAIL], leads to the alert "app-health-check.py: the tool itself failed" (key sanity:outil, as for codes other than 0 and 1); the exception line (e.g. "KeyError: 'ODOO_PUBLIC_HOST'") is the first line of the excerpt, so the alert history keeps it. nginx-tools-tests/test_web_monitor.py: test_trace_python_de_app_health_check_alerte.
+- Bugs fixed: symptom: the YunoHost container showed "app-health-check.py --target local - code 1 - nothing to report" while the tool crashed; diagnosis: analyze_sanity only looked at [FAIL] lines with a code other than 0, and at codes other than 0 and 1; fix: see above.
+- Safeguards and edge cases: [FAIL] lines with code 1 still give "failing checks" with one key per check (unchanged); code 0 without traceback stays silent; the ERROR / ERREUR lines and the last 8 lines of the output are still in the excerpt.
+- Checks performed: test_web_monitor (88 tests OK, one new); ruff E9,F clean.
+- Action required: none (update the suite in the guests with the usual synchronisation).
+
 ### 2.105.20261213.165003 - Alert history lists the IP addresses of repeat offenders
 
 - Title: the alert history (--alert-history, key !) shows the IP addresses of an alert that lists them, such as the repeat offenders.

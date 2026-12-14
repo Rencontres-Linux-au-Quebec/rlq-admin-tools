@@ -206,6 +206,25 @@ class Surveillance(EnvTest):
         self.assertIn("190 tentatives", alertes[0][1][0])
         self.assertEqual(alertes[0][2], ["crowdsec:echec"])
 
+    def test_trace_python_de_app_health_check_alerte(self):
+        """2.106 (conteneur YunoHost, 2026-12-13) : app-health-check.py arrêté sur une exception (code 1, aucun [FAIL]) était lu
+        « rien à signaler ». C'est un échec de l'outil, et la ligne de l'exception vient en premier."""
+        spec = __import__("importlib.util").util.spec_from_file_location("wm", self.prog)
+        wm = __import__("importlib.util").util.module_from_spec(spec)
+        spec.loader.exec_module(wm)
+        sortie = ("app-health-check.py v2.43.20261211.224614\nApplication : YunoHost\nTraceback (most recent call last):\n"
+                  '  File "/opt/rlq-admin-tools/app-health-check.py", line 386, in print_odoo_banner\n'
+                  '    host = cfg["ODOO_PUBLIC_HOST"]\nKeyError: \'ODOO_PUBLIC_HOST\'\n')
+        alertes = wm.analyze_sanity(1, sortie)
+        self.assertEqual(len(alertes), 1, alertes)
+        self.assertEqual(alertes[0][0], "app-health-check.py: the tool itself failed")
+        self.assertEqual(alertes[0][1][0], "KeyError: 'ODOO_PUBLIC_HOST'")
+        self.assertEqual(alertes[0][2], ["sanity:outil"])
+        self.assertEqual(len(wm.analyze_sanity(1, "Résumé : 0 échecs\n")), 1)        # code 1 without [FAIL]: the tool failed
+        self.assertEqual(wm.analyze_sanity(0, "[SKIP] x\nRésumé : 0 échecs\n"), [])   # normal run: nothing to report
+        echecs = wm.analyze_sanity(1, "[FAIL] HSTS absent\n")
+        self.assertEqual(echecs[0][0], "app-health-check.py: failing checks")       # [FAIL] lines: unchanged
+
     def test_conseil_workers_odoo(self):
         """2.10 : configuration des workers (fichier + ligne de commande), pire cas mémoire, saturation, avis."""
         import io, contextlib
