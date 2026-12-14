@@ -9,11 +9,17 @@
 # --- Options (alphabetical order) ---
 # Nginx access logs, glob (current files and rotations, .gz and .xz included); several patterns separated by spaces
 #ACCESS_LOG=/var/log/nginx/*access.log*
+# --advise: run the read-only commands of the recommendations and show their output (no: show them only, as --no-advise-run)
+#ADVISE_RUN=yes
+# --advise: seconds given to each of these commands (at most 600 s for all of them)
+#ADVISE_RUN_TIMEOUT=60
 # --app: applications to report (odoo, bbb, yunohost), instead of the detection (empty: automatic detection)
 #APP=
 # SSH authentication logs, glob (rotations included)
 # SSH authentication logs, glob (rotations included). Without a recent file, the program reads journald (journalctl).
 #AUTH_LOG=/var/log/auth.log* /var/log/secure*
+# sync-crowdsec-blocklist.sh state folder (blocked-daily.tsv: packets blocked by the firewall, columns received and fw_blocked)
+#CROWDSEC_STATE_DIR=/var/lib/sync-crowdsec-blocklist
 # --days: number of days in the report (1 to 366)
 #DAYS=30
 # fail2ban log, glob (rotations included)

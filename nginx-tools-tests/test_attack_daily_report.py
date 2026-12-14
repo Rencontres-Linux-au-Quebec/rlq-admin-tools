@@ -227,10 +227,10 @@ class Rapports(Base):
     def test_colonnes_et_totaux(self):
         rapport = self.rapport()
         ids = [c["id"] for c in rapport["columns"]]
-        self.assertIn("odoo.sqli_ips", ids)
-        self.assertIn("fail2ban_ips", ids)
+        self.assertIn("odoo.sqli_ip", ids)
+        self.assertIn("fail2ban_ip", ids)
         self.assertEqual(rapport["totals"]["odoo.sqli"], 2)
-        self.assertEqual(rapport["totals"]["odoo.sqli_ips"], 1)
+        self.assertEqual(rapport["totals"]["odoo.sqli_ip"], 1)
         self.assertEqual(rapport["totals"]["fail2ban"], 1)
 
     def test_csv(self):
@@ -253,7 +253,7 @@ class Rapports(Base):
         self.assertIn("details.det", page)                                       # details ouvrables
         self.assertNotIn("<b>nginx-sqli</b>", page)                              # echappe
         self.assertIn("&lt;b&gt;nginx-sqli&lt;/b&gt;", page)
-        self.assertIn("fail2ban_ips", page)
+        self.assertIn("fail2ban_ip", page)
         self.assertIn('style="display:none"', page)                              # colonnes IP masquees par defaut
 
     def test_texte_avec_details_et_legende(self):
@@ -491,3 +491,157 @@ class Recommandations(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Parcours(Base):
+    """0.8 : parcours d'une requete (pare-feu, nginx, application), valeurs anormales en couleur, colonnes *_ip."""
+
+    def ligne_us(self, ip, url, statut, us):
+        return ligne_nginx(ip, self.maintenant(), url, statut) + f' host="exemple.test" rl=10 rt=0.001 urt="-" us={us}'
+
+    def test_bloque_par_nginx_selon_us(self):
+        self.assertTrue(PROG.blocked_by_nginx(self.ligne_us("192.0.2.1", "/x", 403, "-"), "403"))
+        self.assertFalse(PROG.blocked_by_nginx(self.ligne_us("192.0.2.1", "/x", 403, "403"), "403"))   # 403 de l'application
+        self.assertFalse(PROG.blocked_by_nginx(self.ligne_us("192.0.2.1", "/x", 301, "-"), "301"))     # redirection de nginx
+        self.assertFalse(PROG.blocked_by_nginx(self.ligne_us("192.0.2.1", "/x", 499, "-"), "499"))     # client parti
+        self.assertTrue(PROG.blocked_by_nginx(ligne_nginx("192.0.2.1", self.maintenant(), "/x", 444), "444"))   # sans us=
+        self.assertFalse(PROG.blocked_by_nginx(ligne_nginx("192.0.2.1", self.maintenant(), "/x", 403), "403"))
+
+    def test_injections_et_attaques_bloquees_par_nginx_ou_rendues(self):
+        acces = self.ecrire("nginx/odoo-access.log", "\n".join([
+            self.ligne_us("198.51.100.10", "/web?id=1%20UNION%20SELECT%20password--", 403, "-"),
+            self.ligne_us("198.51.100.10", "/shop?order=1%20UNION%20SELECT%20NULL--", 200, "200"),
+            self.ligne_us("203.0.113.7", "/.env", 404, "-"),
+            self.ligne_us("203.0.113.8", "/en_CA/event", 200, "200"),
+        ]) + "\n")
+        agg = {}
+        PROG.read_access(agg, [acces], self.valides(1), 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements)
+        jour_courant = agg[AUJOURDHUI.isoformat()]
+        compte = {k: sum(v.values()) for k, v in jour_courant.items()}
+        self.assertEqual(compte["odoo.requests"], 4)
+        self.assertEqual(compte["odoo.nginx_sqli"], 1)
+        self.assertEqual(compte["odoo.sqli_app"], 1)
+        self.assertEqual(compte["odoo.nginx_blocked"], 1)               # /.env refuse par nginx (404 sans l'application)
+        self.assertEqual(compte["odoo.app"], 2)
+        self.assertEqual(compte["odoo.probes"], 1)
+
+    def rapport_pare_feu(self, lignes, jours=3):
+        etat = os.path.join(self.racine, "crowdsec")
+        os.makedirs(etat)
+        if lignes is not None:
+            self.ecrire("crowdsec/blocked-daily.tsv", "".join(l + "\n" for l in lignes))
+        valides = self.valides(jours)
+        agg = {}
+        for d in sorted(valides):
+            PROG.add(agg, d, "odoo.requests", "192.0.2.1", 10)
+        debut = PROG.read_firewall(agg, etat, valides, self.avertissements)
+        colonnes = PROG.build_columns(["odoo"], ["nginx"], False, firewall=debut is not None)
+        return PROG.build_report(agg, sorted(valides), colonnes, {"host": "h", "generated": "g", "applications": [], "components": [],
+                                                                  "warnings": [], "firewall_since": debut})
+
+    def test_recues_avant_le_pare_feu(self):
+        rapport = self.rapport_pare_feu([f"{jour(-1)} 01:17\t5\t2", f"{jour(-1)} 13:17\t7\t3", f"{jour(0)} 01:17\t4\t1", "illisible"])
+        ids = [c["id"] for c in rapport["columns"]]
+        self.assertEqual(ids[:4], ["received", "fw_blocked", "odoo.requests", "odoo.requests_ip"])   # de gauche a droite
+        valeurs = {r["date"]: r["values"] for r in rapport["rows"]}
+        self.assertIsNone(valeurs[jour(-2)]["fw_blocked"])                       # avant le debut du journal : inconnu
+        self.assertIsNone(valeurs[jour(-2)]["received"])
+        self.assertEqual(valeurs[jour(-1)]["fw_blocked"], 12)
+        self.assertEqual(valeurs[jour(-1)]["received"], 22)                      # 12 paquets bloques + 10 requetes nginx
+        self.assertEqual(rapport["totals"]["received"], 22 + 14)
+        self.assertIn(",,", PROG.render_csv(rapport).splitlines()[1])            # CSV : valeur inconnue vide
+        self.assertIn(" - ", PROG.render_text(rapport, False))
+        self.assertIsNone(json.loads(PROG.render_json(rapport))["days"][0]["values"]["received"])
+
+    def test_pare_feu_absent_ou_sans_journal(self):
+        rapport = self.rapport_pare_feu(None)
+        self.assertIn("received", [c["id"] for c in rapport["columns"]])         # CrowdSec present, journal pas encore ecrit
+        self.assertTrue(any("blocked-daily.tsv" in a for a in self.avertissements))
+        self.assertTrue(all(r["values"]["fw_blocked"] is None for r in rapport["rows"]))
+        self.assertIsNone(PROG.read_firewall({}, os.path.join(self.racine, "absent"), set(), []))   # pas de CrowdSec : pas de colonne
+
+    def test_valeurs_anormales_en_couleur(self):
+        valides = sorted(self.valides(7))
+        agg = {}
+        for d in valides:
+            PROG.add(agg, d, "odoo.requests", "192.0.2.1", 100)
+            PROG.add(agg, d, "odoo.probes", "192.0.2.1", 2)
+        PROG.add(agg, valides[-1], "odoo.probes", "192.0.2.9", 60)              # un jour tres au-dessus de la mediane
+        PROG.add(agg, valides[-2], "odoo.sqli_app", "192.0.2.9", 1)            # toujours un probleme
+        colonnes = PROG.build_columns(["odoo"], ["nginx"], False)
+        rapport = PROG.build_report(agg, valides, colonnes, {"host": "h", "generated": "g", "applications": [], "components": [],
+                                                             "warnings": []})
+        self.assertEqual(rapport["rows"][-1]["flags"], {"odoo.probes": "high"})
+        self.assertEqual(rapport["rows"][-2]["flags"], {"odoo.sqli_app": "bad"})
+        self.assertEqual(rapport["rows"][0]["flags"], {})
+        couleur = PROG.render_text(rapport, False, color=True)
+        self.assertIn("\x1b[1;33m", couleur)
+        self.assertIn("\x1b[1;31m", couleur)
+        sans = PROG.render_text(rapport, False)
+        self.assertNotIn("\x1b[", sans)
+        self.assertIn(f"{valides[-1]} odoo.probes=62 [high]", sans)              # redirige : la liste des valeurs anormales
+        page = PROG.render_html(rapport)
+        self.assertIn('class="high"', page)
+        self.assertIn('class="bad"', page)
+        self.assertEqual(json.loads(PROG.render_json(rapport))["days"][-1]["flags"], {"odoo.probes": "high"})
+
+
+class CommandesDeAdvise(unittest.TestCase):
+    """0.8 : --advise lance les commandes en lecture seule qu'il recommande, jamais celles qui changent quelque chose."""
+
+    def test_lecture_seule(self):
+        oui = ["sqli-investigate.py --top 20",
+               "zgrep -hF '198.51.100.7 ' /var/log/nginx/*access.log* | awk '$9 ~ /^2/' | tail -n 20",
+               "zgrep -hA1 'ERROR:' /var/log/postgresql/*.log* | grep -o 'STATEMENT: .*' | cut -c1-160 | sort | uniq -c | sort -rn | head -20",
+               "ss -ltnp | grep 5432", "grep -v '^#' /etc/postgresql/*/main/pg_hba.conf | grep -v '^$'",
+               "web-monitor.py --alert-history --days 13", "nginx-log-audit.sh --ban-history",
+               "nginx-log-audit.sh --investigate 198.51.100.7", "fail2ban-client status sshd", "tail -n 30 /x/gate-refusals.tsv"]
+        non = ["apt-get install -y fail2ban", "nginx-hardening.sh --update", "nginx-log-audit.sh --unban 198.51.100.7",
+               "nginx-log-audit.sh --investigate 198.51.100.7 --ban 198.51.100.8",
+               "echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/10-no-password.conf", "sshd -t && systemctl reload ssh",
+               "limit_req zone=perip burst=40 nodelay;", "fail2ban-client set sshd unbanip 198.51.100.7",
+               "web-monitor.py --apply", "grep x /etc/passwd; rm -rf /", "grep $(id -u) /etc/passwd", "tail -f /var/log/syslog",
+               "sort -o /etc/passwd /tmp/x", "awk 'BEGIN{system(\"id\")}'", "journalctl --vacuum-time=1d", "grep x < /etc/shadow"]
+        for commande in oui:
+            self.assertTrue(PROG.read_only(commande), commande)
+        for commande in non:
+            self.assertFalse(PROG.read_only(commande), commande)
+
+    def test_commandes_lancees_une_fois_et_sortie_gardee(self):
+        conseils = [{"level": "critical", "title": "a", "facts": [], "commands": ["sqli-investigate.py --top 20", "apt-get install -y x"]},
+                    {"level": "warning", "title": "b", "facts": [], "commands": ["sqli-investigate.py --top 20", "grep x /y"]}]
+        lancees = []
+
+        def faux(commande, delai):
+            lancees.append(commande)
+            if commande.startswith("grep"):
+                raise subprocess.TimeoutExpired(commande, delai)
+            return 0, "\n".join(f"ligne {i}" for i in range(60))
+
+        langue = PROG.LANG
+        self.addCleanup(setattr, PROG, "LANG", langue)
+        PROG.LANG = "fr"
+        PROG.run_advice_commands(conseils, 30, runner=faux)
+        self.assertEqual(lancees, ["sqli-investigate.py --top 20", "grep x /y"])        # une fois chacune, jamais apt-get
+        execution = conseils[0]["runs"]["sqli-investigate.py --top 20"]
+        self.assertEqual(len(execution["lines"]), PROG.RUN_LINES)
+        self.assertTrue(execution["truncated"])
+        self.assertNotIn("apt-get install -y x", conseils[0]["runs"])
+        self.assertIn("arretee apres 30 s", conseils[1]["runs"]["grep x /y"]["note"])
+        texte = PROG.render_advice_text(conseils)
+        self.assertIn("      | ligne 0", texte)
+        self.assertIn("sortie coupee a 40 lignes", texte)
+        self.assertIn("    $ apt-get install -y x", texte)                          # affichee, pas lancee
+
+    def test_adresse_invalide_jamais_dans_une_commande(self):
+        self.assertEqual(PROG.safe_ip("198.51.100.7"), "198.51.100.7")
+        self.assertIsNone(PROG.safe_ip("1.2.3.4'; rm -rf /; '"))
+        agg = {}
+        jours = [jour(0)]
+        PROG.add(agg, jours[0], "odoo.sqli", "x'; id; '", 3)
+        PROG.add(agg, jours[0], "odoo.sqli_2xx", "x'; id; '", 3)
+        conseils = PROG.build_advice(agg, jours, ["odoo"], ["nginx", "fail2ban"],
+                                     {"audit_dir": "/x", "ssh_read": True, "host": "h", "ssh_password": "no"},
+                                     resolver=lambda ip: "")
+        self.assertFalse(any("id;" in c for item in conseils for c in item["commands"]))

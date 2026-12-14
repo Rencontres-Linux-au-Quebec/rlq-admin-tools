@@ -9,10 +9,16 @@
 # --- Options (ordre alphabétique) ---
 # Journaux d'accès nginx, glob (fichiers courants et rotations, .gz et .xz inclus) ; plusieurs motifs séparés par des espaces
 #ACCESS_LOG=/var/log/nginx/*access.log*
+# --advise : lance les commandes en lecture seule des recommandations et affiche leur sortie (no : les afficher seulement, comme --no-advise-run)
+#ADVISE_RUN=yes
+# --advise : secondes accordées à chacune de ces commandes (600 s au plus pour l'ensemble)
+#ADVISE_RUN_TIMEOUT=60
 # --app : applications à traiter (odoo, bbb, yunohost), au lieu de la détection (vide : détection automatique)
 #APP=
 # Journaux d'authentification SSH, glob (rotations incluses). Sans fichier recent, le programme lit journald (journalctl).
 #AUTH_LOG=/var/log/auth.log* /var/log/secure*
+# Dossier d'état de sync-crowdsec-blocklist.sh (blocked-daily.tsv : paquets bloqués par le pare-feu, colonnes received et fw_blocked)
+#CROWDSEC_STATE_DIR=/var/lib/sync-crowdsec-blocklist
 # --days : nombre de jours du rapport (1 à 366)
 #DAYS=30
 # Journal de fail2ban, glob (rotations incluses)

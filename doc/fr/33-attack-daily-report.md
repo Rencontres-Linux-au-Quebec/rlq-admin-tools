@@ -30,10 +30,18 @@ Le rapport HTML s'ouvre dans un navigateur : les cases à cocher affichent ou ma
 
 Chaque jour de la période a une ligne. Les colonnes sont nommées `application.mesure` pour les mesures liées à une application, et `mesure` pour les autres.
 
+Les premières colonnes suivent le **parcours d'une requête**, de gauche à droite : reçue avant le pare-feu, bloquée par le pare-feu, reçue par nginx, bloquée par nginx (injection SQL ou autre attaque), rendue à l'application.
+
 | Colonne | Signification |
 |---|---|
-| `<app>.requests` | requêtes HTTP reçues par l'application |
+| `received` | reçues avant le pare-feu : paquets bloqués par le pare-feu + requêtes reçues par nginx |
+| `fw_blocked` | paquets bloqués par le pare-feu (liste CrowdSec), lus dans `blocked-daily.tsv` de `sync-crowdsec-blocklist.sh` 1.45 ou plus récent ; `-` avant le premier jour de ce journal |
+| `<app>.requests` | requêtes HTTP reçues par nginx |
+| `<app>.nginx_sqli` | injections SQL bloquées par nginx lui-même (réponse 400 ou plus, sans l'application) |
+| `<app>.nginx_blocked` | autres requêtes bloquées par nginx (sondes, limite de débit, connexions fermées par `444`...) |
+| `<app>.app` | requêtes rendues à l'application (Odoo, BigBlueButton, YunoHost) |
 | `<app>.sqli` | requêtes dont l'URL **décodée** contient une injection SQL |
+| `<app>.sqli_app` | injections SQL rendues à l'application : toujours à examiner |
 | `<app>.probes` | requêtes vers des fichiers sensibles (`/.env`, `/.git`, `wp-login`, etc.) |
 | `fail2ban` | bannissements fail2ban (toutes les prisons) |
 | `audit_bans` | bannissements enregistrés par `nginx-log-audit.sh` (manuels et automatiques) |
@@ -43,7 +51,16 @@ Chaque jour de la période a une ligne. Les colonnes sont nommées `application.
 | `ssh_failed` | échecs de connexion SSH |
 | `pg_errors`, `pg_auth`, `pg_syntax` | erreurs PostgreSQL, échecs d'authentification, erreurs de syntaxe SQL |
 
-Les colonnes qui se terminent par `_ips` donnent le nombre d'adresses **distinctes** de la journée, au lieu du nombre d'événements.
+Les colonnes qui se terminent par `_ip` donnent le nombre d'adresses **distinctes** de la journée, au lieu du nombre d'événements (avant la version 0.8 : `_ips`).
+
+**Bloquée par nginx ou rendue à l'application** : le programme lit le champ `us=` (`$upstream_status`) du format de journal installé par `nginx-hardening.sh`. `us=-` avec un statut de 400 ou plus veut dire que nginx a répondu seul (499, le client parti, est exclu). Dans un journal sans `us=`, seuls `444` et `429`, que nginx est seul à donner, comptent comme bloqués.
+
+**Paquets et requêtes** : le pare-feu compte des paquets, pas des requêtes (une connexion refusée peut envoyer plusieurs paquets). `received` est donc un ordre de grandeur. `fw_blocked` ne compte que la liste CrowdSec : les bannissements de fail2ban sont dans la colonne `fail2ban`.
+
+**Valeurs anormales** : en couleur dans un terminal et dans la page HTML, dans la clé `flags` de chaque jour en JSON, et listées sous la légende quand la sortie est redirigée.
+
+- **rouge** : `sqli_app`, `pg_syntax` ou `pg_auth` au-dessus de 0 ;
+- **jaune** : un jour d'au moins 3 fois la médiane de sa colonne, et de 10 ou plus.
 
 Familles d'injection SQL reconnues : `union`, `error`, `order-by`, `boolean`, `time`, `schema` (mêmes familles que `sqli-investigate.py`).
 
@@ -62,9 +79,11 @@ Avec `--output FILE`, le rapport est écrit dans le fichier, en mode 600, car il
 
 `--advise` ajoute au rapport une section de recommandations, de la plus grave à la moins grave : `[CRITIQUE]`, `[ATTENTION]`, `[INFO]`. Chaque recommandation donne les faits trouvés et les commandes à lancer. Le programme vérifie lui-même ce qu'il peut, et ne change rien sur le serveur.
 
+**Commandes lancées** (0.8) : les commandes **en lecture seule** des recommandations sont lancées, et leur sortie s'affiche sous chacune (40 lignes au plus). Le rapport contient ainsi tout ce qu'il faut pour décider. Seules les commandes d'une liste blanche sont lancées : `grep`, `zgrep`, `awk`, `sort`, `uniq`, `head`, `tail`, `cut`, `wc`, `ss`, `journalctl`, `sqli-investigate.py`, `web-monitor.py --alert-history`, `nginx-log-audit.sh --ban-history` et `--investigate` (avec `--no-prompt`), `fail2ban-client status` et `get`. Une redirection, un `;`, un `&&` ou une substitution suffit pour qu'une commande ne soit pas lancée. Les commandes qui changent quelque chose (installer, recharger un service, lever un bannissement, écrire un fichier) restent des suggestions. Chaque commande dispose de `ADVISE_RUN_TIMEOUT` secondes (60 par défaut), et l'ensemble de 600 secondes. `--no-advise-run` ou `ADVISE_RUN=no` : rien n'est lancé. `sqli-investigate.py` écrit ses résultats dans son propre dossier (`/var/lib/sqli-investigate`). Les commandes lisent les journaux de la configuration (`ACCESS_LOG`, `POSTGRES_LOG`).
+
 | Situation | Ce que le programme vérifie ou conseille |
 |---|---|
-| injections SQL | vagues (jours consécutifs) ; réponses 2xx aux injections (critique) ; `sqli-investigate.py --top 20` et la ligne STATEMENT de PostgreSQL |
+| injections SQL | vagues (jours consécutifs) ; réponses 2xx aux injections (critique) ; nombre bloqué par nginx et rendu à l'application ; `sqli-investigate.py --top 20` et la ligne STATEMENT de PostgreSQL |
 | erreurs PostgreSQL | erreurs récurrentes et leurs messages les plus fréquents ; erreurs de syntaxe les jours d'injection (critique) ; échecs d'authentification |
 | alertes | `web-monitor.py --alert-history --days N`, N couvrant la première alerte |
 | bannissements | nom DNS inverse des adresses bannies (30 au plus, 8 secondes) : une adresse de CDN ou de la liste blanche bannie est critique ; bannissements en boucle ; refus de la porte (`gate-refusals.tsv`) |
@@ -83,7 +102,7 @@ Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est tou
 2. `/etc/default/attack-daily-report.conf` (fichier du système)
 3. `~/.attack-daily-report.conf` (s'il existe)
 
-Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `AUTH_LOG`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `NGINX_LOG_AUDIT_STATE_DIR`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `NGINX_LOG_AUDIT_STATE_DIR`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans le dossier personnel de l'utilisateur qui l'a lancé. Indiquez le bon chemin dans `NGINX_LOG_AUDIT_STATE_DIR` si ce n'est pas `/root/.local/state/nginx-log-audit`.
 
@@ -102,6 +121,7 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `-h, --help` | affiche l'aide |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
 | `--menu` | menu des opérations courantes (si `dialog` est installé) |
+| `--no-advise-run` | avec `--advise` : affiche les commandes sans les lancer (`ADVISE_RUN=no`) |
 | `--output FILE` | écrit le rapport dans ce fichier (mode 600) |
 | `--report-err` | rapport d'erreurs à copier-coller à la fin de l'exécution |
 | `--theme N` | thème de couleurs, de 0 à 4 |
