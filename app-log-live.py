@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.265.20261214.144838"
+__version__ = "1.266.20261214.161404"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6533,7 +6533,7 @@ class Stats:
                 blocks.append((9, f"  {caption} : {none_found()}."))
         if self.not_found and self.list_404:
             blocks.append((1, color_code(STYLES["url_warning"], " Pages not found (404) ") + f" {len(self.not_found)} pages, {sum(self.not_found.values())} responses:"))
-            blocks.extend((1, f"      {short_url(u, 100)} ×{n}") for u, n in self.not_found.most_common())
+            blocks.extend((1, text_line) for text_line in not_found_lines(self.not_found))      # 1.266: complete URLs, alphabetical, one per line
         if self.slowest:
             if self.slow_requests:
                 more = max(self.slow_requests)
@@ -6579,6 +6579,13 @@ class Stats:
         if level < LEVEL_MAX:
             res.append(color_code(STYLES["title"], f"  Level {level} out of {LEVEL_MAX}") + " — keys 1 to 9 for more or less detail (9 = everything)")
         return res + (list(people) if level >= 5 else []) + (list(extras) if level >= 9 else [])
+
+
+def not_found_lines(counts):
+    """1.266: the summary list of the 404 pages: complete URLs (no shortening), in alphabetical order (case ignored), one per line, with the
+    number of answers in front. counts: {URL: number of 404 answers}."""
+    return [f"      {color_code('1;36', f'{n:>6}')}  {color_code(STYLES['url_warning'], url)}"
+            for url, n in sorted(counts.items(), key=lambda kv: (kv[0].lower(), kv[0]))]
 
 
 def advisor_facts(stats):

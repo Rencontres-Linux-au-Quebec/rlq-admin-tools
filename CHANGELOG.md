@@ -2437,6 +2437,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.266.20261214.161404 - 404 list of the summary: complete URLs, alphabetical, one per line
+
+- Title: the list of the 404 pages in the summary shows every URL in full, sorted alphabetically (case ignored), one per line, with its number of answers in front.
+- Reason for the request: the list was shortened in the middle with "…" and sorted by number of answers, so the URLs were hard to read and to copy.
+- Changes: new function not_found_lines(counts) (format "count  URL", count in bold cyan, URL in the warning color); the summary block "Pages not found (404)" uses it. Files: app-log-live.py, nginx-tools-tests/test_app_log_live_liste_404.py (new).
+- Bugs fixed: none.
+- Guards and edge cases: no truncation of long URLs (queries included); equal URLs in different case are kept apart and sorted stably; the header line and the filter --not-found are unchanged.
+- Checks: nginx-tools-tests/test_app_log_live_liste_404.py (4 tests).
+- Action required from the user: none.
+
 ### 1.265.20261214.144838 - A 429 on the Odoo web client of a member is a problem to fix, not an attack
 
 - Title: the 429 answered to the Odoo web client from a page of the site are no longer counted as attacks.
