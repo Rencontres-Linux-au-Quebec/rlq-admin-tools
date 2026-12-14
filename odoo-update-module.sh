@@ -14,6 +14,7 @@
 # found in the addons_path; (3) optional backup of the database (--backup); (4) waiting for a QUIET site (at most --wait-sec seconds, or the delays by profile,
 # 15 minutes by default: fewer than --busy-visitors active visitors in the nginx logs); (5) copy of the previous modules (.tar.gz); (6) service
 # STOPPED (no second Odoo on the database, no port conflict); (7) archive extracted (--zip); (8) update through "odoo -d BASE -u MODULES
+# (2.17: the modules of the patterns not yet installed in the database are installed in the same command: -i MODULES; --no-install: never)
 # --stop-after-init --no-http --workers=0 --max-cron-threads=0" under the service's account, with a maximum delay (--timeout) that kills the process
 # if it does not finish - Ctrl+C answers at once; (9) update log checked (ERROR / CRITICAL); (10) service STARTED by
 # systemd, state and port checked; (11) cache warm-up; (12) Odoo log checked since the start. After an error (8 to 12): ROLLBACK
@@ -46,6 +47,8 @@
 #   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
 #   --menu   menu interactif des opérations courantes (dialog si installé ; terminal requis)
 #   --module PATTERN             module à mettre à jour ; motif accepté (« rlq_* »), option répétable (défaut : MODULES, soit rlq_*)
+#   --no-install                 ne jamais installer un module des motifs qui n'est pas encore installé dans la base (clé INSTALL_MISSING=non) ; sinon il est
+#                                installé (odoo -i) dans la même commande que la mise à jour des autres (odoo -u), sans question
 #   --no-rollback                jamais de retour arrière automatique (clé ROLLBACK=non) ; sinon, après des erreurs (mise à jour, démarrage, journal du service),
 #                                les modules sont remis dans leur version d'avant (copie prise avant la décompression), mis à jour de nouveau, et Odoo redémarré
 #   --no-warmup                  ne pas préchauffer le cache d'Odoo après le redémarrage (clé WARMUP=non) ; sinon odoo-warmup.py charge les pages publiques,
@@ -87,6 +90,7 @@
 #   DATABASE=                     base (vide : « -d » du service, sinon db_name d'Odoo)
 #   LANGUAGE=auto                 langue d'affichage : en, fr ou auto (suivre LC_ALL / LANG)
 #   MODULES=rlq_*                 modules à mettre à jour, séparés par des espaces (motifs acceptés)
+#   INSTALL_MISSING=oui           installer les modules des motifs qui ne sont pas encore installés dans la base (oui / non ; non = comme --no-install)
 #   MODULES_BACKUP_DIR=/var/backups/odoo-update-module   copies des modules AVANT la mise à jour (.tar.gz, les 10 dernières gardées) : base du retour arrière
 #   ODOO_CONF=                    configuration d'Odoo (vide : config.conf du dossier du service, sinon emplacements connus)
 #   ODOO_DIR=                     dossier d'Odoo (vide : WorkingDirectory= du service)
@@ -120,7 +124,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.16.20261211.224614"
+readonly SCRIPT_VERSION="2.17.20261214.153842"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -163,7 +167,7 @@ fi
 
 # --- Options -----------------------------------------------------------------------------------------------------------
 SERVICE=""; SERVICE_DETECTE=0; SERVICE_FOURNI=0; MODULES_MOTIFS="rlq_*"; ONLY_DB=""; ODOO_CONF_OPT=""; ODOO_DIR=""; RUN_USER=""; COMMAND=""
-TIMEOUT=1800; WAIT=90; DO_BACKUP=0; DO_DRY_RUN=0; DO_FORCE=0; DO_WARMUP=1; DO_I18N_OVERWRITE=0; VERBOSE=0; CLI_MODULES=0; ADDONS_DIR=""; ZIP_ARG=""; ZIP_ARGS=(); CLI_ZIP=0
+DO_INSTALL=1; TIMEOUT=1800; WAIT=90; DO_BACKUP=0; DO_DRY_RUN=0; DO_FORCE=0; DO_WARMUP=1; DO_I18N_OVERWRITE=0; VERBOSE=0; CLI_MODULES=0; ADDONS_DIR=""; ZIP_ARG=""; ZIP_ARGS=(); CLI_ZIP=0
 NGINX_SERVICE=nginx.service; LIGHT_WRITES=""; LIGHT_WRITES_WAIT=1; WRITE_GRACE=60; READ_REQUESTS=""; STOP_ONLY=0; STOP_PG=0; INSTALL_SERVICE=0; REMOVE_SERVICE=0; CHECK_ORDER=0; FIX_ORDER=0; SHUTDOWN_WAIT_SEC=180; WAIT_SEC=""; WAIT_CONNECTED=60; WAIT_CONNECTED_LOW=3; WAIT_ANONYMOUS=30; WAIT_ANONYMOUS_LOW=2; LOW_REQUESTS=10; CONNECTED_WINDOW=15; BUSY_VISITORS=3; VISITOR_WINDOW=5; CLI_BUSY=0; CLI_WINDOW=0; DO_ROLLBACK=1; FORCE_BUSY=0; CHECK_ACTIVITY=0; UPDATE_LIST=0; REMOVE_MISSING=0; DO_YES=0; RESTART_ONLY=0; RESTART_PG=0; PG_SERVICE="postgresql"                                          # 1.11: quiet site before stopping Odoo; rollback of the modules after errors
 NGINX_LOG_DIR="${ODOO_UPDATE_MODULE_NGINX_DIR:-/var/log/nginx}"
 MODULES_BACKUP_DIR="${ODOO_UPDATE_MODULE_BACKUP_DIR:-/var/backups/odoo-update-module}"
@@ -201,6 +205,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut COMMAND COMMAND COMMAND texte
     config_defaut ONLY_DB DATABASE --db texte
     config_defaut MODULES_MOTIFS MODULES --module texte
+    config_defaut DO_INSTALL INSTALL_MISSING --no-install booleen      # 2.17
     config_defaut ODOO_CONF_OPT ODOO_CONF --odoo-conf texte
     config_defaut ODOO_DIR ODOO_DIR ODOO_DIR texte
     config_defaut RUN_USER RUN_USER --user texte
@@ -263,6 +268,7 @@ while [[ $# -gt 0 ]]; do
         --module)
             if (( CLI_MODULES == 0 )); then MODULES_MOTIFS=""; CLI_MODULES=1; fi
             MODULES_MOTIFS+="${MODULES_MOTIFS:+ }${2:-}"; shift 2 ;;
+        --no-install) DO_INSTALL=0; shift ;;            # 2.17: modules not installed in the database are left as they are
         --no-rollback) DO_ROLLBACK=0; shift ;;
         --no-warmup) DO_WARMUP=0; shift ;;
         --odoo-conf) ODOO_CONF_OPT="${2:-}"; shift 2 ;;
@@ -761,6 +767,66 @@ annoncer_serveur() {
     done
 }
 
+# 2.17: the state of each module of MODULES_TROUVES in the database splits them: installed (or to upgrade...) -> MODULES_A_JOUR (odoo -u);
+# uninstalled, or not yet in the list of the applications -> MODULES_A_INSTALLER (odoo -i, which updates the list itself); "uninstallable",
+# a manifest with installable False, or a server-wide module (post_load) -> neither. Database unreadable: everything in -u, as before 2.17.
+# 2026-12-14: rlq_web_dialog_size_fix stayed "uninstalled" for 3 weeks (auto_install only plays when Odoo installs something), the loop it
+# fixes came back. MODULES_TROUVES itself is not changed (copy of the modules, rollback, final summary).
+MODULES_A_JOUR=(); MODULES_A_INSTALLER=()
+manifeste_infos() {          # NAME -> "installable post_load" of its __manifest__.py in addons_path (e.g. "1 0"), nothing if not found
+    local liste chemin
+    local -a dossiers=()
+    liste=$(odoo_conf_valeur "$ODOO_CONF_UTILISEE" addons_path 2>/dev/null || true)
+    IFS=',' read -ra dossiers <<< "$liste"
+    for chemin in ${dossiers[@]+"${dossiers[@]}"}; do
+        chemin="${chemin#"${chemin%%[![:space:]]*}"}"; chemin="${chemin%"${chemin##*[![:space:]]}"}"
+        [[ -n "$chemin" ]] || continue
+        [[ "$chemin" == /* ]] || chemin="$ODOO_DIR/$chemin"
+        if [[ -f "$chemin/$1/__manifest__.py" ]]; then
+            python3 -c 'import ast, sys
+try:
+    m = ast.literal_eval(open(sys.argv[1], encoding="utf-8").read())
+except Exception:
+    m = {}
+print("1" if m.get("installable", True) else "0", "1" if m.get("post_load") else "0")' "$chemin/$1/__manifest__.py" 2>/dev/null || echo "1 0"
+            return 0
+        fi
+    done
+}
+
+classer_modules() {
+    local liste etats nom etat infos
+    local -A etat_de=()
+    MODULES_A_JOUR=(); MODULES_A_INSTALLER=()
+    (( ${#MODULES_TROUVES[@]} > 0 )) || return 0
+    liste=$(printf "'%s'," "${MODULES_TROUVES[@]}"); liste="${liste%,}"      # names of folders with a manifest: [a-z0-9_] (see trouver_modules)
+    if ! etats=$(pg_query "SELECT name || '|' || state FROM ir_module_module WHERE name IN ($liste)"); then
+        attn "état des modules illisible dans la base $DB : mise à jour seulement (-u), aucun module installé / module states unreadable: update only"
+        MODULES_A_JOUR=("${MODULES_TROUVES[@]}")
+        return 0
+    fi
+    if [[ -n "$etats" ]] && grep -qv '|' <<< "$etats"; then             # an answer that is not "name|state": unreadable, never a guess
+        attn "réponse inattendue de la base $DB pour l'état des modules : mise à jour seulement (-u), aucun module installé / unexpected answer: update only"
+        MODULES_A_JOUR=("${MODULES_TROUVES[@]}")
+        return 0
+    fi
+    while IFS='|' read -r nom etat; do [[ -n "$nom" ]] && etat_de[$nom]="$etat"; done <<< "$etats"
+    for nom in "${MODULES_TROUVES[@]}"; do
+        etat="${etat_de[$nom]:-absent}"
+        case "$etat" in
+            uninstalled|absent)
+                infos=$(manifeste_infos "$nom")
+                if [[ "$infos" == "0 "* ]]; then detail "$nom : « installable: False » dans son manifeste, laissé tel quel"
+                elif [[ "$infos" == *" 1" ]]; then detail "$nom : module server-wide (post_load), jamais installé dans une base"
+                elif (( DO_INSTALL )); then MODULES_A_INSTALLER+=("$nom")
+                else detail "$nom : pas installé dans la base, laissé tel quel (--no-install / INSTALL_MISSING=non)"; fi ;;
+            uninstallable)
+                attn "$nom : « uninstallable » dans la base (dépendance absente du disque ?) : ni installé ni mis à jour" ;;
+            *)  MODULES_A_JOUR+=("$nom") ;;
+        esac
+    done
+}
+
 mettre_a_jour() {
     local liste code=0 secondes debut
     etape "Mise à jour des modules dans la base $DB"
@@ -769,9 +835,18 @@ mettre_a_jour() {
         ok "aucun module à mettre à jour dans la base : modules server-wide seulement (${MODULES_SERVEUR[*]}), code remplacé, pris au redémarrage"
         return 0
     fi
-    liste=$(IFS=,; echo "${MODULES_TROUVES[*]}")
-    local -a odoo=("$CMD_ODOO" -c "$ODOO_CONF_UTILISEE" -d "$DB" -u "$liste"
-                   --stop-after-init --no-http --workers=0 --max-cron-threads=0
+    classer_modules
+    if (( ${#MODULES_A_JOUR[@]} + ${#MODULES_A_INSTALLER[@]} == 0 )); then
+        ok "aucun module installé ni à installer dans la base : rien à faire dans Odoo"
+        return 0
+    fi
+    local -a odoo=("$CMD_ODOO" -c "$ODOO_CONF_UTILISEE" -d "$DB")
+    if (( ${#MODULES_A_JOUR[@]} > 0 )); then liste=$(IFS=,; echo "${MODULES_A_JOUR[*]}"); odoo+=(-u "$liste"); fi
+    if (( ${#MODULES_A_INSTALLER[@]} > 0 )); then                      # 2.17: not installed yet: installed and activated in the same command
+        liste=$(IFS=,; echo "${MODULES_A_INSTALLER[*]}"); odoo+=(-i "$liste")
+        champ "À installer :" "${C_BOLD}${C_CYAN}${MODULES_A_INSTALLER[*]}${C_RESET} ${C_DIM}(pas encore installés dans la base : odoo -i ; --no-install pour l'éviter)${C_RESET}"
+    fi
+    odoo+=(--stop-after-init --no-http --workers=0 --max-cron-threads=0
                    --limit-time-real="$TIMEOUT" --limit-time-cpu="$TIMEOUT" --limit-memory-hard=0 --log-level=info)
     if (( DO_I18N_OVERWRITE )); then odoo+=(--i18n-overwrite); fi       # 1.30: a corrected translation of a module replaces the one already loaded
     # shellcheck disable=SC2016  # the apostrophes are intended: bash -c receives the script as is
@@ -784,7 +859,7 @@ mettre_a_jour() {
     fi
     if (( DO_I18N_OVERWRITE )); then detail "traductions déjà chargées remplacées par celles des modules (--i18n-overwrite)"; fi
     if (( DO_DRY_RUN )); then sim "$(printf '%q ' "${lancer[@]}")> $JOURNAL"; return 0; fi
-    echo "  ${C_DIM}${#MODULES_TROUVES[@]} modules, compte ${RUN_USER:-$(id -un)}, délai maximal ${TIMEOUT} s — en cours…${C_RESET}"
+    echo "  ${C_DIM}${#MODULES_A_JOUR[@]} modules mis à jour, ${#MODULES_A_INSTALLER[@]} installés, compte ${RUN_USER:-$(id -un)}, délai maximal ${TIMEOUT} s - en cours…${C_RESET}"
     detail "journal : $JOURNAL"
     trace "${lancer[@]}"
     debut=$SECONDS

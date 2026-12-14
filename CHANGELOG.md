@@ -7574,6 +7574,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.17.20261214.153842 - Modules of the patterns not installed in the database are installed
+
+- Title: a module found by the patterns (rlq_* by default) that is not installed in the database is installed (odoo -i), the others are updated (odoo -u), in the same command.
+- Reason for the request: 2026-12-14, the loop of web_dialog_size came back for a member (17454 calls, 11865 refusals 429). The fix module rlq_web_dialog_size_fix was on the disk since 2026-11-20 but still "uninstalled": auto_install only plays when Odoo installs something, and this program only did -u. The administrator asked that a module not installed be installed and activated, transparently.
+- Changes: odoo-update-module.sh: new functions manifeste_infos (installable and post_load of a manifest in addons_path) and classer_modules (state of each module in ir_module_module: installed or to upgrade -> MODULES_A_JOUR, uninstalled or absent from the list -> MODULES_A_INSTALLER); mettre_a_jour builds "odoo -c CONF -d BASE [-u ...] [-i ...] --stop-after-init ..." and shows "À installer :". New option --no-install and configuration key INSTALL_MISSING (default oui). Help and header updated. nginx-tools-tests/test_odoo_update_module.py: test_217_module_non_installe_est_installe, test_217_etat_illisible_mise_a_jour_seulement.
+- Bugs fixed: symptom: a new rlq_* module put on the disk (or extracted from an archive) stayed "uninstalled" after the update, with no message. Diagnosis: the command was always "-u MODULES"; Odoo ignores -u for a module that is not installed. Fix: such a module goes to -i (Odoo updates the list of the applications itself before the installation).
+- Safeguards and edge cases: never installed: a manifest with installable False, a server-wide module (post_load, see 1.36), a module "uninstallable" in the database (warning shown). Database unreadable, or an answer that is not "name|state": update only (-u), as before, never an installation on a guess. --no-install or INSTALL_MISSING=non: the old behaviour. MODULES_TROUVES is unchanged: the copy of the modules, the rollback and the final summary still cover every module. --dry-run shows the full command with -i. A module installed by -i that pulls dependencies installs them too (Odoo rule).
+- Checks performed: test_odoo_update_module + test_conventions: 124 tests, the two new ones pass; 2 failures identical on main (test_erreurs_apres_le_demarrage_retour_arriere_automatique, test_site_occupe_attente_puis_mise_a_jour_quand_il_devient_calme: timeout of 120 s), not caused by this change. shellcheck -x: no warning. Help: options still in alphabetical order.
+- Action required: none. At the next run on the PROD, rlq_web_dialog_size_fix is installed (line "À installer :"). To check before: odoo-update-module.sh --dry-run.
+
 ### 2.16.20261211.224614 - Test suite fixes: ShellCheck, model options and key order, French start-stop page name
 
 - Reason: run-all.sh of 2026-12-11 failed on ShellCheck (SC2009, SC2001 x2, SC2015 x2), on the model tests (five options missing from the model, keys out of alphabetical order, history not up to date) and on test_docs (the French start-stop page had a different slug from the English one).
