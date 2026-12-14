@@ -77,6 +77,18 @@ done
 echo "# fake report" > "$dest"
 """
 
+# 1.37: fake attack-daily-report.py of the guests (it records its arguments; --help names --advise) and fake apps/_anonymiser.py
+# (a filter that replaces the documentation address 198.51.100.7 by a pseudonym).
+ATTACK = """#!/bin/bash
+if [[ "$1" == "--help" ]]; then echo "usage: attack-daily-report.py [--advise] [--app NAME]"; exit 0; fi
+echo "$*" >> "$ATTACK_LOG"
+echo "Rapport quotidien des attaques"
+echo "[CRITIQUE] Injections SQL sur odoo : 198.51.100.7 (4)"
+"""
+ANONYMISER = """#!/bin/bash
+sed 's/198\\.51\\.100\\.7/IP-4f2a9c/g'
+"""
+
 
 class CollectAllAdvise(unittest.TestCase):
     def setUp(self):
@@ -92,8 +104,17 @@ class CollectAllAdvise(unittest.TestCase):
             with open(chemin, "w") as f:
                 f.write(contenu)
             os.chmod(chemin, 0o755)
+        self.suite = os.path.join(self.d, "attack-suite")
+        os.makedirs(os.path.join(self.suite, "apps"))
+        for chemin, contenu in ((os.path.join(self.suite, "attack-daily-report.py"), ATTACK),
+                                (os.path.join(self.suite, "apps", "_anonymiser.py"), ANONYMISER)):
+            with open(chemin, "w") as f:
+                f.write(contenu)
+            os.chmod(chemin, 0o755)
+        self.attack_log = os.path.join(self.d, "attack.log")
         self.env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], APP_LOG=self.app_log,
-                        SSH_LOG=self.ssh_log, HOME=self.d)
+                        SSH_LOG=self.ssh_log, HOME=self.d, ATTACK_LOG=self.attack_log,
+                        NGINX_TOOLS_ATTACK_PROGRAM=os.path.join(self.suite, "attack-daily-report.py"))
         self.env.pop("LANGUAGE", None)
         self.env["LANG"] = "fr_CA.UTF-8"
         self.etc = os.path.join(self.d, "etc")
@@ -167,6 +188,51 @@ class CollectAllAdvise(unittest.TestCase):
             noms = [m.name for m in t.getmembers() if m.isfile()]
         self.assertTrue(noms, "archive vide")
         self.assertTrue(all(n.endswith(".md") for n in noms), noms)
+
+    def dossier_du_run(self):
+        dossiers = [n for n in os.listdir(self.dest) if re.match(r"\d{8}-\d{6}$", n)]
+        self.assertEqual(len(dossiers), 1, os.listdir(self.dest))
+        return dossiers[0], os.path.join(self.dest, dossiers[0])
+
+    def test_rapport_des_attaques_dans_chaque_invite_anonymise(self):
+        r = self.lancer("--days", "2", "--dest", self.dest, config="VM_HOST_201=10.0.0.21\n")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        stamp, racine = self.dossier_du_run()
+        for invite in ("lxc-101-bbb-lxc1", "lxc-103-web-odoo", "vm-201-bbb-vm1"):
+            rapport = os.path.join(racine, invite, "attack-advise-" + stamp + ".md")
+            self.assertTrue(os.path.isfile(rapport), invite)
+            texte = open(rapport).read()
+            self.assertIn("IP-4f2a9c", texte)                  # through the anonymization filter of the guest
+            self.assertNotIn("198.51.100.7", texte)
+            self.assertTrue(texte.startswith("# attack-daily-report.py --advise - "))
+        appels = open(self.attack_log).read().splitlines()
+        self.assertEqual(len(appels), 3)
+        self.assertIn("--advise --days 30 --lang fr --format text", appels[0])
+        self.assertIn("Rapports des attaques : 3", r.stdout)
+        archive = [n for n in os.listdir(self.dest) if n.endswith(".tar.xz")][0]
+        with tarfile.open(os.path.join(self.dest, archive), "r:xz") as t:
+            self.assertTrue(any("attack-advise-" in m.name for m in t.getmembers()))
+
+    def test_rapport_des_attaques_sans_anonymisation_et_jours_de_la_configuration(self):
+        r = self.lancer("--no-anonymize", "--days", "2", "--dest", self.dest, config="ATTACK_DAYS=7\n")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        stamp, racine = self.dossier_du_run()
+        texte = open(os.path.join(racine, "lxc-101-bbb-lxc1", "attack-advise-" + stamp + ".md")).read()
+        self.assertIn("198.51.100.7", texte)
+        self.assertIn("--days 7 ", open(self.attack_log).read())
+
+    def test_no_attack_report(self):
+        r = self.lancer("--no-attack-report", "--days", "2", "--dest", self.dest)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertFalse(os.path.exists(self.attack_log))
+        self.assertNotIn("Rapports des attaques", r.stdout)
+
+    def test_invite_sans_attack_daily_report_signale_sans_echec(self):
+        self.env["NGINX_TOOLS_ATTACK_PROGRAM"] = os.path.join(self.d, "absent", "attack-daily-report.py")
+        r = self.lancer("--days", "2", "--dest", self.dest)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("attack-daily-report.py absent, sans --advise", r.stdout)
+        self.assertIn("invités sans attack-daily-report.py --advise : 3", r.stdout)
 
     def test_adresse_de_vm_detectee_par_l_agent_invite(self):
         r = self.lancer("--days", "2", "--dest", self.dest)

@@ -4,6 +4,7 @@ Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tool
 
 - **Anonymisé par défaut** : adresses IP, courriels et noms sont remplacés par des pseudonymes. `--no-anonymize` garde les vraies valeurs ; à réserver à un usage interne.
 - **Enquête sur les injections SQL** : les preuves d'injection SQL dans chaque conteneur Odoo en marche sont collectées par défaut (`--no-sqli-evidence` pour les omettre).
+- **Rapport des attaques** : dans chaque invité, `attack-daily-report.py --advise` sur `ATTACK_DAYS` jours (30 par défaut) donne les attaques de chaque jour et des recommandations, dans `attack-advise-STAMP.md` (passé par le filtre d'anonymisation de l'invité avec `--anonymize`). Un invité sans ce programme, ou dont la version n'a pas `--advise`, est signalé sans faire échouer la collecte : mettez la suite à jour (`--sync`). `--no-attack-report` pour l'omettre.
 - **Mises à jour de sécurité** : vérifiées par défaut (`--no-security` pour les omettre). `--sync` ou l'invite met à jour la suite dans les invités en retard.
 - **Planification** : `--install-timer` installe un service et un minuteur systemd quotidiens (root) ; `--uninstall-timer` les retire.
 
@@ -28,7 +29,8 @@ sudo collect-all-advise.sh --help                              # toutes les opti
 
 - `--days N` : la fenêtre, de 1 à 366 jours (2 par défaut).
 - `--sqli-from` et `--sqli-to` : la fenêtre d'attaque pour les preuves SQL, en heure locale (par défaut, celle de `--days` jusqu'à maintenant).
-- `--name REGEX` : seulement les invités dont le nom correspond (`bbb|odoo` par défaut).
+- `--name REGEX` : seulement les invités dont le nom correspond (`bbb|odoo` par défaut ; par exemple `bbb|odoo|yuno` pour inclure YunoHost).
+- `ATTACK_DAYS` (configuration) : la période du rapport des attaques, de 1 à 366 jours (30 par défaut), indépendante de `--days`.
 
 ## Planification quotidienne
 
@@ -47,6 +49,7 @@ Usage : collect-all-advise.sh [OPTION]...
 
 Options (triées par ordre alphabétique) :
   --anonymize                  pseudonymes dans les rapports : adresses IP, courriels et noms (défaut)
+  --attack-report              rapport des attaques avec recommandations dans chaque invité (défaut)
   --changelog                  journal des modifications de ce programme
   -c, --config FILE            ce fichier de configuration SEUL
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte
@@ -60,13 +63,13 @@ Options (triées par ordre alphabétique) :
   --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo)
   --no-anonymize               garde les vraies adresses, courriels et noms
   --no-archive                 pas d'archive : seulement le dossier
+  --no-attack-report           pas de rapport des attaques dans les invités
   --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/
   --no-lxc-logs                pas de copie des journaux des conteneurs LXC
   --no-security                pas de vérification des mises à jour de sécurité
   --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
   --no-sync                    ne propose pas de mettre à jour la suite dans les invités
   --program PATH               app-log-live.py sur les machines
-  --uninstall-timer               supprime le minuteur systemd (root)
   --report-err                 rapport d'erreurs à copier-coller à la fin
   --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut)
   --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days)
@@ -74,6 +77,7 @@ Options (triées par ordre alphabétique) :
   --ssh-user USER              compte des VM (sudo sans mot de passe)
   --sync                       met à jour sans question la suite dans les invités en retard
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
+  --uninstall-timer               supprime le minuteur systemd (root)
   -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités
   --version                    affiche la version et quitte
 
