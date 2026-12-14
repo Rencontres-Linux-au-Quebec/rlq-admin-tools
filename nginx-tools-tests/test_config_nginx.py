@@ -278,6 +278,21 @@ class ConfigNginx(unittest.TestCase):
         self.assertNotIn("zone=odoo_general", bloc)
         self.assertIn("proxy_cache odoo_cache;", bloc)
 
+    def test_dialog_size_config_without_general_zone_1_38(self):
+        """1.38: get_web_dialog_size_config (loop of the Odoo 18 web client, 2026-12-14: 11865 refusals 429) has an exact location without
+        the zones odoo_general / odoo_general_partage; the curl limit stays; the other call_kw still go through location /."""
+        commun = lire("snippets/odoo/_odoo-common.conf")
+        m = re.search(r'location = /web/dataset/call_kw/ir\.config_parameter/get_web_dialog_size_config \{(.*?)\n\}', commun, re.S)
+        self.assertTrue(m)
+        bloc = m.group(1)
+        self.assertNotIn("zone=odoo_general", bloc)
+        self.assertIn("limit_req zone=odoo_curl burst=10 nodelay;", bloc)
+        self.assertIn("proxy_pass http://$odoo_backend;", bloc)
+        self.assertNotIn("proxy_set_header", bloc)                                 # server-level headers inherited
+        self.assertEqual(commun.count("get_web_dialog_size_config {"), 1)
+        racine = re.search(r'\nlocation / \{(.*?)\n\}', commun, re.S).group(1)
+        self.assertIn("limit_req zone=odoo_general burst=60 nodelay;", racine)      # the rest of the site is unchanged
+
     def test_regle_gestion_des_bases_dans_chaque_environnement(self):
         for env in ("prod", "dev", "lab"):
             with self.subTest(env=env):

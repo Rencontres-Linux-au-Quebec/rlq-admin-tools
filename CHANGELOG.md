@@ -8158,6 +8158,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.38.20261214.142550 - get_web_dialog_size_config no longer refused with 429
+
+- Title: the size of the dialog windows of the Odoo 18 web client no longer takes the general rate limit.
+- Reason for the request: 2026-12-14, nginx-log-audit.sh --investigate 70.27.223.206 (a member, Bell Canada, score 0/7): 17454 POST /web/dataset/call_kw/ir.config_parameter/get_web_dialog_size_config, about 40 per second from one open tab (bug of the Odoo 18 CE web client), and 11865 refusals 429 by zone odoo_general. The administrator asked that this address no longer gets 429.
+- Changes: nginx/snippets/odoo/_odoo-common.conf: new "location = /web/dataset/call_kw/ir.config_parameter/get_web_dialog_size_config" before "location /": only the curl limit (odoo_curl burst=10), no odoo_general / odoo_general_partage, no odoo_login, odoo_facets or limit_conn odoo_visiteur (they never apply to this address); proxy_pass, error_page 502 503 504 = @maintenance, proxy_redirect off, proxy_http_version 1.1; no proxy_set_header (inherited from the server level, like web/image). nginx/VERSION. nginx-tools-tests/test_config_nginx.py: test_dialog_size_config_without_general_zone_1_38.
+- Bugs fixed: symptom: thousands of 429 for a signed-in member, "limiting requests ... by zone odoo_general" in the error log, and his other pages refused too. Diagnosis: the web client loop sent the same tiny call about 40 times per second; it went through location / and used up the burst of 60 of that address; the 429 did not stop the loop, the tab asked again. Fix: this exact address no longer counts in odoo_general, so the burst of the pages stays for the real pages.
+- Safeguards and edge cases: exact match ("location ="), so the other /web/dataset/call_kw/... calls keep every limit of location /. The curl limit stays. The rules of securite-commune.conf at server level ($odoo_api_denied, bad bots, methods) still apply. A loop of this call is no longer slowed down by nginx: each call costs about 0.005 s in Odoo; the loop itself must be stopped by closing or reloading the tab.
+- Checks performed: NGINX_ODOO_DIR=../nginx python3 -m unittest test_config_nginx: new test passes. nginx -t is not available here: to check on the server.
+- Action required: sudo nginx-hardening.sh --update on the Odoo servers (DEV first), then sudo nginx -t. Ask the member to reload or close the tab that loops.
+
 ### 1.37.20261208.140140 - External API of Odoo reserved to the server and the team
 
 - Title: external API of Odoo reserved to the server and the team.
