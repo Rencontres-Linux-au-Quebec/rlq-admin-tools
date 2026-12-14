@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.105.20261213.165003"
+__version__ = "2.106.20261214.080817"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -345,11 +345,16 @@ def analyze_sanity(code, out):
     if code != 0 and fails:
         return [("app-health-check.py: failing checks", fails,
                  ["sanity:" + f.replace("[FAIL]", "").split(" — ")[0].strip() for f in fails])]
-    if code not in (0, 1):
+    # 2.106 (YunoHost container, 2026-12-13): app-health-check.py 2.43 ended on an uncaught exception (Python exits with code 1) and,
+    # without any [FAIL] line, the run was read as "nothing to report". A code 1 without [FAIL], or a Python traceback, is a failure
+    # of the tool itself; the exception line (last line of the traceback, e.g. "KeyError: 'ODOO_PUBLIC_HOST'") goes first.
+    trace = "Traceback (most recent call last):" in out
+    if code not in (0, 1) or trace or (code == 1 and not fails):
+        exception = [l.strip() for l in out.splitlines() if re.match(r"^[A-Za-z_][\w.]*(?:Error|Exception|Interrupt|Exit)\b.*:", l.strip())]
         # 2.103: the cause (ERREUR / ERROR lines, e.g. an ODOO_DB that no longer exists in PostgreSQL) goes FIRST: the alert history
         # keeps only the first line of each alert, and the last lines of the output are usually the version banner or a closing line.
         causes = [l.strip() for l in out.splitlines() if re.search(r"\b(?:ERREUR|ERROR)\b", l)]
-        return [("app-health-check.py: the tool itself failed", causes[:3] + out.strip().splitlines()[-8:], ["sanity:outil"])]
+        return [("app-health-check.py: the tool itself failed", exception[-1:] + causes[:3] + out.strip().splitlines()[-8:], ["sanity:outil"])]
     return []
 
 
