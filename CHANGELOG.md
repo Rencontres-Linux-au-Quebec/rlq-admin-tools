@@ -2357,6 +2357,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.263.20261213.220104 - Scheduled actions near the slow requests: query fixed (PostgreSQL syntax error)
+
+- Title: the query of the scheduled actions that ran around the slow requests no longer fails.
+- Reason for the request: the PostgreSQL log of the DEV server showed "syntax error at or near AT" on this query of app-log-live.py, and attack-daily-report.py --advise counted it as a PostgreSQL syntax error (which it links to SQL injections).
+- Changes: the bounds of "lastcall BETWEEN ... AND ..." are put in parentheses: (to_timestamp(N) AT TIME ZONE 'UTC'). Files: app-log-live.py, nginx-tools-tests/test_app_log_live_sql.py (new), CHANGELOG.md.
+- Bugs fixed: symptom: one PostgreSQL "syntax error at or near AT" per report with slow requests, and the "crons" details always empty; diagnosis: in "x BETWEEN a AND b", PostgreSQL only accepts a simple expression as the lower bound, and "AT TIME ZONE" is not one; correction: parentheses around both bounds.
+- Safeguards and edge cases: same bounds, same result; checked on PostgreSQL 16: the old query fails, the new one answers.
+- Checks performed: both queries run on a temporary PostgreSQL 16 server; py_compile; test_app_log_live_sql.
+- Action required: aucune.
+
 ### 1.262.20261213.212905 - Orange 404 for a page removed on purpose (REMOVED_PAGES)
 
 - Title: in the live lines, a 404 whose URL is in REMOVED_PAGES is shown in orange; other codes and other 404s keep their colors.
