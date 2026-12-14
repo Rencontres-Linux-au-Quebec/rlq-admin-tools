@@ -437,6 +437,14 @@ class Recommandations(Base):
         self.assertNotIn("RECOMMANDATIONS", PROG.render_csv(rapport))       # CSV : donnees seulement
         self.assertIn("Recommandations", PROG.render_html(rapport))
 
+    def test_entete_repete_sous_le_total(self):
+        rapport = PROG.build_report({}, self.JOURS, [{"id": "alerts", "source": "alerts", "kind": "events",
+                                                      "label": ("a", "a"), "key": "alerts"}],
+                                    {"host": "h", "generated": "g", "applications": [], "components": [], "warnings": []})
+        lignes = PROG.render_text(rapport, False).splitlines()
+        total = next(i for i, l in enumerate(lignes) if l.startswith("TOTAL"))
+        self.assertTrue(lignes[total + 1].startswith("----------"))
+        self.assertEqual(lignes[total + 2].split(), ["date", "alerts"])
 
 if __name__ == "__main__":
     unittest.main()

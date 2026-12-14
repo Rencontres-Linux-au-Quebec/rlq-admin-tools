@@ -805,6 +805,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.6.20261213.205814 - Text table: header repeated under the total
+
+- Title: the text table ends with a rule and the column header, under the TOTAL line.
+- Reason for the request: with 60 or 120 days, the header scrolls out of the terminal and the totals cannot be read without scrolling back.
+- Changes: render_text writes the header line and its rule again after the TOTAL line (header_line, rule_line). CSV, JSON and HTML unchanged. Files: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py, CHANGELOG.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: with --details, the header comes after the details of the last day and the total line; the column widths are the same as at the top.
+- Checks performed: real run with --days 2; test_entete_repete_sous_le_total; test_attack_daily_report.
+- Action required: aucune.
+
 ### 0.5.20261213.204625 - --advise: recommendations from the problems found
 
 - Title: new option --advise, which adds to the report recommendations ranked by seriousness (CRITIQUE/CRITICAL, ATTENTION/WARNING, INFO), with the facts found and the commands to run.

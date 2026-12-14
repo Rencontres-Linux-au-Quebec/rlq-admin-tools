@@ -49,7 +49,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.5.20261213.204625"
+__version__ = "0.6.20261213.205814"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -875,8 +875,9 @@ def render_text(report, with_details):
     table = [[row["date"]] + [str(row["values"][c["id"]]) for c in report["columns"]] for row in report["rows"]]
     table.append([tr("TOTAL", "TOTAL")] + [str(report["totals"][c["id"]]) for c in report["columns"]])
     widths = [max(len(headers[i]), *(len(line[i]) for line in table)) for i in range(len(headers))]
-    out.append("  ".join(h.rjust(widths[i]) if i else h.ljust(widths[i]) for i, h in enumerate(headers)))
-    out.append("  ".join("-" * w for w in widths))
+    header_line = "  ".join(h.rjust(widths[i]) if i else h.ljust(widths[i]) for i, h in enumerate(headers))
+    rule_line = "  ".join("-" * w for w in widths)
+    out += [header_line, rule_line]
     for index, line in enumerate(table):
         if index == len(table) - 1:
             out.append("  ".join("-" * w for w in widths))
@@ -887,6 +888,7 @@ def render_text(report, with_details):
                 items = details.get(source) or []
                 if items:
                     out.append(f"      {source}: " + ", ".join(f"{label} ({n})" for label, n in items[:DETAIL_TEXT]))
+    out += [rule_line, header_line]                    # header repeated under the total: long tables stay readable
     width = max([len(c["id"]) for c in report["columns"]] or [0])
     out += ["", tr("Legende des colonnes :", "Column legend:")]
     out += [f"  {c['id']:<{width}}  {label_of(c)}" for c in report["columns"]]
