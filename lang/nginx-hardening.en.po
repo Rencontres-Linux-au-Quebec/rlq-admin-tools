@@ -4124,3 +4124,24 @@ msgstr "No testable server_name found in nginx -T: nothing to test in TLS."
 
 msgid "  Note : les certificats restent classiques (RSA ou ECDSA). Le post-quantique ici protège les échanges déjà chiffrés (récolte pour déchiffrement ultérieur), pas l'identité du serveur."
 msgstr "  Note: certificates stay classical (RSA or ECDSA). Post-quantum here protects sessions already encrypted (harvest now, decrypt later), not the server's identity."
+
+msgid "YunoHost : feuille de style du portail présente pour "
+msgstr "YunoHost: style sheet of the portal present for "
+
+msgid " domaine(s) (aucune erreur 404 sur /yunohost/sso/customassets/custom.css)."
+msgstr " domain(s) (no 404 error on /yunohost/sso/customassets/custom.css)."
+
+msgid "/<domaine>.custom.css absent pour "
+msgstr "/<domain>.custom.css missing for "
+
+msgid " : chaque page du portail écrit une erreur 404 dans le journal d'erreurs de nginx ; --update crée un fichier vide par domaine."
+msgstr ": every page of the portal writes a 404 error in the nginx error log; --update creates an empty file per domain."
+
+msgid " non consigné ; fichier non créé."
+msgstr " not recorded; file not created."
+
+msgid " créé (vide) : plus d'erreur 404 sur la feuille de style du portail de "
+msgstr " created (empty): no more 404 error on the style sheet of the portal of "
+
+msgid "YunoHost : impossible de créer "
+msgstr "YunoHost: cannot create "

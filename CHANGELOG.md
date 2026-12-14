@@ -8265,6 +8265,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.164.20261214.110234 - YunoHost: empty style sheet of the portal for each domain
+
+- Title: on YunoHost, --update creates an empty /usr/share/yunohost/portal/customassets/<domain>.custom.css for each domain that has none, and --check reports the missing ones.
+- Reason for the request: app-log-live.py showed, on the YunoHost server, an "nginx error" alert for each page of the portal: open() "/usr/share/yunohost/portal/customassets/equipe.rencontres-linux.quebec.custom.css" failed (2: No such file or directory). The administrator asked which program should create these files.
+- Changes: new function ynh_custom_css, called by durcir_yunohost with the domains of ynh_domaines_inclus (nginx configuration); new variable NGINX_HARDENING_YNH_CUSTOMASSETS (tests); apps/_journal.sh: /usr/share/yunohost/portal/customassets added to JOURNAL_RACINES, so that --revert-base removes the files created; lang/nginx-hardening.en.po (7 entries); doc/fr and doc/en 01-nginx-hardening.md (step 9); nginx-tools-tests/test_nginx_hardening_yunohost_probes.py: class FeuilleDeStyleDuPortail (3 tests).
+- Bugs fixed: symptom: one [error] line in the nginx error log for every display of the YunoHost portal, shown as an alert by app-log-live.py; diagnosis: YunoHost 12 serves /yunohost/sso/customassets/custom.css from <domain>.custom.css, a file written only when a custom CSS is entered in the settings of the domain; fix: an empty file per domain (YunoHost replaces it when a CSS is entered in the panel).
+- Safeguards and edge cases: nothing is done without the portal folder (YunoHost 11) or without the customassets rule in nginx -T; a file that exists (a custom CSS) is never touched; the domain names come from the nginx configuration and must be valid host names (renom_valide), never from a log line; each file is recorded in the journal before it is created (not created if the journal refuses); --check and non-root only report; no nginx reload needed (static file).
+- Checks performed: bash -n; ShellCheck 0.11.0 clean; test_nginx_hardening_yunohost_probes and test_journal_revert (29 tests OK); test_i18n OK; the other nginx-hardening modules: 166 tests, the 7 failures of JournalEtPostgres283 are the same on main in this workspace.
+- Action required: on the YunoHost server, nginx-hardening.sh --update (or create the file by hand: touch /usr/share/yunohost/portal/customassets/equipe.rencontres-linux.quebec.custom.css).
+
 ### 2.163.20261212.132839 - Post-quantum TLS check: Ctrl+C works during the openssl tests
 
 - Title: timeout --foreground on the two openssl s_client calls of the TLS check.
