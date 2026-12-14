@@ -825,6 +825,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.10.20261214.162448 - --html-odoo writes the page in /var/lib/attack-daily-report: no login, no API key
+
+- Title: the page for Odoo is now a file of /var/lib/attack-daily-report, read by the module rlq_attack_report, instead of a record created through the external API of Odoo.
+- Reason for the request: the administrator asked why ODOO_LOGIN, ODOO_API_KEY and ODOO_DB were needed when the other rlq modules show their pages without them, and approved a folder shared with Odoo, /var/lib/attack-daily-report/.
+- Changes: publish_to_odoo, odoo_api_key and the XML-RPC transports removed; new functions publish_html_dir (writes YYYY-MM-DD_HHMMSS_server.html through a temporary file, root:group of Odoo, folder 750 and file 640, then keeps the ODOO_HTML_KEEP latest pages of this server), odoo_group (ODOO_HTML_GROUP, otherwise the group of the User= of the systemd unit of Odoo found by apps/_odoo_conf.py, otherwise the group of its configuration file) and html_meta (<meta name="rlq-attack-report"> with server, date of generation, period, days, abnormal values and version, read by the module); keys ODOO_URL, ODOO_DB, ODOO_LOGIN, ODOO_API_KEY removed, new keys HTML_DIR (default /var/lib/attack-daily-report), ODOO_HTML_GROUP, ODOO_HTML_KEEP (60). Help of --html-odoo, doc/en and doc/fr attack-daily-report.conf.example, conf-history, doc/fr and doc/en 33-attack-daily-report.md. Tests: class PagePourOdoo replaces EnvoiAOdoo.
+- Bugs fixed: none (0.9 was never released).
+- Safeguards and edge cases: Odoo can read the pages but not change them; a page is never seen half written (rename of a temporary file); only the files named like a report of this server are deleted by the retention, never another file nor the pages of another server; the server name is reduced to letters, digits, dots and hyphens; not root, group not found or folder not writable: explained, exit code 1, the report is still shown.
+- Checks performed: test_attack_daily_report (55 tests OK, rights 750/640 and group checked as root); build_docs.py --check (68 pages); ruff E9,F clean.
+- Action required: install the module rlq_attack_report (rlq-odoo-addons PR #40) in the Odoo container; run attack-daily-report.py --advise --html-odoo as root in that container (cron). Nothing to create in Odoo.
+
 ### 0.9.20261214.155612 - --html-odoo: the HTML report sent to Odoo (Settings > RLQ > Attack report)
 
 - Title: new option --html-odoo (key HTML_ODOO) that also sends the HTML page of the report to Odoo, where the module rlq_attack_report (rlq-odoo-addons) keeps the last reports and shows them in Settings > RLQ > Attack report, with the date and time of generation and a list to pick the wanted one; the date of generation is shown in a readable form.

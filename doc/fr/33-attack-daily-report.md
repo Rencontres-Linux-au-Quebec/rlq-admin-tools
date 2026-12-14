@@ -97,9 +97,9 @@ En CSV, les recommandations vont sur l'erreur standard pour que la sortie reste 
 
 ## Rapport dans Odoo (--html-odoo)
 
-`--html-odoo` (ou `HTML_ODOO=yes`) envoie aussi la page HTML du rapport à Odoo, dans le menu **Paramètres > RLQ > Rapport d'attaques**. Ce menu montre la date et l'heure de génération, le serveur, la période et le nombre de valeurs anormales, avec une liste pour choisir le rapport à afficher (le plus récent par défaut). Il faut le module `rlq_attack_report` du dépôt rlq-odoo-addons : il conserve les 60 derniers rapports de chaque serveur (paramètre système `rlq_attack_report.keep`) et affiche la page dans un cadre isolé.
+`--html-odoo` (ou `HTML_ODOO=yes`) écrit aussi la page HTML du rapport dans `/var/lib/attack-daily-report/` (clé `HTML_DIR`), sous le nom `AAAA-MM-JJ_HHMMSS_serveur.html`. Le module `rlq_attack_report` du dépôt rlq-odoo-addons lit ce dossier et montre les rapports dans **Paramètres > RLQ > Rapport d'attaques** : la date et l'heure de génération, le serveur, la période et le nombre de valeurs anormales, avec une liste pour choisir le rapport (le plus récent par défaut). La page s'affiche dans un cadre isolé.
 
-L'envoi passe par l'API externe d'Odoo (XML-RPC), avec la clé d'API d'un compte du groupe « Rapport d'attaques : publication » (par exemple le robot `tux-bot`). Ce groupe peut seulement ajouter des rapports. Clés : `ODOO_URL` (défaut `http://127.0.0.1:8069`), `ODOO_DB` (vide : la seule base du serveur), `ODOO_LOGIN`, `ODOO_API_KEY`. La clé n'est jamais donnée sur la ligne de commande : la variable `ODOO_API_KEY`, ou le fichier de configuration en mode 600 (le programme avertit si d'autres comptes peuvent le lire). Un envoi raté est expliqué (module absent, compte hors du groupe, clé refusée, Odoo injoignable) et donne le code de sortie 1 ; le rapport est quand même affiché.
+Il n'y a ni identifiant ni clé d'API : le dossier appartient à root avec le groupe du compte qui fait tourner Odoo (mode 750, fichiers 640). Odoo lit les rapports, il ne peut pas les changer. Le groupe est trouvé par l'unité systemd d'Odoo (`ODOO_HTML_GROUP` pour l'imposer). Les 60 dernières pages de chaque serveur sont conservées (`ODOO_HTML_KEEP`). Il faut lancer le programme en root, dans le conteneur d'Odoo. Un échec (pas root, groupe introuvable, écriture impossible) est expliqué et donne le code de sortie 1 ; le rapport est quand même affiché.
 
 ## Configuration
 
@@ -109,7 +109,7 @@ Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est tou
 2. `/etc/default/attack-daily-report.conf` (fichier du système)
 3. `~/.attack-daily-report.conf` (s'il existe)
 
-Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_API_KEY`, `ODOO_DB`, `ODOO_LOGIN`, `ODOO_URL`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans le dossier personnel de l'utilisateur qui l'a lancé. Indiquez le bon chemin dans `NGINX_LOG_AUDIT_STATE_DIR` si ce n'est pas `/root/.local/state/nginx-log-audit`.
 
@@ -126,7 +126,7 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `--details` | format texte : adresses principales de chaque jour |
 | `--format FORMAT` | `text`, `csv`, `json` ou `html` |
 | `-h, --help` | affiche l'aide |
-| `--html-odoo` | envoie aussi la page HTML à Odoo : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
+| `--html-odoo` | écrit aussi la page HTML pour Odoo dans `HTML_DIR` : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
 | `--menu` | menu des opérations courantes (si `dialog` est installé) |
 | `--no-advise-run` | avec `--advise` : affiche les commandes sans les lancer (`ADVISE_RUN=no`) |

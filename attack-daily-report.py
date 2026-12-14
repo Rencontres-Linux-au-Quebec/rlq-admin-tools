@@ -23,8 +23,8 @@
 #
 # Configuration (common rule): /etc/default/app-default.conf, then /etc/default/attack-daily-report.conf, then
 # ~/.attack-daily-report.conf (the last one wins). Keys: ACCESS_LOG, ADVISE_RUN, ADVISE_RUN_TIMEOUT, AUTH_LOG, CROWDSEC_STATE_DIR,
-# DAYS, FAIL2BAN_LOG, FORMAT, HTML_ODOO, LANGUAGE, NGINX_LOG_AUDIT_STATE_DIR, ODOO_API_KEY, ODOO_DB, ODOO_LOGIN, ODOO_URL, OUTPUT,
-# POSTGRES_LOG, WEB_MONITOR_STATE_DIR. ODOO_API_KEY (or the ODOO_API_KEY variable) is never given on the command line: keep the file in mode 600. -c/--config: that file ALONE. The command line wins.
+# DAYS, FAIL2BAN_LOG, FORMAT, HTML_DIR, HTML_ODOO, LANGUAGE, NGINX_LOG_AUDIT_STATE_DIR, ODOO_HTML_GROUP, ODOO_HTML_KEEP, OUTPUT,
+# POSTGRES_LOG, WEB_MONITOR_STATE_DIR. -c/--config: that file ALONE. The command line wins.
 #
 # Usage:
 #   attack-daily-report.py                          text table, 30 days, applications detected automatically
@@ -33,7 +33,8 @@
 #   attack-daily-report.py --details                text table with the addresses of each day
 #   attack-daily-report.py --advise --days 60       text table, then recommendations, with the output of their read-only commands
 #   attack-daily-report.py --advise --no-advise-run recommendations without running their commands
-#   attack-daily-report.py --advise --html-odoo     also sends the HTML page to Odoo (Settings > RLQ > Attack report, module rlq_attack_report)
+#   attack-daily-report.py --advise --html-odoo     also writes the HTML page for Odoo in /var/lib/attack-daily-report (Settings > RLQ >
+#                                                   Attack report, module rlq_attack_report of rlq-odoo-addons)
 
 import argparse
 import collections
@@ -53,13 +54,12 @@ import re
 import shlex
 import shutil
 import signal
-import xmlrpc.client
 import socket
 import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.9.20261214.155612"
+__version__ = "0.10.20261214.162448"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -79,11 +79,10 @@ DEFAULTS = {
     "ADVISE_RUN": "yes",
     "ADVISE_RUN_TIMEOUT": "60",
     "CROWDSEC_STATE_DIR": "/var/lib/sync-crowdsec-blocklist",
+    "HTML_DIR": "/var/lib/attack-daily-report",
     "HTML_ODOO": "no",
-    "ODOO_API_KEY": "",
-    "ODOO_DB": "",
-    "ODOO_LOGIN": "",
-    "ODOO_URL": "http://127.0.0.1:8069",
+    "ODOO_HTML_GROUP": "",
+    "ODOO_HTML_KEEP": "60",
     "AUTH_LOG": "/var/log/auth.log* /var/log/secure*",
     "DAYS": str(DEFAULT_DAYS),
     "FAIL2BAN_LOG": "/var/log/fail2ban.log*",
@@ -1180,6 +1179,16 @@ ANSI = {"bad": "\x1b[1;31m", "high": "\x1b[1;33m"}
 ANSI_RESET = "\x1b[0m"
 
 
+def html_meta(report):
+    """0.10: <meta name="rlq-attack-report"> (JSON): what the module rlq_attack_report shows above the page (server, date of generation,
+    period, abnormal values, version), read from the first kilobytes of the file."""
+    rows = report["rows"]
+    data = {"host": report["host"], "generated": report["generated"], "days": len(rows),
+            "period": f"{rows[0]['date']} -> {rows[-1]['date']}" if rows else "",
+            "abnormal": sum(len(row.get("flags", {})) for row in rows), "version": __version__}
+    return f'<meta name="rlq-attack-report" content="{html.escape(json.dumps(data, sort_keys=True), quote=True)}">'
+
+
 def human_time(iso):
     """0.9: date and time of generation as read by a person: 2026-12-14 15:46:02 EST (local time of the server)."""
     try:
@@ -1361,7 +1370,7 @@ def render_html(report):
     start, end = report["days"][0], report["days"][-1]
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
     lines = [f"<!DOCTYPE html>\n<html lang=\"{LANG}\"><head><meta charset=\"utf-8\">",
-             f"<title>{html.escape(title)}</title><style>{HTML_STYLE}</style></head><body>",
+             f"<title>{html.escape(title)}</title>{html_meta(report)}<style>{HTML_STYLE}</style></head><body>",
              f"<h1>{html.escape(title)}</h1>",
              f"<p class=\"muted\">{html.escape(tr('Periode', 'Period'))} : {start} - {end} ({len(report['days'])} "
              f"{tr('jours', 'days')}) &middot; {html.escape(tr('genere le', 'generated on'))} {html.escape(human_time(report['generated']))}</p>",
@@ -1594,8 +1603,8 @@ def build_parser(argv):
                         help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
     parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
     parser.add_argument("--html-odoo", action="store_true",
-                        help=tr("Envoie aussi la page HTML a Odoo : Parametres > RLQ > Rapport d'attaques (HTML_ODOO=yes)",
-                                "Also send the HTML page to Odoo: Settings > RLQ > Attack report (HTML_ODOO=yes)"))
+                        help=tr("Ecrit aussi la page HTML pour Odoo (HTML_DIR) : Parametres > RLQ > Rapport d'attaques (HTML_ODOO=yes)",
+                                "Also write the HTML page for Odoo (HTML_DIR): Settings > RLQ > Attack report (HTML_ODOO=yes)"))
     parser.add_argument("--lang", choices=("en", "fr"), default=None, help=tr("Langue des messages : en ou fr", "Message language: en or fr"))
     parser.add_argument("--menu", action="store_true", help=tr("Menu des operations courantes (dialog si installe)",
                                                                "Menu of the common operations (dialog if installed)"))
@@ -1614,108 +1623,85 @@ def build_parser(argv):
     return parser
 
 
-class _TimeoutTransport(xmlrpc.client.Transport):
-    """XML-RPC over HTTP with a time limit (the standard transport waits without end)."""
-    def __init__(self, timeout):
-        super().__init__()
-        self._timeout = timeout
-
-    def make_connection(self, host):
-        connection = super().make_connection(host)
-        connection.timeout = self._timeout
-        return connection
+# 0.10: the page for Odoo is a file of HTML_DIR, read by the module rlq_attack_report (rlq-odoo-addons): no login, no API key. The folder
+# belongs to root with the group of the account of Odoo (mode 750, files 640): Odoo reads the reports, it cannot change them.
+HTML_NAME = "{stamp}_{host}.html"              # 2026-12-14_160512_odoo18.html (local time of generation)
+HTML_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}_[A-Za-z0-9][A-Za-z0-9.-]{0,62}\.html$")
 
 
-class _TimeoutSafeTransport(xmlrpc.client.SafeTransport):
-    def __init__(self, timeout):
-        super().__init__()
-        self._timeout = timeout
-
-    def make_connection(self, host):
-        connection = super().make_connection(host)
-        connection.timeout = self._timeout
-        return connection
-
-
-ODOO_MODEL = "rlq.attack.report"
-ODOO_TIMEOUT = 60
-
-
-def odoo_api_key(values, files):
-    """0.9: the API key of the sending account: the ODOO_API_KEY variable first, then the configuration. Returns (key, warning): a
-    warning when a file that holds the key can be read by other accounts (mode 600 advised)."""
-    key = os.environ.get("ODOO_API_KEY") or values.get("ODOO_API_KEY") or ""
-    warning = ""
-    if not os.environ.get("ODOO_API_KEY"):
-        for path in files:
-            try:
-                with open(path, encoding="utf-8", errors="replace") as f:
-                    holds = any(re.match(r"\s*ODOO_API_KEY\s*=\s*\S", line) for line in f)
-                if holds and os.stat(path).st_mode & 0o077:
-                    warning = tr(f"{path} contient ODOO_API_KEY et peut etre lu par d'autres comptes : chmod 600 {path}",
-                                 f"{path} holds ODOO_API_KEY and can be read by other accounts: chmod 600 {path}")
-            except OSError:
-                continue
-    return key, warning
-
-
-def publish_to_odoo(page, report, values, files, proxy_factory=None):
-    """0.9: sends the HTML page to Odoo (model rlq.attack.report of the module rlq_attack_report, rlq-odoo-addons) through the external
-    API (XML-RPC) with the API key of an account of the group "Attack report: publication". Returns (ok, message). Never shows the key.
-    proxy_factory(url) -> ServerProxy: tests only."""
-    url = (values.get("ODOO_URL") or DEFAULTS["ODOO_URL"]).rstrip("/")
-    db, login = values.get("ODOO_DB") or "", values.get("ODOO_LOGIN") or ""
-    key, warning = odoo_api_key(values, files)
-    if warning:
-        eprint("[ATTN] " + warning)
-    if not login or not key:
-        return False, tr("--html-odoo : ODOO_LOGIN et ODOO_API_KEY requis (fichier de configuration en mode 600, ou variable ODOO_API_KEY) ; "
-                         "voir le README du module rlq_attack_report",
-                         "--html-odoo: ODOO_LOGIN and ODOO_API_KEY required (configuration file in mode 600, or the ODOO_API_KEY variable); "
-                         "see the README of the module rlq_attack_report")
-    if not re.match(r"https?://", url):
-        return False, tr(f"--html-odoo : ODOO_URL invalide : {url}", f"--html-odoo: invalid ODOO_URL: {url}")
-
-    def proxy(path):
-        if proxy_factory:
-            return proxy_factory(url + path)
-        transport = _TimeoutSafeTransport(ODOO_TIMEOUT) if url.startswith("https") else _TimeoutTransport(ODOO_TIMEOUT)
-        return xmlrpc.client.ServerProxy(url + path, transport=transport, allow_none=True)
-
+def odoo_group(values):
+    """Group that may read the reports: ODOO_HTML_GROUP, otherwise the group of the account that runs Odoo (User= of its systemd unit,
+    found from its configuration file), otherwise the group of that configuration file. Returns (name, gid) or (None, None)."""
+    import grp
+    import pwd
+    wanted = values.get("ODOO_HTML_GROUP") or ""
+    if wanted:
+        try:
+            return wanted, grp.getgrnam(wanted).gr_gid
+        except KeyError:
+            return None, None
     try:
-        if not db:                                               # one database on the server: it is the one
-            names = proxy("/xmlrpc/2/db").list()
-            if len(names) != 1:
-                return False, tr(f"--html-odoo : ODOO_DB requis ({len(names)} bases sur {url})", f"--html-odoo: ODOO_DB required ({len(names)} databases on {url})")
-            db = names[0]
-        uid = proxy("/xmlrpc/2/common").authenticate(db, login, key, {})
-        if not uid:
-            return False, tr(f"--html-odoo : connexion refusee pour {login} sur {db} (cle d'API invalide ou expiree ?)",
-                             f"--html-odoo: login refused for {login} on {db} (API key invalid or expired?)")
-        rows = report["rows"]
-        values_sent = {
-            "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),     # Odoo stores UTC
-            "host": report["host"], "days": len(rows),
-            "period": f"{rows[0]['date']} -> {rows[-1]['date']}" if rows else "",
-            "program_version": __version__,
-            "abnormal": sum(len(row.get("flags", {})) for row in rows),
-            "html": page,
-        }
-        new_id = proxy("/xmlrpc/2/object").execute_kw(db, uid, key, ODOO_MODEL, "create", [values_sent])
-    except xmlrpc.client.Fault as err:
-        text = str(err.faultString or "")
-        if ODOO_MODEL in text and ("does not exist" in text or "doesn't exist" in text or "KeyError" in text):
-            return False, tr(f"--html-odoo : le module rlq_attack_report n'est pas installe sur {db}",
-                             f"--html-odoo: the module rlq_attack_report is not installed on {db}")
-        if "AccessError" in text or "access" in text.lower():
-            return False, tr(f"--html-odoo : {login} n'est pas dans le groupe « Rapport d'attaques : publication »",
-                             f"--html-odoo: {login} is not in the group \"Attack report: publication\"")
-        return False, tr(f"--html-odoo : erreur d'Odoo : {text.strip().splitlines()[-1][:300] if text.strip() else err}",
-                         f"--html-odoo: Odoo error: {text.strip().splitlines()[-1][:300] if text.strip() else err}")
-    except (OSError, xmlrpc.client.ProtocolError) as err:
-        return False, tr(f"--html-odoo : Odoo injoignable a {url} ({err})", f"--html-odoo: Odoo unreachable at {url} ({err})")
-    return True, tr(f"--html-odoo : rapport envoye a Odoo ({db}, n° {new_id}) : Parametres > RLQ > Rapport d'attaques",
-                    f"--html-odoo: report sent to Odoo ({db}, #{new_id}): Settings > RLQ > Attack report")
+        sys.path.insert(0, os.path.join(SCRIPT_DIR, "apps"))
+        import _odoo_conf
+        conf = _odoo_conf.trouver()
+        units = _odoo_conf.unites(conf) if conf else []
+    except Exception:                              # noqa: BLE001 - no Odoo here: no group
+        conf, units = None, []
+    for unit in units:
+        try:
+            user = subprocess.run(["systemctl", "show", "-p", "User", "--value", unit], capture_output=True, text=True,
+                                  timeout=10).stdout.strip()
+            if user and user != "root":
+                gid = pwd.getpwnam(user).pw_gid
+                return grp.getgrgid(gid).gr_name, gid
+        except (OSError, KeyError, subprocess.SubprocessError):
+            continue
+    if conf:
+        try:
+            gid = os.stat(conf).st_gid
+            if gid:
+                return grp.getgrgid(gid).gr_name, gid
+        except (OSError, KeyError):
+            pass
+    return None, None
+
+
+def publish_html_dir(page, report, values):
+    """0.10: writes the HTML page in HTML_DIR (default /var/lib/attack-daily-report) for the module rlq_attack_report, then keeps the
+    ODOO_HTML_KEEP latest files of this server. Returns (ok, message)."""
+    folder = os.path.expanduser(values.get("HTML_DIR") or DEFAULTS["HTML_DIR"])
+    host = re.sub(r"[^A-Za-z0-9.-]", "-", report["host"]).strip("-.")[:63] or "server"
+    try:
+        keep = min(max(int(values.get("ODOO_HTML_KEEP") or DEFAULTS["ODOO_HTML_KEEP"]), 1), 1000)
+    except ValueError:
+        keep = int(DEFAULTS["ODOO_HTML_KEEP"])
+    if os.geteuid() != 0:
+        return False, tr(f"--html-odoo : root requis pour ecrire dans {folder} avec le groupe d'Odoo",
+                         f"--html-odoo: root required to write in {folder} with the group of Odoo")
+    name, gid = odoo_group(values)
+    if gid is None:
+        return False, tr("--html-odoo : compte d'Odoo introuvable ; indiquer son groupe dans ODOO_HTML_GROUP",
+                         "--html-odoo: account of Odoo not found; give its group in ODOO_HTML_GROUP")
+    stamp = dt.datetime.fromisoformat(report["generated"]).strftime("%Y-%m-%d_%H%M%S")
+    target = os.path.join(folder, HTML_NAME.format(stamp=stamp, host=host))
+    try:
+        os.makedirs(folder, mode=0o750, exist_ok=True)
+        os.chown(folder, 0, gid)
+        os.chmod(folder, 0o750)
+        temporary = target + ".tmp"
+        with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640), "w", encoding="utf-8") as f:
+            f.write(page)
+        os.chown(temporary, 0, gid)
+        os.chmod(temporary, 0o640)
+        os.replace(temporary, target)               # Odoo never sees a half-written page
+        mine = sorted(n for n in os.listdir(folder) if HTML_NAME_RE.match(n) and n.endswith(f"_{host}.html"))
+        for old in mine[:-keep]:
+            os.unlink(os.path.join(folder, old))
+    except OSError as err:
+        return False, tr(f"--html-odoo : ecriture impossible dans {folder} ({err})", f"--html-odoo: cannot write in {folder} ({err})")
+    return True, tr(f"--html-odoo : {target} (groupe {name}, {min(len(mine), keep)} rapport(s) de {host} conserve(s)) : "
+                    "Parametres > RLQ > Rapport d'attaques",
+                    f"--html-odoo: {target} (group {name}, {min(len(mine), keep)} report(s) of {host} kept): Settings > RLQ > Attack report")
 
 
 def machine_stdout(argv):
@@ -1787,7 +1773,7 @@ def main(argv=None):
         eprint(render_advice_text(report["advice"]))
     if args.html_odoo or yes_no(setting("HTML_ODOO", values), False):
         page = text if fmt == "html" else render_html(report)
-        ok, message = publish_to_odoo(page, report, values, files)
+        ok, message = publish_html_dir(page, report, values)
         eprint(("[OK] " if ok else "[FAIL] ") + message)
         if not ok:
             return 1
