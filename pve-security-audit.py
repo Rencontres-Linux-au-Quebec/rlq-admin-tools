@@ -38,6 +38,7 @@
 #   pve-security-audit.py --format json   the same result as JSON, for another program
 #   pve-security-audit.py --show-config   the files read and the effective configuration
 #   pve-security-audit.py --only 101 --only 430 --full-upgrade   complete upgrade, then reboot of 101, then of 430
+#   pve-security-audit.py --full-upgrade  inside an LXC container or a VM: complete upgrade of this system, after a question
 #   pve-security-audit.py --only 430 --docker-update        Docker containers of the VM 430 updated, database saved first
 #   pve-security-audit.py --only 430 --docker-rollback list the Docker backups of the VM 430
 #   pve-security-audit.py --only 430 --docker-purge 3       rollback images of the VM 430: only the 3 most recent versions kept
@@ -72,7 +73,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.42.20261213.184054"
+__version__ = "1.43.20261214.152619"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -542,6 +543,30 @@ MESSAGES = {
                      "  ERROR: %s answers but did not reboot (same boot identifier)"),
     "fu_stopped": ("  Arrêt : les machines suivantes ne sont pas traitées : %s", "  Stopped: the following machines are not processed: %s"),
     "fu_done": ("Mise à jour complète et redémarrage réussis : %s", "Complete upgrade and reboot succeeded: %s"),
+    # 1.43: --full-upgrade run inside a container or a VM: complete upgrade of this system, after a question
+    "fl_title": ("MISE À JOUR COMPLÈTE DE CE SYSTÈME - %s (%s)", "COMPLETE UPGRADE OF THIS SYSTEM - %s (%s)"),
+    "fl_detected": ("  Ce programme tourne ici dans un système invité (%s), pas sur un hôte Proxmox : --full-upgrade met à jour ce système.",
+                    "  This program runs here in a guest system (%s), not on a Proxmox host: --full-upgrade upgrades this system."),
+    "fl_only_ignored": ("  --only %s ignoré : dans un conteneur ou une VM, seul ce système est mis à jour.",
+                        "  --only %s ignored: in a container or a VM, only this system is upgraded."),
+    "fl_plan": ("  Étapes : apt-get update, apt-get full-upgrade%s (journal : %s)",
+                "  Steps: apt-get update, apt-get full-upgrade%s (log: %s)"),
+    "fl_question": ("  Faire une mise à jour complète de ce système (%s) maintenant ? [o/N] ",
+                    "  Run a complete upgrade of this system (%s) now? [y/N] "),
+    "fl_root": ("--full-upgrade dans un conteneur ou une VM : lancer le programme en root (sudo)",
+                "--full-upgrade in a container or a VM: run the program as root (sudo)"),
+    "fl_apt": ("  apt-get full-upgrade : code %s (journal : %s)", "  apt-get full-upgrade: exit %s (log: %s)"),
+    "fl_apt_failed": ("  ERREUR : la mise à jour complète a échoué : voir le journal %s",
+                      "  ERROR: the complete upgrade failed: see the log %s"),
+    "fl_done": ("Mise à jour complète réussie : %s (noyau en marche : %s)",
+                "Complete upgrade succeeded: %s (running kernel: %s)"),
+    "fl_reboot_needed": ("  Un redémarrage est demandé (/var/run/reboot-required).",
+                         "  A reboot is required (/var/run/reboot-required)."),
+    "fl_reboot_question": ("  Redémarrer ce système (%s) maintenant ? [o/N] ", "  Reboot this system (%s) now? [y/N] "),
+    "fl_reboot_later": ("  Pas de redémarrage maintenant : le faire plus tard avec systemctl reboot.",
+                        "  No reboot now: do it later with systemctl reboot."),
+    "fl_rebooting": ("  Redémarrage : systemctl reboot", "  Reboot: systemctl reboot"),
+    "fl_reboot_failed": ("  ERREUR : systemctl reboot a échoué (code %s) : %s", "  ERROR: systemctl reboot failed (exit %s): %s"),
     "docker_no_space": ("présent, images non analysées : espace disque insuffisant pour Trivy (voir les avertissements)",
                         "present, images not scanned: not enough disk space for Trivy (see the warnings)"),
     "warn_trivy_no_space": ("Analyse Docker sautée sur %s : espace disque insuffisant (%s ; minimum TRIVY_MIN_FREE_MB=%d MB). "
@@ -613,7 +638,7 @@ MESSAGES = {
     "col_image_score": ("Pointage", "Score"),
     "col_criterion": ("Critère", "Criterion"),
     "col_calc": ("Calcul", "Calculation"),
-    "col_points": ("Points", "Points"),
+    "col_points": ("%", "%"),          # 1.43: the deductions are percentages of the score
     "score_security_pending": ("MAJ de sécurité en attente", "pending security updates"),
     "score_regular_pending": ("autres MAJ en attente", "other pending updates"),
     "score_fixable": ("failles corrigeables par APT", "vulnerabilities fixable by APT"),
@@ -625,7 +650,7 @@ MESSAGES = {
     "label_score_delta": ("Différence avec la dernière exécution", "Change since the last run"),   # 1.41
     "score_previous_value": ("%d %% (exécution du %s)", "%d %% (run of %s)"),   # 1.41
     "score_previous_none": ("aucune exécution précédente", "no previous run"),   # 1.41
-    "score_delta_value": ("%+d point(s)", "%+d point(s)"),   # 1.41
+    "score_delta_value": ("%+d %%", "%+d %%"),   # 1.41, 1.43: in % like the score
     "score_failed": ("services en échec (systemctl --failed)", "failed services (systemctl --failed)"),   # 1.40
     "score_pq": ("pas prêt pour le post-quantique (OpenSSH < 10.0 ou OpenSSL < 3.5)", "not ready for post-quantum (OpenSSH < 10.0 or OpenSSL < 3.5)"),   # 1.40
     "global_summary": ("Machines auditées : %d, à mettre à jour : %d, injoignables : %d",
@@ -741,10 +766,12 @@ HELP = {
                        "Install the pending security updates on the audited targets (apt-get install --only-upgrade); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),
     "full-upgrade": ("Mise à jour complète (apt-get full-upgrade, puis autoremove) des conteneurs LXC et VM nommés avec --only VMID, "
                      "puis redémarrage de chacun depuis l'hôte (pct reboot ou qm reboot) et attente de son retour ; une machine à la fois, "
-                     "arrêt à la première erreur ; jamais l'hôte ; vérifie l'espace disque avant ; demande confirmation (--yes sans terminal)",
+                     "arrêt à la première erreur ; jamais l'hôte ; vérifie l'espace disque avant ; demande confirmation (--yes sans terminal). "
+                     "Lancé dans un conteneur LXC ou une VM : demande de faire la mise à jour complète de ce système (sans --only), puis propose le redémarrage s'il est demandé",
                      "Complete upgrade (apt-get full-upgrade, then autoremove) of the LXC containers and VMs named with --only VMID, "
                      "then reboot of each from the host (pct reboot or qm reboot) and wait until it is back; one machine at a time, "
-                     "stops at the first error; never the host; checks the disk space first; asks for confirmation (--yes without terminal)"),
+                     "stops at the first error; never the host; checks the disk space first; asks for confirmation (--yes without terminal). "
+                     "Run inside an LXC container or a VM: asks to upgrade this system (no --only), then offers the reboot when one is required"),
     "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
                   "Show this program's section of the change log, then exit"),
     "report-err": ("rapport d'erreurs à copier-coller à la fin de l'exécution (apps/_rapport.py)",
@@ -2411,6 +2438,108 @@ def full_upgrade(targets, settings, args, warnings):
     return code
 
 
+def guest_virtualization():
+    """1.43: "ct" when this program runs inside a container, "vm" inside a virtual machine, "" otherwise or on a
+    Proxmox host (pct, qm or /etc/pve present: a nested Proxmox host keeps the host behaviour)."""
+    if shutil.which("pct") or shutil.which("qm") or os.path.isdir("/etc/pve"):
+        return ""
+    if shutil.which("systemd-detect-virt"):
+        for option, kind in (("--container", "ct"), ("--vm", "vm")):
+            try:
+                code, out, _ = run_cmd(["systemd-detect-virt", option], 30)
+            except CommandError:
+                continue
+            if code == 0 and out.strip() not in ("", "none"):
+                return kind
+        return ""
+    try:                                               # without systemd-detect-virt: the usual marks
+        if os.path.exists("/run/systemd/container") or os.path.exists("/.dockerenv"):
+            return "ct"
+        with open("/proc/1/environ", "rb") as handle:
+            if b"container=" in handle.read():
+                return "ct"
+    except OSError:
+        pass
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as handle:
+            if re.search(r"^flags\s*:.*\bhypervisor\b", handle.read(), re.M):
+                return "vm"
+    except OSError:
+        pass
+    return ""
+
+
+def local_full_upgrade(kind, settings, args, warnings):
+    """1.43: --full-upgrade run inside an LXC container or a VM: one question, then the complete upgrade of this
+    system (same commands and disk space check as for the guests), then the reboot when one is required, after its
+    own question (never with --yes alone: rebooting stops this program). Exit codes: 0 done or declined, 2 usage,
+    4 disk space, 5 upgrade failed, 6 reboot failed."""
+    name = socket.gethostname()
+    print("\n" + tr("fl_title", tr("fu_kind_" + kind), name))
+    print(tr("fl_detected", tr("fu_kind_" + kind)))
+    if args.only:
+        print(tr("fl_only_ignored", " ".join(args.only)))
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        print(tr("err_config", tr("fl_root")), file=sys.stderr)
+        return 2
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if not args.yes and not interactive:
+        print("ERROR: " + tr("fu_tty"), file=sys.stderr)
+        return 2
+    log = "/var/log/pve-security-audit/full-upgrade-%s.log" % dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+    print(tr("fl_plan", " + autoremove" if settings.full_upgrade_autoremove else "", log))
+    if not args.yes and ask(tr("fl_question", name)) not in YES_ANSWERS:
+        print(tr("fu_nothing", name))
+        return 0
+    target = Target("host", "0", name, "local")
+    try:
+        _, out, _ = target.run(FULL_UPGRADE_PROBE, 120)
+    except CommandError as exc:
+        print(tr("fu_unreachable", name, exc), file=sys.stderr)
+        return 4
+    low = free_space_low(out, settings.full_upgrade_min_free_mb)
+    if low:
+        print(tr("fu_space", name, low, settings.full_upgrade_min_free_mb), file=sys.stderr)
+        return 4
+    try:
+        _, out, _ = target.run(FULL_UPGRADE % (shlex.quote(log), "yes" if settings.full_upgrade_autoremove else "no"), 7200)
+        rc = parse_kv(out).get("FULL_UPGRADE_RC", "1")
+    except CommandError as exc:
+        out, rc = "LOG %s" % exc, "?"
+    print(tr("fl_apt", rc, log))
+    for line in out.splitlines():
+        if line.startswith("LOG "):
+            print("    " + line[4:].strip())
+    if rc != "0":
+        print(tr("fl_apt_failed", log), file=sys.stderr)
+        return 5
+    try:
+        _, out, _ = target.run(BOOT_PROBE, 60)
+        after = parse_kv(out)
+    except CommandError:
+        after = {}
+    print("\n" + tr("fl_done", name, after.get("KERNEL", "?")))
+    code = 0
+    if after.get("REBOOT") == "1":
+        print(tr("fl_reboot_needed"))
+        if interactive and ask(tr("fl_reboot_question", name)) in YES_ANSWERS:
+            print(tr("fl_rebooting"), flush=True)
+            for warning in warnings:
+                print("WARNING: " + warning, file=sys.stderr)
+            try:
+                rc, _, err = run_cmd(["systemctl", "reboot"], 120)
+            except CommandError as exc:
+                rc, err = "?", str(exc)
+            if rc != 0:
+                print(tr("fl_reboot_failed", rc, (err or "").strip()[:200] or "-"), file=sys.stderr)
+                return 6
+            return 0
+        print(tr("fl_reboot_later"))
+    for warning in warnings:
+        print("WARNING: " + warning, file=sys.stderr)
+    return code
+
+
 def restart_phase(targets, settings, args, report_path):
     """1.17: after the report, offer to restart, machine by machine, the services that can be restarted (column Décision).
     Never the sessions and shells, the LXC containers, the VMs, dbus nor RESTART_EXCLUDE. --yes: without question."""
@@ -3420,7 +3549,8 @@ def colorize_report(text):
             line = paint(line, "bold", "cyan")
         # 1.15: every percentage of a score line in the colour of its band (SCORE_BANDS); not in the CVE descriptions
         if not line.startswith("      ") and not line.startswith("=== "):
-            line = re.sub(r"(?<![\d.])(\d{1,3}) %", lambda m: paint(m.group(0), *score_style(int(m.group(1)))), line)
+            # 1.43: not a signed change ("-9 %" of the line "change since the last run"): it is not a score
+            line = re.sub(r"(?<![\d.+-])(\d{1,3}) %", lambda m: paint(m.group(0), *score_style(int(m.group(1)))), line)
         # 1.11: severities of the CVE watch and of the Docker examples
         if not line.startswith("=== "):                                   # 1.12: also the Severity column of the tables
             line = re.sub(r"\bCRITICAL\b", lambda m: paint(m.group(0), "red", "bold"), line)
@@ -3696,6 +3826,9 @@ def main(argv=None):
     if args.bbb_update:                        # 1.23: complete BigBlueButton update of one VM, then its own result (no audit)
         return bbb_update(targets, settings, args, warnings)
     if args.full_upgrade:                      # 1.29: complete upgrade and reboot of the guests named, then its own result
+        kind = guest_virtualization()          # 1.43: inside a container or a VM, this system after a question
+        if kind:
+            return local_full_upgrade(kind, settings, args, warnings)
         return full_upgrade(targets, settings, args, warnings)
     if args.docker_update or args.docker_rollback is not None or args.docker_purge is not None:   # before the audit (1.17)
         docker_operations(targets, settings, args, warnings)

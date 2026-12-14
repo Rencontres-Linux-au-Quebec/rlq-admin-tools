@@ -48,6 +48,8 @@ class TestHistoriqueDesPointages(unittest.TestCase):
         rows = self.pve.previous_score_rows({"score": 79, "date": "2026-12-12 13:20"}, 69)
         self.assertIn("79 %", rows[0][1])
         self.assertIn("-10", rows[1][1])
+        self.assertIn("-10 %", rows[1][1])                 # 1.43: the change is in %, like the score
+        self.assertNotIn("point", rows[1][1])
 
     def test_premiere_execution_sans_ligne_de_difference(self):
         rows = self.pve.previous_score_rows(None, 90)
@@ -60,12 +62,12 @@ class TestHistoriqueDesPointages(unittest.TestCase):
     def test_couleur_pire_rouge_meilleur_vert(self):
         self.pve.USE_COLOR = True
         try:
-            pire = self.pve.colorize_report("    Différence avec la dernière exécution : -10 points\n")
-            mieux = self.pve.colorize_report("    Différence avec la dernière exécution : +4 points\n")
+            pire = self.pve.colorize_report("    Différence avec la dernière exécution : -10 %\n")
+            mieux = self.pve.colorize_report("    Différence avec la dernière exécution : +4 %\n")
         finally:
             self.pve.USE_COLOR = False
-        self.assertIn(ROUGE + "-10 points", pire)
-        self.assertIn(VERT + "+4 points", mieux)
+        self.assertIn(ROUGE + "-10 %", pire)
+        self.assertIn(VERT + "+4 %", mieux)
 
 
 if __name__ == "__main__":

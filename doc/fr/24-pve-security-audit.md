@@ -98,6 +98,12 @@ pve-security-audit.py --only 101 --only 430 --full-upgrade
 
 La première erreur arrête tout : une machine dont la mise à jour a échoué n'est pas redémarrée, et les machines suivantes ne sont pas touchées. L'hôte Proxmox n'est jamais redémarré (`--only 0` est refusé). Codes de sortie : 0 réussi, 2 usage, 4 espace disque ou machine injoignable, 5 mise à jour échouée, 6 redémarrage échoué ou machine pas revenue.
 
+**Dans un conteneur LXC ou une VM** (pas de `pct` ni de `qm`, détection par `systemd-detect-virt`), `--full-upgrade` demande s'il faut faire la mise à jour complète de ce système (`--only` est ignoré), vérifie l'espace disque, lance les mêmes commandes, puis, si un redémarrage est demandé (`/var/run/reboot-required`), pose une seconde question avant `systemctl reboot`. Il faut être root. Avec `--yes`, la mise à jour se fait sans question, mais le système n'est jamais redémarré sans réponse au terminal.
+
+```
+sudo pve-security-audit.py --full-upgrade
+```
+
 ## Mise à jour des conteneurs Docker
 
 `bbb-install.sh` ne met pas à jour les images Docker : il relance seulement `docker compose up -d`, qui garde les images déjà présentes. `--docker-update` le fait, pour chaque projet Docker Compose des machines auditées (`--only` pour choisir la machine, `DOCKER_PROJECTS` pour choisir les projets) :
