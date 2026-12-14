@@ -661,3 +661,19 @@ class EnTeteDeVersion(unittest.TestCase):
                 sortie, erreur = self.lancer(nom, "--version")
                 self.assertEqual(len([l for l in sortie + erreur if l.strip()]), 1, sortie + erreur)
                 self.assertIn(self.version(nom), sortie[0])
+
+
+class ApercuDesProgrammes(unittest.TestCase):
+    """2026-12-14 : attack-daily-report.py manquait dans doc/fr/00-overview.md (et cinq programmes dans doc/en) : chaque programme de la
+    racine du dépôt (*.py, *.sh) a une ligne dans le tableau « Les programmes » / « The programs » des deux pages d'aperçu."""
+
+    def test_chaque_programme_dans_les_deux_apercus(self):
+        racine = script_path("")
+        programmes = sorted(n for n in os.listdir(racine) if n.endswith((".py", ".sh")) and os.path.isfile(os.path.join(racine, n)))
+        self.assertIn("attack-daily-report.py", programmes)
+        for langue, motif in (("fr", "| [{}]("), ("en", "| `{}` |")):
+            with open(script_path(f"doc/{langue}/00-overview.md"), encoding="utf-8") as f:
+                texte = f.read()
+            manquants = [p for p in programmes if motif.format(p) not in texte]
+            self.assertEqual(manquants, [], f"doc/{langue}/00-overview.md : programmes absents du tableau")
+
