@@ -24,7 +24,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.12.20261213.181910"
+__version__="1.13.20261213.191357"
 
 set -u
 set -o pipefail
@@ -945,7 +945,7 @@ main() {
   case "$ACTION" in
     version)   printf '%s %s\n' "$PROGRAM" "$__version__"; return 0 ;;
     config-merge)   # 1.11: --config-merge, same rule as the other programs (apps/_config.py, before any configuration is read)
-      python3 "$SCRIPT_DIR/apps/_config.py" --merge odoo-sql-maint.sh --lang "${CLI_LANG:-fr}" ${CONFIG_OVERRIDE:+--config "$CONFIG_OVERRIDE"}
+      python3 "$SCRIPT_DIR/apps/_config.py" --merge odoo-sql-maint --lang "${CLI_LANG:-fr}" ${CONFIG_OVERRIDE:+--config "$CONFIG_OVERRIDE"}
       return $? ;;
     changelog) show_changelog; return $? ;;
   esac
