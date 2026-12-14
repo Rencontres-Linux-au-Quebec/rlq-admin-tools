@@ -483,5 +483,75 @@ class FullUpgrade(Base):
         self.assertEqual(self.go(["430"]), 6)
 
 
+class LocalFullUpgrade(Base):
+    """1.43: --full-upgrade run inside an LXC container or a VM: a question, then the upgrade of this system."""
+
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+        self.state = {"apt_rc": "0", "free": 5000, "reboot": "0", "answers": []}
+        program = self.p
+        original = program.Target.run
+
+        def run(target, command, timeout=600):
+            self.calls.append(command.split(";")[0][:20])
+            if command == program.FULL_UPGRADE_PROBE:
+                return 0, "FREE / %d\nFREE /var/cache/apt %d\nBOOT_ID=b\nKERNEL=6.1\n" % (self.state["free"], self.state["free"]), ""
+            if command == program.BOOT_PROBE:
+                return 0, "BOOT_ID=b\nKERNEL=6.1\nREBOOT=%s\n" % self.state["reboot"], ""
+            if "full-upgrade" in command:
+                return 0, "LOG done\nFULL_UPGRADE_RC=%s\n" % self.state["apt_rc"], ""
+            return 0, "", ""
+        program.Target.run = run
+        self.addCleanup(setattr, program.Target, "run", original)
+        program.run_cmd = lambda argv, timeout=600: (self.calls.append(" ".join(argv)) or (0, "", ""))
+        program.ask = lambda question: self.state["answers"].pop(0) if self.state["answers"] else ""
+        program.os.geteuid = lambda: 0
+
+    def go(self, yes=True, only=None):
+        args = type("Args", (), {"only": only or [], "yes": yes})()
+        return self.p.local_full_upgrade("ct", self.settings, args, [])
+
+    def test_upgrade_of_this_system(self):
+        self.assertEqual(self.go(), 0)
+        self.assertTrue(any(call.startswith("umask 077") for call in self.calls))
+        self.assertNotIn("systemctl reboot", self.calls)          # --yes alone never reboots this system
+
+    def test_only_ignored(self):
+        self.assertEqual(self.go(only=["101"]), 0)
+
+    def test_declined_changes_nothing(self):
+        self.p.sys.stdin.isatty = lambda: True
+        self.p.sys.stdout.isatty = lambda: True
+        self.state["answers"] = ["n"]
+        self.assertEqual(self.go(yes=False), 0)
+        self.assertEqual(self.calls, [])
+
+    def test_failed_upgrade_and_low_space(self):
+        self.state["apt_rc"] = "100"
+        self.assertEqual(self.go(), 5)
+        self.state["apt_rc"], self.state["free"] = "0", 100
+        self.calls.clear()
+        self.assertEqual(self.go(), 4)
+        self.assertFalse(any(call.startswith("umask 077") for call in self.calls))
+
+    def test_not_root_refused(self):
+        self.p.os.geteuid = lambda: 1000
+        self.assertEqual(self.go(), 2)
+        self.assertEqual(self.calls, [])
+
+    def test_reboot_after_answer(self):
+        self.p.sys.stdin.isatty = lambda: True
+        self.p.sys.stdout.isatty = lambda: True
+        self.state["reboot"] = "1"
+        self.state["answers"] = ["o", "o"]
+        self.assertEqual(self.go(yes=False), 0)
+        self.assertIn("systemctl reboot", self.calls)
+
+    def test_proxmox_host_keeps_host_behaviour(self):
+        self.p.shutil.which = lambda name: "/usr/sbin/pct" if name == "pct" else None
+        self.assertEqual(self.p.guest_virtualization(), "")
+
+
 if __name__ == "__main__":
     unittest.main()

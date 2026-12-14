@@ -100,6 +100,12 @@ pve-security-audit.py --only 101 --only 430 --full-upgrade
 
 The first error stops everything: a machine whose upgrade failed is not rebooted, and the next machines are not touched. The Proxmox host is never rebooted (`--only 0` is refused). Exit codes: 0 done, 2 usage, 4 disk space or machine unreachable, 5 upgrade failed, 6 reboot failed or machine not back.
 
+**Inside an LXC container or a VM** (no `pct` and no `qm`, detection by `systemd-detect-virt`), `--full-upgrade` asks whether to run the complete upgrade of this system (`--only` is ignored), checks the disk space, runs the same commands, then, when a reboot is required (`/var/run/reboot-required`), asks a second question before `systemctl reboot`. It must run as root. With `--yes`, the upgrade runs without a question, but the system is never rebooted without an answer on the terminal.
+
+```
+sudo pve-security-audit.py --full-upgrade
+```
+
 ## Update of the Docker containers
 
 `bbb-install.sh` does not update the Docker images: it only runs `docker compose up -d` again, which keeps the images already there. `--docker-update` does it, for each Docker Compose project of the audited machines (`--only` to choose the machine, `DOCKER_PROJECTS` to choose the projects):

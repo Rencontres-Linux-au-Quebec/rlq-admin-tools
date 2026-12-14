@@ -296,6 +296,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.43.20261214.152619 - --full-upgrade inside a container or a VM; deductions and change shown in %
+
+- Title: --full-upgrade run inside an LXC container or a VM asks to upgrade this system; the deductions table and the change since the last run are in % instead of points.
+- Reason for the request: the administrator wants --full-upgrade to offer the complete upgrade of the system when the program runs in a VM or an LXC container, and wants the score lines to speak in % like the score itself ("Points" column and "-9 point(s)").
+- Changes: pve-security-audit.py: guest_virtualization() (new) returns "ct" or "vm" when no pct, no qm and no /etc/pve are present and systemd-detect-virt (or /run/systemd/container, /proc/1/environ, the hypervisor CPU flag when it is missing) shows a guest; local_full_upgrade() (new) asks the question, checks the disk space (FULL_UPGRADE_PROBE, FULL_UPGRADE_MIN_FREE_MB), runs FULL_UPGRADE on this system, shows the log tail and the running kernel, then, when /var/run/reboot-required exists, asks before systemctl reboot; main() calls it for --full-upgrade inside a guest; 17 messages fl_* (fr/en); help of --full-upgrade and header usage line. col_points is now "%", score_delta_value is "%+d %%". colorize_report no longer paints a signed percentage as a score. doc/fr and doc/en 24-pve-security-audit.md: the guest mode of --full-upgrade. Tests: nginx-tools-tests/test_pve_security_audit.py (class LocalFullUpgrade, 7 tests), test_pve_security_audit_historique.py (change in %).
+- Bugs fixed: with "-10 %", the colouring of the scores painted "10 %" as a low score inside the red change; the lookbehind now skips + and -.
+- Safeguards and edge cases: a Proxmox host (pct, qm or /etc/pve), even nested in a VM, keeps the former behaviour (guests named with --only, reboot from the host); --only is ignored in a guest, with a line saying so; root is required (exit 2 otherwise); without a terminal --yes is required as before; a refused question changes nothing (exit 0); low disk space stops before any change (exit 4); a failed upgrade gives exit 5 and no reboot; --yes alone never reboots this system, because the reboot stops the program: the reboot needs an answer on the terminal, otherwise a line says to run systemctl reboot later; a failed systemctl reboot gives exit 6.
+- Checks performed: py_compile; test_pve_security_audit, test_pve_security_audit_historique, test_pve_security_audit_pointage, test_pve_security_audit_couleurs, test_pve_security_audit_pq: 57 tests OK; test_conventions and test_requis: 48 tests OK. The real upgrade in a container was not run here.
+- Action required: none. In a container or a VM: sudo pve-security-audit.py --full-upgrade.
+
 ### 1.42.20261213.184054 - Docker score: -15 when a container cannot restart
 
 - Title: an image whose container keeps restarting loses 15 points in its Docker score.
