@@ -10,6 +10,12 @@
 #ANONYMIZE=yes
 # yes or no (--no-archive)
 #ARCHIVE=yes
+# Days of the attack report of each guest, from 1 to 366
+#ATTACK_DAYS=30
+# attack-daily-report.py in the guests
+#ATTACK_PROGRAM=/opt/rlq-admin-tools/attack-daily-report.py
+# yes or no (--no-attack-report): attack report with recommendations of each guest (attack-advise-STAMP.md)
+#ATTACK_REPORT=yes
 # Number of days analysed, 1 to 366
 #DAYS=2
 # Reports folder

@@ -18,6 +18,7 @@
 #
 # Options (sorted alphabetically):
 #   --anonymize                  pseudonyms in the reports: IP addresses, e-mails and names (default)
+#   --attack-report              in every guest, "attack-daily-report.py --advise" too (default; --no-attack-report: none)
 #   --changelog                  show this program's change log
 #   -c, --config FILE            this configuration file ONLY (default: /etc/default/collect-all-advise.conf, then
 #                                ~/.collect-all-advise.conf if it exists; the command line has priority)
@@ -32,6 +33,7 @@
 #   --name REGEX                 only the guests whose name matches REGEX (default: bbb|odoo)
 #   --no-anonymize               keep the real addresses, e-mails and names in the reports
 #   --no-archive                 no archive: only the folder of the reports
+#   --no-attack-report           no attack report with recommendations in the guests
 #   --no-logs                    no archive of the raw logs in /var/lib/collect-all-advise/
 #   --no-lxc-logs                no copy of the logs of the LXC containers
 #   --no-security                no check of the security updates
@@ -51,6 +53,10 @@
 # read, never executed). KEY=VALUE lines, with # comments:
 #   ANONYMIZE=yes               yes or no (--anonymize / --no-anonymize)
 #   ARCHIVE=yes                 yes or no (--no-archive)
+#   ATTACK_DAYS=30              days of the attack report of each guest, from 1 to 366
+#   ATTACK_PROGRAM=/opt/rlq-admin-tools/attack-daily-report.py   attack-daily-report.py in the guests
+#   ATTACK_REPORT=yes           yes or no (--no-attack-report): attack report with recommendations of each guest
+#                               (attack-advise-STAMP.md, through apps/_anonymiser.py of the guest with --anonymize)
 #   LOGS=yes                    yes or no (--no-logs): raw logs of the host (nginx, fail2ban, Odoo, PostgreSQL) packed in /var/lib/collect-all-advise/
 #   LXC_LOGS=yes                yes or no (--no-lxc-logs): the logs of our programs (LXC_LOG_PATHS) of every running LXC container,
 #                               copied as they are (no anonymisation), packed in one archive *.lxc-logs.tar.xz
@@ -86,7 +92,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.36.20261213.181910"
+readonly SCRIPT_VERSION="1.37.20261213.210039"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -269,6 +275,10 @@ creer_config() {
 ANONYMIZE=yes
 # yes: the reports are packed in one archive collect-all-advise.HOST.AAAA-MM-JJ.tar.xz; no: the folder only.
 ARCHIVE=yes
+# yes: in every guest, "attack-daily-report.py --advise" (attacks of each day and recommendations) over ATTACK_DAYS days; no: none.
+ATTACK_REPORT=yes
+ATTACK_DAYS=30
+ATTACK_PROGRAM=$ATTACK_PROGRAM_DEFAUT
 # yes: the raw logs of the host (nginx, fail2ban, Odoo, PostgreSQL) are packed in /var/lib/collect-all-advise/, readable by root and by the user who ran sudo (ACL); no: none.
 LOGS=yes
 # yes: the logs of our programs are searched in EVERY running LXC container and copied as they are (no anonymisation) into one root-only archive; no: none.
@@ -352,6 +362,7 @@ aide() {
         printf '  %s%s%s\n' "$C_CYAN" "$o" "$C_RESET"
     done <<'EOF'
 --anonymize                  pseudonymes dans les rapports : adresses IP, courriels et noms (défaut) @@ pseudonyms in the reports: IP addresses, e-mails and names (default)
+--attack-report              rapport des attaques avec recommandations dans chaque invité (défaut) @@ attack report with recommendations in every guest (default)
 --changelog                  journal des modifications de ce programme @@ change log of this program
 -c, --config FILE            ce fichier de configuration SEUL @@ this configuration file ONLY
 --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte @@ rewrites the configuration file from the NEW default configuration, keeping its values, then exits
@@ -365,6 +376,7 @@ aide() {
 --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo) @@ only the guests whose name matches (default bbb|odoo)
 --no-anonymize               garde les vraies adresses, courriels et noms @@ keep the real addresses, e-mails and names
 --no-archive                 pas d'archive : seulement le dossier @@ no archive: only the folder
+--no-attack-report           pas de rapport des attaques dans les invités @@ no attack report in the guests
 --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/ @@ no archive of the raw logs in /var/lib/collect-all-advise/
 --no-lxc-logs                pas de copie des journaux des conteneurs LXC @@ no copy of the logs of the LXC containers
 --no-security                pas de vérification des mises à jour de sécurité @@ no check of the security updates
@@ -418,6 +430,64 @@ acces_sudo_user() {
 # valider_jours VALUE: an integer from 1 to 366.
 valider_jours() {
     [[ "$1" =~ ^[0-9]+$ ]] && (( 10#$1 >= 1 && 10#$1 <= 366 ))
+}
+
+# rapport_attaques KIND VMID NAME DIR [ADDRESS]: "attack-daily-report.py --advise" in a guest (lxc: pct exec; vm: ssh, sudo), its text
+# output written as DIR/attack-advise-STAMP.md (archived with the other reports). With --anonymize, the output goes through
+# apps/_anonymiser.py of the guest (same pseudonyms as app-log-live.py there). A guest without the program, without --advise or
+# without the filter is reported and skipped: the collection goes on, its exit code does not change.
+rapport_attaques() {
+    local kind="$1" vmid="$2" name="$3" dossier="$4" adresse="${5:-}" brut erreurs sortie q_prog q_anon verif cmd rc=0 qui
+    mkdir -p "$dossier"
+    brut="$dossier/attack-advise-$STAMP.txt"
+    erreurs="$dossier/attack-advise-$STAMP.err"
+    sortie="$dossier/attack-advise-$STAMP.md"
+    q_prog="$(printf '%q' "$ATTACK_PROGRAM")"
+    q_anon="$(printf '%q' "${ATTACK_PROGRAM%/*}/apps/_anonymiser.py")"
+    verif="test -x $q_prog && $q_prog --help 2>/dev/null | grep -q -e --advise"
+    cmd="$q_prog --advise --days $ATTACK_DAYS --lang $LANGUE --format text"
+    if [[ "$ANONYMIZE_OPT" == "--anonymize" ]]; then
+        verif="$verif && test -x $q_anon"
+        cmd="$cmd | $q_anon"
+    fi
+    if [[ "$kind" == "lxc" ]]; then
+        qui="LXC $vmid $name"
+        trace "$qui : pct exec $vmid -- bash -c \"$cmd\""
+        if ! pct exec "$vmid" -- bash -c "$verif" </dev/null >/dev/null 2>&1; then rc=127; fi
+        if (( rc == 0 )); then
+            pct exec "$vmid" -- bash -c "set -o pipefail; $cmd" >"$brut" 2>"$erreurs" </dev/null || rc=$?
+        fi
+    else
+        qui="VM $vmid $name"
+        trace "$qui : ssh $SSH_USER@$adresse \"sudo bash -c '$cmd'\""
+        if ! ssh_vm "$adresse" "sudo bash -c $(printf '%q' "$verif")" </dev/null >/dev/null 2>&1; then rc=127; fi
+        if (( rc == 0 )); then
+            ssh_vm "$adresse" "sudo bash -c $(printf '%q' "set -o pipefail; $cmd")" >"$brut" 2>"$erreurs" </dev/null || rc=$?
+        fi
+    fi
+    if (( rc == 127 )); then
+        printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET $qui : $(t "attack-daily-report.py absent, sans --advise ou sans filtre d'anonymisation ($ATTACK_PROGRAM) : mettre la suite à jour (--sync)" \
+            "attack-daily-report.py missing, without --advise or without the anonymization filter ($ATTACK_PROGRAM): update the suite (--sync)")"
+        ATTAQUES_ABSENTS=$((ATTAQUES_ABSENTS + 1))
+        rm -f "$brut" "$erreurs"
+        return 0
+    fi
+    trace "$qui : $(t "rapport des attaques, code de retour $rc" "attack report, exit code $rc")"
+    if (( rc == 0 )); then
+        {
+            printf '# attack-daily-report.py --advise - %s\n\n' "$qui"
+            printf '%s\n' '```'
+            cat "$brut"
+            printf '%s\n' '```'
+        } >"$sortie"
+        rm -f "$brut"
+        printf '%s\n' "[OK] $qui -> $sortie"
+        ATTAQUES_OK=$((ATTAQUES_OK + 1))
+    else
+        printf '%s\n' "${C_RED}[ATTN]$C_RESET $qui : $(t "pas de rapport des attaques" "no attack report") ($erreurs)"
+        derniere_sortie "$erreurs"
+        ATTAQUES_KO=$((ATTAQUES_KO + 1))
+    fi
 }
 
 # collecter_lxc VMID NAME DIR: run the program in the container, copy the report out, remove it from the container.
@@ -579,6 +649,8 @@ signaler_aucune() {
 ODOO_SQL_MAINT_DEFAUT="${NGINX_TOOLS_ODOO_SQL_MAINT:-/opt/rlq-admin-tools/odoo-sql-maint.sh}"
 # SQLI_NGINX_LOGS_DEFAUT: nginx access logs (plain, .gz or .xz rotations) searched for the injection requests in every running LXC container.
 SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/*access.log*}"
+# attack-daily-report.py in the guests (NGINX_TOOLS_ATTACK_PROGRAM: for the tests only).
+ATTACK_PROGRAM_DEFAUT="${NGINX_TOOLS_ATTACK_PROGRAM:-/opt/rlq-admin-tools/attack-daily-report.py}"
 # SQLI_MOTIF: regular expression (case insensitive) of an injection request, used by grep in the containers and by the verdict.
 SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1"
 # PY_SQLI: the verdict of the three criteria (run with python3 -I, never from a file of the containers). Arguments: window start
@@ -1365,7 +1437,8 @@ choisir_langue "$@"
 MENU_ENTREES=("|Collecte complète (journaux, sécurité, preuves SQL)|Full collection (logs, security, SQL evidence)|0"
               "--days 7|Collecte des 7 derniers jours|Collection of the last 7 days|0"
               "--no-sqli-evidence|Collecte sans les preuves d'injection SQL|Collection without the SQL injection evidence|0"
-              "--no-archive|Collecte sans archive (dossier seulement)|Collection without an archive (folder only)|0")
+              "--no-archive|Collecte sans archive (dossier seulement)|Collection without an archive (folder only)|0"
+              "--no-attack-report|Collecte sans le rapport des attaques|Collection without the attack report|0")
 if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_menu.sh"
@@ -1382,6 +1455,12 @@ ANONYMIZE_OPT="--anonymize"
 if [[ "$(oui_non "${CFG[ANONYMIZE]:-yes}")" == 0 ]]; then ANONYMIZE_OPT="--no-anonymize"; fi
 ARCHIVE=1
 if [[ "$(oui_non "${CFG[ARCHIVE]:-yes}")" == 0 ]]; then ARCHIVE=0; fi
+ATTACK_REPORT=1
+if [[ "$(oui_non "${CFG[ATTACK_REPORT]:-yes}")" == 0 ]]; then ATTACK_REPORT=0; fi
+ATTACK_PROGRAM="${CFG[ATTACK_PROGRAM]:-$ATTACK_PROGRAM_DEFAUT}"
+ATTACK_DAYS="${CFG[ATTACK_DAYS]:-30}"
+valider_jours "$ATTACK_DAYS" || ATTACK_DAYS=30
+ATTACK_DAYS=$((10#$ATTACK_DAYS))
 LOGS_ARCHIVE=1
 if [[ "$(oui_non "${CFG[LOGS]:-yes}")" == 0 ]]; then LOGS_ARCHIVE=0; fi
 LXC_LOGS=1
@@ -1412,6 +1491,7 @@ esac
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --anonymize) ANONYMIZE_OPT="--anonymize"; shift ;;
+        --attack-report) ATTACK_REPORT=1; shift ;;
         --changelog) DO_CHANGELOG=1; shift ;;
         --report-err) shift ;;                      # read before (apps/_rapport.sh)
         --menu) shift ;;                            # read before (apps/_menu.sh)
@@ -1440,6 +1520,7 @@ while [[ $# -gt 0 ]]; do
         --name=*) NAME_RE="${1#--name=}"; shift ;;
         --no-anonymize) ANONYMIZE_OPT="--no-anonymize"; shift ;;
         --no-archive) ARCHIVE=0; shift ;;
+        --no-attack-report) ATTACK_REPORT=0; shift ;;
         --no-logs) LOGS_ARCHIVE=0; shift ;;
         --no-lxc-logs) LXC_LOGS=0; shift ;;
         --no-security) SECURITY=0; shift ;;
@@ -1528,6 +1609,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 RUN="$DEST/$STAMP"
 mkdir -p "$RUN"
 RAPPORTS_OK=0
+ATTAQUES_OK=0; ATTAQUES_KO=0; ATTAQUES_ABSENTS=0
 RAPPORTS_KO=0
 SECU_CIBLES=("hote - - $(uname -n)")
 INTERACTIF=""
@@ -1571,8 +1653,10 @@ for ligne in "${CIBLES[@]}"; do
     read -r kind vmid name adresse <<<"$ligne"
     if [[ "$kind" == "lxc" ]]; then
         collecter_lxc "$vmid" "$name" "$RUN/lxc-$vmid-$name"
+        (( ATTACK_REPORT == 0 )) || rapport_attaques lxc "$vmid" "$name" "$RUN/lxc-$vmid-$name"
     else
         collecter_vm "$vmid" "$name" "$RUN/vm-$vmid-$name" "$adresse"
+        (( ATTACK_REPORT == 0 )) || [[ -z "$adresse" ]] || rapport_attaques vm "$vmid" "$name" "$RUN/vm-$vmid-$name" "$adresse"
     fi
 done
 
@@ -1598,6 +1682,10 @@ fi
 
 printf '%s\n' "$(t "Rapports collectés : $RAPPORTS_OK · en échec : $RAPPORTS_KO · dossier : $RUN" \
     "Reports collected: $RAPPORTS_OK · failed: $RAPPORTS_KO · folder: $RUN")"
+if (( ATTACK_REPORT == 1 )); then
+    printf '%s\n' "$(t "Rapports des attaques : $ATTAQUES_OK · en échec : $ATTAQUES_KO · invités sans attack-daily-report.py --advise : $ATTAQUES_ABSENTS" \
+        "Attack reports: $ATTAQUES_OK · failed: $ATTAQUES_KO · guests without attack-daily-report.py --advise: $ATTAQUES_ABSENTS")"
+fi
 
 if (( SECURITY == 1 )); then
     mises_a_jour_securite
