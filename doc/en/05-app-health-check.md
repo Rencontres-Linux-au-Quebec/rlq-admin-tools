@@ -14,7 +14,7 @@ app-health-check.py --create-config              # detect values on this server 
 
 ## Configuration
 
-`--create-config [PATH]` detects values (application, ports, names) and writes the default file (`--force` replaces an existing one after making a backup copy). Keys: `APP`, `LANGUAGE`, `TARGET`, `VERBOSE`. Application-specific behavior comes from the profile `apps/odoo.conf` / `apps/bbb.conf` (overridable in `/etc/default/nginx-tools-odoo.conf` / `-bbb.conf`).
+`--create-config [PATH]` detects values (application, ports, names) and writes the default file (`--force` replaces an existing one after making a backup copy). Keys: `APP`, `LANGUAGE`, `TARGET`, `VERBOSE`. Application-specific behavior comes from the profile `apps/odoo.conf` / `apps/bbb.conf` (overridable in `/etc/default/nginx-tools-odoo.conf` / `-bbb.conf`). On BigBlueButton and YunoHost (`apps/yunohost.conf`), when `ODOO_PUBLIC_HOST` is empty (Odoo variables commented out), the program reads the `server_name` names of `nginx -T`: YunoHost checks HSTS and the TLS certificate of each site, BigBlueButton uses the first name. On Odoo, `ODOO_PUBLIC_HOST` stays required (`--create-config` detects it).
 
 ## Options
 <!-- AIDE:DEBUT -->

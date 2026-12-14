@@ -66,7 +66,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.43.20261211.224614"
+__version__ = "2.45.20261214.111526"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1470,6 +1470,13 @@ def nginx_server_names(verbose=False):
     return names
 
 
+def is_site_name(name):
+    """2.45: a host name of a site (at least one dot, letters, digits and hyphens), not an IP address nor localhost."""
+    if re.fullmatch(r"[\d.]+|[0-9a-fA-F:]+|localhost(?:\.localdomain)?", name or ""):
+        return False
+    return bool(re.fullmatch(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}", name or ""))
+
+
 def classify_public_names(names, verbose=False):
     """Queries each name in local HTTPS (right SNI, certificate not verified): a name that REDIRECTS to another host
     is an additional name; a name that answers itself (including a redirection to its own host, e.g. the
@@ -1810,10 +1817,33 @@ def main():
         sys.stdout = sys.stderr
     client_for_discuss = None
     all_results = check_restricted_coherence(cfg, os.path.abspath(config_path))
-    if profile.get("HEALTH_CHECKS") == "bbb":
+    checks_kind = profile.get("HEALTH_CHECKS") or "odoo"
+    site_names = []
+    if not (cfg.get("ODOO_PUBLIC_HOST") or "").strip() and checks_kind != "odoo" and args.target == "local":
+        # 2.45: on BigBlueButton and YunoHost the sites are declared in nginx (server_name): without ODOO_PUBLIC_HOST, the names of
+        # « nginx -T » are used (real host names only: a dot, not an IP address, not localhost).
+        site_names = [n for n in nginx_server_names(args.verbose) if is_site_name(n)]
+        if site_names:
+            all_results.append(("Public names read from nginx (server_name)", True, ", ".join(site_names)))
+            cfg = dict(cfg, ODOO_PUBLIC_HOST=site_names[0])
+    if not (cfg.get("ODOO_PUBLIC_HOST") or "").strip():
+        # 2.44 (YunoHost container, 2026-12-13): every web check needs the public name; without it, 2.43 stopped on
+        # KeyError 'ODOO_PUBLIC_HOST' and web-monitor.py saw no failure. A missing name is now a result: FAIL for the
+        # profiles whose checks need it (odoo, bbb), SKIP for the others (yunohost: no specific checks).
+        all_results.append(("Public name (ODOO_PUBLIC_HOST)", False if checks_kind in ("odoo", "bbb") else None,
+                            "not set in the configuration: web checks (HTTP, HSTS, TLS certificate) skipped"
+                            " - set it, or regenerate the file with --create-config"))
+    elif checks_kind == "bbb":
         all_results += check_bbb(cfg, args.target, verbose=args.verbose)
         all_results += check_hsts_multi_host(cfg, args.target, verbose=args.verbose)
         all_results += check_tls_certificate(cfg, args.target, verbose=args.verbose)
+    elif checks_kind != "odoo":
+        # 2.44: an application without checks of its own (yunohost): only the web checks common to every application.
+        # 2.45: with the names of nginx, each site is checked (HSTS and TLS certificate of each name).
+        for name in site_names or [cfg["ODOO_PUBLIC_HOST"]]:
+            one = dict(cfg, ODOO_PUBLIC_HOST=name, ADDITIONAL_PUBLIC_HOSTS="" if site_names else cfg.get("ADDITIONAL_PUBLIC_HOSTS", ""))
+            all_results += check_hsts_multi_host(one, args.target, verbose=args.verbose)
+            all_results += check_tls_certificate(one, args.target, verbose=args.verbose)
     else:
         print_odoo_banner(cfg, args.target, verbose=args.verbose)
         all_results += check_http(cfg, args.target, verbose=args.verbose)

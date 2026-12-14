@@ -25,7 +25,7 @@ app-health-check.py --check-email-dns             # relais SMTP, MX, SPF, DMARC,
 
 ## Configuration
 
-`app-health-check.py --create-config` détecte les valeurs de ce serveur (application, ports, noms) et écrit le fichier de configuration. Clés principales : `APP`, `LANGUAGE`, `TARGET`, `VERBOSE`. Le comportement propre à l'application vient du profil `apps/odoo.conf`, `apps/bbb.conf` ou `apps/yunohost.conf`.
+`app-health-check.py --create-config` détecte les valeurs de ce serveur (application, ports, noms) et écrit le fichier de configuration. Clés principales : `APP`, `LANGUAGE`, `TARGET`, `VERBOSE`. Le comportement propre à l'application vient du profil `apps/odoo.conf`, `apps/bbb.conf` ou `apps/yunohost.conf`. Sur BigBlueButton et YunoHost, si `ODOO_PUBLIC_HOST` est vide (variables d'Odoo mises en commentaire), le programme lit les noms `server_name` de `nginx -T` : YunoHost vérifie HSTS et le certificat TLS de chaque site, BigBlueButton se sert du premier nom. Sur Odoo, `ODOO_PUBLIC_HOST` reste obligatoire (`--create-config` le détecte).
 
 ## Options avancées (root)
 
