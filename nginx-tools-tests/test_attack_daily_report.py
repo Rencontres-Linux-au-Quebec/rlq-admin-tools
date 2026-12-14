@@ -5,6 +5,8 @@ Les journaux de test utilisent les adresses de documentation (RFC 5737) : aucune
 import datetime as dt
 import importlib.util
 import json
+import re
+import html
 import os
 import subprocess
 import tempfile
@@ -645,3 +647,66 @@ class CommandesDeAdvise(unittest.TestCase):
                                      {"audit_dir": "/x", "ssh_read": True, "host": "h", "ssh_password": "no"},
                                      resolver=lambda ip: "")
         self.assertFalse(any("id;" in c for item in conseils for c in item["commands"]))
+
+
+
+class PagePourOdoo(Base):
+    """0.10 : --html-odoo ecrit la page dans HTML_DIR (root:groupe d'Odoo, 750 / 640), lue par le module rlq_attack_report ;
+    ni identifiant ni cle d'API."""
+
+    def rapport(self, genere="2026-12-14T15:46:02-05:00"):
+        valides = sorted(self.valides(3))
+        agg = {}
+        PROG.add(agg, valides[-1], "odoo.sqli_app", "192.0.2.9", 1)
+        colonnes = PROG.build_columns(["odoo"], ["nginx"], False)
+        return PROG.build_report(agg, valides, colonnes, {"host": "odoo18", "generated": genere,
+                                                          "applications": [], "components": [], "warnings": []})
+
+    def groupe(self):
+        import grp
+        for nom in ("daemon", "nogroup", "adm", "users"):
+            try:
+                return nom, grp.getgrnam(nom).gr_gid
+            except KeyError:
+                continue
+        self.skipTest("no usable group")
+
+    @unittest.skipUnless(os.geteuid() == 0, "root needed (chown)")
+    def test_page_ecrite_pour_odoo_et_conservation(self):
+        nom, gid = self.groupe()
+        dossier = os.path.join(self.racine, "var-lib", "attack-daily-report")
+        valeurs = {"HTML_DIR": dossier, "ODOO_HTML_GROUP": nom, "ODOO_HTML_KEEP": "2"}
+        for heure in ("10", "11", "12"):
+            ok, message = PROG.publish_html_dir("<html>" + heure + "</html>", self.rapport(f"2026-12-14T{heure}:00:00-05:00"), valeurs)
+            self.assertTrue(ok, message)
+        self.ecrire("var-lib/attack-daily-report/notes.txt", "x")                       # never touched
+        self.ecrire("var-lib/attack-daily-report/2026-12-01_100000_bbb.html", "x")    # another server: not counted
+        PROG.publish_html_dir("<html>13</html>", self.rapport("2026-12-14T13:00:00-05:00"), valeurs)
+        self.assertEqual(sorted(os.listdir(dossier)), ["2026-12-01_100000_bbb.html", "2026-12-14_120000_odoo18.html",
+                                                        "2026-12-14_130000_odoo18.html", "notes.txt"])
+        etat = os.stat(os.path.join(dossier, "2026-12-14_130000_odoo18.html"))
+        self.assertEqual((etat.st_uid, etat.st_gid, oct(etat.st_mode & 0o777)), (0, gid, "0o640"))
+        etat = os.stat(dossier)
+        self.assertEqual((etat.st_gid, oct(etat.st_mode & 0o777)), (gid, "0o750"))
+        self.assertIn("Settings > RLQ > Attack report", message)
+
+    @unittest.skipUnless(os.geteuid() == 0, "root needed (chown)")
+    def test_groupe_introuvable(self):
+        ok, message = PROG.publish_html_dir("<html/>", self.rapport(), {"HTML_DIR": os.path.join(self.racine, "x"),
+                                                                       "ODOO_HTML_GROUP": "groupe-qui-n-existe-pas"})
+        self.assertFalse(ok)
+        self.assertIn("ODOO_HTML_GROUP", message)
+
+    def test_informations_dans_la_page(self):
+        page = PROG.render_html(self.rapport())
+        m = re.search(r'<meta name="rlq-attack-report" content="([^"]*)">', page)
+        donnees = json.loads(html.unescape(m.group(1)))
+        self.assertEqual(donnees["host"], "odoo18")
+        self.assertEqual(donnees["abnormal"], 1)
+        self.assertIn(" -> ", donnees["period"])
+        self.assertLess(page.index("rlq-attack-report"), 2048)                         # read in the first kilobytes by Odoo
+
+    def test_date_de_generation_lisible(self):
+        rapport = self.rapport()
+        self.assertNotIn("genere le 2026-12-14T15", PROG.render_html(rapport))
+        self.assertIn(":46:02", PROG.render_text(rapport, False))

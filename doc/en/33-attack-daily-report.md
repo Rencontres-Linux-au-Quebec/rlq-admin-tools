@@ -10,6 +10,7 @@ Produces, day by day over the last 30 days (or `--days N`), a report of the atta
 - [What is counted](#what-is-counted)
 - [Output formats](#output-formats)
 - [Recommendations (--advise)](#recommendations---advise)
+- [Report in Odoo (--html-odoo)](#report-in-odoo---html-odoo)
 - [Configuration](#configuration)
 - [Options](#options)
 - [Known limits](#known-limits)
@@ -94,6 +95,12 @@ With `--output FILE`, the report is written to the file in mode 600, because it 
 
 In CSV, the recommendations go to the standard error so that the output stays data; in JSON, they are in the `advice` key; in HTML, in an expandable section.
 
+## Report in Odoo (--html-odoo)
+
+`--html-odoo` (or `HTML_ODOO=yes`) also writes the HTML page of the report in `/var/lib/attack-daily-report/` (key `HTML_DIR`), named `YYYY-MM-DD_HHMMSS_server.html`. The module `rlq_attack_report` of the repository rlq-odoo-addons reads this folder and shows the reports in **Settings > RLQ > Attack report**: the date and time of generation, the server, the period and the number of abnormal values, with a list to pick the report (the latest by default). The page is shown in an isolated frame.
+
+There is no login and no API key: the folder belongs to root with the group of the account that runs Odoo (mode 750, files 640). Odoo reads the reports, it cannot change them. The group is found from the systemd unit of Odoo (`ODOO_HTML_GROUP` to force it). The last 60 pages of each server are kept (`ODOO_HTML_KEEP`). The program must run as root, in the container of Odoo. A failure (not root, group not found, cannot write) is explained and gives the exit code 1; the report is shown anyway.
+
 ## Configuration
 
 Files read in this order (the last one wins; the command line always has priority):
@@ -102,7 +109,7 @@ Files read in this order (the last one wins; the command line always has priorit
 2. `/etc/default/attack-daily-report.conf` (system file)
 3. `~/.attack-daily-report.conf` (if it exists)
 
-The program prints the line "Configuration read: ..." at startup. The full model, with every key, is `doc/en/attack-daily-report.conf.example`. Main keys: `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `NGINX_LOG_AUDIT_STATE_DIR`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+The program prints the line "Configuration read: ..." at startup. The full model, with every key, is `doc/en/attack-daily-report.conf.example`. Main keys: `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder of the user who ran it. Set the right path in `NGINX_LOG_AUDIT_STATE_DIR` if it is not `/root/.local/state/nginx-log-audit`.
 
@@ -119,6 +126,7 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `--details` | text format: main addresses of each day |
 | `--format FORMAT` | `text`, `csv`, `json` or `html` |
 | `-h, --help` | shows the help |
+| `--html-odoo` | also writes the HTML page for Odoo in `HTML_DIR`: Settings > RLQ > Attack report (`HTML_ODOO=yes`) |
 | `--lang LANG` | message language: `en` or `fr` |
 | `--menu` | menu of the common operations (if `dialog` is installed) |
 | `--no-advise-run` | with `--advise`: show the commands without running them (`ADVISE_RUN=no`) |

@@ -10,6 +10,7 @@ Produit, jour par jour sur les 30 derniers jours (ou `--days N`), un rapport des
 - [Ce qui est compté](#ce-qui-est-compté)
 - [Formats de sortie](#formats-de-sortie)
 - [Recommandations (--advise)](#recommandations---advise)
+- [Rapport dans Odoo (--html-odoo)](#rapport-dans-odoo---html-odoo)
 - [Configuration](#configuration)
 - [Options](#options)
 - [Limites connues](#limites-connues)
@@ -94,6 +95,12 @@ Avec `--output FILE`, le rapport est écrit dans le fichier, en mode 600, car il
 
 En CSV, les recommandations vont sur l'erreur standard pour que la sortie reste des données ; en JSON, elles sont dans la clé `advice` ; en HTML, dans une section dépliable.
 
+## Rapport dans Odoo (--html-odoo)
+
+`--html-odoo` (ou `HTML_ODOO=yes`) écrit aussi la page HTML du rapport dans `/var/lib/attack-daily-report/` (clé `HTML_DIR`), sous le nom `AAAA-MM-JJ_HHMMSS_serveur.html`. Le module `rlq_attack_report` du dépôt rlq-odoo-addons lit ce dossier et montre les rapports dans **Paramètres > RLQ > Rapport d'attaques** : la date et l'heure de génération, le serveur, la période et le nombre de valeurs anormales, avec une liste pour choisir le rapport (le plus récent par défaut). La page s'affiche dans un cadre isolé.
+
+Il n'y a ni identifiant ni clé d'API : le dossier appartient à root avec le groupe du compte qui fait tourner Odoo (mode 750, fichiers 640). Odoo lit les rapports, il ne peut pas les changer. Le groupe est trouvé par l'unité systemd d'Odoo (`ODOO_HTML_GROUP` pour l'imposer). Les 60 dernières pages de chaque serveur sont conservées (`ODOO_HTML_KEEP`). Il faut lancer le programme en root, dans le conteneur d'Odoo. Un échec (pas root, groupe introuvable, écriture impossible) est expliqué et donne le code de sortie 1 ; le rapport est quand même affiché.
+
 ## Configuration
 
 Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est toujours prioritaire) :
@@ -102,7 +109,7 @@ Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est tou
 2. `/etc/default/attack-daily-report.conf` (fichier du système)
 3. `~/.attack-daily-report.conf` (s'il existe)
 
-Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `NGINX_LOG_AUDIT_STATE_DIR`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans le dossier personnel de l'utilisateur qui l'a lancé. Indiquez le bon chemin dans `NGINX_LOG_AUDIT_STATE_DIR` si ce n'est pas `/root/.local/state/nginx-log-audit`.
 
@@ -119,6 +126,7 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `--details` | format texte : adresses principales de chaque jour |
 | `--format FORMAT` | `text`, `csv`, `json` ou `html` |
 | `-h, --help` | affiche l'aide |
+| `--html-odoo` | écrit aussi la page HTML pour Odoo dans `HTML_DIR` : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
 | `--menu` | menu des opérations courantes (si `dialog` est installé) |
 | `--no-advise-run` | avec `--advise` : affiche les commandes sans les lancer (`ADVISE_RUN=no`) |
