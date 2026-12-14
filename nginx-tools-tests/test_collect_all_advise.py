@@ -391,7 +391,9 @@ class CollectAllAdvise(unittest.TestCase):
         # 1.23: criterion 1 counts a suspicious row of xss-persistence in the window (here a script in a view name)
         # 1.30: impossible dates (a name typed by a visitor) do not stop the analysis
         sortie = ["=== xss-persistence (2/3) ===", "9 | 2026-99-99 99:99:99 | t | x", "1 | <script>alert(1)</script> | t | " + maintenant.strftime("%Y-%m-%d %H:%M:%S") + " (UTC, Odoo)"]
-        journal = ["Nov 28 11:22:01 odoo18 erplibre[1]: psycopg2.errors.SyntaxError: fake", "Nov 28 11:22:02 odoo18 erplibre[1]: started"]
+        # 1.39: the SQL error must be close in time to an injection request to count in criterion 2 (journal in local time)
+        heure_locale = datetime.datetime.now().strftime("%b %d %H:%M:%S")
+        journal = [heure_locale + " odoo18 erplibre[1]: psycopg2.errors.SyntaxError: fake", heure_locale + " odoo18 erplibre[1]: started"]
         nginx = [
             '1.2.3.4 - - [%s] "GET /web/login?q=1%%20union%%20select%%201 HTTP/1.1" 500 12 "-" "x"' % dedans,
             '1.2.3.4 - - [%s] "GET /web/login?q=1%%20union%%20select%%202 HTTP/1.1" 200 12 "-" "x"' % dedans,
@@ -439,13 +441,82 @@ class CollectAllAdvise(unittest.TestCase):
                   "  5 | ami@gmail.com                        | t      | " + avant + " | " + avant,
                   "  6 | spam@domaine-inconnu.example         | t      | " + dedans + " | " + dedans,
                   "  7 | autre@gmail.com                      | t      | " + dedans + " | " + dedans]
-        config = self._preuves_sqli(sortie, [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
+        # 1.39: the new-domain account counts only when an injection request is close in time (here a 404, outside criterion 3)
+        config = self._preuves_sqli(sortie, [], ['1.2.3.4 - - [%s] "GET /index?q=1%%20union%%20select%%201 HTTP/1.1" 404 12 "-" "x"'
+                                                 % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+            verdicts = f.read()
         self.assertIn("critere1=1", verdicts)
         self.assertIn("VRAIE ATTAQUE", r.stdout)
+
+    def _verdict_sqli(self, sortie, journal, nginx, debut=None):
+        """1.39: runs the evidence collection and returns (stdout, text of the first verdict.txt of the archive)."""
+        config = self._preuves_sqli(sortie, journal, nginx)
+        if debut is not None:
+            config = re.sub(r"(?m)^SQLI_FROM=.*$", "SQLI_FROM=" + debut.strftime("%Y-%m-%d %H:%M:%S"), config)
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        archives = [n for n in os.listdir(racine) if n.endswith(".sqli-evidence.tar.xz")]
+        with tarfile.open(os.path.join(racine, archives[0]), "r:xz") as t:
+            verdicts = [t.extractfile(m).read().decode() for m in t.getmembers() if m.isfile() and m.name.endswith("verdict.txt")]
+        return r.stdout, verdicts[0]
+
+    def test_preuves_sqli_compte_sans_injection_proche_non_compte(self):
+        """1.39 (PROD 2026-12-14): an ordinary registration of a new domain, far from any injection request, is not evidence."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        avant = (maintenant - datetime.timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+        dedans = maintenant.strftime("%Y-%m-%d %H:%M:%S")
+        sortie = ["=== xss-persistence (2/3) ===",
+                  "  5 | ami@gmail.com                        | t      | " + avant + " | " + avant,
+                  "  6 | membre@cooperative.example           | t      | " + dedans + " | " + dedans]
+        stdout, verdict = self._verdict_sqli(sortie, [], ['1.2.3.4 - - [%s] "GET /index HTTP/1.1" 200 12 "-" "x"'
+                                                          % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")])
+        self.assertIn("CRITERE1B=0", verdict)
+        self.assertIn("CRITERE1B_UNCORRELATED=1", verdict)
+        self.assertIn("VERDICT=AUCUN", verdict)
+        self.assertNotIn("VRAIE ATTAQUE", stdout)
+
+    def test_preuves_sqli_fenetre_plus_longue_que_les_comptes_listes(self):
+        """1.39: a window that starts more than 90 days ago: criterion 1 (b) is not computed (no account "before" the window is listed)."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        dedans = maintenant.strftime("%Y-%m-%d %H:%M:%S")
+        sortie = ["=== xss-persistence (2/3) ===", "  6 | x@inconnu.example                    | t      | " + dedans + " | " + dedans]
+        nginx = ['1.2.3.4 - - [%s] "GET /index?q=1%%20union%%20select%%201 HTTP/1.1" 404 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")]
+        stdout, verdict = self._verdict_sqli(sortie, [], nginx, debut=datetime.datetime.now() - datetime.timedelta(days=120))
+        self.assertIn("CRITERE1B=0", verdict)
+        self.assertIn("CRITERE1B_UNVERIFIED=1", verdict)
+        self.assertIn("critère 1 (b) non calculé", stdout)
+
+    def test_preuves_sqli_erreur_sql_loin_des_injections_non_comptee(self):
+        """1.39 (DEV 2026-12-14): an UndefinedColumn of a module update, far from the injection requests, is not counted in criterion 2;
+        a plain traceback is never counted (CRITERE2_TRACEBACKS)."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        loin = (datetime.datetime.now() - datetime.timedelta(minutes=30)).strftime("%b %d %H:%M:%S")
+        journal = [loin + " odoo-dev root[1]: psycopg2.errors.UndefinedColumn: column event_event.x does not exist",
+                   loin + " odoo-dev root[1]: Traceback (most recent call last):"]
+        nginx = ['1.2.3.4 - - [%s] "GET /index?q=1%%20union%%20select%%201 HTTP/1.1" 404 12 "-" "x"' % maintenant.strftime("%d/%b/%Y:%H:%M:%S +0000")]
+        stdout, verdict = self._verdict_sqli(["no row"], journal, nginx)
+        self.assertIn("CRITERE2=0", verdict)
+        self.assertIn("CRITERE2_UNCORRELATED=2", verdict)    # the fake journal answers for both Odoo units
+        self.assertIn("CRITERE2_TRACEBACKS=2", verdict)
+        self.assertIn("VERDICT=AUCUN", verdict)
+
+    def test_preuves_sqli_reponses_200_de_meme_taille_non_comptees(self):
+        """1.39 (PROD 2026-12-14, ?order= of /shop, /event/N/ics): 200 answers of the same size whatever the payload (two clusters
+        here) only repeat the page; an answer of a size unlike every other one of the path still counts in criterion 3."""
+        maintenant = datetime.datetime.now(datetime.timezone.utc).strftime("%d/%b/%Y:%H:%M:%S +0000")
+        modele = '1.2.3.4 - - [%s] "GET /event/9/ics?text=%d%%20union%%20select%%20%d HTTP/1.1" 200 %d "-" "x"'
+        nginx = [modele % (maintenant, i, i, taille) for i, taille in enumerate((3271, 3273, 3272, 5475, 5476, 9100))]
+        stdout, verdict = self._verdict_sqli(["no row"], [], nginx)
+        self.assertIn("CRITERE3_200=6", verdict)
+        self.assertIn("CRITERE3_STABLE=5", verdict)
+        self.assertIn("CRITERE3=1", verdict)
+        self.assertIn("VERDICT=REEL", verdict)
+        self.assertIn("non comptée(s) dans le critère 3", stdout)
 
     def test_preuves_sqli_lignes_reecrites_pendant_un_arret_d_odoo(self):
         """1.27 (PROD 2026-11-27, mise à jour d'Odoo) : une vue réécrite SEULEMENT pendant que le service d'Odoo était arrêté n'est pas
@@ -471,7 +542,8 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("CRITERE1A_ARRET=1", membres["verdict.txt"])
         self.assertIn("ARRETS_ODOO=1", membres["verdict.txt"])
         self.assertIn("Stopping erplibre.service", membres["odoo-restarts.txt"])
-        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+            verdicts = f.read()
         self.assertIn(" AUCUN ", verdicts)
         self.assertIn("exclus_arret=1", verdicts)
         # the same row with Odoo running (no stop in the journal): counted, as before
@@ -510,7 +582,8 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+            verdicts = f.read()
         self.assertIn("NON_VERIFIE", verdicts)
         self.assertNotIn(" AUCUN ", verdicts)
         self.assertNotIn("VRAIE ATTAQUE", r.stdout)
@@ -525,7 +598,8 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("aucune preuve d'attaque", r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+            verdicts = f.read()
         self.assertIn("requetes=0 critere1=0 critere2=0 critere3=0", verdicts)
 
     def test_preuves_sqli_code_127_nest_pas_aucune(self):
@@ -537,7 +611,8 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read()
+        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+            verdicts = f.read()
         self.assertIn("NON_VERIFIE", verdicts)
         self.assertNotIn(" AUCUN ", verdicts)
         self.assertIn("sql_exit=127", verdicts)
