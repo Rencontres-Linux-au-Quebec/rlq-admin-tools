@@ -645,3 +645,101 @@ class CommandesDeAdvise(unittest.TestCase):
                                      {"audit_dir": "/x", "ssh_read": True, "host": "h", "ssh_password": "no"},
                                      resolver=lambda ip: "")
         self.assertFalse(any("id;" in c for item in conseils for c in item["commands"]))
+
+
+class EnvoiAOdoo(Base):
+    """0.9 : --html-odoo envoie la page HTML au module rlq_attack_report par l'API externe (XML-RPC), avec une cle d'API."""
+
+    def rapport(self):
+        valides = sorted(self.valides(3))
+        agg = {}
+        PROG.add(agg, valides[-1], "odoo.sqli_app", "192.0.2.9", 1)
+        colonnes = PROG.build_columns(["odoo"], ["nginx"], False)
+        return PROG.build_report(agg, valides, colonnes, {"host": "odoo18", "generated": "2026-12-14T15:46:02-05:00",
+                                                          "applications": [], "components": [], "warnings": []})
+
+    def faux_odoo(self, bases=("prod",), uid=7, faute=None, injoignable=False):
+        appels = []
+
+        class Proxy:
+            def __init__(self, url):
+                self.url = url
+
+            def __getattr__(self, nom):
+                def appel(*args):
+                    appels.append((self.url.rsplit("/", 1)[-1], nom, args))
+                    if injoignable:
+                        raise ConnectionRefusedError(111, "Connection refused")
+                    if nom == "list":
+                        return list(bases)
+                    if nom == "authenticate":
+                        return uid
+                    if faute:
+                        raise PROG.xmlrpc.client.Fault(2, faute)
+                    return 42
+                return appel
+        return Proxy, appels
+
+    def envoyer(self, valeurs, **faux):
+        fabrique, appels = self.faux_odoo(**faux)
+        return PROG.publish_to_odoo("<html>page</html>", self.rapport(), valeurs, [], proxy_factory=fabrique), appels
+
+    def setUp(self):
+        super().setUp()
+        self.ancienne_cle = os.environ.pop("ODOO_API_KEY", None)
+        self.addCleanup(lambda: os.environ.__setitem__("ODOO_API_KEY", self.ancienne_cle) if self.ancienne_cle else None)
+        self.valeurs = {"ODOO_URL": "http://127.0.0.1:8069", "ODOO_DB": "prod", "ODOO_LOGIN": "tux-bot", "ODOO_API_KEY": "cle-secrete-123"}
+
+    def test_rapport_envoye(self):
+        (ok, message), appels = self.envoyer(self.valeurs)
+        self.assertTrue(ok, message)
+        self.assertIn("42", message)
+        cree = [a for a in appels if a[1] == "execute_kw"][0][2]
+        self.assertEqual(cree[0:4], ("prod", 7, "cle-secrete-123", "rlq.attack.report"))
+        donnees = cree[5][0]
+        self.assertEqual(donnees["html"], "<html>page</html>")
+        self.assertEqual(donnees["host"], "odoo18")
+        self.assertEqual(donnees["abnormal"], 1)
+        self.assertRegex(donnees["generated_at"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+        self.assertIn(" -> ", donnees["period"])
+        self.assertNotIn("cle-secrete-123", message)
+
+    def test_base_unique_trouvee_ou_odoo_db_requis(self):
+        valeurs = dict(self.valeurs, ODOO_DB="")
+        (ok, _message), appels = self.envoyer(valeurs)
+        self.assertTrue(ok)
+        self.assertEqual(appels[0][1], "list")
+        (ok, message), _appels = self.envoyer(valeurs, bases=("prod", "dev"))
+        self.assertFalse(ok)
+        self.assertIn("ODOO_DB", message)
+
+    def test_erreurs_expliquees(self):
+        (ok, message), _a = self.envoyer(dict(self.valeurs, ODOO_API_KEY=""))
+        self.assertFalse(ok)
+        self.assertIn("ODOO_API_KEY", message)
+        (ok, message), _a = self.envoyer(self.valeurs, uid=False)
+        self.assertIn("tux-bot", message)
+        self.assertFalse(ok)
+        (ok, message), _a = self.envoyer(self.valeurs, faute="KeyError: 'rlq.attack.report'")
+        self.assertIn("rlq_attack_report", message)
+        (ok, message), _a = self.envoyer(self.valeurs, faute="odoo.exceptions.AccessError: You are not allowed to create")
+        self.assertIn("publication", message)
+        (ok, message), _a = self.envoyer(self.valeurs, injoignable=True)
+        self.assertIn("127.0.0.1:8069", message)
+        self.assertFalse(ok)
+        (ok, message), _a = self.envoyer(dict(self.valeurs, ODOO_URL="ftp://x"))
+        self.assertIn("ODOO_URL", message)
+
+    def test_cle_lisible_par_tous_signalee(self):
+        chemin = self.ecrire("conf/attack-daily-report.conf", "ODOO_API_KEY=cle-secrete-123\n")
+        os.chmod(chemin, 0o644)
+        cle, avertissement = PROG.odoo_api_key({"ODOO_API_KEY": "cle-secrete-123"}, [chemin])
+        self.assertEqual(cle, "cle-secrete-123")
+        self.assertIn("chmod 600", avertissement)
+        os.chmod(chemin, 0o600)
+        self.assertEqual(PROG.odoo_api_key({"ODOO_API_KEY": "cle-secrete-123"}, [chemin])[1], "")
+
+    def test_date_de_generation_lisible(self):
+        rapport = self.rapport()
+        self.assertNotIn("T15:46:02", PROG.render_html(rapport))
+        self.assertIn(":46:02", PROG.render_text(rapport, False))

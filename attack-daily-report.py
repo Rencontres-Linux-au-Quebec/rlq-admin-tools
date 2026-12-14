@@ -23,7 +23,8 @@
 #
 # Configuration (common rule): /etc/default/app-default.conf, then /etc/default/attack-daily-report.conf, then
 # ~/.attack-daily-report.conf (the last one wins). Keys: ACCESS_LOG, ADVISE_RUN, ADVISE_RUN_TIMEOUT, AUTH_LOG, CROWDSEC_STATE_DIR,
-# DAYS, FAIL2BAN_LOG, FORMAT, LANGUAGE, NGINX_LOG_AUDIT_STATE_DIR, OUTPUT, POSTGRES_LOG, WEB_MONITOR_STATE_DIR. -c/--config: that file ALONE. The command line wins.
+# DAYS, FAIL2BAN_LOG, FORMAT, HTML_ODOO, LANGUAGE, NGINX_LOG_AUDIT_STATE_DIR, ODOO_API_KEY, ODOO_DB, ODOO_LOGIN, ODOO_URL, OUTPUT,
+# POSTGRES_LOG, WEB_MONITOR_STATE_DIR. ODOO_API_KEY (or the ODOO_API_KEY variable) is never given on the command line: keep the file in mode 600. -c/--config: that file ALONE. The command line wins.
 #
 # Usage:
 #   attack-daily-report.py                          text table, 30 days, applications detected automatically
@@ -32,6 +33,7 @@
 #   attack-daily-report.py --details                text table with the addresses of each day
 #   attack-daily-report.py --advise --days 60       text table, then recommendations, with the output of their read-only commands
 #   attack-daily-report.py --advise --no-advise-run recommendations without running their commands
+#   attack-daily-report.py --advise --html-odoo     also sends the HTML page to Odoo (Settings > RLQ > Attack report, module rlq_attack_report)
 
 import argparse
 import collections
@@ -51,12 +53,13 @@ import re
 import shlex
 import shutil
 import signal
+import xmlrpc.client
 import socket
 import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.8.20261214.090447"
+__version__ = "0.9.20261214.155612"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -76,6 +79,11 @@ DEFAULTS = {
     "ADVISE_RUN": "yes",
     "ADVISE_RUN_TIMEOUT": "60",
     "CROWDSEC_STATE_DIR": "/var/lib/sync-crowdsec-blocklist",
+    "HTML_ODOO": "no",
+    "ODOO_API_KEY": "",
+    "ODOO_DB": "",
+    "ODOO_LOGIN": "",
+    "ODOO_URL": "http://127.0.0.1:8069",
     "AUTH_LOG": "/var/log/auth.log* /var/log/secure*",
     "DAYS": str(DEFAULT_DAYS),
     "FAIL2BAN_LOG": "/var/log/fail2ban.log*",
@@ -1172,6 +1180,17 @@ ANSI = {"bad": "\x1b[1;31m", "high": "\x1b[1;33m"}
 ANSI_RESET = "\x1b[0m"
 
 
+def human_time(iso):
+    """0.9: date and time of generation as read by a person: 2026-12-14 15:46:02 EST (local time of the server)."""
+    try:
+        moment = dt.datetime.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return str(iso)
+    if moment.tzinfo is not None:
+        moment = moment.astimezone()                 # local zone of the server, with its name (EST, EDT...)
+    return moment.strftime("%Y-%m-%d %H:%M:%S") + (f" {moment.strftime('%Z')}" if moment.strftime("%Z") else "")
+
+
 def cell(value):
     """Text of a value: "-" when unknown (firewall columns before the first day of its record)."""
     return "-" if value is None else str(value)
@@ -1182,8 +1201,8 @@ def render_text(report, with_details, color=False):
     start, end = report["days"][0], report["days"][-1]
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
     out += [title, "=" * len(title)]
-    out.append(tr(f"Periode : {start} a {end} ({len(report['days'])} jours)",
-                  f"Period: {start} to {end} ({len(report['days'])} days)"))
+    out.append(tr(f"Periode : {start} a {end} ({len(report['days'])} jours) - genere le {human_time(report['generated'])}",
+                  f"Period: {start} to {end} ({len(report['days'])} days) - generated on {human_time(report['generated'])}"))
     out.append(tr("Applications : ", "Applications: ") + (", ".join(a["label"] for a in report["applications"]) or tr("aucune", "none")))
     out.append(tr("Composants : ", "Components: ") + (", ".join(report["components"]) or tr("aucun", "none")))
     for warning in report["warnings"]:
@@ -1345,7 +1364,7 @@ def render_html(report):
              f"<title>{html.escape(title)}</title><style>{HTML_STYLE}</style></head><body>",
              f"<h1>{html.escape(title)}</h1>",
              f"<p class=\"muted\">{html.escape(tr('Periode', 'Period'))} : {start} - {end} ({len(report['days'])} "
-             f"{tr('jours', 'days')}) &middot; {html.escape(tr('genere le', 'generated on'))} {html.escape(report['generated'])}</p>",
+             f"{tr('jours', 'days')}) &middot; {html.escape(tr('genere le', 'generated on'))} {html.escape(human_time(report['generated']))}</p>",
              f"<p>{html.escape(tr('Applications', 'Applications'))} : "
              f"{html.escape(', '.join(a['label'] for a in report['applications']) or tr('aucune', 'none'))} &middot; "
              f"{html.escape(tr('Composants', 'Components'))} : {html.escape(', '.join(report['components']) or tr('aucun', 'none'))}</p>"]
@@ -1574,6 +1593,9 @@ def build_parser(argv):
     parser.add_argument("--format", choices=FORMATS, default=None,
                         help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
     parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
+    parser.add_argument("--html-odoo", action="store_true",
+                        help=tr("Envoie aussi la page HTML a Odoo : Parametres > RLQ > Rapport d'attaques (HTML_ODOO=yes)",
+                                "Also send the HTML page to Odoo: Settings > RLQ > Attack report (HTML_ODOO=yes)"))
     parser.add_argument("--lang", choices=("en", "fr"), default=None, help=tr("Langue des messages : en ou fr", "Message language: en or fr"))
     parser.add_argument("--menu", action="store_true", help=tr("Menu des operations courantes (dialog si installe)",
                                                                "Menu of the common operations (dialog if installed)"))
@@ -1590,6 +1612,110 @@ def build_parser(argv):
     parser.add_argument("-v", "--verbose", action="store_true", help=tr("Affiche chaque etape sur l'erreur standard", "Show each step on the standard error"))
     parser.add_argument("--version", action="version", version=f"{SCRIPT_NAME}.py version {__version__}")
     return parser
+
+
+class _TimeoutTransport(xmlrpc.client.Transport):
+    """XML-RPC over HTTP with a time limit (the standard transport waits without end)."""
+    def __init__(self, timeout):
+        super().__init__()
+        self._timeout = timeout
+
+    def make_connection(self, host):
+        connection = super().make_connection(host)
+        connection.timeout = self._timeout
+        return connection
+
+
+class _TimeoutSafeTransport(xmlrpc.client.SafeTransport):
+    def __init__(self, timeout):
+        super().__init__()
+        self._timeout = timeout
+
+    def make_connection(self, host):
+        connection = super().make_connection(host)
+        connection.timeout = self._timeout
+        return connection
+
+
+ODOO_MODEL = "rlq.attack.report"
+ODOO_TIMEOUT = 60
+
+
+def odoo_api_key(values, files):
+    """0.9: the API key of the sending account: the ODOO_API_KEY variable first, then the configuration. Returns (key, warning): a
+    warning when a file that holds the key can be read by other accounts (mode 600 advised)."""
+    key = os.environ.get("ODOO_API_KEY") or values.get("ODOO_API_KEY") or ""
+    warning = ""
+    if not os.environ.get("ODOO_API_KEY"):
+        for path in files:
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    holds = any(re.match(r"\s*ODOO_API_KEY\s*=\s*\S", line) for line in f)
+                if holds and os.stat(path).st_mode & 0o077:
+                    warning = tr(f"{path} contient ODOO_API_KEY et peut etre lu par d'autres comptes : chmod 600 {path}",
+                                 f"{path} holds ODOO_API_KEY and can be read by other accounts: chmod 600 {path}")
+            except OSError:
+                continue
+    return key, warning
+
+
+def publish_to_odoo(page, report, values, files, proxy_factory=None):
+    """0.9: sends the HTML page to Odoo (model rlq.attack.report of the module rlq_attack_report, rlq-odoo-addons) through the external
+    API (XML-RPC) with the API key of an account of the group "Attack report: publication". Returns (ok, message). Never shows the key.
+    proxy_factory(url) -> ServerProxy: tests only."""
+    url = (values.get("ODOO_URL") or DEFAULTS["ODOO_URL"]).rstrip("/")
+    db, login = values.get("ODOO_DB") or "", values.get("ODOO_LOGIN") or ""
+    key, warning = odoo_api_key(values, files)
+    if warning:
+        eprint("[ATTN] " + warning)
+    if not login or not key:
+        return False, tr("--html-odoo : ODOO_LOGIN et ODOO_API_KEY requis (fichier de configuration en mode 600, ou variable ODOO_API_KEY) ; "
+                         "voir le README du module rlq_attack_report",
+                         "--html-odoo: ODOO_LOGIN and ODOO_API_KEY required (configuration file in mode 600, or the ODOO_API_KEY variable); "
+                         "see the README of the module rlq_attack_report")
+    if not re.match(r"https?://", url):
+        return False, tr(f"--html-odoo : ODOO_URL invalide : {url}", f"--html-odoo: invalid ODOO_URL: {url}")
+
+    def proxy(path):
+        if proxy_factory:
+            return proxy_factory(url + path)
+        transport = _TimeoutSafeTransport(ODOO_TIMEOUT) if url.startswith("https") else _TimeoutTransport(ODOO_TIMEOUT)
+        return xmlrpc.client.ServerProxy(url + path, transport=transport, allow_none=True)
+
+    try:
+        if not db:                                               # one database on the server: it is the one
+            names = proxy("/xmlrpc/2/db").list()
+            if len(names) != 1:
+                return False, tr(f"--html-odoo : ODOO_DB requis ({len(names)} bases sur {url})", f"--html-odoo: ODOO_DB required ({len(names)} databases on {url})")
+            db = names[0]
+        uid = proxy("/xmlrpc/2/common").authenticate(db, login, key, {})
+        if not uid:
+            return False, tr(f"--html-odoo : connexion refusee pour {login} sur {db} (cle d'API invalide ou expiree ?)",
+                             f"--html-odoo: login refused for {login} on {db} (API key invalid or expired?)")
+        rows = report["rows"]
+        values_sent = {
+            "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),     # Odoo stores UTC
+            "host": report["host"], "days": len(rows),
+            "period": f"{rows[0]['date']} -> {rows[-1]['date']}" if rows else "",
+            "program_version": __version__,
+            "abnormal": sum(len(row.get("flags", {})) for row in rows),
+            "html": page,
+        }
+        new_id = proxy("/xmlrpc/2/object").execute_kw(db, uid, key, ODOO_MODEL, "create", [values_sent])
+    except xmlrpc.client.Fault as err:
+        text = str(err.faultString or "")
+        if ODOO_MODEL in text and ("does not exist" in text or "doesn't exist" in text or "KeyError" in text):
+            return False, tr(f"--html-odoo : le module rlq_attack_report n'est pas installe sur {db}",
+                             f"--html-odoo: the module rlq_attack_report is not installed on {db}")
+        if "AccessError" in text or "access" in text.lower():
+            return False, tr(f"--html-odoo : {login} n'est pas dans le groupe « Rapport d'attaques : publication »",
+                             f"--html-odoo: {login} is not in the group \"Attack report: publication\"")
+        return False, tr(f"--html-odoo : erreur d'Odoo : {text.strip().splitlines()[-1][:300] if text.strip() else err}",
+                         f"--html-odoo: Odoo error: {text.strip().splitlines()[-1][:300] if text.strip() else err}")
+    except (OSError, xmlrpc.client.ProtocolError) as err:
+        return False, tr(f"--html-odoo : Odoo injoignable a {url} ({err})", f"--html-odoo: Odoo unreachable at {url} ({err})")
+    return True, tr(f"--html-odoo : rapport envoye a Odoo ({db}, n° {new_id}) : Parametres > RLQ > Rapport d'attaques",
+                    f"--html-odoo: report sent to Odoo ({db}, #{new_id}): Settings > RLQ > Attack report")
 
 
 def machine_stdout(argv):
@@ -1659,6 +1785,12 @@ def main(argv=None):
     write_output(text, output)
     if fmt == "csv" and report.get("advice") is not None:      # CSV stays pure data: the advice goes to the standard error
         eprint(render_advice_text(report["advice"]))
+    if args.html_odoo or yes_no(setting("HTML_ODOO", values), False):
+        page = text if fmt == "html" else render_html(report)
+        ok, message = publish_to_odoo(page, report, values, files)
+        eprint(("[OK] " if ok else "[FAIL] ") + message)
+        if not ok:
+            return 1
     return 0
 
 

@@ -25,6 +25,14 @@
 #FAIL2BAN_LOG=/var/log/fail2ban.log*
 # --format : text, csv, json ou html
 #FORMAT=text
+# --html-odoo (HTML_ODOO=yes) : envoie aussi la page HTML à Odoo, Paramètres > RLQ > Rapport d'attaques (module rlq_attack_report de rlq-odoo-addons)
+#HTML_ODOO=no
+# Odoo qui reçoit le rapport, compte du groupe « Rapport d'attaques : publication » et sa clé d'API (garder ce fichier en mode 600 ;
+# la variable ODOO_API_KEY a priorité ; ODOO_DB vide : la seule base du serveur)
+#ODOO_URL=http://127.0.0.1:8069
+#ODOO_DB=
+#ODOO_LOGIN=
+#ODOO_API_KEY=
 # en ou fr (suit LC_ALL / LC_MESSAGES / LANG si absent)
 #LANGUAGE=fr
 # Dossier d'état de nginx-log-audit.sh (bans.tsv, gate-refusals.tsv)
