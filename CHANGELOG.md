@@ -8158,6 +8158,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.39.20261214.152135 - get_web_dialog_size_config: own rate limit zone instead of no limit
+
+- Title: the size of the dialog windows has its own, wider zones, instead of no limit at all.
+- Reason for the request: after 1.38, the administrator agreed that a loop with no limit could send hundreds of calls per second to Odoo. Cause found: the member's session had expired; every call answered "Session expired" (HTTP 200, 518 bytes), the error opened a dialog, and the dialog of web_dialog_size asked the call again.
+- Changes: nginx/conf.d/odoo-global.conf: new zones odoo_dialog_size (10 r/s) and odoo_dialog_size_partage (30 r/s), same keys as odoo_general (team exempted, shared networks apart). nginx/snippets/odoo/_odoo-common.conf: the location = .../get_web_dialog_size_config uses them (burst 50 and 150) and keeps the curl limit; comment updated. nginx/VERSION. nginx-tools-tests/test_config_nginx.py: test_dialog_size_config_without_general_zone_1_38 also checks the new zones.
+- Bugs fixed: symptom: with 1.38, nothing slowed down a looping tab towards Odoo. Diagnosis: the location had no zone of its own. Fix: own zones, wide enough for any normal use (one call per dialog window), so a loop is refused at 10 per second without touching the burst of the pages.
+- Safeguards and edge cases: the other pages of the member keep their own burst (odoo_general); the trusted addresses keep an empty key (never limited); the shared networks get 3 times more, like the other zones. The 429 of such a loop are no longer counted as attacks by app-log-live.py 1.265 (PR #662). The loop itself is fixed in Odoo by web_dialog_size of rlq-odoo-addons.
+- Checks performed: NGINX_ODOO_DIR=../nginx python3 -m unittest test_config_nginx: the test passes, other failures identical to main (private site files missing from the repository). nginx -t is not available here: to check on the server.
+- Action required: sudo nginx-hardening.sh --update on the Odoo servers (DEV first), then sudo nginx -t.
+
 ### 1.38.20261214.142550 - get_web_dialog_size_config no longer refused with 429
 
 - Title: the size of the dialog windows of the Odoo 18 web client no longer takes the general rate limit.

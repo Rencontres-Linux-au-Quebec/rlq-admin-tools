@@ -279,7 +279,7 @@ class ConfigNginx(unittest.TestCase):
         self.assertIn("proxy_cache odoo_cache;", bloc)
 
     def test_dialog_size_config_without_general_zone_1_38(self):
-        """1.38: get_web_dialog_size_config (loop of the Odoo 18 web client, 2026-12-14: 11865 refusals 429) has an exact location without
+        """1.38 and 1.39 (own zones): get_web_dialog_size_config (loop of the Odoo 18 web client, 2026-12-14: 11865 refusals 429) has an exact location without
         the zones odoo_general / odoo_general_partage; the curl limit stays; the other call_kw still go through location /."""
         commun = lire("snippets/odoo/_odoo-common.conf")
         m = re.search(r'location = /web/dataset/call_kw/ir\.config_parameter/get_web_dialog_size_config \{(.*?)\n\}', commun, re.S)
@@ -288,6 +288,12 @@ class ConfigNginx(unittest.TestCase):
         self.assertNotIn("zone=odoo_general", bloc)
         self.assertIn("limit_req zone=odoo_curl burst=10 nodelay;", bloc)
         self.assertIn("proxy_pass http://$odoo_backend;", bloc)
+        # 1.39: own zones, a loop stays limited towards Odoo
+        glob = lire("conf.d/odoo-global.conf")
+        self.assertIn("limit_req_zone $limit_key_general_std zone=odoo_dialog_size:10m rate=10r/s;", glob)
+        self.assertIn("limit_req_zone $limit_key_general_partage zone=odoo_dialog_size_partage:10m rate=30r/s;", glob)
+        self.assertIn("limit_req zone=odoo_dialog_size burst=50 nodelay;", bloc)
+        self.assertIn("limit_req zone=odoo_dialog_size_partage burst=150 nodelay;", bloc)
         self.assertNotIn("proxy_set_header", bloc)                                 # server-level headers inherited
         self.assertEqual(commun.count("get_web_dialog_size_config {"), 1)
         racine = re.search(r'\nlocation / \{(.*?)\n\}', commun, re.S).group(1)
