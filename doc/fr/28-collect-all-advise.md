@@ -14,6 +14,7 @@ Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tool
 
 - [Pour commencer](#pour-commencer)
 - [Fenêtre d'analyse](#fenêtre-danalyse)
+- [Verdict des preuves d'injection SQL](#verdict-des-preuves-dinjection-sql)
 - [Planification quotidienne](#planification-quotidienne)
 - [Toutes les options](#toutes-les-options)
 
@@ -31,6 +32,29 @@ sudo collect-all-advise.sh --help                              # toutes les opti
 - `--sqli-from` et `--sqli-to` : la fenêtre d'attaque pour les preuves SQL, en heure locale (par défaut, celle de `--days` jusqu'à maintenant).
 - `--name REGEX` : seulement les invités dont le nom correspond (`bbb|odoo|yuno` par défaut : BigBlueButton, Odoo et YunoHost ; `.*` pour tous).
 - `ATTACK_DAYS` (configuration) : la période du rapport des attaques, de 1 à 366 jours (30 par défaut), indépendante de `--days`.
+
+## Verdict des preuves d'injection SQL
+
+Pour chaque conteneur Odoo en marche, la collecte rassemble le journal d'Odoo (`odoo-journal.txt`), les requêtes d'injection des journaux nginx (`nginx-injections.txt`), la sortie de `odoo-sql-maint.sh` (`odoo-sql-maint.txt`), les arrêts du service et l'historique git, dans l'archive `*.sqli-evidence.tar.xz` (root seulement). Elle en tire un verdict par conteneur : `verdict.txt` dans l'archive, et une ligne par conteneur ajoutée à `sqli-verdict.txt`.
+
+Une **requête d'injection** est une ligne nginx de la fenêtre dont la requête contient `UNION SELECT`, `information_schema`, `pg_sleep`, `sleep(`, `benchmark(`, `waitfor delay`, `extractvalue(`, `updatexml(` ou ` OR 1=1` (variable `SQLI_MOTIF` du programme).
+
+Le verdict est `REEL` dès qu'un critère est supérieur à 0, sinon `AUCUN`. Il vaut `NON_VERIFIE` quand `odoo-sql-maint.sh` a échoué (code de sortie différent de 0, par exemple sans `~/.pgpass`) et qu'aucun critère n'est rempli.
+
+| Critère | Ce qui est compté | Compté à part (pas dans le verdict) |
+|---|---|---|
+| 1 (a) `CRITERE1A` | une ligne de `xss-persistence` (comptes, actions serveur, actions planifiées, clés API, vues) qui contient un motif de script (`<script`, `onerror`, `javascript:`, `<iframe`...) et qui a été créée ou modifiée dans la fenêtre pendant qu'Odoo était en marche | `CRITERE1A_ARRET` : modifiée seulement pendant un arrêt d'Odoo (mise à jour avec `-u`), plus `SQLI_RESTART_MARGIN` secondes |
+| 1 (b) `CRITERE1B` | un compte créé dans la fenêtre dont le domaine du courriel n'apparaît dans aucun compte créé avant la fenêtre, **et** créé moins d'une heure avant ou après une requête d'injection | `CRITERE1B_UNCORRELATED` : inscriptions ordinaires, loin de toute requête d'injection. `CRITERE1B_UNVERIFIED=1` : non calculé, la fenêtre commence il y a plus de 90 jours (`odoo-sql-maint.sh` ne liste que les comptes des 90 derniers jours) |
+| 2 `CRITERE2` | une erreur PostgreSQL de requête malformée dans le journal d'Odoo (`syntax error at or near`, `unterminated quoted string`, `invalid input syntax`, `UndefinedColumn`, `ProgrammingError`...) à moins de 2 minutes d'une requête d'injection ; une ligne dont l'heure est illisible est comptée | `CRITERE2_UNCORRELATED` : la même erreur loin des requêtes d'injection (module mis à jour avec une colonne manquante). `CRITERE2_TRACEBACKS` : toutes les traces Python, pour information |
+| 3 `CRITERE3` | une requête d'injection répondue par un 5xx, ou par un 200 dont la taille ne ressemble à aucune autre réponse 200 du même chemin (écart de plus de 64 octets et de 2 %) | `CRITERE3_STABLE` : réponses 200 de même taille que d'autres réponses du même chemin : la page ignore le paramètre et ne fait que répéter l'URL. `CRITERE3_200` : toutes les réponses 200 |
+
+`REQUETES` donne le nombre de requêtes d'injection de la fenêtre, `ARRETS_ODOO` le nombre d'arrêts du service d'Odoo.
+
+Limites :
+
+- Les critères 1 (b) et 2 ne voient que les attaques dont au moins une requête correspond à `SQLI_MOTIF`. Une attaque qui y échappe n'est vue que par le critère 1 (a).
+- Les journaux nginx n'ont ni le contenu des réponses ni leur durée : une injection aveugle (`pg_sleep`) ou une extraction qui ne change pas la taille de la page ne laisse pas de preuve dans ces journaux. Un 200 compté reste un soupçon à vérifier dans `nginx-injections.txt`.
+- Une fenêtre longue (`--days 120`) mélange des mois de journaux : préférez une fenêtre de quelques jours autour de l'attaque (`--sqli-from`, `--sqli-to`).
 
 ## Planification quotidienne
 

@@ -14,6 +14,7 @@ Gathers, over a day (or more), the reports of the nginx-tools programs and the u
 
 - [Getting started](#getting-started)
 - [Analysis window](#analysis-window)
+- [Verdict of the SQL injection evidence](#verdict-of-the-sql-injection-evidence)
 - [Daily scheduling](#daily-scheduling)
 - [All options](#all-options)
 
@@ -31,6 +32,29 @@ sudo collect-all-advise.sh --help                               # all options
 - `--sqli-from` and `--sqli-to`: the attack window for the SQL evidence, in local time (by default, the `--days` window up to now).
 - `--name REGEX`: only the guests whose name matches (`bbb|odoo|yuno` by default: BigBlueButton, Odoo and YunoHost; `.*` for all).
 - `ATTACK_DAYS` (configuration): the period of the attack report, from 1 to 366 days (30 by default), independent of `--days`.
+
+## Verdict of the SQL injection evidence
+
+For each running Odoo container, the collection gathers the Odoo journal (`odoo-journal.txt`), the injection requests of the nginx logs (`nginx-injections.txt`), the output of `odoo-sql-maint.sh` (`odoo-sql-maint.txt`), the stops of the service and the git history, in the archive `*.sqli-evidence.tar.xz` (root only). It draws a verdict per container from them: `verdict.txt` in the archive, and one line per container appended to `sqli-verdict.txt`.
+
+An **injection request** is an nginx line of the window whose request contains `UNION SELECT`, `information_schema`, `pg_sleep`, `sleep(`, `benchmark(`, `waitfor delay`, `extractvalue(`, `updatexml(` or ` OR 1=1` (variable `SQLI_MOTIF` of the program).
+
+The verdict is `REEL` as soon as one criterion is above 0, otherwise `AUCUN`. It is `NON_VERIFIE` when `odoo-sql-maint.sh` failed (exit code other than 0, for example without `~/.pgpass`) and no criterion holds.
+
+| Criterion | What is counted | Counted apart (not in the verdict) |
+|---|---|---|
+| 1 (a) `CRITERE1A` | a row of `xss-persistence` (accounts, server actions, scheduled actions, API keys, views) holding a script pattern (`<script`, `onerror`, `javascript:`, `<iframe`...), created or modified in the window while Odoo was running | `CRITERE1A_ARRET`: modified only while Odoo was stopped (update with `-u`), plus `SQLI_RESTART_MARGIN` seconds |
+| 1 (b) `CRITERE1B` | an account created in the window whose e-mail domain appears in no account created before the window, **and** created less than one hour before or after an injection request | `CRITERE1B_UNCORRELATED`: ordinary registrations, far from any injection request. `CRITERE1B_UNVERIFIED=1`: not computed, the window starts more than 90 days ago (`odoo-sql-maint.sh` lists only the accounts of the last 90 days) |
+| 2 `CRITERE2` | a PostgreSQL error of a malformed query in the Odoo journal (`syntax error at or near`, `unterminated quoted string`, `invalid input syntax`, `UndefinedColumn`, `ProgrammingError`...) less than 2 minutes from an injection request; a line whose time cannot be read is counted | `CRITERE2_UNCORRELATED`: the same error far from the injection requests (module updated with a missing column). `CRITERE2_TRACEBACKS`: every Python traceback, for information |
+| 3 `CRITERE3` | an injection request answered with a 5xx, or with a 200 whose size is unlike every other 200 answer of the same path (gap of more than 64 bytes and 2 %) | `CRITERE3_STABLE`: 200 answers of the same size as other answers of the same path: the page ignores the parameter and only repeats the URL. `CRITERE3_200`: every 200 answer |
+
+`REQUETES` gives the number of injection requests of the window, `ARRETS_ODOO` the number of stops of the Odoo service.
+
+Limits:
+
+- Criteria 1 (b) and 2 only see the attacks of which at least one request matches `SQLI_MOTIF`. An attack that escapes it is seen only by criterion 1 (a).
+- The nginx logs hold neither the content of the answers nor their duration: a blind injection (`pg_sleep`) or an extraction that does not change the size of the page leaves no evidence in these logs. A counted 200 remains a suspicion to check in `nginx-injections.txt`.
+- A long window (`--days 120`) mixes months of logs: prefer a window of a few days around the attack (`--sqli-from`, `--sqli-to`).
 
 ## Daily scheduling
 

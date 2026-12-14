@@ -92,7 +92,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.38.20261213.220414"
+readonly SCRIPT_VERSION="1.39.20261214.080252"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -651,6 +651,13 @@ ODOO_SQL_MAINT_DEFAUT="${NGINX_TOOLS_ODOO_SQL_MAINT:-/opt/rlq-admin-tools/odoo-s
 SQLI_NGINX_LOGS_DEFAUT="${NGINX_TOOLS_SQLI_NGINX_LOGS:-/var/log/nginx/*access.log*}"
 # attack-daily-report.py in the guests (NGINX_TOOLS_ATTACK_PROGRAM: for the tests only).
 ATTACK_PROGRAM_DEFAUT="${NGINX_TOOLS_ATTACK_PROGRAM:-/opt/rlq-admin-tools/attack-daily-report.py}"
+# SQLI_ACCOUNTS_DAYS: days of accounts listed by the xss-persistence query of odoo-sql-maint.sh (interval '90 days' in its SQL); criterion 1 (b)
+# is not computed for a window that starts earlier (1.39). Not a setting: it follows odoo-sql-maint.sh.
+readonly SQLI_ACCOUNTS_DAYS=90
+# SQLI_CORRELATION_SQL / SQLI_CORRELATION_ACCOUNT (1.39): seconds around an injection request within which an SQL error of the Odoo journal
+# (criterion 2) or the creation of an account of a new domain (criterion 1 b) is attributed to it.
+readonly SQLI_CORRELATION_SQL=120
+readonly SQLI_CORRELATION_ACCOUNT=3600
 # SQLI_MOTIF: regular expression (case insensitive) of an injection request, used by grep in the containers and by the verdict.
 SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1"
 # PY_SQLI: the verdict of the three criteria (run with python3 -I, never from a file of the containers). Arguments: window start
@@ -660,22 +667,38 @@ SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema
 # scheduled actions, API keys, views) with a script pattern created or modified in the window, + (b) an account created in the window
 # whose e-mail domain is in no account created before the window (CRITERE1A and CRITERE1B are printed); 2 = SQL errors or
 # tracebacks in the Odoo journal of the window; 3 = an injection request of the window answered with a 200 or a 5xx (1.35: a 200 is a suspicion, not proof). VERDICT=REEL when at least
-# one criterion holds (rule to be confirmed by the administrator). 1.27: a row of (a) modified ONLY while the Odoo service was stopped
+# one criterion holds (rule to be confirmed by the administrator). 1.39 (PROD 2026-12-14, window of 120 days, false REEL with 528 + 1217
+# + 120): (b) is not computed when the window starts more than SQLI_ACCOUNTS_DAYS days ago, and counts only an account created within
+# SQLI_CORRELATION_ACCOUNT s of an injection request; criterion 2 counts only the PostgreSQL errors of a malformed query within
+# SQLI_CORRELATION_SQL s of an injection request (no longer every traceback); criterion 3 counts a 200 only when its size is unlike
+# every other 200 of the same path. What is left out is printed apart (*_UNVERIFIED, *_UNCORRELATED, CRITERE2_TRACEBACKS,
+# CRITERE3_STABLE). The criteria are described in doc/fr/28-collect-all-advise.md and doc/en/28-collect-all-advise.md. 1.27: a row of (a) modified ONLY while the Odoo service was stopped
 # (from "Stopping" to "Started" + SQLI_RESTART_MARGIN s) is not counted: no HTTP request reaches a stopped Odoo, the row was written by
 # an update (odoo-bin -u), not by an injection (PROD 2026-11-27: 350 views, server and scheduled actions rewritten from 03:13 to
 # 03:20 made three verdicts REEL); they are printed apart (CRITERE1A_ARRET), with the number of stops (ARRETS_ODOO).
 read -r -d '' PY_SQLI <<'PY' || true
+import bisect
 import datetime
 import re
 import sys
+import time
 
 debut, fin = int(sys.argv[1]), int(sys.argv[2])
 sql_fichier, journal_fichier, brut_fichier, sortie_fichier, motif = sys.argv[3:8]
 arrets_fichier = sys.argv[8] if len(sys.argv) > 8 else ""
 marge = int(sys.argv[9]) if len(sys.argv) > 9 else 120
+jours_comptes = int(sys.argv[10]) if len(sys.argv) > 10 else 90
+ecart_sql = int(sys.argv[11]) if len(sys.argv) > 11 else 120
+ecart_compte = int(sys.argv[12]) if len(sys.argv) > 12 else 3600
 ts_sql = re.compile(r"(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
-erreurs_sql = re.compile(r"psycopg|programmingerror|syntax error|traceback", re.IGNORECASE)
-acces = re.compile(r'\[(\d{2}/[A-Za-z]{3}/\d{4}:\d{2}:\d{2}:\d{2}) ([+-]\d{4})\] "([A-Z]+ [^"]*)" (\d{3})')
+# 1.39: only the PostgreSQL errors that a malformed query produces (an injection that breaks the SQL); the tracebacks of ordinary bugs,
+# the lost connections and the serialization conflicts are counted apart (CRITERE2_TRACEBACKS), they are no evidence of an injection.
+erreurs_sql = re.compile(r"programmingerror|errors\.(?:syntaxerror|undefinedcolumn|undefinedfunction|undefinedtable|invalidtextrepresentation"
+                         r"|datatypemismatch|divisionbyzero|invalidcolumnreference|ambiguouscolumn)\b|syntax error at or near"
+                         r"|unterminated quoted (?:string|identifier)|invalid input syntax for|column \S+ does not exist"
+                         r"|function \S+ does not exist", re.IGNORECASE)
+tracebacks = re.compile(r"traceback \(most recent call last\)", re.IGNORECASE)
+acces = re.compile(r'\[(\d{2}/[A-Za-z]{3}/\d{4}:\d{2}:\d{2}:\d{2}) ([+-]\d{4})\] "([A-Z]+ [^"]*)" (\d{3}) (\d+|-)')
 injection = re.compile(motif, re.IGNORECASE)
 
 def epoch(build):
@@ -749,15 +772,16 @@ with open(sql_fichier, encoding="utf-8", errors="replace") as f:
         if len(champs) == 5 and champs[0].isdigit() and "@" in champs[1] and moments:
             domaine = champs[1].rsplit("@", 1)[-1].lower()
             if dans_fenetre(moments[0]):
-                comptes_fenetre.append(domaine)
+                comptes_fenetre.append((domaine, moments[0]))
             elif moments[0] < debut:
                 domaines_avant.add(domaine)
-nouveaux_domaines = sum(1 for d in comptes_fenetre if d not in domaines_avant)
-criteres = [suspects_fenetre + nouveaux_domaines, 0, 0]
-with open(journal_fichier, encoding="utf-8", errors="replace") as f:
-    criteres[1] = sum(1 for ligne in f if erreurs_sql.search(ligne))
+# 3 (read first since 1.39: criteria 1 (b) and 2 are compared with the times of the injection requests) = the injection requests of the
+# window; an answer 5xx counts, and an answer 200 counts when its size is unlike every other 200 answer of the same path.
 requetes = 0
 requetes_200 = 0
+moments_injection = []
+reponses_200 = {}
+criteres = [0, 0, 0]
 with open(brut_fichier, encoding="utf-8", errors="replace") as f, open(sortie_fichier, "w", encoding="utf-8") as out:
     for ligne in f:
         m = acces.search(ligne)
@@ -769,11 +793,89 @@ with open(brut_fichier, encoding="utf-8", errors="replace") as f, open(sortie_fi
         if not injection.search(m.group(3)):
             continue
         requetes += 1
+        moments_injection.append(moment)
         out.write(ligne)
         if m.group(4) == "200":
             requetes_200 += 1
-        if m.group(4).startswith("5") or m.group(4) == "200":
+            # 1.39: the 200 answers are grouped by path (method + path, without the query string) to compare their sizes
+            mots = m.group(3).split(" ")
+            cle = mots[0] + " " + (mots[1].split("?", 1)[0] if len(mots) > 1 else "")
+            reponses_200.setdefault(cle, []).append(int(m.group(5)) if m.group(5).isdigit() else -1)
+        elif m.group(4).startswith("5"):
             criteres[2] += 1
+moments_injection.sort()
+
+def pres_d_une_injection(epoque, ecart):
+    """1.39: True when an injection request of the window was answered within ecart seconds of epoque (sorted list, bisection)."""
+    i = bisect.bisect_left(moments_injection, epoque - ecart)
+    return i < len(moments_injection) and moments_injection[i] <= epoque + ecart
+
+# 1.39: the sizes of the 200 answers of a path are split into clusters (a gap larger than max(64 bytes, 2 %) starts a new cluster). An
+# answer that shares its cluster with another answer only repeats the page (the parameter is ignored, the URL is echoed): it is counted
+# apart (CRITERE3_STABLE). An answer alone in its cluster (a different page: data, error, other content), or of unknown size, counts.
+stables = 0
+for tailles in reponses_200.values():
+    criteres[2] += sum(1 for t in tailles if t < 0)
+    connues = sorted(t for t in tailles if t >= 0)
+    groupe = []
+    for taille in connues + [None]:
+        if groupe and (taille is None or taille - groupe[-1] > max(64, groupe[-1] * 0.02)):
+            if len(groupe) >= 2:
+                stables += len(groupe)
+            else:
+                criteres[2] += len(groupe)
+            groupe = []
+        if taille is not None:
+            groupe.append(taille)
+
+# 1 (b), 1.39: xss-persistence lists only the accounts created in the last jours_comptes days (odoo-sql-maint.sh): when the window starts
+# earlier, no account "before" the window is known and every account of the window would look new; (b) is then not computed. An account
+# of a new domain counts only when it was created within ecart_compte s (SQLI_CORRELATION_ACCOUNT) of an injection request (an account created by an
+# injection follows the requests); the others are ordinary registrations, counted apart (CRITERE1B_UNCORRELATED).
+comptes_non_verifie = debut < time.time() - jours_comptes * 86400
+nouveaux_domaines = 0
+comptes_hors_attaque = 0
+if not comptes_non_verifie:
+    for domaine, moment in comptes_fenetre:
+        if domaine in domaines_avant:
+            continue
+        if pres_d_une_injection(moment, ecart_compte):
+            nouveaux_domaines += 1
+        else:
+            comptes_hors_attaque += 1
+criteres[0] = suspects_fenetre + nouveaux_domaines
+
+# 2, 1.39: only the PostgreSQL errors that a malformed query produces, and only within ecart_sql s (SQLI_CORRELATION_SQL) of an injection request; the
+# other ones (a module update with a missing column, a lost connection, a serialization conflict) are counted apart. A line whose time
+# cannot be read is counted (no proof that it is unrelated).
+journal_date = re.compile(r"^(?:\[[^\]]*\] )?(?:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})|([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}:\d{2}:\d{2})) ")
+annee_fin = datetime.datetime.fromtimestamp(fin).year
+
+def moment_journal(ligne):
+    m = journal_date.match(ligne)
+    if not m:
+        return None
+    if m.group(1):
+        return epoch(lambda: datetime.datetime.fromisoformat(m.group(1)))
+    for annee in (annee_fin, annee_fin - 1):
+        instant = epoch(lambda: datetime.datetime.strptime("%d %s %s %s" % (annee, m.group(2), m.group(3), m.group(4)), "%Y %b %d %H:%M:%S"))
+        if instant is not None and instant <= fin + 86400:
+            return instant
+    return None
+
+nb_tracebacks = 0
+erreurs_hors_attaque = 0
+with open(journal_fichier, encoding="utf-8", errors="replace") as f:
+    for ligne in f:
+        if tracebacks.search(ligne):
+            nb_tracebacks += 1
+        if not erreurs_sql.search(ligne):
+            continue
+        moment = moment_journal(ligne)
+        if moment is None or pres_d_une_injection(moment, ecart_sql):
+            criteres[1] += 1
+        else:
+            erreurs_hors_attaque += 1
 print("REQUETES=%d" % requetes)
 print("CRITERE1A=%d" % suspects_fenetre)
 print("CRITERE1B=%d" % nouveaux_domaines)
@@ -782,6 +884,12 @@ for i, valeur in enumerate(criteres, 1):
 print("CRITERE1A_ARRET=%d" % suspects_arret)
 print("ARRETS_ODOO=%d" % len(arrets))
 print("CRITERE3_200=%d" % requetes_200)
+# 1.39: the new keys come after the old ones (the older parsers read the first lines)
+print("CRITERE1B_UNVERIFIED=%d" % (1 if comptes_non_verifie else 0))
+print("CRITERE1B_UNCORRELATED=%d" % comptes_hors_attaque)
+print("CRITERE2_TRACEBACKS=%d" % nb_tracebacks)
+print("CRITERE2_UNCORRELATED=%d" % erreurs_hors_attaque)
+print("CRITERE3_STABLE=%d" % stables)
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
 LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/collect-all-advise}"
@@ -1340,7 +1448,8 @@ collecter_preuves_sqli() {
             </dev/null >"$brut" 2>/dev/null || true
         # 4. the verdict of the three criteria
         if ! resultat="$(python3 -I -c "$PY_SQLI" "$debut_s" "$fin_s" "$cible/odoo-sql-maint.txt" "$cible/odoo-journal.txt" \
-                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" "$cible/odoo-restarts.txt" "$SQLI_RESTART_MARGIN" 2>&1)"; then
+                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" "$cible/odoo-restarts.txt" "$SQLI_RESTART_MARGIN" "$SQLI_ACCOUNTS_DAYS" \
+                "$SQLI_CORRELATION_SQL" "$SQLI_CORRELATION_ACCOUNT" 2>&1)"; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "analyse des preuves impossible" "evidence analysis failed") : $resultat"
             erreurs=$((erreurs + 1))
             rm -f -- "$brut"
@@ -1358,6 +1467,18 @@ collecter_preuves_sqli() {
         c3="$(valeur_sqli CRITERE3 "$resultat")"
         c1_arret="$(valeur_sqli CRITERE1A_ARRET "$resultat")"
         arrets="$(valeur_sqli ARRETS_ODOO "$resultat")"
+        c1b_non="$(valeur_sqli CRITERE1B_UNVERIFIED "$resultat")"
+        c2_tb="$(valeur_sqli CRITERE2_TRACEBACKS "$resultat")"
+        c3_stable="$(valeur_sqli CRITERE3_STABLE "$resultat")"
+        if [[ "${c1b_non:-0}" == "1" ]]; then
+            printf '%s\n' "[ATTN] LXC $vmid $name : $(t "critère 1 (b) non calculé : la fenêtre commence il y a plus de $SQLI_ACCOUNTS_DAYS jours (comptes listés par odoo-sql-maint)" "criterion 1 (b) not computed: the window starts more than $SQLI_ACCOUNTS_DAYS days ago (accounts listed by odoo-sql-maint)")"
+        fi
+        if [[ "${c3_stable:-0}" != "0" ]]; then
+            printf '%s\n' "[OK] LXC $vmid $name : $(t "$c3_stable réponse(s) 200 de même taille quelle que soit l'injection (page qui ignore le paramètre), non comptée(s) dans le critère 3" "$c3_stable 200 answer(s) of the same size whatever the injection (page ignoring the parameter), not counted in criterion 3")"
+        fi
+        if [[ "${c2_tb:-0}" != "0" ]]; then
+            printf '%s\n' "[OK] LXC $vmid $name : $(t "$c2_tb trace(s) Python dans le journal d'Odoo sans erreur SQL d'injection, non comptée(s) dans le critère 2 (voir odoo-journal.txt)" "$c2_tb Python traceback(s) in the Odoo journal without an injection SQL error, not counted in criterion 2 (see odoo-journal.txt)")"
+        fi
         if [[ "${c1_arret:-0}" != "0" ]]; then
             printf '%s\n' "[OK] LXC $vmid $name : $(t "$c1_arret ligne(s) modifiée(s) pendant un arrêt d'Odoo ($arrets arrêt(s) : mise à jour), non comptée(s) dans le critère 1" "$c1_arret row(s) modified while Odoo was stopped ($arrets stop(s): update), not counted in criterion 1")"
         fi
