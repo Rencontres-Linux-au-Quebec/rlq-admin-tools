@@ -67,9 +67,9 @@ With `--output FILE`, the report is written to the file in mode 600, because it 
 | SQL injections | waves (consecutive days); 2xx answers to injections (critical); `sqli-investigate.py --top 20` and the PostgreSQL STATEMENT line |
 | PostgreSQL errors | recurring errors and their most frequent messages; syntax errors on injection days (critical); authentication failures |
 | alerts | `web-monitor.py --alert-history --days N`, N covering the first alert |
-| bans | reverse DNS name of the banned addresses (30 at most, 8 seconds): a banned CDN address is critical; bans in a loop; gate refusals (`gate-refusals.tsv`) |
-| high rate | addresses with more than 3000 requests in one day: nginx rate limit (`limit_req`) rather than a ban, above all for search robots |
-| SSH | no readable source; password logins allowed; no ban by the `sshd` jail |
+| bans | reverse DNS name of the banned addresses (30 at most, 8 seconds): a banned CDN or allowlisted address is critical; bans in a loop; gate refusals (`gate-refusals.tsv`) |
+| high rate | addresses with at least 3000 requests in one day, marked allowlist, search robot or home connection (probably a member or yourself): nginx rate limit (`limit_req`) rather than a ban |
+| SSH | no readable source; password logins allowed; no ban by the `sshd` jail (which must read journald when sshd writes only there) |
 | fail2ban | missing on an exposed server (critical) |
 | development server | host name with `dev`, `test`, `staging` or `preprod` and more than 50 visitors: keep it to the local network or the VPN |
 

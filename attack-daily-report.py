@@ -49,7 +49,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.6.20261213.205814"
+__version__ = "0.7.20261213.220727"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -414,30 +414,30 @@ def read_ssh_journal(agg, valid, since_ts, warnings):
                                "-u", "ssh", "-u", "sshd"], capture_output=True, text=True, timeout=300)
     except (OSError, subprocess.SubprocessError) as err:
         warnings.append(tr(f"journald illisible pour SSH ({err})", f"journald unreadable for SSH ({err})"))
-        return False
+        return None
     if done.returncode != 0:
         first = (done.stderr.strip().splitlines() or ["?"])[0]
         warnings.append(tr(f"journalctl refuse la lecture SSH ({first}) : droits root ou groupe systemd-journal ?",
                            f"journalctl refused the SSH read ({first}): root or systemd-journal group?"))
-        return False
+        return None
     for line in done.stdout.splitlines():
         m = SSH_JOURNAL_RE.match(line)
         if not m or m.group(1) not in valid:
             continue
         ip = SSH_IP_RE.search(line)
         add(agg, m.group(1), "ssh_failed", ip.group(1) if ip else "-")
-    return True
+    return "journald"
 
 
 def read_ssh(agg, patterns, valid, since_ts, today, warnings):
-    """True when a source of SSH logins could be read (files or journald), False otherwise."""
+    """Source of the SSH logins that could be read: "files", "journald", or None."""
     files = matching_files(patterns, since_ts, warnings, "SSH", warn=False)
     if not files and shutil.which("journalctl"):
         return read_ssh_journal(agg, valid, since_ts, warnings)
     if not files:
         matching_files(patterns, since_ts, warnings, "SSH")
-        return False
-    read_any = False
+        return None
+    read_any = None
     for path in files:
         try:
             with open_text(path) as f:
@@ -450,7 +450,7 @@ def read_ssh(agg, patterns, valid, since_ts, today, warnings):
                     if stamp is None or stamp.isoformat() not in valid:
                         continue
                     add(agg, stamp.isoformat(), "ssh_failed", ip.group(1) if ip else "-")
-            read_any = True
+            read_any = "files"
         except PermissionError:
             warnings.append(tr(f"lecture refusee : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
         except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
@@ -555,6 +555,8 @@ def build_report(agg, days, columns, meta):
 CDN_RE = re.compile(r"cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn", re.I)
 BOT_RE = re.compile(r"googlebot|google\.com$|search\.msn\.com$|bingbot|yandex|applebot|duckduckgo|baidu|qwant|ahrefs|semrush|"
                     r"facebook|meta|petalsearch|seznam", re.I)
+RESIDENTIAL_RE = re.compile(r"(?:^|[.-])(?:dsl|adsl|vdsl|cable|fibre|fiber|ftth|dyn|dynamic|pool|res|home|client|ppp)[.-]"
+                            r"|bell\.ca$|videotron|cogeco|rogers|telus|sympatico|ebox|distributel|fizz|comcast|verizon|orange", re.I)
 HEAVY_REQUESTS = 3000      # requests of ONE address in ONE day: a robot or a scraper (rate limit rather than ban)
 LOOKUP_LIMIT = 30          # reverse DNS lookups at most (banned and busiest addresses)
 LOOKUP_SECONDS = 8         # total time given to these lookups
@@ -649,6 +651,13 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
 
     end = dt.date.fromisoformat(days[-1])
     audit_dir = context.get("audit_dir") or ""
+    listes = context.get("listes")
+
+    def allowlisted(ip):
+        try:
+            return listes.blanche_de(ip).libelle or "?" if listes and listes.blanche_de(ip) else ""
+        except Exception:  # noqa: BLE001 - not an address, broken entry: not listed
+            return ""
 
     # 1. Protection missing
     if "fail2ban" not in components and ({"nginx", "ssh"} & set(components)):
@@ -679,7 +688,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                             "A 2xx answer is not a proof of injection, but only the database can rule it out."))
             first_ip = answered.most_common(1)[0][0]
             commands.append(f"zgrep -hF '{first_ip} ' /var/log/nginx/*access.log* | awk '$9 ~ /^2/' | tail -n 20")
-            commands.append("grep -hA1 'ERROR:' /var/log/postgresql/*.log | grep 'STATEMENT' | tail -n 40")
+            commands.append("zgrep -hA1 'ERROR:' /var/log/postgresql/*.log* | grep 'STATEMENT' | tail -n 40")
         else:
             facts.append(tr(f"aucune n'a recu de reponse 2xx (statuts : {top_text(counter(f'{scope}.sqli_status'))})",
                             f"none got a 2xx answer (statuses: {top_text(counter(f'{scope}.sqli_status'))})"))
@@ -704,8 +713,9 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                            "(log_min_error_statement = error dans postgresql.conf)",
                            "the STATEMENT line under each error gives the failing query "
                            "(log_min_error_statement = error in postgresql.conf)")],
-                     ["grep -hoE '(ERROR|FATAL): .*' /var/log/postgresql/*.log | sort | uniq -c | sort -rn | head -20",
-                      "grep -hA1 'ERROR:' /var/log/postgresql/*.log | grep 'STATEMENT' | sort | uniq -c | sort -rn | head -20"])
+                     ["zgrep -hoE '(ERROR|FATAL): .*' /var/log/postgresql/*.log* | sort | uniq -c | sort -rn | head -20",
+                      "zgrep -hA1 'ERROR:' /var/log/postgresql/*.log* | grep -o 'STATEMENT: .*' | cut -c1-160 | sort | uniq -c "
+                      "| sort -rn | head -20"])
         syntax_days = [d for d, n in per_day("pg_syntax") if n and sqli_days.get(d)]
         if syntax_days:
             note("critical", tr("Erreurs de syntaxe SQL les jours d'injection", "SQL syntax errors on injection days"),
@@ -713,13 +723,13 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                      f"{', '.join(syntax_days[:8])}. Une injection a peut-etre atteint la base.",
                      f"PostgreSQL rejected malformed queries on the same days as injection attempts: "
                      f"{', '.join(syntax_days[:8])}. An injection may have reached the database.")],
-                 ["grep -hA1 'syntax error' /var/log/postgresql/*.log | tail -n 40", "sqli-investigate.py --top 20"])
+                 ["zgrep -hA1 'syntax error' /var/log/postgresql/*.log* | tail -n 40", "sqli-investigate.py --top 20"])
         auth = counter("pg_auth")
         if auth:
             note("warning", tr("Echecs d'authentification PostgreSQL", "PostgreSQL authentication failures"),
                  [tr(f"{sum(auth.values())} echec(s) : verifier que PostgreSQL n'ecoute que localement",
                      f"{sum(auth.values())} failure(s): check that PostgreSQL listens locally only")],
-                 ["grep -h 'authentication failed' /var/log/postgresql/*.log | tail -n 20",
+                 ["zgrep -h 'authentication failed' /var/log/postgresql/*.log* | tail -n 20",
                   "ss -ltnp | grep 5432", "grep -v '^#' /etc/postgresql/*/main/pg_hba.conf | grep -v '^$'"])
 
     # 4. Alerts of web-monitor.py
@@ -747,6 +757,13 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
     if (banned or heavy) and context.get("lookup", True):
         names = reverse_names([ip for ip, _n in banned.most_common()][:LOOKUP_LIMIT - 10] + [ip for ip, _n in heavy.most_common(10)],
                               resolver)
+    protected = [ip for ip in banned if allowlisted(ip)]
+    if protected:
+        note("critical", tr("Adresses de la liste blanche bannies", "Allowlisted addresses banned"),
+             [tr("ces adresses de la liste blanche ont ete bannies : elles ne doivent jamais l'etre",
+                 "these allowlisted addresses were banned: they must never be")]
+             + [f"  {ip} ({allowlisted(ip)})" for ip in protected[:10]],
+             ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in protected[:3]])
     if banned:
         checked = [ip for ip in banned if ip in names]
         cdn = [ip for ip in checked if CDN_RE.search(names[ip])]
@@ -775,11 +792,12 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
             note("warning", tr("Bannissements en boucle", "Bans in a loop"),
                  [tr(f"{len(loop)} adresse(s) bannie(s) au moins 3 jours differents : {top_text(loop)} (jours)",
                      f"{len(loop)} address(es) banned on at least 3 different days: {top_text(loop)} (days)"),
-                  tr("allonger les bannissements des recidivistes (bantime.increment = true dans jail.local), "
-                     "ou une limite de debit si ce sont des robots legitimes",
-                     "lengthen the bans of repeat offenders (bantime.increment = true in jail.local), "
-                     "or a rate limit if they are legitimate robots")],
-                 ["nginx-log-audit.sh --ban-history", "fail2ban-client get recidive bantime"])
+                  tr("bannies puis revenues : verifier chacune avant un bannissement long, une limite de debit si ce sont "
+                     "des robots legitimes (la prison sshd allonge deja ses bannissements : nginx-hardening.sh, etape 9d)",
+                     "banned then back: check each one before a long ban, a rate limit if they are legitimate robots "
+                     "(the sshd jail already lengthens its bans: nginx-hardening.sh, step 9d)")],
+                 ["nginx-log-audit.sh --ban-history", f"nginx-log-audit.sh --investigate {loop.most_common(1)[0][0]}",
+                  "fail2ban-client status"])
     refusals = counter("gate_refusals")
     if refusals:
         path = os.path.join(audit_dir, "gate-refusals.tsv") if audit_dir else "gate-refusals.tsv"
@@ -791,10 +809,26 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
              [f"tail -n 30 {path}", "web-monitor.py --alert-history --days 14"])
     if heavy:
         robots = [ip for ip in heavy if BOT_RE.search(names.get(ip, ""))]
+        homes = [ip for ip in heavy if RESIDENTIAL_RE.search(names.get(ip, "")) and not allowlisted(ip)]
+
+        def heavy_label(ip):
+            if allowlisted(ip):
+                return tr(f"[liste blanche : {allowlisted(ip)}]", f"[allowlist: {allowlisted(ip)}]")
+            if ip in robots:
+                return tr("[robot d'indexation]", "[search robot]")
+            if ip in homes:
+                return tr("[acces residentiel]", "[home connection]")
+            return ""
+
         note("warning", tr("Adresses a fort debit", "High-rate addresses"),
-             [tr(f"{len(heavy)} adresse(s) a plus de {HEAVY_REQUESTS} requetes en un jour (maximum par jour) :",
-                 f"{len(heavy)} address(es) with more than {HEAVY_REQUESTS} requests in one day (daily maximum):")]
-             + [f"  {ip} ({n}) {names.get(ip, '')}".rstrip() for ip, n in heavy.most_common(5)]
+             [tr(f"{len(heavy)} adresse(s) a au moins {HEAVY_REQUESTS} requetes en un jour (maximum par jour) :",
+                 f"{len(heavy)} address(es) with at least {HEAVY_REQUESTS} requests in one day (daily maximum):")]
+             + [f"  {ip} ({n}) {names.get(ip, '')} {heavy_label(ip)}".rstrip().replace("  [", " [")
+                for ip, n in heavy.most_common(5)]
+             + [tr(f"{len(homes)} acces residentiel(s) : sans doute un membre ou vous-meme (developpement, tests) ; "
+                   "verifier avant d'agir, et l'ajouter a la liste blanche si c'est le cas",
+                   f"{len(homes)} home connection(s): probably a member or yourself (development, tests); "
+                   "check before acting, and add it to the allowlist if so") if homes else ""]
              + [tr(f"{len(robots)} sont des robots d'indexation connus : les limiter, ne pas les bannir",
                    f"{len(robots)} are known search robots: limit them, do not ban them") if robots else ""],
              ["limit_req_zone $binary_remote_addr zone=perip:10m rate=10r/s;   # " + tr("nginx, bloc http", "nginx, http block"),
@@ -822,6 +856,11 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
             if "fail2ban" in components and "sshd" not in counter("fail2ban_jail"):
                 facts.append(tr("aucun bannissement par la prison sshd sur la periode",
                                 "no ban by the sshd jail over the period"))
+                if context.get("ssh_source") == "journald":
+                    facts.append(tr("sshd n'ecrit que dans journald : la prison sshd doit le lire "
+                                    "(fail2ban-client status sshd doit montrer « Journal matches », pas « File list »)",
+                                    "sshd writes to journald only: the sshd jail must read it "
+                                    "(fail2ban-client status sshd must show \"Journal matches\", not \"File list\")"))
                 commands.append("fail2ban-client status sshd")
             note("warning" if password == "yes" else "info",
                  tr("Attaques SSH", "SSH attacks"), facts, commands)
@@ -1095,9 +1134,9 @@ def build(args, values, files, warnings):
     if "fail2ban" in components:
         read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings)
     read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings)
-    ssh_read = True
+    ssh_source = "files"
     if "ssh" in components:
-        ssh_read = read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
+        ssh_source = read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
     if "postgresql" in components:
         read_postgres(agg, setting("POSTGRES_LOG", values).split(), valid, since_ts, warnings)
     columns = build_columns(scopes, components, alert_file is not None)
@@ -1107,8 +1146,13 @@ def build(args, values, files, warnings):
             "components": components, "warnings": warnings}
     report = build_report(agg, sorted(valid), columns, meta)
     if getattr(args, "advise", False):
-        context = {"audit_dir": audit_dir, "ssh_read": ssh_read, "host": meta["host"],
-                   "ssh_password": ssh_password_auth() if "ssh" in components else None}
+        lists = load_shared("_listes")
+        try:
+            listes = lists.charger(dossier_apps=os.path.join(SCRIPT_DIR, "apps")) if lists else None
+        except Exception:  # noqa: BLE001 - a broken list file must not stop the report
+            listes = None
+        context = {"audit_dir": audit_dir, "ssh_read": ssh_source is not None, "ssh_source": ssh_source, "host": meta["host"],
+                   "ssh_password": ssh_password_auth() if "ssh" in components else None, "listes": listes}
         report["advice"] = build_advice(agg, sorted(valid), scopes, components, context)
     return report
 

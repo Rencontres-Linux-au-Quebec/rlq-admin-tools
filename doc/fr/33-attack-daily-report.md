@@ -67,9 +67,9 @@ Avec `--output FILE`, le rapport est écrit dans le fichier, en mode 600, car il
 | injections SQL | vagues (jours consécutifs) ; réponses 2xx aux injections (critique) ; `sqli-investigate.py --top 20` et la ligne STATEMENT de PostgreSQL |
 | erreurs PostgreSQL | erreurs récurrentes et leurs messages les plus fréquents ; erreurs de syntaxe les jours d'injection (critique) ; échecs d'authentification |
 | alertes | `web-monitor.py --alert-history --days N`, N couvrant la première alerte |
-| bannissements | nom DNS inverse des adresses bannies (30 au plus, 8 secondes) : une adresse de CDN bannie est critique ; bannissements en boucle ; refus de la porte (`gate-refusals.tsv`) |
-| fort débit | adresses à plus de 3000 requêtes en un jour : limite de débit nginx (`limit_req`) plutôt qu'un bannissement, surtout pour les robots d'indexation |
-| SSH | aucune source lisible ; connexions par mot de passe permises ; aucun bannissement par la prison `sshd` |
+| bannissements | nom DNS inverse des adresses bannies (30 au plus, 8 secondes) : une adresse de CDN ou de la liste blanche bannie est critique ; bannissements en boucle ; refus de la porte (`gate-refusals.tsv`) |
+| fort débit | adresses à au moins 3000 requêtes en un jour, marquées liste blanche, robot d'indexation ou accès résidentiel (sans doute un membre ou vous-même) : limite de débit nginx (`limit_req`) plutôt qu'un bannissement |
+| SSH | aucune source lisible ; connexions par mot de passe permises ; aucun bannissement par la prison `sshd` (qui doit lire journald quand sshd n'écrit que là) |
 | fail2ban | absent sur un serveur exposé (critique) |
 | serveur de développement | nom d'hôte avec `dev`, `test`, `staging` ou `preprod` et plus de 50 visiteurs : le réserver au réseau local ou au VPN |
 
