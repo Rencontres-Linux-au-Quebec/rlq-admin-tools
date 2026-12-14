@@ -66,7 +66,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.43.20261211.224614"
+__version__ = "2.44.20261214.080543"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1810,8 +1810,20 @@ def main():
         sys.stdout = sys.stderr
     client_for_discuss = None
     all_results = check_restricted_coherence(cfg, os.path.abspath(config_path))
-    if profile.get("HEALTH_CHECKS") == "bbb":
+    checks_kind = profile.get("HEALTH_CHECKS") or "odoo"
+    if not (cfg.get("ODOO_PUBLIC_HOST") or "").strip():
+        # 2.44 (YunoHost container, 2026-12-13): every web check needs the public name; without it, 2.43 stopped on
+        # KeyError 'ODOO_PUBLIC_HOST' and web-monitor.py saw no failure. A missing name is now a result: FAIL for the
+        # profiles whose checks need it (odoo, bbb), SKIP for the others (yunohost: no specific checks).
+        all_results.append(("Public name (ODOO_PUBLIC_HOST)", False if checks_kind in ("odoo", "bbb") else None,
+                            "not set in the configuration: web checks (HTTP, HSTS, TLS certificate) skipped"
+                            " - set it, or regenerate the file with --create-config"))
+    elif checks_kind == "bbb":
         all_results += check_bbb(cfg, args.target, verbose=args.verbose)
+        all_results += check_hsts_multi_host(cfg, args.target, verbose=args.verbose)
+        all_results += check_tls_certificate(cfg, args.target, verbose=args.verbose)
+    elif checks_kind != "odoo":
+        # 2.44: an application without checks of its own (yunohost): only the web checks common to every application
         all_results += check_hsts_multi_host(cfg, args.target, verbose=args.verbose)
         all_results += check_tls_certificate(cfg, args.target, verbose=args.verbose)
     else:

@@ -1411,6 +1411,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-health-check.py
 
+### 2.44.20261214.080543 - No traceback without a public name (YunoHost profile)
+
+- Title: without ODOO_PUBLIC_HOST, app-health-check.py reports a result instead of stopping on KeyError, and the YunoHost profile no longer runs the Odoo checks.
+- Reason for the request: on the YunoHost container, since 2026-12-13 12:45 (configuration changed at 12:44), every run of web-monitor.py ended app-health-check.py with "KeyError: 'ODOO_PUBLIC_HOST'" (code 1, no [FAIL]); web-monitor.py read "nothing to report", so the failure was hidden. Found in the analysis of the collection of 2026-12-14.
+- Changes: main(): new variable checks_kind (HEALTH_CHECKS of the profile, odoo by default); an empty or missing ODOO_PUBLIC_HOST adds the result "Public name (ODOO_PUBLIC_HOST)" and skips the web checks; a profile other than odoo and bbb (yunohost) runs only check_hsts_multi_host and check_tls_certificate, no Odoo banner, no JSON-RPC, no mail session. lang/app-health-check.fr.po: two entries. nginx-tools-tests/test_app_health_check.py: test_244_sans_nom_public_pas_de_trace.
+- Bugs fixed: symptom: traceback KeyError 'ODOO_PUBLIC_HOST' at line 386 (print_odoo_banner) on every run of the YunoHost container; diagnosis: HEALTH_CHECKS="yunohost" (apps/yunohost.conf) fell into the else branch, which runs the Odoo checks and reads cfg["ODOO_PUBLIC_HOST"] without a default; fix: a branch for the profiles without checks of their own, and a guard on the public name before every web check.
+- Safeguards and edge cases: the name missing is [FAIL] (code 1) for the odoo and bbb profiles, whose checks need it, and [SKIP] (code 0) for the others; a public name made of spaces counts as missing; --traversal-only, --check-email-dns and --test-email are not affected.
+- Checks performed: test_app_health_check (31 tests OK, 1 skipped as before); test_i18n (36 OK); ruff E9,F clean; manual runs with --app yunohost (code 0, [SKIP]) and --app odoo (code 1, [FAIL]) without public name, in French.
+- Action required: update the suite in the YunoHost container; to check HSTS and the TLS certificate there, set ODOO_PUBLIC_HOST (and ADDITIONAL_PUBLIC_HOSTS) in /etc/default/app-health-check.conf.
+
 ### 2.43.20261211.224614 - English message placeholder and French catalogue in step
 
 - Reason: test_i18n reported a French word in the English code of app-health-check.py: the placeholder {nom} of the ODOO_DB error message matched the French word "nom".

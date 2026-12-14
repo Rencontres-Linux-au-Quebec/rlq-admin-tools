@@ -566,6 +566,20 @@ class ConfigurationEnCouches(EnvTest):
         self.assertIn("instance non publique : yes", out)                       # vient du fichier de ~
         self.assertIn("courriel : smtp.exemple.org:587 → a@exemple.org", out)   # vient de /etc/default
 
+    def test_244_sans_nom_public_pas_de_trace(self):
+        """2.44 (conteneur YunoHost, 2026-12-13) : sans ODOO_PUBLIC_HOST, 2.43 s'arrêtait sur KeyError (code 1, aucun [FAIL]) et
+        web-monitor.py n'y voyait rien. YunoHost : [SKIP] et code 0 ; Odoo : [FAIL] et code 1 ; jamais de trace Python."""
+        prog = self.prepare("app-health-check.py")
+        home = os.path.dirname(self.path("home-244", "x"))
+        conf = self.path("conf-244", "app-health-check.conf")
+        self.write("conf-244/app-health-check.conf", "VERBOSE=false\n")
+        self.env["HOME"] = home
+        for app, code, marque in (("yunohost", 0, "[SKIP]"), ("odoo", 1, "[FAIL]")):
+            rc, out, err = self.run_cmd(["python3", prog, "--app", app, "-c", conf, "--target", "local"])
+            self.assertNotIn("Traceback", out + err, app)
+            self.assertEqual(rc, code, app + out + err)
+            self.assertIn(marque + " Nom public (ODOO_PUBLIC_HOST)", out, app)       # tests in French (APP_HEALTH_CHECK_LANG=fr)
+
 
 class MemoireDesPassages(EnvTest):
     """2.32 : --changes (comparaison avec le passage précédent), enregistrement en mode 600, alertes seulement en cas de changement."""

@@ -891,3 +891,9 @@ msgstr "{n} courriels refusés par le serveur SMTP dans les {days} derniers jour
 
 msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
 msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "Public name (ODOO_PUBLIC_HOST)"
+msgstr "Nom public (ODOO_PUBLIC_HOST)"
+
+msgid "not set in the configuration: web checks (HTTP, HSTS, TLS certificate) skipped - set it, or regenerate the file with --create-config"
+msgstr "absent de la configuration : vérifications web (HTTP, HSTS, certificat TLS) ignorées - le renseigner, ou régénérer le fichier avec --create-config"
