@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.262.20261213.212905"
+__version__ = "1.263.20261213.220104"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -10057,7 +10057,7 @@ def follow(cmd, people, resolver, options, output):
                 # 1.178: scheduled actions that ran around the slow requests (a cron that holds a lock or saturates PostgreSQL slows the pages)
                 low, high = min(slow_times) - 900, max(slow_times) + 60
                 rows = odoo_db._requete(bases[0], "SELECT floor(extract(epoch FROM lastcall)), COALESCE(cron_name::text, '') FROM ir_cron "
-                                                  f"WHERE active AND lastcall BETWEEN to_timestamp({int(low)}) AT TIME ZONE 'UTC' AND to_timestamp({int(high)}) AT TIME ZONE 'UTC' "
+                                                  f"WHERE active AND lastcall BETWEEN (to_timestamp({int(low)}) AT TIME ZONE 'UTC') AND (to_timestamp({int(high)}) AT TIME ZONE 'UTC') "
                                                   "ORDER BY lastcall LIMIT 10") or []
                 details["crons"] = [(float(r[0] or 0), odoo_db.nom_traduit(r[1])) for r in rows if len(r) >= 2]
             for path in pages_404[:10]:
