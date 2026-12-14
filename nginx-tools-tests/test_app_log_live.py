@@ -1250,8 +1250,8 @@ class AppLogLive(EnvTest):
             self.assertNotIn(absent, body)
         r = " ".join(out.split())
         self.assertIn("Pages introuvables (404) 2 pages, 3 réponses :", T(r))
-        self.assertIn("/absente ×2", T(r))
-        self.assertIn("/autre ×1", T(r))
+        self.assertIn("2 /absente", T(r))                # 1.266: count first, then the complete URL, alphabetical
+        self.assertIn("1 /autre", T(r))
 
     def test_avertissement_espace_disque_des_journaux(self):
         """[3] WARNING dans le flux quand la partition des journaux a moins de --disk-min Go libres ; --disk-min 0 : jamais."""

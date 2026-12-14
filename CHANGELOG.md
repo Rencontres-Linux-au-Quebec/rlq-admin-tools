@@ -2457,6 +2457,32 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.267.20261214.170000 - Language prefix ignored for removed pages; pages history (sitemap-historic, history file)
+
+- Title: a 404 on a page removed from the site is not an attack, in any language; the pages that existed are kept so that a removed page is never mistaken for a scanner.
+- Reason for the request: a French path in REMOVED_PAGES must cover the English and Spanish versions; a page removed from sitemap.xml must not be counted as a scan (risk of a ban of a visitor who uses an old link).
+- Changes:
+  - removed_page_key() ignores the language prefix (ISO 639-1 code only, same rule as sitemap_path): /en_CA/x and /es_ES/x match x.
+  - history_retired(), is_retired(): a page that existed (HISTORIC_PATHS) and is not in the current sitemap.xml is removed. The StatusBar (points, to-fix list) and Stats (unknown URL counter) use is_retired(). A page still in sitemap.xml stays important (gone_404).
+  - --sitemap-historic SOURCE (key SITEMAP_HISTORIC): sitemap of the pages that existed; http(s) address, local XML file, or text file (one URL or path per line).
+  - --sitemap-history-file FILE (key SITEMAP_HISTORY_FILE, default /var/lib/app-log-live/sitemap-history.txt; off = not kept): every path read in sitemap.xml is added to it at each successful read (record_history, grows only, written through a temporary file); read again at each start. Not used when the sitemap is off (APP_LOG_LIVE_SITEMAP=off, --no-sitemap).
+  - Functions: load_history_file, save_history_file, record_history, read_history_source.
+  - Files: app-log-live.py, doc/en and doc/fr app-log-live.conf.example (two keys), doc/conf-history/app-log-live.history, nginx-tools-tests/test_app_log_live_historique.py (new).
+- Bugs fixed: none.
+- Guards and edge cases: a write error of the history file is shown once and the run goes on (memory only); a bad --sitemap-historic stops the program at start with its reason (parser error); the two-letter language rule keeps /ev/ a normal path; a 404 on a page in REMOVED_PAGES or in the history never counts as a scan, so an address asking such pages is not proposed for a ban.
+- Checks: test_app_log_live_historique (10 tests: prefix, history, XML and text sources, growing file, reread at start); test_app_log_live_404_retires, test_app_log_live_liste_404, test_app_log_live_services, test_app_log_live_deux_pourcentages; test_i18n; test_config_defaut.
+- Action required from the user: to keep a history, the directory /var/lib/app-log-live must be writable by the user who runs the program (root under the timer). Optional: give a historic sitemap with --sitemap-historic or SITEMAP_HISTORIC if you have one.
+
+### 1.266.20261214.161404 - 404 list of the summary: complete URLs, alphabetical, one per line
+
+- Title: the list of the 404 pages in the summary shows every URL in full, sorted alphabetically (case ignored), one per line, with its number of answers in front.
+- Reason for the request: the list was shortened in the middle with "…" and sorted by number of answers, so the URLs were hard to read and to copy.
+- Changes: new function not_found_lines(counts) (format "count  URL", count in bold cyan, URL in the warning color); the summary block "Pages not found (404)" uses it. Files: app-log-live.py, nginx-tools-tests/test_app_log_live_liste_404.py (new).
+- Bugs fixed: none.
+- Guards and edge cases: no truncation of long URLs (queries included); equal URLs in different case are kept apart and sorted stably; the header line and the filter --not-found are unchanged.
+- Checks: nginx-tools-tests/test_app_log_live_liste_404.py (4 tests).
+- Action required from the user: none.
+
 ### 1.265.20261214.144838 - A 429 on the Odoo web client of a member is a problem to fix, not an attack
 
 - Title: the 429 answered to the Odoo web client from a page of the site are no longer counted as attacks.

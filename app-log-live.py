@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.265.20261214.144838"
+__version__ = "1.267.20261214.170000"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -261,7 +261,7 @@ UNDERLINE_DEFAULT = 10                                                # --underl
 
 
 SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime", _chime_config), "DNS_MAX_TRUNCATE": ("dns_max_truncate", int), "EXCLUDE_IP": ("exclude_ip", _comma_list), "EXPORT_AI": ("export_ai", str), "ACK_DAYS": ("ack_days", int), "COUNTRY": ("country", _comma_list), "EXCLUDE_COUNTRY": ("exclude_country", _comma_list), "UTC": ("utc", bool), "NO_HOSTNAME": ("no_hostname", bool), "NO_HTML_JOURNAL": ("no_html_journal", bool),
-                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
+                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
                  "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
@@ -5230,17 +5230,92 @@ DISABLED_URI_CONF = "/etc/nginx/snippets/uri-desactivees.conf"               # 1
 NGINX_LOG_DIR = "/var/log/nginx"                                             # 1.143 --log-chk-sitemap: the nginx access logs (current and rotated, .gz)
 DISABLED_RE = None                                                           # 1.143: the paths refused on purpose (set by main); None: none
 REMOVED_PAGES = frozenset()                                                  # 1.258: the pages removed from the site on purpose (REMOVED_PAGES of the configuration, set by main)
+HISTORIC_PATHS = frozenset()                                                 # 1.267: paths of the pages that existed (--sitemap-historic, --sitemap-history-file), set by main and by record_history()
+SITEMAP_HISTORY_FILE = None                                                  # 1.267: file where every path ever seen in the sitemap is kept (set by main); None: not kept
+SITEMAP_HISTORY_FILE_DEFAUT = "/var/lib/app-log-live/sitemap-history.txt"    # 1.267: default of --sitemap-history-file (off = not kept)
+HISTORY_WARNED = [False]                                                     # 1.267: the write error of the history file is shown once
 
 
 def removed_page_key(url):
-    """1.258: the path of a URL in the form of REMOVED_PAGES: no query, unescaped, no trailing slash (except "/")."""
-    return unquote(url.split("?", 1)[0]).rstrip("/") or "/"
+    """1.258: the path of a URL in the form of REMOVED_PAGES: no query, unescaped, no trailing slash (except "/").
+    1.267: no language prefix either (/en_CA/, /es_ES/, /es/...: the same rule as sitemap_path): a page removed in French is removed in every language."""
+    path = unquote(url.split("?", 1)[0]).rstrip("/")
+    m = LANGUAGE_PREFIX_RE.match(path)
+    if m and m.group(0)[1:3] in ISO_639_1:
+        path = path[m.end():]
+    return path or "/"
 
 
 def is_removed(url):
     """1.258: True when the URL is a page removed from the site on purpose (REMOVED_PAGES): a 404 there is a page to fix on the site,
     not an attack, not counted in the health."""
     return bool(REMOVED_PAGES) and removed_page_key(url) in REMOVED_PAGES
+
+
+def history_retired(url):
+    """1.267: True when the page existed (HISTORIC_PATHS: sitemap-historic or the history file) and is NOT in the current sitemap.xml:
+    it was removed from the site, so a 404 there is a page to fix, not an attack (an address that asks it is not a scanner)."""
+    if not HISTORIC_PATHS or removed_page_key(url) not in HISTORIC_PATHS:
+        return False
+    return not (SITEMAP is not None and SITEMAP.paths is not None and SITEMAP.listed(url))
+
+
+def is_retired(url):
+    """1.267: a 404 on this URL is a page removed from the site (REMOVED_PAGES or history): to fix on the site, no points."""
+    return is_removed(url) or history_retired(url)
+
+
+def load_history_file(path):
+    """1.267: the paths kept in the history file (one per line); missing or unreadable: empty (the program starts anyway)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return {line.strip() for line in f if line.strip() and not line.startswith("#")}
+    except OSError:
+        return set()
+
+
+def save_history_file(path, keys):
+    """1.267: writes the history file in full (sorted, one path per line), through a temporary file: a crash never leaves half of it."""
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("# app-log-live: every page path seen in the sitemap (kept, never removed). One path per line.\n")
+        f.write("\n".join(sorted(keys)) + "\n")
+    os.replace(tmp, path)
+
+
+def record_history(paths):
+    """1.267 (--sitemap-history-file): every path read in the sitemap is added to HISTORIC_PATHS and to the history file (never removed)."""
+    global HISTORIC_PATHS
+    new = {removed_page_key(sitemap_path(p)) for p in paths} - HISTORIC_PATHS      # a full address or a path: the same key
+    if not new:
+        return
+    HISTORIC_PATHS = HISTORIC_PATHS | frozenset(new)
+    if SITEMAP_HISTORY_FILE:
+        try:
+            save_history_file(SITEMAP_HISTORY_FILE, HISTORIC_PATHS)
+        except OSError as problem:
+            if not HISTORY_WARNED[0]:
+                HISTORY_WARNED[0] = True
+                eprint(f"WARNING: sitemap history not saved in {SITEMAP_HISTORY_FILE}: {problem} (kept in memory for this run; --sitemap-history-file off to stop)")
+
+
+def read_history_source(source):
+    """1.267 (--sitemap-historic SOURCE): the page paths of a sitemap (http or https address, or a local XML file) or of a text file (one URL or
+    path per line; a line starting with # is a comment)."""
+    if re.match(r"https?://", source, re.I):
+        return {removed_page_key(p) for p in Sitemap(source, start=False).read(source, 0)}
+    with open(source, "rb") as f:
+        data = f.read(SITEMAP_MAX_BYTES + 1)
+    if len(data) > SITEMAP_MAX_BYTES:
+        raise ValueError("file too large")
+    if data.lstrip()[:1] == b"<":
+        root = ET.fromstring(data)
+        locs = [(el.text or "").strip() for el in root.iter() if el.tag.rsplit("}", 1)[-1] == "loc"]
+        return {removed_page_key(sitemap_path(loc)) for loc in locs if loc}
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    return {removed_page_key(sitemap_path(line.strip())) for line in lines if line.strip() and not line.lstrip().startswith("#")}
 
 
 def status_style(code, url):
@@ -5311,6 +5386,7 @@ class Sitemap:
             try:
                 paths = self.read(self.url, 0)
                 self.paths, self.error, self.read_at = frozenset(paths), None, time.time()
+                record_history(self.paths)                       # 1.267: every page ever listed is kept (--sitemap-history-file)
                 wait = SITEMAP_REFRESH_S
             except Exception as problem:                      # network, HTTP, XML: the dashboard keeps running, the reason is shown in the health
                 self.error = str(problem) or problem.__class__.__name__
@@ -5947,6 +6023,8 @@ class Stats:
                 pass                                                            # 1.206: counted apart (preview_404), not with the "attacks"
             elif is_disabled(url):                                                # 1.143: refused on purpose by our configuration: neither important nor an attack
                 self.disabled_404[url] += 1
+            elif is_retired(url):                                                 # 1.267: removed (REMOVED_PAGES or history): to fix on the site, never an unknown URL (scan)
+                pass
             elif SITEMAP is not None and SITEMAP.paths is not None:             # 1.142: listed in the sitemap = important; any other = never existed
                 (self.gone_404 if SITEMAP.listed(url) else self.unknown_404)[url] += 1
         total = line_duration(L)                                                 # 1.169: a line merged by --log-merge keeps the Odoo times
@@ -6533,7 +6611,7 @@ class Stats:
                 blocks.append((9, f"  {caption} : {none_found()}."))
         if self.not_found and self.list_404:
             blocks.append((1, color_code(STYLES["url_warning"], " Pages not found (404) ") + f" {len(self.not_found)} pages, {sum(self.not_found.values())} responses:"))
-            blocks.extend((1, f"      {short_url(u, 100)} ×{n}") for u, n in self.not_found.most_common())
+            blocks.extend((1, text_line) for text_line in not_found_lines(self.not_found))      # 1.266: complete URLs, alphabetical, one per line
         if self.slowest:
             if self.slow_requests:
                 more = max(self.slow_requests)
@@ -6579,6 +6657,13 @@ class Stats:
         if level < LEVEL_MAX:
             res.append(color_code(STYLES["title"], f"  Level {level} out of {LEVEL_MAX}") + " — keys 1 to 9 for more or less detail (9 = everything)")
         return res + (list(people) if level >= 5 else []) + (list(extras) if level >= 9 else [])
+
+
+def not_found_lines(counts):
+    """1.266: the summary list of the 404 pages: complete URLs (no shortening), in alphabetical order (case ignored), one per line, with the
+    number of answers in front. counts: {URL: number of 404 answers}."""
+    return [f"      {color_code('1;36', f'{n:>6}')}  {color_code(STYLES['url_warning'], url)}"
+            for url, n in sorted(counts.items(), key=lambda kv: (kv[0].lower(), kv[0]))]
 
 
 def advisor_facts(stats):
@@ -7670,7 +7755,7 @@ class StatusBar:
                     if is_disabled(request.group(1)):                                 # 1.143: refused on purpose: no penalty
                         self.disabled_404 += 1
                         counted = False
-                    elif is_removed(request.group(1)):                               # 1.258: removed on purpose (REMOVED_PAGES): a page to fix on the site, no points
+                    elif is_retired(request.group(1)):                               # 1.258/1.267: removed on purpose (REMOVED_PAGES) or existed and gone: a page to fix on the site, no points
                         self.removed_404 += 1
                         self.note_maintenance(L, request.group(1), "removed")
                         problem = counted = False
@@ -11137,7 +11222,7 @@ MENU_ENTREES = [
 
 
 def main():
-    global VERBOSE, NAME_WIDTH, NAME_TRUNCATE, COLOR, TIME_UTC, SITEMAP, DISABLED_RE, REMOVED_PAGES, THEME_MODULE
+    global VERBOSE, NAME_WIDTH, NAME_TRUNCATE, COLOR, TIME_UTC, SITEMAP, DISABLED_RE, REMOVED_PAGES, THEME_MODULE, HISTORIC_PATHS, SITEMAP_HISTORY_FILE
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
         description="Real-time application log: local ISO time without duplicates, each IP address replaced by the name of the person already signed in (otherwise DNS name, otherwise owner of the address block), presence of people, colors.")
     parser.add_argument("--app", metavar="NAME", help="Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected automatically by default")
@@ -11300,6 +11385,13 @@ def main():
     parser.add_argument("--report-err", action="store_true",
                         help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--service", default=None, help="Systemd unit to follow (default: detected)")
+    parser.add_argument("--sitemap-historic", default=None, metavar="SOURCE",
+                        help="Sitemap of the pages that existed (http or https address, local XML file, or text file with one URL or path per line; "
+                             "also SITEMAP_HISTORIC): a 404 on one of them that is no longer in sitemap.xml is a page removed from the site (to fix, "
+                             "no points, no scan)")          # 1.267
+    parser.add_argument("--sitemap-history-file", default=SITEMAP_HISTORY_FILE_DEFAUT, metavar="FILE",
+                        help="File where every page path ever seen in sitemap.xml is kept (grows only, read at each start): same effect as "
+                             "--sitemap-historic; off = not kept (also SITEMAP_HISTORY_FILE)")          # 1.267
     parser.add_argument("--sitemap", default=None, metavar="URL",
                         help="Odoo sitemap.xml (http or https address; default: SITEMAP of the configuration, otherwise the site built into the program): the 404 pages listed in it are important pages that no "
                              "longer exist (counted in the health); the other 404 pages never existed (attacks: not counted); the paths refused on purpose by "
@@ -11510,6 +11602,15 @@ def main():
         return 0
     DISABLED_RE = disabled_uri_re()                                   # 1.143: the paths refused on purpose (--disable-uri)
     REMOVED_PAGES = frozenset(removed_page_key(page) for item in (args.removed_pages or []) for page in item.split(",") if page.strip())     # 1.258
+    hist_file = (args.sitemap_history_file or "").strip()                                 # 1.267: the history of the sitemap (off = not kept)
+    if hist_file and hist_file.lower() not in ("off", "no", "0") and not args.no_sitemap and not SITEMAP_OFF_BY_ENV:
+        SITEMAP_HISTORY_FILE = hist_file
+        HISTORIC_PATHS = frozenset(load_history_file(hist_file))
+    if (args.sitemap_historic or "").strip():                                             # 1.267: an older sitemap (file or address)
+        try:
+            HISTORIC_PATHS = HISTORIC_PATHS | frozenset(read_history_source(args.sitemap_historic.strip()))
+        except Exception as problem:
+            parser.error(f"--sitemap-historic: {problem or problem.__class__.__name__}")
     if args.log_chk_sitemap:                                          # 1.143: report of the 404 answers in the sitemap, then exits
         report_lines, report_code = sitemap_report(args.sitemap or DEFAULT_SITEMAP_URL, days=args.days)
         for text_line in report_lines:

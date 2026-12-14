@@ -134,6 +134,11 @@
 #SERVICE=
 # --sitemap : adresse du sitemap.xml d'Odoo (vide = celle du site détecté)
 #SITEMAP=
+# --sitemap-historic (1.267) : sitemap des pages qui ont existé : adresse http(s), fichier XML local ou fichier texte (une URL ou un chemin par ligne).
+# Un 404 sur une de ces pages qui n'est plus dans sitemap.xml est une page retirée du site (à corriger, sans point, sans balayage). Vide = aucun.
+#SITEMAP_HISTORIC=
+# --sitemap-history-file (1.267) : fichier où sont gardés tous les chemins vus dans sitemap.xml (il ne fait que grandir). Défaut : /var/lib/app-log-live/sitemap-history.txt ; off = non gardé.
+#SITEMAP_HISTORY_FILE=/var/lib/app-log-live/sitemap-history.txt
 # --slow : secondes (défaut : 5 secondes ; 0 = désactivé)
 #SLOW=5
 # --status-every : barre d'état après toutes les N lignes affichées (0 = jamais ; vide = automatique, les deux tiers de la hauteur du terminal ; touche Z à la volée)
