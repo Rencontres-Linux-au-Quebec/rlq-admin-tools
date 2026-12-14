@@ -685,6 +685,47 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertEqual(rc, 0, out + err)
         self.assertIn("versions des modules illisibles", out)
 
+    def pg_etats(self, etats):
+        """2.17: PostgreSQL that answers "name|state" for the query of the module states, 0 for every other query."""
+        lignes = "\\n".join(f"{n}|{e}" for n, e in etats.items())
+        return self.write("pg-etats.sh", "#!/bin/bash\ncase \"$*\" in *ir_module_module*) printf '" + lignes + "\\n' ;; *) echo 0 ;; esac\n", 0o755)
+
+    def test_217_module_non_installe_est_installe(self):
+        """2.17 (2026-12-14: rlq_web_dialog_size_fix stayed uninstalled 3 weeks): a module of the patterns not installed in the database is
+        installed (-i) in the same command as the update (-u) of the installed ones; --no-install and INSTALL_MISSING=no: never."""
+        self.write("odoo/custom/rlq_off/__manifest__.py", "{'name': 'Off', 'installable': False}\n")
+        self.write("odoo/custom/rlq_casse/__manifest__.py", "{}\n")
+        pg = self.pg_etats({"rlq_survey_report": "installed", "rlq_off": "uninstalled", "rlq_casse": "uninstallable"})   # rlq_autre: absent
+        rc, out, err = self.lancer(ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 0, out + err)
+        odoo = [l for l in self.appels() if l.startswith("odoo ")][0]
+        self.assertIn("-u rlq_survey_report ", odoo)
+        self.assertIn("-i rlq_autre ", odoo)
+        self.assertNotIn("rlq_off", odoo)                         # installable False: left as it is
+        self.assertNotIn("rlq_casse", odoo)                       # uninstallable: neither
+        self.assertIn("À installer :", out)
+        self.assertIn("uninstallable", out)
+        os.remove(self.log)
+        rc, out, err = self.lancer("--no-install", ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 0, out + err)
+        odoo = [l for l in self.appels() if l.startswith("odoo ")][0]
+        self.assertNotIn(" -i ", odoo)
+        self.assertIn("-u rlq_survey_report ", odoo)
+        os.remove(self.log)
+        self.write("etc/odoo-update-module.conf", "INSTALL_MISSING=non\n")
+        rc, out, err = self.lancer(ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn(" -i ", [l for l in self.appels() if l.startswith("odoo ")][0])
+
+    def test_217_etat_illisible_mise_a_jour_seulement(self):
+        """2.17: the default test PostgreSQL answers "0" (not "name|state"): update only, as before, never an installation on a guess."""
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        odoo = [l for l in self.appels() if l.startswith("odoo ")][0]
+        self.assertNotIn(" -i ", odoo)
+        self.assertIn("rlq_autre", odoo)
+        self.assertIn("réponse inattendue", out)
+
     def test_136_module_server_wide_jamais_dans_u(self):
         """1.36 : module server-wide de l'archive (post_load) non installé dans la base : décompressé, gardé dans la copie, jamais dans -u ;
         la commande qui l'active est affichée ; archive avec ce seul module : aucune mise à jour dans la base, redémarrage quand même."""
