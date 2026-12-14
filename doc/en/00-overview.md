@@ -26,10 +26,15 @@
 | `pve-security-audit.py` | python | on a Proxmox host: security and update audit of the host, the running containers and the running VMs, with a verdict per machine (update recommended or systems up to date) | yes |
 | `system-hardening.sh` | bash | operating system hardening (Proxmox host, VM, LXC container): security updates (unattended-upgrades), audit (auditd), file integrity (AIDE), daily summary by e-mail | `--update` only |
 | `admin-menu.sh` | bash | single menu for the administration programs (those with `--menu`), graphical with dialog or text | no (the programs it starts ask for their own rights) |
-| `collect-all-advise.sh` | bash | daily report: gathers the reports and logs of the Odoo and BigBlueButton guests, anonymised | root |
+| `collect-all-advise.sh` | bash | daily report: gathers the reports and logs of the Odoo, BigBlueButton and YunoHost guests, anonymised | root |
 | `nginx-link-page.sh` | bash | public link pages on the Odoo site, built from one configuration file, with statistics and access groups | root for `--update` and passwords |
 | `odoo-sql-maint.sh` | bash | maintenance SQL queries for an Odoo database (push keys, orphan tables, Odoo backups, XSS traces) | PostgreSQL account; `--yes` for destructive queries on production |
 | `yunohost-check.sh` | bash | functional tests of the YunoHost applications, internal or external, with reference and comparison | root in internal mode |
+| `attack-daily-report.py` | python | daily attack report, from the firewall down to the application, with recommendations (`--advise`) | partly; root to read everything |
+| `linux-scores.py` | python | daily health score of the Linux servers | partly |
+| `sqli-investigate.py` | python | investigation of the SQL injection attempts (read-only) | partly |
+| `rlq.sh` | bash | everyday commands of the suite: installation, update (`--fetch`), configuration merge, programs that apply | `--install`: root; `--fetch`: write access to the folder of the suite |
+| `rlq-role-run.sh` | bash | the only program the sudo roles may run as root, with actions of fixed options (ban, lift, investigate, harden) | run through sudo by role |
 
 Shared components live in `apps/` (profile detection, report generator, i18n, anonymizer, RDAP/whois, IP cache, mail...). They are internal: do not run them directly except `apps/_anonymiser.py` (a filter).
 

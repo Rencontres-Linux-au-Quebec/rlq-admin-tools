@@ -28,6 +28,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.169.20261214.090657 - Every program listed in the overview pages
+
+- Title: the tables of programs of doc/fr/00-overview.md and doc/en/00-overview.md list every program of the repository, and a test keeps them complete.
+- Reason for the request: the administrator noticed that attack-daily-report.py was missing from doc/fr/00-overview.md and asked whether others were missing.
+- Changes: doc/fr/00-overview.md: attack-daily-report.py, rlq.sh and rlq-role-run.sh added, odoo-sql-maint renamed odoo-sql-maint.sh, collect-all-advise.sh also collects YunoHost; doc/en/00-overview.md: attack-daily-report.py, linux-scores.py, sqli-investigate.py, rlq.sh and rlq-role-run.sh added, same collect-all-advise.sh change; nginx-tools-tests/test_conventions.py: class ApercuDesProgrammes; doc/nginx-tools.version.
+- Bugs fixed: symptom: programs absent from the overview (fr: 4, en: 5). Diagnosis: the tables are written by hand and nothing checked them. Correction: the missing rows, and a test that fails when a *.py or *.sh of the repository root has no row in either table.
+- Guards and edge cases: the test looks for the row form of each language ("| [name](" in French, "| `name` |" in English), not for a mere mention in the text; rlq.sh and rlq-role-run.sh have no page of their own: their rows link to 32-installation-git.md and 15-permissions-and-security.md.
+- Checks performed: test_conventions.ApercuDesProgrammes OK (on the pages of main it lists the 4 + 5 missing programs); build_docs.py --check (68 pages); ruff E9,F clean.
+- Action required: none.
+
 ### 1.168.20261213.191403 - odoo-sql-maint.sh --config-merge found its model
 
 - Title: --config-merge of odoo-sql-maint.sh looks for the model under the name odoo-sql-maint.

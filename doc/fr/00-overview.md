@@ -30,7 +30,8 @@
 | [app-health-check.py](05-app-health-check.md) | santé de nginx et de l'application (sondes, TLS, fichiers sensibles, courriel) | en partie |
 | [app-log-check.py](06-app-log-check.md) | analyse du journal systemd d'Odoo | en partie |
 | [app-log-live.py](07-app-log-live.md) | journal d'Odoo, BBB ou YunoHost en temps réel, avec noms, pays et bannissements | en partie |
-| [collect-all-advise.sh](28-collect-all-advise.md) | rapport quotidien : rassemble les rapports et les journaux des invités Odoo et BBB, anonymisés | root |
+| [attack-daily-report.py](33-attack-daily-report.md) | rapport quotidien des attaques, du pare-feu jusqu'à l'application, avec recommandations (`--advise`) | en partie ; root pour tout lire |
+| [collect-all-advise.sh](28-collect-all-advise.md) | rapport quotidien : rassemble les rapports et les journaux des invités Odoo, BigBlueButton et YunoHost, anonymisés | root |
 | [host-perf-audit.py](18-host-perf-audit.md) | ce qui limite les performances d'un hôte Proxmox | root |
 | [linux-scores.py](21-linux-scores.md) | pointage quotidien de santé des serveurs Linux | en partie |
 | [nginx-hardening.sh](01-nginx-hardening.md) | audit et installation du serveur nginx, pare-feu, Odoo, fail2ban | lecture ; modifications : root ou rôle |
@@ -40,12 +41,14 @@
 | [odoo-chat-post.py](12-odoo-chat-post.md) | canaux d'alerte Discuss et compte robot restreint | oui |
 | [odoo-docs.py](17-odoo-docs.md) | publie cette documentation dans Odoo ou en Markdown | oui |
 | [odoo-mail-retry.py](11-odoo-mail-retry.md) | liste et renvoie les courriels d'Odoo en échec | root |
-| [odoo-sql-maint](29-odoo-sql-maint.md) | requêtes de maintenance SQL d'une base Odoo (clés push, tables orphelines, sauvegardes, traces XSS) | compte PostgreSQL ; `--yes` pour les requêtes destructives en production |
+| [odoo-sql-maint.sh](29-odoo-sql-maint.md) | requêtes de maintenance SQL d'une base Odoo (clés push, tables orphelines, sauvegardes, traces XSS) | compte PostgreSQL ; `--yes` pour les requêtes destructives en production |
 | [odoo-update-module.sh](09-odoo-update-module.md) | mise à jour contrôlée de modules Odoo | `--dry-run` ; le reste : root |
 | [odoo-warmup.py](10-odoo-warmup.md) | préchauffe les caches d'Odoo après un redémarrage | oui |
 | [pve-config-sync.py](22-pve-config-sync.md) | fichiers communs de `/etc/default` vers les invités Proxmox | root |
 | [pve-watch.py](23-pve-watch.md) | vue d'ensemble d'un Proxmox et de ses invités | root |
 | [pve-security-audit.py](24-pve-security-audit.md) | audit de sécurité et de mises à jour de l'hôte Proxmox, des conteneurs et des VM en marche, avec un verdict par machine | root |
+| [rlq.sh](32-installation-git.md) | commandes de tous les jours de la suite : installation, mise à jour (`--fetch`), fusion des configurations, programmes applicables | `--install` : root ; `--fetch` : droits d'écriture sur le dossier de la suite |
+| [rlq-role-run.sh](15-permissions-and-security.md) | seul programme que les rôles sudo peuvent lancer en root, avec des actions aux options fixes (bannir, lever, enquêter, durcir) | lancé par sudo selon le rôle |
 | [rlq_survey_report](14-rlq_survey_report.md) | module Odoo des sondages et des rapports | selon les groupes Odoo |
 | [sqli-investigate.py](20-sqli-investigate.md) | enquête sur les injections SQL (lecture seule) | en partie |
 | [sync-crowdsec-blocklist.sh](03-sync-crowdsec-blocklist.md) | liste communautaire CrowdSec dans le pare-feu | `--dry-run` ; le reste : root |
