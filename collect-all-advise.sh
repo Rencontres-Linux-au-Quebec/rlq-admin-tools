@@ -8,7 +8,7 @@
 # Full text: https://www.gnu.org/licenses/agpl-3.0.html
 # ========================================================================================================================
 #
-# collect-all-advise.sh - run on the Proxmox host. On every running guest whose name matches --name (BigBlueButton and Odoo by
+# collect-all-advise.sh - run on the Proxmox host. On every running guest whose name matches --name (BigBlueButton, Odoo and YunoHost by
 # default), it runs "app-log-live.py --advise --days N --export-ai FILE": the LXC containers with pct exec, the virtual
 # machines with ssh (sudo). The Markdown reports are copied into DEST/STAMP/, then archived in one file:
 #   DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz   (only the *.md reports; read with: tar -tJf FILE)
@@ -30,7 +30,7 @@
 #   --install-timer              install the systemd service and timer: run every day at TIMER_TIME (root)
 #   --lang fr|en                 language of the messages (default: LANGUAGE of the configuration file, then LC_ALL / LC_MESSAGES / LANG)
 #   --lxc-logs                   the logs of our programs of EVERY running LXC container, copied as they are (default; --no-lxc-logs: none)
-#   --name REGEX                 only the guests whose name matches REGEX (default: bbb|odoo)
+#   --name REGEX                 only the guests whose name matches REGEX (default: bbb|odoo|yuno)
 #   --no-anonymize               keep the real addresses, e-mails and names in the reports
 #   --no-archive                 no archive: only the folder of the reports
 #   --no-attack-report           no attack report with recommendations in the guests
@@ -81,7 +81,7 @@
 #   LANGUAGE=fr                 fr or en: language of the messages AND of the reports (--lang)
 #   TIMER=no                    yes or no: a systemd timer runs the collection every day (--install-timer)
 #   TIMER_TIME=03:30            time of the daily run, HH:MM (local time of the host)
-#   NAME_REGEX=bbb|odoo         guests to collect (--name)
+#   NAME_REGEX=bbb|odoo|yuno    guests to collect (--name)
 #   PROGRAM=/opt/rlq-admin-tools/app-log-live.py   program on the guests (--program)
 #   SSH_USER=root               account of the virtual machines (--ssh-user)
 #   VM_HOST_<VMID>=ADDRESS      ssh address of a virtual machine, for example VM_HOST_201=10.0.0.21
@@ -92,7 +92,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.37.20261213.210039"
+readonly SCRIPT_VERSION="1.38.20261213.220414"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -236,7 +236,7 @@ creer_config() {
     dest="$(dest_defaut)"
     prog="/opt/rlq-admin-tools/app-log-live.py"
     ssh_user="root"
-    regex="bbb|odoo"
+    regex="bbb|odoo|yuno"
     jours=2
     choisir_langue "${args[@]}"
     if [[ -z "${COLLECT_NO_PROMPT:-}" ]] && { : </dev/tty; } 2>/dev/null; then interactif=1; fi   # COLLECT_NO_PROMPT=1: never ask (tests, cron)
@@ -307,7 +307,7 @@ DAYS=$jours
 DEST=$dest
 # fr or en: language of the messages AND of the reports (given to app-log-live.py as APP_LOG_LIVE_LANG).
 LANGUAGE=$LANGUE
-# guests whose name matches this regular expression (bbb|odoo: BigBlueButton and Odoo; .* : every guest).
+# guests whose name matches this regular expression (bbb|odoo|yuno: BigBlueButton, Odoo and YunoHost; .* : every guest).
 NAME_REGEX=$regex
 # app-log-live.py on the guests.
 PROGRAM=$prog
@@ -373,7 +373,7 @@ aide() {
 --lang fr|en                 langue des messages et des rapports @@ language of the messages and the reports
 --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels @@ logs of our programs in EVERY running LXC container, copied as they are
 --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis) @@ interactive menu of the common operations (dialog if installed; terminal required)
---name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo) @@ only the guests whose name matches (default bbb|odoo)
+--name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo|yuno) @@ only the guests whose name matches (default bbb|odoo|yuno)
 --no-anonymize               garde les vraies adresses, courriels et noms @@ keep the real addresses, e-mails and names
 --no-archive                 pas d'archive : seulement le dossier @@ no archive: only the folder
 --no-attack-report           pas de rapport des attaques dans les invités @@ no attack report in the guests
@@ -804,7 +804,7 @@ installer_minuteur() {
     mkdir -p "$SYSTEMD_DIR"
     cat > "$SYSTEMD_DIR/$SCRIPT_NAME.service" <<UNIT
 [Unit]
-Description=collect-all-advise: --advise reports of the BigBlueButton and Odoo guests (configuration: /etc/default/$SCRIPT_NAME.conf)
+Description=collect-all-advise: --advise reports of the BigBlueButton, Odoo and YunoHost guests (configuration: /etc/default/$SCRIPT_NAME.conf)
 Wants=network-online.target
 After=network-online.target
 
@@ -1448,7 +1448,7 @@ fi
 DO_CHANGELOG=0; DO_HELP=0; DO_VERSION=0; DO_TIMER=""
 DAYS="${CFG[DAYS]:-2}"
 DEST="${CFG[DEST]:-$(dest_defaut)}"
-NAME_RE="${CFG[NAME_REGEX]:-bbb|odoo}"
+NAME_RE="${CFG[NAME_REGEX]:-bbb|odoo|yuno}"
 PROGRAM="${CFG[PROGRAM]:-/opt/rlq-admin-tools/app-log-live.py}"
 SSH_USER="${CFG[SSH_USER]:-root}"
 ANONYMIZE_OPT="--anonymize"

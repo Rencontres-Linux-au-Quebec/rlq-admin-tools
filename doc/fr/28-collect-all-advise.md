@@ -1,6 +1,6 @@
 # collect-all-advise.sh - rapport quotidien des programmes et des journaux
 
-Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tools et les journaux utiles des machines de l'équipe : serveurs Odoo et BigBlueButton (les invités Proxmox dont le nom correspond à `--name`), et, avec `--lxc-logs`, les journaux des conteneurs LXC en marche. Le résultat est un dossier de rapports, et une archive optionnelle.
+Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tools et les journaux utiles des machines de l'équipe : serveurs Odoo, BigBlueButton et YunoHost (les invités Proxmox dont le nom correspond à `--name`), et, avec `--lxc-logs`, les journaux des conteneurs LXC en marche. Le résultat est un dossier de rapports, et une archive optionnelle.
 
 - **Anonymisé par défaut** : adresses IP, courriels et noms sont remplacés par des pseudonymes. `--no-anonymize` garde les vraies valeurs ; à réserver à un usage interne.
 - **Enquête sur les injections SQL** : les preuves d'injection SQL dans chaque conteneur Odoo en marche sont collectées par défaut (`--no-sqli-evidence` pour les omettre).
@@ -29,7 +29,7 @@ sudo collect-all-advise.sh --help                              # toutes les opti
 
 - `--days N` : la fenêtre, de 1 à 366 jours (2 par défaut).
 - `--sqli-from` et `--sqli-to` : la fenêtre d'attaque pour les preuves SQL, en heure locale (par défaut, celle de `--days` jusqu'à maintenant).
-- `--name REGEX` : seulement les invités dont le nom correspond (`bbb|odoo` par défaut ; par exemple `bbb|odoo|yuno` pour inclure YunoHost).
+- `--name REGEX` : seulement les invités dont le nom correspond (`bbb|odoo|yuno` par défaut : BigBlueButton, Odoo et YunoHost ; `.*` pour tous).
 - `ATTACK_DAYS` (configuration) : la période du rapport des attaques, de 1 à 366 jours (30 par défaut), indépendante de `--days`.
 
 ## Planification quotidienne
@@ -60,7 +60,7 @@ Options (triées par ordre alphabétique) :
   --lang fr|en                 langue des messages et des rapports
   --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
-  --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo)
+  --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo|yuno)
   --no-anonymize               garde les vraies adresses, courriels et noms
   --no-archive                 pas d'archive : seulement le dossier
   --no-attack-report           pas de rapport des attaques dans les invités

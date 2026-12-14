@@ -29,7 +29,7 @@
 # Chemins ou motifs cherchés dans chaque LXC, séparés par des espaces (vide : liste par défaut du programme)
 #LXC_LOG_PATHS=
 # Machines analysées (expression régulière, .* pour toutes)
-#NAME_REGEX=bbb|odoo
+#NAME_REGEX=bbb|odoo|yuno
 # Dossiers git du code Odoo, séparés par des espaces (vide : dossier de travail d'odoo-bin en marche)
 #ODOO_GIT_DIRS=
 # odoo-sql-maint dans un conteneur Odoo
