@@ -28,6 +28,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.168.20261213.191403 - odoo-sql-maint.sh --config-merge found its model
+
+- Title: --config-merge of odoo-sql-maint.sh looks for the model under the name odoo-sql-maint.
+- Reason for the request: the command reported "Configuration par défaut introuvable : doc/fr/odoo-sql-maint.sh.conf.example".
+- Changes: odoo-sql-maint.sh 1.13 (the call to apps/_config.py passes --merge odoo-sql-maint, without .sh); doc/nginx-tools.version.
+- Bugs fixed: symptom: missing model file. Diagnosis: the call passed the program name with its extension, while the model and the configuration files use the stem (doc/LANG/odoo-sql-maint.conf.example, /etc/default/odoo-sql-maint.conf). Correction: the stem is passed.
+- Guards and edge cases: the configuration file names are unchanged.
+- Checks performed: ./odoo-sql-maint.sh --config-merge --config FILE on a copy of the model: exit 0, the old values kept (9), a backup written beside the file.
+- Action required: none.
+
 ### 1.167.20261213.183416 - CI: generated completions are not linted; job timeout 45 minutes
 
 - Title: the Python package workflow no longer fails on completions/, and the pytest run is not cancelled.
