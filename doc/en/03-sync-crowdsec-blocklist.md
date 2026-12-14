@@ -16,7 +16,7 @@ sync-crowdsec-blocklist.sh --blocked --top 20 # addresses actually dropped (fire
 sync-crowdsec-blocklist.sh --uninstall-cron        # remove cron, rules and ipsets
 ```
 
-`app-log-live.py` marks addresses present in these sets as `[banned: CrowdSec]` (a `nomatch` entry is an exception).
+`app-log-live.py` marks addresses present in these sets as `[banned: CrowdSec]` (a `nomatch` entry is an exception). At every synchronisation, the packets dropped since the previous one are appended to `/var/lib/sync-crowdsec-blocklist/blocked-daily.tsv` (date, packets, addresses): `attack-daily-report.py` reads it for its column `fw_blocked`, the packets blocked at the firewall each day.
 
 ## Options
 <!-- AIDE:DEBUT -->

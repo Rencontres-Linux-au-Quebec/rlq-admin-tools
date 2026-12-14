@@ -81,7 +81,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.44.20261213.163615"
+readonly SCRIPT_VERSION="1.45.20261214.085345"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -110,6 +110,11 @@ readonly CACHE_LIST="$STATE_DIR/last-list.txt"
 readonly CACHE_SHA="$STATE_DIR/last-list.sha256"
 readonly CACHE_COUNT="$STATE_DIR/last-list.count"      # 1.30: number of valid entries of the last ACCEPTED list (--max-drop)
 readonly BLOCKED_DB="$STATE_DIR/blocked-ips.tsv"
+# 1.45: packets blocked since the previous run, one line per run (date<TAB>packets<TAB>addresses), read by attack-daily-report.py
+# for its column fw_blocked; blocked-live.tsv keeps the counters of the active ipsets seen at the previous run (ip<TAB>packets).
+readonly DAILY_DB="$STATE_DIR/blocked-daily.tsv"
+readonly LIVE_DB="$STATE_DIR/blocked-live.tsv"
+readonly DAILY_DB_MAX_LINES=20000
 readonly DNS_CACHE_FILE="$STATE_DIR/noms-dns.tsv"      # 1.36: reverse DNS names of the displayed addresses (ip, epoch, name or "-")
 readonly LAST_SYNC_FILE="$STATE_DIR/last-sync"
 readonly FAILURE_FILE="$STATE_DIR/last-failure"   # consecutive failures in progress (erased at the first success)
@@ -417,6 +422,27 @@ accumulate_counters() {
         END { for (ip in cp) print ip, cp[ip], cb[ip], now, now }
     ' - "$BLOCKED_DB" > "$tmp"
     mv "$tmp" "$BLOCKED_DB"
+}
+
+# record_daily_blocked (1.45): appends to DAILY_DB the packets blocked since the previous run (growth of each counter of the active
+# ipsets since LIVE_DB), then keeps the current counters in LIVE_DB. A counter lower than the one kept (ipsets recreated: reboot,
+# version without counters) counts from zero. Called at every synchronisation, list changed or not; LIVE_DB is emptied after
+# an ipset exchange, which resets the counters. The date is the one of the run: the packets of an hour that crosses midnight go to
+# the day of the run.
+record_daily_blocked() {
+    local now current
+    now=$(date '+%Y-%m-%d %H:%M')
+    current=$( { read_counters "$IPSET_V4"; read_counters "$IPSET_V6"; } ) || true
+    mkdir -p "$STATE_DIR"
+    printf '%s\n' "$current" | awk -F'\t' -v OFS='\t' -v now="$now" -v live="$LIVE_DB" '
+        BEGIN { while ((getline line < live) > 0) { split(line, f, "\t"); if (f[1] != "") prev[f[1]] = f[2] } }
+        $1 != "" { d = $2 - (($1 in prev) ? prev[$1] : 0); if (d < 0) d = $2; if (d > 0) { packets += d; ips++ } }
+        END { print now, packets + 0, ips + 0 }
+    ' >> "$DAILY_DB" || return 0
+    printf '%s\n' "$current" | awk 'NF' > "$LIVE_DB.tmp.$$" && mv -f "$LIVE_DB.tmp.$$" "$LIVE_DB"
+    if (( $(wc -l < "$DAILY_DB") > DAILY_DB_MAX_LINES )); then
+        tail -n "$DAILY_DB_MAX_LINES" "$DAILY_DB" > "$DAILY_DB.tmp.$$" && mv -f "$DAILY_DB.tmp.$$" "$DAILY_DB"
+    fi
 }
 
 # Sauvegarde persistante (survie au redemarrage) via netfilter-persistent, si disponible et sans ufw. Retire
@@ -1190,6 +1216,7 @@ old_sha=""
 changed=0
 
 STEP=$((STEP + 1)); step "$STEP" "$TOTAL_STEPS" "Mise à jour des ipsets"
+record_daily_blocked          # 1.45: packets blocked since the previous run (attack-daily-report.py, column fw_blocked)
 if [[ "$USING_CACHE" != "1" && -n "$old_sha" && "$new_sha" == "$old_sha" ]] && set_exists "$IPSET_V4" && set_exists "$IPSET_V6"; then
     echo "      Liste identique à la précédente synchronisation — ipsets inchangés (compteurs conservés)."
     # Update from version 1.1: no last-change date known yet - we start from now.
@@ -1226,6 +1253,7 @@ else
     accumulate_counters
     swap_or_replace "$TMP_SET_V4" "$IPSET_V4" iptables
     swap_or_replace "$TMP_SET_V6" "$IPSET_V6" ip6tables
+    : > "$LIVE_DB"            # 1.45: the exchange reset the counters: the next run counts from zero
     changed=1
 
     mkdir -p "$STATE_DIR"

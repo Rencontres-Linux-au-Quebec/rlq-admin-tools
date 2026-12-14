@@ -45,7 +45,7 @@ elif a[0] == "list":
         sys.exit(0)
     if a[1] not in S: sys.exit(1)
     print("Members:")
-    for e, f in S[a[1]].items(): print(e + " packets 0 bytes 0" + (" nomatch" if f["nomatch"] else ""))
+    for e, f in S[a[1]].items(): print(e + " packets %d bytes %d" % (f.get("p", 0), 60 * f.get("p", 0)) + (" nomatch" if f["nomatch"] else ""))
 '''
 
 EQUIPE = ["11.126.46.49", "11.137.240.62"]
@@ -81,6 +81,38 @@ class SyncCrowdsec(EnvTest):
 
     def bloquee(self, ip):
         return self.run_cmd(["ipset", "test", "crowdsec-blocklist-v4", ip])[0] == 0
+
+    def paquets(self, valeurs):
+        """Sets the packet counters of the active ipset v4 (fake ipset: key "p" of each entry)."""
+        import json
+        with open(self.path("ipset.json")) as f:
+            base = json.load(f)
+        for ip, n in valeurs.items():
+            base["crowdsec-blocklist-v4"][ip]["p"] = n
+        with open(self.path("ipset.json"), "w") as f:
+            json.dump(base, f)
+
+    def journal_quotidien(self):
+        with open(self.path("state", "blocked-daily.tsv")) as f:
+            return [ligne.rstrip("\n").split("\t") for ligne in f]
+
+    @unittest.skipUnless(os.geteuid() == 0, "la synchronisation exige root")
+    def test_145_paquets_bloques_par_passage(self):
+        """1.45: each run appends the packets blocked since the previous run (growth of the counters), list changed or not;
+        the ipset exchange resets the counters and the next run counts from zero."""
+        self.ecrire_liste()
+        self.assertEqual(self.sync()[0], 0)
+        self.paquets({"198.51.0.1": 5, "198.51.0.2": 3})
+        self.assertEqual(self.sync()[0], 0)                       # same list: ipsets kept, counters kept
+        self.paquets({"198.51.0.1": 7, "198.51.0.2": 3})
+        self.assertEqual(self.sync()[0], 0)
+        self.ecrire_liste(extra=["203.0.113.9"])                   # new list: exchange, counters reset
+        self.assertEqual(self.sync()[0], 0)
+        self.paquets({"198.51.0.2": 4})
+        self.assertEqual(self.sync()[0], 0)
+        lignes = self.journal_quotidien()
+        self.assertEqual([l[1:] for l in lignes], [["0", "0"], ["8", "2"], ["2", "1"], ["0", "0"], ["4", "1"]])
+        self.assertRegex(lignes[0][0], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
 
     @unittest.skipUnless(os.geteuid() == 0, "la synchronisation exige root")
     def test_report_err_sur_un_echec_en_cours(self):

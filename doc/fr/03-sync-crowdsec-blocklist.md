@@ -38,7 +38,7 @@ sudo sync-crowdsec-blocklist.sh --uninstall-cron              # retire cron, rè
 
 ## Ce que voit l'équipe
 
-`app-log-live.py` marque les adresses présentes dans ces ensembles `[banni : CrowdSec]`. Pour lever une adresse bloquée par la liste CrowdSec, `sudo nginx-log-audit.sh --unban IP` ajoute une exception permanente à la liste de synchronisation : sans elle, la prochaine synchronisation la rebloquerait.
+`app-log-live.py` marque les adresses présentes dans ces ensembles `[banni : CrowdSec]`. À chaque synchronisation, les paquets rejetés depuis la synchronisation précédente sont ajoutés à `/var/lib/sync-crowdsec-blocklist/blocked-daily.tsv` (date, paquets, adresses) : `attack-daily-report.py` en tire sa colonne `fw_blocked`, les paquets bloqués au pare-feu chaque jour. Pour lever une adresse bloquée par la liste CrowdSec, `sudo nginx-log-audit.sh --unban IP` ajoute une exception permanente à la liste de synchronisation : sans elle, la prochaine synchronisation la rebloquerait.
 
 ## Guide par profil
 
