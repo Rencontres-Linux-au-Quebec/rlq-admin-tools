@@ -52,6 +52,15 @@ Après une mise à jour en échec, un démarrage raté ou des erreurs dans le jo
 
 Avant tout changement, les dossiers des modules sont copiés en `.tar.gz` dans `/var/backups/odoo-update-module` (les 10 dernières sont gardées).
 
+## Installer les modules nouveaux
+
+Un module des motifs (`rlq_*` par défaut) qui n'est pas encore installé dans la base est **installé** pendant la même opération, après la mise à jour des autres modules. Avant l'installation, le programme vérifie que toutes ses dépendances sont connues de la base ou présentes dans `addons_path` avec un manifeste installable. Si une dépendance manque, le module est laissé de côté et le programme indique laquelle.
+
+- L'installation a sa propre commande et son propre journal (`...-installation.log`).
+- Elle n'est jamais annulée par le retour arrière. Si elle échoue, les modules déjà mis à jour restent en service, le programme se termine avec le code 1 et indique le journal à lire.
+- `--i18n-overwrite` n'est transmis qu'à la mise à jour : un nouveau module n'a pas encore de traduction à remplacer.
+- `--no-install` (clé `INSTALL_MISSING=non`) interdit l'installation : seuls les modules déjà installés sont mis à jour.
+
 ## Liste des applications
 
 `--update-list` fait ce que fait le bouton *Mettre à jour la liste des applications* d'Odoo, **sans arrêter Odoo**. Il affiche ensuite les modules non installés dont le code n'est plus sur le disque : leur icône répond 404 dans le menu Applications. `--remove-missing` les retire de la base, après une confirmation.
@@ -151,6 +160,7 @@ Options (par ordre alphabétique) :
   --lang LANG                  langue d'affichage : en ou fr (défaut : LANGUAGE du fichier de configuration, sinon LC_ALL / LC_MESSAGES / LANG)
   --menu   menu interactif des opérations courantes (dialog si installé ; terminal requis)
   --module PATTERN             module à mettre à jour ; motif accepté (« rlq_* »), option répétable (défaut : MODULES, soit rlq_*)
+  --no-install                 ne jamais installer un module des motifs qui n'est pas encore dans la base (clé INSTALL_MISSING=non) ; sinon il est installé après la mise à jour des autres (voir « Installer les modules nouveaux »)
   --no-rollback                jamais de retour arrière automatique (clé ROLLBACK=non) ; sinon, après des erreurs (mise à jour, démarrage, journal du service),
                                les modules sont remis dans leur version d'avant (copie prise avant la décompression), mis à jour de nouveau, et Odoo redémarré
   --no-warmup                  ne pas préchauffer le cache d'Odoo après le redémarrage (clé WARMUP=non) ; sinon odoo-warmup.py charge les pages publiques,

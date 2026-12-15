@@ -25,6 +25,15 @@ Service: `erplibre*` or `odoo*` systemd unit (override `--service`). Database: t
 * **Rollback**: after a failed update, a failed start or errors in the log - and when this run replaced the code with `--zip` - the previous module folders are put back, updated again and Odoo restarted. On a terminal it asks first (Enter = yes); unattended (cron, systemd) it is automatic; `--no-rollback` (`ROLLBACK=non`) forbids it. The site never stays stopped.
 * **Ctrl+C** is answered at once, even during a 30-minute update; "yes" stops the update and restarts the service if it was running.
 
+## Installing new modules
+
+A module of the patterns (`rlq_*` by default) that is not yet installed in the database is **installed** in the same run, after the other modules are updated. Before the installation, the program checks that all its dependencies are known to the database or present in `addons_path` with an installable manifest. If a dependency is missing, the module is left out and the program names the missing one.
+
+- The installation has its own command and its own log (`...-installation.log`).
+- It is never rolled back. If it fails, the modules already updated stay in service, the program exits with code 1 and names the log to read.
+- `--i18n-overwrite` is only passed to the update: a new module has no loaded translation to replace yet.
+- `--no-install` (key `INSTALL_MISSING=no`) forbids the installation: only the modules already installed are updated.
+
 ## List of applications (`--update-list`)
 
 1.41: `--update-list` does what the button Apps > Update Apps List does (developer mode), **without stopping Odoo**: a separate `odoo shell`, under the account of the service, without HTTP, worker nor cron, calls `update_list()` then commits. It shows the number of modules updated and added, then the modules left **without code on the disk** (state "uninstallable"): their icon answers 404 when the Apps menu is opened. `--dry-run` shows the command without running it.
@@ -65,6 +74,7 @@ Options (in alphabetical order):
   --lang LANG                  display language: en or fr (default: LANGUAGE of the configuration file, else LC_ALL / LC_MESSAGES / LANG)
   --menu   interactive menu of the common operations (dialog if installed; terminal required)
   --module PATTERN             module to update; pattern accepted (« rlq_* »), repeatable option (default: MODULES, i.e. rlq_*)
+  --no-install                 never install a module of the patterns that is not yet in the database (key INSTALL_MISSING=no); otherwise it is installed after the other modules are updated (see « Installing new modules »)
   --no-rollback                never an automatic rollback (key ROLLBACK=no); otherwise, after errors (update, start, service log),
                                the modules are put back in their previous version (copy taken before unpacking), updated again, and Odoo restarted
   --no-warmup                  do not warm up Odoo's cache after the restart (key WARMUP=non); otherwise odoo-warmup.py loads the public pages,

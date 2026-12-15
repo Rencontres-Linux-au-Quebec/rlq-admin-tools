@@ -35,6 +35,8 @@ Les condensés d'AIDE sont réduits à SHA-512 : pour détecter un fichier modif
 
 Dans un conteneur LXC non privilégié, l'audit du noyau ne peut pas tourner : le noyau appartient à l'hôte. Le programme met alors en place les mises à jour automatiques, AIDE et le sommaire quotidien, et indique que l'audit se fait sur l'hôte. Sur l'**hôte Proxmox**, `--update` écrit aussi des surveillances des fichiers sensibles de chaque conteneur en marche (`AUDIT_WATCH_CONTAINERS=no` pour les laisser de côté). Après le redémarrage d'un conteneur, relancer `--update` sur l'hôte.
 
+> **Attention** : `--collect-account` donne au compte de collecte un `sudo` sans mot de passe (`NOPASSWD: ALL`). Son seul verrou est la clé SSH de ce compte : qui détient cette clé obtient root sans mot de passe sur la VM. Ne donner cette clé qu'à la collecte de `collect-all-advise.sh`, la protéger comme un accès root et la retirer dès que la collecte n'est plus nécessaire.
+
 ## Options avancées (root ou rôle sudo)
 
 ```bash
