@@ -7630,6 +7630,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.22.20261214.222113 - Status of every module of the archives in the final list, server-wide module included
+
+- Title: the list of the installed modules shows the modules of the --zip archives first, each with its status, and flags a server-wide module that is not active.
+- Reason for the request: 2026-12-14, DEV run of 2.21: "3 modules installés" but the list of the installed modules showed only the 10 most recently modified modules; the module event_raffle was there, but the modules of the archives that were not updated and the server-wide module rlq_preload_statics were not listed with their status; one module was not activated and its status was not shown.
+- Changes: odoo-update-module.sh, afficher_versions: the list has two parts. "Modules de cette mise à jour" lists every module of the archives (ZIP_MODULES), the updated modules, the modules to install and the server-wide modules, sorted by name, each with its status: (nouveau), (mis à jour), (inchangé), (non installé : état), or for a server-wide module (activé : dans server_wide_modules) or (NON ACTIVÉ : absent de server_wide_modules). "Autres modules récemment modifiés" lists the 10 most recently modified other modules, as before. The header line becomes "Versions des modules (base X) : Odoo Y". The server_wide_modules key is read from the Odoo configuration (odoo_conf_valeur). The em dash of this header is replaced by a colon (convention section 1). SCRIPT_VERSION set to 2.22.20261214.222113. nginx-tools-tests/test_odoo_update_module.py: test_versions_avant_et_apres adapted to the new header; new test test_222_modules_de_l_archive_et_server_wide_avec_statut.
+- Bugs fixed: symptom 1: a module of the archives that was not updated did not appear in the list. Diagnosis: the list was built from the updated modules and the 10 most recent ones. Fix: the modules of the archives are always listed. Symptom 2: the server-wide module (never installed in the database) had no line, so its activation was not visible. Diagnosis: the list only read the database. Fix: server-wide modules are listed with their state from server_wide_modules.
+- Safeguards and edge cases: a module of the archives absent from the database is shown as non installé with its state, not hidden; a module listed twice is shown once; the other modules keep their 10-line limit; the read-only database query is unchanged.
+- Checks performed: test_versions_avant_et_apres, test_222, test_221, test_220, test_219, test_217, test_136 and test_echec_d_odoo_redemarre_quand_meme: OK; shellcheck -x odoo-update-module.sh: no warning. The full suite was not rerun for this change.
+- Action required: none. After the next run, the list shows rlq_preload_statics with NON ACTIVÉ if it is not in server_wide_modules; to activate it: nginx-hardening.sh --update --odoo-preload-statics, then restart Odoo (the program already says so).
+
 ### 2.21.20261214.214643 - Last 10 lines of the failed log shown under a titled line
 
 - Title: when an update or an installation fails, the program shows the last 10 lines of its log under a titled line.

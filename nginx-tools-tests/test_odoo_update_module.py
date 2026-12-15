@@ -673,12 +673,33 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
                            "rlq_autre|installed|18.0.1.5.0|RLQ|2026-10-14 22:00|2026-10-01 10:00\nnouveau_mod|installed|18.0.1.0.0|RLQ|2026-10-14 22:01|2026-10-14 22:01\n")
         rc, out, err = self.lancer()
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("Versions des modules installés (base base_prod) — Odoo 18.0.1.3", out)
+        self.assertIn("Versions des modules (base base_prod) : Odoo 18.0.1.3", out)
         self.assertRegex(out, r"rlq_survey_report\s+18\.0\.1\.100\.0 → 18\.0\.1\.101\.0\s+\(mis à jour\)")
         self.assertRegex(out, r"rlq_autre\s+18\.0\.1\.5\.0\s+\(inchangé\)")
         self.assertRegex(out, r"nouveau_mod\s+18\.0\.1\.0\.0\s+\(nouveau\)")
-        self.assertLess(out.index("[4/7] Mise à jour"), out.index("Versions des modules installés"))
-        self.assertLess(out.index("Versions des modules installés"), out.index("[5/7] Redémarrage"))
+        self.assertLess(out.index("[4/7] Mise à jour"), out.index("Versions des modules (base"))
+        self.assertLess(out.index("Versions des modules (base"), out.index("[5/7] Redémarrage"))
+
+    def test_222_modules_de_l_archive_et_server_wide_avec_statut(self):
+        """2.22 (2026-12-14: the list showed only the 10 most recent modules; the modules of --zip not updated and the server-wide module
+        had no status): every module of the archives is listed, with its status; a server-wide module not in server_wide_modules is marked
+        NON ACTIVÉ; a module of the archives absent from the database is marked non installé."""
+        with zipfile.ZipFile(os.path.join(self.d, "melange.zip"), "w") as z:
+            z.writestr("rlq_survey_report/__manifest__.py", "{'name': 'X', 'version': '18.0.1.101.0'}\n")
+            z.writestr("rlq_survey_report/__init__.py", "")
+            z.writestr("rlq_preload_statics/__manifest__.py", "{'name': 'P', 'version': '18.0.1.0.0', 'post_load': 'post_load'}\n")
+            z.writestr("rlq_preload_statics/__init__.py", "")
+            z.writestr("rlq_nouveau/__manifest__.py", "{'name': 'N', 'version': '18.0.1.0.0'}\n")
+            z.writestr("rlq_nouveau/__init__.py", "")
+        self.faux_versions("base|installed|18.0.1.3|Odoo S.A.|2026-10-01 10:00|2026-10-01 10:00\nrlq_survey_report|installed|18.0.1.100.0|RLQ|2026-10-10 12:00|2026-10-01 10:00\n",
+                           "base|installed|18.0.1.3|Odoo S.A.|2026-10-01 10:00|2026-10-01 10:00\nrlq_survey_report|installed|18.0.1.101.0|RLQ|2026-10-14 22:00|2026-10-01 10:00\n")
+        pg = self.pg_etats({"rlq_survey_report": "installed"})
+        rc, out, err = self.lancer("--zip", os.path.join(self.d, "melange.zip"), ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("Modules de cette mise à jour", out)
+        self.assertRegex(out, r"rlq_preload_statics\s+server-wide\s+\(NON ACTIVÉ")
+        self.assertRegex(out, r"rlq_nouveau\s+-\s+\(non installé : absent de la base\)")
+        self.assertRegex(out, r"rlq_survey_report\s+18\.0\.1\.100\.0 → 18\.0\.1\.101\.0\s+\(mis à jour\)")
 
     def test_versions_illisibles_ne_cassent_rien(self):
         rc, out, err = self.lancer()

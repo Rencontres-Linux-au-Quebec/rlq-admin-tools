@@ -125,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.21.20261214.214643"
+readonly SCRIPT_VERSION="2.22.20261214.222113"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -605,10 +605,13 @@ PYEOF
 VERS_AVANT=""
 versions_lire() { python3 "$SCRIPT_DIR/apps/_odoo_db.py" --modules "$DB" 2>/dev/null || true; }
 afficher_versions() {
-    local apres
+    local apres swm
     apres=$(versions_lire)
     if [[ -z "$apres" || -z "$VERS_AVANT" ]]; then detail "versions des modules illisibles (PostgreSQL : root requis ?)"; return 0; fi
-    AVANT="$VERS_AVANT" APRES="$apres" MIS_A_JOUR="${MODULES_TROUVES[*]}" BASE="$DB" CB="$C_BOLD" CC="$C_CYAN" CD="$C_DIM" CG="$C_GREEN" CY="$C_YELLOW" CR="$C_RESET" python3 - <<'PYEOF'
+    swm=$(odoo_conf_valeur "$ODOO_CONF_UTILISEE" server_wide_modules 2>/dev/null || true)
+    # 2.22: every module of the archives (--zip), the modules to install and the server-wide ones are listed with their status
+    AVANT="$VERS_AVANT" APRES="$apres" BASE="$DB" CB="$C_BOLD" CC="$C_CYAN" CD="$C_DIM" CG="$C_GREEN" CY="$C_YELLOW" CR="$C_RESET" \
+        RUN="${ZIP_MODULES[*]} ${MODULES_TROUVES[*]} ${MODULES_A_INSTALLER[*]} ${MODULES_SERVEUR[*]}" SERVEUR="${MODULES_SERVEUR[*]}" SWM="$swm" python3 - <<'PYEOF'
 import datetime, os
 e = os.environ
 def lire(texte):
@@ -624,24 +627,40 @@ def locale(t):
         return datetime.datetime.strptime(t[:16], "%Y-%m-%d %H:%M").replace(tzinfo=datetime.timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return t
-mis = e["MIS_A_JOUR"].split()
+run = list(dict.fromkeys(e["RUN"].split()))            # the modules of this run, once each
+serveur = set(e["SERVEUR"].split())
+swm = set(e["SWM"].replace(" ", "").split(","))
 installes = {n: m for n, m in apres.items() if m["etat"] in ("installed", "to upgrade", "to remove")}
-recents = sorted((n for n, m in installes.items() if m["maj"]), key=lambda n: (installes[n]["maj"], n), reverse=True)[:10]
-noms = sorted(set(recents) | {n for n in mis if n in apres}, key=lambda n: (apres[n]["maj"], n), reverse=True)
+recents = sorted((n for n, m in installes.items() if m["maj"] and n not in run), key=lambda n: (installes[n]["maj"], n), reverse=True)[:10]
+def statut(n, dans_run):
+    """Color, version text, status word and date of one module."""
+    m = apres.get(n)
+    if m and n in installes:
+        a, b = avant.get(n, {}).get("version"), m["version"] or "?"
+        if a is None:
+            return e["CC"], b, "(nouveau)", locale(m["maj"])
+        if a != b:
+            return e["CG"], f"{a or '?'} → {b}", "(mis à jour)", locale(m["maj"])
+        return e["CD"], b, ("(inchangé)" if dans_run else ""), locale(m["maj"])
+    if n in serveur:                                      # server-wide: never in the database, the code is taken at the restart
+        if n in swm:
+            return e["CD"], "server-wide", "(activé : dans server_wide_modules)", ""
+        return e["CY"], "server-wide", "(NON ACTIVÉ : absent de server_wide_modules)", ""
+    etat = m["etat"] if m else "absent de la base"
+    return e["CY"], "-", f"(non installé : {etat})", ""
+def afficher(liste, largeur):
+    for n in liste:
+        couleur, texte, mot, date = statut(n, n in run)
+        print(f"      {e['CB']}{n.ljust(largeur)}{e['CR']}  {texte.ljust(34)} {couleur}{mot}{e['CR']}  {e['CD']}{date}{e['CR']}")
 va, vb = avant.get("base", {}).get("version", "?"), apres.get("base", {}).get("version", "?")
-print(f"  {e['CD']}Versions des modules installés (base {e['BASE']}) — Odoo {e['CR']}{e['CC']}{vb}{e['CR']}" + (f"{e['CD']} (avant : {va}){e['CR']}" if va != vb else ""))
-largeur = max((len(n) for n in noms), default=0)
-for n in noms:
-    a, b = avant.get(n, {}).get("version"), apres[n]["version"]
-    if a is None:
-        couleur, mot, texte = e["CC"], "nouveau", f"{b or '?'}"
-    elif a != b:
-        couleur, mot, texte = e["CG"], "mis à jour", f"{a or '?'} → {b or '?'}"
-    elif n in mis:
-        couleur, mot, texte = e["CD"], "inchangé", f"{b or '?'}"
-    else:
-        couleur, mot, texte = e["CD"], "", f"{b or '?'}"
-    print(f"      {e['CB']}{n.ljust(largeur)}{e['CR']}  {texte.ljust(34)} {couleur}{(f"({mot})" if mot else "").ljust(13)}{e['CR']} {e['CD']}{locale(apres[n]['maj'])}{e['CR']}")
+print(f"  {e['CD']}Versions des modules (base {e['BASE']}) : Odoo {e['CR']}{e['CC']}{vb}{e['CR']}" + (f"{e['CD']} (avant : {va}){e['CR']}" if va != vb else ""))
+largeur = max((len(n) for n in run + recents), default=0)
+if run:
+    print(f"    {e['CD']}Modules de cette mise à jour (archives --zip, modules installés, server-wide) :{e['CR']}")
+    afficher(sorted(run), largeur)
+if recents:
+    print(f"    {e['CD']}Autres modules récemment modifiés :{e['CR']}")
+    afficher(recents, largeur)
 PYEOF
 }
 
