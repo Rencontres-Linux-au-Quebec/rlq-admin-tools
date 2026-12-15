@@ -40,4 +40,4 @@ _arguments -s \
   '--visitor-window[window for counting active visitors, in minutes (default - VISITOR_WINDOW, i.e. 5)]:MIN:' \
   '--wait-sec[maximum wait for a quiet site, in seconds (WAIT_SEC) - with --check-activity, waits at most N s for a calm site; for an update or a restart, replaces the delays by profile; 0 = a single check]:N:' \
   '--yes[confirms --remove-missing without a question (required without a terminal); other questions take their default value without waiting]' \
-  '--zip[archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier  - la plus récente) ; plusieurs archives  - --zip a.zip b.zip, --zip *.zip ou --zip a.zip --zip b.zip, décompressées d]:file:_files'
+  '--zip[.zip archive of the modules to unpack before the update (file, or folder - the most recent one); several archives - --zip a.zip b.zip, --zip *.zip or --zip a.zip --zip b.zip, unpacked in order; a modu]:file:_files'

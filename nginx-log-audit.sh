@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.148.20261213.171147"
+readonly SCRIPT_VERSION="2.149.20261215.134303"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -4542,13 +4542,15 @@ revue_controles() {
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null && compgen -G "$acces_glob" >/dev/null; then
         mapfile -t fichiers_acces < <(compgen -G "$acces_glob")
         # Loopback (requêtes locales, par exemple un contrôle du serveur) : jamais un faux positif, exclu ici.
-        croise=$(refused_and_served "${fichiers_acces[@]}") || croise=""
+        # 2.149: the WHOLE logs, never the batch cache of --unban-check (lot_preparer keeps only the lines of the BANNED addresses: an
+        # address refused and served without being banned was never listed here).
+        croise=$(NGINX_TOOLS_BATCH_CACHE="" refused_and_served "${fichiers_acces[@]}") || croise=""
         if [[ -n "$croise" ]]; then
             echo "   ${C_RED}[ATTN]${C_RESET} ces adresses ont reçu des refus ET des pages 200 (10 maximum) :"
             while IFS= read -r x; do
                 [[ -z "$x" ]] && continue
-                echo "       $x, refusées : $(urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
-                echo "       $x, servies (200) : $(urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
+                echo "       $x, refusées : $(NGINX_TOOLS_BATCH_CACHE="" urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
+                echo "       $x, servies (200) : $(NGINX_TOOLS_BATCH_CACHE="" urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
             done <<< "$croise"
         else
             echo "   ${C_GREEN}[OK]${C_RESET} aucune adresse refusée n'a reçu de page 200"

@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## make-completions.py
 
+### 1.2.20261215.132904 - make-completions.py: completion files also for a program without options
+
+- Title: a program whose --help lists no option (rlq-role-run.sh: actions only) gets its bash and zsh files.
+- Reason for the request: run-all.sh on odoo-dev failed test_completions (files missing for rlq-role-run.sh and odoo-sql-maint.sh, files out of date for app-log-live.py).
+- Changes: main loop of completions/make-completions.py: no more "continue" when no option is found; completions/bash and completions/zsh regenerated.
+- Bugs fixed: symptom: "bash manquant pour rlq-role-run.sh". Diagnosis: the generator skipped the programs without options, while the test wants two files per program. Fix: the files are written; they complete the program name only.
+- Guards and edge cases: an empty --help still produces valid bash (checked by bash -n in test_completions).
+- Checks performed: test_completions (6 tests, OK).
+- Action required: none (rlq.sh --install-completions copies the new files).
+
 ### 1.1.20261213.174901 - make-completions.py: the --install option moves to rlq.sh
 
 - Reason for the request: the copy to the system folders is done by rlq.sh --install-completions (one path for everyone).
@@ -7764,6 +7774,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-update-module.sh
 
+### 2.23.20261215.134303 - English translations: --zip help, INSTALL_MISSING and installation messages
+
+- Title: the help of --zip and INSTALL_MISSING, and the messages of the installation of new modules (2.17 to 2.22), are translated in English.
+- Reason for the request: run-all.sh on odoo-dev failed test_catalogue_de_chaque_programme_bash (messages without translation in lang/odoo-update-module.en.po).
+- Changes: lang/odoo-update-module.en.po (33 entries: --no-install, --zip, INSTALL_MISSING, archive not found, module states, modules to install, installation failed); doc/en and doc/fr/odoo-update-module.conf.example: key INSTALL_MISSING (--no-install) added; SCRIPT_VERSION. The code is unchanged.
+- Bugs fixed: symptom: with --lang en, these lines stayed in French. Diagnosis: the messages added since 2.17 had no entry in the catalogue, and the configuration template had no INSTALL_MISSING key. Fix: entries and key added.
+- Guards and edge cases: the Python code of the version list (heredoc PYEOF) is no longer taken for messages (nginx-tools-tests/i18n_tools_sh.py), as for python3 -c 'import ...'.
+- Checks performed: test_i18n (36 tests, OK); test_config_defaut, test_cles_modeles, test_config_commune OK.
+- Action required: none.
+
 ### 2.22.20261214.222113 - Status of every module of the archives in the final list, server-wide module included
 
 - Title: the list of the installed modules shows the modules of the --zip archives first, each with its status, and flags a server-wide module that is not active.
@@ -11258,6 +11278,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.149.20261215.134303 - --unban-check, section 3: an address refused AND served is listed even when it is not banned
+
+- Title: section 3 of --unban-check (addresses refused by nginx and served with 200: possible false positive) reads the whole logs again.
+- Reason for the request: test_section3_liste_les_pages_200_et_les_refus_a_part failed on odoo-dev under the three awk (mawk, gawk, BusyBox).
+- Changes: --unban-check, section 3: refused_and_served, urls_refusees and urls_servies called with NGINX_TOOLS_BATCH_CACHE empty; SCRIPT_VERSION.
+- Bugs fixed: symptom: "[OK] aucune adresse refusée n'a reçu de page 200" while an address had a refusal in blocked-probes.log and pages 200 in the site log. Diagnosis: since 2.88, --unban-check reads the logs once (lot_preparer) and keeps only the lines of the BANNED addresses; section 3 runs while this cache is still active, so lire_chrono gave it the filtered copy, and an address not banned never appeared. Fix: section 3 bypasses the cache and reads the logs themselves.
+- Guards and edge cases: the investigations of the banned addresses keep the cache (single read); section 3 reads the logs once more, as before 2.88; loopback stays excluded; at most 10 addresses.
+- Checks performed: bash -n, ShellCheck 0.11.0; test_nginx_log_audit (section 3 and verdicts, both classes) in sandbox.sh.
+- Action required: none.
+
 ### 2.148.20261213.171147 - Section 3 of --unban-check: the pages served with 200 are listed
 
 - Title: the section "Adresses refusées par nginx et servies normalement (200)" shows the pages served with 200, on their own line, next to the refused URLs.
@@ -14572,6 +14602,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## run-all.sh
 
+### 1.216.20261215.134303 - Each pass of the tests in a sandbox (sandbox.sh): nothing of the real server is read or written
+
+- Title: as root, each pass of the test suite and each rerun of a failed test runs in nginx-tools-tests/sandbox.sh; new option --no-isolation (key ISOLATION).
+- Reason for the request: on odoo-dev, tests failed or passed depending on the server itself: test_unban_check_verdicts read the real nginx configuration (allow rules, /etc/nginx/conf.d), test_2_10_postgresql_actif_base_introuvable_inchangee saw the real PostgreSQL processes (ps). The tests must never read or write outside their own folders.
+- Changes: nginx-tools-tests/run-all.sh: ISOLE prefix built before the passes (sandbox.sh --check first), used by the pass ("setsid ... LANCEUR") and by the reruns; option --no-isolation, key ISOLATION (config_defaut); help and doc/run-all.conf.example; lang/run-all.en.po (8 entries). nginx-tools-tests/sandbox.sh (new, see its section). nginx-tools-tests/i18n_tools_sh.py: a quoted heredoc that starts with Python code (import, from, #!) is code, not messages.
+- Bugs fixed: symptom: flaky tests on a real server ([INSTABLE], or failures that pass alone). Diagnosis: the programs read some paths written in hard (/etc/nginx/conf.d/odoo-global.conf, /etc/nginx/snippets/cdn-realip.conf in nginx-log-audit.sh) and call ps directly: the redirections of helpers.py do not cover them. Fix: the sandbox hides these folders and the processes of the server, whatever the code of the tested program.
+- Guards and edge cases: without root, without unshare, or when the kernel refuses the namespaces, the tests run as before and the summary says so ([ATTN] or [ÉCHEC] with the reason); the results of run-all.sh (statistics, awk probe, history of durations) stay writable through --rw; NGINX_ODOO_DIR outside the repository is bound read only; steps 5 and 6 (real server, read only) are not in the sandbox.
+- Checks performed: bash -n and ShellCheck 0.11.0 (0 warning) on run-all.sh and sandbox.sh; sandbox.sh --check; inside: root read only, /var/log and /root empty, ps sees 5 processes, mount refused, 127.0.0.1 usable, --rw folder writable; test_i18n, test_conventions, test_cles_modeles, test_config_defaut, test_config_commune.
+- Action required: none. To compare with the old behaviour: run-all.sh --no-isolation.
+
 ### 1.215.20261213.163615 - Summary: version of run-all.sh, of the test suite and date of the run
 
 - Title: the summary now shows the version of the tests and the date of the run.
@@ -14879,6 +14919,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
+
+## nginx-tools-tests/sandbox.sh
+
+### 1.0.20261215.134303 - Sandbox of the test suite: read-only system, server data hidden, private processes and network
+
+- Title: new program sandbox.sh, used by run-all.sh to run each pass of the tests in an isolated view of the machine.
+- Reason for the request: the tests must neither read nor write outside their own folders; a chroot was considered.
+- Changes: new file nginx-tools-tests/sandbox.sh: unshare (mount, PID and network namespaces, /proc of its own); every mount point remounted read only; empty tmpfs on /tmp, /var/tmp, /run, /var/log, /var/lib, /var/backups, /var/cache, /var/www, /opt, /srv, /home, /root, /etc/nginx, /etc/fail2ban, /etc/default, /etc/letsencrypt, /etc/odoo, /etc/postgresql, /etc/ssh, /etc/systemd... and /dev/null on /etc/shadow, /etc/msmtprc, /etc/sudoers...; --ro and --rw folders kept at their own path; lo up; capabilities sys_admin, net_admin, sys_module, sys_boot, sys_time, sys_rawio, mknod, sys_ptrace removed (setpriv); the shell stays PID 1 and reaps orphaned processes. Options: --check, --ro DIR, --rw DIR, --help, --version.
+- Bugs fixed: none (new program).
+- Guards and edge cases: lighter than a chroot (no copy of the system, the installed tools are used read only); a folder kept with --ro or --rw under a hidden folder (/opt/rlq-admin-tools, /tmp/...) is bound again after the masks; if the root of the system stays writable, the sandbox stops with an error instead of running the tests; without ip, lo is brought up by an ioctl from Python; without setpriv, a warning and the capabilities are kept.
+- Checks performed: bash -n, ShellCheck 0.11.0 (0 warning); --check; manual run listed in the run-all.sh 1.216 entry.
+- Action required: none (needs root and unshare, package util-linux, already installed on Debian and Ubuntu).
 
 ## nginx-tools-tests/test_cles_modeles.py
 
