@@ -2608,6 +2608,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.271.20261215.151806 - Nginx and Odoo lines in time order (merge wait 12 s), one banned counter
+
+- Title: the nginx and Odoo lines of the live display are placed in time order, and the status bar shows the banned addresses once.
+- Reason: request of the administrator on 2026-12-15. In the live display, nginx lines came out of order (for example 13:15:55.00 shown after 13:15:58.75, and 13:17:51.00 after 13:17:56.58). The status bar also showed the banned addresses twice ("IP bannies 1" and "bannies 1").
+- Changes:
+  - apps/_logs_merge.py (version 1.3): WAIT_DEFAULT (APP_LOG_MERGE_WAIT) goes from 1.5 to 12 seconds. nginx writes its access log by blocks every 10 seconds, so a 1.5 second hold released the lines too early, and the late ones were printed where they arrived. The header comment is updated.
+  - app-log-live.py: StatusBar.pieces() no longer prints the second "banned" counter (the line added before 1.257 with the same value as "IP bannies"). The header comment says 12 seconds by default.
+  - doc/en/07-app-log-live.md: the default of APP_LOG_MERGE_WAIT is 12 seconds (the text said 2, which was already out of date).
+- Bugs fixed:
+  - symptom: nginx lines out of order in the live display; the banned addresses counted twice in the status bar.
+  - diagnosis: the merge holds each line 1.5 seconds, while nginx flushes its access log every 10 seconds, so the late lines were released after newer ones. The second counter came from the 1.257 change, which added "IP bannies" and kept the older "banned" group.
+  - fix: default wait 12 seconds (APP_LOG_MERGE_WAIT still overrides it); one banned counter.
+- Guards and edge cases: APP_LOG_MERGE_WAIT keeps working (a shorter value gives a faster display, with more lines out of order). A silent stream still does not hold back the others. The display is 12 seconds later than before. The counter of banned addresses is the same as before (len of the banned addresses), only its display changes.
+- Checks performed: test_logs_merge (version and options), test_app_log_live (status bar pieces and banned counter). See the pull request for the results.
+- Action required: none. To keep the former 1.5 second display, set APP_LOG_MERGE_WAIT=1.5 in the environment of the program.
+
 ### 1.270.20261215.003515 - Live status bar: icons of the Apps menu are no scan
 
 - Title: the live status bar no longer counts the 404 of the icons of the Apps menu as scanners.

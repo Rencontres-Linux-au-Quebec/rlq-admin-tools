@@ -66,7 +66,7 @@
 # The stream is never blocked by a slow lookup: a line waits at most 3 s, then keeps the IP address.
 # BigBlueButton (file journals): the nginx and bbb-web journals are followed (tail -F), without names of people or presence.
 # NGINX LOGS (1.115, --log-nginx, LOG_NGINX): the access and error logs of the site are merged with the application stream, in time
-#   order, with the same date and time prefix (apps/_logs_merge.py: a line is held APP_LOG_MERGE_WAIT seconds, 1.5 by default,
+#   order, with the same date and time prefix (apps/_logs_merge.py: a line is held APP_LOG_MERGE_WAIT seconds, 12 by default,
 #   so that a late line of either stream is still placed in time order); --since, --until and -g apply to them too.
 #
 #
@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.270.20261215.003515"
+__version__ = "1.271.20261215.151806"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7839,7 +7839,6 @@ class StatusBar:
             [(TR("banned IPs") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],     # 1.257: addresses, a counter of its own
             self.codes_pieces(400, self.e4),
             self.codes_pieces(500, self.e5),
-            [(TR("banned") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],
             ([(TR("bots refused (403)") + " ", None), (f"{self.bots403}", None)] if self.bots403 else []),
             [(TR("slow") + " ", None), (f"{self.slow}", criticite(self.slow, 5, 20))] + ([(f" (max {self.slow_max:.1f} s)", None)] if self.slow else []),
             *([] if APP_FLAGS["bbb"] else [[(TR("max SQL") + " ", None), (f"{self.sql_max}", criticite(self.sql_max, 300, 1000))]]),     # 1.225: no SQL time in the BigBlueButton lines
