@@ -2457,6 +2457,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.270.20261215.003515 - Live status bar: icons of the Apps menu are no scan
+
+- Title: the live status bar no longer counts the 404 of the icons of the Apps menu as scanners.
+- Reason: request of the administrator on 2026-12-14. On odoo-dev the status bar showed "attaques 135 (scanneurs 135)": the 404 of /MODULE/static/description/icon.png (modules listed in the database but not installed, or with no code on the disk) were counted as scans, 2 points per address. The same 404 come from the Apps page of https://www.rencontres-linux.quebec/odoo/apps: they are requests of a browser of Odoo, not of a probe.
+- Changes: app-log-live.py, class StatusBar: observe() applies browser_404() (1.208) in the branch of the sitemap (after the link-preview check, so previews keep their counter) and, without --sitemap, as an elif of its own. New counter browser_404_n (reset in reset()), left out of unknown_404 (scans), of hostile_4xx() and of penalties(). Tests: nginx-tools-tests/test_app_log_live.py, class AppLogLive208, test_270_barre_d_etat_icones_pas_un_balayage.
+- Bugs fixed: symptom: scanners counted for icon 404s of an authenticated user browsing the Apps menu. Diagnosis: rule 1.208 was applied only to the summary counter (Stats.ajouter); the live path (StatusBar.observe) sent each 404 absent from sitemap.xml to unknown_404. Fix: the browser rule is applied in that path too.
+- Guards and edge cases: the rule is unchanged (static files, web/image, web/assets, hidden routes, same-site Referer; never ".." nor a name starting with a dot; a suspicious URL stays a probe). A listed page and a link preview keep their own counters. The icons stay counted as 404 in the codes; they take no point. A first version of this change broke test_206 (previews counted as browser 404): the rule was moved after the link-preview check.
+- Checks: test_app_log_live and test_app_log_live_deux_pourcentages run in full (see the pull request). AppLogLive206 and AppLogLive208 pass.
+- Action required: none.
+
 ### 1.269.20261214.233919 - A 404 on a link of the site with a pasted tag is a page to fix, not a scan
 
 - Title: a 404 on an address containing an HTML link tag pasted in a translated page is no longer counted as a probe, a penalty or a ban proposal.
