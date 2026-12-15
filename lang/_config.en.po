@@ -135,8 +135,8 @@ msgstr "file not found"
 msgid "nom d'hôte attendu, sans http:// ni espace"
 msgstr "host name expected, no http:// and no space"
 
-msgid "adresse http:// ou https:// attendue"
-msgstr "http:// or https:// address expected"
+msgid "adresse http:// ou https:// attendue, ou chemin relatif commençant par /"
+msgstr "http:// or https:// address expected, or relative path starting with /"
 
 msgid "adresse courriel attendue, plusieurs séparées par des virgules"
 msgstr "e-mail address expected, several separated by commas"
