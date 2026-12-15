@@ -29,41 +29,53 @@ Le rapport HTML s'ouvre dans un navigateur : les cases à cocher affichent ou ma
 
 ## Ce qui est compté
 
-Chaque jour de la période a une ligne. Les colonnes sont nommées `application.mesure` pour les mesures liées à une application, et `mesure` pour les autres.
+Chaque jour de la période a une ligne. Par défaut, la période est en **jours civils, heure locale** : les N derniers jours, aujourd'hui compris (`--days 2` donne hier et aujourd'hui). Avec `--report-relative`, la période est **glissante** : elle commence N jours avant la minute du lancement. Les requêtes nginx sont alors comptées à la minute près ; la première ligne n'est qu'une partie de sa journée (voir « Valeurs à valider »).
+
+Les colonnes sont nommées `application.mesure` pour les mesures liées à une application, et `mesure` pour les autres. Le suffixe `_ip` donne le nombre d'adresses **distinctes** au lieu du nombre d'événements (avant la version 0.8 : `_ips`). La ligne `TOTAL` additionne les jours, sauf pour les colonnes `_ip` : elle donne alors le nombre d'adresses distinctes sur toute la période.
 
 Les premières colonnes suivent le **parcours d'une requête**, de gauche à droite : reçue avant le pare-feu, bloquée par le pare-feu, reçue par nginx, bloquée par nginx (injection SQL ou autre attaque), rendue à l'application.
 
-| Colonne | Signification |
-|---|---|
-| `received` | reçues avant le pare-feu : paquets bloqués par le pare-feu + requêtes reçues par nginx |
-| `fw_blocked` | paquets bloqués par le pare-feu (liste CrowdSec), lus dans `blocked-daily.tsv` de `sync-crowdsec-blocklist.sh` 1.45 ou plus récent ; `-` avant le premier jour de ce journal |
-| `<app>.requests` | requêtes HTTP reçues par nginx |
-| `<app>.nginx_sqli` | injections SQL bloquées par nginx lui-même (réponse 400 ou plus, sans l'application) |
-| `<app>.nginx_blocked` | autres requêtes bloquées par nginx (sondes, limite de débit, connexions fermées par `444`...) |
-| `<app>.app` | requêtes rendues à l'application (Odoo, BigBlueButton, YunoHost) |
-| `<app>.sqli` | requêtes dont l'URL **décodée** contient une injection SQL |
-| `<app>.sqli_app` | injections SQL rendues à l'application : toujours à examiner |
-| `<app>.probes` | requêtes vers des fichiers sensibles (`/.env`, `/.git`, `wp-login`, etc.) |
-| `fail2ban` | bannissements fail2ban (toutes les prisons) |
-| `audit_bans` | bannissements enregistrés par `nginx-log-audit.sh` (manuels et automatiques) |
-| `audit_lifts` | levées de bannissement enregistrées par `nginx-log-audit.sh` |
-| `gate_refusals` | bannissements automatiques refusés par la porte de `nginx-log-audit.sh` |
-| `alerts` | alertes de `web-monitor.py`, par nature (attaque, Odoo, nginx, etc.) |
-| `ssh_failed` | échecs de connexion SSH |
-| `pg_errors`, `pg_auth`, `pg_syntax` | erreurs PostgreSQL, échecs d'authentification, erreurs de syntaxe SQL |
-
-Les colonnes qui se terminent par `_ip` donnent le nombre d'adresses **distinctes** de la journée, au lieu du nombre d'événements (avant la version 0.8 : `_ips`).
+| Colonne | Signification | Source |
+|---|---|---|
+| `received` | requêtes reçues avant le pare-feu : `fw_blocked` + `<app>.requests` de toutes les applications | calculée |
+| `fw_blocked` | paquets bloqués par le pare-feu (liste CrowdSec) ; `-` avant le premier jour de ce journal | `CROWDSEC_STATE_DIR`, `blocked-daily.tsv` |
+| `<app>.requests` | requêtes HTTP reçues par nginx | journaux d'accès (`ACCESS_LOG`) |
+| `<app>.requests_ip` | adresses distinctes qui ont envoyé ces requêtes | journaux d'accès |
+| `<app>.nginx_sqli` | injections SQL bloquées par nginx seul (réponse 400 ou plus, sans l'application) | journaux d'accès |
+| `<app>.nginx_blocked` | autres requêtes bloquées par nginx seul (sondes, limites de débit, connexions fermées par `444`...) | journaux d'accès |
+| `<app>.app` | requêtes rendues à l'application (Odoo, BigBlueButton, YunoHost) | journaux d'accès |
+| `<app>.sqli` | requêtes dont l'URL **décodée** contient une famille d'injection SQL | journaux d'accès |
+| `<app>.sqli_ip` | adresses distinctes des requêtes `<app>.sqli` | journaux d'accès |
+| `<app>.sqli_app` | injections SQL rendues à l'application : toujours à examiner | journaux d'accès |
+| `<app>.probes` | requêtes vers des fichiers sensibles (`/.env`, `/.git`, `wp-login`, `phpmyadmin`...) | journaux d'accès |
+| `<app>.probes_ip` | adresses distinctes des sondes | journaux d'accès |
+| `fail2ban` | bannissements fail2ban, toutes les prisons | `FAIL2BAN_LOG` |
+| `fail2ban_ip` | adresses distinctes bannies par fail2ban | `FAIL2BAN_LOG` |
+| `audit_bans` | bannissements enregistrés par `nginx-log-audit.sh` (manuels et automatiques) | `bans.tsv` de `NGINX_LOG_AUDIT_STATE_DIR` |
+| `audit_bans_ip` | adresses distinctes de ces bannissements | `bans.tsv` |
+| `audit_lifts` | levées de bannissement enregistrées par `nginx-log-audit.sh` | `bans.tsv` |
+| `gate_refusals` | bannissements automatiques refusés par la porte de `nginx-log-audit.sh` | `gate-refusals.tsv` |
+| `alerts` | alertes de `web-monitor.py`, par nature (attaque, Odoo, nginx, santé...) | `alert-history.tsv` de `WEB_MONITOR_STATE_DIR` |
+| `ssh_failed` | échecs de connexion SSH | `AUTH_LOG`, ou le journal systemd si les fichiers manquent |
+| `ssh_failed_ip` | adresses distinctes des échecs SSH | idem |
+| `pg_errors` | erreurs PostgreSQL (lignes de niveau `ERROR`, comptées une fois par message type) | `POSTGRES_LOG` |
+| `pg_auth` | échecs d'authentification PostgreSQL | `POSTGRES_LOG` |
+| `pg_syntax` | erreurs de syntaxe SQL PostgreSQL | `POSTGRES_LOG` |
 
 **Bloquée par nginx ou rendue à l'application** : le programme lit le champ `us=` (`$upstream_status`) du format de journal installé par `nginx-hardening.sh`. `us=-` avec un statut de 400 ou plus veut dire que nginx a répondu seul (499, le client parti, est exclu). Dans un journal sans `us=`, seuls `444` et `429`, que nginx est seul à donner, comptent comme bloqués.
 
 **Paquets et requêtes** : le pare-feu compte des paquets, pas des requêtes (une connexion refusée peut envoyer plusieurs paquets). `received` est donc un ordre de grandeur. `fw_blocked` ne compte que la liste CrowdSec : les bannissements de fail2ban sont dans la colonne `fail2ban`.
 
-**Valeurs anormales** : en couleur dans un terminal et dans la page HTML, dans la clé `flags` de chaque jour en JSON, et listées sous la légende quand la sortie est redirigée.
+### Valeurs à valider (*)
 
-- **rouge** : `sqli_app`, `pg_syntax` ou `pg_auth` au-dessus de 0 ;
-- **jaune** : un jour d'au moins 3 fois la médiane de sa colonne, et de 10 ou plus.
+Une étoile `*` après une valeur signale un chiffre **approximatif**, à vérifier avant toute décision. Le programme la pose lorsqu'il le sait :
 
-Familles d'injection SQL reconnues : `union`, `error`, `order-by`, `boolean`, `time`, `schema` (mêmes familles que `sqli-investigate.py`).
+- `<app>.sqli`, `<app>.sqli_ip`, `<app>.sqli_app`, `<app>.nginx_sqli` : le jour contient au moins une requête reconnue par la seule famille `boolean`, le motif le plus large, qui peut viser un paramètre légitime. Vérifiez les URL avec `sqli-investigate.py`.
+- `alerts` : toujours marquée. Les alertes incluent les répétitions du contrôle `app-health-check.py` qui signale à tort « status: 303 » (redirection normale) tant qu'il ne suit pas la redirection.
+- Première ligne d'une période glissante (`--report-relative`) : elle commence en milieu de journée. Les colonnes lues par fichier (`fw_blocked`, `received`, `fail2ban`, `audit_*`, `gate_refusals`, `alerts`, `ssh_failed`, `pg_*`) sont alors comptées pour toute la journée ; seules les requêtes nginx sont exactes à la minute.
+- Journal illisible : si un journal n'a pas pu être lu, les colonnes de son application sont marquées pour tous les jours (un avertissement `[ATTN]` l'indique aussi).
+
+La ligne `TOTAL` porte une étoile dès qu'un jour de la colonne est marqué. En texte, l'étoile suit la valeur et une légende la rappelle sous le tableau. En CSV, l'étoile fait partie de la cellule. En JSON, les clés `uncertain` (par jour) et `uncertain_totals` listent les colonnes marquées. En HTML, l'étoile est en exposant.
 
 ## Formats de sortie
 
@@ -109,7 +121,7 @@ Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est tou
 2. `/etc/default/attack-daily-report.conf` (fichier du système)
 3. `~/.attack-daily-report.conf` (s'il existe)
 
-Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `POSTGRES_LOG`, `REPORT_RELATIVE` (`yes` pour la période glissante), `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans le dossier personnel de l'utilisateur qui l'a lancé. Indiquez le bon chemin dans `NGINX_LOG_AUDIT_STATE_DIR` si ce n'est pas `/root/.local/state/nginx-log-audit`.
 
@@ -126,18 +138,42 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `--details` | format texte : adresses principales de chaque jour |
 | `--format FORMAT` | `text`, `csv`, `json` ou `html` |
 | `-h, --help` | affiche l'aide |
+| `--hourly` | une ligne par heure sur les 24 dernières heures, journaux nginx seulement (voir « Rapport horaire ») |
+| `--hourly-disable` | arrête et supprime le rapport horaire automatique (minuterie systemd), root requis |
+| `--hourly-enable` | installe la minuterie systemd du rapport horaire, une fois par heure, root requis |
 | `--html-odoo` | écrit aussi la page HTML pour Odoo dans `HTML_DIR` : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
 | `--menu` | menu des opérations courantes (si `dialog` est installé) |
 | `--no-advise-run` | avec `--advise` : affiche les commandes sans les lancer (`ADVISE_RUN=no`) |
 | `--output FILE` | écrit le rapport dans ce fichier (mode 600) |
 | `--report-err` | rapport d'erreurs à copier-coller à la fin de l'exécution |
+| `--report-relative` | période glissante : les N derniers jours comptés depuis cette minute, au lieu des jours civils |
 | `--theme N` | thème de couleurs, de 0 à 4 |
 | `-v, --verbose` | affiche chaque étape sur l'erreur standard |
 | `--version` | affiche le nom et la version |
 
+## Rapport horaire (--hourly)
+
+`--hourly` produit **une ligne par heure** sur les 24 dernières heures (la dernière heure incluse), à partir des journaux nginx. Il sert à valider vite les valeurs : une heure d'attaque se voit sur quelques fichiers de journal.
+
+- Seules les colonnes nginx sont présentes : `<app>.requests`, `<app>.nginx_sqli`, `<app>.nginx_blocked`, `<app>.app`, `<app>.sqli`, `<app>.sqli_app`, `<app>.probes` et leurs colonnes `_ip`. Les autres sources (fail2ban, bannissements, SSH, PostgreSQL, pare-feu, alertes) ne sont lues que par jour : elles n'apparaissent pas dans ce rapport.
+- `--days`, `--report-relative` et `--advise` ne s'appliquent pas ; `--hourly` et `--advise` ensemble donnent une erreur.
+- Les étoiles `*` restent valables : les SQLi reconnues par la seule famille `boolean` sont marquées.
+
+### Rapport horaire automatique (facultatif)
+
+Le rapport n'est produit automatiquement que si vous l'activez. Deux commandes, lancées en root, gèrent la minuterie systemd :
+
+```bash
+sudo attack-daily-report.py --hourly-enable     # installe la minuterie : un rapport par heure
+sudo attack-daily-report.py --hourly-disable    # arrête la minuterie et supprime ses fichiers d'unité
+```
+
+`--hourly-enable` écrit `/etc/systemd/system/attack-daily-report-hourly.service` et `.timer`, avec le chemin absolu du programme qui l'exécute, crée le dossier `/var/lib/attack-daily-report/hourly` (mode 750), puis active la minuterie. Chaque heure, un fichier `rapport-AAAAMMJJ_HH.html` est ajouté à ce dossier. `--hourly-disable` arrête la minuterie et supprime les deux fichiers ; les rapports déjà écrits sont conservés. Le programme ne supprime pas les anciens rapports : une rotation reste à mettre en place.
+
 ## Limites connues
 
+- `ADVISE_RUN_TIMEOUT` (60 secondes par défaut) coupe chaque commande de `--advise` : une commande longue, comme `sqli-investigate.py` sur un gros journal, s'arrête et l'avertissement « arrêtée après N s » le signale. Augmentez la clé dans `/etc/default/attack-daily-report.conf` pour lever la limite.
 - Le rapport ne voit que ce que les journaux conservent : la couverture dépend de la rotation et de la durée de conservation de chaque journal.
 - Les heures des journaux nginx sont converties en heure locale. Les journaux syslog n'ont pas d'année : l'année courante est utilisée, ou la précédente si la date serait dans le futur.
 - Une absence de bannissement n'est pas une preuve d'absence d'attaque : une réponse 2xx à une injection SQL ne prouve pas l'absence d'injection. Seuls les journaux PostgreSQL peuvent confirmer les requêtes exécutées.

@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 from helpers import SCRIPTS_DIR
 
@@ -710,3 +711,171 @@ class PagePourOdoo(Base):
         rapport = self.rapport()
         self.assertNotIn("genere le 2026-12-14T15", PROG.render_html(rapport))
         self.assertIn(":46:02", PROG.render_text(rapport, False))
+
+
+class PeriodeEtAValider(Base):
+    """0.11: jours civils par defaut, periode glissante a la minute pres (--report-relative), valeurs a valider marquees d'une etoile."""
+
+    def setUp(self):
+        super().setUp()
+        PROG.INCERTAIN.clear()
+
+    def tearDown(self):
+        PROG.INCERTAIN.clear()
+        super().tearDown()
+
+    def il_y_a(self, jours):
+        return (dt.datetime.now().astimezone() - dt.timedelta(days=jours)).strftime("%d/%b/%Y:%H:%M:%S %z")
+
+    def test_periode_glissante_exacte_a_la_minute(self):
+        acces = self.ecrire("nginx/odoo-access.log", "\n".join([
+            ligne_nginx("198.51.100.10", self.il_y_a(3), "/ancien"),          # avant la coupure de 2 jours
+            ligne_nginx("198.51.100.11", self.il_y_a(1), "/recent"),          # dans la periode
+        ]) + "\n")
+        agg = {}
+        coupure = dt.datetime.now() - dt.timedelta(days=2)
+        PROG.read_access(agg, [acces], self.valides(4), 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements, cutoff=coupure)
+        self.assertEqual(sum(sum(c.get("odoo.requests", {}).values()) for c in agg.values()), 1)
+        hier = (AUJOURDHUI - dt.timedelta(days=1)).isoformat()
+        self.assertEqual(list(agg[hier]["odoo.requests"]), ["198.51.100.11"])
+
+    def test_motif_faible_seul_marque_a_valider(self):
+        acces = self.ecrire("nginx/odoo-access.log", ligne_nginx("198.51.100.10", self.maintenant(), "/x?q=a')%20or%20b") + "\n")
+        agg = {}
+        PROG.read_access(agg, [acces], self.valides(1), 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements)
+        colonnes = PROG.build_columns(["odoo"], ["nginx"], False)
+        rapport = PROG.build_report(agg, [AUJOURDHUI.isoformat()], colonnes,
+                                    {"host": "h", "generated": "g", "applications": [], "components": [], "warnings": []})
+        ligne = rapport["rows"][0]
+        self.assertIn("odoo.sqli", ligne["uncertain"])
+        self.assertIn("odoo.sqli_ip", ligne["uncertain"])                     # la colonne par adresse suit sa source
+        self.assertNotIn("odoo.requests", ligne["uncertain"])
+        self.assertIn("odoo.sqli", rapport["uncertain_totals"])
+        self.assertIn("1*", PROG.render_csv(rapport))
+        self.assertEqual(json.loads(PROG.render_json(rapport))["days"][0]["uncertain"], ligne["uncertain"])
+
+    def test_valeur_inconnue_jamais_etoilee(self):
+        self.assertEqual(PROG.starred(None, True), "-")
+        self.assertEqual(PROG.starred(3, True), "3*")
+        self.assertEqual(PROG.starred(3, False), "3")
+
+    def test_jour_partiel_de_la_periode_glissante(self):
+        PROG.doubt([AUJOURDHUI.isoformat()], PROG.FILE_SOURCES)
+        rapport = PROG.build_report({}, [AUJOURDHUI.isoformat()], PROG.build_columns(["odoo"], ["fail2ban"], False),
+                                    {"host": "h", "generated": "g", "applications": [], "components": ["fail2ban"], "warnings": []})
+        self.assertIn("fail2ban", rapport["rows"][0]["uncertain"])
+        self.assertNotIn("odoo.requests", rapport["rows"][0]["uncertain"])     # les requetes nginx sont exactes a la minute
+
+    def test_periode_texte_et_json(self):
+        rapport = PROG.build_report({}, [AUJOURDHUI.isoformat()], [], {"host": "h", "generated": "g", "applications": [],
+                                                                     "components": [], "warnings": [],
+                                                                     "window": {"mode": "relative", "since": "2026-12-13 08:01"}})
+        self.assertIn("2026-12-13 08:01", PROG.period_text(rapport))
+        self.assertEqual(json.loads(PROG.render_json(rapport))["period"]["mode"], "relative")
+        calendrier = PROG.build_report({}, [AUJOURDHUI.isoformat()], [], {"host": "h", "generated": "g", "applications": [],
+                                                                         "components": [], "warnings": []})
+        self.assertIn(AUJOURDHUI.isoformat(), PROG.period_text(calendrier))
+        self.assertEqual(json.loads(PROG.render_json(calendrier))["period"]["mode"], "calendar")
+
+    def test_option_report_relative(self):
+        args = PROG.build_parser(["--report-relative", "--days", "2"]).parse_args(["--report-relative", "--days", "2"])
+        self.assertTrue(args.report_relative)
+        self.assertFalse(PROG.build_parser(["--days", "2"]).parse_args(["--days", "2"]).report_relative)
+
+
+class Horaire(Base):
+    """0.12: --hourly : une ligne par heure sur les 24 dernieres heures, journaux nginx seulement."""
+
+    def test_lignes_par_heure_et_cles(self):
+        maintenant = dt.datetime.now().astimezone()
+        heure = maintenant.replace(minute=0, second=0, microsecond=0)
+        acces = self.ecrire("nginx/odoo-access.log", "\n".join([
+            ligne_nginx("198.51.100.10", heure.strftime("%d/%b/%Y:%H:%M:%S %z"), "/x?q=1%20UNION%20SELECT%201"),
+            ligne_nginx("198.51.100.11", (heure - dt.timedelta(hours=30)).strftime("%d/%b/%Y:%H:%M:%S %z"), "/hors"),
+        ]) + "\n")
+        valides = {(heure.replace(tzinfo=None) - dt.timedelta(hours=i)).strftime("%Y-%m-%d %H") for i in range(24)}
+        agg = {}
+        PROG.read_access(agg, [acces], valides, 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements, hourly=True)
+        cle = heure.strftime("%Y-%m-%d %H")
+        self.assertEqual(sum(agg[cle]["odoo.sqli"].values()), 1)
+        self.assertEqual(sum(sum(c.get("odoo.requests", {}).values()) for c in agg.values()), 1)   # la ligne de 30 h est hors periode
+
+    def test_colonnes_horaires_seulement_nginx(self):
+        colonnes = PROG.build_columns(["odoo"], ["fail2ban", "nginx", "ssh", "postgresql"], True, firewall=True)
+        garder = [c for c in colonnes if "." in c["source"] and c["source"].split(".", 1)[1] in PROG.NGINX_KEYS]
+        ids = [c["id"] for c in garder]
+        self.assertIn("odoo.sqli_ip", ids)
+        self.assertIn("odoo.requests", ids)
+        self.assertFalse(any(c["source"] in ("fail2ban", "ssh_failed", "pg_errors", "received", "fw_blocked") for c in garder))
+
+    def test_texte_de_periode_horaire(self):
+        rapport = PROG.build_report({}, ["2026-12-15 07", "2026-12-15 08"], [],
+                                    {"host": "h", "generated": "g", "applications": [], "components": [], "warnings": [],
+                                     "window": {"mode": "hourly", "since": "2026-12-14 09:00"}})
+        self.assertIn("2026-12-14 09:00", PROG.period_text(rapport))
+        self.assertEqual(json.loads(PROG.render_json(rapport))["period"]["mode"], "hourly")
+
+    def test_option_hourly_et_incompatibilite_avec_advise(self):
+        args = PROG.build_parser(["--hourly"]).parse_args(["--hourly"])
+        self.assertTrue(args.hourly)
+
+
+class MinuterieHoraire(Base):
+    """0.13: --hourly-enable et --hourly-disable installent et retirent la minuterie. systemctl est remplace par un faux."""
+
+    def setUp(self):
+        super().setUp()
+        self.appels = []
+        self.systemd = os.path.join(self.racine, "systemd")
+        self.dossier = os.path.join(self.racine, "hourly")
+        os.makedirs(self.systemd)
+        self.patches = [unittest.mock.patch.object(PROG, "SYSTEMD_DIR", self.systemd),
+                        unittest.mock.patch.object(PROG, "HOURLY_DIR", self.dossier)]
+        for patch in self.patches:
+            patch.start()
+
+    def tearDown(self):
+        for patch in self.patches:
+            patch.stop()
+        super().tearDown()
+
+    def faux(self, *arguments):
+        self.appels.append(arguments)
+        return 0, ""
+
+    def test_activation_ecrit_les_deux_unites_et_lance_la_minuterie(self):
+        ok, message = PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok, message)
+        service = open(os.path.join(self.systemd, "attack-daily-report-hourly.service"), encoding="utf-8").read()
+        self.assertIn("exec /opt/outils/attack-daily-report.py --hourly --format html", service)
+        self.assertIn("rapport-$(date +%%Y%%m%%d_%%H).html", service)            # systemd ecrit %% pour un % : doubles dans le fichier
+        timer = open(os.path.join(self.systemd, "attack-daily-report-hourly.timer"), encoding="utf-8").read()
+        self.assertIn("OnCalendar=hourly", timer)
+        self.assertIn(("enable", "--now", "attack-daily-report-hourly.timer"), self.appels)
+        self.assertEqual(os.stat(self.dossier).st_mode & 0o777, 0o750)
+
+    def test_desactivation_arrete_et_supprime_les_unites(self):
+        PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        ok, message = PROG.hourly_timer(False, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok, message)
+        self.assertEqual(os.listdir(self.systemd), [])
+        self.assertIn(("disable", "--now", "attack-daily-report-hourly.timer"), self.appels)
+        self.assertTrue(os.path.isdir(self.dossier))                                 # les rapports deja ecrits sont gardes
+
+    def test_desactivation_sans_minuterie_reussit(self):
+        ok, _message = PROG.hourly_timer(False, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok)
+
+    def test_echec_de_systemctl_signale(self):
+        ok, message = PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=lambda *a: (1, "unit broken"))
+        self.assertFalse(ok)
+        self.assertIn("unit broken", message)
+
+    def test_options_hourly_enable_disable(self):
+        args = PROG.build_parser(["--hourly-enable"]).parse_args(["--hourly-enable"])
+        self.assertTrue(args.hourly_enable)
+        self.assertFalse(args.hourly_disable)
+

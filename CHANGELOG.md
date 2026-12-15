@@ -825,6 +825,87 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.13.20261215.083648 - --hourly-enable and --hourly-disable: the program installs its own hourly timer, optional
+
+**Reason**: the hourly report must be optional, and its timer must be installed by the program, not by copying files by hand.
+
+**Changes**:
+- New options `--hourly-enable` and `--hourly-disable` (root needed). `--hourly-enable` writes the two units
+  `/etc/systemd/system/attack-daily-report-hourly.service` and `.timer` (absolute path of the running program, output folder
+  `/var/lib/attack-daily-report/hourly`, mode 750), runs `systemctl daemon-reload` and `enable --now`. `--hourly-disable` runs
+  `disable --now`, removes the two units and reloads systemd; the reports already written are kept.
+- New functions `hourly_units()`, `hourly_timer()` (takes the systemctl runner as a parameter, so that the tests do not touch systemd),
+  `run_systemctl()`.
+- The `systemd/` folder added in 0.12 is removed: the units are produced by the program.
+- Documentation (doc/fr and doc/en): the timer is optional, `--hourly-enable` / `--hourly-disable` replace the manual installation.
+- Tests: class `MinuterieHoraire` (4 tests, systemctl replaced by a fake runner).
+
+**Bugs fixed**: none.
+
+**Safeguards and edge cases**: root is checked before anything is written; a failure of systemctl is reported with its text and
+exit code 1; `--hourly-disable` without a timer succeeds; the output folder is never deleted.
+
+**Checks**: `py_compile`; `--help` lists the two options; test module `test_attack_daily_report` (see the pull request).
+
+**Action required**: none. To start the hourly report on PROD: `sudo attack-daily-report.py --hourly-enable`. To stop it:
+`sudo attack-daily-report.py --hourly-disable`.
+
+### 0.12.20261215.082812 - --hourly: one row per hour over the last 24 hours, with a systemd timer that keeps one file per hour
+
+**Reason**: validate the figures quickly. An hourly report, with a few log files, shows whether a value is real before the daily
+figures are trusted, and lets the corrections be made sooner.
+
+**Changes**:
+- New option `--hourly`: rows are the last 24 hours (the last hour included), keyed `AAAA-MM-JJ HH`. Only the nginx measures
+  are counted per hour (`NGINX_KEYS`); the file sources (fail2ban, bans, SSH, PostgreSQL, firewall, alerts) are not read and their
+  columns are not shown. `--days`, `--report-relative` and `--advise` do not apply (`--hourly` with `--advise` is refused).
+- `read_access(hourly=True)`: the key of each nginx line is its local hour.
+- `build()`: hourly window, hourly period text (`period.mode` = `hourly`), column filter.
+- New files: `systemd/attack-daily-report-hourly.service` (writes `/var/lib/attack-daily-report/hourly/rapport-AAAAMMJJ_HH.html`,
+  mode 750) and `systemd/attack-daily-report-hourly.timer` (`OnCalendar=hourly`, `Persistent=true`).
+- Documentation (doc/fr and doc/en, 33-attack-daily-report.md): section "Hourly report", option `--hourly`.
+- Tests: 4 new tests in class `Horaire` of `nginx-tools-tests/test_attack_daily_report.py`.
+
+**Bugs fixed**: none.
+
+**Safeguards and edge cases**: lines older than 24 hours are excluded even inside the file; the `*` marks still apply to the
+hourly rows; `--advise` is incompatible because its recommendations use the dates of the period. The history is not pruned by the
+program (rotation to be set up, see the documentation).
+
+**Checks**: `py_compile`; `--help` lists `--hourly`; test module `test_attack_daily_report` (see the pull request).
+
+**Action required**: to use the hourly history on PROD, install the two files of `systemd/` as described in the documentation, and
+adapt the program path in the service if the program is not in `/usr/local/bin`.
+
+### 0.11.20261215.080312 - Calendar days by default, --report-relative for a rolling period, values to check marked with *
+
+**Reason**: the report must count by calendar day (local time) by default. Some figures are approximate and must be checked before
+acting on them: they are now marked with a star, and each column is documented.
+
+**Changes**:
+- Calendar days, local time: already the default; the period line now says so ("jours civils" / "calendar days").
+- New option `--report-relative` (config key `REPORT_RELATIVE=yes`): the last N days counted back from the minute of the run.
+  nginx lines are filtered to the minute (`read_access(cutoff=...)`); the first day is a partial day.
+- Values to check (`*`): `INCERTAIN` / `doubt()` / `approximate()`. Marked: sqli columns of a day matched only by the `boolean`
+  family; `alerts` (includes the repeated health-check false alarm "status: 303"); file-based columns of the first day of a rolling
+  period; all columns of an application whose access log cannot be read. The TOTAL row carries the star when a day is marked.
+  Output: text (star after the value, legend), CSV (star in the cell), JSON (`uncertain`, `uncertain_totals`, `period.mode`,
+  `period.since`), HTML (superscript).
+- Documentation (doc/fr and doc/en, 33-attack-daily-report.md): every column listed with its meaning and source; section
+  "Values to check"; `--report-relative` option; `REPORT_RELATIVE` in the configuration examples; `ADVISE_RUN_TIMEOUT` limit.
+- Tests: 6 new tests in `nginx-tools-tests/test_attack_daily_report.py` (class `PeriodeEtAValider`).
+
+**Bugs fixed**: none. The calendar-day behaviour was already in place; this version makes it explicit and documents it.
+
+**Safeguards and edge cases**: `--report-relative` with `--days 1` gives two rows (yesterday partial, today). Unknown values
+(`-`) are never starred. Without the option, the output is unchanged except for the star marks and the legend line.
+
+**Checks**: `python3 -m unittest test_attack_daily_report` (61 tests OK, run through the testeur agent); `py_compile`; `--version`
+shows the version from `__version__`.
+
+**Action required**: none for the code. On PROD, to list the 14 SQL injection URLs of 2026-12-15 without the 60 s limit of
+--advise, run `sqli-investigate.py --top 20` by hand as root, or raise `ADVISE_RUN_TIMEOUT` in `/etc/default/attack-daily-report.conf`.
+
 ### 0.10.20261214.162448 - --html-odoo writes the page in /var/lib/attack-daily-report: no login, no API key
 
 - Title: the page for Odoo is now a file of /var/lib/attack-daily-report, read by the module rlq_attack_report, instead of a record created through the external API of Odoo.
