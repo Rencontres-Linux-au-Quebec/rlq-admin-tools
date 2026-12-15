@@ -7630,6 +7630,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.21.20261214.214643 - Last 10 lines of the failed log shown under a titled line
+
+- Title: when an update or an installation fails, the program shows the last 10 lines of its log under a titled line.
+- Reason for the request: 2026-12-14, DEV test of 2.20: the failed installation showed the exit code and the path of the log, but the lines of the log were not presented as the reason of the failure; the reader had to open the file by hand.
+- Changes: odoo-update-module.sh, lancer_odoo: on a failure (code other than 0, not a timeout), the line "10 dernières lignes du journal / last 10 lines of the log :" is shown, then the last 10 lines of the journal (before: 15 lines, without title). SCRIPT_VERSION set to 2.21.20261214.214643. nginx-tools-tests/test_odoo_update_module.py: new test test_221_dix_dernieres_lignes_du_journal_en_echec.
+- Bugs fixed: symptom: the reason of the failed installation was not visible in the report (the 15 lines were shown without a title, so the reader could not tell where the log excerpt started). Diagnosis: the tail was printed, but with no title and a different length from the one asked for. Fix: titled line and 10 lines, in both cases (update and installation).
+- Safeguards and edge cases: a timeout (kill) keeps its own message and shows no excerpt; the journal file is kept in all cases; a log shorter than 10 lines shows all of its lines.
+- Checks performed: test_221, test_220, test_219, test_217, test_echec_d_odoo_redemarre_quand_meme: OK; shellcheck -x odoo-update-module.sh: no warning. The full suite was not rerun for this change.
+- Action required: none. For the installation of 2026-12-14 on the DEV, the log is /var/log/odoo-update-module/update-linux_meetup_odoo_18_2026-10-13_dev-20261214-214233-installation.log.
+
 ### 2.20.20261214.214503 - --i18n-overwrite no longer sent to the installation command
 
 - Title: the installation of new modules no longer fails with code 2 when --i18n-overwrite is given.

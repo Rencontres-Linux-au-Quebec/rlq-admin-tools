@@ -125,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.20.20261214.214503"
+readonly SCRIPT_VERSION="2.21.20261214.214643"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -964,7 +964,9 @@ lancer_odoo() {
     elif (( code != 0 )); then
         if [[ "$option" == "-i" ]]; then ko "l'installation des modules s'est terminée avec le code $code (voir $journal)"
         else ko "la mise à jour d'Odoo s'est terminée avec le code $code (voir $journal)"; fi
-        tail -n 15 "$journal" | en_retrait "$C_DIM"
+        # 2.21: the last 10 lines of the failed log are always shown, under a titled line (the journal is kept in any case)
+        detail "10 dernières lignes du journal / last 10 lines of the log :"
+        tail -n 10 "$journal" | en_retrait "$C_DIM"
         return 1
     fi
     ok "Odoo s'est arrêté de lui-même après ${secondes} s (code 0)"

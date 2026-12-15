@@ -913,6 +913,20 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertNotIn("--i18n-overwrite", cmds[1])
         self.assertNotIn("-i rlq_autre --i18n-overwrite", " ".join(cmds))
 
+    def test_221_dix_dernieres_lignes_du_journal_en_echec(self):
+        """2.21 (2026-12-14: the failed installation showed only the exit code and a few lines, not the log): on a failure, the last
+        10 lines of the failed log are shown under a titled line; the earlier lines are not."""
+        lignes = "".join("echo 'ligne %d'; " % i for i in range(1, 13))
+        self.write("odoo/odoo_bin.sh", FAUX_ODOO.replace('exit "$(cat', 'case "$*" in *" -i "*) %s exit 2 ;; esac\nexit "$(cat' % lignes), 0o755)
+        archive = self.zip_modules()
+        pg = self.pg_etats({"rlq_survey_report": "installed"})
+        rc, out, err = self.lancer("--zip", archive, ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("10 dernières lignes du journal / last 10 lines of the log", out)
+        self.assertIn("ligne 12", out)
+        self.assertIn("ligne 3", out)
+        self.assertNotIn("ligne 2", out)                  # 12 lines written, the last 10 shown: 3 to 12
+
     def test_service_detecte_unique(self):
         self.write("unites", "odoo-warmup.service loaded inactive dead x\nerplibre.service loaded active running ERPLibre\nnginx.service loaded active running n\n")
         self.lancer_detecte = self.lancer()
