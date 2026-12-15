@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.166.20261215.142836"
+readonly SCRIPT_VERSION="2.167.20261215.145440"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -5965,8 +5965,8 @@ if (( NEED_FAIL2BAN_RESTART > 0 )); then
             if [[ -n "$ODOO_LOGFILE" && -r "$ODOO_LOGFILE" ]]; then
                 jtest="$ODOO_LOGFILE"                                    # journal d'Odoo en fichier : lu tel quel
             else
-                jtest=/tmp/odoo-journal.txt
-                echo "      journalctl -u $odoo_service$jopt --since \"10 min ago\" --no-pager > /tmp/odoo-journal.txt"
+                jtest=/root/odoo-journal.txt       # 2.166 (audit F7): root's folder (private), not the shared /tmp
+                echo "      journalctl -u $odoo_service$jopt --since \"10 min ago\" --no-pager > /root/odoo-journal.txt"
             fi
             echo "      fail2ban-regex $jtest /etc/fail2ban/filter.d/odoo-auth.conf"
             echo "    3) Attendu : « Lines: … N matched » avec N ≥ 1 (les lignes « missed » sont normales : tout le reste du journal d'Odoo)."

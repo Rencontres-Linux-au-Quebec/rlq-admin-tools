@@ -50,6 +50,7 @@ import http.client
 import importlib.util
 import json
 import os
+import tempfile
 import re
 try:                    # line editing in prompts (backspace ^H or ^?, arrows): without readline, input() shows "^H"
     import readline  # noqa: F401
@@ -66,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.46.20261215.081411"
+__version__ = "2.47.20261215.142915"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -550,8 +551,9 @@ def check_http(cfg, target, verbose=False):
         html = body_login.decode("utf-8", errors="replace")
         http_summary = f"(status /web/login: {status}, {len(body_login)} octets)"
         if verbose:
-            dump_path = "/tmp/app-health-check-web-login.html"
-            with open(dump_path, "wb") as f:
+            # 2.47 (audit F7): a random name created exclusively (mode 0600) instead of a fixed name in the shared /tmp
+            descripteur, dump_path = tempfile.mkstemp(prefix="app-health-check-web-login-", suffix=".html")
+            with os.fdopen(descripteur, "wb") as f:
                 f.write(body_login)
             print(f">>> /web/login response saved in {dump_path} (equivalent of the manual curl)", file=sys.stderr)
         m = re.search(r'href="([^"]*accounts\.google\.com[^"]*)"', html)
