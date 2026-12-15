@@ -685,22 +685,28 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertEqual(rc, 0, out + err)
         self.assertIn("versions des modules illisibles", out)
 
-    def pg_etats(self, etats):
-        """2.17: PostgreSQL that answers "name|state" for the query of the module states, 0 for every other query."""
+    def pg_etats(self, etats, connus=("base", "web", "mail")):
+        """2.17: PostgreSQL that answers "name|state" for the query of the module states, 0 for every other query.
+        2.19: and the names of the modules known by the database (state <> 'uninstallable') for the check of the dependencies."""
         lignes = "\\n".join(f"{n}|{e}" for n, e in etats.items())
-        return self.write("pg-etats.sh", "#!/bin/bash\ncase \"$*\" in *ir_module_module*) printf '" + lignes + "\\n' ;; *) echo 0 ;; esac\n", 0o755)
+        noms = "\\n".join(list(connus) + [n for n, e in etats.items() if e != "uninstallable"])
+        return self.write("pg-etats.sh", "#!/bin/bash\ncase \"$*\" in *\"state <>\"*) printf '" + noms + "\\n' ;; *ir_module_module*) printf '"
+                          + lignes + "\\n' ;; *) echo 0 ;; esac\n", 0o755)
 
     def test_217_module_non_installe_est_installe(self):
         """2.17 (2026-12-14: rlq_web_dialog_size_fix stayed uninstalled 3 weeks): a module of the patterns not installed in the database is
-        installed (-i) in the same command as the update (-u) of the installed ones; --no-install and INSTALL_MISSING=no: never."""
+        installed (-i); 2.19: in its own command, after the update (-u) of the installed ones; --no-install and INSTALL_MISSING=no: never."""
         self.write("odoo/custom/rlq_off/__manifest__.py", "{'name': 'Off', 'installable': False}\n")
         self.write("odoo/custom/rlq_casse/__manifest__.py", "{}\n")
         pg = self.pg_etats({"rlq_survey_report": "installed", "rlq_off": "uninstalled", "rlq_casse": "uninstallable"})   # rlq_autre: absent
         rc, out, err = self.lancer(ODOO_UPDATE_MODULE_PG_AS=pg)
         self.assertEqual(rc, 0, out + err)
-        odoo = [l for l in self.appels() if l.startswith("odoo ")][0]
-        self.assertIn("-u rlq_survey_report ", odoo)
-        self.assertIn("-i rlq_autre ", odoo)
+        cmds = [l for l in self.appels() if l.startswith("odoo ")]
+        self.assertEqual(len(cmds), 2, cmds)                      # 2.19: update, then installation
+        self.assertIn("-u rlq_survey_report ", cmds[0])
+        self.assertNotIn(" -i ", cmds[0])
+        self.assertIn("-i rlq_autre ", cmds[1])
+        odoo = " ".join(cmds)
         self.assertNotIn("rlq_off", odoo)                         # installable False: left as it is
         self.assertNotIn("rlq_casse", odoo)                       # uninstallable: neither
         self.assertIn("À installer :", out)
@@ -716,6 +722,49 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         rc, out, err = self.lancer(ODOO_UPDATE_MODULE_PG_AS=pg)
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn(" -i ", [l for l in self.appels() if l.startswith("odoo ")][0])
+
+    def test_219_dependance_absente_module_pas_installe(self):
+        """2.19 (2026-12-14 on the DEV: rlq_event_webapp_plan needs event_webapp_plan, absent, Odoo stopped with code 255): a module whose
+        dependency (or a dependency of a new dependency) is neither in the database nor on the disk is left out, with the missing name."""
+        self.write("odoo/custom/rlq_plan/__manifest__.py", "{'depends': ['event_webapp_plan']}\n")
+        self.write("odoo/custom/rlq_chaine/__manifest__.py", "{'depends': ['mail', 'nouveau_dep']}\n")
+        self.write("odoo/custom/nouveau_dep/__manifest__.py", "{'depends': ['introuvable']}\n")
+        self.write("odoo/custom/rlq_ok/__manifest__.py", "{'depends': ['web', 'dep_sur_disque']}\n")
+        self.write("odoo/custom/dep_sur_disque/__manifest__.py", "{'depends': ['base']}\n")
+        pg = self.pg_etats({"rlq_survey_report": "installed"})
+        rc, out, err = self.lancer(ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 0, out + err)
+        install = [l for l in self.appels() if l.startswith("odoo ") and " -i " in l]
+        self.assertEqual(len(install), 1, self.appels())
+        self.assertIn("rlq_ok", install[0])
+        self.assertIn("rlq_autre", install[0])
+        self.assertNotIn("rlq_plan", install[0])
+        self.assertNotIn("rlq_chaine", install[0])
+        self.assertIn("il dépend de « event_webapp_plan »", out)
+        self.assertIn("il dépend de « introuvable »", out)
+
+    def test_219_installation_echouee_sans_retour_arriere(self):
+        """2.19: the installation fails (code 255) after a successful update: exit 1, no rollback (the updated modules stay in service).
+        A failed update still rolls back, and the rollback never installs anything."""
+        self.write("odoo/odoo_bin.sh", FAUX_ODOO.replace('exit "$(cat', 'case "$*" in *" -i "*) exit 255 ;; esac\nexit "$(cat'), 0o755)
+        archive = self.zip_modules()
+        pg = self.pg_etats({"rlq_survey_report": "installed"})
+        rc, out, err = self.lancer("--zip", archive, ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("seule l'installation de nouveaux modules a échoué", out)
+        self.assertNotIn("Retour arrière des modules", out)
+        cmds = [l for l in self.appels() if l.startswith("odoo ")]
+        self.assertEqual(len(cmds), 2, cmds)
+        os.remove(self.log)
+        self.write("odoo/odoo_bin.sh", FAUX_ODOO, 0o755)
+        self.write("odoo_code", "1\n")                                                  # the update itself fails: rollback
+        archive = self.zip_modules()
+        rc, out, err = self.lancer("--zip", archive, "--yes", ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("Retour arrière des modules", out)
+        cmds = [l for l in self.appels() if l.startswith("odoo ")]
+        self.assertEqual(len(cmds), 2, cmds)                     # update failed (no installation after it), then the rollback update
+        self.assertTrue(all(" -i " not in c for c in cmds), cmds)
 
     def test_217_etat_illisible_mise_a_jour_seulement(self):
         """2.17: the default test PostgreSQL answers "0" (not "name|state"): update only, as before, never an installation on a guess."""
