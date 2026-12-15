@@ -296,6 +296,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.44.20261215.134955 - BigBlueButton installer pinned and checked; private folders for Trivy
+
+- Reason for the request: security audit of rlq-admin-tools (2026-12-15). The BigBlueButton installer ran as root from a moving branch, without any check, and Trivy wrote fixed names in /tmp as root.
+- Changes: new constants BBB_INSTALL_COMMIT (commit 479aae2b64196967474aac62f58c6237c6f62cfa, branch v3.0.x-release) and BBB_INSTALL_SHA256 (eac2aa6b69d7fc0fea52bbcc7fd585f0d0016a6cff9a3d28e1b453ba49a82d7e). BBB_INSTALL_URL uses the commit. The update downloads the installer to a private temporary file, checks its SHA-256, then runs it with bash (no pipe from wget to bash). TRIVY_INSTALL, TRIVY_DB and TRIVY_SCAN each create a private folder with mktemp -d in /var/tmp and remove it on exit; the key, error and JSON files are kept there instead of fixed names in /tmp.
+- Bugs fixed: symptom: none seen in operation. Diagnosis: root wrote /tmp/pve-trivy.key, /tmp/pve-trivy.err and /tmp/pve-trivy.json with fixed names, so a symbolic link planted in /tmp beforehand could make root overwrite a file. Fix: private folder per run. Second risk: the installer was fetched from a branch and run without any check. Fix: pinned commit and SHA-256 check.
+- Guards and edge cases: a SHA-256 mismatch stops the update before the installer runs (message: "bbb-install.sh: SHA-256 differs from the pinned one, not run"). The backups of /etc and of the Docker volumes still run before the update, as before.
+- Checks: py_compile; ruff --select E9,F63,F7,F82 (blocking step of the CI); nginx-tools-tests/test_pve_security_audit.py (30 passed); the BBB command built by the program was run against a local HTTP server: the right SHA runs the script, a wrong SHA refuses it; bash -n on the three Trivy commands.
+- Action required from the user: to update BigBlueButton later, check the new installer, then change BBB_INSTALL_COMMIT and BBB_INSTALL_SHA256 together. The update keeps the installer of 2026-12-15 until then.
+
 ### 1.43.20261214.152619 - --full-upgrade inside a container or a VM; deductions and change shown in %
 
 - Title: --full-upgrade run inside an LXC container or a VM asks to upgrade this system; the deductions table and the change since the last run are in % instead of points.
@@ -5355,6 +5364,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-config-sync.py
 
+### 1.2.20261215.134955 - Log of the applied command in a root-only folder
+
+- Reason for the request: security audit of rlq-admin-tools (2026-12-15): the log of the command run in each guest used a fixed name in /tmp.
+- Changes: new constant APPLY_DIR = /var/tmp/pve-config-sync.d. For each guest, the folder is removed and created again with mode 700, and APPLY_COMMAND writes its log to APPLY_DIR/apply.log. The error message shows this path.
+- Bugs fixed: symptom: none seen in operation. Diagnosis: the guest shell wrote /tmp/pve-config-sync-apply.log as root with a fixed name, so a symbolic link planted in /tmp could make root overwrite a file. Fix: a folder that only root can write, created fresh for each run.
+- Guards and edge cases: rm -rf removes a symbolic link at that path instead of following it. If the program is absent in a guest, the result is unchanged ("skip").
+- Checks: py_compile; ruff --select E9,F63,F7,F82; nginx-tools-tests/test_pve_config_sync.py (7 passed).
+- Action required from the user: none.
+
 ### 1.1.20261207.081148 - Common options --menu and --theme
 
 - Title: Common options --menu and --theme.
@@ -5439,6 +5457,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## host-perf-audit.py
+
+### 1.38.20261215.134955 - Archive copied to a root-only folder in the VMs
+
+- Reason for the request: security audit of rlq-admin-tools (2026-12-15): the archive copied into each VM went to a fixed name in /tmp.
+- Changes: for a VM (qm guest exec), the archive now goes to /var/tmp/rlq-admin-tools-sync.d/sync.tar.gz. The folder is removed and created again with mode 700 before each copy, and removed after the installation. The copy by chunks, the SHA-256 check and the installation are unchanged.
+- Bugs fixed: symptom: none seen in operation. Diagnosis: the archive was written as root to a fixed name in /tmp of the VM. Fix: a folder that only root can write.
+- Guards and edge cases: rm -rf removes a symbolic link at that path instead of following it; containers (pct exec) are not concerned.
+- Checks: py_compile; ruff --select E9,F63,F7,F82; nginx-tools-tests/test_host_perf_audit.py: 38 passed and 1 failed, test_copie_de_la_suite_dans_les_invites, which also fails on main before this change (it expects nginx-hardening.sh v2.106 in the copied suite).
+- Action required from the user: none.
 
 ### 1.37.20261209.163743 - Config history regenerated for the REPO keys documented in 1.36
 

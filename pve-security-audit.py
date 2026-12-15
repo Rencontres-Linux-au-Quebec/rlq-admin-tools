@@ -73,7 +73,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.43.20261214.152619"
+__version__ = "1.44.20261215.134955"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -206,14 +206,15 @@ DOCKER_PROBE = ("if command -v docker >/dev/null 2>&1 && docker info >/dev/null 
                 "docker ps --filter status=restarting --format '{{.Image}}' | sort -u | sed 's/^/RESTART /'; "
                 "else echo DOCKER=0; fi; true")
 # Trivy from the official signed APT repository (Debian and Ubuntu).
-TRIVY_INSTALL = ("export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l; "
+TRIVY_INSTALL = ("T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf \"$T\"' EXIT; "  # 1.44: private folder, not /tmp
+                 "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l; "
                  "apt-get install -y -q wget gnupg ca-certificates >/dev/null 2>&1; . /etc/os-release; "
-                 "wget -qO /tmp/pve-trivy.key https://aquasecurity.github.io/trivy-repo/deb/public.key && "
-                 "gpg --batch --yes --dearmor -o /usr/share/keyrings/trivy.gpg /tmp/pve-trivy.key && "
+                 "wget -qO $T/key https://aquasecurity.github.io/trivy-repo/deb/public.key && "
+                 "gpg --batch --yes --dearmor -o /usr/share/keyrings/trivy.gpg $T/key && "
                  "echo \"deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb "
                  "${VERSION_CODENAME} main\" > /etc/apt/sources.list.d/trivy.list && "
                  "apt-get update -q >/dev/null 2>&1 && apt-get install -y -q trivy >/dev/null 2>&1; "
-                 "echo TRIVY_INSTALL_RC=$?; rm -f /tmp/pve-trivy.key")
+                 "echo TRIVY_INSTALL_RC=$?")
 # Summary of a Trivy JSON report, computed on the target (the report itself can be large).
 TRIVY_SUMMARY = r'''
 import json, sys
@@ -253,16 +254,17 @@ for v in found:
 print("SCAN " + json.dumps(out))
 '''
 # 1.11: the error lines of Trivy (FATAL or ERROR, otherwise its last lines) are printed as TRIVY_ERR <line> when it fails.
-TRIVY_ERR_LINES = ("if [ $rc -ne 0 ]; then { grep -E 'FATAL|ERROR' /tmp/pve-trivy.err || tail -n 3 /tmp/pve-trivy.err; } "
-                   "2>/dev/null | tail -n 3 | sed 's/^/TRIVY_ERR /'; fi; rm -f /tmp/pve-trivy.err")
+TRIVY_ERR_LINES = ("if [ $rc -ne 0 ]; then { grep -E 'FATAL|ERROR' $T/err || tail -n 3 $T/err; } "
+                   "2>/dev/null | tail -n 3 | sed 's/^/TRIVY_ERR /'; fi")
 # 1.11: the vulnerability database is downloaded once per machine, before the images (each scan then skips the download).
 # 1.26: each repository of TRIVY_DB_REPOSITORIES is tried in turn until one works (mirror.gcr.io can fail while
 # ghcr.io or public.ecr.aws answer); TMPDIR=/var/tmp because /tmp is often a small tmpfs and the database is large.
 # On failure, the free space of /var/tmp and of the Trivy cache is printed as TRIVY_SPACE <path> <MB>.
-TRIVY_DB = ("rc=1; repo=; : > /tmp/pve-trivy.err; for repo in %s; do "
+TRIVY_DB = ("T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf \"$T\"' EXIT; "  # 1.44: private folder
+            "rc=1; repo=; : > $T/err; for repo in %s; do "
             "TMPDIR=/var/tmp trivy image --download-db-only --no-progress --db-repository \"$repo\" "
-            ">/dev/null 2>>/tmp/pve-trivy.err; rc=$?; [ $rc -eq 0 ] && break; "
-            "grep -q 'no space left on device' /tmp/pve-trivy.err && break; done; "
+            ">/dev/null 2>>$T/err; rc=$?; [ $rc -eq 0 ] && break; "
+            "grep -q 'no space left on device' $T/err && break; done; "
             "echo TRIVY_DB_RC=$rc; echo \"TRIVY_DB_REPO=$repo\"; "
             "if [ $rc -ne 0 ]; then mkdir -p \"${HOME:-/root}/.cache\"; for d in /var/tmp \"${HOME:-/root}/.cache\"; do "
             "df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" 'NR==2 {print \"TRIVY_SPACE \" d \" \" $4}'; done; fi; "
@@ -279,9 +281,10 @@ TRIVY_WRAPPERS = re.compile(r"^(FATAL\s+)?(Fatal error(\s+run error)?|run error|
                             r"download error|failed to download vulnerability DB)$", re.I)
 TRIVY_DB_REPOSITORIES = "mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2"
 TRIVY_DB_MISSING = "cannot skip downloading DB"   # 1.30: trivy message when its database is not in the cache
-TRIVY_SCAN = ("trivy image --skip-db-update --no-progress --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
-              "--output /tmp/pve-trivy.json %s >/dev/null 2>/tmp/pve-trivy.err; rc=$?; echo TRIVY_RC=$rc; "
-              + TRIVY_ERR_LINES + "; python3 -c %s /tmp/pve-trivy.json %s; rm -f /tmp/pve-trivy.json")
+TRIVY_SCAN = ("T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf \"$T\"' EXIT; "  # 1.44: private folder
+              "trivy image --skip-db-update --no-progress --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
+              "--output $T/json %s >/dev/null 2>$T/err; rc=$?; echo TRIVY_RC=$rc; "
+              + TRIVY_ERR_LINES + "; python3 -c %s $T/json %s")
 # Processes and services still running files that an upgrade replaced. needrestart when installed,
 # otherwise the deleted files mapped by each process. Prints SVC <unit> <state>, PROC <name> <pid> or (1.17) SESS <user> <session>.
 RESTART_PROBE = r'''
@@ -2191,7 +2194,11 @@ def docker_operations(targets, settings, args, warnings):
 
 
 # 1.23: complete BigBlueButton update of one VM with bbb-install.sh. The values come from the BBB_* keys of the configuration.
-BBB_INSTALL_URL = "https://raw.githubusercontent.com/bigbluebutton/bbb-install/v3.0.x-release/bbb-install.sh"
+# 1.44: the installer is pinned to one commit and its SHA-256 is checked before it runs as root (a moving branch could change
+# what runs on the VM). To update BigBlueButton: check the new installer, then change the commit and the SHA-256 together.
+BBB_INSTALL_COMMIT = "479aae2b64196967474aac62f58c6237c6f62cfa"
+BBB_INSTALL_SHA256 = "eac2aa6b69d7fc0fea52bbcc7fd585f0d0016a6cff9a3d28e1b453ba49a82d7e"
+BBB_INSTALL_URL = "https://raw.githubusercontent.com/bigbluebutton/bbb-install/%s/bbb-install.sh" % BBB_INSTALL_COMMIT
 BBB_OTHER_RE = re.compile(r"[A-Za-z0-9_@:.,/=+-]+")
 
 
@@ -2275,7 +2282,10 @@ def bbb_update(targets, settings, args, warnings):
         print("ERROR: backup of /etc/bigbluebutton and /etc/nginx failed: BigBlueButton not updated", file=sys.stderr)
         return 4
     print("  backup: %s" % folder)
-    inner = "set -o pipefail; wget -qO- %s | bash -s -- %s" % (BBB_INSTALL_URL, " ".join(shlex.quote(item) for item in install_args))
+    # 1.44: download to a private temporary file, check its SHA-256, then run it (no pipe from wget into bash).
+    inner = ("t=$(mktemp) || exit 1; trap 'rm -f \"$t\"' EXIT; wget -qO \"$t\" %s || exit 1; "
+             "printf '%%s  %%s\\n' %s \"$t\" | sha256sum -c --status - || { echo 'bbb-install.sh: SHA-256 differs from the pinned one, not run' >&2; exit 1; }; "
+             "bash \"$t\" %s" % (shlex.quote(BBB_INSTALL_URL), BBB_INSTALL_SHA256, " ".join(shlex.quote(item) for item in install_args)))
     log = folder + "/bbb-install.log"
     script = ("umask 077; command -v wget >/dev/null || { echo BBB_RC=127; exit 0; }; "
               "( bash -c %s ) > %s 2>&1; rc=$?; tail -n 5 %s | sed 's/^/LOG /'; echo BBB_RC=$rc" % (
