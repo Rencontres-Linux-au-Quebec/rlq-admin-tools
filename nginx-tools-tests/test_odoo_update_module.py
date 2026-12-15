@@ -680,6 +680,15 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertLess(out.index("[4/7] Mise à jour"), out.index("Versions des modules (base"))
         self.assertLess(out.index("Versions des modules (base"), out.index("[5/7] Redémarrage"))
 
+    def test_223_nom_de_module_injecte_refuse(self):
+        """2.23 (2026-12-15, audit F2): the name of a module of an archive goes into an SQL query run as postgres. A name that is not an
+        Odoo module name (here an apostrophe and a second statement) is refused before any database access."""
+        chemin = self.zip_modules(nom="piege.zip", modules=(("rlq_x'; DROP TABLE res_users; --", "18.0.1.0.0"),))
+        rc, out, err = self.lancer("--zip", chemin)
+        self.assertNotEqual(rc, 0, out + err)
+        self.assertIn("module au nom invalide", out + err)
+        self.assertNotIn("DROP TABLE", out + err)
+
     def test_222_modules_de_l_archive_et_server_wide_avec_statut(self):
         """2.22 (2026-12-14: the list showed only the 10 most recent modules; the modules of --zip not updated and the server-wide module
         had no status): every module of the archives is listed, with its status; a server-wide module not in server_wide_modules is marked

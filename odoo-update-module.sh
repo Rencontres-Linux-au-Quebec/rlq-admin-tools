@@ -125,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.23.20261215.134303"
+readonly SCRIPT_VERSION="2.24.20261215.143512"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -466,6 +466,10 @@ try:
             modules[parts[0]] = version + chr(9) + serveur
 except (OSError, zipfile.BadZipFile):
     sys.exit(4)
+import re
+for nom in modules:                                    # 2.23: the name goes into SQL (pg_query): Odoo module names only
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", nom):
+        sys.exit(5)
 for nom in sorted(modules):
     print(nom + "\t" + modules[nom])
 PYEOF
@@ -529,6 +533,7 @@ ajouter_zip() {
     done
     sortie=$(zip_inspecter "$fichier") || code=$?
     if (( code == 3 )); then ko "archive refusée : $fichier contient un chemin qui sort du dossier de destination (/ ou ..)"; exit 1; fi
+    if (( code == 5 )); then ko "archive refusée : $fichier contient un module au nom invalide (lettres minuscules, chiffres et _, commence par une lettre)"; exit 1; fi
     if (( code != 0 )); then ko "archive illisible (zip invalide ?) : $fichier"; exit 1; fi
     [[ -n "$sortie" ]] || { ko "archive sans module : aucun dossier avec __manifest__.py à la racine de $fichier"; exit 1; }
     while IFS= read -r ligne; do
@@ -693,7 +698,7 @@ trouver_modules() {
         # would do nothing with it), its code is still extracted and taken at the restart; installed: updated like the others
         if [[ "${ZIP_SERVEUR[$i]:-0}" == "1" ]]; then
             # database unreadable (not root...): treated like before 1.36 (in -u), never left out on a guess
-            if etat=$(pg_query "SELECT state FROM ir_module_module WHERE name = '$nom'") && [[ "$etat" != "installed" && "$etat" != "to upgrade" ]]; then
+            if etat=$(pg_query "SELECT state FROM ir_module_module WHERE name = '${nom//\'/\'\'}'") && [[ "$etat" != "installed" && "$etat" != "to upgrade" ]]; then
                 local -a garder=(); local x
                 for x in ${MODULES_TROUVES[@]+"${MODULES_TROUVES[@]}"}; do [[ "$x" != "$nom" ]] && garder+=("$x"); done
                 MODULES_TROUVES=(${garder[@]+"${garder[@]}"})
@@ -1243,7 +1248,8 @@ postgres_as() {       # psql as the postgres user: runuser under root, "sudo -n"
 }
 
 pg_query() {          # one value of the database $DB; fails (non-zero) when it cannot be read
-    postgres_as psql -X -A -t -q -d "$DB" -c "$1" 2>/dev/null
+    # 2.23: the session is read-only too (SET before the query; a write would fail, whatever the query)
+    postgres_as psql -X -A -t -q -d "$DB" -c "SET default_transaction_read_only = on" -c "$1" 2>/dev/null
 }
 
 db_activity() {       # prints "sessions locks writes" (numbers), or "?" when the database cannot be read
