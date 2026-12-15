@@ -48,7 +48,7 @@ import urllib.error
 import urllib.request
 import xmlrpc.client
 
-__version__ = "1.15.20261207.081148"
+__version__ = "1.16.20261215.142608"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -566,6 +566,9 @@ def run_main(args, parser):
     if args.create_bot and args.bot_login.lower() == (args.login or "").lower():
         eprint(f"ERROR: --login is the bot account ({args.bot_login}): use the ADMINISTRATOR account (--login ADMIN, its key in ODOO_API_KEY).")
         return 1
+    if args.api_url and not url_securisee(args.api_url):
+        eprint(f"ERROR: --api-url must be https:// (got {args.api_url}): the API key would cross the network in clear. http:// is accepted for localhost only.")
+        return 1
     read_files = I18N.fichiers if I18N else []
     key_value, is_open = read_api_key(read_files)
     if is_open:
@@ -637,6 +640,16 @@ def apply_common_options(args, program, trace=False):
             shared("_verbose").enable()
         except (OSError, ImportError):
             pass
+
+
+def url_securisee(url):
+    """2.0 (audit F5): https always; http only towards this machine. Otherwise the API key (and the temporary password of --create-bot)
+    would cross the network in clear."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(url or "")
+    if parts.scheme == "https":
+        return True
+    return parts.scheme == "http" and (parts.hostname or "") in ("localhost", "127.0.0.1", "::1")
 
 
 def main():

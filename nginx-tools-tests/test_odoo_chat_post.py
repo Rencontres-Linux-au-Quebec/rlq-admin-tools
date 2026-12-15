@@ -157,6 +157,13 @@ class Canaux(EnvTest):
         e.update(env or {})
         return subprocess.run(["python3", script_path("odoo-chat-post.py"), "--lang", "fr", *args], capture_output=True, text=True, input=entree, env=e, timeout=60)
 
+    def test_223_api_url_http_distant_refuse_avant_connexion(self):
+        """2.0 (audit F5, 2026-12-15): an http:// address outside this machine is refused before any connection: the API key would cross the network in clear."""
+        r = self.lancer("--api-url", "http://erp.exemple.test", "--db", "rlq", "--login", "alertes", "--list", env={"ODOO_API_KEY": "cle-de-test"})
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("must be https", r.stdout + r.stderr)
+        self.assertNotIn("cannot connect", r.stdout + r.stderr)
+
     def test_creation_avec_premier_message(self):
         self.demarrer()
         r = self.lancer("--create")

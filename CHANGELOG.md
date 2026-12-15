@@ -6009,6 +6009,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-chat-post.py
 
+### 1.16.20261215.142608 - --api-url must be https (plain http only towards this machine)
+
+- Reason for the request: security audit of 2026-12-15 (finding F5): nothing prevented an http:// address, so the API key and the temporary password of --create-bot could cross the network in clear.
+- Changes: new function url_securisee (https always; http only for localhost, 127.0.0.1 and ::1); main refuses any other --api-url before any connection, with an explicit message.
+- Bugs fixed: none (new guard).
+- Guards and edge cases: an address without a scheme is refused as well; the check runs before the key is read by the server calls (no connection is made).
+- Checks performed: nginx-tools-tests/test_odoo_chat_post.py, 32 tests pass, including the new Canaux.test_223_api_url_http_distant_refuse_avant_connexion.
+- Action required from the user: none, unless an Odoo server is reached over plain http on another machine: it must then use https.
+
 ### 1.15.20261207.081148 - Common options --theme and --verbose
 
 - Title: Common options --theme and --verbose.
