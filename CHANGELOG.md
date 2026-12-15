@@ -1164,6 +1164,15 @@ shows the version from `__version__`.
 
 ## Repository conventions (CLAUDE.md)
 
+### 0.7.20261215.142958 - CI: GitHub actions pinned by commit SHA
+
+- Reason for the request: security audit of 2026-12-15 (finding F8): the workflow used the tags @v4 and @v5, which can be moved.
+- Changes: .github/workflows/python-package.yml: actions/checkout pinned to 11d5960a326750d5838078e36cf38b85af677262 (v4) and actions/setup-python to a26af69be951a213d495a4c3e4e4022e16d87065 (v5); the tag is kept in a comment.
+- Bugs fixed: none.
+- Guards and edge cases: the blocking flake8 and shellcheck steps are unchanged. The pytest step is still not blocking: the suite is not green on the runner yet (see the open work on the tests), so making it blocking is left for a later change.
+- Checks performed: the workflow parses as YAML (jobs build and bash present); the SHAs were resolved from the tags with git ls-remote on 2026-12-15.
+- Action required from the user: none. To update the actions later, resolve the new tag to its SHA again and update the comment.
+
 ### 0.6.20261209.075247 - Missing software: checked at startup, installed after a question
 
 - Title: rule 6 bis of CLAUDE.md.
