@@ -4,13 +4,14 @@ _arguments -s \
   '--anonymize[anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--blocked[list IPs actually blocked (firewall counters)]' \
   '--changelog[show the change log]' \
-  '(-c --config)'{-c,--config}'[configuration file to read ALONE (otherwise - /etc/default/sync-crowdsec-blocklist.conf, then ~/.sync-crowdsec-blocklist.conf; keys - CRON_HOURS, LANGUAGE, MAX_DROP, MIN_IPS, SOURCE, STALE_DAYS, TOP, ]:file:_files' \
+  '(-c --config)'{-c,--config}'[configuration file to read ALONE (otherwise - /etc/default/sync-crowdsec-blocklist.conf, then ~/.sync-crowdsec-blocklist.conf; clés  - CRON_HOURS, LANGUAGE, MAX_DROP, MAX_RISE, MIN_IPS, SOURCE, STALE_]:file:_files' \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
   '--cron-hours[with --install-cron - interval in hours]:N:' \
   '--dry-run[download and analyse the list, change nothing]' \
   '--install-cron[automatic synchronisation (cron file)]' \
   '--lang[display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--max-drop[refuse a list smaller by more than PCT % than the last accepted one (default 50; 0 = no check)]:PCT:' \
+  '--max-rise[refuse une liste plus grande de PCT % que la dernière acceptée (défaut 100 ; 0 = pas de contrôle)]:PCT:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
   '--min-ips[minimum accepted list size (protection against a truncated list)]:N:' \
   '--report-err[print at the end an error report to copy and paste (program, version, server, failures, warnings); disables colours and interactive questions]' \

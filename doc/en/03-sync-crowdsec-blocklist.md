@@ -31,7 +31,7 @@ Options (in alphabetical order):
   --blocked                    list IPs actually blocked (firewall counters)
   --changelog                  show the change log
   -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/sync-crowdsec-blocklist.conf, then ~/.sync-crowdsec-blocklist.conf;
-                               keys: CRON_HOURS, LANGUAGE, MAX_DROP, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)
+                               keys: CRON_HOURS, LANGUAGE, MAX_DROP, MAX_RISE, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)
   --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
   --cron-hours N               with --install-cron: interval in hours
   --dry-run                    download and analyse the list, change nothing
@@ -39,6 +39,7 @@ Options (in alphabetical order):
   --install-cron               automatic synchronisation (cron file)
   --lang LANG                  display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)
   --max-drop PCT               refuse a list smaller by more than PCT % than the last accepted one (default 50; 0 = no check)
+  --max-rise PCT               refuse a list bigger by more than PCT % than the last accepted one (default 100; 0 = no check)
   --menu    interactive menu of the common operations (dialog if installed; terminal required)
   --min-ips N                  minimum accepted list size (protection against a truncated list)
   --report-err                 print at the end an error report to copy and paste (program, version, server,
