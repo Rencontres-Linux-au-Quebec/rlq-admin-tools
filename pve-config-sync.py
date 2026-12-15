@@ -38,7 +38,7 @@ import signal
 import socket
 import sys
 
-__version__ = "1.1.20261207.081148"
+__version__ = "1.2.20261215.134955"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -303,21 +303,26 @@ def sync(args):
     return 1 if failed else 0
 
 
+APPLY_DIR = "/var/tmp/pve-config-sync.d"   # 1.2: folder of the log of APPLY_COMMAND in a guest (root only)
+
+
 def apply_lists(to_apply, command):
     """Runs APPLY_COMMAND in each guest whose nginx-tools lists changed, when its program is there. Returns the number of failures."""
     program = command.split()[0]
     failed = 0
     print(f"\n  The lists of nginx-tools changed: « {command} » in {', '.join(to_apply)}")
     for vmid, g in to_apply.items():
-        code, out = PVE.exec_in(vmid, g["kind"], f"[ -x {PVE.shell_quote(program)} ] || {{ echo @@ABSENT; exit 0; }}; {command} >/tmp/pve-config-sync-apply.log 2>&1; "
-                                                 f"c=$?; tail -5 /tmp/pve-config-sync-apply.log; exit $c", 1800)
+        # 1.2: the log goes to a root-only folder created fresh (not a fixed name in /tmp, where a symbolic link could be planted).
+        code, out = PVE.exec_in(vmid, g["kind"], f"[ -x {PVE.shell_quote(program)} ] || {{ echo @@ABSENT; exit 0; }}; "
+                                                 f"rm -rf {APPLY_DIR}; mkdir -m 700 {APPLY_DIR} || exit 1; {command} >{APPLY_DIR}/apply.log 2>&1; "
+                                                 f"c=$?; tail -5 {APPLY_DIR}/apply.log; exit $c", 1800)
         if "@@ABSENT" in (out or ""):
             print(f"    {tag('skip')} {vmid} ({g['name']}): {program} is not there (nothing to apply in this guest)")
         elif code == 0:
             print(f"    {tag('same')} {vmid} ({g['name']}): applied")
         else:
             failed += 1
-            print(f"    {tag('error')} {vmid} ({g['name']}): exit code {code}; end of its output (whole output in the guest: /tmp/pve-config-sync-apply.log):")
+            print(f"    {tag('error')} {vmid} ({g['name']}): exit code {code}; end of its output (whole output in the guest: {APPLY_DIR}/apply.log):")
             for line in (out or "").strip().splitlines()[-5:]:
                 print(f"      {line}")
     return failed

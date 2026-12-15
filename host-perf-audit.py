@@ -49,7 +49,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.37.20261209.163743"
+__version__ = "1.38.20261215.134955"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -2951,8 +2951,10 @@ def push_to_guest(vmid, kind, archive, digest, dest, token, label=""):
         except (OSError, sp.SubprocessError) as problem:
             return "error", str(problem)
     else:
-        part = "/tmp/rlq-admin-tools-sync.tar.gz"
-        code, out = guest_exec(vmid, kind, f"rm -f {part}; : > {part}", 30)
+        # 1.38: the archive goes to a root-only folder created fresh in the VM (not a fixed name in /tmp, where a symbolic link could be planted).
+        folder = "/var/tmp/rlq-admin-tools-sync.d"
+        part = folder + "/sync.tar.gz"
+        code, out = guest_exec(vmid, kind, f"rm -rf {folder}; mkdir -m 700 {folder} && : > {part}", 30)
         if code != 0:
             return "error", f"cannot write {part} in the VM: {out.strip()[:200]}"
         total, sent, start, shown = os.path.getsize(archive), 0, time.monotonic(), -1
@@ -2984,7 +2986,7 @@ def push_to_guest(vmid, kind, archive, digest, dest, token, label=""):
         code, out = guest_exec(vmid, kind, f"sha256sum {part} | cut -c1-64", 60)
         if out.strip() != digest:
             return "error", f"the copy in the VM differs from the archive (sha256 {out.strip()[:16]}... instead of {digest[:16]}...)"
-        code, out = guest_exec(vmid, kind, install_script(dest, part, token) + f"; rm -f {part}", 300)
+        code, out = guest_exec(vmid, kind, install_script(dest, part, token) + f"; rm -rf {folder}", 300)
     if "SAME" in (out or "").split():
         return "same", "this guest holds the source folder itself"
     before = re.search(r"^BEFORE (.*)$", out or "", re.M)
