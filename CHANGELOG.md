@@ -2009,6 +2009,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.42.20261215.170519 - SQL injection verdict: and/or with numeric comparison
+
+- Title: the verdict now recognises boolean probes such as AND 1=1, which the report counts and the verdict missed
+- Reason for the request: the 14 hits of 2026-12-15 (04h and 05h, from one IP) use the payload AND 1=1 OR (<'">...), with the quote followed by a marker and not by a space. PR 690 (four families) did not match them: the motif returned 0.
+- Changes: SQLI_MOTIF (collect-all-advise.sh) receives one more alternative: and or or, with optional spaces, optional opening parenthesis, a number, = and a number (also in encoded form %3d and %20).
+- Bugs fixed: a verdict of AUCUN could hide boolean probes of this shape (false negative). Diagnosis: test of the motif on the 14 lines of the tsv file (0 match before the change). Correction: alternative added.
+- Guards and edge cases: ordinary searches such as "Jean and Marie", "rock and roll" and "l'orange" are not matched. A number on each side of = is required.
+- Checks performed: bash -n [OK]. Samples: 5 injection lines matched (including the two 2026-12-15 payloads), 4 ordinary lines not matched; grep -aiE and python re give the same result.
+- Action required from the user: aucune for the change. Re-run the verdict on the 2026-12-15 window to compare with the 14 hits.
+
 ### 1.41.20261215.164603 - SQL injection verdict: order by, boolean, concat/elt families added
 
 - Title: the verdict of the SQL injection check now recognises the order-by, boolean, error (concat, elt) payloads
