@@ -528,6 +528,16 @@ class SetupNginxOdoo(BaseNginxHardening):
         self.assertIn("starttls, ssl ou none attendus", out)
         self.assertFalse(os.path.exists(conf))
 
+    def test_223_chemin_du_mot_de_passe_refuse_dans_msmtprc(self):
+        """2.166 (audit F6, 2026-12-15): a password path with an apostrophe and a space is never written into the msmtp command (passwordeval)."""
+        dossier = os.path.join(self.d, "dossier d'essai")
+        os.makedirs(dossier, exist_ok=True)
+        self.env["NGINX_TOOLS_MAIL_PASSWORD_FILE"] = os.path.join(dossier, "mdp")
+        out = self._mail("--update", "--mail-host", "smtp.exemple.org", "--mail-user", "a@exemple.org")
+        self.assertIn("caractères refusés", out)
+        msmtprc = self.env["NGINX_TOOLS_MSMTPRC"]
+        self.assertFalse(os.path.exists(msmtprc) and "passwordeval" in open(msmtprc, encoding="utf-8").read())
+
     def _renom(self):
         """Configuration nginx de test pour le changement de nom (odoo-lab → odoo) : un bloc 80 et un bloc 443 avec certificat de l'ancien nom."""
         base = os.path.dirname(self.path("nginx-dir", "x"))

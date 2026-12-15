@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.165.20261215.073000"
+readonly SCRIPT_VERSION="2.166.20261215.142836"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -2636,7 +2636,10 @@ else
             chmod 0600 "$MAIL_PASS" 2>/dev/null || true
             pass "Courriel configuré : $MAIL_CONF (sans mot de passe) et $MAIL_PASS (mode 0600)."
             # msmtp (sendmail and mail of the Bash programs): /etc/msmtprc, unless it exists and was not created here.
-            if [[ -e "$MSMTPRC" ]] && ! grep -q "nginx-hardening.sh" "$MSMTPRC" 2>/dev/null; then
+            # 2.166 (audit F6): the path of the password file is written in a msmtp command (passwordeval): plain characters only.
+            if [[ ! "$MAIL_PASS" =~ ^/[A-Za-z0-9._/+@-]+$ ]]; then
+                warn "$MSMTPRC non écrit : le chemin du mot de passe contient des caractères refusés (lettres, chiffres, . _ / + @ - seulement) : $MAIL_PASS"
+            elif [[ -e "$MSMTPRC" ]] && ! grep -q "nginx-hardening.sh" "$MSMTPRC" 2>/dev/null; then
                 warn "$MSMTPRC existe et n'a pas été créé par ce programme — laissé tel quel (copie de la configuration à y reporter : hôte $MAIL_HOST, port $MAIL_PORT, utilisateur $MAIL_USER)."
             else
                 case "$MAIL_SECURITY" in
