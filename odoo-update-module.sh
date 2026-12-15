@@ -125,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.18.20261214.185417"
+readonly SCRIPT_VERSION="2.19.20261214.203448"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -841,10 +841,70 @@ classer_modules() {
             *)  MODULES_A_JOUR+=("$nom") ;;
         esac
     done
+    if (( ${#MODULES_A_INSTALLER[@]} > 0 )); then verifier_dependances; fi
+}
+
+# 2.19: before "odoo -i", every dependency (and the dependencies of a dependency that is not yet in the database) must be available: known
+# by the database (any state but "uninstallable") or present with an installable manifest in addons_path. A module with a missing dependency
+# is left out, with the name of the missing module, instead of making Odoo stop the whole command. 2026-12-14 on the DEV: rlq_event_webapp_plan
+# needs event_webapp_plan, absent from the disk: "Vous essayez d'installer le module ... Mais ce dernier n'est pas disponible", code 255.
+verifier_dependances() {
+    local connus dossiers resultat ligne nom manque
+    local -a garder=()
+    connus=$(pg_query "SELECT name FROM ir_module_module WHERE state <> 'uninstallable'" 2>/dev/null) || connus=""
+    dossiers=$(odoo_conf_valeur "$ODOO_CONF_UTILISEE" addons_path 2>/dev/null || true)
+    resultat=$(ODOO_DIR_DEP="${ODOO_DIR:-.}" CONNUS="$connus" DOSSIERS="$dossiers" python3 - "${MODULES_A_INSTALLER[@]}" <<'PYEOF'
+import ast, os, sys
+connus = set(l.strip() for l in os.environ.get("CONNUS", "").splitlines() if l.strip())
+dossiers = []
+for d in os.environ.get("DOSSIERS", "").split(","):
+    d = d.strip()
+    if d:
+        dossiers.append(d if os.path.isabs(d) else os.path.join(os.environ["ODOO_DIR_DEP"], d))
+def manifeste(nom):
+    for d in dossiers:
+        f = os.path.join(d, nom, "__manifest__.py")
+        if os.path.isfile(f):
+            try:
+                return ast.literal_eval(open(f, encoding="utf-8").read())
+            except Exception:
+                return {}
+    return None
+memo = {}
+def manquant(nom, pile=()):
+    # first missing module in the dependency tree of nom, "" if all available
+    if nom in memo:
+        return memo[nom]
+    if nom in pile:
+        return ""
+    m = manifeste(nom)
+    if m is None or not m.get("installable", True):
+        res = "" if nom in connus else nom
+    else:
+        res = ""
+        for dep in m.get("depends", []) or []:
+            if dep in connus and manifeste(dep) is None:
+                continue
+            res = manquant(dep, pile + (nom,))
+            if res:
+                break
+    memo[nom] = res
+    return res
+for nom in sys.argv[1:]:
+    print(nom + "|" + manquant(nom))
+PYEOF
+) || { attn "dépendances des modules à installer non vérifiées (python3) : installation tentée quand même"; return 0; }
+    while IFS='|' read -r nom manque; do
+        [[ -n "$nom" ]] || continue
+        if [[ -z "$manque" ]]; then garder+=("$nom")
+        elif [[ "$manque" == "$nom" ]]; then attn "$nom : manifeste introuvable ou « installable: False » : pas installé"
+        else attn "$nom : pas installé, il dépend de « $manque », absent de ce serveur (ajoutez son archive avec --zip) / not installed, needs $manque"; fi
+    done <<< "$resultat"
+    MODULES_A_INSTALLER=(${garder[@]+"${garder[@]}"})
 }
 
 mettre_a_jour() {
-    local liste code=0 secondes debut
+    # 2.19: the odoo commands themselves are in lancer_odoo
     etape "Mise à jour des modules dans la base $DB"
     annoncer_serveur
     if (( ${#MODULES_TROUVES[@]} == 0 )); then
@@ -856,12 +916,28 @@ mettre_a_jour() {
         ok "aucun module installé ni à installer dans la base : rien à faire dans Odoo"
         return 0
     fi
-    local -a odoo=("$CMD_ODOO" -c "$ODOO_CONF_UTILISEE" -d "$DB")
-    if (( ${#MODULES_A_JOUR[@]} > 0 )); then liste=$(IFS=,; echo "${MODULES_A_JOUR[*]}"); odoo+=(-u "$liste"); fi
-    if (( ${#MODULES_A_INSTALLER[@]} > 0 )); then                      # 2.17: not installed yet: installed and activated in the same command
-        liste=$(IFS=,; echo "${MODULES_A_INSTALLER[*]}"); odoo+=(-i "$liste")
-        champ "À installer :" "${C_BOLD}${C_CYAN}${MODULES_A_INSTALLER[*]}${C_RESET} ${C_DIM}(pas encore installés dans la base : odoo -i ; --no-install pour l'éviter)${C_RESET}"
+    INSTALL_ECHOUE=0
+    if (( ${#MODULES_A_JOUR[@]} > 0 )); then
+        lancer_odoo -u "$JOURNAL" "${MODULES_A_JOUR[@]}" || return 1
     fi
+    if (( ${#MODULES_A_INSTALLER[@]} > 0 )); then                      # 2.19: own command: a failed installation no longer blocks the updates
+        champ "À installer :" "${C_BOLD}${C_CYAN}${MODULES_A_INSTALLER[*]}${C_RESET} ${C_DIM}(pas encore installés dans la base : odoo -i ; --no-install pour l'éviter)${C_RESET}"
+        if ! lancer_odoo -i "${JOURNAL%.log}-installation.log" "${MODULES_A_INSTALLER[@]}"; then
+            INSTALL_ECHOUE=1
+            attn "installation échouée : les modules mis à jour restent en service ; aucun retour arrière pour une installation / installation failed, updates kept"
+        fi
+    fi
+    return 0
+}
+
+# 2.19: one "odoo -u LIST" or "odoo -i LIST" command (was one command for both in 2.17-2.18). OPTION JOURNAL MODULE...
+INSTALL_ECHOUE=0
+lancer_odoo() {
+    local option="$1" journal="$2" liste code=0 secondes debut quoi
+    shift 2
+    liste=$(IFS=,; echo "$*")
+    if [[ "$option" == "-i" ]]; then quoi="installés"; else quoi="mis à jour"; fi
+    local -a odoo=("$CMD_ODOO" -c "$ODOO_CONF_UTILISEE" -d "$DB" "$option" "$liste")
     odoo+=(--stop-after-init --no-http --workers=0 --max-cron-threads=0
                    --limit-time-real="$TIMEOUT" --limit-time-cpu="$TIMEOUT" --limit-memory-hard=0 --log-level=info)
     if (( DO_I18N_OVERWRITE )); then odoo+=(--i18n-overwrite); fi       # 1.30: a corrected translation of a module replaces the one already loaded
@@ -874,35 +950,37 @@ mettre_a_jour() {
         lancer=(timeout --kill-after=30 "$TIMEOUT" runuser -u "$RUN_USER" -- env "HOME=${maison:-/nonexistent}" bash -c 'cd "$1" && shift && exec "$@"' _ "${ODOO_DIR:-.}" "${odoo[@]}")
     fi
     if (( DO_I18N_OVERWRITE )); then detail "traductions déjà chargées remplacées par celles des modules (--i18n-overwrite)"; fi
-    if (( DO_DRY_RUN )); then sim "$(printf '%q ' "${lancer[@]}")> $JOURNAL"; return 0; fi
-    echo "  ${C_DIM}${#MODULES_A_JOUR[@]} modules mis à jour, ${#MODULES_A_INSTALLER[@]} installés, compte ${RUN_USER:-$(id -un)}, délai maximal ${TIMEOUT} s - en cours…${C_RESET}"
-    detail "journal : $JOURNAL"
+    if (( DO_DRY_RUN )); then sim "$(printf '%q ' "${lancer[@]}")> $journal"; return 0; fi
+    echo "  ${C_DIM}$# modules $quoi, compte ${RUN_USER:-$(id -un)}, délai maximal ${TIMEOUT} s - en cours…${C_RESET}"
+    detail "journal : $journal"
     trace "${lancer[@]}"
     debut=$SECONDS
-    run_interruptible "${lancer[@]}" > "$JOURNAL" 2>&1 < /dev/null || code=$?        # 1.11: Ctrl+C answered at once (not after up to TIMEOUT s)
+    run_interruptible "${lancer[@]}" > "$journal" 2>&1 < /dev/null || code=$?        # 1.11: Ctrl+C answered at once (not after up to TIMEOUT s)
     secondes=$((SECONDS - debut))
     if (( code == 124 || code == 137 )); then
         ko "la mise à jour ne s'est pas terminée en ${TIMEOUT} s : processus tué (code $code)"
         return 1
     elif (( code != 0 )); then
-        ko "la mise à jour d'Odoo s'est terminée avec le code $code (voir $JOURNAL)"
-        tail -n 15 "$JOURNAL" | en_retrait "$C_DIM"
+        if [[ "$option" == "-i" ]]; then ko "l'installation des modules s'est terminée avec le code $code (voir $journal)"
+        else ko "la mise à jour d'Odoo s'est terminée avec le code $code (voir $journal)"; fi
+        tail -n 15 "$journal" | en_retrait "$C_DIM"
         return 1
     fi
     ok "Odoo s'est arrêté de lui-même après ${secondes} s (code 0)"
-    controler_journal
+    controler_journal "$journal"
 }
 
 controler_journal() {
+    local j="${1:-$JOURNAL}"                          # 2.19: the log of the command (update or installation)
     local erreurs critiques
-    erreurs=$(grep -cE ' (ERROR|CRITICAL) ' "$JOURNAL" || true)
-    critiques=$(grep -cE ' CRITICAL ' "$JOURNAL" || true)
+    erreurs=$(grep -cE ' (ERROR|CRITICAL) ' "$j" || true)
+    critiques=$(grep -cE ' CRITICAL ' "$j" || true)
     if (( erreurs > 0 )); then
         ko "${erreurs} lignes ERROR/CRITICAL dans le journal de la mise à jour (${critiques} CRITICAL) — premières :"
-        grep -E ' (ERROR|CRITICAL) ' "$JOURNAL" | head -n 10 | cut -c1-300 | en_retrait "$C_RED"
+        grep -E ' (ERROR|CRITICAL) ' "$j" | head -n 10 | cut -c1-300 | en_retrait "$C_RED"
         return 1
     fi
-    ok "journal de la mise à jour sans ERROR ni CRITICAL ${C_DIM}($(grep -c . "$JOURNAL") lignes)${C_RESET}"
+    ok "journal de la mise à jour sans ERROR ni CRITICAL ${C_DIM}($(grep -c . "$j") lignes)${C_RESET}"
 }
 
 port_ecoute() {   # port_ecoute PORT: 0 if a program listens on this port
@@ -1889,6 +1967,7 @@ rollback() {
     etape "Remise en place des modules d'avant"
     restore_modules || { demarrer || true; return 1; }
     JOURNAL="${JOURNAL%.log}-retour-arriere.log"
+    DO_INSTALL=0                                    # 2.19: the rollback only updates the modules installed before, it never installs one
     mettre_a_jour || { demarrer || true; ko "la mise à jour avec les modules d'avant a échoué aussi : voir $JOURNAL"; return 1; }
     demarrer || return 1
     DEMARRAGE_EPOCH=$(date +%s)
@@ -2098,6 +2177,7 @@ if (( ZIP_ECHEC )); then
 fi
 T_MAJ_DEBUT=$SECONDS
 mettre_a_jour || echecs=$((echecs + 1))
+if (( INSTALL_ECHOUE )); then echecs=$((echecs + 1)); fi                   # 2.19: counted, but never a reason for a rollback (see below)
 (( DO_DRY_RUN )) || T_MAJ=$((SECONDS - T_MAJ_DEBUT))
 if (( DO_DRY_RUN )); then sim "versions des modules installés avant / après la mise à jour (PostgreSQL, lecture seule)"; else afficher_versions; fi
 (( DO_DRY_RUN )) || purger_journaux
@@ -2112,6 +2192,10 @@ if (( echecs > 0 )); then
     echo
     ko "mise à jour terminée avec ${echecs} échecs"
     resume_durees
+    if (( INSTALL_ECHOUE && echecs == 1 )); then                            # 2.19: only the installation failed: the updates are fine
+        attn "seule l'installation de nouveaux modules a échoué (journal : ${JOURNAL%.log}-installation.log) : pas de retour arrière, les modules mis à jour sont en service"
+        exit 1
+    fi
     if rollback; then
         echo
         ko "mise à jour ANNULÉE : les modules d'avant sont en service (journal de l'échec : $JOURNAL)"
