@@ -682,3 +682,36 @@ class LimiteSessionSmtp(EnvTest):
         self.assertEqual(ahc.check_mail_session(dict(self.CFG, MAIL_SESSION_CHECK_DAYS="0"), "local", base), [])
         self.assertEqual(ahc.check_mail_session(self.CFG, "external", base), [])
         self.assertEqual(ahc.check_mail_session({}, "local", base), [], "pas de base Odoo configurée")
+
+
+class AccesDirectRedirection(unittest.TestCase):
+    """2.46: le contrôle « Direct access » suit la redirection 303 de "/" (langue du visiteur), comme la page d'accueil."""
+
+    def test_303_de_la_racine_suivie_jusqu_a_200(self):
+        if not os.path.isfile(script_path("app-health-check.py")):
+            raise unittest.SkipTest("app-health-check.py absent")
+        spec = importlib.util.spec_from_file_location("ahc_acces_direct", script_path("app-health-check.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+
+        class Faux:
+            appels = []
+
+            def __init__(self, *a, **k):
+                pass
+
+            def request(self, method, path, body=None, extra_headers=None, follow_redirects=0):
+                Faux.appels.append((path, follow_redirects))
+                entete = {"Strict-Transport-Security": "max-age=31536000"}
+                if follow_redirects:
+                    return 200, entete, b"<html>accueil</html>"
+                return 303, dict(entete, Location="/en_CA/"), b""
+
+        m.Http = Faux
+        with unittest.mock.patch.object(m.http.client, "HTTPConnection", side_effect=OSError("hors essai")):
+            resultats = m.check_hsts_multi_host({"ODOO_PUBLIC_HOST": "www.exemple.org", "ADDITIONAL_PUBLIC_HOSTS": "exemple.org"},
+                                                "external")
+        directs = [r for r in resultats if r[0].startswith("Direct access www.exemple.org")]
+        self.assertEqual(len(directs), 1)
+        self.assertTrue(directs[0][1], directs[0])
+        self.assertIn(("/", 3), Faux.appels)

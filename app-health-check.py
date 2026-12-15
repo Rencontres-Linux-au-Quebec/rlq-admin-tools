@@ -66,7 +66,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.45.20261214.111526"
+__version__ = "2.46.20261215.081411"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -835,8 +835,10 @@ def check_hsts_multi_host(cfg, target, verbose=False):
     # 1) The canonical name itself, in direct HTTPS: normal 200 response, HSTS expected (already tested by check_http,
     #    but reconfirmed here to have the 3 PROD names in the same report, side by side).
     try:
-        status, headers, _ = Http(connect_for(host), 443, host, verify_tls, verbose=verbose).request("GET", "/")
-        results.append((f"Direct access {host} (HTTPS)", status == 200, f"status: {status}"))
+        # 2.46: the redirection of "/" (303 to the language of the visitor, /en_CA/) is followed, as for the home page check:
+        # without it the answer 303 was reported as a failure, and the same alert came back every hour.
+        status, headers, _ = Http(connect_for(host), 443, host, verify_tls, verbose=verbose).request("GET", "/", follow_redirects=3)
+        results.append((f"Direct access {host} (HTTPS)", status == 200, f"status final: {status}"))
         check_hsts_on(headers, host)
     except Exception as e:
         results.append((f"Direct access {host} (HTTPS)", False, f"exception: {e}"))
