@@ -2457,6 +2457,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-log-live.py
 
+### 1.270.20261215.003515 - Live status bar: icons of the Apps menu are no scan
+
+- Title: the live status bar no longer counts the 404 of the icons of the Apps menu as scanners.
+- Reason: request of the administrator on 2026-12-14. On odoo-dev the status bar showed "attaques 135 (scanneurs 135)": the 404 of /MODULE/static/description/icon.png (modules listed in the database but not installed, or with no code on the disk) were counted as scans, 2 points per address. The same 404 come from the Apps page of https://www.rencontres-linux.quebec/odoo/apps: they are requests of a browser of Odoo, not of a probe.
+- Changes: app-log-live.py, class StatusBar: observe() applies browser_404() (1.208) in the branch of the sitemap (after the link-preview check, so previews keep their counter) and, without --sitemap, as an elif of its own. New counter browser_404_n (reset in reset()), left out of unknown_404 (scans), of hostile_4xx() and of penalties(). Tests: nginx-tools-tests/test_app_log_live.py, class AppLogLive208, test_270_barre_d_etat_icones_pas_un_balayage.
+- Bugs fixed: symptom: scanners counted for icon 404s of an authenticated user browsing the Apps menu. Diagnosis: rule 1.208 was applied only to the summary counter (Stats.ajouter); the live path (StatusBar.observe) sent each 404 absent from sitemap.xml to unknown_404. Fix: the browser rule is applied in that path too.
+- Guards and edge cases: the rule is unchanged (static files, web/image, web/assets, hidden routes, same-site Referer; never ".." nor a name starting with a dot; a suspicious URL stays a probe). A listed page and a link preview keep their own counters. The icons stay counted as 404 in the codes; they take no point. A first version of this change broke test_206 (previews counted as browser 404): the rule was moved after the link-preview check.
+- Checks: test_app_log_live and test_app_log_live_deux_pourcentages run in full (see the pull request). AppLogLive206 and AppLogLive208 pass.
+- Action required: none.
+
+### 1.269.20261214.233919 - A 404 on a link of the site with a pasted tag is a page to fix, not a scan
+
+- Title: a 404 on an address containing an HTML link tag pasted in a translated page is no longer counted as a probe, a penalty or a ban proposal.
+- Reason for the request: 2026-12-14, the administrator saw 404 answers on the Spanish pages of the events "Jornada Linux 2025" and "Open house on Linux 2025" counted as attacks. Example: /es/event/jornada-linux-2025-23/%22http:/montrealpython.org%22%3Ehttp:/montrealpython.org%3C/a%3E. The address contains an encoded <a> tag: the translated text has raw HTML inside a link. The requests come from many addresses (robots, browsers), all marked "not in sitemap.xml".
+- Changes: app-log-live.py: new BROKEN_LINK_RE and broken_link_404(url) (the path holds %22, then %3E, then text, then %3C/a%3E; never a URL matched by suspect_url). StatusBar: new counter broken_link_404 (reset with preview_404); observe(): such a 404 is neither a problem address nor a hostile 4xx and is not sent to note_probe; penalties() and hostile_4xx() leave it out; kinds_404() counts it and the status line shows "404l=" when there is one. Stats: new counter broken_link_404, classified before browser_404 and never put in ip_not_found (no ban proposal) nor in unknown_404; COUNTERS gains broken_link_404. lang/app-log-live.fr.po: msgid 404l. Tests: nginx-tools-tests/test_app_log_live.py (test_1269_lien_casse_du_site_jamais_un_balayage, test_1269_regle_des_liens_casses); nginx-tools-tests/test_app_log_live_deux_pourcentages.py (test_lien_casse_du_site_pas_une_sonde_1_269).
+- Bugs fixed: symptom: the 404 of the translated event pages counted as probes (2 points per address) and proposed as a ban source by the probe sweep (THRESHOLD_404) when one address asked several of them. Diagnosis: the URL is not in sitemap.xml and matches no browser rule, so StatusBar.observe() and Stats.observe() counted it as a page that never existed. Fix: its own category, no points, no ban proposal, still shown as 404.
+- Safeguards and edge cases: the rule needs the quote and the tag with text between (an empty "%22%3E%3C/a%3E" or an XSS attempt "%3Cscript%3E" stays a hostile request); a suspicious URL stays suspicious; the 404 stays in the 404 count and in the logs; attack-daily-report.py is unchanged (it never counted these 404 as attacks); fail2ban rules and nginx-log-audit.sh are unchanged.
+- Checks performed: python3 -m unittest discover -p "test_app_log_live*.py": 494 tests OK; ruff check --select E9,F: clean; py_compile OK.
+- Action required: update app-log-live.py on the server. The Spanish translation of the event pages still has raw HTML in its links and should be corrected in Odoo; this change does not fix the page.
+
 ### 1.268.20261214.170938 - --not-found prints the 404 list; no quotes in the Options line
 
 - Title: with --not-found, the summary (and so the list of the 404 pages, one per line, alphabetical) is printed at the end of a --no-follow run, without --summary.

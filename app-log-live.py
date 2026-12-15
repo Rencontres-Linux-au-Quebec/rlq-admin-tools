@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.268.20261214.170938"
+__version__ = "1.270.20261215.003515"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5442,6 +5442,17 @@ def browser_404(text, url):
     return bool(same) and same.group(1).lower() == same.group(2).lower()
 
 
+# 1.269: a link of the site with an <a> tag pasted in its address (a translated event page): the tag is encoded in the URL and the page answers 404.
+# 2026-12-14: /es/event/jornada-linux-2025-23/%22http:/montrealpython.org%22%3Ehttp:/montrealpython.org%3C/a%3E, from many addresses, was counted as a
+# scan (probe) and as a penalty. A page to fix on the site, never an attack. A URL with a suspicious pattern (suspect_url) stays suspicious.
+BROKEN_LINK_RE = re.compile(r"%22[^?\s]*?%3E[^?\s]+?%3C/a%3E", re.I)
+
+
+def broken_link_404(url):
+    """1.269: True for a 404 on a link of the site with a pasted <a> tag (BROKEN_LINK_RE): never a scan, never a ban proposal."""
+    return bool(BROKEN_LINK_RE.search(url.split("?", 1)[0])) and not suspect_url(url)
+
+
 def local_text_request(text):
     """1.207: True when the client address of the line is this server itself (loopback: 127.0.0.1, ::1). Same rule as the pages asked by this server
     (1.181): with Odoo behind nginx in proxy mode and nginx in front, a visitor never has a loopback address."""
@@ -5623,7 +5634,7 @@ IP_URL_MAX = 200000                        # 1.178: (address, page) pairs counte
 class Stats:
     """What happened during the session, for the summary (Ctrl-C, --summary) and the dashboard (Ctrl-G, Ctrl-T): most active addresses, suspicious requests,
     5xx and 4xx errors, slow requests, banned addresses, pages per language, most requested URLs, Odoo errors. Counts only the DISPLAYED lines (after --only and --suspect)."""
-    COUNTERS = ("par_ip", "by_name", "suspect_ips", "suspect_urls", "account_ips", "account_urls", "account_posts", "urls", "languages", "statuses", "odoo_errors", "pages", "pages_per_ip", "visits", "probes", "local_tests", "browser_404", "not_found", "gone_404", "unknown_404", "preview_404", "disabled_404", "conflict_codes", "failure_codes", "nginx_errors", "ip_url", "worker_recycles", "user_refusal_kinds", "user_refusal_messages", "local_names")
+    COUNTERS = ("par_ip", "by_name", "suspect_ips", "suspect_urls", "account_ips", "account_urls", "account_posts", "urls", "languages", "statuses", "odoo_errors", "pages", "pages_per_ip", "visits", "probes", "local_tests", "browser_404", "broken_link_404", "not_found", "gone_404", "unknown_404", "preview_404", "disabled_404", "conflict_codes", "failure_codes", "nginx_errors", "ip_url", "worker_recycles", "user_refusal_kinds", "user_refusal_messages", "local_names")
     VISIT_PAUSE = 1800                                 # seconds without a page view after which the return of an address is a NEW visit
 
     def __init__(self, slowest):
@@ -5669,6 +5680,7 @@ class Stats:
         self.disabled_404 = Counter()             # 1.143: 404 on a path refused on purpose (--disable-uri): not counted in the health
         self.ip_not_found = {}                                                   # address -> set of the DIFFERENT pages it requested in 404 (probe sweep)
         self.probes = Counter()                           # "suspicious" URLs requested by THIS server itself (health probes): counted apart, never to ban
+        self.broken_link_404 = Counter()                  # 1.269: 404 of a link of the site with a pasted <a> tag: to fix on the site, never a scan
         self.browser_404 = Counter()                      # 1.208: 404 of a browser of Odoo in normal use (BROWSER_404_RE, Referer of the site): never a probe sweep
         self.local_tests = Counter()                      # 1.207: other URLs answering 4xx to THIS server itself (curl, test by hand): counted apart, never an error
         self.errors = {5: Counter(), 4: Counter()}
@@ -6015,12 +6027,16 @@ class Stats:
             self.not_found[url] += 1
             if preview:                                                         # 1.206: a link preview walk (Telegram...): never a probe sweep to ban
                 self.preview_404[url] += 1
+            elif broken_link_404(url):                                          # 1.269: a link of the site with a pasted tag: to fix on the site, never a sweep
+                self.broken_link_404[url.split("?", 1)[0]] += 1
             elif browser_404(L.text, url):                                      # 1.208: icons of the Apps menu, hidden pages, links of the site: never a sweep
                 self.browser_404[url.split("?", 1)[0]] += 1
             else:
                 self.ip_not_found.setdefault(ip, set()).add(url.split("?", 1)[0])
             if preview and SITEMAP is not None and SITEMAP.paths is not None and not SITEMAP.listed(url):
                 pass                                                            # 1.206: counted apart (preview_404), not with the "attacks"
+            elif broken_link_404(url):                                            # 1.269: counted apart (broken_link_404), not in the never-existed URLs
+                pass
             elif is_disabled(url):                                                # 1.143: refused on purpose by our configuration: neither important nor an attack
                 self.disabled_404[url] += 1
             elif is_retired(url):                                                 # 1.267: removed (REMOVED_PAGES or history): to fix on the site, never an unknown URL (scan)
@@ -7699,6 +7715,8 @@ class StatusBar:
         self.sqli = self.e4 = self.e5 = self.slow = 0
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
         self.preview_404 = 0                                        # 1.206: 404 of a link preview walk (Telegram...): no penalty
+        self.browser_404_n = 0                                      # 1.270: 404 of a browser of Odoo in normal use (browser_404): no penalty, not a scan
+        self.broken_link_404 = 0                                    # 1.269: 404 of a link of the site with a pasted <a> tag: to fix on the site, no penalty
         self.e499 = 0                                               # 1.254: 499 (client closed the connection): no penalty, not a problem
         self.client_429 = 0                                         # 1.265: 429 on a call of the Odoo web client from this site (loop of a tab): no points
         self.client_429_ips = set()                                 # 1.265: the addresses of those loops: one problem to fix each
@@ -7759,6 +7777,9 @@ class StatusBar:
                         self.removed_404 += 1
                         self.note_maintenance(L, request.group(1), "removed")
                         problem = counted = False
+                    elif broken_link_404(request.group(1)):                          # 1.269: a link of the site with a pasted tag: to fix on the site, no points, not a scan
+                        self.broken_link_404 += 1
+                        problem = counted = False
                     elif SITEMAP is not None and SITEMAP.paths is not None:          # 1.142: listed = a page to fix on the site; any other = never existed
                         if SITEMAP.listed(request.group(1)):
                             self.gone_404 += 1                                       # 1.254: to fix on the site (maintenance), not an attack, no points
@@ -7767,10 +7788,16 @@ class StatusBar:
                         elif link_preview(L):                                        # 1.206: a link preview walk (Telegram...): no penalty, not a problem address
                             self.preview_404 += 1
                             problem = counted = False
+                        elif browser_404(L.text, request.group(1)):                  # 1.270: icons of the Apps menu, hidden pages, links of the site: a browser, never a scan (as in Stats, 1.208)
+                            self.browser_404_n += 1
+                            counted = False
                         else:
                             self.unknown_404 += 1                                    # 1.254: a scan if one address asks many such URLs (see note_probe)
                             counted = False
                             self.note_probe(ip, request.group(1))
+                    elif browser_404(L.text, request.group(1)):                      # 1.270: without --sitemap, the same rule (no point, no scan)
+                        self.browser_404_n += 1
+                        counted = False
                 if code == 429 and web_client_429(L.text, request.group(1)):       # 1.265: a member's tab in a loop: to fix in Odoo, not an attack
                     self.client_429 += 1
                     self.client_429_ips.add(ip or "-")
@@ -7877,7 +7904,7 @@ class StatusBar:
         """1.227: the points taken off the health, by cause: {"SQLi": ..., "5xx": ..., "4xx": ..., "banned": ..., "slow": ..., ("service", NAME): 10}.
         The same causes and the same points as before 1.227 (the services: 1.226).
         1.254: group "health" or "attack" keeps only the causes of that percentage (see cause_group())."""
-        never = self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
+        never = self.unknown_404 + self.browser_404_n + self.disabled_404 + self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
         out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow,
                "probe": 2 * len(self.probe_ips)}                            # 1.254: a scanner: 2 points once per address, whatever the number of URLs it asked
         since, now = services_down_since(), time.time()
@@ -7935,7 +7962,7 @@ class StatusBar:
     def hostile_4xx(self):
         """1.256: the 4xx answers that count as attacks (400, 403 not for a refused robot, 405, 429, 444...): not the 499, not the 404 of
         listed pages, not the 404 of a scan (that one counts by address, see note_probe)."""
-        return self.e4 - (self.unknown_404 + self.disabled_404 + self.preview_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429)
+        return self.e4 - (self.unknown_404 + self.browser_404_n + self.disabled_404 + self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429)
 
     def attack_counts(self):
         """1.257: the attack requests since the start of the session, by kind: SQL injections, hostile 4xx, and the requests for
@@ -7992,6 +8019,8 @@ class StatusBar:
                           ([(f"{TR('404o')}=", None), (f"{split[2]}", None)])]
                 if split[3]:                                       # 1.206: link previews (Telegram...), shown only when there is one
                     pieces.append([(f"{TR('404p')}=", None), (f"{split[3]}", None)])
+                if split[4]:                                       # 1.269: links of the site with a pasted tag (to fix on the site), shown only when there is one
+                    pieces.append([(f"{TR('404l')}=", None), (f"{split[4]}", None)])
             for code, n in codes:
                 pieces.append([(f"{code}: ", None), (f"{n}", criticite(n, *thresholds))])
             for i, piece in enumerate(pieces):
@@ -8003,9 +8032,9 @@ class StatusBar:
 
     def kinds_404(self):
         """1.147: (sitemap, refused on purpose, never in the sitemap) when every 404 of the 4xx count is classified, else None (the sitemap is not read yet)."""
-        if self.gone_404 + self.disabled_404 + self.unknown_404 + self.preview_404 != self.codes.get(404, 0):
+        if self.gone_404 + self.disabled_404 + self.unknown_404 + self.preview_404 + self.broken_link_404 != self.codes.get(404, 0):
             return None
-        return self.gone_404, self.disabled_404, self.unknown_404, self.preview_404
+        return self.gone_404, self.disabled_404, self.unknown_404, self.preview_404, self.broken_link_404
 
     def codes_text(self, first, total):
         """1.124: text of codes_pieces (no colour)."""
