@@ -92,7 +92,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.39.20261214.080252"
+readonly SCRIPT_VERSION="1.40.20261215.162849"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -892,7 +892,7 @@ print("CRITERE2_UNCORRELATED=%d" % erreurs_hors_attaque)
 print("CRITERE3_STABLE=%d" % stables)
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
-LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/collect-all-advise}"
+LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/attack-daily-report /var/lib/collect-all-advise}"
 
 # SYSTEMD_DIR: unit files of the timer (/etc/systemd/system; NGINX_TOOLS_SYSTEMD_DIR for the tests).
 # installer_minuteur: a service that runs this script (its configuration is read from /etc/default) and a timer that starts

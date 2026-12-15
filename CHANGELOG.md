@@ -2009,6 +2009,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.40.20261215.162849 - Collect /var/lib/attack-daily-report in the LXC containers
+
+- Title: the hourly and daily reports of attack-daily-report.py are now collected from the containers
+- Reason for the request: the reports of attack-daily-report.py (hourly files in /var/lib/attack-daily-report/hourly/) are written inside each container (odoo18, odoo-dev), but collect-all-advise.sh did not read that folder, so the files used to validate the figures were missing from the archive.
+- Changes: LXC_LOG_PATHS_DEFAUT (collect-all-advise.sh, default list read by the *.lxc-logs.tar.xz archive) now includes /var/lib/attack-daily-report. The host archive (/var/log) is unchanged, because the program writes nothing on the Proxmox host. The hourly reports are kept by the program in the container, so no change is needed in archiver(), in the host logs part or in rapport_attaques().
+- Bugs fixed: none.
+- Guards and edge cases: the path is added to the default list only; NGINX_TOOLS_LXC_LOG_PATHS and LXC_LOG_PATHS in the configuration keep their priority. A missing folder (program never installed in the container) is ignored by tar --ignore-failed-read, as for the other paths.
+- Checks performed: bash -n on collect-all-advise.sh [OK]; the archives of 2026-12-15 (proxmox1_2026-12-15_lxc-logs-2) were listed and contain no attack-daily-report folder, which confirms that the folder was not collected before this change.
+- Action required from the user: aucune (the next run of collect-all-advise.sh collects the folder; if LXC_LOG_PATHS is set in /etc/default/collect-all-advise.conf, add /var/lib/attack-daily-report to it).
+
 ### 1.39.20261214.080252 - SQL injection verdict: criteria tied to the injection requests, documented
 
 - Title: the three criteria of the SQL injection verdict no longer count ordinary registrations, ordinary Odoo errors and pages that ignore the injected parameter; the criteria are described in the manual.
