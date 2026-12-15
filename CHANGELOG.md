@@ -2009,6 +2009,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.41.20261215.164603 - SQL injection verdict: order by, boolean, concat/elt families added
+
+- Title: the verdict of the SQL injection check now recognises the order-by, boolean, error (concat, elt) payloads
+- Reason for the request: on 2026-12-15 the hourly report of attack-daily-report.py counted 14 SQL injection hits in odoo18 (hours 04 and 05), while the verdict gave AUCUN with 0 request. The verdict pattern (SQLI_MOTIF) did not contain the families that the report counts (order by N, quote followed by and/or, concat(0x, elt(N=), so these payloads were not seen by the verdict.
+- Changes: SQLI_MOTIF (collect-all-advise.sh) receives four alternatives: order by N; a quote, a parenthesis or their encoded forms (%27, %22, %29) followed by and/or; concat( followed by 0x; elt( followed by a number and =. The same pattern serves grep in the containers and the verdict (python re), so both change together.
+- Bugs fixed: a verdict of AUCUN could hide injection attempts of these families (false negative). Diagnosis: comparison of SQLI_MOTIF with FAMILIES of attack-daily-report.py. Correction: the pattern is aligned on the families of the report.
+- Guards and edge cases: the new alternatives need a quote or an encoded quote before and/or, so ordinary searches such as "rock and roll" or "l'orange" are not matched. "order by N" requires a digit. Tested on 11 sample lines with grep -aiE and python re: same result on both [OK].
+- Checks performed: bash -n [OK]. Samples: 7 injection lines matched, 4 ordinary lines not matched, identical with grep and python.
+- Note: criteria 1, 2 and 3 of the verdict count the injection requests of the window; more requests matched can change the verdict of past windows when they are re-run. A new collection is needed to see the effect.
+- Action required from the user: none for the change. Re-run sqli-investigate or the verdict on the 2026-12-15 window to compare with the 14 hits of the hourly report.
+
 ### 1.40.20261215.162849 - Collect /var/lib/attack-daily-report in the LXC containers
 
 - Title: the hourly and daily reports of attack-daily-report.py are now collected from the containers
