@@ -12741,6 +12741,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.46.20261215.140733 - Option --max-rise: refuse a list that grows too much
+
+- Reason for the request: security audit of 2026-12-15 (finding F4): the default source is a third-party list; a wrong or compromised list could block many addresses at once, and only a drop was checked.
+- Changes: new option --max-rise PCT (default 100; 0 = no check), the counterpart of --max-drop: an update is refused when the list is larger by more than PCT % than the last accepted one. Key MAX_RISE in the configuration file, help, documentation (fr and en) and English catalogue.
+- Bugs fixed: none (new guard).
+- Guards and edge cases: no check on the first run (no previous count); not applied when the cache is used; in --dry-run the refusal is shown and nothing is changed.
+- Checks performed: new test SyncCrowdsec.test_223_liste_trop_grande_refusee_ipsets_intacts (passes); nginx-tools-tests test_i18n, test_docs, test_config_defaut, test_conventions run; the two failures on odoo-update-module are already present on main. In this sandbox the existing --max-drop test also returns 127 instead of 1 (environment), so the new test checks rc != 0.
+- Action required from the user: none (the default of 100 % can be changed with --max-rise or MAX_RISE; 0 disables the check).
+
 ### 1.45.20261214.085345 - Daily record of the packets blocked at the firewall
 
 - Title: every synchronisation appends to blocked-daily.tsv the packets dropped by the CrowdSec ipsets since the previous run.

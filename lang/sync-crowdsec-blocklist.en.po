@@ -51,8 +51,8 @@ msgstr "  --changelog                  show the change log"
 msgid "  -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/sync-crowdsec-blocklist.conf, puis ~/.sync-crowdsec-blocklist.conf ;"
 msgstr "  -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/sync-crowdsec-blocklist.conf, then ~/.sync-crowdsec-blocklist.conf;"
 
-msgid "                               clés : CRON_HOURS, LANGUAGE, MAX_DROP, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)"
-msgstr "                               keys: CRON_HOURS, LANGUAGE, MAX_DROP, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)"
+msgid "                               clés : CRON_HOURS, LANGUAGE, MAX_DROP, MAX_RISE, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)"
+msgstr "                               keys: CRON_HOURS, LANGUAGE, MAX_DROP, MAX_RISE, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)"
 
 msgid "  --cron-hours N               avec --install-cron : intervalle en heures"
 msgstr "  --cron-hours N               with --install-cron: interval in hours"
@@ -639,6 +639,9 @@ msgstr ""
 msgid "  --max-drop PCT               refuse une liste plus petite de PCT % que la dernière acceptée (défaut 50 ; 0 = pas de contrôle)"
 msgstr "  --max-drop PCT               refuse a list smaller by more than PCT % than the last accepted one (default 50; 0 = no check)"
 
+msgid "  --max-rise PCT               refuse une liste plus grande de PCT % que la dernière acceptée (défaut 100 ; 0 = pas de contrôle)"
+msgstr "  --max-rise PCT               refuse a list larger by more than PCT % than the last accepted one (default 100; 0 = no check)"
+
 msgid "  --menu    menu interactif des opérations courantes (dialog si installé ; terminal requis)"
 msgstr "  --menu    interactive menu of the common operations (dialog if installed; terminal required)"
 
@@ -686,3 +689,12 @@ msgstr "installation failed for: "
 
 msgid " (apt refuse l'installation ; relancez avec --verbose, ou installez-les vous-même)"
 msgstr " (apt refused the installation; rerun with --verbose, or install them yourself)"
+
+msgid " à la synchronisation précédente (hausse de plus de "
+msgstr " with the previous sync (increase of more than "
+
+msgid " %) - mise à jour ANNULÉE."
+msgstr " %) - update CANCELLED."
+
+msgid "Vérifiez la source, puis relancez avec --max-rise 0 si cette hausse est attendue. Aucun ipset n'a été modifié."
+msgstr "Check the source, then run again with --max-rise 0 if this increase is expected. No ipset was changed."

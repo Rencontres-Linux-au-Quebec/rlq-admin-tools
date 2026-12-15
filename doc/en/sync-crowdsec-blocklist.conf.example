@@ -18,6 +18,8 @@
 # --min-ips : taille minimale acceptée de la liste (défaut : 50)
 # --max-drop PCT : refuse une liste plus petite de PCT % que la dernière acceptée (défaut : 50 ; 0 = pas de contrôle)
 #MAX_DROP=50
+# --max-rise PCT : refuse a list larger by more than PCT % than the last accepted one (default: 100; 0 = no check)
+#MAX_RISE=100
 #MIN_IPS=50
 # --source : autre source de la liste (défaut : source publique CrowdSec intégrée)
 #SOURCE=

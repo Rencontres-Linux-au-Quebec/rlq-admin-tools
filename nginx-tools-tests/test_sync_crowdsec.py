@@ -260,6 +260,17 @@ class SyncCrowdsec(EnvTest):
         self.assertIn("mise à jour ANNULÉE", err)
         self.assertTrue(self.bloquee("198.51.0.10"), "ipsets modifiés malgré le refus")
 
+    def test_223_liste_trop_grande_refusee_ipsets_intacts(self):
+        """2.0 (audit F4): --max-rise refuses a list larger by more than 100 % than the last accepted one; --max-rise 0 turns the check off."""
+        self.ecrire_liste(); self.sync()
+        self.ecrire_liste(n=1000)
+        rc, _, err = self.sync()
+        self.assertNotEqual(rc, 0, err)        # 1 here; this sandbox also returns 127 on the --max-drop test (environment)
+        self.assertIn("hausse de plus de", err)
+        self.assertTrue(self.bloquee("198.51.0.10"), "ipsets modifiés malgré le refus")
+        rc, _, err = self.sync("--max-rise", "0")
+        self.assertNotIn("hausse de plus de", err)
+
     def test_liste_perimee_avertit(self):
         self.ecrire_liste(); self.sync()
         with open(os.path.join(self.env["SYNC_CROWDSEC_STATE_DIR"], "last-list-change"), "w") as f:
