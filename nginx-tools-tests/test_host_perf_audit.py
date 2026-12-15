@@ -1179,5 +1179,23 @@ class LatenceES127(unittest.TestCase):
         self.assertIn("biolatency gave no histogram", texte)
 
 
+class CopieVersVM(unittest.TestCase):
+    """2.0 (audit F3, 2026-12-15): the archive copied into a VM goes into a private folder created by mktemp -d, never a fixed name in /tmp."""
+
+    def setUp(self):
+        self.m = charger("hpa_vm", "host-perf-audit.py", {"HOST_PERF_AUDIT_LANG": "en", "NGINX_TOOLS_LANG": "en"})
+
+    def test_dossier_prive_accepte(self):
+        self.assertEqual(self.m.private_work_folder("/tmp/rlq-sync-AbC123xY\n"), "/tmp/rlq-sync-AbC123xY")
+
+    def test_reponse_inattendue_refusee(self):
+        for reponse in ("", "\n", "/tmp/../etc", "/tmp/rlq-sync-AbC1; rm -rf /", "/tmp/autre-dossier", "/tmp/rlq-sync-ab", "/etc/passwd"):
+            self.assertEqual(self.m.private_work_folder(reponse), "", reponse)
+
+    def test_plus_aucun_nom_fixe_dans_tmp(self):
+        source = open(script_path("host-perf-audit.py"), encoding="utf-8").read()
+        self.assertNotIn("/tmp/rlq-admin-tools-sync.tar.gz", source)
+
+
 if __name__ == "__main__":
     unittest.main()

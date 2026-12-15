@@ -49,7 +49,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.38.20261215.134955"
+__version__ = "1.39.20261215.144545"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -2939,6 +2939,14 @@ def install_script(dest, archive, token):
             f'echo "BEFORE $OLD"; echo "AFTER $("$D/nginx-hardening.sh" --version 2>/dev/null | head -1)"')
 
 
+def private_work_folder(answer):
+    """The folder printed by "mktemp -d /tmp/rlq-sync-XXXXXX" in a guest: its path, or "" when the answer is not exactly such a path
+    (a refused, empty or unexpected answer is never used as a path to write to or to delete)."""
+    lines = (answer or "").strip().splitlines()
+    work = lines[-1].strip() if lines else ""
+    return work if re.fullmatch(r"/tmp/rlq-sync-[A-Za-z0-9]{6,}", work) else ""
+
+
 def push_to_guest(vmid, kind, archive, digest, dest, token, label=""):
     """(status « ok » | « same » | « error », text) after copying the archive into the guest and installing it there."""
     import subprocess as sp
@@ -2951,10 +2959,14 @@ def push_to_guest(vmid, kind, archive, digest, dest, token, label=""):
         except (OSError, sp.SubprocessError) as problem:
             return "error", str(problem)
     else:
-        # 1.38: the archive goes to a root-only folder created fresh in the VM (not a fixed name in /tmp, where a symbolic link could be planted).
-        folder = "/var/tmp/rlq-admin-tools-sync.d"
-        part = folder + "/sync.tar.gz"
-        code, out = guest_exec(vmid, kind, f"rm -rf {folder}; mkdir -m 700 {folder} && : > {part}", 30)
+        # 2.0 (audit F3): a fixed name in the shared /tmp could be replaced by another account of the VM between the check of the
+        # digest and the installation (run as root). A folder created by mktemp -d (mode 0700) is private to the account that runs it.
+        code, out = guest_exec(vmid, kind, "mktemp -d /tmp/rlq-sync-XXXXXX", 30)
+        work = private_work_folder(out) if code == 0 else ""
+        if not work:
+            return "error", f"cannot create a private folder in the VM: {out.strip()[:200]}"
+        part = work + "/sync.tar.gz"
+        code, out = guest_exec(vmid, kind, f": > {part}", 30)
         if code != 0:
             return "error", f"cannot write {part} in the VM: {out.strip()[:200]}"
         total, sent, start, shown = os.path.getsize(archive), 0, time.monotonic(), -1
@@ -2986,7 +2998,7 @@ def push_to_guest(vmid, kind, archive, digest, dest, token, label=""):
         code, out = guest_exec(vmid, kind, f"sha256sum {part} | cut -c1-64", 60)
         if out.strip() != digest:
             return "error", f"the copy in the VM differs from the archive (sha256 {out.strip()[:16]}... instead of {digest[:16]}...)"
-        code, out = guest_exec(vmid, kind, install_script(dest, part, token) + f"; rm -rf {folder}", 300)
+        code, out = guest_exec(vmid, kind, install_script(dest, part, token) + f"; rm -rf {work}", 300)
     if "SAME" in (out or "").split():
         return "same", "this guest holds the source folder itself"
     before = re.search(r"^BEFORE (.*)$", out or "", re.M)

@@ -5478,6 +5478,13 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## host-perf-audit.py
 
+### 1.39.20261215.144545 - Copy to a VM in a private folder, not a fixed name in /tmp
+
+- Reason for the request: security audit of 2026-12-15 (finding F3): the archive copied into a VM had a fixed, predictable name in the shared /tmp; it was checked by digest, then extracted and run as root, with a gap in between.
+- Changes: push_to_guest creates a folder with "mktemp -d /tmp/rlq-sync-XXXXXX" (mode 0700) in the VM and writes the archive there; the folder is removed with rm -rf after the installation. New function private_work_folder accepts only that path form.
+- Bugs fixed: symptom: another account of the VM could replace the archive between the digest check and the extraction (run as root). Diagnosis: fixed name in a world-writable folder. Correction: private folder; the digest is still checked before the installation.
+- Guards and edge cases: an empty, unexpected or dangerous answer of the VM (path traversal, shell characters) is never used as a path to write to or to delete.
+- Checks performed: nginx-tools-tests/test_host_perf_audit.py, new class CopieVersVM (3 tests, pass); Programme.test_copie_de_la_suite_dans_les_invites fails the same way on main (not related).
 ### 1.38.20261215.134955 - Archive copied to a root-only folder in the VMs
 
 - Reason for the request: security audit of rlq-admin-tools (2026-12-15): the archive copied into each VM went to a fixed name in /tmp.
