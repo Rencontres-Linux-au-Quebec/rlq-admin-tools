@@ -7801,6 +7801,14 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-update-module.sh
 
+### 2.24.20261215.143512 - Module names from an archive are checked before any SQL query
+
+- Reason for the request: security audit of 2026-12-15 (finding F2): a module name taken from an archive was put into a psql query run as postgres under root.
+- Changes: zip_inspecter (Python part of the script) refuses an archive whose module name is not an Odoo name (lowercase letters, digits and _, starting with a letter), exit code 5; ajouter_zip shows the refusal. The name in the query of the server-wide check is quoted (apostrophes doubled). pg_query sets default_transaction_read_only before its query.
+- Bugs fixed: symptom: an archive whose module folder name contained an apostrophe and a second SQL statement reached psql. Diagnosis: only the path of the archive was checked (no ".." and no "/"), not the module name. Correction: name check and quoting; the session of pg_query is read-only.
+- Guards and edge cases: the check runs before any database access; the folder names of the modules already on disk are not changed; the existing refusal of paths outside the destination is unchanged.
+- Checks performed: nginx-tools-tests/test_odoo_update_module.py: new test test_223_nom_de_module_injecte_refuse (passes); the other tests give the same result as main (2 failures already present on main, timing and environment, not related); bash -n; shellcheck -S error odoo-update-module.sh.
+- Action required from the user: none.
 ### 2.23.20261215.134303 - English translations: --zip help, INSTALL_MISSING and installation messages
 
 - Title: the help of --zip and INSTALL_MISSING, and the messages of the installation of new modules (2.17 to 2.22), are translated in English.
