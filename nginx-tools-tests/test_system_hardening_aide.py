@@ -110,7 +110,7 @@ class TestAideRapport(unittest.TestCase):
     def test_etape_et_version(self):
         with open(SCRIPT, encoding="utf-8") as f:
             texte = f.read()
-        self.assertIn('SCRIPT_VERSION="1.20.', texte)
+        self.assertRegex(texte, r'SCRIPT_VERSION="\d+\.\d+\.\d{8}\.\d{6}"')   # format MAJEUR.MINEUR.AAAAMMJJ.HHMMSS, the minor changes at each change
         self.assertIn('aide_sensibles | head -n 5', texte)
 
 

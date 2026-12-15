@@ -11,7 +11,7 @@ _rlq_collect_all_advise_sh() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --config --config-merge --days --dest --install-timer --lang --lxc-logs --menu --name --no-anonymize --no-archive --no-logs --no-lxc-logs --no-security --no-sqli-evidence --no-sync --program --report-err --sqli-evidence --sqli-from --sqli-to --ssh-user --sync --theme --uninstall-timer --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --attack-report --changelog --config --config-merge --days --dest --install-timer --lang --lxc-logs --menu --name --no-anonymize --no-archive --no-attack-report --no-logs --no-lxc-logs --no-security --no-sqli-evidence --no-sync --program --report-err --sqli-evidence --sqli-from --sqli-to --ssh-user --sync --theme --uninstall-timer --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

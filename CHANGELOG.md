@@ -158,6 +158,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.14.20261215.132904 - ShellCheck SC2005 fixed in --install-completions
+
+- Title: rlq.sh --install-completions prints its result without a useless echo (ShellCheck SC2005).
+- Reason for the request: the test suite (run-all.sh) reported one ShellCheck warning on rlq.sh, which fails the lint step.
+- Changes: cmd_install_completions() prints the success line with printf '%s\n' instead of echo. Files: rlq.sh (SCRIPT_VERSION, cmd_install_completions), CHANGELOG.md.
+- Bugs fixed: symptom: "[FAIL] shellcheck rlq.sh : 1 signalement" (SC2005 at line 145). Diagnosis: echo "$(t ...)" wraps a command substitution in echo. Fix: printf '%s\n' "$(t ...)" (same text, same output).
+- Guards and edge cases: the text and its translation are unchanged; the output is identical in French and English.
+- Checks performed: bash -n rlq.sh; the printed line compared with the previous output in both languages.
+- Action required: none.
+
 ### 1.13.20261213.181851 - --config-merge of every program, alphabetical, including the programs without extension
 
 - Title: rlq.sh --config-merge runs on every program that has it, in alphabetical order, and shows the others.

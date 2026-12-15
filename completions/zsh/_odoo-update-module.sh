@@ -19,6 +19,7 @@ _arguments -s \
   '--lang[display language - en or fr (default - LANGUAGE of the configuration file, else LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
   '--module[module to update; pattern accepted (« rlq_* »), repeatable option (default - MODULES, i.e. rlq_*)]:PATTERN:' \
+  '--no-install[never install a module of the patterns that is not yet installed in the database (key INSTALL_MISSING=no); otherwise it is installed (odoo -i) in the same command as the update of the others (odoo -u)]' \
   '--no-rollback[never an automatic rollback (key ROLLBACK=no); otherwise, after errors (update, start, service log), the modules are put back in their previous version (copy taken before unpacking), updated again, an]' \
   '--no-warmup[do not warm up Odoos cache after the restart (key WARMUP=non); otherwise odoo-warmup.py loads the public pages, the latest events and surveys, the administration screens (settings - /etc/default/odoo-]' \
   '--odoo-conf[Odoo configuration (default - ODOO_CONF, else config.conf of the service folder, else known locations)]:file:_files' \
@@ -39,4 +40,4 @@ _arguments -s \
   '--visitor-window[window for counting active visitors, in minutes (default - VISITOR_WINDOW, i.e. 5)]:MIN:' \
   '--wait-sec[maximum wait for a quiet site, in seconds (WAIT_SEC) - with --check-activity, waits at most N s for a calm site; for an update or a restart, replaces the delays by profile; 0 = a single check]:N:' \
   '--yes[confirms --remove-missing without a question (required without a terminal); other questions take their default value without waiting]' \
-  '--zip[modules .zip archive to unpack before the update (a file, or a folder - the newest one); repeatable option - several archives, unpacked in order; a module can be in only one; default - ZIP, else the n]:file:_files'
+  '--zip[archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier  - la plus récente) ; plusieurs archives  - --zip a.zip b.zip, --zip *.zip ou --zip a.zip --zip b.zip, décompressées d]:file:_files'

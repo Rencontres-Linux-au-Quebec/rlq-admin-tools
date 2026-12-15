@@ -549,6 +549,12 @@ msgstr "  --anonymize                  anonymizes what is displayed (IP addresse
 msgid "  --busy-visitors N            sans effet depuis 1.39 : tout utilisateur connecté actif retarde la mise à jour ; conservé pour compatibilité (BUSY_VISITORS)"
 msgstr "  --busy-visitors N            no effect since 1.39: any connected active user delays the update; kept for compatibility (BUSY_VISITORS)"
 
+msgid "  --no-install                 ne jamais installer un module des motifs qui n'est pas encore installé dans la base (clé INSTALL_MISSING=non) ; sinon il est"
+msgstr "  --no-install                 never install a module of the patterns that is not yet installed in the database (key INSTALL_MISSING=no); otherwise it is"
+
+msgid "                               installé (odoo -i) dans la même commande que la mise à jour des autres (odoo -u), sans question"
+msgstr "                               installed (odoo -i) in the same command as the update of the others (odoo -u), without asking"
+
 msgid "  --no-rollback                jamais de retour arrière automatique (clé ROLLBACK=non) ; sinon, après des erreurs (mise à jour, démarrage, journal du service),"
 msgstr "  --no-rollback                never an automatic rollback (key ROLLBACK=no); otherwise, after errors (update, start, service log),"
 

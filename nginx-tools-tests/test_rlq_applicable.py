@@ -113,7 +113,7 @@ class RlqApplicable(unittest.TestCase):
 
     def test_version_dynamique(self):
         rc, out, err = self.lancer("--version")
-        self.assertIn("rlq.sh 1.12.", out)
+        self.assertRegex(out, r"^rlq\.sh \d+\.\d+\.\d{8}\.\d{6}\n$")   # MAJEUR.MINEUR.AAAAMMJJ.HHMMSS : the minor changes at each change
 
 
 if __name__ == "__main__":

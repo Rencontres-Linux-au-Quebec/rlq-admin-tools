@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.13.20261213.181851"
+SCRIPT_VERSION="1.14.20261215.132904"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -142,7 +142,7 @@ cmd_install_completions() {
         n=$((n + 1))
     done
     [ "$n" -gt 0 ] || die "$(t "aucun fichier de complétion dans $src" "no completion file in $src")"
-    echo "$(t "OK : $n fichiers de complétion installés dans $bash_dir et $zsh_dir" "OK: $n completion files installed in $bash_dir and $zsh_dir")"
+    printf '%s\n' "$(t "OK : $n fichiers de complétion installés dans $bash_dir et $zsh_dir" "OK: $n completion files installed in $bash_dir and $zsh_dir")"
 }
 
 # install: PATH and aliases for every login shell (root only).
