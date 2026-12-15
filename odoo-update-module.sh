@@ -76,8 +76,9 @@
 #   --visitor-window MIN         fenêtre de comptage des visiteurs actifs, en minutes (défaut : VISITOR_WINDOW, soit 5)
 #   --wait-sec N                 attente maximale d'un site calme, en secondes (WAIT_SEC) : avec --check-activity, attend au plus N s que le site se calme ; à la mise à jour ou au redémarrage, remplace les délais selon le profil ; 0 = un seul contrôle
 #   --yes                        confirme --remove-missing sans question (sans terminal : obligatoire) ; prend les valeurs par défaut des autres questions sans attendre
-#   --zip FILE                   archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; option répétable :
-#                                plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus
+#   --zip FILE...                archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; plusieurs archives :
+#                                --zip a.zip b.zip, --zip *.zip ou --zip a.zip --zip b.zip, décompressées dans l'ordre ; un module ne peut être que dans
+#                                une seule ; défaut : ZIP, sinon la plus
 #                                récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser
 #
 # Configuration (/etc/default/odoo-update-module.conf, créée au premier lancement, PUIS ~/.odoo-update-module.conf s'il existe ; lue sans être
@@ -124,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.17.20261214.153842"
+readonly SCRIPT_VERSION="2.18.20261214.185417"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -294,7 +295,9 @@ while [[ $# -gt 0 ]]; do
         --visitor-window) VISITOR_WINDOW="${2:-}"; CLI_WINDOW=1; shift 2 ;;
         --wait-sec) WAIT_SEC="${2:-}"; shift 2 ;;
         --zip) if (( CLI_ZIP == 0 )); then ZIP_ARG=""; CLI_ZIP=1; fi          # 1.37: repeatable; the first --zip replaces the ZIP of the configuration
-               ZIP_ARGS+=("${2:-}"); shift 2 ;;
+               ZIP_ARGS+=("${2:-}"); shift 2
+               # 2.18: "--zip *.zip": the shell gives several names; every following argument that is not an option is one more archive
+               while (( $# > 0 )) && [[ "$1" != -* ]]; do ZIP_ARGS+=("$1"); shift; done ;;
         *) echo "Argument inconnu: $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
@@ -339,11 +342,13 @@ sc() { trace systemctl "$@"; systemctl "$@"; }
 
 # Automatic detection of the Odoo service (--service or SERVICE take precedence): units "erplibre*" or "odoo*"
 # (in production: erplibre or odoo), excluding auxiliary units (warmup, backup, update, mail, retry...). Active one preferred.
+# 2.18: odoo-wait-low-activity.service (the clean stop unit written by --install-service) is excluded too ("wait"). 2026-12-14:
+# "plusieurs services Odoo possibles (erplibre.service odoo-wait-low-activity.service)". Two real Odoo services stay an error (never a guess).
 deviner_service() {
     local liste candidats actifs
     trace systemctl list-units --type=service --all --no-legend --plain
     liste="$(systemctl list-units --type=service --all --no-legend --plain 2>/dev/null || true)"
-    candidats="$(awk '{ n=$1; sub(/^[^A-Za-z0-9]+/, "", n) } n ~ /^(erplibre|odoo)[A-Za-z0-9@_.:-]*\.service$/ && n !~ /(warmup|backup|update|mail|retry|run|monitor|watch|survey|log|check)/ { print n, $3 }' <<< "$liste" | sort -u)"
+    candidats="$(awk '{ n=$1; sub(/^[^A-Za-z0-9]+/, "", n) } n ~ /^(erplibre|odoo)[A-Za-z0-9@_.:-]*\.service$/ && n !~ /(warmup|backup|update|mail|retry|run|monitor|watch|survey|log|check|wait)/ { print n, $3 }' <<< "$liste" | sort -u)"
     actifs="$(awk '$2 == "active" { print $1 }' <<< "$candidats")"
     if [[ -n "$actifs" ]]; then candidats="$actifs"; else candidats="$(awk '{ print $1 }' <<< "$candidats")"; fi
     if [[ -z "$candidats" ]]; then SERVICE="erplibre_erplibre.service"; return 0; fi
@@ -476,8 +481,19 @@ trouver_zip() {
     elif [[ -n "$ZIP_ARG" && ( -f "$ZIP_ARG" || -d "$ZIP_ARG" ) ]]; then SOURCES=("$ZIP_ARG")
     elif [[ -n "$ZIP_ARG" ]]; then read -ra SOURCES <<< "$ZIP_ARG"
     fi
-    for source in "${SOURCES[@]}"; do if [[ -n "$source" ]]; then PROPRES+=("$source"); fi; done
-    SOURCES=("${PROPRES[@]}")
+    local -a trouves=()
+    for source in "${SOURCES[@]}"; do
+        [[ -n "$source" ]] || continue
+        if [[ ! -e "$source" && "$source" == *[*?[]* ]]; then          # 2.18: a pattern not expanded by the shell ('*.zip', ZIP=*.zip)
+            trouves=()
+            while IFS= read -r -d '' f; do trouves+=("$f"); done < <(compgen -G "$source" | sort | tr '\n' '\0')
+            if (( ${#trouves[@]} == 0 )); then ko "aucune archive ne correspond à « $source » / no archive matches"; exit 1; fi
+            PROPRES+=("${trouves[@]}")
+        else
+            PROPRES+=("$source")
+        fi
+    done
+    SOURCES=(${PROPRES[@]+"${PROPRES[@]}"})
     if (( ${#SOURCES[@]} == 0 )); then SOURCES=(""); fi        # nothing requested: the most recent MODULE*.zip of the current folder
     for source in "${SOURCES[@]}"; do
         case "${source,,}" in

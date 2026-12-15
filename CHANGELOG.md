@@ -7630,6 +7630,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.18.20261214.185417 - Service detected next to the clean stop unit; several archives after one --zip
+
+- Title: the Odoo service is found even when odoo-wait-low-activity.service exists, and "--zip *.zip" extracts every archive.
+- Reason for the request: 2026-12-14, on the PROD, odoo-update-module.sh without --service stopped with "plusieurs services Odoo possibles (erplibre.service odoo-wait-low-activity.service)"; the administrator wants the Odoo/ERPLibre service chosen by default, and --zip to read several .zip files.
+- Changes: odoo-update-module.sh: deviner_service excludes the units whose name contains "wait" (odoo-wait-low-activity.service, written by --install-service). Parsing of --zip: after the first file, every following argument that does not start with "-" is one more archive (ZIP_ARGS). trouver_zip: a source that does not exist and contains * ? or [ is expanded by the program (compgen -G, alphabetical order); no match: error. Help of --zip updated (--zip FILE...). nginx-tools-tests/test_odoo_update_module.py: test_218_unite_d_arret_propre_jamais_candidate, test_218_plusieurs_archives_apres_un_seul_zip.
+- Bugs fixed: symptom: "plusieurs services Odoo possibles (erplibre.service odoo-wait-low-activity.service)" on a server where the clean stop unit is installed. Diagnosis: the filter of auxiliary units knew warmup, backup, update... but not the name of the unit this program writes itself. Fix: "wait" added to the filter. Symptom: "--zip *.zip" took the first archive and stopped on "Argument inconnu" for the second. Diagnosis: --zip read one value. Fix: the following non-option arguments are archives too.
+- Safeguards and edge cases: two real Odoo services (erplibre.service and odoo.service, both active) stay an error, never a guess (test_service_detecte_ambigu unchanged); --service and SERVICE still win over the detection. --zip a.zip --zip b.zip works as before; an existing file whose name contains "[" is taken as is, never expanded; a pattern with no match stops before anything is stopped; a module in two archives is still refused (1.37).
+- Checks performed: the 2 new tests and the 5 tests of the service detection and of several archives pass; test_odoo_update_module + test_conventions: 126 tests, 2 failures identical on main (test_erreurs_apres_le_demarrage_retour_arriere_automatique, test_site_occupe_attente_puis_mise_a_jour_quand_il_devient_calme). shellcheck -x: no warning.
+- Action required: none. Example: odoo-update-module.sh --zip ~/livraison/*.zip
+
 ### 2.17.20261214.153842 - Modules of the patterns not installed in the database are installed
 
 - Title: a module found by the patterns (rlq_* by default) that is not installed in the database is installed (odoo -i), the others are updated (odoo -u), in the same command.

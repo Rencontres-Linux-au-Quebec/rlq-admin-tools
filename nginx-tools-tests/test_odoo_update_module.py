@@ -871,6 +871,14 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertIn("plusieurs services Odoo possibles", out + err)
         self.assertFalse([l for l in self.appels() if " stop " in l])
 
+    def test_218_unite_d_arret_propre_jamais_candidate(self):
+        """2.18 (2026-12-14): odoo-wait-low-activity.service, written by --install-service, is not an Odoo service: erplibre.service is chosen."""
+        self.write("unites", "erplibre.service loaded active running x\nodoo-wait-low-activity.service loaded active exited y\n")
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("plusieurs services Odoo possibles", out + err)
+        self.assertIn("systemctl stop erplibre.service", self.appels())
+
     def test_service_explicite_l_emporte_sur_la_detection(self):
         self.write("unites", "odoo.service loaded active running y\n")
         rc, out, err = self.lancer("--service", "autre")
@@ -1104,6 +1112,23 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         commande = next(l for l in self.appels() if l.startswith("odoo "))
         self.assertIn("rlq_nouveau_zip", commande)
         self.assertIn("rlq_survey_report", commande)
+
+    def test_218_plusieurs_archives_apres_un_seul_zip(self):
+        """2.18: "--zip *.zip" (names given by the shell after one --zip) and "--zip '*.zip'" (pattern expanded by the program): all the
+        archives are extracted, in alphabetical order; a pattern that matches nothing is an error."""
+        os.makedirs(os.path.join(self.d, "lot"))
+        a = self.zip_modules("a.zip", modules=(("rlq_survey_report", "18.0.1.101.0"),), dossier=os.path.join(self.d, "lot"))
+        b = self.zip_modules("b.zip", modules=(("rlq_nouveau_zip", "18.0.1.0.0"),), dossier=os.path.join(self.d, "lot"))
+        for args in ((a, b), (os.path.join(self.d, "lot", "*.zip"),)):
+            rc, out, err = self.lancer("--zip", *args, "--addons-dir", f"{self.odoo}/custom")
+            self.assertEqual(rc, 0, out + err)
+            self.assertLess(out.index("Décompression de a.zip"), out.index("Décompression de b.zip"))
+            commande = [l for l in self.appels() if l.startswith("odoo ")][-1]
+            self.assertIn("rlq_nouveau_zip", commande)
+            self.assertIn("rlq_survey_report", commande)
+        rc, out, err = self.lancer("--zip", os.path.join(self.d, "lot", "rien*.zip"), "--addons-dir", f"{self.odoo}/custom")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("aucune archive ne correspond", out + err)
 
     def test_138_compteur_d_etapes_avec_plusieurs_archives(self):
         """1.38 : le total d'étapes compte une étape par archive : la dernière étape affichée est [N/N], jamais [N+1/N]."""
