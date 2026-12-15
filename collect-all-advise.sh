@@ -92,7 +92,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.41.20261215.164603"
+readonly SCRIPT_VERSION="1.42.20261215.170519"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -659,7 +659,7 @@ readonly SQLI_ACCOUNTS_DAYS=90
 readonly SQLI_CORRELATION_SQL=120
 readonly SQLI_CORRELATION_ACCOUNT=3600
 # SQLI_MOTIF: regular expression (case insensitive) of an injection request, used by grep in the containers and by the verdict.
-SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1|order(\s|\+|%20)+by(\s|\+|%20)+[0-9]+|('|%27|%22|%29|\))(\s|\+|%20)+(and|or)(\s|\+|%20)|concat(\s|\+|%20)*\((\s|\+|%20)*0x|elt(\s|\+|%20)*\((\s|\+|%20)*[0-9]+(=|%3d)"
+SQLI_MOTIF="union(\s|\+|%20|/\*|%2f)+(all(\s|\+|%20)+)?select|information_schema|pg_sleep|sleep\(|benchmark\(|waitfor(\s|\+|%20)+delay|extractvalue\(|updatexml\(|(\s|\+|%20)or(\s|\+|%20)+1(=|%3d)1|order(\s|\+|%20)+by(\s|\+|%20)+[0-9]+|('|%27|%22|%29|\))(\s|\+|%20)+(and|or)(\s|\+|%20)|concat(\s|\+|%20)*\((\s|\+|%20)*0x|elt(\s|\+|%20)*\((\s|\+|%20)*[0-9]+(=|%3d)|(\s|\+|%20)+(and|or)(\s|\+|%20)+\(?(\s|\+|%20)*[0-9]+(=|%3d)[0-9]+"
 # PY_SQLI: the verdict of the three criteria (run with python3 -I, never from a file of the containers). Arguments: window start
 # and end (epoch seconds, UTC), odoo-sql-maint output, Odoo journal lines, raw nginx lines, file for the window injection lines,
 # injection regular expression, starts and stops of the Odoo service (journal lines), seconds counted as stopped after a start.
