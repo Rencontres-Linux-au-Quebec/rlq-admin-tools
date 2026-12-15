@@ -101,6 +101,39 @@ class UriRefusees(unittest.TestCase):
             self.assertIn("include /etc/nginx/snippets/uri-desactivees.conf;", f.read())
 
 
+class PageCleInvalide(unittest.TestCase):
+    """securite-commune.conf, regle 0 bis (v1.30): /page/ suivi d'un %22, %3C ou %3E -> 404 avant Odoo (WARN « Could not find view object »)."""
+
+    def motif(self):
+        texte = open(SECURITE, encoding="utf-8").read()
+        m = re.search(r'if \(\$request_uri ~\* "(\^\[\^\?\]\*\(.*?\))"\) \{', texte)
+        self.assertIsNotNone(m, "regle 0 bis introuvable dans securite-commune.conf")
+        return m.group(1)
+
+    def refuse(self, uri):
+        return re.search(self.motif(), uri, re.IGNORECASE) is not None
+
+    def test_liens_casses_refuses(self):
+        for uri in ("/event/journee-portes-ouvertes-sur-linux-2025-23/page/%22http:/montrealpython.org%22%3Ehttp:/montrealpython.org%3C/a%3E",
+                    "/en_CA/event/open-house-on-linux-2025-23/page/%22https:/aqll.quebec%22%3Ehttps:/aqll.quebec%3C/a%3E",
+                    "/es/event/jornada-linux-2025-23/page/%22http:/x%22", "/event/x/page/%22", "/event/x/page/%3Cscript%3E",
+                    "/event/x/page/%3e"):
+            self.assertTrue(self.refuse(uri), uri)
+        for uri in ("/en_CA/event/open-house-on-linux-2025-23/track/%22http:/accestravail.qc.ca%22%3Ehttp:/accestravail.qc.ca%3C/a%3E",
+                    "/en_CA/event/open-house-on-linux-2025-23/%22https:/ideemarque.ca%22%3Ehttps:/ideemarque.ca%3C/a%3E",
+                    "/es/event/jornada-linux-2025-23/track/%22https:/aqll.quebec%22%3Ehttps:/aqll.quebec%3C/a%3E",
+                    "/en_CA/event/open-house-on-linux-2025-23/track/%22https:/webtv.coop%22%3Ehttps:/webtv.coop%3C/a%3E"):
+            self.assertTrue(self.refuse(uri), uri)
+
+    def test_pages_normales_acceptees(self):
+        for uri in ("/event/journee-portes-ouvertes-sur-linux-2025-23/page/introduction-journee-portes-ouvertes-sur-linux-2025",
+                    "/es/event/jornada-linux-2025-23/page/introduction-journee-portes-ouvertes-sur-linux-2025",
+                    "/event/page/2?date=all&search=&tags=&type=all&pays=all", "/event/x/page/2", "/event", "/event/x/track",
+                    # the query string is not examined: a quote in a search stays the site's business (Odoo answers as before)
+                    "/en_CA/event?search=%22jeux%22", "/event/x/track?tags=[35,+40]"):
+            self.assertFalse(self.refuse(uri), uri)
+
+
 class FiltreTagsEvenements(unittest.TestCase):
     """securite-commune.conf, regle 3 bis (v1.15): ?tags= malforme sur /event -> 404 (Odoo: literal_eval -> 500)."""
 

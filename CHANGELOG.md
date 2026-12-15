@@ -8511,6 +8511,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-hardening.sh
 
+### 2.165.20261215.073000 - Paths with an encoded quote or tag are 404 before Odoo
+
+- Title: a request whose path holds an encoded quote or angle bracket (%22, %3C, %3E) gets 404 from nginx, before Odoo.
+- Reason for the request: 2026-12-15, the Odoo PROD log showed a WARN "Could not find view object with xml_id '"http:/...">...</a>" at each request, and Odoo answered 200 with the event page. The addresses come from a pasted HTML link in the URL, for example /en_CA/event/open-house-on-linux-2025-23/track/%22http:/accestravail.qc.ca%22%3Ehttp:/accestravail.qc.ca%3C/a%3E, requested by Google Cloud addresses (googleusercontent.com). The same address asked 7 of them in a few minutes. No such text exists in the PROD database nor in the public HTML of the pages: the URLs are built by the requesters.
+- Changes: nginx/snippets/securite-commune.conf, new rule 0 bis after the include of uri-desactivees.conf: if $request_uri matches ^[^?]*(%22|%3C|%3E) (path without the query string), return 404. nginx-tools-tests/test_nginx_uri.py: new class PageCleInvalide (test_liens_casses_refuses, test_pages_normales_acceptees). nginx-hardening.sh: SCRIPT_VERSION only (the snippet is deployed by --update).
+- Bugs fixed: symptom: a WARN in the Odoo log and a 200 (duplicate page) for each address with an encoded tag. Diagnosis: Odoo looks up a view named after the URL segment; the key is not a view, so it logs the WARN and renders the event page. Fix: nginx answers 404 before Odoo, so Odoo neither logs nor renders.
+- Safeguards and edge cases: only the path is examined, not the query string (a search with %22 keeps its current behaviour); the rule applies to every language and every segment; normal page keys (introduction-...) and pagination (/event/page/2) are unchanged; the 404 is not a ban: fail2ban and nginx-log-audit.sh are unchanged.
+- Checks performed: python3 -m unittest test_nginx_uri: 16 tests OK; ruff check --select E9,F on test_nginx_uri.py: clean; bash -n nginx-hardening.sh: OK. nginx -t not run (nginx absent from this workspace): to be checked on the server with --update.
+- Action required: run nginx-hardening.sh --update on the Odoo PROD server (confirm nginx -t and the reload), then check with curl that /en_CA/event/open-house-on-linux-2025-23/track/%22http:/x%22 answers 404.
+
 ### 2.164.20261214.110234 - YunoHost: empty style sheet of the portal for each domain
 
 - Title: on YunoHost, --update creates an empty /usr/share/yunohost/portal/customassets/<domain>.custom.css for each domain that has none, and --check reports the missing ones.
