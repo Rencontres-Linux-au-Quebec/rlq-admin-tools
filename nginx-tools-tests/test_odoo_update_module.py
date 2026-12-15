@@ -899,6 +899,34 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("--i18n-overwrite", [l for l in out.splitlines() if "--stop-after-init" in l][0])
 
+    def test_220_i18n_overwrite_jamais_avec_i(self):
+        """2.20 (2026-12-14, DEV: "odoo -i ... --i18n-overwrite" stopped with code 2: "cannot be used without the i18n-import option or
+        without the update option"): --i18n-overwrite goes to « odoo -u » only; the installation (-i) never receives it."""
+        pg = self.pg_etats({"rlq_survey_report": "installed"})                  # rlq_autre: absent, so installed
+        rc, out, err = self.lancer("--i18n-overwrite", ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 0, out + err)
+        cmds = [l for l in self.appels() if l.startswith("odoo ")]
+        self.assertEqual(len(cmds), 2, cmds)
+        self.assertIn("-u rlq_survey_report ", cmds[0])
+        self.assertIn("--i18n-overwrite", cmds[0])
+        self.assertIn("-i rlq_autre ", cmds[1])
+        self.assertNotIn("--i18n-overwrite", cmds[1])
+        self.assertNotIn("-i rlq_autre --i18n-overwrite", " ".join(cmds))
+
+    def test_221_dix_dernieres_lignes_du_journal_en_echec(self):
+        """2.21 (2026-12-14: the failed installation showed only the exit code and a few lines, not the log): on a failure, the last
+        10 lines of the failed log are shown under a titled line; the earlier lines are not."""
+        lignes = "".join("echo 'ligne %d'; " % i for i in range(1, 13))
+        self.write("odoo/odoo_bin.sh", FAUX_ODOO.replace('exit "$(cat', 'case "$*" in *" -i "*) %s exit 2 ;; esac\nexit "$(cat' % lignes), 0o755)
+        archive = self.zip_modules()
+        pg = self.pg_etats({"rlq_survey_report": "installed"})
+        rc, out, err = self.lancer("--zip", archive, ODOO_UPDATE_MODULE_PG_AS=pg)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("10 dernières lignes du journal / last 10 lines of the log", out)
+        self.assertIn("ligne 12", out)
+        self.assertIn("ligne 3", out)
+        self.assertNotIn("ligne 2", out)                  # 12 lines written, the last 10 shown: 3 to 12
+
     def test_service_detecte_unique(self):
         self.write("unites", "odoo-warmup.service loaded inactive dead x\nerplibre.service loaded active running ERPLibre\nnginx.service loaded active running n\n")
         self.lancer_detecte = self.lancer()
