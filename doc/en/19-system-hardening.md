@@ -29,6 +29,8 @@ The kernel audit cannot run in an unprivileged LXC container: the kernel belongs
 
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
 
+> **Warning**: `--collect-account` gives the collect account a `sudo` without password (`NOPASSWD: ALL`). Its only lock is the SSH key of that account: whoever holds this key gets root without password on the VM. Give this key only to the collection by `collect-all-advise.sh`, protect it like root access, and remove it as soon as the collection is no longer needed.
+
 ## Options
 <!-- AIDE:DEBUT -->
 ```text

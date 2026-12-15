@@ -18,6 +18,8 @@ sync-crowdsec-blocklist.sh --uninstall-cron        # remove cron, rules and ipse
 
 `app-log-live.py` marks addresses present in these sets as `[banned: CrowdSec]` (a `nomatch` entry is an exception). At every synchronisation, the packets dropped since the previous one are appended to `/var/lib/sync-crowdsec-blocklist/blocked-daily.tsv` (date, packets, addresses): `attack-daily-report.py` reads it for its column `fw_blocked`, the packets blocked at the firewall each day.
 
+> **Source**: by default, the list comes from a third-party, unofficial GitHub repository (`Y3ll0w/CrowdSec-CAPI-Decisions`), not from the official CrowdSec API. It is neither pinned by hash nor signed. The guards (`--min-ips`, `--max-drop`, exclusion of CDNs and private ranges) limit the damage, but no upward cap exists yet: a compromised list could block many addresses at once. For another source, use `--source`.
+
 ## Options
 <!-- AIDE:DEBUT -->
 ```text

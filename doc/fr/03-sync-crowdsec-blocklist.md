@@ -23,6 +23,8 @@ sync-crowdsec-blocklist.sh --dry-run      # télécharge et analyse la liste, ne
 sync-crowdsec-blocklist.sh --help         # toutes les options
 ```
 
+> **Source** : par défaut, la liste vient d'un dépôt GitHub tiers et non officiel (`Y3ll0w/CrowdSec-CAPI-Decisions`), et non de l'API officielle de CrowdSec. Elle n'est ni épinglée par empreinte ni signée. Les garde-fous (`--min-ips`, `--max-drop`, exclusion des CDN et des plages privées) limitent les dégâts, mais aucun plafond n'existe encore à la hausse : une liste compromise pourrait bloquer beaucoup d'adresses d'un coup. Pour une autre source, utiliser `--source`.
+
 ## Options avancées (root)
 
 ```bash
