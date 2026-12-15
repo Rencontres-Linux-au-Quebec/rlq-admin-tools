@@ -1571,6 +1571,15 @@ shows the version from `__version__`.
 
 ## app-health-check.py
 
+### 2.47.20261215.142915 - Login page dump: random name, not a fixed name in /tmp
+
+- Reason for the request: security audit of 2026-12-15 (finding F7): the verbose dump of the /web/login response was written to a fixed name in the shared /tmp, as root.
+- Changes: tempfile.mkstemp (random name, created exclusively, mode 0600) replaces the fixed name; the message still shows the path.
+- Bugs fixed: symptom: a symbolic link planted by another account at the fixed name could redirect the write. Diagnosis: fixed name in a world-writable folder. Correction: mkstemp.
+- Guards and edge cases: the dump is written only with --verbose, as before.
+- Checks performed: nginx-tools-tests/test_app_health_check.py (33 tests, 1 skipped, pass). No test added for the verbose dump (it needs a live web login).
+- Action required from the user: none.
+
 ### 2.46.20261215.081411 - The "Direct access" check follows the 303 redirection of the home page
 
 **Reason**: the alert "[FAIL] Direct access www.rencontres-linux.quebec (HTTPS) - status: 303" came back every hour in web-monitor.py,
@@ -8696,6 +8705,14 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.167.20261215.145440 - Temporary journal path in the suggested commands: /root, not /tmp
+
+- Reason for the request: security audit of 2026-12-15 (finding F7): the commands suggested to the administrator wrote a journal to the fixed name /tmp/odoo-journal.txt.
+- Changes: the suggested commands and the path of the check (jtest) use /root/odoo-journal.txt (folder of root, not shared).
+- Bugs fixed: none of its own; the path is only printed, the script itself writes nothing there.
+- Guards and edge cases: when Odoo writes its log to a file, that file is still used as before.
+- Checks performed: bash -n nginx-hardening.sh; the test suite test_app_health_check was run (no change for nginx-hardening in it).
+- Action required from the user: none.
 ### 2.166.20261215.142836 - msmtp password path: plain characters only
 
 - Reason for the request: security audit of 2026-12-15 (finding F6): the path of the password file was written, without quotes, in a "passwordeval" command of /etc/msmtprc.
