@@ -1461,6 +1461,29 @@ Earlier history was archived outside this repository when this file was created.
 
 ## app-health-check.py
 
+### 2.46.20261215.081411 - The "Direct access" check follows the 303 redirection of the home page
+
+**Reason**: the alert "[FAIL] Direct access www.rencontres-linux.quebec (HTTPS) - status: 303" came back every hour in web-monitor.py,
+while the site works. The check asked for "/" without following redirections; Odoo answers 303 to the language of the visitor
+(/en_CA/), which is normal.
+
+**Changes**:
+- `check_hsts_multi_host()`: the request for "/" uses `follow_redirects=3`, as the home page check already does; the detail reads
+  "status final: N".
+- Test `AccesDirectRedirection` in `nginx-tools-tests/test_app_health_check.py`: a 303 on "/" followed to a 200 gives a passing check.
+
+**Bugs fixed**:
+- Symptom: a false [FAIL] "Direct access ... (HTTPS)" at every run, with "status: 303", and the alerts of web-monitor.py repeated with it.
+- Diagnosis: the check did not follow the redirection of the root path; the home page check did.
+- Fix: follow the redirection (see Changes).
+
+**Safeguards and edge cases**: a real failure still fails: a 500 or an unreachable host still gives False. The HSTS check is still
+done on the headers of the final page, as before. The other [FAIL] lines on HSTS (redirection without HSTS) are not changed by this version.
+
+**Checks**: `py_compile`; test module `test_app_health_check`: 33 tests, 32 OK, 1 skipped (needs root), 0 failure.
+
+**Action required**: none. The next run of `app-health-check.py` uses this version.
+
 ### 2.45.20261214.111526 - BigBlueButton and YunoHost: the sites read from nginx when ODOO_PUBLIC_HOST is empty
 
 - Title: without ODOO_PUBLIC_HOST, the bbb and yunohost profiles take the names of the sites from the server_name directives of nginx -T; YunoHost checks HSTS and the TLS certificate of each site.
