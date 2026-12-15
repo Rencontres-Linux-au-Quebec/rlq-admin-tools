@@ -139,6 +139,8 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `--format FORMAT` | `text`, `csv`, `json` ou `html` |
 | `-h, --help` | affiche l'aide |
 | `--hourly` | une ligne par heure sur les 24 dernières heures, journaux nginx seulement (voir « Rapport horaire ») |
+| `--hourly-disable` | arrête et supprime le rapport horaire automatique (minuterie systemd), root requis |
+| `--hourly-enable` | installe la minuterie systemd du rapport horaire, une fois par heure, root requis |
 | `--html-odoo` | écrit aussi la page HTML pour Odoo dans `HTML_DIR` : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
 | `--menu` | menu des opérations courantes (si `dialog` est installé) |
@@ -155,18 +157,19 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 `--hourly` produit **une ligne par heure** sur les 24 dernières heures (la dernière heure incluse), à partir des journaux nginx. Il sert à valider vite les valeurs : une heure d'attaque se voit sur quelques fichiers de journal.
 
 - Seules les colonnes nginx sont présentes : `<app>.requests`, `<app>.nginx_sqli`, `<app>.nginx_blocked`, `<app>.app`, `<app>.sqli`, `<app>.sqli_app`, `<app>.probes` et leurs colonnes `_ip`. Les autres sources (fail2ban, bannissements, SSH, PostgreSQL, pare-feu, alertes) ne sont lues que par jour : elles n'apparaissent pas dans ce rapport.
-- `--days` et `--advise` ne s'appliquent pas ; `--hourly` et `--advise` ensemble donnent une erreur.
+- `--days`, `--report-relative` et `--advise` ne s'appliquent pas ; `--hourly` et `--advise` ensemble donnent une erreur.
 - Les étoiles `*` restent valables : les SQLi reconnues par la seule famille `boolean` sont marquées.
 
-Un rapport horaire, historisé, se lance avec la minuterie fournie dans `systemd/` (fichiers `attack-daily-report-hourly.service` et `.timer`) :
+### Rapport horaire automatique (facultatif)
+
+Le rapport n'est produit automatiquement que si vous l'activez. Deux commandes, lancées en root, gèrent la minuterie systemd :
 
 ```bash
-sudo install -m 644 systemd/attack-daily-report-hourly.service systemd/attack-daily-report-hourly.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now attack-daily-report-hourly.timer
+sudo attack-daily-report.py --hourly-enable     # installe la minuterie : un rapport par heure
+sudo attack-daily-report.py --hourly-disable    # arrête la minuterie et supprime ses fichiers d'unité
 ```
 
-Chaque heure, un fichier `/var/lib/attack-daily-report/hourly/rapport-AAAAMMJJ_HH.html` est écrit (mode 750, dossier réservé à root et à ses lecteurs). Le chemin `/usr/local/bin/attack-daily-report.py` du service suppose une installation dans `/usr/local/bin` : adaptez-le. Le programme ne supprime pas les anciens fichiers : une rotation (par exemple `find ... -mtime +30 -delete`) reste à mettre en place.
+`--hourly-enable` écrit `/etc/systemd/system/attack-daily-report-hourly.service` et `.timer`, avec le chemin absolu du programme qui l'exécute, crée le dossier `/var/lib/attack-daily-report/hourly` (mode 750), puis active la minuterie. Chaque heure, un fichier `rapport-AAAAMMJJ_HH.html` est ajouté à ce dossier. `--hourly-disable` arrête la minuterie et supprime les deux fichiers ; les rapports déjà écrits sont conservés. Le programme ne supprime pas les anciens rapports : une rotation reste à mettre en place.
 
 ## Limites connues
 

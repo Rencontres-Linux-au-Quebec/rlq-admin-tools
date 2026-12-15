@@ -139,6 +139,8 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `--format FORMAT` | `text`, `csv`, `json` or `html` |
 | `-h, --help` | shows the help |
 | `--hourly` | one row per hour over the last 24 hours, nginx logs only (see "Hourly report") |
+| `--hourly-disable` | stops and removes the automatic hourly report (systemd timer), root needed |
+| `--hourly-enable` | installs the systemd timer of the hourly report, once an hour, root needed |
 | `--html-odoo` | also writes the HTML page for Odoo in `HTML_DIR`: Settings > RLQ > Attack report (`HTML_ODOO=yes`) |
 | `--lang LANG` | message language: `en` or `fr` |
 | `--menu` | menu of the common operations (if `dialog` is installed) |
@@ -155,18 +157,19 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 `--hourly` produces **one row per hour** over the last 24 hours (the last hour included), from the nginx logs. It is meant to validate values quickly: an hour of attacks shows in a few log files.
 
 - Only the nginx columns are present: `<app>.requests`, `<app>.nginx_sqli`, `<app>.nginx_blocked`, `<app>.app`, `<app>.sqli`, `<app>.sqli_app`, `<app>.probes` and their `_ip` columns. The other sources (fail2ban, bans, SSH, PostgreSQL, firewall, alerts) are read per day only and do not appear in this report.
-- `--days` and `--advise` do not apply; `--hourly` and `--advise` together give an error.
+- `--days`, `--report-relative` and `--advise` do not apply; `--hourly` and `--advise` together give an error.
 - The stars `*` still apply: SQL injections matched only by the `boolean` family are marked.
 
-An hourly, kept report is run by the timer provided in `systemd/` (files `attack-daily-report-hourly.service` and `.timer`):
+### Automatic hourly report (optional)
+
+The report is produced automatically only if you enable it. Two commands, run as root, manage the systemd timer:
 
 ```bash
-sudo install -m 644 systemd/attack-daily-report-hourly.service systemd/attack-daily-report-hourly.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now attack-daily-report-hourly.timer
+sudo attack-daily-report.py --hourly-enable     # installs the timer: one report per hour
+sudo attack-daily-report.py --hourly-disable    # stops the timer and removes its unit files
 ```
 
-Every hour, a file `/var/lib/attack-daily-report/hourly/rapport-AAAAMMJJ_HH.html` is written (mode 750, folder for root and its readers). The service path `/usr/local/bin/attack-daily-report.py` assumes an installation in `/usr/local/bin`: adapt it. The program does not delete old files: a rotation (for example `find ... -mtime +30 -delete`) is still to be set up.
+`--hourly-enable` writes `/etc/systemd/system/attack-daily-report-hourly.service` and `.timer`, with the absolute path of the program that runs it, creates the folder `/var/lib/attack-daily-report/hourly` (mode 750), then enables the timer. Every hour, a file `rapport-AAAAMMJJ_HH.html` is added to this folder. `--hourly-disable` stops the timer and removes both unit files; the reports already written are kept. The program does not delete old reports: a rotation is still to be set up.
 
 ## Known limits
 

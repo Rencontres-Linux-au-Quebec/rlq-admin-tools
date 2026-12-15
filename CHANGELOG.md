@@ -825,6 +825,31 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.13.20261215.083648 - --hourly-enable and --hourly-disable: the program installs its own hourly timer, optional
+
+**Reason**: the hourly report must be optional, and its timer must be installed by the program, not by copying files by hand.
+
+**Changes**:
+- New options `--hourly-enable` and `--hourly-disable` (root needed). `--hourly-enable` writes the two units
+  `/etc/systemd/system/attack-daily-report-hourly.service` and `.timer` (absolute path of the running program, output folder
+  `/var/lib/attack-daily-report/hourly`, mode 750), runs `systemctl daemon-reload` and `enable --now`. `--hourly-disable` runs
+  `disable --now`, removes the two units and reloads systemd; the reports already written are kept.
+- New functions `hourly_units()`, `hourly_timer()` (takes the systemctl runner as a parameter, so that the tests do not touch systemd),
+  `run_systemctl()`.
+- The `systemd/` folder added in 0.12 is removed: the units are produced by the program.
+- Documentation (doc/fr and doc/en): the timer is optional, `--hourly-enable` / `--hourly-disable` replace the manual installation.
+- Tests: class `MinuterieHoraire` (4 tests, systemctl replaced by a fake runner).
+
+**Bugs fixed**: none.
+
+**Safeguards and edge cases**: root is checked before anything is written; a failure of systemctl is reported with its text and
+exit code 1; `--hourly-disable` without a timer succeeds; the output folder is never deleted.
+
+**Checks**: `py_compile`; `--help` lists the two options; test module `test_attack_daily_report` (see the pull request).
+
+**Action required**: none. To start the hourly report on PROD: `sudo attack-daily-report.py --hourly-enable`. To stop it:
+`sudo attack-daily-report.py --hourly-disable`.
+
 ### 0.12.20261215.082812 - --hourly: one row per hour over the last 24 hours, with a systemd timer that keeps one file per hour
 
 **Reason**: validate the figures quickly. An hourly report, with a few log files, shows whether a value is real before the daily

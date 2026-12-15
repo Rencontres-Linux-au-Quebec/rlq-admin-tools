@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 from helpers import SCRIPTS_DIR
 
@@ -820,3 +821,61 @@ class Horaire(Base):
     def test_option_hourly_et_incompatibilite_avec_advise(self):
         args = PROG.build_parser(["--hourly"]).parse_args(["--hourly"])
         self.assertTrue(args.hourly)
+
+
+class MinuterieHoraire(Base):
+    """0.13: --hourly-enable et --hourly-disable installent et retirent la minuterie. systemctl est remplace par un faux."""
+
+    def setUp(self):
+        super().setUp()
+        self.appels = []
+        self.systemd = os.path.join(self.racine, "systemd")
+        self.dossier = os.path.join(self.racine, "hourly")
+        os.makedirs(self.systemd)
+        self.patches = [unittest.mock.patch.object(PROG, "SYSTEMD_DIR", self.systemd),
+                        unittest.mock.patch.object(PROG, "HOURLY_DIR", self.dossier)]
+        for patch in self.patches:
+            patch.start()
+
+    def tearDown(self):
+        for patch in self.patches:
+            patch.stop()
+        super().tearDown()
+
+    def faux(self, *arguments):
+        self.appels.append(arguments)
+        return 0, ""
+
+    def test_activation_ecrit_les_deux_unites_et_lance_la_minuterie(self):
+        ok, message = PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok, message)
+        service = open(os.path.join(self.systemd, "attack-daily-report-hourly.service"), encoding="utf-8").read()
+        self.assertIn("exec /opt/outils/attack-daily-report.py --hourly --format html", service)
+        self.assertIn("rapport-$(date +%%Y%%m%%d_%%H).html", service)            # systemd ecrit %% pour un % : doubles dans le fichier
+        timer = open(os.path.join(self.systemd, "attack-daily-report-hourly.timer"), encoding="utf-8").read()
+        self.assertIn("OnCalendar=hourly", timer)
+        self.assertIn(("enable", "--now", "attack-daily-report-hourly.timer"), self.appels)
+        self.assertEqual(os.stat(self.dossier).st_mode & 0o777, 0o750)
+
+    def test_desactivation_arrete_et_supprime_les_unites(self):
+        PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        ok, message = PROG.hourly_timer(False, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok, message)
+        self.assertEqual(os.listdir(self.systemd), [])
+        self.assertIn(("disable", "--now", "attack-daily-report-hourly.timer"), self.appels)
+        self.assertTrue(os.path.isdir(self.dossier))                                 # les rapports deja ecrits sont gardes
+
+    def test_desactivation_sans_minuterie_reussit(self):
+        ok, _message = PROG.hourly_timer(False, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok)
+
+    def test_echec_de_systemctl_signale(self):
+        ok, message = PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=lambda *a: (1, "unit broken"))
+        self.assertFalse(ok)
+        self.assertIn("unit broken", message)
+
+    def test_options_hourly_enable_disable(self):
+        args = PROG.build_parser(["--hourly-enable"]).parse_args(["--hourly-enable"])
+        self.assertTrue(args.hourly_enable)
+        self.assertFalse(args.hourly_disable)
+

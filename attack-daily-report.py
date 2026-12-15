@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.12.20261215.082812"
+__version__ = "0.13.20261215.083648"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -77,6 +77,79 @@ DETAIL_FILE = 50         # addresses kept per day and column in JSON and HTML
 HOURLY_SPAN = 24        # 0.12: --hourly: one row per hour over the last 24 hours
 # 0.12: measures read from the nginx access logs, the only ones counted per hour (the others are per day, from files)
 NGINX_KEYS = ("requests", "nginx_sqli", "nginx_blocked", "app", "sqli", "sqli_app", "probes")
+# 0.13: the hourly timer is installed and removed by the program itself (--hourly-enable, --hourly-disable)
+HOURLY_UNIT = "attack-daily-report-hourly"
+HOURLY_DIR = "/var/lib/attack-daily-report/hourly"
+SYSTEMD_DIR = os.environ.get("NGINX_TOOLS_SYSTEMD_DIR", "/etc/systemd/system")   # variable: tests only
+
+
+def hourly_units(program):
+    """0.13: the two systemd units written by --hourly-enable. program: absolute path of this script (ExecStart)."""
+    service = f"""[Unit]
+Description=Rapport horaire des attaques (attack-daily-report.py --hourly)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/bin/sh -c 'exec {program} --hourly --format html --output "{HOURLY_DIR}/rapport-$(date +%%Y%%m%%d_%%H).html"'
+"""
+    timer = """[Unit]
+Description=Rapport horaire des attaques : chaque heure
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+"""
+    return service, timer
+
+
+def run_systemctl(*arguments):
+    """0.13: runs systemctl; returns (returncode, text of its output)."""
+    done = subprocess.run(["systemctl", *arguments], capture_output=True, text=True, errors="replace")
+    return done.returncode, (done.stdout + done.stderr).strip()
+
+
+def hourly_timer(enable, program, runner=run_systemctl):
+    """0.13: --hourly-enable writes the two units, creates the output folder and starts the timer; --hourly-disable stops the
+    timer and removes the units. Returns (ok, message). The report itself (--hourly) is not run by this function."""
+    service_path = os.path.join(SYSTEMD_DIR, HOURLY_UNIT + ".service")
+    timer_path = os.path.join(SYSTEMD_DIR, HOURLY_UNIT + ".timer")
+    timer = HOURLY_UNIT + ".timer"
+    if enable:
+        service, unit_timer = hourly_units(program)
+        try:
+            os.makedirs(HOURLY_DIR, exist_ok=True)
+            os.chmod(HOURLY_DIR, 0o750)
+            for path, text in ((service_path, service), (timer_path, unit_timer)):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                os.chmod(path, 0o644)
+        except OSError as err:
+            return False, tr(f"ERREUR : ecriture impossible ({err})", f"ERROR: cannot write ({err})")
+        code, text = runner("daemon-reload")
+        code2, text2 = runner("enable", "--now", timer)
+        if code or code2:
+            return False, tr(f"ERREUR : systemctl a echoue : {text or text2}", f"ERROR: systemctl failed: {text or text2}")
+        return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par heure)",
+                        f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per hour)")
+    runner("disable", "--now", timer)                    # not enabled yet: nothing to stop, the removal goes on
+    removed = []
+    for path in (service_path, timer_path):
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+                removed.append(path)
+            except OSError as err:
+                return False, tr(f"ERREUR : suppression impossible de {path} ({err})", f"ERROR: cannot remove {path} ({err})")
+    runner("daemon-reload")
+    return True, tr(f"Rapport horaire desactive : {timer} arrete et supprime ; les rapports deja ecrits sont conserves dans {HOURLY_DIR}",
+                    f"Hourly report disabled: {timer} stopped and removed; the reports already written are kept in {HOURLY_DIR}")
 DEFAULTS = {
     "ACCESS_LOG": "/var/log/nginx/*access.log*",
     "ADVISE_RUN": "yes",
@@ -1707,6 +1780,12 @@ def build_parser(argv):
                         help=tr(f"Une ligne par heure sur les {HOURLY_SPAN} dernieres heures (journaux nginx seulement ; --days "
                                 "et --advise ne s'appliquent pas)",
                                 f"One row per hour over the last {HOURLY_SPAN} hours (nginx logs only; --days and --advise do not apply)"))
+    parser.add_argument("--hourly-disable", action="store_true",
+                        help=tr("Arrete et supprime le rapport horaire automatique (minuterie systemd), root requis",
+                                "Stop and remove the automatic hourly report (systemd timer), root needed"))
+    parser.add_argument("--hourly-enable", action="store_true",
+                        help=tr("Installe la minuterie systemd du rapport horaire (une fois par heure), root requis",
+                                "Install the systemd timer of the hourly report (once an hour), root needed"))
     parser.add_argument("--html-odoo", action="store_true",
                         help=tr("Ecrit aussi la page HTML pour Odoo (HTML_DIR) : Parametres > RLQ > Rapport d'attaques (HTML_ODOO=yes)",
                                 "Also write the HTML page for Odoo (HTML_DIR): Settings > RLQ > Attack report (HTML_ODOO=yes)"))
@@ -1870,6 +1949,13 @@ def main(argv=None):
     if not 1 <= args.days <= MAX_DAYS:
         eprint(tr(f"ERREUR : --days entre 1 et {MAX_DAYS}", f"ERROR: --days between 1 and {MAX_DAYS}"))
         return 2
+    if args.hourly_enable or args.hourly_disable:       # 0.13: installs or removes the timer, then stops (no report)
+        if os.geteuid() != 0:
+            eprint(tr("ERREUR : --hourly-enable et --hourly-disable demandent root", "ERROR: --hourly-enable and --hourly-disable need root"))
+            return 2
+        ok, message = hourly_timer(args.hourly_enable, os.path.realpath(__file__))
+        (print if ok else eprint)(message)
+        return 0 if ok else 1
     if args.hourly and args.advise:                      # 0.12: the recommendations are written per day
         eprint(tr("ERREUR : --hourly et --advise ne vont pas ensemble", "ERROR: --hourly and --advise cannot be used together"))
         return 2
