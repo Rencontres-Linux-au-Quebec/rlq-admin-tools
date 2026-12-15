@@ -12741,6 +12741,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.46.20261215.140020 - --max-rise: refuse a list that grows too much at once
+
+- Reason for the request: security audit of rlq-admin-tools (2026-12-15), finding 3. The CrowdSec list comes from a third-party repository without signature. --max-drop refused only shrinking lists, so a wrong or compromised source adding thousands of addresses would have been applied at once.
+- Changes: new option --max-rise PCT (default 100; 0 = no check), new configuration key MAX_RISE, validated like MIN_IPS and MAX_DROP. An update whose list is more than PCT % bigger than the last accepted one is refused: the ipsets are kept, the reference count is not moved, and the message explains how to accept a real rise (--max-rise 0). Shown in --help, the usage line, the configuration examples (fr and en) and the documentation (fr and en).
+- Bugs fixed: none; this is a new guard.
+- Guards and edge cases: no check on the first run (no reference yet), nor when the cache fallback is used; --dry-run reports the refusal and continues, as --max-drop does; a refused list is refused again on the next run until the rise is accepted with --max-rise 0.
+- Checks: bash -n; test_sync_crowdsec.py, new test test_liste_trop_grande_refusee_ipsets_intacts (300 then 700 entries: refused, new addresses not blocked, old ones kept).
+- Action required from the user: none by default (100 % rise refused). For a legitimate large increase, run once with --max-rise 0, or raise MAX_RISE in /etc/default/sync-crowdsec-blocklist.conf.
+
 ### 1.45.20261214.085345 - Daily record of the packets blocked at the firewall
 
 - Title: every synchronisation appends to blocked-daily.tsv the packets dropped by the CrowdSec ipsets since the previous run.

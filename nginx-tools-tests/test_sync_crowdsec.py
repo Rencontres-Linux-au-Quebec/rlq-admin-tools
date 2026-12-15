@@ -260,6 +260,17 @@ class SyncCrowdsec(EnvTest):
         self.assertIn("mise à jour ANNULÉE", err)
         self.assertTrue(self.bloquee("198.51.0.10"), "ipsets modifiés malgré le refus")
 
+    @unittest.skipUnless(os.geteuid() == 0, "la synchronisation exige root")
+    def test_liste_trop_grande_refusee_ipsets_intacts(self):
+        """1.46 --max-rise: a list more than twice the last accepted one is refused, the ipsets stay as they are."""
+        self.ecrire_liste(); self.assertEqual(self.sync()[0], 0)
+        self.ecrire_liste(n=700)                  # 700 > 300 x 2
+        rc, _, err = self.sync()
+        self.assertEqual(rc, 1)
+        self.assertIn("mise à jour ANNULÉE", err)
+        self.assertFalse(self.bloquee("198.51.2.100"), "ipsets modifiés malgré le refus")
+        self.assertTrue(self.bloquee("198.51.0.10"))
+
     def test_liste_perimee_avertit(self):
         self.ecrire_liste(); self.sync()
         with open(os.path.join(self.env["SYNC_CROWDSEC_STATE_DIR"], "last-list-change"), "w") as f:
