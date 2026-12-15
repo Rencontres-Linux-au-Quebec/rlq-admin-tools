@@ -6341,6 +6341,27 @@ class AppLogLive208(unittest.TestCase):
         self.assertTrue(m.browser_404(self.nginx(page, referer="https://www.example.org/a-propos").text, page))
         self.assertFalse(m.browser_404(self.nginx(page, referer="https://ailleurs.example.com/").text, page))
 
+    def test_1269_lien_casse_du_site_jamais_un_balayage(self):
+        """1.269: a link of the site with an <a> tag pasted in its address (a translated event page) answers 404 from many addresses:
+        a page to fix on the site, never a scan and never a ban proposal."""
+        m = self.m
+        lien = "/es/event/jornada-linux-2025-23/%22http:/montrealpython.org%22%3Ehttp:/montrealpython.org%3C/a%3E"
+        s = m.Stats(5.0)
+        for i in range(10):
+            s.ajouter(self.nginx(lien, ip=f"203.0.113.{i}"), {}, None)
+        self.assertTrue(m.broken_link_404(lien))
+        self.assertEqual(s.ip_not_found, {})
+        self.assertEqual(sum(s.broken_link_404.values()), 10)
+        self.assertEqual(sum(s.unknown_404.values()), 0)
+        self.assertEqual(sum(s.not_found.values()), 10)                              # still counted and shown as 404
+        self.assertNotIn("203.0.113.1", [ip for ip, _ in s.to_ban()])
+
+    def test_1269_regle_des_liens_casses(self):
+        m = self.m
+        self.assertTrue(m.broken_link_404("/es/event/jornada-linux-2025-23/%22https:/vincent.de-grandpre.quebec%22%3Ehttps:/vincent.de-grandpre.quebec%3C/a%3E"))
+        for chemin in ("/%3Cscript%3Ealert(1)%3C/script%3E", "/es/event/x/%22%3E%3Cscript%3E", "/event/rencontre-12", "/x/%22%3E%3C/a%3E"):
+            self.assertFalse(m.broken_link_404(chemin), chemin)
+
     def test_208_balayage_reel_inchange(self):
         m = self.m
         s = m.Stats(5.0)

@@ -82,6 +82,23 @@ class DeuxPourcentages(unittest.TestCase):
         self.assertEqual(barre.attack_percent(), 100)
         self.assertEqual(barre.to_fix(), 0)
 
+    def test_lien_casse_du_site_pas_une_sonde_1_269(self):
+        """1.269: 2026-12-14, a translated event page had an <a> tag pasted in its links: the 404 of /es/event/...%22http:/...%3C/a%3E came from
+        many addresses and was counted as a scan (probe, points). Such a 404 is a page to fix on the site, no points; a real script tag stays an attack."""
+        barre = self.module.StatusBar()
+        lien = "/es/event/jornada-linux-2025-23/%22http:/montrealpython.org%22%3Ehttp:/montrealpython.org%3C/a%3E"
+        for i in range(12):
+            ip = f"203.0.113.{i}"
+            self.observer(barre, requete(404, lien, ip), ip)
+        self.assertEqual(barre.broken_link_404, 12)
+        self.assertEqual(barre.unknown_404, 0)
+        self.assertEqual(barre.probe_ips, set())
+        self.assertEqual(barre.hostile_4xx(), 0)
+        self.assertEqual(barre.attack_percent(), 100)
+        self.assertEqual(barre.penalties().get("probe", 0), 0)
+        xss = "/es/event/jornada-linux-2025-23/%22%3E%3Cscript%3Ealert(1)%3C/script%3E"
+        self.assertFalse(self.module.broken_link_404(xss))
+
     def test_web_client_429_loop_is_to_fix_not_an_attack_1_265(self):
         """1.265: 2026-12-14, a member's tab looped on get_web_dialog_size_config (11866 refusals 429). A 429 on a call of the Odoo web
         client asked from a page of the site is one problem to fix per address, no points; the same 429 without such a referer stays hostile."""

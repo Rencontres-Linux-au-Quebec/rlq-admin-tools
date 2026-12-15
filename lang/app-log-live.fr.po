@@ -3677,6 +3677,9 @@ msgstr "[aperçu de lien]"
 msgid "404p"
 msgstr "404p"
 
+msgid "404l"
+msgstr "404l"
+
 msgid "404 of link previews (Telegram... while a link is erased in a message; not an attack, never banned): "
 msgstr "404 d'aperçus de liens (Telegram... pendant qu'un lien est effacé dans un message ; pas une attaque, jamais banni) : "
 
