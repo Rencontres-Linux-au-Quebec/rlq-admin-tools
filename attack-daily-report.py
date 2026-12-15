@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.10.20261214.162448"
+__version__ = "0.11.20261215.080312"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -88,9 +88,28 @@ DEFAULTS = {
     "FAIL2BAN_LOG": "/var/log/fail2ban.log*",
     "FORMAT": "text",
     "POSTGRES_LOG": "/var/log/postgresql/*.log*",
+    "REPORT_RELATIVE": "no",
     "WEB_MONITOR_STATE_DIR": "/var/lib/web-monitor",
     "NGINX_LOG_AUDIT_STATE_DIR": "~/.local/state/nginx-log-audit",
 }
+
+# 0.11: values known to be approximate, marked "*" ("to check") in every output. INCERTAIN[day] is a set of source names; a name
+# covers its measures too ("odoo" covers "odoo.requests", "odoo.app", ...). FILE_SOURCES are the sources read per day from files:
+# with --report-relative the first day starts in the middle of the day, so their value for that day is partial.
+INCERTAIN = collections.defaultdict(set)
+FILE_SOURCES = ("fail2ban", "audit_bans", "audit_lifts", "gate_refusals", "alerts", "ssh_failed", "pg_errors", "pg_auth",
+                "pg_syntax", "fw_blocked", "received")
+
+
+def doubt(days, sources):
+    """0.11: marks the values of these sources as approximate ("*") for these days."""
+    for day in days:
+        INCERTAIN[day].update(sources)
+
+
+def approximate(day, source):
+    return any(source == name or source.startswith(name + ".") for name in INCERTAIN.get(day, ()))
+
 
 # Attack families, searched in the DECODED URL (sqli-investigate.py uses the same families).
 FAMILIES = [
@@ -375,7 +394,7 @@ def read_firewall(agg, state_dir, valid, warnings):
     return first or "9999-12-31"
 
 
-def read_access(agg, patterns, valid, since_ts, applications, default_scope, warnings):
+def read_access(agg, patterns, valid, since_ts, applications, default_scope, warnings, cutoff=None):
     for path in matching_files(patterns, since_ts, warnings, tr("les journaux d'acces nginx", "the nginx access logs")):
         scope = scope_of_file(os.path.basename(path), applications) or default_scope
         trace(f"access log {path} -> {scope}")
@@ -387,6 +406,8 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
                         continue
                     stamp = nginx_local(m.group("ts"))
                     if stamp is None or stamp.date().isoformat() not in valid:
+                        continue
+                    if cutoff is not None and stamp < cutoff:          # 0.11: --report-relative, exact to the minute
                         continue
                     day, ip = stamp.date().isoformat(), m.group("ip")
                     url = urllib.parse.unquote_plus(m.group("url"))
@@ -404,6 +425,8 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
                             add(agg, day, f"{scope}.sqli_2xx", ip)
                         for name in families:
                             add(agg, day, f"{scope}.sqli_family", name)
+                        if families == ["boolean"]:          # 0.11: only the weakest pattern matched: to check
+                            doubt([day], [f"{scope}.sqli", f"{scope}.sqli_app", f"{scope}.nginx_sqli"])
                     else:
                         if blocked:
                             add(agg, day, f"{scope}.nginx_blocked", ip)
@@ -412,8 +435,10 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
         except PermissionError:
             warnings.append(tr(f"lecture refusee : {path} (droits root ou groupe adm ?)",
                                f"read denied: {path} (root or adm group needed?)"))
+            doubt(valid, [scope])                            # 0.11: the figures of this log are incomplete
         except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
             warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
+            doubt(valid, [scope])
 
 
 def read_fail2ban(agg, patterns, valid, since_ts, warnings):
@@ -667,6 +692,8 @@ def build_report(agg, days, columns, meta):
         rows.append({"date": day,
                      "values": {c["id"]: day_value(c, counters, day, columns, fw_since) for c in columns},
                      "details": top_details(counters, DETAIL_FILE)})
+    for row in rows:                                   # 0.11: the values to check ("*") of each day
+        row["uncertain"] = [c["id"] for c in columns if approximate(row["date"], c["source"])]
     total_values = {}
     for c in columns:
         if c["source"] in ("fw_blocked", "received"):
@@ -679,7 +706,8 @@ def build_report(agg, days, columns, meta):
         row["flags"] = {cid: by_day[row["date"]] for cid, by_day in flags.items() if row["date"] in by_day}
     report = dict(meta)
     report.update({"columns": columns, "rows": rows, "totals": total_values,
-                   "total_details": top_details(totals, DETAIL_FILE), "days": days})
+                   "total_details": top_details(totals, DETAIL_FILE), "days": days,
+                   "uncertain_totals": [c["id"] for c in columns if any(c["id"] in row["uncertain"] for row in rows)]})
     return report
 
 
@@ -1205,21 +1233,46 @@ def cell(value):
     return "-" if value is None else str(value)
 
 
+def starred(value, flagged):
+    """0.11: the text of a value, followed by "*" when it is to check (never after an unknown value)."""
+    return cell(value) + ("*" if flagged and value is not None else "")
+
+
+def csv_value(value, flagged):
+    return "" if value is None else f"{value}{'*' if flagged else ''}"
+
+
+def html_value(value, flagged):
+    return cell(value) + ("<sup>*</sup>" if flagged and value is not None else "")
+
+
+def period_text(report):
+    """0.11: the period in words: calendar days (local time), or the period counted back from the minute of the run."""
+    window = report.get("window") or {}
+    if window.get("mode") == "relative":
+        return tr(f"Periode glissante : depuis le {window['since']} (heure locale), jusqu'a maintenant",
+                  f"Rolling period: since {window['since']} (local time), up to now")
+    start, end, n = report["days"][0], report["days"][-1], len(report["days"])
+    return tr(f"Periode : {start} a {end} ({n} jours civils, heure locale)",
+              f"Period: {start} to {end} ({n} calendar days, local time)")
+
+
 def render_text(report, with_details, color=False):
     out = []
     start, end = report["days"][0], report["days"][-1]
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
     out += [title, "=" * len(title)]
-    out.append(tr(f"Periode : {start} a {end} ({len(report['days'])} jours) - genere le {human_time(report['generated'])}",
-                  f"Period: {start} to {end} ({len(report['days'])} days) - generated on {human_time(report['generated'])}"))
+    out.append(period_text(report) + " - " + tr("genere le ", "generated on ") + human_time(report["generated"]))
     out.append(tr("Applications : ", "Applications: ") + (", ".join(a["label"] for a in report["applications"]) or tr("aucune", "none")))
     out.append(tr("Composants : ", "Components: ") + (", ".join(report["components"]) or tr("aucun", "none")))
     for warning in report["warnings"]:
         out.append("[ATTN] " + warning)
     out.append("")
     headers = ["date"] + [c["id"] for c in report["columns"]]
-    table = [[row["date"]] + [cell(row["values"][c["id"]]) for c in report["columns"]] for row in report["rows"]]
-    table.append([tr("TOTAL", "TOTAL")] + [cell(report["totals"][c["id"]]) for c in report["columns"]])
+    table = [[row["date"]] + [starred(row["values"][c["id"]], c["id"] in row["uncertain"]) for c in report["columns"]]
+             for row in report["rows"]]
+    table.append([tr("TOTAL", "TOTAL")] + [starred(report["totals"][c["id"]], c["id"] in report["uncertain_totals"])
+                                           for c in report["columns"]])
     widths = [max(len(headers[i]), *(len(line[i]) for line in table)) for i in range(len(headers))]
     header_line = "  ".join(h.rjust(widths[i]) if i else h.ljust(widths[i]) for i, h in enumerate(headers))
     rule_line = "  ".join("-" * w for w in widths)
@@ -1247,6 +1300,9 @@ def render_text(report, with_details, color=False):
     width = max([len(c["id"]) for c in report["columns"]] or [0])
     out += ["", tr("Legende des colonnes :", "Column legend:")]
     out += [f"  {c['id']:<{width}}  {label_of(c)}" for c in report["columns"]]
+    if report["uncertain_totals"] or any(row["uncertain"] for row in report["rows"]):
+        out.append(tr("  * valeur à valider : chiffre approximatif (voir la documentation, section \"Valeurs à valider\")",
+                      "  * value to check: approximate figure (see the documentation, section \"Values to check\")"))
     if any(row.get("flags") for row in report["rows"]):
         out.append(tr(f"  Valeurs anormales{' (en couleur)' if color else ''} : {flag_text('bad')} ; {flag_text('high')}.",
                       f"  Abnormal values{' (in color)' if color else ''}: {flag_text('bad')}; {flag_text('high')}."))
@@ -1279,23 +1335,27 @@ def render_csv(report):
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(["date"] + [c["id"] for c in report["columns"]])
     for row in report["rows"]:
-        writer.writerow([row["date"]] + ["" if row["values"][c["id"]] is None else row["values"][c["id"]] for c in report["columns"]])
-    writer.writerow(["total"] + ["" if report["totals"][c["id"]] is None else report["totals"][c["id"]] for c in report["columns"]])
+        writer.writerow([row["date"]] + [csv_value(row["values"][c["id"]], c["id"] in row["uncertain"]) for c in report["columns"]])
+    writer.writerow(["total"] + [csv_value(report["totals"][c["id"]], c["id"] in report["uncertain_totals"])
+                                 for c in report["columns"]])
     return buffer.getvalue()
 
 
 def render_json(report):
     payload = {
         "schema": 2, "program": SCRIPT_NAME, "version": __version__, "host": report["host"], "generated": report["generated"],
-        "period": {"start": report["days"][0], "end": report["days"][-1], "days": len(report["days"])},
+        "period": {"start": report["days"][0], "end": report["days"][-1], "days": len(report["days"]),
+                   "mode": (report.get("window") or {}).get("mode", "calendar"),
+                   "since": (report.get("window") or {}).get("since")},
         "applications": [{"name": a["name"], "label": a["label"]} for a in report["applications"]],
         "components": report["components"], "warnings": report["warnings"],
         "columns": [{"id": c["id"], "source": c["source"], "kind": c["kind"], "label_fr": c["label"][0], "label_en": c["label"][1]}
                     for c in report["columns"]],
-        "days": [{"date": r["date"], "values": r["values"], "flags": r.get("flags", {}), "details": {k: v for k, v in r["details"].items()}}
+        "days": [{"date": r["date"], "values": r["values"], "flags": r.get("flags", {}), "uncertain": r["uncertain"],
+                  "details": {k: v for k, v in r["details"].items()}}
                  for r in report["rows"]],
         "firewall_since": None if report.get("firewall_since") == "9999-12-31" else report.get("firewall_since"),
-        "totals": report["totals"], "total_details": report["total_details"],
+        "totals": report["totals"], "total_details": report["total_details"], "uncertain_totals": report["uncertain_totals"],
     }
     if report.get("advice") is not None:
         payload["advice"] = report["advice"]
@@ -1372,8 +1432,8 @@ def render_html(report):
     lines = [f"<!DOCTYPE html>\n<html lang=\"{LANG}\"><head><meta charset=\"utf-8\">",
              f"<title>{html.escape(title)}</title>{html_meta(report)}<style>{HTML_STYLE}</style></head><body>",
              f"<h1>{html.escape(title)}</h1>",
-             f"<p class=\"muted\">{html.escape(tr('Periode', 'Period'))} : {start} - {end} ({len(report['days'])} "
-             f"{tr('jours', 'days')}) &middot; {html.escape(tr('genere le', 'generated on'))} {html.escape(human_time(report['generated']))}</p>",
+             f"<p class=\"muted\">{html.escape(period_text(report))} &middot; "
+             f"{html.escape(tr('genere le', 'generated on'))} {html.escape(human_time(report['generated']))}</p>",
              f"<p>{html.escape(tr('Applications', 'Applications'))} : "
              f"{html.escape(', '.join(a['label'] for a in report['applications']) or tr('aucune', 'none'))} &middot; "
              f"{html.escape(tr('Composants', 'Components'))} : {html.escape(', '.join(report['components']) or tr('aucun', 'none'))}</p>"]
@@ -1399,7 +1459,7 @@ def render_html(report):
             hidden = ' style="display:none"' if c["kind"] == "ips" else ""
             flag = row.get("flags", {}).get(c["id"])
             css = f' class="{flag}"' if flag else ""
-            cells.append(f"<td data-col=\"{i}\"{css}{hidden}>{cell(row['values'][c['id']])}</td>")
+            cells.append(f"<td data-col=\"{i}\"{css}{hidden}>{html_value(row['values'][c['id']], c['id'] in row['uncertain'])}</td>")
         details = html_list(row["details"], columns)
         note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{details}</ul></details>"
                 if details else "")
@@ -1407,7 +1467,8 @@ def render_html(report):
     total_cell_list = []
     for i, c in enumerate(columns):
         hidden = ' style="display:none"' if c["kind"] == "ips" else ""
-        total_cell_list.append(f'<td data-col="{i}"{hidden}>{cell(report["totals"][c["id"]])}</td>')
+        total_cell_list.append(f'<td data-col="{i}"{hidden}>'
+                               f'{html_value(report["totals"][c["id"]], c["id"] in report["uncertain_totals"])}</td>')
     total_cells = "".join(total_cell_list)
     total_details = html_list(report["total_details"], columns)
     total_note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{total_details}</ul>"
@@ -1418,6 +1479,10 @@ def render_html(report):
     lines += [f"<li><code>{html.escape(c['id'])}</code> : {html.escape(label_of(c))}</li>" for c in columns]
     if any(row.get("flags") for row in report["rows"]):
         lines.append(f'<li><span class="muted">{html.escape(flag_text("bad"))} ; {html.escape(flag_text("high"))}</span></li>')
+    if report["uncertain_totals"] or any(row["uncertain"] for row in report["rows"]):
+        lines.append('<li><span class="muted"><sup>*</sup> ' + html.escape(tr(
+            'valeur à valider : chiffre approximatif (voir la documentation, section "Valeurs à valider")',
+            'value to check: approximate figure (see the documentation, section "Values to check")')) + '</span></li>')
     lines.append("</ul>")
     if report.get("advice") is not None:
         lines.append("<h2>" + html.escape(tr("Recommandations", "Recommendations")) + "</h2>")
@@ -1455,9 +1520,18 @@ def write_output(text, path):
 
 def build(args, values, files, warnings):
     days = args.days
-    today = dt.date.today()
-    start = today - dt.timedelta(days=days - 1)
-    valid = {(start + dt.timedelta(days=i)).isoformat() for i in range(days)}
+    INCERTAIN.clear()
+    relative = bool(getattr(args, "report_relative", False)) or yes_no(setting("REPORT_RELATIVE", values), False)
+    now = dt.datetime.now()                              # naive local time, like the nginx lines (nginx_local)
+    today = now.date()
+    if relative:                                         # 0.11: the last N days counted back from this minute
+        cutoff = now - dt.timedelta(days=days)
+        start = cutoff.date()
+        doubt([start.isoformat()], FILE_SOURCES)         # the first day starts in mid-day: file sources are partial there
+    else:                                                # calendar days, local time (default)
+        cutoff = None
+        start = today - dt.timedelta(days=days - 1)
+    valid = {(start + dt.timedelta(days=i)).isoformat() for i in range((today - start).days + 1)}
     since_ts = dt.datetime.combine(start, dt.time.min).timestamp() - 86400
     forced = [n.strip() for n in (args.app or values.get("APP") or "").split(",") if n.strip()]
     applications = detect_applications(forced, warnings)
@@ -1476,9 +1550,12 @@ def build(args, values, files, warnings):
     audit_dir = os.path.expanduser(setting("NGINX_LOG_AUDIT_STATE_DIR", values))
     alert_file = os.path.join(os.path.expanduser(setting("WEB_MONITOR_STATE_DIR", values)), "alert-history.tsv")
     alert_file = alert_file if os.path.isfile(alert_file) else None
+    if alert_file:                                       # 0.11: the alerts include repeated health-check false alarms (status 303)
+        doubt(valid, ["alerts"])
     agg = {}
     if "nginx" in components or applications:
-        read_access(agg, setting("ACCESS_LOG", values).split(), valid, since_ts, applications, default_scope, warnings)
+        read_access(agg, setting("ACCESS_LOG", values).split(), valid, since_ts, applications, default_scope, warnings,
+                    cutoff=cutoff)
     if "fail2ban" in components:
         read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings)
     read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings)
@@ -1492,7 +1569,9 @@ def build(args, values, files, warnings):
     columns = [c for c in columns if c["source"].split(".")[0] in scopes or "." not in c["source"]]
     meta = {"host": socket.gethostname(), "generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
             "applications": [{"name": a["name"], "label": a["label"]} for a in applications],
-            "components": components, "warnings": warnings, "firewall_since": fw_since}
+            "components": components, "warnings": warnings, "firewall_since": fw_since,
+            "window": {"mode": "relative" if relative else "calendar",
+                       "since": cutoff.strftime("%Y-%m-%d %H:%M") if cutoff else None}}
     report = build_report(agg, sorted(valid), columns, meta)
     if getattr(args, "advise", False):
         lists = load_shared("_listes")
@@ -1616,6 +1695,9 @@ def build_parser(argv):
                                 "Write the report to this file (mode 600) instead of printing it"))
     parser.add_argument("--report-err", action="store_true",
                         help=tr("Affiche un rapport d'erreurs à copier-coller à la fin de l'exécution", "Show an error report to copy and paste at the end of the run"))
+    parser.add_argument("--report-relative", action="store_true",
+                        help=tr("Periode glissante : les N derniers jours comptes depuis cette minute, au lieu des jours civils",
+                                "Rolling period: the last N days counted back from this minute, instead of calendar days"))
     parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
                         help=tr("Theme de couleurs : 0 a 4", "Color theme: 0 to 4"))
     parser.add_argument("-v", "--verbose", action="store_true", help=tr("Affiche chaque etape sur l'erreur standard", "Show each step on the standard error"))

@@ -29,41 +29,53 @@ The HTML report opens in a browser: check boxes show or hide the columns, and ea
 
 ## What is counted
 
-Each day of the period has one row. Columns are named `application.measure` for measures tied to an application, and `measure` for the others.
+Each day of the period has one row. By default, the period is in **calendar days, local time**: the last N days, today included (`--days 2` gives yesterday and today). With `--report-relative`, the period is **rolling**: it starts N days before the minute of the run. nginx requests are then counted to the minute; the first row is only part of its day (see "Values to check").
 
-The first columns follow the **path of a request**, left to right: received before the firewall, blocked by the firewall, received by nginx, blocked by nginx (SQL injection or other attack), passed to the application.
+Columns are named `application.measure` for measures tied to an application, and `measure` for the others. The `_ip` suffix gives the number of **distinct** addresses instead of the number of events (before version 0.8: `_ips`). The `TOTAL` row adds up the days, except for the `_ip` columns: there it gives the number of distinct addresses over the whole period.
 
-| Column | Meaning |
-|---|---|
-| `received` | received before the firewall: packets blocked by the firewall + requests received by nginx |
-| `fw_blocked` | packets blocked by the firewall (CrowdSec list), read in `blocked-daily.tsv` of `sync-crowdsec-blocklist.sh` 1.45 or later; `-` before the first day of that record |
-| `<app>.requests` | HTTP requests received by nginx |
-| `<app>.nginx_sqli` | SQL injections blocked by nginx itself (answer 400 or more, without the application) |
-| `<app>.nginx_blocked` | other requests blocked by nginx (probes, rate limit, connections closed with `444`...) |
-| `<app>.app` | requests passed to the application (Odoo, BigBlueButton, YunoHost) |
-| `<app>.sqli` | requests whose **decoded** URL contains an SQL injection |
-| `<app>.sqli_app` | SQL injections passed to the application: always to examine |
-| `<app>.probes` | requests to sensitive files (`/.env`, `/.git`, `wp-login`, etc.) |
-| `fail2ban` | fail2ban bans (all jails) |
-| `audit_bans` | bans recorded by `nginx-log-audit.sh` (manual and automatic) |
-| `audit_lifts` | ban lifts recorded by `nginx-log-audit.sh` |
-| `gate_refusals` | automatic bans refused by the gate of `nginx-log-audit.sh` |
-| `alerts` | `web-monitor.py` alerts, by kind (attack, Odoo, nginx, etc.) |
-| `ssh_failed` | failed SSH logins |
-| `pg_errors`, `pg_auth`, `pg_syntax` | PostgreSQL errors, authentication failures, SQL syntax errors |
+The first columns follow the **path of a request**, from left to right: received before the firewall, blocked by the firewall, received by nginx, blocked by nginx (SQL injection or other attack), served by the application.
 
-Columns ending in `_ip` give the number of **distinct** addresses of the day, instead of the number of events (before version 0.8: `_ips`).
+| Column | Meaning | Source |
+|---|---|---|
+| `received` | requests received before the firewall: `fw_blocked` + `<app>.requests` of all applications | computed |
+| `fw_blocked` | packets blocked by the firewall (CrowdSec list); `-` before the first day of this record | `CROWDSEC_STATE_DIR`, `blocked-daily.tsv` |
+| `<app>.requests` | HTTP requests received by nginx | access logs (`ACCESS_LOG`) |
+| `<app>.requests_ip` | distinct addresses that sent these requests | access logs |
+| `<app>.nginx_sqli` | SQL injections blocked by nginx alone (answer 400 or more, without the application) | access logs |
+| `<app>.nginx_blocked` | other requests blocked by nginx alone (probes, rate limits, connections closed with `444`...) | access logs |
+| `<app>.app` | requests served by the application (Odoo, BigBlueButton, YunoHost) | access logs |
+| `<app>.sqli` | requests whose **decoded** URL contains an SQL injection family | access logs |
+| `<app>.sqli_ip` | distinct addresses of the `<app>.sqli` requests | access logs |
+| `<app>.sqli_app` | SQL injections served by the application: always to examine | access logs |
+| `<app>.probes` | requests for sensitive files (`/.env`, `/.git`, `wp-login`, `phpmyadmin`...) | access logs |
+| `<app>.probes_ip` | distinct addresses of the probes | access logs |
+| `fail2ban` | fail2ban bans, all jails | `FAIL2BAN_LOG` |
+| `fail2ban_ip` | distinct addresses banned by fail2ban | `FAIL2BAN_LOG` |
+| `audit_bans` | bans recorded by `nginx-log-audit.sh` (manual and automatic) | `bans.tsv` in `NGINX_LOG_AUDIT_STATE_DIR` |
+| `audit_bans_ip` | distinct addresses of these bans | `bans.tsv` |
+| `audit_lifts` | ban lifts recorded by `nginx-log-audit.sh` | `bans.tsv` |
+| `gate_refusals` | automatic bans refused by the gate of `nginx-log-audit.sh` | `gate-refusals.tsv` |
+| `alerts` | `web-monitor.py` alerts, by kind (attack, Odoo, nginx, health...) | `alert-history.tsv` in `WEB_MONITOR_STATE_DIR` |
+| `ssh_failed` | failed SSH logins | `AUTH_LOG`, or the systemd journal when the files are missing |
+| `ssh_failed_ip` | distinct addresses of the failed SSH logins | idem |
+| `pg_errors` | PostgreSQL errors (lines of level `ERROR`, counted once per message type) | `POSTGRES_LOG` |
+| `pg_auth` | PostgreSQL authentication failures | `POSTGRES_LOG` |
+| `pg_syntax` | PostgreSQL SQL syntax errors | `POSTGRES_LOG` |
 
-**Blocked by nginx or passed to the application**: the program reads the field `us=` (`$upstream_status`) of the log format installed by `nginx-hardening.sh`. `us=-` with a status of 400 or more means that nginx answered alone (499, the client gone, is left out). In a log without `us=`, only `444` and `429`, which only nginx gives, count as blocked.
+**Blocked by nginx or served by the application**: the program reads the `us=` field (`$upstream_status`) of the log format installed by `nginx-hardening.sh`. `us=-` with a status of 400 or more means nginx answered alone (499, the client gone, is excluded). In a log without `us=`, only `444` and `429`, which nginx alone gives, count as blocked.
 
-**Packets and requests**: the firewall counts packets, not requests (a refused connection can send several packets). `received` is therefore an order of magnitude. `fw_blocked` counts the CrowdSec list only: the fail2ban bans are in the column `fail2ban`.
+**Packets and requests**: the firewall counts packets, not requests (one refused connection can send several packets). `received` is therefore an order of magnitude. `fw_blocked` only counts the CrowdSec list: fail2ban bans are in the `fail2ban` column.
 
-**Abnormal values**: in color in a terminal and in the HTML page, in the key `flags` of each day in JSON, and listed under the legend when the output is redirected.
+### Values to check (*)
 
-- **red**: `sqli_app`, `pg_syntax` or `pg_auth` above 0;
-- **yellow**: a day of at least 3 times the median of its column, and of 10 or more.
+A star `*` after a value marks an **approximate** figure, to check before any decision. The program sets it when it knows:
 
-Recognised SQL injection families: `union`, `error`, `order-by`, `boolean`, `time`, `schema` (the same families as `sqli-investigate.py`).
+- `<app>.sqli`, `<app>.sqli_ip`, `<app>.sqli_app`, `<app>.nginx_sqli`: the day contains at least one request matched only by the `boolean` family, the broadest pattern, which may hit a legitimate parameter. Check the URLs with `sqli-investigate.py`.
+- `alerts`: always marked. The alerts include the repeats of the `app-health-check.py` check that wrongly reports "status: 303" (a normal redirect) until it follows the redirect.
+- First row of a rolling period (`--report-relative`): it starts in mid-day. The columns read from files (`fw_blocked`, `received`, `fail2ban`, `audit_*`, `gate_refusals`, `alerts`, `ssh_failed`, `pg_*`) are then counted for the whole day; only nginx requests are exact to the minute.
+- Unreadable log: when a log could not be read, the columns of its application are marked for all days (an `[ATTN]` warning says so too).
+
+The `TOTAL` row carries a star as soon as one day of the column is marked. In text, the star follows the value and a legend under the table recalls it. In CSV, the star is part of the cell. In JSON, the keys `uncertain` (per day) and `uncertain_totals` list the marked columns. In HTML, the star is a superscript.
 
 ## Output formats
 
@@ -132,6 +144,7 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `--no-advise-run` | with `--advise`: show the commands without running them (`ADVISE_RUN=no`) |
 | `--output FILE` | writes the report to this file (mode 600) |
 | `--report-err` | error report to copy and paste at the end of the run |
+| `--report-relative` | rolling period: the last N days counted back from this minute, instead of calendar days |
 | `--theme N` | color theme, from 0 to 4 |
 | `-v, --verbose` | shows each step on the standard error |
 | `--version` | shows the name and version |

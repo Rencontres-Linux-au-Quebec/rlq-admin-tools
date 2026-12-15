@@ -825,6 +825,35 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.11.20261215.080312 - Calendar days by default, --report-relative for a rolling period, values to check marked with *
+
+**Reason**: the report must count by calendar day (local time) by default. Some figures are approximate and must be checked before
+acting on them: they are now marked with a star, and each column is documented.
+
+**Changes**:
+- Calendar days, local time: already the default; the period line now says so ("jours civils" / "calendar days").
+- New option `--report-relative` (config key `REPORT_RELATIVE=yes`): the last N days counted back from the minute of the run.
+  nginx lines are filtered to the minute (`read_access(cutoff=...)`); the first day is a partial day.
+- Values to check (`*`): `INCERTAIN` / `doubt()` / `approximate()`. Marked: sqli columns of a day matched only by the `boolean`
+  family; `alerts` (includes the repeated health-check false alarm "status: 303"); file-based columns of the first day of a rolling
+  period; all columns of an application whose access log cannot be read. The TOTAL row carries the star when a day is marked.
+  Output: text (star after the value, legend), CSV (star in the cell), JSON (`uncertain`, `uncertain_totals`, `period.mode`,
+  `period.since`), HTML (superscript).
+- Documentation (doc/fr and doc/en, 33-attack-daily-report.md): every column listed with its meaning and source; section
+  "Values to check"; `--report-relative` option; `REPORT_RELATIVE` in the configuration examples; `ADVISE_RUN_TIMEOUT` limit.
+- Tests: 6 new tests in `nginx-tools-tests/test_attack_daily_report.py` (class `PeriodeEtAValider`).
+
+**Bugs fixed**: none. The calendar-day behaviour was already in place; this version makes it explicit and documents it.
+
+**Safeguards and edge cases**: `--report-relative` with `--days 1` gives two rows (yesterday partial, today). Unknown values
+(`-`) are never starred. Without the option, the output is unchanged except for the star marks and the legend line.
+
+**Checks**: `python3 -m unittest test_attack_daily_report` (61 tests OK, run through the testeur agent); `py_compile`; `--version`
+shows the version from `__version__`.
+
+**Action required**: none for the code. On PROD, to list the 14 SQL injection URLs of 2026-12-15 without the 60 s limit of
+--advise, run `sqli-investigate.py --top 20` by hand as root, or raise `ADVISE_RUN_TIMEOUT` in `/etc/default/attack-daily-report.conf`.
+
 ### 0.10.20261214.162448 - --html-odoo writes the page in /var/lib/attack-daily-report: no login, no API key
 
 - Title: the page for Odoo is now a file of /var/lib/attack-daily-report, read by the module rlq_attack_report, instead of a record created through the external API of Odoo.

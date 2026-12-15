@@ -21,6 +21,7 @@
 #CROWDSEC_STATE_DIR=/var/lib/sync-crowdsec-blocklist
 # --days : nombre de jours du rapport (1 à 366)
 #DAYS=30
+#REPORT_RELATIVE=no
 # Journal de fail2ban, glob (rotations incluses)
 #FAIL2BAN_LOG=/var/log/fail2ban.log*
 # --format : text, csv, json ou html

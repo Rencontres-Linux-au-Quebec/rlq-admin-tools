@@ -710,3 +710,75 @@ class PagePourOdoo(Base):
         rapport = self.rapport()
         self.assertNotIn("genere le 2026-12-14T15", PROG.render_html(rapport))
         self.assertIn(":46:02", PROG.render_text(rapport, False))
+
+
+class PeriodeEtAValider(Base):
+    """0.11: jours civils par defaut, periode glissante a la minute pres (--report-relative), valeurs a valider marquees d'une etoile."""
+
+    def setUp(self):
+        super().setUp()
+        PROG.INCERTAIN.clear()
+
+    def tearDown(self):
+        PROG.INCERTAIN.clear()
+        super().tearDown()
+
+    def il_y_a(self, jours):
+        return (dt.datetime.now().astimezone() - dt.timedelta(days=jours)).strftime("%d/%b/%Y:%H:%M:%S %z")
+
+    def test_periode_glissante_exacte_a_la_minute(self):
+        acces = self.ecrire("nginx/odoo-access.log", "\n".join([
+            ligne_nginx("198.51.100.10", self.il_y_a(3), "/ancien"),          # avant la coupure de 2 jours
+            ligne_nginx("198.51.100.11", self.il_y_a(1), "/recent"),          # dans la periode
+        ]) + "\n")
+        agg = {}
+        coupure = dt.datetime.now() - dt.timedelta(days=2)
+        PROG.read_access(agg, [acces], self.valides(4), 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements, cutoff=coupure)
+        self.assertEqual(sum(sum(c.get("odoo.requests", {}).values()) for c in agg.values()), 1)
+        hier = (AUJOURDHUI - dt.timedelta(days=1)).isoformat()
+        self.assertEqual(list(agg[hier]["odoo.requests"]), ["198.51.100.11"])
+
+    def test_motif_faible_seul_marque_a_valider(self):
+        acces = self.ecrire("nginx/odoo-access.log", ligne_nginx("198.51.100.10", self.maintenant(), "/x?q=a')%20or%20b") + "\n")
+        agg = {}
+        PROG.read_access(agg, [acces], self.valides(1), 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements)
+        colonnes = PROG.build_columns(["odoo"], ["nginx"], False)
+        rapport = PROG.build_report(agg, [AUJOURDHUI.isoformat()], colonnes,
+                                    {"host": "h", "generated": "g", "applications": [], "components": [], "warnings": []})
+        ligne = rapport["rows"][0]
+        self.assertIn("odoo.sqli", ligne["uncertain"])
+        self.assertIn("odoo.sqli_ip", ligne["uncertain"])                     # la colonne par adresse suit sa source
+        self.assertNotIn("odoo.requests", ligne["uncertain"])
+        self.assertIn("odoo.sqli", rapport["uncertain_totals"])
+        self.assertIn("1*", PROG.render_csv(rapport))
+        self.assertEqual(json.loads(PROG.render_json(rapport))["days"][0]["uncertain"], ligne["uncertain"])
+
+    def test_valeur_inconnue_jamais_etoilee(self):
+        self.assertEqual(PROG.starred(None, True), "-")
+        self.assertEqual(PROG.starred(3, True), "3*")
+        self.assertEqual(PROG.starred(3, False), "3")
+
+    def test_jour_partiel_de_la_periode_glissante(self):
+        PROG.doubt([AUJOURDHUI.isoformat()], PROG.FILE_SOURCES)
+        rapport = PROG.build_report({}, [AUJOURDHUI.isoformat()], PROG.build_columns(["odoo"], ["fail2ban"], False),
+                                    {"host": "h", "generated": "g", "applications": [], "components": ["fail2ban"], "warnings": []})
+        self.assertIn("fail2ban", rapport["rows"][0]["uncertain"])
+        self.assertNotIn("odoo.requests", rapport["rows"][0]["uncertain"])     # les requetes nginx sont exactes a la minute
+
+    def test_periode_texte_et_json(self):
+        rapport = PROG.build_report({}, [AUJOURDHUI.isoformat()], [], {"host": "h", "generated": "g", "applications": [],
+                                                                     "components": [], "warnings": [],
+                                                                     "window": {"mode": "relative", "since": "2026-12-13 08:01"}})
+        self.assertIn("2026-12-13 08:01", PROG.period_text(rapport))
+        self.assertEqual(json.loads(PROG.render_json(rapport))["period"]["mode"], "relative")
+        calendrier = PROG.build_report({}, [AUJOURDHUI.isoformat()], [], {"host": "h", "generated": "g", "applications": [],
+                                                                         "components": [], "warnings": []})
+        self.assertIn(AUJOURDHUI.isoformat(), PROG.period_text(calendrier))
+        self.assertEqual(json.loads(PROG.render_json(calendrier))["period"]["mode"], "calendar")
+
+    def test_option_report_relative(self):
+        args = PROG.build_parser(["--report-relative", "--days", "2"]).parse_args(["--report-relative", "--days", "2"])
+        self.assertTrue(args.report_relative)
+        self.assertFalse(PROG.build_parser(["--days", "2"]).parse_args(["--days", "2"]).report_relative)
