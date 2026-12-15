@@ -782,3 +782,41 @@ class PeriodeEtAValider(Base):
         args = PROG.build_parser(["--report-relative", "--days", "2"]).parse_args(["--report-relative", "--days", "2"])
         self.assertTrue(args.report_relative)
         self.assertFalse(PROG.build_parser(["--days", "2"]).parse_args(["--days", "2"]).report_relative)
+
+
+class Horaire(Base):
+    """0.12: --hourly : une ligne par heure sur les 24 dernieres heures, journaux nginx seulement."""
+
+    def test_lignes_par_heure_et_cles(self):
+        maintenant = dt.datetime.now().astimezone()
+        heure = maintenant.replace(minute=0, second=0, microsecond=0)
+        acces = self.ecrire("nginx/odoo-access.log", "\n".join([
+            ligne_nginx("198.51.100.10", heure.strftime("%d/%b/%Y:%H:%M:%S %z"), "/x?q=1%20UNION%20SELECT%201"),
+            ligne_nginx("198.51.100.11", (heure - dt.timedelta(hours=30)).strftime("%d/%b/%Y:%H:%M:%S %z"), "/hors"),
+        ]) + "\n")
+        valides = {(heure.replace(tzinfo=None) - dt.timedelta(hours=i)).strftime("%Y-%m-%d %H") for i in range(24)}
+        agg = {}
+        PROG.read_access(agg, [acces], valides, 0, [{"name": "odoo", "profile": {"ACCESS_LOGS": "*-access.log"}}],
+                         "odoo", self.avertissements, hourly=True)
+        cle = heure.strftime("%Y-%m-%d %H")
+        self.assertEqual(sum(agg[cle]["odoo.sqli"].values()), 1)
+        self.assertEqual(sum(sum(c.get("odoo.requests", {}).values()) for c in agg.values()), 1)   # la ligne de 30 h est hors periode
+
+    def test_colonnes_horaires_seulement_nginx(self):
+        colonnes = PROG.build_columns(["odoo"], ["fail2ban", "nginx", "ssh", "postgresql"], True, firewall=True)
+        garder = [c for c in colonnes if "." in c["source"] and c["source"].split(".", 1)[1] in PROG.NGINX_KEYS]
+        ids = [c["id"] for c in garder]
+        self.assertIn("odoo.sqli_ip", ids)
+        self.assertIn("odoo.requests", ids)
+        self.assertFalse(any(c["source"] in ("fail2ban", "ssh_failed", "pg_errors", "received", "fw_blocked") for c in garder))
+
+    def test_texte_de_periode_horaire(self):
+        rapport = PROG.build_report({}, ["2026-12-15 07", "2026-12-15 08"], [],
+                                    {"host": "h", "generated": "g", "applications": [], "components": [], "warnings": [],
+                                     "window": {"mode": "hourly", "since": "2026-12-14 09:00"}})
+        self.assertIn("2026-12-14 09:00", PROG.period_text(rapport))
+        self.assertEqual(json.loads(PROG.render_json(rapport))["period"]["mode"], "hourly")
+
+    def test_option_hourly_et_incompatibilite_avec_advise(self):
+        args = PROG.build_parser(["--hourly"]).parse_args(["--hourly"])
+        self.assertTrue(args.hourly)

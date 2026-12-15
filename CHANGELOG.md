@@ -825,6 +825,33 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.12.20261215.082812 - --hourly: one row per hour over the last 24 hours, with a systemd timer that keeps one file per hour
+
+**Reason**: validate the figures quickly. An hourly report, with a few log files, shows whether a value is real before the daily
+figures are trusted, and lets the corrections be made sooner.
+
+**Changes**:
+- New option `--hourly`: rows are the last 24 hours (the last hour included), keyed `AAAA-MM-JJ HH`. Only the nginx measures
+  are counted per hour (`NGINX_KEYS`); the file sources (fail2ban, bans, SSH, PostgreSQL, firewall, alerts) are not read and their
+  columns are not shown. `--days`, `--report-relative` and `--advise` do not apply (`--hourly` with `--advise` is refused).
+- `read_access(hourly=True)`: the key of each nginx line is its local hour.
+- `build()`: hourly window, hourly period text (`period.mode` = `hourly`), column filter.
+- New files: `systemd/attack-daily-report-hourly.service` (writes `/var/lib/attack-daily-report/hourly/rapport-AAAAMMJJ_HH.html`,
+  mode 750) and `systemd/attack-daily-report-hourly.timer` (`OnCalendar=hourly`, `Persistent=true`).
+- Documentation (doc/fr and doc/en, 33-attack-daily-report.md): section "Hourly report", option `--hourly`.
+- Tests: 4 new tests in class `Horaire` of `nginx-tools-tests/test_attack_daily_report.py`.
+
+**Bugs fixed**: none.
+
+**Safeguards and edge cases**: lines older than 24 hours are excluded even inside the file; the `*` marks still apply to the
+hourly rows; `--advise` is incompatible because its recommendations use the dates of the period. The history is not pruned by the
+program (rotation to be set up, see the documentation).
+
+**Checks**: `py_compile`; `--help` lists `--hourly`; test module `test_attack_daily_report` (see the pull request).
+
+**Action required**: to use the hourly history on PROD, install the two files of `systemd/` as described in the documentation, and
+adapt the program path in the service if the program is not in `/usr/local/bin`.
+
 ### 0.11.20261215.080312 - Calendar days by default, --report-relative for a rolling period, values to check marked with *
 
 **Reason**: the report must count by calendar day (local time) by default. Some figures are approximate and must be checked before

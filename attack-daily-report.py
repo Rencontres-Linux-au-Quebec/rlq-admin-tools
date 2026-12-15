@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.11.20261215.080312"
+__version__ = "0.12.20261215.082812"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -74,6 +74,9 @@ DEFAULT_DAYS = 30
 MAX_DAYS = 366
 DETAIL_TEXT = 5          # addresses shown per day and column with --details (text)
 DETAIL_FILE = 50         # addresses kept per day and column in JSON and HTML
+HOURLY_SPAN = 24        # 0.12: --hourly: one row per hour over the last 24 hours
+# 0.12: measures read from the nginx access logs, the only ones counted per hour (the others are per day, from files)
+NGINX_KEYS = ("requests", "nginx_sqli", "nginx_blocked", "app", "sqli", "sqli_app", "probes")
 DEFAULTS = {
     "ACCESS_LOG": "/var/log/nginx/*access.log*",
     "ADVISE_RUN": "yes",
@@ -394,7 +397,7 @@ def read_firewall(agg, state_dir, valid, warnings):
     return first or "9999-12-31"
 
 
-def read_access(agg, patterns, valid, since_ts, applications, default_scope, warnings, cutoff=None):
+def read_access(agg, patterns, valid, since_ts, applications, default_scope, warnings, cutoff=None, hourly=False):
     for path in matching_files(patterns, since_ts, warnings, tr("les journaux d'acces nginx", "the nginx access logs")):
         scope = scope_of_file(os.path.basename(path), applications) or default_scope
         trace(f"access log {path} -> {scope}")
@@ -405,11 +408,14 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
                     if not m:
                         continue
                     stamp = nginx_local(m.group("ts"))
-                    if stamp is None or stamp.date().isoformat() not in valid:
+                    if stamp is None:
+                        continue
+                    key = stamp.strftime("%Y-%m-%d %H") if hourly else stamp.date().isoformat()   # 0.12: hour rows with --hourly
+                    if key not in valid:
                         continue
                     if cutoff is not None and stamp < cutoff:          # 0.11: --report-relative, exact to the minute
                         continue
-                    day, ip = stamp.date().isoformat(), m.group("ip")
+                    day, ip = key, m.group("ip")
                     url = urllib.parse.unquote_plus(m.group("url"))
                     status = m.group("status")
                     add(agg, day, f"{scope}.requests", ip)
@@ -1249,6 +1255,10 @@ def html_value(value, flagged):
 def period_text(report):
     """0.11: the period in words: calendar days (local time), or the period counted back from the minute of the run."""
     window = report.get("window") or {}
+    if window.get("mode") == "hourly":
+        return tr(f"Periode horaire : les {HOURLY_SPAN} dernieres heures depuis {window['since']} (heure locale), "
+                  f"la derniere heure incluse",
+                  f"Hourly period: the last {HOURLY_SPAN} hours since {window['since']} (local time), the last hour included")
     if window.get("mode") == "relative":
         return tr(f"Periode glissante : depuis le {window['since']} (heure locale), jusqu'a maintenant",
                   f"Rolling period: since {window['since']} (local time), up to now")
@@ -1521,17 +1531,25 @@ def write_output(text, path):
 def build(args, values, files, warnings):
     days = args.days
     INCERTAIN.clear()
+    hourly = bool(getattr(args, "hourly", False))        # 0.12: one row per hour over the last 24 hours, the latest one last
     relative = bool(getattr(args, "report_relative", False)) or yes_no(setting("REPORT_RELATIVE", values), False)
     now = dt.datetime.now()                              # naive local time, like the nginx lines (nginx_local)
     today = now.date()
-    if relative:                                         # 0.11: the last N days counted back from this minute
+    if hourly:
+        relative = False
+        last = now.replace(minute=0, second=0, microsecond=0)
+        cutoff = last - dt.timedelta(hours=HOURLY_SPAN - 1)
+        start = cutoff.date()
+        valid = {(cutoff + dt.timedelta(hours=i)).strftime("%Y-%m-%d %H") for i in range(HOURLY_SPAN)}
+    elif relative:                                         # 0.11: the last N days counted back from this minute
         cutoff = now - dt.timedelta(days=days)
         start = cutoff.date()
         doubt([start.isoformat()], FILE_SOURCES)         # the first day starts in mid-day: file sources are partial there
     else:                                                # calendar days, local time (default)
         cutoff = None
         start = today - dt.timedelta(days=days - 1)
-    valid = {(start + dt.timedelta(days=i)).isoformat() for i in range((today - start).days + 1)}
+    if not hourly:
+        valid = {(start + dt.timedelta(days=i)).isoformat() for i in range((today - start).days + 1)}
     since_ts = dt.datetime.combine(start, dt.time.min).timestamp() - 86400
     forced = [n.strip() for n in (args.app or values.get("APP") or "").split(",") if n.strip()]
     applications = detect_applications(forced, warnings)
@@ -1550,27 +1568,31 @@ def build(args, values, files, warnings):
     audit_dir = os.path.expanduser(setting("NGINX_LOG_AUDIT_STATE_DIR", values))
     alert_file = os.path.join(os.path.expanduser(setting("WEB_MONITOR_STATE_DIR", values)), "alert-history.tsv")
     alert_file = alert_file if os.path.isfile(alert_file) else None
-    if alert_file:                                       # 0.11: the alerts include repeated health-check false alarms (status 303)
+    if alert_file and not hourly:                        # 0.11: the alerts include repeated health-check false alarms (status 303)
         doubt(valid, ["alerts"])
     agg = {}
     if "nginx" in components or applications:
         read_access(agg, setting("ACCESS_LOG", values).split(), valid, since_ts, applications, default_scope, warnings,
-                    cutoff=cutoff)
-    if "fail2ban" in components:
-        read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings)
-    read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings)
+                    cutoff=cutoff, hourly=hourly)
     ssh_source = "files"
-    if "ssh" in components:
-        ssh_source = read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
-    if "postgresql" in components:
-        read_postgres(agg, setting("POSTGRES_LOG", values).split(), valid, since_ts, warnings)
-    fw_since = read_firewall(agg, os.path.expanduser(setting("CROWDSEC_STATE_DIR", values)), valid, warnings)
-    columns = build_columns(scopes, components, alert_file is not None, firewall=fw_since is not None)
+    fw_since = None
+    if not hourly:                                       # 0.12: the file sources are per day only: not read with --hourly
+        if "fail2ban" in components:
+            read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings)
+        read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings)
+        if "ssh" in components:
+            ssh_source = read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
+        if "postgresql" in components:
+            read_postgres(agg, setting("POSTGRES_LOG", values).split(), valid, since_ts, warnings)
+        fw_since = read_firewall(agg, os.path.expanduser(setting("CROWDSEC_STATE_DIR", values)), valid, warnings)
+    columns = build_columns(scopes, components, alert_file is not None and not hourly, firewall=fw_since is not None)
     columns = [c for c in columns if c["source"].split(".")[0] in scopes or "." not in c["source"]]
+    if hourly:
+        columns = [c for c in columns if "." in c["source"] and c["source"].split(".", 1)[1] in NGINX_KEYS]
     meta = {"host": socket.gethostname(), "generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
             "applications": [{"name": a["name"], "label": a["label"]} for a in applications],
             "components": components, "warnings": warnings, "firewall_since": fw_since,
-            "window": {"mode": "relative" if relative else "calendar",
+            "window": {"mode": "hourly" if hourly else ("relative" if relative else "calendar"),
                        "since": cutoff.strftime("%Y-%m-%d %H:%M") if cutoff else None}}
     report = build_report(agg, sorted(valid), columns, meta)
     if getattr(args, "advise", False):
@@ -1681,6 +1703,10 @@ def build_parser(argv):
     parser.add_argument("--format", choices=FORMATS, default=None,
                         help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
     parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
+    parser.add_argument("--hourly", action="store_true",
+                        help=tr(f"Une ligne par heure sur les {HOURLY_SPAN} dernieres heures (journaux nginx seulement ; --days "
+                                "et --advise ne s'appliquent pas)",
+                                f"One row per hour over the last {HOURLY_SPAN} hours (nginx logs only; --days and --advise do not apply)"))
     parser.add_argument("--html-odoo", action="store_true",
                         help=tr("Ecrit aussi la page HTML pour Odoo (HTML_DIR) : Parametres > RLQ > Rapport d'attaques (HTML_ODOO=yes)",
                                 "Also write the HTML page for Odoo (HTML_DIR): Settings > RLQ > Attack report (HTML_ODOO=yes)"))
@@ -1843,6 +1869,9 @@ def main(argv=None):
         return 2
     if not 1 <= args.days <= MAX_DAYS:
         eprint(tr(f"ERREUR : --days entre 1 et {MAX_DAYS}", f"ERROR: --days between 1 and {MAX_DAYS}"))
+        return 2
+    if args.hourly and args.advise:                      # 0.12: the recommendations are written per day
+        eprint(tr("ERREUR : --hourly et --advise ne vont pas ensemble", "ERROR: --hourly and --advise cannot be used together"))
         return 2
     warnings = []
     args.advise_run = not args.no_advise_run and yes_no(setting("ADVISE_RUN", values), True)

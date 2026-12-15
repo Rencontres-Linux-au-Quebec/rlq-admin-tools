@@ -1,0 +1,11 @@
+# Runs attack-daily-report-hourly.service at the start of every hour (local time).
+[Unit]
+Description=Rapport horaire des attaques : chaque heure
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

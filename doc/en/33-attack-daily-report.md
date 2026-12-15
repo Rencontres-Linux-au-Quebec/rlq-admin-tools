@@ -138,6 +138,7 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `--details` | text format: main addresses of each day |
 | `--format FORMAT` | `text`, `csv`, `json` or `html` |
 | `-h, --help` | shows the help |
+| `--hourly` | one row per hour over the last 24 hours, nginx logs only (see "Hourly report") |
 | `--html-odoo` | also writes the HTML page for Odoo in `HTML_DIR`: Settings > RLQ > Attack report (`HTML_ODOO=yes`) |
 | `--lang LANG` | message language: `en` or `fr` |
 | `--menu` | menu of the common operations (if `dialog` is installed) |
@@ -148,6 +149,24 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `--theme N` | color theme, from 0 to 4 |
 | `-v, --verbose` | shows each step on the standard error |
 | `--version` | shows the name and version |
+
+## Hourly report (--hourly)
+
+`--hourly` produces **one row per hour** over the last 24 hours (the last hour included), from the nginx logs. It is meant to validate values quickly: an hour of attacks shows in a few log files.
+
+- Only the nginx columns are present: `<app>.requests`, `<app>.nginx_sqli`, `<app>.nginx_blocked`, `<app>.app`, `<app>.sqli`, `<app>.sqli_app`, `<app>.probes` and their `_ip` columns. The other sources (fail2ban, bans, SSH, PostgreSQL, firewall, alerts) are read per day only and do not appear in this report.
+- `--days` and `--advise` do not apply; `--hourly` and `--advise` together give an error.
+- The stars `*` still apply: SQL injections matched only by the `boolean` family are marked.
+
+An hourly, kept report is run by the timer provided in `systemd/` (files `attack-daily-report-hourly.service` and `.timer`):
+
+```bash
+sudo install -m 644 systemd/attack-daily-report-hourly.service systemd/attack-daily-report-hourly.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now attack-daily-report-hourly.timer
+```
+
+Every hour, a file `/var/lib/attack-daily-report/hourly/rapport-AAAAMMJJ_HH.html` is written (mode 750, folder for root and its readers). The service path `/usr/local/bin/attack-daily-report.py` assumes an installation in `/usr/local/bin`: adapt it. The program does not delete old files: a rotation (for example `find ... -mtime +30 -delete`) is still to be set up.
 
 ## Known limits
 
