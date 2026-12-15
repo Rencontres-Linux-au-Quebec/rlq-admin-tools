@@ -7630,6 +7630,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## odoo-update-module.sh
 
+### 2.20.20261214.214503 - --i18n-overwrite no longer sent to the installation command
+
+- Title: the installation of new modules no longer fails with code 2 when --i18n-overwrite is given.
+- Reason for the request: 2026-12-14, test of 2.19 on the DEV: the installation of 7 modules stopped at once with "odoo-bin server: error: the i18n-overwrite option cannot be used without the i18n-import option or without the update option"; the updated modules stayed in service, without rollback (as designed in 2.19).
+- Changes: odoo-update-module.sh, lancer_odoo: --i18n-overwrite is added to the command only for the update (-u); the message "traductions déjà chargées remplacées" is shown only for the update. SCRIPT_VERSION set to 2.20.20261214.214503. nginx-tools-tests/test_odoo_update_module.py: new test test_220_i18n_overwrite_jamais_avec_i.
+- Bugs fixed: symptom: with --i18n-overwrite, the installation (odoo -i) stopped with code 2 before loading anything. Diagnosis: Odoo accepts --i18n-overwrite only with -u (or --i18n-import); 2.19 passed it to every command. Fix: only the update receives it. A new module has no loaded translation to replace: its translations are loaded by the installation itself.
+- Safeguards and edge cases: without --i18n-overwrite, the commands are unchanged; with it, the update still replaces the loaded translations (test_230_i18n_overwrite_transmis_a_odoo); the installation keeps its own log and is still never rolled back.
+- Checks performed: test_220, test_230, test_217, test_219 and test_echec_d_odoo_redemarre_quand_meme: OK; shellcheck -x odoo-update-module.sh: no warning. The full suite was not rerun for this change.
+- Action required: none for this change. On the DEV, rlq_event_webapp_plan is still left out until the archives of event_raffle, event_webapp_plan and event_webapp_plan_track are in /opt/zip (not in the rlq_* pattern used in the paste).
+
 ### 2.19.20261214.203448 - Dependencies checked before an installation; installation in its own command, never in a rollback
 
 - Title: a module whose dependency is missing is no longer installed, an installation no longer blocks the updates, and the rollback never installs.

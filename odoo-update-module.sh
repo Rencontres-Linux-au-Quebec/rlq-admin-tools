@@ -125,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.19.20261214.203448"
+readonly SCRIPT_VERSION="2.20.20261214.214503"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -940,7 +940,8 @@ lancer_odoo() {
     local -a odoo=("$CMD_ODOO" -c "$ODOO_CONF_UTILISEE" -d "$DB" "$option" "$liste")
     odoo+=(--stop-after-init --no-http --workers=0 --max-cron-threads=0
                    --limit-time-real="$TIMEOUT" --limit-time-cpu="$TIMEOUT" --limit-memory-hard=0 --log-level=info)
-    if (( DO_I18N_OVERWRITE )); then odoo+=(--i18n-overwrite); fi       # 1.30: a corrected translation of a module replaces the one already loaded
+    # 2.20: Odoo accepts --i18n-overwrite only with -u (or --i18n-import); a new module has no loaded translation to replace
+    if (( DO_I18N_OVERWRITE )) && [[ "$option" == "-u" ]]; then odoo+=(--i18n-overwrite); fi       # 1.30: a corrected translation of a module replaces the one already loaded
     # shellcheck disable=SC2016  # the apostrophes are intended: bash -c receives the script as is
     local -a lancer=(timeout --kill-after=30 "$TIMEOUT" bash -c 'cd "$1" && shift && exec "$@"' _ "${ODOO_DIR:-.}" "${odoo[@]}")
     if [[ -n "$RUN_USER" && "$(id -un)" != "$RUN_USER" ]]; then
@@ -949,7 +950,7 @@ lancer_odoo() {
         # shellcheck disable=SC2016  # idem
         lancer=(timeout --kill-after=30 "$TIMEOUT" runuser -u "$RUN_USER" -- env "HOME=${maison:-/nonexistent}" bash -c 'cd "$1" && shift && exec "$@"' _ "${ODOO_DIR:-.}" "${odoo[@]}")
     fi
-    if (( DO_I18N_OVERWRITE )); then detail "traductions déjà chargées remplacées par celles des modules (--i18n-overwrite)"; fi
+    if (( DO_I18N_OVERWRITE )) && [[ "$option" == "-u" ]]; then detail "traductions déjà chargées remplacées par celles des modules (--i18n-overwrite)"; fi
     if (( DO_DRY_RUN )); then sim "$(printf '%q ' "${lancer[@]}")> $journal"; return 0; fi
     echo "  ${C_DIM}$# modules $quoi, compte ${RUN_USER:-$(id -un)}, délai maximal ${TIMEOUT} s - en cours…${C_RESET}"
     detail "journal : $journal"
