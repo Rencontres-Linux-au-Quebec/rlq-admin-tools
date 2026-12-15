@@ -8696,6 +8696,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.166.20261215.142836 - msmtp password path: plain characters only
+
+- Reason for the request: security audit of 2026-12-15 (finding F6): the path of the password file was written, without quotes, in a "passwordeval" command of /etc/msmtprc.
+- Changes: when msmtprc is generated, a password path that is not an absolute path of letters, digits and . _ / + @ - is refused with a warning, and msmtprc is not written with it.
+- Bugs fixed: symptom: a path with a space or an apostrophe would break the command of msmtp. Diagnosis: no check and no quoting. Correction: refusal of the other characters (the password file itself is still created with mode 0600).
+- Guards and edge cases: an existing msmtprc of another author is left as before; the other mail steps are unchanged.
+- Checks performed: nginx-tools-tests test_nginx_hardening: new test SetupNginxOdoo.test_223_chemin_du_mot_de_passe_refuse_dans_msmtprc (passes); test_etape0d_courriel_verification_seule_puis_configuration and test_etape0d_courriel_refus_des_caracteres_dangereux_et_valeurs_manquantes (pass).
+- Action required from the user: none (a path with unusual characters must be renamed if it is used for msmtp).
+
 ### 2.165.20261215.073000 - Paths with an encoded quote or tag are 404 before Odoo
 
 - Title: a request whose path holds an encoded quote or angle bracket (%22, %3C, %3E) gets 404 from nginx, before Odoo.
