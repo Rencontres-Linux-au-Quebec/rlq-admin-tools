@@ -364,7 +364,7 @@ TEXTES_VALEUR = {                       # French texts (msgid of lang/_config.en
     "entier": "entier attendu, 0 ou plus",
     "fichier": "fichier introuvable",
     "hote": "nom d'hôte attendu, sans http:// ni espace",
-    "url": "adresse http:// ou https:// attendue",
+    "url": "adresse http:// ou https:// attendue, ou chemin relatif commençant par /",
     "dossier": "dossier introuvable",
     "courriel": "adresse courriel attendue, plusieurs séparées par des virgules",
 }
@@ -414,7 +414,8 @@ def verifier_valeur(cle, valeur, base_existe=None):
         if not HOTE_RE.match(valeur):
             return _traduit(TEXTES_VALEUR["hote"])
     elif nom.endswith("_URL"):
-        if not re.match(r"^https?://\S+$", valeur):
+        # A relative path such as /event/ is accepted (resolved by the program); //host paths are refused.
+        if not (re.match(r"^https?://\S+$", valeur) or re.match(r"^/(?!/)\S*$", valeur)):
             return _traduit(TEXTES_VALEUR["url"])
     elif nom.endswith(("_EMAIL", "_EMAILS", "_NOTIFY_EMAIL_TO")):
         if not all(COURRIEL_RE.match(p.strip()) for p in valeur.split(",") if p.strip()):

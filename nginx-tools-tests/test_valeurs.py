@@ -77,6 +77,10 @@ class VerifierValeurPython(unittest.TestCase):
         self.assertIsNone(self.cfg.verifier_valeur("SMTP_HOST", "mail.example.ca"))
         self.assertIsNotNone(self.cfg.verifier_valeur("API_URL", "ftp://x"))
         self.assertIsNone(self.cfg.verifier_valeur("API_URL", "https://x.example.ca/a"))
+        self.assertIsNone(self.cfg.verifier_valeur("LINK_1_URL", "/event/journee-portes-ouvertes/"))
+        self.assertIsNone(self.cfg.verifier_valeur("LINK_11_URL", "/"))
+        self.assertIsNotNone(self.cfg.verifier_valeur("LINK_1_URL", "//autre.example.ca/a"))
+        self.assertIsNotNone(self.cfg.verifier_valeur("LINK_1_URL", "/avec espace"))
         self.assertIsNotNone(self.cfg.verifier_valeur("NOTIFY_EMAIL_TO", "a@b.ca, pas-un-courriel"))
         self.assertIsNone(self.cfg.verifier_valeur("NOTIFY_EMAIL_TO", "a@b.ca, c@d.ca"))
 

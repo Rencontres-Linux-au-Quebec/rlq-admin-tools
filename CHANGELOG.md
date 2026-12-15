@@ -10256,6 +10256,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-link-page.sh
 
+### 1.72.20261214.225139 - Relative link addresses accepted by the value check
+
+- Reason: running nginx-hardening.sh --update --odoo-preload-statics printed six "valeur de configuration à vérifier" warnings for nginx-link-page.sh (LINK_1_URL=/event/..., LINK_2_URL=/event, LINK_10_URL=/blog, LINK_11_URL=/, SITE_LOGO_URL and SITE_SHARE_IMAGE_URL). These paths are relative to the website and are valid: the program resolves them against SITE_BASE_URL.
+- Changes: apps/_valeurs.sh (*_URL rule) and apps/_config.py (same rule, same French and English texts): a path starting with a single / is accepted; a protocol-relative //host path and a path with a space are still refused. lang/_config.en.po: English text of the message updated. nginx-tools-tests/test_valeurs.py: relative paths accepted, //host and paths with spaces refused. nginx-link-page.sh: version only.
+- Bugs fixed: symptom: false warnings on correct relative links. Diagnosis: the generic *_URL rule required http:// or https:// and ignored the relative paths that nginx-link-page.sh already supports. Fix: the rule accepts relative paths; the program still checks that each path resolves (line 690 of nginx-link-page.sh).
+- Guards and edge cases: //host (protocol-relative) refused; spaces refused; ftp:// still refused; empty values still ignored.
+- Checks: test_valeurs (Python and Bash rules, message identity), test_config_commune: all pass except test_historique_contient_les_modeles_actuels (odoo-sql-maint), which already fails on main and is not related.
+- Action required: none.
+
 ### 1.71.20261211.224614 - Translation of the --create-config messages
 
 - Reason: test_i18n reported two French fragments without an English entry: the help line "crée la configuration ... (ancien nom : --init ...)" and the tip that still named --init.

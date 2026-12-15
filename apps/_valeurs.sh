@@ -41,7 +41,12 @@ valeurs_raison() {
         *_HOST)
             [[ "$valeur" =~ ^[A-Za-z0-9.-]+$ ]] || valeurs_msg "nom d'hôte attendu, sans http:// ni espace" "host name expected, no http:// and no space" ;;
         *_URL)
-            [[ "$valeur" =~ ^https?://[^[:space:]]+$ ]] || valeurs_msg "adresse http:// ou https:// attendue" "http:// or https:// address expected" ;;
+            # A relative path such as /event/ is accepted: the program resolves it against SITE_BASE_URL (or the certificate host).
+            # Protocol-relative //host paths are refused.
+            if [[ "$valeur" =~ ^https?://[^[:space:]]+$ ]]; then :
+            elif [[ "$valeur" == /* && "$valeur" != //* && ! "$valeur" =~ [[:space:]] ]]; then :
+            else valeurs_msg "adresse http:// ou https:// attendue, ou chemin relatif commençant par /" "http:// or https:// address expected, or relative path starting with /"
+            fi ;;
         *_EMAIL|*_EMAILS|*_NOTIFY_EMAIL_TO)
             local -a parties; IFS=',' read -ra parties <<< "$valeur"
             for p in "${parties[@]}"; do
