@@ -162,7 +162,9 @@ def _extraire(t, ligne0=1):
                         break
                     i = fin + 1
                 corps = t[debut:i]
-                if litteral:
+                if litteral and re.match(r"\s*(import |from \S+ import |#!)", corps):
+                    pass                   # embedded Python (python3 - <<'PYEOF'): code, not messages (as python3 -c 'import ...')
+                elif litteral:
                     for p in _decouper(corps):
                         res.append((p, ligne[0]))
                 else:

@@ -395,3 +395,27 @@ msgstr "unavailable"
 
 msgid ", lancé le "
 msgstr ", run on "
+
+msgid "  --no-isolation               tests SANS bac à sable (par défaut, en root : sandbox.sh, système en lecture seule, données"
+msgstr "  --no-isolation               tests WITHOUT sandbox (default, as root: sandbox.sh, system read only, data"
+
+msgid "                               du serveur cachées, processus et réseau privés)"
+msgstr "                               of the server hidden, private processes and network)"
+
+msgid "  tests NON isolés (--no-isolation) : un test peut lire la configuration réelle du serveur"
+msgstr "  tests NOT isolated (--no-isolation): a test can read the real configuration of the server"
+
+msgid "  tests NON isolés : "
+msgstr "  tests NOT isolated: "
+
+msgid "/sandbox.sh absent"
+msgstr "/sandbox.sh missing"
+
+msgid "  tests NON isolés : il faut root pour le bac à sable (sandbox.sh) ; sans root, rien ne peut être écrit hors de /tmp, mais la configuration du serveur reste lisible"
+msgstr "  tests NOT isolated: the sandbox (sandbox.sh) needs root; without root, nothing can be written outside /tmp, but the configuration of the server stays readable"
+
+msgid "    tests isolés (sandbox.sh) : système en lecture seule, données du serveur cachées, /tmp, processus et réseau privés"
+msgstr "    tests isolated (sandbox.sh): system read only, data of the server hidden, private /tmp, processes and network"
+
+msgid "bac à sable indisponible sur ce serveur (unshare refusé) : tests NON isolés ; sans bac à sable : --no-isolation"
+msgstr "sandbox unavailable on this server (unshare refused): tests NOT isolated; without sandbox: --no-isolation"

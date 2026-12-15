@@ -21,25 +21,25 @@
 #CROWDSEC_STATE_DIR=/var/lib/sync-crowdsec-blocklist
 # --days : nombre de jours du rapport (1 à 366)
 #DAYS=30
-#REPORT_RELATIVE=no
 # Journal de fail2ban, glob (rotations incluses)
 #FAIL2BAN_LOG=/var/log/fail2ban.log*
 # --format : text, csv, json ou html
 #FORMAT=text
-# --html-odoo (HTML_ODOO=yes) : écrit aussi la page HTML pour Odoo, Paramètres > RLQ > Rapport d'attaques (module rlq_attack_report de rlq-odoo-addons)
-#HTML_ODOO=no
 # Dossier des pages pour Odoo (root, groupe du compte d'Odoo : 750, fichiers 640) ; dernières pages conservées par serveur
 #HTML_DIR=/var/lib/attack-daily-report
-#ODOO_HTML_KEEP=60
-# Groupe qui peut lire les pages (vide : le groupe du compte qui fait tourner Odoo, trouvé par son unité systemd)
-#ODOO_HTML_GROUP=
+# --html-odoo (HTML_ODOO=yes) : écrit aussi la page HTML pour Odoo, Paramètres > RLQ > Rapport d'attaques (module rlq_attack_report de rlq-odoo-addons)
+#HTML_ODOO=no
 # en ou fr (suit LC_ALL / LC_MESSAGES / LANG si absent)
 #LANGUAGE=fr
 # Dossier d'état de nginx-log-audit.sh (bans.tsv, gate-refusals.tsv)
 #NGINX_LOG_AUDIT_STATE_DIR=~/.local/state/nginx-log-audit
+# Groupe qui peut lire les pages (vide : le groupe du compte qui fait tourner Odoo, trouvé par son unité systemd)
+#ODOO_HTML_GROUP=
+#ODOO_HTML_KEEP=60
 # --output : fichier du rapport, écrit en mode 600 (vide : affichage à l'écran)
 #OUTPUT=
 # Journaux de PostgreSQL, glob (rotations incluses)
 #POSTGRES_LOG=/var/log/postgresql/*.log*
+#REPORT_RELATIVE=no
 # Dossier d'état de web-monitor.py (alert-history.tsv)
 #WEB_MONITOR_STATE_DIR=/var/lib/web-monitor

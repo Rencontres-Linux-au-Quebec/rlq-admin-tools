@@ -49,7 +49,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.215.20261213.163615"
+readonly SCRIPT_VERSION="1.216.20261215.134303"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -61,7 +61,7 @@ readonly CHANGELOG_FILE
 changelog_section() {
     awk -v cle="${BASH_SOURCE[0]##*/}" '/^## /{dans=($0 == "## " cle); if (dans) print; next} dans' "$CHANGELOG_FILE"
 }
-VERBOSE=0; APP_FORCE=""; TOUS_ENVIRONNEMENTS=0; LISTE_SEULE=0; INSTALLER_MANQUANTS=0; JOBS=""
+VERBOSE=0; APP_FORCE=""; TOUS_ENVIRONNEMENTS=0; LISTE_SEULE=0; INSTALLER_MANQUANTS=0; JOBS=""; ISOLER=1
 
 # Display language (en or fr): --lang, RUN_ALL_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
 if [[ -r "$PROG_DIR/apps/_i18n.sh" ]]; then
@@ -77,6 +77,7 @@ if [[ -r "$PROG_DIR/apps/_i18n.sh" ]]; then
     config_defaut TOUS_ENVIRONNEMENTS ALL_ENVIRONMENTS --all-environments booleen
     config_defaut APP_FORCE APP --app texte
     config_defaut INSTALLER_MANQUANTS INSTALL_MISSING --install-missing booleen
+    config_defaut ISOLER ISOLATION --no-isolation booleen              # 1.216: each pass in sandbox.sh
     config_defaut JOBS JOBS --jobs nombre
     config_defaut VERBOSE VERBOSE --verbose booleen
 fi
@@ -105,6 +106,7 @@ while [[ $# -gt 0 ]]; do
         --jobs) JOBS="${2:-}"; [[ "$JOBS" =~ ^[0-9]+$ ]] || { echo "--jobs attend un nombre (0 = automatique)" >&2; exit 1; }; shift 2 ;;
         --jobs=*) JOBS="${1#--jobs=}"; [[ "$JOBS" =~ ^[0-9]+$ ]] || { echo "--jobs attend un nombre (0 = automatique)" >&2; exit 1; }; shift ;;
         --list) LISTE_SEULE=1; shift ;;
+        --no-isolation) ISOLER=0; shift ;;
         --version) echo "run-all.sh version $SCRIPT_VERSION"; exit 0 ;;
         --changelog)
             if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "Changelog introuvable : $CHANGELOG_FILE" >&2; exit 1; fi
@@ -130,6 +132,8 @@ Options (par ordre alphabétique) :
                                1 = un seul processus par lot, sans parallélisme)
   --lang LANG                  langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
   --list                       affiche l'environnement détecté et les modules de test retenus, sans rien exécuter
+  --no-isolation               tests SANS bac à sable (par défaut, en root : sandbox.sh, système en lecture seule, données
+                               du serveur cachées, processus et réseau privés)
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
                                échecs, avertissements) ; désactive couleurs et questions interactives
   -v, --verbose                détail de chaque vérification
@@ -413,6 +417,30 @@ HISTORIQUE_DUREES="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/rlq-admin-tools/test-
 SONDE_AWK_DIR=$(mktemp -d); SONDE_AWK_LOG="$SONDE_AWK_DIR/awk-calls.log"; : > "$SONDE_AWK_LOG"
 STATS_DIR=$(mktemp -d); STATS_FICHIERS=()                    # 1.188: statistics of each pass (stats_runner.py), displayed at the end
 LANCEUR=(python3 -W ignore -m unittest)                         # fallback without stats_runner.py (old suite): same tests, without statistics
+# 1.216: each pass (and each rerun of a failed test) runs in sandbox.sh: the whole system read only, the data and configuration of
+# the server hidden (/etc/nginx, /etc/fail2ban, /etc/default, /var/log, /var/lib, /opt, /home, /root...), /tmp private, processes and
+# network private. A test can then neither read nor write anything of the real server, whatever its code. Root and unshare needed.
+ISOLE=()
+if (( ISOLER == 0 )); then
+    echo "  ${C_YELLOW}[ATTN]${C_RESET}  tests NON isolés (--no-isolation) : un test peut lire la configuration réelle du serveur"
+elif [[ ! -r "$TESTS_DIR/sandbox.sh" ]]; then
+    echo "  ${C_YELLOW}[ATTN]${C_RESET}  tests NON isolés : $TESTS_DIR/sandbox.sh absent"
+elif (( EUID != 0 )); then
+    echo "  ${C_YELLOW}[ATTN]${C_RESET}  tests NON isolés : il faut root pour le bac à sable (sandbox.sh) ; sans root, rien ne peut être écrit hors de /tmp, mais la configuration du serveur reste lisible"
+else
+    mkdir -p "$(dirname "$HISTORIQUE_DUREES")" 2>/dev/null || true
+    ISOLE=(bash "$TESTS_DIR/sandbox.sh" --ro "$PROG_DIR" --rw "$STATS_DIR" --rw "$SONDE_AWK_DIR" --rw "$(dirname "$HISTORIQUE_DUREES")")
+    case "$TESTS_DIR/" in "$PROG_DIR"/*) ;; *) ISOLE+=(--ro "$TESTS_DIR") ;; esac
+    if [[ -n "$BB_WRAP" ]]; then ISOLE+=(--ro "$(dirname "$BB_WRAP")"); fi
+    if [[ -n "${NGINX_ODOO_DIR:-}" && -d "${NGINX_ODOO_DIR}" ]]; then ISOLE+=(--ro "$NGINX_ODOO_DIR"); fi
+    if bash "$TESTS_DIR/sandbox.sh" --check "${ISOLE[@]:2}"; then
+        ISOLE+=(--)
+        echo "  ${C_GREEN}[OK]${C_RESET}    tests isolés (sandbox.sh) : système en lecture seule, données du serveur cachées, /tmp, processus et réseau privés"
+    else
+        ISOLE=()
+        ko "bac à sable indisponible sur ce serveur (unshare refusé) : tests NON isolés ; sans bac à sable : --no-isolation"
+    fi
+fi
 PASSE=0
 for a in "${AWKS[@]}"; do
     rc=0
@@ -449,7 +477,7 @@ for a in "${AWKS[@]}"; do
     if (( ${#MODULES_PASSE[@]} == 0 )); then ok "tests sous $nom : aucun module n'exécute awk"; continue; fi
     # The pass runs in ITS OWN session (setsid): the terminal's Ctrl+C does not reach it, run-all's confirmation decides (no -> the pass continues, without a false test).
     sortie_passe=$(mktemp)
-    (cd "$TESTS_DIR" && TEST_AWK="$awk_passe" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid "${LANCEUR[@]}" "${MODULES_PASSE[@]}" -v >"$sortie_passe" 2>&1) &
+    (cd "$TESTS_DIR" && TEST_AWK="$awk_passe" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid ${ISOLE[@]+"${ISOLE[@]}"} "${LANCEUR[@]}" "${MODULES_PASSE[@]}" -v >"$sortie_passe" 2>&1) &
     JOB_PID=$!
     while :; do
         wait "$JOB_PID" && rc=0 || rc=$?
@@ -470,7 +498,7 @@ for a in "${AWKS[@]}"; do
         for i in "${!ids_echec[@]}"; do
             [[ -z "${ids_echec[$i]}" ]] && continue
             attendre_place
-            ( if cd "$TESTS_DIR" && TEST_AWK="$a" TEST_SCRIPTS_DIR="$PROG_DIR" python3 -W ignore -m unittest "${ids_echec[$i]}" >/dev/null 2>&1; then
+            ( if cd "$TESTS_DIR" && TEST_AWK="$a" TEST_SCRIPTS_DIR="$PROG_DIR" ${ISOLE[@]+"${ISOLE[@]}"} python3 -W ignore -m unittest "${ids_echec[$i]}" >/dev/null 2>&1; then
                   : > "$RERUN_DIR/$i.ok"
               fi ) &
         done

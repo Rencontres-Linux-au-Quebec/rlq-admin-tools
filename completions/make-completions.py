@@ -18,7 +18,7 @@
 #   (the copy to the system folders is done by: rlq.sh --install-completions)
 """Genere les fichiers de complétion bash et zsh des programmes du dépôt, à partir de leur aide (--help)."""
 
-__version__ = "1.1.20261213.174901"
+__version__ = "1.2.20261215.132904"
 
 import argparse
 import os
@@ -177,10 +177,8 @@ def generate():
     """{relative path: text} of every completion file of the repository."""
     files = {}
     for name in programs():
+        # A program without options (rlq-role-run.sh: actions only) still gets its two files: the program name is completed.
         options = parse_options(run_help(name))
-        if not options:
-            print(f"make-completions.py: {name}: no option found in --help", file=sys.stderr)
-            continue
         files[os.path.join("bash", name)] = bash_text(name, options)
         files[os.path.join("zsh", "_" + name)] = zsh_text(name, options)
     return files

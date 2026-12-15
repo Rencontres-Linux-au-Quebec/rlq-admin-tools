@@ -549,6 +549,12 @@ msgstr "  --anonymize                  anonymizes what is displayed (IP addresse
 msgid "  --busy-visitors N            sans effet depuis 1.39 : tout utilisateur connecté actif retarde la mise à jour ; conservé pour compatibilité (BUSY_VISITORS)"
 msgstr "  --busy-visitors N            no effect since 1.39: any connected active user delays the update; kept for compatibility (BUSY_VISITORS)"
 
+msgid "  --no-install                 ne jamais installer un module des motifs qui n'est pas encore installé dans la base (clé INSTALL_MISSING=non) ; sinon il est"
+msgstr "  --no-install                 never install a module of the patterns that is not yet installed in the database (key INSTALL_MISSING=no); otherwise it is"
+
+msgid "                               installé (odoo -i) dans la même commande que la mise à jour des autres (odoo -u), sans question"
+msgstr "                               installed (odoo -i) in the same command as the update of the others (odoo -u), without asking"
+
 msgid "  --no-rollback                jamais de retour arrière automatique (clé ROLLBACK=non) ; sinon, après des erreurs (mise à jour, démarrage, journal du service),"
 msgstr "  --no-rollback                never an automatic rollback (key ROLLBACK=no); otherwise, after errors (update, start, service log),"
 
@@ -1426,3 +1432,96 @@ msgstr ", the stop may happen in the wrong order (fix: "
 
 msgid "ordre incorrect : voir ci-dessus (--check-order ; --fix-order pour corriger ce programme)"
 msgstr "wrong order: see above (--check-order; --fix-order to fix this program)"
+
+msgid "  --zip FILE...                archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; plusieurs archives :"
+msgstr "  --zip FILE...                .zip archive of the modules to unpack before the update (file, or folder: the most recent one); several archives:"
+
+msgid "                               --zip a.zip b.zip, --zip *.zip ou --zip a.zip --zip b.zip, décompressées dans l'ordre ; un module ne peut être que dans"
+msgstr "                               --zip a.zip b.zip, --zip *.zip or --zip a.zip --zip b.zip, unpacked in order; a module can be in"
+
+msgid "                               une seule ; défaut : ZIP, sinon la plus"
+msgstr "                               only one; default: ZIP, otherwise the most"
+
+msgid "  INSTALL_MISSING=oui           installer les modules des motifs qui ne sont pas encore installés dans la base (oui / non ; non = comme --no-install)"
+msgstr "  INSTALL_MISSING=yes          install the modules of the patterns that are not yet installed in the database (yes / no; no = like --no-install)"
+
+msgid "aucune archive ne correspond à « "
+msgstr "no archive matches « "
+
+msgid " » / no archive matches"
+msgstr " »"
+
+msgid "état des modules illisible dans la base "
+msgstr "module states unreadable in the database "
+
+msgid " : mise à jour seulement (-u), aucun module installé / module states unreadable: update only"
+msgstr ": update only (-u), no module installed"
+
+msgid "réponse inattendue de la base "
+msgstr "unexpected answer of the database "
+
+msgid " pour l'état des modules : mise à jour seulement (-u), aucun module installé / unexpected answer: update only"
+msgstr " for the module states: update only (-u), no module installed"
+
+msgid "absent"
+msgstr "absent"
+
+msgid " : « installable: False » dans son manifeste, laissé tel quel"
+msgstr ": « installable: False » in its manifest, left as it is"
+
+msgid " : module server-wide (post_load), jamais installé dans une base"
+msgstr ": server-wide module (post_load), never installed in a database"
+
+msgid " : pas installé dans la base, laissé tel quel (--no-install / INSTALL_MISSING=non)"
+msgstr ": not installed in the database, left as it is (--no-install / INSTALL_MISSING=no)"
+
+msgid " : « uninstallable » dans la base (dépendance absente du disque ?) : ni installé ni mis à jour"
+msgstr ": « uninstallable » in the database (dependency missing from the disk?): neither installed nor updated"
+
+msgid "dépendances des modules à installer non vérifiées (python3) : installation tentée quand même"
+msgstr "dependencies of the modules to install not checked (python3): installation tried anyway"
+
+msgid " : manifeste introuvable ou « installable: False » : pas installé"
+msgstr ": manifest not found or « installable: False »: not installed"
+
+msgid " : pas installé, il dépend de « "
+msgstr ": not installed, it depends on « "
+
+msgid " », absent de ce serveur (ajoutez son archive avec --zip) / not installed, needs "
+msgstr " », missing from this server (add its archive with --zip)"
+
+msgid "aucun module installé ni à installer dans la base : rien à faire dans Odoo"
+msgstr "no module installed or to install in the database: nothing to do in Odoo"
+
+msgid "À installer :"
+msgstr "To install:"
+
+msgid "(pas encore installés dans la base : odoo -i ; --no-install pour l'éviter)"
+msgstr "(not yet installed in the database: odoo -i; --no-install to avoid it)"
+
+msgid "installation échouée : les modules mis à jour restent en service ; aucun retour arrière pour une installation / installation failed, updates kept"
+msgstr "installation failed: the updated modules stay in service; no rollback for an installation"
+
+msgid "installés"
+msgstr "installed"
+
+msgid "mis à jour"
+msgstr "updated"
+
+msgid " modules "
+msgstr " modules "
+
+msgid " s - en cours…"
+msgstr " s - running…"
+
+msgid "l'installation des modules s'est terminée avec le code "
+msgstr "the installation of the modules ended with code "
+
+msgid "10 dernières lignes du journal / last 10 lines of the log :"
+msgstr "last 10 lines of the log:"
+
+msgid "seule l'installation de nouveaux modules a échoué (journal : "
+msgstr "only the installation of new modules failed (log: "
+
+msgid "-installation.log) : pas de retour arrière, les modules mis à jour sont en service"
+msgstr "-installation.log): no rollback, the updated modules are in service"
