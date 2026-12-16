@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.274.20261216.103426"
+__version__ = "1.275.20261216.110014"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7843,34 +7843,35 @@ class StatusBar:
     def pieces(self, users=None, ssh=None, who=None):
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar."""
         groups = [
-            [(TR("health state") + " ", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
-            [(TR("to fix") + " ", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
-            [(TR("attacks") + " ", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
-             (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])} {count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: requests, sub-counts in brackets
-            [(TR("banned IPs") + " ", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],     # 1.257: addresses, a counter of its own
+            [(TR("health state") + "=", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
+            [(TR("to fix") + "=", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
+            [(TR("attacks") + "=", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
+             (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])}={count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: requests, sub-counts in brackets
+            [(TR("banned IPs") + "=", None), (f"{len(self.banned)}", criticite(len(self.banned), 1, 5))],     # 1.257: addresses, a counter of its own
             self.codes_pieces(400, self.e4),
             self.codes_pieces(500, self.e5),
-            ([(TR("bots refused (403)") + " ", None), (f"{self.bots403}", None)] if self.bots403 else []),
-            [(TR("slow") + " ", None), (f"{self.slow}", criticite(self.slow, 5, 20))] + ([(f" (max {self.slow_max:.1f} s)", None)] if self.slow else []),
-            *([] if APP_FLAGS["bbb"] else [[(TR("max SQL") + " ", None), (f"{self.sql_max}", criticite(self.sql_max, 300, 1000))]]),     # 1.225: no SQL time in the BigBlueButton lines
-            [(TR("log errors" if APP_FLAGS["bbb"] else "Odoo errors") + " ", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],     # 1.225
+            ([(TR("bots refused (403)") + "=", None), (f"{self.bots403}", None)] if self.bots403 else []),
+            [(TR("slow") + "=", None), (f"{self.slow}", criticite(self.slow, 5, 20))] + ([(f" (max={self.slow_max:.1f} s)", None)] if self.slow else []),
+            *([] if APP_FLAGS["bbb"] else [[(TR("max SQL") + "=", None), (f"{self.sql_max}", criticite(self.sql_max, 300, 1000))]]),     # 1.225: no SQL time in the BigBlueButton lines
+            [(TR("log errors" if APP_FLAGS["bbb"] else "Odoo errors") + "=", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],     # 1.225
         ]
         if self.refusals:                                     # 1.202: shown only when there is one, never coloured as a problem
-            groups.append([(TR("refusals shown to the user") + " ", None), (f"{self.refusals}", None)])
+            groups.append([(TR("refusals shown to the user") + "=", None), (f"{self.refusals}", None)])
         if self.hidden_conflicts:                             # 1.204: same rule
-            groups.append([(TR("conflicts in a page") + " ", None), (f"{self.hidden_conflicts}", None)])
+            groups.append([(TR("conflicts in a page") + "=", None), (f"{self.hidden_conflicts}", None)])
         if users is not None:
-            groups.append([(TR("Odoo users") + " ", None), (f"{users}", None)])
-        groups.append([(TR("per port") + " ", None), ((" · ".join(f"{p}: {n}" for p, n in sorted(self.ports.items())) if self.ports else TR("no port data")), None)])      # 1.121
+            groups.append([(TR("Odoo users") + "=", None), (f"{users}", None)])
+        groups.append([(TR("per port") + "=", None), ((" · ".join(f"{p}={n}" for p, n in sorted(self.ports.items())) if self.ports else TR("no port data")), None)])      # 1.121
         if ssh is not None:
-            groups.append([(TR("SSH") + f" {ssh}", None)])
+            groups.append([(TR("SSH") + f"={ssh}", None)])
         if who is not None:                                   # 1.162: the accounts listed by who (SSH, console, tmux...), whatever the way in
             names = sorted(set(who))
-            groups.append([(TR("logged in (who)") + f" {len(who)}" + (f" ({', '.join(names[:5])}" + (f", +{len(names) - 5}" if len(names) > 5 else "") + ")" if names else ""), None)])
+            groups.append([(TR("logged in (who)") + f"={len(who)}" + (f" ({', '.join(names[:5])}" + (f", +{len(names) - 5}" if len(names) > 5 else "") + ")" if names else ""), None)])
         top = self.top_ips()
         if top:
             groups.append([(top, None)])
         out = []
+        groups = [group for group in groups if group]          # 2.x: an empty group (no bots refused, no port data...) leaves no double separator
         for i, group in enumerate(groups):
             if i:
                 out.append((" · ", None))
@@ -8010,13 +8011,13 @@ class StatusBar:
         if not self.problems_by_ip or not self.show_ips:        # 1.116: nothing at all when the addresses are hidden (no "hidden" text)
             return ""
         best = self.problems_by_ip.most_common(self.TOP_IPS)
-        return TR("top IP") + " " + ", ".join(f"{ip} ×{count}" for ip, count in best)      # 1.119: no parentheses
+        return TR("top IP") + "=" + ", ".join(f"{ip} ×{count}" for ip, count in best)      # 1.119: no parentheses
 
     def codes_pieces(self, first, total):
         """1.124: the 4xx (first=400) or 5xx (first=500) answers, split by code: "4xx 172 (403: 3 · 404: 169)"; no split when there is none. 1.125: coloured pieces."""
         thresholds = (20, 100) if first == 400 else (1, 5)
         codes = [(code, n) for code, n in sorted(self.codes.items()) if first <= code < first + 100]
-        out = [(f"{first // 100}xx ", None), (f"{total}", criticite(total, *thresholds))]
+        out = [(f"{first // 100}xx=", None), (f"{total}", criticite(total, *thresholds))]
         split = self.kinds_404() if first == 400 and not APP_FLAGS["bbb"] else None      # 1.147: the 404s by kind when every 404 is classified (1.225: not for BigBlueButton, no sitemap there)
         if split is not None:
             codes = [(code, n) for code, n in codes if code != 404]
@@ -8034,7 +8035,7 @@ class StatusBar:
                 if split[5]:                                       # 1.274: files that do not exist, and pages of a browser of Odoo (never a scan), shown only when there is one
                     pieces.append([(f"{TR('404i')}=", None), (f"{split[5]}", None)])
             for code, n in codes:
-                pieces.append([(f"{code}: ", None), (f"{n}", criticite(n, *thresholds))])
+                pieces.append([(f"{code}=", None), (f"{n}", criticite(n, *thresholds))])
             for i, piece in enumerate(pieces):
                 if i:
                     out.append((" · ", None))
