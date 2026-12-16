@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.185.20261216.163028 - run-all.sh 1.219: colours of step 6
+
+- Title: [FAIL] in red and [ATTN] in yellow in the checks of the real server.
+- Reason for the request: request of the operator.
+- Changes: see run-all.sh 1.219.
+- Bugs fixed: see run-all.sh 1.219.
+- Guards and edge cases: see run-all.sh 1.219.
+- Checks performed: see run-all.sh 1.219.
+- Action required: none.
+
 ### 1.184.20261216.162544 - Fixes of the run of 2026-12-16 at 15:58
 
 - Title: Fixes of the run of 2026-12-16 at 15:58.
@@ -15284,6 +15294,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.219.20261216.163028 - Step 6: [FAIL] in red and [ATTN] in yellow
+
+- Title: the lines of the checks of the real server (step 6) are coloured like the other steps.
+- Reason for the request: the operator asked that the [FAIL] lines of step 6 be red; they were printed without colour.
+- Changes: controle_reel: the colour codes of the program are removed, then [FAIL] and [ÉCHEC] get C_RED, [ATTN] C_YELLOW, and the summary line [INFO] C_CYAN.
+- Bugs fixed: symptom: the [FAIL] lines of app-health-check.py --target local (and apps/_bbb.py --summary) had no colour. Diagnosis: run-all.sh reads their output in a variable, not on a terminal, so the programs write no colour codes. Fix: run-all.sh colours the tags itself.
+- Guards and edge cases: no colour code when the output of run-all.sh is redirected (C_RED, C_YELLOW and C_CYAN are empty); a line already coloured by the program is cleaned first (no double code); at most 8 lines, as before; only the tag is coloured, the text stays plain.
+- Checks performed: bash -n, ShellCheck 0.11.0 (0 warning); controle_reel with a fake program, with and without colours (cat -v).
+- Action required: none.
 
 ### 1.218.20261216.162544 - The gawk and BusyBox passes at a lower priority (nice 10); no more A && B || C
 

@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.218.20261216.162544"
+readonly SCRIPT_VERSION="1.219.20261216.163028"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -733,12 +733,23 @@ titre "6) Contrôles du serveur réel, en lecture seule (${ENV_LABEL:-environnem
 # Checks SPECIFIC to the environment, done on THIS server (steps 1 to 4 test the code with simulated commands).
 # For information: the state of a server is not a defect of the code, so nothing here enters the verdict.
 controle_reel() {          # controle_reel LABEL COMMAND...: [OK]/[ATTN]/[FAIL] lines of the output, in a summary
-    local libelle="$1" sortie n_fail n_attn; shift
+    local libelle="$1" sortie n_fail n_attn ligne marque couleur; shift
     sortie=$(NGINX_TOOLS_INSTALL=no timeout --foreground 300 "$@" 2>&1 </dev/null) || true     # 1.213: software asked at startup
     n_fail=$(printf '%s\n' "$sortie" | grep -cE '^\s*(\x1b\[[0-9;]*m)?\[(FAIL|ÉCHEC)\]' || true)
     n_attn=$(printf '%s\n' "$sortie" | grep -cE '^\s*(\x1b\[[0-9;]*m)?\[ATTN\]' || true)
-    echo "  [INFO]  $libelle : $n_fail échecs, $n_attn avertissements sur ce serveur"
-    printf '%s\n' "$sortie" | grep -E '^\s*(\x1b\[[0-9;]*m)?\[(FAIL|ÉCHEC|ATTN)\]' | sed -n '1,8s/^/          /p'
+    echo "  ${C_CYAN}[INFO]${C_RESET}  $libelle : $n_fail échecs, $n_attn avertissements sur ce serveur"
+    # 1.219: the output of the program is read here, not on a terminal, so it has no colours: [FAIL] / [ÉCHEC] in red and [ATTN]
+    # in yellow, as in the other steps (C_RED and C_YELLOW are empty when the output of run-all.sh is redirected).
+    printf '%s\n' "$sortie" | grep -E '^\s*(\x1b\[[0-9;]*m)?\[(FAIL|ÉCHEC|ATTN)\]' | sed -e 's/\x1b\[[0-9;]*m//g' | sed -n '1,8s/^[[:space:]]*/          /p' \
+        | while IFS= read -r ligne; do
+              case "$ligne" in
+                  *"[FAIL]"*) marque="[FAIL]"; couleur="$C_RED" ;;
+                  *"[ÉCHEC]"*) marque="[ÉCHEC]"; couleur="$C_RED" ;;
+                  *"[ATTN]"*) marque="[ATTN]"; couleur="$C_YELLOW" ;;
+                  *) printf '%s\n' "$ligne"; continue ;;
+              esac
+              printf '%s\n' "${ligne/"$marque"/${couleur}${marque}${C_RESET}}"
+          done
 }
 case "$ENV_APP" in
     bbb)
