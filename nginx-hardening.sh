@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.167.20261215.145440"
+readonly SCRIPT_VERSION="2.168.20261215.210835"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1722,7 +1722,10 @@ action_nginx_gate_ban() {
     # 2.156: fail2ban kills an action after 60 s by default; the investigation reads the whole history and can wait for another run (lock).
     # On 2026-12-08 the gate was killed before its decision: nothing blocked, nothing recorded. timeout (section Init) is 300 s: 150 s at
     # most for the lock, then at least 150 s for the investigation.
-    ban="actionban = HOME=\"$maison\" NGINX_TOOLS_LOCK_WAIT=150 \"$gate\" --ban <ip> --yes --no-prompt --ban-days 1 --reason \"fail2ban <name>\""
+    # 2.168: when the gate does not block (refusal, timeout, error), fail2ban must not keep the address in its jail list: fail2ban records the
+    # ban before its action runs and keeps it when the action fails. The removal runs in the background, 5 s later, so that the action
+    # returns at once and fail2ban is not asked to unban while it still runs the action.
+    ban="actionban = HOME=\"$maison\" NGINX_TOOLS_LOCK_WAIT=150 \"$gate\" --ban <ip> --yes --no-prompt --ban-days 1 --reason \"fail2ban <name>\" || { (sleep 5 && fail2ban-client set <name> unbanip <ip>) >/dev/null 2>&1 & }"
     mode="bannissement après la porte de nginx-log-audit.sh, consigné dans le journal des bannissements (--ban-history)"
     cat <<EOF
 # Action fail2ban : un bannissement passe par la porte de nginx-log-audit.sh (score >= 3, liste blanche, CDN).

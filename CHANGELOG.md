@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.171.20261215.210835 - fail2ban drops an address the gate did not block (nginx-hardening.sh 2.168)
+
+- Title: when nginx-log-audit.sh does not block an address asked by a fail2ban jail, the address is removed from the jail list.
+- Reason for the request: on 2026-12-15 fail2ban listed 170.187.144.214 as banned by nginx-catchall while the gate had refused the ban (score under 3/7) and no firewall rule existed. The same pattern appeared on the development server (45.79.10.34, 173.255.197.90).
+- Changes: nginx-hardening.sh (2.168): action_nginx_gate_ban adds to the generated actionban: if the gate exits non-zero, it runs "fail2ban-client set <jail> unbanip <ip>" in the background 5 seconds later. Test: nginx-tools-tests/test_fail2ban_levee_porte.py (4 tests). Version of doc/nginx-tools.version: 1.171.
+- Bugs fixed: symptom: "BANNIE par le jail" with no firewall rule and a refusal in gate-refusals.tsv. Diagnosis: fail2ban records the ban before its action runs and keeps it when the gate does not block. Correction: the action removes the address when the gate does not block.
+- Guards and edge cases: the gate's exit 0 (blocked, or already blocked) changes nothing; the removal is in the background so that the action returns at once; the removal is not run for a ban that the gate accepted.
+- Checks performed: nginx-tools-tests/test_fail2ban_levee_porte.py and test_fail2ban_porte.py (13 tests OK, the fake gate and fake fail2ban-client are executed, no root needed); test_docs OK.
+- Action required from the user: after the update of nginx-hardening.sh (--update), check with "fail2ban-client status nginx-catchall" that refused addresses no longer appear in the Banned IP list. Addresses already listed can be removed with "fail2ban-client set nginx-catchall unbanip <ip>".
+
 ### 1.170.20261215.201642 - CDN investigation: real header, unban by address, and refused bans
 
 - Title: the investigation checks the CDN and the header nginx reads, and the lift command fits the address (nginx-log-audit.sh 2.150).
