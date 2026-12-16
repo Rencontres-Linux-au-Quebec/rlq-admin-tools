@@ -39,17 +39,18 @@ set -euo pipefail
 # shellcheck disable=SC2154  # "ec" is set INSIDE the trap text (ec=$?), at run time (false positive).
 trap 'ec=$?; echo "*** ARRÊT INATTENDU DE run-all.sh (code $ec) À LA LIGNE $LINENO : $BASH_COMMAND" >&2' ERR
 # Ctrl+C: apps/_i18n.sh asks for confirmation ("Interrompre le programme ? [o/N]"); if yes, run_all_nettoyer stops the test pass (its own process group) before exiting.
-JOB_PID=""
+JOB_PIDS=()                                      # 1.217: every pass running (several at the same time)
 # shellcheck disable=SC2317,SC2329  # called indirectly: CTRL_C_NETTOYAGE (apps/_i18n.sh) and the TERM trap
 run_all_nettoyer() {
-    if [[ -n "$JOB_PID" ]]; then kill -TERM -- "-$JOB_PID" 2>/dev/null || true; fi
+    local p
+    for p in ${JOB_PIDS[@]+"${JOB_PIDS[@]}"}; do kill -TERM -- "-$p" 2>/dev/null || true; done
     echo >&2; echo "Interrompu (Ctrl+C) : arrêt de run-all.sh." >&2
 }
 # shellcheck disable=SC2034  # lue par apps/_i18n.sh
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.216.20261215.134303"
+readonly SCRIPT_VERSION="1.217.20261216.114011"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -61,7 +62,7 @@ readonly CHANGELOG_FILE
 changelog_section() {
     awk -v cle="${BASH_SOURCE[0]##*/}" '/^## /{dans=($0 == "## " cle); if (dans) print; next} dans' "$CHANGELOG_FILE"
 }
-VERBOSE=0; APP_FORCE=""; TOUS_ENVIRONNEMENTS=0; LISTE_SEULE=0; INSTALLER_MANQUANTS=0; JOBS=""; ISOLER=1
+VERBOSE=0; APP_FORCE=""; TOUS_ENVIRONNEMENTS=0; LISTE_SEULE=0; INSTALLER_MANQUANTS=0; JOBS=""; ISOLER=1; RAPIDE=0
 
 # Display language (en or fr): --lang, RUN_ALL_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
 if [[ -r "$PROG_DIR/apps/_i18n.sh" ]]; then
@@ -78,6 +79,7 @@ if [[ -r "$PROG_DIR/apps/_i18n.sh" ]]; then
     config_defaut APP_FORCE APP --app texte
     config_defaut INSTALLER_MANQUANTS INSTALL_MISSING --install-missing booleen
     config_defaut ISOLER ISOLATION --no-isolation booleen              # 1.216: each pass in sandbox.sh
+    config_defaut RAPIDE QUICK --quick booleen                         # 1.217: mawk pass only
     config_defaut JOBS JOBS --jobs nombre
     config_defaut VERBOSE VERBOSE --verbose booleen
 fi
@@ -106,6 +108,7 @@ while [[ $# -gt 0 ]]; do
         --jobs) JOBS="${2:-}"; [[ "$JOBS" =~ ^[0-9]+$ ]] || { echo "--jobs attend un nombre (0 = automatique)" >&2; exit 1; }; shift 2 ;;
         --jobs=*) JOBS="${1#--jobs=}"; [[ "$JOBS" =~ ^[0-9]+$ ]] || { echo "--jobs attend un nombre (0 = automatique)" >&2; exit 1; }; shift ;;
         --list) LISTE_SEULE=1; shift ;;
+        --quick) RAPIDE=1; shift ;;
         --no-isolation) ISOLER=0; shift ;;
         --version) echo "run-all.sh version $SCRIPT_VERSION"; exit 0 ;;
         --changelog)
@@ -134,6 +137,8 @@ Options (par ordre alphabétique) :
   --list                       affiche l'environnement détecté et les modules de test retenus, sans rien exécuter
   --no-isolation               tests SANS bac à sable (par défaut, en root : sandbox.sh, système en lecture seule, données
                                du serveur cachées, processus et réseau privés)
+  --quick                      passe mawk seulement : sans les passes gawk et BusyBox (vérification courante avant un
+                               commit ; validation complète avant un déploiement : sans --quick)
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
                                échecs, avertissements) ; désactive couleurs et questions interactives
   -v, --verbose                détail de chaque vérification
@@ -327,8 +332,19 @@ if [[ -z "$JOBS" || "$JOBS" == "0" ]]; then
     (( JOBS < 1 )) && JOBS=1
 fi
 # 1.207: at most JOBS background jobs at the same time (ShellCheck, reruns of failed tests); "wait -n" frees one place.
+# 1.217: the passes running in the background (JOB_PIDS) are neither counted nor waited for here: "wait -n" on all the jobs could
+# take the exit code of a pass, which passe_bilan then never sees.
 attendre_place() {
-    while (( $(jobs -rp | wc -l) >= JOBS )); do wait -n 2>/dev/null || true; done
+    local -a autres=()
+    local p
+    while :; do
+        autres=()
+        for p in $(jobs -rp); do
+            case " ${JOB_PIDS[*]-} " in *" $p "*) ;; *) autres+=("$p") ;; esac
+        done
+        (( ${#autres[@]} >= JOBS )) || break
+        wait -n "${autres[@]}" 2>/dev/null || true
+    done
 }
 
 titre "1) Syntaxe"
@@ -416,7 +432,6 @@ HISTORIQUE_DUREES="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/rlq-admin-tools/test-
 # scratch) = all the modules again, as before.
 SONDE_AWK_DIR=$(mktemp -d); SONDE_AWK_LOG="$SONDE_AWK_DIR/awk-calls.log"; : > "$SONDE_AWK_LOG"
 STATS_DIR=$(mktemp -d); STATS_FICHIERS=()                    # 1.188: statistics of each pass (stats_runner.py), displayed at the end
-LANCEUR=(python3 -W ignore -m unittest)                         # fallback without stats_runner.py (old suite): same tests, without statistics
 # 1.216: each pass (and each rerun of a failed test) runs in sandbox.sh: the whole system read only, the data and configuration of
 # the server hidden (/etc/nginx, /etc/fail2ban, /etc/default, /var/log, /var/lib, /opt, /home, /root...), /tmp private, processes and
 # network private. A test can then neither read nor write anything of the real server, whatever its code. Root and unshare needed.
@@ -441,49 +456,48 @@ else
         ko "bac à sable indisponible sur ce serveur (unshare refusé) : tests NON isolés ; sans bac à sable : --no-isolation"
     fi
 fi
-PASSE=0
-for a in "${AWKS[@]}"; do
-    rc=0
-    nom=$(basename "$a"); nom=${nom#awk-}
-    awk_passe="$a"; MODULES_PASSE=("${MODULES[@]}")
+# 1.217: the passes as functions, so that the gawk and BusyBox passes can run AT THE SAME TIME as the mawk pass.
+# modules_de_sonde LOG: MODULES_PASSE and N_MODULES_SONDE from a probe log ("module|module.Class" per call of awk); false when the
+# log is empty or has "?" (awk called outside a known module): the pass then takes every module.
+modules_de_sonde() {
+    local log="$1" m classe
+    MODULES_PASSE=(); N_MODULES_SONDE=0
+    if [[ ! -s "$log" ]] || grep -q '^?' "$log"; then MODULES_PASSE=("${MODULES[@]}"); return 1; fi
+    # 1.207: only the test CLASSES that executed awk; the whole module when awk ran outside a test (setUpModule, setUpClass).
+    for m in "${MODULES[@]}"; do
+        grep -qF "$m|" "$log" || continue
+        N_MODULES_SONDE=$((N_MODULES_SONDE + 1))
+        if grep -qxF "$m|" "$log"; then MODULES_PASSE+=("$m"); continue; fi
+        while IFS= read -r classe; do MODULES_PASSE+=("$classe"); done \
+            < <(grep -F "$m|" "$log" | while IFS="|" read -r mod cl; do if [[ "$mod" == "$m" && -n "$cl" ]]; then printf "%s\n" "$cl"; fi; done | sort -u)
+    done
+    return 0
+}
+
+# passe_lancer AWK NAME JOBS MODULE...: starts a pass in the background, in ITS OWN session (setsid: the terminal's
+# Ctrl+C does not reach it, run-all's confirmation decides). Sets PASSE_PID and PASSE_SORTIE.
+passe_lancer() {
+    local awk_passe="$1" nom="$2" jobs="$3"
+    shift 3
+    local -a lanceur=(python3 -W ignore -m unittest)
     if [[ -r "$TESTS_DIR/stats_runner.py" ]]; then
         STATS_FICHIERS+=("$STATS_DIR/passe-${#STATS_FICHIERS[@]}-$nom.json")
-        LANCEUR=(python3 -W ignore "$TESTS_DIR/stats_runner.py" --run "${STATS_FICHIERS[-1]}" --jobs "$JOBS" --history "$HISTORIQUE_DUREES")
-        if (( PASSE == 0 && ${#AWKS[@]} > 1 )); then
-            # Wrapper named like the real awk (the tests display basename/realpath of TEST_AWK).
-            awk_passe="$SONDE_AWK_DIR/$(basename "$a")"
-            # shellcheck disable=SC2016  # $@ and ${RLQ_TEST_MODULE} are expanded by the wrapper, not here
-            # 1.207: "module|module.Class" (RLQ_TEST_CLASS of stats_runner.py 1.3; empty outside a test: the whole module)
-            printf '#!/bin/sh\nprintf "%%s|%%s\\n" "${RLQ_TEST_MODULE:-?}" "${RLQ_TEST_CLASS-}" >> "%s"\nexec "%s" "$@"\n' "$SONDE_AWK_LOG" "$a" > "$awk_passe"
-            chmod +x "$awk_passe"
-        elif (( PASSE > 0 )); then
-            if grep -q '^?' "$SONDE_AWK_LOG" || [[ ! -s "$SONDE_AWK_LOG" ]]; then
-                echo "  ${C_CYAN}[INFO]${C_RESET}  passe $nom : tous les modules (awk appelé hors d'un module connu pendant la première passe)"
-            else
-                # 1.207: only the test CLASSES that executed awk; the whole module when awk ran outside a test (setUpModule, setUpClass).
-                MODULES_PASSE=(); n_modules=0
-                for m in "${MODULES[@]}"; do
-                    grep -qF "$m|" "$SONDE_AWK_LOG" || continue
-                    n_modules=$((n_modules + 1))
-                    if grep -qxF "$m|" "$SONDE_AWK_LOG"; then MODULES_PASSE+=("$m"); continue; fi
-                    while IFS= read -r classe; do MODULES_PASSE+=("$classe"); done \
-                        < <(grep -F "$m|" "$SONDE_AWK_LOG" | while IFS="|" read -r mod cl; do if [[ "$mod" == "$m" && -n "$cl" ]]; then printf "%s\n" "$cl"; fi; done | sort -u)
-                done
-                echo "  ${C_CYAN}[INFO]${C_RESET}  passe $nom : $n_modules modules sur ${#MODULES[@]}, ${#MODULES_PASSE[@]} modules ou classes de tests (seuls ceux qui ont exécuté awk pendant la première passe)"
-            fi
-        fi
+        lanceur=(python3 -W ignore "$TESTS_DIR/stats_runner.py" --run "${STATS_FICHIERS[-1]}" --jobs "$jobs" --history "$HISTORIQUE_DUREES")
     fi
-    PASSE=$((PASSE + 1))
-    if (( ${#MODULES_PASSE[@]} == 0 )); then ok "tests sous $nom : aucun module n'exécute awk"; continue; fi
-    # The pass runs in ITS OWN session (setsid): the terminal's Ctrl+C does not reach it, run-all's confirmation decides (no -> the pass continues, without a false test).
-    sortie_passe=$(mktemp)
-    (cd "$TESTS_DIR" && TEST_AWK="$awk_passe" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid ${ISOLE[@]+"${ISOLE[@]}"} "${LANCEUR[@]}" "${MODULES_PASSE[@]}" -v >"$sortie_passe" 2>&1) &
-    JOB_PID=$!
+    PASSE_SORTIE=$(mktemp)
+    (cd "$TESTS_DIR" && TEST_AWK="$awk_passe" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid ${ISOLE[@]+"${ISOLE[@]}"} "${lanceur[@]}" "$@" -v >"$PASSE_SORTIE" 2>&1) &
+    PASSE_PID=$!
+    JOB_PIDS+=("$PASSE_PID")
+}
+
+# passe_bilan PID OUTPUT AWK NAME FIRST: waits for the pass, prints its result, reruns each failed test alone (confirmed or UNSTABLE).
+passe_bilan() {
+    local pid="$1" sortie_passe="$2" a="$3" nom="$4" premiere="$5" rc=0 res bilan id i ligne RERUN_DIR
+    local -a confirmes=() instables=() ids_echec=()
     while :; do
-        wait "$JOB_PID" && rc=0 || rc=$?
-        kill -0 "$JOB_PID" 2>/dev/null || break              # "wait" interrupted by the Ctrl+C question: the pass is still running, we wait for it again
+        wait "$pid" && rc=0 || rc=$?
+        kill -0 "$pid" 2>/dev/null || break                  # "wait" interrupted by the Ctrl+C question: the pass is still running, we wait for it again
     done
-    JOB_PID=""
     res=$(cat "$sortie_passe"); rm -f "$sortie_passe"
     bilan=$(printf '%s\n' "$res" | grep -E '^(Ran|OK|FAILED)' | tr '\n' ' ')
     if [[ $rc -eq 0 ]]; then ok "tests sous $nom : $bilan"; printf '%s\n' "$res" | detail
@@ -491,7 +505,6 @@ for a in "${AWKS[@]}"; do
         # Each failing test is rerun ALONE: confirmed failure (blocking), or UNSTABLE test - it passes only alone
         # (dependency on order or timing): reported, with its complete message kept in last-instable.log.
         # 1.207: the reruns go JOBS at the same time (they were one after the other: several minutes when many tests failed).
-        confirmes=(); instables=(); ids_echec=()
         mapfile -t ids_echec < <(printf '%s\n' "$res" | sed -nE 's/^(FAIL|ERROR): ([A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\).*/\2 \3/p' \
                  | awk '{ id = $2; if (id !~ ("\\." $1 "$")) id = id "." $1; print id }' | sort -u)
         RERUN_DIR=$(mktemp -d)
@@ -502,7 +515,7 @@ for a in "${AWKS[@]}"; do
                   : > "$RERUN_DIR/$i.ok"
               fi ) &
         done
-        wait
+        wait_reruns
         for i in "${!ids_echec[@]}"; do
             id="${ids_echec[$i]}"; [[ -z "$id" ]] && continue
             if [[ -e "$RERUN_DIR/$i.ok" ]]; then instables+=("$id"); else confirmes+=("$id"); fi
@@ -517,7 +530,7 @@ for a in "${AWKS[@]}"; do
         fi
         if (( ${#instables[@]} > 0 )); then
             {
-                echo "=== $(date '+%Y-%m-%d %H:%M:%S') — run-all.sh v$SCRIPT_VERSION — awk : $nom — $(hostname)"
+                echo "=== $(date '+%Y-%m-%d %H:%M:%S') - run-all.sh v$SCRIPT_VERSION - awk : $nom - $(hostname)"
                 for id in "${instables[@]}"; do
                     printf '%s\n' "$res" | awk -v t="${id##*.}" '/^(FAIL|ERROR): / { garde = index($0, t) > 0 } /^-{10,}$/ && garde && vu++ { garde = 0 } garde'
                 done
@@ -528,14 +541,104 @@ for a in "${AWKS[@]}"; do
         fi
     fi
     # Disabled tests: the real REASON, given by each test (-v: "... skipped 'reason'"), once per reason.
-    if [[ "$a" == "${AWKS[0]}" ]]; then
+    if [[ "$premiere" == 1 ]]; then
         while IFS= read -r ligne; do
             [[ -z "$ligne" ]] && continue
             skip "$ligne"
         done < <(printf '%s\n' "$res" | grep -oE "skipped '[^']*'" | sed -E "s/^skipped '(.*)'$/\1/" | sort | uniq -c \
                  | sed -E 's/^ *([0-9]+) (.*)$/\1 tests désactivés : \2/')
     fi
-done
+}
+# wait_reruns: waits for the reruns only (the passes still running in the background are not waited for here).
+wait_reruns() {
+    local p
+    for p in $(jobs -rp); do
+        case " ${JOB_PIDS[*]} " in *" $p "*) continue ;; esac
+        wait "$p" 2>/dev/null || true
+    done
+}
+
+# 1.217: --quick: the mawk pass only (checks before a commit); the full validation keeps every awk.
+if (( RAPIDE == 1 && ${#AWKS[@]} > 1 )); then
+    echo "  ${C_YELLOW}[ATTN]${C_RESET}  --quick : passes $(for a in "${AWKS[@]:1}"; do n=$(basename "$a"); printf '%s ' "${n#awk-}"; done)sautées (validation complète : sans --quick)"
+    AWKS=("${AWKS[0]}")
+fi
+
+# 1.217: the list of the modules that call awk is kept from one run to the next (probe of the first pass). With it, the other passes
+# start AT ONCE, beside the first one (half of JOBS each, at least 1); the modules found by the probe of this run and missing from
+# the kept list are tested afterwards, in a short complementary pass. Without the list (first run), the passes go one after the other.
+CACHE_SONDE="$(dirname "$HISTORIQUE_DUREES")/awk-modules.log"
+EN_MEME_TEMPS=0
+if (( ${#AWKS[@]} > 1 )) && [[ -r "$TESTS_DIR/stats_runner.py" && -s "$CACHE_SONDE" ]] && ! grep -q '^?' "$CACHE_SONDE" && (( $(nproc 2>/dev/null || echo 1) >= 4 )); then
+    EN_MEME_TEMPS=1
+fi
+JOBS_ANNEXE=$(( JOBS / 2 )); (( JOBS_ANNEXE < 1 )) && JOBS_ANNEXE=1
+
+# First pass (mawk): the probe wrapper records which modules call awk.
+nom0=$(basename "${AWKS[0]}"); nom0=${nom0#awk-}
+awk0="${AWKS[0]}"
+if (( ${#AWKS[@]} > 1 )); then
+    # Wrapper named like the real awk (the tests display basename/realpath of TEST_AWK).
+    awk0="$SONDE_AWK_DIR/$(basename "${AWKS[0]}")"
+    # shellcheck disable=SC2016  # $@ and ${RLQ_TEST_MODULE} are expanded by the wrapper, not here
+    # 1.207: "module|module.Class" (RLQ_TEST_CLASS of stats_runner.py 1.3; empty outside a test: the whole module)
+    printf '#!/bin/sh\nprintf "%%s|%%s\\n" "${RLQ_TEST_MODULE:-?}" "${RLQ_TEST_CLASS-}" >> "%s"\nexec "%s" "$@"\n' "$SONDE_AWK_LOG" "${AWKS[0]}" > "$awk0"
+    chmod +x "$awk0"
+fi
+passe_lancer "$awk0" "$nom0" "$JOBS" "${MODULES[@]}"
+PID0=$PASSE_PID; SORTIE0=$PASSE_SORTIE
+
+# Other passes beside it, from the kept list.
+PIDS_ANNEXES=(); SORTIES_ANNEXES=(); AWKS_ANNEXES=(); NOMS_ANNEXES=()
+if (( EN_MEME_TEMPS == 1 )); then
+    modules_de_sonde "$CACHE_SONDE" || true
+    MODULES_GARDES=("${MODULES_PASSE[@]}")
+    echo "  ${C_CYAN}[INFO]${C_RESET}  en même temps que $nom0 : passes $(for a in "${AWKS[@]:1}"; do n=$(basename "$a"); printf '%s ' "${n#awk-}"; done)($JOBS_ANNEXE tests en parallèle chacune, $N_MODULES_SONDE modules sur ${#MODULES[@]} ; liste de la dernière exécution : $CACHE_SONDE)"
+    for a in "${AWKS[@]:1}"; do
+        n=$(basename "$a"); n=${n#awk-}
+        passe_lancer "$a" "$n" "$JOBS_ANNEXE" "${MODULES_GARDES[@]}"
+        PIDS_ANNEXES+=("$PASSE_PID"); SORTIES_ANNEXES+=("$PASSE_SORTIE"); AWKS_ANNEXES+=("$a"); NOMS_ANNEXES+=("$n")
+    done
+fi
+
+passe_bilan "$PID0" "$SORTIE0" "${AWKS[0]}" "$nom0" 1
+if (( ${#AWKS[@]} > 1 )) && [[ -s "$SONDE_AWK_LOG" ]]; then
+    sort -u "$SONDE_AWK_LOG" > "$CACHE_SONDE.tmp" 2>/dev/null && mv -f "$CACHE_SONDE.tmp" "$CACHE_SONDE" 2>/dev/null || true
+fi
+
+if (( EN_MEME_TEMPS == 1 )); then
+    for i in "${!PIDS_ANNEXES[@]}"; do
+        passe_bilan "${PIDS_ANNEXES[$i]}" "${SORTIES_ANNEXES[$i]}" "${AWKS_ANNEXES[$i]}" "${NOMS_ANNEXES[$i]}" 0
+    done
+    # Modules or classes found by the probe of THIS run and missing from the kept list: tested now, under each other awk.
+    COMPLEMENT=()
+    if modules_de_sonde "$SONDE_AWK_LOG"; then
+        for m in "${MODULES_PASSE[@]}"; do
+            case " ${MODULES_GARDES[*]} " in *" $m "*) ;; *) COMPLEMENT+=("$m") ;; esac
+        done
+    else
+        COMPLEMENT=("${MODULES[@]}")
+    fi
+    if (( ${#COMPLEMENT[@]} > 0 )); then
+        echo "  ${C_CYAN}[INFO]${C_RESET}  passe complémentaire : ${#COMPLEMENT[@]} modules ou classes qui appellent awk depuis la dernière exécution"
+        for i in "${!AWKS_ANNEXES[@]}"; do
+            passe_lancer "${AWKS_ANNEXES[$i]}" "${NOMS_ANNEXES[$i]}" "$JOBS" "${COMPLEMENT[@]}"
+            passe_bilan "$PASSE_PID" "$PASSE_SORTIE" "${AWKS_ANNEXES[$i]}" "${NOMS_ANNEXES[$i]}" 0
+        done
+    fi
+else
+    for a in "${AWKS[@]:1}"; do
+        n=$(basename "$a"); n=${n#awk-}
+        if modules_de_sonde "$SONDE_AWK_LOG"; then
+            echo "  ${C_CYAN}[INFO]${C_RESET}  passe $n : $N_MODULES_SONDE modules sur ${#MODULES[@]}, ${#MODULES_PASSE[@]} modules ou classes de tests (seuls ceux qui ont exécuté awk pendant la première passe)"
+        else
+            echo "  ${C_CYAN}[INFO]${C_RESET}  passe $n : tous les modules (awk appelé hors d'un module connu pendant la première passe)"
+        fi
+        if (( ${#MODULES_PASSE[@]} == 0 )); then ok "tests sous $n : aucun module n'exécute awk"; continue; fi
+        passe_lancer "$a" "$n" "$JOBS" "${MODULES_PASSE[@]}"
+        passe_bilan "$PASSE_PID" "$PASSE_SORTIE" "$a" "$n" 0
+    done
+fi
 [[ -n "$BB_WRAP" ]] && rm -rf "$(dirname "$BB_WRAP")"
 rm -rf "$SONDE_AWK_DIR"
 # Filet de securite : repertoires temporaires des tests restes dans /tmp (test interrompu, processus tue...). Seuls

@@ -38,6 +38,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.182.20261216.114011 - run-all.sh 1.217: --quick, and the awk passes at the same time
+
+- Title: run-all.sh --quick runs the mawk pass only; without it, the gawk and BusyBox passes run beside the mawk pass.
+- Reason for the request: shorter runs of the suite (about 5 minutes less for a full run, about 5 minutes more saved with --quick).
+- Changes: see run-all.sh 1.217 and stats_runner.py 1.6.
+- Bugs fixed: none.
+- Guards and edge cases: see run-all.sh 1.217.
+- Checks performed: see run-all.sh 1.217.
+
 ### 1.181.20261216.112457 - nginx-log-audit.sh 2.161: missing translations and CHANGELOG entries 2.156 to 2.160
 
 - Title: the two failures of run-all.sh on odoo-dev (2026-12-16 10:49) are fixed.
@@ -15140,6 +15149,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## run-all.sh
 
+### 1.217.20261216.114011 - --quick (mawk pass only); the gawk and BusyBox passes run at the same time as the mawk pass
+
+- Title: new option --quick (key QUICK); the other awk passes start at once, beside the first one, from the list of the modules that call awk kept from the last run.
+- Reason for the request: a full run takes about 16 minutes on odoo-dev, of which 5 min 17 s for the gawk and BusyBox passes run after the mawk pass; a lighter check is needed before a commit.
+- Changes: the body of the pass loop becomes the functions modules_de_sonde, passe_lancer and passe_bilan; the probe of the first pass is kept in awk-modules.log, next to test-durations.json; with that list, at least 4 processors and stats_runner.py, the other passes start with the first one (JOBS / 2 tests in parallel each, at least 1); the modules found by the probe of this run and missing from the kept list are tested afterwards in a complementary pass; without the list (first run), the passes go one after the other as before. JOB_PIDS replaces JOB_PID (Ctrl+C stops every pass running). attendre_place counts and waits for the reruns only. Option --quick, key QUICK (config_defaut), help, doc/run-all.conf.example, lang/run-all.en.po.
+- Bugs fixed: none.
+- Guards and edge cases: "wait -n" no longer takes the exit code of a pass running in the background (it would have been lost for passe_bilan); a probe log with "?" (awk outside a known module) or no log: sequential passes with every module, as before; the probe list is written after the first pass only, atomically; --quick with a single awk changes nothing.
+- Checks performed: bash -n, ShellCheck 0.11.0 (0 warning); reduced copy of the suite (3 then 4 small modules, mawk and gawk, fake nproc 8): first run sequential, second run with the gawk pass beside the mawk pass, --quick (mawk only), a failure under gawk only in the parallel pass (detected, rerun alone, reported), a new module calling awk (complementary pass); test_i18n, test_conventions.
+- Action required: none. The first run after the update is still sequential (it writes the list); the next ones run the passes at the same time.
+
 ### 1.216.20261215.134303 - Each pass of the tests in a sandbox (sandbox.sh): nothing of the real server is read or written
 
 - Title: as root, each pass of the test suite and each rerun of a failed test runs in nginx-tools-tests/sandbox.sh; new option --no-isolation (key ISOLATION).
@@ -15399,6 +15418,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## nginx-tools-tests/stats_runner.py
+
+### 1.6.20261216.114011 - History of durations merged with the file as it is when saving
+
+- Title: save_history reads the history file again before writing it.
+- Reason for the request: run-all.sh 1.217 runs several passes at the same time; each one read the history at its start and wrote it back at its end, so the last pass erased the durations saved by the others.
+- Changes: save_history (history.update(load_history(path)) before the new durations).
+- Bugs fixed: none before run-all.sh 1.217 (one pass at a time).
+- Guards and edge cases: an unreadable file is still ignored (cache only); the write stays atomic (os.replace).
+- Checks performed: ruff (F, E9); runs of the reduced suite with two passes at the same time.
+- Action required: none.
 
 ### 1.5.20261209.222045 - A worker whose tests print on stdout is no longer reported "stopped without a result"
 
