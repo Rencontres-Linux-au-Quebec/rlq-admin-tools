@@ -346,6 +346,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.46.20261216.064822 - Change of the security scores in % at the top of the report
+
+- Reason for the request: the administrator wants to see at the start of the program whether each security score went up or down, in %, since the last run.
+- Changes: pve-security-audit.py: score_change() (new) returns the change beside a score ("-8 %", "+3 %"), empty when there is no previous run; render_scores() shows it for each machine and for the global score; render_report() takes the previous global score (previous_global); main() keeps the global score of each run under the key GLOBAL_SCORE_KEY ("global") in the scores file, next to the machines. Tests: nginx-tools-tests/test_pve_security_audit.py, new class DeltaPointages (3 tests).
+- Bugs fixed: none.
+- Guards and edge cases: no previous run, nothing is shown beside the score (no "+0 %" invented); a machine not reachable or not audited has no change; the global score is saved only when it can be computed; the machine keys always have two colons, so the key "global" cannot collide with them; the saved report keeps the same lines as before, the change is only added to the score lines.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; test_pve_security_audit (34 tests + 3 new), test_pve_security_audit_historique, _pointage, _couleurs, _pq; test_conventions (see the pull request).
+- Action required: none. The first run after the update shows no change; the next run shows the change since this one.
+
 ### 1.45.20261215.205528 - Pending updates from apt list; version shown once on screen
 
 - Reason for the request: the administrator compared the report with `apt list --upgradable` (21 packages, for example pve-manager 9.2.20 -> 9.3.1, qemu-server, zfsutils-linux) and the report showed only 2 pending updates. The version was also printed twice at the start of a run.
