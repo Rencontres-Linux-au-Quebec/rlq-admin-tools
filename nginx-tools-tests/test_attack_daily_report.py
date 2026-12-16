@@ -899,3 +899,44 @@ class GroupeOdooDuDossierHoraire(MinuterieHoraire):
         self.assertTrue(ok, message)
         self.assertEqual(appels, [])
         self.assertIn("ODOO_HTML_GROUP", message)
+
+
+class MinuterieQuotidienne(Base):
+    """0.16: --daily-enable et --daily-disable installent et retirent la minuterie de 23:59. systemctl est remplace par un faux."""
+
+    def setUp(self):
+        super().setUp()
+        self.appels = []
+        self.systemd = os.path.join(self.racine, "systemd")
+        os.makedirs(self.systemd)
+        self.patch = unittest.mock.patch.object(PROG, "SYSTEMD_DIR", self.systemd)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        super().tearDown()
+
+    def faux(self, *arguments):
+        self.appels.append(arguments)
+        return 0, ""
+
+    def test_activation_ecrit_les_deux_unites_a_2359(self):
+        ok, _message = PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok)
+        timer = open(os.path.join(self.systemd, "attack-daily-report-daily.timer"), encoding="utf-8").read()
+        service = open(os.path.join(self.systemd, "attack-daily-report-daily.service"), encoding="utf-8").read()
+        self.assertIn("OnCalendar=*-*-* 23:59:00", timer)
+        self.assertIn("ExecStart=/opt/outils/attack-daily-report.py --format html --html-odoo", service)
+        self.assertIn(("enable", "--now", "attack-daily-report-daily.timer"), self.appels)
+
+    def test_desactivation_supprime_les_unites(self):
+        PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        ok, _message = PROG.daily_timer(False, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok)
+        self.assertEqual(os.listdir(self.systemd), [])
+        self.assertIn(("disable", "--now", "attack-daily-report-daily.timer"), self.appels)
+
+    def test_echec_systemctl_signale(self):
+        ok, message = PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=lambda *a: (1, "unit broken"))
+        self.assertFalse(ok)
+        self.assertIn("unit broken", message)
