@@ -99,6 +99,15 @@ class ScanHttp429(EnvTest):
         vide = subprocess.run(["bash", "-c", code, "x", self.prog, "aucun verdict"], capture_output=True, text=True).stdout
         self.assertEqual(vide.strip(), "", "sans bloc Verdict : BANNIR, aucune proposition")
 
+    def test_periode_activite_dans_l_enquete(self):
+        # 2.159: --investigate shows the first and last request and the number of days with a request
+        self.add(acc("198.51.100.7", "16/Dec/2026", "07:00:00", "/a", 200),
+                 acc("198.51.100.7", "18/Dec/2026", "09:30:00", "/b", 200),
+                 acc("198.51.100.7", "18/Dec/2026", "11:45:00", "/c", 200))
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", "198.51.100.7", "--no-prompt"])
+        self.assertIn("Période d'activité : du 2026-12-16 07:00:00 au 2026-12-18 11:45:00", out, err)
+        self.assertIn("2 jour(s) avec des requêtes, 3 requête(s)", out)
+
 
 if __name__ == "__main__":
     unittest.main()

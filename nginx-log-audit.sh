@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.158.20261216.085628"
+readonly SCRIPT_VERSION="2.159.20261216.101346"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3119,6 +3119,30 @@ bloc_env_check() {
     done || true
 }
 
+# 2.159: first and last request of an address in the logs (site and catch-all, rotations included) and the number of distinct
+# days with a request, for --investigate: a visit of one day and an activity lasting for weeks do not call for the same decision.
+# Prints "debut<TAB>fin<TAB>jours<TAB>requetes" (dates as the logs write them), or nothing when the address has no request.
+periode_activite() {
+    local ip="$1"
+    lire_chrono /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* 2>/dev/null | awk -v ip="$ip" '
+        BEGIN { split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", M, " "); for (i = 1; i <= 12; i++) mois[M[i]] = sprintf("%02d", i) }
+        $1 == ip && match($0, /\[[0-9]+\/[A-Za-z]+\/[0-9]+:[0-9:]+/) {
+            s = substr($0, RSTART + 1, RLENGTH - 1)
+            if (!(substr(s, 4, 3) in mois)) next
+            cle = substr(s, 8, 4) mois[substr(s, 4, 3)] substr(s, 1, 2) substr(s, 13, 2) substr(s, 16, 2) substr(s, 19, 2)
+            n++
+            if (n == 1 || cle < premier) premier = cle
+            if (cle > dernier) dernier = cle
+            jours[substr(cle, 1, 8)] = 1
+        }
+        function fmt(c) { return substr(c, 1, 4) "-" substr(c, 5, 2) "-" substr(c, 7, 2) " " substr(c, 9, 2) ":" substr(c, 11, 2) ":" substr(c, 13, 2) }
+        END {
+            if (n == 0) exit
+            nj = 0; for (j in jours) nj++
+            printf "%s\t%s\t%d\t%d\n", fmt(premier), fmt(dernier), nj, n
+        }'
+}
+
 investigate_and_propose() {
     local rec="$1" src="$2" scope="${3:-dans la fenêtre analysée}"
     local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet
@@ -3138,6 +3162,15 @@ investigate_and_propose() {
     echo "  ▶ ${C_YELLOW}$ip${C_RESET} — $total requêtes $scope"
     if [[ -n "$INVESTIGATE_IP" ]]; then
         infos_reseau "$ip"
+        # 2.159: period of activity (first and last request, days with a request) in the logs read by the investigation
+        local per p_debut p_fin p_jours p_req
+        per=$(periode_activite "$ip" || true)
+        if [[ -n "$per" ]]; then
+            IFS=$'\t' read -r p_debut p_fin p_jours p_req <<< "$per"
+            echo "      Période d'activité : du $p_debut au $p_fin (heure des journaux) : $p_jours jour(s) avec des requêtes, $p_req requête(s)"
+        else
+            echo "      Période d'activité : aucune requête dans les journaux conservés"
+        fi
         vpn_lire "$ip"                                   # 2.75, 2.76: VPN, Tor, relay or hosting provider (information, outside the score)
         case "$VPN_TYPE" in
             Tor)     echo "      Type d'adresse : ${C_YELLOW}sortie Tor${C_RESET} (liste officielle du projet Tor${VPN_TOR_DATE:+ du $VPN_TOR_DATE}) — partagée par de nombreux utilisateurs anonymes" ;;
