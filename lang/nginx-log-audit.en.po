@@ -3712,3 +3712,96 @@ msgstr ", refused: "
 
 msgid ", servies (200) : "
 msgstr ", served (200): "
+
+msgid "Liste blanche : aucune correspondance"
+msgstr "White list: no match"
+
+msgid " (règles allow de nginx, IP de l'équipe, lieux protégés, adresses du serveur)"
+msgstr " (nginx allow rules, team addresses, protected places, addresses of the server)"
+
+msgid "la porte de nginx-log-audit.sh a refusé ce bannissement : fail2ban le liste dans son jail, mais aucun blocage n'a été appliqué au pare-feu"
+msgstr "the gate of nginx-log-audit.sh refused this ban: fail2ban lists it in its jail, but no block was applied in the firewall"
+
+msgid ") : derrière lui, de nombreux visiteurs"
+msgstr "): behind it, many visitors"
+
+msgid "nginx lit « "
+msgstr "nginx reads « "
+
+msgid "aucun en-tête"
+msgstr "no header"
+
+msgid " » et non « "
+msgstr " » and not « "
+
+msgid " » (en-tête de "
+msgstr " » (header of "
+
+msgid ") : il voit l'adresse du nœud du CDN ; --cdn ne prend en charge que cloudflare, la lecture de cet en-tête reste à configurer"
+msgstr "): it sees the address of the CDN node; --cdn only supports cloudflare, the reading of this header remains to be configured"
+
+msgid "CDN « "
+msgstr "CDN « "
+
+msgid " » : l'en-tête de l'adresse réelle est à vérifier dans sa configuration"
+msgstr " »: the header of the real address must be checked in its configuration"
+
+msgid "  Liste blanche : oui ("
+msgstr "  White list: yes ("
+
+msgid "  Liste blanche : non, comparée à "
+msgstr "  White list: no, compared to "
+
+msgid " adresse(s) de l'équipe, "
+msgstr " team address(es), "
+
+msgid " plage(s) de lieux protégés et "
+msgstr " protected place range(s) and "
+
+msgid " règle(s) allow de nginx"
+msgstr " nginx allow rule(s)"
+
+msgid "fail2ban : bannissement REFUSÉ par la porte de nginx-log-audit.sh ("
+msgstr "fail2ban: ban REFUSED by the gate of nginx-log-audit.sh ("
+
+msgid ") : aucun blocage appliqué"
+msgstr "): no block applied"
+
+msgid "  --scan-http429               scan de tous les journaux : adresses avec beaucoup de 429 ou de combinaisons de filtres, puis enquête complète (sans bannissement ni question)"
+msgstr "  --scan-http429               scan all the logs: addresses with many 429 or filter combinations, then full investigation (no ban, no question)"
+
+msgid "Avertissement : moins de 512 Mo libres dans /dev/shm, fichiers temporaires sur le disque."
+msgstr "Warning: less than 512 MB free in /dev/shm, temporary files on the disk."
+
+msgid " SCAN HTTP 429 : tous les journaux d'accès (rotations et .gz compris)"
+msgstr " SCAN HTTP 429: all the access logs (rotations and .gz included)"
+
+msgid "Adresses au-dessus des seuils : "
+msgstr "Addresses above the thresholds: "
+
+msgid " ; combinaisons de filtres : "
+msgstr "; filter combinations: "
+
+msgid " au plus)"
+msgstr " at most)"
+
+msgid "requêtes"
+msgstr "requests"
+
+msgid "au-delà du plafond ("
+msgstr "beyond the limit ("
+
+msgid "protégée : "
+msgstr "protected: "
+
+msgid "enquêtée"
+msgstr "investigated"
+
+msgid "Aucune adresse à enquêter."
+msgstr "No address to investigate."
+
+msgid "Enquête complète sur "
+msgstr "Full investigation of "
+
+msgid " adresse(s) (--investigate, sans question ni bannissement) :"
+msgstr " address(es) (--investigate, without question or ban):"

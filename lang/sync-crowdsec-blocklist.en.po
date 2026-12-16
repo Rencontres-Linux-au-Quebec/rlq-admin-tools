@@ -686,3 +686,18 @@ msgstr "installation failed for: "
 
 msgid " (apt refuse l'installation ; relancez avec --verbose, ou installez-les vous-même)"
 msgstr " (apt refused the installation; rerun with --verbose, or install them yourself)"
+
+msgid "                               clés : CRON_HOURS, LANGUAGE, MAX_DROP, MAX_RISE, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)"
+msgstr "                               keys: CRON_HOURS, LANGUAGE, MAX_DROP, MAX_RISE, MIN_IPS, SOURCE, STALE_DAYS, TOP, VERBOSE)"
+
+msgid "  --max-rise PCT               refuse une liste plus grande de PCT % que la dernière acceptée (défaut 100 ; 0 = pas de contrôle)"
+msgstr "  --max-rise PCT               refuse a list bigger by more than PCT % than the last one accepted (default 100; 0 = no check)"
+
+msgid " à la synchronisation précédente (hausse de plus de "
+msgstr " to the previous synchronization (rise of more than "
+
+msgid " %) - mise à jour ANNULÉE."
+msgstr " %) - update CANCELLED."
+
+msgid "Vérifiez la source, puis relancez avec --max-rise 0 si cette hausse est attendue. Aucun ipset n'a été modifié."
+msgstr "Check the source, then run again with --max-rise 0 if this rise is expected. No ipset was changed."

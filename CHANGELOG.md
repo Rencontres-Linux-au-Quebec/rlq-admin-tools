@@ -38,6 +38,22 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.175.20261216.082752 - Tests that read the real server fixed for the sandbox; missing translations and CHANGELOG entries
+
+- Title: the failures of run-all.sh on odoo-dev on 2026-12-16 (first run in sandbox.sh) are fixed.
+- Reason for the request: 17 failures and 2 errors under mawk, 4 failures under gawk.
+- Changes:
+  - nginx-tools-tests/test_nginx_backup.py: a fake nginx that accepts the configuration is first in PATH (archive_appliquer ran the REAL "nginx -t", which read the configuration of the server).
+  - nginx-tools-tests/test_odoo_sql_maint.py: PostgreSQL started with setpriv (no PAM) instead of su, which refuses the account when /etc/shadow is hidden.
+  - nginx-tools-tests/test_fail2ban_sshd_increment.py: the real fail2ban test copied /etc/fail2ban of the server; skipped when it is hidden (run-all.sh --no-isolation runs it).
+  - nginx-tools-tests/test_fail2ban_facettes.py: ENVIRONNEMENT line (odoo).
+  - nginx-tools-tests/test_refused_and_served.py: accepts the call of 2.149 (NGINX_TOOLS_BATCH_CACHE empty).
+  - nginx-log-audit.sh 2.155, nginx-hardening.sh 2.169, sync-crowdsec-blocklist.sh 1.47, odoo-update-module.sh 2.25: catalogue entries; app-log-live.py 1.273: APP_LOG_LIVE_MOUNTS; CHANGELOG entries 2.152, 2.153 (nginx-log-audit) and 2.168 (nginx-hardening) written in their sections.
+- Bugs fixed: see each program.
+- Guards and edge cases: no test reads the configuration of the server any more for these cases.
+- Checks performed: the failed modules again in sandbox.sh (OK, 3 skipped: fail2ban absent here).
+- Action required: run-all.sh on odoo-dev.
+
 ### 1.174.20261216.081715 - --scan-http429: scan of all the access logs, then full investigation of the candidates (nginx-log-audit.sh 2.154)
 
 - Title: new option --scan-http429 finds the addresses that sent many 429 or many combinations of filters in all the logs, then investigates them.
@@ -2741,6 +2757,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.273.20261216.082752 - APP_LOG_LIVE_MOUNTS: the list of mounts can be given (tests)
+
+- Title: mounted_filesystems() reads APP_LOG_LIVE_MOUNTS instead of /proc/mounts when it is set.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 failed test_194_tous_les_systemes_de_fichiers and test_194_export_ai_donnees_supplementaires: in the sandbox of the suite (sandbox.sh), "/" is mounted read only, and the program rightly leaves out read-only file systems. The tests depended on the disks of the machine.
+- Changes: mounted_filesystems (environment variable APP_LOG_LIVE_MOUNTS); nginx-tools-tests/test_app_log_live.py: both tests write their own mounts file.
+- Bugs fixed: symptom: "'/' not found in ['/root/.cache/rlq-admin-tools']". Diagnosis: the tests read the real /proc/mounts. Fix: a mounts file of the test.
+- Guards and edge cases: empty or unset variable: /proc/mounts, as before; an unreadable file: the same fallback list as before.
+- Checks performed: both tests in sandbox.sh (OK).
+- Action required: none.
 
 ### 1.272.20261215.215610 - Merge wait 20 s (was 12 s): nginx lines still out of order
 
@@ -8001,6 +8027,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-update-module.sh
 
+### 2.25.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
+
+- Title: the refusal of an invalid module name in an archive translated in English (lang/odoo-update-module.en.po).
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 failed test_catalogue_de_chaque_programme_bash for this program.
+- Changes: lang/odoo-update-module.en.po (1 entries); SCRIPT_VERSION. The code is unchanged.
+- Bugs fixed: symptom: with --lang en, these lines stayed in French. Diagnosis: the messages were added without their catalogue entries. Fix: entries added.
+- Guards and edge cases: none (catalogue only).
+- Checks performed: test_i18n (in sandbox.sh, OK).
+- Action required: none.
+
 ### 2.24.20261215.143512 - Module names from an archive are checked before any SQL query
 
 - Reason for the request: security audit of 2026-12-15 (finding F2): a module name taken from an archive was put into a psql query run as postgres under root.
@@ -8879,6 +8915,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.169.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
+
+- Title: the msmtp password path refusal and the journal command of the suggestions translated in English (lang/nginx-hardening.en.po).
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 failed test_catalogue_de_chaque_programme_bash for this program.
+- Changes: lang/nginx-hardening.en.po (2 entries); SCRIPT_VERSION. The code is unchanged.
+- Bugs fixed: symptom: with --lang en, these lines stayed in French. Diagnosis: the messages were added without their catalogue entries. Fix: entries added.
+- Guards and edge cases: none (catalogue only).
+- Checks performed: test_i18n (in sandbox.sh, OK).
+- Action required: none.
+
+### 2.168.20261215.210835 - fail2ban drops an address the gate did not block
+
+- Title: the generated actionban runs "fail2ban-client set JAIL unbanip IP" (5 s later, in the background) when nginx-log-audit.sh exits non-zero.
+- Reason for the request: fail2ban keeps a ban in its jail list even when its action fails, so addresses refused by the gate stayed listed without any firewall rule. Entry missing from this section until 2026-12-16 (test_changelog_plus_recent_en_premier, test_cdn_config).
+- Changes: actionban of nginx-gate-ban; nginx-tools-tests/test_fail2ban_levee_porte.py (4 tests).
+- Bugs fixed: symptom: system-hardening.sh step 8 listed banned addresses missing from the firewall. Diagnosis: refusal of the gate, ban kept by fail2ban. Fix: unbanip after a refusal, a timeout or an error.
+- Guards and edge cases: the unban runs only when nginx-log-audit.sh exits non-zero; a real block is never lifted.
+- Checks performed: test_fail2ban_levee_porte.
+- Action required: nginx-hardening.sh --update to rewrite the action.
 
 ### 2.167.20261215.145440 - Temporary journal path in the suggested commands: /root, not /tmp
 
@@ -11530,6 +11586,46 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.155.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
+
+- Title: the white list line of --investigate, the CDN header notes and the gate refusal messages translated in English (lang/nginx-log-audit.en.po).
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 failed test_catalogue_de_chaque_programme_bash for this program.
+- Changes: lang/nginx-log-audit.en.po (31 entries, 13 of them for --scan-http429 of 2.154); doc/en and doc/fr/nginx-log-audit.conf.example: --scan-http429 in the list of options; nginx-tools-tests/test_scan_http429.py: ENVIRONNEMENT line; SCRIPT_VERSION. The code is unchanged.
+- Bugs fixed: symptom: with --lang en, these lines stayed in French. Diagnosis: the messages were added without their catalogue entries. Fix: entries added.
+- Guards and edge cases: none (catalogue only).
+- Checks performed: test_i18n (in sandbox.sh, OK).
+- Action required: none.
+
+### 2.154.20261216.081715 - --scan-http429: scan of all the access logs, then investigation of the candidates
+
+- Title: new option --scan-http429 (pull request #703).
+- Reason for the request: entry written in the section of the suite (1.174.20261216.081715) only; added here on 2026-12-16 because test_changelog_plus_recent_en_premier compares this section with SCRIPT_VERSION. Full detail: that suite entry.
+- Changes: option --scan-http429 (DO_SCAN_HTTP429); nginx-tools-tests/test_scan_http429.py.
+- Bugs fixed: none.
+- Guards and edge cases: the option never bans and never asks a question.
+- Checks performed: see the suite entry.
+- Action required: none.
+
+### 2.153.20261216.080512 - ShellCheck SC2086 in the white list count of --investigate
+
+- Title: the counts of the white list line in ANALYSE ET RECOMMANDATION use quoted variables.
+- Reason for the request: ShellCheck reported SC2086 after 2.152. Entry written in the section of the suite (1.173) only; added here on 2026-12-16 because test_changelog_plus_recent_en_premier compares this section with SCRIPT_VERSION.
+- Changes: recommander: tr ' ' newline on a quoted variable for n_blanche and n_allow.
+- Bugs fixed: none in the output (lint only).
+- Guards and edge cases: none.
+- Checks performed: ShellCheck 0.11.0.
+- Action required: none.
+
+### 2.152.20261216.073054 - --investigate prints the white list result before its verdict
+
+- Title: the block ANALYSE ET RECOMMANDATION always says whether the address is in the white list, and what it was compared with.
+- Reason for the request: the operator asked that each investigation compare the address with the white list. Entry written in the section of the suite (1.172) only; added here on 2026-12-16.
+- Changes: recommander: line "Liste blanche : oui (reason)" or "Liste blanche : non, comparée à N adresse(s) de l'équipe, N plage(s) de lieux protégés et N règle(s) allow de nginx".
+- Bugs fixed: symptom: --investigate never stated whether the address was in the white list. Fix: the line above.
+- Guards and edge cases: the counts read TEAM_IPS, the protected places and the nginx allow rules already loaded by est_protegee.
+- Checks performed: see the suite entry 1.172.
+- Action required: none.
+
 ### 2.151.20261215.214715 - Manual ban: the whitelist check result is always printed
 
 - Title: the ban verification shows whether the address is on the whitelist, even when nothing matches
@@ -13042,6 +13138,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Current version. Earlier history archived outside the repository.
 
 ## sync-crowdsec-blocklist.sh
+
+### 1.47.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
+
+- Title: the help of --max-rise and its refusal message translated in English (lang/sync-crowdsec-blocklist.en.po).
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 failed test_catalogue_de_chaque_programme_bash for this program.
+- Changes: lang/sync-crowdsec-blocklist.en.po (5 entries); doc/conf-history/sync-crowdsec-blocklist.history regenerated (apps/_config.py --history: MAX_RISE in the templates, test_historique_contient_les_modeles_actuels); SCRIPT_VERSION. The code is unchanged.
+- Bugs fixed: symptom: with --lang en, these lines stayed in French. Diagnosis: the messages were added without their catalogue entries. Fix: entries added.
+- Guards and edge cases: none (catalogue only).
+- Checks performed: test_i18n (in sandbox.sh, OK).
+- Action required: none.
 
 ### 1.46.20261215.140020 - --max-rise: refuse a list that grows too much at once
 

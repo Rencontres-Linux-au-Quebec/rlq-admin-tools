@@ -1,3 +1,4 @@
+ENVIRONNEMENT = "odoo"   # filters odoo-facet-sweep and odoo-account-forms (Odoo servers)
 """Filtres fail2ban odoo-facet-sweep et odoo-account-forms : les regex doivent reconnaitre les lignes reelles du journal nginx.
 
 1.172 : les deux regex exigeaient la date entre crochets ; fail2ban-regex ne trouvait aucune ligne du journal de production.

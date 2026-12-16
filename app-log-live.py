@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.272.20261215.215610"
+__version__ = "1.273.20261216.082752"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1452,7 +1452,8 @@ def mounted_filesystems():
               "fusectl", "configfs", "autofs", "binfmt_misc", "rpc_pipefs", "overlay", "squashfs", "nsfs", "ramfs", "efivarfs", "fuse.lxcfs", "fuse.portal", "fuse.gvfsd-fuse"}
     res, devices = [], set()
     try:
-        with open("/proc/mounts", encoding="utf-8", errors="replace") as f:
+        # 1.273: APP_LOG_LIVE_MOUNTS replaces /proc/mounts (tests: the sandbox of the suite mounts "/" read only, and a test must not depend on the disks of the server)
+        with open(os.environ.get("APP_LOG_LIVE_MOUNTS") or "/proc/mounts", encoding="utf-8", errors="replace") as f:
             mounts = [line.split()[:4] for line in f if len(line.split()) >= 4]
     except OSError:
         mounts = [["", folder, "", "rw"] for folder in ("/", "/var/log", "/var/lib/postgresql", "/var/backups")]

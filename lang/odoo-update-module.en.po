@@ -1525,3 +1525,6 @@ msgstr "only the installation of new modules failed (log: "
 
 msgid "-installation.log) : pas de retour arrière, les modules mis à jour sont en service"
 msgstr "-installation.log): no rollback, the updated modules are in service"
+
+msgid " contient un module au nom invalide (lettres minuscules, chiffres et _, commence par une lettre)"
+msgstr " contains a module with an invalid name (lower-case letters, digits and _, starting with a letter)"

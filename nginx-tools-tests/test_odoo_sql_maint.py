@@ -43,6 +43,14 @@ class SansBase(unittest.TestCase):
         self.assertIn("EXPORT_DIR", out)
 
 
+def en_postgres(commande):
+    """The command line to run COMMAND as postgres. setpriv first: no PAM, so it works in sandbox.sh, where /etc/shadow is hidden
+    and "su" refuses the account (initdb failed there with exit code 1); su otherwise."""
+    if shutil.which("setpriv"):
+        return ["setpriv", "--reuid=postgres", "--regid=postgres", "--init-groups", "--reset-env", "sh", "-c", commande]
+    return ["su", "postgres", "-c", commande]
+
+
 @unittest.skipUnless(INITDB and shutil.which("psql") and shutil.which("pg_dump") and os.geteuid() == 0, "initdb, psql, pg_dump and root needed")
 class AvecPostgreSQL(unittest.TestCase):
     PORT = "55439"
@@ -54,7 +62,7 @@ class AvecPostgreSQL(unittest.TestCase):
         pg = pwd.getpwnam("postgres")
         os.chown(cls.d, pg.pw_uid, pg.pw_gid)
         bindir = os.path.dirname(INITDB)
-        su = lambda c: subprocess.run(["su", "postgres", "-c", c], check=True, capture_output=True, timeout=120)
+        su = lambda c: subprocess.run(en_postgres(c), check=True, capture_output=True, timeout=120, cwd=cls.d)
         su(f"{INITDB} -D {cls.d}/data -A trust -U odoo")
         su(f"{bindir}/pg_ctl -D {cls.d}/data -o '-p {cls.PORT} -k {cls.d} -c listen_addresses=' -l {cls.d}/log -w start")
         cls.psql("postgres", "CREATE DATABASE testdb;")
@@ -82,7 +90,7 @@ class AvecPostgreSQL(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        subprocess.run(["su", "postgres", "-c", f"{os.path.dirname(INITDB)}/pg_ctl -D {cls.d}/data -m immediate stop"], capture_output=True, timeout=60)
+        subprocess.run(en_postgres(f"{os.path.dirname(INITDB)}/pg_ctl -D {cls.d}/data -m immediate stop"), capture_output=True, timeout=60, cwd=cls.d)
         shutil.rmtree(cls.d, True)
 
     @classmethod

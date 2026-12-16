@@ -1521,13 +1521,18 @@ class AppLogLive(EnvTest):
         self.journal([werkzeug(PERSONNE, "/event"), werkzeug(DNS, "/boum", 500, delta=2 * 86400)])
         self.mock("journalctl", f'case "$*" in *" -g "*) cat {self.d}/history.txt;; *"-o cat"*|*short-unix*) exit 0;; *) cat {self.d}/stream.txt;; esac')
         sortie = os.path.join(self.d, "export194.md")
+        montages = os.path.join(self.d, "mounts")
+        with open(montages, "w", encoding="utf-8") as f:
+            f.write("/dev/sda1 / ext4 rw,relatime 0 0\n")
         rc, out, err = self.lancer("--advise", "7", "--export-ai", sortie, "--no-history", "--no-isp", "--no-presence", "--no-banned",
-                                   env_extra={"APP_LOG_LIVE_STATE_DIR": os.path.join(self.d, "etat"), "WEB_MONITOR_STATE_DIR": self.d})
+                                   env_extra={"APP_LOG_LIVE_STATE_DIR": os.path.join(self.d, "etat"), "WEB_MONITOR_STATE_DIR": self.d,
+                                              "APP_LOG_LIVE_MOUNTS": montages})
         self.assertEqual(rc, 0, err)
         with open(sortie, encoding="utf-8") as f:
             texte = f.read()
         self.assertNotIn("données supplémentaires non lues", texte)
         self.assertIn("## Adresses les plus actives avec leur User-Agent", texte)
+        # "/" comes from the mounts file of the test (APP_LOG_LIVE_MOUNTS, 1.273): sandbox.sh mounts the real "/" read only
         self.assertRegex(texte, r"- Disque / : [0-9.]+ Go libres sur [0-9.]+ Go \(\d+ %")
         self.assertRegex(texte, r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  500  /boum")                    # an error of another day carries its date
         self.assertIn("## Compteurs principaux (JSON)", texte)
@@ -5625,7 +5630,14 @@ class AppLogLive194(unittest.TestCase):
             self.assertIn('options.get("agents_wanted")', f.read())                                             # --advise does not follow the logs: its own switch
 
     def test_194_tous_les_systemes_de_fichiers(self):
-        disques = self.live.mounted_filesystems()
+        # 1.273: a mounts file of the test (APP_LOG_LIVE_MOUNTS), not the disks of the machine ("/" is read only in sandbox.sh)
+        with tempfile.TemporaryDirectory() as d:
+            montages = os.path.join(d, "mounts")
+            with open(montages, "w", encoding="utf-8") as f:
+                f.write(f"/dev/sda1 / ext4 rw,relatime 0 0\n/dev/sda1 /var/log ext4 rw 0 0\nproc /proc proc rw 0 0\n"
+                        f"/dev/sdb1 /media/cd iso9660 ro 0 0\n/dev/sdc1 {d} ext4 rw 0 0\n")
+            with unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_MOUNTS": montages}):
+                disques = self.live.mounted_filesystems()
         points = [d[0] for d in disques]
         self.assertIn("/", points)
         self.assertEqual(len(points), len(set(points)))
