@@ -22,7 +22,7 @@
 # --grep, --since and --until apply to the nginx lines only (the application stream is already filtered by journalctl).
 #
 # Order (1.2): the lines are merged by log time, the oldest first. A line is held for --wait seconds (APP_LOG_MERGE_WAIT,
-# 12 by default: nginx writes its access log by blocks every 10 s) before it is released, so that a line a stream delivers late,
+# 20 by default: nginx writes its access log by blocks every 10 s) before it is released, so that a line a stream delivers late,
 # within that time, still comes in its place.
 # No stream is waited for: a silent stream never holds back the others. A line without a time (Python traceback continuation)
 # takes the time of the previous line of its stream. Lines of the same second (nginx has no finer time) keep their arrival order.
@@ -44,9 +44,9 @@ import sys
 import threading
 import time
 
-__version__ = "1.3.20261215.151806"
+__version__ = "1.4.20261215.215610"
 
-WAIT_DEFAULT = float(os.environ.get("APP_LOG_MERGE_WAIT", "12"))       # seconds a line is held to be placed in time order (1.2; 1.3: 12, was 1.5)
+WAIT_DEFAULT = float(os.environ.get("APP_LOG_MERGE_WAIT", "20"))       # seconds a line is held to be placed in time order (1.2; 1.3: 12; 1.4: 20, nginx lines seen 14 to 17 s late)
 JOURNAL_PROGRAM = "http"                                               # program name of the nginx lines in the journal format (4 characters, like "odoo")
 
 # Journal prefix of "journalctl -o short-iso-precise" and of apps/_odoo_journal.py: 2026-10-29T21:52:03.123456-0400 ...
