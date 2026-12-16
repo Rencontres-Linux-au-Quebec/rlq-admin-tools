@@ -2832,6 +2832,23 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.278.20261216.150512 - Site activity on the status bar
+
+- Title: the status bar shows the activity of the site in the last minute (site activity=N %), next to the health state.
+- Reason for the request: the administrator asked for the activity percentage on the status bar too, not only in the dashboard (Ctrl-G).
+- Changes:
+  - app-log-live.py: StatusBar.pieces(activity=None) (new argument): a group "site activity=N %" after the health state; coloured green below 34 %, yellow below 67 %, red beyond (as the dashboard line). Without a value, nothing is added.
+  - app-log-live.py, status_line(): passes stats.activity_levels()["last"] (the last-minute percentage of 1.277).
+  - lang/app-log-live.fr.po: msgid "site activity" (French: "activité du site").
+  - nginx-tools-tests/test_app_log_live.py: test_278_activite_du_site_sur_la_barre_d_etat.
+- Bugs fixed:
+  - none.
+- Guards and edge cases handled:
+  - the group is absent when no value is given (other callers of the bar are unchanged); the bar keeps its order: health state first.
+- Checks performed:
+  - py_compile; test_278 and test_277; full test_app_log_live.py.
+- Action required from the user: none.
+
 ### 1.277.20261216.140436 - Site activity indicator in the dashboard (Ctrl-G)
 
 - Title: the dashboard shows the activity of the website: the last minute (bar and percent), the average of the last 10 minutes and the busiest minute.

@@ -4087,3 +4087,6 @@ msgstr "Pages retirées du site volontairement (aussi REMOVED_PAGES de la config
 
 msgid "  Site activity: {bar} {last} % (last minute) · last {minutes} min: {average} % on average · busiest minute {peak} % at {at}"
 msgstr "  Activité du site : {bar} {last} % (dernière minute) · {minutes} dernières min : {average} % en moyenne · minute la plus chargée {peak} % à {at}"
+
+msgid "site activity"
+msgstr "activité du site"

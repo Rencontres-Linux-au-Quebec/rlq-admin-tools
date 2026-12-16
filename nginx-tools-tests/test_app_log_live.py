@@ -1862,6 +1862,17 @@ class AppLogLive(EnvTest):
         self.assertIn("Activité du site", T(ligne_resume))
         self.assertNotIn("Activité du site", T(" ".join(ANSI.sub("", " ".join(st.summary([], (), "Test", 1))).split())))
 
+    def test_278_activite_du_site_sur_la_barre_d_etat(self):
+        """1.278 : le pourcentage d'activité de la dernière minute est sur la barre d'état (après la santé) ; sans valeur, rien n'est ajouté."""
+        live = self.module_live()
+        barre = live.StatusBar()
+        self.assertNotIn("activité du site", T(ANSI.sub("", barre.summary())))
+        texte = T("".join(t for t, _ in barre.pieces(activity=42)))
+        self.assertIn("activité du site=42 %", texte)
+        self.assertLess(texte.index("santé"), texte.index("activité du site"))
+        self.assertEqual(live.criticite(42, 34, 67), "33")
+        self.assertEqual(live.criticite(80, 34, 67), "31")
+
     def test_option_level_et_touches_1_a_9(self):
         """1.28 : --level N (1 à 9, refus des autres valeurs) ; touche 1 à 9 : tableau de bord à ce niveau."""
         r = subprocess.run(["python3", self.prog, "--level", "10", "--no-follow"], capture_output=True, text=True, timeout=30)
