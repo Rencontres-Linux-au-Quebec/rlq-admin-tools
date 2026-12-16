@@ -103,10 +103,13 @@ class ScanHttp429(EnvTest):
         # 2.159: --investigate shows the first and last request and the number of days with a request
         self.add(acc("198.51.100.7", "16/Dec/2026", "07:00:00", "/a", 200),
                  acc("198.51.100.7", "18/Dec/2026", "09:30:00", "/b", 200),
-                 acc("198.51.100.7", "18/Dec/2026", "11:45:00", "/c", 200))
+                 acc("198.51.100.7", "18/Dec/2026", "11:45:00", "/c", 404))
         rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", "198.51.100.7", "--no-prompt"])
         self.assertIn("Période d'activité : du 2026-12-16 07:00:00 au 2026-12-18 11:45:00", out, err)
         self.assertIn("2 jour(s) avec des requêtes, 3 requête(s)", out)
+        # 2.160: one line per day, with the status codes of that day
+        self.assertIn("2026-12-16 : 1 requête(s) (200 : 1)", out)
+        self.assertIn("2026-12-18 : 2 requête(s) (200 : 1, 404 : 1)", out)
 
 
 if __name__ == "__main__":

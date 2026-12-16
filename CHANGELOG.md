@@ -38,6 +38,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.180.20261216.101737 - --investigate shows the requests per day and their HTTP status codes (nginx-log-audit.sh 2.160)
+
+- Title: under the period of activity, --investigate prints one line per day with a request: the number of requests and the count of each HTTP status code.
+- Reason for the request: the period of activity alone does not show whether the requests of a day were pages served (200) or refusals (403, 404, 429).
+- Changes: nginx-log-audit.sh (2.160): periode_activite also prints one "J" line per (day, status) and the summary line is marked "S"; investigate_and_propose prints one line per day, sorted by date, with the codes sorted as text.
+- Bugs fixed: none.
+- Guards and edge cases: a status field that is not an HTTP code is shown as it is; an address without request keeps the single explicit line.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; nginx-tools-tests/test_scan_http429.py: test_periode_activite_dans_l_enquete extended (one day with 200, one day with 200 and 404).
+- Action required from the user: none.
 ### 1.179.20261216.101346 - --investigate shows the period of activity of the address (nginx-log-audit.sh 2.159)
 
 - Title: --investigate prints the first and the last request of the address and the number of days with a request.
