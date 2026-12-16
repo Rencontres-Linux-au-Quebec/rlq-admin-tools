@@ -38,6 +38,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.172.20261216.073054 - fail2ban facet and account-form filters match the real access log; --investigate shows the white list check
+
+- Title: the regexes of odoo-facet-sweep and odoo-account-forms matched no line of the real access log; --investigate (nginx-log-audit.sh 2.152) now prints the white list comparison before its verdict.
+- Reason for the request: on 2026-12-16 the jail odoo-facet-sweep showed "Total failed: 0" while 35.209.241.237 had sent 3,633 facet combinations (score 4/7). fail2ban-regex on the production log gave "Failregex: 0 total" although the installed file was identical to the repository. The operator also asked that the investigation report compare each address with the white list.
+- Changes:
+  - nginx/fail2ban/odoo-facet-sweep.filter.conf (1.36): both failregex lines: the bracketed date "\S+ \[[^\]]+\]" is replaced by "\S+ .*" before the method.
+  - nginx/fail2ban/odoo-account-forms.filter.conf: same change on the POST line.
+  - nginx-log-audit.sh (2.152): recommander, block ANALYSE ET RECOMMANDATION: new line "Liste blanche : oui (reason)" or "Liste blanche : non, compared to N team address(es), N protected place range(s) and N nginx allow rule(s)", printed before the verdict.
+  - nginx-tools-tests/test_fail2ban_facettes.py (new): sample lines with the documentation address 192.0.2.10 that must or must not match, no bracketed date left in any failregex line, and a real fail2ban-regex run when the tool is installed.
+  - doc/nginx-tools.version: 1.172.
+- Bugs fixed: symptom: jail odoo-facet-sweep counts nothing; fail2ban-regex reports 0 matched lines out of 29,051. Diagnosis: both regexes required the date between brackets, and that part never matched in fail2ban-regex; without it the same log gives 2,863 matches for the blog form and 2,404 for the tags form. The exact internal step of fail2ban that removes the brackets was not traced; the fix was checked with fail2ban-regex on the production log. Correction: the bracketed date is no longer part of the expression. Second symptom: --investigate never stated whether the address was in the white list.
+- Guards and edge cases: the method, the path and the tag separator (comma or %2C) are still required; normal pages and single filters must not match (tested); the ignoreregex for Meta, Google and Bing crawlers is unchanged; the white list check is informative and does not change the verdict engine, which already refused protected addresses.
+- Checks performed: nginx-tools-tests/test_fail2ban_facettes.py; test_fail2ban_porte.py; test_nginx_log_audit.py; bash -n nginx-log-audit.sh. Results are given in the pull request.
+- Action required from the user: (1) update nginx-hardening.sh (--update) or copy the two filters, then check with fail2ban-regex on the production log that both failregex lines match and that the jail counts (fail2ban-client status odoo-facet-sweep). (2) The copy in /etc/fail2ban/filter.d/odoo-facet-sweep.conf had been edited by hand: the update replaces it. (3) This change does not ban 35.209.241.237: that decision stays with the operator.
+
 ### 1.171.20261215.210835 - fail2ban drops an address the gate did not block (nginx-hardening.sh 2.168)
 
 - Title: when nginx-log-audit.sh does not block an address asked by a fail2ban jail, the address is removed from the jail list.
