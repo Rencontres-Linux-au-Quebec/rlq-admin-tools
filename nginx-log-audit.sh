@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.153.20261216.080512"
+readonly SCRIPT_VERSION="2.154.20261216.081715"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -205,6 +205,7 @@ LAST_HOURS=""
 BAN_IP=""
 UNBAN_IP=""
 DO_BAN_SQLI=0
+DO_SCAN_HTTP429=0                # 2.154: --scan-http429
 NO_LOOKUP=0                # --no-lookup (2.60) : --ban-sqli sans requête DNS ni RDAP (les journaux seulement)
 BAN_REASON=""
 DO_BAN_HISTORY=0
@@ -251,6 +252,8 @@ PAGE_BURST=8
 F2B_REPEAT_BANS=3           # 2.140: fail2ban bans of one address (fail2ban.log and rotations) from which recidivism adds 1 to the score (0: off)
 SCRIPT_SWEEP=10              # 2.109: distinct script files (.php, .asp, .jsp, .cgi) not served (not 2xx) from one address: strong sign from this number
 ACCOUNT_FORM_POSTS=5         # 2.102: sendings of the password reset / sign-up forms from one address: strong sign from this number
+SCAN_HTTP429_MIN=20           # 2.154: --scan-http429: 429 of one address from which it is a candidate (and filter combinations, FACET_SWEEP_N)
+SCAN_HTTP429_MAX=10           # 2.154: --scan-http429: at most this many addresses investigated
 FACET_SWEEP_N=60             # 2.102: combinations of filters of a listing from one address: sign from this number (strong sign from 5 times)
 PARALLEL_THRESHOLD=5
 UA_ROTATION_THRESHOLD=2
@@ -327,6 +330,7 @@ while [[ $# -gt 0 ]]; do
         --init-all) echo "WARNING: '--init-all' is deprecated, use --history-all" >&2; DO_INIT_ALL=1; shift ;;   # 2.142: old name
         --ban) BAN_IP="${2:-}"; shift 2 ;;
         --ban-sqli) DO_BAN_SQLI=1; shift ;;
+        --scan-http429) DO_SCAN_HTTP429=1; shift ;;   # 2.154
         --unban) UNBAN_IP="${2:-}"; shift 2 ;;
         --reason) BAN_REASON="${2:-}"; shift 2 ;;
         --reason=*) BAN_REASON="${1#--reason=}"; shift ;;
@@ -451,6 +455,7 @@ Options (par ordre alphabétique) :
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
   --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
+  --scan-http429               scan de tous les journaux : adresses avec beaucoup de 429 ou de combinaisons de filtres, puis enquête complète (sans bannissement ni question)
   --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
   --sort                       avec --table : tri par score, date, ip ou verdict (défaut : score)
   --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
@@ -2591,6 +2596,70 @@ champ_ctx() {
     awk -F'\037' -v ip="$1" -v n="$2" '$1 == ip { print $n; exit }' "$sqli_ctx" 2>/dev/null || true
 }
 
+# --- --scan-http429 (2.154): one pass over ALL the access logs (rotations and .gz), merged in RAM under /dev/shm; the addresses with many
+# 429 or many combinations of filters are then investigated in full (--investigate, --no-prompt). Never bans, never asks a question.
+if [[ "$DO_SCAN_HTTP429" == "1" ]]; then
+    scan_dir=""
+    free_shm=$(df -B1 --output=avail /dev/shm 2>/dev/null | tail -1 | tr -d ' ')
+    if [[ -d /dev/shm && "$free_shm" =~ ^[0-9]+$ ]] && (( free_shm > 536870912 )); then
+        scan_dir=$(mktemp -d /dev/shm/nginx-log-audit-scan.XXXXXX)
+    else
+        echo "Avertissement : moins de 512 Mo libres dans /dev/shm, fichiers temporaires sur le disque." >&2
+        scan_dir=$(mktemp -d)
+    fi
+    scan_merged="$scan_dir/access.merged"
+    scan_cands="$scan_dir/candidates.tsv"
+    echo "=============================================================="
+    echo " SCAN HTTP 429 : tous les journaux d'accès (rotations et .gz compris)"
+    echo "=============================================================="
+    merge_all_rotations "${ACCESS_GLOB:-$ACCESS_LOG}" "$scan_merged"
+    awk -F'"' -v seuil_429="$SCAN_HTTP429_MIN" -v seuil_facette="$FACET_SWEEP_N" '
+        NF < 3 { next }
+        {
+            split($1, a, " "); ip = a[1]
+            split($2, r, " "); split($3, s, " ")
+            tot[ip]++
+            if (s[1] == "429") n429[ip]++
+            if (r[1] == "GET" && (r[2] ~ /\/blog\/tag\/[^\/?]+(,|%2[Cc])/ || r[2] ~ /[?&]tags=(\[|%5[Bb])[^&]*(,|%2[Cc])/)) nfacet[ip]++
+        }
+        END {
+            for (ip in tot)
+                if (n429[ip] + 0 >= seuil_429 || nfacet[ip] + 0 >= seuil_facette)
+                    printf "%d\t%s\t%d\t%d\t%d\n", n429[ip] + nfacet[ip], ip, tot[ip], n429[ip] + 0, nfacet[ip] + 0
+        }' "$scan_merged" | sort -t "$(printf '\t')" -k1,1nr > "$scan_cands"
+    n_cands=$(wc -l < "$scan_cands" | tr -d ' ')
+    echo
+    echo "Adresses au-dessus des seuils : $n_cands (429 : $SCAN_HTTP429_MIN ; combinaisons de filtres : $FACET_SWEEP_N ; enquête : $SCAN_HTTP429_MAX au plus)"
+    printf '  %-40s %12s %8s %14s  %s\n' "IP" "requêtes" "429" "combinaisons" "statut"
+    cands=()
+    while IFS=$'\t' read -r _score ip tot n429 nfac; do
+        [[ -n "$ip" ]] || continue
+        if (( ${#cands[@]} >= SCAN_HTTP429_MAX )); then
+            printf '  %-40s %12s %8s %14s  %s\n' "$ip" "$tot" "$n429" "$nfac" "au-delà du plafond ($SCAN_HTTP429_MAX)"
+            continue
+        fi
+        prot=$(protected_ip_reason "$ip" 2>/dev/null | head -1) || true
+        if [[ -n "$prot" ]]; then
+            printf '  %-40s %12s %8s %14s  %s\n' "$ip" "$tot" "$n429" "$nfac" "protégée : $prot"
+        else
+            cands+=("$ip")
+            printf '  %-40s %12s %8s %14s  %s\n' "$ip" "$tot" "$n429" "$nfac" "enquêtée"
+        fi
+    done < "$scan_cands"
+    rm -rf "$scan_dir"
+    if (( ${#cands[@]} == 0 )); then
+        echo
+        echo "Aucune adresse à enquêter."
+        exit 0
+    fi
+    echo
+    echo "Enquête complète sur ${#cands[@]} adresse(s) (--investigate, sans question ni bannissement) :"
+    inv_args=(--investigate "${cands[@]}" --no-prompt)
+    [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && inv_args=("$ENV" "${inv_args[@]}")
+    [[ -n "$APP_FORCE" ]] && inv_args+=(--app "$APP_FORCE")
+    [[ "$VERBOSE" == "1" ]] && inv_args+=(--verbose)
+    exec bash "$SELF_PATH" "${inv_args[@]}"
+fi
 if [[ "$DO_BAN_SQLI" == "1" ]]; then
     if [[ "$EUID" -ne 0 ]]; then
         echo "ERREUR: --ban-sqli nécessite root (sudo)." >&2
