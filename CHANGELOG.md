@@ -336,6 +336,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.45.20261215.205528 - Pending updates from apt list; version shown once on screen
+
+- Reason for the request: the administrator compared the report with `apt list --upgradable` (21 packages, for example pve-manager 9.2.20 -> 9.3.1, qemu-server, zfsutils-linux) and the report showed only 2 pending updates. The version was also printed twice at the start of a run.
+- Changes: pve-security-audit.py: APT_LIST_UPGRADABLE (`apt list --upgradable`) and APT_LIST_RE (new); parse_apt_list() (new) reads that list; merge_pending() (new) adds to it the packages of the `apt-get -s upgrade` simulation that the list does not show; collect() uses both. render_report() output on screen no longer repeats the name and version line (the saved report keeps it). The first line of every run (`pve-security-audit.py vX`, on the error output) is unchanged, as the common convention requires. Tests: nginx-tools-tests/test_pve_security_audit.py, new class AptListeMiseAJour (4 tests).
+- Bugs fixed: symptom: the report announced 2 pending updates (proxmox-widget-toolkit and tailscale) while apt list --upgradable showed 21. Diagnosis: `apt-get -s upgrade` does not simulate the packages that need new dependencies (pve-manager, qemu-server, ...): APT keeps them back, so they never appear as "Inst" lines. Fix: the list of apt list --upgradable is the source, the simulation completes it. Symptom: the version appeared on two lines at the start of the report. Diagnosis: the run prints the name and version line on the error output, then the report repeats it on the output. Fix: the repeated line is removed from the screen only.
+- Guards and edge cases: packages seen only by the simulation are kept; a package in both lists is counted once; a security update is recognised by "security" in the suite name (stable-security); the regex only matches lines of the form "name/suite version arch [upgradable from: old]", the apt warning line "WARNING: apt does not have a stable CLI interface" is ignored; the saved report and its mail keep the version line.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; test_pve_security_audit (34 tests), test_pve_security_audit_historique, _pointage, _couleurs, _pq (6, 6, 5, 3 tests), test_conventions (first line of each run, version once, changelog order). Not run here: a real apt-get update and upgrade on the Proxmox host.
+- Action required from the user: the security score of the host now counts all the pending updates, at 1 point each as before (21 updates: -21 points instead of -2). The score falls for that reason only. Action required: none otherwise; apply the updates with `pve-security-audit.py --full-upgrade` or `apt full-upgrade` when you decide to.
+
 ### 1.44.20261215.134955 - BigBlueButton installer pinned and checked; private folders for Trivy
 
 - Reason for the request: security audit of rlq-admin-tools (2026-12-15). The BigBlueButton installer ran as root from a moving branch, without any check, and Trivy wrote fixed names in /tmp as root.
