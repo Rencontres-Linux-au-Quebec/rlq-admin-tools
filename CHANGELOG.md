@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.174.20261216.081715 - --scan-http429: scan of all the access logs, then full investigation of the candidates (nginx-log-audit.sh 2.154)
+
+- Title: new option --scan-http429 finds the addresses that sent many 429 or many combinations of filters in all the logs, then investigates them.
+- Reason for the request: after the incident of 2026-12-16 (35.209.241.237), the same kind of crawler could be active from other addresses; the operator asked for one command that scans the whole history and investigates the suspects.
+- Changes: nginx-log-audit.sh (2.154): new option --scan-http429 (DO_SCAN_HTTP429); one pass over all the access logs (rotations and .gz, through merge_all_rotations) into a temporary file under /dev/shm (fallback to the disk when less than 512 MB are free); awk counts per address the 429, the combinations of filters (same rules as the 2.102 counters) and the requests; candidates are the addresses with 429 + combinations at least 20 (SCAN_HTTP429_MIN) or combinations at least FACET_SWEEP_N; protected addresses (team, server, private network, protected places, nginx allow rules) are listed but never investigated; at most 10 addresses (SCAN_HTTP429_MAX); then exec of --investigate IP... --no-prompt. Help line added. Completions regenerated (completions/bash, completions/zsh).
+- Bugs fixed: none.
+- Guards and edge cases: the option never bans and never asks a question (--no-prompt); no candidate prints "Aucune adresse à enquêter." and exits 0; the temporary directory is removed before the investigation starts.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; the awk part was checked on a sample (only the address above the thresholds is selected); nginx-tools-tests/test_scan_http429.py (help, selection, protected address, no ban, empty case) and test_completions.
+- Action required from the user: run nginx-log-audit.sh --scan-http429 on the server; it reads every access log, so it can take a few minutes (each candidate is investigated in turn, about 15 to 30 s each).
+
 ### 1.173.20261216.080512 - ShellCheck SC2086 in the white list count of --investigate (nginx-log-audit.sh 2.153)
 
 - Title: the two counts of the white list line in ANALYSE ET RECOMMANDATION no longer leave variables unquoted.
