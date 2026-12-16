@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.164.20261216.135704"
+readonly SCRIPT_VERSION="2.165.20261216.152501"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3227,7 +3227,7 @@ investigate_and_propose() {
                 | awk -F'\t' '
                     function vider() { if (jour != "") printf "        %s : %d requête(s) (%s)\n", jour, total, codes }
                     $1 != jour { vider(); jour = $1; total = 0; codes = "" }
-                    { total += $3; codes = codes (codes == "" ? "" : ", ") $2 " : " $3 }
+                    { total += $3; codes = codes (codes == "" ? "" : ", ") $2 " = " $3 }
                     END { vider() }'
         else
             echo "      Période d'activité : aucune requête dans les journaux conservés"
