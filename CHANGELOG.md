@@ -38,6 +38,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.179.20261216.101346 - --investigate shows the period of activity of the address (nginx-log-audit.sh 2.159)
+
+- Title: --investigate prints the first and the last request of the address and the number of days with a request.
+- Reason for the request: to decide between a ban and no ban, the operator needs to know whether the address was active for one day or for weeks.
+- Changes: nginx-log-audit.sh (2.159): new function periode_activite (site and catch-all logs, rotations included, read with lire_chrono; the dates are compared in the order of the logs); --investigate prints one line after the owner of the address block: "Période d'activité : du ... au ... (heure des journaux) : N jour(s) avec des requêtes, M requête(s)". Without any request: "aucune requête dans les journaux conservés". The scan, --ban and the verdicts are unchanged.
+- Bugs fixed: none.
+- Guards and edge cases: the month names outside the English abbreviations are ignored; the dates are shown in the clock of the logs (the UTC offset is not converted); an address without request prints the explicit line; the function is only called by --investigate.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; nginx-tools-tests/test_scan_http429.py: new test test_periode_activite_dans_l_enquete (two days, three requests).
+- Action required from the user: none. Note: the log reading adds one pass over the logs per investigated address.
 ### 1.178.20261216.085628 - Verdict LAISSER À CROWDSEC for an address already in the CrowdSec list (nginx-log-audit.sh 2.158)
 
 - Title: an address already blocked by the CrowdSec community list no longer gets the verdict BANNIR, so no ban is proposed by --investigate, --ban or --scan-http429.
