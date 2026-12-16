@@ -38,6 +38,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.176.20261216.083959 - --scan-http429 asks for each ban one by one (nginx-log-audit.sh 2.156)
+
+- Title: after the investigation of the candidates, --scan-http429 shows a verdict summary, then offers each BANNIR address in turn; no ban without its own confirmation.
+- Reason for the request: the 2.154 scan only printed the commands at the end; the operator wants to be asked at the end and to run them one by one.
+- Changes: nginx-log-audit.sh (2.156): the scan no longer replaces itself with a multi-address --investigate; each candidate is investigated in turn with --no-prompt, its verdict is read from its output (ANSI colours removed), a summary table is printed; in an interactive terminal (without --no-prompt) each BANNIR address is then passed to --ban with --reason "scan --scan-http429" (the ban checks the white list and the gate again and asks its own [o/N] question); without a terminal or with --no-prompt, the commands are printed one per line. The per-address outputs and the verdict list are kept in the temporary directory under /dev/shm, removed at the end.
+- Bugs fixed: none.
+- Guards and edge cases: no candidate: unchanged message; no BANNIR verdict: "Aucun bannissement recommandé." and exit 0; an investigation that gives no verdict is listed as "(enquête incomplète)" and is never banned.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; the verdict parsing and the command list were checked on sample text; nginx-tools-tests/test_scan_http429.py updated.
+- Action required from the user: run nginx-log-audit.sh --scan-http429 from a terminal; answer [o/N] for each BANNIR address. Lifting bans (LEVER) is not offered by this option.
 ### 1.175.20261216.082752 - Tests that read the real server fixed for the sandbox; missing translations and CHANGELOG entries
 
 - Title: the failures of run-all.sh on odoo-dev on 2026-12-16 (first run in sandbox.sh) are fixed.

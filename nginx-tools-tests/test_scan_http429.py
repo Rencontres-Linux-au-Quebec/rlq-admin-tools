@@ -62,7 +62,9 @@ class ScanHttp429(EnvTest):
         self.assertNotIn("198.51.100.8", out, "une adresse sous les seuils ne doit pas apparaître")
         self.assertIn("127.0.0.1", out)
         self.assertIn("protégée", out)
-        self.assertIn("Enquête complète sur 1 adresse(s)", out)
+        self.assertIn("Enquête 1/1 : 198.51.100.7", out)
+        self.assertIn("SYNTHÈSE DES 1 ADRESSES ENQUÊTÉES", out)
+        self.assertNotIn("nginx-log-audit.sh --ban", out.split("SYNTHÈSE")[0], "aucune commande avant la synthèse")
 
     def test_aucun_bannissement_pendant_le_scan(self):
         self.add(*(acc("198.51.100.7", "16/Dec/2026", f"07:0{i}:00", f"/event/x/track?tags=[{i},+2]", 429) for i in range(25)))

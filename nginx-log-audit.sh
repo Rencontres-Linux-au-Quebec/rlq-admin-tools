@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.155.20261216.082752"
+readonly SCRIPT_VERSION="2.156.20261216.083959"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2646,19 +2646,61 @@ if [[ "$DO_SCAN_HTTP429" == "1" ]]; then
             printf '  %-40s %12s %8s %14s  %s\n' "$ip" "$tot" "$n429" "$nfac" "enquêtée"
         fi
     done < "$scan_cands"
-    rm -rf "$scan_dir"
     if (( ${#cands[@]} == 0 )); then
+        rm -rf "$scan_dir"
         echo
         echo "Aucune adresse à enquêter."
         exit 0
     fi
     echo
-    echo "Enquête complète sur ${#cands[@]} adresse(s) (--investigate, sans question ni bannissement) :"
-    inv_args=(--investigate "${cands[@]}" --no-prompt)
-    [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && inv_args=("$ENV" "${inv_args[@]}")
-    [[ -n "$APP_FORCE" ]] && inv_args+=(--app "$APP_FORCE")
-    [[ "$VERBOSE" == "1" ]] && inv_args+=(--verbose)
-    exec bash "$SELF_PATH" "${inv_args[@]}"
+    # 2.155: each candidate is investigated in turn (--investigate, --no-prompt: the investigation itself never asks or bans); the verdict
+    # of each is read from its output (ANSI colours removed); then the BANNIR verdicts are offered one by one, each with the --ban confirmation.
+    verdicts="$scan_dir/verdicts.tsv"
+    : > "$verdicts"
+    n_inv=${#cands[@]}; i_inv=0
+    for ip in "${cands[@]}"; do
+        i_inv=$((i_inv + 1))
+        echo
+        echo "Enquête $i_inv/$n_inv : $ip (--investigate, sans question ni bannissement)"
+        inv_args=(--investigate "$ip" --no-prompt)
+        [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && inv_args=("$ENV" "${inv_args[@]}")
+        [[ -n "$APP_FORCE" ]] && inv_args+=(--app "$APP_FORCE")
+        [[ "$VERBOSE" == "1" ]] && inv_args+=(--verbose)
+        bash "$SELF_PATH" "${inv_args[@]}" 2>&1 | tee "$scan_dir/$ip.txt" > /dev/null || true
+        verdict=$(sed 's/\x1b\[[0-9;]*m//g' "$scan_dir/$ip.txt" | sed -n 's/^  Verdict : //p' | head -1)
+        printf '%s\t%s\n' "$ip" "${verdict:-(enquête incomplète)}" >> "$verdicts"
+    done
+    echo
+    echo "=============================================================="
+    echo " SYNTHÈSE DES $n_inv ADRESSES ENQUÊTÉES (scan --scan-http429)"
+    echo "=============================================================="
+    printf '  %-40s %s\n' "IP" "Verdict"
+    while IFS=$'\t' read -r ip verdict; do printf '  %-40s %s\n' "$ip" "$verdict"; done < "$verdicts"
+    ban_list=$(awk -F'\t' '$2 == "BANNIR" { print $1 }' "$verdicts")
+    if [[ -z "$ban_list" ]]; then
+        rm -rf "$scan_dir"
+        echo
+        echo "Aucun bannissement recommandé."
+        exit 0
+    fi
+    echo
+    if [[ -t 0 && "$NO_PROMPT" != "1" ]]; then
+        # one address at a time: --ban checks the white list and the gate again, and asks its own [o/N] question
+        n_ban=$(printf '%s\n' "$ban_list" | grep -c . || true); i_ban=0
+        while IFS= read -r ban_ip <&3; do
+            i_ban=$((i_ban + 1))
+            echo "Bannissement $i_ban/$n_ban : nginx-log-audit.sh --ban $ban_ip (demande de confirmation ci-dessous)"
+            ban_args=(--ban "$ban_ip" --reason "scan --scan-http429")
+            [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && ban_args=("$ENV" "${ban_args[@]}")
+            bash "$SELF_PATH" "${ban_args[@]}" || true
+            echo
+        done 3<<< "$ban_list"
+    else
+        echo "Commandes à lancer, une par une (chacune vérifie de nouveau et demande confirmation) :"
+        while IFS= read -r ban_ip; do printf '  nginx-log-audit.sh --ban %s\n' "$ban_ip"; done <<< "$ban_list"
+    fi
+    rm -rf "$scan_dir"
+    exit 0
 fi
 if [[ "$DO_BAN_SQLI" == "1" ]]; then
     if [[ "$EUID" -ne 0 ]]; then
