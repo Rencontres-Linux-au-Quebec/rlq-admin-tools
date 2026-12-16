@@ -492,6 +492,7 @@ class Recommandations(Base):
         recurrent = [c for c in self.conseils(components=("postgresql",)) if c["title"] == "Erreurs PostgreSQL recurrentes"][0]
         self.assertTrue(all("zgrep" in c and "*.log*" in c for c in recurrent["commands"]))
 
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -879,3 +880,22 @@ class MinuterieHoraire(Base):
         self.assertTrue(args.hourly_enable)
         self.assertFalse(args.hourly_disable)
 
+
+class GroupeOdooDuDossierHoraire(MinuterieHoraire):
+    """0.14: --hourly-enable donne le dossier horaire au groupe d'Odoo (lisible par le module Odoo), sans root dans le test."""
+
+    def test_groupe_applique_au_dossier(self):
+        appels = []
+        with unittest.mock.patch.object(PROG.os, "chown", lambda chemin, uid, gid: appels.append((chemin, uid, gid))):
+            ok, message = PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux, group=("odoo", 1234))
+        self.assertTrue(ok, message)
+        self.assertIn((self.dossier, 0, 1234), appels)
+        self.assertIn("group odoo", message)                       # the language of the messages depends on the test environment
+
+    def test_sans_groupe_le_dossier_reste_root(self):
+        appels = []
+        with unittest.mock.patch.object(PROG.os, "chown", lambda chemin, uid, gid: appels.append((chemin, uid, gid))):
+            ok, message = PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok, message)
+        self.assertEqual(appels, [])
+        self.assertIn("ODOO_HTML_GROUP", message)

@@ -883,6 +883,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.14.20261215.225814 - --hourly-enable gives the hourly folder the group of Odoo
+
+- Title: the hourly reports are readable by the Odoo module (Settings > RLQ > Attack report (hourly))
+- Reason for the request: the hourly reports are to be shown in Odoo, in the same menu as the daily report. The folder of the hourly reports was created root only (mode 750), so the module could not list it.
+- Changes: attack-daily-report.py: hourly_timer(enable, program, runner, group=None): with a group, the folder /var/lib/attack-daily-report/hourly takes that group (os.chown to root and the gid), in addition to mode 750. The option --hourly-enable reads the configuration (read_config) and takes the group of the account of Odoo with odoo_group(), the same rule as --html-odoo (ODOO_HTML_GROUP, then the account of the Odoo unit, then the group of its configuration file). The message says which group is applied, or asks for ODOO_HTML_GROUP when none is found.
+- Bugs fixed: the hourly folder could not be read by Odoo (symptom: "Odoo cannot read ..." in the menu). Diagnosis: mode 750 root:root on the folder created by --hourly-enable, while --html-odoo sets the group. Correction: the same group is set at enable.
+- Guards and edge cases: --hourly-disable does not change the group and keeps the reports. Without a found group, the timer is still installed and the message says so. The files written by the timer keep their mode (readable by the group through the folder).
+- Checks performed: nginx-tools-tests/test_attack_daily_report.py: 77 tests OK, including 2 new tests (the group applied with a fake os.chown, and no group without ODOO_HTML_GROUP). py_compile [OK]. Not run as root on a real host.
+- Action required from the user: on PROD, run attack-daily-report.py --hourly-enable again as root (the folder gets the group of Odoo); then the menu Settings > RLQ > Attack report (hourly) shows the reports. Or: sudo chgrp <group of Odoo> /var/lib/attack-daily-report/hourly and chmod 750 on it.
+
 ### 0.13.20261215.083648 - --hourly-enable and --hourly-disable: the program installs its own hourly timer, optional
 
 **Reason**: the hourly report must be optional, and its timer must be installed by the program, not by copying files by hand.

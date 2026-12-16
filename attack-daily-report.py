@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.13.20261215.083648"
+__version__ = "0.14.20261215.225814"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -115,9 +115,11 @@ def run_systemctl(*arguments):
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
-def hourly_timer(enable, program, runner=run_systemctl):
+def hourly_timer(enable, program, runner=run_systemctl, group=None):
     """0.13: --hourly-enable writes the two units, creates the output folder and starts the timer; --hourly-disable stops the
-    timer and removes the units. Returns (ok, message). The report itself (--hourly) is not run by this function."""
+    timer and removes the units. Returns (ok, message). The report itself (--hourly) is not run by this function.
+    0.14: group = (name, gid) of the account of Odoo; the folder gets that group, so Odoo can read
+    the hourly reports (Settings > RLQ > Attack report (hourly)). Without group, the folder stays root only."""
     service_path = os.path.join(SYSTEMD_DIR, HOURLY_UNIT + ".service")
     timer_path = os.path.join(SYSTEMD_DIR, HOURLY_UNIT + ".timer")
     timer = HOURLY_UNIT + ".timer"
@@ -125,6 +127,8 @@ def hourly_timer(enable, program, runner=run_systemctl):
         service, unit_timer = hourly_units(program)
         try:
             os.makedirs(HOURLY_DIR, exist_ok=True)
+            if group:
+                os.chown(HOURLY_DIR, 0, group[1])
             os.chmod(HOURLY_DIR, 0o750)
             for path, text in ((service_path, service), (timer_path, unit_timer)):
                 with open(path, "w", encoding="utf-8") as f:
@@ -136,8 +140,13 @@ def hourly_timer(enable, program, runner=run_systemctl):
         code2, text2 = runner("enable", "--now", timer)
         if code or code2:
             return False, tr(f"ERREUR : systemctl a echoue : {text or text2}", f"ERROR: systemctl failed: {text or text2}")
-        return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par heure)",
-                        f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per hour)")
+        if group:
+            return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par heure, groupe {group[0]} : lisibles par Odoo)",
+                            f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per hour, group {group[0]}: readable by Odoo)")
+        return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par heure ; groupe d'Odoo introuvable : "
+                        "indiquer ODOO_HTML_GROUP pour que Odoo les lise)",
+                        f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per hour; Odoo group not found: set ODOO_HTML_GROUP so "
+                        "that Odoo can read them)")
     runner("disable", "--now", timer)                    # not enabled yet: nothing to stop, the removal goes on
     removed = []
     for path in (service_path, timer_path):
@@ -1953,7 +1962,12 @@ def main(argv=None):
         if os.geteuid() != 0:
             eprint(tr("ERREUR : --hourly-enable et --hourly-disable demandent root", "ERROR: --hourly-enable and --hourly-disable need root"))
             return 2
-        ok, message = hourly_timer(args.hourly_enable, os.path.realpath(__file__))
+        group = None
+        if args.hourly_enable:                           # 0.14: the folder gets the group of Odoo (as --html-odoo does)
+            values, _files = read_config(args.config)
+            name, gid = odoo_group(values)
+            group = (name, gid) if gid is not None else None
+        ok, message = hourly_timer(args.hourly_enable, os.path.realpath(__file__), group=group)
         (print if ok else eprint)(message)
         return 0 if ok else 1
     if args.hourly and args.advise:                      # 0.12: the recommendations are written per day
