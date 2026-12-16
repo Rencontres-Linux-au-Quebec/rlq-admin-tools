@@ -6,6 +6,7 @@ Règles testées : seules les adresses au-dessus des seuils (429 ou combinaisons
 liste l'option. Les adresses d'exemple sont des adresses de documentation (RFC 5737). Aucun droit root requis.
 """
 import os
+import subprocess
 import unittest
 
 from helpers import EnvTest
@@ -62,7 +63,9 @@ class ScanHttp429(EnvTest):
         self.assertNotIn("198.51.100.8", out, "une adresse sous les seuils ne doit pas apparaître")
         self.assertIn("127.0.0.1", out)
         self.assertIn("protégée", out)
-        self.assertIn("Enquête complète sur 1 adresse(s)", out)
+        self.assertIn("Enquête 1/1 : 198.51.100.7", out)
+        self.assertIn("SYNTHÈSE DES 1 ADRESSES ENQUÊTÉES", out)
+        self.assertNotIn("nginx-log-audit.sh --ban", out.split("SYNTHÈSE")[0], "aucune commande avant la synthèse")
 
     def test_aucun_bannissement_pendant_le_scan(self):
         self.add(*(acc("198.51.100.7", "16/Dec/2026", f"07:0{i}:00", f"/event/x/track?tags=[{i},+2]", 429) for i in range(25)))
@@ -76,6 +79,16 @@ class ScanHttp429(EnvTest):
         rc, out, err = self.scan()
         self.assertEqual(rc, 0, err)
         self.assertIn("Aucune adresse à enquêter.", out)
+
+    def test_justification_reprend_les_motifs_de_l_enquete(self):
+        # 2.156: --ban proposes the reasons of the investigation's verdict (sample text; no log needed)
+        enquete = "\x1b[1m  Verdict : BANNIR\x1b[0m\n    - rafale de 17 pages en 10 s\n    - serveur loué (x.example)\n    · durée : 30 jours\n"
+        code = 'eval "$(sed -n "/^proposition_depuis_enquete()/,/^}/p" "$1")"; proposition_depuis_enquete "$2"'
+        out = subprocess.run(["bash", "-c", code, "x", self.prog, enquete], capture_output=True, text=True).stdout
+        self.assertIn("rafale de 17 pages en 10 s ; serveur loué (x.example)", out)
+        self.assertIn("score ?/7", out)
+        vide = subprocess.run(["bash", "-c", code, "x", self.prog, "aucun verdict"], capture_output=True, text=True).stdout
+        self.assertEqual(vide.strip(), "", "sans bloc Verdict : BANNIR, aucune proposition")
 
 
 if __name__ == "__main__":

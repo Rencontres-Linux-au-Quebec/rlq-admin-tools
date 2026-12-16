@@ -38,6 +38,24 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.177.20261216.083959 - --ban proposes the investigation's reasons as justification (nginx-log-audit.sh 2.157)
+
+- Title: the justification asked by --ban (and by --scan-http429 before each ban) is the reasons of the investigation's verdict, not an empty prompt.
+- Reason for the request: with --ban IP alone, the justification prompt was empty; the evidence block (preuves_ip) holds other clues than the investigation's indicators (burst, sweep, facet enumeration, rented server), so the proposal was empty.
+- Changes: nginx-log-audit.sh (2.157): new function proposition_depuis_enquete (reads the "Verdict : BANNIR" block and the score of the investigation output, ANSI colours removed); --ban proposes its text first, then the evidence ("preuves : ..."), the user can still edit it or press Enter; the scan passes the same text to --ban for each address instead of the fixed "scan --scan-http429". No option added; completions unchanged.
+- Bugs fixed: symptom: the justification prompt of --ban was empty and the ban was recorded as "automatique : aucune justification fournie" when Enter was pressed. Diagnosis: the proposal came only from preuves_ip, whose list does not contain the investigation's indicators. Correction: the proposal is read from the investigation's verdict.
+- Guards and edge cases: no "Verdict : BANNIR" block (no BANNIR verdict, investigation failed): no proposal, the previous behaviour; the text is cleaned by nettoyer_texte as before; the investigation output is only read, nothing is banned by the function.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; the function was run on a sample of the investigation output (with colour codes) and on an empty text; nginx-tools-tests/test_scan_http429.py: new test test_justification_reprend_les_motifs_de_l_enquete.
+- Action required from the user: none for the code. Current prompt: if a ban is waiting for its justification, type the text by hand (it is not proposed by an older version).
+### 1.176.20261216.083959 - --scan-http429 asks for each ban one by one (nginx-log-audit.sh 2.156)
+
+- Title: after the investigation of the candidates, --scan-http429 shows a verdict summary, then offers each BANNIR address in turn; no ban without its own confirmation.
+- Reason for the request: the 2.154 scan only printed the commands at the end; the operator wants to be asked at the end and to run them one by one.
+- Changes: nginx-log-audit.sh (2.156): the scan no longer replaces itself with a multi-address --investigate; each candidate is investigated in turn with --no-prompt, its verdict is read from its output (ANSI colours removed), a summary table is printed; in an interactive terminal (without --no-prompt) each BANNIR address is then passed to --ban with --reason "scan --scan-http429" (the ban checks the white list and the gate again and asks its own [o/N] question); without a terminal or with --no-prompt, the commands are printed one per line. The per-address outputs and the verdict list are kept in the temporary directory under /dev/shm, removed at the end.
+- Bugs fixed: none.
+- Guards and edge cases: no candidate: unchanged message; no BANNIR verdict: "Aucun bannissement recommandé." and exit 0; an investigation that gives no verdict is listed as "(enquête incomplète)" and is never banned.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; the verdict parsing and the command list were checked on sample text; nginx-tools-tests/test_scan_http429.py updated.
+- Action required from the user: run nginx-log-audit.sh --scan-http429 from a terminal; answer [o/N] for each BANNIR address. Lifting bans (LEVER) is not offered by this option.
 ### 1.175.20261216.082752 - Tests that read the real server fixed for the sandbox; missing translations and CHANGELOG entries
 
 - Title: the failures of run-all.sh on odoo-dev on 2026-12-16 (first run in sandbox.sh) are fixed.
