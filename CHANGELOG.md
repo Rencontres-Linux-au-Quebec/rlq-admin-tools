@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.173.20261216.080512 - ShellCheck SC2086 in the white list count of --investigate (nginx-log-audit.sh 2.153)
+
+- Title: the two counts of the white list line in ANALYSE ET RECOMMANDATION no longer leave variables unquoted.
+- Reason for the request: the run-all.sh ShellCheck control reported two warnings (SC2086) on nginx-log-audit.sh, lines 4235 and 4237, introduced by 1.172 (PR #700, already merged).
+- Changes: nginx-log-audit.sh (2.153): n_blanche and n_allow are counted with tr ' ' '\n' on a quoted variable, instead of an unquoted expansion. Same counts, same output.
+- Bugs fixed: symptom: "[FAIL] shellcheck nginx-log-audit.sh : 2 warnings" (SC2086). Diagnosis: the unquoted ${TEAM_IPS} and ${ALLOWED_IPS_CACHE} were split on spaces by the shell. Correction: quoted and split by tr.
+- Guards and edge cases: an empty white list gives 0 (grep -c returns 1 on no line, handled with || true); a single address gives 1.
+- Checks performed: bash -n nginx-log-audit.sh; ShellCheck on nginx-log-audit.sh (see the pull request).
+- Action required from the user: none.
+
 ### 1.172.20261216.073054 - fail2ban facet and account-form filters match the real access log; --investigate shows the white list check
 
 - Title: the regexes of odoo-facet-sweep and odoo-account-forms matched no line of the real access log; --investigate (nginx-log-audit.sh 2.152) now prints the white list comparison before its verdict.
