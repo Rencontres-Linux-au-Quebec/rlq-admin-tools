@@ -11440,6 +11440,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.151.20261215.214715 - Manual ban: the whitelist check result is always printed
+
+- Title: the ban verification shows whether the address is on the whitelist, even when nothing matches
+- Reason for the request: the verification of an address before a manual ban checks the nginx allow rules, the team addresses and the protected places, but printed nothing when no rule matched. The output of --ban 155.254.22.112 therefore did not show that the whitelist was checked.
+- Changes: in the manual ban path of nginx-log-audit.sh, after the protected-address check, a line "Liste blanche : aucune correspondance" is printed when BAN_PROTECTED_WARNING is empty. The protection itself is unchanged.
+- Bugs fixed: the check was silent when it found nothing (symptom: no whitelist line in the verification). Diagnosis: reading of the bloc around protected_ip_reason, called in the --ban path. Correction: the explicit line.
+- Guards and edge cases: an address that is protected or refused keeps its warning or refusal and does not get the new line. The line says what is checked (allow rules, team, protected places, server addresses), so the result is not a claim beyond that. The check does not read whitelist files other than the nginx allow directives.
+- Checks performed: bash -n [OK]. nginx-tools-tests/test_ban_gate.py: 15 tests OK, including the two new ones (ListeBlancheExplicite). The full suite was not run.
+- Action required from the user: aucune.
+
 ### 2.149.20261215.134303 - --unban-check, section 3: an address refused AND served is listed even when it is not banned
 
 - Title: section 3 of --unban-check (addresses refused by nginx and served with 200: possible false positive) reads the whole logs again.

@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.150.20261215.201642"
+readonly SCRIPT_VERSION="2.151.20261215.214715"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1957,6 +1957,10 @@ if [[ -n "$BAN_IP" ]]; then
             exit 1
         fi
         BAN_PROTECTED_WARNING="$prot_reason"
+    fi
+    # 2.151: the whitelist check was silent when nothing matched; now the result is always printed.
+    if [[ -z "$BAN_PROTECTED_WARNING" ]]; then
+        echo "${C_GREEN}Liste blanche : aucune correspondance${C_RESET} (règles allow de nginx, IP de l'équipe, lieux protégés, adresses du serveur)"
     fi
     # 2.134: several jails often ask for the same address within seconds; once the first request has blocked it, no new investigation.
     if [[ -n "$GATE_JAIL" ]] && iptables -C INPUT -s "$BAN_IP" -j DROP 2>/dev/null; then

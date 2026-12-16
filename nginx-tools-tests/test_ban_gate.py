@@ -113,3 +113,17 @@ class BanGate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ListeBlancheExplicite(unittest.TestCase):
+    """2.151 : le bannissement manuel affiche toujours le resultat de la liste blanche, meme quand rien ne correspond."""
+
+    def test_ligne_aucune_correspondance_dans_le_bannissement(self):
+        b = bloc_ban(script())
+        self.assertIn('if [[ -z "$BAN_PROTECTED_WARNING" ]]; then', b)
+        self.assertIn("Liste blanche : aucune correspondance", b)
+
+    def test_ligne_placee_apres_la_verification_protegee(self):
+        b = bloc_ban(script())
+        self.assertLess(b.index('BAN_PROTECTED_WARNING="$prot_reason"'), b.index("Liste blanche : aucune correspondance"))
+
