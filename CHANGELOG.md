@@ -188,6 +188,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.15.20261215.225142 - Hourly attack report in the RLQ menu
+
+- Title: the RLQ menu (rlq.sh --menu) gets an entry for the hourly attack report
+- Reason for the request: the hourly report of attack-daily-report.py (table per hour over 24 hours) is used to validate the figures; it was only reachable by the command line.
+- Changes: rlq.sh, menu: new entry "hourly" (bilingual label), placed after the security audit; it runs attack-daily-report.py --hourly in the repository, then waits for Enter. Menu list height 11 -> 12. Case entry hourly in cmd_menu.
+- Bugs fixed: none.
+- Guards and edge cases: the entry does not install or enable the timer; that stays with attack-daily-report.py --hourly-enable and --hourly-disable (root). If the program is missing in the repository, run_in_repo prints the usual message. The report reads the nginx logs: without root, the program reports what it can read.
+- Checks performed: bash -n [OK]; test_completions and test_rlq_applicable: 17 tests OK. shellcheck is not installed in this workspace, so not run.
+- Action required from the user: aucune.
+
 ### 1.14.20261215.132904 - ShellCheck SC2005 fixed in --install-completions
 
 - Title: rlq.sh --install-completions prints its result without a useless echo (ShellCheck SC2005).

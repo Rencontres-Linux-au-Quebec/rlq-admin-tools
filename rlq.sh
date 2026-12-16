@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.14.20261215.132904"
+SCRIPT_VERSION="1.15.20261215.225142"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -393,10 +393,11 @@ cmd_menu() {
     while true; do
         rc=0
         "$DIALOG_BIN" --output-fd 3 --title "$(t "Rencontres Linux Québec - outils" "Rencontres Linux Québec - tools")" \
-            --menu "$(t "Choisir une action" "Choose an action")" 22 74 11 \
+            --menu "$(t "Choisir une action" "Choose an action")" 22 74 12 \
             fetch    "$(t "Mettre à jour les outils (rlq_fetch)" "Update the tools (rlq_fetch)")" \
             admin    "$(t "Menu d'administration (admin-menu.sh)" "Administration menu (admin-menu.sh)")" \
             security "$(t "Audit de sécurité Proxmox" "Proxmox security audit")" \
+            hourly   "$(t "Rapport d'attaques horaire (attack-daily-report --hourly)" "Hourly attack report (attack-daily-report --hourly)")" \
             perf     "$(t "Mesure de performance Proxmox" "Proxmox performance check")" \
             list     "$(t "Programmes et versions" "Programs and versions")" \
             status   "$(t "État du dépôt" "Repository status")" \
@@ -422,6 +423,7 @@ cmd_menu() {
                 pause ;;
             admin) run_in_repo admin-menu.sh ./admin-menu.sh; pause ;;
             security) run_in_repo pve-security-audit.py ./pve-security-audit.py --menu; pause ;;
+            hourly) run_in_repo attack-daily-report.py ./attack-daily-report.py --hourly; pause ;;
             perf) run_in_repo host-perf-audit.py ./host-perf-audit.py --menu; pause ;;
             list) cmd_list; pause ;;
             status) cmd_status || true; pause ;;
