@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.14.20261215.225814"
+__version__ = "0.15.20261216.080830"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1351,7 +1351,6 @@ def period_text(report):
 
 def render_text(report, with_details, color=False):
     out = []
-    start, end = report["days"][0], report["days"][-1]
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
     out += [title, "=" * len(title)]
     out.append(period_text(report) + " - " + tr("genere le ", "generated on ") + human_time(report["generated"]))
@@ -1519,7 +1518,6 @@ def html_list(details, columns):
 
 def render_html(report):
     columns = report["columns"]
-    start, end = report["days"][0], report["days"][-1]
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
     lines = [f"<!DOCTYPE html>\n<html lang=\"{LANG}\"><head><meta charset=\"utf-8\">",
              f"<title>{html.escape(title)}</title>{html_meta(report)}<style>{HTML_STYLE}</style></head><body>",
