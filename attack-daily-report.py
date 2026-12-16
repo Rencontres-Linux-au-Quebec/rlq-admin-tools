@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.17.20261216.154104"
+__version__ = "0.18.20261216.162544"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1842,6 +1842,12 @@ def build_parser(argv):
     parser.add_argument("--config-merge", action="store_true",
                         help=tr("Fusionne le fichier de configuration avec le modele, puis quitte",
                                 "Merge the configuration file with the new default model, then exit"))
+    parser.add_argument("--daily-disable", action="store_true",
+                        help=tr("Arrete et supprime la minuterie du rapport quotidien (23:59), root requis",
+                                "Stop and remove the daily report timer (23:59), root needed"))
+    parser.add_argument("--daily-enable", action="store_true",
+                        help=tr("Installe la minuterie du rapport quotidien : une page HTML pour Odoo chaque jour a 23:59, root requis",
+                                "Install the daily report timer: one HTML page for Odoo every day at 23:59, root needed"))
     parser.add_argument("--days", type=int, metavar="N", default=None,
                         help=tr(f"Nombre de jours (1 a {MAX_DAYS}, defaut : {DEFAULT_DAYS})", f"Number of days (1 to {MAX_DAYS}, default: {DEFAULT_DAYS})"))
     parser.add_argument("--details", action="store_true",
@@ -1849,12 +1855,6 @@ def build_parser(argv):
     parser.add_argument("--format", choices=FORMATS, default=None,
                         help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
     parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
-    parser.add_argument("--daily-disable", action="store_true",
-                        help=tr("Arrete et supprime la minuterie du rapport quotidien (23:59), root requis",
-                                "Stop and remove the daily report timer (23:59), root needed"))
-    parser.add_argument("--daily-enable", action="store_true",
-                        help=tr("Installe la minuterie du rapport quotidien : une page HTML pour Odoo chaque jour a 23:59, root requis",
-                                "Install the daily report timer: one HTML page for Odoo every day at 23:59, root needed"))
     parser.add_argument("--hourly", action="store_true",
                         help=tr(f"Une ligne par heure sur les {HOURLY_SPAN} dernieres heures (journaux nginx seulement ; --days "
                                 "et --advise ne s'appliquent pas)",

@@ -3898,3 +3898,15 @@ msgstr ", 429 = "
 
 msgid " (toutes adresses)"
 msgstr " (all addresses)"
+
+msgid "balayage systématique"
+msgstr "systematic sweep"
+
+msgid "signes de robot seulement : "
+msgstr "robot signs only: "
+
+msgid " à nginx/conf.d/bot_blocker.conf, puis nginx-hardening.sh --update"
+msgstr " to nginx/conf.d/bot_blocker.conf, then nginx-hardening.sh --update"
+
+msgid "robot déjà refusé par son nom dans bot_blocker.conf : "
+msgstr "robot already refused by its name in bot_blocker.conf: "

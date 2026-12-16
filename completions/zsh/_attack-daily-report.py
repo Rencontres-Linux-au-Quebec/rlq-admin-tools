@@ -6,6 +6,8 @@ _arguments -s \
   '--changelog[Show the changelog of this program]' \
   '(-c --config)'{-c,--config}'[this configuration file ONLY]:file:_files' \
   '--config-merge[Merge the configuration file with the new default model, then exit]' \
+  '--daily-disable[Stop and remove the daily report timer (23 -59), root needed]' \
+  '--daily-enable[Install the daily report timer - one HTML page for Odoo every day at 23 -59, root needed]' \
   '--days[Number of days (1 to 366, default - 30)]:N:' \
   '--details[Text - addresses of each day under its line]' \
   '--format[{text,csv,json,html} Format - text, csv, json or html (default - text)]' \

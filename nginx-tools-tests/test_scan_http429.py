@@ -108,8 +108,8 @@ class ScanHttp429(EnvTest):
         self.assertIn("Période d'activité : du 2026-12-16 07:00:00 au 2026-12-18 11:45:00", out, err)
         self.assertIn("2 jour(s) avec des requêtes, 3 requête(s)", out)
         # 2.160: one line per day, with the status codes of that day
-        self.assertIn("2026-12-16 : 1 requête(s) (200 : 1)", out)
-        self.assertIn("2026-12-18 : 2 requête(s) (200 : 1, 404 : 1)", out)
+        self.assertIn("2026-12-16 : 1 requête(s) (200 = 1)", out)   # nginx-log-audit.sh 2.165: "code = count"
+        self.assertIn("2026-12-18 : 2 requête(s) (200 = 1, 404 = 1)", out)
 
 
 if __name__ == "__main__":
