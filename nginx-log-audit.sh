@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.161.20261216.112457"
+readonly SCRIPT_VERSION="2.162.20261216.122532"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1460,7 +1460,7 @@ preuves_ip() {
     PREUVES_RESUME=""
     if (( ${#pour[@]} > 0 )); then PREUVES_RESUME=$(printf '%s ; ' "${pour[@]}"); PREUVES_RESUME="${PREUVES_RESUME% ; }"; fi
     if (( ${#pour[@]} == 0 && ${#contre[@]} > 0 )); then
-        echo "    ${C_RED}Verdict : ne pas bannir${C_RESET} — aucune preuve contre cette IP, et des éléments plaident en sa faveur."
+        echo "    ${C_RED}Verdict : ne pas bannir${C_RESET} : aucune preuve pour le bannissement, et des éléments plaident contre."
     elif (( ${#pour[@]} == 0 )); then
         echo "    ${C_YELLOW}Aucune preuve dans les journaux conservés : ne pas bannir sans raison connue par ailleurs.${C_RESET}"
     elif (( ${#contre[@]} == 0 )); then

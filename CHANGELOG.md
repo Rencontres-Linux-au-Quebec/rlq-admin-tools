@@ -11701,6 +11701,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.162.20261216.122532 - Verdict wording of the evidence section, and QlyzeBot refused by name
+
+- Title: the "ne pas bannir" line of the evidence section says what it means; QlyzeBot is refused by its name in bot_blocker.conf.
+- Reason for the request: the report for 148.251.75.59 gave two verdicts, "ne pas bannir" in the evidence section and "BANIR" in the investigation. The address sent 7295 requests with the declared User-Agent QlyzeBot/1.0, and no sign of attack (no error, no sensitive file probe, no SSH, no Odoo login failure).
+- Changes: nginx-log-audit.sh (SCRIPT_VERSION; line of the evidence section: "aucune preuve pour le bannissement, et des éléments plaident contre", was "aucune preuve contre cette IP, et des éléments plaident en sa faveur"); lang/nginx-log-audit.en.po (same string in English); nginx/conf.d/bot_blocker.conf (QlyzeBot added to the list of crawlers refused by name).
+- Bugs fixed: symptom: the evidence section printed "aucune preuve contre cette IP" when the evidence list had no reason FOR a ban and the list "Contre" held the 2742 pages served. Diagnosis: the wording was inverted. Fix: wording corrected in French and in English.
+- Guards and edge cases: the verdict itself is unchanged; the evidence section still only decides the text, and the --ban gate still follows the investigation. An address is not banned by this change. The name check is by User-Agent, so another address using the same name is refused too.
+- Not changed (open point): the investigation still returns BANIR for a named robot when a strong sign fires (facet enumeration of 1784 combinations is a strong sign in the code). With QlyzeBot now refused by name, the requests get a 403 once the configuration is deployed, but the verdict text will keep saying BANIR until that rule is decided.
+- Checks performed: bash -n nginx-log-audit.sh; python3 -m unittest test_config_nginx (52 tests, 50 skipped, OK); test_nginx_log_audit run: 97 failures, all in this sandbox (the test tooling calls rm, which is missing here); not compared with main yet.
+- Action required from the user: confirm that nobody in the team uses Qlyze; then run nginx-hardening.sh --update on the servers so that bot_blocker.conf is installed.
+
 ### 2.161.20261216.112457 - English translations of --scan-http429 bans, period of activity and CrowdSec verdict
 
 - Title: the messages of 2.156 (bans of --scan-http429), 2.158 (verdict LAISSER À CROWDSEC) and 2.159 (period of activity) are translated in English.

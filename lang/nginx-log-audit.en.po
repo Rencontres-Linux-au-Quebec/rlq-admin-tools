@@ -386,8 +386,8 @@ msgstr "    For the ban:"
 msgid "Verdict : ne pas bannir"
 msgstr "Verdict: do not ban"
 
-msgid " — aucune preuve contre cette IP, et des éléments plaident en sa faveur."
-msgstr " — no evidence against this IP, and some elements speak in its favour."
+msgid " : aucune preuve pour le bannissement, et des éléments plaident contre."
+msgstr " : no evidence for the ban, and some elements speak against it."
 
 msgid "Aucune preuve dans les journaux conservés : ne pas bannir sans raison connue par ailleurs."
 msgstr "No evidence in the retained logs: do not ban without a reason known elsewhere."
