@@ -2832,6 +2832,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.277.20261216.140436 - Site activity indicator in the dashboard (Ctrl-G)
+
+- Title: the dashboard shows the activity of the website: the last minute (bar and percent), the average of the last 10 minutes and the busiest minute.
+- Reason for the request: the administrator asked for an activity indicator on the website, with 0 % for a site that is not busy and 100 % for a site very active in the last minute, following the logic of the activity check of odoo-update-module.sh before an update or a restart.
+- Changes:
+  - app-log-live.py: constants ACTIVITY_WINDOW_S (600), ACTIVITY_FULL_POINTS (100), ACTIVITY_WRITE_WEIGHT (5), ACTIVITY_BARS, ACTIVITY_REQUEST_RE, ACTIVITY_BACKGROUND_RE, ACTIVITY_WRITE_METHODS.
+  - app-log-live.py, Stats: observe_activity(L) (new), activity_levels() (new), activity_line() (new); the line is shown at summary level 2 and up (Ctrl-G, Ctrl-T, --summary, Ctrl-C), before the one-line activity.
+  - app-log-live.py, emit(): observe_activity() is called before the display filters, so --only and --suspect do not change the indicator.
+  - lang/app-log-live.fr.po: French text of the line.
+  - nginx-tools-tests/test_app_log_live.py: test_277_indicateur_d_activite_du_site.
+- Scoring: each nginx request line of the last 10 minutes gives 1 point; a write (POST, PUT, PATCH, DELETE) gives 5 points; background polls (/bus/, /longpolling/, /websocket) give none, as in odoo-update-module.sh. 100 points in one minute = 100 %. The 10-minute average is the total points divided by 10 (in percent of the 100 %-per-minute scale). Colors: green below 34 %, yellow below 67 %, red above.
+- Bugs fixed:
+  - none.
+- Guards and edge cases handled:
+  - no request: 0 %; more than 100 points in a minute: capped at 100 %; requests older than 10 minutes are dropped; the percentages never change the health verdict.
+  - the indicator is not a write guard: odoo-update-module.sh still decides on its own.
+- Checks performed:
+  - py_compile; test_277_indicateur_d_activite_du_site; full test_app_log_live.py; test_i18n and test_conventions.
+- Action required from the user: none. The points and the 100 % threshold are constants (ACTIVITY_FULL_POINTS); tell me if you want them in the configuration file.
+
 ### 1.276.20261216.111258 - 404n: other browser 404 apart; 404i reserved to missing files
 
 - Title: the counter 404i counts only the files that do not exist; the other 404 of a browser of Odoo (hidden page, link of the site) have their own counter 404n.

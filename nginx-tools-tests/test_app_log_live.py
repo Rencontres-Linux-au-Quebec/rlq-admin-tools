@@ -1827,6 +1827,41 @@ class AppLogLive(EnvTest):
         self.assertEqual(longueurs[0], min(longueurs))
         self.assertEqual(longueurs[8], max(longueurs))
 
+    def test_277_indicateur_d_activite_du_site(self):
+        """1.277 : indicateur d'activité du site (niveau 2 et plus) : dernière minute, moyenne sur 10 min, minute la plus chargée ; les appels de fond (bus) ne comptent pas, une écriture pèse 5 pages, 100 points par minute = 100 %, et les filtres d'affichage ne changent rien."""
+        live = self.module_live()
+        st = live.Stats(5.0)
+        now = time.time()
+
+        def ligne(methode, chemin, quand):
+            L = live.Line(f'2026-11-22T11:22:44.000000-0500 odoo18 http: 8.8.8.8 - - "{methode} {chemin} HTTP/1.1" 200 35000 "-" "Mozilla/5.0" host=www.example.org rl=120')
+            L.instant = quand
+            return L
+        self.assertEqual(st.activity_levels(now), {"last": 0, "average": 0, "peak": 0, "peak_at": "-"})
+        self.assertIn("0 % (dernière minute)", T(ANSI.sub("", st.activity_line())))
+        for _ in range(60):
+            st.observe_activity(ligne("GET", "/event", now - 5))              # 60 pages in the last minute
+        for _ in range(500):
+            st.observe_activity(ligne("POST", "/longpolling/poll", now - 5))  # a tab polling the bus: not counted
+        st.observe_activity(ligne("POST", "/web/dataset/call_kw", now - 8 * 60))  # one write 8 minutes ago: 5 points
+        niveaux = st.activity_levels(now)
+        self.assertEqual(niveaux["last"], 60)
+        self.assertEqual(niveaux["average"], 6)                               # 65 points over 10 minutes: 6.5 -> 6 %
+        self.assertEqual(niveaux["peak"], 60)
+        for _ in range(200):
+            st.observe_activity(ligne("GET", "/shop", now - 1))              # more than 100 points: capped at 100 %
+        self.assertEqual(st.activity_levels(now)["last"], 100)
+        ligne_texte = T(ANSI.sub("", st.activity_line()))
+        self.assertIn("Activité du site : ", ligne_texte)
+        self.assertIn("100 % (dernière minute)", ligne_texte)
+        self.assertIn("minute la plus chargée 100 %", ligne_texte)
+        vieux = st.activity_levels(now + 601)                                 # after 10 minutes nothing is left
+        self.assertEqual(vieux["last"], 0)
+        self.assertEqual(vieux["average"], 0)
+        ligne_resume = " ".join(ANSI.sub("", " ".join(st.summary([], (), "Test", 2))).split())
+        self.assertIn("Activité du site", T(ligne_resume))
+        self.assertNotIn("Activité du site", T(" ".join(ANSI.sub("", " ".join(st.summary([], (), "Test", 1))).split())))
+
     def test_option_level_et_touches_1_a_9(self):
         """1.28 : --level N (1 à 9, refus des autres valeurs) ; touche 1 à 9 : tableau de bord à ce niveau."""
         r = subprocess.run(["python3", self.prog, "--level", "10", "--no-follow"], capture_output=True, text=True, timeout=30)
