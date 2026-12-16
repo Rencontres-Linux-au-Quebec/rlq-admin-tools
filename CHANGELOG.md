@@ -927,6 +927,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.15.20261216.080830 - attack-daily-report.py: remove two unused variables (ruff F841)
+
+- Title: the unused start and end assignments in render_text and render_html are removed.
+- Reason for the request: run-all.sh ruff control reported 4 F841 errors on attack-daily-report.py (lines 1354 and 1522), pre-existing on main.
+- Changes: attack-daily-report.py (0.15): render_text and render_html no longer assign start and end (the values were never read). __version__ 0.15.
+- Bugs fixed: symptom: "[FAIL] ruff : 4 errors" (F841). Diagnosis: the two lines were left over from an earlier version of the report. Correction: removed; no output change.
+- Guards and edge cases: the removed values came from report["days"]; the remaining code does not read start or end in either function (checked by ruff).
+- Checks performed: ruff on attack-daily-report.py (see the pull request); python3 -m py_compile.
+- Action required from the user: none.
+
 ### 0.14.20261215.225814 - --hourly-enable gives the hourly folder the group of Odoo
 
 - Title: the hourly reports are readable by the Odoo module (Settings > RLQ > Attack report (hourly))
