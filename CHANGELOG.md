@@ -11721,6 +11721,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.165.20261216.152501 - HTTP code counts written with "=" in the activity by day
+
+- Title: the per-day HTTP code counts read "200 = 2266" instead of "200 : 2266".
+- Reason for the request: the counts of HTTP codes in the activity by day still used ":" (for example "200 : 2266, 404 : 91"), while the other new lines use "=".
+- Changes: nginx-log-audit.sh, the awk that builds the per-day codes in investigate_and_propose (one character string changed, " : " becomes " = "); SCRIPT_VERSION.
+- Bugs fixed: symptom: "(200 : 2266, 301 : 1101, ...)" shown in the report. Diagnosis: the separator was written in the awk that formats the codes, and the earlier change (2.164) did not touch it. Fix: the separator is "=".
+- Guards and edge cases: the "N x code" line (Codes HTTP : 256x301) is unchanged; no other count line changed. No new message text, so no translation entry is needed.
+- Checks performed: bash -n nginx-log-audit.sh; the awk fragment run on sample input gives "        2026-12-15 : 3 requête(s) (200 = 2266, 301 = 1101, 429 = 337)".
+- Action required from the user: none.
 ### 2.164.20261216.135704 - Complementary indices in --investigate: coordination, old browser, robots.txt, 429 by page, load
 
 - Title: --investigate (and so --scan-http429) shows five indices that help decide, outside the score.
