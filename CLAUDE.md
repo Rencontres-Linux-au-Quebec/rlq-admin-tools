@@ -75,6 +75,8 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
   - Vérifications effectuées
   - Action requise de l'utilisateur (ou « aucune »)
 - L'entrée du CHANGELOG est écrite dans le même commit que le changement.
+- Chaque nouvelle version d'un programme a son entrée dans la section `## nom-du-programme`, même quand la suite (`doc/nginx-tools.version`) reçoit aussi une entrée : une entrée dans la seule section de la suite fait échouer `test_changelog_plus_recent_en_premier` (incidents du 2026-12-16 : 2.152 à 2.160 de `nginx-log-audit.sh`).
+- Chaque nouveau message en français d'un programme Bash a sa traduction dans `lang/PROGRAMME.en.po` dans le même commit (`test_catalogue_de_chaque_programme_bash`).
 
 ## 9. Git, GitHub et Pull requests
 

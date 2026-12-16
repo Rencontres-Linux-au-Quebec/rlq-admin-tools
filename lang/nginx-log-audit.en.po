@@ -3805,3 +3805,42 @@ msgstr "Full investigation of "
 
 msgid " adresse(s) (--investigate, sans question ni bannissement) :"
 msgstr " address(es) (--investigate, without question or ban):"
+
+msgid " (--investigate, sans question ni bannissement)"
+msgstr " (--investigate, without question or ban)"
+
+msgid " ADRESSES ENQUÊTÉES (scan --scan-http429)"
+msgstr " ADDRESSES INVESTIGATED (scan --scan-http429)"
+
+msgid "Aucun bannissement recommandé."
+msgstr "No ban recommended."
+
+msgid " (demande de confirmation ci-dessous)"
+msgstr " (confirmation asked below)"
+
+msgid "Commandes à lancer, une par une (chacune vérifie de nouveau et demande confirmation) :"
+msgstr "Commands to run, one by one (each one checks again and asks for confirmation):"
+
+msgid "      Période d'activité : du "
+msgstr "      Period of activity: from "
+
+msgid " (heure des journaux) : "
+msgstr " (time of the logs): "
+
+msgid " jour(s) avec des requêtes, "
+msgstr " day(s) with requests, "
+
+msgid " requête(s)"
+msgstr " request(s)"
+
+msgid " requête(s) ("
+msgstr " request(s) ("
+
+msgid "      Période d'activité : aucune requête dans les journaux conservés"
+msgstr "      Period of activity: no request in the kept logs"
+
+msgid "déjà bloquée par la liste communautaire CrowdSec ("
+msgstr "already blocked by the CrowdSec community list ("
+
+msgid ") : aucun bannissement au pare-feu à proposer (score de l'enquête "
+msgstr "): no firewall ban to propose (score of the investigation "

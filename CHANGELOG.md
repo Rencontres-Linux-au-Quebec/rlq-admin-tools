@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.181.20261216.112457 - nginx-log-audit.sh 2.161: missing translations and CHANGELOG entries 2.156 to 2.160
+
+- Title: the two failures of run-all.sh on odoo-dev (2026-12-16 10:49) are fixed.
+- Reason for the request: test_changelog_plus_recent_en_premier and test_catalogue_de_chaque_programme_bash failed for nginx-log-audit.sh.
+- Changes: see nginx-log-audit.sh 2.161; CLAUDE.md section 8 (entry in the section of the program, in addition to the suite); app-log-live.py section: entry 1.276 moved above 1.275 (pull requests #709 and #708 merged in that order, test_changelog_plus_recent_en_premier).
+- Bugs fixed: see nginx-log-audit.sh 2.161.
+- Guards and edge cases: none.
+- Checks performed: test_i18n, test_conventions, test_cdn_config in sandbox.sh.
+- Action required: none.
+
 ### 1.180.20261216.101737 - --investigate shows the requests per day and their HTTP status codes (nginx-log-audit.sh 2.160)
 
 - Title: under the period of activity, --investigate prints one line per day with a request: the number of requests and the count of each HTTP status code.
@@ -2803,15 +2813,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
-### 1.275.20261216.110014 - Status bar: label=value instead of label value (app-log-live.py 1.275)
-
-- Title: in the status bar, each figure is written label=value (health state=99 %, to fix=13, attacks=855, 4xx=1062 (404=391 ...), per port 80=5).
-- Reason for the request: "à corriger 13 · attaques 855" is hard to read; the equals sign makes each label and its figure one unit.
-- Changes: app-log-live.py (1.274): the labels of the bar in pieces() and top_ips() are followed by "=" instead of a space; the HTTP codes in codes_pieces() (4xx=, 5xx=, 403=, 404=...) and the attack sub-counts (SQLi=, hostile 4xx=, scanners=) too; the ports are written port=count; "slow=1 (max=11.3 s)". The separator " · " between the groups is unchanged.
-- Bugs fixed: an empty group of the bar (no bots refused, no port data...) left a double separator "· · " in the line; the empty groups are now dropped.
-- Guards and edge cases: the words of the labels are unchanged (translations in lang/ still apply); the BigBlueButton bar keeps its own labels; the percentages of the Codes HTTP line of the report are not part of the bar and are unchanged.
-- Checks performed: syntax check; tests of the status bar updated to the equals form (test_app_log_live: 5 status bar tests; test_app_log_live_deux_pourcentages: attack counter); full run of test_app_log_live, test_app_log_live_services, test_app_log_live_pare_feu, test_app_log_live_deux_pourcentages: see the pull request.
-- Action required from the user: none.
 ### 1.276.20261216.111258 - 404n: other browser 404 apart; 404i reserved to missing files
 
 - Title: the counter 404i counts only the files that do not exist; the other 404 of a browser of Odoo (hidden page, link of the site) have their own counter 404n.
@@ -2828,6 +2829,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: test_274 and test_146 of nginx-tools-tests/test_app_log_live.py (OK); py_compile OK.
 - Action required: none.
 
+### 1.275.20261216.110014 - Status bar: label=value instead of label value (app-log-live.py 1.275)
+
+- Title: in the status bar, each figure is written label=value (health state=99 %, to fix=13, attacks=855, 4xx=1062 (404=391 ...), per port 80=5).
+- Reason for the request: "à corriger 13 · attaques 855" is hard to read; the equals sign makes each label and its figure one unit.
+- Changes: app-log-live.py (1.274): the labels of the bar in pieces() and top_ips() are followed by "=" instead of a space; the HTTP codes in codes_pieces() (4xx=, 5xx=, 403=, 404=...) and the attack sub-counts (SQLi=, hostile 4xx=, scanners=) too; the ports are written port=count; "slow=1 (max=11.3 s)". The separator " · " between the groups is unchanged.
+- Bugs fixed: an empty group of the bar (no bots refused, no port data...) left a double separator "· · " in the line; the empty groups are now dropped.
+- Guards and edge cases: the words of the labels are unchanged (translations in lang/ still apply); the BigBlueButton bar keeps its own labels; the percentages of the Codes HTTP line of the report are not part of the bar and are unchanged.
+- Checks performed: syntax check; tests of the status bar updated to the equals form (test_app_log_live: 5 status bar tests; test_app_log_live_deux_pourcentages: attack counter); full run of test_app_log_live, test_app_log_live_services, test_app_log_live_pare_feu, test_app_log_live_deux_pourcentages: see the pull request.
+- Action required from the user: none.
 ### 1.274.20261216.103426 - 404 of missing files: orange, counted apart as 404i; the 404 split no longer disappears
 
 - Title: a 404 on a file that does not exist (icon of a module, static file, image, asset) is orange, counted apart as 404i in the status line; the split of the 4xx answers is kept.
@@ -11671,6 +11681,71 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.161.20261216.112457 - English translations of --scan-http429 bans, period of activity and CrowdSec verdict
+
+- Title: the messages of 2.156 (bans of --scan-http429), 2.158 (verdict LAISSER À CROWDSEC) and 2.159 (period of activity) are translated in English.
+- Reason for the request: run-all.sh on odoo-dev (2026-12-16 10:49) failed test_catalogue_de_chaque_programme_bash and test_changelog_plus_recent_en_premier for this program.
+- Changes: lang/nginx-log-audit.en.po (13 entries); SCRIPT_VERSION. The code is unchanged. CHANGELOG.md: entries 2.156 to 2.160 copied into this section from the suite entries 1.176 to 1.180 (they were written there only). CLAUDE.md section 8: rule that a program version always has its entry in the section of the program.
+- Bugs fixed: symptom: with --lang en, these lines stayed in French; this section ended at 2.155 while the program was at 2.160. Diagnosis: the pull requests #705 to #708 wrote their entries in the section of the suite only, without catalogue entries. Fix: entries and translations added.
+- Guards and edge cases: none (catalogue and CHANGELOG only).
+- Checks performed: test_i18n, test_conventions, test_cdn_config in sandbox.sh.
+- Action required: none.
+
+### 2.160.20261216.101737 - --investigate shows the requests per day and their HTTP status codes
+
+- Title: under the period of activity, --investigate prints one line per day with a request: the number of requests and the count of each HTTP status code.
+- Reason for the request: the period of activity alone does not show whether the requests of a day were pages served (200) or refusals (403, 404, 429).
+- Changes: nginx-log-audit.sh (2.160): periode_activite also prints one "J" line per (day, status) and the summary line is marked "S"; investigate_and_propose prints one line per day, sorted by date, with the codes sorted as text.
+- Bugs fixed: none.
+- Guards and edge cases: a status field that is not an HTTP code is shown as it is; an address without request keeps the single explicit line.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; nginx-tools-tests/test_scan_http429.py: test_periode_activite_dans_l_enquete extended (one day with 200, one day with 200 and 404).
+- Action required from the user: none.
+- Note: entry copied on 2026-12-16 from the suite entry 1.180.20261216.101737 (it was written there only; test_changelog_plus_recent_en_premier compares this section with SCRIPT_VERSION).
+
+### 2.159.20261216.101346 - --investigate shows the period of activity of the address
+
+- Title: --investigate prints the first and the last request of the address and the number of days with a request.
+- Reason for the request: to decide between a ban and no ban, the operator needs to know whether the address was active for one day or for weeks.
+- Changes: nginx-log-audit.sh (2.159): new function periode_activite (site and catch-all logs, rotations included, read with lire_chrono; the dates are compared in the order of the logs); --investigate prints one line after the owner of the address block: "Période d'activité : du ... au ... (heure des journaux) : N jour(s) avec des requêtes, M requête(s)". Without any request: "aucune requête dans les journaux conservés". The scan, --ban and the verdicts are unchanged.
+- Bugs fixed: none.
+- Guards and edge cases: the month names outside the English abbreviations are ignored; the dates are shown in the clock of the logs (the UTC offset is not converted); an address without request prints the explicit line; the function is only called by --investigate.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; nginx-tools-tests/test_scan_http429.py: new test test_periode_activite_dans_l_enquete (two days, three requests).
+- Action required from the user: none. Note: the log reading adds one pass over the logs per investigated address.
+- Note: entry copied on 2026-12-16 from the suite entry 1.179.20261216.101346 (it was written there only; test_changelog_plus_recent_en_premier compares this section with SCRIPT_VERSION).
+
+### 2.158.20261216.085628 - Verdict LAISSER À CROWDSEC for an address already in the CrowdSec list
+
+- Title: an address already blocked by the CrowdSec community list no longer gets the verdict BANNIR, so no ban is proposed by --investigate, --ban or --scan-http429.
+- Reason for the request: the investigation of 195.201.163.148 printed "Verdict : BANNIR" and "Commande : nginx-log-audit.sh --ban ..." while the score section said "déjà bloqué (liste CrowdSec), aucune action nécessaire".
+- Changes: nginx-log-audit.sh (2.158): the verdict engine gives LAISSER À CROWDSEC when the address is in crowdsec-blocklist-v4 or -v6 and no manual firewall ban exists; the reasons say so and the lift command stays a manual decision. The rule for a manual firewall ban (GARDER LE BANNISSEMENT) and the other verdicts are unchanged.
+- Bugs fixed: symptom: contradictory verdict (BANNIR) for an address already blocked, and a ban proposal that the gate then refused. Diagnosis: the BANNIR branch only looked at the score and the manual firewall ban, not at the CrowdSec list. Correction: a CrowdSec check before the score rule.
+- Guards and edge cases: an address with a manual firewall ban keeps GARDER LE BANNISSEMENT; a protected address, a search engine, a user account or a CDN keep their earlier verdicts; an address that is blocked by CrowdSec and still hostile is reported, not banned again.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; nginx-tools-tests/test_scan_http429.py: new test test_adresse_deja_bloquee_par_crowdsec_nest_pas_proposee (ipset mock).
+- Action required from the user: none. Lifting a CrowdSec block stays a manual decision (nginx-log-audit.sh --unban IP).
+- Note: entry copied on 2026-12-16 from the suite entry 1.178.20261216.085628 (it was written there only; test_changelog_plus_recent_en_premier compares this section with SCRIPT_VERSION).
+
+### 2.157.20261216.083959 - --ban proposes the investigation's reasons as justification
+
+- Title: the justification asked by --ban (and by --scan-http429 before each ban) is the reasons of the investigation's verdict, not an empty prompt.
+- Reason for the request: with --ban IP alone, the justification prompt was empty; the evidence block (preuves_ip) holds other clues than the investigation's indicators (burst, sweep, facet enumeration, rented server), so the proposal was empty.
+- Changes: nginx-log-audit.sh (2.157): new function proposition_depuis_enquete (reads the "Verdict : BANNIR" block and the score of the investigation output, ANSI colours removed); --ban proposes its text first, then the evidence ("preuves : ..."), the user can still edit it or press Enter; the scan passes the same text to --ban for each address instead of the fixed "scan --scan-http429". No option added; completions unchanged.
+- Bugs fixed: symptom: the justification prompt of --ban was empty and the ban was recorded as "automatique : aucune justification fournie" when Enter was pressed. Diagnosis: the proposal came only from preuves_ip, whose list does not contain the investigation's indicators. Correction: the proposal is read from the investigation's verdict.
+- Guards and edge cases: no "Verdict : BANNIR" block (no BANNIR verdict, investigation failed): no proposal, the previous behaviour; the text is cleaned by nettoyer_texte as before; the investigation output is only read, nothing is banned by the function.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; the function was run on a sample of the investigation output (with colour codes) and on an empty text; nginx-tools-tests/test_scan_http429.py: new test test_justification_reprend_les_motifs_de_l_enquete.
+- Action required from the user: none for the code. Current prompt: if a ban is waiting for its justification, type the text by hand (it is not proposed by an older version).
+- Note: entry copied on 2026-12-16 from the suite entry 1.177.20261216.083959 (it was written there only; test_changelog_plus_recent_en_premier compares this section with SCRIPT_VERSION).
+
+### 2.156.20261216.083959 - --scan-http429 asks for each ban one by one
+
+- Title: after the investigation of the candidates, --scan-http429 shows a verdict summary, then offers each BANNIR address in turn; no ban without its own confirmation.
+- Reason for the request: the 2.154 scan only printed the commands at the end; the operator wants to be asked at the end and to run them one by one.
+- Changes: nginx-log-audit.sh (2.156): the scan no longer replaces itself with a multi-address --investigate; each candidate is investigated in turn with --no-prompt, its verdict is read from its output (ANSI colours removed), a summary table is printed; in an interactive terminal (without --no-prompt) each BANNIR address is then passed to --ban with --reason "scan --scan-http429" (the ban checks the white list and the gate again and asks its own [o/N] question); without a terminal or with --no-prompt, the commands are printed one per line. The per-address outputs and the verdict list are kept in the temporary directory under /dev/shm, removed at the end.
+- Bugs fixed: none.
+- Guards and edge cases: no candidate: unchanged message; no BANNIR verdict: "Aucun bannissement recommandé." and exit 0; an investigation that gives no verdict is listed as "(enquête incomplète)" and is never banned.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; the verdict parsing and the command list were checked on sample text; nginx-tools-tests/test_scan_http429.py updated.
+- Action required from the user: run nginx-log-audit.sh --scan-http429 from a terminal; answer [o/N] for each BANNIR address. Lifting bans (LEVER) is not offered by this option.
+- Note: entry copied on 2026-12-16 from the suite entry 1.176.20261216.083959 (it was written there only; test_changelog_plus_recent_en_premier compares this section with SCRIPT_VERSION).
 
 ### 2.155.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
 
