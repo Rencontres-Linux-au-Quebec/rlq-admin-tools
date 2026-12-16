@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.152.20261216.073054"
+readonly SCRIPT_VERSION="2.153.20261216.080512"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -4232,9 +4232,9 @@ recommander() {
     echo
     echo "  ${C_BOLD}ANALYSE ET RECOMMANDATION${C_RESET}"
     # 2.152: the white list comparison is always printed, before the verdict (a team address, a protected place or an nginx allow rule is never banned).
-    n_blanche=$(printf '%s\n' ${TEAM_IPS:-} | grep -c . || true)
+    n_blanche=$(tr ' ' '\n' <<< "${TEAM_IPS:-}" | grep -c . || true)
     n_lieux=$(printf '%s\n' "${LIEUX_LIGNES:-}" | grep -c . || true)
-    n_allow=$(printf '%s\n' ${ALLOWED_IPS_CACHE:-} | grep -c . || true)
+    n_allow=$(tr ' ' '\n' <<< "${ALLOWED_IPS_CACHE:-}" | grep -c . || true)
     if [[ -n "$prot" ]]; then
         echo "  Liste blanche : oui ($prot)"
     else
