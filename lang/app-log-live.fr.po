@@ -4090,3 +4090,18 @@ msgstr "  Activité du site : {bar} {last} % (dernière minute) · {minutes} der
 
 msgid "site activity"
 msgstr "activité du site"
+
+msgid "Addresses of the attacks (most attacks first):"
+msgstr "Adresses des attaques (les plus nombreuses d'abord) :"
+
+msgid "first"
+msgstr "premier"
+
+msgid "last"
+msgstr "dernier"
+
+msgid "not banned"
+msgstr "non bannie"
+
+msgid "banned address"
+msgstr "adresse bannie"
