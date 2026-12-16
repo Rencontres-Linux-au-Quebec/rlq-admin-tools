@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.156.20261216.083959"
+readonly SCRIPT_VERSION="2.157.20261216.083959"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1239,6 +1239,16 @@ urls_servies() {
     lire_chrono "$@" 2>/dev/null | awk -v ip="$ip" '$1 == ip && $9 == 200 { u = $7; sub(/\?.*/, "", u); c[u]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }' \
         | sort -t"$(printf '\t')" -k1,1nr -k2,2 | awk -v n="$n" 'NR <= n'
 }
+# 2.156: justification proposed by --ban from the investigation (the "Verdict : BANNIR" block of --investigate, read in its output):
+# the score and the reasons kept by the verdict. Prints nothing when that block is absent (no proposal).
+proposition_depuis_enquete() {
+    local texte="$1" score motifs
+    texte=$(printf '%s\n' "$texte" | sed 's/\x1b\[[0-9;]*m//g')
+    score=$(printf '%s\n' "$texte" | grep -oE 'Score [0-9]/7' | head -1 | grep -oE '[0-9]/7' || true)
+    motifs=$(printf '%s\n' "$texte" | awk '/^  Verdict : BANNIR/ { on = 1; next } on && /^    - / { sub(/^    - /, ""); m = (m == "" ? $0 : m " ; " $0); next } on { on = 0 } END { print m }')
+    [[ -n "$motifs" ]] || return 0
+    printf 'enquête %s : score %s, %s\n' "$(date '+%Y-%m-%d %H:%M')" "${score:-?/7}" "$motifs"
+}
 preuves_ip() {
     local ip="$1" ipre out rc ptr="" dns="" f
     local -a pour=() contre=() faible=()
@@ -2058,7 +2068,10 @@ if [[ -n "$BAN_IP" ]]; then
     if [[ "$ASSUME_YES" != "1" ]]; then
         echo
         echo "Justification du bannissement (enregistrée avec la date et l'heure ; Entrée accepte la proposition) :"
-        BAN_REASON=$(demander_texte "> " "${BAN_REASON:-${PREUVES_RESUME:+preuves : $PREUVES_RESUME}}")
+        # 2.156: the proposal names the investigation's reasons first (rafale, balayage, énumération...), then the evidence.
+        PROPOSITION_BAN=$(proposition_depuis_enquete "${enquete:-}")
+        if [[ -n "$PREUVES_RESUME" ]]; then PROPOSITION_BAN="${PROPOSITION_BAN:+$PROPOSITION_BAN ; }preuves : $PREUVES_RESUME"; fi
+        BAN_REASON=$(demander_texte "> " "${BAN_REASON:-$PROPOSITION_BAN}")
     fi
     BAN_REASON=$(nettoyer_texte "$BAN_REASON")
     [[ -z "$BAN_REASON" ]] && BAN_REASON="automatique : aucune justification fournie"
@@ -2690,7 +2703,9 @@ if [[ "$DO_SCAN_HTTP429" == "1" ]]; then
         while IFS= read -r ban_ip <&3; do
             i_ban=$((i_ban + 1))
             echo "Bannissement $i_ban/$n_ban : nginx-log-audit.sh --ban $ban_ip (demande de confirmation ci-dessous)"
-            ban_args=(--ban "$ban_ip" --reason "scan --scan-http429")
+            # 2.156: the justification is the investigation's verdict reasons (kept in the candidate's output), not a fixed text
+            why_ban=$(proposition_depuis_enquete "$(cat "$scan_dir/$ban_ip.txt" 2>/dev/null || true)")
+            ban_args=(--ban "$ban_ip" --reason "${why_ban:-scan --scan-http429}")
             [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && ban_args=("$ENV" "${ban_args[@]}")
             bash "$SELF_PATH" "${ban_args[@]}" || true
             echo

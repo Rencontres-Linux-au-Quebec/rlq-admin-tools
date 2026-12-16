@@ -38,6 +38,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.177.20261216.083959 - --ban proposes the investigation's reasons as justification (nginx-log-audit.sh 2.157)
+
+- Title: the justification asked by --ban (and by --scan-http429 before each ban) is the reasons of the investigation's verdict, not an empty prompt.
+- Reason for the request: with --ban IP alone, the justification prompt was empty; the evidence block (preuves_ip) holds other clues than the investigation's indicators (burst, sweep, facet enumeration, rented server), so the proposal was empty.
+- Changes: nginx-log-audit.sh (2.157): new function proposition_depuis_enquete (reads the "Verdict : BANNIR" block and the score of the investigation output, ANSI colours removed); --ban proposes its text first, then the evidence ("preuves : ..."), the user can still edit it or press Enter; the scan passes the same text to --ban for each address instead of the fixed "scan --scan-http429". No option added; completions unchanged.
+- Bugs fixed: symptom: the justification prompt of --ban was empty and the ban was recorded as "automatique : aucune justification fournie" when Enter was pressed. Diagnosis: the proposal came only from preuves_ip, whose list does not contain the investigation's indicators. Correction: the proposal is read from the investigation's verdict.
+- Guards and edge cases: no "Verdict : BANNIR" block (no BANNIR verdict, investigation failed): no proposal, the previous behaviour; the text is cleaned by nettoyer_texte as before; the investigation output is only read, nothing is banned by the function.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; the function was run on a sample of the investigation output (with colour codes) and on an empty text; nginx-tools-tests/test_scan_http429.py: new test test_justification_reprend_les_motifs_de_l_enquete.
+- Action required from the user: none for the code. Current prompt: if a ban is waiting for its justification, type the text by hand (it is not proposed by an older version).
 ### 1.176.20261216.083959 - --scan-http429 asks for each ban one by one (nginx-log-audit.sh 2.156)
 
 - Title: after the investigation of the candidates, --scan-http429 shows a verdict summary, then offers each BANNIR address in turn; no ban without its own confirmation.
