@@ -2668,6 +2668,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.272.20261215.215610 - Merge wait 20 s (was 12 s): nginx lines still out of order
+
+- Title: the default wait of the time-ordered merge goes from 12 to 20 seconds.
+- Reason: request of the administrator on 2026-12-15, after version 1.271 was run with the 12 second default. The live display still showed nginx lines out of order. The lines were released after newer ones, so their delay was longer than the wait. Example from the log: 16:06:40.00 shown after 16:06:41.76, and 21:53:03 shown after 21:53:07.94.
+- Changes:
+  - apps/_logs_merge.py (version 1.4): WAIT_DEFAULT (APP_LOG_MERGE_WAIT) goes from 12 to 20 seconds. The header comment is updated.
+  - app-log-live.py: the header comment says 20 seconds by default. The version is 1.272.
+  - doc/en/07-app-log-live.md: the default of APP_LOG_MERGE_WAIT is 20 seconds.
+- Bugs fixed:
+  - symptom: nginx lines printed after newer lines, although the merge was supposed to place them in time order.
+  - diagnosis: a line is released when its log time plus the wait is past. With a wait of 12 seconds, a line is placed in order only if it arrives within 12 seconds of its log time. The arrival delays seen in the log are at least 13.8 seconds (16:06:40.00) and at least 16.9 seconds (21:53:03). nginx writes its access log by blocks, so the delay can exceed 10 seconds.
+  - fix: default wait 20 seconds. APP_LOG_MERGE_WAIT still overrides it.
+- Guards and edge cases: a longer wait delays the display by 20 seconds. It does not guarantee order for a delay longer than 20 seconds. Such a line is still printed in place, and the counter of late lines (not displayed) counts it. A silent stream still does not hold back the others.
+- Checks performed: test_logs_merge (default and options), test_app_log_live_deux_pourcentages (status bar). See the pull request for the results.
+- Action required: none. To keep a shorter delay, set APP_LOG_MERGE_WAIT=12 in the environment of the program.
+
 ### 1.271.20261215.151806 - Nginx and Odoo lines in time order (merge wait 12 s), one banned counter
 
 - Title: the nginx and Odoo lines of the live display are placed in time order, and the status bar shows the banned addresses once.
