@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.16.20261216.120411"
+__version__ = "0.17.20261216.154104"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -177,8 +177,8 @@ def daily_timer(enable, program, runner=run_systemctl):
             except OSError as err:
                 return False, tr(f"ERREUR : suppression impossible de {path} ({err})", f"ERROR: cannot remove {path} ({err})")
     runner("daemon-reload")
-    return True, tr(f"Rapport quotidien desactive : {timer} arrete et supprime ; les pages deja ecrites sont conservees dans {DEFAULTS["HTML_DIR"]}",
-                    f"Daily report disabled: {timer} stopped and removed; the pages already written are kept in {DEFAULTS["HTML_DIR"]}")
+    return True, tr(f"Rapport quotidien desactive : {timer} arrete et supprime ; les pages deja ecrites sont conservees dans {DEFAULTS['HTML_DIR']}",
+                    f"Daily report disabled: {timer} stopped and removed; the pages already written are kept in {DEFAULTS['HTML_DIR']}")
 
 
 def hourly_timer(enable, program, runner=run_systemctl, group=None):

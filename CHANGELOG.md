@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.183.20261216.154104 - attack-daily-report.py 0.17: starts again on Python 3.11 and older
+
+- Title: f-string syntax of Python 3.12 removed from attack-daily-report.py.
+- Reason for the request: step 3 of run-all.sh (ruff) failed on odoo-dev.
+- Changes: see attack-daily-report.py 0.17.
+- Bugs fixed: see attack-daily-report.py 0.17.
+- Guards and edge cases: none.
+- Checks performed: ruff --target-version py38 on the whole repository.
+- Action required: none.
+
 ### 1.182.20261216.114011 - run-all.sh 1.217: --quick, and the awk passes at the same time
 
 - Title: run-all.sh --quick runs the mawk pass only; without it, the gawk and BusyBox passes run beside the mawk pass.
@@ -1016,6 +1026,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## attack-daily-report.py
+
+### 0.17.20261216.154104 - Python 3.8 to 3.11: the program starts again (f-string of --daily-disable)
+
+- Title: the message of --daily-disable no longer reuses the double quote inside its f-string.
+- Reason for the request: run-all.sh on odoo-dev failed step 3 (ruff: "Cannot reuse outer quote character in f-strings on Python 3.8, syntax was added in Python 3.12"), lines 180 and 181.
+- Changes: disable_daily (two messages): DEFAULTS['HTML_DIR'] instead of DEFAULTS["HTML_DIR"]; __version__.
+- Bugs fixed: symptom: with Python 3.11 or older (Debian 12, Ubuntu 22.04), "SyntaxError: f-string: unmatched '['" at the start: the program did not run at all, whatever the option. Diagnosis: 0.16 put a double-quoted key inside a double-quoted f-string, which only Python 3.12 accepts. Fix: single quotes for the key.
+- Guards and edge cases: the text displayed is the same.
+- Checks performed: ruff check --target-version py38 (E9) on every Python file of the repository: no other case; python3.11 -m py_compile on every Python file of the repository (the old version failed, this one passes); python3.11 attack-daily-report.py --version.
+- Action required: none.
 
 ### 0.16.20261216.120411 - attack-daily-report.py: daily HTML page for Odoo at 23:59 (systemd timer)
 
