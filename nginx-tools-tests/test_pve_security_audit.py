@@ -553,5 +553,51 @@ class LocalFullUpgrade(Base):
         self.assertEqual(self.p.guest_virtualization(), "")
 
 
+class AptListeMiseAJour(unittest.TestCase):
+    """1.45: the pending upgrades come from "apt list --upgradable" (kept-back packages included), and the banner is shown once."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_parse_apt_list(self):
+        text = ("WARNING: apt does not have a stable CLI interface.\n"
+                "Listing...\n"
+                "libproxmox-rs-perl/stable 0.4.4 all [upgradable from: 0.4.1]\n"
+                "pve-manager/stable 9.3.1 all [upgradable from: 9.2.20]\n"
+                "proxmox-kernel-7.0/stable-security 7.0.14-34 amd64 [upgradable from: 7.0.14-32]\n"
+                "tailscale/unknown 1.106.6 amd64 [upgradable from: 1.106.3]\n")
+        items = self.p.parse_apt_list(text)
+        self.assertEqual([item["name"] for item in items],
+                         ["libproxmox-rs-perl", "pve-manager", "proxmox-kernel-7.0", "tailscale"])
+        self.assertEqual(items[1], {"name": "pve-manager", "current": "9.2.20", "new": "9.3.1", "security": False})
+        self.assertTrue(items[2]["security"])
+        self.assertFalse(items[3]["security"])
+
+    def test_kept_back_packages_are_counted(self):
+        # apt-get -s upgrade shows only the installable packages; apt list also shows the kept-back ones.
+        simulated = self.p.parse_apt_simulation("Inst tailscale [1.106.3] (1.106.6 unknown [amd64])\n")
+        listed = self.p.parse_apt_list("pve-manager/stable 9.3.1 all [upgradable from: 9.2.20]\n"
+                                       "tailscale/unknown 1.106.6 amd64 [upgradable from: 1.106.3]\n")
+        merged = self.p.merge_pending(listed, simulated)
+        self.assertEqual(sorted(item["name"] for item in merged), ["pve-manager", "tailscale"])
+
+    def test_simulation_only_package_is_kept(self):
+        simulated = self.p.parse_apt_simulation("Inst zfsutils-linux [2.3.4] (2.4.4 stable [amd64])\n")
+        merged = self.p.merge_pending([], simulated)
+        self.assertEqual([item["name"] for item in merged], ["zfsutils-linux"])
+
+    def test_version_printed_once(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.p.main(["--version"])
+        self.assertEqual(code, 0)
+        self.assertIn(self.p.__version__, out.getvalue())
+        self.assertNotIn(self.p.__version__, err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,8 @@
 #
 # pve-security-audit.py - security and update audit of a Proxmox VE server: the host, its running LXC containers and its running KVM virtual machines.
 #   * Operating system of each target (debian or ubuntu, codename), kernel, reboot required.
-#   * Pending APT upgrades (apt-get -s upgrade, after apt-get update unless APT_REFRESH=no); the security ones are counted apart.
+#   * Pending APT upgrades (apt list --upgradable, completed by apt-get -s upgrade, after apt-get update unless APT_REFRESH=no);
+#     the security ones are counted apart. Packages kept back by apt-get upgrade are counted too (1.45).
 #   * Installed packages checked against the Debian Security Tracker (Debian) or the Ubuntu USN database (Ubuntu): only the fixable ones are
 #     reported as actions (apt upgrade), plus the vulnerabilities still open upstream.
 #   * BigBlueButton and YunoHost compared with their latest GitHub release; Odoo and Proxmox versions reported locally.
@@ -73,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.44.20261215.134955"
+__version__ = "1.45.20261215.205528"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -89,6 +90,8 @@ TRACKED_APPS = {
 URGENCY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 CRITICAL_SOURCE_RE = re.compile(r"^(linux|openssl|openssh|python3|openjdk|php)")
 INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
+# 1.45: one line of "apt list --upgradable": name/suite version arch [upgradable from: current]
+APT_LIST_RE = re.compile(r"^([^/\s]+)/(\S+) (\S+) (\S+) \[upgradable from: (\S+)\]")
 ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36", "reverse": "7"}
 # 1.33: cleaning actions offered when /var is too full (each one asked on the terminal, none runs without a yes).
 # Each action: key, (fr, en) label, command printing the size, command. Never the images, recordings or rollback backups.
@@ -170,6 +173,9 @@ PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Pack
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
 APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
+# 1.45: the list that "apt list --upgradable" prints; "apt-get upgrade" keeps back the packages needing new dependencies
+# (pve-manager, qemu-server...), so its simulation alone reported 2 updates where 21 were waiting.
+APT_LIST_UPGRADABLE = "LC_ALL=C apt list --upgradable 2>/dev/null"
 # 1.17: NEEDRESTART_MODE=l: on Ubuntu, needrestart run by APT in noninteractive mode restarted the services by itself.
 APT_INSTALL_SECURITY = ("DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_ALL=C apt-get -y -q "
                         "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
@@ -970,6 +976,24 @@ def dpkg_lt(left, right):
     return code == 0
 
 
+def parse_apt_list(text):
+    """1.45: pending upgrades from "apt list --upgradable" output (the same list the administrator checks by hand)."""
+    pending = []
+    for line in text.splitlines():
+        match = APT_LIST_RE.match(line)
+        if match:
+            name, suite, new, _arch, current = match.groups()
+            pending.append({"name": name, "current": current, "new": new,
+                            "security": "security" in suite.lower()})
+    return pending
+
+
+def merge_pending(listed, simulated):
+    """1.45: the packages of "apt list" first, then those of the simulation that "apt list" did not show."""
+    names = {item["name"] for item in listed}
+    return listed + [item for item in simulated if item["name"] not in names]
+
+
 def parse_apt_simulation(text):
     """Pending upgrades from 'apt-get -s upgrade' output."""
     pending = []
@@ -1307,8 +1331,10 @@ class Target:
             code = parse_kv(out).get("APT_UPDATE_RC", "1")
             if code != "0":
                 self.apt_warning = tr("warn_apt_update", self.name, code)
+        _, out, _ = self.run(APT_LIST_UPGRADABLE, 900)
+        listed = parse_apt_list(out)
         _, out, _ = self.run(APT_SIMULATE, 900)
-        self.pending = parse_apt_simulation(out)
+        self.pending = merge_pending(listed, parse_apt_simulation(out))   # 1.45
         if settings.needrestart_install and not settings.offline and self.os_id in ("debian", "ubuntu"):
             self.setup_needrestart()
         self.debsecan = self.debsecan_report(settings)  # 1.35
@@ -3936,7 +3962,11 @@ def main(argv=None):
         verdict = tr("verdict_update") if update_needed else tr("verdict_ok")
         print("%s: %s | %s" % (tr("verdict_global"), verdict, report_path or "-"))
     else:
-        print(colorize_report(text) if USE_COLOR else text, end="")
+        # 1.45: the name and version line of the report is not shown a second time: the first line of the run already gives it.
+        # The saved report keeps it (history and mail).
+        head = "%s %s\n" % (SCRIPT_NAME, __version__)
+        screen = text[len(head):] if text.startswith(head) else text
+        print(colorize_report(screen) if USE_COLOR else screen, end="")
         if report_path:
             print(tr("report_written", report_path))
     # 1.28: the WARNING lines come after the report (in 1.26 they were printed before it, the report being printed later)
