@@ -140,6 +140,8 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `-h, --help` | affiche l'aide |
 | `--hourly` | une ligne par heure sur les 24 dernières heures, journaux nginx seulement (voir « Rapport horaire ») |
 | `--hourly-disable` | arrête et supprime le rapport horaire automatique (minuterie systemd), root requis |
+| `--daily-enable` | installe la minuterie systemd qui écrit chaque jour à 23:59 la page HTML du jour pour Odoo, root requis |
+| `--daily-disable` | arrête et supprime la minuterie du rapport quotidien, root requis |
 | `--hourly-enable` | installe la minuterie systemd du rapport horaire, une fois par heure, root requis |
 | `--html-odoo` | écrit aussi la page HTML pour Odoo dans `HTML_DIR` : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
@@ -165,9 +167,12 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 Le rapport n'est produit automatiquement que si vous l'activez. Deux commandes, lancées en root, gèrent la minuterie systemd :
 
 ```bash
+sudo attack-daily-report.py --daily-enable      # installe la minuterie : une page HTML par jour à 23:59
 sudo attack-daily-report.py --hourly-enable     # installe la minuterie : un rapport par heure
 sudo attack-daily-report.py --hourly-disable    # arrête la minuterie et supprime ses fichiers d'unité
 ```
+
+`--daily-enable` écrit `/etc/systemd/system/attack-daily-report-daily.service` et `.timer` (`OnCalendar=*-*-* 23:59:00`, heure locale de la machine, `Persistent=true` : un rattrapage au démarrage si la machine était éteinte). Chaque soir, le service exécute `attack-daily-report.py --format html --html-odoo` : la page du jour (de 00:00 à l'heure du passage) est écrite dans `HTML_DIR`, et la page du jour est donc complète dans Odoo. `--daily-disable` arrête la minuterie et supprime les deux fichiers.
 
 `--hourly-enable` écrit `/etc/systemd/system/attack-daily-report-hourly.service` et `.timer`, avec le chemin absolu du programme qui l'exécute, crée le dossier `/var/lib/attack-daily-report/hourly` (mode 750), puis active la minuterie. Chaque heure, un fichier `rapport-AAAAMMJJ_HH.html` est ajouté à ce dossier. `--hourly-disable` arrête la minuterie et supprime les deux fichiers ; les rapports déjà écrits sont conservés. Le programme ne supprime pas les anciens rapports : une rotation reste à mettre en place.
 

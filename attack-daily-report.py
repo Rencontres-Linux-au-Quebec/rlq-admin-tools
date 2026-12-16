@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.15.20261216.080830"
+__version__ = "0.16.20261216.120411"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -109,10 +109,76 @@ WantedBy=timers.target
     return service, timer
 
 
+DAILY_UNIT = "attack-daily-report-daily"
+
+
+def daily_units(program):
+    """0.16: the two systemd units written by --daily-enable. The service writes the HTML page of the day for Odoo
+    (--html-odoo, calendar day from 00:00 to the run); the timer runs it every day at 23:59 local time."""
+    service = f"""[Unit]
+Description=Rapport quotidien des attaques (attack-daily-report.py --html-odoo) : fin de journee
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart={program} --format html --html-odoo
+StandardOutput=null
+"""
+    timer = """[Unit]
+Description=Rapport quotidien des attaques : chaque jour a 23:59
+
+[Timer]
+OnCalendar=*-*-* 23:59:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+"""
+    return service, timer
+
+
 def run_systemctl(*arguments):
     """0.13: runs systemctl; returns (returncode, text of its output)."""
     done = subprocess.run(["systemctl", *arguments], capture_output=True, text=True, errors="replace")
     return done.returncode, (done.stdout + done.stderr).strip()
+
+
+def daily_timer(enable, program, runner=run_systemctl):
+    """0.16: --daily-enable writes the two units and starts the timer (23:59 every day, local time of the machine);
+    --daily-disable stops the timer and removes the units. The pages go to HTML_DIR like --html-odoo.
+    Returns (ok, message)."""
+    service_path = os.path.join(SYSTEMD_DIR, DAILY_UNIT + ".service")
+    timer_path = os.path.join(SYSTEMD_DIR, DAILY_UNIT + ".timer")
+    timer = DAILY_UNIT + ".timer"
+    if enable:
+        service, unit_timer = daily_units(program)
+        try:
+            for path, text in ((service_path, service), (timer_path, unit_timer)):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                os.chmod(path, 0o644)
+        except OSError as err:
+            return False, tr(f"ERREUR : ecriture impossible ({err})", f"ERROR: cannot write ({err})")
+        code, text = runner("daemon-reload")
+        code2, text2 = runner("enable", "--now", timer)
+        if code or code2:
+            return False, tr(f"ERREUR : systemctl a echoue : {text or text2}", f"ERROR: systemctl failed: {text or text2}")
+        return True, tr(f"Rapport quotidien active : {timer} (chaque jour a 23:59, heure locale de la machine) ; "
+                        "une page par jour est ecrite dans HTML_DIR pour Odoo (Parametres > RLQ > Rapport d'attaques)",
+                        f"Daily report enabled: {timer} (every day at 23:59, local time of the machine); one page a day is "
+                        "written in HTML_DIR for Odoo (Settings > RLQ > Attack report)")
+    runner("disable", "--now", timer)                    # not enabled yet: nothing to stop, the removal goes on
+    for path in (service_path, timer_path):
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError as err:
+                return False, tr(f"ERREUR : suppression impossible de {path} ({err})", f"ERROR: cannot remove {path} ({err})")
+    runner("daemon-reload")
+    return True, tr(f"Rapport quotidien desactive : {timer} arrete et supprime ; les pages deja ecrites sont conservees dans {DEFAULTS["HTML_DIR"]}",
+                    f"Daily report disabled: {timer} stopped and removed; the pages already written are kept in {DEFAULTS["HTML_DIR"]}")
 
 
 def hourly_timer(enable, program, runner=run_systemctl, group=None):
@@ -1783,6 +1849,12 @@ def build_parser(argv):
     parser.add_argument("--format", choices=FORMATS, default=None,
                         help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
     parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
+    parser.add_argument("--daily-disable", action="store_true",
+                        help=tr("Arrete et supprime la minuterie du rapport quotidien (23:59), root requis",
+                                "Stop and remove the daily report timer (23:59), root needed"))
+    parser.add_argument("--daily-enable", action="store_true",
+                        help=tr("Installe la minuterie du rapport quotidien : une page HTML pour Odoo chaque jour a 23:59, root requis",
+                                "Install the daily report timer: one HTML page for Odoo every day at 23:59, root needed"))
     parser.add_argument("--hourly", action="store_true",
                         help=tr(f"Une ligne par heure sur les {HOURLY_SPAN} dernieres heures (journaux nginx seulement ; --days "
                                 "et --advise ne s'appliquent pas)",
@@ -1956,6 +2028,13 @@ def main(argv=None):
     if not 1 <= args.days <= MAX_DAYS:
         eprint(tr(f"ERREUR : --days entre 1 et {MAX_DAYS}", f"ERROR: --days between 1 and {MAX_DAYS}"))
         return 2
+    if args.daily_enable or args.daily_disable:         # 0.16: installs or removes the daily timer, then stops (no report)
+        if os.geteuid() != 0:
+            eprint(tr("ERREUR : --daily-enable et --daily-disable demandent root", "ERROR: --daily-enable and --daily-disable need root"))
+            return 2
+        ok, message = daily_timer(args.daily_enable, os.path.realpath(__file__))
+        (print if ok else eprint)(message)
+        return 0 if ok else 1
     if args.hourly_enable or args.hourly_disable:       # 0.13: installs or removes the timer, then stops (no report)
         if os.geteuid() != 0:
             eprint(tr("ERREUR : --hourly-enable et --hourly-disable demandent root", "ERROR: --hourly-enable and --hourly-disable need root"))

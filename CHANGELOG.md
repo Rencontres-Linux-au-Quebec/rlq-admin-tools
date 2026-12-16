@@ -1017,6 +1017,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.16.20261216.120411 - attack-daily-report.py: daily HTML page for Odoo at 23:59 (systemd timer)
+
+- Title: --daily-enable and --daily-disable install a systemd timer that writes the day's HTML page every day at 23:59.
+- Reason for the request: with the hourly reports alone, the day's total is only visible hour by hour. A timer at 23:59 writes the page of the whole day (from 00:00), so Odoo shows the day's statistics.
+- Detail of the changes: functions daily_units(program) and daily_timer(enable, program, runner) (unit attack-daily-report-daily, OnCalendar=*-*-* 23:59:00, Persistent=true, service runs --format html --html-odoo, no group argument: publish_html_dir already applies ODOO_HTML_GROUP / the Odoo account). Options --daily-disable and --daily-enable (root). Files touched: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py (class MinuterieQuotidienne, 3 tests), doc/fr/33-attack-daily-report.md, doc/en/33-attack-daily-report.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: no RandomizedDelaySec, the run must stay at 23:59. Persistent=true runs a missed day at the next boot. The timer uses the local time of the machine; the server must be in America/Toronto. Without root, the options refuse. A failing systemctl is reported and the exit code is 1. The page is kept by ODOO_HTML_KEEP like the others.
+- Checks performed: py_compile; test_attack_daily_report: 80 OK.
+- Action required from the user: on each server that needs it, run `sudo attack-daily-report.py --daily-enable` (and check `timedatectl` shows America/Toronto). Then check the page of the day appears in Settings > RLQ > Attack report after 23:59.
+
 ### 0.15.20261216.080830 - attack-daily-report.py: remove two unused variables (ruff F841)
 
 - Title: the unused start and end assignments in render_text and render_html are removed.
