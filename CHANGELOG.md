@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.170.20261215.201642 - CDN investigation: real header, unban by address, and refused bans
+
+- Title: the investigation checks the CDN and the header nginx reads, and the lift command fits the address (nginx-log-audit.sh 2.150).
+- Reason for the request: on 2026-12-15 the investigation of 170.187.144.214 (an Akamai node) said "nginx must read CF-Connecting-IP" (a Cloudflare header) and proposed --unban-cdn, which only knows the Cloudflare ranges, so the lift would not have worked. The administrator asked that the investigation scripts check this information instead of the operator.
+- Changes: nginx-log-audit.sh (2.150): new functions cdn_cloudflare, cdn_fournisseur, entete_cdn, entete_lue_par_nginx, commande_levee_cdn, refus_porte_ip; adresse_cdn uses cdn_cloudflare; the CDN branch of the verdict names the CDN, the expected header (CF-Connecting-IP for cloudflare, True-Client-IP for akamai), the header read from /etc/nginx/snippets/cdn-realip.conf, and gives --unban <ip> outside the Cloudflare ranges; the history of an address shows the refusals of the ban gate (gate-refusals.tsv) and a note says that fail2ban lists the address without a firewall rule. Test: nginx-tools-tests/test_cdn_investigation.py (9 tests). Version of doc/nginx-tools.version: 1.170.
+- Bugs fixed: symptom: "nginx doit lire CF-Connecting-IP" and --unban-cdn for an Akamai address. Diagnosis: the text and the command were written for Cloudflare only. Correction: the CDN, the header and the command are computed. Symptom: fail2ban lists an address that the gate refused ("score de l'enquête sous 3/7"), and the investigation reported it as banned without saying that no firewall rule exists. Diagnosis: fail2ban keeps the ticket when its action fails, and the investigation read only fail2ban.log. Correction: the refusals of gate-refusals.tsv are listed and noted.
+- Guards and edge cases: no CDN name -> no header claim ("to check in its configuration"); no cdn-realip.conf -> nginx reads nothing; no gate-refusals.tsv -> no line and no error; an address in a Cloudflare range keeps --unban-cdn.
+- Checks performed: bash -n nginx-log-audit.sh; nginx-tools-tests/test_cdn_investigation.py (9 tests OK). The full run-all.sh was not run in this session: the sandbox refuses rm and has no shellcheck, so other modules fail for those reasons (97 failures in a run of 271 tests, not compared with main).
+- Action required from the user: none. Optional: on nginx servers, check the header with the investigation (nginx-log-audit.sh --investigate IP) after the update.
+
 ### 1.169.20261214.090657 - Every program listed in the overview pages
 
 - Title: the tables of programs of doc/fr/00-overview.md and doc/en/00-overview.md list every program of the repository, and a test keeps them complete.

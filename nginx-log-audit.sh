@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.149.20261215.134303"
+readonly SCRIPT_VERSION="2.150.20261215.201642"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1466,7 +1466,7 @@ PROP_RAISON=""
 afficher_bannissements() {
     local ip="$1" ind="${2:-  }" ipre trouve=0 j quand n=0 d=""
     local -a jails_actuels=() jails_hist=()
-    ETAT_PARE_FEU=0; ETAT_JAILS=(); ETAT_CROWDSEC=""; ETAT_F2B_BANS=0; ETAT_ECHEANCE=""; ETAT_LISIBLE=0      # 2.78: for the advice of --investigate
+    ETAT_PARE_FEU=0; ETAT_JAILS=(); ETAT_CROWDSEC=""; ETAT_F2B_BANS=0; ETAT_ECHEANCE=""; ETAT_LISIBLE=0; ETAT_PORTE_REFUS=0      # 2.78: for the advice of --investigate ; 2.150: ETAT_PORTE_REFUS
     ETAT_F2B_IP="$ip"           # 2.140: ETAT_F2B_BANS belongs to this address (read by the score of investigate_and_propose)
     ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
     progres "Bannissements de $ip : pare-feu, fail2ban, liste CrowdSec, journal des bannissements manuels"
@@ -1544,6 +1544,13 @@ afficher_bannissements() {
         ETAT_F2B_BANS=$(printf '%s\n' "$f2b" | grep -c 'BANNIE par le jail' || true)
         f2b=$(printf '%s\n' "$f2b" | cut -f1,2)
         hist="$hist${hist:+$'\n'}$f2b"
+    fi
+    # 2.150: a ban that the gate refused is listed by fail2ban (its jail list) but no firewall rule was applied: say so
+    local refus_porte
+    refus_porte=$(refus_porte_ip "$ip")
+    if [[ -n "$refus_porte" ]]; then
+        ETAT_PORTE_REFUS=$(printf '%s\n' "$refus_porte" | grep -c . || true)
+        hist="$hist${hist:+$'\n'}$refus_porte"
     fi
     echo "${ind}  Historique (heure locale, du plus ancien au plus récent) :"
     if [[ -z "$hist" ]]; then
@@ -4101,6 +4108,10 @@ recommander() {
     banni=$banni_local ; [[ -n "$ETAT_CROWDSEC" ]] && banni=1
     (( banni_local == 0 )) && [[ -n "$ETAT_CROWDSEC" ]] && cs_seul=1
     prot=$(protected_ip_reason "$ip" 2>/dev/null | head -1) || prot=""
+    # 2.150: fail2ban lists the address, but the gate refused the ban: no firewall rule exists (the lift only clears the jail)
+    if (( ${ETAT_PORTE_REFUS:-0} > 0 && banni_local )); then
+        notes+=("la porte de nginx-log-audit.sh a refusé ce bannissement : fail2ban le liste dans son jail, mais aucun blocage n'a été appliqué au pare-feu")
+    fi
     if printf '%s %s %s' "$INV_PTR" "$RESEAU_ORG" "$RESEAU_NET" | grep_q -iE 'cloudflare|akamai|fastly|incapsula|imperva|bunnycdn'; then cdn=1; fi
     while IFS= read -r nom; do
         [[ -n "$nom" ]] || continue
@@ -4121,10 +4132,20 @@ recommander() {
         notes+=("activité du compte : web-monitor.py --investigate-user $(printf '%s\n' "$INV_LOGINS" | head -1 | cut -d' ' -f1)")
         (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
     elif (( cdn )); then
-        raisons+=("nœud d'un CDN (${RESEAU_LABEL:-$INV_PTR}) : derrière lui, de nombreux visiteurs ; nginx doit lire l'adresse réelle (CF-Connecting-IP)")
+        # 2.150: the CDN and the header that carries the visitor's address are checked here, not assumed (the investigation reads the nginx config)
+        local cdn_nom="" entete_att="" entete_lue=""
+        cdn_nom=$(cdn_fournisseur "$INV_PTR $RESEAU_ORG $RESEAU_NET")
+        entete_att=$(entete_cdn "$cdn_nom")
+        entete_lue=$(entete_lue_par_nginx)
+        raisons+=("nœud d'un CDN (${RESEAU_LABEL:-$INV_PTR}) : derrière lui, de nombreux visiteurs")
+        if [[ -n "$entete_att" && "$entete_lue" != "$entete_att" ]]; then
+            notes+=("nginx lit « ${entete_lue:-aucun en-tête} » et non « $entete_att » (en-tête de $cdn_nom) : il voit l'adresse du nœud du CDN ; --cdn ne prend en charge que cloudflare, la lecture de cet en-tête reste à configurer")
+        elif [[ -z "$entete_att" ]]; then
+            notes+=("CDN « ${cdn_nom:-inconnu} » : l'en-tête de l'adresse réelle est à vérifier dans sa configuration")
+        fi
         if [[ "$SIGNE_FORT" == "1" ]]; then verdict="À EXAMINER"; raisons+=("un signe fort existe, mais il vient peut-être d'un seul des visiteurs du CDN")
         else verdict="NE PAS BANNIR"; fi
-        (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban-cdn"; }
+        (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd=$(commande_levee_cdn "$ip"); }
     elif [[ "$SIGNE_FORT" == "1" ]] || (( INV_SCORE >= BAN_THRESHOLD && INV_HOSTILE > 0 )); then
         if (( ${#INV_MOTIFS_LISTE[@]} > 0 )); then raisons+=("${INV_MOTIFS_LISTE[@]}")
         elif [[ -n "$INV_MOTIFS" ]]; then raisons+=("$INV_MOTIFS"); else raisons+=("signes d'hostilité"); fi
@@ -4262,15 +4283,60 @@ robot_annonce() {
     return 0
 }
 
+# cdn_cloudflare IP (2.150): 0 when IP is inside a Cloudflare range published in nginx/cdn/cloudflare-ips.txt.
+cdn_cloudflare() {
+    local ip="$1" plage
+    [[ -r "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt" ]] || return 1
+    while IFS= read -r plage; do
+        plage=${plage%%#*}; plage=${plage// /}
+        [[ -n "$plage" ]] && ip_dans "$ip" "$plage" && return 0
+    done < "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt"
+    return 1
+}
+
+# cdn_fournisseur TEXTE (2.150): the CDN named by a reverse name or an RDAP organisation, in lower case; nothing otherwise.
+cdn_fournisseur() {
+    local t="${1,,}"
+    [[ "$t" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn) ]] && printf '%s\n' "${BASH_REMATCH[1]}"
+    return 0
+}
+
+# entete_cdn FOURNISSEUR (2.150): the header that carries the visitor's address for this CDN; nothing when unknown here.
+entete_cdn() {
+    case "$1" in
+        cloudflare) echo "CF-Connecting-IP" ;;
+        akamai)     echo "True-Client-IP" ;;
+        *)          : ;;
+    esac
+    return 0
+}
+
+# entete_lue_par_nginx [FICHIER] (2.150): the header nginx reads (real_ip_header of cdn-realip.conf); nothing when nginx reads the node address.
+entete_lue_par_nginx() {
+    local f="${1:-/etc/nginx/snippets/cdn-realip.conf}"
+    [[ -r "$f" ]] || return 0
+    sed -n 's/^[[:space:]]*real_ip_header[[:space:]][[:space:]]*\([^;[:space:]]*\)[[:space:]]*;.*/\1/p' "$f" | head -1
+    return 0
+}
+
+# commande_levee_cdn IP (2.150): the command that lifts the ban of a CDN node; --unban-cdn only knows the Cloudflare ranges.
+commande_levee_cdn() {
+    if cdn_cloudflare "$1"; then echo "nginx-log-audit.sh --unban-cdn"; else echo "nginx-log-audit.sh --unban $1"; fi
+    return 0
+}
+
+# refus_porte_ip IP (2.150): the refusals of the ban gate for IP (gate-refusals.tsv), one history line each: "date<TAB>text".
+refus_porte_ip() {
+    local f="${GATE_REFUSALS_LOG:-}"
+    [[ -n "$f" && -r "$f" ]] || return 0
+    awk -F'\t' -v ip="$1" '$3 == ip { printf "%s\tfail2ban : bannissement REFUSÉ par la porte de nginx-log-audit.sh (%s) : aucun blocage appliqué\n", $1, $4 }' "$f"
+    return 0
+}
+
 # adresse_cdn IP: 0 when IP is a CDN node (Cloudflare ranges of nginx/cdn/cloudflare-ips.txt, or a reverse name of a CDN): many visitors behind it.
 adresse_cdn() {
-    local ip="$1" plage nom
-    if [[ -r "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt" ]]; then
-        while IFS= read -r plage; do
-            plage=${plage%%#*}; plage=${plage// /}
-            [[ -n "$plage" ]] && ip_dans "$ip" "$plage" && return 0
-        done < "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt"
-    fi
+    local ip="$1" nom
+    cdn_cloudflare "$ip" && return 0
     nom=$(dns_inverse "$ip")
     [[ "${nom,,}" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn) ]]
 }
