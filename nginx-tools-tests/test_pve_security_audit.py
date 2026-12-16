@@ -599,5 +599,36 @@ class AptListeMiseAJour(unittest.TestCase):
         self.assertNotIn(self.p.__version__, err.getvalue())
 
 
+class DeltaPointages(unittest.TestCase):
+    """1.46: the change of each score, and of the global score, since the last run, beside the score at the top of the report."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def machine(self, vmid, name, score, previous):
+        import types
+        target = types.SimpleNamespace(vmid=vmid, name=name, kind="host", skipped=False, reachable=True, previous_score=previous)
+        target.security_score = lambda: (score, [])
+        target.docker_score = lambda: (None, [])
+        return target
+
+    def test_change_beside_each_score_and_global(self):
+        first = self.machine("0", "proxmox1", 85, {"score": 93, "date": "2026-12-15 17:19"})
+        second = self.machine("100", "tailscale", 100, None)
+        lines = self.p.render_scores([first, second], {"score": 90, "date": "2026-12-15 17:19"})
+        self.assertIn("-8 %", lines[1])                      # 85 - 93
+        self.assertNotIn("+", lines[2])                      # no previous run: no change shown
+        self.assertTrue(lines[2].rstrip().endswith("100 %"))
+        self.assertIn("+2 %", lines[3])                      # global: round((85 + 100) / 2) = 92, against 90
+
+    def test_first_run_has_no_change(self):
+        lines = self.p.render_scores([self.machine("0", "proxmox1", 85, None)], None)
+        self.assertNotIn(" %", lines[1].split("85 %", 1)[1])
+
+    def test_global_key_does_not_collide_with_machines(self):
+        self.assertNotIn(self.p.GLOBAL_SCORE_KEY, [self.p.score_key(self.machine("0", "x", 1, None))])
+
+
 if __name__ == "__main__":
     unittest.main()

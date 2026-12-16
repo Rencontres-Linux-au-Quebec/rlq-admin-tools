@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.45.20261215.205528"
+__version__ = "1.46.20261216.064822"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -2951,6 +2951,9 @@ def save_cve_dates(settings, dates):
     os.replace(path + ".tmp", path)
 
 
+GLOBAL_SCORE_KEY = "global"   # 1.46: the global score is kept with the machines (their keys have two colons)
+
+
 def score_key(target):
     return "%s:%s:%s" % (target.kind, target.vmid, target.name)
 
@@ -3448,7 +3451,14 @@ def global_score(targets):
     return round(sum(scores) / len(scores)) if scores else None
 
 
-def render_scores(targets):
+def score_change(score, previous):
+    """1.46: change of a score since the last run, in % ("-8 %", "+3 %"), shown beside the score; "" without a previous one."""
+    if score is None or not previous or previous.get("score") is None:
+        return ""
+    return "   %s" % tr("score_delta_value", score - previous["score"])
+
+
+def render_scores(targets, previous_global=None):
     lines = ["=== %s ===" % tr("score_title")]
     for target in targets:
         label = "  %-4s %-28s : " % (target.vmid, target.name)
@@ -3458,21 +3468,24 @@ def render_scores(targets):
             lines.append(label + tr("score_unavailable"))
         else:
             docker = target.docker_score()[0]
-            lines.append(label + "%-5s" % ("%d %%" % target.security_score()[0])
+            score = target.security_score()[0]
+            lines.append(label + "%-5s" % ("%d %%" % score)
+                         + score_change(score, getattr(target, "previous_score", None))      # 1.46
                          + ("   %s : %d %%" % (tr("score_docker_column"), docker) if docker is not None else ""))
     overall, docker = global_score(targets), global_docker_score(targets)
     lines.append("  %-33s : %s" % (tr("score_global"), ("%-5s" % ("%d %%" % overall)) if overall is not None else tr("score_unavailable"))
+                 + score_change(overall, previous_global)                                             # 1.46
                  + ("   %s : %d %%" % (tr("score_docker_column"), docker) if docker is not None else ""))
     lines.append("")
     return lines
 
 
-def render_report(targets, watch, watch_stats, settings, warnings, update_needed, unreachable):
+def render_report(targets, watch, watch_stats, settings, warnings, update_needed, unreachable, previous_global=None):
     now = dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
     lines = ["%s %s" % (SCRIPT_NAME, __version__), tr("scan_start", now),
              CONFIG.ligne_configuration(settings.files, None, SCRIPT_NAME),
              tr("targets_found", ", ".join("%s %s" % (t.vmid, t.name) for t in targets)), ""]
-    lines.extend(render_scores(targets))
+    lines.extend(render_scores(targets, previous_global))   # 1.46
     for target in targets:
         lines.extend(render_target(target))
         lines.append("")
@@ -3917,8 +3930,12 @@ def main(argv=None):
     previous_scores = load_scores(settings)          # 1.41: the score of the last run, shown next to this one
     for target in targets:
         target.previous_score = previous_scores.get(score_key(target))
-    text = render_report(targets, watch, watch_stats, settings, warnings, update_needed, unreachable)
+    previous_global = previous_scores.get(GLOBAL_SCORE_KEY)          # 1.46: the global score of the last run
+    text = render_report(targets, watch, watch_stats, settings, warnings, update_needed, unreachable, previous_global)
     scores = dict(previous_scores)
+    overall = global_score(targets)
+    if overall is not None:
+        scores[GLOBAL_SCORE_KEY] = {"score": overall, "date": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}   # 1.46
     for target in targets:
         score = target.security_score()[0]
         if score is not None:
