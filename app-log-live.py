@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.275.20261216.110014"
+__version__ = "1.276.20261216.111258"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7726,7 +7726,8 @@ class StatusBar:
         self.sqli = self.e4 = self.e5 = self.slow = 0
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
         self.preview_404 = 0                                        # 1.206: 404 of a link preview walk (Telegram...): no penalty
-        self.browser_404_n = 0                                      # 1.270: 404 of a browser of Odoo in normal use (browser_404): no penalty, not a scan
+        self.browser_404_n = 0                                      # 1.274: 404 of a FILE that does not exist (missing_file_404, 404i): no penalty, not a scan
+        self.browser_page_404 = 0                                   # 1.275: other 404 of a browser of Odoo (hidden page, link of the site: 404n): no penalty, not a scan
         self.broken_link_404 = 0                                    # 1.269: 404 of a link of the site with a pasted <a> tag: to fix on the site, no penalty
         self.e499 = 0                                               # 1.254: 499 (client closed the connection): no penalty, not a problem
         self.client_429 = 0                                         # 1.265: 429 on a call of the Odoo web client from this site (loop of a tab): no points
@@ -7800,14 +7801,14 @@ class StatusBar:
                             self.preview_404 += 1
                             problem = counted = False
                         elif browser_404(L.text, request.group(1)):                  # 1.270: icons of the Apps menu, hidden pages, links of the site: a browser, never a scan (as in Stats, 1.208)
-                            self.browser_404_n += 1
+                            self.note_browser_404(request.group(1))                  # 1.275: a file (404i) or another page (404n)
                             counted = False
                         else:
                             self.unknown_404 += 1                                    # 1.254: a scan if one address asks many such URLs (see note_probe)
                             counted = False
                             self.note_probe(ip, request.group(1))
                     elif browser_404(L.text, request.group(1)):                      # 1.270: without --sitemap, the same rule (no point, no scan)
-                        self.browser_404_n += 1
+                        self.note_browser_404(request.group(1))                      # 1.275: a file (404i) or another page (404n)
                         counted = False
                 if code == 429 and web_client_429(L.text, request.group(1)):       # 1.265: a member's tab in a loop: to fix in Odoo, not an attack
                     self.client_429 += 1
@@ -7915,7 +7916,7 @@ class StatusBar:
         """1.227: the points taken off the health, by cause: {"SQLi": ..., "5xx": ..., "4xx": ..., "banned": ..., "slow": ..., ("service", NAME): 10}.
         The same causes and the same points as before 1.227 (the services: 1.226).
         1.254: group "health" or "attack" keeps only the causes of that percentage (see cause_group())."""
-        never = self.unknown_404 + self.browser_404_n + self.disabled_404 + self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
+        never = self.unknown_404 + self.browser_404_n + self.browser_page_404 + self.disabled_404+ self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
         out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow,
                "probe": 2 * len(self.probe_ips)}                            # 1.254: a scanner: 2 points once per address, whatever the number of URLs it asked
         since, now = services_down_since(), time.time()
@@ -7973,7 +7974,7 @@ class StatusBar:
     def hostile_4xx(self):
         """1.256: the 4xx answers that count as attacks (400, 403 not for a refused robot, 405, 429, 444...): not the 499, not the 404 of
         listed pages, not the 404 of a scan (that one counts by address, see note_probe)."""
-        return self.e4 - (self.unknown_404 + self.browser_404_n + self.disabled_404 + self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429)
+        return self.e4 - (self.unknown_404 + self.browser_404_n + self.browser_page_404 + self.disabled_404+ self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429)
 
     def attack_counts(self):
         """1.257: the attack requests since the start of the session, by kind: SQL injections, hostile 4xx, and the requests for
@@ -8032,8 +8033,10 @@ class StatusBar:
                     pieces.append([(f"{TR('404p')}=", None), (f"{split[3]}", None)])
                 if split[4]:                                       # 1.269: links of the site with a pasted tag (to fix on the site), shown only when there is one
                     pieces.append([(f"{TR('404l')}=", None), (f"{split[4]}", None)])
-                if split[5]:                                       # 1.274: files that do not exist, and pages of a browser of Odoo (never a scan), shown only when there is one
+                if split[5]:                                       # 1.274: files that do not exist (orange in the request lines), shown only when there is one
                     pieces.append([(f"{TR('404i')}=", None), (f"{split[5]}", None)])
+                if split[6]:                                       # 1.275: other pages of a browser of Odoo (hidden page, link of the site), never a scan, shown only when there is one
+                    pieces.append([(f"{TR('404n')}=", None), (f"{split[6]}", None)])
             for code, n in codes:
                 pieces.append([(f"{code}=", None), (f"{n}", criticite(n, *thresholds))])
             for i, piece in enumerate(pieces):
@@ -8043,11 +8046,20 @@ class StatusBar:
             out.append((")", None))
         return out
 
+    def note_browser_404(self, url):
+        """1.275: a 404 of a browser of Odoo in normal use (no penalty, never a scan): a FILE that does not exist (404i, orange) or another
+        page (404n: hidden page, link of the site)."""
+        if missing_file_404(url):
+            self.browser_404_n += 1
+        else:
+            self.browser_page_404 += 1
+
     def kinds_404(self):
-        """1.147: (sitemap, refused on purpose, never in the sitemap, link previews, broken links, 404i) when every 404 of the 4xx count is classified,
-        else None (the sitemap is not read yet). 1.274: the pages removed on purpose count with the sitemap ones (404s), and the browser 404 of
-        missing files (browser_404_n) are classified too (404i): before, one of them hid the whole split (only "404: 39")."""
-        known = (self.gone_404 + self.removed_404, self.disabled_404, self.unknown_404, self.preview_404, self.broken_link_404, self.browser_404_n)
+        """1.147: (sitemap, refused on purpose, never in the sitemap, link previews, broken links, 404i, 404n) when every 404 of the 4xx count is
+        classified, else None (the sitemap is not read yet). 1.274-1.275: the pages removed on purpose count with the sitemap ones (404s); the
+        browser 404 are classified too: files (404i) and other pages (404n), so the split is never lost."""
+        known = (self.gone_404 + self.removed_404, self.disabled_404, self.unknown_404, self.preview_404, self.broken_link_404, self.browser_404_n,
+                 self.browser_page_404)
         if sum(known) != self.codes.get(404, 0):
             return None
         return known

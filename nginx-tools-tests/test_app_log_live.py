@@ -4607,6 +4607,14 @@ class AppLogLive146(unittest.TestCase):
         self.assertIn("4xx=39 (404s=0 · 404b=0 · 404o=0 · 404i=39)", texte)  # 1.274: the split is kept, with its own counter
         self.assertNotIn("(404: 39)", texte)
         self.assertEqual(bar.health(), 100)                              # a missing file takes no point off the health
+        bar.note_browser_404("/chat/12/TOKEN")                           # 1.275: a hidden page is not a file: 404n, not 404i, not orange
+        bar.e4, bar.codes = 40, m.collections.Counter({404: 40})
+        self.assertEqual(bar.browser_404_n, 39)                          # the files stay 39
+        self.assertEqual(bar.browser_page_404, 1)
+        self.assertNotEqual(m.status_style(404, "/chat/12/TOKEN"), m.ORANGE)
+        texte = "".join(part for part, _ in bar.pieces())
+        self.assertIn("4xx=40 (404s=0 · 404b=0 · 404o=0 · 404i=39 · 404n=1)", texte)   # 1.275: 404n shown apart
+        self.assertEqual(bar.health(), 100)
 
     def test_146_avertissement_odoo_non_structure_sur_toute_la_largeur(self):
         m = self.m

@@ -2803,6 +2803,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Guards and edge cases: the words of the labels are unchanged (translations in lang/ still apply); the BigBlueButton bar keeps its own labels; the percentages of the Codes HTTP line of the report are not part of the bar and are unchanged.
 - Checks performed: syntax check; tests of the status bar updated to the equals form (test_app_log_live: 5 status bar tests; test_app_log_live_deux_pourcentages: attack counter); full run of test_app_log_live, test_app_log_live_services, test_app_log_live_pare_feu, test_app_log_live_deux_pourcentages: see the pull request.
 - Action required from the user: none.
+### 1.276.20261216.111258 - 404n: other browser 404 apart; 404i reserved to missing files
+
+- Title: the counter 404i counts only the files that do not exist; the other 404 of a browser of Odoo (hidden page, link of the site) have their own counter 404n.
+- Reason for the request: the administrator asked for a counter reserved to files (404i). Before, 404i also counted hidden pages and links of the site.
+- Changes:
+  - app-log-live.py: StatusBar.note_browser_404(url) (new): a missing file goes to browser_404_n (404i), another browser page to browser_page_404 (404n); both places that counted browser_404_n call it. kinds_404() adds browser_page_404; codes_pieces() shows 404n when there is one; never and hostile_4xx() subtract browser_page_404 (no penalty, as before).
+  - lang/app-log-live.fr.po: msgid "404n".
+  - nginx-tools-tests/test_app_log_live.py: test_274 checks that a hidden page is 404n, not orange and not 404i.
+- Bugs fixed:
+  - symptom: 404i counted hidden pages and links of the site, which are not files.
+  - diagnosis: 1.274 counted every browser 404 in browser_404_n to keep the split complete.
+  - fix: a second counter for the other browser 404, so that the split still adds up to the 404 count.
+- Guards and edge cases: the health does not change; a suspicious URL or one with ".." stays counted as before (never a file, never orange). Same classification with and without --sitemap.
+- Checks performed: test_274 and test_146 of nginx-tools-tests/test_app_log_live.py (OK); py_compile OK.
+- Action required: none.
+
 ### 1.274.20261216.103426 - 404 of missing files: orange, counted apart as 404i; the 404 split no longer disappears
 
 - Title: a 404 on a file that does not exist (icon of a module, static file, image, asset) is orange, counted apart as 404i in the status line; the split of the 4xx answers is kept.
