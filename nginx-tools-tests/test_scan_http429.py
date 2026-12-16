@@ -80,6 +80,15 @@ class ScanHttp429(EnvTest):
         self.assertEqual(rc, 0, err)
         self.assertIn("Aucune adresse à enquêter.", out)
 
+    def test_adresse_deja_bloquee_par_crowdsec_nest_pas_proposee(self):
+        # 2.158: an address already in the CrowdSec list gets the verdict "LAISSER À CROWDSEC", never a ban proposal
+        self.mock("ipset", '[ "$1" = test ] && [ "$3" = 198.51.100.7 ]')
+        self.add(*(acc("198.51.100.7", "16/Dec/2026", f"07:0{i}:00", f"/event/x/track?tags=[{i},+2]", 429) for i in range(25)))
+        rc, out, err = self.scan()
+        self.assertIn("LAISSER À CROWDSEC", out)
+        self.assertNotIn("nginx-log-audit.sh --ban 198.51.100.7", out)
+        self.assertNotIn("Bannissement 1/", out)
+
     def test_justification_reprend_les_motifs_de_l_enquete(self):
         # 2.156: --ban proposes the reasons of the investigation's verdict (sample text; no log needed)
         enquete = "\x1b[1m  Verdict : BANNIR\x1b[0m\n    - rafale de 17 pages en 10 s\n    - serveur loué (x.example)\n    · durée : 30 jours\n"

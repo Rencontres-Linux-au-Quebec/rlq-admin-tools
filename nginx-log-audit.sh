@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.157.20261216.083959"
+readonly SCRIPT_VERSION="2.158.20261216.085628"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -4285,6 +4285,10 @@ recommander() {
         fi
         if (( ETAT_PARE_FEU )); then
             verdict="GARDER LE BANNISSEMENT"; notes+=("bannissement manuel en place : $(texte_echeance "$ETAT_ECHEANCE")")
+        elif [[ -n "$ETAT_CROWDSEC" ]]; then
+            # 2.158: already blocked by the CrowdSec list: no ban to propose (the gate and the investigation say "déjà bloqué").
+            verdict="LAISSER À CROWDSEC"; raisons+=("déjà bloquée par la liste communautaire CrowdSec ($ETAT_CROWDSEC) : aucun bannissement au pare-feu à proposer (score de l'enquête $INV_SCORE/7)")
+            notes+=("la lever demande une décision à la main : nginx-log-audit.sh --unban $ip ajoute une exception PERMANENTE dans $CROWDSEC_ALLOW_FILE")
         elif (( INV_TOTAL > 0 && INV_SCORE >= BAN_THRESHOLD )); then
             verdict="BANNIR"; cmd="nginx-log-audit.sh --ban $ip"
             if [[ "$duree" == 0 ]]; then notes+=("durée : sans expiration ($(cle_duree "$PROV_TYPE")=0) ; $PROV_TEXTE")

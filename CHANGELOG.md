@@ -38,6 +38,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.178.20261216.085628 - Verdict LAISSER À CROWDSEC for an address already in the CrowdSec list (nginx-log-audit.sh 2.158)
+
+- Title: an address already blocked by the CrowdSec community list no longer gets the verdict BANNIR, so no ban is proposed by --investigate, --ban or --scan-http429.
+- Reason for the request: the investigation of 195.201.163.148 printed "Verdict : BANNIR" and "Commande : nginx-log-audit.sh --ban ..." while the score section said "déjà bloqué (liste CrowdSec), aucune action nécessaire".
+- Changes: nginx-log-audit.sh (2.158): the verdict engine gives LAISSER À CROWDSEC when the address is in crowdsec-blocklist-v4 or -v6 and no manual firewall ban exists; the reasons say so and the lift command stays a manual decision. The rule for a manual firewall ban (GARDER LE BANNISSEMENT) and the other verdicts are unchanged.
+- Bugs fixed: symptom: contradictory verdict (BANNIR) for an address already blocked, and a ban proposal that the gate then refused. Diagnosis: the BANNIR branch only looked at the score and the manual firewall ban, not at the CrowdSec list. Correction: a CrowdSec check before the score rule.
+- Guards and edge cases: an address with a manual firewall ban keeps GARDER LE BANNISSEMENT; a protected address, a search engine, a user account or a CDN keep their earlier verdicts; an address that is blocked by CrowdSec and still hostile is reported, not banned again.
+- Checks performed: bash -n; bundled ShellCheck 0.11.0 on nginx-log-audit.sh: no warning; nginx-tools-tests/test_scan_http429.py: new test test_adresse_deja_bloquee_par_crowdsec_nest_pas_proposee (ipset mock).
+- Action required from the user: none. Lifting a CrowdSec block stays a manual decision (nginx-log-audit.sh --unban IP).
 ### 1.177.20261216.083959 - --ban proposes the investigation's reasons as justification (nginx-log-audit.sh 2.157)
 
 - Title: the justification asked by --ban (and by --scan-http429 before each ban) is the reasons of the investigation's verdict, not an empty prompt.
