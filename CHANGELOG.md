@@ -2794,6 +2794,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.274.20261216.103426 - 404 of missing files: orange, counted apart as 404i; the 404 split no longer disappears
+
+- Title: a 404 on a file that does not exist (icon of a module, static file, image, asset) is orange, counted apart as 404i in the status line; the split of the 4xx answers is kept.
+- Reason for the request: the administrator (2026-12-16) saw the icons of modules without code on the disk (/MODULE/static/description/icon.png, about 40 of them) shown as red 404, and no longer saw the separate counters 404s, 404b, 404o in the status line (only "4xx 39 (404: 39)").
+- Changes:
+  - app-log-live.py: STATIC_FILE_404_RE and missing_file_404(url) (new); status_style(): a 404 on a missing file is orange, like a 404 on a page removed on purpose; kinds_404(): the pages removed on purpose (removed_404) count with the sitemap ones (404s), and the browser 404 (browser_404_n) is a new piece 404i; codes_pieces(): shows 404i when there is one.
+  - lang/app-log-live.fr.po: msgid "404i".
+  - nginx-tools-tests/test_app_log_live.py: test_274_fichiers_absents_orange_et_compteur_404i.
+- Bugs fixed:
+  - symptom: "4xx 39 (404: 39)" in the status line instead of the split by kind, and the 404 of missing icons in red.
+  - diagnosis: kinds_404() added the sitemap, refused, unknown, preview and broken-link 404 and compared the sum with the 404 count. The browser 404 (browser_404_n, icons of modules) were missing from the sum, so the split was abandoned for the plain form.
+  - fix: browser_404_n is in the sum and shown as 404i; removed_404 is in the sum (404s). The health does not change: these 404 never took points.
+- Guards and edge cases: a file with ".." or a name starting with a dot, and a suspicious URL (SUSPECT_RE), are not missing files: they stay red and are judged as before. Other browser 404 (hidden pages, Referer of the site) are still counted as 404i, never as a scan. No --sitemap: no split, as before.
+- Checks performed: app-log-live unit tests (365 tests in the module, 1 failure found and corrected in the expected text of the new test; the 4 tests of 1.146 and 1.274 pass); py_compile OK.
+- Action required: none.
+
 ### 1.273.20261216.082752 - APP_LOG_LIVE_MOUNTS: the list of mounts can be given (tests)
 
 - Title: mounted_filesystems() reads APP_LOG_LIVE_MOUNTS instead of /proc/mounts when it is set.

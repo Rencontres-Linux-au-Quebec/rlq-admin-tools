@@ -4592,6 +4592,22 @@ class AppLogLive146(unittest.TestCase):
         bar.gone_404 = 1                                                    # not every 404 classified any more: the plain form
         self.assertIn("(404: 45)", "".join(part for part, _ in bar.pieces()))
 
+    def test_274_fichiers_absents_orange_et_compteur_404i(self):
+        m = self.m
+        icone = "/om_hr_payroll/static/description/icon.png"
+        self.assertTrue(m.missing_file_404(icone))
+        self.assertFalse(m.missing_file_404("/.env"))                     # a probe, not a file of the site
+        self.assertFalse(m.missing_file_404("/web/static/../../etc/passwd"))
+        self.assertEqual(m.status_style(404, icone), m.ORANGE)           # 1.274: a missing file is orange, not red
+        self.assertNotEqual(m.status_style(404, "/wp-login.php"), m.ORANGE)
+        bar = m.StatusBar()
+        bar.browser_404_n = 39                                           # 39 icons of modules without code on the disk
+        bar.e4, bar.codes = 39, m.collections.Counter({404: 39})
+        texte = "".join(part for part, _ in bar.pieces())
+        self.assertIn("4xx 39 (404s=0 · 404b=0 · 404o=0 · 404i=39)", texte)  # 1.274: the split is kept, with its own counter
+        self.assertNotIn("(404: 39)", texte)
+        self.assertEqual(bar.health(), 100)                              # a missing file takes no point off the health
+
     def test_146_avertissement_odoo_non_structure_sur_toute_la_largeur(self):
         m = self.m
         self.assertTrue(m.WARN_START_RE.match("07:00:13.24 root WARN    odoo.http    No CSRF validation token provided"))

@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.273.20261216.082752"
+__version__ = "1.274.20261216.103426"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5321,8 +5321,9 @@ def read_history_source(source):
 
 def status_style(code, url):
     """1.262: the color of an HTTP code in a request line. A 404 on a page removed on purpose (REMOVED_PAGES) is orange, not red:
-    a page to fix on the site (not an attack). Every other code: http_style()."""
-    if str(code) == "404" and is_removed(url):
+    a page to fix on the site (not an attack). 1.274: a 404 on a file that does not exist (missing_file_404) is orange too.
+    Every other code: http_style()."""
+    if str(code) == "404" and (is_removed(url) or missing_file_404(url)):
         return ORANGE
     return http_style(code)
 
@@ -5428,6 +5429,15 @@ class Sitemap:
 BROWSER_404_RE = re.compile(r'^(?:/[a-z]{2,3}(?:_[A-Za-z]{2,4})?)?/(?:[A-Za-z0-9_]+/static/|web/(?:image|assets|content)(?:[/?]|$)|website/image(?:[/?]|$)'
                             r'|(?:chat|discuss|event|shop|blog|forum|slides|survey|my|odoo|mail|calendar|appointment|jobs|profile)(?:[/?]|$))')
 MISSING_ICON_RE = re.compile(r'^(?:/[a-z]{2,3}(?:_[A-Za-z]{2,4})?)?/[A-Za-z0-9_]+/static/description/icon\.(?:png|svg)$')    # 1.208: the icon of a module (Apps)
+# 1.274: the FILES of the site (static files of a module, images, assets, content): a 404 there is a file that does not exist (orange, counted as 404i)
+STATIC_FILE_404_RE = re.compile(r'^(?:/[a-z]{2,3}(?:_[A-Za-z]{2,4})?)?/(?:[A-Za-z0-9_]+/static/|web/(?:image|assets|content)(?:[/?]|$)|website/image(?:[/?]|$))')
+
+
+def missing_file_404(url):
+    """1.274: True for a 404 on a file of the site that does not exist (STATIC_FILE_404_RE). Never ".." nor a name starting with a dot,
+    never a suspicious URL (SUSPECT_RE): those stay red and are judged as any other 404."""
+    path = url.split("?", 1)[0]
+    return bool(STATIC_FILE_404_RE.match(path)) and ".." not in path and "/." not in path and not suspect_url(url)
 SAME_SITE_REFERER_RE = re.compile(r'"[A-Z]+ [^"]*" \d{3} \S+ "https?://([^/":]+)[^"]*" "[^"]*" host="?([^"\s:]+)')
 
 
@@ -8021,6 +8031,8 @@ class StatusBar:
                     pieces.append([(f"{TR('404p')}=", None), (f"{split[3]}", None)])
                 if split[4]:                                       # 1.269: links of the site with a pasted tag (to fix on the site), shown only when there is one
                     pieces.append([(f"{TR('404l')}=", None), (f"{split[4]}", None)])
+                if split[5]:                                       # 1.274: files that do not exist, and pages of a browser of Odoo (never a scan), shown only when there is one
+                    pieces.append([(f"{TR('404i')}=", None), (f"{split[5]}", None)])
             for code, n in codes:
                 pieces.append([(f"{code}: ", None), (f"{n}", criticite(n, *thresholds))])
             for i, piece in enumerate(pieces):
@@ -8031,10 +8043,13 @@ class StatusBar:
         return out
 
     def kinds_404(self):
-        """1.147: (sitemap, refused on purpose, never in the sitemap) when every 404 of the 4xx count is classified, else None (the sitemap is not read yet)."""
-        if self.gone_404 + self.disabled_404 + self.unknown_404 + self.preview_404 + self.broken_link_404 != self.codes.get(404, 0):
+        """1.147: (sitemap, refused on purpose, never in the sitemap, link previews, broken links, 404i) when every 404 of the 4xx count is classified,
+        else None (the sitemap is not read yet). 1.274: the pages removed on purpose count with the sitemap ones (404s), and the browser 404 of
+        missing files (browser_404_n) are classified too (404i): before, one of them hid the whole split (only "404: 39")."""
+        known = (self.gone_404 + self.removed_404, self.disabled_404, self.unknown_404, self.preview_404, self.broken_link_404, self.browser_404_n)
+        if sum(known) != self.codes.get(404, 0):
             return None
-        return self.gone_404, self.disabled_404, self.unknown_404, self.preview_404, self.broken_link_404
+        return known
 
     def codes_text(self, first, total):
         """1.124: text of codes_pieces (no colour)."""
