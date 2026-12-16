@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.277.20261216.140436"
+__version__ = "1.278.20261216.150512"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7892,10 +7892,12 @@ class StatusBar:
             self.slow_max = max(self.slow_max, total)
             self.note_cause("slow", f"{total:.1f} s {ip or '-'}")
 
-    def pieces(self, users=None, ssh=None, who=None):
-        """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar."""
+    def pieces(self, users=None, ssh=None, who=None, activity=None):
+        """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar.
+        1.278: activity = percent of activity of the site in the last minute (see Stats.activity_levels()), shown after the health; None = not shown."""
         groups = [
             [(TR("health state") + "=", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
+            ([(TR("site activity") + "=", None), (f"{activity} %", criticite(activity, 34, 67))] if activity is not None else []),     # 1.278: green below 34 %, yellow below 67 %, red beyond (as the dashboard line)
             [(TR("to fix") + "=", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
             [(TR("attacks") + "=", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
              (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])}={count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: requests, sub-counts in brackets
@@ -9247,7 +9249,7 @@ def follow(cmd, people, resolver, options, output):
         stamp = time.strftime("%Y-%m-%d %H:%M:%S") if now_stamp else state.get("stamp") if options.get("status_header") else None      # 1.123 --status-header: date and host of the last line, first (1.125: date only)
         head = f" {stamp}  " if stamp else " "
         bar = status.color()
-        pieces = [(head + TR("STATUS") + "  ", None)] + status.pieces(users, ssh_count(), who_users()) + ([] if now_stamp else [("  ·  " + TR("since the last detailed report (Ctrl-T or g)") + " ", None)])
+        pieces = [(head + TR("STATUS") + "  ", None)] + status.pieces(users, ssh_count(), who_users(), activity=stats.activity_levels()["last"]) + ([] if now_stamp else [("  ·  " + TR("since the last detailed report (Ctrl-T or g)") + " ", None)])
         width = max(20, int(columns * UNDERLINE_RATIO))      # 1.143: 80 % of the width, as the underlined lines
         limit = width
         out, left = [], limit
