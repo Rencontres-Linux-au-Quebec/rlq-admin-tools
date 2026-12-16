@@ -4084,3 +4084,6 @@ msgstr "page retirée du site"
 
 msgid "Pages removed from the site on purpose (also REMOVED_PAGES of the configuration): a 404 there is a page to fix on the site (listed under key *), not an attack and not counted in the health"
 msgstr "Pages retirées du site volontairement (aussi REMOVED_PAGES de la configuration) : un 404 sur ces pages est une page à corriger sur le site (listée sous la touche *), pas une attaque, et ne compte pas dans la santé"
+
+msgid "  Site activity: {bar} {last} % (last minute) · last {minutes} min: {average} % on average · busiest minute {peak} % at {at}"
+msgstr "  Activité du site : {bar} {last} % (dernière minute) · {minutes} dernières min : {average} % en moyenne · minute la plus chargée {peak} % à {at}"

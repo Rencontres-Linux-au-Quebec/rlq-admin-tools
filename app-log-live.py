@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.276.20261216.111258"
+__version__ = "1.277.20261216.140436"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -360,6 +360,16 @@ ADDONS_KEEP_RE = re.compile(r"successfully sent|\bmail_mail\b|\bir_mail_server\b
 ADDONS_HIDDEN_LOGGERS = ("odoo.models.unlink", "odoo.modules.registry")
 # Access request (nginx / werkzeug journal): the URL and the HTTP code
 REQUEST_RE = re.compile(r'"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s(\S+).*"\s(\d{3})\b')
+# 1.277: site activity indicator (summary level 2 and up): same idea as the activity guard of odoo-update-module.sh (request_kind): a tab left open
+# polling the bus or a websocket is not somebody working (ACTIVITY_BACKGROUND_RE, not counted); a write weighs more than a page view.
+# 100 points in one minute = 100 % (very active). The percentages are about the last minute, the last 10 minutes and the busiest minute.
+ACTIVITY_WINDOW_S = 600
+ACTIVITY_FULL_POINTS = 100
+ACTIVITY_WRITE_WEIGHT = 5
+ACTIVITY_BARS = 10
+ACTIVITY_REQUEST_RE = re.compile(r'"(GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s(\S+)')
+ACTIVITY_BACKGROUND_RE = re.compile(r"^/(websocket|bus/\w+|longpolling/\w+)(\?|$)")
+ACTIVITY_WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # 3-letter methods (GET, PUT): one more space after them so that their URL aligns with that of POST / HEAD (4 letters)
 SHORT_METHOD_RE = re.compile(r'"(?:GET|PUT)( )(?=\S+.*"\s\d{3}\b)')
 # SUSPICIOUS requests: neither Odoo nor BigBlueButton (WordPress, PHP, phpMyAdmin...), sensitive files (.env, .git, backups, keys), directory traversal, exposed Odoo
@@ -5720,6 +5730,46 @@ class Stats:
         self.first = None                                                         # instant of the oldest line seen (window of the error detail)
         self.server = set()                                                        # shared: addresses of THIS server (local probes) - never to ban
         self.audit = {}                                                            # 1.155, shared: address -> (instant, verdict, reason, fail2ban bans) of nginx-log-audit.sh --investigate
+        self.activity = collections.deque()                                        # 1.277: (instant, points) of the site requests of the last ACTIVITY_WINDOW_S seconds (indicator of the dashboard)
+
+    def observe_activity(self, L):
+        """1.277: feeds the site activity indicator with every nginx request line, display filters (--only, --suspect) ignored. Background polls
+        (bus, websocket) are not counted; a write (POST, PUT, PATCH, DELETE) weighs ACTIVITY_WRITE_WEIGHT points, any other request 1 point."""
+        if not is_nginx_request(L):
+            return
+        m = ACTIVITY_REQUEST_RE.search(L.text or "")
+        if not m or ACTIVITY_BACKGROUND_RE.match(m.group(2).split("?", 1)[0]):
+            return
+        now = time.time()
+        points = ACTIVITY_WRITE_WEIGHT if m.group(1) in ACTIVITY_WRITE_METHODS else 1
+        self.activity.append((L.instant or now, points))
+        while self.activity and self.activity[0][0] < now - ACTIVITY_WINDOW_S:
+            self.activity.popleft()
+
+    def activity_levels(self, now=None):
+        """1.277: the activity in percent (0 to 100): last minute, average of the last 10 minutes, busiest minute of those 10 minutes (and its clock)."""
+        now = time.time() if now is None else now
+        recent = [(t, p) for t, p in self.activity if now - ACTIVITY_WINDOW_S <= t <= now]
+        last = sum(p for t, p in recent if t > now - 60)
+        per_minute = Counter()
+        for t, p in recent:
+            per_minute[int(t // 60)] += p
+        total = sum(p for _, p in recent)
+        busiest, busiest_points = max(per_minute.items(), key=lambda kv: kv[1]) if per_minute else (None, 0)
+
+        def percent(points):
+            return min(100, round(100 * points / ACTIVITY_FULL_POINTS))
+        return {"last": percent(last), "average": min(100, round(100 * total / (ACTIVITY_WINDOW_S / 60 * ACTIVITY_FULL_POINTS))),
+                "peak": percent(busiest_points), "peak_at": time.strftime("%H:%M", time.localtime(busiest * 60)) if busiest is not None else "-"}
+
+    def activity_line(self):
+        """1.277: the activity indicator of the site: a bar and the percent of the last minute, the 10-minute average and the busiest minute."""
+        a = self.activity_levels()
+        style = STYLES["transfer_low"] if a["last"] < 34 else STYLES["transfer_mid"] if a["last"] < 67 else STYLES["transfer_slow"]
+        filled = round(a["last"] / 100 * ACTIVITY_BARS)
+        bar = color_code(style, "█" * filled + "░" * (ACTIVITY_BARS - filled))
+        return TR("  Site activity: {bar} {last} % (last minute) · last {minutes} min: {average} % on average · busiest minute {peak} % at {at}").format(
+            bar=bar, last=a["last"], minutes=ACTIVITY_WINDOW_S // 60, average=a["average"], peak=a["peak"], at=a["peak_at"])
 
     def already_banned(self, ip):
         """True if the address is already banned (seen banned in the journal, or blocked now by fail2ban, an iptables / ufw rule or CrowdSec)."""
@@ -6576,7 +6626,7 @@ class Stats:
     def summary(self, extras=(), program_alerts=(), heading="Session summary", level=LEVEL_MAX, people=()):
         """Lines of the session summary (or of the period, for Ctrl-T): health, what happened, efficiency of the program (extras).
         `level` (1 to 9, keys 1 to 9, --level) chooses the detail; each level adds to the previous one, 9 shows everything:
-        1 the health verdict and what is wrong · 2 + the activity in one line · 3 + all the health indicators · 4 + the alerts (suspicious, 4xx / 5xx, slow, bans) ·
+        1 the health verdict and what is wrong · 2 + the site activity indicator and the activity in one line · 3 + all the health indicators · 4 + the alerts (suspicious, 4xx / 5xx, slow, bans) ·
         5 + most active addresses, countries, languages · 6 + visits, robots, real visitors · 7 + most visited pages, HTTP codes · 8 + top 10 URLs, Odoo errors ·
         9 + everything else ("none" included), efficiency of the program."""
         level = max(1, min(LEVEL_MAX, int(level)))
@@ -6591,8 +6641,9 @@ class Stats:
             health = [text_line for text_line in health if not ANSI_RE.sub("", text_line).lstrip().startswith("✔")]
         res.extend(health)
         if not self.requests:
-            return res + ["  No request in the lines shown."] + (list(people) if level >= 5 else []) + (list(extras) if level >= 9 else [])
+            return res + ([self.activity_line()] if level >= 2 else []) + ["  No request in the lines shown."] + (list(people) if level >= 5 else []) + (list(extras) if level >= 9 else [])
         blocks = []                                                   # [(minimum level, line)] in the display order of level 9
+        blocks.append((2, self.activity_line()))                      # 1.277: the site activity indicator (last minute, 10 minutes, busiest minute)
         if 2 <= level <= 5:
             blocks.append((2, self.activity_one_line()))
         blocks.append((5, "  Most active addresses: " + " ; ".join(f"{self.who_country(ip)} " + color_code("1;36", f"×{n}") for ip, n in self.par_ip.most_common(5))))
@@ -9153,6 +9204,7 @@ def follow(cmd, people, resolver, options, output):
             return                                        # 1.158: history: shown (the last ERRORS_SHOWN errors) by flush_errors_history
         if not output.muted and not SERVICE_WRITES[0]:   # 1.215: kept in the alert history whatever the display filters
             live_history.observe(L)
+        stats.observe_activity(L)                          # 1.277: the site activity counts every request, whatever the display filters
         if not keep(L, ANSI_RE.sub("", text)):
             return
         stats.ajouter(L, renderings, source, benign)
