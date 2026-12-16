@@ -87,6 +87,8 @@ class JailSshdRecidive(unittest.TestCase):
                 self.assertFalse(os.path.exists(fichier))
 
     @unittest.skipUnless(shutil.which("fail2ban-client"), "fail2ban absent (installé sur les serveurs : test réel là-bas)")
+    @unittest.skipUnless(os.path.isfile("/etc/fail2ban/jail.conf"),
+                         "configuration fail2ban du serveur cachée par le bac à sable (sandbox.sh) : test réel avec run-all.sh --no-isolation")
     def test_vrai_fail2ban_lit_le_fichier(self):
         r, _ = executer("f2b_sshd_increment_local")
         with tempfile.TemporaryDirectory() as d:

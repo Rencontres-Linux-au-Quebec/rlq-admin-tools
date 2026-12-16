@@ -33,8 +33,15 @@ class Sauvegardes(unittest.TestCase):
         os.makedirs(self.nginx)
         os.makedirs(self.f2b)
         self.sauv = os.path.join(self.tmp, "backups")
+        # A fake "nginx" first in PATH: archive_appliquer runs "nginx -t", and the real one would read the configuration of the
+        # server (hidden by sandbox.sh: the test failed there). The test of a refused "nginx -t" puts its own fake before this one.
+        sur = os.path.join(self.tmp, "bin-ok")
+        os.makedirs(sur)
+        with open(os.path.join(sur, "nginx"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(os.path.join(sur, "nginx"), 0o755)
         self.env = dict(os.environ, ARCHIVE_DIR=self.sauv, BACKUP_KEEP="2", SCRIPT_VERSION="test",
-                        ROOTS_NGINX=self.nginx, ROOTS_F2B=self.f2b)
+                        ROOTS_NGINX=self.nginx, ROOTS_F2B=self.f2b, PATH=sur + os.pathsep + os.environ.get("PATH", ""))
         self.roots = 'BACKUP_ROOTS=("$ROOTS_NGINX" "$ROOTS_F2B")\n'
 
     def ecrire(self, chemin, texte):

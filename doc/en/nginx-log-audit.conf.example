@@ -82,6 +82,7 @@
 #   --refresh             with --unban-check and --unban-recommended: run all the investigations again, without the table
 #   --report-err          afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --reverse             with --table: reverse the sort order
+#   --scan-http429        scan all the access logs: addresses with many 429 or filter combinations, then full investigation (no ban, no question)
 #   --sort KEY            with --table: sort by score, date, ip or verdict (default: score)
 #   --stats               statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
 #   --table               table of the results per IP address (SQLite table: no investigation, no log read)

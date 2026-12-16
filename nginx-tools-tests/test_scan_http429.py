@@ -1,3 +1,4 @@
+ENVIRONNEMENT = "commun"   # nginx-log-audit.sh --scan-http429: Odoo and BigBlueButton servers
 """nginx-log-audit.sh 2.154 : --scan-http429 (scan de tous les journaux, puis enquête sur les adresses au-dessus des seuils).
 
 Règles testées : seules les adresses au-dessus des seuils (429 ou combinaisons de filtres) sont enquêtées ; une adresse protégée

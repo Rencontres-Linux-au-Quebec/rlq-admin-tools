@@ -44,7 +44,7 @@ _arguments -s \
   '--refresh[with --unban-check and --unban-recommended - run all the investigations again, without the table]' \
   '--report-err[print at the end an error report to copy and paste (program, version, server,]' \
   '--reverse[with --table - reverse the sort order failures, warnings); disables colours and interactive questions]' \
-  '--scan-http429[scan de tous les journaux  - adresses avec beaucoup de 429 ou de combinaisons de filtres, puis enquête complète (sans bannissement ni question)]' \
+  '--scan-http429[scan all the logs - addresses with many 429 or filter combinations, then full investigation (no ban, no question)]' \
   '--script-sweep[distinct script files (.php, .asp, .jsp, .cgi) not served from which the « script sweep » clue is retained (default - 10)]:N:' \
   '--sort[with --table - sort by score, date, ip or verdict (default - score)]' \
   '--stats[traffic statistics (codes, IPs, User-Agents, visitors devices)]' \

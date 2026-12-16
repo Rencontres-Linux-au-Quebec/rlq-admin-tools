@@ -4145,3 +4145,9 @@ msgstr " created (empty): no more 404 error on the style sheet of the portal of 
 
 msgid "YunoHost : impossible de créer "
 msgstr "YunoHost: cannot create "
+
+msgid " non écrit : le chemin du mot de passe contient des caractères refusés (lettres, chiffres, . _ / + @ - seulement) : "
+msgstr " not written: the password path contains refused characters (letters, digits, . _ / + @ - only): "
+
+msgid " --since \"10 min ago\" --no-pager > /root/odoo-journal.txt"
+msgstr " --since \"10 min ago\" --no-pager > /root/odoo-journal.txt"
