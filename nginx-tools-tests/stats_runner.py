@@ -36,7 +36,7 @@ import time
 import unicodedata
 import unittest
 
-__version__ = "1.5.20261209.222500"
+__version__ = "1.6.20261216.114011"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROG_DIR = os.environ.get("TEST_SCRIPTS_DIR") or os.path.dirname(HERE)
 KINDS = ("unit", "functional", "interactive", "conformity")
@@ -239,7 +239,10 @@ def load_history(path):
 
 def save_history(path, history, records):
     """Updates the durations of the tests that ran (the others are kept); atomic write, errors ignored (cache only)."""
+    # 1.6: the file as it is NOW (run-all.sh 1.217 runs several passes at the same time: the durations saved by the other
+    # passes since this one started are kept, not overwritten by the copy read at its start).
     history = dict(history)
+    history.update(load_history(path))
     for r in records:
         if r.get("result") != "skipped":
             history[r["id"]] = r["seconds"]

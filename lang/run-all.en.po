@@ -419,3 +419,30 @@ msgstr "    tests isolated (sandbox.sh): system read only, data of the server hi
 
 msgid "bac à sable indisponible sur ce serveur (unshare refusé) : tests NON isolés ; sans bac à sable : --no-isolation"
 msgstr "sandbox unavailable on this server (unshare refused): tests NOT isolated; without sandbox: --no-isolation"
+
+msgid "  --quick                      passe mawk seulement : sans les passes gawk et BusyBox (vérification courante avant un"
+msgstr "  --quick                      mawk pass only: without the gawk and BusyBox passes (usual check before a"
+
+msgid "                               commit ; validation complète avant un déploiement : sans --quick)"
+msgstr "                               commit; full validation before a deployment: without --quick)"
+
+msgid "sautées (validation complète : sans --quick)"
+msgstr "skipped (full validation: without --quick)"
+
+msgid "/awk-modules.log"
+msgstr "/awk-modules.log"
+
+msgid "  passe complémentaire : "
+msgstr "  complementary pass: "
+
+msgid " modules ou classes qui appellent awk depuis la dernière exécution"
+msgstr " modules or classes that call awk since the last run"
+
+msgid "  en même temps que "
+msgstr "  at the same time as "
+
+msgid " tests en parallèle chacune, "
+msgstr " tests in parallel each, "
+
+msgid " ; liste de la dernière exécution : "
+msgstr "; list of the last run: "
