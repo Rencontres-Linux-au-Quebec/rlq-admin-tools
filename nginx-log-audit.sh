@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.159.20261216.101346"
+readonly SCRIPT_VERSION="2.160.20261216.101737"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3134,12 +3134,15 @@ periode_activite() {
             if (n == 1 || cle < premier) premier = cle
             if (cle > dernier) dernier = cle
             jours[substr(cle, 1, 8)] = 1
+            statuts[substr(cle, 1, 8) "|" $9]++
         }
         function fmt(c) { return substr(c, 1, 4) "-" substr(c, 5, 2) "-" substr(c, 7, 2) " " substr(c, 9, 2) ":" substr(c, 11, 2) ":" substr(c, 13, 2) }
+        function jour(d) { return substr(d, 1, 4) "-" substr(d, 5, 2) "-" substr(d, 7, 2) }
         END {
             if (n == 0) exit
             nj = 0; for (j in jours) nj++
-            printf "%s\t%s\t%d\t%d\n", fmt(premier), fmt(dernier), nj, n
+            printf "S\t%s\t%s\t%d\t%d\n", fmt(premier), fmt(dernier), nj, n
+            for (k in statuts) { split(k, a, "|"); printf "J\t%s\t%s\t%d\n", jour(a[1]), a[2], statuts[k] }
         }'
 }
 
@@ -3166,8 +3169,15 @@ investigate_and_propose() {
         local per p_debut p_fin p_jours p_req
         per=$(periode_activite "$ip" || true)
         if [[ -n "$per" ]]; then
-            IFS=$'\t' read -r p_debut p_fin p_jours p_req <<< "$per"
+            # 2.160: one line per day with a request, and the HTTP status codes of that day (count of each code)
+            IFS=$'\t' read -r p_debut p_fin p_jours p_req <<< "$(printf '%s\n' "$per" | awk -F'\t' '$1 == "S" { print $2 "\t" $3 "\t" $4 "\t" $5 }')"
             echo "      Période d'activité : du $p_debut au $p_fin (heure des journaux) : $p_jours jour(s) avec des requêtes, $p_req requête(s)"
+            printf '%s\n' "$per" | awk -F'\t' '$1 == "J" { print $2 "\t" $3 "\t" $4 }' | sort -t$'\t' -k1,1 -k2,2 \
+                | awk -F'\t' '
+                    function vider() { if (jour != "") printf "        %s : %d requête(s) (%s)\n", jour, total, codes }
+                    $1 != jour { vider(); jour = $1; total = 0; codes = "" }
+                    { total += $3; codes = codes (codes == "" ? "" : ", ") $2 " : " $3 }
+                    END { vider() }'
         else
             echo "      Période d'activité : aucune requête dans les journaux conservés"
         fi
