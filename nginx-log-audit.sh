@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.162.20261216.122532"
+readonly SCRIPT_VERSION="2.163.20261216.123720"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -4294,6 +4294,17 @@ recommander() {
     provenance_ip "$ip"
     duree=$(duree_ban_jours "$PROV_TYPE")
 
+    # 2.163: a robot that names itself, whose only signs are crawl patterns (filter enumeration, URL sweep, burst, script tool,
+    # double identity, rented server, recidivism), is refused by its name in bot_blocker.conf, not banned by its address.
+    # Any other sign (sensitive files, errors, fake search engine, catch-all) keeps the ban.
+    local crawl_seul=1 motif_crawl
+    if (( ${INV_NPROBE:-0} > 0 || ${INV_NERR:-0} > 0 || ${INV_NCA:-0} > 0 )); then crawl_seul=0; fi
+    for motif_crawl in ${INV_MOTIFS_LISTE[@]+"${INV_MOTIFS_LISTE[@]}"}; do
+        case "$motif_crawl" in
+            "énumération de "*|"balayage systématique"*|rafale*|"outil de script"*|"double identité"*|"serveur loué"*|récidive*) ;;
+            *) crawl_seul=0 ;;
+        esac
+    done
     if [[ -n "$prot" ]]; then
         verdict="NE PAS BANNIR"; raisons+=("adresse protégée : $prot")
         (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
@@ -4319,6 +4330,15 @@ recommander() {
         if [[ "$SIGNE_FORT" == "1" ]]; then verdict="À EXAMINER"; raisons+=("un signe fort existe, mais il vient peut-être d'un seul des visiteurs du CDN")
         else verdict="NE PAS BANNIR"; fi
         (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd=$(commande_levee_cdn "$ip"); }
+    elif (( INV_HOSTILE > 0 && crawl_seul )) && [[ -n "$noms_libres$noms_refuses" ]]; then
+        raisons+=("signes de robot seulement : ${INV_MOTIFS:-aucun}")
+        if [[ -n "$noms_libres" ]]; then
+            verdict="REFUSER LE ROBOT PAR SON NOM"; raisons+=("il se nomme dans son User-Agent : $noms_libres")
+            notes+=("ajouter $noms_libres à nginx/conf.d/bot_blocker.conf, puis nginx-hardening.sh --update")
+        else
+            verdict="NE PAS BANNIR"; raisons+=("robot déjà refusé par son nom dans bot_blocker.conf : $noms_refuses")
+        fi
+        (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
     elif [[ "$SIGNE_FORT" == "1" ]] || (( INV_SCORE >= BAN_THRESHOLD && INV_HOSTILE > 0 )); then
         if (( ${#INV_MOTIFS_LISTE[@]} > 0 )); then raisons+=("${INV_MOTIFS_LISTE[@]}")
         elif [[ -n "$INV_MOTIFS" ]]; then raisons+=("$INV_MOTIFS"); else raisons+=("signes d'hostilité"); fi

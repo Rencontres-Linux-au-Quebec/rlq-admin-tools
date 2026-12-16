@@ -11701,6 +11701,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.163.20261216.123720 - A robot that names itself and only enumerates or sweeps is refused by its name
+
+- Title: the investigation refuses a named crawler in bot_blocker.conf instead of banning its address when no other sign exists.
+- Reason for the request: 148.251.75.59 (QlyzeBot/1.0) would have been banned for 30 days on filter enumeration and URL sweep alone, although the User-Agent names the robot and no attack sign exists.
+- Changes: nginx-log-audit.sh recommander(): new verdict "REFUSER LE ROBOT PAR SON NOM" (or "NE PAS BANNIR" when the name is already refused in bot_blocker.conf) when the only signs are crawl patterns (enumeration of filters, URL sweep, burst, script tool, double identity, rented server, recidivism); SCRIPT_VERSION; nginx-tools-tests/test_nginx_log_audit.py: test_279.
+- Bugs fixed: symptom: a named robot enumerating filters got verdict BANIR. Diagnosis: the enumeration of 5 times FACET_SWEEP_N set SIGNE_FORT, and the named-robot branch was only reached when there was no hostility. Fix: the named-robot branch comes before the ban branch when the signs are crawl-only.
+- Guards and edge cases: any sensitive file probe, error burst, fake search engine, catch-all hit or CDN sign keeps the ban branch. A banned address is proposed for lifting (LEVER LE BANNISSEMENT) with its name to refuse, as before.
+- Checks performed: bash -n nginx-log-audit.sh. test_279 written but NOT run here: this session refuses the rm command that the test harness calls, so the test harness cannot complete in this sandbox.
+- Action required from the user: run nginx-tools-tests test_nginx_log_audit (test_279 and test_278) on a machine where rm works; then nginx-hardening.sh --update after the bot_blocker.conf change is merged.
+
 ### 2.162.20261216.122532 - Verdict wording of the evidence section, and QlyzeBot refused by name
 
 - Title: the "ne pas bannir" line of the evidence section says what it means; QlyzeBot is refused by its name in bot_blocker.conf.
