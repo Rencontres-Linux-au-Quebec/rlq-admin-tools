@@ -3844,3 +3844,57 @@ msgstr "already blocked by the CrowdSec community list ("
 
 msgid ") : aucun bannissement au pare-feu à proposer (score de l'enquête "
 msgstr "): no firewall ban to propose (score of the investigation "
+
+msgid "      [i] Même User-Agent chez d'autres adresses : "
+msgstr "      [i] Same User-Agent on other addresses: "
+
+msgid " adresse(s), "
+msgstr " address(es), "
+
+msgid " requête(s) de coordination possible"
+msgstr " request(s), possible coordination"
+
+msgid "      [i] Aucune autre adresse avec ce User-Agent pendant la période."
+msgstr "      [i] No other address with this User-Agent during the period."
+
+msgid "      [i] Navigateur : Chrome "
+msgstr "      [i] Browser: Chrome "
+
+msgid ", le plus récent vu dans les journaux est "
+msgstr ", the newest seen in the logs is "
+
+msgid " (ancien : indice de robot)"
+msgstr " (outdated: robot hint)"
+
+msgid "      [i] Navigateur Chrome : non (User-Agent sans Chrome)"
+msgstr "      [i] Chrome browser: no (User-Agent without Chrome)"
+
+msgid "      [i] robots.txt demandé : "
+msgstr "      [i] robots.txt requested: "
+
+msgid " requête(s) de robots.txt"
+msgstr " request(s) for robots.txt"
+
+msgid "      [i] Aucune requête vers robots.txt."
+msgstr "      [i] No request for robots.txt."
+
+msgid "      [i] Refus 429 = "
+msgstr "      [i] 429 refusals = "
+
+msgid " : assets = "
+msgstr " : assets = "
+
+msgid ", facettes = "
+msgstr ", facets = "
+
+msgid ", autres pages = "
+msgstr ", other pages = "
+
+msgid "      [i] Pendant la période, tout le site : 5xx = "
+msgstr "      [i] During the period, whole site: 5xx = "
+
+msgid ", 429 = "
+msgstr ", 429 = "
+
+msgid " (toutes adresses)"
+msgstr " (all addresses)"
