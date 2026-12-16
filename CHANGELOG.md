@@ -11701,6 +11701,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.164.20261216.135704 - Complementary indices in --investigate: coordination, old browser, robots.txt, 429 by page, load
+
+- Title: --investigate (and so --scan-http429) shows five indices that help decide, outside the score.
+- Reason for the request: for 35.209.54.116 (Chrome 131 on Google Cloud, 2026-12-15), the decision depended on questions the report could not answer: is the same User-Agent used by other addresses at the same time, is the browser version old, does the address read robots.txt, which pages got the 429, and did the whole site suffer.
+- Changes: new function indices_complementaires IP DEBUT FIN (one pass over the access logs, read with lire_chrono); called in investigate_and_propose after the period of activity; five lines "[i]" in the investigation. No change to the score or to the verdicts. lang/nginx-log-audit.en.po: 19 new fragments; SCRIPT_VERSION.
+- Bugs fixed: none (new indices). A first version read the IP through awk variables instead of ENVIRON; corrected before the commit.
+- Guards and edge cases: no log line of the address means no indices (nothing printed). The newest Chrome version is the newest seen in the whole logs read, so it is a relative measure. A User-Agent without Chrome gives "no". Only the logs already read by lire_chrono are used (no new file).
+- Checks performed: bash -n nginx-log-audit.sh; the awk function tested on a synthetic log (own counts, 429 by kind, 5xx, robots.txt, Chrome versions).
+- Action required from the user: none. Read the five "[i]" lines as information; they do not ban anything.
 ### 2.163.20261216.123720 - A robot that names itself and only enumerates or sweeps is refused by its name
 
 - Title: the investigation refuses a named crawler in bot_blocker.conf instead of banning its address when no other sign exists.

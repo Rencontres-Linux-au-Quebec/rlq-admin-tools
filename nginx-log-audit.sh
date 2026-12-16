@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.163.20261216.123720"
+readonly SCRIPT_VERSION="2.164.20261216.135704"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3146,6 +3146,57 @@ periode_activite() {
         }'
 }
 
+# indices_complementaires IP DEBUT FIN (2.164): information outside the score, read by --investigate (and so by --scan-http429):
+# the same User-Agent on other addresses in the period (coordination), the Chrome version against the newest one seen in the logs,
+# robots.txt, the 429 refusals by kind of page, and the 5xx and 429 of the whole site in the same period (load on the server).
+# DEBUT and FIN are "YYYY-MM-DD HH:MM:SS" (first and last request of the address). Prints key=value lines.
+indices_complementaires() {
+    local ip="$1" debut="$2" fin="$3" kd kf
+    [[ -n "$debut" && -n "$fin" ]] || return 0
+    kd=$(printf '%s' "$debut" | tr -dc '0-9'); kf=$(printf '%s' "$fin" | tr -dc '0-9')
+    lire_chrono /var/log/nginx/*access.log* 2>/dev/null | IP="$ip" KD="$kd" KF="$kf" STATIC_RE="$STATIC_RE" awk '
+        BEGIN { split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", M, " "); for (i = 1; i <= 12; i++) mois[M[i]] = sprintf("%02d", i); sr = ENVIRON["STATIC_RE"]; ipv = ENVIRON["IP"]; kd = ENVIRON["KD"]; kf = ENVIRON["KF"] }
+        match($0, /\[[0-9]+\/[A-Za-z]+\/[0-9]+:[0-9:]+/) {
+            s = substr($0, RSTART + 1, RLENGTH - 1)
+            if (!(substr(s, 4, 3) in mois)) next
+            cle = substr(s, 8, 4) mois[substr(s, 4, 3)] substr(s, 1, 2) substr(s, 13, 2) substr(s, 16, 2) substr(s, 19, 2)
+            n = split($0, q, "\"")
+            ua = (n >= 6) ? q[6] : ""
+            split($0, f, " "); lip = f[1]; code = f[9] + 0
+            split(q[2], rq, " "); chemin = rq[2]
+            if (match(ua, /Chrome\/[0-9]+/)) {
+                maj = substr(ua, RSTART + 7, RLENGTH - 7) + 0
+                if (maj > chrome_max) chrome_max = maj
+                if (lip == ipv) chrome_ip = maj
+            }
+            if (cle >= kd && cle <= kf) {
+                ua_cnt[ua SUBSEP lip]++
+                if (code >= 500) f5++
+                if (code == 429) f429++
+            }
+            if (lip == ipv) {
+                n_ip++; ip_ua[ua]++
+                if (chemin ~ /^\/robots\.txt/) rob++
+                if (code == 429) {
+                    if (sr != "" && chemin ~ sr) r_asset++
+                    else if (chemin ~ /\?|\/tag\//) r_facette++
+                    else r_page++
+                }
+            }
+        }
+        END {
+            if (n_ip == 0) exit
+            best = ""; bn = 0
+            for (u in ip_ua) if (ip_ua[u] > bn) { bn = ip_ua[u]; best = u }
+            for (k in ua_cnt) {
+                split(k, a, SUBSEP)
+                if (a[1] == best && a[2] != ipv) { autres[a[2]] = 1; autres_req += ua_cnt[k] }
+            }
+            na = 0; for (x in autres) na++
+            printf "ua_autres_ip=%d\nua_autres_req=%d\nchrome_ip=%d\nchrome_max=%d\nrobots=%d\nr429_asset=%d\nr429_facette=%d\nr429_page=%d\nfenetre_5xx=%d\nfenetre_429=%d\n",
+                na, autres_req, chrome_ip, chrome_max, rob, r_asset, r_facette, r_page, f5, f429
+        }'
+}
 investigate_and_propose() {
     local rec="$1" src="$2" scope="${3:-dans la fenêtre analysée}"
     local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet
@@ -3180,6 +3231,33 @@ investigate_and_propose() {
                     END { vider() }'
         else
             echo "      Période d'activité : aucune requête dans les journaux conservés"
+        fi
+        # 2.164: complementary indices (information, outside the score): see indices_complementaires
+        local ind ua_n chrome_a chrome_b robs ra rf rp f5 f429
+        ind=$(indices_complementaires "$ip" "${p_debut:-}" "${p_fin:-}") || ind=""
+        if [[ -n "$ind" ]]; then
+            ua_n=$(printf '%s\n' "$ind" | sed -n 's/^ua_autres_ip=//p'); ua_req=$(printf '%s\n' "$ind" | sed -n 's/^ua_autres_req=//p')
+            chrome_a=$(printf '%s\n' "$ind" | sed -n 's/^chrome_ip=//p'); chrome_b=$(printf '%s\n' "$ind" | sed -n 's/^chrome_max=//p')
+            robs=$(printf '%s\n' "$ind" | sed -n 's/^robots=//p')
+            ra=$(printf '%s\n' "$ind" | sed -n 's/^r429_asset=//p'); rf=$(printf '%s\n' "$ind" | sed -n 's/^r429_facette=//p'); rp=$(printf '%s\n' "$ind" | sed -n 's/^r429_page=//p')
+            f5=$(printf '%s\n' "$ind" | sed -n 's/^fenetre_5xx=//p'); f429=$(printf '%s\n' "$ind" | sed -n 's/^fenetre_429=//p')
+            if (( ${ua_n:-0} > 0 )); then
+                echo "      [i] Même User-Agent chez d'autres adresses : ${ua_n} adresse(s), ${ua_req} requête(s) de coordination possible"
+            else
+                echo "      [i] Aucune autre adresse avec ce User-Agent pendant la période."
+            fi
+            if (( ${chrome_a:-0} > 0 )); then
+                echo "      [i] Navigateur : Chrome ${chrome_a}, le plus récent vu dans les journaux est ${chrome_b}$( (( chrome_b - chrome_a >= 3 )) && printf ' (ancien : indice de robot)')"
+            else
+                echo "      [i] Navigateur Chrome : non (User-Agent sans Chrome)"
+            fi
+            if (( ${robs:-0} > 0 )); then
+                echo "      [i] robots.txt demandé : ${robs} requête(s) de robots.txt"
+            else
+                echo "      [i] Aucune requête vers robots.txt."
+            fi
+            echo "      [i] Refus 429 = $(( ${ra:-0} + ${rf:-0} + ${rp:-0} )) : assets = ${ra:-0}, facettes = ${rf:-0}, autres pages = ${rp:-0}"
+            echo "      [i] Pendant la période, tout le site : 5xx = ${f5:-0}, 429 = ${f429:-0} (toutes adresses)"
         fi
         vpn_lire "$ip"                                   # 2.75, 2.76: VPN, Tor, relay or hosting provider (information, outside the score)
         case "$VPN_TYPE" in
