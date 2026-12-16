@@ -2794,6 +2794,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.274.20261216.103808 - Status bar: label=value instead of label value (app-log-live.py)
+
+- Title: in the status bar, each figure is written label=value (health state=99 %, to fix=13, attacks=855, 4xx=1062 (404=391 ...), per port 80=5).
+- Reason for the request: "à corriger 13 · attaques 855" is hard to read; the equals sign makes each label and its figure one unit.
+- Changes: app-log-live.py (1.274): the labels of the bar in pieces() and top_ips() are followed by "=" instead of a space; the HTTP codes in codes_pieces() (4xx=, 5xx=, 403=, 404=...) and the attack sub-counts (SQLi=, hostile 4xx=, scanners=) too; the ports are written port=count; "slow=1 (max=11.3 s)". The separator " · " between the groups is unchanged.
+- Bugs fixed: an empty group of the bar (no bots refused, no port data...) left a double separator "· · " in the line; the empty groups are now dropped.
+- Guards and edge cases: the words of the labels are unchanged (translations in lang/ still apply); the BigBlueButton bar keeps its own labels; the percentages of the Codes HTTP line of the report are not part of the bar and are unchanged.
+- Checks performed: syntax check; tests of the status bar updated to the equals form (test_app_log_live: 5 status bar tests; test_app_log_live_deux_pourcentages: attack counter); full run of test_app_log_live, test_app_log_live_services, test_app_log_live_pare_feu, test_app_log_live_deux_pourcentages: see the pull request.
+- Action required from the user: none.
 ### 1.273.20261216.082752 - APP_LOG_LIVE_MOUNTS: the list of mounts can be given (tests)
 
 - Title: mounted_filesystems() reads APP_LOG_LIVE_MOUNTS instead of /proc/mounts when it is set.

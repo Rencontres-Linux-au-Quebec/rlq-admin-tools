@@ -3563,8 +3563,8 @@ class AppLogLive(EnvTest):
         self.assertEqual(live.ssh_count(), 2)
         self.assertEqual(live.who_users(), ["etienne", "root"])
         texte = "".join(part for part, _ in live.StatusBar().pieces(None, live.ssh_count(), live.who_users()))
-        self.assertIn("SSH 2", texte)
-        self.assertIn("connectés (who) 2 (etienne, root)", texte)
+        self.assertIn("SSH=2", texte)
+        self.assertIn("connectés (who)=2 (etienne, root)", texte)
         live.lancer = lambda cmd, delay=10: (1, "")
         self.assertEqual(live.ssh_count(), 0)
         self.assertEqual(live.who_users(), [])
@@ -3918,8 +3918,8 @@ class AppLogLive120(unittest.TestCase):
         sb = self.m.StatusBar()
         sb.sql_max, sb.odoo_err = 7, 2
         texte = sb.summary(users=3, ssh=1)
-        for morceau in (self.m.TR("health state") + " 100 %", self.m.TR("max SQL") + " 7", self.m.TR("Odoo errors") + " 2",
-                        self.m.TR("Odoo users") + " 3", self.m.TR("SSH") + " 1"):
+        for morceau in (self.m.TR("health state") + "=100 %", self.m.TR("max SQL") + "=7", self.m.TR("Odoo errors") + "=2",
+                        self.m.TR("Odoo users") + "=3", self.m.TR("SSH") + "=1"):
             self.assertIn(morceau, texte)
 
     def test_120_journal_html_un_fichier_par_jour(self):
@@ -4174,9 +4174,9 @@ class AppLogLive123(EnvTest):
                                f'[31/Oct/2026 09:53:27] "GET /x HTTP/1.1" {code} - 1 0.000 0.002')
             bar.observe(line, None, 9.0)
         text = bar.summary()
-        self.assertIn("4xx 3 (403: 1 · 404: 2)", text)
-        self.assertIn("5xx 1 (500: 1)", text)
-        self.assertIn("4xx 0", self.m.StatusBar(show_ips=False).summary())           # rien à séparer : le total seul
+        self.assertIn("4xx=3 (403=1 · 404=2)", text)
+        self.assertIn("5xx=1 (500=1)", text)
+        self.assertIn("4xx=0", self.m.StatusBar(show_ips=False).summary())           # rien à séparer : le total seul
 
     def test_cles_de_configuration_log_merge_et_status_header(self):
         """1.124 : LOG_MERGE et STATUS_HEADER sont lues dans le fichier de configuration (comme les autres options)."""
@@ -4585,12 +4585,12 @@ class AppLogLive146(unittest.TestCase):
         bar.gone_404, bar.disabled_404, bar.unknown_404 = 3, 2, 40
         bar.e4, bar.codes = 45, m.collections.Counter({404: 45})
         texte = "".join(part for part, _ in bar.pieces())
-        self.assertIn("4xx 45 (404s=3 · 404b=2 · 404o=40)", texte)          # 1.147: the 404s inside the 4xx detail
+        self.assertIn("4xx=45 (404s=3 · 404b=2 · 404o=40)", texte)          # 1.147: the 404s inside the 4xx detail
         self.assertNotIn("404: 45", texte)
         # 404b and 404o take no point off the health (only the 404s of the sitemap count, at 0.1 each)
         self.assertEqual(bar.health(), 100)
         bar.gone_404 = 1                                                    # not every 404 classified any more: the plain form
-        self.assertIn("(404: 45)", "".join(part for part, _ in bar.pieces()))
+        self.assertIn("(404=45)", "".join(part for part, _ in bar.pieces()))
 
     def test_146_avertissement_odoo_non_structure_sur_toute_la_largeur(self):
         m = self.m
