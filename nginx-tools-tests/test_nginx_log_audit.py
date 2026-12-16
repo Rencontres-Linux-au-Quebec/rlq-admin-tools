@@ -1693,6 +1693,16 @@ class ChkNginxLogs278(ChkNginxLogs):
         self.assertIn("nature probable : robot d'offres d'emploi", out)
         self.assertIn("Commande : nginx-log-audit.sh --unban 11.54.244.135", out)
 
+    def test_279_robot_qui_se_nomme_enumere_les_filtres_refuse_par_son_nom(self):
+        # 2.163: filter enumeration alone by a robot that names itself: refused by its name, not banned by its address
+        ua = "Mozilla/5.0 (compatible; crawlbot_v1/1.0; +https://crawl.example.test/bot)"
+        self.add(*(acc("11.77.88.9", "10/Nov/2026", f"10:{k // 60:02d}:{k % 60:02d}",
+                       f"/blog/presentations-3/tag/t{k}-7,x{k}-40", 200, ua) for k in range(70)))
+        out = self.enquete("11.77.88.9")
+        self.assertIn("Verdict : REFUSER LE ROBOT PAR SON NOM", out)
+        self.assertIn("ajouter crawlbot_v1 à nginx/conf.d/bot_blocker.conf", out)
+        self.assertNotIn("Verdict : BANIR", out)
+
     def test_278_robot_deja_refuse_et_robot_libre_non_banni(self):
         self.add(acc("11.66.33.79", "27/Sep/2026", "19:48:00", "/rss", 403, "webzio (+https://webz.io/bot.html)"),
                  acc("11.66.33.79", "27/Sep/2026", "19:48:01", "/feed", 200, "FeedSniffer/2.0"))
