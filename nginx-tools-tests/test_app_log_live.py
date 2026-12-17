@@ -1873,6 +1873,27 @@ class AppLogLive(EnvTest):
         self.assertEqual(live.criticite(42, 34, 67), "33")
         self.assertEqual(live.criticite(80, 34, 67), "31")
 
+    def test_279_touche_etoile_date_heure_nom_et_adresses_des_attaques(self):
+        """1.279 : la touche * montre la date et l'heure de chaque cause d'attaque, le nom (DNS ou bloc) de l'adresse, et les adresses des attaques
+        (nombre, premier et dernier passage, genres, bannie ou non)."""
+        live = self.module_live()
+        st = live.StatusBar()
+        quand = time.mktime(time.strptime("2026-12-16 15:04:05", "%Y-%m-%d %H:%M:%S"))
+        st.current_when = quand
+        st.note_cause("probe", "5 URLs absentes, scan (/config.json) 157.245.105.107", ip="157.245.105.107")
+        st.banned.add("157.245.105.107")
+        st.note_cause("banned", "157.245.105.107", ip="157.245.105.107", when=quand + 60)
+        st.note_cause("SQLi", "/x?id=1 9.9.9.9", ip="9.9.9.9", when=quand + 120)
+        nommer = lambda a: f"exemple.org [{a}]" if a.startswith("157") else a
+        texte = ANSI.sub("", "\n".join(st.attack_lines(nommer)))
+        self.assertIn("2026-12-16 15:04:05", texte)                          # date and time of the cause
+        self.assertIn("exemple.org [157.245.105.107]", texte)                 # name (DNS or block) in place of the bare address
+        self.assertIn("probe 1, banned 1", texte)                             # kinds of attacks of the address
+        self.assertIn("adresse bannie", T(texte))
+        self.assertIn("9.9.9.9", texte)                                       # without a name: the address alone
+        self.assertLess(texte.index("Adresses des attaques"), texte.index("Dernières causes"))
+        self.assertIn("2026-12-16 15:06:05", texte)                          # the last cause (banned) at its own time
+
     def test_option_level_et_touches_1_a_9(self):
         """1.28 : --level N (1 à 9, refus des autres valeurs) ; touche 1 à 9 : tableau de bord à ce niveau."""
         r = subprocess.run(["python3", self.prog, "--level", "10", "--no-follow"], capture_output=True, text=True, timeout=30)

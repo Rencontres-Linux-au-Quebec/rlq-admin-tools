@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.278.20261216.150512"
+__version__ = "1.279.20261216.155958"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7717,6 +7717,8 @@ HEALTH_CAUSES = ("5xx", "slow", "service", "firewall")     # 1.254: the causes o
 ATTACK_LABELS = {"SQLi": "SQL injections", "banned": "banned addresses", "4xx": "hostile 4xx (400, 403, 429 not from the web client, 444...)",
                  "probe": "scanners"}     # 1.255: the kinds of attack of attack_lines()
 ATTACK_LINES_MAX = 20          # 1.255: the last attack causes listed under key *
+ATTACK_ADDRESSES_MAX = 20      # 1.279: the addresses of the attacks listed under key * (most attacks first)
+CAUSE_META_MAX = 300           # 1.279: time and address of the last causes (key * shows them)
 ATTACK_SHORT = {"SQLi": "SQLi", "4xx": "hostile 4xx", "probe": "scanners"}     # 1.256: the sub-counts of the status bar (requests)
 
 
@@ -7756,17 +7758,32 @@ class StatusBar:
     def __init__(self, show_ips=False):
         self.show_ips = show_ips
         self.causes_log, self.cause_seq = collections.deque(maxlen=300), 0     # 1.233: the problems that cost points, for the health history (key z)
+        self.cause_meta = {}                                                     # 1.279: seq -> (instant, address) of the last causes (key *)
+        self.attack_by_ip = {}                                                   # 1.279: address -> [attacks, first instant, last instant, Counter of the kinds]
+        self.current_when = time.time()                                          # 1.279: instant of the line being observed (default of note_cause)
         self.reset()
 
-    def note_cause(self, cause, text):
+    def note_cause(self, cause, text, ip=None, when=None):
         """1.233: one problem that costs points (cause as in penalties(), text: the address, the code and the URL...), numbered for HealthHistory.
-        1.243: a long text is cut in its middle part, never in the address at its end (it was cut to "57." and could not be named)."""
+        1.243: a long text is cut in its middle part, never in the address at its end (it was cut to "57." and could not be named).
+        1.279: ip and when (default: the line observed) are kept for key *: the time and the address of each cause, and the attacks per address."""
         self.cause_seq += 1
+        when = self.current_when if when is None else when
         text = str(text)
         if len(text) > 120:
             head, _, last = text.rpartition(" ")
             text = (head[:118 - len(last)] + "… " + last) if head and len(last) < 60 else text[:120]
         self.causes_log.append((self.cause_seq, cause, text))
+        self.cause_meta[self.cause_seq] = (when, ip)
+        while len(self.cause_meta) > CAUSE_META_MAX:
+            self.cause_meta.pop(next(iter(self.cause_meta)))
+        if ip and ip != "-" and cause_group(cause) == "attack":
+            info = self.attack_by_ip.setdefault(ip, [0, when, when, collections.Counter()])
+            info[0] += 1
+            info[1], info[2] = min(info[1], when), max(info[2], when)
+            info[3][cause] += 1
+            if len(self.attack_by_ip) > 500:                                     # memory: the least active address is forgotten
+                self.attack_by_ip.pop(min(self.attack_by_ip, key=lambda a: self.attack_by_ip[a][0]))
 
     def reset(self):
         self.sql_max = self.odoo_err = 0                 # 1.120: most SQL queries of one request; Odoo ERROR and CRITICAL lines
@@ -7799,6 +7816,7 @@ class StatusBar:
         without severity, 1.178: retried conflict or push duplicate, not counted as an Odoo error, as in the summary)."""
         problem = False
         counted = False                                                 # 1.233: a 4xx that costs points (not a never-listed 404)
+        self.current_when = L.instant or time.time()                    # 1.279: the time of the cause, for key *
         werk = WERKZEUG_RE.search(L.text or "")
         if werk and werk.group(5):
             self.sql_max = max(self.sql_max, int(werk.group(5)))           # 1.120: the most SQL queries of one request (its "transaction")
@@ -7869,19 +7887,19 @@ class StatusBar:
                     self.e499 += 1
                     problem = counted = False
                 if counted:
-                    self.note_cause("4xx", f"{code} {request.group(1)} {ip or '-'}")  # 1.233: shown by the health history (key z)
+                    self.note_cause("4xx", f"{code} {request.group(1)} {ip or '-'}", ip=ip)  # 1.233: shown by the health history (key z)
             elif code >= 500:
                 self.e5 += 1
                 self.codes[code] += 1
                 problem = True
-                self.note_cause("5xx", f"{code} {request.group(1)} {ip or '-'}")
+                self.note_cause("5xx", f"{code} {request.group(1)} {ip or '-'}", ip=ip)
             if SQLI_RE.search(unquote(request.group(1))):
                 self.sqli += 1
                 problem = True
-                self.note_cause("SQLi", f"{request.group(1)} {ip or '-'}")
+                self.note_cause("SQLi", f"{request.group(1)} {ip or '-'}", ip=ip)
         if banned_ip:
             if banned_ip not in self.banned:
-                self.note_cause("banned", banned_ip)
+                self.note_cause("banned", banned_ip, ip=banned_ip)
             self.banned.add(banned_ip)
             problem = True
         if ip and problem:
@@ -7890,7 +7908,7 @@ class StatusBar:
         if total is not None and total > STATUS_SLOW_S:               # 1.119: the bar counts only the slow connections of more than 9 s
             self.slow += 1
             self.slow_max = max(self.slow_max, total)
-            self.note_cause("slow", f"{total:.1f} s {ip or '-'}")
+            self.note_cause("slow", f"{total:.1f} s {ip or '-'}", ip=ip)
 
     def pieces(self, users=None, ssh=None, who=None, activity=None):
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar.
@@ -7995,7 +8013,7 @@ class StatusBar:
             seen.add(url)
         if len(seen) >= PROBE_PATHS:
             self.probe_ips.add(ip)
-            self.note_cause("probe", f"{len(seen)} URLs absentes, scan ({url}) {ip}")
+            self.note_cause("probe", f"{len(seen)} URLs absentes, scan ({url}) {ip}", ip=ip)
             self.probe_paths.pop(ip, None)
 
     def note_maintenance(self, L, url, kind=None):
@@ -8042,9 +8060,11 @@ class StatusBar:
         """1.256: the attack counter shown in the status bar: the number of attack requests (attack_counts()), starting at 0."""
         return sum(count for _, count in self.attack_counts())
 
-    def attack_lines(self):
+    def attack_lines(self, name_of=None):
         """1.255: the lines of the * key that explain the attack detection: the count of each kind of attack since the start of
-        the session, then the last attack causes (address, code, URL). Nothing listed when no attack was seen."""
+        the session, then the last attack causes (address, code, URL). Nothing listed when no attack was seen.
+        1.279: more detail: the addresses of the attacks (name or block, attacks, first and last time, kinds, banned) and the date and time,
+        name and block of each last cause. name_of(address) gives "DNS name [address]" or "block [address]" (see health_name)."""
         out = [color_code("1;36", TR("──── Attacks: {n} ────").format(n=self.attack_total()))]
         counts = {kind: count for kind, count in self.attack_counts() if count}
         if self.banned_count():
@@ -8054,10 +8074,22 @@ class StatusBar:
             return out
         for kind, count in counts.items():
             out.append(f"  {count:6d}  {TR(ATTACK_LABELS[kind])}")
+        label_of = lambda address: (name_of(address) if name_of else None) or address        # noqa: E731 - a short name for the lines below
+        if self.attack_by_ip:
+            out.append("  " + TR("Addresses of the attacks (most attacks first):"))
+            best = sorted(self.attack_by_ip.items(), key=lambda kv: -kv[1][0])[:ATTACK_ADDRESSES_MAX]
+            for address, (n, first, last, kinds) in best:
+                kinds_text = ", ".join(f"{cause} {count}" for cause, count in kinds.most_common())
+                ban = TR("banned address") if address in self.banned else TR("not banned")
+                out.append(f"  {n:6d}  {label_of(address)}  {TR('first')} {clock_of(first)}  {TR('last')} {clock_of(last)}  {kinds_text}  {ban}")
         out.append("  " + TR("Last attack causes:"))
         recent = [entry for entry in self.causes_log if cause_group(entry[1]) == "attack"][-ATTACK_LINES_MAX:]
         for seq, cause, text in recent:
-            out.append(f"  {seq:6d}  {cause:8}  {text}")
+            when, address = self.cause_meta.get(seq, (None, None))
+            if address and address != "-" and text.endswith(address) and name_of:
+                text = text[:-len(address)] + label_of(address)                  # the name of the address in place of the bare address
+            stamp = clock_of(when) if when else "-"
+            out.append(f"  {seq:6d}  {stamp}  {cause:8}  {text}")
         return out
 
     def top_ips(self):
@@ -10975,7 +11007,7 @@ def follow(cmd, people, resolver, options, output):
             if code:
                 write_out(["  " + TR("No daily log for this day (key #).")])
         elif key_value == "healthhistory":                   # 1.227: z key - the changes of the health percentage, with the date, time and causes
-            write_out(health_history.lines(status.health(), health_name) + [""] + status.attack_lines() + [""] + status.maintenance_lines())     # 1.255: why the attack detection moved     # 1.254: the problems to fix are listed under the history
+            write_out(health_history.lines(status.health(), health_name) + [""] + status.attack_lines(health_name) + [""] + status.maintenance_lines())     # 1.255: why the attack detection moved     # 1.254: the problems to fix are listed under the history
         elif key_value == "alerthistory":                    # 1.215: ! key - alert history (web-monitor.py --alert-history)
             answer = ask(TR("Alert history: number of days (Enter = 1, Ctrl-C = cancel): "))
             if answer is None:

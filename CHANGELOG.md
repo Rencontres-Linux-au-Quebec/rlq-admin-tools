@@ -2852,6 +2852,23 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.279.20261216.155958 - Key * : date, time, name and address of each attack
+
+- Title: the * key shows the date and time of each attack cause, the name (DNS or block) of its address, and the addresses of the attacks (count, first and last time, kinds, banned or not).
+- Reason for the request: the administrator asked for more information under the * key (IP and DNS block, date and time...), the list of the last attack causes showed only the bare addresses and no time.
+- Changes:
+  - app-log-live.py, StatusBar: note_cause(cause, text, ip=None, when=None) keeps the time and the address of each cause (cause_meta, the last 300); the attacks per address are counted (attack_by_ip, the 500 most active). observe() records the time of the line (current_when). The callers pass the address of their cause.
+  - app-log-live.py, StatusBar.attack_lines(name_of=None): the addresses of the attacks (most attacks first, 20 at most: ATTACK_ADDRESSES_MAX), with their name, first and last time, kinds and ban state; each last cause shows its date and time and the name of its address. The key * passes health_name.
+  - lang/app-log-live.fr.po: 5 new messages (address list title, first, last, banned address, not banned).
+  - nginx-tools-tests/test_app_log_live.py: test_279_touche_etoile_date_heure_nom_et_adresses_des_attaques.
+- Bugs fixed:
+  - none.
+- Guards and edge cases handled:
+  - an address without a name is shown alone; a cause without address (-) is not listed per address; the memory is bounded (300 causes, 500 addresses).
+- Checks performed:
+  - py_compile; test_279; full test_app_log_live.py.
+- Action required from the user: none.
+
 ### 1.278.20261216.150512 - Site activity on the status bar
 
 - Title: the status bar shows the activity of the site in the last minute (site activity=N %), next to the health state.
