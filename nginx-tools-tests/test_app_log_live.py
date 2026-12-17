@@ -1140,6 +1140,17 @@ class AppLogLive(EnvTest):
         for u in normaux:
             self.assertNotIn(f"\x1b[7;35m{u}\x1b[0m", text, f"{u} est une page normale")
 
+    def test_280_404i_en_jaune_sans_video_inverse(self):
+        """1.280 : un 404 sur un fichier absent du site (404i : icône d'un module) n'est pas une attaque : URL en jaune, sans vidéo inverse ;
+        un autre 404 garde sa vidéo inverse jaune ; un 404 suspect ou un fichier caché garde son style."""
+        icone = "/om_hr_payroll/static/description/icon.png"
+        self.journal([werkzeug(DNS, icone, 404), werkzeug(DNS, "/absent", 404)])
+        text = self.en_couleur()
+        self.assertIn(f"\x1b[93m{icone}\x1b[0m", text)                       # 404i: yellow text, no reverse video
+        self.assertNotIn(f"\x1b[7;93m{icone}\x1b[0m", text)
+        self.assertIn("\x1b[7;93m/absent\x1b[0m", text)                      # the other 404 keeps its reverse video
+        self.assertNotIn("\x1b[7;93m/.env", text)
+
     def test_url_en_erreur_critique_rouge_et_avertissement_jaune_en_video_inverse(self):
         """5xx : URL en vidéo inverse rouge ; 4xx : URL en vidéo inverse jaune (seulement le URL) ; 200 et 3xx : aucun ; la page de connexion garde son style
         (sauf en 5xx) ; une page suspecte garde la vidéo inverse magenta."""
@@ -5040,7 +5051,7 @@ class AppLogLive159(unittest.TestCase):
         self.assertEqual(self.m.STYLES["url_warning"], "7;93")                 # the other 4xx errors keep their reverse video
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
             src = f.read()
-        i = src.index('STYLES["url_bot"] if (int(r.group(2)) == 403 and is_bot_403(L))')
+        i = src.index('plain_yellow = (int(r.group(2)) == 403 and is_bot_403(L))')       # 1.280: the 403 of a robot and the 404i share the rule
         self.assertLess(src.index('ajouter(r.start(1), r.end(1), color_code(STYLES["suspect"], r.group(1)))'), i)     # a sensitive file is painted first: it keeps its reverse video
 
 

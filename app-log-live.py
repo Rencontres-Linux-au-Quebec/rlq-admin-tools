@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.279.20261216.155958"
+__version__ = "1.280.20261217.073211"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2488,7 +2488,9 @@ class Formatting:
             ajouter(m.start(1), m.end(1), color_code(STYLES["connection"], m.group(1)))
         if r and 400 <= int(r.group(2)) < 500:
             # 1.159: a 403 produced by a robot refused by policy is not critical: yellow text, not reverse video (a sensitive file keeps its reverse video, above)
-            ajouter(r.start(1), r.end(1), color_code(STYLES["url_bot"] if (int(r.group(2)) == 403 and is_bot_403(L)) else STYLES["url_warning"], shown_url))
+            # 1.280: a 404 on a file of the site that does not exist (404i, missing_file_404) is not an attack: yellow text, not reverse video
+            plain_yellow = (int(r.group(2)) == 403 and is_bot_403(L)) or (int(r.group(2)) == 404 and missing_file_404(r.group(1)))
+            ajouter(r.start(1), r.end(1), color_code(STYLES["url_bot"] if plain_yellow else STYLES["url_warning"], shown_url))
         if r and not suspect_url(r.group(1)) and shown_url != r.group(1):      # 1.128: a URL coded in %XX and not coloured above: shown decoded
             ajouter(r.start(1), r.end(1), shown_url)
         for m in URL_IN_TEXT_RE.finditer(text):           # 1.133: every URL of the line (referer...): path and query decoded (%5B -> [, %2C -> ,), the host kept
