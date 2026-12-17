@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.170.20261216.201322"
+readonly SCRIPT_VERSION="2.171.20261216.220204"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -5428,6 +5428,64 @@ if [[ "$CHECK_ONLY" == "0" && -r "$SCRIPT_DIR/app-health-check.py" ]]; then
     esac
 fi
 echo
+
+# --- 12 ter) Rapports attack-daily-report : Odoo doit pouvoir les lire ---------------------------------------------------
+# 2.171: the reports of attack-daily-report.py (HTML_DIR, default /var/lib/attack-daily-report, and its subfolder hourly) belong to root with
+# the group of the account of Odoo: the folder is 750, the reports 640. Without that, Settings > RLQ > Attack report shows "cannot read".
+# Checked at every run; corrected only with --update. ATTACK_HTML_DIR and ATTACK_ODOO_GROUP replace the default folder and group (tests).
+attack_droits_rapports() {
+    local dossier_racine="${ATTACK_HTML_DIR:-/var/lib/attack-daily-report}" groupe="" compte="odoo" dossier fichier voulu
+    local ko=0 corrige=0 mauvais
+    if [[ -n "${ATTACK_ODOO_GROUP:-}" ]]; then
+        groupe="$ATTACK_ODOO_GROUP"
+    else
+        groupe=$(grep -E '^ODOO_HTML_GROUP=' /etc/default/attack-daily-report.conf 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)
+        if [[ -z "$groupe" ]]; then
+            [[ -n "$ODOO_SERVICE" ]] && compte=$(systemctl show -p User --value "$ODOO_SERVICE" 2>/dev/null || true)
+            groupe=$(id -gn "${compte:-odoo}" 2>/dev/null || true)
+        fi
+    fi
+    if [[ -z "$groupe" ]]; then
+        warn "groupe d'Odoo introuvable : indiquer ODOO_HTML_GROUP dans /etc/default/attack-daily-report.conf (les rapports ne peuvent pas être lus par Odoo)."
+        return
+    fi
+    if [[ ! -d "$dossier_racine" ]]; then
+        echo "  [INFO] $dossier_racine absent : aucun rapport d'attack-daily-report à vérifier (--daily-enable ou --html-odoo)."
+        return
+    fi
+    for dossier in "$dossier_racine" "$dossier_racine/hourly"; do
+        [[ -d "$dossier" ]] || continue
+        mauvais=$(stat -c '%U:%G %a' "$dossier")
+        if [[ "$mauvais" == "root:$groupe 750" ]]; then
+            pass "$dossier : root:$groupe 750 (Odoo peut le lire)."
+        elif [[ "$CHECK_ONLY" == "1" ]]; then
+            warn "$dossier : $mauvais ; Odoo ne peut pas le lire. --update le règle (root:$groupe 750)."
+            ko=1
+        else
+            chown root:"$groupe" "$dossier" && chmod 750 "$dossier" && { pass "$dossier : réglé en root:$groupe 750."; corrige=$((corrige+1)); } \
+                || { fail "$dossier : chown/chmod en échec."; ko=1; }
+        fi
+        while IFS= read -r fichier; do
+            [[ -n "$fichier" ]] || continue
+            mauvais=$(stat -c '%U:%G %a' "$fichier")
+            [[ "$mauvais" == "root:$groupe 640" ]] && continue
+            if [[ "$CHECK_ONLY" == "1" ]]; then
+                warn "$fichier : $mauvais ; Odoo ne peut pas le lire. --update le règle (root:$groupe 640)."
+                ko=1
+            else
+                chown root:"$groupe" "$fichier" && chmod 640 "$fichier" && corrige=$((corrige+1)) || { fail "$fichier : chown/chmod en échec."; ko=1; }
+            fi
+        done < <(find "$dossier" -maxdepth 1 -type f -name '*.html' 2>/dev/null | sort)
+    done
+    if [[ "$CHECK_ONLY" != "1" && "$corrige" -gt 0 && "$ko" -eq 0 ]]; then
+        pass "$corrige élément(s) de rapport attack-daily-report réglé(s) pour le groupe $groupe (Odoo peut les lire)."
+    fi
+}
+if [[ -d "${ATTACK_HTML_DIR:-/var/lib/attack-daily-report}" ]] || [[ "$CHECK_ONLY" == "1" ]]; then
+    echo "--- 12 ter) Rapports attack-daily-report : lisibles par Odoo (dossier et fichiers, groupe d'Odoo) ---"
+    attack_droits_rapports
+    echo
+fi
 
 # --- 13) Courriel des alertes : relais SMTP et DNS (MX, SPF, DMARC, DKIM) ---------------------------------------------
 # Delegated to app-health-check.py --check-email-dns (same configuration as sending alerts): each line

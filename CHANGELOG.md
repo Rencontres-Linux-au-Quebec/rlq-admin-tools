@@ -1047,6 +1047,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.19.20261216.220141 - attack-daily-report.py: hourly reports readable by Odoo (mode 640, group of the folder)
+
+- Title: a report written in the hourly folder gets mode 640 and the group of that folder, so Odoo can read it.
+- Reason for the request: Odoo showed "cannot read" for the hourly reports. The files of --hourly were written with mode 600 and owner root:root, so Odoo could not read them even when the folder had the right group.
+- Detail of the changes: function write_output: a report whose folder is HOURLY_DIR is created with mode 640, then the group of the folder is set (os.fchown, os.fchmod). Other reports keep mode 600 (they hold addresses). Files touched: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py (class RapportHoraireLisibleParOdoo, 2 tests).
+- Bugs fixed: symptom: Odoo "cannot read" on the hourly menu. Diagnosis: ls -l of the hourly folder and of its reports: folder root:odoo 750, but the reports root:root 600. Fix: the mode and the group are set when the report is written.
+- Safeguards and edge cases: not root: the group is not changed (the file keeps the group of its creator, no error). The check is on the real path of the folder, so a link to HOURLY_DIR is covered. The daily page (--html-odoo) is not changed: it already uses mode 640 with the group.
+- Checks performed: test_attack_daily_report: 82 OK.
+- Action required from the user: none for the program itself. The reports written before this version keep their mode: nginx-hardening.sh --update corrects them (step 12 ter), or run attack-daily-report.py --hourly once more.
+
 ### 0.18.20261216.162544 - --daily-disable and --daily-enable in alphabetical order in the help
 
 - Title: --daily-disable and --daily-enable in alphabetical order in the help.
@@ -9134,6 +9144,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.171.20261216.220204 - nginx-hardening.sh: step 12 ter, attack-daily-report reports readable by Odoo
+
+- Title: a check and, with --update, a correction of the folder and the reports of attack-daily-report (Odoo must read them).
+- Reason for the request: Odoo showed "cannot read" on the reports: the hourly folder was root:root, and its reports were mode 600. The fix must be done by nginx-hardening.sh --update.
+- Detail of the changes: function attack_droits_rapports and step 12 ter (before step 13). The folder HTML_DIR (default /var/lib/attack-daily-report) and its subfolder hourly must be root:GROUP mode 750; their .html files root:GROUP mode 640. GROUP = ODOO_HTML_GROUP of /etc/default/attack-daily-report.conf, otherwise the primary group of the account of the Odoo unit. Without --update: [ATTN] lines, nothing changes. With --update: chown and chmod, counted. Env for tests: ATTACK_HTML_DIR, ATTACK_ODOO_GROUP. Files touched: nginx-hardening.sh, lang/nginx-hardening.en.po (10 entries, one of them the Akamai comment already missing from the catalogue), nginx-tools-tests/test_nginx_hardening_rapports_attack.py (4 tests).
+- Bugs fixed: symptom: "Odoo cannot read the hourly reports". Diagnosis: ls -ld and ls -l: folder root:root 750 and reports root:root 600 (the folder had no group, and the report was written with mode 600). Fix: the check and the correction of the folder and the files, and attack-daily-report.py 0.19 writes the hourly reports 640 with the group.
+- Safeguards and edge cases: the step prints nothing when the folder is absent and not checking. Without a group found: [ATTN], nothing changes. Only folders and .html files of HTML_DIR and hourly are touched. chown to root only when the script runs as root (the test of the correction is skipped otherwise).
+- Checks performed: test_nginx_hardening_rapports_attack: 4 OK (correction tests run as root). test_i18n: OK.
+- Action required from the user: run nginx-hardening.sh --update on the server (the folder and the existing reports are corrected). Until attack-daily-report.py 0.19 is installed, the hourly reports written again stay mode 600: update the program too.
+
 
 ### 2.170.20261216.201322 - Akamai: True-Client-IP support for --cdn
 
