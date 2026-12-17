@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.187.20261217.165152 - run-all.sh 1.220; test of the Odoo group independent of the server
+
+- Title: test_groupe_introuvable_est_signale no longer depends on an "odoo" account on the machine; the reruns of the mawk pass wait for the other passes.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-17 at 16:42. 1 failure under mawk (test_nginx_hardening_rapports_attack) and four delay tests of app-log-live.py.
+- Changes: nginx-tools-tests/test_nginx_hardening_rapports_attack.py: lancer() takes "avant" (shell placed before the extracted function); the test replaces id and grep there, so neither the "odoo" account nor /etc/default/attack-daily-report.conf of the server is read. run-all.sh 1.220.
+- Bugs fixed: symptom: "[ATTN] groupe d'Odoo introuvable" not found on odoo-dev. Diagnosis: the function falls back to "id -gn odoo", and odoo-dev has a real odoo account (the sandbox hides /etc/default, not /etc/group). Fix: id replaced in the test.
+- Guards and edge cases: the other tests of the module are unchanged.
+- Checks performed: the old test fails and the new one passes with an odoo account created on the test machine; test_nginx_hardening_rapports_attack OK.
+- Action required: none.
+
 ### 1.186.20261217.160654 - Fixes of the run of 2026-12-17 at 15:45
 
 - Title: Fixes of the run of 2026-12-17 at 15:45.
@@ -15620,6 +15630,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.220.20261217.165152 - The reruns of the first pass wait for the passes running beside it
+
+- Title: a failed test of the mawk pass is rerun alone only once the gawk and BusyBox passes are over.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-17 at 16:42. test_plus_d_activite_en_direct_puis_retour (app-log-live.py, a delay of 2.4 s) failed again when rerun "alone" and was counted as a real failure: the gawk and BusyBox passes, longer than the mawk pass this time (16 min 43 s against 15 min 18 s), were still running.
+- Changes: passe_bilan waits (kill -0, without taking their exit code) for the processes of ATTENDRE_AVANT_RELANCES before its reruns; the first pass sets it to the passes started beside it.
+- Bugs fixed: symptom: a test that passes alone reported as a confirmed failure. Diagnosis: its rerun ran under the load of the other passes. Fix: rerun after them.
+- Guards and edge cases: sequential mode and complementary pass: nothing to wait for, as before; the exit code of the waited passes is still read by their own passe_bilan.
+- Checks performed: bash -n, ShellCheck 0.11.0 (0 warning); reduced copy of the suite: mawk pass of 6 s with a failure, gawk pass of 27 s: the mawk result (with its rerun) comes after the end of the gawk pass.
+- Action required: none.
 
 ### 1.219.20261216.163028 - Step 6: [FAIL] in red and [ATTN] in yellow
 

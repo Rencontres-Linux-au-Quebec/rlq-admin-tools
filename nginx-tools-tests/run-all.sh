@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.219.20261216.163028"
+readonly SCRIPT_VERSION="1.220.20261217.165152"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -494,7 +494,7 @@ passe_lancer() {
 
 # passe_bilan PID OUTPUT AWK NAME FIRST: waits for the pass, prints its result, reruns each failed test alone (confirmed or UNSTABLE).
 passe_bilan() {
-    local pid="$1" sortie_passe="$2" a="$3" nom="$4" premiere="$5" rc=0 res bilan id i ligne RERUN_DIR
+    local pid="$1" sortie_passe="$2" a="$3" nom="$4" premiere="$5" rc=0 res bilan id i ligne RERUN_DIR p
     local -a confirmes=() instables=() ids_echec=()
     while :; do
         wait "$pid" && rc=0 || rc=$?
@@ -509,6 +509,11 @@ passe_bilan() {
         # 1.207: the reruns go JOBS at the same time (they were one after the other: several minutes when many tests failed).
         mapfile -t ids_echec < <(printf '%s\n' "$res" | sed -nE 's/^(FAIL|ERROR): ([A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\).*/\2 \3/p' \
                  | awk '{ id = $2; if (id !~ ("\\." $1 "$")) id = id "." $1; print id }' | sort -u)
+        # 1.220: the reruns "alone" wait for the passes still running beside (ATTENDRE_AVANT_RELANCES): under their load, a test that
+        # measures a delay failed again and was counted as a real failure. kill -0, not wait: their exit code stays for passe_bilan.
+        for p in ${ATTENDRE_AVANT_RELANCES[@]+"${ATTENDRE_AVANT_RELANCES[@]}"}; do
+            while kill -0 "$p" 2>/dev/null; do sleep 2; done
+        done
         RERUN_DIR=$(mktemp -d)
         for i in "${!ids_echec[@]}"; do
             [[ -z "${ids_echec[$i]}" ]] && continue
@@ -607,7 +612,9 @@ if (( EN_MEME_TEMPS == 1 )); then
     PASSE_NICE=""
 fi
 
+ATTENDRE_AVANT_RELANCES=(${PIDS_ANNEXES[@]+"${PIDS_ANNEXES[@]}"})
 passe_bilan "$PID0" "$SORTIE0" "${AWKS[0]}" "$nom0" 1
+ATTENDRE_AVANT_RELANCES=()
 if (( ${#AWKS[@]} > 1 )) && [[ -s "$SONDE_AWK_LOG" ]]; then
     if sort -u "$SONDE_AWK_LOG" > "$CACHE_SONDE.tmp" 2>/dev/null; then mv -f "$CACHE_SONDE.tmp" "$CACHE_SONDE" 2>/dev/null || true; fi
 fi
