@@ -680,5 +680,35 @@ class RedemarrageZFS(unittest.TestCase):
         self.assertFalse(self.p.zfs_needs_reboot("2.3.4-pve1", ""))     # userland not installed
 
 
+class RaisonsRedemarrage(unittest.TestCase):
+    """1.50: the reasons of a host reboot (kernel KSTA, dbus, ZFS) and the guests still running an old binary."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_kernel_status_three_needs_reboot(self):
+        self.assertEqual(self.p.parse_kernel_status("NEEDRESTART-KSTA: 3\nKSTA 3\n"), 3)
+        self.assertEqual(self.p.parse_kernel_status("KSTA 2\n"), 2)
+        self.assertEqual(self.p.parse_kernel_status(""), 0)
+        reasons = self.p.reboot_reasons(False, "", "", 3, [])
+        self.assertEqual([kind for kind, _ in reasons], ["kernel"])
+        self.assertEqual(self.p.reboot_reasons(False, "", "", 2, []), [])
+
+    def test_dbus_or_logind_running_an_old_version(self):
+        active = [("SVC", "systemd-logind.service", "active")]
+        self.assertEqual([kind for kind, _ in self.p.reboot_reasons(False, "", "", 0, active)], ["unit"])
+        self.assertEqual(self.p.reboot_reasons(False, "", "", 0, [("SVC", "systemd-logind.service", "inactive")]), [])
+        self.assertEqual(self.p.reboot_reasons(False, "", "", 0, [("SVC", "ssh.service", "active")]), [])
+
+    def test_zfs_reason_is_kept(self):
+        self.assertEqual([kind for kind, _ in self.p.reboot_reasons(True, "2.3.4-pve1", "2.4.4-pve1", 0, [])], ["zfs"])
+
+    def test_stale_guests(self):
+        self.assertEqual(self.p.parse_stale_probe("STALE_VM 101\nSTALE_CT lxcfs\nSTALE_CT lxc-monitord\n"),
+                         (["101"], ["lxc-monitord", "lxcfs"]))
+        self.assertEqual(self.p.parse_stale_probe(""), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()
