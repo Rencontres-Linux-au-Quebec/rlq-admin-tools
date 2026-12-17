@@ -1528,3 +1528,24 @@ msgstr "-installation.log): no rollback, the updated modules are in service"
 
 msgid " contient un module au nom invalide (lettres minuscules, chiffres et _, commence par une lettre)"
 msgstr " contains a module with an invalid name (lower-case letters, digits and _, starting with a letter)"
+
+msgid "cache préchauffé par l'unité systemd, une seule fois"
+msgstr "cache warmed up by the systemd unit, once only"
+
+msgid "unité de préchauffage non activée : préchauffage par ce programme"
+msgstr "warm-up unit not enabled: warming up by this program"
+
+msgid "unité de préchauffage illisible : préchauffage par ce programme"
+msgstr "warm-up unit unreadable: warming up by this program"
+
+msgid "délai de démarrage de l'unité trop court pour son attente : préchauffage par ce programme"
+msgstr "start timeout of the unit too short for its wait: warming up by this program"
+
+msgid "préchauffage de l'unité trop long : préchauffage par ce programme"
+msgstr "warm-up of the unit too long: warming up by this program"
+
+msgid "unité non lancée depuis le démarrage d'Odoo : lancée une fois par ce programme"
+msgstr "unit not run since Odoo started: started once by this program"
+
+msgid "préchauffage de l'unité sans succès : préchauffage par ce programme"
+msgstr "warm-up of the unit did not succeed: warming up by this program"

@@ -19,7 +19,8 @@ case "$1" in
   show) shift; nom="${2:-}"; [ "$1" = "-p" ] && nom="$2"; unite="${!#}"; if [ -e "$D/prop.$nom.$unite" ]; then cat "$D/prop.$nom.$unite"; else cat "$D/prop.$nom" 2>/dev/null; fi; exit 0 ;;
   is-active) cat "$D/etat" 2>/dev/null || echo inactive; [ "$(cat "$D/etat" 2>/dev/null)" = active ] ;;
   stop) echo inactive > "$D/etat" ;;
-  is-enabled) echo enabled ;;
+  is-enabled) cat "$D/enabled" 2>/dev/null || echo enabled ;;
+  cat) cat "$D/unite_cat" 2>/dev/null; exit 0 ;;
   start) [ -e "$D/demarrage_impossible" ] && exit 1; echo active > "$D/etat" ;;
 esac
 '''
@@ -602,6 +603,51 @@ sys.exit(%d)
 
     def faux_prechauffage(self, lignes="", echecs=0, suite="", code=0):
         self.write("prog/odoo-warmup.py", self.FAUX_PRECHAUFFAGE % (lignes, echecs, suite, code), 0o755)
+
+    # 2.26: the warm-up unit odoo-warmup-erplibre_erplibre.service replaces the own warm-up when it is usable and ran after the start of Odoo
+    UNITE_OK = "[Service]\nExecStart=/bin/python3 /opt/odoo-warmup.py --wait 900\nTimeoutStartSec=1320\n"
+
+    def preparer_unite(self, cat=UNITE_OK, enabled="enabled", debut_odoo="2026-12-17 12:00:00", debut_unite="2026-12-17 12:00:30", resultat="success"):
+        self.faux_prechauffage()
+        self.write("unite_cat", cat)
+        self.write("enabled", enabled + "\n")
+        self.write("etc/odoo-warmup-erplibre_erplibre", "WARMUP_DELAY=20\n")
+        self.write("prop.ActiveEnterTimestamp.erplibre_erplibre.service", debut_odoo + "\n")
+        self.write("prop.ExecMainStartTimestamp.odoo-warmup-erplibre_erplibre.service", debut_unite + "\n")
+        self.write("prop.Result.odoo-warmup-erplibre_erplibre.service", resultat + "\n")
+
+    def test_2_26_unite_prechauffe_une_seule_fois(self):
+        """2.26 : unité activée, délai suffisant et lancée après Odoo : pas de préchauffage propre, un seul passage."""
+        self.preparer_unite()
+        rc, out, err = self.lancer("--restart-only")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("une seule fois", out)
+        self.assertFalse([l for l in self.appels() if l.startswith("warmup ")], self.appels())
+
+    def test_2_26_unite_trop_courte_repli(self):
+        """2.26 : délai de démarrage (TimeoutStartSec) inférieur à l'attente plus le délai : préchauffage propre."""
+        self.preparer_unite(cat="[Service]\nExecStart=/bin/python3 /opt/odoo-warmup.py --wait 900\nTimeoutStartSec=600\n")
+        rc, out, err = self.lancer("--restart-only")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("trop court", out)
+        self.assertTrue([l for l in self.appels() if l.startswith("warmup ")], self.appels())
+
+    def test_2_26_unite_desactivee_repli(self):
+        """2.26 : unité non activée : préchauffage propre, aucune commande de l'unité."""
+        self.preparer_unite(enabled="disabled")
+        rc, out, err = self.lancer("--restart-only")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("non activée", out)
+        self.assertTrue([l for l in self.appels() if l.startswith("warmup ")], self.appels())
+        self.assertFalse([l for l in self.appels() if "systemctl start odoo-warmup" in l], self.appels())
+
+    def test_2_26_unite_pas_lancee_depuis_odoo_est_lancee_une_fois(self):
+        """2.26 : unité plus ancienne que le démarrage d'Odoo : lancée une seule fois, puis repli si elle échoue encore."""
+        self.preparer_unite(debut_unite="2026-12-17 11:00:00")
+        rc, out, err = self.lancer("--restart-only")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(len([l for l in self.appels() if l == "systemctl start -- odoo-warmup-erplibre_erplibre.service"]), 1, self.appels())
+        self.assertTrue([l for l in self.appels() if l.startswith("warmup ")], self.appels())
 
     def test_prechauffage_apres_le_redemarrage(self):
         self.faux_prechauffage()
