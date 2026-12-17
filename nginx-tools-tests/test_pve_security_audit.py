@@ -630,5 +630,20 @@ class DeltaPointages(unittest.TestCase):
         self.assertNotIn(self.p.GLOBAL_SCORE_KEY, [self.p.score_key(self.machine("0", "x", 1, None))])
 
 
+class ListeVmidOnly(unittest.TestCase):
+    """1.47: --only takes one VMID per option or a comma-separated list."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_comma_list_and_repeats(self):
+        self.assertEqual(self.p.normalize_only(["100,101,102,103"]), ["100", "101", "102", "103"])
+        self.assertEqual(self.p.normalize_only(["100", "101,102"]), ["100", "101", "102"])
+        self.assertEqual(self.p.normalize_only(["101", "101"]), ["101", "101"])   # dedup is done by the callers
+        self.assertEqual(self.p.normalize_only([" 430 , ,0"]), ["430", "0"])
+        self.assertEqual(self.p.normalize_only([]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

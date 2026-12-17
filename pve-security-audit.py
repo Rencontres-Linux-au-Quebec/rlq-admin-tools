@@ -35,7 +35,7 @@
 # Usage:
 #   pve-security-audit.py                 audit of all the running guests and of the host (report on stdout and in REPORT_DIR)
 #   pve-security-audit.py --quiet         cron mode: the global verdict and the report path only
-#   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable)
+#   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable or comma-separated: --only 101,102)
 #   pve-security-audit.py --format json   the same result as JSON, for another program
 #   pve-security-audit.py --show-config   the files read and the effective configuration
 #   pve-security-audit.py --only 101 --only 430 --full-upgrade   complete upgrade, then reboot of 101, then of 430
@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.46.20261216.064822"
+__version__ = "1.47.20261216.231833"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -832,7 +832,7 @@ HELP = {
     "no-restart": ("Ne pas proposer de redémarrer les services (clé RESTART_PROMPT)",
                    "Do not offer to restart the services (key RESTART_PROMPT)"),
     "offline": ("Utiliser uniquement le cache, sans téléchargement", "Use the cache only, without download"),
-    "only": ("Limiter l'audit à ce VMID (répétable)", "Audit only this VMID (repeatable)"),
+    "only": ("Limiter l'audit à ce VMID (répétable ou liste séparée par des virgules)", "Audit only this VMID (repeatable or comma-separated list)"),
     "quiet": ("Sortie minimale pour cron : verdict et chemin du rapport",
               "Minimal output for cron: verdict and report path"),
     "report-dir": ("Dossier des rapports (clé REPORT_DIR)", "Report directory (key REPORT_DIR)"),
@@ -974,6 +974,11 @@ def dpkg_lt(left, right):
         return False
     code, _, _ = run_cmd(["dpkg", "--compare-versions", left, "lt", right], 30)
     return code == 0
+
+
+def normalize_only(values):
+    """1.47: the VMIDs given to --only, one per option or comma-separated, in the order given (blanks dropped)."""
+    return [vmid.strip() for item in values for vmid in item.split(",") if vmid.strip()]
 
 
 def parse_apt_list(text):
@@ -3802,6 +3807,8 @@ def main(argv=None):
         print(f"{SCRIPT_NAME}.py v{__version__}", file=sys.stderr)
     cfg, files, config_error = select_language(argv)
     args = build_parser().parse_args(argv)
+    # 1.47: --only takes one VMID per option, or a comma-separated list: --only 100,101 is --only 100 --only 101
+    args.only = normalize_only(args.only)
     if args.version:
         print("%s.py version %s" % (SCRIPT_NAME, __version__))
         return 0

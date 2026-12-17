@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.47.20261216.231833 - --only accepts a comma-separated list of VMIDs
+
+- Reason for the request: `pve-security-audit.py --only 100,101,102,103 --full-upgrade` was refused with "100,101,102,103 n'est pas un conteneur ou une VM en marche". `--only` took one VMID per option only, so the list was read as a single unknown VMID.
+- Changes: pve-security-audit.py: normalize_only() (new) turns the values of --only into one VMID per item, from repeated options or comma-separated lists (blanks dropped, order kept); main() applies it right after the arguments are read; the help text of --only says that a list is accepted (French and English).
+- Bugs fixed: symptom: a comma-separated list given to --only was refused as an unknown guest. Diagnosis: argparse stored the whole string "100,101,102,103" as one VMID. Correction: the string is split on commas before any use.
+- Guards and edge cases: a VMID given twice is kept twice here, the callers already keep each guest once (--full-upgrade uses dict.fromkeys); "0" is still refused by --full-upgrade; a value that is not a VMID is still reported as unknown, as before; the guests excluded (EXCLUDE) or not running are still refused by --full-upgrade.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; --version and --help checked by hand; tests ListeVmidOnly (1 test) in nginx-tools-tests/test_pve_security_audit.py.
+- Action required: none. Use `--only 100,101,102,103 --full-upgrade` or `--only 100 --only 101`, both accepted.
+
 ### 1.46.20261216.064822 - Change of the security scores in % at the top of the report
 
 - Reason for the request: the administrator wants to see at the start of the program whether each security score went up or down, in %, since the last run.
