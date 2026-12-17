@@ -44,20 +44,19 @@ class TestHistoriqueDesPointages(unittest.TestCase):
         self.assertEqual(self.pve.load_scores(self.settings)["vm:430:bbb30"]["score"], 79)
         self.assertFalse(os.path.exists(os.path.join(self.dossier, self.pve.SCORES_FILE + ".tmp")))
 
-    def test_lignes_avec_precedent(self):
-        rows = self.pve.previous_score_rows({"score": 79, "date": "2026-12-12 13:20"}, 69)
-        self.assertIn("79 %", rows[0][1])
-        self.assertIn("-10", rows[1][1])
-        self.assertIn("-10 %", rows[1][1])                 # 1.43: the change is in %, like the score
-        self.assertNotIn("point", rows[1][1])
+    def test_changement_sur_la_meme_ligne(self):
+        suffix = self.pve.previous_score_suffix({"score": 90, "date": "2026-12-17 14:27"}, 100)
+        self.assertTrue(suffix.startswith("  (+10% exécution précédente le 2026-12-17 14:27"))   # tr() may add the English part
 
-    def test_premiere_execution_sans_ligne_de_difference(self):
-        rows = self.pve.previous_score_rows(None, 90)
-        self.assertEqual(len(rows), 1)
-        self.assertIn("aucune exécution précédente", rows[0][1])
+    def test_baisse_sur_la_meme_ligne(self):
+        suffix = self.pve.previous_score_suffix({"score": 79, "date": "2026-12-12 13:20"}, 69)
+        self.assertIn("-10% exécution précédente", suffix)
 
-    def test_machine_sans_pointage_sans_ligne(self):
-        self.assertEqual(self.pve.previous_score_rows({"score": 79, "date": "x"}, None), [])
+    def test_premiere_execution_sur_la_meme_ligne(self):
+        self.assertIn("aucune exécution précédente", self.pve.previous_score_suffix(None, 90))
+
+    def test_machine_sans_pointage_sans_suffixe(self):
+        self.assertEqual(self.pve.previous_score_suffix({"score": 79, "date": "x"}, None), "")
 
     def test_couleur_pire_rouge_meilleur_vert(self):
         self.pve.USE_COLOR = True

@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.56.20261217.161753 - Score and its change on the same line
+
+- Motif de la demande : le pointage de sécurité et sa variation étaient sur trois lignes (pointage, précédent, différence). L'administrateur demande une seule ligne par machine.
+- Détail des modifications : pve-security-audit.py : previous_score_suffix() remplace previous_score_rows() ; la ligne « Pointage de sécurité » affiche par exemple « 100 %  (+10% exécution précédente le 2026-12-17 14:27) » ; message score_change_line (français et anglais) ; colorisation : vert pour une hausse, rouge pour une baisse, sur le suffixe seulement. Tests : nginx-tools-tests/test_pve_security_audit_historique.py, 4 tests remplacent les 4 anciens.
+- Bugs corrigés : aucun.
+- Garde-fous et cas limites : sans exécution précédente, la ligne affiche « (aucune exécution précédente) » ; sans pointage (machine non auditée), rien n'est ajouté. Les lignes du pointage global (render_scores) ne changent pas.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; modules PVE audit (historique inclus) ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune.
+
 ### 1.55.20261217.152545 - Alert when udevadm belongs to no installed package
 
 - Motif de la demande : sur odoo18, /usr/bin/udevadm était un reste d'un ancien udev (non fourni par un paquet installé). Il chargeait une libsystemd incompatible, et systemd-udev-load-credentials.service échouait au démarrage. L'administrateur demande une alerte pour que ce cas soit signalé.
