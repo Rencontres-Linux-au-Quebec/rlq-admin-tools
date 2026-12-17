@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.48.20261216.232811"
+__version__ = "1.50.20261217.075718"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -159,8 +159,17 @@ OS_PROBE = "\n".join([
     'printf "ID=%s\\nCODENAME=%s\\nPRETTY=%s\\n" "$ID" "${VERSION_CODENAME:-}" "${PRETTY_NAME:-}"',
     'printf "KERNEL=%s\\n" "$(uname -r)"',
     "if [ -f /var/run/reboot-required ]; then echo REBOOT=1; else echo REBOOT=0; fi",
+    # 1.49: the ZFS module loaded in the running kernel and the userland installed; empty when ZFS is absent
+    'printf "ZFS_RUNNING=%s\\n" "$(cat /sys/module/zfs/version 2>/dev/null)"',
+    'printf "ZFS_INSTALLED=%s\\n" "$(dpkg-query -W -f=\'${Version}\' zfsutils-linux 2>/dev/null)"',
     PQ_PROBE,
 ])
+
+
+def zfs_needs_reboot(running, installed):
+    """1.49: True when the ZFS module loaded in the running kernel is not the version installed: the new module
+    loads only after a reboot of the host. False when ZFS is absent (an empty value)."""
+    return bool(running and installed and running != installed)
 # 1.31: free space of /var (MB) and uptime in seconds (process 1: the start of the container, of the VM or of the host).
 VAR_PROBE = ("df -Pm /var 2>/dev/null | awk 'NR==2 {print \"VAR_FREE_MB=\" $4}'; "
              "echo \"UPTIME_S=$(ps -o etimes= -p 1 2>/dev/null | tr -d ' ')\"")
@@ -296,6 +305,7 @@ TRIVY_SCAN = ("T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf 
 RESTART_PROBE = r'''
 if command -v needrestart >/dev/null 2>&1; then
   nr=$(needrestart -b -r l 2>/dev/null)
+  ksta=$(printf '%s\n' "$nr" | sed -n 's/^NEEDRESTART-KSTA: //p' | head -n 1)   # 1.50: 3 = reboot needed for the kernel
   printf '%s\n' "$nr" | sed -n 's/^NEEDRESTART-SVC: //p' | sort -u | while read -r unit; do
     echo "SVC $unit $(systemctl is-active "$unit" 2>/dev/null || echo unknown)"
   done
@@ -315,6 +325,22 @@ else
     fi
   done | sort -u
 fi
+echo "KSTA ${ksta:-0}"
+true
+'''
+# 1.50: guests still running the binary replaced by an upgrade ("(deleted)" in /proc/PID/exe): a VM keeps its old QEMU
+# until it is stopped and started; the LXC helpers (lxcfs, lxc-monitord...) need a pct reboot of the containers.
+STALE_PROBE = r'''
+for f in /var/run/qemu-server/*.pid; do
+  [ -f "$f" ] || continue
+  vmid=$(basename "$f" .pid); pid=$(cat "$f" 2>/dev/null)
+  if [ -n "$pid" ] && readlink "/proc/$pid/exe" 2>/dev/null | grep -q '(deleted)'; then echo "STALE_VM $vmid"; fi
+done
+for p in /proc/[0-9]*; do
+  case "$(readlink "$p/exe" 2>/dev/null)" in
+    *'(deleted)'*) case "$(cat "$p/comm" 2>/dev/null)" in lxc*|pve-lxc*) echo "STALE_CT $(cat "$p/comm")";; esac;;
+  esac
+done
 true
 '''
 # The running odoo-bin process gives its path (the pattern is split so that this command line does not match itself).
@@ -429,6 +455,15 @@ MESSAGES = {
     "label_fixable": ("Failles corrigeables", "Fixable vulnerabilities"),
     "label_open": ("Failles ouvertes (pas de correctif)", "Open vulnerabilities (no fix)"),
     "label_reboot": ("Redémarrage requis", "Reboot required"),
+    "kernel_reboot": ("noyau : la version en marche ne peut pas accepter la mise à jour (needrestart KSTA 3) : redémarrage requis",
+                      "kernel: the running kernel cannot take the upgrade (needrestart KSTA 3): reboot required"),   # 1.50
+    "unit_reboot": ("%s : une version ancienne tourne encore : redémarrage de la machine requis", "%s: an old version still runs: machine reboot required"),   # 1.50
+    "label_guests": ("Invités à relancer", "Guests to restart"),   # 1.50
+    "stale_count": ("%d VM et %d conteneur(s) (ancien code en mémoire)", "%d VM(s) and %d container helper(s) (old code in memory)"),   # 1.50
+    "stale_vm": ("VM %s : l'ancien QEMU tourne encore (arrêter puis démarrer la VM)", "VM %s: the old QEMU still runs (stop then start the VM)"),   # 1.50
+    "stale_ct": ("conteneurs : %s encore ancien (pct reboot de chaque conteneur)", "containers: %s still old (pct reboot of each container)"),   # 1.50
+    "zfs_reboot": ("ZFS : module chargé %s, paquets %s (redémarrage requis pour charger le nouveau module)",
+                   "ZFS: module loaded %s, packages %s (reboot needed to load the new module)"),   # 1.49
     "label_uu": ("Mises à jour automatiques (unattended-upgrades)", "Automatic updates (unattended-upgrades)"),
     "uu_enabled": ("active", "enabled"),
     "uu_disabled": ("désactivées", "disabled"),
@@ -1121,6 +1156,44 @@ def parse_restart_output(text):
     return items
 
 
+REBOOT_UNITS = ("dbus.service", "dbus-broker.service", "systemd-logind.service")   # 1.50: an old version runs until the reboot
+
+
+def parse_kernel_status(text):
+    """1.50: needrestart KSTA (kernel status): 3 means that the running kernel needs a reboot, 0 when unknown."""
+    for line in text.splitlines():
+        if line.startswith("KSTA "):
+            value = line[len("KSTA "):].strip()
+            return int(value) if value.isdigit() else 0
+    return 0
+
+
+def parse_stale_probe(text):
+    """1.50: (VMIDs of the VMs running an old QEMU, names of the LXC helpers running an old binary)."""
+    vms, cts = [], set()
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "STALE_VM":
+            vms.append(parts[1])
+        elif len(parts) == 2 and parts[0] == "STALE_CT":
+            cts.add(parts[1])
+    return vms, sorted(cts)
+
+
+def reboot_reasons(zfs_reboot, zfs_running, zfs_installed, kernel_status, restart):
+    """1.50: why the host needs a reboot, as (reason, text): ZFS (1.49), the kernel (needrestart KSTA 3),
+    dbus or systemd-logind still running an old version."""
+    reasons = []
+    if zfs_reboot:
+        reasons.append(("zfs", tr("zfs_reboot", zfs_running, zfs_installed)))
+    if kernel_status == 3:
+        reasons.append(("kernel", tr("kernel_reboot")))
+    for kind, name, state in restart:
+        if kind == "SVC" and name in REBOOT_UNITS and state != "inactive":
+            reasons.append(("unit", tr("unit_reboot", name)))
+    return reasons
+
+
 def installed_sources(packages):
     """Installed binary packages grouped by source package."""
     sources = {}
@@ -1260,6 +1333,12 @@ class Target:
         self.openssh = ""
         self.openssl = ""
         self.reboot = False
+        self.reboot_file = False                               # 1.50: /var/run/reboot-required
+        self.reboot_reasons = []                               # 1.50
+        self.kernel_status = 0
+        self.stale_vms, self.stale_cts = [], []
+        self.zfs_reboot = False                                # 1.49
+        self.zfs_running = self.zfs_installed = ""
         self.packages = {}
         self.pending = []
         self.apt_warning = ""
@@ -1314,7 +1393,12 @@ class Target:
         self.kernel = info.get("KERNEL", "")
         self.openssh = info.get("OPENSSH", "")
         self.openssl = info.get("OPENSSL", "")
-        self.reboot = info.get("REBOOT") == "1"
+        self.reboot_file = info.get("REBOOT") == "1"
+        self.reboot = self.reboot_file
+        self.zfs_running = info.get("ZFS_RUNNING", "")          # 1.49
+        self.zfs_installed = info.get("ZFS_INSTALLED", "")
+        self.zfs_reboot = zfs_needs_reboot(self.zfs_running, self.zfs_installed)
+        self.update_reboot_reasons()                      # 1.50: the score counts a reason like any reboot (-5)
         try:                                          # 1.32: failed systemd units
             _, out, _ = self.run(FAILED_PROBE, 120)
             if "SYSTEMCTL_NA" in out:
@@ -1357,6 +1441,14 @@ class Target:
         self.debsecan = self.debsecan_report(settings)  # 1.35
         _, out, _ = self.run(RESTART_PROBE, 300)
         self.restart = parse_restart_output(out)
+        self.kernel_status = parse_kernel_status(out)     # 1.50
+        self.update_reboot_reasons()
+        if self.kind == "host":                           # 1.50: guests running an old binary
+            try:
+                _, out, _ = self.run(STALE_PROBE, 120)
+                self.stale_vms, self.stale_cts = parse_stale_probe(out)
+            except CommandError:
+                pass
         self.firewall = self.firewall_rules()           # 1.30
         if settings.restart_auto and not settings.offline:
             self.auto_restart(settings)                 # 1.30: before the verdict of the machine
@@ -1401,6 +1493,12 @@ class Target:
             return {"iptables": int(values.get("FW_IPT", "-1")), "nftables": int(values.get("FW_NFT", "-1"))}
         except ValueError:
             return None
+
+    def update_reboot_reasons(self):
+        """1.50: the host needs a reboot when the file says so or when a reason applies (score -5)."""
+        self.reboot_reasons = reboot_reasons(self.zfs_reboot, self.zfs_running, self.zfs_installed,
+                                             self.kernel_status, self.restart)
+        self.reboot = self.reboot_file or bool(self.reboot_reasons)
 
     def auto_restart(self, settings):
         # 1.30: restart without question the services of RESTART_AUTO whose decision is restart_ok, then check again.
@@ -1470,6 +1568,8 @@ class Target:
             try:
                 _, out, _ = self.run(RESTART_PROBE, 300)
                 self.restart = parse_restart_output(out)
+                self.kernel_status = parse_kernel_status(out)   # 1.50
+                self.update_reboot_reasons()
                 return ""
             except CommandError as exc:
                 error = str(exc)
@@ -3304,12 +3404,20 @@ def render_target(target):
         lines.append(row(tr("label_last_apt"), tr("history_line", last["date"], len(last["names"]), last["command"])))
     if target.reboot:
         lines.append(row(tr("label_reboot"), tr("yes")))
+        for _, text in target.reboot_reasons:                  # 1.49, 1.50: the reasons of the reboot
+            lines.append("    - " + text)
         for name in uu["reboot_pkgs"][:10]:
             lines.append("    - " + name)
         if uu["reboot"] == "true":
             lines.append("    " + tr("reboot_auto", uu["reboot_time"] or "?"))
         else:
             lines.append("    " + tr("reboot_manual"))
+    if target.kind == "host" and (target.stale_vms or target.stale_cts):      # 1.50: guests to restart (score unchanged)
+        lines.append(row(tr("label_guests"), tr("stale_count", len(target.stale_vms), len(target.stale_cts))))
+        for vmid in target.stale_vms:
+            lines.append("    - " + tr("stale_vm", vmid))
+        if target.stale_cts:
+            lines.append("    - " + tr("stale_ct", ", ".join(target.stale_cts)))
     if target.applied is not None:
         count, code = target.applied
         lines.append(row(tr("label_applied"), tr("applied_result", count, code) if count else tr("applied_none")))

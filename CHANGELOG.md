@@ -491,6 +491,24 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.50.20261217.075718 - Reasons of the host reboot, guests to restart
+
+- Reason for the request: after the ZFS upgrade, the administrator asked which other programs need a reboot or a restart after an upgrade (glibc, systemd...), and that the score reflect them.
+- Changes: pve-security-audit.py: RESTART_PROBE also prints KSTA (needrestart NEEDRESTART-KSTA, 3 when the running kernel cannot take the upgrade); parse_kernel_status() (new); reboot_reasons() (new) gathers the reasons of the host reboot: ZFS (1.49), the kernel (KSTA 3), dbus, dbus-broker or systemd-logind still running an old version (REBOOT_UNITS); update_reboot_reasons() (new) sets the reboot flag from these reasons, so the score counts -5 once for any reason; STALE_PROBE (new, host only) finds the VMs whose QEMU binary was replaced ("(deleted)" in /proc/PID/exe) and the LXC helpers (lxc*, pve-lxc*) with an old binary; parse_stale_probe() (new); the report lists the reasons under "Redémarrage requis" and the guests to restart under "Invités à relancer" (messages in French and English). The guests do not change the score. Tests: nginx-tools-tests/test_pve_security_audit.py, new class RaisonsRedemarrage (4 tests).
+- Bugs fixed: symptom: a restart needed by dbus or systemd-logind, or by the kernel as needrestart reports it, did not lower the score; the guests with an old QEMU or LXC helper were not reported. Diagnosis: the program read only /var/run/reboot-required and the ZFS version. Correction: the needrestart status and the running binaries are read too.
+- Guards and edge cases: without needrestart KSTA is 0 (no reason); the stale probe runs only on the host and tolerates a failed command; a service listed by needrestart without reboot (ssh, nginx...) is not a host reboot reason; the running binary of a VM is found from its pid file in /var/run/qemu-server.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; the probes run locally (needrestart absent: KSTA 0; no VM: no stale guest); tests RaisonsRedemarrage and the PVE audit modules; test_conventions (see the pull request).
+- Action required: none. glibc and the other libraries are restarted service by service as needrestart lists them; the VMs and containers listed need to be stopped and started (or pct reboot) at a time you choose.
+
+### 1.49.20261217.073858 - ZFS waiting for a reboot of the host is reported and lowers the score
+
+- Reason for the request: after the upgrade of Proxmox, the ZFS packages were upgraded (2.3.4 -> 2.4.4) but the audit showed "Services à redémarrer : aucun", no "Redémarrage requis" line, and a score of 100 %. The ZFS module of the running kernel stays in 2.3.4 until the host reboots, so the host still needed a reboot.
+- Changes: pve-security-audit.py: the OS probe reads ZFS_RUNNING (/sys/module/zfs/version) and ZFS_INSTALLED (version of zfsutils-linux); zfs_needs_reboot() (new) compares them; collect() sets zfs_reboot and the reboot flag (so the score counts -5 as for any reboot); the report lists the ZFS reason under "Redémarrage requis" (message zfs_reboot, French and English). Tests: nginx-tools-tests/test_pve_security_audit.py, new class RedemarrageZFS (2 tests).
+- Bugs fixed: symptom: a reboot was needed for ZFS, but the report did not say so and the score stayed at 100 %. Diagnosis: the program only read /var/run/reboot-required, which is not written when only the ZFS packages change. Correction: the version loaded in the kernel is compared with the installed userland.
+- Guards and edge cases: no ZFS on the machine (empty values) gives no reboot; a missing module or userland gives no reboot; the guests (which have no ZFS module) are not affected; the reboot reason is shown and the score follows the same rule as the other reboots.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; the OS probe run locally; tests RedemarrageZFS and the PVE audit modules; test_conventions (see the pull request).
+- Action required: none. The host needs a reboot to load the new ZFS module; plan it, as the program does not reboot the host.
+
 ### 1.48.20261216.232811 - --apply-updates: install the upgrades that need no reboot of the host
 
 - Reason for the request: after an upgrade of Proxmox, new upgrades appeared, and --apply-security installs only the security ones, so the non-security updates of the host (pve-manager, qemu-server, pve-container...) could only be installed by hand. The administrator asked for an option that installs them without rebooting the host.
