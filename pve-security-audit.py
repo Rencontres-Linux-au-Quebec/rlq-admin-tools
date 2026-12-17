@@ -35,7 +35,7 @@
 # Usage:
 #   pve-security-audit.py                 audit of all the running guests and of the host (report on stdout and in REPORT_DIR)
 #   pve-security-audit.py --quiet         cron mode: the global verdict and the report path only
-#   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable)
+#   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable or comma-separated: --only 101,102)
 #   pve-security-audit.py --format json   the same result as JSON, for another program
 #   pve-security-audit.py --show-config   the files read and the effective configuration
 #   pve-security-audit.py --only 101 --only 430 --full-upgrade   complete upgrade, then reboot of 101, then of 430
@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.46.20261216.064822"
+__version__ = "1.48.20261216.232811"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -592,6 +592,7 @@ MESSAGES = {
     "label_applied": ("Mises à jour de sécurité installées par le programme", "Security updates installed by the program"),
     "applied_result": ("%d paquet(s), code APT %s", "%d package(s), APT exit code %s"),
     "applied_none": ("aucune (aucune mise à jour de sécurité en attente)", "none (no pending security update)"),
+    "updates_kept": ("%s : %d paquet(s) laissé(s) de côté, redémarrage requis : %s", "%s: %d package(s) left out, reboot required: %s"),   # 1.48
     "err_apply": ("Installation des mises à jour de sécurité échouée sur %s (code %s)",
                   "Security update installation failed on %s (exit %s)"),
     "label_apps": ("Application", "Application"),
@@ -771,6 +772,8 @@ MESSAGES = {
 }
 
 HELP = {
+    "apply-updates": ("Installe toutes les mises à jour en attente qui ne demandent pas de redémarrage de l'hôte (le noyau, ZFS, systemd, dbus, udev, grub et le microcode sont laissés de côté et signalés) ; l'hôte Proxmox n'est mis à jour que s'il est nommé avec --only 0 ; ne redémarre aucun service ni machine",
+                      "Install all the pending upgrades that need no reboot of the host (the kernel, ZFS, systemd, dbus, udev, grub and the microcode are left out and reported); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),   # 1.48
     "apply-security": ("Installe les mises à jour de sécurité en attente sur les cibles auditées (apt-get install --only-upgrade) ; l'hôte Proxmox n'est mis à jour que s'il est nommé avec --only 0 ; ne redémarre aucun service ni machine",
                        "Install the pending security updates on the audited targets (apt-get install --only-upgrade); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),
     "full-upgrade": ("Mise à jour complète (apt-get full-upgrade, puis autoremove) des conteneurs LXC et VM nommés avec --only VMID, "
@@ -832,7 +835,7 @@ HELP = {
     "no-restart": ("Ne pas proposer de redémarrer les services (clé RESTART_PROMPT)",
                    "Do not offer to restart the services (key RESTART_PROMPT)"),
     "offline": ("Utiliser uniquement le cache, sans téléchargement", "Use the cache only, without download"),
-    "only": ("Limiter l'audit à ce VMID (répétable)", "Audit only this VMID (repeatable)"),
+    "only": ("Limiter l'audit à ce VMID (répétable ou liste séparée par des virgules)", "Audit only this VMID (repeatable or comma-separated list)"),
     "quiet": ("Sortie minimale pour cron : verdict et chemin du rapport",
               "Minimal output for cron: verdict and report path"),
     "report-dir": ("Dossier des rapports (clé REPORT_DIR)", "Report directory (key REPORT_DIR)"),
@@ -974,6 +977,20 @@ def dpkg_lt(left, right):
         return False
     code, _, _ = run_cmd(["dpkg", "--compare-versions", left, "lt", right], 30)
     return code == 0
+
+
+NO_REBOOT_EXCLUDE_RE = re.compile(r"^(proxmox-kernel-|pve-kernel-|linux-image|linux-headers|linux-modules|zfs|libzfs|systemd|libsystemd|udev|dbus|grub|initramfs-tools|pve-firmware|intel-microcode|amd64-microcode)")
+
+
+def needs_reboot_package(name):
+    """1.48: True for the packages --apply-updates leaves alone: the kernel, the ZFS modules, systemd, dbus, udev, grub
+    and the microcode (their new version runs only after a reboot of the host)."""
+    return bool(NO_REBOOT_EXCLUDE_RE.match(name))
+
+
+def normalize_only(values):
+    """1.47: the VMIDs given to --only, one per option or comma-separated, in the order given (blanks dropped)."""
+    return [vmid.strip() for item in values for vmid in item.split(",") if vmid.strip()]
 
 
 def parse_apt_list(text):
@@ -1561,6 +1578,18 @@ class Target:
             self.docker["images"][-1]["score"] = docker_image_score(self.docker["images"][-1])[0]       # 1.15: in the JSON output
         if len(images) > MAX_IMAGES:
             self.docker["images"].append({"image": "", "error": "more", "more": len(images) - MAX_IMAGES})
+
+    def apply_updates(self):
+        """1.48: install the pending upgrades that need no reboot (all of them, security or not). Returns
+        (number of packages, APT exit code, names left out because they need a reboot)."""
+        names = sorted({item["name"] for item in self.pending if not needs_reboot_package(item["name"])})
+        left = sorted({item["name"] for item in self.pending if needs_reboot_package(item["name"])})
+        if not names:
+            return 0, 0, left
+        quoted = " ".join(shlex.quote(name) for name in names)
+        _, out, _ = self.run(APT_INSTALL_SECURITY % quoted, 3600)
+        code = parse_kv(out).get("APT_INSTALL_RC", "1")
+        return len(names), int(code) if code.isdigit() else 1, left
 
     def apply_security(self):
         """Install the pending security upgrades only; returns (number of packages, APT exit code)."""
@@ -3726,6 +3755,7 @@ MENU_ENTRIES = [
     (["--offline"], "Audit sans accès réseau", "Audit without network access", False),
     (["--show-config"], "Configuration en vigueur", "Configuration in effect", False),
     (["--apply-security"], "Appliquer les mises à jour de sécurité", "Apply the security updates", True),
+    (["--apply-updates"], "Appliquer toutes les mises à jour sans redémarrage de l'hôte", "Apply all the updates that need no host reboot", True),   # 1.48
     (["--docker-update"], "Mettre à jour les conteneurs Docker (sauvegarde de la BD d'abord)",
      "Update the Docker containers (database backup first)", True),
     (["--docker-rollback", "list"], "Lister les sauvegardes Docker", "List the Docker backups", False),
@@ -3738,6 +3768,7 @@ def build_parser():
                                      description=pick(MESSAGES["description"]), epilog=pick(MESSAGES["epilog"]))
     group = parser.add_argument_group(pick(MESSAGES["options_title"]))
     group.add_argument("--apply-security", action="store_true", help=pick(HELP["apply-security"]))
+    group.add_argument("--apply-updates", action="store_true", help=pick(HELP["apply-updates"]))   # 1.48
     group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
@@ -3802,6 +3833,8 @@ def main(argv=None):
         print(f"{SCRIPT_NAME}.py v{__version__}", file=sys.stderr)
     cfg, files, config_error = select_language(argv)
     args = build_parser().parse_args(argv)
+    # 1.47: --only takes one VMID per option, or a comma-separated list: --only 100,101 is --only 100 --only 101
+    args.only = normalize_only(args.only)
     if args.version:
         print("%s.py version %s" % (SCRIPT_NAME, __version__))
         return 0
@@ -3895,7 +3928,7 @@ def main(argv=None):
         except (CommandError, OSError) as exc:
             target.error = str(exc)
             warnings.append(tr("err_target", target.name, exc))
-    if args.apply_security:
+    if args.apply_security or args.apply_updates:   # 1.48: --apply-updates installs every upgrade that needs no reboot
         for target in targets:
             if not target.reachable:
                 continue
@@ -3910,7 +3943,12 @@ def main(argv=None):
                                        target.var_free_mb if target.var_free_mb is not None else tr("unknown_value"),
                                        settings.var_min_free_mb))
                     continue
-                count, code = target.apply_security()
+                if args.apply_updates:
+                    count, code, left = target.apply_updates()
+                    if left:
+                        warnings.append(tr("updates_kept", target.name, len(left), ", ".join(left)))
+                else:
+                    count, code = target.apply_security()
                 target.applied = (count, code)
                 if code != 0:
                     warnings.append(tr("err_apply", target.name, code))
