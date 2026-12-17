@@ -35,7 +35,7 @@ sudo collect-all-advise.sh --help                              # toutes les opti
 
 ## Verdict des preuves d'injection SQL
 
-Pour chaque conteneur Odoo en marche, la collecte rassemble le journal d'Odoo (`odoo-journal.txt`), les requêtes d'injection des journaux nginx (`nginx-injections.txt`), la sortie de `odoo-sql-maint.sh` (`odoo-sql-maint.txt`), les arrêts du service et l'historique git, dans l'archive `*.sqli-evidence.tar.xz` (root seulement). Elle en tire un verdict par conteneur : `verdict.txt` dans l'archive, et une ligne par conteneur ajoutée à `sqli-verdict.txt`.
+Pour chaque conteneur Odoo en marche, la collecte rassemble le journal d'Odoo (`odoo-journal.txt`), les requêtes d'injection des journaux nginx (`nginx-injections.txt`), la sortie de `odoo-sql-maint.sh` (`odoo-sql-maint.txt`), les arrêts du service et l'historique git, dans l'archive `*.sqli-evidence.tar.xz` (root seulement). Elle en tire un verdict par conteneur : `verdict.txt` dans l'archive, et une ligne par conteneur ajoutée à `HOTE.AAAA-MM-JJ.sqli-verdict.txt` (un fichier par machine et par jour).
 
 Une **requête d'injection** est une ligne nginx de la fenêtre dont la requête contient `UNION SELECT`, `information_schema`, `pg_sleep`, `sleep(`, `benchmark(`, `waitfor delay`, `extractvalue(`, `updatexml(` ou ` OR 1=1` (variable `SQLI_MOTIF` du programme).
 

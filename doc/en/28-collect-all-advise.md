@@ -35,7 +35,7 @@ sudo collect-all-advise.sh --help                               # all options
 
 ## Verdict of the SQL injection evidence
 
-For each running Odoo container, the collection gathers the Odoo journal (`odoo-journal.txt`), the injection requests of the nginx logs (`nginx-injections.txt`), the output of `odoo-sql-maint.sh` (`odoo-sql-maint.txt`), the stops of the service and the git history, in the archive `*.sqli-evidence.tar.xz` (root only). It draws a verdict per container from them: `verdict.txt` in the archive, and one line per container appended to `sqli-verdict.txt`.
+For each running Odoo container, the collection gathers the Odoo journal (`odoo-journal.txt`), the injection requests of the nginx logs (`nginx-injections.txt`), the output of `odoo-sql-maint.sh` (`odoo-sql-maint.txt`), the stops of the service and the git history, in the archive `*.sqli-evidence.tar.xz` (root only). It draws a verdict per container from them: `verdict.txt` in the archive, and one line per container appended to `HOST.AAAA-MM-JJ.sqli-verdict.txt` (one file per host and per day).
 
 An **injection request** is an nginx line of the window whose request contains `UNION SELECT`, `information_schema`, `pg_sleep`, `sleep(`, `benchmark(`, `waitfor delay`, `extractvalue(`, `updatexml(` or ` OR 1=1` (variable `SQLI_MOTIF` of the program).
 

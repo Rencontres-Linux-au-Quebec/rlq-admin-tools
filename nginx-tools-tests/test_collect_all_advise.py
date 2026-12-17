@@ -1,6 +1,7 @@
 """collect-all-advise.sh : --days N, configuration, collection on LXC and VM (pct, qm, ssh mocked), archive .tar.xz."""
 import datetime
 import getpass
+import glob
 import os
 import re
 import shutil
@@ -417,7 +418,7 @@ class CollectAllAdvise(unittest.TestCase):
         # criterion 2 counts 2 lines: the fake journal answers for both Odoo units (erplibre, erplibre_erplibre)
         self.assertIn("REQUETES=2 CRITERE1A=1 CRITERE1B=0 CRITERE1=1 CRITERE2=2 CRITERE3=2", membres["verdict.txt"].replace("\n", " "))
         self.assertIn("VERDICT=REEL", membres["verdict.txt"])
-        verdicts = open(os.path.join(racine, "sqli-verdict.txt")).read().splitlines()
+        verdicts = open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0]).read().splitlines()
         self.assertEqual(len(verdicts), 2, verdicts)                # LXC 101 and 103
         self.assertTrue(all(" REEL " in v for v in verdicts), verdicts)
         self.assertTrue(all("requetes=2 critere1=1 critere2=2 critere3=2" in v for v in verdicts), verdicts)
@@ -447,7 +448,7 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+        with open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0]) as f:
             verdicts = f.read()
         self.assertIn("critere1=1", verdicts)
         self.assertIn("VRAIE ATTAQUE", r.stdout)
@@ -542,7 +543,7 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("CRITERE1A_ARRET=1", membres["verdict.txt"])
         self.assertIn("ARRETS_ODOO=1", membres["verdict.txt"])
         self.assertIn("Stopping erplibre.service", membres["odoo-restarts.txt"])
-        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+        with open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0]) as f:
             verdicts = f.read()
         self.assertIn(" AUCUN ", verdicts)
         self.assertIn("exclus_arret=1", verdicts)
@@ -582,7 +583,7 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+        with open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0]) as f:
             verdicts = f.read()
         self.assertIn("NON_VERIFIE", verdicts)
         self.assertNotIn(" AUCUN ", verdicts)
@@ -598,7 +599,7 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("aucune preuve d'attaque", r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+        with open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0]) as f:
             verdicts = f.read()
         self.assertIn("requetes=0 critere1=0 critere2=0 critere3=0", verdicts)
 
@@ -611,7 +612,7 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-archive", config=config)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         racine = os.path.join(self.d, "var-default", "collect-all-advise")
-        with open(os.path.join(racine, "sqli-verdict.txt")) as f:
+        with open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0]) as f:
             verdicts = f.read()
         self.assertIn("NON_VERIFIE", verdicts)
         self.assertNotIn(" AUCUN ", verdicts)

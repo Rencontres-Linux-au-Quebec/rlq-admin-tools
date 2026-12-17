@@ -11,7 +11,7 @@
 # collect-all-advise.sh - run on the Proxmox host. On every running guest whose name matches --name (BigBlueButton, Odoo and YunoHost by
 # default), it runs "app-log-live.py --advise --days N --export-ai FILE": the LXC containers with pct exec, the virtual
 # machines with ssh (sudo). The Markdown reports are copied into DEST/STAMP/, then archived in one file:
-#   DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz   (only the *.md reports; read with: tar -tJf FILE)
+#   DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz   (the *.md reports and HOST.AAAA-MM-JJ.sqli-verdict.txt; read with: tar -tJf FILE)
 # The archive name is that of this program (no version), the host is "uname -n" of the Proxmox host.
 #
 # Usage: collect-all-advise.sh [OPTION]...
@@ -62,7 +62,7 @@
 #                               copied as they are (no anonymisation), packed in one archive *.lxc-logs.tar.xz
 #   LXC_LOG_PATHS=...           paths or globs looked for in each LXC, separated by spaces (no space inside a path)
 #   SQLI_EVIDENCE=yes           yes or no (--no-sqli-evidence): evidence of SQL injection in each Odoo container, archived as
-#                               *.sqli-evidence.tar.xz, with a verdict per container (sqli-verdict.txt)
+#                               *.sqli-evidence.tar.xz, with a verdict per container (HOST.AAAA-MM-JJ.sqli-verdict.txt)
 #   SQLI_FROM / SQLI_TO         attack window, "AAAA-MM-JJ HH:MM:SS" in local time (empty: the last --days days)
 #   SQLI_QUERIES=...            odoo-sql-maint queries run in each Odoo container (default: xss-content,xss-persistence,push-count)
 #   SQLI_ODOO_USER=             OS user that runs odoo-sql-maint in each Odoo container (empty: owner of the running odoo-bin; then odoo)
@@ -92,7 +92,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.42.20261215.170519"
+readonly SCRIPT_VERSION="1.44.20261217.083840"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -286,7 +286,7 @@ LXC_LOGS=yes
 # paths or globs looked for in each LXC container, separated by spaces.
 LXC_LOG_PATHS=$LXC_LOG_PATHS_DEFAUT
 # yes: evidence of an SQL injection (Odoo journal, injection requests of nginx, odoo-sql-maint.sh) in every running Odoo container, copied as they are
-# into one root-only archive *.sqli-evidence.tar.xz, with a verdict per container; no: none.
+# into one root-only archive *.sqli-evidence.tar.xz, with a verdict per container (HOST.AAAA-MM-JJ.sqli-verdict.txt); no: none.
 SQLI_EVIDENCE=yes
 # OS user of the Odoo service in each Odoo container (runs odoo-sql-maint; empty: owner of the running odoo-bin, then odoo),
 # and its database (empty: the -d of the running odoo-bin, then db_name of /etc/odoo/*.conf).
@@ -1196,9 +1196,10 @@ verifier_suite() {
     return 0
 }
 
-# archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run (a suffix -2, -3... if the day has one).
+# archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run and, 1.44, the SQL verdict file of the
+# day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran); a suffix -2, -3... if the day has one.
 archiver() {
-    local hote date_jour base archive n=2
+    local hote date_jour base archive n=2 verdict
     hote="$(uname -n)"
     date_jour="$(date +%Y-%m-%d)"
     base="$DEST/$SCRIPT_NAME.$hote.$date_jour"
@@ -1207,7 +1208,10 @@ archiver() {
         archive="$base-$n.tar.xz"
         n=$((n + 1))
     done
-    if ! (cd "$RUN" && find . -name '*.md' -print0 | tar --null -T - -cJf "$archive"); then
+    # 1.44: the SQL verdict of the day is copied next to the reports, so that the archive carries it (same name, unique per host and day)
+    verdict="$RACINE_VAR/$SCRIPT_NAME/$hote.$date_jour.sqli-verdict.txt"
+    if [[ -f "$verdict" ]]; then cp -p "$verdict" "$RUN/" 2>/dev/null || true; fi
+    if ! (cd "$RUN" && find . \( -name '*.md' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
         printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "archive non créée" "archive not created") : $archive"
         return 1
     fi
@@ -1368,16 +1372,19 @@ valeur_sqli() {
 # the Odoo journal (SQLI_ODOO_UNITS: SQL errors, tracebacks), the injection requests of the nginx access logs (SQLI_NGINX_LOGS),
 # then the verdict of the three criteria (PY_SQLI). The raw excerpts are copied as they are (no anonymisation) into one root-only
 # archive: RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.sqli-evidence.tar.xz (folder 0750, archive 0640). Each run appends one line
-# per container to RACINE_VAR/collect-all-advise/sqli-verdict.txt.
+# per container to RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.sqli-verdict.txt (1.43: name with the host and the day).
 collecter_preuves_sqli() {
     local hote date_jour dossier stage base archive tmp n=2 vmid status name cible rc=0 brut resultat verdict
-    local trouves=0 erreurs=0 conteneurs=0 maintenant unite debut_s fin_s requetes c1 c2 c3 c1_arret arrets
+    local trouves=0 erreurs=0 conteneurs=0 maintenant unite debut_s fin_s requetes c1 c2 c3 c1_arret arrets verdict_fichier
     local -a unites=()
     command -v pct >/dev/null 2>&1 || { trace "$(t "pct introuvable : pas de preuves SQL" "pct not found: no SQL evidence")"; return 0; }
     hote="$(uname -n)"
     date_jour="$(date +%Y-%m-%d)"
     maintenant="$(date '+%Y-%m-%d %H:%M')"
     dossier="$RACINE_VAR/$SCRIPT_NAME"
+    # 1.43: one verdict file per host and per audit day (HOST.AAAA-MM-JJ.sqli-verdict.txt), so that the files of several
+    # hosts and days can be gathered without a name collision
+    verdict_fichier="$dossier/$hote.$date_jour.sqli-verdict.txt"
     if ! { mkdir -p "$dossier" && chmod 0750 "$dossier"; }; then printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des preuves impossible" "evidence folder not created") : $dossier"; return 1; fi
     acces_sudo_user "$dossier"
     stage="$(mktemp -d "$dossier/sqli-evidence.XXXXXX")" || return 1
@@ -1408,7 +1415,7 @@ collecter_preuves_sqli() {
         fi
         if ! pct exec "$vmid" -- id -u "$user_odoo" </dev/null >/dev/null 2>&1; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "utilisateur Odoo \"$user_odoo\" absent : réglez SQLI_ODOO_USER dans la configuration" "Odoo user \"$user_odoo\" missing: set SQLI_ODOO_USER in the configuration")"
-            printf '%s %s %s %s requetes=- critere1=- critere2=- critere3=- sql_exit=utilisateur-absent\n' "$maintenant" "$vmid" "$name" "NON_VERIFIE" >> "$dossier/sqli-verdict.txt"
+            printf '%s %s %s %s requetes=- critere1=- critere2=- critere3=- sql_exit=utilisateur-absent\n' "$maintenant" "$vmid" "$name" "NON_VERIFIE" >> "$verdict_fichier"
             erreurs=$((erreurs + 1))
             continue
         fi
@@ -1483,7 +1490,7 @@ collecter_preuves_sqli() {
             printf '%s\n' "[OK] LXC $vmid $name : $(t "$c1_arret ligne(s) modifiée(s) pendant un arrêt d'Odoo ($arrets arrêt(s) : mise à jour), non comptée(s) dans le critère 1" "$c1_arret row(s) modified while Odoo was stopped ($arrets stop(s): update), not counted in criterion 1")"
         fi
         printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s\n' \
-            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" >> "$dossier/sqli-verdict.txt"
+            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" >> "$verdict_fichier"
         trouves=$((trouves + 1))
         if [[ "$verdict" == "REEL" ]]; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "preuves d'une VRAIE ATTAQUE" "evidence of a REAL ATTACK") ($(t "requêtes d'injection" "injection requests") : $requetes ; $(t "critères 1, 2, 3" "criteria 1, 2, 3") : $c1, $c2, $c3)"
@@ -1786,14 +1793,15 @@ if (( LXC_LOGS == 1 )); then
     collecter_journaux_lxc || LXC_LOGS_OK=0
 fi
 
-ARCHIVE_OK=1
-if (( ARCHIVE == 1 && RAPPORTS_OK > 0 )); then
-    archiver || ARCHIVE_OK=0
-fi
-
+# 1.44: the SQL evidence (and its verdict file) comes before the archive of the reports, which carries the verdict
 SQLI_OK=1
 if (( SQLI_EVIDENCE == 1 )); then
     collecter_preuves_sqli || SQLI_OK=0
+fi
+
+ARCHIVE_OK=1
+if (( ARCHIVE == 1 && RAPPORTS_OK > 0 )); then
+    archiver || ARCHIVE_OK=0
 fi
 
 LOGS_OK=1
