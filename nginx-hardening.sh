@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.171.20261216.220204"
+readonly SCRIPT_VERSION="2.172.20261216.224141"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -5207,6 +5207,27 @@ if [[ "$APP_NAME" == "odoo" ]]; then
             printf '%s\n' "$part_erreur" | head -8 | sed 's/^/        nginx -t : /'
         fi
     fi
+fi
+# --- 12b2) CDN detection (2.172): which CDN answers for the site (headers of a public request). Information and recommendation only:
+# nothing is changed here, the choice stays with --cdn.
+# cdn_detecte_site: prints cloudflare or akamai when the response headers show it; nothing otherwise.
+cdn_detecte_site() {
+    local dom h
+    dom=$(nginx -T 2>/dev/null | sed -n 's/^[[:space:]]*server_name[[:space:]]\{1,\}\([^;_*~ ][^; ]*\).*/\1/p' | head -1)
+    [[ -n "$dom" ]] || return 0
+    h=$(curl -sI --max-time 10 "https://$dom/" 2>/dev/null | tr 'A-Z' 'a-z') || return 0
+    if grep -qE '^cf-ray:|^server: cloudflare' <<<"$h"; then echo cloudflare
+    elif grep -qE '^x-akamai|^server: akamaighost' <<<"$h"; then echo akamai
+    fi
+    return 0
+}
+cdn_det=$(cdn_detecte_site) || cdn_det=""
+if [[ -n "$cdn_det" && "$cdn_det" != "$CDN" ]]; then
+    warn "CDN détecté devant le site : $cdn_det, mais --cdn est « $CDN ». Pour l'adresse réelle des visiteurs : nginx-hardening.sh --update --cdn $cdn_det (aucun changement appliqué sans cette option)."
+elif [[ -z "$cdn_det" && "$CDN" != "none" ]]; then
+    warn "Aucun CDN détecté devant le site, mais --cdn est « $CDN » : vérifier ce réglage."
+elif [[ -z "$cdn_det" ]]; then
+    pass "Aucun CDN détecté devant le site : --cdn $CDN est cohérent."
 fi
 # --- 12c) CDN (--cdn) -> cdn-realip.conf: the visitor's address behind Cloudflare (set_real_ip_from + CF-Connecting-IP) ---
 if [[ "$APP_NAME" == "odoo" ]]; then

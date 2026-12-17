@@ -9145,6 +9145,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.172.20261216.224141 - CDN detection from the response headers (information only)
+
+- Title: nginx-hardening.sh tells which CDN answers for the site, and recommends the matching --cdn value.
+- Reason for the request: the site is at OVH (Quebec) with no known CDN; the right --cdn value must be checked, not guessed.
+- Changes: cdn_detecte_site (nginx -T for a public name, curl -sI for the headers: cf-ray or server cloudflare, x-akamai or server AkamaiGHost); a warning when the detected CDN differs from --cdn, a warning when --cdn is set but no CDN answers, a line when both agree. Nothing is written: --cdn still decides. SCRIPT_VERSION.
+- Bugs fixed: none.
+- Guards and edge cases: no public name in nginx -T means no check; a curl failure means no check; cdn-realip.conf is not changed.
+- Checks performed: bash -n nginx-hardening.sh. Not run on a live server.
+- Action required from the user: run nginx-hardening.sh --check on the OVH server and read the CDN line.
+
 ### 2.171.20261216.220204 - nginx-hardening.sh: step 12 ter, attack-daily-report reports readable by Odoo
 
 - Title: a check and, with --update, a correction of the folder and the reports of attack-daily-report (Odoo must read them).
