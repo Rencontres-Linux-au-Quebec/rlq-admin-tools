@@ -43,6 +43,7 @@ sudo odoo-warmup.py --uninstall-service
 ```
 
 - `--delay SECONDS` (avec `--install-service`) : attendre ce délai après le démarrage d'Odoo, 120 secondes par défaut.
+- `--start-timeout SECONDS` (avec `--install-service`) : `TimeoutStartSec` de l'unité de préchauffage, écrit dans un drop-in (`odoo-warmup-NOM.service.d/start-timeout.conf`). Il doit être au moins égal à `--wait` plus le délai ; à utiliser avec un `--wait` long, par exemple après un redémarrage de l'hôte.
 
 ## Guide par profil
 

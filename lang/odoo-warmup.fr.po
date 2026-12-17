@@ -448,3 +448,39 @@ msgstr "Files en parallèle qui redemandent les pages, pour que plusieurs worker
 
 msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
 msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "With --install-service: TimeoutStartSec of the warm-up unit, written as a drop-in (default: 900 s, the unit's value without it). It must be at least the wait plus the delay: use it with a long --wait, else systemd stops the warm-up"
+msgstr "Avec --install-service : TimeoutStartSec de l'unité de préchauffage, écrit dans un drop-in (défaut : 900 s, la valeur de l'unité sans lui). Il doit être au moins égal à l'attente plus le délai : à utiliser avec un --wait long, sinon systemd arrête le préchauffage"
+
+msgid "ERROR: --start-timeout "
+msgstr "ERREUR : --start-timeout "
+
+msgid " s is shorter than the wait ("
+msgstr " s est plus court que l'attente ("
+
+msgid " s) plus the delay ("
+msgstr " s) plus le délai ("
+
+msgid " s): systemd would stop the warm-up."
+msgstr " s) : systemd arrêterait le préchauffage."
+
+msgid "WARNING: systemd stops the warm-up after "
+msgstr "ATTENTION : systemd arrête le préchauffage après "
+
+msgid " s by default; wait plus delay is "
+msgstr " s par défaut ; attente plus délai : "
+
+msgid " s, so add --start-timeout "
+msgstr " s, ajouter --start-timeout "
+
+msgid "Start timeout set: TimeoutStartSec="
+msgstr "Délai de démarrage fixé : TimeoutStartSec="
+
+msgid ", file "
+msgstr ", fichier "
+
+msgid "Start timeout kept: "
+msgstr "Délai de démarrage conservé : "
+
+msgid "Start timeout drop-in removed: "
+msgstr "Drop-in du délai de démarrage retiré : "

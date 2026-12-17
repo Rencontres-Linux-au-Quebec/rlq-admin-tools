@@ -268,6 +268,26 @@ class OdooWarmup(EnvTest):
         code, out, err = self.lancer("--uninstall-service", "--service", "odoo-test.service")
         self.assertIn("Rien à retirer", out)
 
+    def test_delai_de_demarrage_par_drop_in(self):
+        drop_in = os.path.join(self.d, "systemd", "odoo-warmup-odoo-test.service.d", "start-timeout.conf")
+        code, out, err = self.lancer("--install-service", "--service", "odoo-test.service", "--wait", "900",
+                                     "--delay", "120", "--start-timeout", "1320")
+        self.assertEqual(code, 0, out + err)
+        with open(drop_in) as f:
+            self.assertIn("TimeoutStartSec=1320", f.read())
+        code, out, err = self.lancer("--install-service", "--service", "odoo-test.service", "--wait", "900",
+                                     "--delay", "120", "--start-timeout", "600")
+        self.assertNotEqual(code, 0, "un delai inferieur a l'attente plus le delai doit etre refuse")
+        with open(drop_in) as f:
+            self.assertIn("TimeoutStartSec=1320", f.read())
+        code, out, err = self.lancer("--install-service", "--service", "odoo-test.service", "--wait", "900",
+                                     "--delay", "120")
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(os.path.exists(drop_in), "sans --start-timeout, le drop-in existant est conserve")
+        code, out, err = self.lancer("--uninstall-service", "--service", "odoo-test.service")
+        self.assertEqual(code, 0, out + err)
+        self.assertFalse(os.path.exists(drop_in), "le retrait doit supprimer le drop-in")
+
     def test_delai_du_prechauffage_dans_le_fichier_d_environnement(self):
         unite = os.path.join(self.d, "systemd", "odoo-warmup-odoo-test.service")
         environnement = os.path.join(self.etc, "odoo-warmup-odoo-test")

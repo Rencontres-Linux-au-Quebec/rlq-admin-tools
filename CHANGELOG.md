@@ -6946,6 +6946,30 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-warmup.py
 
+### 1.48.20261217.111536 - --start-timeout: a long wait for Odoo is no longer cut by systemd
+
+- Title: new option `--start-timeout SECONDS` with `--install-service`: sets `TimeoutStartSec` of the warm-up unit through a drop-in.
+- Reason for the request: after the Proxmox host reboot of 2026-12-16, the warm-up of prod and DEV failed: the unit waited 20 s for Odoo, which answered about 8 minutes after its start (registry loaded after about 12 minutes). The fix needs a longer `--wait` and a `TimeoutStartSec` that does not cut it: the administrator asked for it as an option of this program.
+- Changes:
+  - `--start-timeout SECONDS` (new option, listed in the help and in alphabetical order): with `--install-service`, writes `/etc/systemd/system/odoo-warmup-NAME.service.d/start-timeout.conf` with `TimeoutStartSec=SECONDS`.
+  - `start_timeout_path()` (new): path of that drop-in.
+  - `systemd_install_unit()`: new parameter `start_timeout`; refuses a value below the wait plus the delay; keeps an existing drop-in when the option is not given; warns when the wait plus the delay exceeds 900 s and no drop-in exists.
+  - `systemd_remove_unit()`: also removes the drop-in (and its folder when empty).
+  - `DEFAULT_START_TIMEOUT` = 900 (the value written in the unit without a drop-in).
+  - Catalogue `lang/odoo-warmup.fr.po`: French texts of the new messages and of the help.
+  - Test `test_delai_de_demarrage_par_drop_in` in `nginx-tools-tests/test_odoo_warmup.py`.
+- Bugs fixed:
+  - Symptom: `odoo-warmup-erplibre.service` stopped with exit code 2 after a cold boot, while Odoo was still loading its modules.
+  - Diagnosis: the unit's `TimeoutStartSec=900` and the wait of 20 s set by the default `--wait` were too short; the journal of 2026-12-16 showed the HTTP service after about 8 minutes and the registry after about 12 minutes.
+  - Correction: `--wait 900` with `--start-timeout 1320` (the wait plus the default 120 s delay plus 300 s of margin).
+- Guards and edge cases:
+  - A timeout shorter than the wait plus the delay is refused before anything is written.
+  - Without `--start-timeout`, an existing drop-in is kept, so a re-install does not silently reduce the timeout.
+  - `--uninstall-service` removes the drop-in, so no timeout stays behind.
+  - Without root, the installation fails as before (`--install-service` still writes the unit only when allowed).
+- Checks performed: `py_compile`; `nginx-tools-tests/test_odoo_warmup.py` (26 tests, including the new one); `test_conventions` for the changelog order and version format.
+- Action required: on the Odoo hosts (prod and DEV), run `odoo-warmup.py --install-service --service erplibre.service --wait 900 --start-timeout 1320` as root, then `systemctl cat odoo-warmup-erplibre.service` to check. Replace `erplibre.service` by the DEV unit name if it differs.
+
 ### 1.47.20261210.201000 - Former names --systemd-install and --systemd-remove removed
 
 - Reason: the administrator asked to remove the --systemd-* aliases (2026-12-10: "tu peux enlever les alias sur --systemd-*").
