@@ -1762,7 +1762,7 @@ class HardeningPropose(unittest.TestCase):
     def test_etape_0e_bis_presente(self):
         # 2.101: the step sits between 0e and 0f, so it is numbered "0e bis" (it was "12 ter", out of sequence)
         self.assertIn("--- 0e bis) Page de liens", self.texte)
-        self.assertNotIn("12 ter)", self.texte)
+        self.assertNotIn("12 ter) Page de liens", self.texte)   # "12 ter)" is now the step of the attack-daily-report pages (2.172)
         self.assertEqual(self.texte.count("# --- 12c)"), 1)
 
     def test_etape_avant_0f(self):

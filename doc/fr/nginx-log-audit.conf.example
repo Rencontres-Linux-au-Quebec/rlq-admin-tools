@@ -30,6 +30,10 @@
 #BLOC_ENV_MIN=3
 # --bot-exempt-days (2.97) : durée en jours d'une exemption du refus par User-Agent écrite par --bot-exempt ou --verify-bots (0 : sans fin)
 #BOT_EXEMPT_DAYS=30
+# --coordination-ips N : --scan-coordination, nombre d'adresses distinctes (non protégées) avec le même User-Agent d'outil de script dans une fenêtre
+#COORDINATION_IPS=3
+# --coordination-window S : --scan-coordination, largeur de la fenêtre de temps, en secondes
+#COORDINATION_WINDOW=60
 # --f2b-repeat-bans (2.140) : bannissements par fail2ban d'une adresse (fail2ban.log et rotations) à partir desquels la récidive
 # ajoute 1 au score de l'enquête ; jamais un signe d'hostilité à elle seule (0 : jamais compté)
 #F2B_REPEAT_BANS=3
@@ -66,6 +70,8 @@
 #   --changelog           affiche le journal des modifications
 #   --compare [FICHIER]   compare les 24 dernières heures aux 24 précédentes (codes, blocages, IP, chemins), écrit dans FICHIER (mode 600) ; lecture seule
 #   --config-merge        Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+#   --coordination-ips N  avec --scan-coordination : adresses distinctes avec le même User-Agent d'outil de script dans une fenêtre (défaut : 3)
+#   --coordination-window S  avec --scan-coordination : largeur de la fenêtre, en secondes (défaut : 60)
 #   --details             avec --stats : détail de chaque indicateur
 #   --evidence IP         preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
 #   --export-bans [FILE]  exporter les bannissements manuels (sortie standard par défaut)
@@ -82,6 +88,7 @@
 #   --refresh             with --unban-check and --unban-recommended: run all the investigations again, without the table
 #   --report-err          afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --reverse             with --table: reverse the sort order
+#   --scan-coordination   un passage sur tous les journaux : groupes de requêtes d'outils de script (même User-Agent, même fenêtre) venues de plusieurs adresses ; rapport seulement
 #   --scan-http429        scan de tous les journaux : adresses avec beaucoup de 429 ou de combinaisons de filtres, puis enquête complète (sans bannissement ni question)
 #   --sort KEY            with --table: sort by score, date, ip or verdict (default: score)
 #   --stats               statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)

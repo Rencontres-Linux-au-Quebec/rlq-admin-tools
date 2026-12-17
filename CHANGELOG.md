@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.186.20261217.160654 - Fixes of the run of 2026-12-17 at 15:45
+
+- Title: Fixes of the run of 2026-12-17 at 15:45.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-17 at 15:45.
+- Changes: nginx-log-audit.sh 2.169 and odoo-warmup.py 1.49 (templates); completions regenerated (nginx-hardening.sh, nginx-log-audit.sh, odoo-warmup.py, pve-security-audit.py); test_nginx_link_page: only the link page may not be step 12 ter (12 ter is now the step of the attack-daily-report pages, nginx-hardening.sh 2.172); test_cdn_realip: the CDN check accepts akamai since nginx-hardening.sh 2.173; CLAUDE.md section 6: what a new option needs in the same commit.
+- Bugs fixed: symptom: 7 failures under mawk on main. Diagnosis: options added without their templates and completions, and two tests that checked the exact old code. Fix: as above.
+- Guards and edge cases: none (documentation and tests).
+- Checks performed: test_nginx_link_page, test_completions, test_cdn_realip, test_config_defaut, test_cles_modeles, test_config_commune in sandbox.sh (65 tests, OK).
+- Action required: none.
+
 ### 1.185.20261216.163028 - run-all.sh 1.219: colours of step 6
 
 - Title: [FAIL] in red and [ATTN] in yellow in the checks of the real server.
@@ -6992,6 +7002,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-warmup.py
 
+### 1.49.20261217.160654 - --start-timeout in the configuration templates
+
+- Title: --start-timeout in the configuration templates.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-17 at 15:45. test_toutes_les_options_sont_dans_le_modele failed for this program (option of 1.48).
+- Changes: doc/fr and doc/en/odoo-warmup.conf.example: --start-timeout in the list of options; doc/conf-history/odoo-warmup.history and the completions regenerated; __version__. The code is unchanged.
+- Bugs fixed: symptom: option missing from the template. Fix: line added.
+- Guards and edge cases: none (documentation and tests).
+- Checks performed: test_config_defaut, test_completions in sandbox.sh.
+- Action required: none.
+
 ### 1.48.20261217.111536 - --start-timeout: a long wait for Odoo is no longer cut by systemd
 
 - Title: new option `--start-timeout SECONDS` with `--install-service`: sets `TimeoutStartSec` of the warm-up unit through a drop-in.
@@ -12063,6 +12083,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.169.20261217.160654 - --scan-coordination, --coordination-ips and --coordination-window in the configuration templates
+
+- Title: --scan-coordination, --coordination-ips and --coordination-window in the configuration templates.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-17 at 15:45. test_toutes_les_options_sont_dans_le_modele and test_programmes_bash failed for this program (options and keys of 2.168 missing from the templates).
+- Changes: doc/fr and doc/en/nginx-log-audit.conf.example: keys COORDINATION_IPS and COORDINATION_WINDOW (alphabetical place), the three options in the list of options; doc/conf-history/nginx-log-audit.history and the completions regenerated; SCRIPT_VERSION. The code is unchanged.
+- Bugs fixed: symptom: the template did not show the new keys, so --config-merge could not keep them. Fix: keys and options added.
+- Guards and edge cases: none (documentation and tests).
+- Checks performed: test_config_defaut, test_cles_modeles, test_config_commune, test_completions in sandbox.sh.
+- Action required: none.
 
 ### 2.168.20261217.072054 - --scan-coordination: groups of script-tool requests sent by several addresses
 
