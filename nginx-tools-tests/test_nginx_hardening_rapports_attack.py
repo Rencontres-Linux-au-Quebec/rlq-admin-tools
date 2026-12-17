@@ -25,7 +25,7 @@ def fonction():
     return m.group(0)
 
 
-def lancer(dossier, groupe, check, extra=""):
+def lancer(dossier, groupe, check, extra="", avant=""):
     script = f"""
 set -u
 CHECK_ONLY={check}
@@ -33,6 +33,7 @@ ODOO_SERVICE=""
 pass() {{ echo "[OK] $1"; }}
 warn() {{ echo "[ATTN] $1"; }}
 fail() {{ echo "[FAIL] $1"; }}
+{avant}
 {fonction()}
 ATTACK_HTML_DIR="{dossier}" ATTACK_ODOO_GROUP="{groupe}"
 attack_droits_rapports
@@ -63,7 +64,9 @@ class VerificationDesDroits(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.dossier).st_mode), 0o700)
 
     def test_groupe_introuvable_est_signale(self):
-        sortie = lancer(self.dossier, "", 1)
+        # No "odoo" account and no attack-daily-report.conf, whatever the machine (odoo-dev has a real odoo account: "id -gn odoo" found
+        # its group and the test failed there): id and the configuration file are replaced in the extracted script.
+        sortie = lancer(self.dossier, "", 1, avant='id() { return 1; }\ngrep() { return 1; }')
         self.assertIn("[ATTN] groupe d'Odoo introuvable", sortie)
 
     def test_dossier_absent_est_une_information(self):
