@@ -3913,3 +3913,69 @@ msgstr "robot already refused by its name in bot_blocker.conf: "
 
 msgid "sondes non HTTP au capteur catch-all et aucune requête sur le site : l'adresse elle-même est la source, pas un visiteur du CDN"
 msgstr "non-HTTP probes at the catch-all sensor and no request to the site: the address itself is the source, not a visitor behind a CDN"
+
+msgid " SCAN DE COORDINATION : tous les journaux d'accès (rotations et .gz compris)"
+msgstr " COORDINATION SCAN: all the access logs (rotations and .gz included)"
+
+msgid "Aucune coordination détectée."
+msgstr "No coordination detected."
+
+msgid "Verdict : "
+msgstr "Verdict: "
+
+msgid " groupe(s) de coordination probable. Aucun bannissement n'a été fait : enquêter chaque adresse avec --investigate ADRESSE, puis décider."
+msgstr " probable coordination group(s). No ban was made: investigate each address with --investigate ADDRESS, then decide."
+
+msgid "ERREUR: --coordination-ips attend un entier >= 2 (reçu: '"
+msgstr "ERROR: --coordination-ips expects an integer >= 2 (received: '"
+
+msgid "ERREUR: --coordination-window attend un entier >= 1 (reçu: '"
+msgstr "ERROR: --coordination-window expects an integer >= 1 (received: '"
+
+msgid "Première requête : "
+msgstr "First request: "
+
+msgid "Pages (exemples) : "
+msgstr "Pages (examples): "
+
+msgid "Outil (User-Agent) : "
+msgstr "Tool (User-Agent): "
+
+msgid "Adresses : "
+msgstr "Addresses: "
+
+msgid "adresses non protégées (sur "
+msgstr "unprotected addresses (out of "
+
+msgid "Seuil : "
+msgstr "Threshold: "
+
+msgid " adresses distinctes avec le même outil dans une fenêtre de "
+msgstr " distinct addresses with the same tool in a window of "
+
+msgid " s (adresses protégées exclues)"
+msgstr " s (protected addresses excluded)"
+
+msgid "  --coordination-ips N         adresses distinctes avec le même outil (User-Agent) dans une fenêtre à partir desquelles --scan-coordination signale un groupe (défaut : 3)"
+msgstr "  --coordination-ips N         distinct addresses with the same tool (User-Agent) in one window from which --scan-coordination reports a group (default: 3)"
+
+msgid "  --coordination-window S      largeur de la fenêtre de temps de --scan-coordination, en secondes (défaut : 60)"
+msgstr "  --coordination-window S      width of the time window of --scan-coordination, in seconds (default: 60)"
+
+
+
+msgid " adresses non protégées (sur "
+msgstr " unprotected addresses (out of "
+
+msgid "  Première requête : "
+msgstr "  First request: "
+
+msgid " ; durée : "
+msgstr " ; duration: "
+
+msgid " requêtes ; "
+msgstr " requests ; "
+
+
+msgid "  --scan-coordination          scan de tous les journaux : outil de script commun à plusieurs adresses dans une même fenêtre de temps (aucun bannissement)"
+msgstr "  --scan-coordination          scan of all the logs: one script tool shared by several addresses in one time window (no ban)"

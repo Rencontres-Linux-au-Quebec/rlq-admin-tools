@@ -92,6 +92,8 @@
 #                        d'automatisation seuls (outil de script, double identite, hebergeur) decrivent un robot, souvent
 #                        harmless - never a sufficient reason to ban. Each investigation displays the requested URLs.
 #   - --page-burst N  : pages distinctes en 10 s a partir desquelles la rafale compte comme indice (defaut : 8).
+#   - --scan-coordination : one pass over all the logs; groups of script-tool requests (same User-Agent, same time window) sent by
+#                        several addresses (--coordination-ips N, --coordination-window S). Reports only: no ban, no score change.
 #   - --parallel-threshold N : requetes dynamiques d'une meme IP dans la meme seconde a partir desquelles la section [11] les signale (defaut : 5).
 #   - --no-prompt     : n'affiche que les recommandations, sans jamais poser de question (automatique hors terminal,
 #                        ex. cron). La confirmation exige aussi root.
@@ -146,7 +148,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.167.20261216.201322"
+readonly SCRIPT_VERSION="2.168.20261217.072054"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -206,6 +208,7 @@ BAN_IP=""
 UNBAN_IP=""
 DO_BAN_SQLI=0
 DO_SCAN_HTTP429=0                # 2.154: --scan-http429
+DO_SCAN_COORDINATION=0          # 2.168: --scan-coordination
 NO_LOOKUP=0                # --no-lookup (2.60) : --ban-sqli sans requête DNS ni RDAP (les journaux seulement)
 BAN_REASON=""
 DO_BAN_HISTORY=0
@@ -254,6 +257,8 @@ SCRIPT_SWEEP=10              # 2.109: distinct script files (.php, .asp, .jsp, .
 ACCOUNT_FORM_POSTS=5         # 2.102: sendings of the password reset / sign-up forms from one address: strong sign from this number
 SCAN_HTTP429_MIN=20           # 2.154: --scan-http429: 429 of one address from which it is a candidate (and filter combinations, FACET_SWEEP_N)
 SCAN_HTTP429_MAX=10           # 2.154: --scan-http429: at most this many addresses investigated
+COORDINATION_IPS=3            # 2.168: --scan-coordination: distinct addresses (not protected) with the same script-tool User-Agent in one window
+COORDINATION_WINDOW=60        # 2.168: --scan-coordination: width of the time window, in seconds
 FACET_SWEEP_N=60             # 2.102: combinations of filters of a listing from one address: sign from this number (strong sign from 5 times)
 PARALLEL_THRESHOLD=5
 UA_ROTATION_THRESHOLD=2
@@ -290,6 +295,8 @@ if declare -F config_lire >/dev/null; then
     config_defaut SCRIPT_SWEEP SCRIPT_SWEEP --script-sweep nombre
     config_defaut THEME THEME --theme nombre
     config_defaut UA_ROTATION_THRESHOLD UA_ROTATION_THRESHOLD --ua-rotation-threshold nombre
+    config_defaut COORDINATION_IPS COORDINATION_IPS --coordination-ips nombre
+    config_defaut COORDINATION_WINDOW COORDINATION_WINDOW --coordination-window nombre
     config_defaut VERIFY_BOTS VERIFY_BOTS --no-verify-bots booleen
     config_defaut BOT_EXEMPT_DAYS BOT_EXEMPT_DAYS --bot-exempt-days nombre
     config_defaut VERBOSE VERBOSE --verbose booleen
@@ -331,6 +338,9 @@ while [[ $# -gt 0 ]]; do
         --ban) BAN_IP="${2:-}"; shift 2 ;;
         --ban-sqli) DO_BAN_SQLI=1; shift ;;
         --scan-http429) DO_SCAN_HTTP429=1; shift ;;   # 2.154
+        --scan-coordination) DO_SCAN_COORDINATION=1; shift ;;   # 2.168
+        --coordination-ips) COORDINATION_IPS="${2:-}"; shift 2 ;;
+        --coordination-window) COORDINATION_WINDOW="${2:-}"; shift 2 ;;
         --unban) UNBAN_IP="${2:-}"; shift 2 ;;
         --reason) BAN_REASON="${2:-}"; shift 2 ;;
         --reason=*) BAN_REASON="${1#--reason=}"; shift ;;
@@ -427,6 +437,8 @@ Options (par ordre alphabétique) :
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
                                clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  --coordination-ips N         adresses distinctes avec le même outil (User-Agent) dans une fenêtre à partir desquelles --scan-coordination signale un groupe (défaut : 3)
+  --coordination-window S      largeur de la fenêtre de temps de --scan-coordination, en secondes (défaut : 60)
   --details                    avec --stats : détail de chaque indicateur
   --evidence IP                preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
   --export-bans [FILE]         exporter les bannissements manuels (sortie standard par défaut)
@@ -455,6 +467,7 @@ Options (par ordre alphabétique) :
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
   --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
+  --scan-coordination          scan de tous les journaux : outil de script commun à plusieurs adresses dans une même fenêtre de temps (aucun bannissement)
   --scan-http429               scan de tous les journaux : adresses avec beaucoup de 429 ou de combinaisons de filtres, puis enquête complète (sans bannissement ni question)
   --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
   --sort                       avec --table : tri par score, date, ip ou verdict (défaut : score)
@@ -604,6 +617,14 @@ fi
 
 if ! [[ "$UA_ROTATION_THRESHOLD" =~ ^[0-9]+$ ]] || [[ "$UA_ROTATION_THRESHOLD" -lt 2 ]]; then
     echo "ERREUR: --ua-rotation-threshold attend un entier >= 2 (reçu: '$UA_ROTATION_THRESHOLD')" >&2
+    exit 1
+fi
+if ! [[ "$COORDINATION_IPS" =~ ^[0-9]+$ ]] || [[ "$COORDINATION_IPS" -lt 2 ]]; then
+    echo "ERREUR: --coordination-ips attend un entier >= 2 (reçu: '$COORDINATION_IPS')" >&2
+    exit 1
+fi
+if ! [[ "$COORDINATION_WINDOW" =~ ^[0-9]+$ ]] || [[ "$COORDINATION_WINDOW" -lt 1 ]]; then
+    echo "ERREUR: --coordination-window attend un entier >= 1 (reçu: '$COORDINATION_WINDOW')" >&2
     exit 1
 fi
 
@@ -2715,6 +2736,77 @@ if [[ "$DO_SCAN_HTTP429" == "1" ]]; then
         while IFS= read -r ban_ip; do printf '  nginx-log-audit.sh --ban %s\n' "$ban_ip"; done <<< "$ban_list"
     fi
     rm -rf "$scan_dir"
+    exit 0
+fi
+# --- --scan-coordination (2.168): one pass over ALL the access logs (rotations and .gz). An attacker that spreads its work over several
+# addresses sends few requests from each one, so no address reaches a threshold alone. The requests of a script tool (a HTTP library,
+# not a browser) are grouped by User-Agent and by time window (COORDINATION_WINDOW seconds, fixed buckets); a group is reported when at
+# least COORDINATION_IPS addresses that are not protected sent it. Reports only: never bans, never asks a question, never changes a score.
+if [[ "$DO_SCAN_COORDINATION" == "1" ]]; then
+    coord_dir=$(mktemp -d "${TMPDIR:-/tmp}/scan-coordination.XXXXXX") || { echo "ERREUR: dossier temporaire impossible." >&2; exit 1; }
+    echo "=============================================================="
+    echo " SCAN DE COORDINATION : tous les journaux d'accès (rotations et .gz compris)"
+    echo "=============================================================="
+    merge_all_rotations "${ACCESS_GLOB:-$ACCESS_LOG}" "$coord_dir/access.merged"
+    awk -F'"' -v ips="$COORDINATION_IPS" -v win="$COORDINATION_WINDOW" '
+        BEGIN {
+            split("0 31 59 90 120 151 181 212 243 273 304 334", cum, " ")   # days before each month (leap years ignored: same offset for all)
+            split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", mo, " ")
+            for (i = 1; i <= 12; i++) mois[mo[i]] = i
+        }
+        NF < 6 { next }
+        {
+            l = tolower($6)
+            if (l !~ /^(curl|wget|python-requests|python-httpx|python-urllib|go-http-client|aiohttp|scrapy|okhttp|libwww-perl|node-fetch|axios|java\/|php\/|ruby|httpclient|apache-httpclient)/ && l !~ /(^| )python\/[0-9]/) next
+            if (!match($1, /\[[0-9]+\/[A-Za-z]+\/[0-9]+:[0-9][0-9]:[0-9][0-9]:[0-9][0-9]/)) next
+            s = substr($1, RSTART + 1, RLENGTH - 1)          # 17/Dec/2026:02:46:20
+            m = mois[substr(s, 4, 3)]
+            if (m == "") next
+            split($1, a, " "); ip = a[1]
+            split($2, r, " ")
+            jour = (substr(s, 8, 4) - 2000) * 366 + cum[m] + substr(s, 1, 2) + 0
+            t = jour * 86400 + substr(s, 13, 2) * 3600 + substr(s, 16, 2) * 60 + substr(s, 19, 2)
+            cle = $6 SUBSEP int(t / win)
+            nreq[cle]++
+            if (!((cle SUBSEP ip) in vip)) { vip[cle SUBSEP ip] = 1; nip[cle]++; ips_cle[cle] = ips_cle[cle] (ips_cle[cle] == "" ? "" : ",") ip }
+            if (!((cle SUBSEP r[2]) in vpath)) { vpath[cle SUBSEP r[2]] = 1; npath[cle]++; if (npath[cle] <= 3) ech[cle] = ech[cle] (ech[cle] == "" ? "" : " ; ") r[2] }
+            if (!(cle in tmin) || t < tmin[cle]) { tmin[cle] = t; heure[cle] = s }
+            if (!(cle in tmax) || t > tmax[cle]) tmax[cle] = t
+        }
+        END {
+            for (cle in nreq) {
+                if (nip[cle] < ips) continue
+                split(cle, p, SUBSEP)
+                printf "%d\t%d\t%d\t%s\t%d\t%s\t%s\t%s\n", nip[cle], nreq[cle], npath[cle], heure[cle], tmax[cle] - tmin[cle], p[1], ips_cle[cle], ech[cle]
+            }
+        }' "$coord_dir/access.merged" | sort -t "$(printf '\t')" -k2,2nr > "$coord_dir/groupes.tsv" || true
+    echo
+    echo "Seuil : $COORDINATION_IPS adresses distinctes avec le même outil dans une fenêtre de $COORDINATION_WINDOW s (adresses protégées exclues)"
+    n_groupes=0
+    while IFS=$'\t' read -r n_ip n_req n_pages premiere duree ua liste exemples; do
+        [[ -n "$liste" ]] || continue
+        IFS=',' read -r -a candidates <<< "$liste"
+        retenues=()
+        for ip in "${candidates[@]}"; do
+            prot=$(protected_ip_reason "$ip" 2>/dev/null | head -1) || true
+            if [[ -z "$prot" ]]; then retenues+=("$ip"); fi
+        done
+        if (( ${#retenues[@]} < COORDINATION_IPS )); then continue; fi
+        n_groupes=$((n_groupes + 1))
+        echo
+        echo "Groupe $n_groupes : ${#retenues[@]} adresses non protégées (sur $n_ip)"
+        printf '  Outil (User-Agent) : %s\n' "$ua"
+        printf '  Première requête : %s ; durée : %s s ; %s requêtes ; %s pages distinctes\n' "$premiere" "$duree" "$n_req" "$n_pages"
+        printf '  Pages (exemples) : %s\n' "$exemples"
+        printf '  Adresses : %s\n' "${retenues[*]}"
+    done < "$coord_dir/groupes.tsv"
+    echo
+    if (( n_groupes == 0 )); then
+        echo "Aucune coordination détectée."
+    else
+        echo "Verdict : $n_groupes groupe(s) de coordination probable. Aucun bannissement n'a été fait : enquêter chaque adresse avec --investigate ADRESSE, puis décider."
+    fi
+    rm -rf "$coord_dir"
     exit 0
 fi
 if [[ "$DO_BAN_SQLI" == "1" ]]; then

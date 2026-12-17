@@ -11864,6 +11864,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.168.20261217.072054 - --scan-coordination: groups of script-tool requests sent by several addresses
+
+- Title: a new opt-in scan finds a coordinated probe spread over several addresses, which no per-address score sees.
+- Reason for the request: on 2026-12-17 at 02:46:20 to 02:46:22, five addresses (two Tencent Cloud, one CHINANET, one non-RIPE block, one other hosting range) sent 26 requests with the same User-Agent (Go-http-client/1.1) for favicon.ico variants and an /en_CA/ prefix. Each address sent 2 to 7 requests, so --investigate scored them 2/7 and 1/7 and proposed no action. The coordination was only shown as a note ("requêtes de coordination possible"), never counted.
+- Changes: nginx-log-audit.sh: new mode --scan-coordination (one pass over the access logs and their rotations, merged with merge_all_rotations); groups the requests of script tools (the User-Agents already recognised as HTTP libraries) by User-Agent and by fixed time window; reports a group when at least --coordination-ips distinct addresses that are not protected sent it. New options --coordination-ips N (default 3, at least 2) and --coordination-window S (default 60 seconds, at least 1), also readable from the configuration as COORDINATION_IPS and COORDINATION_WINDOW. Help text (French), usage header, defaults, option parsing; lang/nginx-log-audit.en.po; nginx-tools-tests/test_scan_coordination.py (new).
+- Bugs fixed: none. The score of --investigate is unchanged.
+- Guards and edge cases: the mode never bans, never asks a question and never changes a score or the white list. Protected addresses (loopback, private networks, team, white list) are removed from each group before counting. Browsers are never counted. Time windows are fixed buckets, so a burst cut in two by a bucket edge can be missed; the year is not leap-aware (the same day offset is used for every year), which only matters for a window that spans 29 February. Log lines without a valid timestamp or without a User-Agent field are skipped.
+- Checks performed: bash -n nginx-log-audit.sh; test_scan_coordination (6 tests: option in the help, three addresses in one minute form a group, two addresses do not, a window apart does not, browsers and protected addresses excluded, no ban written to the simulated firewall).
+- Action required from the user: none. Run `nginx-log-audit.sh --scan-coordination` to see the groups in the logs; the messages are in French, with the English catalogue for --lang en.
+
 ### 2.167.20261216.201322 - A CDN is not the source of catch-all probes alone
 
 - Title: when the only signs are non-HTTP probes at the catch-all sensor and no request to the site, the address is not treated as a visitor behind a CDN.
