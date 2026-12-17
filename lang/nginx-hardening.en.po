@@ -4184,3 +4184,27 @@ msgstr " (Odoo can read them)."
 
 msgid "--- 12 ter) Rapports attack-daily-report : lisibles par Odoo (dossier et fichiers, groupe d'Odoo) ---"
 msgstr "--- 12 ter) attack-daily-report reports: readable by Odoo (folder and files, Odoo group) ---"
+
+msgid "CDN détecté devant le site : "
+msgstr "CDN detected in front of the site: "
+
+msgid ", mais --cdn est « "
+msgstr ", but --cdn is \""
+
+msgid " ». Pour l'adresse réelle des visiteurs : nginx-hardening.sh --update --cdn "
+msgstr "\" \". For the real address of the visitors: nginx-hardening.sh --update --cdn "
+
+msgid " (aucun changement appliqué sans cette option)."
+msgstr " (no change applied without this option)."
+
+msgid "Aucun CDN détecté devant le site, mais --cdn est « "
+msgstr "No CDN detected in front of the site, but --cdn is \""
+
+msgid " » : vérifier ce réglage."
+msgstr "\": check this setting."
+
+msgid "Aucun CDN détecté devant le site : --cdn "
+msgstr "No CDN detected in front of the site: --cdn "
+
+msgid " est cohérent."
+msgstr " is consistent."

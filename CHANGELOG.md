@@ -1103,6 +1103,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.20.20261217.141910 - attack-daily-report.py: Odoo unit found by its working folder (ERPLibre)
+
+- Title: attack-daily-report.py: Odoo unit found by its working folder (ERPLibre).
+- Reason for the request: on the DEV server, Odoo runs as mathben (erplibre.service), not as odoo. The unit was not found, so the group of the reports was wrong.
+- Detail of the changes: apps/_odoo_conf.py (shared): unites_par_dossier, used by unites(); the group of the reports comes from that unit (odoo_group).
+- Bugs fixed: symptom: "Odoo cannot read" on DEV. Diagnosis: unites() guessed the unit from db_user or the file name only (config.service), never erplibre.service. Fix: the unit whose WorkingDirectory is the folder of the configuration and whose Description or ExecStart names Odoo or ERPLibre.
+- Safeguards and edge cases: a unit with another folder is ignored; a unit without Odoo or ERPLibre in Description or ExecStart is ignored (backup units in the same folder). The existing guesses come first, unchanged.
+- Checks performed: test_odoo_conf: UnitesParDossier 3 OK; test_attack_daily_report and test_nginx_hardening_rapports_attack OK.
+- Action required from the user: none if the unit is erplibre.service with WorkingDirectory=/home/mathben/git/erplibre. Otherwise set ODOO_HTML_GROUP.
+
 ### 0.19.20261216.220141 - attack-daily-report.py: hourly reports readable by Odoo (mode 640, group of the folder)
 
 - Title: a report written in the hourly folder gets mode 640 and the group of that folder, so Odoo can read it.
@@ -9294,6 +9304,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.174.20261217.141809 - nginx-hardening.sh: step 12 ter finds the Odoo unit by its working folder
+
+- Title: nginx-hardening.sh: step 12 ter finds the Odoo unit by its working folder.
+- Reason for the request: on the DEV server, Odoo runs as mathben (erplibre.service), not as odoo. The unit was not found, so the group of the reports was wrong.
+- Detail of the changes: function attack_droits_rapports: when ODOO_SERVICE is empty, the unit whose WorkingDirectory is the folder of ODOO_CONF gives the account (erplibre.service on DEV).
+- Bugs fixed: symptom: "Odoo cannot read" on DEV. Diagnosis: unites() guessed the unit from db_user or the file name only (config.service), never erplibre.service. Fix: the unit whose WorkingDirectory is the folder of the configuration and whose Description or ExecStart names Odoo or ERPLibre.
+- Safeguards and edge cases: a unit with another folder is ignored; a unit without Odoo or ERPLibre in Description or ExecStart is ignored (backup units in the same folder). The existing guesses come first, unchanged.
+- Checks performed: test_odoo_conf: UnitesParDossier 3 OK; test_attack_daily_report and test_nginx_hardening_rapports_attack OK.
+- Action required from the user: none if the unit is erplibre.service with WorkingDirectory=/home/mathben/git/erplibre. Otherwise set ODOO_HTML_GROUP.
+
 
 ### 2.173.20261217.102225 - ShellCheck: the four notes of nginx-hardening.sh
 
