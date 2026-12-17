@@ -2910,6 +2910,21 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.280.20261217.073211 - 404i in plain yellow, not in reverse video
+
+- Title: a 404 on a file of the site that does not exist (404i, such as the icon of a module) is shown with a yellow URL and no reverse video.
+- Reason for the request: the administrator noticed that the ignored 404i errors (not attacks) were painted in reverse video, like the 4xx errors; they must be yellow only.
+- Changes:
+  - app-log-live.py, the colouring of the URL of a 4xx line: a 404 for which missing_file_404(url) is true uses STYLES["url_bot"] (yellow text, no reverse video), like the 403 of a robot (1.159). The other 4xx keep "7;93".
+  - nginx-tools-tests/test_app_log_live.py: test_280_404i_en_jaune_sans_video_inverse; test_159 follows the new expression.
+- Bugs fixed:
+  - Symptom: the 404i URLs in reverse video. Diagnosis: the 4xx rule painted every 4xx with STYLES["url_warning"] ("7;93"), missing files included. Correction: the missing-file 404 is excluded from that rule.
+- Guards and edge cases handled:
+  - suspicious URLs and hidden files (/.env, path traversal) are not missing files: they keep their style; the 404 of a page (not a file) keeps its reverse video.
+- Checks performed:
+  - py_compile; test_280, test_159, test_url_en_erreur; full test_app_log_live.py.
+- Action required from the user: none.
+
 ### 1.279.20261216.155958 - Key * : date, time, name and address of each attack
 
 - Title: the * key shows the date and time of each attack cause, the name (DNS or block) of its address, and the addresses of the attacks (count, first and last time, kinds, banned or not).
