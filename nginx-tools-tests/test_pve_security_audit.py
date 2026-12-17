@@ -711,7 +711,7 @@ class RaisonsRedemarrage(unittest.TestCase):
 
 
 class MasqueConfigfsConteneur(unittest.TestCase):
-    """1.53: --apply-security masks sys-kernel-config.mount in the LXC containers where it failed."""
+    """1.53/1.54: --apply-security masks the kernel mounts (KERNEL_MOUNT_UNITS) that failed in LXC containers."""
 
     @classmethod
     def setUpClass(cls):
@@ -737,8 +737,23 @@ class MasqueConfigfsConteneur(unittest.TestCase):
     def test_masked_and_removed_from_the_failed_list(self):
         target, calls = self.fake("ct", ["sys-kernel-config.mount", "ssh.service"], 0)
         self.assertEqual(self.p.Target.mask_kernel_config(target), 0)
-        self.assertIn("systemctl mask sys-kernel-config.mount", calls[0])
+        self.assertIn("systemctl mask", calls[0])
+        self.assertIn("sys-kernel-config.mount", calls[0])
         self.assertEqual(target.failed_units, ["ssh.service"])
+
+    def test_rpc_pipefs_is_masked_too(self):
+        target, calls = self.fake("ct", ["run-rpc_pipefs.mount"], 0)
+        self.assertEqual(self.p.Target.mask_kernel_config(target), 0)
+        self.assertIn("run-rpc_pipefs.mount", calls[0])
+        self.assertIn("systemctl mask", calls[0])
+        self.assertEqual(target.failed_units, [])
+
+    def test_mask_command_covers_each_unit(self):
+        cmd = self.p.mask_command(["sys-kernel-config.mount", "run-rpc_pipefs.mount"])
+        self.assertIn("systemctl mask", cmd)
+        self.assertIn("systemctl reset-failed", cmd)
+        self.assertIn("echo MASK_RC=$rc", cmd)
+        self.assertIn("sys-kernel-config.mount run-rpc_pipefs.mount", cmd)
 
     def test_failure_keeps_the_unit_listed(self):
         target, _ = self.fake("ct", ["sys-kernel-config.mount"], 1)

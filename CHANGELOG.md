@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.54.20261217.150331 - Masking also covers run-rpc_pipefs.mount
+
+- Motif de la demande : sur le conteneur odoo-dev, l'unité run-rpc_pipefs.mount (rpc_pipefs, utilisé par NFS) échoue à chaque démarrage avec « permission denied », pour la même raison que sys-kernel-config.mount. L'administrateur demande que le programme la masque aussi.
+- Détail des modifications : pve-security-audit.py : KERNEL_MOUNT_UNITS (liste fermée : sys-kernel-config.mount, run-rpc_pipefs.mount) remplace l'unité unique ; nouvelle fonction mask_command(units) ; Target.mask_kernel_config() masque chaque unité de la liste en échec dans le conteneur ; libellé et messages du rapport génériques (français et anglais). Tests : nginx-tools-tests/test_pve_security_audit.py, classe MasqueConfigfsConteneur : 2 tests ajoutés.
+- Bugs corrigés : aucun dans cette version (ajout d'une unité à la liste).
+- Garde-fous et cas limites : mêmes que la 1.53 (conteneurs seulement, --apply-security seulement, seulement les unités en échec de la liste ; l'hôte et les VM ne sont jamais touchés ; les autres unités en échec ne sont jamais masquées). Un conteneur qui utilise NFS perdrait le montage rpc_pipefs : vérifier /etc/fstab avant d'appliquer.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; tests MasqueConfigfsConteneur et des modules PVE audit ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune. Avant --apply-security sur un conteneur qui utilise NFS, vérifier qu'aucun montage NFS n'est déclaré dans /etc/fstab.
+
 ### 1.53.20261217.145402 - --apply-security masks sys-kernel-config.mount in the LXC containers
 
 - Reason for the request: in the LXC container yuno the unit sys-kernel-config.mount fails at each boot, because a container shares the kernel of the Proxmox host and may not mount configfs. The administrator asked for the fix to be done by the program, in every container, with --apply-security.
