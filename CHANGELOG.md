@@ -8999,6 +8999,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.40.20261217.101228 - Refuse the log-file probes (error_log, error.log, errors.log) before Odoo
+
+- Title: requests for error log files are refused with 404 by nginx, before Odoo sees them.
+- Reason for the request: scanners from Google Cloud addresses (34.x and 35.x) asked these file names at the root and under the language prefix (/en_CA/error.log...) on odoo18 from 2026-12-13 to 2026-12-16. Odoo answered 303 or 404: no leak, but every probe reached Odoo and its journal.
+- Changes: nginx/snippets/securite-commune.conf, new rule 8 ter (location with a case-insensitive regular expression, return 404, access_log to blocked-probes.log so that the jail nginx-blocked-probes counts them). nginx/VERSION raised to 1.40.
+- Bugs fixed: none (the requests were harmless; the change reduces load and journal noise).
+- Safeguards and edge cases: the rule matches only a file name with an optional language prefix (xx or xx_YY), not a path containing these words (/logs-du-serveur, /en_CA/errors-page and /en_CA/error_log/extra stay served). Refusal is logged in blocked-probes.log, so the existing jail sees it.
+- Checks performed: nginx-tools-tests/test_nginx_sondes_logs.py (refused and served paths, rule read from the snippet itself).
+- Action required: none for the configuration itself; on each server, run nginx-hardening.sh --update (or copy the snippet), then nginx -t and systemctl reload nginx.
+
+
 ### 1.39.20261214.152135 - get_web_dialog_size_config: own rate limit zone instead of no limit
 
 - Title: the size of the dialog windows has its own, wider zones, instead of no limit at all.
