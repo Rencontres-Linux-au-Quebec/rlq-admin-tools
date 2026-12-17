@@ -491,6 +491,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.52.20261217.101404 - Time zone and clock of each guest compared with Proxmox
+
+- Title: the report shows, for each container and VM, whether its time zone, its NTP synchronisation and its clock match the Proxmox host, with the command to fix each difference.
+- Reason for the request: the Quebec clock change (from EDT to EST, 2026-11-01) left some guests on another time zone or clock: a log line written at -04:00 on 2026-11-15 made fail2ban report an entry one hour in the future. All machines must use the host time zone (America/Toronto here) and the host clock.
+- Changes: new probe (timedatectl and date) run on every running guest in collect(); function time_problems() compares with the host (local target) and gives the fix command for pct (timedatectl set-timezone) and qemu guest agent (timedatectl set-timezone, set-ntp true, systemctl restart systemd-timesyncd); new report row "Time and zone (against Proxmox)"; to_dict() gets timezone, ntp_sync and time_problems. Messages in French and English. Tolerance: 5 s (TIME_TOLERANCE_S).
+- Bugs fixed: none.
+- Safeguards and edge cases: the host is the reference and is never reported as a difference; a guest that gives no time zone (no systemd, unreachable) gets no time row; containers share the host clock, so only their time zone is compared; the clock is read just after the probe, so the tolerance absorbs the transport latency; stopped guests are not probed.
+- Checks performed: py_compile; test_pve_security_audit (46 tests OK), test_pve_security_audit_couleurs and _historique OK; time_problems replayed on a same-zone guest, a UTC container, a VM without NTP and 60 s late, and the host.
+- Action required: none. The check runs with the normal audit; to check the guests by hand, see the commands in the report.
+
+
+### 1.51.20261217.083614 - Ubuntu: pending security updates shown instead of "not applicable"
+
+- Reason for the request: the BigBlueButton VM (Ubuntu) showed "Paquets vulnérables (debsecan, Debian) : non applicable (Ubuntu : autre suivi de sécurité)", so no security information was given for this machine.
+- Changes: pve-security-audit.py: on Ubuntu the row shows the number of pending security updates (security_pending(), already read from apt) with the label "Mises à jour de sécurité en attente (Ubuntu)" (new messages label_ubuntu_security and ubuntu_security_value, French and English). The Debian row is unchanged.
+- Bugs fixed: symptom: the Ubuntu machines had no security figure. Diagnosis: the row only handled debsecan, which reads the Debian tracker. Correction: the pending security updates are shown, the CVE count stays marked as not checked.
+- Guards and edge cases: no pending security update shows 0; the CVE tracker of Ubuntu is not read, and the row says so; the Debian row (debsecan) is unchanged.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; tests of the PVE audit modules and conventions (see the pull request).
+- Action required: none.
+
 ### 1.50.20261217.075718 - Reasons of the host reboot, guests to restart
 
 - Reason for the request: after the ZFS upgrade, the administrator asked which other programs need a reboot or a restart after an upgrade (glibc, systemd...), and that the score reflect them.

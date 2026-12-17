@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.50.20261217.075718"
+__version__ = "1.52.20261217.101404"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -491,6 +491,16 @@ MESSAGES = {
     "label_debsecan": ("Paquets vulnérables (debsecan, Debian)", "Vulnerable packages (debsecan, Debian)"),
     "debsecan_value": ("%d (corrigeables : %d ; suite %s)", "%d (fixable: %d; suite %s)"),
     "debsecan_na": ("non applicable (Ubuntu : autre suivi de sécurité)", "not applicable (Ubuntu: another security tracker)"),
+    "label_ubuntu_security": ("Mises à jour de sécurité en attente (Ubuntu)", "Pending security updates (Ubuntu)"),   # 1.51
+    "label_time_check": ("Heure et fuseau (par rapport à Proxmox)", "Time and zone (against Proxmox)"),   # 1.52
+    "time_host": ("fuseau de référence : %s", "reference time zone: %s"),   # 1.52
+    "time_ok": ("identiques à l'hôte (%s)", "same as the host (%s)"),   # 1.52
+    "time_count": ("%d écart(s), détaillés ci-dessous", "%d difference(s), detailed below"),   # 1.52
+    "tz_differs": ("fuseau %s au lieu de %s", "time zone %s instead of %s"),   # 1.52
+    "ntp_off": ("horloge non synchronisée (NTP inactif)", "clock not synchronised (NTP off)"),   # 1.52
+    "clock_off": ("horloge décalée de %d s par rapport à l'hôte", "clock off by %d s from the host"),   # 1.52
+    "label_fix": ("correction", "fix"),   # 1.52
+    "ubuntu_security_value": ("%d en attente (failles CVE non analysées : suivi Ubuntu)", "%d pending (CVEs not checked: Ubuntu tracker)"),   # 1.51
     "warn_debsecan_install": ("Installation de debsecan échouée sur %s (code %s)",
                               "debsecan installation failed on %s (exit %s)"),
     "label_trivy_db": ("Base de vulnérabilités Trivy", "Trivy vulnerability database"),
@@ -1312,8 +1322,46 @@ class Settings:
         }
 
 
+# 1.52: time zone and clock of the Proxmox host (local target): the reference of every guest
+HOST_TIME = {}
+TIME_TOLERANCE_S = 5
+TIME_PROBE = ('echo "TZ=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null)"; '
+              'echo "NTP=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)"; echo "EPOCH=$(date +%s)"')
+
+
+def time_problems(target):
+    """1.52: (text, fix command or None) for each difference of a guest with the Proxmox host: time zone, NTP, clock."""
+    if target.transport == "local" or not target.timezone:
+        return []
+    found = []
+    host_tz = HOST_TIME.get("tz", "")
+    vmid = target.vmid
+    if host_tz and target.timezone != host_tz:
+        fix = None
+        if target.transport == "pct":
+            fix = "pct exec %s -- timedatectl set-timezone %s" % (vmid, host_tz)
+        elif target.transport == "agent":
+            fix = "qm guest exec %s -- timedatectl set-timezone %s" % (vmid, host_tz)
+        found.append((tr("tz_differs", target.timezone, host_tz), fix))
+    if target.transport == "agent" and target.ntp_sync not in ("", "yes"):
+        found.append((tr("ntp_off"), "qm guest exec %s -- timedatectl set-ntp true" % vmid))
+    if target.epoch is not None and target.epoch_local is not None:
+        skew = abs(target.epoch - target.epoch_local)
+        if skew > TIME_TOLERANCE_S:
+            fix = None
+            if target.transport == "agent":
+                fix = "qm guest exec %s -- systemctl restart systemd-timesyncd" % vmid
+            found.append((tr("clock_off", int(skew)), fix))
+    return found
+
+
 class Target:
     """One machine: the host, an LXC container or a KVM virtual machine."""
+
+    timezone = ""          # 1.52: time zone reported by the machine
+    ntp_sync = ""          # 1.52: NTPSynchronized (VM only meaningful)
+    epoch = None           # 1.52: clock of the machine, in seconds
+    epoch_local = None     # 1.52: clock of the Proxmox host read just after the probe
 
     def __init__(self, kind, vmid, name, transport, ssh=None, odoo_bin="", status="running"):
         self.kind = kind
@@ -1385,6 +1433,14 @@ class Target:
 
     def collect(self, settings):
         """Gather OS, packages, pending APT upgrades and application versions."""
+        _, tout, _ = self.run(TIME_PROBE, 60)          # 1.52: time zone and clock, compared with the host
+        tinfo = parse_kv(tout)
+        self.timezone = tinfo.get("TZ", "")
+        self.ntp_sync = tinfo.get("NTP", "")
+        self.epoch = int(tinfo["EPOCH"]) if tinfo.get("EPOCH", "").isdigit() else None
+        self.epoch_local = time.time()
+        if self.transport == "local":
+            HOST_TIME.update(tz=self.timezone, ntp=self.ntp_sync)
         _, out, _ = self.run(OS_PROBE, 120)
         info = parse_kv(out)
         self.os_id = info.get("ID", "").lower()
@@ -1862,6 +1918,8 @@ class Target:
             "unattended_upgrades": self.updates,
             "needrestart_installed": self.nr_installed, "restart_results": self.restart_results,
             "docker_actions": self.docker_actions,
+            "timezone": self.timezone, "ntp_sync": self.ntp_sync,              # 1.52
+            "time_problems": [text for text, _fix in time_problems(self)],
         }
 
 
@@ -3336,6 +3394,17 @@ def render_target(target):
                      "%d" % target.var_free_mb if target.var_free_mb is not None else tr("unknown_value"),
                      SETTINGS.var_min_free_mb if SETTINGS else 0)))
     lines.append(row(tr("label_kernel"), target.kernel or "?"))
+    problems = time_problems(target)                 # 1.52: time zone and clock against the Proxmox host
+    if target.transport == "local":
+        lines.append(row(tr("label_time_check"), tr("time_host", target.timezone or tr("unknown_value"))))
+    elif not problems:
+        lines.append(row(tr("label_time_check"), tr("time_ok", target.timezone or tr("unknown_value"))))
+    else:
+        lines.append(row(tr("label_time_check"), tr("time_count", len(problems))))
+        for text, fix in problems:
+            lines.append("      - %s" % text)
+            if fix:
+                lines.append("        %s : %s" % (tr("label_fix"), fix))
     lines.append(row(tr("label_pq"), pq_summary(target)))
     lines.append(row(tr("label_packages"), str(len(target.packages))))
     lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
@@ -3464,7 +3533,8 @@ def render_target(target):
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
     if target.os_id == "ubuntu":                     # 1.35: debsecan row (Debian only)
-        lines.append(row(tr("label_debsecan"), tr("debsecan_na")))
+        # 1.51: on Ubuntu the number of pending security updates is shown (the CVE tracker of Ubuntu is not read)
+        lines.append(row(tr("label_ubuntu_security"), tr("ubuntu_security_value", target.security_pending())))
     elif target.os_id == "debian":
         if target.debsecan is None:
             lines.append(row(tr("label_debsecan"), tr("unknown_value")))
