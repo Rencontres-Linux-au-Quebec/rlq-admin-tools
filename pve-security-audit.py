@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.54.20261217.150331"
+__version__ = "1.55.20261217.152545"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -180,6 +180,11 @@ FAILED_PROBE = ("if systemctl list-units --failed >/dev/null 2>&1; then "
                 "else echo SYSTEMCTL_NA; fi")
 # 1.53: in an LXC container the configfs mount is refused (the kernel is the host's, shared with every container): the unit
 # fails at each boot. --apply-security masks it in the containers where it failed, and clears the failed state.
+# 1.55: udevadm present but not owned by any installed package (an orphan left by an older udev): udevadm then loads
+# a libsystemd that does not match it, and systemd-udev-load-credentials fails at boot ("undefined symbol").
+UDEV_PROBE = ("U=$(command -v udevadm 2>/dev/null); if [ -z \"$U\" ]; then echo UDEV_STATE=absent; "
+              "elif dpkg-query -S \"$U\" >/dev/null 2>&1; then echo UDEV_STATE=owned; "
+              "else echo UDEV_STATE=orphan; fi")
 # 1.54: closed list of kernel mounts that a container can never perform (refused by the shared kernel).
 KERNEL_MOUNT_UNITS = ("sys-kernel-config.mount", "run-rpc_pipefs.mount")
 
@@ -491,6 +496,9 @@ MESSAGES = {
     "reboot_auto": ("redémarrage automatique prévu à %s", "automatic reboot planned at %s"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
     "label_uptime": ("Durée de fonctionnement (uptime)", "Uptime"),
+    "label_udev": ("udevadm (paquet udev)", "udevadm (udev package)"),   # 1.55
+    "udev_orphan": ("ORPHELIN : udevadm n'appartient à aucun paquet ; installer le paquet udev (apt-get install udev)",
+                    "ORPHAN: udevadm belongs to no package; install the udev package (apt-get install udev)"),   # 1.55
     "label_failed": ("Services en échec (systemctl --failed)", "Failed services (systemctl --failed)"),
     "label_var_free": ("Espace libre dans /var", "Free space in /var"),
     "uptime_line": ("%d h (%d jour(s))", "%d h (%d day(s))"),
@@ -1413,6 +1421,7 @@ class Target:
         self.auto_restarts = []                       # 1.30: services restarted by RESTART_AUTO
         self.var_free_mb = None                       # 1.31: free MB of /var, None when unknown
         self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
+        self.udev_state = None                        # 1.55: owned, orphan, absent, None when not checked
         self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
         self.debsecan = None                          # 1.35: {"suite", "all", "fixed"} of debsecan, None when not known
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
@@ -1478,6 +1487,12 @@ class Target:
                 self.failed_units = [line[len("FAILED "):].strip() for line in out.splitlines() if line.startswith("FAILED ")]
         except CommandError:
             self.failed_units = None
+        try:                                          # 1.55: udevadm not owned by an installed package
+            _, out, _ = self.run(UDEV_PROBE, 120)
+            found = parse_kv(out).get("UDEV_STATE")
+            self.udev_state = found if found in ("owned", "orphan", "absent") else None
+        except CommandError:
+            self.udev_state = None
         try:                                          # 1.31: /var space and uptime
             _, out, _ = self.run(VAR_PROBE, 120)
             values = parse_kv(out)
@@ -3592,6 +3607,8 @@ def render_target(target):
         lines.append(row(tr("label_failed"), str(len(target.failed_units))))
         for unit in target.failed_units[:MAX_FINDINGS]:
             lines.append("    - " + unit)
+    if target.udev_state == "orphan":               # 1.55
+        lines.append(row(tr("label_udev"), tr("udev_orphan")))
     for unit, code, state in target.auto_restarts:  # 1.30
         lines.append("    " + tr("auto_restart_line", unit, code, state))
     if target.nr_installed:

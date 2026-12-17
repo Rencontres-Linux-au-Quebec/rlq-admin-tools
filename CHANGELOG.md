@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.55.20261217.152545 - Alert when udevadm belongs to no installed package
+
+- Motif de la demande : sur odoo18, /usr/bin/udevadm était un reste d'un ancien udev (non fourni par un paquet installé). Il chargeait une libsystemd incompatible, et systemd-udev-load-credentials.service échouait au démarrage. L'administrateur demande une alerte pour que ce cas soit signalé.
+- Détail des modifications : pve-security-audit.py : UDEV_PROBE (sonde : owned, orphan ou absent, via command -v udevadm et dpkg-query -S) ; Target.udev_state ; ligne « udevadm (paquet udev) » dans le rapport, affichée seulement pour un binaire orphelin, avec la commande de correction (français et anglais). Tests : nginx-tools-tests/test_pve_security_audit.py, classe UdevOrphelin (2 tests).
+- Bugs corrigés : aucun dans cette version. Constat sur odoo18 : udevadm orphelin, daté du 9 septembre 2025, sans paquet ; réinstallation du paquet udev 257.13 (corrigé hors programme).
+- Garde-fous et cas limites : aucune correction automatique, seulement une alerte ; un udevadm absent n'est pas une alerte (conteneur minimal) ; une sonde en erreur ne bloque pas le rapport.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; tests des modules PVE audit et de la classe UdevOrphelin ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune. Si la ligne ORPHELIN apparaît, installer le paquet udev dans le conteneur ou l'hôte concerné.
+
 ### 1.54.20261217.150331 - Masking also covers run-rpc_pipefs.mount
 
 - Motif de la demande : sur le conteneur odoo-dev, l'unité run-rpc_pipefs.mount (rpc_pipefs, utilisé par NFS) échoue à chaque démarrage avec « permission denied », pour la même raison que sys-kernel-config.mount. L'administrateur demande que le programme la masque aussi.

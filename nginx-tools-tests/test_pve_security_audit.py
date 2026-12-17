@@ -761,5 +761,22 @@ class MasqueConfigfsConteneur(unittest.TestCase):
         self.assertEqual(target.failed_units, ["sys-kernel-config.mount"])
 
 
+class UdevOrphelin(unittest.TestCase):
+    """1.55: udevadm that belongs to no installed package is reported as an orphan."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_probe_reports_three_states(self):
+        for state in ("owned", "orphan", "absent"):
+            self.assertIn("UDEV_STATE=" + state, self.p.UDEV_PROBE)
+        self.assertIn("dpkg-query -S", self.p.UDEV_PROBE)
+
+    def test_parse_state(self):
+        self.assertEqual(self.p.parse_kv("UDEV_STATE=orphan\n").get("UDEV_STATE"), "orphan")
+        self.assertEqual(self.p.parse_kv("").get("UDEV_STATE"), None)
+
+
 if __name__ == "__main__":
     unittest.main()
