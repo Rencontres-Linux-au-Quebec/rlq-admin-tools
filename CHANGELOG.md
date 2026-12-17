@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.51.20261217.083614 - Ubuntu: pending security updates shown instead of "not applicable"
+
+- Reason for the request: the BigBlueButton VM (Ubuntu) showed "Paquets vulnérables (debsecan, Debian) : non applicable (Ubuntu : autre suivi de sécurité)", so no security information was given for this machine.
+- Changes: pve-security-audit.py: on Ubuntu the row shows the number of pending security updates (security_pending(), already read from apt) with the label "Mises à jour de sécurité en attente (Ubuntu)" (new messages label_ubuntu_security and ubuntu_security_value, French and English). The Debian row is unchanged.
+- Bugs fixed: symptom: the Ubuntu machines had no security figure. Diagnosis: the row only handled debsecan, which reads the Debian tracker. Correction: the pending security updates are shown, the CVE count stays marked as not checked.
+- Guards and edge cases: no pending security update shows 0; the CVE tracker of Ubuntu is not read, and the row says so; the Debian row (debsecan) is unchanged.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; tests of the PVE audit modules and conventions (see the pull request).
+- Action required: none.
+
 ### 1.50.20261217.075718 - Reasons of the host reboot, guests to restart
 
 - Reason for the request: after the ZFS upgrade, the administrator asked which other programs need a reboot or a restart after an upgrade (glibc, systemd...), and that the score reflect them.

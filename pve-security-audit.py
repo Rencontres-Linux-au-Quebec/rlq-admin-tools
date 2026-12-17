@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.50.20261217.075718"
+__version__ = "1.51.20261217.083614"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -491,6 +491,8 @@ MESSAGES = {
     "label_debsecan": ("Paquets vulnérables (debsecan, Debian)", "Vulnerable packages (debsecan, Debian)"),
     "debsecan_value": ("%d (corrigeables : %d ; suite %s)", "%d (fixable: %d; suite %s)"),
     "debsecan_na": ("non applicable (Ubuntu : autre suivi de sécurité)", "not applicable (Ubuntu: another security tracker)"),
+    "label_ubuntu_security": ("Mises à jour de sécurité en attente (Ubuntu)", "Pending security updates (Ubuntu)"),   # 1.51
+    "ubuntu_security_value": ("%d en attente (failles CVE non analysées : suivi Ubuntu)", "%d pending (CVEs not checked: Ubuntu tracker)"),   # 1.51
     "warn_debsecan_install": ("Installation de debsecan échouée sur %s (code %s)",
                               "debsecan installation failed on %s (exit %s)"),
     "label_trivy_db": ("Base de vulnérabilités Trivy", "Trivy vulnerability database"),
@@ -3464,7 +3466,8 @@ def render_target(target):
     else:
         lines.append(row(tr("label_docker"), tr("docker_absent")))
     if target.os_id == "ubuntu":                     # 1.35: debsecan row (Debian only)
-        lines.append(row(tr("label_debsecan"), tr("debsecan_na")))
+        # 1.51: on Ubuntu the number of pending security updates is shown (the CVE tracker of Ubuntu is not read)
+        lines.append(row(tr("label_ubuntu_security"), tr("ubuntu_security_value", target.security_pending())))
     elif target.os_id == "debian":
         if target.debsecan is None:
             lines.append(row(tr("label_debsecan"), tr("unknown_value")))
