@@ -940,3 +940,32 @@ class MinuterieQuotidienne(Base):
         ok, message = PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=lambda *a: (1, "unit broken"))
         self.assertFalse(ok)
         self.assertIn("unit broken", message)
+
+
+class RapportHoraireLisibleParOdoo(Base):
+    """0.19: un rapport horaire (dossier HOURLY_DIR) est en 640 avec le groupe du dossier, pour qu'Odoo le lise ; les autres restent en 600."""
+
+    def setUp(self):
+        super().setUp()
+        self.dossier = os.path.join(self.racine, "hourly")
+        os.makedirs(self.dossier)
+        self.patch = unittest.mock.patch.object(PROG, "HOURLY_DIR", self.dossier)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        super().tearDown()
+
+    def test_rapport_horaire_640_avec_le_groupe_du_dossier(self):
+        import stat
+        chemin = os.path.join(self.dossier, "rapport-20261216_21.html")
+        PROG.write_output("<html></html>", chemin)
+        st = os.stat(chemin)
+        self.assertEqual(stat.S_IMODE(st.st_mode), 0o640)
+        self.assertEqual(st.st_gid, os.stat(self.dossier).st_gid)
+
+    def test_autre_rapport_reste_600(self):
+        import stat
+        chemin = os.path.join(self.racine, "autre.html")
+        PROG.write_output("<html></html>", chemin)
+        self.assertEqual(stat.S_IMODE(os.stat(chemin).st_mode), 0o600)

@@ -1047,6 +1047,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.19.20261216.220141 - attack-daily-report.py: hourly reports readable by Odoo (mode 640, group of the folder)
+
+- Title: a report written in the hourly folder gets mode 640 and the group of that folder, so Odoo can read it.
+- Reason for the request: Odoo showed "cannot read" for the hourly reports. The files of --hourly were written with mode 600 and owner root:root, so Odoo could not read them even when the folder had the right group.
+- Detail of the changes: function write_output: a report whose folder is HOURLY_DIR is created with mode 640, then the group of the folder is set (os.fchown, os.fchmod). Other reports keep mode 600 (they hold addresses). Files touched: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py (class RapportHoraireLisibleParOdoo, 2 tests).
+- Bugs fixed: symptom: Odoo "cannot read" on the hourly menu. Diagnosis: ls -l of the hourly folder and of its reports: folder root:odoo 750, but the reports root:root 600. Fix: the mode and the group are set when the report is written.
+- Safeguards and edge cases: not root: the group is not changed (the file keeps the group of its creator, no error). The check is on the real path of the folder, so a link to HOURLY_DIR is covered. The daily page (--html-odoo) is not changed: it already uses mode 640 with the group.
+- Checks performed: test_attack_daily_report: 82 OK.
+- Action required from the user: none for the program itself. The reports written before this version keep their mode: nginx-hardening.sh --update corrects them (step 12 ter), or run attack-daily-report.py --hourly once more.
+
 ### 0.18.20261216.162544 - --daily-disable and --daily-enable in alphabetical order in the help
 
 - Title: --daily-disable and --daily-enable in alphabetical order in the help.

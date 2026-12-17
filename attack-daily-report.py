@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.18.20261216.162544"
+__version__ = "0.19.20261216.220141"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1668,7 +1668,16 @@ def write_output(text, path):
         return
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, mode=0o700, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)     # the report holds addresses: owner only
+    # 0.16.x: a report of the hourly folder is read by Odoo: mode 640, with the group of the folder (set by --hourly-enable).
+    # Any other report keeps mode 600: it holds addresses, owner only.
+    shared = os.path.realpath(folder) == os.path.realpath(HOURLY_DIR)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640 if shared else 0o600)
+    if shared:
+        try:
+            os.fchown(fd, 0, os.stat(folder).st_gid)
+            os.fchmod(fd, 0o640)                      # the umask may have removed the group read bit
+        except OSError:
+            pass                                      # not root: the file keeps the group of its creator
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     eprint(tr(f"Rapport ecrit : {path}", f"Report written: {path}"))
