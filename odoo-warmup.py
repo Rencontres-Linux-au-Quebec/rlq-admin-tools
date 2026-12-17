@@ -66,7 +66,7 @@ try:                    # line editing in prompts
 except ImportError:
     pass
 
-__version__ = "1.47.20261210.201000"
+__version__ = "1.48.20261217.111536"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -632,7 +632,8 @@ def odoo_units(proc="/proc"):
     return sorted(unites)
 
 
-WARMUP_DELAY = 120                                    # seconds after the start of the Odoo unit before the warm-up runs (Odoo must be ready)
+DEFAULT_START_TIMEOUT = 900                             # seconds: TimeoutStartSec of a systemd unit when no drop-in sets it
+WARMUP_DELAY = 120                                   # seconds after the start of the Odoo unit before the warm-up runs (Odoo must be ready)
 
 
 def unit_stem(service):
@@ -699,7 +700,12 @@ def remove_dropin_ancien(service):
     return path
 
 
-def systemd_install_unit(service, wait_seconds, delay=None):
+def start_timeout_path(service):
+    """Drop-in of the warm-up unit that sets TimeoutStartSec (--start-timeout): odoo-warmup-NAME.service.d/start-timeout.conf."""
+    return os.path.join(SYSTEMD_DIR, f"odoo-warmup-{unit_stem(service)}.service.d", "start-timeout.conf")
+
+
+def systemd_install_unit(service, wait_seconds, delay=None, start_timeout=None):
     path = warmup_unit_path(service)
     env_path = warmup_env_path(service)
     try:
@@ -711,11 +717,24 @@ def systemd_install_unit(service, wait_seconds, delay=None):
                         f"WARMUP_DELAY={delay}\n")
         lu = delay_of_env_file(env_path)
         delay = lu if lu is not None else WARMUP_DELAY
+        if start_timeout is not None and start_timeout < wait_seconds + delay:
+            eprint(f"ERROR: --start-timeout {start_timeout} s is shorter than the wait ({wait_seconds} s) plus the delay ({delay} s): systemd would stop the warm-up.")
+            return 2
         ancien = remove_dropin_ancien(service)
         if ancien:
             print(f"Former drop-in removed / ancien drop-in retire : {ancien}")
         with open(path, "w", encoding="utf-8") as f:
             f.write(systemd_content(service, os.path.realpath(__file__), wait_seconds))
+        drop_in = start_timeout_path(service)
+        if start_timeout is not None:
+            os.makedirs(os.path.dirname(drop_in), exist_ok=True)
+            with open(drop_in, "w", encoding="utf-8") as f:
+                f.write(f"# Written by odoo-warmup.py --start-timeout {start_timeout} (wait {wait_seconds} s + delay {delay} s).\n[Service]\nTimeoutStartSec={start_timeout}\n")
+            print(f"Start timeout set: TimeoutStartSec={start_timeout}, file {drop_in}")
+        elif os.path.isfile(drop_in):
+            print(f"Start timeout kept: {drop_in}")
+        elif wait_seconds + delay > DEFAULT_START_TIMEOUT:
+            print(f"WARNING: systemd stops the warm-up after {DEFAULT_START_TIMEOUT} s by default; wait plus delay is {wait_seconds + delay} s, so add --start-timeout {wait_seconds + delay + 300}")
     except OSError as e:
         eprint(f"ERROR: cannot write {path} ({e.strerror}) : run again as root.")
         return 2
@@ -730,7 +749,7 @@ def systemd_install_unit(service, wait_seconds, delay=None):
 
 def systemd_remove_unit(service):
     path = warmup_unit_path(service)
-    if not os.path.isfile(path) and not os.path.isfile(dropin_path(service)):
+    if not os.path.isfile(path) and not os.path.isfile(dropin_path(service)) and not os.path.isfile(start_timeout_path(service)):
         print(f"Nothing to remove: {path} does not exist.")
         return 0
     try:
@@ -738,6 +757,14 @@ def systemd_remove_unit(service):
             if os.environ.get("NGINX_TOOLS_SYSTEMD_DIR") is None:
                 subprocess.run(["systemctl", "disable", os.path.basename(path)], check=False)
             os.remove(path)
+        drop_in = start_timeout_path(service)
+        if os.path.isfile(drop_in):
+            os.remove(drop_in)
+            try:
+                os.rmdir(os.path.dirname(drop_in))
+            except OSError:
+                pass
+            print(f"Start timeout drop-in removed: {drop_in}")
         ancien = remove_dropin_ancien(service)
         if ancien:
             print(f"Former drop-in removed / ancien drop-in retire : {ancien}")
@@ -1218,6 +1245,7 @@ def main():
                         help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--service", default=None, metavar="UNIT", help="Odoo systemd unit for --install-service and --uninstall-service (default: the unit that runs the Odoo Python process, else SERVICE of the configuration)")
     parser.add_argument("--site-languages", default=None, metavar="LIST", help=f"Site languages warmed up for every public page, comma-separated (default: {DEFAULT_LANGUAGES}; none: none). Key LANGS")
+    parser.add_argument("--start-timeout", type=int, default=None, metavar="SECONDS", help="With --install-service: TimeoutStartSec of the warm-up unit, written as a drop-in (default: 900 s, the unit's value without it). It must be at least the wait plus the delay: use it with a long --wait, else systemd stops the warm-up")
     parser.add_argument("--delay", type=int, default=None, metavar="SECONDS", help=f"With --install-service: seconds after the start of the Odoo unit before the warm-up runs (default: {WARMUP_DELAY}); reinstall to change it")
     parser.add_argument("--install-service", dest="systemd_install", action="store_true", help="Install a separate unit that runs the warm-up after every start of the Odoo unit (root; a former drop-in is removed)")
     parser.add_argument("--uninstall-service", dest="systemd_remove", action="store_true", help="Remove the warm-up unit installed by --install-service (and a former drop-in)")
@@ -1330,7 +1358,7 @@ def main():
     if delay is not None and delay < 0:
         parser.error("--delay must be zero or a positive number of seconds")
     if args.systemd_install:
-        return systemd_install_unit(service, wait_seconds, delay)
+        return systemd_install_unit(service, wait_seconds, delay, args.start_timeout)
     if args.systemd_remove:
         return systemd_remove_unit(service)
     client = Client(url)
