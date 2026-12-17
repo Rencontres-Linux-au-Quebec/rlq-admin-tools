@@ -8385,6 +8385,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-update-module.sh
 
+### 2.26.20261217.130427 - The warm-up unit replaces the own warm-up after a restart, so the cache is warmed once
+
+- Title: when the systemd warm-up unit odoo-warmup-NAME.service is usable, odoo-update-module.sh does not warm up by itself after a restart.
+- Reason for the request: after a restart of the Odoo service the warm-up ran twice (once by the systemd unit, once by this script). The administrator asked that the warm-up run exactly once, and that this script skip its own warm-up when the unit is enabled and correctly configured.
+- Changes: new functions epoque_systemd() and unite_prechauffage_ok(); prechauffer() calls unite_prechauffage_ok() first and returns when the unit did the warm-up. The unit is used only when it is enabled, its TimeoutStartSec (drop-in or unit file) is at least the --wait value plus WARMUP_DELAY (default 120, read from /etc/default/odoo-warmup-NAME), and its last run started after the start of the Odoo service and finished with Result=success. If the unit did not run since the start of Odoo, it is started once and waited for. Otherwise, or on any doubt, this script warms up by itself, as before. Files: odoo-update-module.sh, lang/odoo-update-module.en.po, nginx-tools-tests/test_odoo_update_module.py.
+- Bugs fixed: none.
+- Guards and edge cases: the unit is never started twice (one start at most); a unit still activating is waited for, within its timeout plus 60 seconds; a dry run (--dry-run) only shows the command; a missing or unreadable unit, a short timeout, a disabled unit or a failed unit falls back to the warm-up of this script with a detail line explaining why. No bypass of the --no-warmup option or of WARMUP=non.
+- Checks performed: test_odoo_update_module, new tests test_2_26_unite_prechauffe_une_seule_fois, test_2_26_unite_trop_courte_repli, test_2_26_unite_desactivee_repli, test_2_26_unite_pas_lancee_depuis_odoo_est_lancee_une_fois (4 OK). Two tests (test_erreurs_apres_le_demarrage_retour_arriere_automatique, test_site_occupe_attente_puis_mise_a_jour_quand_il_devient_calme) fail the same way on origin/main, before this change.
+- Action required: none. The change applies after a restart of the Odoo service with the unit installed by odoo-warmup.py 1.48 or later (WARMUP_DELAY and the start-timeout drop-in in place).
+
 ### 2.25.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
 
 - Title: the refusal of an invalid module name in an archive translated in English (lang/odoo-update-module.en.po).

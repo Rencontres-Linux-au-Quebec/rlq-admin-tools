@@ -125,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.25.20261216.082752"
+readonly SCRIPT_VERSION="2.26.20261217.130427"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -1067,6 +1067,62 @@ resume_durees() {
     return 0
 }
 
+# 2.26: epoch (seconds) of a systemd timestamp property (ActiveEnterTimestamp, ExecMainStartTimestamp...), 0 when empty or unknown.
+epoque_systemd() {
+    local valeur
+    valeur="$(systemctl show -p "$1" --value -- "$2" 2>/dev/null || true)"
+    if [[ -z "$valeur" || "$valeur" == "n/a" ]]; then echo 0; return 0; fi
+    date -d "$valeur" +%s 2>/dev/null || echo 0
+}
+
+# 2.26: the warm-up unit odoo-warmup-NAME.service runs after every start of the Odoo unit (Requires=), so one warm-up is enough.
+# The unit is used (returns 0) when it is enabled, when its TimeoutStartSec (drop-in or unit file) holds its wait plus its delay,
+# and when it finished with success after the start of Odoo. When it did not run since that start, it is started here, once, and
+# waited for. Any other case returns 1: this script then warms up by itself, as before.
+unite_prechauffage_ok() {
+    local unite="odoo-warmup-${SERVICE%.service}.service" texte timeout_s wait_s delay_s etat debut unite_debut resultat fin
+    etat="$(systemctl is-enabled -- "$unite" 2>/dev/null || true)"
+    if [[ "$etat" != "enabled" ]]; then
+        detail "unité de préchauffage non activée : préchauffage par ce programme"
+        return 1
+    fi
+    texte="$(systemctl cat -- "$unite" 2>/dev/null || true)"
+    timeout_s="$(sed -n 's/^TimeoutStartSec=\([0-9][0-9]*\)$/\1/p' <<< "$texte" | tail -n 1)"
+    wait_s="$(sed -n 's/.*--wait \([0-9][0-9]*\).*/\1/p' <<< "$texte" | tail -n 1)"
+    delay_s="$(sed -n 's/^WARMUP_DELAY=\([0-9][0-9]*\)$/\1/p' "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/odoo-warmup-${SERVICE%.service}" 2>/dev/null | tail -n 1)"
+    delay_s="${delay_s:-120}"
+    if [[ -z "$timeout_s" || -z "$wait_s" ]]; then
+        detail "unité de préchauffage illisible : préchauffage par ce programme"
+        return 1
+    fi
+    if (( timeout_s < wait_s + delay_s )); then
+        detail "délai de démarrage de l'unité trop court pour son attente : préchauffage par ce programme"
+        return 1
+    fi
+    debut="$(epoque_systemd ActiveEnterTimestamp "$SERVICE")"
+    unite_debut="$(epoque_systemd ExecMainStartTimestamp "$unite")"
+    fin=$(( SECONDS + timeout_s + 60 ))
+    while [[ "$(systemctl show -p ActiveState --value -- "$unite" 2>/dev/null || true)" =~ ^(activating|active|reloading)$ ]]; do
+        if (( SECONDS >= fin )); then
+            detail "préchauffage de l'unité trop long : préchauffage par ce programme"
+            return 1
+        fi
+        sleep 2
+    done
+    if (( unite_debut < debut )); then
+        detail "unité non lancée depuis le démarrage d'Odoo : lancée une fois par ce programme"
+        systemctl start -- "$unite" >/dev/null 2>&1 || true
+        unite_debut="$(epoque_systemd ExecMainStartTimestamp "$unite")"
+    fi
+    resultat="$(systemctl show -p Result --value -- "$unite" 2>/dev/null || true)"
+    if (( unite_debut >= debut )) && [[ "$resultat" == "success" ]]; then
+        ok "cache préchauffé par l'unité systemd, une seule fois"
+        return 0
+    fi
+    detail "préchauffage de l'unité sans succès : préchauffage par ce programme"
+    return 1
+}
+
 # Cache warm-up (odoo-warmup.py) after the restart: public pages, latest events and polls, administration screens. Never a failure of the update:
 # a warm-up problem is a warning. Its detailed output goes to a file; here, a summary.
 prechauffer() {
@@ -1078,6 +1134,7 @@ prechauffer() {
     fi
     log="${JOURNAL%.log}-prechauffage.log"
     if (( DO_DRY_RUN )); then sim "python3 $prog --url http://127.0.0.1:$port --db $DB --wait 60 --lang fr > $log"; return 0; fi
+    if unite_prechauffage_ok; then return 0; fi
     if [[ ! -r "$prog" ]] || ! command -v python3 >/dev/null 2>&1; then
         attn "odoo-warmup.py (ou python3) introuvable : cache non préchauffé — les premiers visiteurs attendront la construction des pages"
         return 0
