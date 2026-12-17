@@ -491,6 +491,33 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.55.20261217.152545 - Alert when udevadm belongs to no installed package
+
+- Motif de la demande : sur odoo18, /usr/bin/udevadm était un reste d'un ancien udev (non fourni par un paquet installé). Il chargeait une libsystemd incompatible, et systemd-udev-load-credentials.service échouait au démarrage. L'administrateur demande une alerte pour que ce cas soit signalé.
+- Détail des modifications : pve-security-audit.py : UDEV_PROBE (sonde : owned, orphan ou absent, via command -v udevadm et dpkg-query -S) ; Target.udev_state ; ligne « udevadm (paquet udev) » dans le rapport, affichée seulement pour un binaire orphelin, avec la commande de correction (français et anglais). Tests : nginx-tools-tests/test_pve_security_audit.py, classe UdevOrphelin (2 tests).
+- Bugs corrigés : aucun dans cette version. Constat sur odoo18 : udevadm orphelin, daté du 9 septembre 2025, sans paquet ; réinstallation du paquet udev 257.13 (corrigé hors programme).
+- Garde-fous et cas limites : aucune correction automatique, seulement une alerte ; un udevadm absent n'est pas une alerte (conteneur minimal) ; une sonde en erreur ne bloque pas le rapport.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; tests des modules PVE audit et de la classe UdevOrphelin ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune. Si la ligne ORPHELIN apparaît, installer le paquet udev dans le conteneur ou l'hôte concerné.
+
+### 1.54.20261217.150331 - Masking also covers run-rpc_pipefs.mount
+
+- Motif de la demande : sur le conteneur odoo-dev, l'unité run-rpc_pipefs.mount (rpc_pipefs, utilisé par NFS) échoue à chaque démarrage avec « permission denied », pour la même raison que sys-kernel-config.mount. L'administrateur demande que le programme la masque aussi.
+- Détail des modifications : pve-security-audit.py : KERNEL_MOUNT_UNITS (liste fermée : sys-kernel-config.mount, run-rpc_pipefs.mount) remplace l'unité unique ; nouvelle fonction mask_command(units) ; Target.mask_kernel_config() masque chaque unité de la liste en échec dans le conteneur ; libellé et messages du rapport génériques (français et anglais). Tests : nginx-tools-tests/test_pve_security_audit.py, classe MasqueConfigfsConteneur : 2 tests ajoutés.
+- Bugs corrigés : aucun dans cette version (ajout d'une unité à la liste).
+- Garde-fous et cas limites : mêmes que la 1.53 (conteneurs seulement, --apply-security seulement, seulement les unités en échec de la liste ; l'hôte et les VM ne sont jamais touchés ; les autres unités en échec ne sont jamais masquées). Un conteneur qui utilise NFS perdrait le montage rpc_pipefs : vérifier /etc/fstab avant d'appliquer.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; tests MasqueConfigfsConteneur et des modules PVE audit ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune. Avant --apply-security sur un conteneur qui utilise NFS, vérifier qu'aucun montage NFS n'est déclaré dans /etc/fstab.
+
+### 1.53.20261217.145402 - --apply-security masks sys-kernel-config.mount in the LXC containers
+
+- Reason for the request: in the LXC container yuno the unit sys-kernel-config.mount fails at each boot, because a container shares the kernel of the Proxmox host and may not mount configfs. The administrator asked for the fix to be done by the program, in every container, with --apply-security.
+- Changes: pve-security-audit.py: KERNEL_CONFIG_UNIT and MASK_KERNEL_CONFIG (new constants); Target.mask_kernel_config() (new method) runs `systemctl mask sys-kernel-config.mount` then `systemctl reset-failed` in a container (kind ct) whose failed units include it, and removes it from the failed list when masking succeeds; the apply loop calls it for each reachable target with --apply-security, before the upgrades; the report shows the result (labels label_kernel_config, kernel_config_ok, kernel_config_fail, French and English). Tests: nginx-tools-tests/test_pve_security_audit.py, new class MasqueConfigfsConteneur (3 tests).
+- Bugs fixed: symptom: `systemctl --failed` shows sys-kernel-config.mount in each container, and the score counts it. Diagnosis: the container cannot mount configfs (permission denied, shared kernel), and the unit is still enabled. Correction: the unit is masked in the container only, not on the host.
+- Guards and edge cases: only LXC containers (kind ct), only with --apply-security, only when the unit is in the failed list; a VM and the host are never touched; a container without the unit is left alone; a failed masking keeps the unit listed and shows the exit code; the failed state is cleared by reset-failed.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; the masking command checked locally (parse of MASK_RC); tests MasqueConfigfsConteneur and the PVE audit modules; test_conventions (see the pull request). Not run on the containers (no access from this session).
+- Action required: none. The unit remains present, but masked; the containers are no longer shown with a failed unit after the run.
+
 ### 1.52.20261217.101404 - Time zone and clock of each guest compared with Proxmox
 
 - Title: the report shows, for each container and VM, whether its time zone, its NTP synchronisation and its clock match the Proxmox host, with the command to fix each difference.

@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.52.20261217.101404"
+__version__ = "1.55.20261217.152545"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -178,6 +178,22 @@ FAILED_PROBE = ("if systemctl list-units --failed >/dev/null 2>&1; then "
                 "systemctl list-units --failed --no-legend --plain 2>/dev/null | "
                 "sed -n 's/^[^[:alnum:]]*\\([^[:space:]]*\\).*/FAILED \\1/p'; "
                 "else echo SYSTEMCTL_NA; fi")
+# 1.53: in an LXC container the configfs mount is refused (the kernel is the host's, shared with every container): the unit
+# fails at each boot. --apply-security masks it in the containers where it failed, and clears the failed state.
+# 1.55: udevadm present but not owned by any installed package (an orphan left by an older udev): udevadm then loads
+# a libsystemd that does not match it, and systemd-udev-load-credentials fails at boot ("undefined symbol").
+UDEV_PROBE = ("U=$(command -v udevadm 2>/dev/null); if [ -z \"$U\" ]; then echo UDEV_STATE=absent; "
+              "elif dpkg-query -S \"$U\" >/dev/null 2>&1; then echo UDEV_STATE=owned; "
+              "else echo UDEV_STATE=orphan; fi")
+# 1.54: closed list of kernel mounts that a container can never perform (refused by the shared kernel).
+KERNEL_MOUNT_UNITS = ("sys-kernel-config.mount", "run-rpc_pipefs.mount")
+
+
+def mask_command(units):
+    """Shell command masking the given units, clearing their failed state, and printing MASK_RC=<code>."""
+    names = " ".join(units)
+    return ("rc=0; for u in %s; do systemctl mask \"$u\" >/dev/null 2>&1 || rc=$?; "
+            "systemctl reset-failed \"$u\" >/dev/null 2>&1; done; echo MASK_RC=$rc" % names)
 PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Package}\\t"
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
@@ -480,6 +496,9 @@ MESSAGES = {
     "reboot_auto": ("redémarrage automatique prévu à %s", "automatic reboot planned at %s"),
     "label_restart": ("Services à redémarrer", "Services to restart"),
     "label_uptime": ("Durée de fonctionnement (uptime)", "Uptime"),
+    "label_udev": ("udevadm (paquet udev)", "udevadm (udev package)"),   # 1.55
+    "udev_orphan": ("ORPHELIN : udevadm n'appartient à aucun paquet ; installer le paquet udev (apt-get install udev)",
+                    "ORPHAN: udevadm belongs to no package; install the udev package (apt-get install udev)"),   # 1.55
     "label_failed": ("Services en échec (systemctl --failed)", "Failed services (systemctl --failed)"),
     "label_var_free": ("Espace libre dans /var", "Free space in /var"),
     "uptime_line": ("%d h (%d jour(s))", "%d h (%d day(s))"),
@@ -634,6 +653,9 @@ MESSAGES = {
     "restart_why": ("Chacun utilise encore un fichier remplacé par une mise à jour",
                     "Each one still uses a file replaced by an update"),
     "restart_kind_process": ("processus %s", "process %s"),
+    "label_kernel_config": ("Montages du noyau refusés au conteneur (masqués)", "Kernel mounts refused to the container (masked)"),   # 1.54
+    "kernel_config_ok": ("masqué : ces montages sont refusés dans un conteneur LXC, le noyau reste celui de l'hôte", "masked: these mounts are refused in an LXC container, the kernel stays the host's"),   # 1.54
+    "kernel_config_fail": ("échec du masquage (code %s)", "masking failed (exit %s)"),   # 1.53
     "label_applied": ("Mises à jour de sécurité installées par le programme", "Security updates installed by the program"),
     "applied_result": ("%d paquet(s), code APT %s", "%d package(s), APT exit code %s"),
     "applied_none": ("aucune (aucune mise à jour de sécurité en attente)", "none (no pending security update)"),
@@ -1399,10 +1421,12 @@ class Target:
         self.auto_restarts = []                       # 1.30: services restarted by RESTART_AUTO
         self.var_free_mb = None                       # 1.31: free MB of /var, None when unknown
         self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
+        self.udev_state = None                        # 1.55: owned, orphan, absent, None when not checked
         self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
         self.debsecan = None                          # 1.35: {"suite", "all", "fixed"} of debsecan, None when not known
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
+        self.kernel_config_rc = None           # 1.53: exit code of the masking of sys-kernel-config.mount, None when not done
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
         self.notes = []
         self.nr_installed = False
@@ -1463,6 +1487,12 @@ class Target:
                 self.failed_units = [line[len("FAILED "):].strip() for line in out.splitlines() if line.startswith("FAILED ")]
         except CommandError:
             self.failed_units = None
+        try:                                          # 1.55: udevadm not owned by an installed package
+            _, out, _ = self.run(UDEV_PROBE, 120)
+            found = parse_kv(out).get("UDEV_STATE")
+            self.udev_state = found if found in ("owned", "orphan", "absent") else None
+        except CommandError:
+            self.udev_state = None
         try:                                          # 1.31: /var space and uptime
             _, out, _ = self.run(VAR_PROBE, 120)
             values = parse_kv(out)
@@ -1734,6 +1764,18 @@ class Target:
             self.docker["images"][-1]["score"] = docker_image_score(self.docker["images"][-1])[0]       # 1.15: in the JSON output
         if len(images) > MAX_IMAGES:
             self.docker["images"].append({"image": "", "error": "more", "more": len(images) - MAX_IMAGES})
+
+    def mask_kernel_config(self):
+        """1.53: mask sys-kernel-config.mount in a container where it failed (the configfs mount is refused in LXC)."""
+        units = [unit for unit in KERNEL_MOUNT_UNITS if unit in (self.failed_units or [])]
+        if self.kind != "ct" or not units:
+            return None
+        _, out, _ = self.run(mask_command(units), 120)
+        code = parse_kv(out).get("MASK_RC", "1")
+        self.kernel_config_rc = int(code) if code.isdigit() else 1
+        if self.kernel_config_rc == 0:
+            self.failed_units = [unit for unit in self.failed_units if unit not in units]
+        return self.kernel_config_rc
 
     def apply_updates(self):
         """1.48: install the pending upgrades that need no reboot (all of them, security or not). Returns
@@ -3487,6 +3529,9 @@ def render_target(target):
             lines.append("    - " + tr("stale_vm", vmid))
         if target.stale_cts:
             lines.append("    - " + tr("stale_ct", ", ".join(target.stale_cts)))
+    if target.kernel_config_rc is not None:          # 1.53
+        lines.append(row(tr("label_kernel_config"), tr("kernel_config_ok") if target.kernel_config_rc == 0
+                         else tr("kernel_config_fail", target.kernel_config_rc)))
     if target.applied is not None:
         count, code = target.applied
         lines.append(row(tr("label_applied"), tr("applied_result", count, code) if count else tr("applied_none")))
@@ -3562,6 +3607,8 @@ def render_target(target):
         lines.append(row(tr("label_failed"), str(len(target.failed_units))))
         for unit in target.failed_units[:MAX_FINDINGS]:
             lines.append("    - " + unit)
+    if target.udev_state == "orphan":               # 1.55
+        lines.append(row(tr("label_udev"), tr("udev_orphan")))
     for unit, code, state in target.auto_restarts:  # 1.30
         lines.append("    " + tr("auto_restart_line", unit, code, state))
     if target.nr_installed:
@@ -4112,6 +4159,8 @@ def main(argv=None):
                 continue
             if target.kind == "host" and "0" not in args.only:
                 continue                                # the Proxmox host is upgraded only when named with --only 0
+            if args.apply_security:
+                target.mask_kernel_config()             # 1.53: the containers where sys-kernel-config.mount failed
             try:
                 interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.quiet and args.format != "json"
                 if target.var_refused(settings) and interactive:   # 1.33: offer the cleaning actions, each one asked

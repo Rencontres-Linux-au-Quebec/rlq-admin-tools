@@ -710,5 +710,73 @@ class RaisonsRedemarrage(unittest.TestCase):
         self.assertEqual(self.p.parse_stale_probe(""), ([], []))
 
 
+class MasqueConfigfsConteneur(unittest.TestCase):
+    """1.53/1.54: --apply-security masks the kernel mounts (KERNEL_MOUNT_UNITS) that failed in LXC containers."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def fake(self, kind, failed, rc):
+        import types
+        calls = []
+        def run(command, timeout=600):
+            calls.append(command)
+            return 0, "MASK_RC=%s\n" % rc, ""
+        target = types.SimpleNamespace(kind=kind, failed_units=failed, kernel_config_rc=None, run=run)
+        return target, calls
+
+    def test_only_containers_with_the_unit_failed(self):
+        target, calls = self.fake("vm", ["sys-kernel-config.mount"], 0)
+        self.assertIsNone(self.p.Target.mask_kernel_config(target))
+        self.assertEqual(calls, [])
+        target, calls = self.fake("ct", ["ssh.service"], 0)
+        self.assertIsNone(self.p.Target.mask_kernel_config(target))
+        self.assertEqual(calls, [])
+
+    def test_masked_and_removed_from_the_failed_list(self):
+        target, calls = self.fake("ct", ["sys-kernel-config.mount", "ssh.service"], 0)
+        self.assertEqual(self.p.Target.mask_kernel_config(target), 0)
+        self.assertIn("systemctl mask", calls[0])
+        self.assertIn("sys-kernel-config.mount", calls[0])
+        self.assertEqual(target.failed_units, ["ssh.service"])
+
+    def test_rpc_pipefs_is_masked_too(self):
+        target, calls = self.fake("ct", ["run-rpc_pipefs.mount"], 0)
+        self.assertEqual(self.p.Target.mask_kernel_config(target), 0)
+        self.assertIn("run-rpc_pipefs.mount", calls[0])
+        self.assertIn("systemctl mask", calls[0])
+        self.assertEqual(target.failed_units, [])
+
+    def test_mask_command_covers_each_unit(self):
+        cmd = self.p.mask_command(["sys-kernel-config.mount", "run-rpc_pipefs.mount"])
+        self.assertIn("systemctl mask", cmd)
+        self.assertIn("systemctl reset-failed", cmd)
+        self.assertIn("echo MASK_RC=$rc", cmd)
+        self.assertIn("sys-kernel-config.mount run-rpc_pipefs.mount", cmd)
+
+    def test_failure_keeps_the_unit_listed(self):
+        target, _ = self.fake("ct", ["sys-kernel-config.mount"], 1)
+        self.assertEqual(self.p.Target.mask_kernel_config(target), 1)
+        self.assertEqual(target.failed_units, ["sys-kernel-config.mount"])
+
+
+class UdevOrphelin(unittest.TestCase):
+    """1.55: udevadm that belongs to no installed package is reported as an orphan."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_probe_reports_three_states(self):
+        for state in ("owned", "orphan", "absent"):
+            self.assertIn("UDEV_STATE=" + state, self.p.UDEV_PROBE)
+        self.assertIn("dpkg-query -S", self.p.UDEV_PROBE)
+
+    def test_parse_state(self):
+        self.assertEqual(self.p.parse_kv("UDEV_STATE=orphan\n").get("UDEV_STATE"), "orphan")
+        self.assertEqual(self.p.parse_kv("").get("UDEV_STATE"), None)
+
+
 if __name__ == "__main__":
     unittest.main()
