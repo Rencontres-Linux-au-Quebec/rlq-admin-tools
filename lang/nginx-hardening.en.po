@@ -4154,3 +4154,33 @@ msgstr " --since \"10 min ago\" --no-pager > /root/odoo-journal.txt"
 
 msgid "--cdn akamai : nginx/cdn/akamai-ips.txt ne contient aucune plage : saisir d'abord la liste officielle d'Akamai ; cdn-realip.conf n'est pas modifié."
 msgstr "--cdn akamai: nginx/cdn/akamai-ips.txt has no range: enter the official Akamai list first; cdn-realip.conf is not changed."
+
+msgid "# Akamai : True-Client-IP n'est lu QUE si la connexion vient d'une plage publiée par Akamai (nginx/cdn/akamai-ips.txt)."
+msgstr "# Akamai: True-Client-IP is read ONLY if the connection comes from a range published by Akamai (nginx/cdn/akamai-ips.txt)."
+
+msgid "groupe d'Odoo introuvable : indiquer ODOO_HTML_GROUP dans /etc/default/attack-daily-report.conf (les rapports ne peuvent pas être lus par Odoo)."
+msgstr "Odoo group not found: set ODOO_HTML_GROUP in /etc/default/attack-daily-report.conf (Odoo cannot read the reports)."
+
+msgid " absent : aucun rapport d'attack-daily-report à vérifier (--daily-enable ou --html-odoo)."
+msgstr " absent: no attack-daily-report report to check (--daily-enable or --html-odoo)."
+
+msgid " 750 (Odoo peut le lire)."
+msgstr " 750 (Odoo can read it)."
+
+msgid " ; Odoo ne peut pas le lire. --update le règle (root:"
+msgstr " ; Odoo cannot read it. --update fixes it (root:"
+
+msgid " : réglé en root:"
+msgstr " : set to root:"
+
+msgid " : chown/chmod en échec."
+msgstr " : chown/chmod failed."
+
+msgid " élément(s) de rapport attack-daily-report réglé(s) pour le groupe "
+msgstr " attack-daily-report report item(s) set for the group "
+
+msgid " (Odoo peut les lire)."
+msgstr " (Odoo can read them)."
+
+msgid "--- 12 ter) Rapports attack-daily-report : lisibles par Odoo (dossier et fichiers, groupe d'Odoo) ---"
+msgstr "--- 12 ter) attack-daily-report reports: readable by Odoo (folder and files, Odoo group) ---"

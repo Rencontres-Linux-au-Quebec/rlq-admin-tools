@@ -9145,6 +9145,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.171.20261216.220204 - nginx-hardening.sh: step 12 ter, attack-daily-report reports readable by Odoo
+
+- Title: a check and, with --update, a correction of the folder and the reports of attack-daily-report (Odoo must read them).
+- Reason for the request: Odoo showed "cannot read" on the reports: the hourly folder was root:root, and its reports were mode 600. The fix must be done by nginx-hardening.sh --update.
+- Detail of the changes: function attack_droits_rapports and step 12 ter (before step 13). The folder HTML_DIR (default /var/lib/attack-daily-report) and its subfolder hourly must be root:GROUP mode 750; their .html files root:GROUP mode 640. GROUP = ODOO_HTML_GROUP of /etc/default/attack-daily-report.conf, otherwise the primary group of the account of the Odoo unit. Without --update: [ATTN] lines, nothing changes. With --update: chown and chmod, counted. Env for tests: ATTACK_HTML_DIR, ATTACK_ODOO_GROUP. Files touched: nginx-hardening.sh, lang/nginx-hardening.en.po (10 entries, one of them the Akamai comment already missing from the catalogue), nginx-tools-tests/test_nginx_hardening_rapports_attack.py (4 tests).
+- Bugs fixed: symptom: "Odoo cannot read the hourly reports". Diagnosis: ls -ld and ls -l: folder root:root 750 and reports root:root 600 (the folder had no group, and the report was written with mode 600). Fix: the check and the correction of the folder and the files, and attack-daily-report.py 0.19 writes the hourly reports 640 with the group.
+- Safeguards and edge cases: the step prints nothing when the folder is absent and not checking. Without a group found: [ATTN], nothing changes. Only folders and .html files of HTML_DIR and hourly are touched. chown to root only when the script runs as root (the test of the correction is skipped otherwise).
+- Checks performed: test_nginx_hardening_rapports_attack: 4 OK (correction tests run as root). test_i18n: OK.
+- Action required from the user: run nginx-hardening.sh --update on the server (the folder and the existing reports are corrected). Until attack-daily-report.py 0.19 is installed, the hourly reports written again stay mode 600: update the program too.
+
+
 ### 2.170.20261216.201322 - Akamai: True-Client-IP support for --cdn
 
 - Title: nginx-hardening.sh accepts --cdn akamai and writes cdn-realip.conf with True-Client-IP.
