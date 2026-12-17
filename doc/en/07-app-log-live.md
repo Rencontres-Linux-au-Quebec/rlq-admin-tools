@@ -258,7 +258,7 @@ app-log-live.py --log-nginx -g ' 404 '           # the 404 answers of nginx and 
 
 - The start message names the nginx files read, and whether they are shown.
 - `-S`, `-U` and `-g` apply to the nginx lines too (the application lines are already filtered by journalctl).
-- A nginx log that is silent does not hold back the Odoo lines: it is waited for `APP_LOG_MERGE_WAIT` seconds (20 by default),
+- A nginx log that is silent does not hold back the Odoo lines: it is waited for `APP_LOG_MERGE_WAIT` seconds (30 by default),
   then it is not waited for again until it speaks.
 - The merge is done by `apps/_logs_merge.py`, which can also be run alone (`--help`, `--version`).
 - BigBlueButton: its nginx lines were already shown and stay so.
