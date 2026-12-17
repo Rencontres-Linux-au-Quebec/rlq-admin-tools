@@ -1,0 +1,6 @@
+# Akamai published address ranges, used by nginx-hardening.sh (option --cdn akamai) to trust the
+# True-Client-IP header ONLY when the connection comes from Akamai.
+# Source: the official list of Akamai edge ranges (ask Akamai support or your Akamai account; there is no ranges list here yet).
+# The file must NOT be empty for --cdn akamai: nginx-hardening.sh refuses to write cdn-realip.conf without at least one range.
+# VERIFY these ranges before each update: Akamai can add or change them.
+# One CIDR per line; lines starting with # are ignored.

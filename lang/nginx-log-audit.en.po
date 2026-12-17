@@ -3910,3 +3910,6 @@ msgstr " to nginx/conf.d/bot_blocker.conf, then nginx-hardening.sh --update"
 
 msgid "robot déjà refusé par son nom dans bot_blocker.conf : "
 msgstr "robot already refused by its name in bot_blocker.conf: "
+
+msgid "sondes non HTTP au capteur catch-all et aucune requête sur le site : l'adresse elle-même est la source, pas un visiteur du CDN"
+msgstr "non-HTTP probes at the catch-all sensor and no request to the site: the address itself is the source, not a visitor behind a CDN"
