@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.49.20261217.073858 - ZFS waiting for a reboot of the host is reported and lowers the score
+
+- Reason for the request: after the upgrade of Proxmox, the ZFS packages were upgraded (2.3.4 -> 2.4.4) but the audit showed "Services à redémarrer : aucun", no "Redémarrage requis" line, and a score of 100 %. The ZFS module of the running kernel stays in 2.3.4 until the host reboots, so the host still needed a reboot.
+- Changes: pve-security-audit.py: the OS probe reads ZFS_RUNNING (/sys/module/zfs/version) and ZFS_INSTALLED (version of zfsutils-linux); zfs_needs_reboot() (new) compares them; collect() sets zfs_reboot and the reboot flag (so the score counts -5 as for any reboot); the report lists the ZFS reason under "Redémarrage requis" (message zfs_reboot, French and English). Tests: nginx-tools-tests/test_pve_security_audit.py, new class RedemarrageZFS (2 tests).
+- Bugs fixed: symptom: a reboot was needed for ZFS, but the report did not say so and the score stayed at 100 %. Diagnosis: the program only read /var/run/reboot-required, which is not written when only the ZFS packages change. Correction: the version loaded in the kernel is compared with the installed userland.
+- Guards and edge cases: no ZFS on the machine (empty values) gives no reboot; a missing module or userland gives no reboot; the guests (which have no ZFS module) are not affected; the reboot reason is shown and the score follows the same rule as the other reboots.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; the OS probe run locally; tests RedemarrageZFS and the PVE audit modules; test_conventions (see the pull request).
+- Action required: none. The host needs a reboot to load the new ZFS module; plan it, as the program does not reboot the host.
+
 ### 1.48.20261216.232811 - --apply-updates: install the upgrades that need no reboot of the host
 
 - Reason for the request: after an upgrade of Proxmox, new upgrades appeared, and --apply-security installs only the security ones, so the non-security updates of the host (pve-manager, qemu-server, pve-container...) could only be installed by hand. The administrator asked for an option that installs them without rebooting the host.

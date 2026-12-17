@@ -664,5 +664,21 @@ class MisesAJourSansRedemarrage(unittest.TestCase):
             self.assertFalse(self.p.needs_reboot_package(name), name)
 
 
+class RedemarrageZFS(unittest.TestCase):
+    """1.49: a ZFS module older than the installed userland needs a reboot of the host."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_mismatch_needs_reboot(self):
+        self.assertTrue(self.p.zfs_needs_reboot("2.3.4-pve1", "2.4.4-pve1"))
+
+    def test_same_version_or_no_zfs_does_not_need_reboot(self):
+        self.assertFalse(self.p.zfs_needs_reboot("2.4.4-pve1", "2.4.4-pve1"))
+        self.assertFalse(self.p.zfs_needs_reboot("", "2.4.4-pve1"))     # module not loaded
+        self.assertFalse(self.p.zfs_needs_reboot("2.3.4-pve1", ""))     # userland not installed
+
+
 if __name__ == "__main__":
     unittest.main()

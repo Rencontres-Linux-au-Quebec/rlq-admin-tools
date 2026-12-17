@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.48.20261216.232811"
+__version__ = "1.49.20261217.073858"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -159,8 +159,17 @@ OS_PROBE = "\n".join([
     'printf "ID=%s\\nCODENAME=%s\\nPRETTY=%s\\n" "$ID" "${VERSION_CODENAME:-}" "${PRETTY_NAME:-}"',
     'printf "KERNEL=%s\\n" "$(uname -r)"',
     "if [ -f /var/run/reboot-required ]; then echo REBOOT=1; else echo REBOOT=0; fi",
+    # 1.49: the ZFS module loaded in the running kernel and the userland installed; empty when ZFS is absent
+    'printf "ZFS_RUNNING=%s\\n" "$(cat /sys/module/zfs/version 2>/dev/null)"',
+    'printf "ZFS_INSTALLED=%s\\n" "$(dpkg-query -W -f=\'${Version}\' zfsutils-linux 2>/dev/null)"',
     PQ_PROBE,
 ])
+
+
+def zfs_needs_reboot(running, installed):
+    """1.49: True when the ZFS module loaded in the running kernel is not the version installed: the new module
+    loads only after a reboot of the host. False when ZFS is absent (an empty value)."""
+    return bool(running and installed and running != installed)
 # 1.31: free space of /var (MB) and uptime in seconds (process 1: the start of the container, of the VM or of the host).
 VAR_PROBE = ("df -Pm /var 2>/dev/null | awk 'NR==2 {print \"VAR_FREE_MB=\" $4}'; "
              "echo \"UPTIME_S=$(ps -o etimes= -p 1 2>/dev/null | tr -d ' ')\"")
@@ -429,6 +438,8 @@ MESSAGES = {
     "label_fixable": ("Failles corrigeables", "Fixable vulnerabilities"),
     "label_open": ("Failles ouvertes (pas de correctif)", "Open vulnerabilities (no fix)"),
     "label_reboot": ("Redémarrage requis", "Reboot required"),
+    "zfs_reboot": ("ZFS : module chargé %s, paquets %s (redémarrage requis pour charger le nouveau module)",
+                   "ZFS: module loaded %s, packages %s (reboot needed to load the new module)"),   # 1.49
     "label_uu": ("Mises à jour automatiques (unattended-upgrades)", "Automatic updates (unattended-upgrades)"),
     "uu_enabled": ("active", "enabled"),
     "uu_disabled": ("désactivées", "disabled"),
@@ -1260,6 +1271,8 @@ class Target:
         self.openssh = ""
         self.openssl = ""
         self.reboot = False
+        self.zfs_reboot = False                                # 1.49
+        self.zfs_running = self.zfs_installed = ""
         self.packages = {}
         self.pending = []
         self.apt_warning = ""
@@ -1315,6 +1328,11 @@ class Target:
         self.openssh = info.get("OPENSSH", "")
         self.openssl = info.get("OPENSSL", "")
         self.reboot = info.get("REBOOT") == "1"
+        self.zfs_running = info.get("ZFS_RUNNING", "")          # 1.49
+        self.zfs_installed = info.get("ZFS_INSTALLED", "")
+        self.zfs_reboot = zfs_needs_reboot(self.zfs_running, self.zfs_installed)
+        if self.zfs_reboot:
+            self.reboot = True                                 # the score counts it like any reboot (-5)
         try:                                          # 1.32: failed systemd units
             _, out, _ = self.run(FAILED_PROBE, 120)
             if "SYSTEMCTL_NA" in out:
@@ -3304,6 +3322,8 @@ def render_target(target):
         lines.append(row(tr("label_last_apt"), tr("history_line", last["date"], len(last["names"]), last["command"])))
     if target.reboot:
         lines.append(row(tr("label_reboot"), tr("yes")))
+        if target.zfs_reboot:                                  # 1.49
+            lines.append("    - " + tr("zfs_reboot", target.zfs_running, target.zfs_installed))
         for name in uu["reboot_pkgs"][:10]:
             lines.append("    - " + name)
         if uu["reboot"] == "true":
