@@ -66,7 +66,7 @@
 # The stream is never blocked by a slow lookup: a line waits at most 3 s, then keeps the IP address.
 # BigBlueButton (file journals): the nginx and bbb-web journals are followed (tail -F), without names of people or presence.
 # NGINX LOGS (1.115, --log-nginx, LOG_NGINX): the access and error logs of the site are merged with the application stream, in time
-#   order, with the same date and time prefix (apps/_logs_merge.py: a line is held APP_LOG_MERGE_WAIT seconds, 20 by default,
+#   order, with the same date and time prefix (apps/_logs_merge.py: a line is held APP_LOG_MERGE_WAIT seconds, 30 by default,
 #   so that a late line of either stream is still placed in time order); --since, --until and -g apply to them too.
 #
 #
@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.280.20261217.073211"
+__version__ = "1.281.20261217.095702"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]

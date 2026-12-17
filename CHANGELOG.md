@@ -2966,6 +2966,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.281.20261217.095702 - Merge wait 30 s (was 20 s): nginx and Odoo lines still out of order
+
+- Title: the default wait of the time-ordered merge goes from 20 to 30 seconds.
+- Reason: request of the administrator on 2026-12-17, after version 1.280 still showed lines out of order with the 20 second default. Example from the log: 09:45:06.64 (Odoo) shown after 09:45:11.68, and 09:47:34.00 shown after 09:47:38.92.
+- Changes:
+  - apps/_logs_merge.py (version 1.5): WAIT_DEFAULT (APP_LOG_MERGE_WAIT) goes from 20 to 30 seconds. The header comment is updated.
+  - app-log-live.py (version 1.281): the header comment says 30 seconds by default.
+  - doc/en/07-app-log-live.md: the default of APP_LOG_MERGE_WAIT is 30 seconds.
+- Bugs fixed:
+  - symptom: lines printed after newer lines, although the merge should place them in time order.
+  - diagnosis: a line is released once its log time plus the wait is past. A line printed after a newer one arrived at least (wait + gap) seconds after its log time. The gaps in the log are 5.04 s and 4.92 s, so these lines arrived at least 25 s late. nginx writes its access log in blocks (buffer=64k flush=10s, nginx-hardening.sh 2.109) and the Odoo stream comes through journald, so the delay can exceed 20 seconds.
+  - fix: default wait 30 seconds. APP_LOG_MERGE_WAIT still overrides it.
+- Guards and edge cases: a delay longer than the wait can still print a line out of order. The margin with 30 seconds is about 5 seconds for the lines seen so far, so this is not a guarantee. A longer wait delays the display by the same amount.
+- Checks performed: test_logs_merge (default and options), test_app_log_live_deux_pourcentages (status bar). See the pull request for the results.
+- Action required: none. To change the delay, set APP_LOG_MERGE_WAIT in the environment of the program (for example 20 or 12).
+
 ### 1.280.20261217.073211 - 404i in plain yellow, not in reverse video
 
 - Title: a 404 on a file of the site that does not exist (404i, such as the icon of a module) is shown with a yellow URL and no reverse video.
