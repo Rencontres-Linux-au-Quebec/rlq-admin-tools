@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.52.20261217.101404"
+__version__ = "1.53.20261217.145402"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -178,6 +178,11 @@ FAILED_PROBE = ("if systemctl list-units --failed >/dev/null 2>&1; then "
                 "systemctl list-units --failed --no-legend --plain 2>/dev/null | "
                 "sed -n 's/^[^[:alnum:]]*\\([^[:space:]]*\\).*/FAILED \\1/p'; "
                 "else echo SYSTEMCTL_NA; fi")
+# 1.53: in an LXC container the configfs mount is refused (the kernel is the host's, shared with every container): the unit
+# fails at each boot. --apply-security masks it in the containers where it failed, and clears the failed state.
+KERNEL_CONFIG_UNIT = "sys-kernel-config.mount"
+MASK_KERNEL_CONFIG = ("systemctl mask %s >/dev/null 2>&1; rc=$?; systemctl reset-failed %s >/dev/null 2>&1; "
+                      "echo MASK_RC=$rc" % (KERNEL_CONFIG_UNIT, KERNEL_CONFIG_UNIT))
 PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Package}\\t"
              "${source:Version}\\n' 2>/dev/null")
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
@@ -634,6 +639,9 @@ MESSAGES = {
     "restart_why": ("Chacun utilise encore un fichier remplacé par une mise à jour",
                     "Each one still uses a file replaced by an update"),
     "restart_kind_process": ("processus %s", "process %s"),
+    "label_kernel_config": ("Montage configfs du conteneur (sys-kernel-config.mount)", "Container configfs mount (sys-kernel-config.mount)"),   # 1.53
+    "kernel_config_ok": ("masqué : le montage est refusé dans un conteneur LXC, le noyau reste celui de l'hôte", "masked: the mount is refused in an LXC container, the kernel stays the host's"),   # 1.53
+    "kernel_config_fail": ("échec du masquage (code %s)", "masking failed (exit %s)"),   # 1.53
     "label_applied": ("Mises à jour de sécurité installées par le programme", "Security updates installed by the program"),
     "applied_result": ("%d paquet(s), code APT %s", "%d package(s), APT exit code %s"),
     "applied_none": ("aucune (aucune mise à jour de sécurité en attente)", "none (no pending security update)"),
@@ -1403,6 +1411,7 @@ class Target:
         self.debsecan = None                          # 1.35: {"suite", "all", "fixed"} of debsecan, None when not known
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
+        self.kernel_config_rc = None           # 1.53: exit code of the masking of sys-kernel-config.mount, None when not done
         self.docker = {"present": False, "trivy": False, "installed": False, "scanned": False, "images": [], "db_error": ""}
         self.notes = []
         self.nr_installed = False
@@ -1734,6 +1743,17 @@ class Target:
             self.docker["images"][-1]["score"] = docker_image_score(self.docker["images"][-1])[0]       # 1.15: in the JSON output
         if len(images) > MAX_IMAGES:
             self.docker["images"].append({"image": "", "error": "more", "more": len(images) - MAX_IMAGES})
+
+    def mask_kernel_config(self):
+        """1.53: mask sys-kernel-config.mount in a container where it failed (the configfs mount is refused in LXC)."""
+        if self.kind != "ct" or not self.failed_units or KERNEL_CONFIG_UNIT not in self.failed_units:
+            return None
+        _, out, _ = self.run(MASK_KERNEL_CONFIG, 120)
+        code = parse_kv(out).get("MASK_RC", "1")
+        self.kernel_config_rc = int(code) if code.isdigit() else 1
+        if self.kernel_config_rc == 0:
+            self.failed_units = [unit for unit in self.failed_units if unit != KERNEL_CONFIG_UNIT]
+        return self.kernel_config_rc
 
     def apply_updates(self):
         """1.48: install the pending upgrades that need no reboot (all of them, security or not). Returns
@@ -3487,6 +3507,9 @@ def render_target(target):
             lines.append("    - " + tr("stale_vm", vmid))
         if target.stale_cts:
             lines.append("    - " + tr("stale_ct", ", ".join(target.stale_cts)))
+    if target.kernel_config_rc is not None:          # 1.53
+        lines.append(row(tr("label_kernel_config"), tr("kernel_config_ok") if target.kernel_config_rc == 0
+                         else tr("kernel_config_fail", target.kernel_config_rc)))
     if target.applied is not None:
         count, code = target.applied
         lines.append(row(tr("label_applied"), tr("applied_result", count, code) if count else tr("applied_none")))
@@ -4112,6 +4135,8 @@ def main(argv=None):
                 continue
             if target.kind == "host" and "0" not in args.only:
                 continue                                # the Proxmox host is upgraded only when named with --only 0
+            if args.apply_security:
+                target.mask_kernel_config()             # 1.53: the containers where sys-kernel-config.mount failed
             try:
                 interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.quiet and args.format != "json"
                 if target.var_refused(settings) and interactive:   # 1.33: offer the cleaning actions, each one asked

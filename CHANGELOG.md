@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.53.20261217.145402 - --apply-security masks sys-kernel-config.mount in the LXC containers
+
+- Reason for the request: in the LXC container yuno the unit sys-kernel-config.mount fails at each boot, because a container shares the kernel of the Proxmox host and may not mount configfs. The administrator asked for the fix to be done by the program, in every container, with --apply-security.
+- Changes: pve-security-audit.py: KERNEL_CONFIG_UNIT and MASK_KERNEL_CONFIG (new constants); Target.mask_kernel_config() (new method) runs `systemctl mask sys-kernel-config.mount` then `systemctl reset-failed` in a container (kind ct) whose failed units include it, and removes it from the failed list when masking succeeds; the apply loop calls it for each reachable target with --apply-security, before the upgrades; the report shows the result (labels label_kernel_config, kernel_config_ok, kernel_config_fail, French and English). Tests: nginx-tools-tests/test_pve_security_audit.py, new class MasqueConfigfsConteneur (3 tests).
+- Bugs fixed: symptom: `systemctl --failed` shows sys-kernel-config.mount in each container, and the score counts it. Diagnosis: the container cannot mount configfs (permission denied, shared kernel), and the unit is still enabled. Correction: the unit is masked in the container only, not on the host.
+- Guards and edge cases: only LXC containers (kind ct), only with --apply-security, only when the unit is in the failed list; a VM and the host are never touched; a container without the unit is left alone; a failed masking keeps the unit listed and shows the exit code; the failed state is cleared by reset-failed.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; the masking command checked locally (parse of MASK_RC); tests MasqueConfigfsConteneur and the PVE audit modules; test_conventions (see the pull request). Not run on the containers (no access from this session).
+- Action required: none. The unit remains present, but masked; the containers are no longer shown with a failed unit after the run.
+
 ### 1.52.20261217.101404 - Time zone and clock of each guest compared with Proxmox
 
 - Title: the report shows, for each container and VM, whether its time zone, its NTP synchronisation and its clock match the Proxmox host, with the command to fix each difference.

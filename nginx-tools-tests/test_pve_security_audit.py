@@ -710,5 +710,41 @@ class RaisonsRedemarrage(unittest.TestCase):
         self.assertEqual(self.p.parse_stale_probe(""), ([], []))
 
 
+class MasqueConfigfsConteneur(unittest.TestCase):
+    """1.53: --apply-security masks sys-kernel-config.mount in the LXC containers where it failed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def fake(self, kind, failed, rc):
+        import types
+        calls = []
+        def run(command, timeout=600):
+            calls.append(command)
+            return 0, "MASK_RC=%s\n" % rc, ""
+        target = types.SimpleNamespace(kind=kind, failed_units=failed, kernel_config_rc=None, run=run)
+        return target, calls
+
+    def test_only_containers_with_the_unit_failed(self):
+        target, calls = self.fake("vm", ["sys-kernel-config.mount"], 0)
+        self.assertIsNone(self.p.Target.mask_kernel_config(target))
+        self.assertEqual(calls, [])
+        target, calls = self.fake("ct", ["ssh.service"], 0)
+        self.assertIsNone(self.p.Target.mask_kernel_config(target))
+        self.assertEqual(calls, [])
+
+    def test_masked_and_removed_from_the_failed_list(self):
+        target, calls = self.fake("ct", ["sys-kernel-config.mount", "ssh.service"], 0)
+        self.assertEqual(self.p.Target.mask_kernel_config(target), 0)
+        self.assertIn("systemctl mask sys-kernel-config.mount", calls[0])
+        self.assertEqual(target.failed_units, ["ssh.service"])
+
+    def test_failure_keeps_the_unit_listed(self):
+        target, _ = self.fake("ct", ["sys-kernel-config.mount"], 1)
+        self.assertEqual(self.p.Target.mask_kernel_config(target), 1)
+        self.assertEqual(target.failed_units, ["sys-kernel-config.mount"])
+
+
 if __name__ == "__main__":
     unittest.main()
