@@ -645,5 +645,24 @@ class ListeVmidOnly(unittest.TestCase):
         self.assertEqual(self.p.normalize_only([]), [])
 
 
+class MisesAJourSansRedemarrage(unittest.TestCase):
+    """1.48: --apply-updates leaves out the packages that need a reboot of the host."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_reboot_packages_are_left_out(self):
+        for name in ["proxmox-kernel-7.0", "pve-kernel-6.8", "linux-image-amd64", "linux-headers-amd64", "zfs-zed",
+                     "zfsutils-linux", "libzfs4linux", "systemd", "libsystemd0", "systemd-timesyncd", "dbus", "udev",
+                     "grub-pc", "intel-microcode"]:
+            self.assertTrue(self.p.needs_reboot_package(name), name)
+
+    def test_other_packages_are_installed(self):
+        for name in ["pve-manager", "qemu-server", "libpve-rs-perl", "pve-container", "proxmox-widget-toolkit",
+                     "tailscale", "proxmox-mail-forward", "libproxmox-rs-perl", "openssh-server"]:
+            self.assertFalse(self.p.needs_reboot_package(name), name)
+
+
 if __name__ == "__main__":
     unittest.main()

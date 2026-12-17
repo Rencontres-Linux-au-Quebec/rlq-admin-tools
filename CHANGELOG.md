@@ -491,6 +491,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.48.20261216.232811 - --apply-updates: install the upgrades that need no reboot of the host
+
+- Reason for the request: after an upgrade of Proxmox, new upgrades appeared, and --apply-security installs only the security ones, so the non-security updates of the host (pve-manager, qemu-server, pve-container...) could only be installed by hand. The administrator asked for an option that installs them without rebooting the host.
+- Changes: pve-security-audit.py: --apply-updates (new option, listed in the help and in the menu); needs_reboot_package() (new) and NO_REBOOT_EXCLUDE_RE (new): the kernel, the ZFS modules, systemd, dbus, udev, grub and the microcode are left out; apply_updates() (new method) installs the other pending upgrades with the same command as --apply-security (NEEDRESTART_MODE=l, no restart of a machine); the main loop applies --apply-security or --apply-updates with the same checks (--only 0 for the host, free space in /var); the packages left out are reported in a warning (message updates_kept, French and English). Tests: nginx-tools-tests/test_pve_security_audit.py, new class MisesAJourSansRedemarrage (2 tests).
+- Bugs fixed: none.
+- Guards and edge cases: the host is upgraded only with --only 0, as for --apply-security; no reboot is ever started by this option; the kernel and the ZFS modules stay in the running state until the next reboot of the host, which is why they are left out; a package left out is named in the warning and in the report; guests named with --only are upgraded the same way as with --apply-security; without pending upgrades nothing is installed and the exit code is 0.
+- Checks performed: py_compile; ruff --select E9,F63,F7,F82; --help checked by hand; tests of the PVE audit modules and of the conventions (see the pull request).
+- Action required: none. Run `pve-security-audit.py --apply-updates --only 0` to install the host upgrades that need no reboot; the kernel and ZFS upgrades still need a reboot of the host, done by hand.
+
 ### 1.47.20261216.231833 - --only accepts a comma-separated list of VMIDs
 
 - Reason for the request: `pve-security-audit.py --only 100,101,102,103 --full-upgrade` was refused with "100,101,102,103 n'est pas un conteneur ou une VM en marche". `--only` took one VMID per option only, so the list was read as a single unknown VMID.
