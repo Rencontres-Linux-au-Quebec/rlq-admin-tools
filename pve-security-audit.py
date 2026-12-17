@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.55.20261217.152545"
+__version__ = "1.56.20261217.161753"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -727,6 +727,7 @@ MESSAGES = {
     "label_score_delta": ("Différence avec la dernière exécution", "Change since the last run"),   # 1.41
     "score_previous_value": ("%d %% (exécution du %s)", "%d %% (run of %s)"),   # 1.41
     "score_previous_none": ("aucune exécution précédente", "no previous run"),   # 1.41
+    "score_change_line": ("%+d%% exécution précédente le %s", "%+d%% previous run on %s"),   # 1.56: change beside the score
     "score_delta_value": ("%+d %%", "%+d %%"),   # 1.41, 1.43: in % like the score
     "score_failed": ("services en échec (systemctl --failed)", "failed services (systemctl --failed)"),   # 1.40
     "score_pq": ("pas prêt pour le post-quantique (OpenSSH < 10.0 ou OpenSSL < 3.5)", "not ready for post-quantum (OpenSSH < 10.0 or OpenSSL < 3.5)"),   # 1.40
@@ -3205,15 +3206,14 @@ def save_scores(settings, scores):
     os.replace(path + ".tmp", path)
 
 
-def previous_score_rows(previous, score):
-    """1.41: the rows "previous score" and "change since the last run" (None when the machine has no score)."""
+def previous_score_suffix(previous, score):
+    """1.56: the change beside the score on the same line, e.g. "(+10% exécution précédente le 2026-12-17 14:27)".
+    "" when the machine has no score; "(aucune exécution précédente)" on the first run."""
     if score is None:
-        return []
+        return ""
     if not previous:
-        return [(tr("label_score_previous"), tr("score_previous_none"))]
-    delta = score - previous["score"]
-    return [(tr("label_score_previous"), tr("score_previous_value", previous["score"], previous["date"])),
-            (tr("label_score_delta"), tr("score_delta_value", delta))]
+        return "  (%s)" % tr("score_previous_none")
+    return "  (%s)" % tr("score_change_line", score - previous["score"], previous["date"])
 
 
 def nvd_cve_dates(cve_id, settings):
@@ -3636,13 +3636,12 @@ def render_target(target):
         lines.append(row(tr("label_docker_actions"), str(len(target.docker_actions))))
         lines.extend("    - " + text for text in target.docker_actions)
     score, deductions = target.security_score()
-    lines.append(row(tr("label_score"), "%d %%" % score))
+    lines.append(row(tr("label_score"), "%d %%" % score
+                     + previous_score_suffix(getattr(target, "previous_score", None), score)))   # 1.56: one line
     if deductions:                                   # 1.20: the deductions in aligned columns (one table)
         lines.extend(table_lines([tr("col_criterion"), tr("col_calc"), tr("col_points")],
                                  [[tr(key), "%d x %d" % (count, points), "-%d" % total] for key, count, points, total in deductions],
                                  indent="    "))
-    for label, value in previous_score_rows(getattr(target, "previous_score", None), score):   # 1.41
-        lines.append(row(label, value))
     docker_score, images = target.docker_score()
     if docker_score is not None:                     # 1.15: score of the vulnerabilities of the Docker images
         lines.append(row(tr("label_docker_score"), "%d %%" % docker_score))
@@ -3820,6 +3819,12 @@ def colour_rows(line):
     value = value_of(line, "label_reboot")
     if value is not None:                             # 2.0: a reboot required is shown in red
         return tint(line, value, *(("red", "bold") if value in MESSAGES["pq_yes"] else ("green", "bold")))
+    value = value_of(line, "label_score")            # 1.56: the change beside the score, red when worse, green when better
+    if value is not None:
+        change = re.search(r"\([+-]\d+%", value)
+        if change is None:
+            return line
+        return tint(line, change.group(0), *(("red", "bold") if change.group(0).startswith("(-") else ("green", "bold")))
     value = value_of(line, "label_score_delta")      # 1.41: a worse score is red, a better one green
     if value is not None:
         if value.startswith("-"):
