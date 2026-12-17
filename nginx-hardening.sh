@@ -16,7 +16,7 @@
 # format and comments specific to each installation, too risky to edit blindly.
 #
 # Usage : nginx-hardening.sh [--update] [--check] [--odoo-http-port PORT] [--odoo-gevent-port PORT]
-#                              [--odoo-service NOM] [--odoo-conf CHEMIN] [--odoo-conf-paths LISTE] [--timezone ZONE] [--cdn none|cloudflare] [--workers N] [--cron-threads N] [-v|--verbose] [--version]
+#                              [--odoo-service NOM] [--odoo-conf CHEMIN] [--odoo-conf-paths LISTE] [--timezone ZONE] [--cdn none|cloudflare|akamai] [--workers N] [--cron-threads N] [-v|--verbose] [--version]
 #                              [--changelog] [--menu]
 #   - (no option)          : CHECK ONLY - changes NOTHING, same behavior as --check. This is the
 #                            default behavior since 1.7 (before: applied the changes by
@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.169.20261216.082752"
+readonly SCRIPT_VERSION="2.170.20261216.201322"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -171,7 +171,7 @@ IPV6FW_ACTION=""        # 2.138: --ipv6-drop or --ipv6-accept (ip6tables, see ip
 ODOO_HTTP_PORT=""      # empty: read from the Odoo configuration ("configuration" step), otherwise 10000 / 10002
 ODOO_GEVENT_PORT=""
 ODOO_CONF_PATHS="${ODOO_CONF_PATHS:-}"
-CDN="${CDN:-none}"       # --cdn none|cloudflare (step 12c: cdn-realip.conf)
+CDN="${CDN:-none}"       # --cdn none|cloudflare|akamai (step 12c: cdn-realip.conf)
 CDN_A_ENREGISTRER=""     # 2.73: --cdn given on the command line (none|cloudflare) -> written as CDN= in the state file
 ODOO_SERVICE=""
 BADREQUESTS_GATE=0   # 2.130: --badrequests-gate (opt-in)
@@ -342,7 +342,7 @@ Options (par ordre alphabétique) :
   --app NAME                   application derrière nginx (profil apps/NAME.conf : odoo, bbb…) ; détectée par défaut
   --backup NAME                avec --rollback : sauvegarde à restaurer (défaut : la plus récente ; liste : ls /var/backups/nginx-hardening/archives)
   --badrequests-gate           avec --update : la jail nginx-badrequests bannit par nginx-log-audit.sh (action nginx-gate-ban), jamais directement (copie .bak avant, contrôle fail2ban) ; clé BADREQUESTS_GATE
-  --cdn NOM                    CDN devant les sites : none (défaut) ou cloudflare (adresse réelle du visiteur par CF-Connecting-IP)
+  --cdn NOM                    CDN devant les sites : none (défaut), cloudflare (CF-Connecting-IP) ou akamai (True-Client-IP, plages dans nginx/cdn/akamai-ips.txt)
   --changelog                  affiche le journal des modifications
   --check                      vérification seule (comportement par défaut)
   -c, --config FILE            fichier de configuration à lire SEUL (défaut : /etc/default/nginx-hardening.conf puis ~/.nginx-hardening.conf)
@@ -1261,6 +1261,17 @@ generer_partages() {
 generer_cdn() {
     local ligne
     echo "# GÉNÉRÉ par nginx-hardening.sh (--cdn $CDN) — NE PAS MODIFIER À LA MAIN."
+    if [[ "$CDN" == "akamai" ]]; then
+        # 2.167: Akamai: True-Client-IP is believed ONLY from the Akamai ranges published by the administrator (nginx/cdn/akamai-ips.txt)
+        echo "# Akamai : True-Client-IP n'est lu QUE si la connexion vient d'une plage publiée par Akamai (nginx/cdn/akamai-ips.txt)."
+        while IFS= read -r ligne; do
+            [[ -z "$ligne" || "$ligne" == \#* ]] && continue
+            printf 'set_real_ip_from %s;\n' "$ligne"
+        done < "$SCRIPT_DIR/nginx/cdn/akamai-ips.txt"
+        echo "real_ip_header True-Client-IP;"
+        echo "real_ip_recursive on;"
+        return 0
+    fi
     if [[ "$CDN" != "cloudflare" ]]; then
         echo "# Aucun CDN déclaré : l'adresse du visiteur est celle de la connexion (\$remote_addr)."
         return 0
@@ -5201,8 +5212,10 @@ fi
 if [[ "$APP_NAME" == "odoo" ]]; then
     snip="${NGINX_HARDENING_SNIPPETS_DIR:-/etc/nginx/snippets}"
     cdn_dst="$snip/cdn-realip.conf"
-    if [[ "$CDN" != "none" && "$CDN" != "cloudflare" ]]; then
-        fail "--cdn « $CDN » inconnu (valeurs : none, cloudflare) — cdn-realip.conf n'est pas modifié."
+    if [[ "$CDN" != "none" && "$CDN" != "cloudflare" && "$CDN" != "akamai" ]]; then
+        fail "--cdn « $CDN » inconnu (valeurs : none, cloudflare, akamai) — cdn-realip.conf n'est pas modifié."
+    elif [[ "$CDN" == "akamai" ]] && ! grep -qv '^[[:space:]]*\(#\|$\)' "$SCRIPT_DIR/nginx/cdn/akamai-ips.txt" 2>/dev/null; then
+        fail "--cdn akamai : nginx/cdn/akamai-ips.txt ne contient aucune plage : saisir d'abord la liste officielle d'Akamai ; cdn-realip.conf n'est pas modifié."
     else
         cdn_nouveau=$(generer_cdn)
         cdn_n=$(printf '%s\n' "$cdn_nouveau" | grep -c 'set_real_ip_from' || true)

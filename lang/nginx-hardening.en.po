@@ -2436,8 +2436,8 @@ msgstr "Refused URIs unchanged ("
 msgid " ne demande aucune modification."
 msgstr " needs no change."
 
-msgid "  --cdn NOM                    CDN devant les sites : none (défaut) ou cloudflare (adresse réelle du visiteur par CF-Connecting-IP)"
-msgstr "  --cdn NAME                   CDN in front of the sites: none (default) or cloudflare (real address of the visitor from CF-Connecting-IP)"
+msgid "  --cdn NOM                    CDN devant les sites : none (défaut), cloudflare (CF-Connecting-IP) ou akamai (True-Client-IP, plages dans nginx/cdn/akamai-ips.txt)"
+msgstr "  --cdn NAME                   CDN in front of the sites: none (default), cloudflare (CF-Connecting-IP) or akamai (True-Client-IP, ranges in nginx/cdn/akamai-ips.txt)"
 
 msgid "  --cron-threads N             tâches planifiées d'Odoo (max_cron_threads) pour la suggestion de limites mémoire de l'étape 6 (défaut : odoo.conf ou run.sh, sinon 2)"
 msgstr "  --cron-threads N             cron threads of Odoo (max_cron_threads) for the memory-limit suggestion of step 6 (default: odoo.conf or run.sh, otherwise 2)"
@@ -3711,8 +3711,8 @@ msgstr " - to do by hand (weekly, rotate N, compresscmd xz, copytruncate, missin
 msgid "--cdn « "
 msgstr "--cdn \""
 
-msgid " » inconnu (valeurs : none, cloudflare) — cdn-realip.conf n'est pas modifié."
-msgstr "\" unknown (values: none, cloudflare) - cdn-realip.conf is not changed."
+msgid " » inconnu (valeurs : none, cloudflare, akamai) — cdn-realip.conf n'est pas modifié."
+msgstr "\" unknown (values: none, cloudflare, akamai) - cdn-realip.conf is not changed."
 
 msgid " à jour (--cdn "
 msgstr " up to date (--cdn "
@@ -4151,3 +4151,6 @@ msgstr " not written: the password path contains refused characters (letters, di
 
 msgid " --since \"10 min ago\" --no-pager > /root/odoo-journal.txt"
 msgstr " --since \"10 min ago\" --no-pager > /root/odoo-journal.txt"
+
+msgid "--cdn akamai : nginx/cdn/akamai-ips.txt ne contient aucune plage : saisir d'abord la liste officielle d'Akamai ; cdn-realip.conf n'est pas modifié."
+msgstr "--cdn akamai: nginx/cdn/akamai-ips.txt has no range: enter the official Akamai list first; cdn-realip.conf is not changed."

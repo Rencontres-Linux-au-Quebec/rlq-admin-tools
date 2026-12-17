@@ -9135,6 +9135,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.170.20261216.201322 - Akamai: True-Client-IP support for --cdn
+
+- Title: nginx-hardening.sh accepts --cdn akamai and writes cdn-realip.conf with True-Client-IP.
+- Reason for the request: Akamai in front of the site: nginx saw the Akamai node address, so a ban of the node hit all its visitors.
+- Changes: --cdn accepts none, cloudflare or akamai; generer_cdn writes set_real_ip_from for each range of nginx/cdn/akamai-ips.txt, then real_ip_header True-Client-IP; new file nginx/cdn/akamai-ips.txt (header only, no range); the step refuses akamai while the file has no range; SCRIPT_VERSION.
+- Bugs fixed: none. Diagnosis (for the record): the cdn step only knew cloudflare.
+- Guards and edge cases: True-Client-IP is believed only from listed ranges (a client could forge it otherwise). Without a range, nothing is written and nginx is not touched.
+- Checks performed: bash -n nginx-hardening.sh; generer_cdn tested on a sample file (akamai lines, none unchanged); the empty-file guard tested (the file is empty today, so the guard refuses).
+- Action required from the user: fill nginx/cdn/akamai-ips.txt with the official Akamai ranges, then nginx-hardening.sh --update --cdn akamai.
+
 ### 2.169.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
 
 - Title: the msmtp password path refusal and the journal command of the suggestions translated in English (lang/nginx-hardening.en.po).
@@ -11804,6 +11814,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.167.20261216.201322 - A CDN is not the source of catch-all probes alone
+
+- Title: when the only signs are non-HTTP probes at the catch-all sensor and no request to the site, the address is not treated as a visitor behind a CDN.
+- Reason for the request: 170.187.144.214 (Akamai node) got "LEVER LE BANNISSEMENT" from the CDN argument, although its 37 detections were RDP, SIP and RTSP probes with no HTTP visitor behind them.
+- Changes: recommander (nginx-log-audit.sh): source_propre=1 when INV_TOTAL=0 and INV_NCA>0; the CDN branch is skipped in that case, and a reason says so; SCRIPT_VERSION; lang entry.
+- Bugs fixed: symptom: an address with no site request was lifted because of a CDN. Diagnosis: the CDN branch ran before the catch-all test. Fix: the test comes first.
+- Guards and edge cases: an address with site requests keeps the CDN rules; a fail2ban ban stays with fail2ban (verdict LAISSER A FAIL2BAN, no ban proposed without site requests, as before).
+- Checks performed: bash -n nginx-log-audit.sh. The unit test for this case is not added: the test suite cannot run in this session (rm refused).
+- Action required from the user: none.
 
 ### 2.166.20261216.162544 - English translations of the robot verdict notes of --investigate
 

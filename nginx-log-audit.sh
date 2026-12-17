@@ -146,7 +146,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.166.20261216.162544"
+readonly SCRIPT_VERSION="2.167.20261216.201322"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -4383,6 +4383,12 @@ recommander() {
             *) crawl_seul=0 ;;
         esac
     done
+    # 2.167: catch-all probes only (not HTTP, no request to the site): the address is the source, not a visitor behind a CDN
+    local source_propre=0
+    if (( ${INV_TOTAL:-0} == 0 && ${INV_NCA:-0} > 0 )); then source_propre=1; fi
+    if (( cdn && source_propre )); then
+        raisons+=("sondes non HTTP au capteur catch-all et aucune requête sur le site : l'adresse elle-même est la source, pas un visiteur du CDN")
+    fi
     if [[ -n "$prot" ]]; then
         verdict="NE PAS BANNIR"; raisons+=("adresse protégée : $prot")
         (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
@@ -4393,7 +4399,7 @@ recommander() {
         verdict="NE PAS BANNIR"; raisons+=("connectée à Odoo avec un compte ($(printf '%s\n' "$INV_LOGINS" | head -1 | cut -d' ' -f1)) : un membre ou un bénévole")
         notes+=("activité du compte : web-monitor.py --investigate-user $(printf '%s\n' "$INV_LOGINS" | head -1 | cut -d' ' -f1)")
         (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
-    elif (( cdn )); then
+    elif (( cdn && ! source_propre )); then
         # 2.150: the CDN and the header that carries the visitor's address are checked here, not assumed (the investigation reads the nginx config)
         local cdn_nom="" entete_att="" entete_lue=""
         cdn_nom=$(cdn_fournisseur "$INV_PTR $RESEAU_ORG $RESEAU_NET")
