@@ -2298,6 +2298,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.43.20261217.082353 - SQL verdict file named by host and day
+
+- Reason for the request: the administrator gathers the files of several machines. The verdict file was always called sqli-verdict.txt, in one folder, appended by every run: the files of two hosts or two days collide, and it is not clear which host or which day a line comes from.
+- Changes: collect-all-advise.sh: collecter_preuves_sqli() sets verdict_fichier to RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.sqli-verdict.txt (host from uname -n, day of the audit); the two appends (container with no odoo user, container verdict) write to it. Comments and the French and English documentation (doc/fr and doc/en, chapter 28) give the new name. Tests: nginx-tools-tests/test_collect_all_advise.py: the verdict is read with glob "*.sqli-verdict.txt" (6 places).
+- Bugs fixed: none. The content of the lines is unchanged.
+- Guards and edge cases: a second run on the same day appends to the same file (same host, same day), as before; a run on another day or another host gives another file; the evidence archive HOST.AAAA-MM-JJ.sqli-evidence.tar.xz keeps its name; no new message, so no translation is needed.
+- Checks performed: bash -n; tests of test_collect_all_advise (see the pull request).
+- Action required: none. The old file sqli-verdict.txt, if it exists, is kept as it is; it is no longer written.
+
 ### 1.42.20261215.170519 - SQL injection verdict: and/or with numeric comparison
 
 - Title: the verdict now recognises boolean probes such as AND 1=1, which the report counts and the verdict missed
