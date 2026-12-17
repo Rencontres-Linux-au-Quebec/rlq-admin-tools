@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.172.20261216.224141"
+readonly SCRIPT_VERSION="2.173.20261217.102225"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -5215,7 +5215,7 @@ cdn_detecte_site() {
     local dom h
     dom=$(nginx -T 2>/dev/null | sed -n 's/^[[:space:]]*server_name[[:space:]]\{1,\}\([^;_*~ ][^; ]*\).*/\1/p' | head -1)
     [[ -n "$dom" ]] || return 0
-    h=$(curl -sI --max-time 10 "https://$dom/" 2>/dev/null | tr 'A-Z' 'a-z') || return 0
+    h=$(curl -sI --max-time 10 "https://$dom/" 2>/dev/null | tr '[:upper:]' '[:lower:]') || return 0
     if grep -qE '^cf-ray:|^server: cloudflare' <<<"$h"; then echo cloudflare
     elif grep -qE '^x-akamai|^server: akamaighost' <<<"$h"; then echo akamai
     fi
@@ -5483,8 +5483,11 @@ attack_droits_rapports() {
             warn "$dossier : $mauvais ; Odoo ne peut pas le lire. --update le règle (root:$groupe 750)."
             ko=1
         else
-            chown root:"$groupe" "$dossier" && chmod 750 "$dossier" && { pass "$dossier : réglé en root:$groupe 750."; corrige=$((corrige+1)); } \
-                || { fail "$dossier : chown/chmod en échec."; ko=1; }
+            if chown root:"$groupe" "$dossier" && chmod 750 "$dossier"; then
+                pass "$dossier : réglé en root:$groupe 750."; corrige=$((corrige+1))
+            else
+                fail "$dossier : chown/chmod en échec."; ko=1
+            fi
         fi
         while IFS= read -r fichier; do
             [[ -n "$fichier" ]] || continue
@@ -5494,7 +5497,11 @@ attack_droits_rapports() {
                 warn "$fichier : $mauvais ; Odoo ne peut pas le lire. --update le règle (root:$groupe 640)."
                 ko=1
             else
-                chown root:"$groupe" "$fichier" && chmod 640 "$fichier" && corrige=$((corrige+1)) || { fail "$fichier : chown/chmod en échec."; ko=1; }
+                if chown root:"$groupe" "$fichier" && chmod 640 "$fichier"; then
+                    corrige=$((corrige+1))
+                else
+                    fail "$fichier : chown/chmod en échec."; ko=1
+                fi
             fi
         done < <(find "$dossier" -maxdepth 1 -type f -name '*.html' 2>/dev/null | sort)
     done

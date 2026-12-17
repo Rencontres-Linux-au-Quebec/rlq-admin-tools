@@ -9261,6 +9261,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.173.20261217.102225 - ShellCheck: the four notes of nginx-hardening.sh
+
+- Title: the four ShellCheck notes of the program are fixed; behaviour unchanged.
+- Reason for the request: run-all.sh expects 0 ShellCheck finding; the four notes (SC2018, SC2019, SC2015 twice) were already on main.
+- Changes: header lowercasing uses tr '[:upper:]' '[:lower:]' (line of the Cloudflare check); two "A && B && C || D" constructs of the Odoo file permissions check are if/then/else blocks with the same commands and messages.
+- Bugs fixed: none. The lowercasing only changed letters outside ASCII, which HTTP header names do not use.
+- Safeguards and edge cases: the failure branch still sets ko=1 and reports the same message; a successful chown/chmod still counts in corrige.
+- Checks performed: ShellCheck 0.11.0 on the 24 programs of the repository: 0 finding; bash -n on nginx-hardening.sh.
+- Action required: none.
+
+
 ### 2.172.20261216.224141 - CDN detection from the response headers (information only)
 
 - Title: nginx-hardening.sh tells which CDN answers for the site, and recommends the matching --cdn value.
