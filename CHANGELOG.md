@@ -2298,6 +2298,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.44.20261217.083840 - The SQL verdict of the day is in the collection archive
+
+- Reason for the request: the administrator gathers the files of the collection. The verdict file (HOST.AAAA-MM-JJ.sqli-verdict.txt, see 1.43) was not in the archive of the reports, so it had to be gathered in another place.
+- Changes: collect-all-advise.sh: archiver() copies the verdict file of the day (RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.sqli-verdict.txt) into the run folder and packs it with the *.md reports; the SQL evidence step runs before the archive step in the main flow, so that the verdict exists when the archive is made. Documentation of the archive name (comment at the top) updated.
+- Bugs fixed: none.
+- Guards and edge cases: no verdict file (SQL evidence off, no running Odoo container) gives an archive with the reports only, as before; the copy uses cp -p and is optional; the archive name (-2, -3 for a second run the same day) is unchanged.
+- Checks performed: bash -n; test_collect_all_advise (50 tests, OK). The case where the verdict is packed is not covered by a test yet.
+- Action required: none. Read the archive with tar -tJf to see the verdict next to the reports.
+
 ### 1.43.20261217.082353 - SQL verdict file named by host and day
 
 - Reason for the request: the administrator gathers the files of several machines. The verdict file was always called sqli-verdict.txt, in one folder, appended by every run: the files of two hosts or two days collide, and it is not clear which host or which day a line comes from.

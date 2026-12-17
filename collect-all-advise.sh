@@ -11,7 +11,7 @@
 # collect-all-advise.sh - run on the Proxmox host. On every running guest whose name matches --name (BigBlueButton, Odoo and YunoHost by
 # default), it runs "app-log-live.py --advise --days N --export-ai FILE": the LXC containers with pct exec, the virtual
 # machines with ssh (sudo). The Markdown reports are copied into DEST/STAMP/, then archived in one file:
-#   DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz   (only the *.md reports; read with: tar -tJf FILE)
+#   DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz   (the *.md reports and HOST.AAAA-MM-JJ.sqli-verdict.txt; read with: tar -tJf FILE)
 # The archive name is that of this program (no version), the host is "uname -n" of the Proxmox host.
 #
 # Usage: collect-all-advise.sh [OPTION]...
@@ -92,7 +92,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.43.20261217.082353"
+readonly SCRIPT_VERSION="1.44.20261217.083840"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1196,9 +1196,10 @@ verifier_suite() {
     return 0
 }
 
-# archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run (a suffix -2, -3... if the day has one).
+# archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run and, 1.44, the SQL verdict file of the
+# day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran); a suffix -2, -3... if the day has one.
 archiver() {
-    local hote date_jour base archive n=2
+    local hote date_jour base archive n=2 verdict
     hote="$(uname -n)"
     date_jour="$(date +%Y-%m-%d)"
     base="$DEST/$SCRIPT_NAME.$hote.$date_jour"
@@ -1207,7 +1208,10 @@ archiver() {
         archive="$base-$n.tar.xz"
         n=$((n + 1))
     done
-    if ! (cd "$RUN" && find . -name '*.md' -print0 | tar --null -T - -cJf "$archive"); then
+    # 1.44: the SQL verdict of the day is copied next to the reports, so that the archive carries it (same name, unique per host and day)
+    verdict="$RACINE_VAR/$SCRIPT_NAME/$hote.$date_jour.sqli-verdict.txt"
+    if [[ -f "$verdict" ]]; then cp -p "$verdict" "$RUN/" 2>/dev/null || true; fi
+    if ! (cd "$RUN" && find . \( -name '*.md' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
         printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "archive non créée" "archive not created") : $archive"
         return 1
     fi
@@ -1789,14 +1793,15 @@ if (( LXC_LOGS == 1 )); then
     collecter_journaux_lxc || LXC_LOGS_OK=0
 fi
 
-ARCHIVE_OK=1
-if (( ARCHIVE == 1 && RAPPORTS_OK > 0 )); then
-    archiver || ARCHIVE_OK=0
-fi
-
+# 1.44: the SQL evidence (and its verdict file) comes before the archive of the reports, which carries the verdict
 SQLI_OK=1
 if (( SQLI_EVIDENCE == 1 )); then
     collecter_preuves_sqli || SQLI_OK=0
+fi
+
+ARCHIVE_OK=1
+if (( ARCHIVE == 1 && RAPPORTS_OK > 0 )); then
+    archiver || ARCHIVE_OK=0
 fi
 
 LOGS_OK=1
