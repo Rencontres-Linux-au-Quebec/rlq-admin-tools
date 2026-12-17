@@ -36,7 +36,7 @@ import time
 import unicodedata
 import unittest
 
-__version__ = "1.6.20261216.114011"
+__version__ = "1.7.20261216.162544"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROG_DIR = os.environ.get("TEST_SCRIPTS_DIR") or os.path.dirname(HERE)
 KINDS = ("unit", "functional", "interactive", "conformity")
@@ -199,7 +199,7 @@ def run(stats_path, modules):
     result = unittest.TextTestRunner(verbosity=2, resultclass=StatsResult).run(suite)
     self_ru, children = resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)
     io1 = _io()
-    data = {"version": __version__, "awk": os.path.basename(os.environ.get("TEST_AWK", "awk")), "seconds": round(time.monotonic() - t0, 2),
+    data = {"version": __version__, "awk": os.path.basename(os.environ.get("TEST_AWK", "awk")), "ended": round(time.time(), 2), "seconds": round(time.monotonic() - t0, 2),
             "cpu_user": round(self_ru.ru_utime + children.ru_utime, 2), "cpu_system": round(self_ru.ru_stime + children.ru_stime, 2),
             "max_rss_kb": max(self_ru.ru_maxrss, children.ru_maxrss), "processes": probe.total,
             "read_bytes": io1[0] - io0[0], "write_bytes": io1[1] - io0[1], "tests": StatsResult.records}
@@ -348,7 +348,7 @@ def run_parallel(stats_path, modules, jobs, history_path=None):
                     running.remove(item)
                     done.append(item)
         counts, ok, records = {"ran": 0}, True, []
-        data = {"version": __version__, "awk": os.path.basename(os.environ.get("TEST_AWK", "awk")), "jobs": jobs, "cpu_user": 0.0, "cpu_system": 0.0,
+        data = {"version": __version__, "awk": os.path.basename(os.environ.get("TEST_AWK", "awk")), "ended": round(time.time(), 2), "jobs": jobs, "cpu_user": 0.0, "cpu_system": 0.0,
                 "max_rss_kb": 0, "processes": 0, "read_bytes": 0, "write_bytes": 0}
         for proc, _, i, chunk in sorted(done, key=lambda d: d[2]):
             with open(os.path.join(work, f"{i}.out"), encoding="utf-8", errors="replace") as f:
@@ -439,7 +439,12 @@ def report(paths, lang=None, color=None, whole=None):
     if not passes:
         print("  " + t["none"])
         return 0
-    total_s = sum(p["seconds"] for p in passes)
+    # 1.7: the passes can run AT THE SAME TIME (run-all.sh 1.217): the time of the tests is from the first start to the last end,
+    # not the sum of the passes (it counted the overlapping minutes twice). Passes without "ended" (older files): the sum, as before.
+    if all("ended" in p for p in passes):
+        total_s = max(p["ended"] for p in passes) - min(p["ended"] - p["seconds"] for p in passes)
+    else:
+        total_s = sum(p["seconds"] for p in passes)
     rows = ([(t["whole"], duration(whole))] if whole else []) + [
             (t["of_tests"] if whole else t["duration"], f"{duration(total_s)} - {len(passes)} {t['passes']} (" + ", ".join(f"{p['awk']} {duration(p['seconds'])}" + pass_details(p, t) for p in passes) + ")"),
             (t["cpu"], f"{sum(p['cpu_user'] for p in passes):.1f} s {t['user']}, {sum(p['cpu_system'] for p in passes):.1f} s {t['system']}"),

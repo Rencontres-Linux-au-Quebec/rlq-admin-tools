@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.217.20261216.114011"
+readonly SCRIPT_VERSION="1.219.20261216.163028"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -474,7 +474,7 @@ modules_de_sonde() {
     return 0
 }
 
-# passe_lancer AWK NAME JOBS MODULE...: starts a pass in the background, in ITS OWN session (setsid: the terminal's
+# passe_lancer AWK NAME JOBS MODULE...: starts a pass in the background (with PASSE_NICE set: at a lower priority, nice -n PASSE_NICE), in ITS OWN session (setsid: the terminal's
 # Ctrl+C does not reach it, run-all's confirmation decides). Sets PASSE_PID and PASSE_SORTIE.
 passe_lancer() {
     local awk_passe="$1" nom="$2" jobs="$3"
@@ -485,7 +485,9 @@ passe_lancer() {
         lanceur=(python3 -W ignore "$TESTS_DIR/stats_runner.py" --run "${STATS_FICHIERS[-1]}" --jobs "$jobs" --history "$HISTORIQUE_DUREES")
     fi
     PASSE_SORTIE=$(mktemp)
-    (cd "$TESTS_DIR" && TEST_AWK="$awk_passe" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid ${ISOLE[@]+"${ISOLE[@]}"} "${lanceur[@]}" "$@" -v >"$PASSE_SORTIE" 2>&1) &
+    local -a priorite=()
+    if [[ -n "${PASSE_NICE:-}" ]] && command -v nice >/dev/null 2>&1; then priorite=(nice -n "$PASSE_NICE"); fi
+    (cd "$TESTS_DIR" && TEST_AWK="$awk_passe" TEST_SCRIPTS_DIR="$PROG_DIR" exec setsid ${ISOLE[@]+"${ISOLE[@]}"} ${priorite[@]+"${priorite[@]}"} "${lanceur[@]}" "$@" -v >"$PASSE_SORTIE" 2>&1) &
     PASSE_PID=$!
     JOB_PIDS+=("$PASSE_PID")
 }
@@ -593,17 +595,21 @@ PIDS_ANNEXES=(); SORTIES_ANNEXES=(); AWKS_ANNEXES=(); NOMS_ANNEXES=()
 if (( EN_MEME_TEMPS == 1 )); then
     modules_de_sonde "$CACHE_SONDE" || true
     MODULES_GARDES=("${MODULES_PASSE[@]}")
-    echo "  ${C_CYAN}[INFO]${C_RESET}  en même temps que $nom0 : passes $(for a in "${AWKS[@]:1}"; do n=$(basename "$a"); printf '%s ' "${n#awk-}"; done)($JOBS_ANNEXE tests en parallèle chacune, $N_MODULES_SONDE modules sur ${#MODULES[@]} ; liste de la dernière exécution : $CACHE_SONDE)"
+    echo "  ${C_CYAN}[INFO]${C_RESET}  en même temps que $nom0 : passes $(for a in "${AWKS[@]:1}"; do n=$(basename "$a"); printf '%s ' "${n#awk-}"; done)($JOBS_ANNEXE tests en parallèle chacune, priorité basse, $N_MODULES_SONDE modules sur ${#MODULES[@]} ; liste de la dernière exécution : $CACHE_SONDE)"
+    # 1.218: at a lower priority (nice 10): the first pass, with the tests that measure delays (app-log-live.py), keeps the processors;
+    # the other passes use the time it leaves free (its tests wait a lot). At the same priority, two of its delay tests failed on odoo-dev.
+    PASSE_NICE=10
     for a in "${AWKS[@]:1}"; do
         n=$(basename "$a"); n=${n#awk-}
         passe_lancer "$a" "$n" "$JOBS_ANNEXE" "${MODULES_GARDES[@]}"
         PIDS_ANNEXES+=("$PASSE_PID"); SORTIES_ANNEXES+=("$PASSE_SORTIE"); AWKS_ANNEXES+=("$a"); NOMS_ANNEXES+=("$n")
     done
+    PASSE_NICE=""
 fi
 
 passe_bilan "$PID0" "$SORTIE0" "${AWKS[0]}" "$nom0" 1
 if (( ${#AWKS[@]} > 1 )) && [[ -s "$SONDE_AWK_LOG" ]]; then
-    sort -u "$SONDE_AWK_LOG" > "$CACHE_SONDE.tmp" 2>/dev/null && mv -f "$CACHE_SONDE.tmp" "$CACHE_SONDE" 2>/dev/null || true
+    if sort -u "$SONDE_AWK_LOG" > "$CACHE_SONDE.tmp" 2>/dev/null; then mv -f "$CACHE_SONDE.tmp" "$CACHE_SONDE" 2>/dev/null || true; fi
 fi
 
 if (( EN_MEME_TEMPS == 1 )); then
@@ -727,12 +733,23 @@ titre "6) Contrôles du serveur réel, en lecture seule (${ENV_LABEL:-environnem
 # Checks SPECIFIC to the environment, done on THIS server (steps 1 to 4 test the code with simulated commands).
 # For information: the state of a server is not a defect of the code, so nothing here enters the verdict.
 controle_reel() {          # controle_reel LABEL COMMAND...: [OK]/[ATTN]/[FAIL] lines of the output, in a summary
-    local libelle="$1" sortie n_fail n_attn; shift
+    local libelle="$1" sortie n_fail n_attn ligne marque couleur; shift
     sortie=$(NGINX_TOOLS_INSTALL=no timeout --foreground 300 "$@" 2>&1 </dev/null) || true     # 1.213: software asked at startup
     n_fail=$(printf '%s\n' "$sortie" | grep -cE '^\s*(\x1b\[[0-9;]*m)?\[(FAIL|ÉCHEC)\]' || true)
     n_attn=$(printf '%s\n' "$sortie" | grep -cE '^\s*(\x1b\[[0-9;]*m)?\[ATTN\]' || true)
-    echo "  [INFO]  $libelle : $n_fail échecs, $n_attn avertissements sur ce serveur"
-    printf '%s\n' "$sortie" | grep -E '^\s*(\x1b\[[0-9;]*m)?\[(FAIL|ÉCHEC|ATTN)\]' | sed -n '1,8s/^/          /p'
+    echo "  ${C_CYAN}[INFO]${C_RESET}  $libelle : $n_fail échecs, $n_attn avertissements sur ce serveur"
+    # 1.219: the output of the program is read here, not on a terminal, so it has no colours: [FAIL] / [ÉCHEC] in red and [ATTN]
+    # in yellow, as in the other steps (C_RED and C_YELLOW are empty when the output of run-all.sh is redirected).
+    printf '%s\n' "$sortie" | grep -E '^\s*(\x1b\[[0-9;]*m)?\[(FAIL|ÉCHEC|ATTN)\]' | sed -e 's/\x1b\[[0-9;]*m//g' | sed -n '1,8s/^[[:space:]]*/          /p' \
+        | while IFS= read -r ligne; do
+              case "$ligne" in
+                  *"[FAIL]"*) marque="[FAIL]"; couleur="$C_RED" ;;
+                  *"[ÉCHEC]"*) marque="[ÉCHEC]"; couleur="$C_RED" ;;
+                  *"[ATTN]"*) marque="[ATTN]"; couleur="$C_YELLOW" ;;
+                  *) printf '%s\n' "$ligne"; continue ;;
+              esac
+              printf '%s\n' "${ligne/"$marque"/${couleur}${marque}${C_RESET}}"
+          done
 }
 case "$ENV_APP" in
     bbb)

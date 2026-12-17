@@ -38,6 +38,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.185.20261216.163028 - run-all.sh 1.219: colours of step 6
+
+- Title: [FAIL] in red and [ATTN] in yellow in the checks of the real server.
+- Reason for the request: request of the operator.
+- Changes: see run-all.sh 1.219.
+- Bugs fixed: see run-all.sh 1.219.
+- Guards and edge cases: see run-all.sh 1.219.
+- Checks performed: see run-all.sh 1.219.
+- Action required: none.
+
+### 1.184.20261216.162544 - Fixes of the run of 2026-12-16 at 15:58
+
+- Title: Fixes of the run of 2026-12-16 at 15:58.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 at 15:58 (first run with the passes at the same time).
+- Changes: run-all.sh 1.218, stats_runner.py 1.7, attack-daily-report.py 0.18, nginx-log-audit.sh 2.166.
+- Bugs fixed: see each program.
+- Guards and edge cases: see each program.
+- Checks performed: the failed modules again in sandbox.sh.
+- Action required: none.
+
 ### 1.183.20261216.154104 - attack-daily-report.py 0.17: starts again on Python 3.11 and older
 
 - Title: f-string syntax of Python 3.12 removed from attack-daily-report.py.
@@ -1026,6 +1046,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## attack-daily-report.py
+
+### 0.18.20261216.162544 - --daily-disable and --daily-enable in alphabetical order in the help
+
+- Title: --daily-disable and --daily-enable in alphabetical order in the help.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 at 15:58 (first run with the passes at the same time). test_options_de_l_aide_par_ordre_alphabetique and test_completions.test_fichiers_a_jour failed for this program.
+- Changes: parser: --daily-disable and --daily-enable declared before --days; completions/bash and completions/zsh regenerated.
+- Bugs fixed: symptom: in --help, the two options came after -h, --help. Diagnosis: added after the help option in 0.16. Fix: moved to their alphabetical place.
+- Guards and edge cases: none (order of the help only).
+- Checks performed: attack-daily-report.py --help; test_conventions.AideTriee, test_completions.
+- Action required: none.
 
 ### 0.17.20261216.154104 - Python 3.8 to 3.11: the program starts again (f-string of --daily-disable)
 
@@ -11775,6 +11805,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.166.20261216.162544 - English translations of the robot verdict notes of --investigate
+
+- Title: English translations of the robot verdict notes of --investigate.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 at 15:58 (first run with the passes at the same time). test_catalogue_de_chaque_programme_bash failed for this program (messages of 2.162 to 2.165).
+- Changes: lang/nginx-log-audit.en.po (4 entries: systematic sweep, robot signs only, bot_blocker.conf notes); nginx-tools-tests/test_scan_http429.py expects the format of 2.165 ('200 = 1'); SCRIPT_VERSION. The code is unchanged.
+- Bugs fixed: symptom: with --lang en, these notes stayed in French; test_periode_activite_dans_l_enquete still expected '200 : 1' after 2.165. Fix: entries added, test updated.
+- Guards and edge cases: none.
+- Checks performed: test_i18n.Catalogues, test_scan_http429 in sandbox.sh.
+- Action required: none.
+
 ### 2.165.20261216.152501 - HTTP code counts written with "=" in the activity by day
 
 - Title: the per-day HTTP code counts read "200 = 2266" instead of "200 : 2266".
@@ -15272,6 +15312,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## run-all.sh
 
+### 1.219.20261216.163028 - Step 6: [FAIL] in red and [ATTN] in yellow
+
+- Title: the lines of the checks of the real server (step 6) are coloured like the other steps.
+- Reason for the request: the operator asked that the [FAIL] lines of step 6 be red; they were printed without colour.
+- Changes: controle_reel: the colour codes of the program are removed, then [FAIL] and [ÉCHEC] get C_RED, [ATTN] C_YELLOW, and the summary line [INFO] C_CYAN.
+- Bugs fixed: symptom: the [FAIL] lines of app-health-check.py --target local (and apps/_bbb.py --summary) had no colour. Diagnosis: run-all.sh reads their output in a variable, not on a terminal, so the programs write no colour codes. Fix: run-all.sh colours the tags itself.
+- Guards and edge cases: no colour code when the output of run-all.sh is redirected (C_RED, C_YELLOW and C_CYAN are empty); a line already coloured by the program is cleaned first (no double code); at most 8 lines, as before; only the tag is coloured, the text stays plain.
+- Checks performed: bash -n, ShellCheck 0.11.0 (0 warning); controle_reel with a fake program, with and without colours (cat -v).
+- Action required: none.
+
+### 1.218.20261216.162544 - The gawk and BusyBox passes at a lower priority (nice 10); no more A && B || C
+
+- Title: The gawk and BusyBox passes at a lower priority (nice 10); no more A && B || C.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 at 15:58 (first run with the passes at the same time). Two delay tests of app-log-live.py failed in the mawk pass (they pass alone), and test_aucun_et_ou_risque reported line 606.
+- Changes: the passes started beside the first one run with nice -n 10 (PASSE_NICE in passe_lancer); the message says so (lang/run-all.en.po); the copy of the probe list is an if instead of 'sort && mv || true'.
+- Bugs fixed: symptom: with the three passes at the same priority, the mawk pass took 12 min 30 s instead of 10 min, and test_plus_d_activite_en_direct_puis_retour and test_recherche_de_l_ip_externe_ne_retient_pas_l_affichage missed their delays. Diagnosis: the processors were shared equally, while the mawk pass holds the tests that measure time. Fix: the first pass keeps the priority; the others use the time it leaves free while its tests wait.
+- Guards and edge cases: without nice (not installed), the passes run as in 1.217; the complementary pass and the sequential mode keep the normal priority.
+- Checks performed: bash -n, ShellCheck 0.11.0 (0 warning); test_conventions.MotifEtOu.
+- Action required: none.
+
 ### 1.217.20261216.114011 - --quick (mawk pass only); the gawk and BusyBox passes run at the same time as the mawk pass
 
 - Title: new option --quick (key QUICK); the other awk passes start at once, beside the first one, from the list of the modules that call awk kept from the last run.
@@ -15541,6 +15601,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## nginx-tools-tests/stats_runner.py
+
+### 1.7.20261216.162544 - The time of the tests is the real elapsed time when passes overlap
+
+- Title: The time of the tests is the real elapsed time when passes overlap.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-16 at 15:58 (first run with the passes at the same time). The summary said 'dont tests : 27 min 13 s' for a run of 13 min 33 s: the durations of passes running at the same time were added.
+- Changes: each pass file has 'ended' (time.time() at its end, both runners); report(): from the first start to the last end when every pass has it, the sum otherwise.
+- Bugs fixed: symptom: time of the tests longer than the whole run. Diagnosis: sum of overlapping passes. Fix: union of the periods.
+- Guards and edge cases: statistics files of older versions (no 'ended'): the sum, as before; each pass still shows its own duration.
+- Checks performed: ruff (F, E9).
+- Action required: none.
 
 ### 1.6.20261216.114011 - History of durations merged with the file as it is when saving
 

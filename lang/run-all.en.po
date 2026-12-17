@@ -446,3 +446,6 @@ msgstr " tests in parallel each, "
 
 msgid " ; liste de la dernière exécution : "
 msgstr "; list of the last run: "
+
+msgid " tests en parallèle chacune, priorité basse, "
+msgstr " tests in parallel each, low priority, "
