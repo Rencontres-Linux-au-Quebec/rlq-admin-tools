@@ -4,6 +4,7 @@ configuration (pare-feu), journal en fichier (logfile). Bibliothèques apps/_odo
 ENVIRONNEMENT = "commun"   # tous les serveurs
 import os
 import re
+import unittest
 
 from helpers import EnvTest, SCRIPTS_DIR
 
@@ -288,3 +289,43 @@ class MiseEnPlace(PareFeuSelonLaConfiguration):
         out = self.mise_a_jour()
         self.assertRegex(out, r"iptables : règles enregistrées \(netfilter-persistent\)|iptables-persistent installé et règles enregistrées")
         self.assertNotIn("mémoire seulement", out)
+
+
+class UnitesParDossier(unittest.TestCase):
+    """0.2 (repo): l'unité d'Odoo est trouvée par son dossier de travail (ERPLibre : erplibre.service, sous un autre utilisateur)."""
+
+    def setUp(self):
+        import sys
+        import tempfile
+        sys.path.insert(0, os.path.join(SCRIPTS_DIR, "apps"))
+        import _odoo_conf
+        self.oc = _odoo_conf
+        self.racine = tempfile.mkdtemp(prefix="test-rlq-unites-")
+        self.systemd = os.path.join(self.racine, "systemd")
+        os.makedirs(self.systemd)
+        self.dossier = os.path.join(self.racine, "home", "mathben", "git", "erplibre")
+        os.makedirs(self.dossier)
+        self.conf = os.path.join(self.dossier, "config.conf")
+        with open(self.conf, "w") as f:
+            f.write("[options]\n")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.racine, ignore_errors=True)
+
+    def ecrire_unite(self, nom, texte):
+        with open(os.path.join(self.systemd, nom), "w") as f:
+            f.write(texte)
+
+    def test_erplibre_trouve_par_son_dossier(self):
+        self.ecrire_unite("erplibre.service", f"[Unit]\nDescription=ERPLibre odoo 18\n[Service]\nUser=mathben\n"
+                          f"WorkingDirectory={self.dossier}\nExecStart={self.dossier}/run.sh\n")
+        self.assertIn("erplibre.service", self.oc.unites(self.conf, dossier=self.systemd))
+
+    def test_autre_dossier_ignore(self):
+        self.ecrire_unite("autre-odoo.service", "[Unit]\nDescription=Odoo\n[Service]\nUser=odoo\nWorkingDirectory=/opt/autre\n")
+        self.assertNotIn("autre-odoo.service", self.oc.unites(self.conf, dossier=self.systemd))
+
+    def test_unite_sans_odoo_ignoree(self):
+        self.ecrire_unite("sauvegarde.service", f"[Service]\nUser=mathben\nWorkingDirectory={self.dossier}\nExecStart=/bin/tar\n")
+        self.assertNotIn("sauvegarde.service", self.oc.unites(self.conf, dossier=self.systemd))

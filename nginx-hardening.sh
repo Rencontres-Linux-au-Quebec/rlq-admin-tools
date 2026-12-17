@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.173.20261217.102225"
+readonly SCRIPT_VERSION="2.174.20261217.141809"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -5462,7 +5462,17 @@ attack_droits_rapports() {
     else
         groupe=$(grep -E '^ODOO_HTML_GROUP=' /etc/default/attack-daily-report.conf 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)
         if [[ -z "$groupe" ]]; then
-            [[ -n "$ODOO_SERVICE" ]] && compte=$(systemctl show -p User --value "$ODOO_SERVICE" 2>/dev/null || true)
+            # 2.174: the unit of Odoo is ODOO_SERVICE, or the unit whose WorkingDirectory is the folder of ODOO_CONF (ERPLibre: erplibre.service).
+            local service="${ODOO_SERVICE:-}"
+            if [[ -z "$service" && -n "${ODOO_CONF:-}" ]]; then
+                service=$(for f in /etc/systemd/system/*.service; do
+                    [[ -f "$f" ]] || continue
+                    if [[ "$(grep -m1 '^WorkingDirectory=' "$f" | cut -d= -f2- | sed 's:/*$::')" == "$(dirname "$ODOO_CONF")" ]]; then
+                        basename "$f"; break
+                    fi
+                done)
+            fi
+            [[ -n "$service" ]] && compte=$(systemctl show -p User --value "$service" 2>/dev/null || true)
             groupe=$(id -gn "${compte:-odoo}" 2>/dev/null || true)
         fi
     fi

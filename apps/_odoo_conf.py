@@ -86,12 +86,41 @@ def valeur(chemin, cle):
     return trouve
 
 
-def unites(chemin):
-    """Unités systemd probables : db_user (ex. odoo-linux_meetup) puis nom du fichier de configuration, avec le suffixe .service."""
+SYSTEMD_DIR = "/etc/systemd/system"
+
+
+def unites_par_dossier(chemin, dossier=None):
+    """Unités systemd dont WorkingDirectory= est le dossier de la configuration (ex. /home/mathben/git/erplibre pour
+    /home/mathben/git/erplibre/config.conf) et qui mentionnent Odoo ou ERPLibre. Trouve erplibre.service, dont le nom ne suit
+    ni db_user ni le nom du fichier. Le dossier des unités est SYSTEMD_DIR par défaut."""
+    if not chemin:
+        return []
+    base = os.path.dirname(os.path.abspath(chemin)).rstrip("/")
+    trouves = []
+    for fichier in sorted(glob.glob(os.path.join(dossier or SYSTEMD_DIR, "*.service"))):
+        try:
+            with open(fichier, encoding="utf-8", errors="replace") as f:
+                texte = f.read()
+        except OSError:
+            continue
+        wd = re.search(r"(?m)^WorkingDirectory=(.+)$", texte)
+        if not wd or wd.group(1).strip().rstrip("/") != base:
+            continue
+        if re.search(r"(?im)^(Description|ExecStart)=.*(odoo|erplibre)", texte):
+            trouves.append(os.path.basename(fichier))
+    return trouves
+
+
+def unites(chemin, dossier=None):
+    """Unités systemd probables : db_user (ex. odoo-linux_meetup) puis nom du fichier de configuration, avec le suffixe .service ;
+    puis les unités dont le dossier de travail est celui de la configuration (unites_par_dossier)."""
     noms = []
     for nom in (valeur(chemin, "db_user"), os.path.basename(chemin)[:-5] if chemin.endswith(".conf") else ""):
         if nom and nom.lower() != "false" and nom + ".service" not in noms:
             noms.append(nom + ".service")
+    for unite in unites_par_dossier(chemin, dossier):
+        if unite not in noms:
+            noms.append(unite)
     return noms
 
 
