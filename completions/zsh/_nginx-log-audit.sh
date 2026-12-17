@@ -20,6 +20,8 @@ _arguments -s \
   '--compare[compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only]:file:_files' \
   '(-c --config)'{-c,--config}'[configuration file to read ALONE (otherwise - /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf; keys - APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESH]:file:_files' \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
+  '--coordination-ips[distinct addresses with the same tool (User-Agent) in one window from which --scan-coordination reports a group (default - 3)]:N:' \
+  '--coordination-window[width of the time window of --scan-coordination, in seconds (default - 60)]:S:' \
   '--details[with --stats - detail of each indicator]' \
   '--evidence[evidence for or against banning an IP and verdict, asking and banning nothing (read-only)]:IP:' \
   '--export-bans[export the manual bans (standard output by default)]:file:_files' \
@@ -44,6 +46,7 @@ _arguments -s \
   '--refresh[with --unban-check and --unban-recommended - run all the investigations again, without the table]' \
   '--report-err[print at the end an error report to copy and paste (program, version, server,]' \
   '--reverse[with --table - reverse the sort order failures, warnings); disables colours and interactive questions]' \
+  '--scan-coordination[scan of all the logs - one script tool shared by several addresses in one time window (no ban)]' \
   '--scan-http429[scan all the logs - addresses with many 429 or filter combinations, then full investigation (no ban, no question)]' \
   '--script-sweep[distinct script files (.php, .asp, .jsp, .cgi) not served from which the « script sweep » clue is retained (default - 10)]:N:' \
   '--sort[with --table - sort by score, date, ip or verdict (default - score)]' \

@@ -66,7 +66,7 @@ try:                    # line editing in prompts
 except ImportError:
     pass
 
-__version__ = "1.48.20261217.111536"
+__version__ = "1.49.20261217.160654"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]

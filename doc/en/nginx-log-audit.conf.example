@@ -30,6 +30,10 @@
 #BLOC_ENV_MIN=3
 # --bot-exempt-days (2.97): duration in days of an exemption from the refusal by User-Agent written by --bot-exempt or --verify-bots (0: no end)
 #BOT_EXEMPT_DAYS=30
+# --coordination-ips N: --scan-coordination, distinct addresses (not protected) with the same script-tool User-Agent in one window
+#COORDINATION_IPS=3
+# --coordination-window S: --scan-coordination, width of the time window, in seconds
+#COORDINATION_WINDOW=60
 # --f2b-repeat-bans (2.140): fail2ban bans of one address (fail2ban.log and rotations) from which the recidivism
 # adds 1 to the score of the investigation; never a sign of hostility on its own (0: never counted)
 #F2B_REPEAT_BANS=3
@@ -66,6 +70,8 @@
 #   --changelog           affiche le journal des modifications
 #   --compare [FICHIER]   compare les 24 dernières heures aux 24 précédentes (codes, blocages, IP, chemins), écrit dans FICHIER (mode 600) ; lecture seule
 #   --config-merge        Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+#   --coordination-ips N  with --scan-coordination: distinct addresses with the same script-tool User-Agent in one window (default: 3)
+#   --coordination-window S  with --scan-coordination: width of the window, in seconds (default: 60)
 #   --details             avec --stats : détail de chaque indicateur
 #   --evidence IP         preuves pour ou contre le bannissement d'une IP et verdict, sans rien demander ni bannir (lecture seule)
 #   --export-bans [FILE]  exporter les bannissements manuels (sortie standard par défaut)
@@ -82,6 +88,7 @@
 #   --refresh             with --unban-check and --unban-recommended: run all the investigations again, without the table
 #   --report-err          afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --reverse             with --table: reverse the sort order
+#   --scan-coordination   one pass over all the logs: groups of script-tool requests (same User-Agent, same window) from several addresses; report only
 #   --scan-http429        scan all the access logs: addresses with many 429 or filter combinations, then full investigation (no ban, no question)
 #   --sort KEY            with --table: sort by score, date, ip or verdict (default: score)
 #   --stats               statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)

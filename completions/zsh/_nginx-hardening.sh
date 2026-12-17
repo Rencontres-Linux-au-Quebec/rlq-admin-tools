@@ -5,7 +5,7 @@ _arguments -s \
   '--app[application behind nginx (profile apps/NAME.conf - odoo, bbb...); detected by default]:NAME:' \
   '--backup[with --rollback - backup to restore (default - the most recent; list - ls /var/backups/nginx-hardening/archives)]:NAME:' \
   '--badrequests-gate[with --update - the nginx-badrequests jail bans through nginx-log-audit.sh (action nginx-gate-ban), never directly (.bak copy first, fail2ban check); key BADREQUESTS_GATE]' \
-  '--cdn[CDN in front of the sites - none (default) or cloudflare (real address of the visitor from CF-Connecting-IP)]:NAME:' \
+  '--cdn[CDN in front of the sites - none (default), cloudflare (CF-Connecting-IP) or akamai (True-Client-IP, ranges in nginx/cdn/akamai-ips.txt)]:NAME:' \
   '--changelog[show the change log]' \
   '--check[check only (default behaviour)]' \
   '(-c --config)'{-c,--config}'[configuration file to read ALONE (default - /etc/default/nginx-hardening.conf then ~/.nginx-hardening.conf)]:file:_files' \

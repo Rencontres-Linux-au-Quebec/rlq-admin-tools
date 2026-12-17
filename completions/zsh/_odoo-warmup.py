@@ -18,6 +18,7 @@ _arguments -s \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \
   '--service[Odoo systemd unit for --install-service and --uninstall-service (default - the unit that runs the Odoo Python process, else SERVICE of the configuration)]:UNIT:' \
   '--site-languages[Site languages warmed up for every public page, comma- separated (default - fr,en,es; none - none). Key LANGS]:LIST:' \
+  '--start-timeout[With --install-service - TimeoutStartSec of the warm-up unit, written as a drop-in (default - 900 s, the units value without it). It must be at least the wait plus the delay - use it with a long --wai]:SECONDS:' \
   '--theme[Color theme - 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration f]:N:' \
   '--uninstall-service[Remove the warm-up unit installed by --install-service (and a former drop-in)]' \
   '--url[Odoo address (default - automatic detection from the Odoo configuration file and the listening Odoo processes, then http -//127.0.0.1 -8069 ; bypasses nginx)]:URL:' \

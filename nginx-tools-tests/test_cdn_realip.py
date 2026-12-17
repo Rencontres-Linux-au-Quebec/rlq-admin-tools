@@ -65,7 +65,7 @@ class CdnRealIp(unittest.TestCase):
         self.assertIn('--cdn) CDN="${2:-}"', script)                 # 2.73: suite sur plusieurs lignes (CDN_A_ENREGISTRER)
         self.assertIn('shift 2 ;;', script)
         self.assertIn("--cdn NOM", script)
-        self.assertIn('[[ "$CDN" != "none" && "$CDN" != "cloudflare" ]]', script)
+        self.assertIn('[[ "$CDN" != "none" && "$CDN" != "cloudflare"', script)      # 2.173: akamai accepted too (&& "$CDN" != "akamai")
 
 
 if __name__ == "__main__":

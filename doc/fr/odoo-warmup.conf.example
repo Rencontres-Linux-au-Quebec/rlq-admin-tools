@@ -57,6 +57,7 @@
 #   --config-merge    Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
 #   --report-err      Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --install-service Lancer le préchauffage après chaque démarrage de l'unité d'Odoo (fichier .d systemd, root)
+#   --start-timeout SECONDES  Avec --install-service : TimeoutStartSec de l'unité de préchauffage, écrit dans un drop-in (défaut : 900 s)
 #   --uninstall-service  Retirer le démarrage automatique installé par --install-service
 #   --verbose         Affiche chaque commande externe exécutée
 #   --version         affiche la version et quitte
