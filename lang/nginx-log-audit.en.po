@@ -4010,8 +4010,8 @@ msgstr "unreachable"
 msgid "pas de balise <loc>"
 msgstr "no <loc> tag"
 
-msgid " Aperçu de lien : "
-msgstr " Link preview: "
+msgid "[i] Aperçu de lien : "
+msgstr "[i] Link preview: "
 
 msgid " erreurs 404 non comptées (lien effacé ou tapé lettre par lettre dans un message)"
 msgstr " 404 errors not counted (link erased or typed letter by letter in a message)"
