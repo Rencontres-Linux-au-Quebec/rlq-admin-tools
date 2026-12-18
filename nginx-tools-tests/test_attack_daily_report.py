@@ -1025,7 +1025,7 @@ class RapportVersion022(unittest.TestCase):
         PROG.LANG = self.langue
 
     def test_sondes_localhost_non_comptees(self):
-        import tempfile, collections
+        import tempfile
         with tempfile.TemporaryDirectory() as dossier:
             journal = os.path.join(dossier, "access.log")
             ligne = '{ip} - - [16/Dec/2026:10:00:00 +0000] "GET /.env HTTP/1.1" 404 153 "-" "curl"\n'

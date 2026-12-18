@@ -1218,6 +1218,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.24.20261217.231653 - Ruff: unused import removed in test_attack_daily_report.py
+
+- Title: the unused `collections` import of a test is removed, so the ruff check of run-all.sh passes.
+- Reason: output of run-all.sh pasted by the administrator on 2026-12-17: `[ÉCHEC] ruff` on `nginx-tools-tests/test_attack_daily_report.py:1028`, F401 `collections` imported but unused.
+- Changes:
+  - nginx-tools-tests/test_attack_daily_report.py: `import tempfile, collections` becomes `import tempfile` in test_sondes_localhost_non_comptees. Nothing else changes.
+  - attack-daily-report.py: version 0.24 (no functional change).
+- Bugs fixed:
+  - symptom: step 3 of run-all.sh reports one F401 error.
+  - diagnosis: the test imports `collections` and never uses it. ruff `--select E9,F` flags it.
+  - fix: remove the name from the import.
+- Guards and edge cases: only the import is removed. The test body does not reference `collections`, checked with grep.
+- Checks performed: the exact command of run-all.sh step 3 (`ruff check --select E9,F --target-version py38`) on attack-daily-report.py and nginx-tools-tests/*.py: no error after the fix.
+- Action required: none.
+
 ### 0.23.20261217.213556 - attack-daily-report.py: download button and documentation link moved to the Odoo viewer, days in the period
 
 - Title: the save button and the documentation link leave the HTML page, and the metadata of the page gives the number of days of the period.
