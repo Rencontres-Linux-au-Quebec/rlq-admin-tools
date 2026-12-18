@@ -148,7 +148,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.172.20261218.080625"
+readonly SCRIPT_VERSION="2.173.20261218.182634"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3081,6 +3081,19 @@ scan_ips() {
     function is_script(l) {
         return (l ~ /^(curl|wget|python-requests|python-httpx|python-urllib|go-http-client|aiohttp|scrapy|okhttp|libwww-perl|node-fetch|axios|java\/|php\/|ruby|httpclient|apache-httpclient)/ || l ~ /(^| )python\/[0-9]/)
     }
+    # 2.173: step of a LINK PREVIEW WALK (same rule as app-log-live.py 1.206): a person erases or types a link in a message (LinkedIn, Telegram...) and
+    # the preview robot asks every intermediate URL, several per second, nearly all in 404. True when one of the last 3 URLs of the same address, less than
+    # 10 s before, differs only by its last 1 or 2 characters. Not a "/" alone, nor digits added (/page-1, /page-10: an enumeration). Never for a secret file.
+    function preview_step(ip, p, sec,   i, o, s, g, x) {
+        for (i = pvn[ip]; i > pvn[ip] - 3 && i > 0; i--) {
+            if (sec - pvs[ip SUBSEP i] > 10 || sec < pvs[ip SUBSEP i]) continue
+            o = pvp[ip SUBSEP i]
+            if (length(o) < length(p)) { s = o; g = p } else { s = p; g = o }
+            x = substr(g, length(s) + 1)
+            if (x != "" && length(x) <= 2 && x !~ /^\/+$/ && !(length(p) > length(o) && x ~ /^[0-9]+$/) && substr(g, 1, length(s)) == s) return 1
+        }
+        return 0
+    }
     BEGIN { static_re = ENVIRON["STATIC_RE"]; sens_re = ENVIRON["SENSITIVE_RE"] }
     {
         split($1, a, " "); ip = a[1]
@@ -3091,9 +3104,14 @@ scan_ips() {
         split($3, st, " "); code = st[1]
         ua = $6; l = tolower(ua)
         total[ip]++; sc[ip SUBSEP code]++; uac[ip SUBSEP ua]++; urlc[ip SUBSEP substr(path, 1, 100)]++
+        pvq = path; sub(/[?#].*$/, "", pvq); pvt = substr(t, 13, 2) * 3600 + substr(t, 16, 2) * 60 + substr(t, 19, 2)      # 2.173
+        walk = (code == 404 && path !~ sens_re && preview_step(ip, pvq, pvt))
+        if (walk) npv[ip]++
+        pvn[ip]++; pvp[ip SUBSEP pvn[ip]] = pvq; pvs[ip SUBSEP pvn[ip]] = pvt
+        if (pvn[ip] > 3) { delete pvp[ip SUBSEP (pvn[ip] - 3)]; delete pvs[ip SUBSEP (pvn[ip] - 3)] }
         # 2.52: a page prefetched by the service worker (Referer ".../service-worker.js") is not a human reading
         # pages one after the other: it does not count toward the burst (the requests still count in the totals).
-        if (path !~ static_re && $4 !~ /\/service-worker\.js(\?|$)/) {
+        if (!walk && path !~ static_re && $4 !~ /\/service-worker\.js(\?|$)/) {
             k = ip SUBSEP bucket SUBSEP path
             if (!(k in seenp)) { seenp[k] = 1; kb = ip SUBSEP bucket; pc[kb]++
                 if (pc[kb] > maxp[ip]) { maxp[ip] = pc[kb]; maxb[ip] = bucket } }
@@ -3104,9 +3122,9 @@ scan_ips() {
         if (f != "" && index("|" fams[ip] "|", "|" f "|") == 0) { fams[ip] = (fams[ip] == "" ? f : fams[ip] "|" f); nf[ip]++ }
         # 2.100: a 404 on a static file of Odoo (icon of a module listed in Apps but missing on the disk, deleted image, old bundle) is what a
         # browser gets in normal use (2026-11-22: an internal user opening Apps, 40 icons in 404 in 2 s): not an error of the visitor
-        if (code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
+        if (!walk && code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
         # 2.171: errors on malformed URLs (encoded quotes, HTML in the path): produced by a robot or a broken link, not counted as hostility
-        if (code ~ /^[45]/ && code != 429 && path ~ /%22|%3[cC]|%3[eE]|http:\//) nmal[ip]++
+        if (!walk && code ~ /^[45]/ && code != 429 && path ~ /%22|%3[cC]|%3[eE]|http:\//) nmal[ip]++
         if (path ~ sens_re) { nprobe[ip]++; if (nprobe[ip] <= 3) probes[ip] = probes[ip] (probes[ip] == "" ? "" : ", ") path }
         # 2.102: SENDINGS of the account forms (password reset, sign-up: each one makes Odoo write an e-mail or create an account; the display
         # in GET is not counted) and combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b: Odoo computes each one).
@@ -3125,9 +3143,9 @@ scan_ips() {
             if (nprobe[ip] >= 3) s++
             if (nerr[ip] >= 20 && nerr[ip] * 2 >= total[ip]) s++
             if (only == "" && s < minp) continue
-            printf "%d\037%s\037%d\037%d\037%s\037%d\037%d\037%d\037%s\037%d\037%d\037%s\037%s\037%s\037%s\037%d\037%d\037%d\n", s, ip, total[ip], maxp[ip] + 0, maxb[ip],
+            printf "%d\037%s\037%d\037%d\037%s\037%d\037%d\037%d\037%s\037%d\037%d\037%s\037%s\037%s\037%s\037%d\037%d\037%d\037%d\n", s, ip, total[ip], maxp[ip] + 0, maxb[ip],
                 nscript[ip] + 0, nbrowser[ip] + 0, nf[ip] + 0, fams[ip], nerr[ip] + 0, nprobe[ip] + 0, codes[ip], uas[ip], probes[ip], urls[ip],
-                nform[ip] + 0, nfacet[ip] + 0, nmal[ip] + 0
+                nform[ip] + 0, nfacet[ip] + 0, nmal[ip] + 0, npv[ip] + 0
         }
     }' "$file" | sort -t$'\037' -k1,1nr -k3,3nr
 }
@@ -3311,8 +3329,8 @@ plan_site_lire() {
 }
 investigate_and_propose() {
     local rec="$1" src="$2" scope="${3:-dans la fenêtre analysée}"
-    local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet nmal
-    IFS=$'\037' read -r _ ip total maxp maxb nscript nbrowser nf fams nerr nprobe codes uas probes urls nform nfacet nmal <<< "$rec"
+    local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet nmal npreview
+    IFS=$'\037' read -r _ ip total maxp maxb nscript nbrowser nf fams nerr nprobe codes uas probes urls nform nfacet nmal npreview <<< "$rec"
     nform=${nform:-0}; nfacet=${nfacet:-0}; nmal=${nmal:-0}
     # The address investigated is remembered: every check below must still work on it (see the coherence check before the
     # DNS lines at the end of this function).
@@ -3501,6 +3519,7 @@ investigate_and_propose() {
     nerr_hostile=$(( nerr - n429 - nmal )); (( nerr_hostile < 0 )) && nerr_hostile=0
     if (( nerr_hostile >= 20 && nerr_hostile * 2 >= total )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nerr_hostile erreurs sur $total requêtes (hors 429)"); echo "      $ok Taux d'erreurs élevé : $nerr_hostile/$total (4xx/5xx/444, hors 429)"
     else echo "      $no Taux d'erreurs : $nerr_hostile/$total (hors 429)"; fi
+    if (( ${npreview:-0} > 0 )); then echo "      [i] Aperçu de lien : $npreview erreurs 404 non comptées (lien effacé ou tapé lettre par lettre dans un message)"; fi
     # 2.171: errors on malformed URLs are shown apart: they come from a robot that builds such paths, or from a broken link
     if (( nmal > 0 )); then
         echo "      [i] URL mal formées (%22 ou HTML dans le chemin) : $nmal requête(s) en erreur, non comptées comme hostilité"

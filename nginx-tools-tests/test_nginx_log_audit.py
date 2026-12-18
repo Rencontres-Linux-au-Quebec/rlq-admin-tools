@@ -1111,6 +1111,38 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("Bannissement JUSTIFIÉ", bloc)
         self.assertNotIn("Réévaluation impossible", bloc)
 
+    LINKEDIN = "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)"
+
+    def _score_of(self, ip):
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+        found = re.search(r"Score (?:d'indices )?:? ?(\d)/7", out)
+        self.assertIsNotNone(found, out)
+        return int(found.group(1)), out
+
+    def test_2173_link_erased_letter_by_letter_is_never_a_sign(self):
+        """2.173: a person erases the end of a link in a LinkedIn message: the preview robot asks every shorter URL (404, several per second)."""
+        link = "/event/diner-linux-a-vaudreuil-19-decembre-2026-124/register"
+        self.add(acc("198.51.100.81", "18/Dec/2026", "18:15:40", link, 200, self.LINKEDIN),
+                 *(acc("198.51.100.81", "18/Dec/2026", f"18:15:{40 + n // 5:02d}", link[:-n], 404, self.LINKEDIN) for n in range(1, 41)))
+        score, out = self._score_of("198.51.100.81")
+        self.assertEqual(score, 0, out)
+        self.assertIn("Aperçu de lien : 40 ", out)
+
+    def test_2173_a_real_sweep_still_counts(self):
+        self.add(*(acc("198.51.100.82", "18/Dec/2026", f"18:15:{40 + n // 5:02d}", f"/{n * 7919 % 10007}/page", 404) for n in range(1, 41)))
+        score, out = self._score_of("198.51.100.82")
+        self.assertGreaterEqual(score, 2, out)
+        self.assertNotIn("Aperçu de lien", out)
+        self.add(*(acc("198.51.100.84", "18/Dec/2026", "18:15:40", f"/page-{n}", 404) for n in sorted(range(40), key=str)))      # /page-1, /page-10, /page-11: an enumeration
+        score, out = self._score_of("198.51.100.84")
+        self.assertGreaterEqual(score, 2, out)
+        self.assertNotIn("Aperçu de lien", out)
+        # secret files asked letter by letter are not a preview
+        self.add(*(acc("198.51.100.83", "18/Dec/2026", "18:16:00", "/.env.backup"[:n], 404) for n in range(5, 13)))
+        score, out = self._score_of("198.51.100.83")
+        self.assertNotIn("Aperçu de lien : 8", out)
+        self.assertGreaterEqual(score, 1, out)
+
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_unban_check_une_seule_rafale_suit_le_verdict_de_investigate(self):
         """2.85 : une seule rafale de pages, sans signe fort : --unban-check donne le verdict de --investigate (LEVER LE BANNISSEMENT),

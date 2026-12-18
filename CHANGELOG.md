@@ -12518,6 +12518,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.173.20261218.182634 - Link previews (LinkedIn, Telegram...) never lead to a ban
+
+- Title: the 404 errors of a link preview are never counted against an address.
+- Reason: request of the administrator on 2026-12-18: he erased the end of a link letter by letter in a LinkedIn comment; the robot of LinkedIn asked each shorter URL (seven 404 in one second). Such an address must not be banned.
+- Changes: nginx-log-audit.sh: preview_step() in scan_ips(): a 404 that differs by its last 1 or 2 characters from one of the last 3 URLs asked by the same address, less than 10 s before, is left out of the burst and of the error rate; the investigation shows "Link preview: N". lang/nginx-log-audit.en.po; nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: 40 letters erased gave a score of 2 out of 7 (burst, error rate), one point below the ban; a preview robot hosted in a cloud would have reached 3. Diagnosis: only app-log-live.py (1.206) knew this case. Fix: same rule here.
+- Guards and edge cases: the first 404 of a walk still counts as one error; a secret file (.env...) is never a preview; a real sweep counts as before, numbered pages included (/page-1, /page-10); the name of the robot is not used, since it can be copied.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 2.172.20261218.080625 - Sitemap check in --investigate
 
 - Title: --investigate reads the sitemap of the site and says whether it lists malformed URLs.
