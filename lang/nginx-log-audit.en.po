@@ -3979,3 +3979,33 @@ msgstr " requests ; "
 
 msgid "  --scan-coordination          scan de tous les journaux : outil de script commun à plusieurs adresses dans une même fenêtre de temps (aucun bannissement)"
 msgstr "  --scan-coordination          scan of all the logs: one script tool shared by several addresses in one time window (no ban)"
+
+msgid "      [i] URL mal formées (%22 ou HTML dans le chemin) : "
+msgstr "      [i] Malformed URLs (%22 or HTML in the path): "
+
+msgid " requête(s) en erreur, non comptées comme hostilité"
+msgstr " request(s) in error, not counted as hostility"
+
+msgid "      [i] Plan du site (sitemap.xml) : aucune URL mal formée sur "
+msgstr "      [i] Site map (sitemap.xml): no malformed URL out of "
+
+msgid "      [i] Plan du site (sitemap.xml) : non lisible ("
+msgstr "      [i] Site map (sitemap.xml): unreadable ("
+
+msgid "      [i] Plan du site (sitemap.xml) : "
+msgstr "      [i] Site map (sitemap.xml): "
+
+msgid " URL mal formée(s) sur "
+msgstr " malformed URL(s) out of "
+
+msgid "      [i] Les URL mal formées figurent dans le plan du site : elles existent donc côté site, pas seulement chez le robot"
+msgstr "      [i] The malformed URLs are listed in the site map: they exist on the site, not only in the robot's requests"
+
+msgid "pas de nom de domaine"
+msgstr "no domain name"
+
+msgid "injoignable"
+msgstr "unreachable"
+
+msgid "pas de balise <loc>"
+msgstr "no <loc> tag"
