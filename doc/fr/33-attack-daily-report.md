@@ -109,7 +109,7 @@ En CSV, les recommandations vont sur l'erreur standard pour que la sortie reste 
 
 ## Rapport dans Odoo (--html-odoo)
 
-`--html-odoo` (ou `HTML_ODOO=yes`) écrit aussi la page HTML du rapport dans `/var/lib/attack-daily-report/` (clé `HTML_DIR`), sous le nom `AAAA-MM-JJ_HHMMSS_serveur.html`. Le module `rlq_attack_report` du dépôt rlq-odoo-addons lit ce dossier et montre les rapports dans **Paramètres > RLQ > Rapport d'attaques** : la date et l'heure de génération, le serveur, la période et le nombre de valeurs anormales, avec une liste pour choisir le rapport (le plus récent par défaut). La page s'affiche dans un cadre isolé.
+`--html-odoo` (ou `HTML_ODOO=yes`) écrit aussi la page HTML du rapport dans `/var/lib/attack-daily-report/` (clé `HTML_DIR`), sous le nom `NetworkAttacks-SERVEUR-AAAAMM.html` (un fichier par mois, réécrit à 23:59 : le mois en cours jusqu'à ce jour). Le module `rlq_attack_report` du dépôt rlq-odoo-addons lit ce dossier et montre les rapports dans **Paramètres > RLQ > Rapport d'attaques** : la date et l'heure de génération, le serveur, la période et le nombre de valeurs anormales, avec une liste pour choisir le rapport (le plus récent par défaut). La page s'affiche dans un cadre isolé.
 
 Il n'y a ni identifiant ni clé d'API : le dossier appartient à root avec le groupe du compte qui fait tourner Odoo (mode 750, fichiers 640). Odoo lit les rapports, il ne peut pas les changer. Le groupe est trouvé par l'unité systemd d'Odoo (`ODOO_HTML_GROUP` pour l'imposer). Les 60 dernières pages de chaque serveur sont conservées (`ODOO_HTML_KEEP`). Il faut lancer le programme en root, dans le conteneur d'Odoo. Un échec (pas root, groupe introuvable, écriture impossible) est expliqué et donne le code de sortie 1 ; le rapport est quand même affiché.
 
@@ -138,11 +138,11 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `--details` | format texte : adresses principales de chaque jour |
 | `--format FORMAT` | `text`, `csv`, `json` ou `html` |
 | `-h, --help` | affiche l'aide |
-| `--hourly` | une ligne par heure sur les 24 dernières heures, journaux nginx seulement (voir « Rapport horaire ») |
-| `--hourly-disable` | arrête et supprime le rapport horaire automatique (minuterie systemd), root requis |
-| `--daily-enable` | installe la minuterie systemd qui écrit chaque jour à 23:59 la page HTML du jour pour Odoo, root requis |
-| `--daily-disable` | arrête et supprime la minuterie du rapport quotidien, root requis |
-| `--hourly-enable` | installe la minuterie systemd du rapport horaire, une fois par heure, root requis |
+| `--hourly` | une ligne par heure, depuis minuit, journaux nginx seulement (voir « Rapport horaire ») |
+| `--disable-hourly` | arrête et supprime le rapport horaire automatique (minuterie systemd), root requis |
+| `--enable-daily` | installe la minuterie systemd qui écrit chaque jour à 23:59 la page HTML du jour pour Odoo, root requis |
+| `--disable-daily` | arrête et supprime la minuterie du rapport quotidien, root requis |
+| `--enable-hourly` | installe la minuterie systemd du rapport horaire, une fois par heure, root requis |
 | `--html-odoo` | écrit aussi la page HTML pour Odoo dans `HTML_DIR` : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
 | `--menu` | menu des opérations courantes (si `dialog` est installé) |
@@ -156,7 +156,7 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 
 ## Rapport horaire (--hourly)
 
-`--hourly` produit **une ligne par heure** sur les 24 dernières heures (la dernière heure incluse), à partir des journaux nginx. Il sert à valider vite les valeurs : une heure d'attaque se voit sur quelques fichiers de journal.
+`--hourly` produit **une ligne par heure**, depuis minuit jusqu'à l'heure en cours, à partir des journaux nginx. Il sert à valider vite les valeurs : une heure d'attaque se voit sur quelques fichiers de journal.
 
 - Seules les colonnes nginx sont présentes : `<app>.requests`, `<app>.nginx_sqli`, `<app>.nginx_blocked`, `<app>.app`, `<app>.sqli`, `<app>.sqli_app`, `<app>.probes` et leurs colonnes `_ip`. Les autres sources (fail2ban, bannissements, SSH, PostgreSQL, pare-feu, alertes) ne sont lues que par jour : elles n'apparaissent pas dans ce rapport.
 - `--days`, `--report-relative` et `--advise` ne s'appliquent pas ; `--hourly` et `--advise` ensemble donnent une erreur.
@@ -167,14 +167,14 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 Le rapport n'est produit automatiquement que si vous l'activez. Deux commandes, lancées en root, gèrent la minuterie systemd :
 
 ```bash
-sudo attack-daily-report.py --daily-enable      # installe la minuterie : une page HTML par jour à 23:59
-sudo attack-daily-report.py --hourly-enable     # installe la minuterie : un rapport par heure
-sudo attack-daily-report.py --hourly-disable    # arrête la minuterie et supprime ses fichiers d'unité
+sudo attack-daily-report.py --enable-daily      # installe la minuterie : la page HTML du mois, réécrite chaque jour à 23:59
+sudo attack-daily-report.py --enable-hourly     # installe la minuterie : le rapport du jour, réécrit chaque heure
+sudo attack-daily-report.py --disable-hourly    # arrête la minuterie et supprime ses fichiers d'unité
 ```
 
-`--daily-enable` écrit `/etc/systemd/system/attack-daily-report-daily.service` et `.timer` (`OnCalendar=*-*-* 23:59:00`, heure locale de la machine, `Persistent=true` : un rattrapage au démarrage si la machine était éteinte). Chaque soir, le service exécute `attack-daily-report.py --format html --html-odoo` : la page du jour (de 00:00 à l'heure du passage) est écrite dans `HTML_DIR`, et la page du jour est donc complète dans Odoo. `--daily-disable` arrête la minuterie et supprime les deux fichiers.
+`--enable-daily` écrit `/etc/systemd/system/attack-daily-report-daily.service` et `.timer` (`OnCalendar=*-*-* 23:59:00`, heure locale de la machine, `Persistent=true` : un rattrapage au démarrage si la machine était éteinte). Chaque soir, le service exécute `attack-daily-report.py --format html --html-odoo` : la page du jour (de 00:00 à l'heure du passage) est écrite dans `HTML_DIR`, et la page du jour est donc complète dans Odoo. `--disable-daily` arrête la minuterie et supprime les deux fichiers.
 
-`--hourly-enable` écrit `/etc/systemd/system/attack-daily-report-hourly.service` et `.timer`, avec le chemin absolu du programme qui l'exécute, crée le dossier `/var/lib/attack-daily-report/hourly` (mode 750), puis active la minuterie. Chaque heure, un fichier `rapport-AAAAMMJJ_HH.html` est ajouté à ce dossier. `--hourly-disable` arrête la minuterie et supprime les deux fichiers ; les rapports déjà écrits sont conservés. Le programme ne supprime pas les anciens rapports : une rotation reste à mettre en place.
+`--enable-hourly` écrit `/etc/systemd/system/attack-daily-report-hourly.service` et `.timer`, avec le chemin absolu du programme qui l'exécute, crée le dossier `/var/lib/attack-daily-report/hourly` (mode 750), puis active la minuterie. Chaque heure, un fichier `rapport-AAAAMMJJ_HH.html` est ajouté à ce dossier. `--disable-hourly` arrête la minuterie et supprime les deux fichiers ; les rapports déjà écrits sont conservés. Le programme ne supprime pas les anciens rapports : une rotation reste à mettre en place.
 
 ## Limites connues
 
@@ -185,3 +185,18 @@ sudo attack-daily-report.py --hourly-disable    # arrête la minuterie et suppri
 - Les recommandations se fondent sur ce serveur seulement. Pour tous les serveurs, lancez le programme sur chacun.
 - La recherche DNS inverse des adresses bannies passe par le résolveur du serveur : une adresse sans nom n'est pas classée.
 - Sur la sortie standard, le format `csv` ou `json` commence par la ligne de version si la configuration (et non la ligne de commande) choisit ce format : utilisez `--output` dans ce cas.
+
+## Noms des fichiers HTML (0.24)
+
+Le dossier `/var/lib/attack-daily-report/` contient peu de fichiers : chaque page est réécrite à la place de la précédente.
+
+| Fichier | Dossier | Contenu | Mise à jour |
+|---|---|---|---|
+| `NetworkAttacks-SERVEUR-AAAAMMJJ.html` | `/var/lib/attack-daily-report/hourly/` | le jour en cours, une ligne par heure, depuis minuit | chaque heure (minuterie `--enable-hourly`, à xx:59) |
+| `NetworkAttacks-SERVEUR-AAAAMM.html` | `/var/lib/attack-daily-report/` | le mois en cours, un jour par ligne, jusqu'à aujourd'hui | chaque jour à 23:59 (minuterie `--enable-daily`) |
+
+`SERVEUR` est le nom de la machine (lettres, chiffres, points et tirets). Un fichier est remplacé à chaque passage, il n'en est pas ajouté un nouveau. Les anciens noms (`AAAA-MM-JJ_HHMMSS_serveur.html` et `rapport-AAAAMMJJ_HH.html`) ne sont plus lus par le module Odoo ; supprimez-les à la main quand ils ne servent plus.
+
+Après une mise à jour du programme, relancez `--enable-hourly` et `--enable-daily` (root) : cela réécrit les unités systemd, dont la commande de la minuterie horaire a changé.
+
+Pour le fichier horaire, `--output` accepte un dossier : `attack-daily-report.py --hourly --format html --output /var/lib/attack-daily-report/hourly/` écrit `NetworkAttacks-SERVEUR-AAAAMMJJ.html` dans ce dossier.

@@ -678,15 +678,18 @@ class PagePourOdoo(Base):
         nom, gid = self.groupe()
         dossier = os.path.join(self.racine, "var-lib", "attack-daily-report")
         valeurs = {"HTML_DIR": dossier, "ODOO_HTML_GROUP": nom, "ODOO_HTML_KEEP": "2"}
-        for heure in ("10", "11", "12"):
+        for heure in ("10", "11", "12"):                                            # 0.24: one file per month, rewritten
             ok, message = PROG.publish_html_dir("<html>" + heure + "</html>", self.rapport(f"2026-12-14T{heure}:00:00-05:00"), valeurs)
             self.assertTrue(ok, message)
         self.ecrire("var-lib/attack-daily-report/notes.txt", "x")                       # never touched
-        self.ecrire("var-lib/attack-daily-report/2026-12-01_100000_bbb.html", "x")    # another server: not counted
+        self.ecrire("var-lib/attack-daily-report/NetworkAttacks-bbb-202612.html", "x")  # another server: not counted
+        self.ecrire("var-lib/attack-daily-report/NetworkAttacks-odoo18-202510.html", "x")
+        self.ecrire("var-lib/attack-daily-report/NetworkAttacks-odoo18-202511.html", "x")
         PROG.publish_html_dir("<html>13</html>", self.rapport("2026-12-14T13:00:00-05:00"), valeurs)
-        self.assertEqual(sorted(os.listdir(dossier)), ["2026-12-01_100000_bbb.html", "2026-12-14_120000_odoo18.html",
-                                                        "2026-12-14_130000_odoo18.html", "notes.txt"])
-        etat = os.stat(os.path.join(dossier, "2026-12-14_130000_odoo18.html"))
+        self.assertEqual(sorted(os.listdir(dossier)), ["NetworkAttacks-bbb-202612.html", "NetworkAttacks-odoo18-202511.html",
+                                                        "NetworkAttacks-odoo18-202612.html", "notes.txt"])
+        self.assertEqual(open(os.path.join(dossier, "NetworkAttacks-odoo18-202612.html"), encoding="utf-8").read(), "<html>13</html>")
+        etat = os.stat(os.path.join(dossier, "NetworkAttacks-odoo18-202612.html"))
         self.assertEqual((etat.st_uid, etat.st_gid, oct(etat.st_mode & 0o777)), (0, gid, "0o640"))
         etat = os.stat(dossier)
         self.assertEqual((etat.st_gid, oct(etat.st_mode & 0o777)), (gid, "0o750"))
@@ -711,7 +714,7 @@ class PagePourOdoo(Base):
     def test_date_de_generation_lisible(self):
         rapport = self.rapport()
         self.assertNotIn("genere le 2026-12-14T15", PROG.render_html(rapport))
-        self.assertIn(":46:02", PROG.render_text(rapport, False))
+        self.assertIn("generated on 2026-12-14 15:46", PROG.render_text(rapport, False))     # 0.24: to the minute
 
 
 class PeriodeEtAValider(Base):
@@ -851,8 +854,8 @@ class MinuterieHoraire(Base):
         ok, message = PROG.hourly_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
         self.assertTrue(ok, message)
         service = open(os.path.join(self.systemd, "attack-daily-report-hourly.service"), encoding="utf-8").read()
-        self.assertIn("exec /opt/outils/attack-daily-report.py --hourly --format html", service)
-        self.assertIn("rapport-$(date +%%Y%%m%%d_%%H).html", service)            # systemd ecrit %% pour un % : doubles dans le fichier
+        self.assertIn("ExecStart=/opt/outils/attack-daily-report.py --hourly --format html --output \"", service)
+        self.assertNotIn("rapport-", service)                                   # 0.24: NetworkAttacks-HOTE-AAAAMMJJ.html, nom donne par le programme
         timer = open(os.path.join(self.systemd, "attack-daily-report-hourly.timer"), encoding="utf-8").read()
         self.assertIn("OnCalendar=hourly", timer)
         self.assertIn(("enable", "--now", "attack-daily-report-hourly.timer"), self.appels)
@@ -877,8 +880,8 @@ class MinuterieHoraire(Base):
 
     def test_options_hourly_enable_disable(self):
         args = PROG.build_parser(["--hourly-enable"]).parse_args(["--hourly-enable"])
-        self.assertTrue(args.hourly_enable)
-        self.assertFalse(args.hourly_disable)
+        self.assertTrue(args.enable_hourly)
+        self.assertFalse(args.disable_hourly)
 
 
 class GroupeOdooDuDossierHoraire(MinuterieHoraire):
@@ -1064,3 +1067,28 @@ class RapportVersion022(unittest.TestCase):
         self.assertIn("2026-12-04 -> 2026-12-07 (4 jours civils", PROG.period_text(rapport))
         rapport["window"] = {"mode": "relative", "since": "2026-12-04 10:00"}
         self.assertIn("(4 jours)", PROG.period_text(rapport))
+
+
+class NomsDeFichiers024(unittest.TestCase):
+    """0.24: un fichier horaire par jour (NetworkAttacks-HOTE-AAAAMMJJ.html) et un fichier quotidien par mois (NetworkAttacks-HOTE-AAAAMM.html)."""
+
+    def rapport(self, genere):
+        return {"host": "odoo 18.local", "generated": genere, "rows": [], "columns": []}
+
+    def test_dossier_donne_en_sortie_nomme_le_fichier_horaire_du_jour(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = PROG.output_file(dossier + os.sep, self.rapport("2026-12-17T08:59:00-05:00"), True)
+            self.assertEqual(chemin, os.path.join(dossier, "NetworkAttacks-odoo-18.local-20261217.html"))
+
+    def test_dossier_donne_en_sortie_nomme_le_fichier_quotidien_du_mois(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = PROG.output_file(dossier, self.rapport("2026-12-17T23:59:00-05:00"), False)
+            self.assertEqual(chemin, os.path.join(dossier, "NetworkAttacks-odoo-18.local-202612.html"))
+
+    def test_fichier_donne_en_sortie_inchange(self):
+        self.assertEqual(PROG.output_file("/tmp/mon-rapport.html", self.rapport("2026-12-17T08:00:00-05:00"), True), "/tmp/mon-rapport.html")
+        self.assertIsNone(PROG.output_file(None, self.rapport("2026-12-17T08:00:00-05:00"), True))
+
+    def test_date_au_long_a_la_minute(self):
+        self.assertEqual(PROG.human_time("2026-12-17T08:00:12-05:00")[:16], "2026-12-17 08:00")
+        self.assertNotIn("EST", PROG.human_time("2026-12-17T08:00:12-05:00"))

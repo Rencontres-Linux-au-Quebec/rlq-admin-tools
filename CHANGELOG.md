@@ -1218,6 +1218,23 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.25.20261218.071650 - attack-daily-report.py: NetworkAttacks file names, one file per day (hourly) and per month (daily); timer options --enable-daily, --enable-hourly, --disable-daily, --disable-hourly
+
+- Title: the HTML pages get fixed names rewritten in place, and the timer options are renamed, verb first.
+- Reason for the request: the folder had one file per hour and per day. The administrator asked for NetworkAttacks-HOST-AAAAMMJJ.html (hourly) and NetworkAttacks-HOST-AAAAMM.html (daily), and for --enable-X / --disable-X options like the other programs.
+- Detail of the changes:
+  - Names: hourly_units writes its page with --output on the folder; output_file() builds the name from the server (host_label) and the date when --output names a folder; publish_html_dir writes one file per month and prunes the old ones of the server (ODOO_HTML_KEEP).
+  - Hourly report: from midnight to the current hour (at most 24 rows); period text and help follow. Daily page with --html-odoo and no --days (nor DAYS): the month to date.
+  - Date of generation: "AAAA-MM-JJ HH:MM" (human_time).
+  - Options: --disable-daily, --disable-hourly, --enable-daily, --enable-hourly at their alphabetical place in the help (dest enable_daily, disable_daily, enable_hourly, disable_hourly). The former names (--daily-enable, --daily-disable, --hourly-enable, --hourly-disable) still work, hidden from the help (argparse.SUPPRESS).
+  - nginx-hardening.sh: message pointing to --enable-daily (lang/nginx-hardening.en.po updated in the same change).
+  - Docs (doc/fr and doc/en 33-attack-daily-report.md), completions/bash and completions/zsh regenerated.
+  - Files touched: attack-daily-report.py, nginx-hardening.sh, lang/nginx-hardening.en.po, completions/, doc/fr and doc/en 33-attack-daily-report.md, nginx-tools-tests/test_attack_daily_report.py (new class NomsDeFichiers024).
+- Bugs fixed: none.
+- Safeguards and edge cases: the old file names are not deleted by the program (the module no longer lists them). The installed units keep working (they call --hourly, without the option). A --output file name is kept as given. The old options are still accepted.
+- Checks performed: test_attack_daily_report: all OK (94 tests); test_completions and test_i18n OK; test_conventions OK for the changelog order; the four failing CheminSousCron tests come from the PATH of the test sandbox, not from this change.
+- Action required from the user: run as root `attack-daily-report.py --enable-hourly` and `attack-daily-report.py --enable-daily` on each server (rewrites the systemd units). Then delete the old files of /var/lib/attack-daily-report if they are no longer needed. The Odoo module rlq_attack_report 18.0.1.7.0 reads the new names.
+
 ### 0.24.20261217.231653 - Ruff: unused import removed in test_attack_daily_report.py
 
 - Title: the unused `collections` import of a test is removed, so the ruff check of run-all.sh passes.

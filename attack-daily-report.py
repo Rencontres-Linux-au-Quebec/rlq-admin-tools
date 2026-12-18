@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.24.20261217.231653"
+__version__ = "0.25.20261218.071650"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -74,17 +74,16 @@ DEFAULT_DAYS = 30
 MAX_DAYS = 366
 DETAIL_TEXT = 5          # addresses shown per day and column with --details (text)
 DETAIL_FILE = 50         # addresses kept per day and column in JSON and HTML
-HOURLY_SPAN = 24        # 0.12: --hourly: one row per hour over the last 24 hours
 # 0.12: measures read from the nginx access logs, the only ones counted per hour (the others are per day, from files)
 NGINX_KEYS = ("requests", "nginx_sqli", "nginx_blocked", "app", "sqli", "sqli_app", "probes")
-# 0.13: the hourly timer is installed and removed by the program itself (--hourly-enable, --hourly-disable)
+# 0.13: the hourly timer is installed and removed by the program itself (--enable-hourly, --disable-hourly)
 HOURLY_UNIT = "attack-daily-report-hourly"
 HOURLY_DIR = "/var/lib/attack-daily-report/hourly"
 SYSTEMD_DIR = os.environ.get("NGINX_TOOLS_SYSTEMD_DIR", "/etc/systemd/system")   # variable: tests only
 
 
 def hourly_units(program):
-    """0.13: the two systemd units written by --hourly-enable. program: absolute path of this script (ExecStart)."""
+    """0.13: the two systemd units written by --enable-hourly. program: absolute path of this script (ExecStart)."""
     service = f"""[Unit]
 Description=Rapport horaire des attaques (attack-daily-report.py --hourly)
 Wants=network-online.target
@@ -93,10 +92,10 @@ After=network-online.target
 [Service]
 Type=oneshot
 Nice=10
-ExecStart=/bin/sh -c 'exec {program} --hourly --format html --output "{HOURLY_DIR}/rapport-$(date +%%Y%%m%%d_%%H).html"'
+ExecStart={program} --hourly --format html --output "{HOURLY_DIR}"
 """
     timer = """[Unit]
-Description=Rapport horaire des attaques : chaque heure
+Description=Rapport horaire des attaques : chaque heure (un fichier par jour, mis a jour)
 
 [Timer]
 OnCalendar=hourly
@@ -113,8 +112,8 @@ DAILY_UNIT = "attack-daily-report-daily"
 
 
 def daily_units(program):
-    """0.16: the two systemd units written by --daily-enable. The service writes the HTML page of the day for Odoo
-    (--html-odoo, calendar day from 00:00 to the run); the timer runs it every day at 23:59 local time."""
+    """0.16: the two systemd units written by --enable-daily. The service writes the HTML page of the day for Odoo
+    (--html-odoo, 0.24: the month to date, one file per month, rewritten at each run); the timer runs it every day at 23:59 local time."""
     service = f"""[Unit]
 Description=Rapport quotidien des attaques (attack-daily-report.py --html-odoo) : fin de journee
 Wants=network-online.target
@@ -146,8 +145,8 @@ def run_systemctl(*arguments):
 
 
 def daily_timer(enable, program, runner=run_systemctl):
-    """0.16: --daily-enable writes the two units and starts the timer (23:59 every day, local time of the machine);
-    --daily-disable stops the timer and removes the units. The pages go to HTML_DIR like --html-odoo.
+    """0.16: --enable-daily writes the two units and starts the timer (23:59 every day, local time of the machine);
+    --disable-daily stops the timer and removes the units. The pages go to HTML_DIR like --html-odoo.
     Returns (ok, message)."""
     service_path = os.path.join(SYSTEMD_DIR, DAILY_UNIT + ".service")
     timer_path = os.path.join(SYSTEMD_DIR, DAILY_UNIT + ".timer")
@@ -182,7 +181,7 @@ def daily_timer(enable, program, runner=run_systemctl):
 
 
 def hourly_timer(enable, program, runner=run_systemctl, group=None):
-    """0.13: --hourly-enable writes the two units, creates the output folder and starts the timer; --hourly-disable stops the
+    """0.13: --enable-hourly writes the two units, creates the output folder and starts the timer; --disable-hourly stops the
     timer and removes the units. Returns (ok, message). The report itself (--hourly) is not run by this function.
     0.14: group = (name, gid) of the account of Odoo; the folder gets that group, so Odoo can read
     the hourly reports (Settings > RLQ > Attack report (hourly)). Without group, the folder stays root only."""
@@ -207,11 +206,11 @@ def hourly_timer(enable, program, runner=run_systemctl, group=None):
         if code or code2:
             return False, tr(f"ERREUR : systemctl a echoue : {text or text2}", f"ERROR: systemctl failed: {text or text2}")
         if group:
-            return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par heure, groupe {group[0]} : lisibles par Odoo)",
-                            f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per hour, group {group[0]}: readable by Odoo)")
-        return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par heure ; groupe d'Odoo introuvable : "
+            return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par jour, mis a jour chaque heure ; groupe {group[0]} : lisibles par Odoo)",
+                            f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per day, rewritten every hour; group {group[0]}: readable by Odoo)")
+        return True, tr(f"Rapport horaire active : {timer} ; fichiers dans {HOURLY_DIR} (un par jour, mis a jour chaque heure ; groupe d'Odoo introuvable : "
                         "indiquer ODOO_HTML_GROUP pour que Odoo les lise)",
-                        f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per hour; Odoo group not found: set ODOO_HTML_GROUP so "
+                        f"Hourly report enabled: {timer}; files in {HOURLY_DIR} (one per day, rewritten every hour; Odoo group not found: set ODOO_HTML_GROUP so "
                         "that Odoo can read them)")
     runner("disable", "--now", timer)                    # not enabled yet: nothing to stop, the removal goes on
     removed = []
@@ -1417,14 +1416,14 @@ def html_meta(report):
 
 
 def human_time(iso):
-    """0.9: date and time of generation as read by a person: 2026-12-14 15:46:02 EST (local time of the server)."""
+    """0.9: date and time of generation as read by a person (0.24: to the minute): 2026-12-14 15:46 (local time of the server)."""
     try:
         moment = dt.datetime.fromisoformat(iso)
     except (TypeError, ValueError):
         return str(iso)
     if moment.tzinfo is not None:
         moment = moment.astimezone()                 # local zone of the server, with its name (EST, EDT...)
-    return moment.strftime("%Y-%m-%d %H:%M:%S") + (f" {moment.strftime('%Z')}" if moment.strftime("%Z") else "")
+    return moment.strftime("%Y-%m-%d %H:%M")          # 0.24: the date in full, to the minute: 2026-12-17 08:00
 
 
 def cell(value):
@@ -1449,9 +1448,8 @@ def period_text(report):
     """0.11: the period in words: calendar days (local time), or the period counted back from the minute of the run."""
     window = report.get("window") or {}
     if window.get("mode") == "hourly":
-        return tr(f"Période horaire : les {HOURLY_SPAN} dernières heures depuis {window['since']} (heure locale), "
-                  f"la derniere heure incluse",
-                  f"Hourly period: the last {HOURLY_SPAN} hours since {window['since']} (local time), the last hour included")
+        return tr(f"Période horaire : depuis {window['since']} (heure locale), jusqu'à l'heure en cours",
+                  f"Hourly period: since {window['since']} (local time), up to the current hour")
     if window.get("mode") == "relative":
         return tr(f"Période glissante : depuis le {window['since']} (heure locale), jusqu'à maintenant ({len(report['days'])} jours)",
                   f"Rolling period: since {window['since']} (local time), up to now ({len(report['days'])} days)")
@@ -1737,6 +1735,20 @@ def render(report, fmt, with_details, color=False):
     return render_text(report, with_details, color)
 
 
+def host_label(host):
+    """0.24: the name of the server in the file names (letters, digits, dots and dashes)."""
+    return re.sub(r"[^A-Za-z0-9.-]", "-", host).strip("-.")[:63] or "server"
+
+
+def output_file(path, report, hourly):
+    """0.24: --output may name a folder: the file is then NetworkAttacks-HOST-AAAAMMJJ.html (hourly: one file per day, rewritten at
+    each run) or NetworkAttacks-HOST-AAAAMM.html (daily: one file per month). The same name is rewritten, no new file is added."""
+    if not path or not (os.path.isdir(path) or path.endswith(os.sep)):
+        return path
+    stamp = dt.datetime.fromisoformat(report["generated"]).strftime("%Y%m%d" if hourly else "%Y%m")
+    return os.path.join(path, HTML_NAME.format(host=host_label(report["host"]), stamp=stamp))
+
+
 def write_output(text, path):
     if not path:
         sys.stdout.write(text)
@@ -1744,7 +1756,7 @@ def write_output(text, path):
         return
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, mode=0o700, exist_ok=True)
-    # 0.16.x: a report of the hourly folder is read by Odoo: mode 640, with the group of the folder (set by --hourly-enable).
+    # 0.16.x: a report of the hourly folder is read by Odoo: mode 640, with the group of the folder (set by --enable-hourly).
     # Any other report keeps mode 600: it holds addresses, owner only.
     shared = os.path.realpath(folder) == os.path.realpath(HOURLY_DIR)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640 if shared else 0o600)
@@ -1769,9 +1781,10 @@ def build(args, values, files, warnings):
     if hourly:
         relative = False
         last = now.replace(minute=0, second=0, microsecond=0)
-        cutoff = last - dt.timedelta(hours=HOURLY_SPAN - 1)
+        cutoff = dt.datetime.combine(last.date(), dt.time.min)      # 0.24: the day to date, from midnight
         start = cutoff.date()
-        valid = {(cutoff + dt.timedelta(hours=i)).strftime("%Y-%m-%d %H") for i in range(HOURLY_SPAN)}
+        hours = int((last - cutoff).total_seconds() // 3600) + 1
+        valid = {(cutoff + dt.timedelta(hours=i)).strftime("%Y-%m-%d %H") for i in range(hours)}
     elif relative:                                         # 0.11: the last N days counted back from this minute
         cutoff = now - dt.timedelta(days=days)
         start = cutoff.date()
@@ -1927,29 +1940,34 @@ def build_parser(argv):
     parser.add_argument("--config-merge", action="store_true",
                         help=tr("Fusionne le fichier de configuration avec le modele, puis quitte",
                                 "Merge the configuration file with the new default model, then exit"))
-    parser.add_argument("--daily-disable", action="store_true",
-                        help=tr("Arrete et supprime la minuterie du rapport quotidien (23:59), root requis",
-                                "Stop and remove the daily report timer (23:59), root needed"))
-    parser.add_argument("--daily-enable", action="store_true",
-                        help=tr("Installe la minuterie du rapport quotidien : une page HTML pour Odoo chaque jour a 23:59, root requis",
-                                "Install the daily report timer: one HTML page for Odoo every day at 23:59, root needed"))
     parser.add_argument("--days", type=int, metavar="N", default=None,
                         help=tr(f"Nombre de jours (1 a {MAX_DAYS}, defaut : {DEFAULT_DAYS})", f"Number of days (1 to {MAX_DAYS}, default: {DEFAULT_DAYS})"))
     parser.add_argument("--details", action="store_true",
                         help=tr("Texte : adresses de chaque jour sous la ligne", "Text: addresses of each day under its line"))
+    # 0.25: the timers are --enable-X and --disable-X (verb first, like --enable-ipv6 of nginx-hardening.sh). The former names
+    # (--daily-enable, --hourly-disable...) still work: they are hidden from the help.
+    parser.add_argument("--disable-daily", dest="disable_daily", action="store_true",
+                        help=tr("Arrete et supprime la minuterie du rapport quotidien (23:59), root requis",
+                                "Stop and remove the daily report timer (23:59), root needed"))
+    parser.add_argument("--disable-hourly", dest="disable_hourly", action="store_true",
+                        help=tr("Arrete et supprime le rapport horaire automatique (minuterie systemd), root requis",
+                                "Stop and remove the automatic hourly report (systemd timer), root needed"))
+    parser.add_argument("--enable-daily", dest="enable_daily", action="store_true",
+                        help=tr("Installe la minuterie du rapport quotidien : une page HTML pour Odoo chaque jour a 23:59, root requis",
+                                "Install the daily report timer: one HTML page for Odoo every day at 23:59, root needed"))
+    parser.add_argument("--enable-hourly", dest="enable_hourly", action="store_true",
+                        help=tr("Installe la minuterie systemd du rapport horaire (une fois par heure), root requis",
+                                "Install the systemd timer of the hourly report (once an hour), root needed"))
+    for former, current in (("--daily-disable", "disable_daily"), ("--daily-enable", "enable_daily"),
+                            ("--hourly-disable", "disable_hourly"), ("--hourly-enable", "enable_hourly")):
+        parser.add_argument(former, dest=current, action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--format", choices=FORMATS, default=None,
                         help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
     parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
     parser.add_argument("--hourly", action="store_true",
-                        help=tr(f"Une ligne par heure sur les {HOURLY_SPAN} dernières heures (journaux nginx seulement ; --days "
+                        help=tr("Une ligne par heure depuis minuit (journaux nginx seulement ; --days "
                                 "et --advise ne s'appliquent pas)",
-                                f"One row per hour over the last {HOURLY_SPAN} hours (nginx logs only; --days and --advise do not apply)"))
-    parser.add_argument("--hourly-disable", action="store_true",
-                        help=tr("Arrete et supprime le rapport horaire automatique (minuterie systemd), root requis",
-                                "Stop and remove the automatic hourly report (systemd timer), root needed"))
-    parser.add_argument("--hourly-enable", action="store_true",
-                        help=tr("Installe la minuterie systemd du rapport horaire (une fois par heure), root requis",
-                                "Install the systemd timer of the hourly report (once an hour), root needed"))
+                                "One row per hour since midnight (nginx logs only; --days and --advise do not apply)"))
     parser.add_argument("--html-odoo", action="store_true",
                         help=tr("Ecrit aussi la page HTML pour Odoo (HTML_DIR) : Parametres > RLQ > Rapport d'attaques (HTML_ODOO=yes)",
                                 "Also write the HTML page for Odoo (HTML_DIR): Settings > RLQ > Attack report (HTML_ODOO=yes)"))
@@ -1976,8 +1994,8 @@ def build_parser(argv):
 
 # 0.10: the page for Odoo is a file of HTML_DIR, read by the module rlq_attack_report (rlq-odoo-addons): no login, no API key. The folder
 # belongs to root with the group of the account of Odoo (mode 750, files 640): Odoo reads the reports, it cannot change them.
-HTML_NAME = "{stamp}_{host}.html"              # 2026-12-14_160512_odoo18.html (local time of generation)
-HTML_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}_[A-Za-z0-9][A-Za-z0-9.-]{0,62}\.html$")
+HTML_NAME = "NetworkAttacks-{host}-{stamp}.html"   # 0.24: NetworkAttacks-odoo18-202612.html (daily, one per month); hourly: AAAAMMJJ
+HTML_NAME_RE = re.compile(r"^NetworkAttacks-[A-Za-z0-9][A-Za-z0-9.-]{0,62}-\d{6}\.html$")
 
 
 def odoo_group(values):
@@ -2033,8 +2051,8 @@ def publish_html_dir(page, report, values):
     if gid is None:
         return False, tr("--html-odoo : compte d'Odoo introuvable ; indiquer son groupe dans ODOO_HTML_GROUP",
                          "--html-odoo: account of Odoo not found; give its group in ODOO_HTML_GROUP")
-    stamp = dt.datetime.fromisoformat(report["generated"]).strftime("%Y-%m-%d_%H%M%S")
-    target = os.path.join(folder, HTML_NAME.format(stamp=stamp, host=host))
+    stamp = dt.datetime.fromisoformat(report["generated"]).strftime("%Y%m")       # 0.24: one file per month
+    target = os.path.join(folder, HTML_NAME.format(host=host, stamp=stamp))
     try:
         os.makedirs(folder, mode=0o750, exist_ok=True)
         os.chown(folder, 0, gid)
@@ -2045,7 +2063,7 @@ def publish_html_dir(page, report, values):
         os.chown(temporary, 0, gid)
         os.chmod(temporary, 0o640)
         os.replace(temporary, target)               # Odoo never sees a half-written page
-        mine = sorted(n for n in os.listdir(folder) if HTML_NAME_RE.match(n) and n.endswith(f"_{host}.html"))
+        mine = sorted(n for n in os.listdir(folder) if HTML_NAME_RE.match(n) and n.startswith(f"NetworkAttacks-{host}-"))
         for old in mine[:-keep]:
             os.unlink(os.path.join(folder, old))
     except OSError as err:
@@ -2104,6 +2122,8 @@ def main(argv=None):
     if fmt not in FORMATS:
         eprint(tr(f"ERREUR : format inconnu : {fmt}", f"ERROR: unknown format: {fmt}"))
         return 2
+    if args.days is None and not values.get("DAYS") and (args.html_odoo or yes_no(setting("HTML_ODOO", values), False)):
+        args.days = dt.date.today().day     # 0.24: the daily page is the month to date (one file per month)
     days_value = args.days if args.days is not None else values.get("DAYS") or DEFAULT_DAYS
     try:
         args.days = int(days_value)
@@ -2113,23 +2133,23 @@ def main(argv=None):
     if not 1 <= args.days <= MAX_DAYS:
         eprint(tr(f"ERREUR : --days entre 1 et {MAX_DAYS}", f"ERROR: --days between 1 and {MAX_DAYS}"))
         return 2
-    if args.daily_enable or args.daily_disable:         # 0.16: installs or removes the daily timer, then stops (no report)
+    if args.enable_daily or args.disable_daily:         # 0.16: installs or removes the daily timer, then stops (no report)
         if os.geteuid() != 0:
-            eprint(tr("ERREUR : --daily-enable et --daily-disable demandent root", "ERROR: --daily-enable and --daily-disable need root"))
+            eprint(tr("ERREUR : --enable-daily et --disable-daily demandent root", "ERROR: --enable-daily and --disable-daily need root"))
             return 2
-        ok, message = daily_timer(args.daily_enable, os.path.realpath(__file__))
+        ok, message = daily_timer(args.enable_daily, os.path.realpath(__file__))
         (print if ok else eprint)(message)
         return 0 if ok else 1
-    if args.hourly_enable or args.hourly_disable:       # 0.13: installs or removes the timer, then stops (no report)
+    if args.enable_hourly or args.disable_hourly:       # 0.13: installs or removes the timer, then stops (no report)
         if os.geteuid() != 0:
-            eprint(tr("ERREUR : --hourly-enable et --hourly-disable demandent root", "ERROR: --hourly-enable and --hourly-disable need root"))
+            eprint(tr("ERREUR : --enable-hourly et --disable-hourly demandent root", "ERROR: --enable-hourly and --disable-hourly need root"))
             return 2
         group = None
-        if args.hourly_enable:                           # 0.14: the folder gets the group of Odoo (as --html-odoo does)
+        if args.enable_hourly:                           # 0.14: the folder gets the group of Odoo (as --html-odoo does)
             values, _files = read_config(args.config)
             name, gid = odoo_group(values)
             group = (name, gid) if gid is not None else None
-        ok, message = hourly_timer(args.hourly_enable, os.path.realpath(__file__), group=group)
+        ok, message = hourly_timer(args.enable_hourly, os.path.realpath(__file__), group=group)
         (print if ok else eprint)(message)
         return 0 if ok else 1
     if args.hourly and args.advise:                      # 0.12: the recommendations are written per day
@@ -2141,6 +2161,7 @@ def main(argv=None):
     output = args.output or values.get("OUTPUT") or ""
     color = fmt == "text" and not output and sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     text = render(report, fmt, args.details, color)
+    output = output_file(output, report, args.hourly)
     write_output(text, output)
     if fmt == "csv" and report.get("advice") is not None:      # CSV stays pure data: the advice goes to the standard error
         eprint(render_advice_text(report["advice"]))

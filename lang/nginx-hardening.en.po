@@ -4161,8 +4161,8 @@ msgstr "# Akamai: True-Client-IP is read ONLY if the connection comes from a ran
 msgid "groupe d'Odoo introuvable : indiquer ODOO_HTML_GROUP dans /etc/default/attack-daily-report.conf (les rapports ne peuvent pas être lus par Odoo)."
 msgstr "Odoo group not found: set ODOO_HTML_GROUP in /etc/default/attack-daily-report.conf (Odoo cannot read the reports)."
 
-msgid " absent : aucun rapport d'attack-daily-report à vérifier (--daily-enable ou --html-odoo)."
-msgstr " absent: no attack-daily-report report to check (--daily-enable or --html-odoo)."
+msgid " absent : aucun rapport d'attack-daily-report à vérifier (--enable-daily ou --html-odoo)."
+msgstr " absent: no attack-daily-report report to check (--enable-daily or --html-odoo)."
 
 msgid " 750 (Odoo peut le lire)."
 msgstr " 750 (Odoo can read it)."

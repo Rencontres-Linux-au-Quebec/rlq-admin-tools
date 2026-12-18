@@ -6,14 +6,14 @@ _arguments -s \
   '--changelog[Show the changelog of this program]' \
   '(-c --config)'{-c,--config}'[this configuration file ONLY]:file:_files' \
   '--config-merge[Merge the configuration file with the new default model, then exit]' \
-  '--daily-disable[Stop and remove the daily report timer (23 -59), root needed]' \
-  '--daily-enable[Install the daily report timer - one HTML page for Odoo every day at 23 -59, root needed]' \
   '--days[Number of days (1 to 366, default - 30)]:N:' \
   '--details[Text - addresses of each day under its line]' \
+  '--disable-daily[Stop and remove the daily report timer (23 -59), root needed]' \
+  '--disable-hourly[Stop and remove the automatic hourly report (systemd timer), root needed]' \
+  '--enable-daily[Install the daily report timer - one HTML page for Odoo every day at 23 -59, root needed]' \
+  '--enable-hourly[Install the systemd timer of the hourly report (once an hour), root needed]' \
   '--format[{text,csv,json,html} Format - text, csv, json or html (default - text)]' \
-  '--hourly[One row per hour over the last 24 hours (nginx logs only; --days and --advise do not apply)]' \
-  '--hourly-disable[Stop and remove the automatic hourly report (systemd timer), root needed]' \
-  '--hourly-enable[Install the systemd timer of the hourly report (once an hour), root needed]' \
+  '--hourly[One row per hour since midnight (nginx logs only; --days and --advise do not apply)]' \
   '--html-odoo[Also write the HTML page for Odoo (HTML_DIR) - Settings > RLQ > Attack report (HTML_ODOO=yes)]' \
   '--lang[{en,fr}        Message language - en or fr]' \
   '--menu[Menu of the common operations (dialog if installed)]' \
