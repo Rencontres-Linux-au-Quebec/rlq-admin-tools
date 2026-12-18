@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.221.20261217.193135"
+readonly SCRIPT_VERSION="1.222.20261217.195937"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -715,13 +715,14 @@ if [[ "$CONFIGS_AVANT" != "$CONFIGS_APRES" ]]; then
         printf '      %s (modifié le %s)\n' "$_f" "$(date -d "@$(stat -c %Y -- "$_f" 2>/dev/null || echo 0)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
         _copie="$COPIES_CONFIGS/$(printf '%s' "$_f" | tr '/' '_')"
         if [[ -r "$_copie" && -r "$_f" ]]; then
-            # the changed lines, at most 10; the value of a key that looks secret (PASS, SECRET, TOKEN, KEY) is masked
+            # the changed lines, at most 10; the value of a key that looks secret (PASSWORD, PASSWD, SECRET, TOKEN, API_KEY) is masked;
+            # 1.222: not PASS alone (SETUP_LAST_RESULT_PASS of nginx-hardening.conf is a count, it was masked)
             while IFS= read -r _l; do
                 case "$_l" in
                     "<"*) echo "        avant : ${_l:2}" ;;
                     ">"*) echo "        après : ${_l:2}" ;;
                 esac
-            done < <(diff -- "$_copie" "$_f" | grep '^[<>]' | head -n 10 | sed -E 's/^([<>] *[A-Za-z0-9_]*(PASS|SECRET|TOKEN|KEY)[A-Za-z0-9_]*=).*/\1*****/I' || true)
+            done < <(diff -- "$_copie" "$_f" | grep '^[<>]' | head -n 10 | sed -E 's/^([<>] *[A-Za-z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY)[A-Za-z0-9_]*=).*/\1*****/I' || true)
         fi
     done < <(diff <(printf '%s\n' "$CONFIGS_AVANT") <(printf '%s\n' "$CONFIGS_APRES") | sed -nE 's/^> +illisible [0-9]+ [0-9]+ +(.*)$/\1/p; t; s/^> +[^ ]+ +(.*)$/\1/p' | sort -u)
     echo "      Qui l'a écrit : un minuteur ou une tâche cron du serveur (systemctl list-timers ; grep -r PROGRAMME /etc/cron*), ou un programme lancé dans un autre terminal pendant la suite."

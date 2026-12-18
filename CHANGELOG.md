@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.189.20261217.195937 - run-all.sh 1.222: masking of the changed configuration lines
+
+- Title: see run-all.sh 1.222.
+- Reason for the request: SETUP_LAST_RESULT_PASS masked in the run of 2026-12-17 at 19:51.
+- Changes: see run-all.sh 1.222.
+- Bugs fixed: see run-all.sh 1.222.
+- Guards and edge cases: see run-all.sh 1.222.
+- Checks performed: see run-all.sh 1.222.
+- Action required: none.
+
 ### 1.188.20261217.193135 - run-all.sh 1.221: a configuration changed by the server during the suite is a warning in the sandbox
 
 - Title: see run-all.sh 1.221.
@@ -15640,6 +15650,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.222.20261217.195937 - Changed configuration lines: only the real secrets are masked
+
+- Title: the report of a configuration changed during the suite masks PASSWORD, PASSWD, SECRET, TOKEN and API_KEY, no longer every key that holds PASS or KEY.
+- Reason for the request: run of 2026-12-17 at 19:51 on odoo-dev: SETUP_LAST_RESULT_PASS of /etc/default/nginx-hardening.conf (a count of checks) was printed as "*****".
+- Changes: the sed expression of the changed lines (1.221).
+- Bugs fixed: symptom: a count masked like a password. Diagnosis: "PASS" alone matched SETUP_LAST_RESULT_PASS. Fix: PASSWORD, PASSWD, SECRET, TOKEN, API_KEY (APIKEY).
+- Guards and edge cases: the secret keys of the templates (SMTP_PASSWORD, ODOO_TEST_PASSWORD, METRICS_TOKEN, API_KEY, NVD_API_KEY_FILE, GITHUB_TOKEN_FILE, MAIL_PASSWORD_FILE) stay masked; WATCH_KEYWORDS and SETUP_* are shown.
+- Checks performed: the expression on six sample lines; bash -n, ShellCheck 0.11.0 (0 warning).
+- Action required: none.
 
 ### 1.221.20261217.193135 - A configuration file changed from outside the sandbox: a warning, with the lines that changed
 
