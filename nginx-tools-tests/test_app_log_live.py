@@ -7016,3 +7016,52 @@ class AppLogLive291(unittest.TestCase):
         self.assertIsNone(self.m.sql_activity())
         self.assertIn("max SQL=", self.bar())
         self.assertEqual(self.calls, [])
+
+
+class AppLogLive292(EnvTest):
+    """1.292: the routine lines of BigBlueButton are hidden by default and counted; a problem is always shown."""
+    def setUp(self):
+        super().setUp()
+        spec = importlib.util.spec_from_file_location("live_292", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.APP_FLAGS["bbb"] = True
+
+    def nginx(self, url, code=200):
+        return self.m.Line(f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET {url} HTTP/1.1" {code} 0 "-" "Mozilla/5.0 (X11; Linux x86_64)"')
+
+    def web(self, text, level="INFO "):
+        return self.m.Line(f"2026-12-18T13:06:04.090-05:00 {level} o.b.X - {text}")
+
+    def test_292_what_is_routine(self):
+        yes = [self.nginx("/bigbluebutton/rtt-check?session=a"), self.web("Learning Dashboard (/var/x.json) updated for meeting m.", "DEBUG"),
+               self.web(' --analytics-- data={"logCode":"update_activity_json","name":"x"}')]
+        no = [self.nginx("/bigbluebutton/rtt-check?session=a", 502), self.nginx("/bigbluebutton/rtt-check?session=a", 404), self.nginx("/bigbluebutton/rtt-checker"),
+              self.nginx("/bigbluebutton/api/join"), self.nginx("/bigbluebutton/rtt-check?a=../../etc/passwd"), self.web("Learning Dashboard (/var/x.json) not updated", "ERROR"),
+              self.web(' --analytics-- data={"logCode":"meeting_started"}')]
+        self.assertEqual([self.m.routine_line(L) for L in yes], [True] * len(yes))
+        self.assertEqual([self.m.routine_line(L) for L in no], [False] * len(no))
+        self.m.APP_FLAGS["bbb"] = False
+        self.assertFalse(self.m.routine_line(yes[0]))
+
+    def test_292_end_to_end(self):
+        nginx = os.path.dirname(self.path("nginx", "x"))
+        with open(os.path.join(nginx, "bigbluebutton.access.log"), "w") as f:
+            for url, code in (("/bigbluebutton/rtt-check?a=1", 200), ("/bigbluebutton/rtt-check?a=2", 502), ("/rooms/x", 200)):
+                f.write(f'198.51.100.7 - - [18/Dec/2026:13:06:05 -0500] "GET {url} HTTP/1.1" {code} 0 "-" "Mozilla/5.0"\n')
+
+        def urls(*options):
+            rc, out, err = self.run_cmd(["python3", script_path("app-log-live.py"), "--no-follow", "--app", "bbb", "--no-isp", "--no-banned", "--status-every", "0", *options],
+                                        {"APP_LOG_LIVE_NGINX_DIR": nginx, "APP_LOG_LIVE_LOG_DIR": "off"})
+            self.assertEqual(rc, 0, err)
+            return re.findall(r"GET  (\S+)", ANSI.sub("", out))
+        self.assertEqual(urls(), ["/bigbluebutton/rtt-check?a=2", "/rooms/x"])
+        self.assertEqual(len(urls("--show-routine")), 3)
+        self.assertEqual(urls("--only", "rtt-check"), ["/bigbluebutton/rtt-check?a=1", "/bigbluebutton/rtt-check?a=2"])
+
+    def test_292_counted_in_the_status_bar(self):
+        bar = self.m.StatusBar()
+        self.m._SQL_ACTIVITY["next"] = time.time() + 3600
+        self.assertNotIn("routine lines hidden", "".join(t for t, _ in bar.pieces()))
+        bar.routine = 34
+        self.assertIn("=34", "".join(t for t, _ in bar.pieces()))

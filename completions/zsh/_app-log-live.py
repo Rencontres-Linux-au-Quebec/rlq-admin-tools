@@ -92,6 +92,7 @@ _arguments -s \
   '--service[Systemd unit to follow (default - detected)]:SERVICE:' \
   '--show-day[Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default - today) with --day-pager (less -R), colors kept, then exit]:DATE:' \
   '--show-ip[Show the IP address in brackets after the name (default - hidden; HIDE_IP=no in the configuration file)]' \
+  '--show-routine[BigBlueButton - show the routine lines, hidden by default when nothing is wrong with them (network check /bigbluebutton/rtt-check, updates of the learning dashboard); they are counted in the status ba]' \
   '(-S --since)'{-S,--since}'[Show the lines from TIME - YYYY-MM-DD (HH -MM( -SS)) (Z or +HH -MM), HH -MM( -SS) (today), today, yesterday, @EPOCH, now, or relative (-2h, -30 min, 0.5 day, 3 days ago). Local time, or UTC with --utc]:TIME:' \
   '--sitemap[Odoo sitemap.xml (http or https address; default - SITEMAP of the configuration, otherwise the site built into the program) - the 404 pages listed in it are important pages that no longer exist (count]:URL:' \
   '--sitemap-historic[Sitemap of the pages that existed (http or https address, local XML file, or text file with one URL or path per line; also SITEMAP_HISTORIC) - a 404 on one of them that is no longer in sitemap.xml is ]:SOURCE:' \

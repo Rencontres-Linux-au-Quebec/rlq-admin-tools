@@ -4125,3 +4125,13 @@ msgstr "PostgreSQL : {rate} transactions SQL/s · {count} depuis le début · {c
 
 msgid "read from memory: {cache} %"
 msgstr "lu en mémoire : {cache} %"
+
+# 1.292: routine lines of BigBlueButton
+msgid "routine lines hidden"
+msgstr "lignes de routine cachées"
+
+msgid "BigBlueButton: show the routine lines (network check, learning dashboard), otherwise only counted"
+msgstr "BigBlueButton : afficher les lignes de routine (test du réseau, tableau d'apprentissage), sinon seulement comptées"
+
+msgid "BigBlueButton: show the routine lines, hidden by default when nothing is wrong with them (network check /bigbluebutton/rtt-check, updates of the learning dashboard); they are counted in the status bar; & key to switch; SHOW_ROUTINE"
+msgstr "BigBlueButton : affiche les lignes de routine, cachées par défaut quand elles ne signalent aucun problème (test du réseau /bigbluebutton/rtt-check, mises à jour du tableau d'apprentissage) ; elles sont comptées dans la barre d'état ; touche & pour basculer ; SHOW_ROUTINE"

@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.291.20261218.133829"
+__version__ = "1.292.20261218.141907"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -264,7 +264,7 @@ SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime
                  "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
-                 "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
+                 "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "SHOW_ROUTINE": ("show_routine", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
                  "NO_ISP": ("no_isp", bool), "NO_KEYS": ("no_keys", bool), "NO_LOG_FILE": ("no_log_file", bool), "NO_PRESENCE": ("no_presence", bool),
                  "LEVEL": ("level", int), "BUFFER": ("buffer", int), "STATUS_EVERY": ("status_every", int), "NO_USER_AGENT": ("no_user_agent", bool), "HIDE_USER_AGENT": ("hide_user_agent", bool), "DISPLAY_HOST": ("display_host", bool), "REQUEST_LENGTH": ("request_length", bool), "RECAP": ("recap", float), "RECORD_MAX": ("record_max", float), "SERVICE": ("service", str), "SITEMAP": ("sitemap", str), "NO_SITEMAP": ("no_sitemap", bool), "SLOW": ("slow", float), "VERBOSE": ("verbose", bool)}
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
@@ -376,6 +376,23 @@ ACTIVITY_BACKGROUND_RE = re.compile(r"^/(websocket|bus/\w+|longpolling/\w+)(\?|$
 ACTIVITY_WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # 3-letter methods (GET, PUT): one more space after them so that their URL aligns with that of POST / HEAD (4 letters)
 SHORT_METHOD_RE = re.compile(r'"(?:GET|PUT)( )(?=\S+.*"\s\d{3}\b)')
+# 1.292: routine lines of BigBlueButton, the same for every participant every 5 to 10 s: the network check of the client, and the updates of the
+# learning dashboard. Hidden by default (--show-routine), only when nothing is wrong with them, and always counted.
+ROUTINE_URL_RE = re.compile(r"^/bigbluebutton/rtt-check(?:\?|$)")
+ROUTINE_BBB_RE = re.compile(r'^Learning Dashboard \(.*\) updated for meeting |"logCode":"update_activity_json"')
+ROUTINE_BAR_S = 300          # when only routine lines arrive, the status bar is still shown this often (seconds)
+
+
+def routine_line(L):
+    """1.292: True for a routine line of a BigBlueButton server without any problem (answer 2xx or 3xx, level INFO or DEBUG)."""
+    if not APP_FLAGS["bbb"] or L.level not in ("INFO", "DEBUG"):
+        return False
+    if L.database == "nginx":
+        r = REQUEST_RE.search(L.text or "")
+        return bool(r) and 200 <= int(r.group(2)) < 400 and bool(ROUTINE_URL_RE.match(r.group(1))) and not suspect_url(r.group(1))
+    return L.database == BBB_WEB and bool(ROUTINE_BBB_RE.search(L.text or ""))
+
+
 # SUSPICIOUS requests: neither Odoo nor BigBlueButton (WordPress, PHP, phpMyAdmin...), sensitive files (.env, .git, backups, keys), directory traversal, exposed Odoo
 # database manager. Same spirit as SENSITIVE_RE of nginx-log-audit.sh; search on the decoded URL (%2e%2e = ..).
 SUSPECT_WP = r"/wp-(?:admin|content|includes|login|json|config|cron)|/wp(?:/|\?|$)|/wordpress(?:/|\?|$)|wlwmanifest|xmlrpc\.php|\.php(?:\b|$)"    # suspicious on an Odoo site ONLY (normal under WordPress)
@@ -973,7 +990,7 @@ def config_values(options, verbose, widths=None):
            "LEVEL": str(options["level"]), "MIN": yes_no(options["minimal"]), "MODULES_CUSTOM": yes_no(sort_by[2]), "MODULES_SORT": ("-" if sort_by[1] else "") + sort_by[0],
            "NOT_FOUND": yes_no(options["not_found"]), "VERBOSE": yes_no(verbose),
            "ACCENTUATE_GROUP": options.get("group") or "", "CHIME": "" if options.get("chime") is None else str(options["chime"]),
-           "HIDE_BOTS": yes_no(options.get("hide_bots")), "ACCOUNTS_ONLY": yes_no(options.get("accounts_only")),           # 1.191
+           "HIDE_BOTS": yes_no(options.get("hide_bots")), "SHOW_ROUTINE": yes_no(options.get("show_routine")), "ACCOUNTS_ONLY": yes_no(options.get("accounts_only")),           # 1.191
            "VISITOR_REPORT": f"{options.get('visitor_min', VISITOR_REPORT_DEFAULT):g}",
            "EXCLUDE_IP": ",".join(str(r) for r in options.get("exclude") or []), "ERRORS_ONLY": yes_no(options.get("errors_only")), "ONLY": ",".join(options.get("only") or []),
            "STEPS_LINE": yes_no(options.get("steps_line")), "UNDERLINE": str(options.get("underline", UNDERLINE_DEFAULT)), "SUSPECT": yes_no(options.get("suspect")), "ANONYMIZE": yes_no(options.get("anonymize")), "TIME_REPORT": f"{options.get('report_min') or 0:g}", "WATCH": ",".join(options.get("watch") or []),
@@ -7979,6 +7996,7 @@ class StatusBar:
         self.refusals = 0                                # 1.202: business refusals shown to the user, moved out of odoo_err
         self.hidden_conflicts = 0                        # 1.204: update conflicts inside the display of a page, moved out of odoo_err
         self.request_err = self.refusal_moved = False    # 1.202: the last ERROR counted is "Exception during request handling"; it was moved
+        self.routine = 0                                 # 1.292: routine lines of BigBlueButton not shown
         self.ports = collections.Counter()               # 1.121: nginx requests per port (server port and Odoo upstream port)
         self.sqli = self.e4 = self.e5 = self.slow = 0
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
@@ -8129,6 +8147,8 @@ class StatusBar:
             ([(TR("SQL transactions") + "=", None), (f"{sql['rate']:.1f}/s", None)] if sql and sql["rate"] is not None else []),     # 1.291
             [(TR("log errors" if APP_FLAGS["bbb"] else "Odoo errors") + "=", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],     # 1.225
         ]
+        if self.routine:                                      # 1.292
+            groups.append([(TR("routine lines hidden") + "=", None), (f"{self.routine}", None)])
         if self.refusals:                                     # 1.202: shown only when there is one, never coloured as a problem
             groups.append([(TR("refusals shown to the user") + "=", None), (f"{self.refusals}", None)])
         if self.hidden_conflicts:                             # 1.204: same rule
@@ -8787,7 +8807,7 @@ MENU_KEYS = {b"?": "legend", b"h": "help", b"i": "i", b"m": "m", b"n": "n", b"r"
                 b"S": "S", b"I": "I", b"b": "b", b"a": "accent", b"c": "chime", b"e": "exclude", b"T": "report", b"E": "E", b"w": "watch", b"D": "D", b"l": "highlight", b"M": "modules", b"W": "save", b"L": "recent",
                 b"G": "G", b"Y": "latency", b"P": "print", b"f": "refresh", b"A": "anonymize", b"R": "record", b"N": "step", b"F": "steps_line", b"q": "addons", b"U": "underline", b"x": "lognginx", b"u": "hideua", b"j": "reqlen", b"k": "hostshow", b"X": "errors", b"z": "advise",
              b"J": "logmerge", b"B": "statusheader", b"C": "truncate", b"O": "utc", b"Q": "slow", b"Z": "statusevery", b"K": "banprompt", b"y": "sitemap",
-             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday", b"*": "healthhistory"}      # 1.191      # 1.170
+             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday", b"*": "healthhistory", b"&": "showroutine"}      # 1.191      # 1.170
 MENU_KEYS.update({str(n).encode(): f"level{n}" for n in range(1, LEVEL_MAX + 1)})   # 1 to 9: dashboard at the chosen level
 KEYS.update(MENU_KEYS)
 
@@ -9429,6 +9449,8 @@ def follow(cmd, people, resolver, options, output):
             wide_state["on"] = False
         output.write(shown + "\n", stream=True, underline=underline, wide=wide_state["on"])       # 1.91: one line out of N underlined
 
+    started_at = time.time()                              # 1.292
+
     def emit(L, renderings, benign=False, inputs=None):
         """Writes the line (if --only / --suspect keep it), with the [banned: …] label of its address and counting it for the summary.
         1.113: then the status bar every --status-every lines; `inputs` = (results, pays) of the line, kept for the f and P keys."""
@@ -9446,6 +9468,12 @@ def follow(cmd, people, resolver, options, output):
             return
         stats.ajouter(L, renderings, source, benign)
         if output.muted:                                  # 1.166 --advise: counted, never shown (no painting, status bar, beep or repeat watch)
+            return
+        if not options.get("show_routine") and not source and not options["only"] and not options.get("grep") and routine_line(L):     # 1.292: counted, not shown
+            status.routine += 1
+            if options["status_every"] and time.time() - state.get("bar_time", started_at) >= ROUTINE_BAR_S:      # a quiet meeting: the screen still shows it is alive
+                output.write(status_line() + "\n")
+                state["bar_time"] = time.time()
             return
         if not visitor_keep(L, ips0):                     # 1.191 --hide-bots / --accounts-only: counted (reports), not shown
             return
@@ -9469,7 +9497,7 @@ def follow(cmd, people, resolver, options, output):
             if status_bar_due(state["emitted"], state.get("bar_at", 0), every, health_now, state.get("bar_health")):
                 output.write(status_line() + "\n")
                 header_after_bar()                                 # 1.154: the column labels follow the status bar
-                state["bar_at"], state["bar_health"] = state["emitted"], health_now
+                state["bar_at"], state["bar_health"], state["bar_time"] = state["emitted"], health_now, time.time()
         if options["chime"] is not None and is_reportable_error(L, options["chime"]) and time.time() - beep["last"] >= 2.0:       # at most one beep every 2 s
             beep["last"] = time.time()
             sonner(beep["mode"], output.screen)
@@ -10099,6 +10127,7 @@ def follow(cmd, people, resolver, options, output):
                                       ("F", "--steps-line", TR("the steps of the recording (or of the last one) on one white line, updated at each step; works without R") + f" [{yes_no(options['steps_line'])}]"),
                                       ("s", "--suspect", f"only the suspicious requests [{yes_no(options['suspect'])}]"),
                                       ("p", "--hide-bots", TR("hide the lines of the robots, still counted in the reports") + f" [{yes_no(options.get('hide_bots'))}]"),
+                                      ("&", "--show-routine", TR("BigBlueButton: show the routine lines (network check, learning dashboard), otherwise only counted") + f" [{yes_no(options.get('show_routine'))}]"),
                                       ("g", "--accounts-only", TR("only the lines of the addresses of Odoo accounts (logins seen), still counted") + f" [{yes_no(options.get('accounts_only'))}]"),
                                       ("%", "--visitor-report MIN", TR("visitors since the last report now: addresses, people with pages and requests, robots") + f" [{options.get('visitor_min', 0):g} min]"),
                                       ("X", "--errors-only", TR("only the errors and the suspicious requests, no normal transaction (the last 100 errors are shown)") + f" [{yes_no(options.get('errors_only'))}]"),
@@ -11045,6 +11074,9 @@ def follow(cmd, people, resolver, options, output):
         elif key_value == "hidebots":                                   # 1.191 p: robots hidden or shown (still counted)
             options["hide_bots"] = not options.get("hide_bots")
             write_out([f"  --hide-bots : {yes_no(options['hide_bots'])}" + TR(" (the following lines)")])
+        elif key_value == "showroutine":                                # 1.292 &: routine lines of BigBlueButton hidden or shown
+            options["show_routine"] = not options.get("show_routine")
+            write_out([f"  --show-routine : {yes_no(options['show_routine'])}" + TR(" (the following lines)")])
         elif key_value == "accountsonly":                               # 1.191 g: only the addresses of Odoo accounts (still counted)
             options["accounts_only"] = not options.get("accounts_only")
             write_out([f"  --accounts-only : {yes_no(options['accounts_only'])}" + TR(" (the following lines)")])
@@ -11583,6 +11615,8 @@ def main():
     parser.add_argument("--live", action="store_true",
                         help="Live follow on screen (the default); while the service app-log-live runs, it writes the daily log and the alert history, "
                              "this session only shows (key #: the log of a day)")
+    parser.add_argument("--show-routine", action="store_true",
+                        help="BigBlueButton: show the routine lines, hidden by default when nothing is wrong with them (network check /bigbluebutton/rtt-check, updates of the learning dashboard); they are counted in the status bar; & key to switch; SHOW_ROUTINE")
     parser.add_argument("--show-day", nargs="?", const="0", default=None, metavar="DATE",
                         help="Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default: today) with --day-pager (less -R), colors kept, then exit")
     parser.add_argument("--uninstall-service", dest="uninstall_service", action="store_true", help="Stop, disable and remove the systemd service app-log-live, then exit; root")
@@ -12093,7 +12127,7 @@ def main():
                "presence": Presence(args.idle) if is_odoo and not args.no_presence else None, "health": args.health, "keys": not args.no_keys and not args.no_follow, "app": profile.get("APP_NAME"), "app_label": profile.get("APP_LABEL", "application"), "hide_user_agent": args.hide_user_agent, "request_length": args.request_length, "log_nginx": bool(args.log_nginx), "log_merge": bool(args.log_merge), "status_header": bool(args.status_header), "nginx_merged": LOGS_MERGE in cmd, "propose_ban": not args.no_ban_prompt, "watch": [t.strip().lower() for t in (args.watch or "").split(",") if t.strip()], "agents": not args.no_user_agent and not args.no_follow, "agents_wanted": not args.no_user_agent, "acces_logs": profile.get("ACCESS_LOGS"),
                "exclude": exclusions, "chime": args.chime, "group": args.accentuate_group if group_members else None, "membres": group_members,
                "report_min": args.time_report or 0.0, "level": args.level, "modules_sort": modules_sort_state,
-               "hide_bots": args.hide_bots, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
+               "hide_bots": args.hide_bots, "show_routine": args.show_routine, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
                "warmup_lines": args.warmup_lines}                                                                                      # 1.199
     options.update({"display_host": args.display_host, "buffer": args.buffer, "status_every": args.status_every,                          # 1.113: buffer of the f and P keys, status bar
                     "since": args.since_epoch, "until": args.until_epoch, "grep": grep_re,            # 1.112 filters of the stream loop

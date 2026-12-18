@@ -135,6 +135,8 @@
 # (1.100) l'enregistrement exige psql et l'accès PostgreSQL ; sans root : « sudo -n -u postgres » et « sudo -n » (sudoers, sans mot de passe)
 # --service (défaut : détecté automatiquement)
 #SERVICE=
+# --show-routine (1.292) : BigBlueButton, afficher les lignes de routine (test du réseau, tableau d'apprentissage), cachées par défaut et comptées dans la barre d'état (touche & à la volée)
+#SHOW_ROUTINE=no
 # --sitemap : adresse du sitemap.xml d'Odoo (vide = celle du site détecté)
 #SITEMAP=
 # --sitemap-historic (1.267) : sitemap des pages qui ont existé : adresse http(s), fichier XML local ou fichier texte (une URL ou un chemin par ligne).

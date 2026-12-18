@@ -3198,6 +3198,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.292.20261218.141907 - BigBlueButton: routine lines hidden and counted
+
+- Title: on a BigBlueButton server, the routine lines are hidden by default and counted in the status bar.
+- Reason: improvement accepted by the administrator on 2026-12-18. In his extract of bbb3, 56 lines out of 62 were the network check of the clients (34), the learning dashboard (11) and its activity (11).
+- Changes:
+  - app-log-live.py: routine_line(); option --show-routine, key SHOW_ROUTINE, key & while running; StatusBar.routine ("routine lines hidden=N"); emit() shows the status bar at least every 5 minutes when only routine lines arrive.
+  - doc/en and doc/fr app-log-live.conf.example, doc/conf-history, completions, lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive292.
+- Bugs fixed: none.
+- Guards and edge cases: an answer 4xx or 5xx, a suspicious URL, a WARN or ERROR level or a banned address is always shown; --only and --grep show the routine lines they match; the lines are still counted in the reports; they are no longer in the daily log of this program, but stay in the logs of nginx and bbb-web. Nothing changes on an Odoo server.
+- Checks performed: see the pull request.
+- Action required: none (SHOW_ROUTINE=yes to show them).
+
 ### 1.291.20261218.133829 - BigBlueButton: SQL activity of PostgreSQL in the dashboard
 
 - Title: on a BigBlueButton server, the SQL activity of PostgreSQL is shown in the status bar and in the dashboard.
