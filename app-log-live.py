@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.291.20261218.133829"
+__version__ = "1.298.20261218.144720"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -261,10 +261,10 @@ UNDERLINE_DEFAULT = 10                                                # --underl
 
 
 SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime", _chime_config), "DNS_MAX_TRUNCATE": ("dns_max_truncate", int), "EXCLUDE_IP": ("exclude_ip", _comma_list), "EXPORT_AI": ("export_ai", str), "ACK_DAYS": ("ack_days", int), "COUNTRY": ("country", _comma_list), "EXCLUDE_COUNTRY": ("exclude_country", _comma_list), "UTC": ("utc", bool), "NO_HOSTNAME": ("no_hostname", bool), "NO_HTML_JOURNAL": ("no_html_journal", bool),
-                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
+                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "URL_ALIAS": ("url_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
-                 "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
+                 "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "SHOW_ROUTINE": ("show_routine", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
                  "NO_ISP": ("no_isp", bool), "NO_KEYS": ("no_keys", bool), "NO_LOG_FILE": ("no_log_file", bool), "NO_PRESENCE": ("no_presence", bool),
                  "LEVEL": ("level", int), "BUFFER": ("buffer", int), "STATUS_EVERY": ("status_every", int), "NO_USER_AGENT": ("no_user_agent", bool), "HIDE_USER_AGENT": ("hide_user_agent", bool), "DISPLAY_HOST": ("display_host", bool), "REQUEST_LENGTH": ("request_length", bool), "RECAP": ("recap", float), "RECORD_MAX": ("record_max", float), "SERVICE": ("service", str), "SITEMAP": ("sitemap", str), "NO_SITEMAP": ("no_sitemap", bool), "SLOW": ("slow", float), "VERBOSE": ("verbose", bool)}
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
@@ -376,6 +376,23 @@ ACTIVITY_BACKGROUND_RE = re.compile(r"^/(websocket|bus/\w+|longpolling/\w+)(\?|$
 ACTIVITY_WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # 3-letter methods (GET, PUT): one more space after them so that their URL aligns with that of POST / HEAD (4 letters)
 SHORT_METHOD_RE = re.compile(r'"(?:GET|PUT)( )(?=\S+.*"\s\d{3}\b)')
+# 1.292: routine lines of BigBlueButton, the same for every participant every 5 to 10 s: the network check of the client, and the updates of the
+# learning dashboard. Hidden by default (--show-routine), only when nothing is wrong with them, and always counted.
+ROUTINE_URL_RE = re.compile(r"^/bigbluebutton/rtt-check(?:\?|$)")
+ROUTINE_BBB_RE = re.compile(r'^Learning Dashboard \(.*\) updated for meeting |"logCode":"update_activity_json"')
+ROUTINE_BAR_S = 300          # when only routine lines arrive, the status bar is still shown this often (seconds)
+
+
+def routine_line(L):
+    """1.292: True for a routine line of a BigBlueButton server without any problem (answer 2xx or 3xx, level INFO or DEBUG)."""
+    if not APP_FLAGS["bbb"] or L.level not in ("INFO", "DEBUG"):
+        return False
+    if L.database == "nginx":
+        r = REQUEST_RE.search(L.text or "")
+        return bool(r) and 200 <= int(r.group(2)) < 400 and bool(ROUTINE_URL_RE.match(r.group(1))) and not suspect_url(r.group(1))
+    return L.database == BBB_WEB and bool(ROUTINE_BBB_RE.search(L.text or ""))
+
+
 # SUSPICIOUS requests: neither Odoo nor BigBlueButton (WordPress, PHP, phpMyAdmin...), sensitive files (.env, .git, backups, keys), directory traversal, exposed Odoo
 # database manager. Same spirit as SENSITIVE_RE of nginx-log-audit.sh; search on the decoded URL (%2e%2e = ..).
 SUSPECT_WP = r"/wp-(?:admin|content|includes|login|json|config|cron)|/wp(?:/|\?|$)|/wordpress(?:/|\?|$)|wlwmanifest|xmlrpc\.php|\.php(?:\b|$)"    # suspicious on an Odoo site ONLY (normal under WordPress)
@@ -937,6 +954,26 @@ def mask_secrets(text):
     text = SECRET_JSON_RE.sub(lambda m: m.group(1) + SECRET_MASK + m.group(3), text)
     return SECRET_BEARER_RE.sub(lambda m: m.group(1) + SECRET_MASK, text)
 
+
+# 1.296: secrets that BigBlueButton writes in clear in bbb-web.log (messages of ApiController.groovy, version 3.0): session and authorization tokens, passwords, and
+# the checksum of the API calls (a signed "join" link can be used again by whoever reads it). Empty and "null" values are left: they are information.
+BBB_SECRETS = [re.compile(expression, re.I) for expression in (
+    r"(\b(?:Auth|Session) token: )([^\s\]]+)",
+    r"(\bSession (?:sessionToken|user-token) for [^\[]{0,200}\[)([^\]]+)",
+    r"(\b(?:session token|UserSession for token|Session for token|Meeting related to|^Token) )([\w-]{8,})",
+    r"(\bgraphql connection \{)([^}]+)",
+    r"(\b(?:attendeePW|moderatorPW|password|checksum|sessionToken|authToken|authzToken|user-token):? ?\[)([^\]]+)",
+    r"(\b(?:attendeePW|moderatorPW|checksum)=)([^&\s\"'\]]+)",
+    r"(\b(?:CHECKSUM=|SHA(?:1|256|384|512) ))([0-9a-f]{40,128})")]
+
+
+def mask_bbb_secrets(text):
+    """1.296: the same text, the secrets of BigBlueButton replaced with ***."""
+    for expression in BBB_SECRETS:
+        text = expression.sub(lambda m: m.group(1) + (m.group(2) if m.group(2).lower() == "null" else SECRET_MASK), text)
+    return text
+
+
 MIN_DEFAULT = True                                                    # 1.98: --min by default (MIN key of the configuration file; --no-min: everything)
 HIGHLIGHT_DEFAULT = "POST,webclient,discuss,avatar,20-ans,21-ans,portes,ouvertes,-2026-"      # --highlight / HIGHLIGHT: words highlighted in cyan (comma = several)
 SGR_RE = re.compile(r"\x1b\[([0-9;]*)m")
@@ -973,7 +1010,7 @@ def config_values(options, verbose, widths=None):
            "LEVEL": str(options["level"]), "MIN": yes_no(options["minimal"]), "MODULES_CUSTOM": yes_no(sort_by[2]), "MODULES_SORT": ("-" if sort_by[1] else "") + sort_by[0],
            "NOT_FOUND": yes_no(options["not_found"]), "VERBOSE": yes_no(verbose),
            "ACCENTUATE_GROUP": options.get("group") or "", "CHIME": "" if options.get("chime") is None else str(options["chime"]),
-           "HIDE_BOTS": yes_no(options.get("hide_bots")), "ACCOUNTS_ONLY": yes_no(options.get("accounts_only")),           # 1.191
+           "HIDE_BOTS": yes_no(options.get("hide_bots")), "SHOW_ROUTINE": yes_no(options.get("show_routine")), "ACCOUNTS_ONLY": yes_no(options.get("accounts_only")),           # 1.191
            "VISITOR_REPORT": f"{options.get('visitor_min', VISITOR_REPORT_DEFAULT):g}",
            "EXCLUDE_IP": ",".join(str(r) for r in options.get("exclude") or []), "ERRORS_ONLY": yes_no(options.get("errors_only")), "ONLY": ",".join(options.get("only") or []),
            "STEPS_LINE": yes_no(options.get("steps_line")), "UNDERLINE": str(options.get("underline", UNDERLINE_DEFAULT)), "SUSPECT": yes_no(options.get("suspect")), "ANONYMIZE": yes_no(options.get("anonymize")), "TIME_REPORT": f"{options.get('report_min') or 0:g}", "WATCH": ",".join(options.get("watch") or []),
@@ -1167,7 +1204,8 @@ class Line:
             return
         self.set_time(dt)
         self.host_name, self.program_name = os.uname().nodename, "bbb"           # the host given to the nginx lines by apps/_logs_merge.py
-        self.level, self.database, self.logger, self.text = BBB_WEB_LEVELS.get(level, level), BBB_WEB, logger, text
+        self.level, self.database, self.logger, self.text = BBB_WEB_LEVELS.get(level, level), BBB_WEB, logger, mask_bbb_secrets(text)
+        self.raw_line = raw_line[:m.start(6)] + self.text                         # 1.296
 
     def nginx_fields(self):
         """1.116: a line of an nginx log (program "http", merged by apps/_logs_merge.py) gets the fields of an Odoo line: level INFO,
@@ -1176,6 +1214,8 @@ class Line:
         the address column (country, address) and the names would not be aligned with the Odoo lines."""
         if self.program_name != "http" or self.level is not None or self.text is None:
             return
+        if "/bigbluebutton/api/" in self.text:                                     # 1.296: signed call of the API (join, create...)
+            self.text, self.raw_line = mask_bbb_secrets(self.text), mask_bbb_secrets(self.raw_line)
         m = NGINX_ERROR_TAG_RE.match(self.text)
         if m:
             self.level, self.database, self.logger = NGINX_LEVELS.get(m.group(1), "INFO"), "nginx", "error"
@@ -1722,6 +1762,33 @@ def local_program(text, warmup=False):
     return None
 
 
+# 1.298: other requests of this server on BigBlueButton, named in the display ONLY (never a reason to ignore a request: a User-Agent can be copied).
+# nginx-hardening.sh: the browser of its HSTS check, and "curl -I" of the home page; nginx-log-audit.sh: the sitemap; bbb-conf --check: its API and default.pdf.
+BBB_LOCAL_PROGRAMS = [(re.compile(r'" "[^"]*app-health-check/'), "app-health-check.py"),
+                      (re.compile(r'"GET /sitemap\.xml HTTP[^"]*" \d{3} \S+ "-" "curl/'), "nginx-log-audit.sh"),
+                      (re.compile(r'"GET /(?:bigbluebutton/api|default\.pdf) HTTP[^"]*" \d{3} \S+ "-" "curl/'), "bbb-conf"),
+                      (re.compile(r'"HEAD / HTTP[^"]*" \d{3} \S+ "-" "curl/|"Mozilla/5\.0 \(X11; Linux x86_64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) Chrome/131\.0\.0\.0 Safari/537\.36"'),
+                       "nginx-hardening.sh")]
+# 1.298: a request that nginx refuses while it reads its first line (400: "/../" above the root...) has no header read yet, so neither User-Agent nor referer,
+# and the address given by HAProxy (PROXY protocol) is not applied yet: the log shows 127.0.0.1, the address of HAProxy. It is a VISITOR, not this server.
+MASKED_CLIENT_RE = re.compile(r'" 400 \S+ "-" "-"')
+
+
+def masked_client(text):
+    """1.298: True for a refused request whose real address is hidden behind HAProxy (BigBlueButton only)."""
+    return APP_FLAGS["bbb"] and bool(MASKED_CLIENT_RE.search(text or "")) and local_text_request(text)
+
+
+def local_name(text, warmup=False):
+    """1.298: the name shown for a request of this server: the program that made it, "HAProxy" when the visitor is hidden, or None."""
+    if masked_client(text):
+        return TR("visitor hidden by HAProxy")
+    name = local_program(text, warmup)
+    if name is None and APP_FLAGS["bbb"]:
+        name = next((program for pattern, program in BBB_LOCAL_PROGRAMS if pattern.search(text)), None)
+    return name
+
+
 class WarmupSummary:
     """1.199: the requests of a run of odoo-warmup.py (hundreds: every page asked again by several workers) summed up in ONE line instead of one
     line each. The answers 4xx and 5xx are still shown one by one (a page of the warm-up that does not exist any more)."""
@@ -2134,6 +2201,14 @@ PROGRAM_WIDTH = 4           # 1.287: "bbb" takes the width of "http" and "odoo"
 LEVEL_SHORT = {"CRITICAL": "CRIT", "DEBUG": "DBUG", "ERROR": "ERR", "WARNING": "WARN"}      # 1.123: INFO stays INFO; the names of the logs are unchanged
 SIZE_WIDTH = 4              # 1.121: width of the size column: at most 4 characters ("-" for Odoo; 9999, then 2.9k, 600k, 4.5M)
 NUMBERS_BLOCK_WIDTH = 38   # (1.146: 2 characters less, the two time columns are 5 wide; 1.133: 4 characters more for the OS column before the GET; 1.123: the protocol is shown as "H1.1") # "H1.1 200    -    21  0.011  0.054  ": from the start of the numbers block to the "GET / POST" (see aligned_request)
+SQL_COLUMNS_WIDTH = 17     # 1.294: SQL (4), SQL s (5), PY s (5) and their separators: left out on BigBlueButton, whose lines never have these figures
+
+
+def numbers_width():
+    """1.294: width of the numbers block, with or without the SQL and Python columns."""
+    return NUMBERS_BLOCK_WIDTH - (SQL_COLUMNS_WIDTH if APP_FLAGS["bbb"] else 0)
+
+
 COLUMN_WIDTH = 18        # "CC xxx.xxx.xxx.xxx": country code, space, longest IPv4 address (without brackets or comma)
 
 
@@ -2164,11 +2239,44 @@ def set_domain_aliases(items):
     DOMAIN_ALIAS_RE[0] = re.compile(r"(?<![\w-])(" + "|".join(re.escape(d) for d in sorted(found, key=len, reverse=True)) + r")(?![\w-]|\.\w)", re.I) if found else None
 
 
+# 1.295: internal identifier of BigBlueButton (meeting, presentation): 40 hexadecimal digits, "-", time in milliseconds -> 8140cfe6…6852, display only
+BBB_ID_RE = re.compile(r"(?<![0-9A-Za-z])([0-9a-f]{8})[0-9a-f]{32}-\d{9}(\d{4})(?![0-9A-Za-z])")
+
+
 def domain_alias_spans(text):
     """1.290: [(start, end, tag)] of the domains of the text that have a tag (bbb.example.org -> bbb.EX)."""
     if DOMAIN_ALIAS_RE[0] is None:
         return []
     return [(m.start(1), m.end(1), DOMAIN_ALIASES[m.group(1).lower()]) for m in DOMAIN_ALIAS_RE[0].finditer(text)]
+
+
+# 1.297 --url-alias / URL_ALIAS: {path: short path}, display only (a room of BigBlueButton: /rooms/abc-def-ghi-jkl/join -> /rooms/RL1)
+URL_ALIASES = {}
+URL_ALIAS_RE = [None]
+URL_ALIAS_ITEM_RE = re.compile(r"^(/[^\s=,\"?#]{2,200})=(/?[\w./-]{1,40})$")
+
+
+def set_url_aliases(items):
+    """1.297: reads ["/rooms/abc/join=/rooms/R1,/rooms/abc=/rooms/R1"]; raises ValueError (the wrong item) when one is not /PATH=SHORT."""
+    found = {}
+    for item in (part.strip() for group in (items or []) for part in group.split(",")):
+        if not item:
+            continue
+        m = URL_ALIAS_ITEM_RE.match(item)
+        if not m:
+            raise ValueError(item)
+        found[m.group(1).rstrip("/")] = m.group(2)
+    URL_ALIASES.clear()
+    URL_ALIASES.update(found)
+    # whole segments only, the longest path first; also inside a longer path (/api/v1/rooms/abc/public.json)
+    URL_ALIAS_RE[0] = re.compile("(" + "|".join(re.escape(p) for p in sorted(found, key=len, reverse=True)) + r")(?=[/?#\s\"]|$)") if found else None
+
+
+def short_path(url):
+    """1.297: a URL with the short paths of --url-alias, then (BigBlueButton) the short identifiers of 1.295."""
+    if URL_ALIAS_RE[0] is not None:
+        url = URL_ALIAS_RE[0].sub(lambda m: URL_ALIASES[m.group(1)], url)
+    return BBB_ID_RE.sub(r"\1…\2", url) if APP_FLAGS["bbb"] else url
 
 
 def alias_domains(text):
@@ -2261,7 +2369,11 @@ def column_header(request_length=False, minimal=False, width=COLUMN_WIDTH, colum
         plain = sample_plain
     if start is None:
         start = sample_start
-    labels = [(0, "HTTP"), (5, "STA"), (9, "SIZE"), (14, "SQL"), (19, "SQL s"), (25, "PY s")]
+    labels = [(0, "HTTP"), (5, "STA"), (9, "SIZE")]
+    if APP_FLAGS["bbb"]:                                    # 1.294: the sample is an Odoo line, which keeps its columns
+        os_at, get_at = os_at - SQL_COLUMNS_WIDTH, get_at - SQL_COLUMNS_WIDTH
+    else:
+        labels += [(14, "SQL"), (19, "SQL s"), (25, "PY s")]
     if request_length:
         labels.append((os_at - 6, "RL"))
     labels += [(os_at, "OS"), (get_at, TR("REQUEST"))]
@@ -2547,7 +2659,7 @@ class Formatting:
         # URL in INVERSE VIDEO: SUSPICIOUS request (terminal color); otherwise critical 5xx error (red); the login page keeps its style; then 4xx error
         # (yellow). Only the URL is touched (the HTTP code keeps its color).
         r = REQUEST_RE.search(text)
-        shown_url = display_url(r.group(1)) if r else ""                                              # 1.128: the URL as it is really requested (%20 -> space)
+        shown_url = short_path(display_url(r.group(1))) if r else ""                                              # 1.128: the URL as it is really requested (%20 -> space)
         if r:
             code = int(r.group(2))
             if suspect_url(r.group(1)):
@@ -2567,11 +2679,14 @@ class Formatting:
         if r and not suspect_url(r.group(1)) and shown_url != r.group(1):      # 1.128: a URL coded in %XX and not coloured above: shown decoded
             ajouter(r.start(1), r.end(1), shown_url)
         for m in URL_IN_TEXT_RE.finditer(text):           # 1.133: every URL of the line (referer...): path and query decoded (%5B -> [, %2C -> ,), the host kept
-            shown_part = display_url(m.group(2))
+            shown_part = short_path(display_url(m.group(2)))                                              # 1.297
             if m.group(2) and shown_part != m.group(2) and not suspect_url(m.group(2)):
                 ajouter(m.start(2), m.end(2), shown_part)
         for m in RLQ_DOMAIN_RE.finditer(text):             # 1.128: the domain is shown as ".RLQ" in the text too (in colour); 1.134: "RLQ" without a dot
             ajouter(m.start(), m.end(), color_code(STYLES["place"], RLQ_TEXT_TAG if m.group(1) else "RLQ"))
+        if APP_FLAGS["bbb"]:                               # 1.295
+            for m in BBB_ID_RE.finditer(text):
+                ajouter(m.start(), m.end(), f"{m.group(1)}…{m.group(2)}")
         for start, end, tag in domain_alias_spans(text):   # 1.290 --domain-alias
             ajouter(start, end, color_code(STYLES["place"], tag))
         style = STYLES["warning"] if (L.level == "WARNING" or soft) else STYLES["error"]
@@ -2631,6 +2746,9 @@ class Formatting:
             numbers = [" " * 4, " " * 5, " " * 5]                  # 1.146: the time columns are 5 wide
         if code == "403" and agent and BOT_BLOCKED_UA_RE.search(agent.group(1)):      # 1.134: a robot refused by policy: [BOT] in the transfer-time column
             numbers[2] = color_code(STYLES["debug"], "[BOT]".rjust(5))          # 1.147: 5 columns (was 6: the rest of the line moved by one character)
+        bot_tag = ""
+        if APP_FLAGS["bbb"]:                                        # 1.294: no SQL nor Python column: [BOT] goes to the end of the line
+            bot_tag, numbers = (" " + numbers[2] if numbers[2].strip() else ""), []
         block = " ".join([short_http(http).ljust(4), token(3, code, 3), token(4, size_text(size), SIZE_WIDTH)] + numbers)
         os_name = os_code(agent.group(1) if agent else "")                         # 1.133: OS of the client, 3 characters before the GET
         os_column = color_code(OS_COLORS[os_name], os_name) if os_name in OS_COLORS else os_name      # 1.136: LIN green, AND cyan
@@ -2672,7 +2790,7 @@ class Formatting:
         tag = sitemap_tag(code, m.group(1).split(" ", 1)[-1], local_probe(text, m.group(1).split(" ", 1)[-1]), self.preview_of(code), local_text_request(text))   # 1.144: the sitemap tag of a 404 goes at the END of the line
         head = before + block + "   " + rl_column + os_column + " " + request_data
         stop = NGINX_TAB_STOP - display_width(head) % NGINX_TAB_STOP          # 1.183: a tab before the referer: spaces up to the next tab stop (1 to 8)
-        return head + " " * stop + tail.lstrip(" ") + tag
+        return head + " " * stop + tail.lstrip(" ") + bot_tag + tag
 
     def preview_of(self, code):
         """1.206: True when the line being formatted is a 404 step of a link preview walk (link_preview)."""
@@ -2810,7 +2928,7 @@ class Formatting:
             else:
                 # Odoo message that is NOT a request: its text starts at the column of the "GET / POST" of requests (after the numbers block), never
                 # above the number columns. "database logger" is padded up to that column (never truncated: a longer logger overflows).
-                target = ((0 if self.minimal else len("base werkzeug") + 1) + NAME_WIDTH + NUMBERS_BLOCK_WIDTH + (RL_WIDTH + 1 if self.request_length else 0)
+                target = ((0 if self.minimal else len("base werkzeug") + 1) + NAME_WIDTH + numbers_width() + (RL_WIDTH + 1 if self.request_length else 0)
                           )
                 header.append(" ".join(shown_fields) + " " * max(0, target - 1 - len(" ".join(field_list))))     # padding from the plain text (colours take no column)
         start = " ".join(header) + " " if header else ""
@@ -5804,6 +5922,7 @@ class Stats:
         self.preview_404 = Counter()              # 1.206: 404 of a link preview walk (Telegram... while a link is erased in a draft): neither an attack nor in the health
         self.disabled_404 = Counter()             # 1.143: 404 on a path refused on purpose (--disable-uri): not counted in the health
         self.ip_not_found = {}                                                   # address -> set of the DIFFERENT pages it requested in 404 (probe sweep)
+        self.masked = Counter()                           # 1.298: requests refused (400) of visitors hidden by HAProxy
         self.probes = Counter()                           # "suspicious" URLs requested by THIS server itself (health probes): counted apart, never to ban
         self.broken_link_404 = Counter()                  # 1.269: 404 of a link of the site with a pasted <a> tag: to fix on the site, never a scan
         self.browser_404 = Counter()                      # 1.208: 404 of a browser of Odoo in normal use (BROWSER_404_RE, Referer of the site): never a probe sweep
@@ -6145,6 +6264,12 @@ class Stats:
         elif ip != "?" and self.names[ip] != ip:                                   # identified: a name, not the bare address (kept in step with --dns-max)
             self.by_name[self.names[ip]] += 1
         url, code = r.group(1), int(r.group(2))
+        if masked_client(L.text):                                       # 1.298: neither this server nor an address to ban
+            self.masked[url] += 1
+            self.statuses[code // 100] += 1
+            self.errors[4][url] += 1
+            self.http_errors.append((L.instant or time.time(), code, url, "?"))
+            return
         preview = link_preview(L)                                       # 1.206: every request line is observed (the walk compares it with the next ones)
         if ROBOTS_FILES_RE.match(url.split("?", 1)[0]):
             self.robots_ips.add(ip)
@@ -6343,7 +6468,7 @@ class Stats:
 
     @staticmethod
     def top(counter, n=5, width=60):
-        return " ; ".join(f"{short_url(u, width)} " + color_code("1;36", f"×{c}") for u, c in counter.most_common(n))
+        return " ; ".join(f"{short_url(short_path(u), width)} " + color_code("1;36", f"×{c}") for u, c in counter.most_common(n))
 
     def slow_row(self, t, url, ip, n, ts, tp, instant):
         """1.185: one slow request in aligned columns (duration, time, SQL, Python, SQL queries, then the address and the client, of any length, last),
@@ -6464,6 +6589,9 @@ class Stats:
         sql_line = sql_activity_line() if APP_FLAGS["bbb"] else None      # 1.291
         if sql_line:
             indicator(0, sql_line)
+        meetings_line = "".join(text for text, _ in meetings_pieces()) if APP_FLAGS["bbb"] else ""      # 1.293
+        if meetings_line:
+            indicator(0, "BigBlueButton: " + meetings_line)
         fw_since = firewall_down_since()                        # 1.237: a firewall that is not active is a problem (red), since when
         if fw_since is not None:
             indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
@@ -6604,6 +6732,9 @@ class Stats:
         if self.reco_age_h is not None and self.reco_age_h > 48:             # 1.169: the automatic monitoring has stopped (its timer, or an error)
             indicator(1, TR("Automatic monitoring (web-monitor.py): last run {h} h ago").format(h=f"{self.reco_age_h:.0f}"),
                       [TR("its timer may be stopped or failing: systemctl list-timers 'web-monitor*' ; journalctl -u 'web-monitor*' -n 30")], (1, 2), 1)
+        if self.masked:                                                      # 1.298
+            lines.append("  " + color_code(STYLES["debug"], "ℹ " + TR("Refused requests (400) of visitors hidden by HAProxy: {n}, real address in the log of HAProxy").format(n=sum(self.masked.values()))
+                                           + f": {self.top(self.masked, 3)}"))
         if self.probes:
             lines.append("  " + color_code(STYLES["debug"], f"ℹ Probes from this server: {sum(self.probes.values())} local requests (app-health-check.py) ignored as suspicious — {self.top(self.probes, 3)}"))
         if self.local_tests:                                                 # 1.207
@@ -6837,7 +6968,7 @@ class Stats:
             blocks.append((7, "  HTTP codes: " + " · ".join(color_code(http_style(int(k) * 100), f"{k}xx {percent_text(self.statuses[k], total)} %") for k in sorted(self.statuses))))
         blocks.append((8, "  " + TR("Top 10 URLs (all requests, errors included):")))     # 1.234: translated
         for url, n in self.urls.most_common(10):
-            blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {short_url(url, 90)}"))
+            blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {short_url(short_path(url), 90)}"))
         if self.nginx_errors:                                                       # 1.167: the nginx error log, apart from Odoo
             blocks.append((8, "  " + TR("nginx errors (error log): ") + f"{sum(self.nginx_errors.values())} — "
                           + " ; ".join(f"{k[0]} ×{v} : {cut_words(k[1], 160)}" for k, v in self.nginx_errors.most_common(3))))
@@ -7077,7 +7208,9 @@ class LiveHistory:
             url, code = request.group(1), int(request.group(2))
             # 1.221: our own probes are not attacks: loopback, and the User-Agent of our tests (app-health-check.py probes
             # /web/database/manager every hour and expects a refusal; it used to be written as an attack from 127.0.0.1)
-            if ip in ("127.0.0.1", "::1") or OWN_PROBE_UA_RE.search(text) or local_program(text) is not None:
+            if masked_client(text):                                     # 1.298: an attack of a visitor whose address nginx does not know
+                ip = "?"
+            elif ip in ("127.0.0.1", "::1") or OWN_PROBE_UA_RE.search(text) or local_program(text) is not None:
                 return
             if SQLI_RE.search(unquote(url)):
                 self.record("attack", TR("SQL injection attempt"), f"{ip} {url}", key=("sqli", ip), every=3600, when=when)
@@ -7362,7 +7495,14 @@ SQL_ACTIVITY_TTL = 15                                  # seconds between two rea
 SQL_ACTIVITY_RETRY = 600                               # seconds before a new try after a failed read (no right, no psql): never a "sudo" failure logged every 15 s
 SQL_ACTIVITY_QUERY = ("SELECT sum(xact_commit + xact_rollback), sum(numbackends), (SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND pid <> pg_backend_pid()), "
                       "sum(blks_hit), sum(blks_read) FROM pg_stat_database WHERE datname NOT IN ('postgres', 'template0', 'template1')")
-_SQL_ACTIVITY = {"lock": threading.Lock(), "busy": False, "next": 0.0, "last": None, "value": None, "failed": False}
+# 1.293: the running meetings of BigBlueButton 3 (database bbb_graphql, tables "meeting" and "user" of bbb-graphql-server/bbb_schema.sql): name, participants.
+# Breakout rooms are left out (their participants come from the main room), so are the bots (recording, transcription).
+MEETINGS_QUERY = ("SELECT coalesce(json_agg(json_build_array(x.name, x.n) ORDER BY x.n DESC, x.name), '[]') FROM (SELECT m.\"name\" AS name, count(u.\"userId\") AS n "
+                  "FROM \"meeting\" m LEFT JOIN \"user\" u ON u.\"meetingId\" = m.\"meetingId\" AND u.\"currentlyInMeeting\" AND u.\"bot\" IS NOT TRUE "
+                  "WHERE m.\"endedAt\" IS NULL AND m.\"isBreakout\" IS NOT TRUE GROUP BY m.\"meetingId\", m.\"name\") x")
+MEETING_NAME_MAX = 30                                  # characters of a meeting name in the status bar
+MEETINGS_SHOWN = 3                                     # meetings named in the status bar
+_SQL_ACTIVITY = {"meetings": None, "lock": threading.Lock(), "busy": False, "next": 0.0, "last": None, "value": None, "failed": False}
 
 
 def postgres_command(cmd):
@@ -7384,13 +7524,38 @@ def read_sql_activity():
     return fields if code == 0 and len(fields) == 5 else None
 
 
+def read_meetings():
+    """1.293: [(name, participants)] of the running meetings, the largest first; None when they cannot be read (another version of BigBlueButton, no right)."""
+    code, output = lancer(postgres_command(["psql", "-X", "-d", "bbb_graphql", "-tA", "-c", MEETINGS_QUERY]), 10)
+    if code != 0:
+        return None
+    try:
+        # the name is typed by a user: no control character may reach the terminal
+        return [("".join(c if c.isprintable() else " " for c in str(name or "?")), int(n)) for name, n in json.loads(output)]
+    except (ValueError, TypeError):
+        return None
+
+
+def meetings_pieces():
+    """1.293: pieces of the status bar: "meetings=1 · participants=7 (Name)", with the participants of each one when there are several; [] when unknown."""
+    with _SQL_ACTIVITY["lock"]:
+        meetings = _SQL_ACTIVITY["meetings"]
+    if meetings is None:
+        return []
+    short = [(name if len(name) <= MEETING_NAME_MAX else name[:MEETING_NAME_MAX - 1] + "…", n) for name, n in meetings[:MEETINGS_SHOWN]]
+    names = ", ".join(name + (f" {n}" if len(meetings) > 1 else "") for name, n in short) + (f", +{len(meetings) - len(short)}" if len(meetings) > len(short) else "")
+    return [(TR("meetings") + f"={len(meetings)}", None)] + ([(" · " + TR("participants") + f"={sum(n for _, n in meetings)} ({names})", None)] if meetings else [])
+
+
 def _refresh_sql_activity():
     """1.291: reads the counters (in a thread); the rate is the difference between two reads, the count is added since the start of this program."""
-    counters = None
+    counters = meetings = None
     try:
         counters = read_sql_activity()
+        meetings = read_meetings() if counters is not None else None
     finally:
         with _SQL_ACTIVITY["lock"]:
+            _SQL_ACTIVITY["meetings"] = meetings
             now, last, value = time.time(), _SQL_ACTIVITY["last"], _SQL_ACTIVITY["value"]
             if counters is None:
                 _SQL_ACTIVITY.update(busy=False, failed=True, last=None, next=now + SQL_ACTIVITY_RETRY, value=None)
@@ -7979,6 +8144,7 @@ class StatusBar:
         self.refusals = 0                                # 1.202: business refusals shown to the user, moved out of odoo_err
         self.hidden_conflicts = 0                        # 1.204: update conflicts inside the display of a page, moved out of odoo_err
         self.request_err = self.refusal_moved = False    # 1.202: the last ERROR counted is "Exception during request handling"; it was moved
+        self.routine = 0                                 # 1.292: routine lines of BigBlueButton not shown
         self.ports = collections.Counter()               # 1.121: nginx requests per port (server port and Odoo upstream port)
         self.sqli = self.e4 = self.e5 = self.slow = 0
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
@@ -8007,6 +8173,8 @@ class StatusBar:
         problem = False
         counted = False                                                 # 1.233: a 4xx that costs points (not a never-listed 404)
         self.current_when = L.instant or time.time()                    # 1.279: the time of the cause, for key *
+        if masked_client(L.text):                                       # 1.298: a refused attack, its address is unknown
+            ip = None
         werk = WERKZEUG_RE.search(L.text or "")
         if werk and werk.group(5):
             self.sql_max = max(self.sql_max, int(werk.group(5)))           # 1.120: the most SQL queries of one request (its "transaction")
@@ -8040,7 +8208,7 @@ class StatusBar:
                     self.login_return[ip] = target
             if 400 <= code < 500 and is_bot_403(L):
                 self.bots403 += 1                                               # 1.130: policy, not an error: no health penalty, no problem address
-            elif 400 <= code < 500 and (ip in self.server or local_text_request(L.text or "")):      # 1.288: or by its public address
+            elif 400 <= code < 500 and not masked_client(L.text) and (ip in self.server or local_text_request(L.text or "")):      # 1.288: or by its public address
                 pass                                                            # 1.173: security test of this server (app-health-check.py): blocked on purpose, no penalty;
                                                                                 # 1.207: any 4xx asked by this server itself (curl, test by hand)
             elif 400 <= code < 500:
@@ -8117,6 +8285,7 @@ class StatusBar:
         groups = [
             [(TR("health state") + "=", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
             ([(TR("site activity") + "=", None), (f"{activity} %", criticite(activity, 34, 67))] if activity is not None else []),     # 1.278: green below 34 %, yellow below 67 %, red beyond (as the dashboard line)
+            meetings_pieces() if APP_FLAGS["bbb"] else [],     # 1.293
             [(TR("to fix") + "=", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
             [(TR("attacks") + "=", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
              (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])}={count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: requests, sub-counts in brackets
@@ -8129,13 +8298,16 @@ class StatusBar:
             ([(TR("SQL transactions") + "=", None), (f"{sql['rate']:.1f}/s", None)] if sql and sql["rate"] is not None else []),     # 1.291
             [(TR("log errors" if APP_FLAGS["bbb"] else "Odoo errors") + "=", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],     # 1.225
         ]
+        if self.routine:                                      # 1.292
+            groups.append([(TR("routine lines hidden") + "=", None), (f"{self.routine}", None)])
         if self.refusals:                                     # 1.202: shown only when there is one, never coloured as a problem
             groups.append([(TR("refusals shown to the user") + "=", None), (f"{self.refusals}", None)])
         if self.hidden_conflicts:                             # 1.204: same rule
             groups.append([(TR("conflicts in a page") + "=", None), (f"{self.hidden_conflicts}", None)])
         if users is not None:
             groups.append([(TR("Odoo users") + "=", None), (f"{users}", None)])
-        groups.append([(TR("per port") + "=", None), ((" · ".join(f"{p}={n}" for p, n in sorted(self.ports.items())) if self.ports else TR("no port data")), None)])      # 1.121
+        if self.ports or not APP_FLAGS["bbb"]:                # 1.293: never a port in the log of BigBlueButton
+            groups.append([(TR("per port") + "=", None), ((" · ".join(f"{p}={n}" for p, n in sorted(self.ports.items())) if self.ports else TR("no port data")), None)])      # 1.121
         if ssh is not None:
             groups.append([(TR("SSH") + f"={ssh}", None)])
         if who is not None:                                   # 1.162: the accounts listed by who (SSH, console, tmux...), whatever the way in
@@ -8787,7 +8959,7 @@ MENU_KEYS = {b"?": "legend", b"h": "help", b"i": "i", b"m": "m", b"n": "n", b"r"
                 b"S": "S", b"I": "I", b"b": "b", b"a": "accent", b"c": "chime", b"e": "exclude", b"T": "report", b"E": "E", b"w": "watch", b"D": "D", b"l": "highlight", b"M": "modules", b"W": "save", b"L": "recent",
                 b"G": "G", b"Y": "latency", b"P": "print", b"f": "refresh", b"A": "anonymize", b"R": "record", b"N": "step", b"F": "steps_line", b"q": "addons", b"U": "underline", b"x": "lognginx", b"u": "hideua", b"j": "reqlen", b"k": "hostshow", b"X": "errors", b"z": "advise",
              b"J": "logmerge", b"B": "statusheader", b"C": "truncate", b"O": "utc", b"Q": "slow", b"Z": "statusevery", b"K": "banprompt", b"y": "sitemap",
-             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday", b"*": "healthhistory"}      # 1.191      # 1.170
+             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday", b"*": "healthhistory", b"&": "showroutine"}      # 1.191      # 1.170
 MENU_KEYS.update({str(n).encode(): f"level{n}" for n in range(1, LEVEL_MAX + 1)})   # 1 to 9: dashboard at the chosen level
 KEYS.update(MENU_KEYS)
 
@@ -9121,7 +9293,7 @@ def follow(cmd, people, resolver, options, output):
         res = {}
         for ip, (kind_name, text, account) in results.items():
             if kind_name == "server":                      # the local program that makes this request, according to the requested page
-                text = local_program(L.text, during_warmup(L) is not None) or text
+                text = local_name(L.text, during_warmup(L) is not None) or text
             res[ip] = render(kind_name, text, ip, options["keep_ip"], pays.get(ip), resolver.category(ip), account in options["membres"])
             if kind_name == "person":
                 stats.people.add(ip)
@@ -9254,6 +9426,8 @@ def follow(cmd, people, resolver, options, output):
         if not isolated and L.level is None and L.ts_txt is not None:
             return state["keep_going"]
         line_ips = find_ips(L.text) if options["exclude"] else []
+        if options["only"] and (APP_FLAGS["bbb"] or DOMAIN_ALIASES or URL_ALIASES):      # 1.295: a word of --only is also looked for in the text before the short forms
+            raw_text += " " + (L.text or "")
         ok = ((not options["not_found"] or request_not_found(L.text)) and (not options["suspect"] or suspicious_request(L.text))
               and (not options.get("errors_only") or (is_error_line(L) if isolated else error_flag(L))) and (not options["only"] or any(t in raw_text.lower() for t in options["only"]))
               and not (line_ips and excluded_address(line_ips[0][2], options["exclude"])))
@@ -9429,6 +9603,8 @@ def follow(cmd, people, resolver, options, output):
             wide_state["on"] = False
         output.write(shown + "\n", stream=True, underline=underline, wide=wide_state["on"])       # 1.91: one line out of N underlined
 
+    started_at = time.time()                              # 1.292
+
     def emit(L, renderings, benign=False, inputs=None):
         """Writes the line (if --only / --suspect keep it), with the [banned: …] label of its address and counting it for the summary.
         1.113: then the status bar every --status-every lines; `inputs` = (results, pays) of the line, kept for the f and P keys."""
@@ -9446,6 +9622,12 @@ def follow(cmd, people, resolver, options, output):
             return
         stats.ajouter(L, renderings, source, benign)
         if output.muted:                                  # 1.166 --advise: counted, never shown (no painting, status bar, beep or repeat watch)
+            return
+        if not options.get("show_routine") and not source and not options["only"] and not options.get("grep") and routine_line(L):     # 1.292: counted, not shown
+            status.routine += 1
+            if options["status_every"] and time.time() - state.get("bar_time", started_at) >= ROUTINE_BAR_S:      # a quiet meeting: the screen still shows it is alive
+                output.write(status_line() + "\n")
+                state["bar_time"] = time.time()
             return
         if not visitor_keep(L, ips0):                     # 1.191 --hide-bots / --accounts-only: counted (reports), not shown
             return
@@ -9469,7 +9651,7 @@ def follow(cmd, people, resolver, options, output):
             if status_bar_due(state["emitted"], state.get("bar_at", 0), every, health_now, state.get("bar_health")):
                 output.write(status_line() + "\n")
                 header_after_bar()                                 # 1.154: the column labels follow the status bar
-                state["bar_at"], state["bar_health"] = state["emitted"], health_now
+                state["bar_at"], state["bar_health"], state["bar_time"] = state["emitted"], health_now, time.time()
         if options["chime"] is not None and is_reportable_error(L, options["chime"]) and time.time() - beep["last"] >= 2.0:       # at most one beep every 2 s
             beep["last"] = time.time()
             sonner(beep["mode"], output.screen)
@@ -9800,7 +9982,7 @@ def follow(cmd, people, resolver, options, output):
                 except Exception:
                     g, t, account_i = "unknown", i, None
                 if g == "server":
-                    t = local_program(old_one.text, during_warmup(old_one) is not None) or t
+                    t = local_name(old_one.text, during_warmup(old_one) is not None) or t
                 country_future = resolver.country_future(i)
                 try:
                     country_i = country_future.result(timeout=0) if country_future is not None else None
@@ -10099,6 +10281,7 @@ def follow(cmd, people, resolver, options, output):
                                       ("F", "--steps-line", TR("the steps of the recording (or of the last one) on one white line, updated at each step; works without R") + f" [{yes_no(options['steps_line'])}]"),
                                       ("s", "--suspect", f"only the suspicious requests [{yes_no(options['suspect'])}]"),
                                       ("p", "--hide-bots", TR("hide the lines of the robots, still counted in the reports") + f" [{yes_no(options.get('hide_bots'))}]"),
+                                      ("&", "--show-routine", TR("BigBlueButton: show the routine lines (network check, learning dashboard), otherwise only counted") + f" [{yes_no(options.get('show_routine'))}]"),
                                       ("g", "--accounts-only", TR("only the lines of the addresses of Odoo accounts (logins seen), still counted") + f" [{yes_no(options.get('accounts_only'))}]"),
                                       ("%", "--visitor-report MIN", TR("visitors since the last report now: addresses, people with pages and requests, robots") + f" [{options.get('visitor_min', 0):g} min]"),
                                       ("X", "--errors-only", TR("only the errors and the suspicious requests, no normal transaction (the last 100 errors are shown)") + f" [{yes_no(options.get('errors_only'))}]"),
@@ -11045,6 +11228,9 @@ def follow(cmd, people, resolver, options, output):
         elif key_value == "hidebots":                                   # 1.191 p: robots hidden or shown (still counted)
             options["hide_bots"] = not options.get("hide_bots")
             write_out([f"  --hide-bots : {yes_no(options['hide_bots'])}" + TR(" (the following lines)")])
+        elif key_value == "showroutine":                                # 1.292 &: routine lines of BigBlueButton hidden or shown
+            options["show_routine"] = not options.get("show_routine")
+            write_out([f"  --show-routine : {yes_no(options['show_routine'])}" + TR(" (the following lines)")])
         elif key_value == "accountsonly":                               # 1.191 g: only the addresses of Odoo accounts (still counted)
             options["accounts_only"] = not options.get("accounts_only")
             write_out([f"  --accounts-only : {yes_no(options['accounts_only'])}" + TR(" (the following lines)")])
@@ -11583,6 +11769,8 @@ def main():
     parser.add_argument("--live", action="store_true",
                         help="Live follow on screen (the default); while the service app-log-live runs, it writes the daily log and the alert history, "
                              "this session only shows (key #: the log of a day)")
+    parser.add_argument("--show-routine", action="store_true",
+                        help="BigBlueButton: show the routine lines, hidden by default when nothing is wrong with them (network check /bigbluebutton/rtt-check, updates of the learning dashboard); they are counted in the status bar; & key to switch; SHOW_ROUTINE")
     parser.add_argument("--show-day", nargs="?", const="0", default=None, metavar="DATE",
                         help="Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default: today) with --day-pager (less -R), colors kept, then exit")
     parser.add_argument("--uninstall-service", dest="uninstall_service", action="store_true", help="Stop, disable and remove the systemd service app-log-live, then exit; root")
@@ -11635,6 +11823,8 @@ def main():
     parser.add_argument("--domain-alias", action="append", default=None, metavar="DOMAIN=TAG",
                         help="Show a short TAG instead of DOMAIN in the URLs, the names and the status bar (example.org=EX: bbb.example.org is shown bbb.EX); "
                              "several separated by a comma, repeatable; display only, the logs are unchanged (also DOMAIN_ALIAS of the configuration)")
+    parser.add_argument("--url-alias", action="append", default=None, metavar="PATH=SHORT",
+                        help="Show a SHORT path instead of PATH in the URLs (/rooms/abc-def/join=/rooms/R1), whole segments, also inside a longer path; several separated by a comma, repeatable; display only, the logs are unchanged (also URL_ALIAS of the configuration)")
     parser.add_argument("--exclude-ip", action="append", default=None, metavar="IP,IP",
                         help="Do not show the lines of these addresses or networks (IP1,IP2,10.0.0.0/8); repeatable")
     parser.add_argument("--export-ai", nargs="?", const="", default=None, metavar="FILE",
@@ -11955,6 +12145,10 @@ def main():
         set_domain_aliases(args.domain_alias)                                    # 1.290
     except ValueError as problem:
         parser.error(f"--domain-alias: DOMAIN=TAG expected (example.org=EX), not: {problem}")
+    try:
+        set_url_aliases(args.url_alias)                                          # 1.297
+    except ValueError as problem:
+        parser.error(f"--url-alias: /PATH=SHORT expected (/rooms/abc/join=/rooms/R1), not: {problem}")
     REMOVED_PAGES = frozenset(removed_page_key(page) for item in (args.removed_pages or []) for page in item.split(",") if page.strip())     # 1.258
     hist_file = (args.sitemap_history_file or "").strip()                                 # 1.267: the history of the sitemap (off = not kept)
     if hist_file and hist_file.lower() not in ("off", "no", "0") and not args.no_sitemap and not SITEMAP_OFF_BY_ENV:
@@ -12093,7 +12287,7 @@ def main():
                "presence": Presence(args.idle) if is_odoo and not args.no_presence else None, "health": args.health, "keys": not args.no_keys and not args.no_follow, "app": profile.get("APP_NAME"), "app_label": profile.get("APP_LABEL", "application"), "hide_user_agent": args.hide_user_agent, "request_length": args.request_length, "log_nginx": bool(args.log_nginx), "log_merge": bool(args.log_merge), "status_header": bool(args.status_header), "nginx_merged": LOGS_MERGE in cmd, "propose_ban": not args.no_ban_prompt, "watch": [t.strip().lower() for t in (args.watch or "").split(",") if t.strip()], "agents": not args.no_user_agent and not args.no_follow, "agents_wanted": not args.no_user_agent, "acces_logs": profile.get("ACCESS_LOGS"),
                "exclude": exclusions, "chime": args.chime, "group": args.accentuate_group if group_members else None, "membres": group_members,
                "report_min": args.time_report or 0.0, "level": args.level, "modules_sort": modules_sort_state,
-               "hide_bots": args.hide_bots, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
+               "hide_bots": args.hide_bots, "show_routine": args.show_routine, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
                "warmup_lines": args.warmup_lines}                                                                                      # 1.199
     options.update({"display_host": args.display_host, "buffer": args.buffer, "status_every": args.status_every,                          # 1.113: buffer of the f and P keys, status bar
                     "since": args.since_epoch, "until": args.until_epoch, "grep": grep_re,            # 1.112 filters of the stream loop

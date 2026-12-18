@@ -3198,6 +3198,78 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.298.20261218.144720 - BigBlueButton: who made the local requests
+
+- Title: on a BigBlueButton server, the program that made a local request is named, and a visitor shown as 127.0.0.1 is no longer taken for this server.
+- Reason: question of the administrator on 2026-12-18: who asked "/..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd" from 127.0.0.1? Can the program be shown?
+- Changes: app-log-live.py: BBB_LOCAL_PROGRAMS, masked_client(), local_name(); the name column shows nginx-log-audit.sh (/sitemap.xml), bbb-conf (/bigbluebutton/api, /default.pdf), nginx-hardening.sh, app-health-check.py or "visitor hidden by HAProxy"; Stats.masked and a line in the dashboard; StatusBar.observe(); LiveHistory.observe(). lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive298.
+- Bugs fixed: symptom: an attack of a visitor was shown as "this server" and the dashboard attributed it to app-health-check.py. Diagnosis: no program of this repository sends this URL. nginx refuses it (400) while it reads the first line, before it reads the headers and applies the address given by HAProxy (PROXY protocol): it logs 127.0.0.1, without User-Agent nor referer. Fix: such a line is counted as a refused attack, with no address.
+- Guards and edge cases: BigBlueButton only, and only with 127.0.0.1, code 400, no User-Agent and no referer; 127.0.0.1 is never proposed for a ban; the names are for the display: a copied User-Agent never hides an attack.
+- Checks performed: see the pull request.
+- Action required: none. The real address is in the log of HAProxy, at the same time.
+
+### 1.297.20261218.144621 - Short path in the URLs (--url-alias, URL_ALIAS)
+
+- Title: a short path is shown instead of a path in the URLs.
+- Reason: request of the administrator on 2026-12-18: show the room he uses every day, /rooms/CODE/join, as /rooms/RL1.
+- Changes: app-log-live.py: option --url-alias PATH=SHORT (repeatable, comma for several), key URL_ALIAS; set_url_aliases(), short_path(), used for the request, the referer and the lists of URLs of the dashboard. doc/en and doc/fr app-log-live.conf.example, doc/conf-history, completions, lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive297, and the mock of AppLogLive291 answers the query of the meetings (1.293).
+- Bugs fixed: the identifiers of 1.295 stayed whole in a URL coloured because of a 4xx or 5xx code. They are short there too.
+- Guards and edge cases: whole segments only; the longest path first; a suspicious URL is shown as it was sent; --only still finds the real path; no room code in the program: it is a setting; the logs are unchanged.
+- Checks performed: see the pull request.
+- Action required: set URL_ALIAS in /etc/default/app-log-live.conf.
+
+### 1.296.20261218.142108 - BigBlueButton: tokens, passwords and checksums masked
+
+- Title: the secrets that BigBlueButton writes in clear in its log are never displayed.
+- Reason: improvement accepted by the administrator on 2026-12-18: bbb-web writes "Session token: ..." and "Auth token: ..." in clear, and the extracts of the display are shared.
+- Changes: app-log-live.py: BBB_SECRETS, mask_bbb_secrets(), used by Line for the bbb-web lines and for the nginx lines of /bigbluebutton/api/. The messages come from the source of BigBlueButton 3.0 (ApiController.groovy). nginx-tools-tests/test_app_log_live.py: class AppLogLive296.
+- Bugs fixed: session and authorization tokens, passwords and API checksums were displayed and written to the daily log of this program. A signed "join" link with its checksum can be used again by whoever reads it.
+- Guards and edge cases: empty and "null" values stay visible; the meeting identifiers are not secrets and stay; the logs of bbb-web and nginx are not modified: they still hold these values; the daily logs already written are not rewritten.
+- Checks performed: see the pull request.
+- Action required: none.
+
+### 1.295.20261218.142101 - BigBlueButton: short meeting identifiers
+
+- Title: the identifiers of the meetings and presentations of BigBlueButton are shortened on screen.
+- Reason: improvement accepted by the administrator on 2026-12-18: they take 54 characters of each line ("8140cfe6...-1797611946852").
+- Changes: app-log-live.py: BBB_ID_RE, used by Formatting.spans(): the first 8 and the last 4 characters are kept; keep(): --only. nginx-tools-tests/test_app_log_live.py: class AppLogLive295.
+- Bugs fixed: symptom: with --domain-alias (1.290), "--only" with the whole domain found no line. Diagnosis: --only looks in the displayed text, where the domain is already shortened. Fix: it also looks in the text before the short forms (same rule for the identifiers).
+- Guards and edge cases: BigBlueButton only; the logs are unchanged; a lone hash of 40 characters and a URL coloured because of an error or a suspicion are shown whole.
+- Checks performed: see the pull request.
+- Action required: none.
+
+### 1.294.20261218.142016 - BigBlueButton: no empty SQL and Python columns
+
+- Title: the columns SQL, SQL s and PY s are left out on a BigBlueButton server.
+- Reason: improvement accepted by the administrator on 2026-12-18: these columns are always empty there, and the URLs lack room.
+- Changes: app-log-live.py: SQL_COLUMNS_WIDTH (17), numbers_width(); aligned_nginx_request(), format_value() and column_header(). nginx-tools-tests/test_app_log_live.py: class AppLogLive294.
+- Bugs fixed: none.
+- Guards and edge cases: the tag [BOT] of a refused robot, shown in the PY s column, goes to the end of the line; the header stays above its columns, with or without --min and --request-length; Odoo lines are unchanged.
+- Checks performed: see the pull request.
+- Action required: none.
+
+### 1.293.20261218.141943 - BigBlueButton: meetings and participants in the status bar
+
+- Title: the status bar of a BigBlueButton server shows the running meetings, their participants and their name.
+- Reason: improvement accepted by the administrator on 2026-12-18; "per port=no port data" was always empty on BigBlueButton.
+- Changes: app-log-live.py: read_meetings() reads the tables "meeting" and "user" of the database bbb_graphql (BigBlueButton 3) with the SQL activity, every 15 s; meetings_pieces(); the same text in the dashboard; "per port" is left out on BigBlueButton when there is no port. lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive293.
+- Bugs fixed: none.
+- Guards and edge cases: reads only; breakout rooms and bots are not counted; an ended meeting is left out; the name is typed by a user: control characters are removed and it is cut at 30 characters; another version of BigBlueButton or no right to read: nothing is shown.
+- Checks performed: see the pull request.
+- Action required: none (root, or a sudo rule to run psql as postgres).
+
+### 1.292.20261218.141907 - BigBlueButton: routine lines hidden and counted
+
+- Title: on a BigBlueButton server, the routine lines are hidden by default and counted in the status bar.
+- Reason: improvement accepted by the administrator on 2026-12-18. In his extract of bbb3, 56 lines out of 62 were the network check of the clients (34), the learning dashboard (11) and its activity (11).
+- Changes:
+  - app-log-live.py: routine_line(); option --show-routine, key SHOW_ROUTINE, key & while running; StatusBar.routine ("routine lines hidden=N"); emit() shows the status bar at least every 5 minutes when only routine lines arrive.
+  - doc/en and doc/fr app-log-live.conf.example, doc/conf-history, completions, lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive292.
+- Bugs fixed: none.
+- Guards and edge cases: an answer 4xx or 5xx, a suspicious URL, a WARN or ERROR level or a banned address is always shown; --only and --grep show the routine lines they match; the lines are still counted in the reports; they are no longer in the daily log of this program, but stay in the logs of nginx and bbb-web. Nothing changes on an Odoo server.
+- Checks performed: see the pull request.
+- Action required: none (SHOW_ROUTINE=yes to show them).
+
 ### 1.291.20261218.133829 - BigBlueButton: SQL activity of PostgreSQL in the dashboard
 
 - Title: on a BigBlueButton server, the SQL activity of PostgreSQL is shown in the status bar and in the dashboard.

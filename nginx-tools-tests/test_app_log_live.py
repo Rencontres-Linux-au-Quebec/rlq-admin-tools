@@ -6978,6 +6978,8 @@ class AppLogLive291(unittest.TestCase):
     def run_mock(self, cmd, delay=10):
         if "psql" not in cmd:                                              # the firewall, read by the status bar in its own thread
             return 127, ""
+        if "bbb_graphql" in cmd:                                           # the meetings (1.293)
+            return 1, ""
         self.calls.append(cmd)
         return self.answers.pop(0)
 
@@ -7016,3 +7018,280 @@ class AppLogLive291(unittest.TestCase):
         self.assertIsNone(self.m.sql_activity())
         self.assertIn("max SQL=", self.bar())
         self.assertEqual(self.calls, [])
+
+
+class AppLogLive292(EnvTest):
+    """1.292: the routine lines of BigBlueButton are hidden by default and counted; a problem is always shown."""
+    def setUp(self):
+        super().setUp()
+        spec = importlib.util.spec_from_file_location("live_292", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.APP_FLAGS["bbb"] = True
+
+    def nginx(self, url, code=200):
+        return self.m.Line(f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET {url} HTTP/1.1" {code} 0 "-" "Mozilla/5.0 (X11; Linux x86_64)"')
+
+    def web(self, text, level="INFO "):
+        return self.m.Line(f"2026-12-18T13:06:04.090-05:00 {level} o.b.X - {text}")
+
+    def test_292_what_is_routine(self):
+        yes = [self.nginx("/bigbluebutton/rtt-check?session=a"), self.web("Learning Dashboard (/var/x.json) updated for meeting m.", "DEBUG"),
+               self.web(' --analytics-- data={"logCode":"update_activity_json","name":"x"}')]
+        no = [self.nginx("/bigbluebutton/rtt-check?session=a", 502), self.nginx("/bigbluebutton/rtt-check?session=a", 404), self.nginx("/bigbluebutton/rtt-checker"),
+              self.nginx("/bigbluebutton/api/join"), self.nginx("/bigbluebutton/rtt-check?a=../../etc/passwd"), self.web("Learning Dashboard (/var/x.json) not updated", "ERROR"),
+              self.web(' --analytics-- data={"logCode":"meeting_started"}')]
+        self.assertEqual([self.m.routine_line(L) for L in yes], [True] * len(yes))
+        self.assertEqual([self.m.routine_line(L) for L in no], [False] * len(no))
+        self.m.APP_FLAGS["bbb"] = False
+        self.assertFalse(self.m.routine_line(yes[0]))
+
+    def test_292_end_to_end(self):
+        nginx = os.path.dirname(self.path("nginx", "x"))
+        with open(os.path.join(nginx, "bigbluebutton.access.log"), "w") as f:
+            for url, code in (("/bigbluebutton/rtt-check?a=1", 200), ("/bigbluebutton/rtt-check?a=2", 502), ("/rooms/x", 200)):
+                f.write(f'198.51.100.7 - - [18/Dec/2026:13:06:05 -0500] "GET {url} HTTP/1.1" {code} 0 "-" "Mozilla/5.0"\n')
+
+        def urls(*options):
+            rc, out, err = self.run_cmd(["python3", script_path("app-log-live.py"), "--no-follow", "--app", "bbb", "--no-isp", "--no-banned", "--status-every", "0", *options],
+                                        {"APP_LOG_LIVE_NGINX_DIR": nginx, "APP_LOG_LIVE_LOG_DIR": "off"})
+            self.assertEqual(rc, 0, err)
+            return re.findall(r"GET  (\S+)", ANSI.sub("", out))
+        self.assertEqual(urls(), ["/bigbluebutton/rtt-check?a=2", "/rooms/x"])
+        self.assertEqual(len(urls("--show-routine")), 3)
+        self.assertEqual(urls("--only", "rtt-check"), ["/bigbluebutton/rtt-check?a=1", "/bigbluebutton/rtt-check?a=2"])
+
+    def test_292_counted_in_the_status_bar(self):
+        bar = self.m.StatusBar()
+        self.m._SQL_ACTIVITY["next"] = time.time() + 3600
+        self.assertNotIn("routine lines hidden", "".join(t for t, _ in bar.pieces()))
+        bar.routine = 34
+        self.assertIn("=34", "".join(t for t, _ in bar.pieces()))
+
+
+class AppLogLive293(unittest.TestCase):
+    """1.293: name and participants of the running meetings of BigBlueButton in the status bar."""
+    def setUp(self):
+        language = unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_LANG": "en"})
+        language.start()
+        self.addCleanup(language.stop)
+        spec = importlib.util.spec_from_file_location("live_293", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.APP_FLAGS["bbb"] = True
+
+    def bar(self, answer, code=0):
+        self.m.lancer = lambda cmd, delay=10: (127, "") if "psql" not in cmd else (code, answer) if "bbb_graphql" in cmd else (0, "10|5|1|9|1")
+        self.m._refresh_sql_activity()
+        self.m._SQL_ACTIVITY["next"] = time.time() + 3600
+        return re.sub("[\ue001\ue002]", "", "".join(text for text, _ in self.m.StatusBar().pieces()))
+
+    def test_293_one_several_or_no_meeting(self):
+        bar = self.bar('[["Linux au Québec", 7]]')
+        self.assertIn("meetings=1 · participants=7 (Linux au Québec)", bar)
+        self.assertNotIn("per port", bar)
+        self.assertIn("meetings=4 · participants=14 (A 8, B 3, C 2, +1)", self.bar('[["A", 8], ["B", 3], ["C", 2], ["D", 1]]'))
+        bar = self.bar("[]")
+        self.assertIn("meetings=0", bar)
+        self.assertNotIn("participants", bar)
+
+    def test_293_unreadable_or_hostile_name(self):
+        self.assertNotIn("meetings=", self.bar("", 1))
+        self.assertNotIn("meetings=", self.bar("not json"))
+        bar = self.bar('[["x\\u001b[2Jy", 1]]')
+        self.assertNotIn("\x1b", bar)
+        self.assertIn("x [2Jy", bar)
+        self.assertIn("(" + "n" * 29 + "…)", self.bar('[["' + "n" * 60 + '", 1]]'))
+
+
+class AppLogLive294(unittest.TestCase):
+    """1.294: no SQL, SQL s and PY s columns on BigBlueButton; the header, the nginx lines and the bbb-web lines stay aligned."""
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("live_294", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+
+    def shown(self, raw, minimal=True, rl=False):
+        return ANSI.sub("", self.m.Formatting(minimal, 40, 5.0, True, request_length=rl).format_value(self.m.Line(raw), {}, False))
+
+    def nginx(self, agent="Mozilla/5.0 (X11; Linux x86_64)", code=200):
+        return f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET /rooms/x HTTP/1.1" {code} 0 "-" "{agent}" rl=99'
+
+    def test_294_columns(self):
+        web = "2026-12-18T13:06:04.090-05:00 INFO  o.b.X - message"
+        for minimal in (True, False):
+            for rl in (True, False):
+                with self.subTest(minimal=minimal, rl=rl):
+                    self.m.APP_FLAGS["bbb"] = False
+                    wide = self.shown(self.nginx(), minimal, rl)
+                    self.m.APP_FLAGS["bbb"] = True
+                    line = self.shown(self.nginx(), minimal, rl)
+                    self.assertEqual(wide.index("GET") - line.index("GET"), self.m.SQL_COLUMNS_WIDTH)
+                    self.assertEqual(self.shown(web, minimal, rl).index("message"), line.index("GET"))
+                    header = self.m.column_header(rl, minimal, 40, None, line.index("H1.1"), line)
+                    self.assertNotIn("SQL", header)
+                    self.assertEqual(header.index(self.m.TR("REQUEST")), line.index("GET"))
+                    self.assertEqual(header.index(" OS ") + 1, line.index("LIN"))
+
+    def test_294_refused_robot_keeps_its_tag(self):
+        self.m.APP_FLAGS["bbb"] = True
+        line = self.shown(self.nginx("Mozilla/5.0 (compatible; SemrushBot/7; +http://x)", 403))
+        self.assertIn("[BOT]", line)
+        self.assertGreater(line.index("[BOT]"), line.index("GET"))
+
+
+class AppLogLive295(EnvTest):
+    """1.295: the identifiers of meetings and presentations of BigBlueButton are shortened on screen; --only still finds the whole value."""
+    ID = "8140cfe6d98d2f374963edab5d38ef702db36557-1797611946852"
+
+    def setUp(self):
+        super().setUp()
+        spec = importlib.util.spec_from_file_location("live_295", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+
+    def shown(self, raw):
+        return ANSI.sub("", self.m.Formatting(True, 40, 5.0, True).format_value(self.m.Line(raw), {}, False))
+
+    def test_295_shortened(self):
+        web = f"2026-12-18T13:06:04.090-05:00 INFO  o.b.X - dir /var/{self.ID}/{self.ID}.pdf hash {self.ID[:40]} end"
+        url = f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET /x?meeting={self.ID}&a=1 HTTP/1.1" 200 0 "-" "Mozilla/5.0"'
+        self.assertIn(self.ID, self.shown(url))                         # not a BigBlueButton server: unchanged
+        self.m.APP_FLAGS["bbb"] = True
+        self.assertIn("/x?meeting=8140cfe6…6852&a=1", self.shown(url))
+        self.assertIn(f"dir /var/8140cfe6…6852/8140cfe6…6852.pdf hash {self.ID[:40]} end", self.shown(web))
+
+    def test_295_only_finds_the_whole_identifier(self):
+        nginx = os.path.dirname(self.path("nginx", "x"))
+        with open(os.path.join(nginx, "bigbluebutton.access.log"), "w") as f:
+            f.write(f'198.51.100.7 - - [18/Dec/2026:13:06:05 -0500] "GET /x?meeting={self.ID} HTTP/1.1" 200 0 "-" "Mozilla/5.0"\n')
+            f.write('198.51.100.7 - - [18/Dec/2026:13:06:05 -0500] "GET /other HTTP/1.1" 200 0 "https://bbb.example.org/" "Mozilla/5.0"\n')
+        for word, url in ((self.ID, "/x?meeting=8140cfe6…6852"), ("bbb.example.org", "/other")):
+            rc, out, err = self.run_cmd(["python3", script_path("app-log-live.py"), "--no-follow", "--app", "bbb", "--no-isp", "--no-banned", "--status-every", "0",
+                                         "--domain-alias", "example.org=EX", "--only", word], {"APP_LOG_LIVE_NGINX_DIR": nginx, "APP_LOG_LIVE_LOG_DIR": "off"})
+            self.assertEqual(re.findall(r"GET  (\S+)", ANSI.sub("", out)), [url], err)
+
+
+class AppLogLive296(unittest.TestCase):
+    """1.296: the tokens, passwords and checksums that BigBlueButton writes in clear are never displayed."""
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("live_296", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def text(self, message):
+        line = self.m.Line(f"2026-12-18T11:39:07.373-05:00 DEBUG o.b.web.controllers.ApiController - {message}")
+        self.assertIn(line.text, line.raw_line)
+        return line.text
+
+    def test_296_masked(self):
+        secret, sha = "o57wodeuixvywirz", "86552295709505790d22a994431cb1a7fa370f8f"
+        for message, expected in (
+                (f"Auth token: {secret}", "Auth token: ***"), (f"Session token: {secret}", "Session token: ***"),
+                (f"Session sessionToken for Martial [{secret}]", "Session sessionToken for Martial [***]"),
+                (f"Session user-token for Ana (x) [{secret}]", "Session user-token for Ana (x) [***]"),
+                (f"Could not find user session for session token {secret}", "Could not find user session for session token ***"),
+                (f"Cannot find UserSession for token {secret}", "Cannot find UserSession for token ***"),
+                (f"Session for token {secret} not found", "Session for token *** not found"),
+                (f"Meeting related to {secret} doesn't allow requests without session", "Meeting related to *** doesn't allow requests without session"),
+                (f"Token {secret} is valid", "Token *** is valid"),
+                (f"Error while authenticating graphql connection {{{secret}}}: x", "Error while authenticating graphql connection {***}: x"),
+                (f"moderatorPW [{secret}]", "moderatorPW [***]"), (f"Validating password [{secret}]", "Validating password [***]"),
+                (f"[meetingID:[abc], password:[{secret}], role:[Moderator], checksum:[{sha}]]", "[meetingID:[abc], password:[***], role:[Moderator], checksum:[***]]"),
+                (f"meetingID=abc&moderatorPW={secret}&checksum={sha}", "meetingID=abc&moderatorPW=***&checksum=***"),
+                (f"CHECKSUM={sha} length=40", "CHECKSUM=*** length=40"), (f"SHA1 {sha}", "SHA1 ***"), (f"SHA256 {sha}{sha[:24]}", "SHA256 ***")):
+            with self.subTest(message=message):
+                self.assertEqual(self.text(message), expected)
+
+    def test_296_kept(self):
+        for message in ("attendeePW [null]", "Session user-token for Martial [null]", "[createTime:[1], password:[], role:[Moderator]]", "No moderatorPW provided",
+                        "query string after checksum removed: [meetingID=abc]", "sanitizeSessionToken: token is null",
+                        "converted to internal ID 8140cfe6d98d2f374963edab5d38ef702db36557"):
+            with self.subTest(message=message):
+                self.assertEqual(self.text(message), message)
+
+    def test_296_signed_link_in_an_nginx_line(self):
+        raw = '2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET {} HTTP/1.1" 302 0 "-" "Mozilla/5.0"'
+        line = self.m.Line(raw.format("/bigbluebutton/api/join?fullName=A&checksum=86552295709505790d22a994431cb1a7fa370f8f"))
+        self.assertIn("/join?fullName=A&checksum=*** HTTP", line.text)
+        self.assertIn("/file?checksum=abc HTTP", self.m.Line(raw.format("/file?checksum=abc")).text)
+
+
+class AppLogLive297(unittest.TestCase):
+    """1.297: --url-alias / URL_ALIAS: a short path instead of a path in the URLs, whatever the HTTP code."""
+    ROOM = "/rooms/abc-def-ghi-jkl"
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("live_297", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.set_url_aliases([f"{self.ROOM}/join=/rooms/RL1,{self.ROOM}=/rooms/RL1"])
+
+    def shown(self, url, code=200, referer="-"):
+        raw = f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET {url} HTTP/1.1" {code} 0 "{referer}" "Mozilla/5.0 (X11; Linux x86_64)"'
+        return " ".join(ANSI.sub("", self.m.Formatting(True, 40, 5.0, True).format_value(self.m.Line(raw), {}, False)).split("GET ")[1].split())
+
+    def test_297_request_and_referer(self):
+        for code in (200, 302, 403, 502):
+            self.assertTrue(self.shown(f"{self.ROOM}/join", code).startswith("/rooms/RL1 "), code)
+        self.assertTrue(self.shown(f"{self.ROOM}/join?a=1").startswith("/rooms/RL1?a=1 "))
+        self.assertTrue(self.shown(f"/api/v1{self.ROOM}/public.json").startswith("/api/v1/rooms/RL1/public.json "))
+        self.assertIn("https://bbb.example.org/rooms/RL1 ", self.shown("/x", 200, f"https://bbb.example.org{self.ROOM}/join"))
+
+    def test_297_other_paths_unchanged(self):
+        for url in (f"{self.ROOM}x/join", f"{self.ROOM}/joined", "/rooms/other/join"):
+            self.assertIn(url.replace(self.ROOM + "/", "/rooms/RL1/"), self.shown(url))
+        suspect = f"{self.ROOM}/join/../../.env"
+        self.assertIn(suspect, self.shown(suspect, 404))                  # a suspicious URL is shown as it was sent
+
+    def test_297_dashboard_and_wrong_value(self):
+        self.assertIn("/rooms/RL1 ×2", ANSI.sub("", self.m.Stats.top(collections.Counter({f"{self.ROOM}/join": 2}))))
+        for wrong in ("rooms/x=/r", "/rooms/x", "/rooms/x=", "/a b=/c"):
+            with self.assertRaises(ValueError):
+                self.m.set_url_aliases([wrong])
+
+
+class AppLogLive298(unittest.TestCase):
+    """1.298: BigBlueButton: the program behind a local request, and the visitors that nginx shows as 127.0.0.1."""
+    MASKED = '"GET /..%2F..%2F..%2Fetc%2Fpasswd HTTP/1.1" 400 150 "-" "-"'
+    CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    def setUp(self):
+        language = unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_LANG": "en"})
+        language.start()
+        self.addCleanup(language.stop)
+        spec = importlib.util.spec_from_file_location("live_298", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.APP_FLAGS["bbb"] = True
+
+    def line(self, request, ip="127.0.0.1"):
+        return self.m.Line(f"2026-12-18T14:06:08.000000-0500 bbb http: {ip} - - {request}")
+
+    def test_298_program_names(self):
+        for request, name in (('"GET /sitemap.xml HTTP/1.1" 406 124 "-" "curl/7.81.0"', "nginx-log-audit.sh"),
+                              ('"GET /bigbluebutton/api HTTP/1.1" 200 379 "-" "curl/7.81.0"', "bbb-conf"), ('"GET /default.pdf HTTP/1.1" 200 42000 "-" "curl/7.81.0"', "bbb-conf"),
+                              ('"HEAD / HTTP/1.1" 302 0 "-" "curl/7.81.0"', "nginx-hardening.sh"), (f'"GET /rooms/x/join HTTP/1.1" 200 2959 "-" "{self.CHROME}"', "nginx-hardening.sh"),
+                              ('"GET /html5client/ HTTP/1.1" 200 7062 "-" "Mozilla/5.0 (verification de BigBlueButton) app-health-check/bbb"', "app-health-check.py"),
+                              ('"GET /other HTTP/1.1" 200 1 "-" "curl/7.81.0"', None), (self.MASKED, "visitor hidden by HAProxy")):
+            with self.subTest(request=request):
+                self.assertEqual(self.m.local_name(self.line(request).text), name)
+        self.assertIsNone(self.m.local_program(self.line(f'"GET /.env HTTP/1.1" 404 1 "-" "{self.CHROME}"').text))      # the names of the display never excuse a request
+
+    def test_298_masked_visitor_is_an_attack_without_address(self):
+        line = self.line(self.MASKED)
+        stats, bar = self.m.Stats(5.0), self.m.StatusBar()
+        stats.server.add("127.0.0.1")
+        bar.server = stats.server
+        stats.ajouter(line, {}, None)
+        bar.observe(line, None, 5.0, "127.0.0.1")
+        self.assertEqual((sum(stats.masked.values()), sum(stats.probes.values()), bar.attack_total()), (1, 0, 1))
+        self.assertEqual((stats.to_ban(), dict(stats.suspect_ips), dict(bar.problems_by_ip)), ([], {}, {}))
+        self.assertIn("hidden by HAProxy: 1", ANSI.sub("", "\n".join(stats.health()[1])))
+
+    def test_298_not_masked(self):
+        for line in (self.line(self.MASKED, "198.51.100.7"), self.line(self.MASKED.replace(" 400 ", " 404 ")), self.line(self.MASKED.replace('"-" "-"', '"-" "curl/8"'))):
+            self.assertFalse(self.m.masked_client(line.text))
+        self.m.APP_FLAGS["bbb"] = False
+        self.assertFalse(self.m.masked_client(self.line(self.MASKED).text))

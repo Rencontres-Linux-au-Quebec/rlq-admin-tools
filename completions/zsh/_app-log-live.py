@@ -92,6 +92,7 @@ _arguments -s \
   '--service[Systemd unit to follow (default - detected)]:SERVICE:' \
   '--show-day[Show the daily log of DATE (YYYY-MM-DD, or N = N days ago; default - today) with --day-pager (less -R), colors kept, then exit]:DATE:' \
   '--show-ip[Show the IP address in brackets after the name (default - hidden; HIDE_IP=no in the configuration file)]' \
+  '--show-routine[BigBlueButton - show the routine lines, hidden by default when nothing is wrong with them (network check /bigbluebutton/rtt-check, updates of the learning dashboard); they are counted in the status ba]' \
   '(-S --since)'{-S,--since}'[Show the lines from TIME - YYYY-MM-DD (HH -MM( -SS)) (Z or +HH -MM), HH -MM( -SS) (today), today, yesterday, @EPOCH, now, or relative (-2h, -30 min, 0.5 day, 3 days ago). Local time, or UTC with --utc]:TIME:' \
   '--sitemap[Odoo sitemap.xml (http or https address; default - SITEMAP of the configuration, otherwise the site built into the program) - the 404 pages listed in it are important pages that no longer exist (count]:URL:' \
   '--sitemap-historic[Sitemap of the pages that existed (http or https address, local XML file, or text file with one URL or path per line; also SITEMAP_HISTORIC) - a 404 on one of them that is no longer in sitemap.xml is ]:SOURCE:' \
@@ -109,6 +110,7 @@ _arguments -s \
   '--underline[One log line out of N underlined on screen, up to 80 percent of the screen width (without N - 10; default - 10; 0 = none); U key of the menu; UNDERLINE of the configuration file]:N:' \
   '--uninstall-service[Stop, disable and remove the systemd service app-log- live, then exit; root]' \
   '(-U --until)'{-U,--until}'[Show only the lines BEFORE TIME (same formats as --since); a date alone includes the whole day. With the live stream, the program stops at that time]:TIME:' \
+  '--url-alias[PATH=SHORT Show a SHORT path instead of PATH in the URLs (/rooms/abc-def/join=/rooms/R1), whole segments, also inside a longer path; several separated by a comma, repeatable; display only, the logs ar]' \
   '--utc[Times in UTC - the time of each line, and the times given to --since / --until without a time zone (default - local time)]' \
   '(-v --verbose)'{-v,--verbose}'[Show each external command run]' \
   '--version[show programs version number and exit]' \

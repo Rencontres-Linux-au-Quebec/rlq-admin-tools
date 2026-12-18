@@ -135,6 +135,8 @@
 # (1.100) l'enregistrement exige psql et l'accès PostgreSQL ; sans root : « sudo -n -u postgres » et « sudo -n » (sudoers, sans mot de passe)
 # --service (défaut : détecté automatiquement)
 #SERVICE=
+# --show-routine (1.292) : BigBlueButton, afficher les lignes de routine (test du réseau, tableau d'apprentissage), cachées par défaut et comptées dans la barre d'état (touche & à la volée)
+#SHOW_ROUTINE=no
 # --sitemap : adresse du sitemap.xml d'Odoo (vide = celle du site détecté)
 #SITEMAP=
 # --sitemap-historic (1.267) : sitemap des pages qui ont existé : adresse http(s), fichier XML local ou fichier texte (une URL ou un chemin par ligne).
@@ -164,6 +166,8 @@
 #TRUNCATE=0
 # --underline [N] (1.91) : une ligne du journal sur N soulignée à l'écran, jusqu'au bout de la ligne d'écran (défaut : 10 depuis 1.98 ; yes = 10 ; 0 ou no = aucune, comme --no-underline).
 #UNDERLINE=10
+# URL_ALIAS (1.297) / --url-alias : chemin court affiché à la place d'un chemin dans les URL, /CHEMIN=COURT séparés par des virgules (/rooms/abc-def/join=/rooms/R1). Affichage seulement.
+#URL_ALIAS=
 # --utc : heures en UTC (l'heure de chaque ligne et celles de --since / --until sans fuseau)
 #UTC=no
 # --verbose
