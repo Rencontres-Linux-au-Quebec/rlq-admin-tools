@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.294.20261218.142016"
+__version__ = "1.295.20261218.142101"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2189,6 +2189,10 @@ def set_domain_aliases(items):
     DOMAIN_ALIAS_RE[0] = re.compile(r"(?<![\w-])(" + "|".join(re.escape(d) for d in sorted(found, key=len, reverse=True)) + r")(?![\w-]|\.\w)", re.I) if found else None
 
 
+# 1.295: internal identifier of BigBlueButton (meeting, presentation): 40 hexadecimal digits, "-", time in milliseconds -> 8140cfe6…6852, display only
+BBB_ID_RE = re.compile(r"(?<![0-9A-Za-z])([0-9a-f]{8})[0-9a-f]{32}-\d{9}(\d{4})(?![0-9A-Za-z])")
+
+
 def domain_alias_spans(text):
     """1.290: [(start, end, tag)] of the domains of the text that have a tag (bbb.example.org -> bbb.EX)."""
     if DOMAIN_ALIAS_RE[0] is None:
@@ -2601,6 +2605,9 @@ class Formatting:
                 ajouter(m.start(2), m.end(2), shown_part)
         for m in RLQ_DOMAIN_RE.finditer(text):             # 1.128: the domain is shown as ".RLQ" in the text too (in colour); 1.134: "RLQ" without a dot
             ajouter(m.start(), m.end(), color_code(STYLES["place"], RLQ_TEXT_TAG if m.group(1) else "RLQ"))
+        if APP_FLAGS["bbb"]:                               # 1.295
+            for m in BBB_ID_RE.finditer(text):
+                ajouter(m.start(), m.end(), f"{m.group(1)}…{m.group(2)}")
         for start, end, tag in domain_alias_spans(text):   # 1.290 --domain-alias
             ajouter(start, end, color_code(STYLES["place"], tag))
         style = STYLES["warning"] if (L.level == "WARNING" or soft) else STYLES["error"]
@@ -9326,6 +9333,8 @@ def follow(cmd, people, resolver, options, output):
         if not isolated and L.level is None and L.ts_txt is not None:
             return state["keep_going"]
         line_ips = find_ips(L.text) if options["exclude"] else []
+        if options["only"] and (APP_FLAGS["bbb"] or DOMAIN_ALIASES):      # 1.295: a word of --only is also looked for in the text before the short forms
+            raw_text += " " + (L.text or "")
         ok = ((not options["not_found"] or request_not_found(L.text)) and (not options["suspect"] or suspicious_request(L.text))
               and (not options.get("errors_only") or (is_error_line(L) if isolated else error_flag(L))) and (not options["only"] or any(t in raw_text.lower() for t in options["only"]))
               and not (line_ips and excluded_address(line_ips[0][2], options["exclude"])))

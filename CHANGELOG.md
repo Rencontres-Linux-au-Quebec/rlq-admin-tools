@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.295.20261218.142101 - BigBlueButton: short meeting identifiers
+
+- Title: the identifiers of the meetings and presentations of BigBlueButton are shortened on screen.
+- Reason: improvement accepted by the administrator on 2026-12-18: they take 54 characters of each line ("8140cfe6...-1797611946852").
+- Changes: app-log-live.py: BBB_ID_RE, used by Formatting.spans(): the first 8 and the last 4 characters are kept; keep(): --only. nginx-tools-tests/test_app_log_live.py: class AppLogLive295.
+- Bugs fixed: symptom: with --domain-alias (1.290), "--only" with the whole domain found no line. Diagnosis: --only looks in the displayed text, where the domain is already shortened. Fix: it also looks in the text before the short forms (same rule for the identifiers).
+- Guards and edge cases: BigBlueButton only; the logs are unchanged; a lone hash of 40 characters and a URL coloured because of an error or a suspicion are shown whole.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.294.20261218.142016 - BigBlueButton: no empty SQL and Python columns
 
 - Title: the columns SQL, SQL s and PY s are left out on a BigBlueButton server.

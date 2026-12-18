@@ -7136,3 +7136,35 @@ class AppLogLive294(unittest.TestCase):
         line = self.shown(self.nginx("Mozilla/5.0 (compatible; SemrushBot/7; +http://x)", 403))
         self.assertIn("[BOT]", line)
         self.assertGreater(line.index("[BOT]"), line.index("GET"))
+
+
+class AppLogLive295(EnvTest):
+    """1.295: the identifiers of meetings and presentations of BigBlueButton are shortened on screen; --only still finds the whole value."""
+    ID = "8140cfe6d98d2f374963edab5d38ef702db36557-1797611946852"
+
+    def setUp(self):
+        super().setUp()
+        spec = importlib.util.spec_from_file_location("live_295", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+
+    def shown(self, raw):
+        return ANSI.sub("", self.m.Formatting(True, 40, 5.0, True).format_value(self.m.Line(raw), {}, False))
+
+    def test_295_shortened(self):
+        web = f"2026-12-18T13:06:04.090-05:00 INFO  o.b.X - dir /var/{self.ID}/{self.ID}.pdf hash {self.ID[:40]} end"
+        url = f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET /x?meeting={self.ID}&a=1 HTTP/1.1" 200 0 "-" "Mozilla/5.0"'
+        self.assertIn(self.ID, self.shown(url))                         # not a BigBlueButton server: unchanged
+        self.m.APP_FLAGS["bbb"] = True
+        self.assertIn("/x?meeting=8140cfe6…6852&a=1", self.shown(url))
+        self.assertIn(f"dir /var/8140cfe6…6852/8140cfe6…6852.pdf hash {self.ID[:40]} end", self.shown(web))
+
+    def test_295_only_finds_the_whole_identifier(self):
+        nginx = os.path.dirname(self.path("nginx", "x"))
+        with open(os.path.join(nginx, "bigbluebutton.access.log"), "w") as f:
+            f.write(f'198.51.100.7 - - [18/Dec/2026:13:06:05 -0500] "GET /x?meeting={self.ID} HTTP/1.1" 200 0 "-" "Mozilla/5.0"\n')
+            f.write('198.51.100.7 - - [18/Dec/2026:13:06:05 -0500] "GET /other HTTP/1.1" 200 0 "https://bbb.example.org/" "Mozilla/5.0"\n')
+        for word, url in ((self.ID, "/x?meeting=8140cfe6…6852"), ("bbb.example.org", "/other")):
+            rc, out, err = self.run_cmd(["python3", script_path("app-log-live.py"), "--no-follow", "--app", "bbb", "--no-isp", "--no-banned", "--status-every", "0",
+                                         "--domain-alias", "example.org=EX", "--only", word], {"APP_LOG_LIVE_NGINX_DIR": nginx, "APP_LOG_LIVE_LOG_DIR": "off"})
+            self.assertEqual(re.findall(r"GET  (\S+)", ANSI.sub("", out)), [url], err)
