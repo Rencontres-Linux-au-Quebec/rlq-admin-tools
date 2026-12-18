@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.288.20261218.114554 - Own requests of the server (public address) are not attacks
+
+- Title: a 4xx answer to a request that this server sends to itself through its public address is not counted as an attack.
+- Reason: second extract of bbb3 sent by the administrator on 2026-12-18: eight "GET /sitemap.xml" of "this server" (curl, 406) while the status bar went to "attacks=10 (hostile 4xx=8)", "406=5".
+- Changes: app-log-live.py: StatusBar.server (the set Stats.server, shared by follow()); StatusBar.observe() and Stats.ajouter() treat these addresses as the loopback address (1.207). nginx-tools-tests/test_app_log_live.py: class AppLogLive288.
+- Bugs fixed: symptom: the attack counters rise because of our own tools. Diagnosis: only 127.0.0.1 and ::1 were excluded, not the public address shown as "this server". Fix: both are excluded.
+- Guards and edge cases: the 5xx answers are still counted; SQL injection attempts are still counted whatever the address; the 4xx of any other address are unchanged; the lines are still displayed.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.287.20261218.114532 - BigBlueButton lines in columns, date according to --status-header
 
 - Title: on a BigBlueButton server, the lines of bbb-web.log are shown in the same columns as the nginx lines, and their date follows --status-header.

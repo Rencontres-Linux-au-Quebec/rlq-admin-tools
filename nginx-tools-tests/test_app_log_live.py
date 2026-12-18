@@ -6885,3 +6885,36 @@ class AppLogLive287(unittest.TestCase):
         for raw in self.BBB:
             bar.observe(self.m.Line(raw), None, 5.0)
         self.assertEqual(bar.odoo_err, 1)
+
+
+class AppLogLive288(unittest.TestCase):
+    """1.288: a 4xx asked by this server through its PUBLIC address (curl /sitemap.xml: 406) is a local test, not a hostile 4xx."""
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("live_288", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def play(self, url, code, own):
+        ip = "198.51.100.1"
+        line = self.m.Line(f'2026-12-18T11:41:43.000000-0500 bbb http: {ip} - - "GET {url} HTTP/1.1" {code} 124 "-" "curl/7.81.0"')
+        stats, bar = self.m.Stats(5.0), self.m.StatusBar()
+        if own:
+            stats.server.add(ip)
+            bar.server = stats.server
+        stats.ajouter(line, {}, None)
+        bar.observe(line, None, 5.0, ip)
+        return stats, bar
+
+    def test_288_own_public_address_is_not_an_attack(self):
+        stats, bar = self.play("/sitemap.xml", 406, True)
+        self.assertEqual((bar.attack_total(), bar.e4, sum(stats.errors[4].values()), sum(stats.local_tests.values())), (0, 0, 0, 1))
+
+    def test_288_visitors_and_5xx_unchanged(self):
+        stats, bar = self.play("/sitemap.xml", 406, False)
+        self.assertEqual((bar.attack_total(), sum(stats.errors[4].values())), (1, 1))
+        self.assertEqual(self.play("/sitemap.xml", 502, True)[1].e5, 1)
+
+    def test_288_the_live_display_shares_the_addresses(self):
+        with open(script_path("app-log-live.py"), encoding="utf-8") as f:
+            self.assertIn("status.server = stats.server", f.read())

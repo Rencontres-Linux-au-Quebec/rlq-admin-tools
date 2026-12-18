@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.287.20261218.114532"
+__version__ = "1.288.20261218.114554"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6127,7 +6127,7 @@ class Stats:
                     self.visits[ip] += 1
                 self.last_seen_at[ip] = max(instant, self.last_seen_at.get(ip, instant))
         probe = suspect_url(url) and (ip in self.server or local_address(ip))
-        local = not probe and 400 <= code < 500 and local_address(ip)      # 1.207: a 4xx asked by this server itself (curl, test by hand)
+        local = not probe and 400 <= code < 500 and (ip in self.server or local_address(ip))      # 1.207: a 4xx asked by this server itself (curl, test by hand)
         if probe:
             self.probes[url] += 1
         elif local:
@@ -7827,6 +7827,7 @@ class StatusBar:
 
     def __init__(self, show_ips=False):
         self.show_ips = show_ips
+        self.server = set()                                                      # 1.288: public addresses of this server (its own requests are not attacks)
         self.causes_log, self.cause_seq = collections.deque(maxlen=300), 0     # 1.233: the problems that cost points, for the health history (key z)
         self.cause_meta = {}                                                     # 1.279: seq -> (instant, address) of the last causes (key *)
         self.attack_by_ip = {}                                                   # 1.279: address -> [attacks, first instant, last instant, Counter of the kinds]
@@ -7921,7 +7922,7 @@ class StatusBar:
                     self.login_return[ip] = target
             if 400 <= code < 500 and is_bot_403(L):
                 self.bots403 += 1                                               # 1.130: policy, not an error: no health penalty, no problem address
-            elif 400 <= code < 500 and local_text_request(L.text or ""):
+            elif 400 <= code < 500 and (ip in self.server or local_text_request(L.text or "")):      # 1.288: or by its public address
                 pass                                                            # 1.173: security test of this server (app-health-check.py): blocked on purpose, no penalty;
                                                                                 # 1.207: any 4xx asked by this server itself (curl, test by hand)
             elif 400 <= code < 500:
@@ -9228,6 +9229,7 @@ def follow(cmd, people, resolver, options, output):
         return "kept"
 
     status = StatusBar(show_ips=bool(options.get("keep_ip")))      # 1.113: counters of the status bar (reset by Ctrl-T and g); 1.114: top addresses if shown
+    status.server = stats.server                                  # 1.288: the same set, filled by renderings_of()
     health_history = HealthHistory()                                # 1.227: changes of the health percentage (key z)
 
     def health_name(ip):
