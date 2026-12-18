@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.223.20261217.200934"
+readonly SCRIPT_VERSION="1.224.20261217.222505"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -384,6 +384,8 @@ else
     skip "ruff non installé (relancer avec --install-missing, ou pipx install ruff, ou exécutable statique dans nginx-tools-tests/tools/)"
 fi
 
+# 1.224: last-instable.log holds the unstable tests of THIS run only (it was appended to at each run and grew without end).
+: > "$TESTS_DIR/last-instable.log" 2>/dev/null || true
 titre "4) Suite de tests (une fois par awk disponible) — ${#MODULES[@]} modules : commun${ENV_APP:+ + $ENV_APP}"
 TMP_AVANT=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'test-rlq-*' 2>/dev/null | sort) || true
 # Sentinel: the suite must NEVER create or modify a REAL configuration file (/etc/default, ~). Fingerprint before/after:
@@ -546,7 +548,16 @@ passe_bilan() {
             {
                 echo "=== $(date '+%Y-%m-%d %H:%M:%S') - run-all.sh v$SCRIPT_VERSION - awk : $nom - $(hostname)"
                 for id in "${instables[@]}"; do
-                    printf '%s\n' "$res" | awk -v t="${id##*.}" '/^(FAIL|ERROR): / { garde = index($0, t) > 0 } /^-{10,}$/ && garde && vu++ { garde = 0 } garde'
+                    # 1.224: the block of the test stops at the next block, at the next line of the verbose output ("test_x (module...")
+                    # or at "Ran N tests" (no {10,}: mawk has no interval). Before, "vu" was never reset and the detail can come inline: the whole output of the pass
+                    # was copied (3200 lines on odoo-dev on 2026-12-17 for one unstable test).
+                    printf '%s\n' "$res" | awk -v t="${id##*.}" '
+                        /^(FAIL|ERROR): / { garde = (index($0, t) > 0); tirets = 0; if (garde) print; next }
+                        !garde { next }
+                        /^==========+$/ || /^Ran [0-9]+ test/ { garde = 0; next }
+                        /^----------+$/ { if (++tirets > 1) { garde = 0; next } }
+                        tirets && /^[A-Za-z_][A-Za-z0-9_]* \([A-Za-z0-9_.]+\)/ { garde = 0; next }
+                        { print }'
                 done
             } >> "$TESTS_DIR/last-instable.log"
             for id in "${instables[@]}"; do
@@ -576,7 +587,7 @@ passe_bilan() {
 
 # 1.223: tests that only run without root ("lancé en root", "sans root", "root lit tout"): run at the end as the user nobody (uid 65534,
 # no group, no capability), in the sandbox when there is one. sans_root_possible: root, setpriv and the nobody account are here.
-RAISONS_ROOT='sans root|root lit tout|lancé en root'
+RAISONS_ROOT='sans root|root lit tout|lancé en root|root renomme'
 SANS_ROOT_IDS=()
 sans_root_possible() { (( EUID == 0 )) && command -v setpriv >/dev/null 2>&1 && id -u nobody >/dev/null 2>&1; }
 passe_sans_root() {

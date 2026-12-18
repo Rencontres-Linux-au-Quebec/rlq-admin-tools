@@ -459,8 +459,8 @@ msgstr "        after: "
 msgid "      Qui l'a écrit : un minuteur ou une tâche cron du serveur (systemctl list-timers ; grep -r PROGRAMME /etc/cron*), ou un programme lancé dans un autre terminal pendant la suite."
 msgstr "      Who wrote it: a timer or a cron job of the server (systemctl list-timers; grep -r PROGRAM /etc/cron*), or a program run in another terminal during the suite."
 
-msgid "sans root|root lit tout|lancé en root"
-msgstr "sans root|root lit tout|lancé en root"
+msgid "sans root|root lit tout|lancé en root|root renomme"
+msgstr "sans root|root lit tout|lancé en root|root renomme"
 
 msgid "  passe sans root : "
 msgstr "  pass without root: "

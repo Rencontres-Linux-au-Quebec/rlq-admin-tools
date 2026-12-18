@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.191.20261217.222505 - run-all.sh 1.224: last-instable.log rewritten at each run
+
+- Title: see run-all.sh 1.224 and nginx-tools-tests/test_app_log_live.py.
+- Reason for the request: last-instable.log of odoo-dev grew at each run (391 KB, 3206 lines for one unstable test).
+- Changes: see run-all.sh 1.224; nginx-tools-tests/test_app_log_live.py (test_le_nom_apparait_meme_quand_les_recherches_lentes_sont_saturees: fake DNS of 12 s, limit 10 s).
+- Bugs fixed: see run-all.sh 1.224.
+- Guards and edge cases: see run-all.sh 1.224.
+- Checks performed: see run-all.sh 1.224.
+- Action required from the user: none.
+
 ### 1.190.20261217.200934 - Tests no longer skipped on odoo-dev, unstable tests fixed
 
 - Title: see run-all.sh 1.223, rlq.sh 1.16, odoo-update-module.sh 2.27 and nginx-tools-tests/test_app_log_live.py.
@@ -15747,6 +15757,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.224.20261217.222505 - last-instable.log: this run only, the block of each unstable test only
+
+- Title: last-instable.log is emptied at the start of each run and keeps only the failure block of each unstable test.
+- Reason for the request: on odoo-dev on 2026-12-17 the file grew at each run; it held 3206 lines (the whole verbose output of the pass) for one unstable test.
+- Changes: the file is emptied before step 4; the awk that keeps the block of a test stops at the next "====" line, at the second "----" line, at the next verbose test line or at "Ran N tests"; RAISONS_ROOT also takes "root renomme" (test_config_commune.AncienNomPersonnel.test_renommage_impossible_ancien_lu_tel_quel runs as nobody). lang/run-all.en.po: entry of RAISONS_ROOT updated. nginx-tools-tests/test_app_log_live.py: test_le_nom_apparait_meme_quand_les_recherches_lentes_sont_saturees.
+- Bugs fixed: symptom: last-instable.log without end and with every test of the pass. Diagnosis: the file was opened with >>, and the counter "vu" of the awk was never reset and "{10,}" is not understood by mawk, so the block ran to the end of the output when the detail comes inline. Fix: ": >" at each run, a counter reset at each block, "----------+" instead of "-{10,}". Symptom: test_le_nom_apparait_meme_quand_les_recherches_lentes_sont_saturees failed at 5.67 s for a limit of 5 s under load. Diagnosis: the program does not wait for the slow lookups (2.4 s with a fake DNS of 12 s), the limit was too close to the time under load. Fix: fake DNS of 12 s and limit of 10 s: a flow that waits for one lookup still fails.
+- Guards and edge cases: file not writable: ignored; the classic unittest format (blocks at the end) and the inline format are both cut at the right place.
+- Checks performed: bash -n and ShellCheck; the awk on the uploaded file of odoo-dev keeps 8 lines (mawk) instead of 3206; on a classic output, only the block of the named test; the changed test passes; test_renommage_impossible_ancien_lu_tel_quel passes as nobody in sandbox.sh.
+- Action required from the user: none.
 
 ### 1.223.20261217.200934 - Tests skipped as root run again as the user nobody
 
