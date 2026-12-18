@@ -166,6 +166,23 @@ class SanityCheck(EnvTest):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(self.m.create_config(chemin), 1)                   # never overwritten without --force
 
+    def test_248_bigbluebutton_has_no_odoo_database(self):
+        """2.48: --create-config wrote "ODOO_DB=None" on BigBlueButton, whose PostgreSQL has no such database: the next run stopped (code 2)."""
+        self.mock("nginx", '[[ "$1" == -T ]] && printf "server_name bbb.example.org;\\n"')
+        self.mock("systemctl", "exit 1")
+        import contextlib, io
+        chemin = self.path("etc", "bbb.conf")
+        with unittest.mock.patch.dict(os.environ, {"PATH": self.env["PATH"]}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.m.create_config(chemin, profile={"APP_LABEL": "BigBlueButton", "HEALTH_CHECKS": "bbb"}), 0)
+        with open(chemin, encoding="utf-8") as file:
+            content = file.read()
+        self.assertNotIn("ODOO_DB=None", content)
+        self.assertNotIn("ODOO_DB", self.m.load_config(chemin))
+        missing = type("Db", (), {"base_existe": staticmethod(lambda name: False)})
+        with unittest.mock.patch.object(self.m, "load_odoo_db", lambda: missing):
+            self.assertIsNone(self.m.verifier_base_configuree({"ODOO_DB": "None"}, "bbb"))             # a file written by an older version
+            self.assertIn("ODOO_DB=gone", self.m.verifier_base_configuree({"ODOO_DB": "gone"}))        # Odoo: still reported
+
 
 
 @unittest.skipUnless(shutil.which("openssl"), "openssl requis pour générer les certificats de test")

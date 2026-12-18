@@ -2121,6 +2121,16 @@ shows the version from `__version__`.
 
 ## app-health-check.py
 
+### 2.48.20261218.180623 - BigBlueButton: no stop because of ODOO_DB=None
+
+- Title: on a BigBlueButton server, the program no longer stops because of ODOO_DB=None.
+- Reason: report of bbb3 sent by the administrator on 2026-12-18: web-monitor.py gives the alert "app-health-check.py: the tool itself failed", "ODOO_DB=None is configured, but PostgreSQL has no database with this name".
+- Changes: app-health-check.py: create_config() writes the key ODOO_DB commented out when there is no Odoo database; verifier_base_configuree() looks at the database on an Odoo server only. nginx-tools-tests/test_app_health_check.py.
+- Bugs fixed: symptom: code 2 at each run, so none of the checks of BigBlueButton was made. Diagnosis: --create-config wrote the Python value None in the file, and the check of 2.41 took it for the name of a database (BigBlueButton 3 has its own PostgreSQL). Fix: both sides.
+- Guards and edge cases: a file already written with ODOO_DB=None works; an Odoo server with a dropped database is still stopped with the same message.
+- Checks performed: see the pull request.
+- Action required: none for the failure. On bbb3, the file names the site of another server (bbb30.dev): run app-health-check.py --create-config --force, then check the names it shows.
+
 ### 2.47.20261215.142915 - Login page dump: random name, not a fixed name in /tmp
 
 - Reason for the request: security audit of 2026-12-15 (finding F7): the verbose dump of the /web/login response was written to a fixed name in the shared /tmp, as root.
