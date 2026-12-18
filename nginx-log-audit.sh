@@ -148,7 +148,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.170.20261217.215328"
+readonly SCRIPT_VERSION="2.171.20261218.075646"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3105,6 +3105,8 @@ scan_ips() {
         # 2.100: a 404 on a static file of Odoo (icon of a module listed in Apps but missing on the disk, deleted image, old bundle) is what a
         # browser gets in normal use (2026-11-22: an internal user opening Apps, 40 icons in 404 in 2 s): not an error of the visitor
         if (code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
+        # 2.171: errors on malformed URLs (encoded quotes, HTML in the path): produced by a robot or a broken link, not counted as hostility
+        if (code ~ /^[45]/ && code != 429 && path ~ /%22|%3[cC]|%3[eE]|http:\//) nmal[ip]++
         if (path ~ sens_re) { nprobe[ip]++; if (nprobe[ip] <= 3) probes[ip] = probes[ip] (probes[ip] == "" ? "" : ", ") path }
         # 2.102: SENDINGS of the account forms (password reset, sign-up: each one makes Odoo write an e-mail or create an account; the display
         # in GET is not counted) and combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b: Odoo computes each one).
@@ -3123,9 +3125,9 @@ scan_ips() {
             if (nprobe[ip] >= 3) s++
             if (nerr[ip] >= 20 && nerr[ip] * 2 >= total[ip]) s++
             if (only == "" && s < minp) continue
-            printf "%d\037%s\037%d\037%d\037%s\037%d\037%d\037%d\037%s\037%d\037%d\037%s\037%s\037%s\037%s\037%d\037%d\n", s, ip, total[ip], maxp[ip] + 0, maxb[ip],
+            printf "%d\037%s\037%d\037%d\037%s\037%d\037%d\037%d\037%s\037%d\037%d\037%s\037%s\037%s\037%s\037%d\037%d\037%d\n", s, ip, total[ip], maxp[ip] + 0, maxb[ip],
                 nscript[ip] + 0, nbrowser[ip] + 0, nf[ip] + 0, fams[ip], nerr[ip] + 0, nprobe[ip] + 0, codes[ip], uas[ip], probes[ip], urls[ip],
-                nform[ip] + 0, nfacet[ip] + 0
+                nform[ip] + 0, nfacet[ip] + 0, nmal[ip] + 0
         }
     }' "$file" | sort -t$'\037' -k1,1nr -k3,3nr
 }
@@ -3294,9 +3296,9 @@ indices_complementaires() {
 }
 investigate_and_propose() {
     local rec="$1" src="$2" scope="${3:-dans la fenêtre analysée}"
-    local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet
-    IFS=$'\037' read -r _ ip total maxp maxb nscript nbrowser nf fams nerr nprobe codes uas probes urls nform nfacet <<< "$rec"
-    nform=${nform:-0}; nfacet=${nfacet:-0}
+    local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet nmal
+    IFS=$'\037' read -r _ ip total maxp maxb nscript nbrowser nf fams nerr nprobe codes uas probes urls nform nfacet nmal <<< "$rec"
+    nform=${nform:-0}; nfacet=${nfacet:-0}; nmal=${nmal:-0}
     # The address investigated is remembered: every check below must still work on it (see the coherence check before the
     # DNS lines at the end of this function).
     local ip_depart="$ip"
@@ -3481,9 +3483,13 @@ investigate_and_propose() {
     # 2.65 : le 429 (limitation de débit nginx) n'est PAS une erreur hostile : compté à part, et croisé avec error.log (zone déclenchée).
     local n429 nerr_hostile zones
     n429=$(printf '%s' "$codes" | tr ',' '\n' | awk '/x429/ { split($0, a, "x"); s += a[1] } END { print s + 0 }') || n429=0
-    nerr_hostile=$(( nerr - n429 )); (( nerr_hostile < 0 )) && nerr_hostile=0
+    nerr_hostile=$(( nerr - n429 - nmal )); (( nerr_hostile < 0 )) && nerr_hostile=0
     if (( nerr_hostile >= 20 && nerr_hostile * 2 >= total )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nerr_hostile erreurs sur $total requêtes (hors 429)"); echo "      $ok Taux d'erreurs élevé : $nerr_hostile/$total (4xx/5xx/444, hors 429)"
     else echo "      $no Taux d'erreurs : $nerr_hostile/$total (hors 429)"; fi
+    # 2.171: errors on malformed URLs are shown apart: they come from a robot that builds such paths, or from a broken link
+    if (( nmal > 0 )); then
+        echo "      [i] URL mal formées (%22 ou HTML dans le chemin) : $nmal requête(s) en erreur, non comptées comme hostilité"
+    fi
     if (( n429 > 0 )); then
         echo "      ${C_YELLOW}[i] Limitation de débit nginx (429) : $n429 requête(s) refusée(s) - non comptée comme hostilité${C_RESET}"
         zones=$(limites_debit_ip "$ip") || zones=""

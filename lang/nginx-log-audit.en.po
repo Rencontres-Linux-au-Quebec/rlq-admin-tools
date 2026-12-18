@@ -3979,3 +3979,9 @@ msgstr " requests ; "
 
 msgid "  --scan-coordination          scan de tous les journaux : outil de script commun à plusieurs adresses dans une même fenêtre de temps (aucun bannissement)"
 msgstr "  --scan-coordination          scan of all the logs: one script tool shared by several addresses in one time window (no ban)"
+
+msgid "      [i] URL mal formées (%22 ou HTML dans le chemin) : "
+msgstr "      [i] Malformed URLs (%22 or HTML in the path): "
+
+msgid " requête(s) en erreur, non comptées comme hostilité"
+msgstr " request(s) in error, not counted as hostility"

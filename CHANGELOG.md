@@ -459,7 +459,7 @@ Earlier history was archived outside this repository when this file was created.
 - Bugs fixed: none.
 - Safeguards and edge cases: the classification is the one given by the administrator; no program is left unclassified in the repository except those not in the table.
 - Checks performed: bash -n rlq.sh; shellcheck -x rlq.sh (no report); rlq.sh --applicable run on the repository.
-- Action required: aucune.
+- Action required: none.
 
 ### 1.9.20261212.134900 - --applicable: classification of the remaining programs
 
@@ -1095,7 +1095,7 @@ Earlier history was archived outside this repository when this file was created.
 - Bugs fixed: symptom: a CVE for Mosquitto or a WordPress plugin listed as a risk of this infrastructure. Diagnosis: the NVD watch kept any high or critical CVE matching a keyword, without checking the installed products. Correction: CPE matching against the installed products. Symptom: CVE identifiers not clickable and summaries spread over several lines. Diagnosis: the report printed the raw NVD text. Correction: NVD URL on its own line, whitespace collapsed.
 - Garde-fous et cas limites traités: a CVE without NVD configuration is never shown as affecting installed software (it is counted and must be followed by hand); an installed version that is not numeric is never matched; a machine not audited has no score and is left out of the global mean; a global score is absent when no machine was audited; the score is capped line by line, so one large batch of updates cannot exceed its weight.
 - Vérifications effectuées: py_compile; `--version`; offline tests with synthetic data: exact version and version range matching (kernel in range, kernel out of range, Python exact version, Mosquitto not installed, CVE without configuration); the NVD watch with mocked NVD answers (one kept, one unrelated, one unanalysed, whitespace collapsed); score per machine and global, with an unreachable and a stopped guest; report rendering with the score block and the pending list; forbidden characters check on the changed files.
-- Action required: aucune.
+- Action required: none.
 
 ### 1.2.20261205.233201 - Fixes after the first run on the Proxmox host: false positives, Odoo detection, display
 
@@ -1479,7 +1479,7 @@ shows the version from `__version__`.
 - Bugs fixed: none.
 - Safeguards and edge cases: with --details, the header comes after the details of the last day and the total line; the column widths are the same as at the top.
 - Checks performed: real run with --days 2; test_entete_repete_sous_le_total; test_attack_daily_report.
-- Action required: aucune.
+- Action required: none.
 
 ### 0.5.20261213.204625 - --advise: recommendations from the problems found
 
@@ -1509,7 +1509,7 @@ shows the version from `__version__`.
 - Bugs fixed: the program would not even be parsed by Python 3.8 (the minimum of the suite); symptom: ruff invalid-syntax on lines of the HTML rendering; diagnosis: f-string expressions containing backslashes and reused quotes are valid only from Python 3.12; correction: variables built before the f-strings.
 - Safeguards and edge cases: the two HTML tables keep the same data-col and display:none attributes for the columns that are not events; the ruff style warnings of the file (not errors of the suite) are not changed.
 - Checks performed: ruff check --target-version py38 (no invalid-syntax left); test_attack_daily_report (22 tests OK); test_config_commune (33 tests OK, one skipped).
-- Action required: aucune.
+- Action required: none.
 
 ### 0.2.20261212.143915 - Manual pages in French and English
 
@@ -1747,7 +1747,7 @@ shows the version from `__version__`.
 - Bugs fixed: duplicated name in the version column. Diagnosis: the --version output of the programs starts with their name ("nginx-hardening.sh v2.163...", "rlq.sh 1.8..."). Correction: removed from the output before printing.
 - Safeguards and edge cases: a program whose --version prints no name, or nothing, is shown as before ("?" when empty); the output of --menu and the other options is unchanged.
 - Checks performed: bash -n admin-menu.sh; shellcheck -x admin-menu.sh (no report); admin-menu.sh --list run on the repository: each row has one name and one version.
-- Action required: aucune.
+- Action required: none.
 
 ### 1.6.20261207.081148 - Common option --theme
 
@@ -2369,7 +2369,7 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Bugs fixed: none.
 - Safeguards and edge cases: the lookup of the logins is still done once per user and per run (cache); entries without a date header keep the first 10 characters of their header; the other known noise is unchanged.
 - Checks performed: py_compile; test_app_log_check.py: 24 tests OK; analyze checked on synthetic entries over two days (keys per day, counts 2 and 1).
-- Action required: aucune.
+- Action required: none.
 
 ### 2.34.20261211.224614 - French catalogue in step with --help (LOGIN_MAX, LOGIN_TIMEOUT)
 
@@ -3468,7 +3468,7 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Bugs fixed: symptom: one PostgreSQL "syntax error at or near AT" per report with slow requests, and the "crons" details always empty; diagnosis: in "x BETWEEN a AND b", PostgreSQL only accepts a simple expression as the lower bound, and "AT TIME ZONE" is not one; correction: parentheses around both bounds.
 - Safeguards and edge cases: same bounds, same result; checked on PostgreSQL 16: the old query fails, the new one answers.
 - Checks performed: both queries run on a temporary PostgreSQL 16 server; py_compile; test_app_log_live_sql.
-- Action required: aucune.
+- Action required: none.
 
 ### 1.262.20261213.212905 - Orange 404 for a page removed on purpose (REMOVED_PAGES)
 
@@ -12288,6 +12288,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.171.20261218.075646 - Malformed URLs apart from the hostility count in --investigate
+
+- Title: requests on malformed URLs (encoded quotes, HTML in the path) are no longer counted as hostility; a separate [i] line shows them.
+- Reason: request of the administrator on 2026-12-18. For 35.208.62.213, 45 of the 404 responses were on paths containing %22, which pushed the error rate over the threshold and the verdict to BANIR. A server check showed that most of these requests (1729 of 2580 requests with %22 in the logs, all HTTP codes) got HTTP 200 from Odoo, so these paths are not a sign of hostility on their own.
+- Changes:
+  - nginx-log-audit.sh: the per-address scan counts errors (4xx/5xx, not 429) on paths containing %22, %3C, %3E or http:/ in a new counter (nmal); the error rate used for hostility is nerr minus 429 minus nmal.
+  - nginx-log-audit.sh: the investigation prints "[i] URL mal formées ... : N requête(s) en erreur, non comptées comme hostilité" when N > 0.
+  - The record read by the investigation has one more field (nmal) at the end; the other fields keep their position.
+  - lang/nginx-log-audit.en.po: English fragments for the new message.
+- Bugs corrected:
+  - Symptom: an address that only probed malformed URLs was judged hostile (verdict BANIR).
+  - Diagnosis: the error count did not distinguish malformed URLs from other errors.
+  - Correction: malformed-URL errors are counted apart and shown as information.
+- Guards and edge cases:
+  - 429 responses stay counted apart, as before.
+  - Malformed URLs still count in the total of requests and in the error count shown on the [i] line; they only leave the hostility rate.
+  - A sitemap or site-content check is not automated: it needs network access during the investigation, and it was not added.
+- Checks: bash -n on nginx-log-audit.sh. The test suite (nginx-tools-tests) could not be run in this session.
+- Action required: none.
+
 ### 2.170.20261217.215328 - Investigation shown in colour when banning with key b
 
 - Title: the detailed investigation shown before a ban (nginx-log-audit.sh --ban, also started by key b of app-log-live.py) is shown in colour.
@@ -16158,7 +16178,7 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Bugs fixed: symptom: the programs above were absent from the overview and had no page. Diagnosis: the pages were never written when the programs were added. Correction: pages added; the overview lists them.
 - Garde-fous et cas limites traités: build_docs.py --check refuses a help block that is out of date; odoo-sql-maint has no help block because build_docs.py needs a program file named after the page; no personal data is added to the pages.
 - Verifications effectuees: build_docs.py --sync-help then build_docs.py --check (62 pages validated, help blocks up to date); scan of the new text for the characters forbidden by the conventions.
-- Action required: aucune.
+- Action required: none.
 
 ### 1.7.20261022.231529 - Code comments translated to English
 
