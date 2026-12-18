@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.57.20261217.200825"
+__version__ = "1.58.20261218.080454"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -188,6 +188,7 @@ UDEV_PROBE = ("U=$(command -v udevadm 2>/dev/null); if [ -z \"$U\" ]; then echo 
               "if dpkg-query -S \"$U\" >/dev/null 2>&1 || dpkg-query -S \"$R\" >/dev/null 2>&1; then echo UDEV_STATE=owned; "
               "else echo UDEV_STATE=orphan; fi; fi")
 # 1.54: closed list of kernel mounts that a container can never perform (refused by the shared kernel).
+KERNEL_PACKAGE_PREFIXES = ("proxmox-kernel-", "pve-kernel-")   # 1.58: Proxmox kernels count as security updates
 KERNEL_MOUNT_UNITS = ("sys-kernel-config.mount", "run-rpc_pipefs.mount")
 
 
@@ -1063,6 +1064,12 @@ def normalize_only(values):
     return [vmid.strip() for item in values for vmid in item.split(",") if vmid.strip()]
 
 
+def is_security_update(name, repo):
+    """1.58: a security update is one from a Debian security suite, or any Proxmox kernel (its CVE fixes come
+    from the Proxmox repositories, not from the Debian security suite)."""
+    return "security" in repo.lower() or name.startswith(KERNEL_PACKAGE_PREFIXES)
+
+
 def parse_apt_list(text):
     """1.45: pending upgrades from "apt list --upgradable" output (the same list the administrator checks by hand)."""
     pending = []
@@ -1071,7 +1078,7 @@ def parse_apt_list(text):
         if match:
             name, suite, new, _arch, current = match.groups()
             pending.append({"name": name, "current": current, "new": new,
-                            "security": "security" in suite.lower()})
+                            "security": is_security_update(name, suite)})
     return pending
 
 
@@ -1089,7 +1096,7 @@ def parse_apt_simulation(text):
         if match:
             name, current, new, repo = match.groups()
             pending.append({"name": name, "current": current, "new": new,
-                            "security": "security" in repo.lower()})
+                            "security": is_security_update(name, repo)})
     return pending
 
 

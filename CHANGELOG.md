@@ -561,6 +561,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.58.20261218.080454 - Proxmox kernel updates count as security
+
+- Motif de la demande : le noyau Proxmox (proxmox-kernel-7.0) était compté comme « sécurité : 0 » alors que ses versions corrigent des CVE (7.0.14-35 en contient plusieurs) : leurs correctifs viennent des dépôts Proxmox, pas de la suite de sécurité Debian. L'administrateur demande que le compteur de sécurité monte à chaque nouvelle version du noyau.
+- Détail des modifications : pve-security-audit.py : is_security_update(name, repo) (nouvelle fonction) utilisée par parse_apt_list et parse_apt_simulation ; KERNEL_PACKAGE_PREFIXES (proxmox-kernel-, pve-kernel-). Un noyau en attente est donc compté dans « sécurité », pénalisé dans le pointage comme une mise à jour de sécurité, et installé par --apply-security (sur l'hôte seulement, avec --only 0). Tests : nginx-tools-tests/test_pve_security_audit.py, classe NoyauEnSecurite (3 tests).
+- Bugs corrigés : aucun. Symptôme : une mise à jour de noyau était affichée « sécurité : 0 ». Diagnostic : le contrôle reposait seulement sur l'origine « security » du paquet.
+- Garde-fous et cas limites : les autres paquets Proxmox (libpve, lxc, qemu-server) ne sont pas comptés comme sécurité ; un noyau installé n'est pas redémarré par le programme, la mention « redémarrage requis » reste affichée après installation.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; tests NoyauEnSecurite et modules PVE audit ; test_conventions Conventions.
+- Action requise de l'utilisateur : redémarrer l'hôte proxmox1 après l'installation du noyau 7.0.14-35, dans une fenêtre de maintenance.
+
 ### 1.57.20261217.200825 - udevadm alert: resolve the real path before checking the package
 
 - Motif de la demande : sur odoo18 (conteneur 105), l'alerte « udevadm ORPHELIN » subsistait après la réinstallation du paquet udev et la sauvegarde de l'ancien binaire. Le diagnostic montre une fausse alerte.

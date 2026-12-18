@@ -779,5 +779,27 @@ class UdevOrphelin(unittest.TestCase):
         self.assertEqual(self.p.parse_kv("").get("UDEV_STATE"), None)
 
 
+class NoyauEnSecurite(unittest.TestCase):
+    """1.58: a pending Proxmox kernel counts as a security update, whatever its repository."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_kernel_from_proxmox_repository_is_security(self):
+        text = "proxmox-kernel-7.0/trixie 7.0.14-35 amd64 [upgradable from: 7.0.14-34]\n"
+        pending = self.p.parse_apt_list(text)
+        self.assertEqual(len(pending), 1)
+        self.assertTrue(pending[0]["security"])
+
+    def test_other_proxmox_package_is_not_security(self):
+        text = "libpve-common-perl/trixie 9.2.16 all [upgradable from: 9.2.15]\n"
+        self.assertFalse(self.p.parse_apt_list(text)[0]["security"])
+
+    def test_debian_security_suite_still_security(self):
+        text = "openssl/trixie-security 3.5.6-1 amd64 [upgradable from: 3.5.5-1]\n"
+        self.assertTrue(self.p.parse_apt_list(text)[0]["security"])
+
+
 if __name__ == "__main__":
     unittest.main()
