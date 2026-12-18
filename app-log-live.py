@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.290.20261218.133738"
+__version__ = "1.291.20261218.133829"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6461,6 +6461,9 @@ class Stats:
         indicator(0, "HTTP 5xx errors: " + (f"{n5}" if n5 else none_fem()), ["URL: " + self.top(self.errors[5], 5)] + self.http_error_detail(5) if n5 else (), (1, 5), n5)
         for level_s, text_s, detail_s in services_health():     # 1.222: the important services, since when a service is stopped
             indicator(level_s, text_s, detail_s, (1, 5), 0)
+        sql_line = sql_activity_line() if APP_FLAGS["bbb"] else None      # 1.291
+        if sql_line:
+            indicator(0, sql_line)
         fw_since = firewall_down_since()                        # 1.237: a firewall that is not active is a problem (red), since when
         if fw_since is not None:
             indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
@@ -7353,6 +7356,77 @@ def firewall_down_since():
         return _FIREWALL["since"]
 
 
+# --- 1.291: PostgreSQL activity of BigBlueButton. Its log lines give no SQL figure (Odoo writes them, bbb-web and nginx do not), so the counters of
+# PostgreSQL itself are read: pg_stat_database counts TRANSACTIONS, not statements (one transaction may hold several statements).
+SQL_ACTIVITY_TTL = 15                                  # seconds between two reads
+SQL_ACTIVITY_RETRY = 600                               # seconds before a new try after a failed read (no right, no psql): never a "sudo" failure logged every 15 s
+SQL_ACTIVITY_QUERY = ("SELECT sum(xact_commit + xact_rollback), sum(numbackends), (SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND pid <> pg_backend_pid()), "
+                      "sum(blks_hit), sum(blks_read) FROM pg_stat_database WHERE datname NOT IN ('postgres', 'template0', 'template1')")
+_SQL_ACTIVITY = {"lock": threading.Lock(), "busy": False, "next": 0.0, "last": None, "value": None, "failed": False}
+
+
+def postgres_command(cmd):
+    """1.291: cmd run as the postgres user. Under root with setpriv: no PAM session, so nothing is written to auth.log at each read."""
+    if os.geteuid() != 0:
+        return ["sudo", "-n", "-u", "postgres", "--"] + cmd
+    if shutil.which("setpriv"):
+        return ["setpriv", "--reuid=postgres", "--regid=postgres", "--init-groups", "--"] + cmd
+    return ["runuser", "-u", "postgres", "--"] + cmd
+
+
+def read_sql_activity():
+    """1.291: (transactions, connections, active, blocks found in memory, blocks read) since the last reset of the statistics, or None."""
+    code, output = lancer(postgres_command(["psql", "-X", "-d", "postgres", "-tA", "-F", "|", "-c", SQL_ACTIVITY_QUERY]), 10)
+    try:
+        fields = tuple(int(float(x)) for x in output.strip().split("|"))
+    except ValueError:
+        return None
+    return fields if code == 0 and len(fields) == 5 else None
+
+
+def _refresh_sql_activity():
+    """1.291: reads the counters (in a thread); the rate is the difference between two reads, the count is added since the start of this program."""
+    counters = None
+    try:
+        counters = read_sql_activity()
+    finally:
+        with _SQL_ACTIVITY["lock"]:
+            now, last, value = time.time(), _SQL_ACTIVITY["last"], _SQL_ACTIVITY["value"]
+            if counters is None:
+                _SQL_ACTIVITY.update(busy=False, failed=True, last=None, next=now + SQL_ACTIVITY_RETRY, value=None)
+            else:
+                rate = None
+                count = value["count"] if value else 0
+                if last is not None and counters[0] >= last[1][0] and now > last[0]:      # lower: statistics reset or PostgreSQL restarted: a new base
+                    rate = (counters[0] - last[1][0]) / (now - last[0])
+                    count += counters[0] - last[1][0]
+                blocks = counters[3] + counters[4]
+                _SQL_ACTIVITY.update(busy=False, failed=False, last=(now, counters), next=now + SQL_ACTIVITY_TTL, value={
+                    "rate": rate, "count": count, "connections": counters[1], "active": counters[2], "cache": 100.0 * counters[3] / blocks if blocks else None})
+
+
+def sql_activity():
+    """1.291: the last activity read on a BigBlueButton server (None: not read yet, or not readable); a new read starts every SQL_ACTIVITY_TTL seconds."""
+    if not APP_FLAGS["bbb"]:
+        return None
+    with _SQL_ACTIVITY["lock"]:
+        if not _SQL_ACTIVITY["busy"] and time.time() >= _SQL_ACTIVITY["next"]:
+            _SQL_ACTIVITY["busy"] = True
+            threading.Thread(target=_refresh_sql_activity, daemon=True).start()
+        return _SQL_ACTIVITY["value"]
+
+
+def sql_activity_line():
+    """1.291: the PostgreSQL line of the dashboard of a BigBlueButton server, or None (nothing read yet)."""
+    value = sql_activity()
+    if value is None:
+        return TR("PostgreSQL: SQL activity not readable (root or sudo -u postgres required)") if _SQL_ACTIVITY["failed"] else None
+    rate = "?" if value["rate"] is None else f"{value['rate']:.1f}"
+    text = TR("PostgreSQL: {rate} SQL transactions/s · {count} since the start · {connections} connections ({active} active)").format(
+        rate=rate, count=value["count"], connections=value["connections"], active=value["active"])
+    return text + (" · " + TR("read from memory: {cache} %").format(cache=f"{value['cache']:.1f}") if value["cache"] is not None else "")
+
+
 def services_health():
     """1.222: [(level, text, detail)] of the important services, as read by the last refresh (a new one starts every SERVICES_TTL seconds)."""
     with _SERVICES_HEALTH["lock"]:
@@ -8039,6 +8113,7 @@ class StatusBar:
     def pieces(self, users=None, ssh=None, who=None, activity=None):
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar.
         1.278: activity = percent of activity of the site in the last minute (see Stats.activity_levels()), shown after the health; None = not shown."""
+        sql = sql_activity()                                  # 1.291: BigBlueButton only
         groups = [
             [(TR("health state") + "=", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
             ([(TR("site activity") + "=", None), (f"{activity} %", criticite(activity, 34, 67))] if activity is not None else []),     # 1.278: green below 34 %, yellow below 67 %, red beyond (as the dashboard line)
@@ -8051,6 +8126,7 @@ class StatusBar:
             ([(TR("bots refused (403)") + "=", None), (f"{self.bots403}", None)] if self.bots403 else []),
             [(TR("slow") + "=", None), (f"{self.slow}", criticite(self.slow, 5, 20))] + ([(f" (max={self.slow_max:.1f} s)", None)] if self.slow else []),
             *([] if APP_FLAGS["bbb"] else [[(TR("max SQL") + "=", None), (f"{self.sql_max}", criticite(self.sql_max, 300, 1000))]]),     # 1.225: no SQL time in the BigBlueButton lines
+            ([(TR("SQL transactions") + "=", None), (f"{sql['rate']:.1f}/s", None)] if sql and sql["rate"] is not None else []),     # 1.291
             [(TR("log errors" if APP_FLAGS["bbb"] else "Odoo errors") + "=", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],     # 1.225
         ]
         if self.refusals:                                     # 1.202: shown only when there is one, never coloured as a problem
