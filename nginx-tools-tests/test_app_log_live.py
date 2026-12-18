@@ -6933,3 +6933,86 @@ class AppLogLive289(unittest.TestCase):
         self.assertFalse(m.log_merge_active(both))
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
             self.assertIn("if log_merge_active(options) and not skip_merge:", f.read())
+
+
+class AppLogLive290(unittest.TestCase):
+    """1.290: --domain-alias / DOMAIN_ALIAS: a short tag instead of a domain in the URLs, the names and the status bar."""
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("live_290", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+
+    def shown(self, text, status=200):
+        raw = f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET /a HTTP/1.1" {status} 0 "{text}" "Mozilla/5.0 (X11; Linux x86_64)"'
+        return ANSI.sub("", self.m.Formatting(True, 40, 5.0, True).format_value(self.m.Line(raw), {}, False))
+
+    def test_290_url_name_and_look_alikes(self):
+        self.assertIn("https://bbb3.example.org/rooms/x", self.shown("https://bbb3.example.org/rooms/x"))      # no alias by default
+        self.m.set_domain_aliases(["example.org=EX,other.net=ON"])
+        self.assertIn("https://bbb3.EX/rooms/x", self.shown("https://bbb3.example.org/rooms/x"))
+        self.assertIn("https://ON/y", self.shown("https://OTHER.net/y"))
+        for url in ("https://example.org.evil.net/x", "https://myexample.org/x"):
+            self.assertIn(url, self.shown(url))
+        self.assertIn("bbb3.EX", ANSI.sub("", self.m.render("dns", "bbb3.example.org", "198.51.100.7", True)[0]))
+        self.assertEqual(self.m.alias_domains("2026-12-18 bbb3.example.org"), "2026-12-18 bbb3.EX")
+
+    def test_290_wrong_value(self):
+        for wrong in ("example.org", "example.org=", "=EX", "example.org=E X"):
+            with self.assertRaises(ValueError):
+                self.m.set_domain_aliases([wrong])
+
+
+class AppLogLive291(unittest.TestCase):
+    """1.291: SQL activity of the PostgreSQL of a BigBlueButton server (pg_stat_database), in the status bar and the dashboard."""
+    def setUp(self):
+        language = unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_LANG": "en"})
+        language.start()
+        self.addCleanup(language.stop)
+        spec = importlib.util.spec_from_file_location("live_291", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.APP_FLAGS["bbb"] = True
+        self.answers, self.calls = [], []
+        self.m.lancer = self.run_mock
+
+    def run_mock(self, cmd, delay=10):
+        if "psql" not in cmd:                                              # the firewall, read by the status bar in its own thread
+            return 127, ""
+        self.calls.append(cmd)
+        return self.answers.pop(0)
+
+    def refresh(self, answer, now):
+        self.answers.append(answer)
+        with unittest.mock.patch.object(self.m.time, "time", return_value=now):
+            self.m._refresh_sql_activity()
+        self.m._SQL_ACTIVITY["next"] = time.time() + 3600                  # no thread started by the display
+
+    def bar(self):
+        return "".join(text for text, _ in self.m.StatusBar().pieces())
+
+    def test_291_rate_count_and_display(self):
+        self.refresh((0, "1000|23|2|990|10\n"), 100.0)
+        self.assertNotIn("SQL transactions", self.bar())                  # one read: no rate yet
+        self.assertIn("? SQL transactions/s", self.m.sql_activity_line())
+        self.refresh((0, "1150|24|5|990|10\n"), 110.0)
+        self.assertIn("SQL transactions=15.0/s", self.bar())
+        self.assertEqual(self.m.sql_activity_line(),
+                         "PostgreSQL: 15.0 SQL transactions/s · 150 since the start · 24 connections (5 active) · read from memory: 99.0 %")
+        self.refresh((0, "40|24|5|0|0\n"), 120.0)                          # statistics reset: never a negative rate
+        self.assertIsNone(self.m.sql_activity()["rate"])
+        self.assertEqual(self.m.sql_activity()["count"], 150)
+
+    def test_291_unreadable_is_said_and_not_retried_at_once(self):
+        before = time.time()
+        self.answers.append((1, ""))
+        self.m._refresh_sql_activity()
+        self.assertGreaterEqual(self.m._SQL_ACTIVITY["next"], before + self.m.SQL_ACTIVITY_RETRY)
+        self.assertNotIn("SQL transactions", self.bar())
+        self.assertIn("not readable", self.m.sql_activity_line())
+        self.assertEqual(len(self.calls), 1)
+
+    def test_291_odoo_server_reads_nothing(self):
+        self.m.APP_FLAGS["bbb"] = False
+        self.assertIsNone(self.m.sql_activity())
+        self.assertIn("max SQL=", self.bar())
+        self.assertEqual(self.calls, [])

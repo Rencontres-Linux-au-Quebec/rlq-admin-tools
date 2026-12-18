@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.289.20261218.115619"
+__version__ = "1.291.20261218.133829"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -261,7 +261,7 @@ UNDERLINE_DEFAULT = 10                                                # --underl
 
 
 SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime", _chime_config), "DNS_MAX_TRUNCATE": ("dns_max_truncate", int), "EXCLUDE_IP": ("exclude_ip", _comma_list), "EXPORT_AI": ("export_ai", str), "ACK_DAYS": ("ack_days", int), "COUNTRY": ("country", _comma_list), "EXCLUDE_COUNTRY": ("exclude_country", _comma_list), "UTC": ("utc", bool), "NO_HOSTNAME": ("no_hostname", bool), "NO_HTML_JOURNAL": ("no_html_journal", bool),
-                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
+                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
                  "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
@@ -2142,6 +2142,40 @@ CATEGORY_STYLE = {"blanche": "blanche", "place": "place_ip"}
 
 RLQ_DOMAIN_SUFFIX = ".rencontres-linux.quebec"                   # 1.127: names of the domain are shown with this tag instead
 RLQ_TAG = ".RLQ."
+# 1.290 --domain-alias / DOMAIN_ALIAS: {domain in lower case: short tag}, display only. The domains of an installation are in its configuration, never here.
+DOMAIN_ALIASES = {}
+DOMAIN_ALIAS_RE = [None]
+DOMAIN_ALIAS_ITEM_RE = re.compile(r"^([\w-]+(?:\.[\w-]+)+)=([\w-]{1,20})$")
+
+
+def set_domain_aliases(items):
+    """1.290: reads ["example.org=EX", "a.org=A,b.org=B"]; raises ValueError (the wrong item) when one is not DOMAIN=TAG."""
+    found = {}
+    for item in (part.strip() for group in (items or []) for part in group.split(",")):
+        if not item:
+            continue
+        m = DOMAIN_ALIAS_ITEM_RE.match(item)
+        if not m:
+            raise ValueError(item)
+        found[m.group(1).lower()] = m.group(2)
+    DOMAIN_ALIASES.clear()
+    DOMAIN_ALIASES.update(found)
+    # the whole domain only: neither "myexample.org" nor "example.org.evil.net" (a look-alike must stay visible)
+    DOMAIN_ALIAS_RE[0] = re.compile(r"(?<![\w-])(" + "|".join(re.escape(d) for d in sorted(found, key=len, reverse=True)) + r")(?![\w-]|\.\w)", re.I) if found else None
+
+
+def domain_alias_spans(text):
+    """1.290: [(start, end, tag)] of the domains of the text that have a tag (bbb.example.org -> bbb.EX)."""
+    if DOMAIN_ALIAS_RE[0] is None:
+        return []
+    return [(m.start(1), m.end(1), DOMAIN_ALIASES[m.group(1).lower()]) for m in DOMAIN_ALIAS_RE[0].finditer(text)]
+
+
+def alias_domains(text):
+    """1.290: the plain text with the short tags of --domain-alias."""
+    return DOMAIN_ALIAS_RE[0].sub(lambda m: DOMAIN_ALIASES[m.group(1).lower()], text) if DOMAIN_ALIAS_RE[0] else text
+
+
 def display_url(url):
     """1.128: the URL decoded for the display (%20 -> space). Kept as it was sent when the decoding gives a control character or a quote
     (%0A, %22...): the line would be broken, and those codes are the very thing to see."""
@@ -2308,6 +2342,8 @@ def render(kind_name, text, ip, keep_ip, pays=None, category=None, accent=False)
     rlq = shown.lower().endswith(RLQ_DOMAIN_SUFFIX)                 # 1.127: ".rencontres-linux.quebec" is shown as ".RLQ." (in colour), to save room
     if rlq:
         shown = shown[:-len(RLQ_DOMAIN_SUFFIX)] + RLQ_TAG
+    else:
+        shown = alias_domains(shown)                                # 1.290
     if NAME_TRUNCATE and len(shown) > NAME_TRUNCATE:               # --dns-max-truncate N: at most N characters, the last one is "..."
         shown = shown[:NAME_TRUNCATE - 1] + "…"
     if raw:
@@ -2536,6 +2572,8 @@ class Formatting:
                 ajouter(m.start(2), m.end(2), shown_part)
         for m in RLQ_DOMAIN_RE.finditer(text):             # 1.128: the domain is shown as ".RLQ" in the text too (in colour); 1.134: "RLQ" without a dot
             ajouter(m.start(), m.end(), color_code(STYLES["place"], RLQ_TEXT_TAG if m.group(1) else "RLQ"))
+        for start, end, tag in domain_alias_spans(text):   # 1.290 --domain-alias
+            ajouter(start, end, color_code(STYLES["place"], tag))
         style = STYLES["warning"] if (L.level == "WARNING" or soft) else STYLES["error"]
         for m in ERROR_WORDS_RE.finditer(text):
             ajouter(m.start(), m.end(), color_code(style, m.group()))
@@ -6423,6 +6461,9 @@ class Stats:
         indicator(0, "HTTP 5xx errors: " + (f"{n5}" if n5 else none_fem()), ["URL: " + self.top(self.errors[5], 5)] + self.http_error_detail(5) if n5 else (), (1, 5), n5)
         for level_s, text_s, detail_s in services_health():     # 1.222: the important services, since when a service is stopped
             indicator(level_s, text_s, detail_s, (1, 5), 0)
+        sql_line = sql_activity_line() if APP_FLAGS["bbb"] else None      # 1.291
+        if sql_line:
+            indicator(0, sql_line)
         fw_since = firewall_down_since()                        # 1.237: a firewall that is not active is a problem (red), since when
         if fw_since is not None:
             indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
@@ -7315,6 +7356,77 @@ def firewall_down_since():
         return _FIREWALL["since"]
 
 
+# --- 1.291: PostgreSQL activity of BigBlueButton. Its log lines give no SQL figure (Odoo writes them, bbb-web and nginx do not), so the counters of
+# PostgreSQL itself are read: pg_stat_database counts TRANSACTIONS, not statements (one transaction may hold several statements).
+SQL_ACTIVITY_TTL = 15                                  # seconds between two reads
+SQL_ACTIVITY_RETRY = 600                               # seconds before a new try after a failed read (no right, no psql): never a "sudo" failure logged every 15 s
+SQL_ACTIVITY_QUERY = ("SELECT sum(xact_commit + xact_rollback), sum(numbackends), (SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND pid <> pg_backend_pid()), "
+                      "sum(blks_hit), sum(blks_read) FROM pg_stat_database WHERE datname NOT IN ('postgres', 'template0', 'template1')")
+_SQL_ACTIVITY = {"lock": threading.Lock(), "busy": False, "next": 0.0, "last": None, "value": None, "failed": False}
+
+
+def postgres_command(cmd):
+    """1.291: cmd run as the postgres user. Under root with setpriv: no PAM session, so nothing is written to auth.log at each read."""
+    if os.geteuid() != 0:
+        return ["sudo", "-n", "-u", "postgres", "--"] + cmd
+    if shutil.which("setpriv"):
+        return ["setpriv", "--reuid=postgres", "--regid=postgres", "--init-groups", "--"] + cmd
+    return ["runuser", "-u", "postgres", "--"] + cmd
+
+
+def read_sql_activity():
+    """1.291: (transactions, connections, active, blocks found in memory, blocks read) since the last reset of the statistics, or None."""
+    code, output = lancer(postgres_command(["psql", "-X", "-d", "postgres", "-tA", "-F", "|", "-c", SQL_ACTIVITY_QUERY]), 10)
+    try:
+        fields = tuple(int(float(x)) for x in output.strip().split("|"))
+    except ValueError:
+        return None
+    return fields if code == 0 and len(fields) == 5 else None
+
+
+def _refresh_sql_activity():
+    """1.291: reads the counters (in a thread); the rate is the difference between two reads, the count is added since the start of this program."""
+    counters = None
+    try:
+        counters = read_sql_activity()
+    finally:
+        with _SQL_ACTIVITY["lock"]:
+            now, last, value = time.time(), _SQL_ACTIVITY["last"], _SQL_ACTIVITY["value"]
+            if counters is None:
+                _SQL_ACTIVITY.update(busy=False, failed=True, last=None, next=now + SQL_ACTIVITY_RETRY, value=None)
+            else:
+                rate = None
+                count = value["count"] if value else 0
+                if last is not None and counters[0] >= last[1][0] and now > last[0]:      # lower: statistics reset or PostgreSQL restarted: a new base
+                    rate = (counters[0] - last[1][0]) / (now - last[0])
+                    count += counters[0] - last[1][0]
+                blocks = counters[3] + counters[4]
+                _SQL_ACTIVITY.update(busy=False, failed=False, last=(now, counters), next=now + SQL_ACTIVITY_TTL, value={
+                    "rate": rate, "count": count, "connections": counters[1], "active": counters[2], "cache": 100.0 * counters[3] / blocks if blocks else None})
+
+
+def sql_activity():
+    """1.291: the last activity read on a BigBlueButton server (None: not read yet, or not readable); a new read starts every SQL_ACTIVITY_TTL seconds."""
+    if not APP_FLAGS["bbb"]:
+        return None
+    with _SQL_ACTIVITY["lock"]:
+        if not _SQL_ACTIVITY["busy"] and time.time() >= _SQL_ACTIVITY["next"]:
+            _SQL_ACTIVITY["busy"] = True
+            threading.Thread(target=_refresh_sql_activity, daemon=True).start()
+        return _SQL_ACTIVITY["value"]
+
+
+def sql_activity_line():
+    """1.291: the PostgreSQL line of the dashboard of a BigBlueButton server, or None (nothing read yet)."""
+    value = sql_activity()
+    if value is None:
+        return TR("PostgreSQL: SQL activity not readable (root or sudo -u postgres required)") if _SQL_ACTIVITY["failed"] else None
+    rate = "?" if value["rate"] is None else f"{value['rate']:.1f}"
+    text = TR("PostgreSQL: {rate} SQL transactions/s · {count} since the start · {connections} connections ({active} active)").format(
+        rate=rate, count=value["count"], connections=value["connections"], active=value["active"])
+    return text + (" · " + TR("read from memory: {cache} %").format(cache=f"{value['cache']:.1f}") if value["cache"] is not None else "")
+
+
 def services_health():
     """1.222: [(level, text, detail)] of the important services, as read by the last refresh (a new one starts every SERVICES_TTL seconds)."""
     with _SERVICES_HEALTH["lock"]:
@@ -8001,6 +8113,7 @@ class StatusBar:
     def pieces(self, users=None, ssh=None, who=None, activity=None):
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar.
         1.278: activity = percent of activity of the site in the last minute (see Stats.activity_levels()), shown after the health; None = not shown."""
+        sql = sql_activity()                                  # 1.291: BigBlueButton only
         groups = [
             [(TR("health state") + "=", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
             ([(TR("site activity") + "=", None), (f"{activity} %", criticite(activity, 34, 67))] if activity is not None else []),     # 1.278: green below 34 %, yellow below 67 %, red beyond (as the dashboard line)
@@ -8013,6 +8126,7 @@ class StatusBar:
             ([(TR("bots refused (403)") + "=", None), (f"{self.bots403}", None)] if self.bots403 else []),
             [(TR("slow") + "=", None), (f"{self.slow}", criticite(self.slow, 5, 20))] + ([(f" (max={self.slow_max:.1f} s)", None)] if self.slow else []),
             *([] if APP_FLAGS["bbb"] else [[(TR("max SQL") + "=", None), (f"{self.sql_max}", criticite(self.sql_max, 300, 1000))]]),     # 1.225: no SQL time in the BigBlueButton lines
+            ([(TR("SQL transactions") + "=", None), (f"{sql['rate']:.1f}/s", None)] if sql and sql["rate"] is not None else []),     # 1.291
             [(TR("log errors" if APP_FLAGS["bbb"] else "Odoo errors") + "=", None), (f"{self.odoo_err}", criticite(self.odoo_err, 1, 10))],     # 1.225
         ]
         if self.refusals:                                     # 1.202: shown only when there is one, never coloured as a problem
@@ -9368,7 +9482,7 @@ def follow(cmd, people, resolver, options, output):
         status.show_ips = bool(options.get("keep_ip"))          # 1.114: follows the H key (--hide-ip / --show-ip) on the fly
         users = len(odoo_logged_in(options.get("presence"), time.time())) if options.get("presence") is not None else None      # 1.120
         stamp = time.strftime("%Y-%m-%d %H:%M:%S") if now_stamp else state.get("stamp") if options.get("status_header") else None      # 1.123 --status-header: date and host of the last line, first (1.125: date only)
-        head = f" {stamp}  " if stamp else " "
+        head = f" {alias_domains(stamp)}  " if stamp else " "
         bar = status.color()
         pieces = [(head + TR("STATUS") + "  ", None)] + status.pieces(users, ssh_count(), who_users(), activity=stats.activity_levels()["last"]) + ([] if now_stamp else [("  ·  " + TR("since the last detailed report (Ctrl-T or g)") + " ", None)])
         width = max(20, int(columns * UNDERLINE_RATIO))      # 1.143: 80 % of the width, as the underlined lines
@@ -11518,6 +11632,9 @@ def main():
                                   f"{DNS_MAX_DEFAULT} without a value; by default names are cut at {NAME_WIDTH}: this option removes the cut)")
     dns_column.add_argument("--dns-max-truncate", type=int, nargs="?", const=DNS_TRUNCATE_DEFAULT, default=None, metavar="N",
                              help=f"Names column of N characters, longer names are CUT at N (the last character becomes « … ») ({DNS_TRUNCATE_DEFAULT} without value)")
+    parser.add_argument("--domain-alias", action="append", default=None, metavar="DOMAIN=TAG",
+                        help="Show a short TAG instead of DOMAIN in the URLs, the names and the status bar (example.org=EX: bbb.example.org is shown bbb.EX); "
+                             "several separated by a comma, repeatable; display only, the logs are unchanged (also DOMAIN_ALIAS of the configuration)")
     parser.add_argument("--exclude-ip", action="append", default=None, metavar="IP,IP",
                         help="Do not show the lines of these addresses or networks (IP1,IP2,10.0.0.0/8); repeatable")
     parser.add_argument("--export-ai", nargs="?", const="", default=None, metavar="FILE",
@@ -11834,6 +11951,10 @@ def main():
             print(text_line)
         return 0
     DISABLED_RE = disabled_uri_re()                                   # 1.143: the paths refused on purpose (--disable-uri)
+    try:
+        set_domain_aliases(args.domain_alias)                                    # 1.290
+    except ValueError as problem:
+        parser.error(f"--domain-alias: DOMAIN=TAG expected (example.org=EX), not: {problem}")
     REMOVED_PAGES = frozenset(removed_page_key(page) for item in (args.removed_pages or []) for page in item.split(",") if page.strip())     # 1.258
     hist_file = (args.sitemap_history_file or "").strip()                                 # 1.267: the history of the sitemap (off = not kept)
     if hist_file and hist_file.lower() not in ("off", "no", "0") and not args.no_sitemap and not SITEMAP_OFF_BY_ENV:

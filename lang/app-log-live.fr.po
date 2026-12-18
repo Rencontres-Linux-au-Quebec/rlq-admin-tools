@@ -4108,3 +4108,20 @@ msgstr "non bannie"
 
 msgid "banned address"
 msgstr "adresse bannie"
+
+# 1.290: --domain-alias
+msgid "Show a short TAG instead of DOMAIN in the URLs, the names and the status bar (example.org=EX: bbb.example.org is shown bbb.EX); several separated by a comma, repeatable; display only, the logs are unchanged (also DOMAIN_ALIAS of the configuration)"
+msgstr "Affiche une courte ÉTIQUETTE à la place du DOMAINE dans les URL, les noms et la barre d'état (example.org=EX : bbb.example.org s'affiche bbb.EX) ; plusieurs séparés par une virgule, répétable ; affichage seulement, les journaux ne changent pas (aussi DOMAIN_ALIAS de la configuration)"
+
+# 1.291: PostgreSQL activity of BigBlueButton
+msgid "SQL transactions"
+msgstr "transactions SQL"
+
+msgid "PostgreSQL: SQL activity not readable (root or sudo -u postgres required)"
+msgstr "PostgreSQL : activité SQL illisible (root ou sudo -u postgres requis)"
+
+msgid "PostgreSQL: {rate} SQL transactions/s · {count} since the start · {connections} connections ({active} active)"
+msgstr "PostgreSQL : {rate} transactions SQL/s · {count} depuis le début · {connections} connexions ({active} actives)"
+
+msgid "read from memory: {cache} %"
+msgstr "lu en mémoire : {cache} %"

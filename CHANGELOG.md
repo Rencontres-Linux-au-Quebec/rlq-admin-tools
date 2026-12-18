@@ -3198,6 +3198,30 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.291.20261218.133829 - BigBlueButton: SQL activity of PostgreSQL in the dashboard
+
+- Title: on a BigBlueButton server, the SQL activity of PostgreSQL is shown in the status bar and in the dashboard.
+- Reason: question of the administrator on 2026-12-18: BigBlueButton uses PostgreSQL, but the dashboard shows no number of SQL queries.
+- Changes:
+  - app-log-live.py: read_sql_activity() reads pg_stat_database every 15 s in a thread; sql_activity(), sql_activity_line(); status bar "SQL transactions=N/s"; dashboard line with the rate, the count since the start, the connections and the share read from memory.
+  - lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive291.
+- Bugs fixed: none. The figures per request come from the Odoo log; the nginx and bbb-web lines of BigBlueButton do not have them, so the columns SQL, SQL s and PY s stay empty there.
+- Guards and edge cases: PostgreSQL counts transactions, not statements: the label says so; reads only; under root, setpriv is used (no PAM session, so no line in auth.log at each read); without the right to read, the dashboard says so and a new try is made after 10 minutes only; a reset of the statistics never gives a negative rate; nothing is read on an Odoo server.
+- Checks performed: see the pull request.
+- Action required: none (root, or a sudo rule to run psql as postgres).
+
+### 1.290.20261218.133738 - Short tag for a domain (--domain-alias, DOMAIN_ALIAS)
+
+- Title: a short tag is shown instead of a domain in the URLs, the names and the status bar.
+- Reason: request of the administrator on 2026-12-18: in the URLs, show an acronym for the domain of his company, as RLQ already stands for rencontres-linux.quebec.
+- Changes:
+  - app-log-live.py: option --domain-alias DOMAIN=TAG (repeatable, comma for several), key DOMAIN_ALIAS; set_domain_aliases(), domain_alias_spans(), alias_domains(); used by Formatting.spans(), render() and status_line().
+  - doc/en and doc/fr app-log-live.conf.example, doc/conf-history, completions, lang/app-log-live.fr.po, nginx-tools-tests/test_app_log_live.py (AppLogLive290).
+- Bugs fixed: none.
+- Guards and edge cases: no domain in the code: it is a setting of each installation; only the whole domain is replaced: "example.org.evil.net" and "myexample.org" stay visible as they are; a suspicious URL keeps its colour; a wrong value stops the program with a message; the logs are unchanged.
+- Checks performed: see the pull request.
+- Action required: set DOMAIN_ALIAS in /etc/default/app-log-live.conf.
+
 ### 1.289.20261218.115619 - BigBlueButton: nginx lines in time order with the bbb-web lines
 
 - Title: on a BigBlueButton server, the nginx lines are no longer shown about 15 seconds late, after newer bbb-web lines.
