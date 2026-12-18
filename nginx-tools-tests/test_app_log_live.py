@@ -4951,8 +4951,8 @@ class AppLogLive157(unittest.TestCase):
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
             src = f.read()
         bloc = src[src.index("if r and ACCOUNT_FORM_RE.search(r.group(1))"):src.index("for m in LOGIN_PATH_RE.finditer(text):")]
-        self.assertIn('STYLES["account"], shown_url', bloc)
-        self.assertLess(src.index('STYLES["account"], shown_url'), src.index("for m in LOGIN_PATH_RE.finditer(text):"))
+        self.assertIn('shown_url, STYLES["account"]', bloc)
+        self.assertLess(src.index('shown_url, STYLES["account"]'), src.index("for m in LOGIN_PATH_RE.finditer(text):"))
 
     def test_157_statistiques_par_adresse(self):
         st = self.m.Stats(5.0)
