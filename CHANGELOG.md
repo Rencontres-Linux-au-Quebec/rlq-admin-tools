@@ -3121,6 +3121,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.283.20261217.223727 - User-Agent in grey, browser version in white bold
+
+- Title: on a nginx line, the User-Agent is shown in grey and its browser version (Chrome/159.0.0.0, Firefox/..., Edg/...) in white bold.
+- Reason: request of the administrator on 2026-12-17. The lines carry a lot of information, and the User-Agent made them harder to read. The browser version is the part to look at.
+- Changes:
+  - app-log-live.py: aligned_nginx_request() renders the User-Agent in grey (code 90) and each browser version matched by UA_VERSION_RE in white bold (1;97). The referer keeps its colours. The version is 1.283.
+  - UA_VERSION_RE: Chrome, Chromium, Firefox, Edg, OPR, Opera, MSIE and Version (the Safari version). Safari/537.36 is not a browser version and stays grey.
+- Bugs fixed: none.
+- Guards and edge cases: with --hide-user-agent the User-Agent is cut and nothing changes. Truncation of long lines (shorten_line) is ANSI-aware, so the colours survive it. A User-Agent without a version is all grey.
+- Checks performed: direct rendering of a sample line (grey User-Agent, Chrome/159.0.0.0 white bold); test_app_log_live, test_app_log_live_deux_pourcentages, test_app_log_live_services, test_app_log_live_propres_sondes (see the pull request).
+- Action required: none.
+
 ### 1.282.20261217.215807 - 499 in plain yellow, not in reverse video
 
 - Title: a 499 (the client closed the connection before the answer) is shown in plain yellow, like a robot refused with 403.
