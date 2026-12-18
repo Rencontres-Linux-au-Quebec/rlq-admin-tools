@@ -3111,6 +3111,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.282.20261217.215807 - 499 in plain yellow, not in reverse video
+
+- Title: a 499 (the client closed the connection before the answer) is shown in plain yellow, like a robot refused with 403.
+- Reason: request of the administrator on 2026-12-17. A 499 is not a problem of the site nor an attack, so it should not be in reverse video.
+- Changes:
+  - app-log-live.py: in the colouring of the URL of a 4xx answer, a 499 takes the plain yellow of STYLES["url_bot"] (as a robot 403 or a 404 of a missing file, 1.280). The comment says why. Version 1.282.
+- Bugs fixed:
+  - symptom: the URL of a 499 line in reverse video, as an error of the site.
+  - diagnosis: the 4xx branch used reverse video (url_warning) for every 4xx except the two plain cases of 1.159 and 1.280.
+  - fix: 499 added to the plain cases.
+- Guards and edge cases: a 499 on a suspicious URL keeps its suspect colour (checked first). The colour of the HTTP code itself is not changed. The 499 is still not counted as a problem in the status bar (1.254).
+- Checks performed: see the pull request for the test results.
+- Action required: none.
+
 ### 1.281.20261217.095702 - Merge wait 30 s (was 20 s): nginx and Odoo lines still out of order
 
 - Title: the default wait of the time-ordered merge goes from 20 to 30 seconds.
@@ -12182,6 +12196,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.170.20261217.215328 - Investigation shown in colour when banning with key b
+
+- Title: the detailed investigation shown before a ban (nginx-log-audit.sh --ban, also started by key b of app-log-live.py) is shown in colour.
+- Reason: request of the administrator on 2026-12-17. In the terminal, the investigation was in black and white during a ban started with key b, while the rest of the screen is in colour.
+- Changes:
+  - nginx-log-audit.sh (version 2.170): the investigation run by --ban is captured (no terminal), so its colours were off. It now runs with REPORT_ERR_COULEUR=1, which turns the colours on for the displayed copy. The checks (verdict, "Signes d'hostilité", score) read the same text without the colour codes (sed).
+- Bugs fixed:
+  - symptom: the investigation printed in black and white during a ban.
+  - diagnosis: the colour variables are empty when stdout is not a terminal, and the investigation output was captured with a command substitution.
+  - fix: REPORT_ERR_COULEUR=1 for that call, colour codes removed for the checks.
+- Guards and edge cases: the verdict and the gate are decided on the plain text, as before. Other captured investigations (the batch of --unban-check and --advise) are not changed yet.
+- Checks performed: bash -n; the script changes only one call site and one display line.
+- Action required: none.
 
 ### 2.169.20261217.160654 - --scan-coordination, --coordination-ips and --coordination-window in the configuration templates
 

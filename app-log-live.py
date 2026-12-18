@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.281.20261217.095702"
+__version__ = "1.282.20261217.215807"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2489,7 +2489,8 @@ class Formatting:
         if r and 400 <= int(r.group(2)) < 500:
             # 1.159: a 403 produced by a robot refused by policy is not critical: yellow text, not reverse video (a sensitive file keeps its reverse video, above)
             # 1.280: a 404 on a file of the site that does not exist (404i, missing_file_404) is not an attack: yellow text, not reverse video
-            plain_yellow = (int(r.group(2)) == 403 and is_bot_403(L)) or (int(r.group(2)) == 404 and missing_file_404(r.group(1)))
+            # 1.282: a 499 (the client left before the answer) is not a problem of the site: yellow text, not reverse video
+            plain_yellow = (int(r.group(2)) == 403 and is_bot_403(L)) or (int(r.group(2)) == 404 and missing_file_404(r.group(1))) or int(r.group(2)) == 499
             ajouter(r.start(1), r.end(1), color_code(STYLES["url_bot"] if plain_yellow else STYLES["url_warning"], shown_url))
         if r and not suspect_url(r.group(1)) and shown_url != r.group(1):      # 1.128: a URL coded in %XX and not coloured above: shown decoded
             ajouter(r.start(1), r.end(1), shown_url)
