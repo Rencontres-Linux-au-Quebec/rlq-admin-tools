@@ -110,6 +110,7 @@ _arguments -s \
   '--underline[One log line out of N underlined on screen, up to 80 percent of the screen width (without N - 10; default - 10; 0 = none); U key of the menu; UNDERLINE of the configuration file]:N:' \
   '--uninstall-service[Stop, disable and remove the systemd service app-log- live, then exit; root]' \
   '(-U --until)'{-U,--until}'[Show only the lines BEFORE TIME (same formats as --since); a date alone includes the whole day. With the live stream, the program stops at that time]:TIME:' \
+  '--url-alias[PATH=SHORT Show a SHORT path instead of PATH in the URLs (/rooms/abc-def/join=/rooms/R1), whole segments, also inside a longer path; several separated by a comma, repeatable; display only, the logs ar]' \
   '--utc[Times in UTC - the time of each line, and the times given to --since / --until without a time zone (default - local time)]' \
   '(-v --verbose)'{-v,--verbose}'[Show each external command run]' \
   '--version[show programs version number and exit]' \

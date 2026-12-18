@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.297.20261218.144621 - Short path in the URLs (--url-alias, URL_ALIAS)
+
+- Title: a short path is shown instead of a path in the URLs.
+- Reason: request of the administrator on 2026-12-18: show the room he uses every day, /rooms/CODE/join, as /rooms/RL1.
+- Changes: app-log-live.py: option --url-alias PATH=SHORT (repeatable, comma for several), key URL_ALIAS; set_url_aliases(), short_path(), used for the request, the referer and the lists of URLs of the dashboard. doc/en and doc/fr app-log-live.conf.example, doc/conf-history, completions, lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive297, and the mock of AppLogLive291 answers the query of the meetings (1.293).
+- Bugs fixed: the identifiers of 1.295 stayed whole in a URL coloured because of a 4xx or 5xx code. They are short there too.
+- Guards and edge cases: whole segments only; the longest path first; a suspicious URL is shown as it was sent; --only still finds the real path; no room code in the program: it is a setting; the logs are unchanged.
+- Checks performed: see the pull request.
+- Action required: set URL_ALIAS in /etc/default/app-log-live.conf.
+
 ### 1.296.20261218.142108 - BigBlueButton: tokens, passwords and checksums masked
 
 - Title: the secrets that BigBlueButton writes in clear in its log are never displayed.

@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.296.20261218.142108"
+__version__ = "1.297.20261218.144621"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -261,7 +261,7 @@ UNDERLINE_DEFAULT = 10                                                # --underl
 
 
 SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime", _chime_config), "DNS_MAX_TRUNCATE": ("dns_max_truncate", int), "EXCLUDE_IP": ("exclude_ip", _comma_list), "EXPORT_AI": ("export_ai", str), "ACK_DAYS": ("ack_days", int), "COUNTRY": ("country", _comma_list), "EXCLUDE_COUNTRY": ("exclude_country", _comma_list), "UTC": ("utc", bool), "NO_HOSTNAME": ("no_hostname", bool), "NO_HTML_JOURNAL": ("no_html_journal", bool),
-                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
+                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "URL_ALIAS": ("url_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
                  "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "SHOW_ROUTINE": ("show_routine", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
@@ -2223,6 +2223,35 @@ def domain_alias_spans(text):
     return [(m.start(1), m.end(1), DOMAIN_ALIASES[m.group(1).lower()]) for m in DOMAIN_ALIAS_RE[0].finditer(text)]
 
 
+# 1.297 --url-alias / URL_ALIAS: {path: short path}, display only (a room of BigBlueButton: /rooms/abc-def-ghi-jkl/join -> /rooms/RL1)
+URL_ALIASES = {}
+URL_ALIAS_RE = [None]
+URL_ALIAS_ITEM_RE = re.compile(r"^(/[^\s=,\"?#]{2,200})=(/?[\w./-]{1,40})$")
+
+
+def set_url_aliases(items):
+    """1.297: reads ["/rooms/abc/join=/rooms/R1,/rooms/abc=/rooms/R1"]; raises ValueError (the wrong item) when one is not /PATH=SHORT."""
+    found = {}
+    for item in (part.strip() for group in (items or []) for part in group.split(",")):
+        if not item:
+            continue
+        m = URL_ALIAS_ITEM_RE.match(item)
+        if not m:
+            raise ValueError(item)
+        found[m.group(1).rstrip("/")] = m.group(2)
+    URL_ALIASES.clear()
+    URL_ALIASES.update(found)
+    # whole segments only, the longest path first; also inside a longer path (/api/v1/rooms/abc/public.json)
+    URL_ALIAS_RE[0] = re.compile("(" + "|".join(re.escape(p) for p in sorted(found, key=len, reverse=True)) + r")(?=[/?#\s\"]|$)") if found else None
+
+
+def short_path(url):
+    """1.297: a URL with the short paths of --url-alias, then (BigBlueButton) the short identifiers of 1.295."""
+    if URL_ALIAS_RE[0] is not None:
+        url = URL_ALIAS_RE[0].sub(lambda m: URL_ALIASES[m.group(1)], url)
+    return BBB_ID_RE.sub(r"\1…\2", url) if APP_FLAGS["bbb"] else url
+
+
 def alias_domains(text):
     """1.290: the plain text with the short tags of --domain-alias."""
     return DOMAIN_ALIAS_RE[0].sub(lambda m: DOMAIN_ALIASES[m.group(1).lower()], text) if DOMAIN_ALIAS_RE[0] else text
@@ -2603,7 +2632,7 @@ class Formatting:
         # URL in INVERSE VIDEO: SUSPICIOUS request (terminal color); otherwise critical 5xx error (red); the login page keeps its style; then 4xx error
         # (yellow). Only the URL is touched (the HTTP code keeps its color).
         r = REQUEST_RE.search(text)
-        shown_url = display_url(r.group(1)) if r else ""                                              # 1.128: the URL as it is really requested (%20 -> space)
+        shown_url = short_path(display_url(r.group(1))) if r else ""                                              # 1.128: the URL as it is really requested (%20 -> space)
         if r:
             code = int(r.group(2))
             if suspect_url(r.group(1)):
@@ -2623,7 +2652,7 @@ class Formatting:
         if r and not suspect_url(r.group(1)) and shown_url != r.group(1):      # 1.128: a URL coded in %XX and not coloured above: shown decoded
             ajouter(r.start(1), r.end(1), shown_url)
         for m in URL_IN_TEXT_RE.finditer(text):           # 1.133: every URL of the line (referer...): path and query decoded (%5B -> [, %2C -> ,), the host kept
-            shown_part = display_url(m.group(2))
+            shown_part = short_path(display_url(m.group(2)))                                              # 1.297
             if m.group(2) and shown_part != m.group(2) and not suspect_url(m.group(2)):
                 ajouter(m.start(2), m.end(2), shown_part)
         for m in RLQ_DOMAIN_RE.finditer(text):             # 1.128: the domain is shown as ".RLQ" in the text too (in colour); 1.134: "RLQ" without a dot
@@ -6405,7 +6434,7 @@ class Stats:
 
     @staticmethod
     def top(counter, n=5, width=60):
-        return " ; ".join(f"{short_url(u, width)} " + color_code("1;36", f"×{c}") for u, c in counter.most_common(n))
+        return " ; ".join(f"{short_url(short_path(u), width)} " + color_code("1;36", f"×{c}") for u, c in counter.most_common(n))
 
     def slow_row(self, t, url, ip, n, ts, tp, instant):
         """1.185: one slow request in aligned columns (duration, time, SQL, Python, SQL queries, then the address and the client, of any length, last),
@@ -6902,7 +6931,7 @@ class Stats:
             blocks.append((7, "  HTTP codes: " + " · ".join(color_code(http_style(int(k) * 100), f"{k}xx {percent_text(self.statuses[k], total)} %") for k in sorted(self.statuses))))
         blocks.append((8, "  " + TR("Top 10 URLs (all requests, errors included):")))     # 1.234: translated
         for url, n in self.urls.most_common(10):
-            blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {short_url(url, 90)}"))
+            blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {short_url(short_path(url), 90)}"))
         if self.nginx_errors:                                                       # 1.167: the nginx error log, apart from Odoo
             blocks.append((8, "  " + TR("nginx errors (error log): ") + f"{sum(self.nginx_errors.values())} — "
                           + " ; ".join(f"{k[0]} ×{v} : {cut_words(k[1], 160)}" for k, v in self.nginx_errors.most_common(3))))
@@ -9356,7 +9385,7 @@ def follow(cmd, people, resolver, options, output):
         if not isolated and L.level is None and L.ts_txt is not None:
             return state["keep_going"]
         line_ips = find_ips(L.text) if options["exclude"] else []
-        if options["only"] and (APP_FLAGS["bbb"] or DOMAIN_ALIASES):      # 1.295: a word of --only is also looked for in the text before the short forms
+        if options["only"] and (APP_FLAGS["bbb"] or DOMAIN_ALIASES or URL_ALIASES):      # 1.295: a word of --only is also looked for in the text before the short forms
             raw_text += " " + (L.text or "")
         ok = ((not options["not_found"] or request_not_found(L.text)) and (not options["suspect"] or suspicious_request(L.text))
               and (not options.get("errors_only") or (is_error_line(L) if isolated else error_flag(L))) and (not options["only"] or any(t in raw_text.lower() for t in options["only"]))
@@ -11753,6 +11782,8 @@ def main():
     parser.add_argument("--domain-alias", action="append", default=None, metavar="DOMAIN=TAG",
                         help="Show a short TAG instead of DOMAIN in the URLs, the names and the status bar (example.org=EX: bbb.example.org is shown bbb.EX); "
                              "several separated by a comma, repeatable; display only, the logs are unchanged (also DOMAIN_ALIAS of the configuration)")
+    parser.add_argument("--url-alias", action="append", default=None, metavar="PATH=SHORT",
+                        help="Show a SHORT path instead of PATH in the URLs (/rooms/abc-def/join=/rooms/R1), whole segments, also inside a longer path; several separated by a comma, repeatable; display only, the logs are unchanged (also URL_ALIAS of the configuration)")
     parser.add_argument("--exclude-ip", action="append", default=None, metavar="IP,IP",
                         help="Do not show the lines of these addresses or networks (IP1,IP2,10.0.0.0/8); repeatable")
     parser.add_argument("--export-ai", nargs="?", const="", default=None, metavar="FILE",
@@ -12073,6 +12104,10 @@ def main():
         set_domain_aliases(args.domain_alias)                                    # 1.290
     except ValueError as problem:
         parser.error(f"--domain-alias: DOMAIN=TAG expected (example.org=EX), not: {problem}")
+    try:
+        set_url_aliases(args.url_alias)                                          # 1.297
+    except ValueError as problem:
+        parser.error(f"--url-alias: /PATH=SHORT expected (/rooms/abc/join=/rooms/R1), not: {problem}")
     REMOVED_PAGES = frozenset(removed_page_key(page) for item in (args.removed_pages or []) for page in item.split(",") if page.strip())     # 1.258
     hist_file = (args.sitemap_history_file or "").strip()                                 # 1.267: the history of the sitemap (off = not kept)
     if hist_file and hist_file.lower() not in ("off", "no", "0") and not args.no_sitemap and not SITEMAP_OFF_BY_ENV:

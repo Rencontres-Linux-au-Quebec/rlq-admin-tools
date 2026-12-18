@@ -6978,6 +6978,8 @@ class AppLogLive291(unittest.TestCase):
     def run_mock(self, cmd, delay=10):
         if "psql" not in cmd:                                              # the firewall, read by the status bar in its own thread
             return 127, ""
+        if "bbb_graphql" in cmd:                                           # the meetings (1.293)
+            return 1, ""
         self.calls.append(cmd)
         return self.answers.pop(0)
 
@@ -7214,3 +7216,37 @@ class AppLogLive296(unittest.TestCase):
         line = self.m.Line(raw.format("/bigbluebutton/api/join?fullName=A&checksum=86552295709505790d22a994431cb1a7fa370f8f"))
         self.assertIn("/join?fullName=A&checksum=*** HTTP", line.text)
         self.assertIn("/file?checksum=abc HTTP", self.m.Line(raw.format("/file?checksum=abc")).text)
+
+
+class AppLogLive297(unittest.TestCase):
+    """1.297: --url-alias / URL_ALIAS: a short path instead of a path in the URLs, whatever the HTTP code."""
+    ROOM = "/rooms/abc-def-ghi-jkl"
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("live_297", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.set_url_aliases([f"{self.ROOM}/join=/rooms/RL1,{self.ROOM}=/rooms/RL1"])
+
+    def shown(self, url, code=200, referer="-"):
+        raw = f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET {url} HTTP/1.1" {code} 0 "{referer}" "Mozilla/5.0 (X11; Linux x86_64)"'
+        return " ".join(ANSI.sub("", self.m.Formatting(True, 40, 5.0, True).format_value(self.m.Line(raw), {}, False)).split("GET ")[1].split())
+
+    def test_297_request_and_referer(self):
+        for code in (200, 302, 403, 502):
+            self.assertTrue(self.shown(f"{self.ROOM}/join", code).startswith("/rooms/RL1 "), code)
+        self.assertTrue(self.shown(f"{self.ROOM}/join?a=1").startswith("/rooms/RL1?a=1 "))
+        self.assertTrue(self.shown(f"/api/v1{self.ROOM}/public.json").startswith("/api/v1/rooms/RL1/public.json "))
+        self.assertIn("https://bbb.example.org/rooms/RL1 ", self.shown("/x", 200, f"https://bbb.example.org{self.ROOM}/join"))
+
+    def test_297_other_paths_unchanged(self):
+        for url in (f"{self.ROOM}x/join", f"{self.ROOM}/joined", "/rooms/other/join"):
+            self.assertIn(url.replace(self.ROOM + "/", "/rooms/RL1/"), self.shown(url))
+        suspect = f"{self.ROOM}/join/../../.env"
+        self.assertIn(suspect, self.shown(suspect, 404))                  # a suspicious URL is shown as it was sent
+
+    def test_297_dashboard_and_wrong_value(self):
+        self.assertIn("/rooms/RL1 ×2", ANSI.sub("", self.m.Stats.top(collections.Counter({f"{self.ROOM}/join": 2}))))
+        for wrong in ("rooms/x=/r", "/rooms/x", "/rooms/x=", "/a b=/c"):
+            with self.assertRaises(ValueError):
+                self.m.set_url_aliases([wrong])
