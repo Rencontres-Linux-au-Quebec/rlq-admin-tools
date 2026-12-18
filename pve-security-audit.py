@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.61.20261218.112319"
+__version__ = "1.62.20261218.112845"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -233,10 +233,14 @@ def check_vm_agents(targets):
         target.agent = dict(target.agent or {}, config=config, ping=ping)
 
 
+# 1.62: every spelling of the same file is tried (/bin, /usr/bin, /sbin, /usr/sbin): Ubuntu 22.04 lists /bin/udevadm in its
+# udev package while command -v and readlink -f give /usr/bin/udevadm.
 UDEV_PROBE = ("U=$(command -v udevadm 2>/dev/null); if [ -z \"$U\" ]; then echo UDEV_STATE=absent; "
-              "else R=$(readlink -f \"$U\"); "
-              "if dpkg-query -S \"$U\" >/dev/null 2>&1 || dpkg-query -S \"$R\" >/dev/null 2>&1; then echo UDEV_STATE=owned; "
-              "else echo UDEV_STATE=orphan; fi; fi")
+              "else R=$(readlink -f \"$U\"); state=orphan; "
+              "for c in \"$U\" \"$R\" /bin/udevadm /usr/bin/udevadm /sbin/udevadm /usr/sbin/udevadm; do "
+              "[ \"$(readlink -f \"$c\" 2>/dev/null)\" = \"$R\" ] || continue; "
+              "if dpkg-query -S \"$c\" >/dev/null 2>&1; then state=owned; break; fi; done; "
+              "echo UDEV_STATE=$state; fi")
 # 1.54: closed list of kernel mounts that a container can never perform (refused by the shared kernel).
 KERNEL_PACKAGE_PREFIXES = ("proxmox-kernel-", "pve-kernel-")   # 1.58: Proxmox kernels count as security updates
 # 1.59: CVE identifiers of the newest changelog entry of a pending kernel, read live from apt (first entry only:
@@ -405,10 +409,15 @@ true
 # 1.50: guests still running the binary replaced by an upgrade ("(deleted)" in /proc/PID/exe): a VM keeps its old QEMU
 # until it is stopped and started; the LXC helpers (lxcfs, lxc-monitord...) need a pct reboot of the containers.
 STALE_PROBE = r'''
+inst=$(dpkg-query -W -f='${Version}' pve-qemu-kvm 2>/dev/null); inst=${inst%%-*}
+[ -n "$inst" ] && echo "QEMU_INSTALLED $inst"
 for f in /var/run/qemu-server/*.pid; do
   [ -f "$f" ] || continue
   vmid=$(basename "$f" .pid); pid=$(cat "$f" 2>/dev/null)
-  if [ -n "$pid" ] && readlink "/proc/$pid/exe" 2>/dev/null | grep -q '(deleted)'; then echo "STALE_VM $vmid"; fi
+  if [ -n "$pid" ] && readlink "/proc/$pid/exe" 2>/dev/null | grep -q '(deleted)'; then echo "STALE_VM $vmid"; continue; fi
+  [ -n "$inst" ] && command -v qm >/dev/null 2>&1 || continue
+  run=$(qm status "$vmid" --verbose 2>/dev/null | awk '/^running-qemu:/ {print $2; exit}')
+  if [ -n "$run" ] && dpkg --compare-versions "$run" lt "$inst"; then echo "STALE_VM $vmid"; echo "QEMU_RUNNING $vmid $run"; fi
 done
 for p in /proc/[0-9]*; do
   case "$(readlink "$p/exe" 2>/dev/null)" in
