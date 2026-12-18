@@ -2742,6 +2742,27 @@ class AppLogLive(EnvTest):
         st.all_banned.add("7.7.7.7")
         self.assertEqual(st.to_ban(), [])
 
+    def test_retour_de_connexion_404_n_est_pas_un_balayage(self):
+        """1.285 : Odoo envoie un visiteur (303) vers /web/login?redirect=PAGE, puis PAGE répond 404 : c'est une connexion, pas un balayage (ni sondé, ni à bannir).
+        Sans cette redirection, 5 pages différentes en 404 restent un balayage."""
+        live = self.module_live()
+        os.environ["WEB_MONITOR_STATE_DIR"] = os.path.join(self.d, "absent")
+        self.addCleanup(os.environ.pop, "WEB_MONITOR_STATE_DIR", None)
+        st = live.Stats(5.0)
+        for chemin in ("/chat/93/BHi5TGc8KZ", "/chat/95/wWSZU7XMLH", "/chat/94/v7yEDY8LUL", "/chat/96/aaaaaaaaaa", "/chat/97/bbbbbbbbbb", "/chat/98/cccccccccc"):
+            for url, code in ((f"/web/login?redirect={chemin}", 303), (chemin, 404)):
+                L = live.Line(werkzeug("196.207.215.61", url, code))
+                L.instant = time.time()
+                st.ajouter(L, {}, None)
+        self.assertEqual(sum(st.browser_404.values()), 6)
+        self.assertEqual(st.to_ban(), [])
+        self.assertNotIn("196.207.215.61", st.ip_not_found)
+        for chemin in ("/aa", "/bb", "/cc", "/dd", "/ee"):
+            L = live.Line(werkzeug("7.7.7.7", chemin, 404))
+            L.instant = time.time()
+            st.ajouter(L, {}, None)
+        self.assertEqual(st.to_ban(), [("7.7.7.7", 5)])
+
     def test_cms_wordpress_urls_normales_et_odoo_urls_suspectes(self):
         """1.38 : sous WordPress, /wp-login.php, /wp-admin, xmlrpc.php et *.php sont des pages normales ; sur un site Odoo seul, elles sont suspectes. --cms, NGINX_TOOLS_CMS,
         nginx-tools-cms.conf ou un wp-config.php détecté décident ; .env et les autres sondes restent suspects partout."""

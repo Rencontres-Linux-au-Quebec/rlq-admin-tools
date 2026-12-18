@@ -3153,6 +3153,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.285.20261218.073522 - A visitor sent to the login page and back is not a scan
+
+- Title: a 404 that follows Odoo's redirection to /web/login?redirect=PAGE is counted as a browser 404, without penalty.
+- Reason for the request: the log shows a 303 to /web/login?redirect=/chat/<id>/<token> followed by a 404 on /chat/<id>/<token>, from the same address, in a normal browser. This is a visitor who logs in and returns to his page, not a scan. These 404 were counted as scanner probes (note_probe) and could lead to a ban.
+- Changes: app-log-live.py: login_redirect_target() reads the page in a /web/login?redirect= answer; Stats remembers it per address (login_return, bounded at 1000 addresses); the next request of the same address, if it is a 404 on that page, increments browser_404_n (shown as 404n) instead of unknown_404. Any other request from that address forgets the redirect.
+- Bugs fixed: the login-return 404 were classed as scan probes.
+- Safeguards and edge cases: only the very next request of the same address counts; a different page, or any request in between, is not excused; a 404 without a preceding redirect is still a scan (existing test: 5 different pages still ban).
+- Checks performed: test_retour_de_connexion_404_n_est_pas_un_balayage (new), plus the existing 404 scan test.
+- Action required: none. Note: /chat/<id>/<token> answering 404 to a visitor who has just logged in may itself be a link to check on the site.
+
+
 ### 1.284.20261217.232155 - Robot information URL (+https://...) in white bold
 
 - Title: in the User-Agent of a nginx line, the "+https://..." information URL of a robot is shown in white bold, like the browser version.
