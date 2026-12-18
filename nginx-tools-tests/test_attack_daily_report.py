@@ -1038,19 +1038,24 @@ class RapportVersion022(unittest.TestCase):
             self.assertNotIn("127.0.0.1", compte)
             self.assertIn("198.51.100.9", compte)
 
-    def test_bouton_de_sauvegarde_et_script(self):
+    def test_page_sans_bouton_ni_lien_hors_du_cadre(self):
+        """0.23: le bouton de sauvegarde et le lien vers la documentation sont dans le module Odoo, hors du cadre isolé."""
         PROG.LANG = "fr"
         out = PROG.render_html(RapportHtmlColonnes().rapport())
-        self.assertIn('id="save-report"', out)
-        self.assertIn("Sauvegarder le rapport HTML", out)
-        self.assertIn("rapport-attaques.html", out)
+        self.assertNotIn("save-report", out)
+        self.assertNotIn(PROG.DOC_URL, out)
 
-    def test_lien_documentation_dans_la_legende(self):
+    def test_lien_documentation_dans_la_legende_texte(self):
         PROG.LANG = "fr"
-        out = PROG.render_html(RapportHtmlColonnes().rapport())
-        self.assertIn(PROG.DOC_URL, out)
         texte = PROG.render_text(RapportHtmlColonnes().rapport(), False)
         self.assertIn(PROG.DOC_URL, texte)
+
+    def test_meta_periode_avec_nombre_de_jours(self):
+        PROG.LANG = "fr"
+        rapport = RapportHtmlColonnes().rapport()
+        rapport["rows"] = [{"date": d, "values": {}, "uncertain": [], "details": {}} for d in ("2026-08-20", "2026-08-21", "2026-12-17")]
+        meta = PROG.html_meta(rapport)
+        self.assertIn("2026-08-20 -> 2026-12-17 (3 jours)", html.unescape(meta))
 
     def test_periode_avec_nombre_de_jours(self):
         PROG.LANG = "fr"

@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.22.20261217.210937"
+__version__ = "0.23.20261217.213556"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1409,8 +1409,9 @@ def html_meta(report):
     """0.10: <meta name="rlq-attack-report"> (JSON): what the module rlq_attack_report shows above the page (server, date of generation,
     period, abnormal values, version), read from the first kilobytes of the file."""
     rows = report["rows"]
+    unit = tr("heures", "hours") if (report.get("window") or {}).get("mode") == "hourly" else tr("jours", "days")
     data = {"host": report["host"], "generated": report["generated"], "days": len(rows),
-            "period": f"{rows[0]['date']} -> {rows[-1]['date']}" if rows else "",
+            "period": (f"{rows[0]['date']} -> {rows[-1]['date']} ({len(rows)} {unit})" if rows else ""),
             "abnormal": sum(len(row.get("flags", {})) for row in rows), "version": __version__}
     return f'<meta name="rlq-attack-report" content="{html.escape(json.dumps(data, sort_keys=True), quote=True)}">'
 
@@ -1586,23 +1587,6 @@ pre.run{margin:0.2em 0 0.6em 1em;padding:0.4em;background:#f0f0f5;font-size:0.85
 """
 HTML_SCRIPT = """
 (function () {
-  var save = document.getElementById('save-report');
-  if (save) {
-    save.addEventListener('click', function () {
-      // 0.22: the checkboxes keep their state in the saved copy (attribute checked follows the property)
-      document.querySelectorAll('input').forEach(function (box) {
-        if (box.checked) { box.setAttribute('checked', ''); } else { box.removeAttribute('checked'); }
-      });
-      var text = '<!DOCTYPE html>\\n' + document.documentElement.outerHTML;
-      var url = URL.createObjectURL(new Blob([text], { type: 'text/html;charset=utf-8' }));
-      var link = document.createElement('a');
-      link.href = url;
-      link.download = 'rapport-attaques.html';
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(function () { URL.revokeObjectURL(url); link.remove(); }, 1000);
-    });
-  }
   var boxes = document.querySelectorAll('input.col-toggle');
   function apply() {
     boxes.forEach(function (box) {
@@ -1690,7 +1674,7 @@ def render_html(report):
         lines.append(f"<p class=\"warn\">[ATTN] {html.escape(warning)}</p>")
     lines.append("<div class=\"controls\"><label><input type=\"checkbox\" id=\"toggle-details\"> "
                  + html.escape(tr("Afficher tous les détails", "Show all details")) + "</label>"
-                 + f'<button type="button" id="save-report">{html.escape(tr("Sauvegarder le rapport HTML", "Save the HTML report"))}</button>')
+                 )
     for index, column in enumerate(columns):
         checked = "" if column["kind"] == "ips" else " checked"
         lines.append(f"<label><input type=\"checkbox\" class=\"col-toggle\" data-col=\"{index}\"{checked}> "
@@ -1732,8 +1716,6 @@ def render_html(report):
             'valeur à valider : chiffre approximatif (voir la documentation, section "Valeurs à valider")',
             'value to check: approximate figure (see the documentation, section "Values to check")')) + '</span></li>')
     lines.append("</ul>")
-    lines.append("<p>" + html.escape(tr("Documentation complète : ", "Full documentation: "))
-                 + f'<a href="{DOC_URL}">{html.escape(DOC_URL)}</a></p>')
     if report.get("advice") is not None:
         lines.append("<h2>" + html.escape(tr("Recommandations", "Recommendations")) + "</h2>")
         for item in report["advice"]:
