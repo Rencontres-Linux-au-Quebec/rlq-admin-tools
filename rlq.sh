@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.15.20261215.225142"
+SCRIPT_VERSION="1.16.20261217.200934"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -228,15 +228,17 @@ APPLICABLE_TABLE=(
     "sync-crowdsec-blocklist.sh|linux"
 )
 
-# platform_present PLATFORM: 0 when the software of that platform is installed here.
+# platform_present PLATFORM: 0 when the software of that platform is installed here. 1.16: the folders are looked for under
+# RLQ_PLATFORM_ROOT (empty: /), so that the test suite can check the "absent" case on a server that has Odoo or BigBlueButton.
 platform_present() {
+    local r="${RLQ_PLATFORM_ROOT:-}"
     case "$1" in
         linux) [ "$(uname -s 2>/dev/null)" = "Linux" ] ;;
         nginx) command -v nginx >/dev/null 2>&1 ;;
-        odoo) command -v odoo >/dev/null 2>&1 || command -v odoo-bin >/dev/null 2>&1 || compgen -G '/etc/odoo*' >/dev/null || [ -d /opt/odoo ] ;;
-        proxmox) command -v pveversion >/dev/null 2>&1 || [ -d /etc/pve ] ;;
-        yunohost) command -v yunohost >/dev/null 2>&1 || [ -d /etc/yunohost ] ;;
-        bbb) command -v bbb-conf >/dev/null 2>&1 || [ -d /etc/bigbluebutton ] || [ -f /usr/share/bbb-web/WEB-INF/classes/bigbluebutton.properties ] ;;
+        odoo) command -v odoo >/dev/null 2>&1 || command -v odoo-bin >/dev/null 2>&1 || compgen -G "$r/etc/odoo*" >/dev/null || [ -d "$r/opt/odoo" ] ;;
+        proxmox) command -v pveversion >/dev/null 2>&1 || [ -d "$r/etc/pve" ] ;;
+        yunohost) command -v yunohost >/dev/null 2>&1 || [ -d "$r/etc/yunohost" ] ;;
+        bbb) command -v bbb-conf >/dev/null 2>&1 || [ -d "$r/etc/bigbluebutton" ] || [ -f "$r/usr/share/bbb-web/WEB-INF/classes/bigbluebutton.properties" ] ;;
         *) return 1 ;;
     esac
 }
