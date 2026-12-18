@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.282.20261217.215807"
+__version__ = "1.283.20261217.223727"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2129,6 +2129,7 @@ PROGRAM_CODES = (("CUR", re.compile(r"\bcurl\b", re.I)), ("PYT", re.compile(r"py
 BOT_UA_RE = re.compile(r"(?<![a-z])(?!cubot)[a-z]*(?:bot|crawler|spider)(?![a-z])|crawl|slurp|externalhit|webindexer|bingpreview|nvidia", re.I)       # 1.159: a robot that gives its name
 NGINX_TAB_STOP = 8                                                  # 1.183: width of the tab stops that separate the request from the referer (nginx lines)
 NGINX_AGENT_RE = re.compile(r'"[^"]*" "([^"]*)"')                  # 1.133: after the request and the size of an nginx line: the referer, then the User-Agent
+UA_VERSION_RE = re.compile(r"\b(?:Chrome|Chromium|Firefox|Edg|OPR|Opera|MSIE|Version)/[\d.]+")      # 1.283: browser version inside the User-Agent (white bold); Safari/537.36 is not a version
 OS_BLANK = "   "
 OS_COLORS = {"LIN": "32", "AND": "36", "BOT": "35", **{code: "1;33" for code, _ in PROGRAM_CODES}}                             # 1.136: LIN in green, AND in cyan
 RL_WIDTH = 5                                                       # 1.136: width of the request length column (rl=, nginx)
@@ -2576,11 +2577,24 @@ class Formatting:
             cuts.append((rl.start(0), rl.end(0)))
         cuts += [(t.start(0), t.end(0)) for t in NGINX_TIMES_RE.finditer(text, m.end(4))]      # 1.181: times of nginx, kept in the logs only
         cuts.sort()
+        # 1.283: the User-Agent is in grey and its browser version (Chrome/159.0.0.0...) in white bold; the referer keeps its colours
+        tail_retained = retained
+        if agent and not self.hide_user_agent:
+            ua_start, ua_end = agent.start(1), agent.end(1)
+            ua_parts, position_ua = [], ua_start
+            for version in UA_VERSION_RE.finditer(text, ua_start, ua_end):
+                if version.start() > position_ua:
+                    ua_parts.append((position_ua, version.start(), color_code("90", text[position_ua:version.start()])))
+                ua_parts.append((version.start(), version.end(), color_code("1;97", version.group())))
+                position_ua = version.end()
+            if position_ua < ua_end:
+                ua_parts.append((position_ua, ua_end, color_code("90", text[position_ua:ua_end])))
+            tail_retained = sorted([d for d in retained if d[1] <= ua_start or d[0] >= ua_end] + ua_parts)
         pieces, position = [], m.end(4)
         for cut_start, cut_end in sorted(cuts):
-            pieces.append(self.colored_text(text, retained, position, cut_start))
+            pieces.append(self.colored_text(text, tail_retained, position, cut_start))
             position = cut_end
-        pieces.append(self.colored_text(text, retained, position, len(text)))
+        pieces.append(self.colored_text(text, tail_retained, position, len(text)))
         tail = re.sub(" {2,}", " ", "".join(pieces)).replace('"', "")
         tag = sitemap_tag(code, m.group(1).split(" ", 1)[-1], local_probe(text, m.group(1).split(" ", 1)[-1]), self.preview_of(code), local_text_request(text))   # 1.144: the sitemap tag of a 404 goes at the END of the line
         head = before + block + "   " + rl_column + os_column + " " + request_data
