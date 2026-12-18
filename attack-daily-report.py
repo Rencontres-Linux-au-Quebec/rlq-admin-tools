@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.20.20261217.141910"
+__version__ = "0.21.20261217.204440"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -298,25 +298,67 @@ APP_METRICS = [("requests", True), ("nginx_sqli", False), ("nginx_blocked", Fals
                ("sqli", True), ("sqli_app", False), ("probes", True)]
 # Labels: identifier -> (French, English). The identifier is the column name in CSV and JSON, and the header of the text table.
 LABELS = {
-    "received": ("recues avant le pare-feu (paquets bloques + requetes nginx)", "received before the firewall (blocked packets + nginx requests)"),
-    "fw_blocked": ("paquets bloques par le pare-feu (liste CrowdSec)", "packets blocked by the firewall (CrowdSec list)"),
-    "requests": ("requetes HTTP recues par nginx", "HTTP requests received by nginx"),
-    "nginx_sqli": ("injections SQL bloquees par nginx", "SQL injections blocked by nginx"),
-    "nginx_blocked": ("autres requetes bloquees par nginx (4xx sans l'application)", "other requests blocked by nginx (4xx without the application)"),
-    "app": ("requetes rendues a l'application", "requests that reached the application"),
-    "sqli_app": ("injections SQL rendues a l'application", "SQL injections that reached the application"),
+    "received": ("reçues avant le pare-feu (paquets bloqués + requêtes nginx)", "received before the firewall (blocked packets + nginx requests)"),
+    "fw_blocked": ("paquets bloqués par le pare-feu (liste CrowdSec)", "packets blocked by the firewall (CrowdSec list)"),
+    "requests": ("requêtes HTTP reçues par nginx", "HTTP requests received by nginx"),
+    "nginx_sqli": ("injections SQL bloquées par nginx", "SQL injections blocked by nginx"),
+    "nginx_blocked": ("autres requêtes bloquées par nginx (4xx sans l'application)", "other requests blocked by nginx (4xx without the application)"),
+    "app": ("requêtes rendues à l'application", "requests that reached the application"),
+    "sqli_app": ("injections SQL rendues à l'application", "SQL injections that reached the application"),
     "sqli": ("injections SQL", "SQL injections"),
     "probes": ("sondes de fichiers sensibles", "sensitive file probes"),
     "fail2ban": ("bannissements fail2ban", "fail2ban bans"),
     "audit_bans": ("bannissements (nginx-log-audit)", "bans (nginx-log-audit)"),
-    "audit_lifts": ("levees de bannissement (nginx-log-audit)", "ban lifts (nginx-log-audit)"),
+    "audit_lifts": ("levées de bannissement (nginx-log-audit)", "ban lifts (nginx-log-audit)"),
     "gate_refusals": ("refus de la porte (nginx-log-audit)", "gate refusals (nginx-log-audit)"),
     "alerts": ("alertes web-monitor", "web-monitor alerts"),
-    "ssh_failed": ("echecs de connexion SSH", "failed SSH logins"),
+    "ssh_failed": ("échecs de connexion SSH", "failed SSH logins"),
     "pg_errors": ("erreurs PostgreSQL", "PostgreSQL errors"),
-    "pg_auth": ("echecs d'authentification PostgreSQL", "PostgreSQL authentication failures"),
+    "pg_auth": ("échecs d'authentification PostgreSQL", "PostgreSQL authentication failures"),
     "pg_syntax": ("erreurs de syntaxe SQL PostgreSQL", "PostgreSQL SQL syntax errors"),
 }
+
+# 0.21: detailed description of each column (tooltip of the column title in the HTML report): identifier -> (French, English).
+DESCRIPTIONS = {
+    "received": ("Tout ce qui arrive avant tout filtre : paquets bloqués par le pare-feu plus requêtes reçues par nginx.",
+                 "Everything received before any filter: packets blocked by the firewall plus requests received by nginx."),
+    "fw_blocked": ("Paquets refusés par le pare-feu, à partir de la liste CrowdSec des adresses signalées.",
+                   "Packets refused by the firewall, from the CrowdSec list of reported addresses."),
+    "requests": ("Requêtes HTTP reçues par nginx pour le site, avant tout blocage.",
+                 "HTTP requests received by nginx for the site, before any block."),
+    "nginx_sqli": ("Requêtes contenant une injection SQL, refusées par nginx avant d'atteindre l'application.",
+                   "Requests containing a SQL injection, refused by nginx before reaching the application."),
+    "nginx_blocked": ("Requêtes refusées par nginx (codes 4xx) qui n'atteignent pas l'application, hors injections SQL.",
+                      "Requests refused by nginx (4xx codes) that never reach the application, excluding SQL injections."),
+    "app": ("Requêtes transmises à l'application Odoo, c'est-à-dire traitées par le serveur d'application.",
+            "Requests passed to the Odoo application, that is, handled by the application server."),
+    "sqli_app": ("Injections SQL qui ont atteint l'application : nginx ne les a pas bloquées, à surveiller.",
+                 "SQL injections that reached the application: nginx did not block them, to watch."),
+    "sqli": ("Toutes les tentatives d'injection SQL trouvées dans les journaux, bloquées ou non.",
+             "All SQL injection attempts found in the logs, blocked or not."),
+    "probes": ("Requêtes qui cherchent des fichiers sensibles (.env, .git, sauvegardes, etc.).",
+               "Requests looking for sensitive files (.env, .git, backups, etc.)."),
+    "fail2ban": ("Bannissements faits par fail2ban ce jour-là, détectés automatiquement dans les journaux.",
+                 "Bans made by fail2ban that day, detected automatically from the logs."),
+    "audit_bans": ("Bannissements décidés par nginx-log-audit ce jour-là (score et liste blanche vérifiés).",
+                   "Bans decided by nginx-log-audit that day (score and allowlist checked)."),
+    "audit_lifts": ("Bannissements levés ce jour-là par nginx-log-audit.",
+                    "Bans lifted that day by nginx-log-audit."),
+    "gate_refusals": ("Bannissements proposés puis refusés par la porte de sécurité (liste blanche, CDN, score).",
+                      "Bans proposed then refused by the safety gate (allowlist, CDN, score)."),
+    "alerts": ("Alertes émises par web-monitor (site qui ne répond pas, anomalie).",
+               "Alerts raised by web-monitor (site not answering, anomaly)."),
+    "ssh_failed": ("Tentatives de connexion SSH refusées (mot de passe ou clé invalide).",
+                   "Failed SSH login attempts (wrong password or key)."),
+    "pg_errors": ("Erreurs journalisées par PostgreSQL ce jour-là, tous niveaux retenus.",
+                  "Errors logged by PostgreSQL that day, all retained levels."),
+    "pg_auth": ("Échecs d'authentification PostgreSQL (mauvais mot de passe ou utilisateur inconnu).",
+                "PostgreSQL authentication failures (wrong password or unknown user)."),
+    "pg_syntax": ("Erreurs de syntaxe SQL renvoyées par PostgreSQL, souvent liées à une tentative d'injection.",
+                  "SQL syntax errors returned by PostgreSQL, often linked to an injection attempt."),
+}
+IPS_EXPLANATION = ("Nombre d'adresses IP distinctes à l'origine de ces événements (la colonne IP est masquée par défaut).",
+                   "Number of distinct IP addresses behind these events (the IP column is hidden by default).")
 
 LANG = "en"
 VERBOSE = False
@@ -587,7 +629,7 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
                         if PROBE_RE.search(url):
                             add(agg, day, f"{scope}.probes", ip)
         except PermissionError:
-            warnings.append(tr(f"lecture refusee : {path} (droits root ou groupe adm ?)",
+            warnings.append(tr(f"lecture refusée : {path} (droits root ou groupe adm ?)",
                                f"read denied: {path} (root or adm group needed?)"))
             doubt(valid, [scope])                            # 0.11: the figures of this log are incomplete
         except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
@@ -606,7 +648,7 @@ def read_fail2ban(agg, patterns, valid, since_ts, warnings):
                     add(agg, m.group(1), "fail2ban", m.group(4))
                     add(agg, m.group(1), "fail2ban_jail", m.group(2))
         except PermissionError:
-            warnings.append(tr(f"lecture refusee : {path}", f"read denied: {path}"))
+            warnings.append(tr(f"lecture refusée : {path}", f"read denied: {path}"))
         except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
             warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
 
@@ -707,7 +749,7 @@ def read_ssh(agg, patterns, valid, since_ts, today, warnings):
                     add(agg, stamp.isoformat(), "ssh_failed", ip.group(1) if ip else "-")
             read_any = "files"
         except PermissionError:
-            warnings.append(tr(f"lecture refusee : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
+            warnings.append(tr(f"lecture refusée : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
         except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
             warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
     return read_any
@@ -737,7 +779,7 @@ def read_postgres(agg, patterns, valid, since_ts, warnings):
                     if "syntax error at or near" in message:
                         add(agg, day, "pg_syntax", level)
         except PermissionError:
-            warnings.append(tr(f"lecture refusee : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
+            warnings.append(tr(f"lecture refusée : {path} (droits root ?)", f"read denied: {path} (root needed?)"))
         except (OSError, EOFError, ValueError, lzma.LZMAError) as err:
             warnings.append(tr(f"lecture impossible : {path} ({err})", f"cannot read: {path} ({err})"))
 
@@ -990,7 +1032,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
     # 1. Protection missing
     if "fail2ban" not in components and ({"nginx", "ssh"} & set(components)):
         note("critical", tr("fail2ban absent", "fail2ban missing"),
-             [tr("ce serveur est expose (nginx ou SSH) sans fail2ban : aucune attaque n'est bannie automatiquement",
+             [tr("ce serveur est exposé (nginx ou SSH) sans fail2ban : aucune attaque n'est bannie automatiquement",
                  "this server is exposed (nginx or SSH) without fail2ban: no attack is banned automatically")],
              ["apt-get install -y fail2ban", "nginx-hardening.sh --update"])
 
@@ -1010,7 +1052,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                     f"{', '.join(wave_text(r) for r in runs[:5])}")]
         commands = ["sqli-investigate.py --top 20"]
         if answered:
-            facts.append(tr(f"{sum(answered.values())} de ces requetes ont recu une reponse 2xx : {top_text(answered)}. "
+            facts.append(tr(f"{sum(answered.values())} de ces requêtes ont reçu une réponse 2xx : {top_text(answered)}. "
                             "Une reponse 2xx n'est pas une preuve d'injection, mais seule la base peut l'exclure.",
                             f"{sum(answered.values())} of these requests got a 2xx answer: {top_text(answered)}. "
                             "A 2xx answer is not a proof of injection, but only the database can rule it out."))
@@ -1019,7 +1061,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                 commands.append(f"zgrep -hF '{first_ip} ' {access_logs} | awk '$9 ~ /^2/' | tail -n 20")
             commands.append(f"zgrep -hA1 'ERROR:' {pg_logs} | grep 'STATEMENT' | tail -n 40")
         else:
-            facts.append(tr(f"aucune n'a recu de reponse 2xx (statuts : {top_text(counter(f'{scope}.sqli_status'))})",
+            facts.append(tr(f"aucune n'a reçu de réponse 2xx (statuts : {top_text(counter(f'{scope}.sqli_status'))})",
                             f"none got a 2xx answer (statuses: {top_text(counter(f'{scope}.sqli_status'))})"))
         blocked, reached = sum(counter(f"{scope}.nginx_sqli").values()), sum(counter(f"{scope}.sqli_app").values())
         if blocked or reached:          # 0.8: where the attempts stopped (us= of the access log)
@@ -1053,7 +1095,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
         syntax_days = [d for d, n in per_day("pg_syntax") if n and sqli_days.get(d)]
         if syntax_days:
             note("critical", tr("Erreurs de syntaxe SQL les jours d'injection", "SQL syntax errors on injection days"),
-                 [tr(f"PostgreSQL a rejete des requetes mal formees les memes jours que des tentatives d'injection : "
+                 [tr(f"PostgreSQL a rejeté des requêtes mal formées les mêmes jours que des tentatives d'injection : "
                      f"{', '.join(syntax_days[:8])}. Une injection a peut-etre atteint la base.",
                      f"PostgreSQL rejected malformed queries on the same days as injection attempts: "
                      f"{', '.join(syntax_days[:8])}. An injection may have reached the database.")],
@@ -1061,7 +1103,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
         auth = counter("pg_auth")
         if auth:
             note("warning", tr("Echecs d'authentification PostgreSQL", "PostgreSQL authentication failures"),
-                 [tr(f"{sum(auth.values())} echec(s) : verifier que PostgreSQL n'ecoute que localement",
+                 [tr(f"{sum(auth.values())} échec(s) : vérifier que PostgreSQL n'écoute que localement",
                      f"{sum(auth.values())} failure(s): check that PostgreSQL listens locally only")],
                  [f"zgrep -h 'authentication failed' {pg_logs} | tail -n 20",
                   "ss -ltnp | grep 5432", "grep -v '^#' /etc/postgresql/*/main/pg_hba.conf | grep -v '^$'"])
@@ -1094,7 +1136,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
     protected = [ip for ip in banned if allowlisted(ip)]
     if protected:
         note("critical", tr("Adresses de la liste blanche bannies", "Allowlisted addresses banned"),
-             [tr("ces adresses de la liste blanche ont ete bannies : elles ne doivent jamais l'etre",
+             [tr("ces adresses de la liste blanche ont été bannies : elles ne doivent jamais l'être",
                  "these allowlisted addresses were banned: they must never be")]
              + [f"  {ip} ({allowlisted(ip)})" for ip in protected[:10]],
              ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in map(safe_ip, protected[:3]) if ip])
@@ -1103,7 +1145,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
         cdn = [ip for ip in checked if CDN_RE.search(names[ip])]
         if cdn:
             note("critical", tr("Adresses de CDN bannies", "CDN addresses banned"),
-                 [tr("ces adresses bannies designent un CDN : derriere un CDN, nginx voit le noeud, pas le visiteur, "
+                 [tr("ces adresses bannies désignent un CDN : derrière un CDN, nginx voit le nœud, pas le visiteur, "
                      "et le bannir coupe des visiteurs legitimes",
                      "these banned addresses name a CDN: behind a CDN, nginx sees the node, not the visitor, "
                      "and banning it cuts off legitimate visitors")]
@@ -1112,7 +1154,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
         elif checked:
             unknown = sum(1 for ip in checked if not names[ip])
             note("info", tr("Bannissements sans CDN", "Bans without CDN"),
-                 [tr(f"{len(checked)} adresse(s) bannie(s) verifiee(s) sur {len(banned)} : aucune ne designe un CDN"
+                 [tr(f"{len(checked)} adresse(s) bannie(s) vérifiée(s) sur {len(banned)} : aucune ne désigne un CDN"
                      + (f" ({unknown} sans nom DNS)" if unknown else ""),
                      f"{len(checked)} banned address(es) checked out of {len(banned)}: none names a CDN"
                      + (f" ({unknown} without DNS name)" if unknown else ""))],
@@ -1126,7 +1168,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
             note("warning", tr("Bannissements en boucle", "Bans in a loop"),
                  [tr(f"{len(loop)} adresse(s) bannie(s) au moins 3 jours differents : {top_text(loop)} (jours)",
                      f"{len(loop)} address(es) banned on at least 3 different days: {top_text(loop)} (days)"),
-                  tr("bannies puis revenues : verifier chacune avant un bannissement long, une limite de debit si ce sont "
+                  tr("bannies puis revenues : vérifier chacune avant un bannissement long, une limite de débit si ce sont "
                      "des robots legitimes (la prison sshd allonge deja ses bannissements : nginx-hardening.sh, etape 9d)",
                      "banned then back: check each one before a long ban, a rate limit if they are legitimate robots "
                      "(the sshd jail already lengthens its bans: nginx-hardening.sh, step 9d)")],
@@ -1136,7 +1178,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
     refusals = counter("gate_refusals")
     if refusals:
         path = os.path.join(audit_dir, "gate-refusals.tsv") if audit_dir else "gate-refusals.tsv"
-        note("warning", tr("Bannissements refuses par la porte", "Bans refused by the gate"),
+        note("warning", tr("Bannissements refusés par la porte", "Bans refused by the gate"),
              [tr(f"{sum(refusals.values())} refus (score, liste blanche ou CDN) : {top_text(refusals)}",
                  f"{sum(refusals.values())} refusals (score, allowlist or CDN): {top_text(refusals)}"),
               tr("si des robots legitimes sont vises, une limite de debit vaut mieux qu'un bannissement",
@@ -1155,12 +1197,12 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                 return tr("[acces residentiel]", "[home connection]")
             return ""
 
-        note("warning", tr("Adresses a fort debit", "High-rate addresses"),
-             [tr(f"{len(heavy)} adresse(s) a au moins {HEAVY_REQUESTS} requetes en un jour (maximum par jour) :",
+        note("warning", tr("Adresses à fort débit", "High-rate addresses"),
+             [tr(f"{len(heavy)} adresse(s) à au moins {HEAVY_REQUESTS} requêtes en un jour (maximum par jour) :",
                  f"{len(heavy)} address(es) with at least {HEAVY_REQUESTS} requests in one day (daily maximum):")]
              + [f"  {ip} ({n}) {names.get(ip, '')} {heavy_label(ip)}".rstrip().replace("  [", " [")
                 for ip, n in heavy.most_common(5)]
-             + [tr(f"{len(homes)} acces residentiel(s) : sans doute un membre ou vous-meme (developpement, tests) ; "
+             + [tr(f"{len(homes)} accès résidentiel(s) : sans doute un membre ou vous-meme (developpement, tests) ; "
                    "verifier avant d'agir, et l'ajouter a la liste blanche si c'est le cas",
                    f"{len(homes)} home connection(s): probably a member or yourself (development, tests); "
                    "check before acting, and add it to the allowlist if so") if homes else ""]
@@ -1174,13 +1216,13 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
     if "ssh" in components:
         failed = counter("ssh_failed")
         if not context.get("ssh_read", True):
-            note("warning", tr("Aucune donnee SSH", "No SSH data"),
+            note("warning", tr("Aucune donnée SSH", "No SSH data"),
                  [tr("ni fichier d'authentification recent ni journald lisible : les attaques SSH ne sont pas vues",
                      "neither a recent authentication file nor a readable journald: SSH attacks are not seen")],
                  ["journalctl -u ssh --since '7 days ago' | grep -c 'Failed'"])
         elif failed:
             password = context.get("ssh_password", "yes")
-            facts = [tr(f"{sum(failed.values())} echecs de connexion SSH de {len(failed)} adresse(s) : {top_text(failed)}",
+            facts = [tr(f"{sum(failed.values())} échecs de connexion SSH de {len(failed)} adresse(s) : {top_text(failed)}",
                         f"{sum(failed.values())} failed SSH logins from {len(failed)} address(es): {top_text(failed)}")]
             commands = []
             if password == "yes":
@@ -1189,7 +1231,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                 commands += ["echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/10-no-password.conf",
                              "sshd -t && systemctl reload ssh"]
             if "fail2ban" in components and "sshd" not in counter("fail2ban_jail"):
-                facts.append(tr("aucun bannissement par la prison sshd sur la periode",
+                facts.append(tr("aucun bannissement par la prison sshd sur la période",
                                 "no ban by the sshd jail over the period"))
                 if context.get("ssh_source") == "journald":
                     facts.append(tr("sshd n'ecrit que dans journald : la prison sshd doit le lire "
@@ -1207,12 +1249,12 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
         for scope in scopes:
             visitors |= set(counter(f"{scope}.requests"))
         if len(visitors) > 50:
-            note("warning", tr("Serveur de developpement expose", "Development server exposed"),
+            note("warning", tr("Serveur de développement exposé", "Development server exposed"),
                  [tr(f"{len(visitors)} adresses differentes l'ont visite : le reserver au reseau local ou au VPN (Tailscale)",
                      f"{len(visitors)} different addresses visited it: keep it to the local network or the VPN (Tailscale)")])
 
     if not advice:
-        note("info", tr("Aucun probleme detecte", "No problem found"),
+        note("info", tr("Aucun problème détecté", "No problem found"),
              [tr("aucune regle de recommandation ne s'applique sur la periode", "no recommendation rule applies over the period")])
     advice.sort(key=lambda item: LEVELS.index(item["level"]))
     return advice
@@ -1404,14 +1446,14 @@ def period_text(report):
     """0.11: the period in words: calendar days (local time), or the period counted back from the minute of the run."""
     window = report.get("window") or {}
     if window.get("mode") == "hourly":
-        return tr(f"Periode horaire : les {HOURLY_SPAN} dernieres heures depuis {window['since']} (heure locale), "
+        return tr(f"Période horaire : les {HOURLY_SPAN} dernières heures depuis {window['since']} (heure locale), "
                   f"la derniere heure incluse",
                   f"Hourly period: the last {HOURLY_SPAN} hours since {window['since']} (local time), the last hour included")
     if window.get("mode") == "relative":
-        return tr(f"Periode glissante : depuis le {window['since']} (heure locale), jusqu'a maintenant",
+        return tr(f"Période glissante : depuis le {window['since']} (heure locale), jusqu'à maintenant",
                   f"Rolling period: since {window['since']} (local time), up to now")
     start, end, n = report["days"][0], report["days"][-1], len(report["days"])
-    return tr(f"Periode : {start} a {end} ({n} jours civils, heure locale)",
+    return tr(f"Période : {start} à {end} ({n} jours civils, heure locale)",
               f"Period: {start} to {end} ({n} calendar days, local time)")
 
 
@@ -1419,7 +1461,7 @@ def render_text(report, with_details, color=False):
     out = []
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
     out += [title, "=" * len(title)]
-    out.append(period_text(report) + " - " + tr("genere le ", "generated on ") + human_time(report["generated"]))
+    out.append(period_text(report) + " - " + tr("généré le ", "generated on ") + human_time(report["generated"]))
     out.append(tr("Applications : ", "Applications: ") + (", ".join(a["label"] for a in report["applications"]) or tr("aucune", "none")))
     out.append(tr("Composants : ", "Components: ") + (", ".join(report["components"]) or tr("aucun", "none")))
     for warning in report["warnings"]:
@@ -1582,6 +1624,37 @@ def html_list(details, columns):
     return "".join(parts)
 
 
+def column_description(column):
+    """0.21: tooltip of a column title: what the column counts, and for the IP columns what distinct addresses mean."""
+    french, english = DESCRIPTIONS.get(column.get("key"), ("", ""))
+    if column["kind"] == "ips":
+        french, english = f"{french} {IPS_EXPLANATION[0]}".strip(), f"{english} {IPS_EXPLANATION[1]}".strip()
+    return french if LANG == "fr" else english
+
+
+def html_items(items):
+    return "".join(f"<li>{html.escape(str(label))} ({n})</li>" for label, n in items)
+
+
+def html_column_details(details, source):
+    """0.21: the addresses of one column, under "details" in that column (not in the first column)."""
+    items = details.get(source) or []
+    if not items:
+        return ""
+    return (f"<details class=\"det\"><summary>{html.escape(tr('détails', 'details'))}</summary>"
+            f"<ul>{html_items(items)}</ul></details>")
+
+
+def html_note(details, columns):
+    """0.21: the detail-only sources (families, jails, origins) that are not a column, under "details" of the first cell."""
+    sources = {c["source"] for c in columns}
+    others = {k: v for k, v in details.items() if k not in sources}
+    rest = html_list(others, columns)
+    if not rest:
+        return ""
+    return f"<details class=\"det\"><summary>{html.escape(tr('détails', 'details'))}</summary><ul>{rest}</ul></details>"
+
+
 def render_html(report):
     columns = report["columns"]
     title = tr(f"Rapport quotidien des attaques - {report['host']}", f"Daily attack report - {report['host']}")
@@ -1589,14 +1662,14 @@ def render_html(report):
              f"<title>{html.escape(title)}</title>{html_meta(report)}<style>{HTML_STYLE}</style></head><body>",
              f"<h1>{html.escape(title)}</h1>",
              f"<p class=\"muted\">{html.escape(period_text(report))} &middot; "
-             f"{html.escape(tr('genere le', 'generated on'))} {html.escape(human_time(report['generated']))}</p>",
+             f"{html.escape(tr('généré le', 'generated on'))} {html.escape(human_time(report['generated']))}</p>",
              f"<p>{html.escape(tr('Applications', 'Applications'))} : "
              f"{html.escape(', '.join(a['label'] for a in report['applications']) or tr('aucune', 'none'))} &middot; "
              f"{html.escape(tr('Composants', 'Components'))} : {html.escape(', '.join(report['components']) or tr('aucun', 'none'))}</p>"]
     for warning in report["warnings"]:
         lines.append(f"<p class=\"warn\">[ATTN] {html.escape(warning)}</p>")
     lines.append("<div class=\"controls\"><label><input type=\"checkbox\" id=\"toggle-details\"> "
-                 + html.escape(tr("Afficher tous les details", "Show all details")) + "</label>")
+                 + html.escape(tr("Afficher tous les détails", "Show all details")) + "</label>")
     for index, column in enumerate(columns):
         checked = "" if column["kind"] == "ips" else " checked"
         lines.append(f"<label><input type=\"checkbox\" class=\"col-toggle\" data-col=\"{index}\"{checked}> "
@@ -1606,7 +1679,7 @@ def render_html(report):
     for i, c in enumerate(columns):
         hidden = ' style="display:none"' if c["kind"] == "ips" else ""
         header_cells.append(f'<th data-col="{i}"{hidden}>'
-                            f'<span title="{html.escape(label_of(c))}">{html.escape(c["id"])}</span></th>')
+                            f'<span title="{html.escape(column_description(c), quote=True)}">{html.escape(c["id"])}</span></th>')
     header = "".join(header_cells)
     lines.append(f"<table><thead><tr><th>{html.escape(tr('Date', 'Date'))}</th>{header}</tr></thead><tbody>")
     for row in report["rows"]:
@@ -1615,20 +1688,18 @@ def render_html(report):
             hidden = ' style="display:none"' if c["kind"] == "ips" else ""
             flag = row.get("flags", {}).get(c["id"])
             css = f' class="{flag}"' if flag else ""
-            cells.append(f"<td data-col=\"{i}\"{css}{hidden}>{html_value(row['values'][c['id']], c['id'] in row['uncertain'])}</td>")
-        details = html_list(row["details"], columns)
-        note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{details}</ul></details>"
-                if details else "")
+            cells.append(f"<td data-col=\"{i}\"{css}{hidden}>{html_value(row['values'][c['id']], c['id'] in row['uncertain'])}"
+                         f"{html_column_details(row['details'], c['source'])}</td>")
+        note = html_note(row["details"], columns)
         lines.append(f"<tr><td>{row['date']}{note}</td>{''.join(cells)}</tr>")
     total_cell_list = []
     for i, c in enumerate(columns):
         hidden = ' style="display:none"' if c["kind"] == "ips" else ""
         total_cell_list.append(f'<td data-col="{i}"{hidden}>'
-                               f'{html_value(report["totals"][c["id"]], c["id"] in report["uncertain_totals"])}</td>')
+                               f'{html_value(report["totals"][c["id"]], c["id"] in report["uncertain_totals"])}'
+                               f'{html_column_details(report["total_details"], c["source"])}</td>')
     total_cells = "".join(total_cell_list)
-    total_details = html_list(report["total_details"], columns)
-    total_note = (f"<details class=\"det\"><summary>{html.escape(tr('details', 'details'))}</summary><ul>{total_details}</ul>"
-                  f"</details>" if total_details else "")
+    total_note = html_note(report["total_details"], columns)
     lines.append(f"<tr class=\"total\"><td>{html.escape(tr('TOTAL', 'TOTAL'))}{total_note}</td>{total_cells}</tr>")
     lines.append("</tbody></table>")
     lines.append("<h2>" + html.escape(tr("Legende", "Legend")) + "</h2><ul>")
@@ -1865,7 +1936,7 @@ def build_parser(argv):
                         help=tr("Format : text, csv, json ou html (defaut : text)", "Format: text, csv, json or html (default: text)"))
     parser.add_argument("-h", "--help", action="help", help=tr("Affiche cette aide et quitte", "Show this help and exit"))
     parser.add_argument("--hourly", action="store_true",
-                        help=tr(f"Une ligne par heure sur les {HOURLY_SPAN} dernieres heures (journaux nginx seulement ; --days "
+                        help=tr(f"Une ligne par heure sur les {HOURLY_SPAN} dernières heures (journaux nginx seulement ; --days "
                                 "et --advise ne s'appliquent pas)",
                                 f"One row per hour over the last {HOURLY_SPAN} hours (nginx logs only; --days and --advise do not apply)"))
     parser.add_argument("--hourly-disable", action="store_true",
@@ -1889,7 +1960,7 @@ def build_parser(argv):
     parser.add_argument("--report-err", action="store_true",
                         help=tr("Affiche un rapport d'erreurs à copier-coller à la fin de l'exécution", "Show an error report to copy and paste at the end of the run"))
     parser.add_argument("--report-relative", action="store_true",
-                        help=tr("Periode glissante : les N derniers jours comptes depuis cette minute, au lieu des jours civils",
+                        help=tr("Période glissante : les N derniers jours comptés depuis cette minute, au lieu des jours civils",
                                 "Rolling period: the last N days counted back from this minute, instead of calendar days"))
     parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
                         help=tr("Theme de couleurs : 0 a 4", "Color theme: 0 to 4"))
