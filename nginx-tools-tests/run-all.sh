@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.221.20261217.193135"
+readonly SCRIPT_VERSION="1.223.20261217.200934"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -556,12 +556,48 @@ passe_bilan() {
     fi
     # Disabled tests: the real REASON, given by each test (-v: "... skipped 'reason'"), once per reason.
     if [[ "$premiere" == 1 ]]; then
+        # 1.223: the tests skipped only because the suite runs as root are run again at the end as the user nobody (passe_sans_root):
+        # their reason is not counted as "not checked" here.
+        local filtre='^$'
+        if sans_root_possible; then
+            filtre="$RAISONS_ROOT"
+            mapfile -t SANS_ROOT_IDS < <(printf '%s\n' "$res" | awk -v re="$RAISONS_ROOT" '
+                /^[A-Za-z0-9_]+ \([A-Za-z0-9_.]+\)/ { n = $1; match($0, /\([A-Za-z0-9_.]+\)/); cur = substr($0, RSTART + 1, RLENGTH - 2) }
+                /\.\.\. skipped \047/ { r = $0; sub(/.*\.\.\. skipped \047/, "", r); sub(/\047$/, "", r)
+                                       if (r ~ re && cur != "") { id = cur; if (id !~ ("\\." n "$")) id = id "." n; print id } }' | sort -u)
+        fi
         while IFS= read -r ligne; do
             [[ -z "$ligne" ]] && continue
             skip "$ligne"
-        done < <(printf '%s\n' "$res" | grep -oE "skipped '[^']*'" | sed -E "s/^skipped '(.*)'$/\1/" | sort | uniq -c \
+        done < <(printf '%s\n' "$res" | grep -oE "skipped '[^']*'" | sed -E "s/^skipped '(.*)'$/\1/" | grep -vE "$filtre" | sort | uniq -c \
                  | sed -E 's/^ *([0-9]+) (.*)$/\1 tests désactivés : \2/')
     fi
+}
+
+# 1.223: tests that only run without root ("lancé en root", "sans root", "root lit tout"): run at the end as the user nobody (uid 65534,
+# no group, no capability), in the sandbox when there is one. sans_root_possible: root, setpriv and the nobody account are here.
+RAISONS_ROOT='sans root|root lit tout|lancé en root'
+SANS_ROOT_IDS=()
+sans_root_possible() { (( EUID == 0 )) && command -v setpriv >/dev/null 2>&1 && id -u nobody >/dev/null 2>&1; }
+passe_sans_root() {
+    local res rc=0 bilan ligne
+    (( ${#SANS_ROOT_IDS[@]} > 0 )) || return 0
+    echo "  ${C_CYAN}[INFO]${C_RESET}  passe sans root : ${#SANS_ROOT_IDS[@]} tests ignorés en root, lancés sous l'utilisateur nobody"
+    res=$(cd "$TESTS_DIR" && TEST_AWK="${AWKS[0]}" TEST_SCRIPTS_DIR="$PROG_DIR" ${ISOLE[@]+"${ISOLE[@]}"} \
+          setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp USER=nobody LOGNAME=nobody \
+          python3 -W ignore -m unittest -v "${SANS_ROOT_IDS[@]}" 2>&1) || rc=$?
+    bilan=$(printf '%s\n' "$res" | grep -E '^(Ran|OK|FAILED)' | tr '\n' ' ')
+    if (( rc == 0 )); then
+        ok "tests sans root (utilisateur nobody) : $bilan"
+    else
+        ko "tests sans root (utilisateur nobody) : $bilan"
+        printf '%s\n' "$res" | grep -E '^(FAIL|ERROR):|AssertionError|Error:' | sed -n '1,20s/^/      /p'
+    fi
+    while IFS= read -r ligne; do
+        [[ -z "$ligne" ]] && continue
+        skip "$ligne"
+    done < <(printf '%s\n' "$res" | grep -oE "skipped '[^']*'" | sed -E "s/^skipped '(.*)'$/\1/" | sort | uniq -c \
+             | sed -E 's/^ *([0-9]+) (.*)$/\1 tests désactivés (sans root) : \2/')
 }
 # wait_reruns: waits for the reruns only (the passes still running in the background are not waited for here).
 wait_reruns() {
@@ -659,6 +695,7 @@ else
         passe_bilan "$PASSE_PID" "$PASSE_SORTIE" "$a" "$n" 0
     done
 fi
+passe_sans_root
 [[ -n "$BB_WRAP" ]] && rm -rf "$(dirname "$BB_WRAP")"
 rm -rf "$SONDE_AWK_DIR"
 # Filet de securite : repertoires temporaires des tests restes dans /tmp (test interrompu, processus tue...). Seuls
@@ -715,13 +752,14 @@ if [[ "$CONFIGS_AVANT" != "$CONFIGS_APRES" ]]; then
         printf '      %s (modifié le %s)\n' "$_f" "$(date -d "@$(stat -c %Y -- "$_f" 2>/dev/null || echo 0)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
         _copie="$COPIES_CONFIGS/$(printf '%s' "$_f" | tr '/' '_')"
         if [[ -r "$_copie" && -r "$_f" ]]; then
-            # the changed lines, at most 10; the value of a key that looks secret (PASS, SECRET, TOKEN, KEY) is masked
+            # the changed lines, at most 10; the value of a key that looks secret (PASSWORD, PASSWD, SECRET, TOKEN, API_KEY) is masked;
+            # 1.222: not PASS alone (SETUP_LAST_RESULT_PASS of nginx-hardening.conf is a count, it was masked)
             while IFS= read -r _l; do
                 case "$_l" in
                     "<"*) echo "        avant : ${_l:2}" ;;
                     ">"*) echo "        après : ${_l:2}" ;;
                 esac
-            done < <(diff -- "$_copie" "$_f" | grep '^[<>]' | head -n 10 | sed -E 's/^([<>] *[A-Za-z0-9_]*(PASS|SECRET|TOKEN|KEY)[A-Za-z0-9_]*=).*/\1*****/I' || true)
+            done < <(diff -- "$_copie" "$_f" | grep '^[<>]' | head -n 10 | sed -E 's/^([<>] *[A-Za-z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY)[A-Za-z0-9_]*=).*/\1*****/I' || true)
         fi
     done < <(diff <(printf '%s\n' "$CONFIGS_AVANT") <(printf '%s\n' "$CONFIGS_APRES") | sed -nE 's/^> +illisible [0-9]+ [0-9]+ +(.*)$/\1/p; t; s/^> +[^ ]+ +(.*)$/\1/p' | sort -u)
     echo "      Qui l'a écrit : un minuteur ou une tâche cron du serveur (systemctl list-timers ; grep -r PROGRAMME /etc/cron*), ou un programme lancé dans un autre terminal pendant la suite."

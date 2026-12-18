@@ -957,8 +957,10 @@ class AppLogLive(EnvTest):
     def test_plus_d_activite_en_direct_puis_retour(self):
         """Flux au repos : « plus d'activité depuis N s/min » ; une nouvelle requête : « de retour »."""
         self.write("history.txt", histo(PERSONNE, "alice@exemple.org") + "\n")
-        self.journal([werkzeug(PERSONNE, "/event", delta=0)], after="sleep 6")
-        rc, out, err = self.run_cmd(["python3", self.prog, "--no-isp", "--idle", "0.04", "--lines", "1"])        # 2.4 s of inactivity (0.6 s: too short when the machine is loaded)
+        # 6 s of inactivity (0.1 min), journal open 12 s: the summary printed at the start must still show Alice connected. With 2.4 s, the start of
+        # Python under the load of the suite (6 tests in parallel, other awk passes) went past the delay: "inactif(ve) ... depuis 5 s" (odoo-dev, 2026-12-17)
+        self.journal([werkzeug(PERSONNE, "/event", delta=0)], after="sleep 12")
+        rc, out, err = self.run_cmd(["python3", self.prog, "--no-isp", "--idle", "0.1", "--lines", "1"])
         self.assertRegex(T(out), r"● connecté\(e\)\s+Alice A")                                                          # summary: connected
         self.assertRegex(T(out), rf"○ \d\d:\d\d:\d\d Alice A \[{PERSONNE}\] : plus d'activité depuis \d+ s \(session peut-être encore valide\)")
         self.assertEqual(out.count("plus d'activité"), 1, "un seul événement par période d'inactivité")

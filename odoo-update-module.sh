@@ -125,7 +125,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.26.20261217.130427"
+readonly SCRIPT_VERSION="2.27.20261217.200934"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -437,7 +437,9 @@ trouver_base() {
         if [[ -n "$DB" ]]; then detail "base lue dans les processus PostgreSQL : $DB"; fi
     fi
     # shellcheck disable=SC2009  # ps (not pgrep) is deliberate: the test suite simulates the postgres processes through a mocked ps
-    [[ -n "$DB" ]] || { if ps -eo args= 2>/dev/null | grep -q '^postgres: '; then ko "base introuvable : ni --db, ni « -d » dans la commande du service, ni db_name dans la configuration d'Odoo"; else ko "Odoo et PostgreSQL ne tournent pas : la base ne peut pas être lue dans les processus PostgreSQL. Indiquer --db NOM, ou db_name dans la configuration d'Odoo"; fi; exit 1; }
+    # 2.27: grep without -q reads ALL the output of ps. With "grep -q", grep stopped at the first postgres line and closed the pipe; ps, still
+    # writing, got SIGPIPE, and "set -o pipefail" made the test false: "PostgreSQL ne tourne pas" while it was running.
+    [[ -n "$DB" ]] || { if ps -eo args= 2>/dev/null | grep '^postgres: ' >/dev/null; then ko "base introuvable : ni --db, ni « -d » dans la commande du service, ni db_name dans la configuration d'Odoo"; else ko "Odoo et PostgreSQL ne tournent pas : la base ne peut pas être lue dans les processus PostgreSQL. Indiquer --db NOM, ou db_name dans la configuration d'Odoo"; fi; exit 1; }
     [[ "$DB" =~ ^[A-Za-z0-9_.-]+$ ]] || { ko "nom de base invalide : « $DB »"; exit 1; }
 }
 
@@ -1011,7 +1013,7 @@ controler_journal() {
 }
 
 port_ecoute() {   # port_ecoute PORT: 0 if a program listens on this port
-    ss -ltn "sport = :$1" 2>/dev/null | grep -q ":$1\b"
+    ss -ltn "sport = :$1" 2>/dev/null | grep ":$1\b" >/dev/null        # 2.27: not grep -q (SIGPIPE of ss under pipefail)
 }
 
 demarrer() {

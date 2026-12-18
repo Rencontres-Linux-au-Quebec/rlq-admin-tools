@@ -38,6 +38,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.190.20261217.200934 - Tests no longer skipped on odoo-dev, unstable tests fixed
+
+- Title: see run-all.sh 1.223, rlq.sh 1.16, odoo-update-module.sh 2.27 and nginx-tools-tests/test_app_log_live.py.
+- Reason for the request: run of 2026-12-17 at 19:51 on odoo-dev: 13 reasons "not checked" and three tests that failed then passed on rerun.
+- Changes: see run-all.sh 1.223, rlq.sh 1.16, odoo-update-module.sh 2.27; nginx-tools-tests/test_app_log_live.py (test_plus_d_activite_en_direct_puis_retour: inactivity 6 s instead of 2.4 s, end of the fake log after 12 s); nginx-tools-tests/test_rlq_applicable.py (RLQ_PLATFORM_ROOT, glob_odoo removed).
+- Bugs fixed: see the entries of the programs.
+- Guards and edge cases: see the entries of the programs.
+- Checks performed: see the entries of the programs.
+- Action required from the user: none.
+
+### 1.189.20261217.195937 - run-all.sh 1.222: masking of the changed configuration lines
+
+- Title: see run-all.sh 1.222.
+- Reason for the request: SETUP_LAST_RESULT_PASS masked in the run of 2026-12-17 at 19:51.
+- Changes: see run-all.sh 1.222.
+- Bugs fixed: see run-all.sh 1.222.
+- Guards and edge cases: see run-all.sh 1.222.
+- Checks performed: see run-all.sh 1.222.
+- Action required: none.
+
 ### 1.188.20261217.193135 - run-all.sh 1.221: a configuration changed by the server during the suite is a warning in the sandbox
 
 - Title: see run-all.sh 1.221.
@@ -362,6 +382,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.16.20261217.200934 - Root of the platform detection can be set
+
+- Title: the folders that show an installed platform are looked for under RLQ_PLATFORM_ROOT (empty by default: /).
+- Reason for the request: test_ni_bbb_ni_odoo_signale_app_log_live was skipped on odoo-dev ("BigBlueButton or Odoo installed on this machine").
+- Changes: platform_present: /etc/odoo*, /opt/odoo, /etc/pve, /etc/yunohost, /etc/bigbluebutton and the bbb-web properties file are looked for under ${RLQ_PLATFORM_ROOT}. nginx-tools-tests/test_rlq_applicable.py: lancer(racine=...), the test runs with an empty root and is skipped only when odoo, odoo-bin or bbb-conf is in the system PATH.
+- Bugs fixed: none.
+- Guards and edge cases: the variable unset or empty gives the same paths as before; the commands odoo, odoo-bin, pveversion, yunohost and bbb-conf are still looked for in PATH.
+- Checks performed: bash -n and ShellCheck; test_rlq_applicable OK with a folder /etc/odoo-* created on the test machine.
+- Action required from the user: none.
 
 ### 1.15.20261215.225142 - Hourly attack report in the RLQ menu
 
@@ -8480,6 +8510,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-update-module.sh
 
+### 2.27.20261217.200934 - PostgreSQL check no longer fails at random
+
+- Title: the PostgreSQL process and the listening port are looked for with grep without -q.
+- Reason for the request: test_2_10_postgresql_actif_base_introuvable_inchangee failed once on odoo-dev (run of 2026-12-17) then passed on rerun.
+- Changes: the PostgreSQL check (ps -eo args= | grep '^postgres: ') and port_ecoute (ss -ltn | grep) use grep >/dev/null.
+- Bugs fixed: symptom: "PostgreSQL is not running" now and then while it runs. Diagnosis: under set -o pipefail, grep -q exits at the first match, ps or ss gets SIGPIPE while still writing and the pipeline returns 141; shown on 3000 runs: 1 false negative with grep -q, none with grep >/dev/null. Fix: grep reads all the output.
+- Guards and edge cases: same result when nothing matches; the output of ps and ss is short.
+- Checks performed: bash -n and ShellCheck; test_odoo_update_module and test_app_log_live.test_plus_d_activite_en_direct_puis_retour in sandbox.sh: 101 tests OK.
+- Action required from the user: none.
+
 ### 2.26.20261217.130427 - The warm-up unit replaces the own warm-up after a restart, so the cache is warmed once
 
 - Title: when the systemd warm-up unit odoo-warmup-NAME.service is usable, odoo-update-module.sh does not warm up by itself after a restart.
@@ -15649,6 +15689,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.223.20261217.200934 - Tests skipped as root run again as the user nobody
+
+- Title: the tests skipped only because the suite runs as root are run at the end as the user nobody, in the sandbox.
+- Reason for the request: run of 2026-12-17 at 19:51 on odoo-dev: 7 tests listed "not checked" with the reasons "sans root", "root lit tout" or "lancé en root".
+- Changes: new variable RAISONS_ROOT and array SANS_ROOT_IDS; new functions sans_root_possible (root, setpriv and the account nobody present) and passe_sans_root (setpriv --reuid=65534 --regid=65534 --clear-groups, HOME=/tmp, inside the sandbox when ISOLE is set); the step that lists the skipped tests reads the ids of those tests from the verbose unittest output (docstring on the next line handled) and no longer counts their reasons as not checked; passe_sans_root is called before the BusyBox wrapper is removed. New messages translated in lang/run-all.en.po.
+- Bugs fixed: none.
+- Guards and edge cases: not root, setpriv missing or no account nobody: the reasons stay listed as not checked, as before; a test still skipped as nobody is listed "(sans root)"; a failure as nobody is an [ÉCHEC] with the first 20 lines of the error.
+- Checks performed: bash -n and ShellCheck; the extraction on the real verbose output of the 7 modules gives the 7 ids; the 7 tests run as nobody in sandbox.sh: OK.
+- Action required from the user: none.
+
+### 1.222.20261217.195937 - Changed configuration lines: only the real secrets are masked
+
+- Title: the report of a configuration changed during the suite masks PASSWORD, PASSWD, SECRET, TOKEN and API_KEY, no longer every key that holds PASS or KEY.
+- Reason for the request: run of 2026-12-17 at 19:51 on odoo-dev: SETUP_LAST_RESULT_PASS of /etc/default/nginx-hardening.conf (a count of checks) was printed as "*****".
+- Changes: the sed expression of the changed lines (1.221).
+- Bugs fixed: symptom: a count masked like a password. Diagnosis: "PASS" alone matched SETUP_LAST_RESULT_PASS. Fix: PASSWORD, PASSWD, SECRET, TOKEN, API_KEY (APIKEY).
+- Guards and edge cases: the secret keys of the templates (SMTP_PASSWORD, ODOO_TEST_PASSWORD, METRICS_TOKEN, API_KEY, NVD_API_KEY_FILE, GITHUB_TOKEN_FILE, MAIL_PASSWORD_FILE) stay masked; WATCH_KEYWORDS and SETUP_* are shown.
+- Checks performed: the expression on six sample lines; bash -n, ShellCheck 0.11.0 (0 warning).
+- Action required: none.
 
 ### 1.221.20261217.193135 - A configuration file changed from outside the sandbox: a warning, with the lines that changed
 

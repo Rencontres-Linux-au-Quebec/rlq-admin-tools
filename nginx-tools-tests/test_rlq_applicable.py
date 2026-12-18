@@ -14,11 +14,6 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RLQ = os.path.join(RACINE, "rlq.sh")
 
 
-def glob_odoo():
-    import glob
-    return bool(glob.glob("/etc/odoo*")) or shutil.which("odoo") is not None or shutil.which("odoo-bin") is not None
-
-
 def pve_absent():
     return shutil.which("pveversion") is None and not os.path.isdir("/etc/pve")
 
@@ -41,10 +36,12 @@ class RlqApplicable(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
 
-    def lancer(self, *args, langue="fr", home=None):
+    def lancer(self, *args, langue="fr", home=None, racine=None):
         # --lang fr by default, so that the assertions are the French ones; the English ones are tested apart
         env = dict(os.environ, RLQ_ADMIN_DIR=self.repo, NO_COLOR="1",
                    PATH=self.bin + ":/usr/bin:/bin:/usr/sbin:/sbin", HOME=home or self.d)
+        if racine is not None:
+            env["RLQ_PLATFORM_ROOT"] = racine       # rlq.sh 1.16: folders of the platforms looked for under this root
         options = ["--lang", langue] if langue else []
         r = subprocess.run(["bash", RLQ, *options, *args], env=env, capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout, r.stderr
@@ -95,10 +92,14 @@ class RlqApplicable(unittest.TestCase):
         self.assertIn("[OK]     app-log-live.py : Odoo / BigBlueButton présent", out)
         self.assertNotIn("installed", out)
 
-    @unittest.skipUnless(not os.path.isdir("/etc/bigbluebutton") and not os.path.isdir("/etc/odoo") and not glob_odoo(),
-                         "BigBlueButton or Odoo installed on this machine")
+    # rlq.sh 1.16: the folders /etc/odoo*, /opt/odoo and /etc/bigbluebutton are looked for under an empty root, so the test also runs on a server
+    # that has Odoo or BigBlueButton (it was skipped on odoo-dev); only the commands odoo, odoo-bin and bbb-conf found in PATH still skip it.
+    @unittest.skipIf(any(shutil.which(c, path="/usr/bin:/bin:/usr/sbin:/sbin") for c in ("odoo", "odoo-bin", "bbb-conf")),
+                     "commande odoo, odoo-bin ou bbb-conf dans le PATH de cette machine")
     def test_ni_bbb_ni_odoo_signale_app_log_live(self):
-        rc, out, err = self.lancer("--applicable")
+        racine = os.path.join(self.d, "racine-vide")
+        os.makedirs(racine, exist_ok=True)
+        rc, out, err = self.lancer("--applicable", racine=racine)
         self.assertIn("[ATTN]   app-log-live.py : Odoo / BigBlueButton absent", out)
 
     @unittest.skipUnless(pve_absent(), "Proxmox installed on this machine")
