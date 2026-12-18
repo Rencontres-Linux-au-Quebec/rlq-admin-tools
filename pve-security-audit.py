@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.56.20261217.161753"
+__version__ = "1.57.20261217.200825"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -182,9 +182,11 @@ FAILED_PROBE = ("if systemctl list-units --failed >/dev/null 2>&1; then "
 # fails at each boot. --apply-security masks it in the containers where it failed, and clears the failed state.
 # 1.55: udevadm present but not owned by any installed package (an orphan left by an older udev): udevadm then loads
 # a libsystemd that does not match it, and systemd-udev-load-credentials fails at boot ("undefined symbol").
+# 1.57: the real path is resolved first (/bin is a link to /usr/bin on a merged-usr system): dpkg knows only /usr/bin/udevadm.
 UDEV_PROBE = ("U=$(command -v udevadm 2>/dev/null); if [ -z \"$U\" ]; then echo UDEV_STATE=absent; "
-              "elif dpkg-query -S \"$U\" >/dev/null 2>&1; then echo UDEV_STATE=owned; "
-              "else echo UDEV_STATE=orphan; fi")
+              "else R=$(readlink -f \"$U\"); "
+              "if dpkg-query -S \"$U\" >/dev/null 2>&1 || dpkg-query -S \"$R\" >/dev/null 2>&1; then echo UDEV_STATE=owned; "
+              "else echo UDEV_STATE=orphan; fi; fi")
 # 1.54: closed list of kernel mounts that a container can never perform (refused by the shared kernel).
 KERNEL_MOUNT_UNITS = ("sys-kernel-config.mount", "run-rpc_pipefs.mount")
 

@@ -521,6 +521,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.57.20261217.200825 - udevadm alert: resolve the real path before checking the package
+
+- Motif de la demande : sur odoo18 (conteneur 105), l'alerte « udevadm ORPHELIN » subsistait après la réinstallation du paquet udev et la sauvegarde de l'ancien binaire. Le diagnostic montre une fausse alerte.
+- Détail des modifications : pve-security-audit.py : UDEV_PROBE résout le chemin réel avec readlink -f avant dpkg-query -S ; le binaire est « owned » si l'un des deux chemins appartient à un paquet. Tests : nginx-tools-tests/test_pve_security_audit.py, classe UdevOrphelin (1 assertion ajoutée).
+- Bugs corrigés : symptôme : alerte ORPHELIN sur un udevadm fourni par le paquet udev. Diagnostic : sur un système usr-merge, command -v peut renvoyer /bin/udevadm (lien vers /usr/bin) ; dpkg-query -S ne connaît que le chemin littéral /usr/bin/udevadm. Correction : résolution du chemin réel avant la recherche dans dpkg.
+- Garde-fous et cas limites : un vrai binaire orphelin est toujours signalé ; un udevadm absent ne l'est pas ; aucune correction automatique.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; tests UdevOrphelin et modules PVE audit ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune pour les machines déjà corrigées. Relancer l'audit sur 105 pour vérifier que l'alerte a disparu.
+
 ### 1.56.20261217.161753 - Score and its change on the same line
 
 - Motif de la demande : le pointage de sécurité et sa variation étaient sur trois lignes (pointage, précédent, différence). L'administrateur demande une seule ligne par machine.

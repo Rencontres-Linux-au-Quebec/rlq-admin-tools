@@ -772,6 +772,7 @@ class UdevOrphelin(unittest.TestCase):
         for state in ("owned", "orphan", "absent"):
             self.assertIn("UDEV_STATE=" + state, self.p.UDEV_PROBE)
         self.assertIn("dpkg-query -S", self.p.UDEV_PROBE)
+        self.assertIn("readlink -f", self.p.UDEV_PROBE)   # 1.57: /bin/udevadm is resolved to /usr/bin/udevadm
 
     def test_parse_state(self):
         self.assertEqual(self.p.parse_kv("UDEV_STATE=orphan\n").get("UDEV_STATE"), "orphan")
