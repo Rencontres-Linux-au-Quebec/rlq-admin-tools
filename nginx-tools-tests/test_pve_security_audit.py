@@ -769,8 +769,10 @@ class UdevOrphelin(unittest.TestCase):
         cls.p = load_program()
 
     def test_probe_reports_three_states(self):
-        for state in ("owned", "orphan", "absent"):
-            self.assertIn("UDEV_STATE=" + state, self.p.UDEV_PROBE)
+        self.assertIn("UDEV_STATE=absent", self.p.UDEV_PROBE)
+        for state in ("owned", "orphan"):                   # 1.62: the state is set in a loop, then printed
+            self.assertIn("state=" + state, self.p.UDEV_PROBE)
+        self.assertIn("UDEV_STATE=$state", self.p.UDEV_PROBE)
         self.assertIn("dpkg-query -S", self.p.UDEV_PROBE)
         self.assertIn("readlink -f", self.p.UDEV_PROBE)   # 1.57: /bin/udevadm is resolved to /usr/bin/udevadm
 
@@ -902,6 +904,27 @@ class AgentQemu(unittest.TestCase):
     def test_qm_reboot_suggested(self):
         self.assertIn("qm reboot", self.p.MESSAGES["host_qemu_reboot"][0])
         self.assertNotIn("qm shutdown, qm start", self.p.MESSAGES["host_qemu_reboot"][0])
+
+
+class VersionQemuEtUdevUbuntu(unittest.TestCase):
+    """1.62: a VM whose running QEMU is older than pve-qemu-kvm is to restart; udevadm is found under /bin too."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_stale_probe_compares_running_and_installed_qemu(self):
+        self.assertIn("running-qemu", self.p.STALE_PROBE)
+        self.assertIn("dpkg --compare-versions", self.p.STALE_PROBE)
+        self.assertIn("pve-qemu-kvm", self.p.STALE_PROBE)
+
+    def test_extra_probe_lines_are_ignored(self):
+        text = "QEMU_INSTALLED 10.1.2\nSTALE_VM 430\nQEMU_RUNNING 430 9.2.0\nSTALE_CT 104\n"
+        self.assertEqual(self.p.parse_stale_probe(text), (["430"], ["104"]))
+
+    def test_udev_probe_tries_bin_spelling(self):
+        for path in ("/bin/udevadm", "/usr/bin/udevadm", "/sbin/udevadm"):
+            self.assertIn(path, self.p.UDEV_PROBE)
 
 
 if __name__ == "__main__":

@@ -561,6 +561,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.62.20261218.112845 - Running QEMU version compared with pve-qemu-kvm, udevadm found under /bin
+
+- Motif de la demande : l'administrateur veut que le programme fasse lui-même les vérifications manuelles : version de QEMU en marche de chaque VM (qm status --verbose, running-qemu) comparée à pve-qemu-kvm installé, et appartenance de udevadm à un paquet. Sur la VM 430 (Ubuntu 22.04), dpkg-query -S /usr/bin/udevadm ne trouve rien alors que le paquet udev déclare /bin/udevadm.
+- Détail des modifications : pve-security-audit.py : STALE_PROBE lit la version installée de pve-qemu-kvm et, pour chaque VM en marche dont le binaire n'est pas déjà marqué supprimé, compare running-qemu à cette version (dpkg --compare-versions) ; une VM plus ancienne est signalée « à redémarrer » (qm reboot, -5 % sur son pointage par link_stale_guests) ; UDEV_PROBE essaie toutes les écritures du même fichier (/bin, /usr/bin, /sbin, /usr/sbin) avant de conclure à un binaire orphelin. Tests : nginx-tools-tests/test_pve_security_audit.py, classe VersionQemuEtUdevUbuntu (3 tests), test UdevOrphelin mis à jour.
+- Bugs corrigés : symptôme : alerte « udevadm ORPHELIN » sur une VM Ubuntu 22.04 dont udevadm vient du paquet udev. Diagnostic : le paquet déclare /bin/udevadm, la sonde cherchait /usr/bin/udevadm (command -v et readlink -f). Correction : chaque écriture qui désigne le même fichier est cherchée dans dpkg.
+- Garde-fous et cas limites : seules les écritures qui pointent vers le même fichier réel sont acceptées (un vrai orphelin reste signalé) ; la comparaison QEMU ne se fait que sur l'hôte Proxmox (qm présent, pve-qemu-kvm installé) et seulement pour les VM en marche ; une sortie vide de qm status ne déclenche rien ; aucune VM n'est redémarrée.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; sh -n et exécution locale des deux sondes ; modules PVE audit (91 OK) ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune. Ne pas corriger udev sur la VM 430 avant le prochain audit : l'alerte devrait disparaître.
+
 ### 1.61.20261218.112319 - QEMU guest agent checked and installed, qm reboot suggested
 
 - Motif de la demande : l'administrateur veut s'assurer que qemu-guest-agent est installé et actif dans chaque VM (arrêt propre par qm reboot), l'installer au besoin, et que le programme propose qm reboot au lieu de qm shutdown puis qm start.
