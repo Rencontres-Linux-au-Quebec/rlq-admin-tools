@@ -3121,6 +3121,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.284.20261217.232155 - Robot information URL (+https://...) in white bold
+
+- Title: in the User-Agent of a nginx line, the "+https://..." information URL of a robot is shown in white bold, like the browser version.
+- Reason: request of the administrator on 2026-12-17. The line of OAI-SearchBot shows `+https://openai.com/searchbot` in grey; it should stand out in white. The administrator called it the referer. It is part of the User-Agent (`...; OAI-SearchBot/1.0; +https://openai.com/searchbot)`). The referer field itself is unchanged.
+- Changes:
+  - app-log-live.py: UA_VERSION_RE also matches `+http(s)://...` up to a space, `;` or `)`. It is coloured white bold (1;97) by aligned_nginx_request(). Version 1.284.
+- Bugs fixed: none.
+- Guards and edge cases: only inside the User-Agent (the referer keeps its colours). With --hide-user-agent nothing changes. The match stops before `)` and `;`, so the rest of the User-Agent stays grey.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.283.20261217.223727 - User-Agent in grey, browser version in white bold
 
 - Title: on a nginx line, the User-Agent is shown in grey and its browser version (Chrome/159.0.0.0, Firefox/..., Edg/...) in white bold.
