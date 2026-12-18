@@ -123,7 +123,7 @@ from urllib.parse import unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.283.20261217.223727"
+__version__ = "1.284.20261217.232155"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2129,7 +2129,7 @@ PROGRAM_CODES = (("CUR", re.compile(r"\bcurl\b", re.I)), ("PYT", re.compile(r"py
 BOT_UA_RE = re.compile(r"(?<![a-z])(?!cubot)[a-z]*(?:bot|crawler|spider)(?![a-z])|crawl|slurp|externalhit|webindexer|bingpreview|nvidia", re.I)       # 1.159: a robot that gives its name
 NGINX_TAB_STOP = 8                                                  # 1.183: width of the tab stops that separate the request from the referer (nginx lines)
 NGINX_AGENT_RE = re.compile(r'"[^"]*" "([^"]*)"')                  # 1.133: after the request and the size of an nginx line: the referer, then the User-Agent
-UA_VERSION_RE = re.compile(r"\b(?:Chrome|Chromium|Firefox|Edg|OPR|Opera|MSIE|Version)/[\d.]+")      # 1.283: browser version inside the User-Agent (white bold); Safari/537.36 is not a version
+UA_VERSION_RE = re.compile(r"\b(?:Chrome|Chromium|Firefox|Edg|OPR|Opera|MSIE|Version)/[\d.]+|\+https?://[^\s;)]+")      # 1.283: browser version inside the User-Agent (white bold); Safari/537.36 is not a version; 1.284: the "+https://..." info URL of a robot (white bold)
 OS_BLANK = "   "
 OS_COLORS = {"LIN": "32", "AND": "36", "BOT": "35", **{code: "1;33" for code, _ in PROGRAM_CODES}}                             # 1.136: LIN in green, AND in cyan
 RL_WIDTH = 5                                                       # 1.136: width of the request length column (rl=, nginx)
