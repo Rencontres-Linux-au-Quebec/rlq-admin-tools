@@ -561,6 +561,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.61.20261218.112319 - QEMU guest agent checked and installed, qm reboot suggested
+
+- Motif de la demande : l'administrateur veut s'assurer que qemu-guest-agent est installé et actif dans chaque VM (arrêt propre par qm reboot), l'installer au besoin, et que le programme propose qm reboot au lieu de qm shutdown puis qm start.
+- Détail des modifications : pve-security-audit.py : check_vm_agents() (sur l'hôte : qm config, ligne « agent: », et qm agent VMID ping) ; AGENT_PROBE dans la VM (paquet et service) ; parse_agent_config(), agent_problem(), agent_lines() ; ligne « Agent QEMU (qemu-guest-agent) » dans le rapport de chaque VM, même non joignable, en vert si l'agent fonctionne, en rouge sinon, avec la commande de correction ; nouveau critère score_agent (-5 %) ; Target.fix_vm_agent() avec --apply-security : qm set VMID --agent enabled=1 si l'agent est désactivé dans la configuration (actif après qm reboot), apt-get install qemu-guest-agent et systemctl start dans la VM joignable ; messages host_qemu_reboot et stale_vm : qm reboot. Tests : nginx-tools-tests/test_pve_security_audit.py, classe AgentQemu (4 tests).
+- Bugs corrigés : aucun.
+- Garde-fous et cas limites : rien n'est vérifié ni modifié pour les conteneurs LXC (pct n'utilise pas d'agent) ; une VM arrêtée n'est pas touchée ; une VM non joignable reçoit seulement l'activation dans sa configuration et la commande à lancer dans la VM ; l'installation n'est faite que si apt-get existe ; aucune VM n'est redémarrée par le programme.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; sh -n des commandes de sonde et d'installation ; tests AgentQemu et modules PVE audit ; test_conventions Conventions.
+- Action requise de l'utilisateur : après --apply-security, faire qm reboot des VM dont l'agent vient d'être activé dans la configuration.
+
 ### 1.60.20261218.102733 - Guests to restart and services to restart lower the score
 
 - Motif de la demande : après l'installation de correctifs, l'administrateur veut que le programme indique qu'une VM ou un conteneur doit être redémarré, et que le pointage de sécurité baisse en conséquence.

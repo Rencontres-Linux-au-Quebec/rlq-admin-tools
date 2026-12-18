@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.60.20261218.102733"
+__version__ = "1.61.20261218.112319"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -183,6 +183,56 @@ FAILED_PROBE = ("if systemctl list-units --failed >/dev/null 2>&1; then "
 # 1.55: udevadm present but not owned by any installed package (an orphan left by an older udev): udevadm then loads
 # a libsystemd that does not match it, and systemd-udev-load-credentials fails at boot ("undefined symbol").
 # 1.57: the real path is resolved first (/bin is a link to /usr/bin on a merged-usr system): dpkg knows only /usr/bin/udevadm.
+# 1.61: QEMU guest agent inside a VM (clean shutdown by qm reboot or qm shutdown, qm guest exec)
+AGENT_PROBE = ("if dpkg-query -W -f='${Status}' qemu-guest-agent 2>/dev/null | grep -q 'install ok installed'; "
+               "then echo AGENT_PKG=installed; else echo AGENT_PKG=missing; fi; "
+               "echo AGENT_SVC=$(systemctl is-active qemu-guest-agent 2>/dev/null)")
+AGENT_INSTALL = ("if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get install -y -q "
+                 "qemu-guest-agent >/dev/null 2>&1; echo AGENT_RC=$?; else echo AGENT_RC=127; fi; "
+                 "systemctl start qemu-guest-agent >/dev/null 2>&1; echo AGENT_SVC=$(systemctl is-active qemu-guest-agent 2>/dev/null)")
+AGENT_POINTS = 5
+
+
+def parse_agent_config(text):
+    """1.61: True when the "agent:" line of qm config enables the agent, False otherwise (absent or 0)."""
+    for line in text.splitlines():
+        if line.startswith("agent:"):
+            value = line.split(":", 1)[1].strip()
+            fields = dict(part.split("=", 1) if "=" in part else ("enabled", part) for part in value.split(",") if part)
+            return fields.get("enabled", "0").strip() in ("1", "on", "yes", "true")
+    return False
+
+
+def agent_problem(agent):
+    """1.61: the message key of the first problem of the QEMU guest agent of a VM, None when it works."""
+    if not agent:
+        return None
+    if agent.get("config") is False:
+        return "agent_off_config"
+    if agent.get("package") == "missing":
+        return "agent_missing"
+    if agent.get("service") not in (None, "active"):
+        return "agent_stopped"
+    if agent.get("ping") is False:
+        return "agent_no_answer"
+    return None
+
+
+def check_vm_agents(targets):
+    """1.61: on the Proxmox host, whether each VM has the agent enabled in its configuration and answers to a ping."""
+    if not shutil.which("qm"):
+        return
+    for target in targets:
+        if target.kind != "vm" or target.skipped:
+            continue
+        code, out, _ = run_cmd(["qm", "config", str(target.vmid)], 60)
+        config = parse_agent_config(out) if code == 0 else None
+        ping = None
+        if config:
+            ping = run_cmd(["qm", "agent", str(target.vmid), "ping"], 30)[0] == 0
+        target.agent = dict(target.agent or {}, config=config, ping=ping)
+
+
 UDEV_PROBE = ("U=$(command -v udevadm 2>/dev/null); if [ -z \"$U\" ]; then echo UDEV_STATE=absent; "
               "else R=$(readlink -f \"$U\"); "
               "if dpkg-query -S \"$U\" >/dev/null 2>&1 || dpkg-query -S \"$R\" >/dev/null 2>&1; then echo UDEV_STATE=owned; "
@@ -490,14 +540,14 @@ MESSAGES = {
     "label_reboot": ("Redémarrage requis", "Reboot required"),
     "kernel_reboot": ("noyau : la version en marche ne peut pas accepter la mise à jour (needrestart KSTA 3) : redémarrage requis",
                       "kernel: the running kernel cannot take the upgrade (needrestart KSTA 3): reboot required"),   # 1.50
-    "host_qemu_reboot": ("l'ancien QEMU de l'hôte fait encore tourner cette VM : l'arrêter puis la démarrer (qm shutdown, qm start)",
-                         "the old QEMU of the host still runs this VM: stop then start it (qm shutdown, qm start)"),   # 1.60
+    "host_qemu_reboot": ("l'ancien QEMU de l'hôte fait encore tourner cette VM : qm reboot (arrêt propre puis démarrage avec le nouveau QEMU)",
+                         "the old QEMU of the host still runs this VM: qm reboot (clean shutdown, then start with the new QEMU)"),   # 1.60, 1.61
     "host_lxc_reboot": ("l'ancien LXC de l'hôte fait encore tourner ce conteneur : le redémarrer (pct reboot)",
                         "the old LXC of the host still runs this container: restart it (pct reboot)"),   # 1.60
     "unit_reboot": ("%s : une version ancienne tourne encore : redémarrage de la machine requis", "%s: an old version still runs: machine reboot required"),   # 1.50
     "label_guests": ("Invités à relancer", "Guests to restart"),   # 1.50
     "stale_count": ("%d VM et %d conteneur(s) (ancien code en mémoire)", "%d VM(s) and %d container helper(s) (old code in memory)"),   # 1.50
-    "stale_vm": ("VM %s : l'ancien QEMU tourne encore (arrêter puis démarrer la VM)", "VM %s: the old QEMU still runs (stop then start the VM)"),   # 1.50
+    "stale_vm": ("VM %s : l'ancien QEMU tourne encore (qm reboot %s)", "VM %s: the old QEMU still runs (qm reboot %s)"),   # 1.50, 1.61
     "stale_ct": ("conteneurs : %s encore ancien (pct reboot de chaque conteneur)", "containers: %s still old (pct reboot of each container)"),   # 1.50
     "zfs_reboot": ("ZFS : module chargé %s, paquets %s (redémarrage requis pour charger le nouveau module)",
                    "ZFS: module loaded %s, packages %s (reboot needed to load the new module)"),   # 1.49
@@ -750,6 +800,24 @@ MESSAGES = {
     "score_previous_none": ("aucune exécution précédente", "no previous run"),   # 1.41
     "score_change_line": ("%+d%% exécution précédente le %s", "%+d%% previous run on %s"),   # 1.56: change beside the score
     "score_delta_value": ("%+d %%", "%+d %%"),   # 1.41, 1.43: in % like the score
+    "score_agent": ("agent QEMU absent ou inactif", "QEMU agent missing or inactive"),   # 1.61
+    "label_agent": ("Agent QEMU (qemu-guest-agent)", "QEMU agent (qemu-guest-agent)"),   # 1.61
+    "agent_ok": ("actif (arrêt propre par qm reboot ou qm shutdown)", "active (clean shutdown by qm reboot or qm shutdown)"),
+    "agent_off_config": ("désactivé dans la configuration de la VM : qm set %s --agent enabled=1, puis qm reboot %s",
+                         "disabled in the VM configuration: qm set %s --agent enabled=1, then qm reboot %s"),
+    "agent_missing": ("non installé dans la VM : apt-get install qemu-guest-agent (ou --apply-security)",
+                      "not installed in the VM: apt-get install qemu-guest-agent (or --apply-security)"),
+    "agent_stopped": ("installé mais arrêté : systemctl start qemu-guest-agent (ou --apply-security)",
+                      "installed but stopped: systemctl start qemu-guest-agent (or --apply-security)"),
+    "agent_no_answer": ("activé mais ne répond pas : qm reboot %s (le périphérique de l'agent n'existe qu'après un arrêt et un démarrage)",
+                        "enabled but not answering: qm reboot %s (the agent device exists only after a stop and a start)"),
+    "agent_fix_config": ("agent activé dans la configuration de la VM ; actif après qm reboot",
+                         "agent enabled in the VM configuration; active after qm reboot"),
+    "agent_fix_config_fail": ("échec de qm set --agent enabled=1 (code %s)", "qm set --agent enabled=1 failed (exit %s)"),
+    "agent_fix_installed": ("qemu-guest-agent installé (service : %s)", "qemu-guest-agent installed (service: %s)"),
+    "agent_fix_install_fail": ("échec de l'installation de qemu-guest-agent (%s)", "qemu-guest-agent installation failed (%s)"),
+    "agent_fix_unreachable": ("VM non joignable : installer qemu-guest-agent dans la VM (apt-get install qemu-guest-agent)",
+                              "VM not reachable: install qemu-guest-agent in the VM (apt-get install qemu-guest-agent)"),
     "score_restart": ("services à redémarrer (needrestart)", "services to restart (needrestart)"),   # 1.60
     "score_failed": ("services en échec (systemctl --failed)", "failed services (systemctl --failed)"),   # 1.40
     "score_pq": ("pas prêt pour le post-quantique (OpenSSH < 10.0 ou OpenSSL < 3.5)", "not ready for post-quantum (OpenSSH < 10.0 or OpenSSL < 3.5)"),   # 1.40
@@ -1471,6 +1539,8 @@ class Target:
         self.kernel_status = 0
         self.stale_vms, self.stale_cts = [], []
         self.host_binary = None                                # 1.60: "qemu" or "lxc" when the host binary is newer
+        self.agent = None                                      # 1.61: QEMU guest agent of a VM (config, ping, package, service)
+        self.agent_fixes = []                                  # 1.61: what --apply-security did for the agent
         self.zfs_reboot = False                                # 1.49
         self.zfs_running = self.zfs_installed = ""
         self.packages = {}
@@ -1552,6 +1622,13 @@ class Target:
                 self.failed_units = [line[len("FAILED "):].strip() for line in out.splitlines() if line.startswith("FAILED ")]
         except CommandError:
             self.failed_units = None
+        if self.kind == "vm":                         # 1.61: the QEMU guest agent inside the VM
+            try:
+                _, out, _ = self.run(AGENT_PROBE, 120)
+                values = parse_kv(out)
+                self.agent = dict(self.agent or {}, package=values.get("AGENT_PKG"), service=values.get("AGENT_SVC") or "inactive")
+            except CommandError:
+                pass
         try:                                          # 1.55: udevadm not owned by an installed package
             _, out, _ = self.run(UDEV_PROBE, 120)
             found = parse_kv(out).get("UDEV_STATE")
@@ -1850,6 +1927,36 @@ class Target:
         if len(images) > MAX_IMAGES:
             self.docker["images"].append({"image": "", "error": "more", "more": len(images) - MAX_IMAGES})
 
+    def fix_vm_agent(self):
+        """1.61: enable the QEMU guest agent in the VM configuration (active after qm reboot), install and start it
+        inside the VM. Returns the list of message keys of what was done or refused."""
+        if self.kind != "vm" or self.skipped or not self.agent:
+            return []
+        done = []
+        if self.agent.get("config") is False:
+            code = run_cmd(["qm", "set", str(self.vmid), "--agent", "enabled=1"], 120)[0]
+            done.append(("agent_fix_config", ()) if code == 0 else ("agent_fix_config_fail", (code,)))
+            if code == 0:
+                self.agent["config"] = True
+        if self.agent.get("package") == "missing" or self.agent.get("service") not in (None, "active"):
+            if not self.reachable:
+                done.append(("agent_fix_unreachable", ()))
+            else:
+                try:
+                    _, out, _ = self.run(AGENT_INSTALL, 900)
+                    values = parse_kv(out)
+                    code = values.get("AGENT_RC", "1")
+                    if code == "0":
+                        self.agent["package"] = "installed"
+                        self.agent["service"] = values.get("AGENT_SVC") or "inactive"
+                        done.append(("agent_fix_installed", (self.agent["service"],)))
+                    else:
+                        done.append(("agent_fix_install_fail", (code,)))
+                except CommandError as exc:
+                    done.append(("agent_fix_install_fail", (str(exc),)))
+        self.agent_fixes = done
+        return done
+
     def mask_kernel_config(self):
         """1.53: mask sys-kernel-config.mount in a container where it failed (the configfs mount is refused in LXC)."""
         units = [unit for unit in KERNEL_MOUNT_UNITS if unit in (self.failed_units or [])]
@@ -1998,6 +2105,7 @@ class Target:
             ("score_reboot", 1 if self.reboot else 0, 5, 5),
             ("score_failed", len(self.failed_units or []), 5, 15),        # 1.40: a failed service lowers the score
             ("score_restart", restart_pending_count(self.restart), RESTART_POINTS, RESTART_CAP),   # 1.60
+            ("score_agent", 1 if agent_problem(self.agent) else 0, AGENT_POINTS, AGENT_POINTS),   # 1.61
             ("score_pq", 1 if self.post_quantum_not_ready() else 0, 10, 10),   # 1.40: not ready for post-quantum
         ]
         deductions = []
@@ -3516,6 +3624,23 @@ def finding_lines(finding):
     return lines
 
 
+def agent_lines(target):
+    """1.61: the QEMU guest agent row of a VM and what --apply-security did for it."""
+    if target.kind != "vm" or not target.agent:
+        return []
+    problem = agent_problem(target.agent)
+    if problem in ("agent_off_config",):
+        text = tr(problem, target.vmid, target.vmid)
+    elif problem == "agent_no_answer":
+        text = tr(problem, target.vmid)
+    else:
+        text = tr(problem or "agent_ok")
+    lines = ["  %-36s: %s" % (tr("label_agent"), text)]
+    for key, values in target.agent_fixes:
+        lines.append("    - " + tr(key, *values))
+    return lines
+
+
 def render_target(target):
     lines = ["=== %s %s : %s ===" % (tr(KIND_KEYS[target.kind]), target.vmid, target.name)]
     if target.skipped:
@@ -3523,10 +3648,13 @@ def render_target(target):
         return lines
     if not target.reachable:
         lines.append("  %s : %s" % (tr("unreachable"), target.error))
+        lines.extend(agent_lines(target))             # 1.61: checked on the host, so shown for an unreachable VM too
         return lines
 
     def row(label, value):
         return "  %-36s: %s" % (label, value)
+
+    lines.extend(agent_lines(target))                 # 1.61
 
     system = target.os_pretty if (target.codename or "") in target.os_pretty else "%s (%s)" % (target.os_pretty, target.codename or "?")
     lines.append(row(tr("label_os"), system))
@@ -3632,7 +3760,7 @@ def render_target(target):
     if target.kind == "host" and (target.stale_vms or target.stale_cts):      # 1.50: guests to restart (1.60: each guest loses the reboot points)
         lines.append(row(tr("label_guests"), tr("stale_count", len(target.stale_vms), len(target.stale_cts))))
         for vmid in target.stale_vms:
-            lines.append("    - " + tr("stale_vm", vmid))
+            lines.append("    - " + tr("stale_vm", vmid, vmid))
         if target.stale_cts:
             lines.append("    - " + tr("stale_ct", ", ".join(target.stale_cts)))
     if target.kernel_config_rc is not None:          # 1.53
@@ -3897,6 +4025,9 @@ def colour_rows(line):
             return tint(line, value, "yellow", "bold")
         low = int(found.group(1)) < int(minimum.group(1))
         return tint(line, value, *(("red", "bold") if low else ("green", "bold")))
+    value = value_of(line, "label_agent")            # 1.61: green when the QEMU agent works, red otherwise
+    if value is not None:
+        return tint(line, value, *(("green", "bold") if value in MESSAGES["agent_ok"] else ("red", "bold")))
     value = value_of(line, "label_failed")
     if value is not None:
         if value in MESSAGES["restart_none"]:
@@ -4258,6 +4389,7 @@ def main(argv=None):
             for warning in warnings:
                 print("WARNING: " + warning, file=sys.stderr)
             return 0
+    check_vm_agents(targets)                         # 1.61: agent enabled and answering, seen from the host
     for target in targets:
         if target.skipped:
             continue
@@ -4271,6 +4403,8 @@ def main(argv=None):
     link_stale_guests(targets)                       # 1.60
     if args.apply_security or args.apply_updates:   # 1.48: --apply-updates installs every upgrade that needs no reboot
         for target in targets:
+            if args.apply_security and target.kind == "vm" and not target.skipped:
+                target.fix_vm_agent()                   # 1.61: enable, install and start the QEMU guest agent
             if not target.reachable:
                 continue
             if target.kind == "host" and "0" not in args.only:

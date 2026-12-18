@@ -873,5 +873,36 @@ class InvitesARedemarrer(unittest.TestCase):
         self.assertEqual(self.p.parse_stale_probe("STALE_CT 104\nSTALE_VM 430\n"), (["430"], ["104"]))
 
 
+class AgentQemu(unittest.TestCase):
+    """1.61: the QEMU guest agent of each VM is checked (configuration, ping, package, service) and fixed by --apply-security."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def test_parse_agent_config(self):
+        self.assertTrue(self.p.parse_agent_config("boot: order=scsi0\nagent: 1\n"))
+        self.assertTrue(self.p.parse_agent_config("agent: enabled=1,fstrim_cloned_disks=1\n"))
+        self.assertFalse(self.p.parse_agent_config("agent: 0\n"))
+        self.assertFalse(self.p.parse_agent_config("boot: order=scsi0\n"))
+
+    def test_agent_problem_order(self):
+        problem = self.p.agent_problem
+        self.assertIsNone(problem({"config": True, "ping": True, "package": "installed", "service": "active"}))
+        self.assertEqual(problem({"config": False, "package": "missing"}), "agent_off_config")
+        self.assertEqual(problem({"config": True, "package": "missing"}), "agent_missing")
+        self.assertEqual(problem({"config": True, "package": "installed", "service": "inactive"}), "agent_stopped")
+        self.assertEqual(problem({"config": True, "ping": False}), "agent_no_answer")
+        self.assertIsNone(problem(None))
+
+    def test_install_command_uses_apt_and_starts_the_service(self):
+        self.assertIn("apt-get install -y -q qemu-guest-agent", self.p.AGENT_INSTALL)
+        self.assertIn("systemctl start qemu-guest-agent", self.p.AGENT_INSTALL)
+
+    def test_qm_reboot_suggested(self):
+        self.assertIn("qm reboot", self.p.MESSAGES["host_qemu_reboot"][0])
+        self.assertNotIn("qm shutdown, qm start", self.p.MESSAGES["host_qemu_reboot"][0])
+
+
 if __name__ == "__main__":
     unittest.main()
