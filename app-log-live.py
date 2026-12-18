@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.300.20261218.155348"
+__version__ = "1.301.20261218.180632"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1441,7 +1441,7 @@ def clock_of(instant):
 
 # 1.212: why each fail2ban jail bans an address, and how long the ban lasts, shown on the lines of a banned address (the dashboard
 # used to say only "[banned: fail2ban 16:15:42]"). Unknown jails: their name only. The duration is the bantime of the jail as configured
-# on the servers (odoo-auth: 3600 s); a jail with another bantime shows the wrong end time until this table is updated.
+# on the server (1.301: asked to fail2ban-client by Bans.read_bantimes(); JAIL_BANTIME_DEFAULT when it does not answer).
 JAIL_BAN_REASONS = {
     "odoo-auth": "failed Odoo logins",
     "nginx-sqli": "SQL injection attempts",
@@ -1455,12 +1455,13 @@ JAIL_BAN_REASONS = {
     "sshd": "failed SSH logins",
 }
 JAIL_BANTIME_DEFAULT = 3600
+JAIL_BANTIMES = {}                  # 1.301: {jail: bantime in seconds}, read once per jail
 
 
 def ban_label(jail, epoch):
     """1.212: "[banned: fail2ban odoo-auth 20:52:22 until 21:52:22, failed Odoo logins]" for a ban at this instant."""
     reason = TR(JAIL_BAN_REASONS.get(jail, f"jail {jail}"))
-    return (f"[banned: fail2ban {jail} {clock_of(epoch)} until {clock_of(epoch + JAIL_BANTIME_DEFAULT)}, {reason}]")
+    return (f"[banned: fail2ban {jail} {clock_of(epoch)} until {clock_of(epoch + JAIL_BANTIMES.get(jail, JAIL_BANTIME_DEFAULT))}, {reason}]")
 
 
 def clock_or_date(instant):
@@ -4672,7 +4673,14 @@ class Bans:
     FAIL2BAN_UNBAN_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ fail2ban\.actions\s+(?:\[\d+\]:\s+)?NOTICE\s+\[([^\]]+)\]\s+Unban\s+(\S+)")
     BAN_LABEL_WINDOW = 86400             # 1.151: the lines of a banned address are labelled this many seconds after its ban (fail2ban default bantime)
 
+    # 1.301: bans asked by a jail and REFUSED by the gate of nginx-log-audit.sh (score, white list, CDN): fail2ban writes "Ban" in its journal before
+    # its action runs, so the journal alone shows as banned an address that was never blocked. Lines: "date time<TAB>jail<TAB>address<TAB>why".
+    GATE_REFUSALS = os.path.join(os.environ.get("NGINX_LOG_AUDIT_STATE_DIR", os.path.expanduser("~/.local/state/nginx-log-audit")), "gate-refusals.tsv")
+    GATE_MAX = 900                       # seconds between the "Ban" line and the decision of the gate (lock and investigation: 300 s at most per ban)
+    BANTIME_MARGIN = 90                  # 1.301: an "Unban" line this close to the end of the bantime is the end itself, not an early lift
+
     def __init__(self, resolver=None):
+        self.refusals = {}                   # 1.301: {ipaddress: [(epoch to the minute, jail, why), ...]}
         self.lock = threading.Lock()
         self.resolver = resolver             # 1.228: Resolver (owner of the address block, country) for the ISP lines of the banner; None = no line
         self.owner_lookups = {}              # 1.230: (address, epoch, jail) -> (first seen, owner Future, country Future) of the bans not yet announced
@@ -4712,6 +4720,31 @@ class Bans:
             target.setdefault(address, []).append((epoch, m.group(2)))
         return bans
 
+    @classmethod
+    def read_refusals(cls):
+        """1.301: the bans refused by the gate: {ipaddress: [(epoch, jail, why), ...]}; {} when the file is absent or unreadable."""
+        found = {}
+        try:
+            with open(cls.GATE_REFUSALS, encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            return found
+        for text_line in lines:
+            fields = text_line.split("\t")
+            try:
+                epoch = time.mktime(time.strptime(fields[0], "%Y-%m-%d %H:%M"))
+                why = "".join(c if c.isprintable() else " " for c in fields[3]) if len(fields) > 3 else ""
+                found.setdefault(ipaddress.ip_address(fields[2]), []).append((epoch, fields[1], why))
+            except (ValueError, IndexError, OverflowError):
+                continue
+        return found
+
+    def refusal_of(self, address, epoch, jail):
+        """1.301: why the gate refused this ban of the journal, or None (accepted, not decided yet, or a jail without the gate)."""
+        with self.lock:
+            decisions = list(self.refusals.get(address, ()))
+        return next((why or "?" for when, j, why in decisions if j == jail and epoch - 60 <= when <= epoch + self.GATE_MAX), None)
+
     def ban_before(self, ip, instant):
         """1.151: (epoch, jail) of the last fail2ban ban of this address at or before the instant, when it is at most BAN_LABEL_WINDOW old; None otherwise."""
         try:
@@ -4726,7 +4759,7 @@ class Bans:
         # 1.205: a ban lifted before the instant (end of its bantime, or nginx-log-audit.sh --unban: "Unban" line of the same jail) no longer
         # labels the line. 2026-11-20: 11.211.165.182, unbanned at 17:25 after its ban of 16:15, still shown "[banni : fail2ban 16:15:42]" at 21:01.
         active = [(epoch, jail) for epoch, jail in events if epoch <= instant and instant - epoch <= self.BAN_LABEL_WINDOW
-                  and not any(j == jail and epoch <= u <= instant for u, j in lifted)]
+                  and not any(j == jail and epoch <= u <= instant for u, j in lifted) and self.refusal_of(address, epoch, jail) is None]      # 1.301
         return max(active) if active else None
 
     BANNER_COLUMNS = (39, 40, 22, 19, 36)    # 1.220: widths of the address (39 = longest IPv6), owner (1.230), jail, start and end columns of the banner
@@ -4770,7 +4803,12 @@ class Bans:
         for address, events in journal.items():
             for epoch, jail in events:
                 key = (str(address), epoch, jail)
-                if now - epoch > self.BAN_LABEL_WINDOW or key in self.announced:
+                if now - epoch > self.BAN_LABEL_WINDOW:
+                    continue
+                refusal = self.refusal_of(address, epoch, jail)                # 1.301: known some minutes after the ban: a second line corrects the first
+                if refusal is not None:
+                    key += ("refused",)
+                if key in self.announced:
                     continue
                 if key not in self.owner_lookups:                              # 1.230: the lookups start at the first sight of the ban
                     self.owner_lookups[key] = (now,) + (self.provider_futures(address) if self.resolver is not None else (None, None))
@@ -4781,15 +4819,20 @@ class Bans:
                 self.announced.add(key)
                 self.owner_lookups.pop(key, None)
                 lifts = sorted(u for u, j in unbans.get(address, ()) if j == jail and u >= epoch)
-                planned = epoch + JAIL_BANTIME_DEFAULT
+                planned = epoch + JAIL_BANTIMES.get(jail, JAIL_BANTIME_DEFAULT)
+                early = bool(lifts) and lifts[0] < planned - self.BANTIME_MARGIN      # 1.301
                 note = ""
-                if lifts and lifts[0] < planned:
+                if refusal is not None:
+                    found.append((epoch, self.banner_row("[REF]", address, self.banner_owner(address, owner, country), jail, clock_of(epoch),
+                                                         TR("refused, never blocked"), refusal), "lifted"))
+                    continue
+                if early:
                     end = f"{TR('lifted early')} {clock_of(lifts[0])}"
                     note = f" ({TR('by hand, or by nginx-log-audit.sh --unban')})"
                 else:
                     end = f"{TR('until')} {clock_of(planned)}"
                 reason = TR(JAIL_BAN_REASONS.get(jail, f"jail {jail}")) + note
-                state = "lifted" if lifts and lifts[0] < planned or planned <= now else "active"      # 1.226: lifted early or expired: no longer banned
+                state = "lifted" if lifts or planned <= now else "active"      # 1.226: lifted early or expired: no longer banned
                 owner_text = self.banner_owner(address, owner, country)
                 found.append((epoch, self.banner_row("[BAN]", address, owner_text, jail, clock_of(epoch), end, reason), state))
         lines = [(line, state) for _, line, state in sorted(found, key=lambda item: item[0])]
@@ -4859,6 +4902,15 @@ class Bans:
                 except ValueError:
                     pass
         return ips
+
+    @staticmethod
+    def read_bantimes(jails):
+        """1.301: fills JAIL_BANTIMES with the real bantime of these jails (read-only, once per jail)."""
+        for jail in jails:
+            if jail not in JAIL_BANTIMES:
+                code, output = lancer_root(["fail2ban-client", "get", jail, "bantime"], 10)
+                seconds = output.strip()
+                JAIL_BANTIMES[jail] = int(seconds) if code == 0 and seconds.isdigit() and int(seconds) > 0 else JAIL_BANTIME_DEFAULT
 
     @classmethod
     def read_ipsets(cls):
@@ -4946,7 +4998,11 @@ class Bans:
         f2b, cs, pf = self.read_fail2ban(), self.read_ipsets(), self.read_firewall()
         unbans = {}
         journal = self.read_fail2ban_journal(unbans)
+        refusals = self.read_refusals()                                        # 1.301
+        if f2b is not None:
+            self.read_bantimes({jail for events in (journal or {}).values() for epoch, jail in events if time.time() - epoch <= self.BAN_LABEL_WINDOW})
         with self.lock:
+            self.refusals = refusals
             self.f2b, self.cs, self.pf, self.journal = f2b, cs, pf, journal
             self.unbans = unbans
 

@@ -3208,6 +3208,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.301.20261218.180632 - Refused bans and real end of the bans
+
+- Title: a ban refused by the gate of nginx-log-audit.sh is no longer shown as a ban, and the end of a ban is the real one.
+- Reason: extract of bbb3 of 2026-12-18: two addresses of Cloudflare are shown "[BAN]" while the ban history of nginx-log-audit.sh has no trace of them; a ban shown as ended after one hour is still in the list of fail2ban 16 hours later.
+- Changes: app-log-live.py: Bans.read_refusals() and refusal_of() read gate-refusals.tsv; banner_lines() shows "[REF] ... refused, never blocked" with the reason; ban_before() ignores a refused ban; Bans.read_bantimes() asks the bantime of each jail to fail2ban-client. lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive301.
+- Bugs fixed:
+  - symptom: "[BAN]" for an address never blocked. Diagnosis: fail2ban writes "Ban" before its action runs; the gate can refuse afterwards. Fix: the decision of the gate is read. When it comes after the first display, a second line corrects it.
+  - symptom: "until" one hour after each ban, and "lifted early (by hand...)" for each ban of sshd. Diagnosis: a bantime of 3600 s was assumed for every jail (nginx-blocked-probes: 86400 s, sshd: 600 s). Fix: real bantime; an "Unban" line at the end of the bantime is the normal end.
+- Guards and edge cases: reads only; same address, same jail and a decision within 15 minutes; file absent or not readable (no root): display as before.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.300.20261218.155348 - BigBlueButton: meetings and SQL activity always up to date
 
 - Title: the meetings and the SQL activity of BigBlueButton are read in the background, every 15 s.
