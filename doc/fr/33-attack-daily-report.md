@@ -47,7 +47,7 @@ Les premières colonnes suivent le **parcours d'une requête**, de gauche à dro
 | `<app>.sqli` | requêtes dont l'URL **décodée** contient une famille d'injection SQL | journaux d'accès |
 | `<app>.sqli_ip` | adresses distinctes des requêtes `<app>.sqli` | journaux d'accès |
 | `<app>.sqli_app` | injections SQL rendues à l'application : toujours à examiner | journaux d'accès |
-| `<app>.probes` | requêtes vers des fichiers sensibles (`/.env`, `/.git`, `wp-login`, `phpmyadmin`...) | journaux d'accès |
+| `<app>.probes` | requêtes vers des fichiers sensibles (`/.env`, `/.git`, `wp-login`, `phpmyadmin`...), hors la boucle locale (`127.0.0.1`, `::1`) | journaux d'accès |
 | `<app>.probes_ip` | adresses distinctes des sondes | journaux d'accès |
 | `fail2ban` | bannissements fail2ban, toutes les prisons | `FAIL2BAN_LOG` |
 | `fail2ban_ip` | adresses distinctes bannies par fail2ban | `FAIL2BAN_LOG` |

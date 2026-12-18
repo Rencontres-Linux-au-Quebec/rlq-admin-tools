@@ -1208,6 +1208,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.22.20261217.210937 - attack-daily-report.py: save button, documentation link, period days, no localhost probes
+
+- Title: the HTML report gets a save button, a link to the full documentation, the number of days of the period, and no localhost probes.
+- Reason for the request: the page must be kept locally without the server. Its legend must point to the full documentation. The period header must show the number of days. The column "odoo.probes" must not count the local checks of the server (127.0.0.1).
+- Detail of the changes: HTML_SCRIPT: button "save-report" that downloads the page as rapport-attaques.html (the checkboxes keep their state in the copy). render_html: the button in the controls, the documentation link in the legend (DOC_URL). render_text: the documentation line in the legend. period_text: "-> ... (N jours civils)" in the calendar mode, "(N jours)" in the rolling mode. read_access: the probes of 127.0.0.1 and ::1 (LOOPBACK_IPS) are not counted, in every scope. Files touched: attack-daily-report.py, doc/fr/33-attack-daily-report.md (probes line), nginx-tools-tests/test_attack_daily_report.py (class RapportVersion022, 4 tests).
+- Bugs fixed: symptom: the probes of the server itself (checks on 127.0.0.1) counted as attacks. Diagnosis: read_access counted every match of PROBE_RE, whatever the address. Fix: the loopback addresses are skipped for the probes only; the requests stay counted.
+- Safeguards and edge cases: the requests and the other metrics keep the loopback addresses. In the Odoo viewer the page runs in a sandboxed frame: a download from a script may be refused by the browser (see the caveat below). The hourly mode keeps its period text (hours, not days).
+- Checks performed: test_attack_daily_report: all OK (89 tests). The JavaScript of the page checked with node --check.
+- Action required from the user: none for the program. Regenerate the reports to see the changes. The save button may be blocked in the Odoo viewer if its frame has no download permission: the Odoo module would need allow-downloads in its sandbox (separate change in rlq-odoo-addons).
+
 ### 0.21.20261217.204440 - attack-daily-report.py: HTML report with accents, column tooltips and per-column details
 
 - Title: the HTML report shows accents, a detailed tooltip on each column title, and the addresses of "details" under each column.

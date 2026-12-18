@@ -59,7 +59,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.21.20261217.204440"
+__version__ = "0.22.20261217.210937"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -271,6 +271,7 @@ FAMILIES = [
     ("time", re.compile(r"\b(?:sleep|benchmark|pg_sleep)\s*\(", re.I)),
     ("schema", re.compile(r"information_schema|load_file\s*\(|into\s+(?:out|dump)file", re.I)),
 ]
+LOOPBACK_IPS = ("127.0.0.1", "::1")   # 0.22: local checks are not attacks: not counted as probes
 PROBE_RE = re.compile(r"/\.(?:env|git|svn|aws|htaccess|ds_store)\b|wp-(?:login|admin|content|includes)|phpmyadmin"
                       r"|/\.\./|/cgi-bin/|/xmlrpc\.php|\.php(?:\?|$)|/actuator/", re.I)
 # Combined nginx format: ip - user [time] "method url protocol" status ...
@@ -360,6 +361,7 @@ DESCRIPTIONS = {
 IPS_EXPLANATION = ("Nombre d'adresses IP distinctes à l'origine de ces événements (la colonne IP est masquée par défaut).",
                    "Number of distinct IP addresses behind these events (the IP column is hidden by default).")
 
+DOC_URL = "https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools/blob/main/doc/fr/33-attack-daily-report.md"   # 0.22
 LANG = "en"
 VERBOSE = False
 
@@ -626,7 +628,7 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
                     else:
                         if blocked:
                             add(agg, day, f"{scope}.nginx_blocked", ip)
-                        if PROBE_RE.search(url):
+                        if PROBE_RE.search(url) and ip not in LOOPBACK_IPS:
                             add(agg, day, f"{scope}.probes", ip)
         except PermissionError:
             warnings.append(tr(f"lecture refusée : {path} (droits root ou groupe adm ?)",
@@ -1450,10 +1452,10 @@ def period_text(report):
                   f"la derniere heure incluse",
                   f"Hourly period: the last {HOURLY_SPAN} hours since {window['since']} (local time), the last hour included")
     if window.get("mode") == "relative":
-        return tr(f"Période glissante : depuis le {window['since']} (heure locale), jusqu'à maintenant",
-                  f"Rolling period: since {window['since']} (local time), up to now")
+        return tr(f"Période glissante : depuis le {window['since']} (heure locale), jusqu'à maintenant ({len(report['days'])} jours)",
+                  f"Rolling period: since {window['since']} (local time), up to now ({len(report['days'])} days)")
     start, end, n = report["days"][0], report["days"][-1], len(report["days"])
-    return tr(f"Période : {start} à {end} ({n} jours civils, heure locale)",
+    return tr(f"Période : {start} -> {end} ({n} jours civils, heure locale)",
               f"Period: {start} to {end} ({n} calendar days, local time)")
 
 
@@ -1499,6 +1501,7 @@ def render_text(report, with_details, color=False):
     width = max([len(c["id"]) for c in report["columns"]] or [0])
     out += ["", tr("Legende des colonnes :", "Column legend:")]
     out += [f"  {c['id']:<{width}}  {label_of(c)}" for c in report["columns"]]
+    out.append(tr(f"  Documentation complète : {DOC_URL}", f"  Full documentation: {DOC_URL}"))
     if report["uncertain_totals"] or any(row["uncertain"] for row in report["rows"]):
         out.append(tr("  * valeur à valider : chiffre approximatif (voir la documentation, section \"Valeurs à valider\")",
                       "  * value to check: approximate figure (see the documentation, section \"Values to check\")"))
@@ -1583,6 +1586,23 @@ pre.run{margin:0.2em 0 0.6em 1em;padding:0.4em;background:#f0f0f5;font-size:0.85
 """
 HTML_SCRIPT = """
 (function () {
+  var save = document.getElementById('save-report');
+  if (save) {
+    save.addEventListener('click', function () {
+      // 0.22: the checkboxes keep their state in the saved copy (attribute checked follows the property)
+      document.querySelectorAll('input').forEach(function (box) {
+        if (box.checked) { box.setAttribute('checked', ''); } else { box.removeAttribute('checked'); }
+      });
+      var text = '<!DOCTYPE html>\\n' + document.documentElement.outerHTML;
+      var url = URL.createObjectURL(new Blob([text], { type: 'text/html;charset=utf-8' }));
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = 'rapport-attaques.html';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(function () { URL.revokeObjectURL(url); link.remove(); }, 1000);
+    });
+  }
   var boxes = document.querySelectorAll('input.col-toggle');
   function apply() {
     boxes.forEach(function (box) {
@@ -1669,7 +1689,8 @@ def render_html(report):
     for warning in report["warnings"]:
         lines.append(f"<p class=\"warn\">[ATTN] {html.escape(warning)}</p>")
     lines.append("<div class=\"controls\"><label><input type=\"checkbox\" id=\"toggle-details\"> "
-                 + html.escape(tr("Afficher tous les détails", "Show all details")) + "</label>")
+                 + html.escape(tr("Afficher tous les détails", "Show all details")) + "</label>"
+                 + f'<button type="button" id="save-report">{html.escape(tr("Sauvegarder le rapport HTML", "Save the HTML report"))}</button>')
     for index, column in enumerate(columns):
         checked = "" if column["kind"] == "ips" else " checked"
         lines.append(f"<label><input type=\"checkbox\" class=\"col-toggle\" data-col=\"{index}\"{checked}> "
@@ -1711,6 +1732,8 @@ def render_html(report):
             'valeur à valider : chiffre approximatif (voir la documentation, section "Valeurs à valider")',
             'value to check: approximate figure (see the documentation, section "Values to check")')) + '</span></li>')
     lines.append("</ul>")
+    lines.append("<p>" + html.escape(tr("Documentation complète : ", "Full documentation: "))
+                 + f'<a href="{DOC_URL}">{html.escape(DOC_URL)}</a></p>')
     if report.get("advice") is not None:
         lines.append("<h2>" + html.escape(tr("Recommandations", "Recommendations")) + "</h2>")
         for item in report["advice"]:

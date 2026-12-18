@@ -1013,3 +1013,49 @@ class RapportHtmlColonnes(unittest.TestCase):
         out = PROG.render_html(self.rapport())
         self.assertIn("Afficher tous les détails", out)
         self.assertNotIn("Afficher tous les details", out)
+
+
+class RapportVersion022(unittest.TestCase):
+    """0.22: boucle locale exclue des sondes, bouton de sauvegarde, lien vers la documentation, nombre de jours de la période."""
+
+    def setUp(self):
+        self.langue = PROG.LANG
+
+    def tearDown(self):
+        PROG.LANG = self.langue
+
+    def test_sondes_localhost_non_comptees(self):
+        import tempfile, collections
+        with tempfile.TemporaryDirectory() as dossier:
+            journal = os.path.join(dossier, "access.log")
+            ligne = '{ip} - - [16/Dec/2026:10:00:00 +0000] "GET /.env HTTP/1.1" 404 153 "-" "curl"\n'
+            with open(journal, "w") as f:
+                f.write(ligne.format(ip="127.0.0.1") + ligne.format(ip="198.51.100.9"))
+            agg, avert = {}, []
+            PROG.read_access(agg, [journal], {"2026-12-16"}, 0, [], "odoo", avert)
+            compte = agg["2026-12-16"]["odoo.probes"]
+            self.assertEqual(sum(compte.values()), 1)
+            self.assertNotIn("127.0.0.1", compte)
+            self.assertIn("198.51.100.9", compte)
+
+    def test_bouton_de_sauvegarde_et_script(self):
+        PROG.LANG = "fr"
+        out = PROG.render_html(RapportHtmlColonnes().rapport())
+        self.assertIn('id="save-report"', out)
+        self.assertIn("Sauvegarder le rapport HTML", out)
+        self.assertIn("rapport-attaques.html", out)
+
+    def test_lien_documentation_dans_la_legende(self):
+        PROG.LANG = "fr"
+        out = PROG.render_html(RapportHtmlColonnes().rapport())
+        self.assertIn(PROG.DOC_URL, out)
+        texte = PROG.render_text(RapportHtmlColonnes().rapport(), False)
+        self.assertIn(PROG.DOC_URL, texte)
+
+    def test_periode_avec_nombre_de_jours(self):
+        PROG.LANG = "fr"
+        rapport = RapportHtmlColonnes().rapport()
+        rapport["days"] = ["2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"]
+        self.assertIn("2026-12-04 -> 2026-12-07 (4 jours civils", PROG.period_text(rapport))
+        rapport["window"] = {"mode": "relative", "since": "2026-12-04 10:00"}
+        self.assertIn("(4 jours)", PROG.period_text(rapport))
