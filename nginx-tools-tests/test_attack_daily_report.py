@@ -382,7 +382,7 @@ class Recommandations(Base):
         PROG.add(self.agg, self.JOURS[2], "gate_refusals", "203.0.113.21", 3)
         titres = self.titres(self.conseils())
         self.assertIn("Bannissements en boucle", titres)
-        self.assertIn("Bannissements refuses par la porte", titres)
+        self.assertIn("Bannissements refusés par la porte", titres)
 
     def test_postgresql_recurrent_et_syntaxe_les_jours_d_injection(self):
         for d in self.JOURS:
@@ -406,7 +406,7 @@ class Recommandations(Base):
 
     def test_ssh_sans_donnee_et_mot_de_passe(self):
         conseils = self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_read=False)
-        self.assertIn("Aucune donnee SSH", self.titres(conseils))
+        self.assertIn("Aucune donnée SSH", self.titres(conseils))
         PROG.add(self.agg, self.JOURS[0], "ssh_failed", "198.51.100.30", 12)
         conseils = self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_password="yes")
         ssh = [c for c in conseils if c["title"] == "Attaques SSH"][0]
@@ -423,11 +423,11 @@ class Recommandations(Base):
     def test_serveur_de_developpement_expose(self):
         for i in range(60):
             PROG.add(self.agg, self.JOURS[0], "odoo.requests", f"198.51.100.{i}")
-        self.assertIn("Serveur de developpement expose", self.titres(self.conseils(host="odoo-dev")))
-        self.assertNotIn("Serveur de developpement expose", self.titres(self.conseils(host="odoo18")))
+        self.assertIn("Serveur de développement exposé", self.titres(self.conseils(host="odoo-dev")))
+        self.assertNotIn("Serveur de développement exposé", self.titres(self.conseils(host="odoo18")))
 
     def test_aucun_probleme(self):
-        self.assertEqual(self.titres(self.conseils()), ["Aucun probleme detecte"])
+        self.assertEqual(self.titres(self.conseils()), ["Aucun problème détecté"])
 
     def test_texte_json_et_csv(self):
         PROG.add(self.agg, self.JOURS[0], "alerts", "alert")
@@ -462,13 +462,13 @@ class Recommandations(Base):
         blanche = [c for c in conseils if c["title"] == "Adresses de la liste blanche bannies"][0]
         self.assertEqual(blanche["level"], "critical")
         self.assertIn("nginx-log-audit.sh --unban 203.0.113.5", blanche["commands"])
-        debit = [c for c in conseils if c["title"] == "Adresses a fort debit"][0]
+        debit = [c for c in conseils if c["title"] == "Adresses à fort débit"][0]
         self.assertTrue(any("[liste blanche : bureau]" in f for f in debit["facts"]))
 
     def test_acces_residentiel_signale(self):
         PROG.add(self.agg, self.JOURS[0], "odoo.requests", "198.51.100.88", 6278)
         conseils = self.conseils(resolver=lambda ip: "bras-base-x-198-51-100-88.dsl.bell.ca")
-        debit = [c for c in conseils if c["title"] == "Adresses a fort debit"][0]
+        debit = [c for c in conseils if c["title"] == "Adresses à fort débit"][0]
         self.assertTrue(any("[acces residentiel]" in f for f in debit["facts"]))
         self.assertTrue(any("membre ou vous-meme" in f for f in debit["facts"]))
         self.assertTrue(any("au moins 3000" in f for f in debit["facts"]))
@@ -969,3 +969,47 @@ class RapportHoraireLisibleParOdoo(Base):
         chemin = os.path.join(self.racine, "autre.html")
         PROG.write_output("<html></html>", chemin)
         self.assertEqual(stat.S_IMODE(os.stat(chemin).st_mode), 0o600)
+
+
+class RapportHtmlColonnes(unittest.TestCase):
+    """0.21: infobulle détaillée sur chaque titre de colonne, détails sous chaque colonne (et non tous dans la première), accents."""
+
+    def setUp(self):
+        self.langue = PROG.LANG
+
+    def tearDown(self):
+        PROG.LANG = self.langue
+
+    def rapport(self):
+        colonnes = PROG.build_columns(["odoo"], [], False)
+        source = colonnes[0]["source"]
+        return {"host": "srv", "generated": "2026-12-17T20:00:00+00:00", "window": {"mode": "calendar"},
+                "days": ["2026-12-16"], "applications": [], "components": [], "warnings": [],
+                "columns": colonnes,
+                "rows": [{"date": "2026-12-16", "values": {c["id"]: 1 for c in colonnes}, "uncertain": [], "flags": {},
+                          "details": {source: [("198.51.100.7", 5)], "jail:sshd": [("sshd", 2)]}}],
+                "totals": {c["id"]: 1 for c in colonnes}, "uncertain_totals": [],
+                "total_details": {source: [("198.51.100.7", 5)]}}
+
+    def test_infobulle_detaillee_sur_le_titre(self):
+        import re
+        PROG.LANG = "fr"
+        out = PROG.render_html(self.rapport())
+        titre = re.search(r'<th data-col="0"[^>]*><span title="([^"]*)"', out).group(1)
+        self.assertIn("Requêtes HTTP reçues par nginx", titre)
+
+    def test_details_sous_chaque_colonne_et_pas_tout_en_premiere(self):
+        import re
+        PROG.LANG = "fr"
+        out = PROG.render_html(self.rapport())
+        cellule = re.search(r'<td data-col="0"[^>]*>(.*?)</td>', out).group(1)
+        self.assertIn("198.51.100.7 (5)", cellule)
+        premiere = re.search(r'<tr><td>2026-12-16(.*?)</td>', out).group(1)
+        self.assertNotIn("198.51.100.7", premiere)
+        self.assertIn("sshd (2)", premiere)
+
+    def test_accents_dans_la_page(self):
+        PROG.LANG = "fr"
+        out = PROG.render_html(self.rapport())
+        self.assertIn("Afficher tous les détails", out)
+        self.assertNotIn("Afficher tous les details", out)

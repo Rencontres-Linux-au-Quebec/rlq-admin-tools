@@ -1208,6 +1208,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.21.20261217.204440 - attack-daily-report.py: HTML report with accents, column tooltips and per-column details
+
+- Title: the HTML report shows accents, a detailed tooltip on each column title, and the addresses of "details" under each column.
+- Reason for the request: the HTML pages (in HTML_DIR and in the hourly folder, read by the Odoo module) had no accents. The column titles only showed a short label. The "details" of a day listed every address in the first column, instead of under the column each address belongs to.
+- Detail of the changes: LABELS and the French texts of the HTML page, the period, the notes and the warnings: accents added. New DESCRIPTIONS dict (French and English, one per column identifier) and function column_description: tooltip of the column title, with IPS_EXPLANATION for the distinct-address columns. New functions html_items, html_column_details (details of one column source, in that column and in the total row) and html_note (detail-only sources: families, jails, origins, shown in the first cell). render_html uses them. The text output keeps its layout. Files touched: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py (the expected French titles updated; class RapportHtmlColonnes, 3 tests).
+- Bugs fixed: symptom: all the addresses of a day under the date. Diagnosis: render_html put every detail list in the first cell. Fix: each column cell gets the list of its own source.
+- Safeguards and edge cases: a column without detail shows no "details" block. The events and the distinct-address columns of one source show the same list (the address column is hidden by default). Sources that are not a column stay in the first cell. The language of the test is restored after each HTML test.
+- Checks performed: test_attack_daily_report: all OK (85 tests). A sample report rendered: tooltip, 5 detail blocks in the right cells.
+- Action required from the user: none for the program. Regenerate the reports to see the new pages (the old pages keep their text): attack-daily-report.py --format html --html-odoo, or wait for the next hourly and daily runs.
+
 ### 0.20.20261217.141910 - attack-daily-report.py: Odoo unit found by its working folder (ERPLibre)
 
 - Title: attack-daily-report.py: Odoo unit found by its working folder (ERPLibre).
