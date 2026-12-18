@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.301.20261218.180632"
+__version__ = "1.302.20261218.180701"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1456,6 +1456,18 @@ JAIL_BAN_REASONS = {
 }
 JAIL_BANTIME_DEFAULT = 3600
 JAIL_BANTIMES = {}                  # 1.301: {jail: bantime in seconds}, read once per jail
+
+
+def recommendations_result(code, output):
+    """1.302: line shown after web-monitor.py --dry-run --save-recommended (b key), or None. Code 1 means "there are alerts", not a failure: the
+    recommendations were written; the alerts are the line "ALERTES : ..." of its report."""
+    if code == 0:
+        return None
+    if code == 1:
+        m = re.search(r"(?m)^ALERTES : (.+)$", output or "")
+        if m:
+            return "  " + TR("Recommendations updated. web-monitor.py also reports: {alerts}").format(alerts=m.group(1).strip())
+    return f"  web-monitor.py failed (code {code}): recommendations of the last run used."
 
 
 def ban_label(jail, epoch):
@@ -10459,8 +10471,9 @@ def follow(cmd, people, resolver, options, output):
         try:
             r = run_captured([sys.executable, wm, "--dry-run", "--save-recommended", "--no-pager", "--no-prompt"] + app, "web-monitor.py",
                              timeout=300, env=dict(os.environ, NGINX_TOOLS_LANG="fr"))
-            if r.returncode != 0:
-                write_out([f"  web-monitor.py failed (code {r.returncode}): recommendations of the last run used."])
+            result = recommendations_result(r.returncode, r.stdout)
+            if result:
+                write_out([result])
         except (OSError, subprocess.TimeoutExpired):
             write_out(["  web-monitor.py did not answer in time: recommendations of the last run used."])
         stats._reco_t = 0.0

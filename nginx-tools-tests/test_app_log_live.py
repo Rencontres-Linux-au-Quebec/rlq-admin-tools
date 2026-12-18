@@ -7418,3 +7418,21 @@ class AppLogLive301(EnvTest):
         self.assertIn("until 2026-12-17 09:36:37", rows[0][0])
         self.assertIn("lifted early", rows[1][0])
         self.assertIn("until 2026-12-18 11:00:00", rows[2][0])
+
+
+class AppLogLive302(unittest.TestCase):
+    """1.302: b key: the code 1 of web-monitor.py means "alerts", not a failure."""
+    def test_302_result_of_web_monitor(self):
+        with unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_LANG": "en"}):
+            spec = importlib.util.spec_from_file_location("live_302", script_path("app-log-live.py"))
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+        self.assertIsNone(m.recommendations_result(0, "ALERTES : x"))
+        self.assertEqual(m.recommendations_result(1, "Result\n\nALERTES : app-health-check.py: the tool itself failed\n"),
+                         "  Recommendations updated. web-monitor.py also reports: app-health-check.py: the tool itself failed")
+        for code, output in ((1, "Traceback"), (2, "ALERTES : x"), (-9, None)):
+            self.assertIn(f"failed (code {code})", m.recommendations_result(code, output))
+        with open(script_path("web-monitor.py"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertIn('"ALERTES : "', source)                         # the line read here
+        self.assertIn("return 1 if alerts else 0", source)

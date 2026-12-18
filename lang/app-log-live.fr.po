@@ -4157,3 +4157,7 @@ msgstr "Requêtes refusées (400) de visiteurs masqués par HAProxy : {n}, vraie
 # 1.301: bans refused by the gate
 msgid "refused, never blocked"
 msgstr "refusé, jamais bloquée"
+
+# 1.302: b key
+msgid "Recommendations updated. web-monitor.py also reports: {alerts}"
+msgstr "Recommandations mises à jour. web-monitor.py signale aussi : {alerts}"

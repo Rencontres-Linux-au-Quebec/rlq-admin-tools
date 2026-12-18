@@ -3208,6 +3208,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.302.20261218.180701 - b key: alert of web-monitor.py, not a failure
+
+- Title: the b key no longer says that web-monitor.py failed when it only has an alert to report.
+- Reason: extracts of bbb3 of 2026-12-18: "web-monitor.py failed (code 1): recommendations of the last run used".
+- Changes: app-log-live.py: recommendations_result(), used by refresh_recommendations(). lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive302.
+- Bugs fixed: symptom: a failure announced, and old recommendations, while the recommendations had just been updated. Diagnosis: web-monitor.py ends with the code 1 when there is an alert (here: app-health-check.py, corrected in its 2.48). Fix: the alert itself is shown.
+- Guards and edge cases: another code, or a code 1 without the line of the alerts (Python error), is still shown as a failure.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.301.20261218.180632 - Refused bans and real end of the bans
 
 - Title: a ban refused by the gate of nginx-log-audit.sh is no longer shown as a ban, and the end of a ban is the real one.
