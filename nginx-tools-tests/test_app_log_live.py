@@ -484,7 +484,9 @@ class AppLogLive(EnvTest):
         """[5] Cause du nom absent après une connexion : les threads de recherche, tous retenus par des DNS lents, n'avaient plus de
         place pour le nom de la personne. Voie rapide : le nom ne dépend d'aucune recherche lente."""
         lents = [f"8.8.8.{i}" for i in range(1, 9)]
-        self.mock("getent", 'case "$2" in 8.8.8.*) sleep 2; exit 2;; esac; exit 2')
+        # run-all 1.224: each slow lookup takes 12 s (was 2 s) and the limit is 10 s (was 5 s): on odoo-dev under the load of the suite
+        # the test took 5.7 s and failed; a flow that waits for even one slow lookup still takes 12 s or more and fails.
+        self.mock("getent", 'case "$2" in 8.8.8.*) sleep 12; exit 2;; esac; exit 2')
         self.write("history.txt", "")
         self.journal([werkzeug(ip, "/lent", delta=10) for ip in lents]
                      + [login(AUTRE, "alice@exemple.org", delta=5), werkzeug(AUTRE, "/apres", delta=4)])
@@ -493,7 +495,7 @@ class AppLogLive(EnvTest):
         lines = out.splitlines()
         self.assertRegex(lines[8], r"11\.101\.16\.52\s+base odoo\.addons\.base\.models\.res_users\s+Login successful for db:base login:alice@exemple\.org from Alice A")
         self.assertRegex(T(lines[9]), r'11\.101\.16\.52\s+base werkzeug Alice A\s+H1\.1 \d+[ \d.-]*GET  /apres')           # le nom, pas l'adresse seule
-        self.assertLess(time.time() - start, 5, "le flux a attendu les recherches lentes")
+        self.assertLess(time.time() - start, 10, "le flux a attendu les recherches lentes")
 
     def test_rappel_des_lignes_d_un_visiteur_devenu_connu(self):
         """[5] Quelqu'un se connecte : ses lignes des 2 dernières minutes, affichées plus haut sans nom, sont ré-affichées avec son
