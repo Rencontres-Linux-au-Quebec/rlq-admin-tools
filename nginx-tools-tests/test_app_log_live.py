@@ -7295,3 +7295,37 @@ class AppLogLive298(unittest.TestCase):
             self.assertFalse(self.m.masked_client(line.text))
         self.m.APP_FLAGS["bbb"] = False
         self.assertFalse(self.m.masked_client(self.line(self.MASKED).text))
+
+
+class AppLogLive299(unittest.TestCase):
+    """1.299: the short forms of --domain-alias and --url-alias are in colour everywhere."""
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("live_299", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.COLOR = True
+        self.m.set_domain_aliases(["example.org=EX"])
+        self.m.set_url_aliases(["/rooms/abc-def=/rooms/RL1"])
+        self.path, self.tag = (self.m.color_code(self.m.STYLES["place"], text) for text in ("/rooms/RL1", "EX"))
+
+    def shown(self, code):
+        raw = (f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET /rooms/abc-def/join HTTP/1.1" {code} 0 '
+               '"https://bbb.example.org/rooms/abc-def?a=1" "Mozilla/5.0 (X11; Linux x86_64)"')
+        return self.m.Formatting(True, 40, 5.0, True).format_value(self.m.Line(raw), {}, False)
+
+    def test_299_request_and_referer(self):
+        for code in (200, 403, 404, 502):
+            line = self.shown(code)
+            self.assertEqual((line.count(self.path), line.count(self.tag)), (2, 1), repr(line))
+            self.assertIn("GET  /rooms/RL1/join", ANSI.sub("", line))
+            self.assertIn("https://bbb.EX/rooms/RL1?a=1", ANSI.sub("", line))
+        self.assertIn(self.m.color_code(self.m.STYLES["url_critical"], "/join"), self.shown(502))      # the rest of the URL keeps its colour
+
+    def test_299_names_and_lists(self):
+        self.assertIn(self.tag, self.m.render("dns", "bbb.example.org", "198.51.100.7", True)[0])
+        self.assertIn(self.path, self.m.Stats.top(collections.Counter({"/rooms/abc-def": 2})))
+
+    def test_299_without_alias_or_colour(self):
+        self.assertEqual(self.m.tint_aliases("/rooms/RL10 INDEX"), "/rooms/RL10 INDEX")
+        self.m.COLOR = False
+        self.assertEqual(self.m.tint_aliases("/rooms/RL1 EX"), "/rooms/RL1 EX")

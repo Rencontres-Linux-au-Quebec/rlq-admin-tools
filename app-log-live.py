@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.298.20261218.144720"
+__version__ = "1.299.20261218.155341"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2279,6 +2279,20 @@ def short_path(url):
     return BBB_ID_RE.sub(r"\1…\2", url) if APP_FLAGS["bbb"] else url
 
 
+def tint_aliases(text, style=None, paths=True, domains=True):
+    """1.299: the text in `style`, its short forms of --url-alias and --domain-alias in the colour of the places (as RLQ)."""
+    words = [re.escape(short) + r"(?=[/?#\s\"]|$)" for short in sorted(set(URL_ALIASES.values()), key=len, reverse=True)] if paths else []
+    if domains:
+        words += [r"(?<![\w-])" + re.escape(tag) + r"(?![\w-])" for tag in sorted(set(DOMAIN_ALIASES.values()), key=len, reverse=True)]
+    if not words or not COLOR:
+        return color_code(style, text)
+    pieces, position = [], 0
+    for m in re.finditer("|".join(words), text):
+        pieces += [color_code(style, text[position:m.start()]) if m.start() > position else "", color_code(STYLES["place"], m.group())]
+        position = m.end()
+    return "".join(pieces) + (color_code(style, text[position:]) if position < len(text) else "")
+
+
 def alias_domains(text):
     """1.290: the plain text with the short tags of --domain-alias."""
     return DOMAIN_ALIAS_RE[0].sub(lambda m: DOMAIN_ALIASES[m.group(1).lower()], text) if DOMAIN_ALIAS_RE[0] else text
@@ -2463,7 +2477,7 @@ def render(kind_name, text, ip, keep_ip, pays=None, category=None, accent=False)
     elif rlq and shown.endswith(RLQ_TAG):
         name = color_code(style, shown[:-len(RLQ_TAG)]) + color_code(STYLES["place"], RLQ_TAG)
     else:
-        name = color_code(style, shown)
+        name = tint_aliases(shown, style, paths=False)              # 1.299
     return name, ([pays] if pays else []) + ([ip] if keep_ip else []), raw, category
 
 
@@ -2665,9 +2679,9 @@ class Formatting:
             if suspect_url(r.group(1)):
                 ajouter(r.start(1), r.end(1), color_code(STYLES["suspect"], r.group(1)))              # suspect: the URL as it was sent (%2e%2e stays visible)
             elif code >= 500:
-                ajouter(r.start(1), r.end(1), color_code(STYLES["url_critical"], shown_url))
+                ajouter(r.start(1), r.end(1), tint_aliases(shown_url, STYLES["url_critical"], domains=False))
         if r and ACCOUNT_FORM_RE.search(r.group(1)) and self.account_form_repeated(text):      # 1.157: password reset / sign-up form: RED reverse video, 1.174: from the 4th request of an address
-            ajouter(r.start(1), r.end(1), color_code(STYLES["account"], shown_url))
+            ajouter(r.start(1), r.end(1), tint_aliases(shown_url, STYLES["account"], domains=False))
         for m in LOGIN_PATH_RE.finditer(text):
             ajouter(m.start(1), m.end(1), color_code(STYLES["connection"], m.group(1)))
         if r and 400 <= int(r.group(2)) < 500:
@@ -2675,13 +2689,13 @@ class Formatting:
             # 1.280: a 404 on a file of the site that does not exist (404i, missing_file_404) is not an attack: yellow text, not reverse video
             # 1.282: a 499 (the client left before the answer) is not a problem of the site: yellow text, not reverse video
             plain_yellow = (int(r.group(2)) == 403 and is_bot_403(L)) or (int(r.group(2)) == 404 and missing_file_404(r.group(1))) or int(r.group(2)) == 499
-            ajouter(r.start(1), r.end(1), color_code(STYLES["url_bot"] if plain_yellow else STYLES["url_warning"], shown_url))
+            ajouter(r.start(1), r.end(1), tint_aliases(shown_url, STYLES["url_bot"] if plain_yellow else STYLES["url_warning"], domains=False))
         if r and not suspect_url(r.group(1)) and shown_url != r.group(1):      # 1.128: a URL coded in %XX and not coloured above: shown decoded
-            ajouter(r.start(1), r.end(1), shown_url)
+            ajouter(r.start(1), r.end(1), tint_aliases(shown_url, domains=False))
         for m in URL_IN_TEXT_RE.finditer(text):           # 1.133: every URL of the line (referer...): path and query decoded (%5B -> [, %2C -> ,), the host kept
             shown_part = short_path(display_url(m.group(2)))                                              # 1.297
             if m.group(2) and shown_part != m.group(2) and not suspect_url(m.group(2)):
-                ajouter(m.start(2), m.end(2), shown_part)
+                ajouter(m.start(2), m.end(2), tint_aliases(shown_part, domains=False))
         for m in RLQ_DOMAIN_RE.finditer(text):             # 1.128: the domain is shown as ".RLQ" in the text too (in colour); 1.134: "RLQ" without a dot
             ajouter(m.start(), m.end(), color_code(STYLES["place"], RLQ_TEXT_TAG if m.group(1) else "RLQ"))
         if APP_FLAGS["bbb"]:                               # 1.295
@@ -6468,7 +6482,7 @@ class Stats:
 
     @staticmethod
     def top(counter, n=5, width=60):
-        return " ; ".join(f"{short_url(short_path(u), width)} " + color_code("1;36", f"×{c}") for u, c in counter.most_common(n))
+        return " ; ".join(f"{tint_aliases(short_url(short_path(u), width), domains=False)} " + color_code("1;36", f"×{c}") for u, c in counter.most_common(n))
 
     def slow_row(self, t, url, ip, n, ts, tp, instant):
         """1.185: one slow request in aligned columns (duration, time, SQL, Python, SQL queries, then the address and the client, of any length, last),
@@ -6968,7 +6982,7 @@ class Stats:
             blocks.append((7, "  HTTP codes: " + " · ".join(color_code(http_style(int(k) * 100), f"{k}xx {percent_text(self.statuses[k], total)} %") for k in sorted(self.statuses))))
         blocks.append((8, "  " + TR("Top 10 URLs (all requests, errors included):")))     # 1.234: translated
         for url, n in self.urls.most_common(10):
-            blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {short_url(short_path(url), 90)}"))
+            blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {tint_aliases(short_url(short_path(url), 90), domains=False)}"))
         if self.nginx_errors:                                                       # 1.167: the nginx error log, apart from Odoo
             blocks.append((8, "  " + TR("nginx errors (error log): ") + f"{sum(self.nginx_errors.values())} — "
                           + " ; ".join(f"{k[0]} ×{v} : {cut_words(k[1], 160)}" for k, v in self.nginx_errors.most_common(3))))
@@ -9664,9 +9678,9 @@ def follow(cmd, people, resolver, options, output):
         status.show_ips = bool(options.get("keep_ip"))          # 1.114: follows the H key (--hide-ip / --show-ip) on the fly
         users = len(odoo_logged_in(options.get("presence"), time.time())) if options.get("presence") is not None else None      # 1.120
         stamp = time.strftime("%Y-%m-%d %H:%M:%S") if now_stamp else state.get("stamp") if options.get("status_header") else None      # 1.123 --status-header: date and host of the last line, first (1.125: date only)
-        head = f" {alias_domains(stamp)}  " if stamp else " "
+        head = [(piece, "36" if piece in DOMAIN_ALIASES.values() else None) for piece in re.split(r"([\w-]+)", f" {alias_domains(stamp)}") if piece] if stamp else []      # 1.299: the tag in colour
         bar = status.color()
-        pieces = [(head + TR("STATUS") + "  ", None)] + status.pieces(users, ssh_count(), who_users(), activity=stats.activity_levels()["last"]) + ([] if now_stamp else [("  ·  " + TR("since the last detailed report (Ctrl-T or g)") + " ", None)])
+        pieces = head + [(("  " if stamp else " ") + TR("STATUS") + "  ", None)] + status.pieces(users, ssh_count(), who_users(), activity=stats.activity_levels()["last"]) + ([] if now_stamp else [("  ·  " + TR("since the last detailed report (Ctrl-T or g)") + " ", None)])
         width = max(20, int(columns * UNDERLINE_RATIO))      # 1.143: 80 % of the width, as the underlined lines
         limit = width
         out, left = [], limit

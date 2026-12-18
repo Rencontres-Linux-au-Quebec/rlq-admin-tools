@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.299.20261218.155341 - Aliases in colour
+
+- Title: the short forms of --domain-alias and --url-alias are shown in colour.
+- Reason: request of the administrator on 2026-12-18: "the aliases should be in colour". The domain tag was already in colour in the URLs, the short path was not.
+- Changes: app-log-live.py: tint_aliases(), in the colour of the places (cyan, as RLQ): request, referer, names column, lists of URLs of the dashboard, host of the status bar. nginx-tools-tests/test_app_log_live.py: class AppLogLive299.
+- Bugs fixed: none.
+- Guards and edge cases: the rest of a URL keeps its colour (4xx, 5xx, account form); a suspicious URL is shown as it was sent, without alias; no colour when the output is redirected; the themes apply.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.298.20261218.144720 - BigBlueButton: who made the local requests
 
 - Title: on a BigBlueButton server, the program that made a local request is named, and a visitor shown as 127.0.0.1 is no longer taken for this server.
