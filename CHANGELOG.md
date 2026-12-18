@@ -561,6 +561,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.60.20261218.102733 - Guests to restart and services to restart lower the score
+
+- Motif de la demande : après l'installation de correctifs, l'administrateur veut que le programme indique qu'une VM ou un conteneur doit être redémarré, et que le pointage de sécurité baisse en conséquence.
+- Détail des modifications : pve-security-audit.py : STALE_PROBE donne maintenant le VMID du conteneur (option -n ou dernier argument numérique de la ligne de commande lxc) ; link_stale_guests() (nouvelle fonction, appelée après la collecte et après --apply-security ou --apply-updates) relie chaque VM qui tourne avec l'ancien QEMU de l'hôte et chaque conteneur qui tourne avec l'ancien LXC à son propre rapport ; reboot_reasons() reçoit host_binary et ajoute la raison « l'ancien QEMU de l'hôte ... » ou « l'ancien LXC de l'hôte ... » ; la machine est alors marquée « redémarrage requis » (-5 %) ; nouveau critère score_restart : -1 % par service à redémarrer (needrestart, plafond 5 %), sans compter dbus et systemd-logind déjà comptés dans le redémarrage ; restart_pending_count() ; messages en français et en anglais. Tests : nginx-tools-tests/test_pve_security_audit.py, classe InvitesARedemarrer (4 tests).
+- Bugs corrigés : aucun. Avant cette version, une VM ou un conteneur à redémarrer après une mise à jour de l'hôte était listé dans le rapport de l'hôte sans effet sur le pointage.
+- Garde-fous et cas limites : le programme ne redémarre aucune VM ni aucun conteneur ; sans hôte joignable, aucun lien n'est fait ; un conteneur dont le VMID n'est pas trouvé reste affiché par le nom du processus dans le rapport de l'hôte, sans pénalité ; les services inactifs ne comptent pas.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; sh -n de la sonde ; tests InvitesARedemarrer et modules PVE audit ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune. Après une mise à jour de qemu-server, pve-qemu-kvm ou lxc-pve, redémarrer les VM et conteneurs signalés pour retrouver leur pointage.
+
 ### 1.59.20261218.081350 - CVE of the pending kernel read live and counted by severity
 
 - Motif de la demande : pour une mise à jour du noyau, l'administrateur veut la gravité des CVE corrigées vérifiée par le programme lui-même, à chaque exécution, et non à la main.
