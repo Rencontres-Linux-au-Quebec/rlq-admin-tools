@@ -837,5 +837,41 @@ class CvesDuNoyauEnDirect(unittest.TestCase):
         self.p.CVE_DATES.clear()
 
 
+class InvitesARedemarrer(unittest.TestCase):
+    """1.60: a guest run by the old QEMU or LXC of the host needs a reboot; services to restart lower the score."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def guest(self, kind, vmid):
+        import types
+        guest = types.SimpleNamespace(kind=kind, vmid=vmid, reachable=True, host_binary=None, updated=0)
+        guest.update_reboot_reasons = lambda: setattr(guest, "updated", guest.updated + 1)
+        return guest
+
+    def test_guests_linked_to_the_stale_host_lists(self):
+        import types
+        host = types.SimpleNamespace(kind="host", reachable=True, stale_vms=["430"], stale_cts=["104"])
+        vm, ct, other = self.guest("vm", "430"), self.guest("ct", "104"), self.guest("ct", "105")
+        self.p.link_stale_guests([host, vm, ct, other])
+        self.assertEqual((vm.host_binary, ct.host_binary, other.host_binary), ("qemu", "lxc", None))
+        self.assertEqual((vm.updated, ct.updated, other.updated), (1, 1, 0))
+
+    def test_reboot_reason_for_old_host_binary(self):
+        reasons = self.p.reboot_reasons(False, "", "", 0, [], "qemu")
+        self.assertEqual([kind for kind, _ in reasons], ["host_qemu"])
+        self.assertEqual(self.p.reboot_reasons(False, "", "", 0, []), [])
+
+    def test_restart_count_skips_inactive_and_reboot_units(self):
+        restart = [("SVC", "nginx.service", "active"), ("SVC", "cron.service", "inactive"),
+                   ("SVC", "systemd-logind.service", "active"), ("PROC", "1234", "x")]
+        self.assertEqual(self.p.restart_pending_count(restart), 1)
+
+    def test_container_id_read_from_lxc_command_line(self):
+        self.assertIn('[ "$1" = "-n" ]', self.p.STALE_PROBE)
+        self.assertEqual(self.p.parse_stale_probe("STALE_CT 104\nSTALE_VM 430\n"), (["430"], ["104"]))
+
+
 if __name__ == "__main__":
     unittest.main()

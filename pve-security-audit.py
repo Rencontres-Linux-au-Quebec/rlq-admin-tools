@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.59.20261218.081350"
+__version__ = "1.60.20261218.102733"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -362,7 +362,11 @@ for f in /var/run/qemu-server/*.pid; do
 done
 for p in /proc/[0-9]*; do
   case "$(readlink "$p/exe" 2>/dev/null)" in
-    *'(deleted)'*) case "$(cat "$p/comm" 2>/dev/null)" in lxc*|pve-lxc*) echo "STALE_CT $(cat "$p/comm")";; esac;;
+    *'(deleted)'*) case "$(cat "$p/comm" 2>/dev/null)" in lxc*|pve-lxc*)
+      set -- $(tr '\0' ' ' < "$p/cmdline" 2>/dev/null); id=""; last=""
+      while [ $# -gt 0 ]; do [ "$1" = "-n" ] && [ $# -gt 1 ] && id="$2"; last="$1"; shift; done
+      case "$last" in *[!0-9]*|"") ;; *) [ -z "$id" ] && id="$last";; esac
+      echo "STALE_CT ${id:-$(cat "$p/comm")}";; esac;;
   esac
 done
 true
@@ -486,6 +490,10 @@ MESSAGES = {
     "label_reboot": ("Redémarrage requis", "Reboot required"),
     "kernel_reboot": ("noyau : la version en marche ne peut pas accepter la mise à jour (needrestart KSTA 3) : redémarrage requis",
                       "kernel: the running kernel cannot take the upgrade (needrestart KSTA 3): reboot required"),   # 1.50
+    "host_qemu_reboot": ("l'ancien QEMU de l'hôte fait encore tourner cette VM : l'arrêter puis la démarrer (qm shutdown, qm start)",
+                         "the old QEMU of the host still runs this VM: stop then start it (qm shutdown, qm start)"),   # 1.60
+    "host_lxc_reboot": ("l'ancien LXC de l'hôte fait encore tourner ce conteneur : le redémarrer (pct reboot)",
+                        "the old LXC of the host still runs this container: restart it (pct reboot)"),   # 1.60
     "unit_reboot": ("%s : une version ancienne tourne encore : redémarrage de la machine requis", "%s: an old version still runs: machine reboot required"),   # 1.50
     "label_guests": ("Invités à relancer", "Guests to restart"),   # 1.50
     "stale_count": ("%d VM et %d conteneur(s) (ancien code en mémoire)", "%d VM(s) and %d container helper(s) (old code in memory)"),   # 1.50
@@ -742,6 +750,7 @@ MESSAGES = {
     "score_previous_none": ("aucune exécution précédente", "no previous run"),   # 1.41
     "score_change_line": ("%+d%% exécution précédente le %s", "%+d%% previous run on %s"),   # 1.56: change beside the score
     "score_delta_value": ("%+d %%", "%+d %%"),   # 1.41, 1.43: in % like the score
+    "score_restart": ("services à redémarrer (needrestart)", "services to restart (needrestart)"),   # 1.60
     "score_failed": ("services en échec (systemctl --failed)", "failed services (systemctl --failed)"),   # 1.40
     "score_pq": ("pas prêt pour le post-quantique (OpenSSH < 10.0 ou OpenSSL < 3.5)", "not ready for post-quantum (OpenSSH < 10.0 or OpenSSL < 3.5)"),   # 1.40
     "global_summary": ("Machines auditées : %d, à mettre à jour : %d, injoignables : %d",
@@ -1213,6 +1222,32 @@ def parse_restart_output(text):
 
 
 REBOOT_UNITS = ("dbus.service", "dbus-broker.service", "systemd-logind.service")   # 1.50: an old version runs until the reboot
+RESTART_POINTS, RESTART_CAP = 1, 5             # 1.60: each service still to restart lowers the score
+
+
+def restart_pending_count(restart):
+    """1.60: services still to restart (needrestart), without those that need a reboot (already counted)."""
+    return sum(1 for kind, name, state in restart
+               if kind == "SVC" and state != "inactive" and name not in REBOOT_UNITS)
+
+
+def link_stale_guests(targets):
+    """1.60: a guest still run by the old QEMU (VM) or LXC (container) of the host needs a reboot: the guest's
+    own report says so and its score loses the reboot points."""
+    host = next((t for t in targets if t.kind == "host" and t.reachable), None)
+    if host is None:
+        return
+    for target in targets:
+        if target.kind == "host" or not target.reachable:
+            continue
+        binary = None
+        if target.kind == "vm" and str(target.vmid) in host.stale_vms:
+            binary = "qemu"
+        elif target.kind == "ct" and str(target.vmid) in host.stale_cts:
+            binary = "lxc"
+        if binary != target.host_binary:
+            target.host_binary = binary
+            target.update_reboot_reasons()
 
 
 def parse_kernel_status(text):
@@ -1236,10 +1271,14 @@ def parse_stale_probe(text):
     return vms, sorted(cts)
 
 
-def reboot_reasons(zfs_reboot, zfs_running, zfs_installed, kernel_status, restart):
-    """1.50: why the host needs a reboot, as (reason, text): ZFS (1.49), the kernel (needrestart KSTA 3),
-    dbus or systemd-logind still running an old version."""
+def reboot_reasons(zfs_reboot, zfs_running, zfs_installed, kernel_status, restart, host_binary=None):
+    """1.50: why the machine needs a reboot, as (reason, text): ZFS (1.49), the kernel (needrestart KSTA 3),
+    dbus or systemd-logind still running an old version; 1.60: a guest still run by the old QEMU or LXC of the host."""
     reasons = []
+    if host_binary == "qemu":
+        reasons.append(("host_qemu", tr("host_qemu_reboot")))
+    elif host_binary == "lxc":
+        reasons.append(("host_lxc", tr("host_lxc_reboot")))
     if zfs_reboot:
         reasons.append(("zfs", tr("zfs_reboot", zfs_running, zfs_installed)))
     if kernel_status == 3:
@@ -1431,6 +1470,7 @@ class Target:
         self.reboot_reasons = []                               # 1.50
         self.kernel_status = 0
         self.stale_vms, self.stale_cts = [], []
+        self.host_binary = None                                # 1.60: "qemu" or "lxc" when the host binary is newer
         self.zfs_reboot = False                                # 1.49
         self.zfs_running = self.zfs_installed = ""
         self.packages = {}
@@ -1609,7 +1649,7 @@ class Target:
     def update_reboot_reasons(self):
         """1.50: the host needs a reboot when the file says so or when a reason applies (score -5)."""
         self.reboot_reasons = reboot_reasons(self.zfs_reboot, self.zfs_running, self.zfs_installed,
-                                             self.kernel_status, self.restart)
+                                             self.kernel_status, self.restart, self.host_binary)
         self.reboot = self.reboot_file or bool(self.reboot_reasons)
 
     def auto_restart(self, settings):
@@ -1957,6 +1997,7 @@ class Target:
             ("score_docker", sum(1 for image in self.docker["images"] if image.get("fixable_serious")), 5, 20),
             ("score_reboot", 1 if self.reboot else 0, 5, 5),
             ("score_failed", len(self.failed_units or []), 5, 15),        # 1.40: a failed service lowers the score
+            ("score_restart", restart_pending_count(self.restart), RESTART_POINTS, RESTART_CAP),   # 1.60
             ("score_pq", 1 if self.post_quantum_not_ready() else 0, 10, 10),   # 1.40: not ready for post-quantum
         ]
         deductions = []
@@ -3588,7 +3629,7 @@ def render_target(target):
             lines.append("    " + tr("reboot_auto", uu["reboot_time"] or "?"))
         else:
             lines.append("    " + tr("reboot_manual"))
-    if target.kind == "host" and (target.stale_vms or target.stale_cts):      # 1.50: guests to restart (score unchanged)
+    if target.kind == "host" and (target.stale_vms or target.stale_cts):      # 1.50: guests to restart (1.60: each guest loses the reboot points)
         lines.append(row(tr("label_guests"), tr("stale_count", len(target.stale_vms), len(target.stale_cts))))
         for vmid in target.stale_vms:
             lines.append("    - " + tr("stale_vm", vmid))
@@ -4227,6 +4268,7 @@ def main(argv=None):
         except (CommandError, OSError) as exc:
             target.error = str(exc)
             warnings.append(tr("err_target", target.name, exc))
+    link_stale_guests(targets)                       # 1.60
     if args.apply_security or args.apply_updates:   # 1.48: --apply-updates installs every upgrade that needs no reboot
         for target in targets:
             if not target.reachable:
@@ -4258,6 +4300,7 @@ def main(argv=None):
             except (CommandError, OSError) as exc:
                 target.applied = (0, 1)
                 warnings.append(tr("err_target", target.name, exc))
+        link_stale_guests(targets)                   # 1.60: the host may have been upgraded
     run_vulnerability_matching(targets, settings, warnings)
     run_app_versions(targets, settings, warnings)
     products = installed_products(targets)
