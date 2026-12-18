@@ -7100,3 +7100,39 @@ class AppLogLive293(unittest.TestCase):
         self.assertNotIn("\x1b", bar)
         self.assertIn("x [2Jy", bar)
         self.assertIn("(" + "n" * 29 + "…)", self.bar('[["' + "n" * 60 + '", 1]]'))
+
+
+class AppLogLive294(unittest.TestCase):
+    """1.294: no SQL, SQL s and PY s columns on BigBlueButton; the header, the nginx lines and the bbb-web lines stay aligned."""
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("live_294", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+
+    def shown(self, raw, minimal=True, rl=False):
+        return ANSI.sub("", self.m.Formatting(minimal, 40, 5.0, True, request_length=rl).format_value(self.m.Line(raw), {}, False))
+
+    def nginx(self, agent="Mozilla/5.0 (X11; Linux x86_64)", code=200):
+        return f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET /rooms/x HTTP/1.1" {code} 0 "-" "{agent}" rl=99'
+
+    def test_294_columns(self):
+        web = "2026-12-18T13:06:04.090-05:00 INFO  o.b.X - message"
+        for minimal in (True, False):
+            for rl in (True, False):
+                with self.subTest(minimal=minimal, rl=rl):
+                    self.m.APP_FLAGS["bbb"] = False
+                    wide = self.shown(self.nginx(), minimal, rl)
+                    self.m.APP_FLAGS["bbb"] = True
+                    line = self.shown(self.nginx(), minimal, rl)
+                    self.assertEqual(wide.index("GET") - line.index("GET"), self.m.SQL_COLUMNS_WIDTH)
+                    self.assertEqual(self.shown(web, minimal, rl).index("message"), line.index("GET"))
+                    header = self.m.column_header(rl, minimal, 40, None, line.index("H1.1"), line)
+                    self.assertNotIn("SQL", header)
+                    self.assertEqual(header.index(self.m.TR("REQUEST")), line.index("GET"))
+                    self.assertEqual(header.index(" OS ") + 1, line.index("LIN"))
+
+    def test_294_refused_robot_keeps_its_tag(self):
+        self.m.APP_FLAGS["bbb"] = True
+        line = self.shown(self.nginx("Mozilla/5.0 (compatible; SemrushBot/7; +http://x)", 403))
+        self.assertIn("[BOT]", line)
+        self.assertGreater(line.index("[BOT]"), line.index("GET"))

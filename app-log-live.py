@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.293.20261218.141943"
+__version__ = "1.294.20261218.142016"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2151,6 +2151,14 @@ PROGRAM_WIDTH = 4           # 1.287: "bbb" takes the width of "http" and "odoo"
 LEVEL_SHORT = {"CRITICAL": "CRIT", "DEBUG": "DBUG", "ERROR": "ERR", "WARNING": "WARN"}      # 1.123: INFO stays INFO; the names of the logs are unchanged
 SIZE_WIDTH = 4              # 1.121: width of the size column: at most 4 characters ("-" for Odoo; 9999, then 2.9k, 600k, 4.5M)
 NUMBERS_BLOCK_WIDTH = 38   # (1.146: 2 characters less, the two time columns are 5 wide; 1.133: 4 characters more for the OS column before the GET; 1.123: the protocol is shown as "H1.1") # "H1.1 200    -    21  0.011  0.054  ": from the start of the numbers block to the "GET / POST" (see aligned_request)
+SQL_COLUMNS_WIDTH = 17     # 1.294: SQL (4), SQL s (5), PY s (5) and their separators: left out on BigBlueButton, whose lines never have these figures
+
+
+def numbers_width():
+    """1.294: width of the numbers block, with or without the SQL and Python columns."""
+    return NUMBERS_BLOCK_WIDTH - (SQL_COLUMNS_WIDTH if APP_FLAGS["bbb"] else 0)
+
+
 COLUMN_WIDTH = 18        # "CC xxx.xxx.xxx.xxx": country code, space, longest IPv4 address (without brackets or comma)
 
 
@@ -2278,7 +2286,11 @@ def column_header(request_length=False, minimal=False, width=COLUMN_WIDTH, colum
         plain = sample_plain
     if start is None:
         start = sample_start
-    labels = [(0, "HTTP"), (5, "STA"), (9, "SIZE"), (14, "SQL"), (19, "SQL s"), (25, "PY s")]
+    labels = [(0, "HTTP"), (5, "STA"), (9, "SIZE")]
+    if APP_FLAGS["bbb"]:                                    # 1.294: the sample is an Odoo line, which keeps its columns
+        os_at, get_at = os_at - SQL_COLUMNS_WIDTH, get_at - SQL_COLUMNS_WIDTH
+    else:
+        labels += [(14, "SQL"), (19, "SQL s"), (25, "PY s")]
     if request_length:
         labels.append((os_at - 6, "RL"))
     labels += [(os_at, "OS"), (get_at, TR("REQUEST"))]
@@ -2648,6 +2660,9 @@ class Formatting:
             numbers = [" " * 4, " " * 5, " " * 5]                  # 1.146: the time columns are 5 wide
         if code == "403" and agent and BOT_BLOCKED_UA_RE.search(agent.group(1)):      # 1.134: a robot refused by policy: [BOT] in the transfer-time column
             numbers[2] = color_code(STYLES["debug"], "[BOT]".rjust(5))          # 1.147: 5 columns (was 6: the rest of the line moved by one character)
+        bot_tag = ""
+        if APP_FLAGS["bbb"]:                                        # 1.294: no SQL nor Python column: [BOT] goes to the end of the line
+            bot_tag, numbers = (" " + numbers[2] if numbers[2].strip() else ""), []
         block = " ".join([short_http(http).ljust(4), token(3, code, 3), token(4, size_text(size), SIZE_WIDTH)] + numbers)
         os_name = os_code(agent.group(1) if agent else "")                         # 1.133: OS of the client, 3 characters before the GET
         os_column = color_code(OS_COLORS[os_name], os_name) if os_name in OS_COLORS else os_name      # 1.136: LIN green, AND cyan
@@ -2689,7 +2704,7 @@ class Formatting:
         tag = sitemap_tag(code, m.group(1).split(" ", 1)[-1], local_probe(text, m.group(1).split(" ", 1)[-1]), self.preview_of(code), local_text_request(text))   # 1.144: the sitemap tag of a 404 goes at the END of the line
         head = before + block + "   " + rl_column + os_column + " " + request_data
         stop = NGINX_TAB_STOP - display_width(head) % NGINX_TAB_STOP          # 1.183: a tab before the referer: spaces up to the next tab stop (1 to 8)
-        return head + " " * stop + tail.lstrip(" ") + tag
+        return head + " " * stop + tail.lstrip(" ") + bot_tag + tag
 
     def preview_of(self, code):
         """1.206: True when the line being formatted is a 404 step of a link preview walk (link_preview)."""
@@ -2827,7 +2842,7 @@ class Formatting:
             else:
                 # Odoo message that is NOT a request: its text starts at the column of the "GET / POST" of requests (after the numbers block), never
                 # above the number columns. "database logger" is padded up to that column (never truncated: a longer logger overflows).
-                target = ((0 if self.minimal else len("base werkzeug") + 1) + NAME_WIDTH + NUMBERS_BLOCK_WIDTH + (RL_WIDTH + 1 if self.request_length else 0)
+                target = ((0 if self.minimal else len("base werkzeug") + 1) + NAME_WIDTH + numbers_width() + (RL_WIDTH + 1 if self.request_length else 0)
                           )
                 header.append(" ".join(shown_fields) + " " * max(0, target - 1 - len(" ".join(field_list))))     # padding from the plain text (colours take no column)
         start = " ".join(header) + " " if header else ""

@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.294.20261218.142016 - BigBlueButton: no empty SQL and Python columns
+
+- Title: the columns SQL, SQL s and PY s are left out on a BigBlueButton server.
+- Reason: improvement accepted by the administrator on 2026-12-18: these columns are always empty there, and the URLs lack room.
+- Changes: app-log-live.py: SQL_COLUMNS_WIDTH (17), numbers_width(); aligned_nginx_request(), format_value() and column_header(). nginx-tools-tests/test_app_log_live.py: class AppLogLive294.
+- Bugs fixed: none.
+- Guards and edge cases: the tag [BOT] of a refused robot, shown in the PY s column, goes to the end of the line; the header stays above its columns, with or without --min and --request-length; Odoo lines are unchanged.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.293.20261218.141943 - BigBlueButton: meetings and participants in the status bar
 
 - Title: the status bar of a BigBlueButton server shows the running meetings, their participants and their name.
