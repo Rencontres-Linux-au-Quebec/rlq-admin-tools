@@ -3198,6 +3198,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.287.20261218.114532 - BigBlueButton lines in columns, date according to --status-header
+
+- Title: on a BigBlueButton server, the lines of bbb-web.log are shown in the same columns as the nginx lines, and their date follows --status-header.
+- Reason: request of the administrator on 2026-12-18, with an extract of bbb3: the nginx lines were in columns ("11:38:44.00 http INFO ..."), the bbb-web lines were shown raw ("2026-12-18T11:39:06.142-05:00 DEBUG o.b.web..."), with their date although STATUS_HEADER asks for the time only.
+- Changes:
+  - app-log-live.py: BBB_WEB_RE reads "TIME LEVEL LOGGER - TEXT"; Line._analyze_bbb() fills the time, the program ("bbb"), the level, the logger and the text; Line.set_time() is shared with the journal lines.
+  - Formatting.format_value(): "bbb" is padded to 4 characters, the logger is in the name column, the text starts in the REQUEST column; the rest of a Java trace is placed under the text of its first line, in red after an error.
+  - LiveHistory.observe(): an error of bbb-web is recorded as "BigBlueButton error", not "Odoo error" (lang/app-log-live.fr.po).
+  - nginx-tools-tests/test_app_log_live.py: class AppLogLive287.
+- Bugs fixed:
+  - symptom: raw bbb-web lines, date always shown. Diagnosis: the header of these lines was not recognized (no host, no program, offset "-05:00", milliseconds), so the whole line was treated as free text. Fix: the header is read into the same fields as the other lines.
+  - the ERROR lines of bbb-web had no level, so they were not counted in "log errors" nor in the health. They are now.
+- Guards and edge cases: an address in a bbb-web message stays in the text (it is not a client); offset "Z" accepted; WARN, TRACE and FATAL become WARNING, DEBUG and CRITICAL; a line with an invalid date or another form is shown as before. The Odoo and nginx lines are unchanged. --since and --until now apply to the bbb-web lines by their own time.
+- Checks performed: see the pull request.
+- Action required: none. STATUS_HEADER=yes (or the B key) hides the date of all the lines.
+
 ### 1.286.20261218.074108 - Quit with Ctrl-C: no false watchdog alarm during the question
 
 - Title: while the "Quit ?" question is open (Ctrl-C), the watchdog no longer reports a blocked display loop.

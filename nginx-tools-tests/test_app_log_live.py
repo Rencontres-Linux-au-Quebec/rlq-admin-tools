@@ -6817,3 +6817,71 @@ class AppLogLive217(unittest.TestCase):
         o.close()
         self.assertTrue(os.path.islink(o.current_link_path()))
         self.assertTrue(os.path.exists(o.current_link_path()))
+
+
+class AppLogLive287(unittest.TestCase):
+    """1.287: the lines of bbb-web (BigBlueButton) are shown in the same columns as the nginx lines, and their date follows --status-header."""
+    NGINX = ('2026-12-18T11:38:44.000000-0500 bbb http: 198.51.100.7 - - "GET /api/v1/env.json HTTP/1.1" 304 0 "-" '
+             '"Mozilla/5.0 (X11; Linux x86_64) Firefox/162.0"')
+    BBB = ["2026-12-18T11:39:06.142-05:00 DEBUG o.b.web.controllers.ApiController - ApiController#isMeetingRunning",
+           "2026-12-18T11:39:06.898-05:00 WARN  o.bigbluebutton.api.MeetingService - Structure mismatched, ignoring initial content for shared notes.",
+           "2026-12-18T11:39:08.451-05:00 INFO  o.bigbluebutton.api.MeetingService -  --analytics-- data={}",
+           "2026-12-18T11:39:09.000-05:00 ERROR o.b.p.DocumentConversionServiceImp - Conversion failed"]
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("live_287", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def shown(self, form, raw, renderings=None):
+        return ANSI.sub("", form.format_value(self.m.Line(raw), renderings or {}, False))
+
+    def test_287_same_columns_as_nginx(self):
+        for minimal in (True, False):
+            for status_header in (True, False):
+                with self.subTest(minimal=minimal, status_header=status_header):
+                    form = self.m.Formatting(minimal, 40, 5.0, status_header)
+                    host = os.uname().nodename
+                    reference = self.shown(form, self.NGINX.replace(" bbb http", f" {host} http"))
+                    for raw, level in zip(self.BBB, ("DBUG", "WARN", "INFO", " ERR")):
+                        line = self.shown(form, raw)
+                        text = raw.split(" - ", 1)[1].strip()
+                        self.assertEqual(line.index(level), reference.index("INFO"), line)
+                        self.assertEqual(line.index(text) - (1 if "analytics" in text else 0), reference.index("GET"), line)
+
+    def test_287_date_follows_status_header(self):
+        for raw in self.BBB:
+            self.assertRegex(self.shown(self.m.Formatting(True, 40, 5.0, True), raw), r"^11:39:0\d\.\d\d bbb ")
+            self.assertRegex(self.shown(self.m.Formatting(True, 40, 5.0, False), raw), r"^2026-12-18 11:39:0\d\.\d\d \S+ bbb ")
+
+    def test_287_fields_and_time_zones(self):
+        line = self.m.Line(self.BBB[0])
+        self.assertEqual((line.level, line.database, line.logger), ("DEBUG", "bbb-web", "o.b.web.controllers.ApiController"))
+        self.assertEqual(line.ts_txt, "2026-12-18 11:39:06.14")
+        self.assertEqual(self.m.Line(self.BBB[0].replace("11:39:06.142-05:00", "16:39:06.142Z")).instant, line.instant)
+        self.assertEqual(self.m.Line(self.BBB[1]).level, "WARNING")
+        bad = "2026-13-45T11:39:06.142-05:00 INFO  a.B - text"
+        self.assertEqual((self.m.Line(bad).level, self.m.Line(bad).text), (None, bad))
+
+    def test_287_address_of_a_message_is_not_a_client(self):
+        raw = "2026-12-18T11:39:07.131-05:00 INFO  o.b.a.s.i.BaseUrlRedirectValidator - URL resolved to 198.51.100.7"
+        form = self.m.Formatting(True, 40, 5.0, True)
+        line = self.shown(form, raw, {"198.51.100.7": ("198.51.100.7", ["CA", "198.51.100.7"], True, None)})
+        self.assertEqual(line.count("198.51.100.7"), 1, line)
+        self.assertGreater(line.index("198.51.100.7"), line.index("URL resolved"))
+
+    def test_287_java_trace_under_the_message(self):
+        form = self.m.Formatting(True, 40, 5.0, True)
+        first = self.shown(form, self.BBB[3])
+        self.shown(form, self.NGINX)                                  # a request between the error and its trace changes nothing
+        trace = self.shown(form, "java.lang.NullPointerException: x")
+        self.assertEqual(trace.index("java.lang"), first.index("Conversion failed"))
+        self.assertEqual(self.shown(self.m.Formatting(True, 40, 5.0, True), "free text"), "free text")      # no bbb-web line before: unchanged
+
+    def test_287_errors_are_seen(self):
+        self.assertTrue(self.m.is_error_line(self.m.Line(self.BBB[3])))
+        bar = self.m.StatusBar()
+        for raw in self.BBB:
+            bar.observe(self.m.Line(raw), None, 5.0)
+        self.assertEqual(bar.odoo_err, 1)
