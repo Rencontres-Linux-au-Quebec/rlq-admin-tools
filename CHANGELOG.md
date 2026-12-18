@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.300.20261218.155348 - BigBlueButton: meetings and SQL activity always up to date
+
+- Title: the meetings and the SQL activity of BigBlueButton are read in the background, every 15 s.
+- Reason: extract of bbb3 of 2026-12-18 (15:03 to 15:51): the first status bar had no meeting, and the next ones, about 30 minutes apart, could only show the result of the read started by the bar before.
+- Changes: app-log-live.py: _sql_activity_loop(), started once by sql_activity() at the start of the display; SQL_ACTIVITY_TTL is 60 s without root. nginx-tools-tests/test_app_log_live.py: class AppLogLive300.
+- Bugs fixed: symptom: number of meetings and participants possibly out of date by half an hour on a quiet server. Diagnosis (1.291, 1.293): a read was only started by the display, which shows the result of the previous read. Fix: a thread reads on its own.
+- Guards and edge cases: one thread only, never on an Odoo server; after a failed read, the next try is 10 minutes later; an unexpected error never stops the program.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.299.20261218.155341 - Aliases in colour
 
 - Title: the short forms of --domain-alias and --url-alias are shown in colour.

@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.299.20261218.155341"
+__version__ = "1.300.20261218.155348"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7505,7 +7505,7 @@ def firewall_down_since():
 
 # --- 1.291: PostgreSQL activity of BigBlueButton. Its log lines give no SQL figure (Odoo writes them, bbb-web and nginx do not), so the counters of
 # PostgreSQL itself are read: pg_stat_database counts TRANSACTIONS, not statements (one transaction may hold several statements).
-SQL_ACTIVITY_TTL = 15                                  # seconds between two reads
+SQL_ACTIVITY_TTL = 15 if os.geteuid() == 0 else 60     # seconds between two reads (1.300: 60 without root: each "sudo" writes a line in auth.log)
 SQL_ACTIVITY_RETRY = 600                               # seconds before a new try after a failed read (no right, no psql): never a "sudo" failure logged every 15 s
 SQL_ACTIVITY_QUERY = ("SELECT sum(xact_commit + xact_rollback), sum(numbackends), (SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND pid <> pg_backend_pid()), "
                       "sum(blks_hit), sum(blks_read) FROM pg_stat_database WHERE datname NOT IN ('postgres', 'template0', 'template1')")
@@ -7516,7 +7516,7 @@ MEETINGS_QUERY = ("SELECT coalesce(json_agg(json_build_array(x.name, x.n) ORDER 
                   "WHERE m.\"endedAt\" IS NULL AND m.\"isBreakout\" IS NOT TRUE GROUP BY m.\"meetingId\", m.\"name\") x")
 MEETING_NAME_MAX = 30                                  # characters of a meeting name in the status bar
 MEETINGS_SHOWN = 3                                     # meetings named in the status bar
-_SQL_ACTIVITY = {"meetings": None, "lock": threading.Lock(), "busy": False, "next": 0.0, "last": None, "value": None, "failed": False}
+_SQL_ACTIVITY = {"meetings": None, "lock": threading.Lock(), "running": False, "next": 0.0, "last": None, "value": None, "failed": False}
 
 
 def postgres_command(cmd):
@@ -7572,7 +7572,7 @@ def _refresh_sql_activity():
             _SQL_ACTIVITY["meetings"] = meetings
             now, last, value = time.time(), _SQL_ACTIVITY["last"], _SQL_ACTIVITY["value"]
             if counters is None:
-                _SQL_ACTIVITY.update(busy=False, failed=True, last=None, next=now + SQL_ACTIVITY_RETRY, value=None)
+                _SQL_ACTIVITY.update(failed=True, last=None, next=now + SQL_ACTIVITY_RETRY, value=None)
             else:
                 rate = None
                 count = value["count"] if value else 0
@@ -7580,18 +7580,30 @@ def _refresh_sql_activity():
                     rate = (counters[0] - last[1][0]) / (now - last[0])
                     count += counters[0] - last[1][0]
                 blocks = counters[3] + counters[4]
-                _SQL_ACTIVITY.update(busy=False, failed=False, last=(now, counters), next=now + SQL_ACTIVITY_TTL, value={
+                _SQL_ACTIVITY.update(failed=False, last=(now, counters), next=now + SQL_ACTIVITY_TTL, value={
                     "rate": rate, "count": count, "connections": counters[1], "active": counters[2], "cache": 100.0 * counters[3] / blocks if blocks else None})
 
 
+def _sql_activity_loop():
+    """1.300: background thread: reads again when it is due, whether or not something is displayed."""
+    while True:
+        try:
+            _refresh_sql_activity()
+        except Exception:                                # noqa: BLE001 - decoration: never stops the program, tried again later
+            with _SQL_ACTIVITY["lock"]:
+                _SQL_ACTIVITY["next"] = time.time() + SQL_ACTIVITY_RETRY
+        time.sleep(max(1.0, _SQL_ACTIVITY["next"] - time.time()))
+
+
 def sql_activity():
-    """1.291: the last activity read on a BigBlueButton server (None: not read yet, or not readable); a new read starts every SQL_ACTIVITY_TTL seconds."""
+    """1.291: the last activity read on a BigBlueButton server (None: not read yet, or not readable). 1.300: the first call starts the thread that
+    reads it every SQL_ACTIVITY_TTL seconds; before, a read was only started by the display, which then showed the result of the previous one."""
     if not APP_FLAGS["bbb"]:
         return None
     with _SQL_ACTIVITY["lock"]:
-        if not _SQL_ACTIVITY["busy"] and time.time() >= _SQL_ACTIVITY["next"]:
-            _SQL_ACTIVITY["busy"] = True
-            threading.Thread(target=_refresh_sql_activity, daemon=True).start()
+        if not _SQL_ACTIVITY["running"] and time.time() >= _SQL_ACTIVITY["next"]:
+            _SQL_ACTIVITY["running"] = True
+            threading.Thread(target=_sql_activity_loop, daemon=True, name="sql-activity").start()
         return _SQL_ACTIVITY["value"]
 
 
@@ -9618,6 +9630,7 @@ def follow(cmd, people, resolver, options, output):
         output.write(shown + "\n", stream=True, underline=underline, wide=wide_state["on"])       # 1.91: one line out of N underlined
 
     started_at = time.time()                              # 1.292
+    sql_activity()                                        # 1.300: BigBlueButton: read from the start, so that the first status bar has it
 
     def emit(L, renderings, benign=False, inputs=None):
         """Writes the line (if --only / --suspect keep it), with the [banned: …] label of its address and counting it for the summary.

@@ -7329,3 +7329,29 @@ class AppLogLive299(unittest.TestCase):
         self.assertEqual(self.m.tint_aliases("/rooms/RL10 INDEX"), "/rooms/RL10 INDEX")
         self.m.COLOR = False
         self.assertEqual(self.m.tint_aliases("/rooms/RL1 EX"), "/rooms/RL1 EX")
+
+
+class AppLogLive300(unittest.TestCase):
+    """1.300: the SQL activity and the meetings of BigBlueButton are read in the background, not only when the status bar is shown."""
+    def test_300_read_again_without_any_display(self):
+        spec = importlib.util.spec_from_file_location("live_300", script_path("app-log-live.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        reads = []
+
+        def lancer(cmd, delay=10):
+            if "bbb_graphql" in cmd:
+                return 0, f'[["A", {len(reads)}]]'
+            reads.append(time.time())
+            return 0, f"{100 * len(reads)}|1|0|1|0"
+        m.lancer, m.SQL_ACTIVITY_TTL = lancer, 0
+        self.assertIsNone(m.sql_activity())                         # not a BigBlueButton server: nothing
+        self.assertFalse(m._SQL_ACTIVITY["running"])
+        m.APP_FLAGS["bbb"] = True
+        m.sql_activity()                                            # one call only
+        end = time.time() + 15
+        while len(reads) < 3 and time.time() < end:
+            time.sleep(0.1)
+        self.assertGreaterEqual(len(reads), 3)
+        self.assertGreaterEqual(m._SQL_ACTIVITY["meetings"][0][1], 2)
+        self.assertGreater(m._SQL_ACTIVITY["value"]["rate"], 0)
