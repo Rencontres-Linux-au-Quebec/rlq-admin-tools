@@ -4146,3 +4146,10 @@ msgstr "participants"
 # 1.297: --url-alias
 msgid "Show a SHORT path instead of PATH in the URLs (/rooms/abc-def/join=/rooms/R1), whole segments, also inside a longer path; several separated by a comma, repeatable; display only, the logs are unchanged (also URL_ALIAS of the configuration)"
 msgstr "Affiche un chemin COURT à la place du CHEMIN dans les URL (/rooms/abc-def/join=/rooms/R1), par segments entiers, aussi dans un chemin plus long ; plusieurs séparés par une virgule, répétable ; affichage seulement, les journaux ne changent pas (aussi URL_ALIAS de la configuration)"
+
+# 1.298: visitors hidden by HAProxy
+msgid "visitor hidden by HAProxy"
+msgstr "visiteur masqué par HAProxy"
+
+msgid "Refused requests (400) of visitors hidden by HAProxy: {n}, real address in the log of HAProxy"
+msgstr "Requêtes refusées (400) de visiteurs masqués par HAProxy : {n}, vraie adresse dans le journal de HAProxy"

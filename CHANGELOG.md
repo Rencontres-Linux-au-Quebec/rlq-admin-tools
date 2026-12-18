@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.298.20261218.144720 - BigBlueButton: who made the local requests
+
+- Title: on a BigBlueButton server, the program that made a local request is named, and a visitor shown as 127.0.0.1 is no longer taken for this server.
+- Reason: question of the administrator on 2026-12-18: who asked "/..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd" from 127.0.0.1? Can the program be shown?
+- Changes: app-log-live.py: BBB_LOCAL_PROGRAMS, masked_client(), local_name(); the name column shows nginx-log-audit.sh (/sitemap.xml), bbb-conf (/bigbluebutton/api, /default.pdf), nginx-hardening.sh, app-health-check.py or "visitor hidden by HAProxy"; Stats.masked and a line in the dashboard; StatusBar.observe(); LiveHistory.observe(). lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive298.
+- Bugs fixed: symptom: an attack of a visitor was shown as "this server" and the dashboard attributed it to app-health-check.py. Diagnosis: no program of this repository sends this URL. nginx refuses it (400) while it reads the first line, before it reads the headers and applies the address given by HAProxy (PROXY protocol): it logs 127.0.0.1, without User-Agent nor referer. Fix: such a line is counted as a refused attack, with no address.
+- Guards and edge cases: BigBlueButton only, and only with 127.0.0.1, code 400, no User-Agent and no referer; 127.0.0.1 is never proposed for a ban; the names are for the display: a copied User-Agent never hides an attack.
+- Checks performed: see the pull request.
+- Action required: none. The real address is in the log of HAProxy, at the same time.
+
 ### 1.297.20261218.144621 - Short path in the URLs (--url-alias, URL_ALIAS)
 
 - Title: a short path is shown instead of a path in the URLs.

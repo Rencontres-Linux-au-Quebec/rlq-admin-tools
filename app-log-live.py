@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.297.20261218.144621"
+__version__ = "1.298.20261218.144720"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1760,6 +1760,33 @@ def local_program(text, warmup=False):
         if pattern.search(text):
             return name
     return None
+
+
+# 1.298: other requests of this server on BigBlueButton, named in the display ONLY (never a reason to ignore a request: a User-Agent can be copied).
+# nginx-hardening.sh: the browser of its HSTS check, and "curl -I" of the home page; nginx-log-audit.sh: the sitemap; bbb-conf --check: its API and default.pdf.
+BBB_LOCAL_PROGRAMS = [(re.compile(r'" "[^"]*app-health-check/'), "app-health-check.py"),
+                      (re.compile(r'"GET /sitemap\.xml HTTP[^"]*" \d{3} \S+ "-" "curl/'), "nginx-log-audit.sh"),
+                      (re.compile(r'"GET /(?:bigbluebutton/api|default\.pdf) HTTP[^"]*" \d{3} \S+ "-" "curl/'), "bbb-conf"),
+                      (re.compile(r'"HEAD / HTTP[^"]*" \d{3} \S+ "-" "curl/|"Mozilla/5\.0 \(X11; Linux x86_64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) Chrome/131\.0\.0\.0 Safari/537\.36"'),
+                       "nginx-hardening.sh")]
+# 1.298: a request that nginx refuses while it reads its first line (400: "/../" above the root...) has no header read yet, so neither User-Agent nor referer,
+# and the address given by HAProxy (PROXY protocol) is not applied yet: the log shows 127.0.0.1, the address of HAProxy. It is a VISITOR, not this server.
+MASKED_CLIENT_RE = re.compile(r'" 400 \S+ "-" "-"')
+
+
+def masked_client(text):
+    """1.298: True for a refused request whose real address is hidden behind HAProxy (BigBlueButton only)."""
+    return APP_FLAGS["bbb"] and bool(MASKED_CLIENT_RE.search(text or "")) and local_text_request(text)
+
+
+def local_name(text, warmup=False):
+    """1.298: the name shown for a request of this server: the program that made it, "HAProxy" when the visitor is hidden, or None."""
+    if masked_client(text):
+        return TR("visitor hidden by HAProxy")
+    name = local_program(text, warmup)
+    if name is None and APP_FLAGS["bbb"]:
+        name = next((program for pattern, program in BBB_LOCAL_PROGRAMS if pattern.search(text)), None)
+    return name
 
 
 class WarmupSummary:
@@ -5895,6 +5922,7 @@ class Stats:
         self.preview_404 = Counter()              # 1.206: 404 of a link preview walk (Telegram... while a link is erased in a draft): neither an attack nor in the health
         self.disabled_404 = Counter()             # 1.143: 404 on a path refused on purpose (--disable-uri): not counted in the health
         self.ip_not_found = {}                                                   # address -> set of the DIFFERENT pages it requested in 404 (probe sweep)
+        self.masked = Counter()                           # 1.298: requests refused (400) of visitors hidden by HAProxy
         self.probes = Counter()                           # "suspicious" URLs requested by THIS server itself (health probes): counted apart, never to ban
         self.broken_link_404 = Counter()                  # 1.269: 404 of a link of the site with a pasted <a> tag: to fix on the site, never a scan
         self.browser_404 = Counter()                      # 1.208: 404 of a browser of Odoo in normal use (BROWSER_404_RE, Referer of the site): never a probe sweep
@@ -6236,6 +6264,12 @@ class Stats:
         elif ip != "?" and self.names[ip] != ip:                                   # identified: a name, not the bare address (kept in step with --dns-max)
             self.by_name[self.names[ip]] += 1
         url, code = r.group(1), int(r.group(2))
+        if masked_client(L.text):                                       # 1.298: neither this server nor an address to ban
+            self.masked[url] += 1
+            self.statuses[code // 100] += 1
+            self.errors[4][url] += 1
+            self.http_errors.append((L.instant or time.time(), code, url, "?"))
+            return
         preview = link_preview(L)                                       # 1.206: every request line is observed (the walk compares it with the next ones)
         if ROBOTS_FILES_RE.match(url.split("?", 1)[0]):
             self.robots_ips.add(ip)
@@ -6698,6 +6732,9 @@ class Stats:
         if self.reco_age_h is not None and self.reco_age_h > 48:             # 1.169: the automatic monitoring has stopped (its timer, or an error)
             indicator(1, TR("Automatic monitoring (web-monitor.py): last run {h} h ago").format(h=f"{self.reco_age_h:.0f}"),
                       [TR("its timer may be stopped or failing: systemctl list-timers 'web-monitor*' ; journalctl -u 'web-monitor*' -n 30")], (1, 2), 1)
+        if self.masked:                                                      # 1.298
+            lines.append("  " + color_code(STYLES["debug"], "ℹ " + TR("Refused requests (400) of visitors hidden by HAProxy: {n}, real address in the log of HAProxy").format(n=sum(self.masked.values()))
+                                           + f": {self.top(self.masked, 3)}"))
         if self.probes:
             lines.append("  " + color_code(STYLES["debug"], f"ℹ Probes from this server: {sum(self.probes.values())} local requests (app-health-check.py) ignored as suspicious — {self.top(self.probes, 3)}"))
         if self.local_tests:                                                 # 1.207
@@ -7171,7 +7208,9 @@ class LiveHistory:
             url, code = request.group(1), int(request.group(2))
             # 1.221: our own probes are not attacks: loopback, and the User-Agent of our tests (app-health-check.py probes
             # /web/database/manager every hour and expects a refusal; it used to be written as an attack from 127.0.0.1)
-            if ip in ("127.0.0.1", "::1") or OWN_PROBE_UA_RE.search(text) or local_program(text) is not None:
+            if masked_client(text):                                     # 1.298: an attack of a visitor whose address nginx does not know
+                ip = "?"
+            elif ip in ("127.0.0.1", "::1") or OWN_PROBE_UA_RE.search(text) or local_program(text) is not None:
                 return
             if SQLI_RE.search(unquote(url)):
                 self.record("attack", TR("SQL injection attempt"), f"{ip} {url}", key=("sqli", ip), every=3600, when=when)
@@ -8134,6 +8173,8 @@ class StatusBar:
         problem = False
         counted = False                                                 # 1.233: a 4xx that costs points (not a never-listed 404)
         self.current_when = L.instant or time.time()                    # 1.279: the time of the cause, for key *
+        if masked_client(L.text):                                       # 1.298: a refused attack, its address is unknown
+            ip = None
         werk = WERKZEUG_RE.search(L.text or "")
         if werk and werk.group(5):
             self.sql_max = max(self.sql_max, int(werk.group(5)))           # 1.120: the most SQL queries of one request (its "transaction")
@@ -8167,7 +8208,7 @@ class StatusBar:
                     self.login_return[ip] = target
             if 400 <= code < 500 and is_bot_403(L):
                 self.bots403 += 1                                               # 1.130: policy, not an error: no health penalty, no problem address
-            elif 400 <= code < 500 and (ip in self.server or local_text_request(L.text or "")):      # 1.288: or by its public address
+            elif 400 <= code < 500 and not masked_client(L.text) and (ip in self.server or local_text_request(L.text or "")):      # 1.288: or by its public address
                 pass                                                            # 1.173: security test of this server (app-health-check.py): blocked on purpose, no penalty;
                                                                                 # 1.207: any 4xx asked by this server itself (curl, test by hand)
             elif 400 <= code < 500:
@@ -9252,7 +9293,7 @@ def follow(cmd, people, resolver, options, output):
         res = {}
         for ip, (kind_name, text, account) in results.items():
             if kind_name == "server":                      # the local program that makes this request, according to the requested page
-                text = local_program(L.text, during_warmup(L) is not None) or text
+                text = local_name(L.text, during_warmup(L) is not None) or text
             res[ip] = render(kind_name, text, ip, options["keep_ip"], pays.get(ip), resolver.category(ip), account in options["membres"])
             if kind_name == "person":
                 stats.people.add(ip)
@@ -9941,7 +9982,7 @@ def follow(cmd, people, resolver, options, output):
                 except Exception:
                     g, t, account_i = "unknown", i, None
                 if g == "server":
-                    t = local_program(old_one.text, during_warmup(old_one) is not None) or t
+                    t = local_name(old_one.text, during_warmup(old_one) is not None) or t
                 country_future = resolver.country_future(i)
                 try:
                     country_i = country_future.result(timeout=0) if country_future is not None else None

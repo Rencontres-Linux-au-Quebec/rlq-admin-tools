@@ -7250,3 +7250,48 @@ class AppLogLive297(unittest.TestCase):
         for wrong in ("rooms/x=/r", "/rooms/x", "/rooms/x=", "/a b=/c"):
             with self.assertRaises(ValueError):
                 self.m.set_url_aliases([wrong])
+
+
+class AppLogLive298(unittest.TestCase):
+    """1.298: BigBlueButton: the program behind a local request, and the visitors that nginx shows as 127.0.0.1."""
+    MASKED = '"GET /..%2F..%2F..%2Fetc%2Fpasswd HTTP/1.1" 400 150 "-" "-"'
+    CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    def setUp(self):
+        language = unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_LANG": "en"})
+        language.start()
+        self.addCleanup(language.stop)
+        spec = importlib.util.spec_from_file_location("live_298", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.APP_FLAGS["bbb"] = True
+
+    def line(self, request, ip="127.0.0.1"):
+        return self.m.Line(f"2026-12-18T14:06:08.000000-0500 bbb http: {ip} - - {request}")
+
+    def test_298_program_names(self):
+        for request, name in (('"GET /sitemap.xml HTTP/1.1" 406 124 "-" "curl/7.81.0"', "nginx-log-audit.sh"),
+                              ('"GET /bigbluebutton/api HTTP/1.1" 200 379 "-" "curl/7.81.0"', "bbb-conf"), ('"GET /default.pdf HTTP/1.1" 200 42000 "-" "curl/7.81.0"', "bbb-conf"),
+                              ('"HEAD / HTTP/1.1" 302 0 "-" "curl/7.81.0"', "nginx-hardening.sh"), (f'"GET /rooms/x/join HTTP/1.1" 200 2959 "-" "{self.CHROME}"', "nginx-hardening.sh"),
+                              ('"GET /html5client/ HTTP/1.1" 200 7062 "-" "Mozilla/5.0 (verification de BigBlueButton) app-health-check/bbb"', "app-health-check.py"),
+                              ('"GET /other HTTP/1.1" 200 1 "-" "curl/7.81.0"', None), (self.MASKED, "visitor hidden by HAProxy")):
+            with self.subTest(request=request):
+                self.assertEqual(self.m.local_name(self.line(request).text), name)
+        self.assertIsNone(self.m.local_program(self.line(f'"GET /.env HTTP/1.1" 404 1 "-" "{self.CHROME}"').text))      # the names of the display never excuse a request
+
+    def test_298_masked_visitor_is_an_attack_without_address(self):
+        line = self.line(self.MASKED)
+        stats, bar = self.m.Stats(5.0), self.m.StatusBar()
+        stats.server.add("127.0.0.1")
+        bar.server = stats.server
+        stats.ajouter(line, {}, None)
+        bar.observe(line, None, 5.0, "127.0.0.1")
+        self.assertEqual((sum(stats.masked.values()), sum(stats.probes.values()), bar.attack_total()), (1, 0, 1))
+        self.assertEqual((stats.to_ban(), dict(stats.suspect_ips), dict(bar.problems_by_ip)), ([], {}, {}))
+        self.assertIn("hidden by HAProxy: 1", ANSI.sub("", "\n".join(stats.health()[1])))
+
+    def test_298_not_masked(self):
+        for line in (self.line(self.MASKED, "198.51.100.7"), self.line(self.MASKED.replace(" 400 ", " 404 ")), self.line(self.MASKED.replace('"-" "-"', '"-" "curl/8"'))):
+            self.assertFalse(self.m.masked_client(line.text))
+        self.m.APP_FLAGS["bbb"] = False
+        self.assertFalse(self.m.masked_client(self.line(self.MASKED).text))
