@@ -5481,7 +5481,7 @@ attack_droits_rapports() {
         return
     fi
     if [[ ! -d "$dossier_racine" ]]; then
-        echo "  [INFO] $dossier_racine absent : aucun rapport d'attack-daily-report à vérifier (--daily-enable ou --html-odoo)."
+        echo "  [INFO] $dossier_racine absent : aucun rapport d'attack-daily-report à vérifier (--enable-daily ou --html-odoo)."
         return
     fi
     for dossier in "$dossier_racine" "$dossier_racine/hourly"; do

@@ -139,10 +139,10 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `--format FORMAT` | `text`, `csv`, `json` or `html` |
 | `-h, --help` | shows the help |
 | `--hourly` | one row per hour over the last 24 hours, nginx logs only (see "Hourly report") |
-| `--hourly-disable` | stops and removes the automatic hourly report (systemd timer), root needed |
-| `--daily-enable` | installs the systemd timer that writes the HTML page of the day for Odoo every day at 23:59, root needed |
-| `--daily-disable` | stops and removes the daily report timer, root needed |
-| `--hourly-enable` | installs the systemd timer of the hourly report, once an hour, root needed |
+| `--disable-hourly` | stops and removes the automatic hourly report (systemd timer), root needed |
+| `--enable-daily` | installs the systemd timer that writes the HTML page of the day for Odoo every day at 23:59, root needed |
+| `--disable-daily` | stops and removes the daily report timer, root needed |
+| `--enable-hourly` | installs the systemd timer of the hourly report, once an hour, root needed |
 | `--html-odoo` | also writes the HTML page for Odoo in `HTML_DIR`: Settings > RLQ > Attack report (`HTML_ODOO=yes`) |
 | `--lang LANG` | message language: `en` or `fr` |
 | `--menu` | menu of the common operations (if `dialog` is installed) |
@@ -167,14 +167,14 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 The report is produced automatically only if you enable it. Two commands, run as root, manage the systemd timer:
 
 ```bash
-sudo attack-daily-report.py --daily-enable      # installs the timer: one HTML page a day at 23:59
-sudo attack-daily-report.py --hourly-enable     # installs the timer: one report per hour
-sudo attack-daily-report.py --hourly-disable    # stops the timer and removes its unit files
+sudo attack-daily-report.py --enable-daily      # installs the timer: one HTML page a day at 23:59
+sudo attack-daily-report.py --enable-hourly     # installs the timer: one report per hour
+sudo attack-daily-report.py --disable-hourly    # stops the timer and removes its unit files
 ```
 
-`--daily-enable` writes `/etc/systemd/system/attack-daily-report-daily.service` and `.timer` (`OnCalendar=*-*-* 23:59:00`, local time of the machine, `Persistent=true`: a catch-up run at boot if the machine was off). Every evening the service runs `attack-daily-report.py --format html --html-odoo`: the page of the day (from 00:00 to the run) is written in `HTML_DIR`, so Odoo has the full statistics of the day. `--daily-disable` stops the timer and removes both unit files.
+`--enable-daily` writes `/etc/systemd/system/attack-daily-report-daily.service` and `.timer` (`OnCalendar=*-*-* 23:59:00`, local time of the machine, `Persistent=true`: a catch-up run at boot if the machine was off). Every evening the service runs `attack-daily-report.py --format html --html-odoo`: the page of the day (from 00:00 to the run) is written in `HTML_DIR`, so Odoo has the full statistics of the day. `--disable-daily` stops the timer and removes both unit files.
 
-`--hourly-enable` writes `/etc/systemd/system/attack-daily-report-hourly.service` and `.timer`, with the absolute path of the program that runs it, creates the folder `/var/lib/attack-daily-report/hourly` (mode 750), then enables the timer. Every hour, a file `rapport-AAAAMMJJ_HH.html` is added to this folder. `--hourly-disable` stops the timer and removes both unit files; the reports already written are kept. The program does not delete old reports: a rotation is still to be set up.
+`--enable-hourly` writes `/etc/systemd/system/attack-daily-report-hourly.service` and `.timer`, with the absolute path of the program that runs it, creates the folder `/var/lib/attack-daily-report/hourly` (mode 750), then enables the timer. Every hour, a file `rapport-AAAAMMJJ_HH.html` is added to this folder. `--disable-hourly` stops the timer and removes both unit files; the reports already written are kept. The program does not delete old reports: a rotation is still to be set up.
 
 ## Known limits
 
