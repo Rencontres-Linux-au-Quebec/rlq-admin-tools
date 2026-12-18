@@ -1208,6 +1208,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.23.20261217.213556 - attack-daily-report.py: download button and documentation link moved to the Odoo viewer, days in the period
+
+- Title: the save button and the documentation link leave the HTML page, and the metadata of the page gives the number of days of the period.
+- Reason for the request: in the Odoo viewer the page is shown in a sandboxed frame. The link to GitHub failed there ("github.com refuses the connection") and the download was blocked. The period shown by Odoo had no number of days.
+- Detail of the changes: render_html: no more save button and no more documentation line in the page; HTML_SCRIPT: the save script is removed. html_meta: the period is "AAAA-MM-JJ -> AAAA-MM-JJ (N jours)" ("heures" in hourly mode), read by the module rlq_attack_report. Files touched: attack-daily-report.py, nginx-tools-tests/test_attack_daily_report.py (the page has no button and no link; the metadata has the days). The text legend keeps the documentation line.
+- Bugs fixed: symptom: the link to the documentation shows "github.com n'autorise pas la connexion" in Odoo; the download does nothing there. Diagnosis: the link and the script were inside the iframe, which has the sandbox policy of the module (no popups, no downloads, no navigation to other sites). Fix: the button and the link are provided by the Odoo viewer, outside the frame (rlq_attack_report).
+- Safeguards and edge cases: a report opened as a plain file keeps its tables, tooltips and legend, without the button. The hourly metadata counts hours.
+- Checks performed: test_attack_daily_report: all OK (90 tests).
+- Action required from the user: regenerate the reports to see the new period. The button and the link are in the Odoo module (rlq-odoo-addons, version 18.0.1.5.0) that must be updated.
+
 ### 0.22.20261217.210937 - attack-daily-report.py: save button, documentation link, period days, no localhost probes
 
 - Title: the HTML report gets a save button, a link to the full documentation, the number of days of the period, and no localhost probes.
