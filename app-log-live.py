@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.292.20261218.141907"
+__version__ = "1.293.20261218.141943"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6481,6 +6481,9 @@ class Stats:
         sql_line = sql_activity_line() if APP_FLAGS["bbb"] else None      # 1.291
         if sql_line:
             indicator(0, sql_line)
+        meetings_line = "".join(text for text, _ in meetings_pieces()) if APP_FLAGS["bbb"] else ""      # 1.293
+        if meetings_line:
+            indicator(0, "BigBlueButton: " + meetings_line)
         fw_since = firewall_down_since()                        # 1.237: a firewall that is not active is a problem (red), since when
         if fw_since is not None:
             indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
@@ -7379,7 +7382,14 @@ SQL_ACTIVITY_TTL = 15                                  # seconds between two rea
 SQL_ACTIVITY_RETRY = 600                               # seconds before a new try after a failed read (no right, no psql): never a "sudo" failure logged every 15 s
 SQL_ACTIVITY_QUERY = ("SELECT sum(xact_commit + xact_rollback), sum(numbackends), (SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND pid <> pg_backend_pid()), "
                       "sum(blks_hit), sum(blks_read) FROM pg_stat_database WHERE datname NOT IN ('postgres', 'template0', 'template1')")
-_SQL_ACTIVITY = {"lock": threading.Lock(), "busy": False, "next": 0.0, "last": None, "value": None, "failed": False}
+# 1.293: the running meetings of BigBlueButton 3 (database bbb_graphql, tables "meeting" and "user" of bbb-graphql-server/bbb_schema.sql): name, participants.
+# Breakout rooms are left out (their participants come from the main room), so are the bots (recording, transcription).
+MEETINGS_QUERY = ("SELECT coalesce(json_agg(json_build_array(x.name, x.n) ORDER BY x.n DESC, x.name), '[]') FROM (SELECT m.\"name\" AS name, count(u.\"userId\") AS n "
+                  "FROM \"meeting\" m LEFT JOIN \"user\" u ON u.\"meetingId\" = m.\"meetingId\" AND u.\"currentlyInMeeting\" AND u.\"bot\" IS NOT TRUE "
+                  "WHERE m.\"endedAt\" IS NULL AND m.\"isBreakout\" IS NOT TRUE GROUP BY m.\"meetingId\", m.\"name\") x")
+MEETING_NAME_MAX = 30                                  # characters of a meeting name in the status bar
+MEETINGS_SHOWN = 3                                     # meetings named in the status bar
+_SQL_ACTIVITY = {"meetings": None, "lock": threading.Lock(), "busy": False, "next": 0.0, "last": None, "value": None, "failed": False}
 
 
 def postgres_command(cmd):
@@ -7401,13 +7411,38 @@ def read_sql_activity():
     return fields if code == 0 and len(fields) == 5 else None
 
 
+def read_meetings():
+    """1.293: [(name, participants)] of the running meetings, the largest first; None when they cannot be read (another version of BigBlueButton, no right)."""
+    code, output = lancer(postgres_command(["psql", "-X", "-d", "bbb_graphql", "-tA", "-c", MEETINGS_QUERY]), 10)
+    if code != 0:
+        return None
+    try:
+        # the name is typed by a user: no control character may reach the terminal
+        return [("".join(c if c.isprintable() else " " for c in str(name or "?")), int(n)) for name, n in json.loads(output)]
+    except (ValueError, TypeError):
+        return None
+
+
+def meetings_pieces():
+    """1.293: pieces of the status bar: "meetings=1 · participants=7 (Name)", with the participants of each one when there are several; [] when unknown."""
+    with _SQL_ACTIVITY["lock"]:
+        meetings = _SQL_ACTIVITY["meetings"]
+    if meetings is None:
+        return []
+    short = [(name if len(name) <= MEETING_NAME_MAX else name[:MEETING_NAME_MAX - 1] + "…", n) for name, n in meetings[:MEETINGS_SHOWN]]
+    names = ", ".join(name + (f" {n}" if len(meetings) > 1 else "") for name, n in short) + (f", +{len(meetings) - len(short)}" if len(meetings) > len(short) else "")
+    return [(TR("meetings") + f"={len(meetings)}", None)] + ([(" · " + TR("participants") + f"={sum(n for _, n in meetings)} ({names})", None)] if meetings else [])
+
+
 def _refresh_sql_activity():
     """1.291: reads the counters (in a thread); the rate is the difference between two reads, the count is added since the start of this program."""
-    counters = None
+    counters = meetings = None
     try:
         counters = read_sql_activity()
+        meetings = read_meetings() if counters is not None else None
     finally:
         with _SQL_ACTIVITY["lock"]:
+            _SQL_ACTIVITY["meetings"] = meetings
             now, last, value = time.time(), _SQL_ACTIVITY["last"], _SQL_ACTIVITY["value"]
             if counters is None:
                 _SQL_ACTIVITY.update(busy=False, failed=True, last=None, next=now + SQL_ACTIVITY_RETRY, value=None)
@@ -8135,6 +8170,7 @@ class StatusBar:
         groups = [
             [(TR("health state") + "=", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
             ([(TR("site activity") + "=", None), (f"{activity} %", criticite(activity, 34, 67))] if activity is not None else []),     # 1.278: green below 34 %, yellow below 67 %, red beyond (as the dashboard line)
+            meetings_pieces() if APP_FLAGS["bbb"] else [],     # 1.293
             [(TR("to fix") + "=", None), (f"{self.to_fix()}", criticite(self.to_fix(), 1, 10))],     # 1.254: no points, see to_fix()
             [(TR("attacks") + "=", None), (f"{self.attack_total()}", criticite(self.attack_total(), 1, 10)),
              (" (" + ", ".join(f"{TR(ATTACK_SHORT[kind])}={count}" for kind, count in self.attack_counts()) + ")", None)],     # 1.256: requests, sub-counts in brackets
@@ -8155,7 +8191,8 @@ class StatusBar:
             groups.append([(TR("conflicts in a page") + "=", None), (f"{self.hidden_conflicts}", None)])
         if users is not None:
             groups.append([(TR("Odoo users") + "=", None), (f"{users}", None)])
-        groups.append([(TR("per port") + "=", None), ((" · ".join(f"{p}={n}" for p, n in sorted(self.ports.items())) if self.ports else TR("no port data")), None)])      # 1.121
+        if self.ports or not APP_FLAGS["bbb"]:                # 1.293: never a port in the log of BigBlueButton
+            groups.append([(TR("per port") + "=", None), ((" · ".join(f"{p}={n}" for p, n in sorted(self.ports.items())) if self.ports else TR("no port data")), None)])      # 1.121
         if ssh is not None:
             groups.append([(TR("SSH") + f"={ssh}", None)])
         if who is not None:                                   # 1.162: the accounts listed by who (SSH, console, tmux...), whatever the way in

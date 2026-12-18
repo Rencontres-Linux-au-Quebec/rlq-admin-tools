@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.293.20261218.141943 - BigBlueButton: meetings and participants in the status bar
+
+- Title: the status bar of a BigBlueButton server shows the running meetings, their participants and their name.
+- Reason: improvement accepted by the administrator on 2026-12-18; "per port=no port data" was always empty on BigBlueButton.
+- Changes: app-log-live.py: read_meetings() reads the tables "meeting" and "user" of the database bbb_graphql (BigBlueButton 3) with the SQL activity, every 15 s; meetings_pieces(); the same text in the dashboard; "per port" is left out on BigBlueButton when there is no port. lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive293.
+- Bugs fixed: none.
+- Guards and edge cases: reads only; breakout rooms and bots are not counted; an ended meeting is left out; the name is typed by a user: control characters are removed and it is cut at 30 characters; another version of BigBlueButton or no right to read: nothing is shown.
+- Checks performed: see the pull request.
+- Action required: none (root, or a sudo rule to run psql as postgres).
+
 ### 1.292.20261218.141907 - BigBlueButton: routine lines hidden and counted
 
 - Title: on a BigBlueButton server, the routine lines are hidden by default and counted in the status bar.

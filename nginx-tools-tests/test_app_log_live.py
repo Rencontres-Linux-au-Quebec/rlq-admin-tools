@@ -7065,3 +7065,38 @@ class AppLogLive292(EnvTest):
         self.assertNotIn("routine lines hidden", "".join(t for t, _ in bar.pieces()))
         bar.routine = 34
         self.assertIn("=34", "".join(t for t, _ in bar.pieces()))
+
+
+class AppLogLive293(unittest.TestCase):
+    """1.293: name and participants of the running meetings of BigBlueButton in the status bar."""
+    def setUp(self):
+        language = unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_LANG": "en"})
+        language.start()
+        self.addCleanup(language.stop)
+        spec = importlib.util.spec_from_file_location("live_293", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+        self.m.APP_FLAGS["bbb"] = True
+
+    def bar(self, answer, code=0):
+        self.m.lancer = lambda cmd, delay=10: (127, "") if "psql" not in cmd else (code, answer) if "bbb_graphql" in cmd else (0, "10|5|1|9|1")
+        self.m._refresh_sql_activity()
+        self.m._SQL_ACTIVITY["next"] = time.time() + 3600
+        return re.sub("[\ue001\ue002]", "", "".join(text for text, _ in self.m.StatusBar().pieces()))
+
+    def test_293_one_several_or_no_meeting(self):
+        bar = self.bar('[["Linux au Québec", 7]]')
+        self.assertIn("meetings=1 · participants=7 (Linux au Québec)", bar)
+        self.assertNotIn("per port", bar)
+        self.assertIn("meetings=4 · participants=14 (A 8, B 3, C 2, +1)", self.bar('[["A", 8], ["B", 3], ["C", 2], ["D", 1]]'))
+        bar = self.bar("[]")
+        self.assertIn("meetings=0", bar)
+        self.assertNotIn("participants", bar)
+
+    def test_293_unreadable_or_hostile_name(self):
+        self.assertNotIn("meetings=", self.bar("", 1))
+        self.assertNotIn("meetings=", self.bar("not json"))
+        bar = self.bar('[["x\\u001b[2Jy", 1]]')
+        self.assertNotIn("\x1b", bar)
+        self.assertIn("x [2Jy", bar)
+        self.assertIn("(" + "n" * 29 + "…)", self.bar('[["' + "n" * 60 + '", 1]]'))

@@ -4135,3 +4135,10 @@ msgstr "BigBlueButton : afficher les lignes de routine (test du réseau, tableau
 
 msgid "BigBlueButton: show the routine lines, hidden by default when nothing is wrong with them (network check /bigbluebutton/rtt-check, updates of the learning dashboard); they are counted in the status bar; & key to switch; SHOW_ROUTINE"
 msgstr "BigBlueButton : affiche les lignes de routine, cachées par défaut quand elles ne signalent aucun problème (test du réseau /bigbluebutton/rtt-check, mises à jour du tableau d'apprentissage) ; elles sont comptées dans la barre d'état ; touche & pour basculer ; SHOW_ROUTINE"
+
+# 1.293: meetings of BigBlueButton
+msgid "meetings"
+msgstr "réunions"
+
+msgid "participants"
+msgstr "participants"
