@@ -803,6 +803,13 @@ class AppLogLive(EnvTest):
         self.assertEqual(messages, [])
         self.assertEqual(live.INTERACTIVE[0], 0)
 
+    def test_quitter_avec_ctrl_c_est_dans_interaction(self):
+        """1.285 : la question « Quit ? » (Ctrl-C) doit être entourée de interaction(), sinon le chien de garde signale un blocage à tort."""
+        import inspect
+        source = inspect.getsource(self.module_live().follow)
+        self.assertIn("with interaction():", source)
+        self.assertRegex(source, r"with interaction\(\):[^\n]*\n\s*confirm_exit\(\)")
+
     def test_service_arrete_avertit_au_lieu_de_sembler_fige(self):
         """1.61 : le service suivi est arrêté (Odoo lancé à la main) : plus aucune ligne n'arrive ; UNE alerte le dit, nomme l'Odoo qui tourne ailleurs et la marche à suivre."""
         import subprocess
