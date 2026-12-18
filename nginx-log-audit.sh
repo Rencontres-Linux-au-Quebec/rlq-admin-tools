@@ -148,7 +148,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.169.20261217.160654"
+readonly SCRIPT_VERSION="2.170.20261217.215328"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2018,14 +2018,17 @@ if [[ -n "$BAN_IP" ]]; then
     if true; then
         echo "Enquête détaillée sur les requêtes au site (même logique que --investigate) :"
         echo
-        enquete=$(bash "$SELF_PATH" --investigate "$BAN_IP" --no-prompt ${APP_FORCE:+--app "$APP_FORCE"} 2>&1 \
-                  | sed -n '/▶/,$p' | grep -v '^=====') || enquete=""
+        # 2.170: the output is captured (no terminal), so the colours of the investigation were off. REPORT_ERR_COULEUR=1 turns them
+        # on for the displayed copy; the checks below read the same text without the colour codes.
+        enquete_coul=$(REPORT_ERR_COULEUR=1 bash "$SELF_PATH" --investigate "$BAN_IP" --no-prompt ${APP_FORCE:+--app "$APP_FORCE"} 2>&1 \
+                  | sed -n '/▶/,$p' | grep -v '^=====') || enquete_coul=""
+        enquete=$(printf '%s\n' "$enquete_coul" | sed -E $'s/\x1b\\[[0-9;]*m//g')
         if (( PREUVES_SITE == 0 )); then
             echo "  (aucune requête au site : l'enquête détaillée porte sur les journaux du site — les preuves ci-dessus"
             echo "   couvrent le capteur catch-all, fail2ban et le journal système)"
             echo
         elif [[ -n "$enquete" ]]; then
-            printf '%s\n' "$enquete"
+            printf '%s\n' "$enquete_coul"
             if printf '%s\n' "$enquete" | grep_q "Signes d'hostilité : 0"; then
                 echo "${C_YELLOW}ATTENTION : aucun signe d'hostilité (rafale, fichiers sensibles, erreurs en masse, faux moteur, catch-all) —${C_RESET}"
                 echo "${C_YELLOW}bannir $BAN_IP n'est probablement pas justifié, sauf raison connue hors de ces journaux.${C_RESET}"
