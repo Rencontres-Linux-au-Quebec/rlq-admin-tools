@@ -6933,3 +6933,30 @@ class AppLogLive289(unittest.TestCase):
         self.assertFalse(m.log_merge_active(both))
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
             self.assertIn("if log_merge_active(options) and not skip_merge:", f.read())
+
+
+class AppLogLive290(unittest.TestCase):
+    """1.290: --domain-alias / DOMAIN_ALIAS: a short tag instead of a domain in the URLs, the names and the status bar."""
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("live_290", script_path("app-log-live.py"))
+        self.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.m)
+
+    def shown(self, text, status=200):
+        raw = f'2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET /a HTTP/1.1" {status} 0 "{text}" "Mozilla/5.0 (X11; Linux x86_64)"'
+        return ANSI.sub("", self.m.Formatting(True, 40, 5.0, True).format_value(self.m.Line(raw), {}, False))
+
+    def test_290_url_name_and_look_alikes(self):
+        self.assertIn("https://bbb3.example.org/rooms/x", self.shown("https://bbb3.example.org/rooms/x"))      # no alias by default
+        self.m.set_domain_aliases(["example.org=EX,other.net=ON"])
+        self.assertIn("https://bbb3.EX/rooms/x", self.shown("https://bbb3.example.org/rooms/x"))
+        self.assertIn("https://ON/y", self.shown("https://OTHER.net/y"))
+        for url in ("https://example.org.evil.net/x", "https://myexample.org/x"):
+            self.assertIn(url, self.shown(url))
+        self.assertIn("bbb3.EX", ANSI.sub("", self.m.render("dns", "bbb3.example.org", "198.51.100.7", True)[0]))
+        self.assertEqual(self.m.alias_domains("2026-12-18 bbb3.example.org"), "2026-12-18 bbb3.EX")
+
+    def test_290_wrong_value(self):
+        for wrong in ("example.org", "example.org=", "=EX", "example.org=E X"):
+            with self.assertRaises(ValueError):
+                self.m.set_domain_aliases([wrong])

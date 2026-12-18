@@ -3198,6 +3198,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.290.20261218.133738 - Short tag for a domain (--domain-alias, DOMAIN_ALIAS)
+
+- Title: a short tag is shown instead of a domain in the URLs, the names and the status bar.
+- Reason: request of the administrator on 2026-12-18: in the URLs, show an acronym for the domain of his company, as RLQ already stands for rencontres-linux.quebec.
+- Changes:
+  - app-log-live.py: option --domain-alias DOMAIN=TAG (repeatable, comma for several), key DOMAIN_ALIAS; set_domain_aliases(), domain_alias_spans(), alias_domains(); used by Formatting.spans(), render() and status_line().
+  - doc/en and doc/fr app-log-live.conf.example, doc/conf-history, completions, lang/app-log-live.fr.po, nginx-tools-tests/test_app_log_live.py (AppLogLive290).
+- Bugs fixed: none.
+- Guards and edge cases: no domain in the code: it is a setting of each installation; only the whole domain is replaced: "example.org.evil.net" and "myexample.org" stay visible as they are; a suspicious URL keeps its colour; a wrong value stops the program with a message; the logs are unchanged.
+- Checks performed: see the pull request.
+- Action required: set DOMAIN_ALIAS in /etc/default/app-log-live.conf.
+
 ### 1.289.20261218.115619 - BigBlueButton: nginx lines in time order with the bbb-web lines
 
 - Title: on a BigBlueButton server, the nginx lines are no longer shown about 15 seconds late, after newer bbb-web lines.

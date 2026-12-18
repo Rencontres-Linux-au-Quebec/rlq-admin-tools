@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.289.20261218.115619"
+__version__ = "1.290.20261218.133738"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -261,7 +261,7 @@ UNDERLINE_DEFAULT = 10                                                # --underl
 
 
 SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime", _chime_config), "DNS_MAX_TRUNCATE": ("dns_max_truncate", int), "EXCLUDE_IP": ("exclude_ip", _comma_list), "EXPORT_AI": ("export_ai", str), "ACK_DAYS": ("ack_days", int), "COUNTRY": ("country", _comma_list), "EXCLUDE_COUNTRY": ("exclude_country", _comma_list), "UTC": ("utc", bool), "NO_HOSTNAME": ("no_hostname", bool), "NO_HTML_JOURNAL": ("no_html_journal", bool),
-                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
+                 "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
                  "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
@@ -2142,6 +2142,40 @@ CATEGORY_STYLE = {"blanche": "blanche", "place": "place_ip"}
 
 RLQ_DOMAIN_SUFFIX = ".rencontres-linux.quebec"                   # 1.127: names of the domain are shown with this tag instead
 RLQ_TAG = ".RLQ."
+# 1.290 --domain-alias / DOMAIN_ALIAS: {domain in lower case: short tag}, display only. The domains of an installation are in its configuration, never here.
+DOMAIN_ALIASES = {}
+DOMAIN_ALIAS_RE = [None]
+DOMAIN_ALIAS_ITEM_RE = re.compile(r"^([\w-]+(?:\.[\w-]+)+)=([\w-]{1,20})$")
+
+
+def set_domain_aliases(items):
+    """1.290: reads ["example.org=EX", "a.org=A,b.org=B"]; raises ValueError (the wrong item) when one is not DOMAIN=TAG."""
+    found = {}
+    for item in (part.strip() for group in (items or []) for part in group.split(",")):
+        if not item:
+            continue
+        m = DOMAIN_ALIAS_ITEM_RE.match(item)
+        if not m:
+            raise ValueError(item)
+        found[m.group(1).lower()] = m.group(2)
+    DOMAIN_ALIASES.clear()
+    DOMAIN_ALIASES.update(found)
+    # the whole domain only: neither "myexample.org" nor "example.org.evil.net" (a look-alike must stay visible)
+    DOMAIN_ALIAS_RE[0] = re.compile(r"(?<![\w-])(" + "|".join(re.escape(d) for d in sorted(found, key=len, reverse=True)) + r")(?![\w-]|\.\w)", re.I) if found else None
+
+
+def domain_alias_spans(text):
+    """1.290: [(start, end, tag)] of the domains of the text that have a tag (bbb.example.org -> bbb.EX)."""
+    if DOMAIN_ALIAS_RE[0] is None:
+        return []
+    return [(m.start(1), m.end(1), DOMAIN_ALIASES[m.group(1).lower()]) for m in DOMAIN_ALIAS_RE[0].finditer(text)]
+
+
+def alias_domains(text):
+    """1.290: the plain text with the short tags of --domain-alias."""
+    return DOMAIN_ALIAS_RE[0].sub(lambda m: DOMAIN_ALIASES[m.group(1).lower()], text) if DOMAIN_ALIAS_RE[0] else text
+
+
 def display_url(url):
     """1.128: the URL decoded for the display (%20 -> space). Kept as it was sent when the decoding gives a control character or a quote
     (%0A, %22...): the line would be broken, and those codes are the very thing to see."""
@@ -2308,6 +2342,8 @@ def render(kind_name, text, ip, keep_ip, pays=None, category=None, accent=False)
     rlq = shown.lower().endswith(RLQ_DOMAIN_SUFFIX)                 # 1.127: ".rencontres-linux.quebec" is shown as ".RLQ." (in colour), to save room
     if rlq:
         shown = shown[:-len(RLQ_DOMAIN_SUFFIX)] + RLQ_TAG
+    else:
+        shown = alias_domains(shown)                                # 1.290
     if NAME_TRUNCATE and len(shown) > NAME_TRUNCATE:               # --dns-max-truncate N: at most N characters, the last one is "..."
         shown = shown[:NAME_TRUNCATE - 1] + "…"
     if raw:
@@ -2536,6 +2572,8 @@ class Formatting:
                 ajouter(m.start(2), m.end(2), shown_part)
         for m in RLQ_DOMAIN_RE.finditer(text):             # 1.128: the domain is shown as ".RLQ" in the text too (in colour); 1.134: "RLQ" without a dot
             ajouter(m.start(), m.end(), color_code(STYLES["place"], RLQ_TEXT_TAG if m.group(1) else "RLQ"))
+        for start, end, tag in domain_alias_spans(text):   # 1.290 --domain-alias
+            ajouter(start, end, color_code(STYLES["place"], tag))
         style = STYLES["warning"] if (L.level == "WARNING" or soft) else STYLES["error"]
         for m in ERROR_WORDS_RE.finditer(text):
             ajouter(m.start(), m.end(), color_code(style, m.group()))
@@ -9368,7 +9406,7 @@ def follow(cmd, people, resolver, options, output):
         status.show_ips = bool(options.get("keep_ip"))          # 1.114: follows the H key (--hide-ip / --show-ip) on the fly
         users = len(odoo_logged_in(options.get("presence"), time.time())) if options.get("presence") is not None else None      # 1.120
         stamp = time.strftime("%Y-%m-%d %H:%M:%S") if now_stamp else state.get("stamp") if options.get("status_header") else None      # 1.123 --status-header: date and host of the last line, first (1.125: date only)
-        head = f" {stamp}  " if stamp else " "
+        head = f" {alias_domains(stamp)}  " if stamp else " "
         bar = status.color()
         pieces = [(head + TR("STATUS") + "  ", None)] + status.pieces(users, ssh_count(), who_users(), activity=stats.activity_levels()["last"]) + ([] if now_stamp else [("  ·  " + TR("since the last detailed report (Ctrl-T or g)") + " ", None)])
         width = max(20, int(columns * UNDERLINE_RATIO))      # 1.143: 80 % of the width, as the underlined lines
@@ -11518,6 +11556,9 @@ def main():
                                   f"{DNS_MAX_DEFAULT} without a value; by default names are cut at {NAME_WIDTH}: this option removes the cut)")
     dns_column.add_argument("--dns-max-truncate", type=int, nargs="?", const=DNS_TRUNCATE_DEFAULT, default=None, metavar="N",
                              help=f"Names column of N characters, longer names are CUT at N (the last character becomes « … ») ({DNS_TRUNCATE_DEFAULT} without value)")
+    parser.add_argument("--domain-alias", action="append", default=None, metavar="DOMAIN=TAG",
+                        help="Show a short TAG instead of DOMAIN in the URLs, the names and the status bar (example.org=EX: bbb.example.org is shown bbb.EX); "
+                             "several separated by a comma, repeatable; display only, the logs are unchanged (also DOMAIN_ALIAS of the configuration)")
     parser.add_argument("--exclude-ip", action="append", default=None, metavar="IP,IP",
                         help="Do not show the lines of these addresses or networks (IP1,IP2,10.0.0.0/8); repeatable")
     parser.add_argument("--export-ai", nargs="?", const="", default=None, metavar="FILE",
@@ -11834,6 +11875,10 @@ def main():
             print(text_line)
         return 0
     DISABLED_RE = disabled_uri_re()                                   # 1.143: the paths refused on purpose (--disable-uri)
+    try:
+        set_domain_aliases(args.domain_alias)                                    # 1.290
+    except ValueError as problem:
+        parser.error(f"--domain-alias: DOMAIN=TAG expected (example.org=EX), not: {problem}")
     REMOVED_PAGES = frozenset(removed_page_key(page) for item in (args.removed_pages or []) for page in item.split(",") if page.strip())     # 1.258
     hist_file = (args.sitemap_history_file or "").strip()                                 # 1.267: the history of the sitemap (off = not kept)
     if hist_file and hist_file.lower() not in ("off", "no", "0") and not args.no_sitemap and not SITEMAP_OFF_BY_ENV:

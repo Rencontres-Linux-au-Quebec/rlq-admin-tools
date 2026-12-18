@@ -29,6 +29,7 @@ _arguments -s \
   '--display-host[Show the host of the nginx lines (host=...) at the end of the line (default - not shown)]' \
   '--dns-max[Names column (DNS, person, place...) of N characters, never truncating a longer name (default - 45 ; 20 without a value; by default names are cut at 45 - this option removes the cut)]:N:' \
   '--dns-max-truncate[Names column of N characters, longer names are CUT at N (the last character becomes « ... ») (32 without value)]:N:' \
+  '--domain-alias[DOMAIN=TAG Show a short TAG instead of DOMAIN in the URLs, the names and the status bar (example.org=EX - bbb.example.org is shown bbb.EX); several separated by a comma, repeatable; display only, the ]' \
   '--errors-only[Only the errors and the suspicious requests (HTTP 400 and above, Odoo WARNING / ERROR, traces, failed logins), not the normal transactions; starts with the last 100 errors found in the history (at lea]' \
   '--exclude-country[Hide the lines whose first address is in these countries (two-letter codes such as US,CN; repeatable). Addresses of unknown country are kept]:CC,CC:' \
   '--exclude-ip[Do not show the lines of these addresses or networks (IP1,IP2,10.0.0.0/8); repeatable]:IP,IP:' \

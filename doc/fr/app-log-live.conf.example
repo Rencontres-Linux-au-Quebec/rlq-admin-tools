@@ -42,6 +42,9 @@
 #DNS_MAX=45
 # --dns-max-truncate : colonne des noms COUPÉS à N caractères (vide = pas de coupure ; touche t à la volée). Un seul de DNS_MAX / DNS_MAX_TRUNCATE est rempli par la touche C.
 #DNS_MAX_TRUNCATE=
+# DOMAIN_ALIAS (1.290) / --domain-alias : courte étiquette affichée à la place d'un domaine dans les URL, les noms et la barre d'état, DOMAINE=ÉTIQUETTE séparés
+# par des virgules (example.org=EX : bbb.example.org s'affiche bbb.EX). Affichage seulement.
+#DOMAIN_ALIAS=
 # --errors-only (1.158) / ERRORS_ONLY : seulement les erreurs et les requêtes suspectes (HTTP 400 et plus, WARNING / ERROR d'Odoo, traces, connexions échouées), pas les transactions normales ; commence par les 100 dernières erreurs de l'historique (touche X à la volée)
 #ERRORS_ONLY=no
 # --exclude-country : cacher les lignes dont la première adresse est dans ces pays (codes à deux lettres, virgule entre eux ; vide = aucun)
