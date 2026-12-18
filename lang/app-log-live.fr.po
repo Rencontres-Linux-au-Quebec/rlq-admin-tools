@@ -3749,6 +3749,9 @@ msgstr "Erreur {code} répondue"
 msgid "PostgreSQL error seen by Odoo"
 msgstr "Erreur PostgreSQL vue par Odoo"
 
+msgid "BigBlueButton error ({logger})"
+msgstr "Erreur de BigBlueButton ({logger})"
+
 msgid "Odoo error ({logger})"
 msgstr "Erreur d'Odoo ({logger})"
 

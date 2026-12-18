@@ -6817,3 +6817,119 @@ class AppLogLive217(unittest.TestCase):
         o.close()
         self.assertTrue(os.path.islink(o.current_link_path()))
         self.assertTrue(os.path.exists(o.current_link_path()))
+
+
+class AppLogLive287(unittest.TestCase):
+    """1.287: the lines of bbb-web (BigBlueButton) are shown in the same columns as the nginx lines, and their date follows --status-header."""
+    NGINX = ('2026-12-18T11:38:44.000000-0500 bbb http: 198.51.100.7 - - "GET /api/v1/env.json HTTP/1.1" 304 0 "-" '
+             '"Mozilla/5.0 (X11; Linux x86_64) Firefox/162.0"')
+    BBB = ["2026-12-18T11:39:06.142-05:00 DEBUG o.b.web.controllers.ApiController - ApiController#isMeetingRunning",
+           "2026-12-18T11:39:06.898-05:00 WARN  o.bigbluebutton.api.MeetingService - Structure mismatched, ignoring initial content for shared notes.",
+           "2026-12-18T11:39:08.451-05:00 INFO  o.bigbluebutton.api.MeetingService -  --analytics-- data={}",
+           "2026-12-18T11:39:09.000-05:00 ERROR o.b.p.DocumentConversionServiceImp - Conversion failed"]
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("live_287", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def shown(self, form, raw, renderings=None):
+        return ANSI.sub("", form.format_value(self.m.Line(raw), renderings or {}, False))
+
+    def test_287_same_columns_as_nginx(self):
+        for minimal in (True, False):
+            for status_header in (True, False):
+                with self.subTest(minimal=minimal, status_header=status_header):
+                    form = self.m.Formatting(minimal, 40, 5.0, status_header)
+                    host = os.uname().nodename
+                    reference = self.shown(form, self.NGINX.replace(" bbb http", f" {host} http"))
+                    for raw, level in zip(self.BBB, ("DBUG", "WARN", "INFO", " ERR")):
+                        line = self.shown(form, raw)
+                        text = raw.split(" - ", 1)[1].strip()
+                        self.assertEqual(line.index(level), reference.index("INFO"), line)
+                        self.assertEqual(line.index(text), reference.index("GET"), line)
+
+    def test_287_date_follows_status_header(self):
+        for raw in self.BBB:
+            self.assertRegex(self.shown(self.m.Formatting(True, 40, 5.0, True), raw), r"^11:39:0\d\.\d\d bbb ")
+            self.assertRegex(self.shown(self.m.Formatting(True, 40, 5.0, False), raw), r"^2026-12-18 11:39:0\d\.\d\d \S+ bbb ")
+
+    def test_287_fields_and_time_zones(self):
+        line = self.m.Line(self.BBB[0])
+        self.assertEqual((line.level, line.database, line.logger), ("DEBUG", "bbb-web", "o.b.web.controllers.ApiController"))
+        self.assertEqual(line.ts_txt, "2026-12-18 11:39:06.14")
+        self.assertEqual(self.m.Line(self.BBB[0].replace("11:39:06.142-05:00", "16:39:06.142Z")).instant, line.instant)
+        self.assertEqual(self.m.Line(self.BBB[1]).level, "WARNING")
+        bad = "2026-13-45T11:39:06.142-05:00 INFO  a.B - text"
+        self.assertEqual((self.m.Line(bad).level, self.m.Line(bad).text), (None, bad))
+
+    def test_287_address_of_a_message_is_not_a_client(self):
+        raw = "2026-12-18T11:39:07.131-05:00 INFO  o.b.a.s.i.BaseUrlRedirectValidator - URL resolved to 198.51.100.7"
+        form = self.m.Formatting(True, 40, 5.0, True)
+        line = self.shown(form, raw, {"198.51.100.7": ("198.51.100.7", ["CA", "198.51.100.7"], True, None)})
+        self.assertEqual(line.count("198.51.100.7"), 1, line)
+        self.assertGreater(line.index("198.51.100.7"), line.index("URL resolved"))
+
+    def test_287_java_trace_under_the_message(self):
+        form = self.m.Formatting(True, 40, 5.0, True)
+        first = self.shown(form, self.BBB[3])
+        self.shown(form, self.NGINX)                                  # a request between the error and its trace changes nothing
+        trace = self.shown(form, "java.lang.NullPointerException: x")
+        self.assertEqual(trace.index("java.lang"), first.index("Conversion failed"))
+        self.assertEqual(self.shown(self.m.Formatting(True, 40, 5.0, True), "free text"), "free text")      # no bbb-web line before: unchanged
+
+    def test_287_errors_are_seen(self):
+        self.assertTrue(self.m.is_error_line(self.m.Line(self.BBB[3])))
+        bar = self.m.StatusBar()
+        for raw in self.BBB:
+            bar.observe(self.m.Line(raw), None, 5.0)
+        self.assertEqual(bar.odoo_err, 1)
+
+
+class AppLogLive288(unittest.TestCase):
+    """1.288: a 4xx asked by this server through its PUBLIC address (curl /sitemap.xml: 406) is a local test, not a hostile 4xx."""
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("live_288", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def play(self, url, code, own):
+        ip = "198.51.100.1"
+        line = self.m.Line(f'2026-12-18T11:41:43.000000-0500 bbb http: {ip} - - "GET {url} HTTP/1.1" {code} 124 "-" "curl/7.81.0"')
+        stats, bar = self.m.Stats(5.0), self.m.StatusBar()
+        if own:
+            stats.server.add(ip)
+            bar.server = stats.server
+        stats.ajouter(line, {}, None)
+        bar.observe(line, None, 5.0, ip)
+        return stats, bar
+
+    def test_288_own_public_address_is_not_an_attack(self):
+        stats, bar = self.play("/sitemap.xml", 406, True)
+        self.assertEqual((bar.attack_total(), bar.e4, sum(stats.errors[4].values()), sum(stats.local_tests.values())), (0, 0, 0, 1))
+
+    def test_288_visitors_and_5xx_unchanged(self):
+        stats, bar = self.play("/sitemap.xml", 406, False)
+        self.assertEqual((bar.attack_total(), sum(stats.errors[4].values())), (1, 1))
+        self.assertEqual(self.play("/sitemap.xml", 502, True)[1].e5, 1)
+
+    def test_288_the_live_display_shares_the_addresses(self):
+        with open(script_path("app-log-live.py"), encoding="utf-8") as f:
+            self.assertIn("status.server = stats.server", f.read())
+
+
+class AppLogLive289(unittest.TestCase):
+    """1.289: on BigBlueButton the nginx lines are never held for an Odoo line (--log-merge): they stay in time order with the bbb-web lines."""
+    def test_289_no_merge_on_bigbluebutton(self):
+        spec = importlib.util.spec_from_file_location("live_289", script_path("app-log-live.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        both = {"log_merge": True, "log_nginx": True}
+        self.assertTrue(m.log_merge_active(both))
+        self.assertFalse(m.log_merge_active({"log_merge": True, "log_nginx": False}))
+        m.APP_FLAGS["bbb"] = True
+        self.assertFalse(m.log_merge_active(both))
+        with open(script_path("app-log-live.py"), encoding="utf-8") as f:
+            self.assertIn("if log_merge_active(options) and not skip_merge:", f.read())

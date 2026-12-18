@@ -3198,6 +3198,43 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.289.20261218.115619 - BigBlueButton: nginx lines in time order with the bbb-web lines
+
+- Title: on a BigBlueButton server, the nginx lines are no longer shown about 15 seconds late, after newer bbb-web lines.
+- Reason: third extract of bbb3 sent by the administrator on 2026-12-18: the nginx line of 11:52:37 is shown after the bbb-web line of 11:52:51, and so on for every request.
+- Changes: app-log-live.py: log_merge_active(), used by follow(). nginx-tools-tests/test_app_log_live.py: class AppLogLive289.
+- Bugs fixed: symptom: a constant delay of 13 to 15 s of the nginx lines. Diagnosis: --log-merge (LOG_MERGE) holds each nginx request for MERGE_HOLD (15 s) while it waits for the Odoo line of the same request; BigBlueButton has none. Fix: no merge on BigBlueButton.
+- Also: the space before "--analytics--" in the bbb-web lines is removed, so that this text starts in the same column as the others.
+- Guards and edge cases: Odoo servers are unchanged. The order of the streams is still made by apps/_logs_merge.py (a line is shown about 30 s after it was written, so that nginx can deliver its block).
+- Checks performed: see the pull request.
+- Action required: none.
+
+### 1.288.20261218.114554 - Own requests of the server (public address) are not attacks
+
+- Title: a 4xx answer to a request that this server sends to itself through its public address is not counted as an attack.
+- Reason: second extract of bbb3 sent by the administrator on 2026-12-18: eight "GET /sitemap.xml" of "this server" (curl, 406) while the status bar went to "attacks=10 (hostile 4xx=8)", "406=5".
+- Changes: app-log-live.py: StatusBar.server (the set Stats.server, shared by follow()); StatusBar.observe() and Stats.ajouter() treat these addresses as the loopback address (1.207). nginx-tools-tests/test_app_log_live.py: class AppLogLive288.
+- Bugs fixed: symptom: the attack counters rise because of our own tools. Diagnosis: only 127.0.0.1 and ::1 were excluded, not the public address shown as "this server". Fix: both are excluded.
+- Guards and edge cases: the 5xx answers are still counted; SQL injection attempts are still counted whatever the address; the 4xx of any other address are unchanged; the lines are still displayed.
+- Checks performed: see the pull request.
+- Action required: none.
+
+### 1.287.20261218.114532 - BigBlueButton lines in columns, date according to --status-header
+
+- Title: on a BigBlueButton server, the lines of bbb-web.log are shown in the same columns as the nginx lines, and their date follows --status-header.
+- Reason: request of the administrator on 2026-12-18, with an extract of bbb3: the nginx lines were in columns ("11:38:44.00 http INFO ..."), the bbb-web lines were shown raw ("2026-12-18T11:39:06.142-05:00 DEBUG o.b.web..."), with their date although STATUS_HEADER asks for the time only.
+- Changes:
+  - app-log-live.py: BBB_WEB_RE reads "TIME LEVEL LOGGER - TEXT"; Line._analyze_bbb() fills the time, the program ("bbb"), the level, the logger and the text; Line.set_time() is shared with the journal lines.
+  - Formatting.format_value(): "bbb" is padded to 4 characters, the logger is in the name column, the text starts in the REQUEST column; the rest of a Java trace is placed under the text of its first line, in red after an error.
+  - LiveHistory.observe(): an error of bbb-web is recorded as "BigBlueButton error", not "Odoo error" (lang/app-log-live.fr.po).
+  - nginx-tools-tests/test_app_log_live.py: class AppLogLive287.
+- Bugs fixed:
+  - symptom: raw bbb-web lines, date always shown. Diagnosis: the header of these lines was not recognized (no host, no program, offset "-05:00", milliseconds), so the whole line was treated as free text. Fix: the header is read into the same fields as the other lines.
+  - the ERROR lines of bbb-web had no level, so they were not counted in "log errors" nor in the health. They are now.
+- Guards and edge cases: an address in a bbb-web message stays in the text (it is not a client); offset "Z" accepted; WARN, TRACE and FATAL become WARNING, DEBUG and CRITICAL; a line with an invalid date or another form is shown as before. The Odoo and nginx lines are unchanged. --since and --until now apply to the bbb-web lines by their own time.
+- Checks performed: see the pull request.
+- Action required: none. STATUS_HEADER=yes (or the B key) hides the date of all the lines.
+
 ### 1.286.20261218.074108 - Quit with Ctrl-C: no false watchdog alarm during the question
 
 - Title: while the "Quit ?" question is open (Ctrl-C), the watchdog no longer reports a blocked display loop.

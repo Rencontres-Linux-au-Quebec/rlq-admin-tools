@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.286.20261218.074108"
+__version__ = "1.289.20261218.115619"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -316,6 +316,10 @@ HISTORY_RE = re.compile(r"^(\S+) .*Login successful for db:(\S+) login:(\S+) fro
 JOURNAL_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})([+-]\d{2}):?(\d{2}|Z)? (?:([^\s\[:]+) )?([^\s\[:]+)(?:\[\d+\])?: (.*)$")
 # 1.112 --utc: times of the log lines and of --since / --until in UTC instead of the local time (set by main)
 TIME_UTC = False
+# 1.287: line of bbb-web (BigBlueButton, /var/log/bigbluebutton/bbb-web.log): "2026-12-18T11:39:06.142-05:00 DEBUG o.b.web.controllers.ApiController - text"
+BBB_WEB_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})[.,](\d{3,6})(Z|[+-]\d{2}:?\d{2}) +(TRACE|DEBUG|INFO|WARN|ERROR|FATAL) +(\S+) - *(.*)$")
+BBB_WEB_LEVELS = {"TRACE": "DEBUG", "WARN": "WARNING", "FATAL": "CRITICAL"}      # names of the levels of Odoo, used by the whole program
+BBB_WEB = "bbb-web"         # "database" of these lines (as "nginx" for the nginx lines)
 # Odoo message: 2026-10-02 14:07:18,326 502389 INFO base werkzeug: text
 ODOO_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} \d+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) (\S+) (\S+): (.*)$")
 ODOO_PID_RE = re.compile(r"^\S+ \S+ (\d+) ")                                    # 1.197: process (worker) that wrote an Odoo line
@@ -454,6 +458,12 @@ MERGE_HOLD = 15.0       # seconds (wall clock) an nginx line waits for its Odoo 
                         # 1.206: 8 to 15 s, nginx-hardening.sh 2.109 writes the access logs by blocks (flush=10s), plus 1.5 s of apps/_logs_merge.py
 MERGE_ALONE = collections.deque(maxlen=400)     # 1.206: (key, log time, is nginx) of the request lines already shown ALONE (partner not found in time)
 MERGE_TWINS = [0]                               # 1.206: lines dropped because their partner was already shown alone (the same request, not shown twice)
+
+
+def log_merge_active(options):
+    """1.289: --log-merge applies only where Odoo writes a line for the same request. On BigBlueButton no line can ever be the partner: each nginx line
+    was held MERGE_HOLD seconds for nothing and came after newer bbb-web lines."""
+    return bool(options.get("log_merge") and options.get("log_nginx") and not APP_FLAGS["bbb"])
 
 
 def is_nginx_request(L):
@@ -1093,7 +1103,8 @@ NGINX_LEVELS = {"emerg": "CRITICAL", "alert": "CRITICAL", "crit": "CRITICAL", "e
 
 class Line:
     """Fields of a line: time (local ISO text and instant), machine, program, level, database, logger, and the message TEXT
-    (cleaned: without werkzeug's redundant date). Line without a recognized header (BigBlueButton): everything is in "text"."""
+    (cleaned: without werkzeug's redundant date). 1.287: the lines of bbb-web (BigBlueButton) have these fields too. Line without a recognized
+    header (rest of a Java or Python trace): everything is in "text"."""
     def __init__(self, raw_line):
         raw_line = DATA_URI_RE.sub(r"\1[… base64 omis]", raw_line)                  # image pasted in an e-mail: never thousands of characters on screen
         raw_line = mask_secrets(raw_line)                                          # access token, password...: never displayed
@@ -1111,6 +1122,7 @@ class Line:
     def _analyze(self, raw_line):
         m = JOURNAL_RE.match(raw_line)
         if not m:
+            self._analyze_bbb(raw_line)
             return
         a, mo, j, h, mi, s, us, offset, minutes, self.host_name, self.program_name, message = m.groups()
         try:
@@ -1118,11 +1130,7 @@ class Line:
             dt = datetime.datetime(int(a), int(mo), int(j), int(h), int(mi), int(s), int(us), tzinfo=timezone)
         except ValueError:
             return
-        rounded = dt + datetime.timedelta(microseconds=5000)                      # hundredths rounded (326 ms -> .33)
-        if TIME_UTC:                                                              # 1.112 --utc: shown in UTC
-            rounded = rounded.astimezone(datetime.timezone.utc)
-        self.ts_txt = f"{rounded:%Y-%m-%d %H:%M:%S}.{rounded.microsecond // 10000:02d}"
-        self.instant = dt.timestamp()
+        self.set_time(dt)
         self.text = message
         o = ODOO_RE.match(message)
         if o:
@@ -1136,6 +1144,30 @@ class Line:
             w = DATE_ISO_RE.match(self.text)                               # websockets ("longpolling" logger or werkzeug): ISO date
             if w and self.same_instant(w, dt):
                 self.text = w.group(1) + w.group(8)
+
+    def set_time(self, dt):
+        """Time of the line: local ISO text to the hundredth (326 ms -> .33), and instant."""
+        rounded = dt + datetime.timedelta(microseconds=5000)
+        if TIME_UTC:                                                              # 1.112 --utc: shown in UTC
+            rounded = rounded.astimezone(datetime.timezone.utc)
+        self.ts_txt = f"{rounded:%Y-%m-%d %H:%M:%S}.{rounded.microsecond // 10000:02d}"
+        self.instant = dt.timestamp()
+
+    def _analyze_bbb(self, raw_line):
+        """1.287: a line of bbb-web gets the fields of the other lines (time, program "bbb", level, logger), so that it is shown in the same columns
+        and so that the date follows --status-header. Any other line is left as it is."""
+        m = BBB_WEB_RE.match(raw_line)
+        if not m:
+            return
+        when, fraction, zone, level, logger, text = m.groups()
+        zone = "+0000" if zone == "Z" else zone.replace(":", "")
+        try:
+            dt = datetime.datetime.strptime(f"{when}.{fraction}{zone}", "%Y-%m-%dT%H:%M:%S.%f%z")
+        except ValueError:
+            return
+        self.set_time(dt)
+        self.host_name, self.program_name = os.uname().nodename, "bbb"           # the host given to the nginx lines by apps/_logs_merge.py
+        self.level, self.database, self.logger, self.text = BBB_WEB_LEVELS.get(level, level), BBB_WEB, logger, text
 
     def nginx_fields(self):
         """1.116: a line of an nginx log (program "http", merged by apps/_logs_merge.py) gets the fields of an Odoo line: level INFO,
@@ -2098,6 +2130,7 @@ class Resolver:
 
 
 LEVEL_WIDTH = 4             # 1.123: the level is shown in 4 characters (LEVEL_SHORT), right-aligned on this width: the country starts at the same column for every level
+PROGRAM_WIDTH = 4           # 1.287: "bbb" takes the width of "http" and "odoo"
 LEVEL_SHORT = {"CRITICAL": "CRIT", "DEBUG": "DBUG", "ERROR": "ERR", "WARNING": "WARN"}      # 1.123: INFO stays INFO; the names of the logs are unchanged
 SIZE_WIDTH = 4              # 1.121: width of the size column: at most 4 characters ("-" for Odoo; 9999, then 2.9k, 600k, 4.5M)
 NUMBERS_BLOCK_WIDTH = 38   # (1.146: 2 characters less, the two time columns are 5 wide; 1.133: 4 characters more for the OS column before the GET; 1.123: the protocol is shown as "H1.1") # "H1.1 200    -    21  0.011  0.054  ": from the start of the numbers block to the "GET / POST" (see aligned_request)
@@ -2434,6 +2467,8 @@ class Formatting:
         self.slowest = slowest                            # threshold (seconds) of slow requests; 0 = no highlighting
         self.width = width                      # width of the address column, after the level
         self.offset = 0                           # width of the "database logger" of THIS line minus that of "database werkzeug": the name is shortened accordingly, so that the GET stays aligned
+        self.bbb_column = 0                         # 1.287: column of the text of the last bbb-web line (the rest of its Java trace starts there)
+        self.bbb_failed = False                     # 1.287: the last bbb-web line was an error (the rest of its trace is red)
         self.in_trace = False                       # in a Python trace (lines following "Traceback")
         self.benign_ongoing = False                 # in an error WITHOUT SEVERITY (concurrent update conflict)
 
@@ -2441,7 +2476,7 @@ class Formatting:
         """[(start, end, rendering)] non-overlapping, by priority: IP addresses, logins, HTTP code, paths, error words."""
         text, retained = L.text, []
         addresses = find_ips(text)
-        first_seen = addresses[0][2] if addresses and L.level is not None else None      # this one is in the address COLUMN
+        first_seen = addresses[0][2] if addresses and L.level is not None and L.database != BBB_WEB else None      # this one is in the address COLUMN (1.287: an address in a bbb-web message is not a client: it stays in the text)
 
         def ajouter(d, f, rendering):
             if all(f <= a or d >= b for a, b, _ in retained):
@@ -2681,7 +2716,7 @@ class Formatting:
         elif L.level is None and benign == "hidden-conflict":         # 1.204: the cause of the error: a concurrent update conflict
             body = (color_code(STYLES["warning"], raw(L.text))
                     + color_code(STYLES["debug"], TR(" (update conflict during the display of a page, not retried by Odoo 18: harmless, not counted as an Odoo error)")))
-        elif L.level is None and self.in_trace:                         # trace line: all in red
+        elif L.level is None and (self.in_trace or (self.bbb_failed and L.ts_txt is None)):      # trace line: all in red
             body = color_code(STYLES["error"], raw(L.text))
         elif L.level is None and self.benign_ongoing:                   # continuation of an error without severity: orange
             body = color_code(STYLES["warning"], raw(L.text))
@@ -2705,7 +2740,7 @@ class Formatting:
         addresses = find_ips(L.text)
         if L.level is not None:                                         # address column of fixed width, right after the level
             visible, colored = "", ""
-            if addresses and addresses[0][2] in renderings and renderings[addresses[0][2]][1]:
+            if L.database != BBB_WEB and addresses and addresses[0][2] in renderings and renderings[addresses[0][2]][1]:
                 ip0 = addresses[0][2]
                 visible = " ".join(renderings[ip0][1])
                 colored = crochets(renderings[ip0][1], ip0, renderings[ip0][3], surrounded=False)
@@ -2713,8 +2748,10 @@ class Formatting:
                     visible, colored = "   " + visible, "   " + colored  # under the addresses of the other lines ("CA 11.191.124.32")
             column = colored + " " * max(0, self.width - len(visible))                 # 1.117: the level has a fixed width (LEVEL_WIDTH), nothing to take back here
         header = []
+        if L.ts_txt is None and L.level is None and self.bbb_column:       # 1.287: rest of a bbb-web message (Java trace): under the text of its first line
+            return " " * self.bbb_column + body.replace("\t", "    ")
         if L.ts_txt:
-            shown_program = color_code(STYLES["nginx"], L.program_name) if (L.database == "nginx" and L.program_name) else L.program_name     # 1.118: nginx lines in colour
+            shown_program = L.program_name.ljust(PROGRAM_WIDTH) if L.database == BBB_WEB else color_code(STYLES["nginx"], L.program_name) if (L.database == "nginx" and L.program_name) else L.program_name     # 1.118: nginx lines in colour
             if self.status_header:                              # 1.125 --status-header: the time stays on the line; the date and the host name are in the status bar
                 header.append(L.ts_txt.rpartition(" ")[2])
                 header.append((shown_program or "") + ("" if L.level else ":"))
@@ -2738,7 +2775,10 @@ class Formatting:
                 target = ((0 if self.minimal else len("base werkzeug") + 1) + NAME_WIDTH + NUMBERS_BLOCK_WIDTH + (RL_WIDTH + 1 if self.request_length else 0)
                           )
                 header.append(" ".join(shown_fields) + " " * max(0, target - 1 - len(" ".join(field_list))))     # padding from the plain text (colours take no column)
-        return (" ".join(header) + " " if header else "") + body
+        start = " ".join(header) + " " if header else ""
+        if L.database == BBB_WEB:                                       # 1.287
+            self.bbb_column, self.bbb_failed = display_width(start), L.level in ("ERROR", "CRITICAL")
+        return start + body
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -6093,7 +6133,7 @@ class Stats:
                     self.visits[ip] += 1
                 self.last_seen_at[ip] = max(instant, self.last_seen_at.get(ip, instant))
         probe = suspect_url(url) and (ip in self.server or local_address(ip))
-        local = not probe and 400 <= code < 500 and local_address(ip)      # 1.207: a 4xx asked by this server itself (curl, test by hand)
+        local = not probe and 400 <= code < 500 and (ip in self.server or local_address(ip))      # 1.207: a 4xx asked by this server itself (curl, test by hand)
         if probe:
             self.probes[url] += 1
         elif local:
@@ -7014,7 +7054,10 @@ class LiveHistory:
                 self.record("problem", TR("Error {code} answered").format(code=code), f"{ip} {url}", key=("5xx", url.split("?", 1)[0]), when=when)
             return
         if L.level in ("ERROR", "CRITICAL"):
-            if POSTGRES_LIVE_RE.search(text):
+            if L.database == BBB_WEB:                           # 1.287
+                self.record("problem", TR("BigBlueButton error ({logger})").format(logger=L.logger or "?"), text,
+                            key=("bbb", L.logger, re.sub(r"\d+", "N", text)[:120]), when=when)
+            elif POSTGRES_LIVE_RE.search(text):
                 self.record("postgresql", TR("PostgreSQL error seen by Odoo"), text, key=("pg", re.sub(r"\d+", "N", text)[:120]), when=when)
             else:
                 self.record("problem", TR("Odoo error ({logger})").format(logger=L.logger or "?"), text,
@@ -7790,6 +7833,7 @@ class StatusBar:
 
     def __init__(self, show_ips=False):
         self.show_ips = show_ips
+        self.server = set()                                                      # 1.288: public addresses of this server (its own requests are not attacks)
         self.causes_log, self.cause_seq = collections.deque(maxlen=300), 0     # 1.233: the problems that cost points, for the health history (key z)
         self.cause_meta = {}                                                     # 1.279: seq -> (instant, address) of the last causes (key *)
         self.attack_by_ip = {}                                                   # 1.279: address -> [attacks, first instant, last instant, Counter of the kinds]
@@ -7884,7 +7928,7 @@ class StatusBar:
                     self.login_return[ip] = target
             if 400 <= code < 500 and is_bot_403(L):
                 self.bots403 += 1                                               # 1.130: policy, not an error: no health penalty, no problem address
-            elif 400 <= code < 500 and local_text_request(L.text or ""):
+            elif 400 <= code < 500 and (ip in self.server or local_text_request(L.text or "")):      # 1.288: or by its public address
                 pass                                                            # 1.173: security test of this server (app-health-check.py): blocked on purpose, no penalty;
                                                                                 # 1.207: any 4xx asked by this server itself (curl, test by hand)
             elif 400 <= code < 500:
@@ -9191,6 +9235,7 @@ def follow(cmd, people, resolver, options, output):
         return "kept"
 
     status = StatusBar(show_ips=bool(options.get("keep_ip")))      # 1.113: counters of the status bar (reset by Ctrl-T and g); 1.114: top addresses if shown
+    status.server = stats.server                                  # 1.288: the same set, filled by renderings_of()
     health_history = HealthHistory()                                # 1.227: changes of the health percentage (key z)
 
     def health_name(ip):
@@ -11204,7 +11249,7 @@ def follow(cmd, people, resolver, options, output):
                 if record["exit_after"]:                # --record-test-log: the recording was the purpose of this run
                     break
                 continue
-            if options.get("log_merge") and options.get("log_nginx") and not skip_merge:       # 1.123 --log-merge
+            if log_merge_active(options) and not skip_merge:       # 1.123 --log-merge
                 ready_now = merge_step(item, merge_held)
                 if not ready_now:                       # held (waiting for the Odoo line) or absorbed into the line before
                     continue
