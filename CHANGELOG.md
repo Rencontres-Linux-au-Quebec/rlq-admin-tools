@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.188.20261217.193135 - run-all.sh 1.221: a configuration changed by the server during the suite is a warning in the sandbox
+
+- Title: see run-all.sh 1.221.
+- Reason for the request: run of 2026-12-17 at 17:09 refused for a change of /etc/default/nginx-log-audit.conf made outside the tests.
+- Changes: see run-all.sh 1.221.
+- Bugs fixed: see run-all.sh 1.221.
+- Guards and edge cases: see run-all.sh 1.221.
+- Checks performed: see run-all.sh 1.221.
+- Action required: none.
+
 ### 1.187.20261217.165152 - run-all.sh 1.220; test of the Odoo group independent of the server
 
 - Title: test_groupe_introuvable_est_signale no longer depends on an "odoo" account on the machine; the reruns of the mawk pass wait for the other passes.
@@ -15630,6 +15640,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.221.20261217.193135 - A configuration file changed from outside the sandbox: a warning, with the lines that changed
+
+- Title: when the tests run in sandbox.sh, a real configuration file changed during the suite is a warning [ATTN], no longer a failure; the report gives its time of change and the lines that changed.
+- Reason for the request: run-all.sh on odoo-dev on 2026-12-17 at 17:09: every test passed, but the verdict was "1 ÉCHEC" because /etc/default/nginx-log-audit.conf changed during the suite. In the sandbox, /etc/default is hidden and the system read only: no test can write it.
+- Changes: before the suite, a copy of the readable text configuration files (not the databases, the JSON state files, the password files nor msmtprc) in a folder of mode 700, removed at the end; at the end, for each changed file: its time of change (stat) and at most 10 changed lines ("avant :", "après :"), the value of a key whose name holds PASS, SECRET, TOKEN or KEY masked; [ATTN] when ISOLE is set, [ÉCHEC] otherwise (as before); the hint names the timers and cron jobs. lang/run-all.en.po (3 entries).
+- Bugs fixed: symptom: a run without any failing test refused for deployment. Diagnosis: a change made by the server itself during the suite was blamed on the tests, while the sandbox makes that impossible. Fix: warning in sandbox, with what is needed to find who wrote it.
+- Guards and edge cases: without the sandbox (--no-isolation, not root), still a failure; unreadable files: fingerprint only, no copy; no secret value printed.
+- Checks performed: bash -n, ShellCheck 0.11.0 (0 warning); the block run on two files (one changed with a password key), with and without ISOLE: [ATTN] then [ÉCHEC], time and lines shown, password masked.
+- Action required: none. To find who changes /etc/default/nginx-log-audit.conf: systemctl list-timers, and the time printed by the next run.
 
 ### 1.220.20261217.165152 - The reruns of the first pass wait for the passes running beside it
 

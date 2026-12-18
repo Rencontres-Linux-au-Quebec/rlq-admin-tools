@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.220.20261217.165152"
+readonly SCRIPT_VERSION="1.221.20261217.193135"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -412,6 +412,13 @@ empreinte_configs() {
     done
 }
 CONFIGS_AVANT=$(empreinte_configs)
+# 1.221: a copy of the readable TEXT configuration files, to show at the end WHICH lines changed (not the databases, nor the password
+# files: those only by their fingerprint). Kept in a folder of root only, removed at the end.
+COPIES_CONFIGS=$(mktemp -d); chmod 700 "$COPIES_CONFIGS"
+while read -r _somme _f; do
+    case "$_f" in *.pass|*.sqlite|*.json|*.json.before|*/msmtprc) continue ;; esac
+    if [[ "$_somme" =~ ^[0-9a-f]{64}$ && -r "$_f" ]]; then cp -p -- "$_f" "$COPIES_CONFIGS/$(printf '%s' "$_f" | tr '/' '_')" 2>/dev/null || true; fi
+done <<< "$CONFIGS_AVANT"
 MARQUE_SYSTEME=$(mktemp)                                         # 1.190: any file of /etc or /var/backups modified AFTER this point is examined at the end
 # 1.212: names of test folders (test-rlq-XXXXXXXX) already written in system files BEFORE the suite (old runs). A file modified during
 # the suite is blamed on the tests only if it holds a NEW name: the real results table per IP, updated by the server itself during the
@@ -696,10 +703,30 @@ if (( ${#ECRITS_AUTRES[@]} > 0 )); then
     echo "  [INFO]  ${#ECRITS_AUTRES[@]} fichiers de /etc ou /var/backups modifiés pendant la suite, sans lien avec un test (un service de la machine) : ${ECRITS_AUTRES[*]:0:5}"
 fi
 if [[ "$CONFIGS_AVANT" != "$CONFIGS_APRES" ]]; then
-    ko "la suite de tests a MODIFIÉ un fichier de configuration réel (elle doit tout rediriger vers un dossier temporaire) :"
-    diff <(printf '%s\n' "$CONFIGS_AVANT") <(printf '%s\n' "$CONFIGS_APRES") | grep '^[<>]' | sed 's/^/      /' || true
-    echo "      Cause la plus probable : un programme réel (ex. nginx-hardening.sh --update) lancé PENDANT la suite, dans un autre terminal. Aucun test n'écrit ces fichiers (vérifié avec strace) : relancer la suite sans rien d'autre."
+    # 1.221: in sandbox.sh, /etc/default, /var/lib and /root are hidden and the system is read only: a test CANNOT write these files, so the
+    # change came from outside the suite (a timer, a cron job, another terminal): a warning, not a failure. Without the sandbox: a failure, as before.
+    if (( ${#ISOLE[@]} > 0 )); then
+        echo "  ${C_YELLOW}[ATTN]${C_RESET}  fichier de configuration réel modifié PENDANT la suite, hors des tests (le bac à sable les empêche d'écrire dans /etc/default, /var/lib et /root) :"
+    else
+        ko "la suite de tests a MODIFIÉ un fichier de configuration réel (elle doit tout rediriger vers un dossier temporaire) :"
+    fi
+    while read -r _f; do
+        [[ -n "$_f" ]] || continue
+        printf '      %s (modifié le %s)\n' "$_f" "$(date -d "@$(stat -c %Y -- "$_f" 2>/dev/null || echo 0)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
+        _copie="$COPIES_CONFIGS/$(printf '%s' "$_f" | tr '/' '_')"
+        if [[ -r "$_copie" && -r "$_f" ]]; then
+            # the changed lines, at most 10; the value of a key that looks secret (PASS, SECRET, TOKEN, KEY) is masked
+            while IFS= read -r _l; do
+                case "$_l" in
+                    "<"*) echo "        avant : ${_l:2}" ;;
+                    ">"*) echo "        après : ${_l:2}" ;;
+                esac
+            done < <(diff -- "$_copie" "$_f" | grep '^[<>]' | head -n 10 | sed -E 's/^([<>] *[A-Za-z0-9_]*(PASS|SECRET|TOKEN|KEY)[A-Za-z0-9_]*=).*/\1*****/I' || true)
+        fi
+    done < <(diff <(printf '%s\n' "$CONFIGS_AVANT") <(printf '%s\n' "$CONFIGS_APRES") | sed -nE 's/^> +illisible [0-9]+ [0-9]+ +(.*)$/\1/p; t; s/^> +[^ ]+ +(.*)$/\1/p' | sort -u)
+    echo "      Qui l'a écrit : un minuteur ou une tâche cron du serveur (systemctl list-timers ; grep -r PROGRAMME /etc/cron*), ou un programme lancé dans un autre terminal pendant la suite."
 fi
+rm -rf "${COPIES_CONFIGS:?}"
 if [[ -n "$RESTES" ]]; then
     n_restes=$(printf '%s\n' "$RESTES" | grep -c .)
     while IFS= read -r r; do rm -rf "${r:?}"; done <<< "$RESTES"

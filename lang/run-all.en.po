@@ -449,3 +449,12 @@ msgstr "; list of the last run: "
 
 msgid " tests en parallèle chacune, priorité basse, "
 msgstr " tests in parallel each, low priority, "
+
+msgid "  fichier de configuration réel modifié PENDANT la suite, hors des tests (le bac à sable les empêche d'écrire dans /etc/default, /var/lib et /root) :"
+msgstr "  real configuration file changed DURING the suite, outside the tests (the sandbox prevents them from writing in /etc/default, /var/lib and /root):"
+
+msgid "        après : "
+msgstr "        after: "
+
+msgid "      Qui l'a écrit : un minuteur ou une tâche cron du serveur (systemctl list-timers ; grep -r PROGRAMME /etc/cron*), ou un programme lancé dans un autre terminal pendant la suite."
+msgstr "      Who wrote it: a timer or a cron job of the server (systemctl list-timers; grep -r PROGRAM /etc/cron*), or a program run in another terminal during the suite."
