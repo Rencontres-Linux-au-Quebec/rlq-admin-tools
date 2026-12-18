@@ -12288,6 +12288,23 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.172.20261218.080625 - Sitemap check in --investigate
+
+- Title: --investigate reads the sitemap of the site and says whether it lists malformed URLs.
+- Reason: request of the administrator on 2026-12-18: the program, run on the server, can do the sitemap check that was first planned by hand.
+- Changes:
+  - nginx-log-audit.sh: new function plan_site_lire, which reads https://DOMAIN/sitemap.xml once per run (curl, 10 s timeout). The domain is the first real server_name of nginx -T, the same rule as nginx-hardening.sh.
+  - nginx-log-audit.sh: investigate_and_propose prints one [i] line with the number of malformed URLs in the sitemap, or the reason why it could not be read (no domain, unreachable, no loc tag). If the sitemap lists malformed URLs, a second line says so.
+  - No score change: the sitemap result is information only.
+  - lang/nginx-log-audit.en.po: English fragments for the new messages.
+- Bugs corrected: none.
+- Guards and edge cases:
+  - The result is read once per run: no request per address.
+  - A missing or unreachable sitemap does not stop the investigation.
+  - The count of malformed URLs uses the same patterns as 2.171 (%22, %3C, %3E, http:/).
+- Checks: bash -n; the function was run with a fake nginx and a fake curl in a scratch directory (sitemap with 2 malformed URLs: ok 3/2; sitemap without: ok 1/0). The test suite could not be run in this session.
+- Action required: none.
+
 ### 2.171.20261218.075646 - Malformed URLs apart from the hostility count in --investigate
 
 - Title: requests on malformed URLs (encoded quotes, HTML in the path) are no longer counted as hostility; a separate [i] line shows them.

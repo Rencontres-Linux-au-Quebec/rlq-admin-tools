@@ -148,7 +148,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.171.20261218.075646"
+readonly SCRIPT_VERSION="2.172.20261218.080625"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3294,6 +3294,21 @@ indices_complementaires() {
                 na, autres_req, chrome_ip, chrome_max, rob, r_asset, r_facette, r_page, f5, f429
         }'
 }
+# 2.172: plan du site (sitemap.xml) lu une seule fois par passage : le site liste-t-il des URL mal formées ? Le domaine vient de nginx -T
+# (premier server_name réel, même règle que nginx-hardening.sh). Résultat dans PLAN_SITE_ETAT (ok, ou la raison), PLAN_SITE_TOTAL, PLAN_SITE_BAD.
+plan_site_lire() {
+    if [[ -n "${PLAN_SITE_ETAT+x}" ]]; then return 0; fi
+    local dom corps locs
+    PLAN_SITE_TOTAL=0; PLAN_SITE_BAD=0
+    dom=$(nginx -T 2>/dev/null | sed -n 's/^[[:space:]]*server_name[[:space:]]\{1,\}\([^;_*~ ][^; ]*\).*/\1/p' | head -1) || dom=""
+    if [[ -z "$dom" ]]; then PLAN_SITE_ETAT="pas de nom de domaine"; return 0; fi
+    corps=$(curl -sf --max-time 10 "https://$dom/sitemap.xml" 2>/dev/null) || { PLAN_SITE_ETAT="injoignable"; return 0; }
+    locs=$(printf '%s' "$corps" | grep -o '<loc>[^<]*</loc>') || locs=""
+    if [[ -z "$locs" ]]; then PLAN_SITE_ETAT="pas de balise <loc>"; return 0; fi
+    PLAN_SITE_TOTAL=$(printf '%s\n' "$locs" | grep -c '<loc>') || PLAN_SITE_TOTAL=0
+    PLAN_SITE_BAD=$(printf '%s\n' "$locs" | grep -cE '%22|%3[cCeE]|http:/') || PLAN_SITE_BAD=0
+    PLAN_SITE_ETAT="ok"
+}
 investigate_and_propose() {
     local rec="$1" src="$2" scope="${3:-dans la fenêtre analysée}"
     local ip total maxp maxb urls hostile=0 n_url nscript nbrowser nf fams nerr nprobe codes uas probes nform nfacet nmal
@@ -3490,6 +3505,18 @@ investigate_and_propose() {
     if (( nmal > 0 )); then
         echo "      [i] URL mal formées (%22 ou HTML dans le chemin) : $nmal requête(s) en erreur, non comptées comme hostilité"
     fi
+    # 2.172: le plan du site dit-il que ces URL existent ? (lu une fois, même pour toutes les adresses du passage)
+    plan_site_lire
+    case "$PLAN_SITE_ETAT" in
+        ok)
+            if (( PLAN_SITE_BAD > 0 )); then
+                echo "      [i] Plan du site (sitemap.xml) : $PLAN_SITE_BAD URL mal formée(s) sur $PLAN_SITE_TOTAL"
+                echo "      [i] Les URL mal formées figurent dans le plan du site : elles existent donc côté site, pas seulement chez le robot"
+            else
+                echo "      [i] Plan du site (sitemap.xml) : aucune URL mal formée sur $PLAN_SITE_TOTAL"
+            fi ;;
+        *) echo "      [i] Plan du site (sitemap.xml) : non lisible ($PLAN_SITE_ETAT)" ;;
+    esac
     if (( n429 > 0 )); then
         echo "      ${C_YELLOW}[i] Limitation de débit nginx (429) : $n429 requête(s) refusée(s) - non comptée comme hostilité${C_RESET}"
         zones=$(limites_debit_ip "$ip") || zones=""
