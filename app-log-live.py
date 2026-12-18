@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.288.20261218.114554"
+__version__ = "1.289.20261218.115619"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -317,7 +317,7 @@ JOURNAL_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{
 # 1.112 --utc: times of the log lines and of --since / --until in UTC instead of the local time (set by main)
 TIME_UTC = False
 # 1.287: line of bbb-web (BigBlueButton, /var/log/bigbluebutton/bbb-web.log): "2026-12-18T11:39:06.142-05:00 DEBUG o.b.web.controllers.ApiController - text"
-BBB_WEB_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})[.,](\d{3,6})(Z|[+-]\d{2}:?\d{2}) +(TRACE|DEBUG|INFO|WARN|ERROR|FATAL) +(\S+) - ?(.*)$")
+BBB_WEB_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})[.,](\d{3,6})(Z|[+-]\d{2}:?\d{2}) +(TRACE|DEBUG|INFO|WARN|ERROR|FATAL) +(\S+) - *(.*)$")
 BBB_WEB_LEVELS = {"TRACE": "DEBUG", "WARN": "WARNING", "FATAL": "CRITICAL"}      # names of the levels of Odoo, used by the whole program
 BBB_WEB = "bbb-web"         # "database" of these lines (as "nginx" for the nginx lines)
 # Odoo message: 2026-10-02 14:07:18,326 502389 INFO base werkzeug: text
@@ -458,6 +458,12 @@ MERGE_HOLD = 15.0       # seconds (wall clock) an nginx line waits for its Odoo 
                         # 1.206: 8 to 15 s, nginx-hardening.sh 2.109 writes the access logs by blocks (flush=10s), plus 1.5 s of apps/_logs_merge.py
 MERGE_ALONE = collections.deque(maxlen=400)     # 1.206: (key, log time, is nginx) of the request lines already shown ALONE (partner not found in time)
 MERGE_TWINS = [0]                               # 1.206: lines dropped because their partner was already shown alone (the same request, not shown twice)
+
+
+def log_merge_active(options):
+    """1.289: --log-merge applies only where Odoo writes a line for the same request. On BigBlueButton no line can ever be the partner: each nginx line
+    was held MERGE_HOLD seconds for nothing and came after newer bbb-web lines."""
+    return bool(options.get("log_merge") and options.get("log_nginx") and not APP_FLAGS["bbb"])
 
 
 def is_nginx_request(L):
@@ -11243,7 +11249,7 @@ def follow(cmd, people, resolver, options, output):
                 if record["exit_after"]:                # --record-test-log: the recording was the purpose of this run
                     break
                 continue
-            if options.get("log_merge") and options.get("log_nginx") and not skip_merge:       # 1.123 --log-merge
+            if log_merge_active(options) and not skip_merge:       # 1.123 --log-merge
                 ready_now = merge_step(item, merge_held)
                 if not ready_now:                       # held (waiting for the Odoo line) or absorbed into the line before
                     continue

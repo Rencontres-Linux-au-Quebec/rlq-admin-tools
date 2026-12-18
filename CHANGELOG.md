@@ -3198,6 +3198,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.289.20261218.115619 - BigBlueButton: nginx lines in time order with the bbb-web lines
+
+- Title: on a BigBlueButton server, the nginx lines are no longer shown about 15 seconds late, after newer bbb-web lines.
+- Reason: third extract of bbb3 sent by the administrator on 2026-12-18: the nginx line of 11:52:37 is shown after the bbb-web line of 11:52:51, and so on for every request.
+- Changes: app-log-live.py: log_merge_active(), used by follow(). nginx-tools-tests/test_app_log_live.py: class AppLogLive289.
+- Bugs fixed: symptom: a constant delay of 13 to 15 s of the nginx lines. Diagnosis: --log-merge (LOG_MERGE) holds each nginx request for MERGE_HOLD (15 s) while it waits for the Odoo line of the same request; BigBlueButton has none. Fix: no merge on BigBlueButton.
+- Also: the space before "--analytics--" in the bbb-web lines is removed, so that this text starts in the same column as the others.
+- Guards and edge cases: Odoo servers are unchanged. The order of the streams is still made by apps/_logs_merge.py (a line is shown about 30 s after it was written, so that nginx can deliver its block).
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.288.20261218.114554 - Own requests of the server (public address) are not attacks
 
 - Title: a 4xx answer to a request that this server sends to itself through its public address is not counted as an attack.

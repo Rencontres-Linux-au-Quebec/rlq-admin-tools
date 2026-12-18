@@ -6848,7 +6848,7 @@ class AppLogLive287(unittest.TestCase):
                         line = self.shown(form, raw)
                         text = raw.split(" - ", 1)[1].strip()
                         self.assertEqual(line.index(level), reference.index("INFO"), line)
-                        self.assertEqual(line.index(text) - (1 if "analytics" in text else 0), reference.index("GET"), line)
+                        self.assertEqual(line.index(text), reference.index("GET"), line)
 
     def test_287_date_follows_status_header(self):
         for raw in self.BBB:
@@ -6918,3 +6918,18 @@ class AppLogLive288(unittest.TestCase):
     def test_288_the_live_display_shares_the_addresses(self):
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
             self.assertIn("status.server = stats.server", f.read())
+
+
+class AppLogLive289(unittest.TestCase):
+    """1.289: on BigBlueButton the nginx lines are never held for an Odoo line (--log-merge): they stay in time order with the bbb-web lines."""
+    def test_289_no_merge_on_bigbluebutton(self):
+        spec = importlib.util.spec_from_file_location("live_289", script_path("app-log-live.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        both = {"log_merge": True, "log_nginx": True}
+        self.assertTrue(m.log_merge_active(both))
+        self.assertFalse(m.log_merge_active({"log_merge": True, "log_nginx": False}))
+        m.APP_FLAGS["bbb"] = True
+        self.assertFalse(m.log_merge_active(both))
+        with open(script_path("app-log-live.py"), encoding="utf-8") as f:
+            self.assertIn("if log_merge_active(options) and not skip_merge:", f.read())
