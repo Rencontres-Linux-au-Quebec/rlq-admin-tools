@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.295.20261218.142101"
+__version__ = "1.296.20261218.142108"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -954,6 +954,26 @@ def mask_secrets(text):
     text = SECRET_JSON_RE.sub(lambda m: m.group(1) + SECRET_MASK + m.group(3), text)
     return SECRET_BEARER_RE.sub(lambda m: m.group(1) + SECRET_MASK, text)
 
+
+# 1.296: secrets that BigBlueButton writes in clear in bbb-web.log (messages of ApiController.groovy, version 3.0): session and authorization tokens, passwords, and
+# the checksum of the API calls (a signed "join" link can be used again by whoever reads it). Empty and "null" values are left: they are information.
+BBB_SECRETS = [re.compile(expression, re.I) for expression in (
+    r"(\b(?:Auth|Session) token: )([^\s\]]+)",
+    r"(\bSession (?:sessionToken|user-token) for [^\[]{0,200}\[)([^\]]+)",
+    r"(\b(?:session token|UserSession for token|Session for token|Meeting related to|^Token) )([\w-]{8,})",
+    r"(\bgraphql connection \{)([^}]+)",
+    r"(\b(?:attendeePW|moderatorPW|password|checksum|sessionToken|authToken|authzToken|user-token):? ?\[)([^\]]+)",
+    r"(\b(?:attendeePW|moderatorPW|checksum)=)([^&\s\"'\]]+)",
+    r"(\b(?:CHECKSUM=|SHA(?:1|256|384|512) ))([0-9a-f]{40,128})")]
+
+
+def mask_bbb_secrets(text):
+    """1.296: the same text, the secrets of BigBlueButton replaced with ***."""
+    for expression in BBB_SECRETS:
+        text = expression.sub(lambda m: m.group(1) + (m.group(2) if m.group(2).lower() == "null" else SECRET_MASK), text)
+    return text
+
+
 MIN_DEFAULT = True                                                    # 1.98: --min by default (MIN key of the configuration file; --no-min: everything)
 HIGHLIGHT_DEFAULT = "POST,webclient,discuss,avatar,20-ans,21-ans,portes,ouvertes,-2026-"      # --highlight / HIGHLIGHT: words highlighted in cyan (comma = several)
 SGR_RE = re.compile(r"\x1b\[([0-9;]*)m")
@@ -1184,7 +1204,8 @@ class Line:
             return
         self.set_time(dt)
         self.host_name, self.program_name = os.uname().nodename, "bbb"           # the host given to the nginx lines by apps/_logs_merge.py
-        self.level, self.database, self.logger, self.text = BBB_WEB_LEVELS.get(level, level), BBB_WEB, logger, text
+        self.level, self.database, self.logger, self.text = BBB_WEB_LEVELS.get(level, level), BBB_WEB, logger, mask_bbb_secrets(text)
+        self.raw_line = raw_line[:m.start(6)] + self.text                         # 1.296
 
     def nginx_fields(self):
         """1.116: a line of an nginx log (program "http", merged by apps/_logs_merge.py) gets the fields of an Odoo line: level INFO,
@@ -1193,6 +1214,8 @@ class Line:
         the address column (country, address) and the names would not be aligned with the Odoo lines."""
         if self.program_name != "http" or self.level is not None or self.text is None:
             return
+        if "/bigbluebutton/api/" in self.text:                                     # 1.296: signed call of the API (join, create...)
+            self.text, self.raw_line = mask_bbb_secrets(self.text), mask_bbb_secrets(self.raw_line)
         m = NGINX_ERROR_TAG_RE.match(self.text)
         if m:
             self.level, self.database, self.logger = NGINX_LEVELS.get(m.group(1), "INFO"), "nginx", "error"

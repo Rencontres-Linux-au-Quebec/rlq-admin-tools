@@ -7168,3 +7168,49 @@ class AppLogLive295(EnvTest):
             rc, out, err = self.run_cmd(["python3", script_path("app-log-live.py"), "--no-follow", "--app", "bbb", "--no-isp", "--no-banned", "--status-every", "0",
                                          "--domain-alias", "example.org=EX", "--only", word], {"APP_LOG_LIVE_NGINX_DIR": nginx, "APP_LOG_LIVE_LOG_DIR": "off"})
             self.assertEqual(re.findall(r"GET  (\S+)", ANSI.sub("", out)), [url], err)
+
+
+class AppLogLive296(unittest.TestCase):
+    """1.296: the tokens, passwords and checksums that BigBlueButton writes in clear are never displayed."""
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("live_296", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def text(self, message):
+        line = self.m.Line(f"2026-12-18T11:39:07.373-05:00 DEBUG o.b.web.controllers.ApiController - {message}")
+        self.assertIn(line.text, line.raw_line)
+        return line.text
+
+    def test_296_masked(self):
+        secret, sha = "o57wodeuixvywirz", "86552295709505790d22a994431cb1a7fa370f8f"
+        for message, expected in (
+                (f"Auth token: {secret}", "Auth token: ***"), (f"Session token: {secret}", "Session token: ***"),
+                (f"Session sessionToken for Martial [{secret}]", "Session sessionToken for Martial [***]"),
+                (f"Session user-token for Ana (x) [{secret}]", "Session user-token for Ana (x) [***]"),
+                (f"Could not find user session for session token {secret}", "Could not find user session for session token ***"),
+                (f"Cannot find UserSession for token {secret}", "Cannot find UserSession for token ***"),
+                (f"Session for token {secret} not found", "Session for token *** not found"),
+                (f"Meeting related to {secret} doesn't allow requests without session", "Meeting related to *** doesn't allow requests without session"),
+                (f"Token {secret} is valid", "Token *** is valid"),
+                (f"Error while authenticating graphql connection {{{secret}}}: x", "Error while authenticating graphql connection {***}: x"),
+                (f"moderatorPW [{secret}]", "moderatorPW [***]"), (f"Validating password [{secret}]", "Validating password [***]"),
+                (f"[meetingID:[abc], password:[{secret}], role:[Moderator], checksum:[{sha}]]", "[meetingID:[abc], password:[***], role:[Moderator], checksum:[***]]"),
+                (f"meetingID=abc&moderatorPW={secret}&checksum={sha}", "meetingID=abc&moderatorPW=***&checksum=***"),
+                (f"CHECKSUM={sha} length=40", "CHECKSUM=*** length=40"), (f"SHA1 {sha}", "SHA1 ***"), (f"SHA256 {sha}{sha[:24]}", "SHA256 ***")):
+            with self.subTest(message=message):
+                self.assertEqual(self.text(message), expected)
+
+    def test_296_kept(self):
+        for message in ("attendeePW [null]", "Session user-token for Martial [null]", "[createTime:[1], password:[], role:[Moderator]]", "No moderatorPW provided",
+                        "query string after checksum removed: [meetingID=abc]", "sanitizeSessionToken: token is null",
+                        "converted to internal ID 8140cfe6d98d2f374963edab5d38ef702db36557"):
+            with self.subTest(message=message):
+                self.assertEqual(self.text(message), message)
+
+    def test_296_signed_link_in_an_nginx_line(self):
+        raw = '2026-12-18T13:06:05.000000-0500 bbb http: 198.51.100.7 - - "GET {} HTTP/1.1" 302 0 "-" "Mozilla/5.0"'
+        line = self.m.Line(raw.format("/bigbluebutton/api/join?fullName=A&checksum=86552295709505790d22a994431cb1a7fa370f8f"))
+        self.assertIn("/join?fullName=A&checksum=*** HTTP", line.text)
+        self.assertIn("/file?checksum=abc HTTP", self.m.Line(raw.format("/file?checksum=abc")).text)

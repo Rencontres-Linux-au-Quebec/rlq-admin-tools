@@ -3198,6 +3198,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.296.20261218.142108 - BigBlueButton: tokens, passwords and checksums masked
+
+- Title: the secrets that BigBlueButton writes in clear in its log are never displayed.
+- Reason: improvement accepted by the administrator on 2026-12-18: bbb-web writes "Session token: ..." and "Auth token: ..." in clear, and the extracts of the display are shared.
+- Changes: app-log-live.py: BBB_SECRETS, mask_bbb_secrets(), used by Line for the bbb-web lines and for the nginx lines of /bigbluebutton/api/. The messages come from the source of BigBlueButton 3.0 (ApiController.groovy). nginx-tools-tests/test_app_log_live.py: class AppLogLive296.
+- Bugs fixed: session and authorization tokens, passwords and API checksums were displayed and written to the daily log of this program. A signed "join" link with its checksum can be used again by whoever reads it.
+- Guards and edge cases: empty and "null" values stay visible; the meeting identifiers are not secrets and stay; the logs of bbb-web and nginx are not modified: they still hold these values; the daily logs already written are not rewritten.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 1.295.20261218.142101 - BigBlueButton: short meeting identifiers
 
 - Title: the identifiers of the meetings and presentations of BigBlueButton are shortened on screen.
