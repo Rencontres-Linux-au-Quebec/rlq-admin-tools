@@ -74,7 +74,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.58.20261218.080454"
+__version__ = "1.59.20261218.081350"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -189,6 +189,11 @@ UDEV_PROBE = ("U=$(command -v udevadm 2>/dev/null); if [ -z \"$U\" ]; then echo 
               "else echo UDEV_STATE=orphan; fi; fi")
 # 1.54: closed list of kernel mounts that a container can never perform (refused by the shared kernel).
 KERNEL_PACKAGE_PREFIXES = ("proxmox-kernel-", "pve-kernel-")   # 1.58: Proxmox kernels count as security updates
+# 1.59: CVE identifiers of the newest changelog entry of a pending kernel, read live from apt (first entry only:
+# the next header line starts in column 1).
+KERNEL_CVE_MAX = 60
+KERNEL_CHANGELOG_FILTER = "awk 'NR>1 && /^[^[:blank:]]/ {exit} {print}' | grep -o 'CVE-[0-9]*-[0-9]*' | sort -u"
+KERNEL_CHANGELOG = "LC_ALL=C apt-get changelog %s 2>/dev/null | " + KERNEL_CHANGELOG_FILTER
 KERNEL_MOUNT_UNITS = ("sys-kernel-config.mount", "run-rpc_pipefs.mount")
 
 
@@ -470,6 +475,11 @@ MESSAGES = {
     "pq_unknown": ("inconnu", "unknown"),
     "label_packages": ("Paquets installés", "Installed packages"),
     "label_apt_pending": ("MAJ APT en attente", "Pending APT upgrades"),
+    "label_kernel_cves": ("CVE du noyau en attente", "Pending kernel CVEs"),   # 1.59
+    "kernel_cves_value": ("%d (critique : %d, élevée : %d, moyenne : %d, faible : %d, sans score : %d)",
+                          "%d (critical: %d, high: %d, medium: %d, low: %d, no score: %d)"),   # 1.59
+    "warn_kernel_changelog": ("Journal de changements du noyau %s indisponible : ses CVE ne sont pas vérifiées",
+                              "Changelog of kernel %s unavailable: its CVE are not checked"),   # 1.59
     "label_security": ("sécurité", "security"),
     "label_fixable": ("Failles corrigeables", "Fixable vulnerabilities"),
     "label_open": ("Failles ouvertes (pas de correctif)", "Open vulnerabilities (no fix)"),
@@ -1064,10 +1074,14 @@ def normalize_only(values):
     return [vmid.strip() for item in values for vmid in item.split(",") if vmid.strip()]
 
 
+def is_kernel_package(name):
+    """1.58: a Proxmox kernel package (its CVE fixes come from the Proxmox repositories, not the Debian security suite)."""
+    return name.startswith(KERNEL_PACKAGE_PREFIXES)
+
+
 def is_security_update(name, repo):
-    """1.58: a security update is one from a Debian security suite, or any Proxmox kernel (its CVE fixes come
-    from the Proxmox repositories, not from the Debian security suite)."""
-    return "security" in repo.lower() or name.startswith(KERNEL_PACKAGE_PREFIXES)
+    """1.58: a security update is one from a Debian security suite, or a Proxmox kernel."""
+    return "security" in repo.lower() or is_kernel_package(name)
 
 
 def parse_apt_list(text):
@@ -1421,6 +1435,7 @@ class Target:
         self.zfs_running = self.zfs_installed = ""
         self.packages = {}
         self.pending = []
+        self.kernel_cves = {}                         # 1.59: {kernel package: [CVE identifiers]}
         self.apt_warning = ""
         self.apps = []
         self.odoo_version = ""
@@ -1532,6 +1547,7 @@ class Target:
         listed = parse_apt_list(out)
         _, out, _ = self.run(APT_SIMULATE, 900)
         self.pending = merge_pending(listed, parse_apt_simulation(out))   # 1.45
+        self.kernel_cves = self.collect_kernel_cves(settings)            # 1.59
         if settings.needrestart_install and not settings.offline and self.os_id in ("debian", "ubuntu"):
             self.setup_needrestart()
         self.debsecan = self.debsecan_report(settings)  # 1.35
@@ -1680,6 +1696,25 @@ class Target:
         _, out, _ = self.run(command, 120)
         match = re.search(r"Odoo\D*(\d+\.\d+)", out)
         return match.group(1) if match else ""
+
+    def collect_kernel_cves(self, settings):
+        """1.59: CVE identifiers of the changelog of each pending Proxmox kernel, read live on the host."""
+        found = {}
+        if settings.offline or self.kind != "host":
+            return found
+        for item in self.pending:
+            if not is_kernel_package(item["name"]):
+                continue
+            try:
+                _, out, _ = self.run(KERNEL_CHANGELOG % shlex.quote(item["name"]), 300)
+            except CommandError:
+                out = ""
+            ids = [line.strip() for line in out.splitlines() if line.strip().startswith("CVE-")]
+            if ids:
+                found[item["name"]] = ids[:KERNEL_CVE_MAX]
+            else:
+                self.notes.append(tr("warn_kernel_changelog", item["name"]))
+        return found
 
     def security_pending(self):
         return sum(1 for item in self.pending if item["security"])
@@ -3158,6 +3193,21 @@ def nvd_watch(settings, warnings, products):
     return sorted(ordered, key=lambda item: 0 if item["severity"] == "CRITICAL" else 1), stats
 
 
+def kernel_cve_counts(targets):
+    """1.59: number of distinct CVE of the pending kernels per NVD severity (UNKNOWN when NVD gives none)."""
+    counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+    seen = set()
+    for target in targets:
+        for ids in target.kernel_cves.values():
+            for identifier in ids:
+                if identifier in seen:
+                    continue
+                seen.add(identifier)
+                severity = ((CVE_DATES.get(identifier) or {}).get("severity") or "").upper()
+                counts[severity if severity in counts else "UNKNOWN"] += 1
+    return counts
+
+
 def displayed_cve_ids(targets):
     """1.11: the CVE identifiers the report shows (4 per finding, MAX_FINDINGS findings per list, Docker examples),
     fixable ones first, without duplicates."""
@@ -3165,6 +3215,8 @@ def displayed_cve_ids(targets):
     for target in targets:
         if not target.reachable:
             continue
+        for kernel_ids in target.kernel_cves.values():   # 1.59: the CVE of a pending kernel are looked up too
+            ids.extend(kernel_ids)
         for findings in (target.fixable(), target.published_not_offered(), target.open_items()):
             for finding in findings[:MAX_FINDINGS]:
                 ids.extend(finding["ids"][:4])
@@ -3460,6 +3512,10 @@ def render_target(target):
     lines.append(row(tr("label_packages"), str(len(target.packages))))
     lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
         len(target.pending), tr("label_security"), target.security_pending())))
+    if target.kernel_cves:                           # 1.59: severity of the CVE of the pending kernels, live from NVD
+        counts = kernel_cve_counts([target])
+        lines.append(row(tr("label_kernel_cves"), tr("kernel_cves_value", sum(counts.values()), counts["CRITICAL"],
+                                                     counts["HIGH"], counts["MEDIUM"], counts["LOW"], counts["UNKNOWN"])))
     ordered = sorted(target.pending, key=lambda item: (not item["security"], item["name"]))
     for item in ordered[:MAX_PENDING]:
         lines.append("    - %s %s -> %s%s" % (item["name"], item["current"], item["new"],
@@ -3828,6 +3884,10 @@ def colour_rows(line):
     value = value_of(line, "label_reboot")
     if value is not None:                             # 2.0: a reboot required is shown in red
         return tint(line, value, *(("red", "bold") if value in MESSAGES["pq_yes"] else ("green", "bold")))
+    value = value_of(line, "label_kernel_cves")      # 1.59: red when a critical or high CVE is pending in the kernel
+    if value is not None:
+        serious = re.search(r"(?:critique|critical) ?: ?[1-9]|(?:élevée|high) ?: ?[1-9]", value)
+        return tint(line, value, *(("red", "bold") if serious else ("yellow", "bold")))
     value = value_of(line, "label_score")            # 1.56: the change beside the score, red when worse, green when better
     if value is not None:
         change = re.search(r"\([+-]\d+%", value)
