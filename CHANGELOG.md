@@ -561,6 +561,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.59.20261218.081350 - CVE of the pending kernel read live and counted by severity
+
+- Motif de la demande : pour une mise à jour du noyau, l'administrateur veut la gravité des CVE corrigées vérifiée par le programme lui-même, à chaque exécution, et non à la main.
+- Détail des modifications : pve-security-audit.py : KERNEL_CHANGELOG (apt-get changelog du noyau en attente, première entrée seulement, CVE extraites) ; Target.collect_kernel_cves() (hôte seulement, pas avec --offline) ; kernel_cve_counts() ; les CVE du noyau sont ajoutées aux CVE recherchées dans NVD (CVE_DATES, cache et limite CVE_DATES_MAX inclus) ; nouvelle ligne « CVE du noyau en attente » dans le rapport de l'hôte, en rouge s'il y a une CVE critique ou élevée, en jaune sinon ; avertissement si le journal est indisponible. Tests : nginx-tools-tests/test_pve_security_audit.py, classe CvesDuNoyauEnDirect (4 tests).
+- Bugs corrigés : aucun. Le journal est lu avec apt-get changelog, qui nécessite l'accès aux dépôts Proxmox.
+- Garde-fous et cas limites : seule la première entrée du journal est lue (la version en attente) ; les CVE sans score NVD sont comptées « sans score » ; un journal vide ou inaccessible produit un avertissement et aucune CVE n'est comptée ; rien n'est installé ni redémarré.
+- Vérifications effectuées : py_compile ; ruff --select E9,F63,F7,F82 ; test du filtre sur un journal d'exemple ; tests CvesDuNoyauEnDirect et modules PVE audit ; test_conventions Conventions.
+- Action requise de l'utilisateur : aucune. Les CVE sont interrogées dans NVD à chaque audit qui voit un noyau en attente, avec la limite CVE_DATES_MAX.
+
 ### 1.58.20261218.080454 - Proxmox kernel updates count as security
 
 - Motif de la demande : le noyau Proxmox (proxmox-kernel-7.0) était compté comme « sécurité : 0 » alors que ses versions corrigent des CVE (7.0.14-35 en contient plusieurs) : leurs correctifs viennent des dépôts Proxmox, pas de la suite de sécurité Debian. L'administrateur demande que le compteur de sécurité monte à chaque nouvelle version du noyau.

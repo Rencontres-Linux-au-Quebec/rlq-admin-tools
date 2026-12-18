@@ -801,5 +801,41 @@ class NoyauEnSecurite(unittest.TestCase):
         self.assertTrue(self.p.parse_apt_list(text)[0]["security"])
 
 
+class CvesDuNoyauEnDirect(unittest.TestCase):
+    """1.59: CVE of a pending kernel are read from its changelog (newest entry only) and counted by NVD severity."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def run_filter(self, text):
+        import subprocess as sp
+        return sp.run(["/bin/sh", "-c", self.p.KERNEL_CHANGELOG_FILTER], input=text, capture_output=True,
+                      text=True).stdout.split()
+
+    def test_only_newest_entry_is_read(self):
+        text = ("proxmox-kernel-7.0 (7.0.14-35) trixie; urgency=medium\n\n"
+                "  * fix things (CVE-2026-145902, CVE-2026-145923).\n\n"
+                " -- Proxmox <a@b>  Thu, 17 Dec 2026 10:00:00 +0000\n\n"
+                "proxmox-kernel-7.0 (7.0.14-34) trixie; urgency=medium\n\n"
+                "  * older fix (CVE-2026-99999).\n")
+        self.assertEqual(self.run_filter(text), ["CVE-2026-145902", "CVE-2026-145923"])
+
+    def test_kernel_package_detection(self):
+        self.assertTrue(self.p.is_kernel_package("proxmox-kernel-7.0"))
+        self.assertFalse(self.p.is_kernel_package("libpve-common-perl"))
+
+    def test_counts_by_severity_without_duplicates(self):
+        import types
+        self.p.CVE_DATES.clear()
+        self.p.CVE_DATES.update({"CVE-1": {"severity": "CRITICAL"}, "CVE-2": {"severity": "HIGH"},
+                                 "CVE-3": {}})
+        target = types.SimpleNamespace(kernel_cves={"proxmox-kernel-7.0": ["CVE-1", "CVE-2", "CVE-3"],
+                                                    "pve-kernel-x": ["CVE-2"]})
+        counts = self.p.kernel_cve_counts([target])
+        self.assertEqual((counts["CRITICAL"], counts["HIGH"], counts["UNKNOWN"]), (1, 1, 1))
+        self.p.CVE_DATES.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
