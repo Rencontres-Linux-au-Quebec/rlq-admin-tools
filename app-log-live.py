@@ -119,11 +119,11 @@ import time
 import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.284.20261217.232155"
+__version__ = "1.285.20261218.073522"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5468,6 +5468,14 @@ def missing_file_404(url):
 SAME_SITE_REFERER_RE = re.compile(r'"[A-Z]+ [^"]*" \d{3} \S+ "https?://([^/":]+)[^"]*" "[^"]*" host="?([^"\s:]+)')
 
 
+def login_redirect_target(url):
+    """1.285: the page that Odoo sends a visitor to after /web/login (303 to /web/login?redirect=PAGE): PAGE's path, or None."""
+    parts = urlsplit(url)
+    if parts.path != "/web/login":
+        return None
+    return urlsplit(parse_qs(parts.query).get("redirect", [""])[0]).path or None
+
+
 def browser_404(text, url):
     """1.208: True when a 404 is one that a browser of Odoo gets in normal use (BROWSER_404_RE, or a Referer on the host of the request): never counted
     toward the "probe sweep" of THRESHOLD_404 (ban proposals)."""
@@ -5713,6 +5721,7 @@ class Stats:
         self.list_404 = False                                                      # --not-found: the summary lists ALL the 404 pages
         self.not_found = Counter()                                               # URL -> number of 404 responses
         self.gone_404 = Counter()                 # 1.142 --sitemap: URL listed in sitemap.xml that answers 404 (important: counted in the health)
+        self.login_return = {}                    # 1.285: address -> page sent to /web/login?redirect= (a 303); the next request decides
         self.unknown_404 = Counter()              # 1.142 --sitemap: URL NOT in sitemap.xml answering 404 (never existed: not counted in the health)
         self.preview_404 = Counter()              # 1.206: 404 of a link preview walk (Telegram... while a link is erased in a draft): neither an attack nor in the health
         self.disabled_404 = Counter()             # 1.143: 404 on a path refused on purpose (--disable-uri): not counted in the health
@@ -6101,7 +6110,14 @@ class Stats:
             self.errors[5 if code >= 500 else 4][url] += 1
             self.http_errors.append((L.instant or time.time(), code, url, ip))
             del self.http_errors[:-2000]
-        if code == 404 and not probe and not local:
+        pending = self.login_return.pop(ip, None)                           # 1.285: the page of a login redirect, if this request is the one that follows it
+        if 300 <= code < 400 and login_redirect_target(url):
+            if len(self.login_return) > 1000:
+                self.login_return.clear()
+            self.login_return[ip] = login_redirect_target(url)
+        if code == 404 and pending is not None and pending == urlsplit(url).path and not probe and not local:
+            self.browser_404[url.split("?", 1)[0]] += 1                         # 1.285: a visitor sent to /web/login then back to his page: a browser 404, never a sweep to ban
+        elif code == 404 and not probe and not local:
             self.not_found[url] += 1
             if preview:                                                         # 1.206: a link preview walk (Telegram...): never a probe sweep to ban
                 self.preview_404[url] += 1
@@ -7811,6 +7827,7 @@ class StatusBar:
         self.sqli = self.e4 = self.e5 = self.slow = 0
         self.gone_404 = self.unknown_404 = self.disabled_404 = 0    # 1.142 --sitemap: 404 on a page of sitemap.xml (important, in the health) / on any other URL (never existed); 1.143: refused on purpose
         self.preview_404 = 0                                        # 1.206: 404 of a link preview walk (Telegram...): no penalty
+        self.login_return = {}                                      # 1.285: address -> page that Odoo sent it to /web/login?redirect= (a 303); the next request decides
         self.browser_404_n = 0                                      # 1.274: 404 of a FILE that does not exist (missing_file_404, 404i): no penalty, not a scan
         self.browser_page_404 = 0                                   # 1.275: other 404 of a browser of Odoo (hidden page, link of the site: 404n): no penalty, not a scan
         self.broken_link_404 = 0                                    # 1.269: 404 of a link of the site with a pasted <a> tag: to fix on the site, no penalty
@@ -7858,6 +7875,13 @@ class StatusBar:
         request = REQUEST_RE.search(L.text or "")
         if request:
             code = int(request.group(2))
+            pending = self.login_return.pop(ip, None)                       # 1.285: the page of a login redirect, if this request is the one that follows it
+            if 300 <= code < 400:
+                target = login_redirect_target(request.group(1))
+                if target:
+                    if len(self.login_return) > 1000:
+                        self.login_return.clear()
+                    self.login_return[ip] = target
             if 400 <= code < 500 and is_bot_403(L):
                 self.bots403 += 1                                               # 1.130: policy, not an error: no health penalty, no problem address
             elif 400 <= code < 500 and local_text_request(L.text or ""):
@@ -7868,7 +7892,10 @@ class StatusBar:
                 self.codes[code] += 1
                 problem = counted = True
                 if code == 404 and request:
-                    if is_disabled(request.group(1)):                                 # 1.143: refused on purpose: no penalty
+                    if pending is not None and pending == urlsplit(request.group(1)).path:
+                        self.browser_404_n += 1                             # 1.285: a visitor sent to the login page then back to his page (404 here): not a scan, no penalty
+                        problem = counted = False
+                    elif is_disabled(request.group(1)):                                 # 1.143: refused on purpose: no penalty
                         self.disabled_404 += 1
                         counted = False
                     elif is_retired(request.group(1)):                               # 1.258/1.267: removed on purpose (REMOVED_PAGES) or existed and gone: a page to fix on the site, no points
