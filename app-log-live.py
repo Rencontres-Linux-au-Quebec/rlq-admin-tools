@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.285.20261218.073522"
+__version__ = "1.286.20261218.074108"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -11143,7 +11143,8 @@ def follow(cmd, people, resolver, options, output):
         while True:
             if sig["requested"]:
                 sig["requested"] = False
-                confirm_exit()
+                with interaction():                  # 1.286: the Quit question waits for an answer on purpose: no watchdog alarm (as for the ban and the keys)
+                    confirm_exit()
             health_entry = health_history.observe(status)          # 1.227: a change of the health percentage (a service stopped: no line says so)
             if health_entry and health_entry[1] - health_entry[2] >= HealthHistory.DROP_RECORD:
                 live_history.record("health", TR("Health {old} % -> {new} %").format(old=health_entry[1], new=health_entry[2]),

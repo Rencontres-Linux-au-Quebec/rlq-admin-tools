@@ -3153,6 +3153,21 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.286.20261218.074108 - Quit with Ctrl-C: no false watchdog alarm during the question
+
+- Title: while the "Quit ?" question is open (Ctrl-C), the watchdog no longer reports a blocked display loop.
+- Reason: report of the administrator on 2026-12-17: trying to quit, the question "Quit app-log-live.py ? [y] yes [N] no" was followed by "Watchdog ... no progress for 8 s - 3 lines read are waiting" and a stack of the main thread in _i18n.saisie. The lines piled up while the question waited for an answer.
+- Changes:
+  - app-log-live.py: in follow(), the call confirm_exit() is inside `with interaction():`, as the other two questions of the loop (proposed ban, keys). Version 1.286.
+  - nginx-tools-tests/test_app_log_live.py: test_quitter_avec_ctrl_c_est_dans_interaction checks the source of follow().
+- Bugs fixed:
+  - symptom: the watchdog alarm and a stack trace while the Quit question waits; the quit looks like a failure.
+  - diagnosis: INTERACTIVE[0] is only raised by the interaction() context. confirm_exit() was called outside it, so the watchdog counted the wait as a stall after 8 s.
+  - fix: wrap confirm_exit() in interaction().
+- Guards and edge cases: the answer handling is unchanged (y, yes, o, oui or Ctrl-C again quit; anything else resumes). Real stalls are still reported. The watchdog delay is unchanged.
+- Checks performed: test_app_log_live (the new source test and the watchdog quiet-during-question test).
+- Action required: none.
+
 ### 1.285.20261218.073522 - A visitor sent to the login page and back is not a scan
 
 - Title: a 404 that follows Odoo's redirection to /web/login?redirect=PAGE is counted as a browser 404, without penalty.
