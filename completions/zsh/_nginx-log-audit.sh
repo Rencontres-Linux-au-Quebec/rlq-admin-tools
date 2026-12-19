@@ -44,6 +44,7 @@ _arguments -s \
   '--parallel-threshold[dynamic requests from one IP within the same second from which section (11) reports them (default - 5)]:N:' \
   '--reason[with --ban or --unban - justification recorded in the ban journal]:TEXT:' \
   '--refresh[with --unban-check and --unban-recommended - run all the investigations again, without the table]' \
+  '--repair-bans[check that each ban really blocks (order of the ufw rules, bans of fail2ban without a firewall rule) and repair after confirmation (--yes - no question); exit code 3 when something is left to repair]' \
   '--report-err[print at the end an error report to copy and paste (program, version, server,]' \
   '--reverse[with --table - reverse the sort order failures, warnings); disables colours and interactive questions]' \
   '--scan-coordination[scan of all the logs - one script tool shared by several addresses in one time window (no ban)]' \

@@ -4048,3 +4048,79 @@ msgstr "detections, "
 
 msgid ") — un humain lit une page à la fois (assets exclus du compte)"
 msgstr ") - a human reads one page at a time (assets excluded from the count)"
+
+msgid "  --repair-bans                vérifier que chaque bannissement bloque vraiment (ordre des règles ufw, bannissements de fail2ban sans règle de pare-feu) et corriger après confirmation (--yes : sans question) ; code 3 s'il reste à corriger"
+msgstr "  --repair-bans                check that each ban really blocks (order of the ufw rules, bans of fail2ban without a firewall rule) and repair after confirmation (--yes: no question); exit code 3 when something is left to repair"
+
+msgid "--repair-bans|Vérifier et réparer les bannissements sans effet|Check and repair the bans that block nothing|0"
+msgstr "--repair-bans|Vérifier et réparer les bannissements sans effet|Check and repair the bans that block nothing|0"
+
+msgid " : règle non déplacée (adresse protégée, de CDN ou connectée en SSH) ; à examiner : nginx-log-audit.sh --investigate "
+msgstr " : rule not moved (address protected, of a CDN or connected over SSH); to examine: nginx-log-audit.sh --investigate "
+
+msgid " : règle ufw déplacée avant les autorisations, le blocage est maintenant effectif"
+msgstr " : ufw rule moved before the rules that let everyone in, it blocks now"
+
+msgid " : déplacement de la règle ufw impossible"
+msgstr " : the ufw rule could not be moved"
+
+msgid " : déjà banni (ufw)."
+msgstr " : already banned (ufw)."
+
+msgid " : la règle ufw existe mais ne bloque rien (placée après une autorisation)."
+msgstr " : the ufw rule exists but blocks nothing (placed after a rule that lets everyone in)."
+
+msgid " : règle ufw non appliquée ou sans effet (ufw status numbered)."
+msgstr " : ufw rule not applied or without effect (ufw status numbered)."
+
+msgid "Règle ufw ajoutée en tête : deny from "
+msgstr "ufw rule added first: deny from "
+
+msgid "ERREUR: --repair-bans nécessite root (sudo)."
+msgstr "ERROR: --repair-bans needs root (sudo)."
+
+msgid "Bannissements sans effet"
+msgstr "Bans without effect"
+
+msgid " ancien : il ne bloque aucune adresse. Correction : nginx-hardening.sh --update"
+msgstr " is old: it blocks no address. To fix: nginx-hardening.sh --update"
+
+msgid " : règle ufw placée après une autorisation, elle ne bloque rien"
+msgstr " : ufw rule placed after a rule that lets everyone in, it blocks nothing"
+
+msgid " : bannie selon fail2ban (jail "
+msgstr " : banned according to fail2ban (jail "
+
+msgid "), mais aucune règle de pare-feu"
+msgstr "), but no firewall rule"
+
+msgid " chaque bannissement trouvé bloque vraiment"
+msgstr " each ban found really blocks"
+
+msgid "  Aperçu seulement : nginx-log-audit.sh --repair-bans dans un terminal, ou avec --yes, pour corriger."
+msgstr "  Preview only: nginx-log-audit.sh --repair-bans in a terminal, or with --yes, to repair."
+
+msgid "Réparer ces "
+msgstr "Repair these "
+
+msgid " bannissements ? [o/N] "
+msgstr " bans? [y/N] "
+
+msgid "  Rien n'est changé : réponse négative."
+msgstr "  Nothing changed: answer no."
+
+msgid "Porte de nginx-log-audit.sh pour "
+msgstr "Gate of nginx-log-audit.sh for "
+
+msgid " : bannie au pare-feu pour 24 h (score et liste blanche vérifiés)"
+msgstr " : banned in the firewall for 24 h (score and white list checked)"
+
+msgid " : bannissement refusé par la porte (score ou liste blanche), retirée de la jail "
+msgstr " : ban refused by the gate (score or white list), released from the jail "
+
+msgid " : non bloquée ; détail : nginx-log-audit.sh --ban "
+msgstr " : not blocked; detail: nginx-log-audit.sh --ban "
+
+# pattern that reads the FRENCH output of --ban (same on purpose)
+msgid "^(REFUSÉ : |Refusé : )"
+msgstr "^(REFUSÉ : |Refusé : )"

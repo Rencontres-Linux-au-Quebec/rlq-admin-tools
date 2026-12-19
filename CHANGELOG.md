@@ -12518,6 +12518,24 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.175.20261219.101836 - The bans really block: order of the ufw rules, --repair-bans
+
+- Title: a ban of ufw is placed before the rules that let everyone in; the new option --repair-bans checks and repairs the bans that block nothing.
+- Reason: request of the administrator on 2026-12-19 (bbb3): 12 addresses banned in ufw still reached the site, and 2 addresses banned according to fail2ban had no firewall rule. He wants the programs to do the checks and the repairs.
+- Changes:
+  - nginx-log-audit.sh: new functions ufw_bans_ips, ufw_ban_present, ufw_bans_mal_places, ufw_ban_en_tete, ufw_bans_reordonner, ban_effectif and bans_f2b_sans_effet. dns_inverse, cdn_cloudflare and adresse_cdn are defined earlier in the file (unchanged).
+  - --ban: "ufw prepend" ("ufw insert 1" when ufw is too old), then the rule and its place are checked. The misplaced bans already there are moved too.
+  - --repair-bans (new): shows the misplaced ufw rules, the addresses held by a jail of the gate that nothing blocks, and an old nginx-gate-ban action; repairs after one question (--yes: none). Exit code 0, 3 (something left to repair) or 1 (a repair failed). Also in --menu.
+  - --unban-expired --yes (daily cron): the order of the ufw rules is checked and repaired.
+  - doc/en, doc/fr, doc/conf-history, completions, lang/nginx-log-audit.en.po; nginx-tools-tests/test_ufw_bans_order.py (new).
+- Bugs fixed:
+  - symptom: "Règle ufw ajoutée", but the address still gets answers. Diagnosis: "ufw deny from IP" adds the rule at the end, after "allow 443"; ufw applies the first rule that matches. Fix: the rule goes first.
+  - symptom: an address could be reported as already banned when it was not. Diagnosis: it was searched as a piece of text: 45.148.10.18 was found in 45.148.10.187. Fix: whole addresses only (--ban, --unban, investigation).
+  - symptom: the gate refused an address already banned by ufw. Diagnosis: only iptables was looked at before the investigation. Fix: ufw is looked at too.
+- Guards and edge cases: a ban asked by fail2ban and never applied goes through the gate (investigation, score, white list, ban journal), never directly; when the gate refuses, the jail releases the address. A misplaced rule is never made effective for a protected address, a CDN node or an address connected over SSH. When a move is refused, the former rule is put back. Rules limited to a port are not touched. IPv6 handled apart. Without --yes nor a terminal: preview only.
+- Checks performed: see the pull request.
+- Action required: on each server that uses ufw, run once: nginx-log-audit.sh --repair-bans
+
 ### 2.174.20261219.095104 - Investigation in colour (score, verdict, clues)
 
 - Title: the score, the verdict, the clues that fired and the suspicious URLs stand out in an investigation.
