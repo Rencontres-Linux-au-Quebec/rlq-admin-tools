@@ -4235,3 +4235,6 @@ msgstr "); detail: nginx-log-audit.sh --repair-bans."
 
 msgid "--- 9d) Bannissements réellement appliqués (pare-feu, fail2ban) ---"
 msgstr "--- 9d) Bans really applied (firewall, fail2ban) ---"
+
+msgid "contrôle des bannissements sans effet (déjà en cours)"
+msgstr "check of the bans without effect (already running)"

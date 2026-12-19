@@ -9809,6 +9809,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.176.20261219.141239 - Step 9d never runs inside itself (endless loop)
+
+- Title: the endless loop between nginx-hardening.sh and nginx-log-audit.sh is stopped.
+- Reason: report of the administrator on 2026-12-19: --repair-bans started the same program again and again, 1450 instances.
+- Changes: nginx-hardening.sh: verifier_bans_effectifs() does nothing when it is already running in a parent process (NGINX_TOOLS_BANS_CHECK), and asks nginx-log-audit.sh to skip its own setup check (NGINX_LOG_AUDIT_SKIP_SETUP_CHECK). lang/nginx-hardening.en.po; nginx-tools-tests/test_nginx_hardening_bans_effectifs.py: new test.
+- Bugs fixed: symptom: nginx-log-audit.sh and nginx-hardening.sh start each other without end. Diagnosis: nginx-log-audit.sh runs nginx-hardening.sh --check at the start of a report, and the step 9d added in 2.175 runs nginx-log-audit.sh --repair-bans, which ran that check again. Every command that does this check was affected, not only --repair-bans: the plain report, --unban-expired (daily cron), and nginx-hardening.sh --check and --update (so app-health-check.py and web-monitor.py too). The test of 2.175 did not have the two programs side by side. Fix: the step stops when it finds itself among its parents.
+- Guards and edge cases: the fix of each program is enough alone, so the loop does not come back when only one of them is updated.
+- Checks performed: see the pull request.
+- Action required: update every server that has the 2.175 of both programs, and stop the processes still running.
+
 ### 2.175.20261219.102147 - Old fail2ban action replaced, bans without effect found and repaired
 
 - Title: --check and --update make sure that the bans really block.
@@ -12544,6 +12554,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.176.20261219.141239 - --repair-bans no longer starts nginx-hardening.sh (endless loop)
+
+- Title: the endless loop between nginx-log-audit.sh and nginx-hardening.sh is stopped.
+- Reason: report of the administrator on 2026-12-19: --repair-bans started the same program again and again, 1450 instances.
+- Changes: nginx-log-audit.sh: the light check of the initial setup is skipped with --repair-bans. nginx-tools-tests/test_ufw_bans_order.py: new test.
+- Bugs fixed: symptom: nginx-log-audit.sh and nginx-hardening.sh start each other without end. Diagnosis: nginx-log-audit.sh runs nginx-hardening.sh --check at the start of a report, and the step 9d added in 2.175 runs nginx-log-audit.sh --repair-bans, which ran that check again. Every command that does this check was affected, not only --repair-bans: the plain report, --unban-expired (daily cron), and nginx-hardening.sh --check and --update (so app-health-check.py and web-monitor.py too). The test of 2.175 did not have the two programs side by side. Fix: --repair-bans never starts nginx-hardening.sh.
+- Guards and edge cases: the fix of each program is enough alone, so the loop does not come back when only one of them is updated.
+- Checks performed: see the pull request.
+- Action required: update every server that has the 2.175 of both programs, and stop the processes still running.
 
 ### 2.175.20261219.101836 - The bans really block: order of the ufw rules, --repair-bans
 

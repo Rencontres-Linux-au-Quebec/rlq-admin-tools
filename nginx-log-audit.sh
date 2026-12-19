@@ -150,7 +150,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.175.20261219.101836"
+readonly SCRIPT_VERSION="2.176.20261219.141239"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2547,8 +2547,10 @@ fi
 # 2.95: run ONCE per report. Skipped for --investigate / --evidence (one address: about 20 s of nginx-hardening.sh --check for nothing),
 # in the copies of this script that it launches itself (one --investigate per repeat offender: 3 offenders = 3 more --check runs every hour)
 # and when the caller already ran it (web-monitor.py: app-health-check.py runs nginx-hardening.sh --check in the same pass).
+# 2.176: never for --repair-bans. Step 9d of nginx-hardening.sh --check runs --repair-bans: each one started the other, without end
+# (1450 processes on 2026-12-19).
 SETUP_SCRIPT="$SCRIPT_DIR/nginx-hardening.sh"
-if [[ -x "$SETUP_SCRIPT" && -z "$INVESTIGATE_IP" && -z "$EVIDENCE_IP" && -z "$BOT_EXEMPT_IP" && "$DO_VERIFY_BOTS" != "1" && "${NGINX_LOG_AUDIT_SKIP_SETUP_CHECK:-0}" != "1" ]]; then
+if [[ -x "$SETUP_SCRIPT" && -z "$INVESTIGATE_IP" && -z "$EVIDENCE_IP" && -z "$BOT_EXEMPT_IP" && "$DO_VERIFY_BOTS" != "1" && "$DO_REPAIR_BANS" != "1" && "${NGINX_LOG_AUDIT_SKIP_SETUP_CHECK:-0}" != "1" ]]; then
     SETUP_CHECK_OUT=$(env -u NGINX_TOOLS_I18N "$SETUP_SCRIPT" --check --lang "${NGINX_TOOLS_I18N_LANGUE:-fr}" 2>/dev/null) || true
     if printf '%s\n' "$SETUP_CHECK_OUT" | grep_q '\[FAIL\]'; then
         echo

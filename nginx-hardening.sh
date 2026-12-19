@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.175.20261219.102147"
+readonly SCRIPT_VERSION="2.176.20261219.141239"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1787,6 +1787,9 @@ verifier_bans_effectifs() {
     local audit="$SCRIPT_DIR/nginx-log-audit.sh" sortie="" rc=0
     local -a args=(--repair-bans --no-prompt)
     [[ -r "$audit" ]] || return 0
+    # 2.176: this step never runs inside itself. nginx-log-audit.sh runs nginx-hardening.sh --check at the start of a report: the two programs
+    # started each other without end (1450 processes on 2026-12-19). Two independent stops: this variable, and the check skipped in the child.
+    if [[ -n "${NGINX_TOOLS_BANS_CHECK:-}" ]]; then sans_objet "contrôle des bannissements sans effet (déjà en cours)"; return 0; fi
     if ! grep_q -F DO_REPAIR_BANS=1 "$audit"; then
         sans_objet "contrôle des bannissements sans effet (nginx-log-audit.sh 2.175 ou plus récent requis)"; return 0
     fi
@@ -1795,7 +1798,7 @@ verifier_bans_effectifs() {
     [[ -n "${APP_NAME:-}" ]] && args+=(--app "$APP_NAME")
     if [[ "$VERBOSE" == "1" ]]; then args+=(--verbose); fi
     # Written directly in the display language: its messages are in its own catalogue, not in the one of this program
-    sortie=$(env -u NGINX_TOOLS_I18N NGINX_TOOLS_LANG="${NGINX_TOOLS_I18N_LANGUE:-fr}" timeout --foreground 900 bash "$audit" "${args[@]}" </dev/null 2>/dev/null) || rc=$?
+    sortie=$(env -u NGINX_TOOLS_I18N NGINX_TOOLS_BANS_CHECK=1 NGINX_LOG_AUDIT_SKIP_SETUP_CHECK=1 NGINX_TOOLS_LANG="${NGINX_TOOLS_I18N_LANGUE:-fr}" timeout --foreground 900 bash "$audit" "${args[@]}" </dev/null 2>/dev/null) || rc=$?
     printf '%s\n' "$sortie" | sed 's/\x1b\[[0-9;]*m//g' | { grep -E '^  \[(OK|ATTN|FAIL)\]' || true; } | sed 's/^/       /'
     case "$rc" in
         0) pass "Bannissements : chacun bloque vraiment." ;;
