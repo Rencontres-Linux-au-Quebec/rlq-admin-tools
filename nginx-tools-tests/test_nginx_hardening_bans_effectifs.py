@@ -89,6 +89,18 @@ class BansEffectifs(unittest.TestCase):
         self.faux_audit(0)
         self.assertTrue(self.bash("verifier_bans_effectifs", 1, NON_ROOT="1").startswith("ROOT "))
 
+    def test_2176_jamais_dans_elle_meme(self):
+        # an nginx-log-audit.sh that runs this step again, as the one of 2.175 did through nginx-hardening.sh --check: one call, not an endless chain
+        with open(os.path.join(self.d, "step.sh"), "w", encoding="utf-8") as f:
+            f.write(ENTETE + f'CHECK_ONLY=1; SCRIPT_DIR="{self.d}"\n' + self.f + "verifier_bans_effectifs\n")
+        self.ecrire("nginx-log-audit.sh", f'# DO_REPAIR_BANS=1\necho "${{NGINX_LOG_AUDIT_SKIP_SETUP_CHECK:-}}" >> "{self.d}/turns"\n'
+                    f'(( $(wc -l < "{self.d}/turns") < 5 )) && bash "{self.d}/step.sh" >> "{self.d}/nested"\nexit 0\n')
+        self.assertIn("OK Bannissements", self.bash("verifier_bans_effectifs", 1))
+        with open(os.path.join(self.d, "turns"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "1\n", "one call, with the setup check skipped")
+        with open(os.path.join(self.d, "nested"), encoding="utf-8") as f:
+            self.assertIn("déjà en cours", f.read())
+
     def test_etape_lancee_pour_toutes_les_applications(self):
         s = source()
         self.assertEqual(len(re.findall(r"(?m)^verifier_bans_effectifs$", s)), 1)

@@ -127,6 +127,23 @@ class OrdreUfw(EnvTest):
         self.assertNotEqual(self.bash("ufw_ban_present 45.148.10.18").returncode, 0)
         self.assertEqual(self.bash("ufw_ban_present 45.148.10.187").returncode, 0)
 
+    def test_2176_repair_bans_ne_lance_jamais_nginx_hardening(self):
+        with open(os.path.join(RACINE, "nginx-log-audit.sh"), encoding="utf-8") as f:
+            src = f.read()
+        debut = src.index('if [[ -x "$SETUP_SCRIPT" ')
+        bloc = src[debut:src.index("\nfi\n", debut) + 4]
+        self.write("setup.sh", "")
+        p = self.path("setup.sh")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/bash\necho called >> "{p}.log"\n')
+        os.chmod(p, 0o755)
+        entete = (f'SETUP_SCRIPT="{p}"; INVESTIGATE_IP=""; EVIDENCE_IP=""; BOT_EXEMPT_IP=""; DO_VERIFY_BOTS=0; C_YELLOW=""; C_RESET=""\n'
+                  'grep_q() { grep "$@" >/dev/null; }\n')
+        for repare, appels in (("1", False), ("0", True)):
+            r = subprocess.run(["bash", "-c", entete + f"DO_REPAIR_BANS={repare}\n" + bloc], capture_output=True, text=True, env=self.env, timeout=30, check=False)
+            self.assertEqual(r.stderr, "")
+            self.assertEqual(os.path.exists(p + ".log"), appels)
+
 
 @unittest.skipUnless(os.geteuid() == 0, "--repair-bans requires root")
 class RepairBans(OrdreUfw):
