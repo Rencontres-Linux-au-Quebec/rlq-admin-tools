@@ -2121,6 +2121,16 @@ shows the version from `__version__`.
 
 ## app-health-check.py
 
+### 2.48.20261218.180623 - BigBlueButton: no stop because of ODOO_DB=None
+
+- Title: on a BigBlueButton server, the program no longer stops because of ODOO_DB=None.
+- Reason: report of bbb3 sent by the administrator on 2026-12-18: web-monitor.py gives the alert "app-health-check.py: the tool itself failed", "ODOO_DB=None is configured, but PostgreSQL has no database with this name".
+- Changes: app-health-check.py: create_config() writes the key ODOO_DB commented out when there is no Odoo database; verifier_base_configuree() looks at the database on an Odoo server only. nginx-tools-tests/test_app_health_check.py.
+- Bugs fixed: symptom: code 2 at each run, so none of the checks of BigBlueButton was made. Diagnosis: --create-config wrote the Python value None in the file, and the check of 2.41 took it for the name of a database (BigBlueButton 3 has its own PostgreSQL). Fix: both sides.
+- Guards and edge cases: a file already written with ODOO_DB=None works; an Odoo server with a dropped database is still stopped with the same message.
+- Checks performed: see the pull request.
+- Action required: none for the failure. On bbb3, the file names the site of another server (bbb30.dev): run app-health-check.py --create-config --force, then check the names it shows.
+
 ### 2.47.20261215.142915 - Login page dump: random name, not a fixed name in /tmp
 
 - Reason for the request: security audit of 2026-12-15 (finding F7): the verbose dump of the /web/login response was written to a fixed name in the shared /tmp, as root.
@@ -3197,6 +3207,28 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.302.20261218.180701 - b key: alert of web-monitor.py, not a failure
+
+- Title: the b key no longer says that web-monitor.py failed when it only has an alert to report.
+- Reason: extracts of bbb3 of 2026-12-18: "web-monitor.py failed (code 1): recommendations of the last run used".
+- Changes: app-log-live.py: recommendations_result(), used by refresh_recommendations(). lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive302.
+- Bugs fixed: symptom: a failure announced, and old recommendations, while the recommendations had just been updated. Diagnosis: web-monitor.py ends with the code 1 when there is an alert (here: app-health-check.py, corrected in its 2.48). Fix: the alert itself is shown.
+- Guards and edge cases: another code, or a code 1 without the line of the alerts (Python error), is still shown as a failure.
+- Checks performed: see the pull request.
+- Action required: none.
+
+### 1.301.20261218.180632 - Refused bans and real end of the bans
+
+- Title: a ban refused by the gate of nginx-log-audit.sh is no longer shown as a ban, and the end of a ban is the real one.
+- Reason: extract of bbb3 of 2026-12-18: two addresses of Cloudflare are shown "[BAN]" while the ban history of nginx-log-audit.sh has no trace of them; a ban shown as ended after one hour is still in the list of fail2ban 16 hours later.
+- Changes: app-log-live.py: Bans.read_refusals() and refusal_of() read gate-refusals.tsv; banner_lines() shows "[REF] ... refused, never blocked" with the reason; ban_before() ignores a refused ban; Bans.read_bantimes() asks the bantime of each jail to fail2ban-client. lang/app-log-live.fr.po; nginx-tools-tests/test_app_log_live.py: class AppLogLive301.
+- Bugs fixed:
+  - symptom: "[BAN]" for an address never blocked. Diagnosis: fail2ban writes "Ban" before its action runs; the gate can refuse afterwards. Fix: the decision of the gate is read. When it comes after the first display, a second line corrects it.
+  - symptom: "until" one hour after each ban, and "lifted early (by hand...)" for each ban of sshd. Diagnosis: a bantime of 3600 s was assumed for every jail (nginx-blocked-probes: 86400 s, sshd: 600 s). Fix: real bantime; an "Unban" line at the end of the bantime is the normal end.
+- Guards and edge cases: reads only; same address, same jail and a decision within 15 minutes; file absent or not readable (no root): display as before.
+- Checks performed: see the pull request.
+- Action required: none.
 
 ### 1.300.20261218.155348 - BigBlueButton: meetings and SQL activity always up to date
 
@@ -12485,6 +12517,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.173.20261218.182634 - Link previews (LinkedIn, Telegram...) never lead to a ban
+
+- Title: the 404 errors of a link preview are never counted against an address.
+- Reason: request of the administrator on 2026-12-18: he erased the end of a link letter by letter in a LinkedIn comment; the robot of LinkedIn asked each shorter URL (seven 404 in one second). Such an address must not be banned.
+- Changes: nginx-log-audit.sh: preview_step() in scan_ips(): a 404 that differs by its last 1 or 2 characters from one of the last 3 URLs asked by the same address, less than 10 s before, is left out of the burst and of the error rate; the investigation shows "Link preview: N". lang/nginx-log-audit.en.po; nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: 40 letters erased gave a score of 2 out of 7 (burst, error rate), one point below the ban; a preview robot hosted in a cloud would have reached 3. Diagnosis: only app-log-live.py (1.206) knew this case. Fix: same rule here.
+- Guards and edge cases: the first 404 of a walk still counts as one error; a secret file (.env...) is never a preview; a real sweep counts as before, numbered pages included (/page-1, /page-10); the name of the robot is not used, since it can be copied.
+- Checks performed: see the pull request.
+- Action required: none.
 
 ### 2.172.20261218.080625 - Sitemap check in --investigate
 

@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.47.20261215.142915"
+__version__ = "2.48.20261218.180623"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1016,11 +1016,11 @@ def _rouge_erreur(texte):
     return f"\x1b[1;31m{texte}\x1b[0m"
 
 
-def verifier_base_configuree(cfg):
+def verifier_base_configuree(cfg, checks_kind="odoo"):
     """Error text when ODOO_DB names a database that PostgreSQL does not have (dropped, or a stale copy of the configuration),
     None otherwise. Not checked (None) when PostgreSQL cannot be queried (not root, psql absent): no false alarm."""
     nom = (cfg.get("ODOO_DB") or "").strip()
-    if not nom:
+    if not nom or checks_kind != "odoo":                 # 2.48: BigBlueButton has a PostgreSQL, but never an Odoo database
         return None
     module = load_odoo_db()
     if module is None or module.base_existe(nom) is not False:
@@ -1575,7 +1575,7 @@ def create_config(path, force=False, verbose=False, profile=None):
 
     now = time.strftime("%Y-%m-%d %H:%M:%S %Z")
     content = f"""# ==================================================================================================================\n# Configuration of app-health-check.py — generated on {now} by: app-health-check.py --create-config\n# (version {__version__}). Values marked « detected »: verified on this server at generation time.\n# Permissions 600: this file will hold passwords. See doc/app-health-check.conf.example for details.\n# ==================================================================================================================\n\n# --- Language and command-line options (the command line takes precedence) ---\n# LANGUAGE: en, fr or auto (follow LC_ALL / LANG); TARGET: local or external (--target); APP: application profile (--app); VERBOSE: true or false.\n#LANGUAGE=auto\n#TARGET=\n#APP=\n#VERBOSE=false\n\n# --- Target (detected: nginx -T + local HTTPS request on each name) ---\nODOO_PUBLIC_HOST={public_host}\n# Names that redirect to ODOO_PUBLIC_HOST (checked: HSTS from the redirect, a single hop).\nADDITIONAL_PUBLIC_HOSTS={",".join(additional)}\n\n# --- Non-public instance? (detected: « -dev. » or « .dev. » in a domain name) ---\n# true ONLY on a development instance (robots.txt « Disallow: / », X-Robots-Tag, access restricted by\n# IP); NEVER in PROD, where it would hide a complete de-indexing of the site.\nEXPECT_RESTRICTED_ACCESS={restricted}\n\n# --- Odoo (detected: {db_src or "NOT DETECTED — to fill in"}) ---
-ODOO_DB={db}\n# DEDICATED test user, minimal rights (read-only) — to create in Odoo, never an administrator account.\n# Without these two values, the JSON-RPC functional tests are simply ignored.\n#ODOO_TEST_USER=sanity.check@example.org\n#ODOO_TEST_PASSWORD=\nODOO_SMOKE_MODELS=res.partner,event.event\n\n# --- Expected behaviors ---\n# Database manager: do NOT set in normal times. The expectation depends on the mode: open locally (127.0.0.1 is\n# on the nginx allow list), closed in external. A value here would apply to BOTH modes (false failure locally).\n#EXPECT_DB_MANAGER_OPEN=\n# Detected: {"Google link present today — its disappearance will be reported" if google else "Google link absent today"}.
+{'ODOO_DB=' + db if db else '#ODOO_DB='}\n# DEDICATED test user, minimal rights (read-only) — to create in Odoo, never an administrator account.\n# Without these two values, the JSON-RPC functional tests are simply ignored.\n#ODOO_TEST_USER=sanity.check@example.org\n#ODOO_TEST_PASSWORD=\nODOO_SMOKE_MODELS=res.partner,event.event\n\n# --- Expected behaviors ---\n# Database manager: do NOT set in normal times. The expectation depends on the mode: open locally (127.0.0.1 is\n# on the nginx allow list), closed in external. A value here would apply to BOTH modes (false failure locally).\n#EXPECT_DB_MANAGER_OPEN=\n# Detected: {"Google link present today — its disappearance will be reported" if google else "Google link absent today"}.
 EXPECT_GOOGLE_OAUTH={google_val}\n\n# --- E-mail notification (optional — never guessed) ---\n#SMTP_HOST=\n#SMTP_PORT=587\n#SMTP_USER=\n#SMTP_PASSWORD=\n#NOTIFY_EMAIL_FROM=\n#NOTIFY_EMAIL_TO=\n#SMTP_SECURITY=        # starttls (587, default), ssl (465) or none (local relay without TLS) — see doc/email-setup.md\n#DKIM_SELECTOR=        # DKIM selector provided by the relay (checked by --check-email-dns)\n\n# --- Notification in Odoo Discuss (optional) ---\n#ODOO_DISCUSS_CHANNEL=Sanity Check\n#ODOO_DISCUSS_MODEL=discuss.channel\n"""
     if os.path.exists(path):
         migrate_path(path + ".avant-create-config", path + ".before-create-config")      # English name (2.1)
@@ -1799,7 +1799,7 @@ def main():
     # Always displayed (and no longer only in --verbose): several locations are read, and a "forgotten" setting
     # (e.g. EXPECT_RESTRICTED_ACCESS) often comes from reading a different file from the one that was edited.
     show_config_read(cfg, config_paths, bool(args.config))
-    erreur_base = verifier_base_configuree(cfg)          # 2.41: a dropped database is reported at startup, not as a PostgreSQL FATAL
+    erreur_base = verifier_base_configuree(cfg, profile.get("HEALTH_CHECKS") or "odoo")          # 2.41: a dropped database is reported at startup, not as a PostgreSQL FATAL
     if erreur_base:
         print(_rouge_erreur(erreur_base), file=sys.stderr)
         sys.exit(2)

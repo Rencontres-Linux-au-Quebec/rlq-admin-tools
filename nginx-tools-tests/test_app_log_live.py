@@ -7355,3 +7355,84 @@ class AppLogLive300(unittest.TestCase):
         self.assertGreaterEqual(len(reads), 3)
         self.assertGreaterEqual(m._SQL_ACTIVITY["meetings"][0][1], 2)
         self.assertGreater(m._SQL_ACTIVITY["value"]["rate"], 0)
+
+
+class AppLogLive301(EnvTest):
+    """1.301: a ban of the fail2ban journal refused by the gate is not shown as a ban; the end of a ban follows the real bantime of its jail."""
+    def setUp(self):
+        super().setUp()
+        self.journal, state = self.path("fail2ban.log"), os.path.dirname(self.path("state", "x"))
+        with unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_FAIL2BAN_LOG": self.journal, "NGINX_LOG_AUDIT_STATE_DIR": state, "APP_LOG_LIVE_LANG": "en"}):
+            spec = importlib.util.spec_from_file_location("live_301", script_path("app-log-live.py"))
+            self.m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.m)
+        self.refusals = os.path.join(state, "gate-refusals.tsv")
+        self.bans = self.m.Bans()
+        self.now = self.at("2026-12-17 18:00:00")
+
+    @staticmethod
+    def at(text):
+        return time.mktime(time.strptime(text, "%Y-%m-%d %H:%M:%S"))
+
+    def read(self, *lines):
+        with open(self.journal, "w") as f:
+            f.writelines(f"{when},123 fail2ban.actions [1]: NOTICE  [{jail}] {what}\n" for when, jail, what in lines)
+        self.bans.unbans = {}
+        self.bans.journal = self.bans.read_fail2ban_journal(self.bans.unbans)
+        self.bans.refusals = self.bans.read_refusals()
+
+    def refuse(self, text):
+        with open(self.refusals, "w") as f:
+            f.write(text)
+
+    def test_301_refused(self):
+        line = ("2026-12-17 15:51:58", "nginx-blocked-probes", "Ban 198.51.100.7")
+        self.read(line)
+        self.assertIn("[BAN] 198.51.100.7", self.bans.banner_lines(self.now)[1][0])
+        self.refuse("2026-12-17 15:52\tnginx-blocked-probes\t198.51.100.7\tCDN address\x1b[2J\n")             # the decision comes later
+        self.read(line)
+        (row, state), = self.bans.banner_lines(self.now)
+        self.assertEqual((row.startswith("[REF] 198.51.100.7"), state), (True, "lifted"))
+        self.assertIn("refused, never blocked", row)
+        self.assertIn("CDN address", row)
+        self.assertNotIn("\x1b", row)
+        self.assertEqual(self.bans.banner_lines(self.now), [])                    # once
+        self.assertIsNone(self.bans.ban_before("198.51.100.7", self.now))          # its requests are not labelled as banned
+
+    def test_301_refusal_of_another_ban(self):
+        self.refuse("2026-12-17 10:00\tnginx-blocked-probes\t198.51.100.7\told\n2026-12-17 15:52\tsshd\t198.51.100.7\tother jail\nbroken line\n")
+        self.read(("2026-12-17 15:51:58", "nginx-blocked-probes", "Ban 198.51.100.7"))
+        self.assertIn("[BAN]", self.bans.banner_lines(self.now)[1][0])
+        self.assertIsNotNone(self.bans.ban_before("198.51.100.7", self.now))
+
+    def test_301_real_bantime(self):
+        self.m.lancer_root = lambda cmd, delay=10: (0, {"sshd": "600\n", "nginx-blocked-probes": "86400\n"}.get(cmd[2], "error"))
+        self.bans.read_bantimes({"sshd", "nginx-blocked-probes", "other"})
+        self.assertEqual(self.m.JAIL_BANTIMES, {"sshd": 600, "nginx-blocked-probes": 86400, "other": 3600})
+        self.read(("2026-12-17 09:26:37", "sshd", "Ban 198.51.100.8"), ("2026-12-17 09:36:37", "sshd", "Unban 198.51.100.8"),
+                  ("2026-12-17 10:00:00", "sshd", "Ban 198.51.100.9"), ("2026-12-17 10:02:00", "sshd", "Unban 198.51.100.9"),
+                  ("2026-12-17 11:00:00", "nginx-blocked-probes", "Ban 198.51.100.7"))
+        rows = self.bans.banner_lines(self.now)[1:]
+        self.assertEqual([state for _, state in rows], ["lifted", "lifted", "active"])
+        self.assertNotIn("lifted early", rows[0][0])
+        self.assertIn("until 2026-12-17 09:36:37", rows[0][0])
+        self.assertIn("lifted early", rows[1][0])
+        self.assertIn("until 2026-12-18 11:00:00", rows[2][0])
+
+
+class AppLogLive302(unittest.TestCase):
+    """1.302: b key: the code 1 of web-monitor.py means "alerts", not a failure."""
+    def test_302_result_of_web_monitor(self):
+        with unittest.mock.patch.dict(os.environ, {"APP_LOG_LIVE_LANG": "en"}):
+            spec = importlib.util.spec_from_file_location("live_302", script_path("app-log-live.py"))
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+        self.assertIsNone(m.recommendations_result(0, "ALERTES : x"))
+        self.assertEqual(m.recommendations_result(1, "Result\n\nALERTES : app-health-check.py: the tool itself failed\n"),
+                         "  Recommendations updated. web-monitor.py also reports: app-health-check.py: the tool itself failed")
+        for code, output in ((1, "Traceback"), (2, "ALERTES : x"), (-9, None)):
+            self.assertIn(f"failed (code {code})", m.recommendations_result(code, output))
+        with open(script_path("web-monitor.py"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertIn('"ALERTES : "', source)                         # the line read here
+        self.assertIn("return 1 if alerts else 0", source)
