@@ -9795,6 +9795,19 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.175.20261219.102147 - Old fail2ban action replaced, bans without effect found and repaired
+
+- Title: --check and --update make sure that the bans really block.
+- Reason: request of the administrator on 2026-12-19 (bbb3): 2 addresses banned according to fail2ban had no firewall rule, and 12 ufw bans blocked nothing. The programs must do the checks and the repairs.
+- Changes:
+  - nginx-hardening.sh: jail_blocked_probes_installer() compares the content of /etc/fail2ban/action.d/nginx-gate-ban.conf; --check reports an action that blocks nothing as a failure, --update rewrites it and reloads fail2ban.
+  - nginx-hardening.sh: new function verifier_bans_effectifs() and step 9d, for every application: runs nginx-log-audit.sh --repair-bans (preview with --check, repair with --update).
+  - lang/nginx-hardening.en.po; nginx-tools-tests/test_nginx_hardening_bans_effectifs.py (new).
+- Bugs fixed: symptom: on BigBlueButton and YunoHost, fail2ban announces a ban and the address still gets answers; --check says "up to date". Diagnosis: only the jail file was compared, and the action file had only to exist. An action written before 2.133, which only logged when the e-mail settings were missing, stayed for good. Fix: its content is compared, as on Odoo. That bbb3 is in this case is not confirmed yet: its action file was not read.
+- Guards and edge cases: no ban is decided here: each one goes through the gate of nginx-log-audit.sh (score, white list, ban journal). Step skipped when nginx-log-audit.sh is older than 2.175 or absent, not verified without root, 15 minutes at most.
+- Checks performed: see the pull request.
+- Action required: nginx-hardening.sh --update on each BigBlueButton and YunoHost server, after nginx-log-audit.sh 2.175 is installed.
+
 ### 2.174.20261217.141809 - nginx-hardening.sh: step 12 ter finds the Odoo unit by its working folder
 
 - Title: nginx-hardening.sh: step 12 ter finds the Odoo unit by its working folder.

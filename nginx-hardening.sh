@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.174.20261217.141809"
+readonly SCRIPT_VERSION="2.175.20261219.102147"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1781,15 +1781,44 @@ durcir_bbb() {
     jail_blocked_probes_installer
 }
 
+# verifier_bans_effectifs (2.175): does each ban really block? nginx-log-audit.sh --repair-bans looks (--check) or repairs (--update): order of
+# the ufw rules, bans of fail2ban without a firewall rule. Its bans go through its gate (score, white list, ban journal).
+verifier_bans_effectifs() {
+    local audit="$SCRIPT_DIR/nginx-log-audit.sh" sortie="" rc=0
+    local -a args=(--repair-bans --no-prompt)
+    [[ -r "$audit" ]] || return 0
+    if ! grep_q -F DO_REPAIR_BANS=1 "$audit"; then
+        sans_objet "contrôle des bannissements sans effet (nginx-log-audit.sh 2.175 ou plus récent requis)"; return 0
+    fi
+    if [[ "$EUID" -ne 0 ]]; then sans_root_verif "Bannissements réellement appliqués"; return 0; fi
+    [[ "$CHECK_ONLY" == "1" ]] || args+=(--yes)
+    [[ -n "${APP_NAME:-}" ]] && args+=(--app "$APP_NAME")
+    if [[ "$VERBOSE" == "1" ]]; then args+=(--verbose); fi
+    # Written directly in the display language: its messages are in its own catalogue, not in the one of this program
+    sortie=$(env -u NGINX_TOOLS_I18N NGINX_TOOLS_LANG="${NGINX_TOOLS_I18N_LANGUE:-fr}" timeout --foreground 900 bash "$audit" "${args[@]}" </dev/null 2>/dev/null) || rc=$?
+    printf '%s\n' "$sortie" | sed 's/\x1b\[[0-9;]*m//g' | { grep -E '^  \[(OK|ATTN|FAIL)\]' || true; } | sed 's/^/       /'
+    case "$rc" in
+        0) pass "Bannissements : chacun bloque vraiment." ;;
+        3) if [[ "$CHECK_ONLY" == "1" ]]; then fail "Bannissements sans effet trouvés (relancer avec --update pour les réparer)."
+           else warn "Bannissements : il reste un point à corriger (ci-dessus)."; fi ;;
+        *) fail "Bannissements : contrôle ou réparation en échec (code $rc) ; détail : nginx-log-audit.sh --repair-bans." ;;
+    esac
+}
 # jail_blocked_probes_installer (2.146, from durcir_bbb): jail nginx-blocked-probes and the gate action, for BigBlueButton and
 # YunoHost (files written here: the nginx-odoo configuration is not deployed there).
 jail_blocked_probes_installer() {
     if command -v fail2ban-client >/dev/null 2>&1; then
         # 2.128: the jail and the gate action are rewritten when their content differs (servers installed before 2.128 are migrated).
         if [[ -f /etc/fail2ban/filter.d/nginx-blocked-probes.conf && -f /etc/fail2ban/action.d/nginx-gate-ban.conf \
-              && "$(cat /etc/fail2ban/jail.d/nginx-blocked-probes.conf 2>/dev/null)" == "$(jail_blocked_probes)" ]]; then
+              && "$(cat /etc/fail2ban/jail.d/nginx-blocked-probes.conf 2>/dev/null)" == "$(jail_blocked_probes)" \
+              && "$(cat /etc/fail2ban/action.d/nginx-gate-ban.conf)" == "$(action_nginx_gate_ban)" ]]; then
             pass "Jail nginx-blocked-probes à jour : les bannissements passent par la porte de nginx-log-audit.sh."
             F2B_INSTALLED_JAILS+=(nginx-blocked-probes)
+        # 2.175: the content of the action was not compared: an action written before 2.133 (it only logged, without e-mail settings) stayed for
+        # good, and fail2ban announced bans that blocked nothing (bbb3, 2026-12-19).
+        elif [[ "$CHECK_ONLY" == "1" && -f /etc/fail2ban/action.d/nginx-gate-ban.conf ]] \
+             && ! grep_q -E '^actionban = .*--ban <ip>' /etc/fail2ban/action.d/nginx-gate-ban.conf; then
+            fail "Action fail2ban nginx-gate-ban ancienne : les bannissements annoncés par fail2ban ne bloquent rien (relancer avec --update pour la corriger)."
         elif [[ "$CHECK_ONLY" == "1" ]]; then
             warn "Jail nginx-blocked-probes absente ou ancienne (bannissement direct) — --update la migrera vers la porte nginx-log-audit.sh."
         else
@@ -4618,6 +4647,11 @@ else
     # Team addresses ignored by fail2ban: also applies to BigBlueButton (sshd jail in particular).
     if command -v fail2ban-client >/dev/null 2>&1; then verifier_ignoreip; verifier_sshd_increment; fi
 fi
+# 2.175: every application (the firewall and fail2ban are on each server)
+echo
+echo "--- 9d) Bannissements réellement appliqués (pare-feu, fail2ban) ---"
+verifier_bans_effectifs
+echo
 echo "--- 10) HSTS réellement envoyé par chaque nom servi en HTTPS ---"
 if ! command -v nginx >/dev/null 2>&1; then
     warn "nginx introuvable — étape ignorée."
