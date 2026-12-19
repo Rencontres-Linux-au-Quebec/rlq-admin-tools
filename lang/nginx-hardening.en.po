@@ -4208,3 +4208,30 @@ msgstr "No CDN detected in front of the site: --cdn "
 
 msgid " est cohérent."
 msgstr " is consistent."
+
+msgid "Action fail2ban nginx-gate-ban ancienne : les bannissements annoncés par fail2ban ne bloquent rien (relancer avec --update pour la corriger)."
+msgstr "Old fail2ban action nginx-gate-ban: the bans announced by fail2ban block nothing (run again with --update to fix it)."
+
+msgid "contrôle des bannissements sans effet (nginx-log-audit.sh 2.175 ou plus récent requis)"
+msgstr "check of the bans without effect (nginx-log-audit.sh 2.175 or later required)"
+
+msgid "Bannissements réellement appliqués"
+msgstr "Bans really applied"
+
+msgid "Bannissements : chacun bloque vraiment."
+msgstr "Bans: each one really blocks."
+
+msgid "Bannissements sans effet trouvés (relancer avec --update pour les réparer)."
+msgstr "Bans without effect found (run again with --update to repair them)."
+
+msgid "Bannissements : il reste un point à corriger (ci-dessus)."
+msgstr "Bans: one point is left to fix (above)."
+
+msgid "Bannissements : contrôle ou réparation en échec (code "
+msgstr "Bans: check or repair failed (code "
+
+msgid ") ; détail : nginx-log-audit.sh --repair-bans."
+msgstr "); detail: nginx-log-audit.sh --repair-bans."
+
+msgid "--- 9d) Bannissements réellement appliqués (pare-feu, fail2ban) ---"
+msgstr "--- 9d) Bans really applied (firewall, fail2ban) ---"
