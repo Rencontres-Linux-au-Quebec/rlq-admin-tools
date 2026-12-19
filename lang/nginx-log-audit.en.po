@@ -4015,3 +4015,36 @@ msgstr "      [i] Link preview: "
 
 msgid " erreurs 404 non comptées (lien effacé ou tapé lettre par lettre dans un message)"
 msgstr " 404 errors not counted (link erased or typed letter by letter in a message)"
+
+msgid "Indices :"
+msgstr "Clues:"
+
+msgid " Rafale : "
+msgstr " Burst: "
+
+msgid "      Signes d'automatisation : "
+msgstr "      Signs of automation: "
+
+msgid " Connexions SSH : "
+msgstr " SSH connections: "
+
+msgid " tentative(s) (seuil : "
+msgstr " attempt(s) (threshold: "
+
+msgid " vue(s), dont "
+msgstr " seen, of which "
+
+msgid " bannissements ("
+msgstr " bans ("
+
+msgid "hostilité : "
+msgstr "hostility: "
+
+msgid "enquête : "
+msgstr "investigation: "
+
+msgid "détections, "
+msgstr "detections, "
+
+msgid ") — un humain lit une page à la fois (assets exclus du compte)"
+msgstr ") - a human reads one page at a time (assets excluded from the count)"

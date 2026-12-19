@@ -1944,8 +1944,71 @@ class ChkNginxLogs285(ChkNginxLogs282):
         self.assertRegex(out, r"\s" + re.escape(ip) + r"\s+" + score + r"/7\s+" + re.escape(verdict) + r"\s")
         self.assertNotIn("levée (jail", out, "an address that --investigate keeps is never lifted")
 
+class ChkNginxLogs2174(EnvTest):
+    """2.174: the score, the verdict and the clues that fired are coloured, in the live output and in a report captured or read from the cache."""
+    M, R, Y, G, B, E = "<M>", "<R>", "<Y>", "<G>", "<B>", "<E>"
 
-for _classe in (ChkNginxLogs272, ChkNginxLogs273, ChkNginxLogs274, ChkNginxLogs278, ChkNginxLogs279, ChkNginxLogs282, ChkNginxLogs285):
+    def colorer(self, texte, couleurs=True, mode=""):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nginx-log-audit.sh"), encoding="utf-8") as f:
+            src = f.read()
+        fonctions = src[src.index("couleur_score() {"):src.index("\nindice() {")]
+        noms = {"C_MAL": self.M, "C_RED": self.R, "C_YELLOW": self.Y, "C_GREEN": self.G, "C_BOLD": self.B, "C_RESET": self.E}
+        env = dict(os.environ, BAN_THRESHOLD="3", SENSITIVE_RE=r"/\.env", **{k: v if couleurs else "" for k, v in noms.items()})
+        r = subprocess.run(["bash", "-c", fonctions + f"\ncolorer_enquete {mode}"], input=texte, capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout
+
+    def test_2174_elements_importants(self):
+        cas = [
+            ("         → Score 3/7 : bannissement recommandé.", "         <M>→ Score 3/7 : bannissement recommandé.<E>"),
+            ("      → Score 2/7 (seuil de proposition : 3) : à surveiller", "      → Score <Y>2/7<E> (seuil de proposition : 3) : à surveiller"),
+            ("      → Score 0/7 (seuil de proposition : 3)", "      → Score <G>0/7<E> (seuil de proposition : 3)"),
+            ("      → Score 3/7 : IP protégée (équipe)", "      <G>→ Score 3/7 : IP protégée (équipe)<E>"),
+            ("      [✓] Rafale : 69 pages", "      <Y>[✓] Rafale : 69 pages<E>"),
+            ("      [✓] Taux d'erreurs élevé : 858/876", "      <R>[✓] Taux d'erreurs élevé : 858/876<E>"),
+            ("      [ ] Double identité : non", "      [ ] Double identité : non"),
+            ("      Signes d'hostilité : 3 (x)", "      Signes d'hostilité : <M>3<E> (x)"),
+            ("      Signes d'hostilité : 0 (aucun)", "      Signes d'hostilité : <G>0<E> (aucun)"),
+            ("      Signes d'automatisation : 1 (x)", "      Signes d'automatisation : <Y>1<E> (x)"),
+            ("  Verdict : BANNIR", "  Verdict : <M>BANNIR<E>"),
+            ("  Verdict : LAISSER À FAIL2BAN", "  Verdict : <Y>LAISSER À FAIL2BAN<E>"),
+            ("  Verdict : LEVER LE BANNISSEMENT", "  Verdict : <G>LEVER LE BANNISSEMENT<E>"),
+            ("      verdict : BANNIR, score 3/7", "      verdict : <M>BANNIR<E>, score <M>3/7<E>"),
+            ("      verdict : aucun, score ?/7", "      verdict : <B>aucun<E>, score <B>?/7<E>"),
+            ("  Commande : nginx-log-audit.sh --ban 203.0.113.5", "  Commande : <B>nginx-log-audit.sh --ban 203.0.113.5<E>"),
+            ("      j : 660 détections, 1 bannissements (2026-12-19)", "      j : 660 détections, <M>1<E> bannissements (2026-12-19)"),
+            ("      j : 2 détections, 0 bannissements (2026-12-19)", "      j : 2 détections, 0 bannissements (2026-12-19)"),
+            ("      Codes HTTP : 18x302, 858x403", "      Codes HTTP : 18x302, <M>858x403<E>"),
+            ("        6x /www/.env", "        6x <M>/www/.env<E>"),
+            ("        6x /events", "        6x /events"),
+            ("  \033[1mdéjà en couleur : Score 3/7\033[0m", "  \033[1mdéjà en couleur : Score 3/7\033[0m"),
+        ]
+        self.assertEqual(self.colorer("\n".join(c[0] for c in cas) + "\n").splitlines(), [c[1] for c in cas])
+        self.assertEqual(self.colorer("      6x /backup.sql (403) [site]\n", mode="all"), "      6x <M>/backup.sql (403) [site]<E>\n")
+
+    def test_2174_sortie_redirigee_inchangee(self):
+        texte = "  Verdict : BANNIR\n      → Score 3/7 : bannissement recommandé.\n"
+        self.assertEqual(self.colorer(texte, couleurs=False), texte)
+
+
+class ChkNginxLogs2174Complet(ChkNginxLogs):
+    def test_2174_le_texte_est_le_meme_avec_et_sans_couleur(self):
+        ip = "203.0.113.66"
+        self.add(*(acc(ip, "19/Dec/2026", f"08:05:{50 + k // 20}", f"/d{k}/.env", 403) for k in range(60)))
+        cmd = ["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"]
+        rc, brut, err = self.run_cmd(cmd)
+        self.assertEqual(rc, 0, brut + err)
+        self.assertNotIn("\033", brut)
+        self.env["REPORT_ERR_COULEUR"] = "1"
+        rc, couleur, err = self.run_cmd(cmd)
+        self.assertEqual(rc, 0, couleur + err)
+        self.assertEqual(re.sub(r"\033\[[0-9;]*m", "", couleur), brut)
+        self.assertRegex(couleur, r"\033\[[0-9;]*m→ Score [3-7]/7 : bannissement recommandé")
+        self.assertRegex(couleur, r"\033\[[0-9;]*m\[✓\] Recherche de fichiers sensibles")
+        self.assertRegex(couleur, r"Commande : \033\[")
+
+
+for _classe in (ChkNginxLogs272, ChkNginxLogs273, ChkNginxLogs274, ChkNginxLogs278, ChkNginxLogs279, ChkNginxLogs282, ChkNginxLogs285, ChkNginxLogs2174Complet):
     for _nom in [n for n in vars(ChkNginxLogs) if n.startswith("test")]:
         setattr(_classe, _nom, None)                                      # same fixtures as ChkNginxLogs, without running its tests twice
 for _nom in [n for n in vars(ChkNginxLogs278) if n.startswith("test")]:

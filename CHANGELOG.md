@@ -12518,6 +12518,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.174.20261219.095104 - Investigation in colour (score, verdict, clues)
+
+- Title: the score, the verdict, the clues that fired and the suspicious URLs stand out in an investigation.
+- Reason: request of the administrator on 2026-12-19, with the output of an investigation of bbb3: more of the important things should be in colour, such as the score.
+- Changes:
+  - nginx-log-audit.sh: new functions couleur_score (green 0, yellow below the threshold, magenta from the threshold on), colorer_enquete (filter) and indice. Used by investigate_and_propose, evaluer_bannissement, enquetes_compactes, afficher_justification, the recommendation block and --unban-recommended.
+  - Colours: red for a clue of hostility, yellow for a clue of automation or recidivism; score, verdict, number of signs, 4xx and 5xx codes, sensitive URLs and number of bans by severity; command and section titles in bold.
+  - lang/nginx-log-audit.en.po: missing English fragments of the same lines (Clues, Burst, Signs of automation, SSH connections, detections and bans).
+  - nginx-tools-tests/test_nginx_log_audit.py: classes ChkNginxLogs2174 and ChkNginxLogs2174Complet.
+- Bugs fixed:
+  - symptom: the full result shown before the question of --unban-recommended, and the blocks of --unban-check, had no colour at all. Diagnosis: they are the captured output of another run, or come from the cache, both without colour. Fix: they are coloured when they are displayed; the cache and the parsed text stay plain.
+  - symptom: "0 with .env requests" was shown in magenta, as if malicious. Fix: coloured only when the number is not 0.
+- Guards and edge cases: the text is unchanged, only colours are added; no colour when the output is redirected; a line that already has a colour is left as it is; the themes apply; the score, the threshold and the ban decision are not changed.
+- Checks performed: see the pull request.
+- Action required: none.
+
 ### 2.173.20261218.182634 - Link previews (LinkedIn, Telegram...) never lead to a ban
 
 - Title: the 404 errors of a link preview are never counted against an address.

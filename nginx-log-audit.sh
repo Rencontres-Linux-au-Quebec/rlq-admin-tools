@@ -148,7 +148,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.173.20261218.182634"
+readonly SCRIPT_VERSION="2.174.20261219.095104"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -692,6 +692,69 @@ surligner() {
     # (sed: no "\|" inside a class; ERE alternation; & = matched text)
     sed -E -u "s#(/?\\.env[^ \"]*|/?\\.git/[^ \"]*|/wp-[^ \"]*|/?wp-login[^ \"]*|/?xmlrpc\\.php|/?phpmyadmin[^ \"]*|/?\\.aws/[^ \"]*|/?\\.ssh/[^ \"]*|/config\\.(php|json|yml)|/server-status)#${C_MAL}&${C_RESET}#g; s#(\" |^| |[0-9]x)(4(03|04|29|44)|5[0-9][0-9])([ ,]|$)#\\1${C_MAL}\\2${C_RESET}\\4#g"
 }
+
+# couleur_score N (2.174): colour of a score out of 7: green 0, yellow below the threshold, magenta (ban recommended) from the threshold on.
+couleur_score() {
+    if ! [[ "${1:-}" =~ ^[0-9]+$ ]]; then printf '%s' "$C_RESET"
+    elif (( $1 >= BAN_THRESHOLD )); then printf '%s' "$C_MAL"
+    elif (( $1 > 0 )); then printf '%s' "$C_YELLOW"
+    else printf '%s' "$C_GREEN"; fi
+}
+
+# colorer_enquete [all] (2.174): colours what matters in the FRENCH text of an investigation (standard input): score, verdict, clues that
+# fired, number of signs, sensitive URLs, command. One place for the live output and for the reports captured or read from the cache, which
+# are kept without colour. A line that already has a colour is left as it is. The spans end where the messages end, so that the
+# translation (apps/_traduire.py, done afterwards) still recognizes them. "all": every URL of the list is suspicious.
+# No effect when the output is redirected (C_MAL empty).
+colorer_enquete() {
+    if [[ -z "${C_MAL:-}" ]]; then cat; return 0; fi
+    SENSITIVE_RE="${SENSITIVE_RE:-}" awk -v M="$C_MAL" -v R="$C_RED" -v Y="$C_YELLOW" -v G="$C_GREEN" -v B="$C_BOLD" -v E="$C_RESET" \
+        -v seuil="$BAN_THRESHOLD" -v tout="${1:-}" '
+        function niveau(n) { return n + 0 >= seuil ? M : (n + 0 > 0 ? Y : G) }
+        function ton(v) {
+            if (v ~ /^(BANNIR|À EXAMINER)/) return M
+            if (v ~ /^(GARDER|LAISSER|REFUSER)/) return Y
+            return v ~ /^aucun/ ? B : G }
+        function ligne(c,   t) { t = $0; match(t, /^ */); return substr(t, 1, RLENGTH) c substr(t, RLENGTH + 1) E }
+        # fin(re, c): the text after the part that matches re takes the colour c
+        function fin(re, c) { match($0, re); return substr($0, 1, RSTART + RLENGTH - 1) c substr($0, RSTART + RLENGTH) E }
+        # nombre(re, c): the number that follows the part that matches re takes the colour c
+        function nombre(re, c,   a, z) { match($0, re); a = substr($0, 1, RSTART + RLENGTH - 1); z = substr($0, RSTART + RLENGTH)
+            match(z, /^[0-9]+(\/7)?/); return a c substr(z, 1, RLENGTH) E substr(z, RLENGTH + 1) }
+        function valeur(re) { match($0, re); return substr($0, RSTART + RLENGTH) + 0 }
+        /\033/ { print; next }
+        /^ *\[✓\] / {       # yellow: sign of automation (or recidivism); red: sign of hostility
+            print ligne($0 ~ /\[✓\] (Rafale|Outil de script|Double identité|Serveur loué|Récidive) ?/ ? Y : R); next }
+        /^ *▶ / { match($0, /▶ [0-9a-fA-F.:]+/); if (RLENGTH > 0) $0 = substr($0, 1, RSTART - 1) Y substr($0, RSTART, RLENGTH) E substr($0, RSTART + RLENGTH); print; next }
+        /^ *→ Score [0-9]\/7/ {
+            if (/bannissement recommandé/) print ligne(M)
+            else if (/SOUS SURVEILLANCE/) print ligne(Y)
+            else if (/IP protégée|connectée à Odoo|AUTOMATISATION|moteur vérifié/) print ligne(G)
+            else print nombre("→ Score ", niveau(valeur("→ Score ")))
+            next }
+        /^ *Score : [0-9]+ points/ { print nombre("Score : ", niveau(valeur("Score : "))); next }
+        /^ *Signes d.hostilité : [0-9]/ { print nombre("hostilité : ", valeur("hostilité : ") > 0 ? M : G); next }
+        /^ *Signes d.automatisation : [0-9]/ { print nombre("automatisation : ", valeur("automatisation : ") > 0 ? Y : G); next }
+        /^ *Verdict : / { v = $0; sub(/^ *Verdict : /, "", v); print fin("^ *Verdict : ", ton(v)); next }
+        /^ *verdict : .*, score [0-9?]+\/7$/ {
+            v = $0; sub(/^ *verdict : /, "", v); sub(/, score .*/, "", v)
+            s = $0; sub(/.*, score /, "", s); n = s; sub(/\/7$/, "", n)
+            match($0, /^ *verdict : /); print substr($0, 1, RLENGTH) ton(v) v E ", score " (n == "?" ? B : niveau(n)) s E; next }
+        /^ *raison retenue par l.enquête : / { print fin("enquête : ", B); next }
+        /^ *Commande : / { print fin("^ *Commande : ", B); next }
+        /^ *(ANALYSE ET RECOMMANDATION|Indices :|URL demandées :)$/ { print ligne(B); next }
+        /^ *Liste blanche : oui/ || /^ *\[i\] Connectée à Odoo/ { print ligne(G); next }
+        /^ *\[i\] (Limitation de débit|Répétition)/ || /^ *· fail2ban la bannit/ { print ligne(Y); next }
+        /: [0-9]+ détections, [0-9]+ bannissements \(/ {
+            if (valeur("détections, ") > 0) print nombre("détections, ", M); else print
+            next }
+        /^ *Codes HTTP : / { gsub(/[0-9]+x[45][0-9][0-9]/, M "&" E); print; next }
+        /^ *[0-9]+x \// {
+            if (tout != "" || (ENVIRON["SENSITIVE_RE"] != "" && $2 ~ ENVIRON["SENSITIVE_RE"])) print fin("^ *[0-9]+x ", M); else print
+            next }
+        { print }'
+}
+indice() { printf '      %s\n' "$*" | colorer_enquete; }      # 2.174: one clue that fired
 
 # demander_oui QUESTION: returns 0 if the answer is yes (o, O, oui), 1 otherwise - "no" by default, Enter alone,
 # Ctrl-D ou Ctrl-C. Dans un terminal : lecture par readline (read -e), qui comprend la touche d'effacement que le
@@ -3227,7 +3290,8 @@ bloc_env_check() {
     else
         marque="$no_mark"; fin="(seuil : $BLOC_ENV_MIN) : pas d'indice"
     fi
-    echo "      ${marque:+$marque }Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont ${C_MAL}$n_env avec des requêtes .env${C_RESET} $fin"
+    local c_env=""; if (( n_env > 0 )); then c_env="$C_MAL"; fi      # 2.174: 0 is not shown as malicious
+    echo "      ${marque:+$marque }Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont $c_env$n_env avec des requêtes .env${c_env:+$C_RESET} $fin"
     printf '%s\n' "$resume" | awk -F'\t' '$3 > 0 { print }' | head -n 10 | while IFS=$'\t' read -r a t e; do
         [[ -n "$a" ]] || continue
         echo "        $a : $e requête(s) .env sur $t requête(s) au total"
@@ -3340,7 +3404,7 @@ investigate_and_propose() {
     local etapes="DNS inverse, connexions Odoo, capteur catch-all"
     if [[ -n "$INVESTIGATE_IP" ]]; then etapes="$etapes, propriétaire du bloc d'adresses"; fi
     progres "Enquête sur $ip : $etapes"
-    local score=0 score_brut=0 ok="${C_RED}[✓]${C_RESET}" no="[ ]" verified_engine=0 ptr fwd engines
+    local score=0 score_brut=0 ok="[✓]" no="[ ]" verified_engine=0 ptr fwd engines
     local -a motifs=()                 # clues retained: justification proposed if the ban is accepted (2.40)
     echo
     echo "  ▶ ${C_YELLOW}$ip${C_RESET} — $total requêtes $scope"
@@ -3413,22 +3477,22 @@ investigate_and_propose() {
     if (( n_url > ua_max )); then echo "        (+$((n_url - ua_max)) autres URL — toutes visibles avec : nginx-log-audit.sh --investigate $ip)"; fi
 
     echo
-    echo "      Indices :"
+    echo "      ${C_BOLD}Indices :${C_RESET}"
     # 2.93: a burst ALONE is an automation sign (a robot reads fast), not a sign of hostility: it becomes hostile only with another strong
     # sign (sensitive files, errors, fake engine, catch-all, sweep). Before, one burst of 15 pages recommended a 365-day ban.
-    if (( maxp >= PAGE_BURST )); then score=$((score+1)); motifs+=("rafale de $maxp pages en 10 s"); echo "      $ok Rafale : $maxp pages distinctes en 10 s ($maxb""x) — un humain lit une page à la fois (assets exclus du compte)"
+    if (( maxp >= PAGE_BURST )); then score=$((score+1)); motifs+=("rafale de $maxp pages en 10 s"); indice "$ok Rafale : $maxp pages distinctes en 10 s ($maxb""x) — un humain lit une page à la fois (assets exclus du compte)"
     else echo "      $no Rafale : au plus $maxp pages distinctes en 10 s (seuil : $PAGE_BURST)"; fi
-    if (( nscript > 0 )); then score=$((score+1)); motifs+=("outil de script ($nscript requêtes)"); echo "      $ok Outil de script déclaré : $nscript requêtes (bibliothèque HTTP, pas un navigateur)"
+    if (( nscript > 0 )); then score=$((score+1)); motifs+=("outil de script ($nscript requêtes)"); indice "$ok Outil de script déclaré : $nscript requêtes (bibliothèque HTTP, pas un navigateur)"
     else echo "      $no Outil de script : aucun"; fi
-    if (( nscript > 0 && nbrowser > 0 )); then score=$((score+1)); motifs+=("double identité"); echo "      $ok Double identité : outil de script ET User-Agent de navigateur depuis la même IP (client automatisé qui change d'identité)"
-    elif (( nf >= 2 )); then score=$((score+1)); motifs+=("double identité ($nf organisations de robots)"); echo "      $ok Double identité : se réclame de $nf organisations de robots (${fams//|/, })"
+    if (( nscript > 0 && nbrowser > 0 )); then score=$((score+1)); motifs+=("double identité"); indice "$ok Double identité : outil de script ET User-Agent de navigateur depuis la même IP (client automatisé qui change d'identité)"
+    elif (( nf >= 2 )); then score=$((score+1)); motifs+=("double identité ($nf organisations de robots)"); indice "$ok Double identité : se réclame de $nf organisations de robots (${fams//|/, })"
     else echo "      $no Double identité : non"; fi
-    if (( nprobe >= 3 )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nprobe tentatives d'accès à des fichiers sensibles (ex. $probes)"); echo "      $ok Recherche de fichiers sensibles : $nprobe requêtes (ex. $probes)"
+    if (( nprobe >= 3 )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nprobe tentatives d'accès à des fichiers sensibles (ex. $probes)"); indice "$ok Recherche de fichiers sensibles : $nprobe requêtes (ex. $probes)"
     else echo "      $no Recherche de fichiers sensibles : ${nprobe} requêtes"; fi
     # 2.123/2.125: .env requests from the other addresses of the same block (--investigate only). From BLOC_ENV_MIN of them the block
     # is hostile: a strong sign (the address is not lifted by --unban-recommended, and a score of 3 or more gives BANNIR).
     if [[ -n "$INVESTIGATE_IP" ]]; then
-        bloc_env_check "$ip" "$ok" "$no"
+        bloc_env_check "$ip" "${C_RED}$ok${C_RESET}" "$no"
         if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then
             score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1
             motifs+=("bloc $BLOC_ENV_PREFIXE.0/24 : $BLOC_ENV_N autres adresses sondent des fichiers .env")
@@ -3449,7 +3513,7 @@ investigate_and_propose() {
     if (( n_scripts >= SCRIPT_SWEEP )); then
         score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1
         motifs+=("balayage de $n_scripts fichiers de script inexistants (ex. $ex_scripts)")
-        echo "      $ok Balayage de scripts : $n_scripts fichiers de script distincts non servis (ex. $ex_scripts) : recherche d'une porte dérobée laissée par un autre pirate"
+        indice "$ok Balayage de scripts : $n_scripts fichiers de script distincts non servis (ex. $ex_scripts) : recherche d'une porte dérobée laissée par un autre pirate"
     else echo "      $no Balayage de scripts : $n_scripts fichiers de script distincts non servis (seuil : $SCRIPT_SWEEP)"; fi
     # 2.99: the requests REFUSED by the security rules of nginx (blocked-probes.log: hidden files, scripts, frameworks, devices...) are an
     # attack signature by themselves: these rules match nothing that Odoo serves. A strong sign; one more point only when the sensitive files
@@ -3459,7 +3523,7 @@ investigate_and_propose() {
         hostile=$((hostile+1)); SIGNE_FORT=1
         if (( nprobe < 3 )); then score=$((score+1)); fi
         motifs+=("$n_refus requêtes refusées par les règles de sécurité de nginx (blocked-probes.log)")
-        echo "      $ok Refusées par les règles de sécurité de nginx : $n_refus requêtes (blocked-probes.log : rien de ce qu'Odoo sert ne tombe sous ces règles)"
+        indice "$ok Refusées par les règles de sécurité de nginx : $n_refus requêtes (blocked-probes.log : rien de ce qu'Odoo sert ne tombe sous ces règles)"
     else echo "      $no Refusées par les règles de sécurité de nginx : $n_refus requêtes"; fi
     # 2.91: systematic sweep. A visitor reads the pages that interest him; a scraper enumerates: every combination of the filters of a listing
     # (/event?tags=[1,+10]...) and the same pages again under each language prefix (/es/..., /en_CA/...). 125.59.124.161 read 440 distinct URLs this way
@@ -3481,14 +3545,14 @@ investigate_and_propose() {
     [[ "$sweep_langs" == "-" ]] && sweep_langs=""
     if (( sweep_var >= 30 || (sweep_loc >= 2 && sweep_n >= 100) )); then
         INV_SWEEP=1; score=$((score+1)); hostile=$((hostile+1)); motifs+=("balayage systématique ($sweep_n URL distinctes)")
-        echo "      $ok Balayage systématique : $sweep_n URL distinctes, dont $sweep_var variantes de requête de $sweep_chemin${sweep_langs:+, reprises sous $sweep_loc préfixes de langue (${sweep_langs//,/, })} — un visiteur ne parcourt pas toutes les combinaisons de filtres"
+        indice "$ok Balayage systématique : $sweep_n URL distinctes, dont $sweep_var variantes de requête de $sweep_chemin${sweep_langs:+, reprises sous $sweep_loc préfixes de langue (${sweep_langs//,/, })} — un visiteur ne parcourt pas toutes les combinaisons de filtres"
     else echo "      $no Balayage systématique : non ($sweep_n URL distinctes)"; fi
     # 2.102: sendings (POST) of the account forms: a person sends a password reset or a sign-up once or twice; 5 or more is a robot that floods
     # the mailbox of a member with reset e-mails or creates accounts in series: a STRONG sign, like the sensitive files (PROD 2026-12-01).
     if (( nform >= ACCOUNT_FORM_POSTS )); then
         score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1
         motifs+=("$nform envois des formulaires de compte (mot de passe oublié, inscription)")
-        echo "      $ok Envois des formulaires de compte : $nform (mot de passe oublié, inscription ; une personne en envoie un ou deux)"
+        indice "$ok Envois des formulaires de compte : $nform (mot de passe oublié, inscription ; une personne en envoie un ou deux)"
     else echo "      $no Envois des formulaires de compte : $nform"; fi
     # 2.102: combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b): a visitor picks one filter, a robot enumerates them
     # all, and Odoo computes each page (PROD 2026-12-01: 67.9.63.157, requests of 25 s and an error 500). Massive: a strong sign.
@@ -3496,7 +3560,7 @@ investigate_and_propose() {
         score=$((score+1)); hostile=$((hostile+1))
         if (( nfacet >= FACET_SWEEP_N * 5 )); then SIGNE_FORT=1; fi
         motifs+=("énumération de $nfacet combinaisons de filtres")
-        echo "      $ok Énumération des combinaisons de filtres : $nfacet (/event?tags=[..], /blog/tag/a,b ; un visiteur en choisit un ou deux)$( (( nfacet >= FACET_SWEEP_N * 5 )) && printf ' — massive : signe fort')"
+        indice "$ok Énumération des combinaisons de filtres : $nfacet (/event?tags=[..], /blog/tag/a,b ; un visiteur en choisit un ou deux)$( (( nfacet >= FACET_SWEEP_N * 5 )) && printf ' — massive : signe fort')"
     else echo "      $no Énumération des combinaisons de filtres : $nfacet"; fi
     # 2.91: a real browser always sends "(KHTML, like Gecko)" after AppleWebKit; a client that omits it is a script that copies a User-Agent badly.
     local n_ua_incomplet n_ua_faute ua_fautes
@@ -3508,16 +3572,16 @@ investigate_and_propose() {
         END { print s + 0, (l == "" ? "-" : l) }')" || { n_ua_faute=0; ua_fautes="-"; }
     if (( n_ua_faute >= 3 )); then
         score=$((score+1)); hostile=$((hostile+1)); motifs+=("User-Agent de navigateur falsifié ($n_ua_faute requêtes : ${ua_fautes//,/, })")
-        echo "      $ok User-Agent de navigateur falsifié : $n_ua_faute requêtes, fautes de frappe ${ua_fautes//,/, } (un navigateur réel n'écorche jamais son propre nom ; script qui imite un navigateur)"
+        indice "$ok User-Agent de navigateur falsifié : $n_ua_faute requêtes, fautes de frappe ${ua_fautes//,/, } (un navigateur réel n'écorche jamais son propre nom ; script qui imite un navigateur)"
     elif (( n_ua_incomplet >= 20 )); then
         score=$((score+1)); hostile=$((hostile+1)); motifs+=("User-Agent de navigateur incomplet ($n_ua_incomplet requêtes)")
-        echo "      $ok User-Agent de navigateur incomplet : $n_ua_incomplet requêtes (AppleWebKit sans « KHTML, like Gecko » : un navigateur réel l'envoie toujours ; script qui imite un navigateur)"
+        indice "$ok User-Agent de navigateur incomplet : $n_ua_incomplet requêtes (AppleWebKit sans « KHTML, like Gecko » : un navigateur réel l'envoie toujours ; script qui imite un navigateur)"
     else echo "      $no User-Agent de navigateur incomplet : non"; fi
     # 2.65 : le 429 (limitation de débit nginx) n'est PAS une erreur hostile : compté à part, et croisé avec error.log (zone déclenchée).
     local n429 nerr_hostile zones
     n429=$(printf '%s' "$codes" | tr ',' '\n' | awk '/x429/ { split($0, a, "x"); s += a[1] } END { print s + 0 }') || n429=0
     nerr_hostile=$(( nerr - n429 - nmal )); (( nerr_hostile < 0 )) && nerr_hostile=0
-    if (( nerr_hostile >= 20 && nerr_hostile * 2 >= total )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nerr_hostile erreurs sur $total requêtes (hors 429)"); echo "      $ok Taux d'erreurs élevé : $nerr_hostile/$total (4xx/5xx/444, hors 429)"
+    if (( nerr_hostile >= 20 && nerr_hostile * 2 >= total )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nerr_hostile erreurs sur $total requêtes (hors 429)"); indice "$ok Taux d'erreurs élevé : $nerr_hostile/$total (4xx/5xx/444, hors 429)"
     else echo "      $no Taux d'erreurs : $nerr_hostile/$total (hors 429)"; fi
     if (( ${npreview:-0} > 0 )); then echo "      [i] Aperçu de lien : $npreview erreurs 404 non comptées (lien effacé ou tapé lettre par lettre dans un message)"; fi
     # 2.171: errors on malformed URLs are shown apart: they come from a robot that builds such paths, or from a broken link
@@ -3548,10 +3612,10 @@ investigate_and_propose() {
         ptr=$(run timeout --foreground 3 getent hosts "$ip" 2>/dev/null | awk '{print $2}' | head -1) || true
     fi
     if [[ -n "$ptr" ]] && printf '%s' "$ptr" | grep_q -iE "$CLOUD_PTR_RE" && ! printf '%s' "$ptr" | grep_q -i 'gae\.googleusercontent'; then
-        score=$((score+1)); motifs+=("serveur loué ($ptr)"); echo "      $ok Serveur loué chez un hébergeur : $ptr (DNS inverse) — pas une connexion d'internaute"
+        score=$((score+1)); motifs+=("serveur loué ($ptr)"); indice "$ok Serveur loué chez un hébergeur : $ptr (DNS inverse) — pas une connexion d'internaute"
     elif [[ -n "$INVESTIGATE_IP" ]] && reseau_hebergeur; then     # 2.72: the owner of the block (RDAP, read above by infos_reseau) is a hosting provider
         score=$((score+1)); motifs+=("serveur loué (${RESEAU_LABEL:-$RESEAU_NET})")
-        echo "      $ok Serveur loué chez un hébergeur : ${RESEAU_LABEL:-$RESEAU_NET} (propriétaire du bloc, RDAP ; DNS inverse : ${ptr:-aucun}) — pas une connexion d'internaute"
+        indice "$ok Serveur loué chez un hébergeur : ${RESEAU_LABEL:-$RESEAU_NET} (propriétaire du bloc, RDAP ; DNS inverse : ${ptr:-aucun}) — pas une connexion d'internaute"
     else
         echo "      $no Serveur loué : ${ptr:-aucun DNS inverse}"
     fi
@@ -3565,7 +3629,7 @@ investigate_and_propose() {
             echo "      ${C_GREEN}[=]${C_RESET} Moteur de recherche VÉRIFIÉ ($ptr ↔ $ip) — jamais proposé au bannissement"
         else
             engines=$(printf '%s\n' "${fams//|/$'\n'}" | grep -xE 'Google|Microsoft|Apple|Yandex' | paste -sd, - | sed 's/,/, /g') || true
-            score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("faux moteur de recherche ($engines)"); echo "      $ok Faux moteur de recherche : se dit robot de ${engines} mais la double vérification DNS (inverse puis directe) échoue"
+            score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("faux moteur de recherche ($engines)"); indice "$ok Faux moteur de recherche : se dit robot de ${engines} mais la double vérification DNS (inverse puis directe) échoue"
         fi
     fi
     # Capteur catch-all (enquetes sur tout l'historique : --investigate, --unban-check) : une IP qui frappe le serveur
@@ -3575,7 +3639,7 @@ investigate_and_propose() {
         read -r n_ca n_ico <<< "$(compter_catchall "$ip")"
         if (( n_ca > 0 )); then
             score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$n_ca tentatives au capteur catch-all")
-            echo "      $ok Capteur catch-all : $n_ca tentatives par IP brute ou domaine inconnu (typique d'un scanner)"
+            indice "$ok Capteur catch-all : $n_ca tentatives par IP brute ou domaine inconnu (typique d'un scanner)"
         elif (( n_ico > 0 )); then
             echo "      $no Capteur catch-all : $n_ico requêtes d'icône seulement (apple-touch-icon, favicon.ico) : non hostiles"
         else
@@ -3593,7 +3657,7 @@ investigate_and_propose() {
     INV_SQLI="$n_sqli_score"
     if (( n_sqli_score > 0 )); then
         score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$n_sqli_score requêtes d'injection SQL")
-        echo "      $ok Injection SQL : $n_sqli_score requêtes (UNION SELECT, UPDATEXML...) dans les journaux"
+        indice "$ok Injection SQL : $n_sqli_score requêtes (UNION SELECT, UPDATEXML...) dans les journaux"
     else
         echo "      $no Injection SQL : aucune requête dans les journaux"
     fi
@@ -3606,7 +3670,7 @@ investigate_and_propose() {
         n_f2b=${ETAT_F2B_BANS:-0}
         if (( n_f2b >= F2B_REPEAT_BANS )); then
             score=$((score+1)); motifs+=("récidive : bannie $n_f2b fois par fail2ban")
-            echo "      $ok Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS) : revient après chaque bannissement temporaire"
+            indice "$ok Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS) : revient après chaque bannissement temporaire"
         else
             echo "      $no Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS)"
         fi
@@ -3617,13 +3681,13 @@ investigate_and_propose() {
     if [[ "${SSH_IP:-}" == "$ip" ]]; then
         if (( SSH_ESSAIS >= SSH_SEUIL_SCORE )); then
             score=$((score+1)); motifs+=("$SSH_ESSAIS tentatives de connexion SSH (journal sshd)")
-            echo "      $ok Connexions SSH : $SSH_ESSAIS tentatives (seuil : $SSH_SEUIL_SCORE)"
+            indice "$ok Connexions SSH : $SSH_ESSAIS tentatives (seuil : $SSH_SEUIL_SCORE)"
         else
             echo "      $no Connexions SSH : $SSH_ESSAIS tentative(s) (seuil : $SSH_SEUIL_SCORE)"
         fi
         if (( SSH_REUSSIES > 0 )); then
             score=$((score+2)); motifs+=("connexion SSH réussie ($SSH_REUSSIES)")
-            echo "      $ok Connexion SSH RÉUSSIE : $SSH_REUSSIES (+2)"
+            indice "$ok Connexion SSH RÉUSSIE : $SSH_REUSSIES (+2)"
         fi
     fi
     echo
@@ -3705,11 +3769,11 @@ investigate_and_propose() {
         return 0
     fi
     if [[ "$verified_engine" == "1" ]]; then
-        echo "      → Score $score/7 — moteur vérifié, aucune action."
+        echo "      → Score $score/7 — moteur vérifié, aucune action." | colorer_enquete
         return 0
     fi
     if blocked=$(ip_already_blocked "$ip"); then
-        echo "      → Score $score/7 — $blocked, aucune action nécessaire."
+        echo "      → Score $score/7 — $blocked, aucune action nécessaire." | colorer_enquete
         return 0
     fi
     # Two families of clues: AUTOMATION (script tool, double identity, rented server) - a robot, often
@@ -3731,12 +3795,12 @@ investigate_and_propose() {
     local liste_hostile liste_auto
     liste_hostile=$(IFS='; '; printf '%s' "${sig_hostile[*]:-aucun}")
     liste_auto=$(IFS='; '; printf '%s' "${sig_auto[*]:-aucun}")
-    echo "      Signes d'hostilité : $hostile ($liste_hostile)"
-    echo "      Signes d'automatisation : ${#sig_auto[@]} ($liste_auto)"
+    echo "      Signes d'hostilité : $hostile ($liste_hostile)" | colorer_enquete
+    echo "      Signes d'automatisation : ${#sig_auto[@]} ($liste_auto)" | colorer_enquete
     if (( ${#sig_recid[@]} > 0 )); then echo "      Récidive : ${sig_recid[0]} (compte dans le score, pas un signe d'hostilité)"; fi
-    if (( score_brut > 7 )); then echo "      Score : $score_brut points pondérés, ramené à 7/7 (échelle fixe N/7 ; le seuil s'applique à 7)"; fi
+    if (( score_brut > 7 )); then echo "      Score : $score_brut points pondérés, ramené à 7/7 (échelle fixe N/7 ; le seuil s'applique à 7)" | colorer_enquete; fi
     if (( score < BAN_THRESHOLD )); then
-        echo "      → Score $score/7 (seuil de proposition : $BAN_THRESHOLD) — à surveiller, pas de bannissement proposé."
+        echo "      → Score $score/7 (seuil de proposition : $BAN_THRESHOLD) — à surveiller, pas de bannissement proposé." | colorer_enquete
         return 0
     fi
     if (( hostile == 0 )); then
@@ -3854,13 +3918,13 @@ traces_fail2ban_ip() {
 afficher_justification() {
     local ip="$1" traces
     echo "${C_BOLD}Justification du verdict pour $ip :${C_RESET}"
-    echo "      verdict : ${VERDICT_OF[$ip]:-aucun}, score ${SCORE_OF[$ip]:-?}/7"
-    [[ -n "${RAISON_OF[$ip]:-}" ]] && echo "      raison retenue par l'enquête : ${RAISON_OF[$ip]}"
+    echo "      verdict : ${VERDICT_OF[$ip]:-aucun}, score ${SCORE_OF[$ip]:-?}/7" | colorer_enquete
+    [[ -n "${RAISON_OF[$ip]:-}" ]] && echo "      raison retenue par l'enquête : ${RAISON_OF[$ip]}" | colorer_enquete
     echo "${C_BOLD}URL suspectes à l'origine du bannissement (pour confirmer le verdict) :${C_RESET}"
-    if [[ -n "${URLS_OF[$ip]:-}" ]]; then printf '%s\n' "${URLS_OF[$ip]}" | sed 's/^/      /'; else echo "      aucune URL suspecte retrouvée dans les journaux conservés (site, refus de nginx, capteur catch-all)"; fi
+    if [[ -n "${URLS_OF[$ip]:-}" ]]; then printf '%s\n' "${URLS_OF[$ip]}" | sed 's/^/      /' | colorer_enquete all; else echo "      aucune URL suspecte retrouvée dans les journaux conservés (site, refus de nginx, capteur catch-all)"; fi
     traces=$(traces_fail2ban_ip "$ip")
     echo "${C_BOLD}Traces dans fail2ban.log (détections et bannissements par jail) :${C_RESET}"
-    if [[ -n "$traces" ]]; then printf '%s\n' "$traces" | sed 's/^/      /'; else echo "      aucune trace dans les journaux de fail2ban conservés"; fi
+    if [[ -n "$traces" ]]; then printf '%s\n' "$traces" | sed 's/^/      /' | colorer_enquete; else echo "      aucune trace dans les journaux de fail2ban conservés"; fi
     if [[ -z "${URLS_OF[$ip]:-}" && -z "$traces" && -z "${RAISON_OF[$ip]:-}" ]]; then
         echo "      ${C_YELLOW}[ATTN]${C_RESET} aucune preuve retrouvée : vérifier avec nginx-log-audit.sh --investigate $ip --refresh avant de répondre."
     fi
@@ -3986,18 +4050,12 @@ evaluer_bannissement() {
     local ip="$1"
     UNBAN_VERDICT=""
     verdict_par_enquete "$ip"
-    # 2.116: the score value is coloured: green 0, yellow below the threshold, red from the threshold on (no colour when redirected).
-    local sc_couleur="$C_GREEN"
-    if [[ "${ENQUETE_SCORE:-}" =~ ^[0-9]+$ ]]; then
-        if (( ENQUETE_SCORE >= BAN_THRESHOLD )); then sc_couleur="$C_RED"
-        elif (( ENQUETE_SCORE > 0 )); then sc_couleur="$C_YELLOW"
-        fi
-    else
-        sc_couleur="$C_RESET"
-    fi
+    # 2.116, 2.174: the score value is coloured (couleur_score; no colour when redirected).
+    local sc_couleur
+    sc_couleur=$(couleur_score "${ENQUETE_SCORE:-}")
     echo "  ▶ ${C_YELLOW}$ip${C_RESET} — enquête de nginx-log-audit.sh --investigate (score ${sc_couleur}${ENQUETE_SCORE:-?}${C_RESET}/7)"
     if [[ -n "$ENQUETE_BLOC" ]]; then
-        printf '%s\n' "$ENQUETE_BLOC" | sed 's/^/   /'
+        printf '%s\n' "$ENQUETE_BLOC" | sed 's/^/   /' | colorer_enquete
     else
         echo "     (enquête sans verdict : nginx-log-audit.sh --investigate $ip --no-prompt)"
     fi
@@ -4053,7 +4111,7 @@ enquetes_compactes() {
         bloc=$(printf '%s\n' "$sortie" | sed -n '/ANALYSE ET RECOMMANDATION/,$p' | sed '1d')
         echo "   ${C_YELLOW}▶ $ip${C_RESET}"
         if [[ -n "$bloc" ]]; then
-            printf '%s\n' "$bloc" | sed '/^[[:space:]]*$/d' | sed 's/^/   /'
+            printf '%s\n' "$bloc" | sed '/^[[:space:]]*$/d' | sed 's/^/   /' | colorer_enquete
         else
             echo "     (enquête sans verdict : nginx-log-audit.sh --investigate $ip --no-prompt)"
         fi
@@ -4170,7 +4228,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
     echo "${C_BOLD}Enquêtes avant la levée (lancées par ce programme : verdict et recommandation de --investigate)${C_RESET}"
     for ip in "${LOW_IPS[@]}"; do
         echo "   ${C_YELLOW}▶ $ip${C_RESET}"
-        printf '%s\n' "${BLOC_OF[$ip]}" | sed 's/^/   /'
+        printf '%s\n' "${BLOC_OF[$ip]}" | sed 's/^/   /' | colorer_enquete
     done
     echo
     for ip in "${LOW_IPS[@]}"; do
@@ -4188,7 +4246,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
         # 2.89: the whole result of --investigate for this address, right above the question
         echo
         echo "${C_BOLD}==== Résultat complet de nginx-log-audit.sh --investigate $ip ====${C_RESET}"
-        printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /'
+        printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /' | colorer_enquete
         echo "${C_BOLD}==== Fin du résultat pour $ip ====${C_RESET}"
         afficher_justification "$ip"
         if [[ "$ASSUME_YES" == "1" ]]; then
@@ -4222,10 +4280,10 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
         echo
         echo "${C_BOLD}${#BAN_IPS[@]} IP bannies que --investigate recommande de BANNIR durablement : ${BAN_IPS[*]}${C_RESET}"
         for ip in "${BAN_IPS[@]}"; do
-            echo "   ${C_YELLOW}▶ $ip${C_RESET} (banni par ${BAN_SOURCE[$ip]}, score ${SCORE_OF[$ip]}/7)"
+            echo "   ${C_YELLOW}▶ $ip${C_RESET} (banni par ${BAN_SOURCE[$ip]}, score $(couleur_score "${SCORE_OF[$ip]}")${SCORE_OF[$ip]}/7${C_RESET})"
             echo
             echo "${C_BOLD}==== Résultat complet de nginx-log-audit.sh --investigate $ip ====${C_RESET}"
-            printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /'
+            printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /' | colorer_enquete
             echo "${C_BOLD}==== Fin du résultat pour $ip ====${C_RESET}"
             afficher_justification "$ip"
             if prot=$(protected_ip_reason "$ip"); then
@@ -4670,8 +4728,8 @@ recommander() {
         *) echo "  Verdict : ${C_GREEN}$verdict${C_RESET}" ;;
     esac
     for j in "${raisons[@]}"; do echo "    - $j"; done
-    for j in "${notes[@]}"; do echo "    · $j"; done
-    [[ -n "$cmd" ]] && echo "  Commande : $cmd"
+    for j in "${notes[@]}"; do echo "    · $j" | colorer_enquete; done
+    [[ -n "$cmd" ]] && echo "  Commande : ${C_BOLD}$cmd${C_RESET}"
     echo "  RÉSUMÉ|$ip|$verdict|$INV_RAISON|${ETAT_F2B_BANS:-0}|${INV_SCORE:-0}" >> "${INV_RESUME_FILE:-/dev/null}"      # 2.79: read by app-log-live.py too; 2.85: score as 6th field
 }
 
