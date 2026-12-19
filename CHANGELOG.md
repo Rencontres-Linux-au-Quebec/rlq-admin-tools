@@ -3208,6 +3208,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.303.20261219.100455 - --not-found with --days reads the whole period
+
+- Title: --not-found --no-follow --days N (or --since) lists every 404 page of the period, not only those of the last 50 messages.
+- Reason for the request: 2026-12-19, "app-log-live.py --not-found --no-follow --days 2" showed no 404 page; the only pages on screen were those of REMOVED_PAGES, printed by the "Options" line at the start.
+- Changes:
+  - not_found_window(): with --not-found and --no-follow, --days N gives the start of the period (as --since does) and the limit of --lines is lifted. -n / --lines on the command line keeps its limit (lines_asked()); a LINES of the configuration file does not.
+  - stream_command(): --rotated given to apps/_logs_merge.py 1.6 (nginx logs already rotated: .1, .gz, .xz).
+  - One line at the start, always on screen, says what is read: the period, or only the last N messages.
+  - Files: app-log-live.py, apps/_logs_merge.py, lang/app-log-live.fr.po, completions/zsh/_app-log-live.py, doc/en and doc/fr 07-app-log-live.md (help block regenerated), nginx-tools-tests/test_app_log_live_not_found_days.py (new).
+- Bugs fixed: symptom: "0 lines shown, 0 requests" while the site had answered 404 during the two days. Diagnosis: --days limited only the sign-in history; the stream was still the last 50 messages (--lines), none of which was a 404. REMOVED_PAGES is not a filter and was not the cause. Fix: the changes above.
+- Guards and edge cases: live display, --advise and runs without --not-found unchanged; no DNS or RDAP lookup for the lines that are not shown; the old lines read again are not written a second time to the alert history; the rotated files of an Odoo log written to a file (logfile) are not read, the nginx logs give these requests.
+- Checks performed: new test (9 tests; the whole-program test fails with 1.302 and passes with 1.303); 100,000 nginx lines read in 25 s.
+- Action required from the user: none (update the program on the server).
+
 ### 1.302.20261218.180701 - b key: alert of web-monitor.py, not a failure
 
 - Title: the b key no longer says that web-monitor.py failed when it only has an alert to report.
@@ -15853,6 +15867,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.3.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## apps/_logs_merge.py
+
+### 1.6.20261219.100455 - --rotated: the rotated nginx logs are read too
+
+- Title: with --no-follow --rotated, the rotated files of each nginx log are read before the log itself, the oldest first.
+- Reason for the request: see app-log-live.py 1.303 (--not-found over several days).
+- Changes: rotated_files(), RotatedReader, option --rotated. File: apps/_logs_merge.py.
+- Bugs fixed: none.
+- Guards and edge cases: a file last written before --since is not opened; other suffixes (.bak...) are ignored; an unreadable or damaged archive is named on the error output and the others are read; without --rotated, nothing changes.
+- Checks performed: test_app_log_live_not_found_days, test_logs_merge.
+- Action required from the user: none.
 
 ### 1.2.20261102.080324 - Time window instead of "stalled" streams: lines placed in time order
 

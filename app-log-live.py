@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.302.20261218.180701"
+__version__ = "1.303.20261219.100455"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2549,6 +2549,24 @@ def request_not_found(text):
 LONG_CONNECTION_RE = re.compile(r"/(?:websocket|longpolling)(?:[/?\s\"]|$)")     # 1.145: a connection kept open (chat, bus): its duration is not a slowness
 
 
+def lines_asked(argv):
+    """1.303: True when the command line itself gives -n / --lines (a LINES of the configuration file does not count)."""
+    return any(re.match(r"-n\d*$|--li(?:n(?:e(?:s)?)?)?(?:=|$)", arg) for arg in argv)
+
+
+def not_found_window(args, argv, now):
+    """1.303: --not-found --no-follow with a period (--days N or --since): the WHOLE period is read. Before, only the last --lines messages (50) were
+    read, and --days limited only the sign-in history: the 404 pages of the period were never listed. -n on the command line keeps its limit.
+    Changes args (since_epoch, lines) and returns True when a period is read."""
+    if not (args.not_found and args.no_follow) or not (args.days > 0 or args.since_epoch is not None):
+        return False
+    if args.since_epoch is None:
+        args.since_epoch = now - args.days * 86400
+    if not lines_asked(argv):
+        args.lines = max(args.lines, ADVISE_LINES)
+    return True
+
+
 def request_duration(text):
     """Total duration (seconds: SQL + Python) of an Odoo request, or None. 1.145: None for a long connection (websocket, longpolling)."""
     if LONG_CONNECTION_RE.search(text):
@@ -4442,6 +4460,8 @@ def stream_command(args, profile, service, ns):
     if not nginx_files:
         return base
     merge = [sys.executable, "-u", LOGS_MERGE, "--lines", str(args.lines)] + (["--no-follow"] if args.no_follow else [])
+    if getattr(args, "not_found_period", False):
+        merge.append("--rotated")                        # 1.303: the period may begin before the last rotation of the nginx logs
     if getattr(args, "since_epoch", None) is not None:
         merge.append(f"--since={args.since_epoch}")
     if getattr(args, "until_epoch", None) is not None:
@@ -9380,6 +9400,8 @@ def follow(cmd, people, resolver, options, output):
             if m and people is not None:             # live login: learned BEFORE replacing the addresses
                 people.ajouter(m.group(3), m.group(1), m.group(2), time.strftime("%Y-%m-%dT%H:%M:%S"))
             ips = find_ips(L.text)
+            if options.get("not_found_period") and not request_not_found(L.text):
+                ips = []                                 # 1.303: a line that will not be shown: no DNS or RDAP lookup for its addresses
             file.put((L, [(ip, resolver.future(ip), resolver.country_future(ip)) for _, _, ip in ips], time.time(), bool(m)))
         file.put(None)
 
@@ -9711,7 +9733,8 @@ def follow(cmd, people, resolver, options, output):
         if options.get("errors_only") and state.get("errors_hold") and L.instant is not None and L.instant < state["errors_start"]:
             return                                        # 1.158: history: shown (the last ERRORS_SHOWN errors) by flush_errors_history
         if not output.muted and not SERVICE_WRITES[0]:   # 1.215: kept in the alert history whatever the display filters
-            live_history.observe(L)
+            if not options.get("not_found_period"):       # 1.303: old lines read again are not new alerts
+                live_history.observe(L)
         stats.observe_activity(L)                          # 1.277: the site activity counts every request, whatever the display filters
         if not keep(L, ANSI_RE.sub("", text)):
             return
@@ -11992,7 +12015,7 @@ def main():
                         help="Odoo requests slower than SECONDS (SQL + Python): durations in orange, in red at 3 times the threshold, with the total (default 5; 0: disabled)")
     parser.add_argument("--steps-line", action="store_true", help="The steps of a test recording (N key) on ONE white reverse-video line, updated at each step (screen only); F key of the menu; STEPS_LINE of the configuration file")
     parser.add_argument("--summary", action="store_true", help="Also show the session summary at the end of a --no-follow (with Ctrl-C, always shown)")
-    parser.add_argument("--not-found", action="store_true", help="Only the requests answered with 404 (page not found); the summary lists ALL these pages with their count")
+    parser.add_argument("--not-found", action="store_true", help="Only the requests answered with 404 (page not found); the summary lists ALL these pages with their count. With --no-follow and --days N (or --since), the whole period is read, rotated nginx logs included; otherwise the last --lines messages")
     parser.add_argument("--suspect", action="store_true", help="Only the suspicious requests (WordPress, .php, .env, .git, backups, directory traversal…)")
     parser.add_argument("--no-follow", action="store_true", help="Show the last messages then stop (no live stream)")
     parser.add_argument("--no-history", action="store_true", help="Do not read the sign-in history (people names learned only live)")
@@ -12193,6 +12216,7 @@ def main():
             args.since_epoch = time.time() - args.advise * 86400
         args.lines = max(args.lines, ADVISE_LINES)
         lower_priority()                                               # 1.166: a batch analysis never slows Odoo down
+    args.not_found_period = args.advise is None and 0 <= args.days <= 36500 and not_found_window(args, sys.argv[1:], time.time())      # 1.303
     if args.lines < 0 or not 0 <= args.days <= 36500 or args.idle <= 0 or args.recap < 0 or args.health < 0 or args.log_keep_days < 0:
         parser.error("--lines must be positive, --days between 0 (all) and 36500, --idle greater than 0, --recap, --health and --log-keep-days positive or zero")
     if not 1 <= args.level <= LEVEL_MAX:
@@ -12364,6 +12388,11 @@ def main():
         + ([f"{TR('not country')} {','.join(sorted(unwanted_countries))}"] if unwanted_countries else [])
     if filters_shown:
         eprint(TR("Filters (--since, --until, --grep, --country, --exclude-country): {filters}").format(filters="; ".join(filters_shown)))
+    if args.not_found and args.no_follow:                        # 1.303: what is read, always on screen (an empty list is then understood)
+        print(color_code("1;36", TR("--not-found: every request of the period is read, from {start}").format(start=shown_time(args.since_epoch))
+                         if args.not_found_period and not lines_asked(sys.argv[1:])
+                         else TR("--not-found: only the last {n} messages are read (--days N without --lines: the whole period)").format(n=args.lines)),
+              file=sys.stderr, flush=True)
     if args.time_report:
         eprint(f"Periodic report (--time-report): every {args.time_report:g} minutes, like Ctrl-T")
     if not args.no_follow:
@@ -12379,7 +12408,7 @@ def main():
         except ValueError as problem:                                 # a wrong address stops the program at once
             parser.error(f"--sitemap: {problem}")
     options = {"keep_ip": not args.hide_ip, "minimal": args.min, "hide_addons": args.hide_addons, "lines": args.lines, "recap": args.recap,
-               "slow": max(0.0, args.slow), "only": [t.lower() for t in (args.only or []) if t], "highlight_words": read_highlight(args.highlight), "highlight_pattern": highlight_pattern(read_highlight(args.highlight)), "suspect": args.suspect, "errors_only": args.errors_only, "disk_min": max(0.0, args.disk_min), "connections": max(0.0, min(100.0, args.connections)), "external_ip": not args.no_isp, "odoo_journal": profile.get("ODOO_LOGFILE"), "profile": profile, "service": service, "ns": ns, "advise": args.advise is not None, "export_ai": export_ai_path(args.export_ai), "apply": args.apply, "diag_hosts": args.diagnose_host, "not_found": args.not_found, "steps_line": args.steps_line, "summary": args.summary, "banned_ips": banned_ips,
+               "slow": max(0.0, args.slow), "only": [t.lower() for t in (args.only or []) if t], "highlight_words": read_highlight(args.highlight), "highlight_pattern": highlight_pattern(read_highlight(args.highlight)), "suspect": args.suspect, "errors_only": args.errors_only, "disk_min": max(0.0, args.disk_min), "connections": max(0.0, min(100.0, args.connections)), "external_ip": not args.no_isp, "odoo_journal": profile.get("ODOO_LOGFILE"), "profile": profile, "service": service, "ns": ns, "advise": args.advise is not None, "export_ai": export_ai_path(args.export_ai), "apply": args.apply, "diag_hosts": args.diagnose_host, "not_found": args.not_found, "not_found_period": args.not_found_period, "steps_line": args.steps_line, "summary": args.summary, "banned_ips": banned_ips,
                "presence": Presence(args.idle) if is_odoo and not args.no_presence else None, "health": args.health, "keys": not args.no_keys and not args.no_follow, "app": profile.get("APP_NAME"), "app_label": profile.get("APP_LABEL", "application"), "hide_user_agent": args.hide_user_agent, "request_length": args.request_length, "log_nginx": bool(args.log_nginx), "log_merge": bool(args.log_merge), "status_header": bool(args.status_header), "nginx_merged": LOGS_MERGE in cmd, "propose_ban": not args.no_ban_prompt, "watch": [t.strip().lower() for t in (args.watch or "").split(",") if t.strip()], "agents": not args.no_user_agent and not args.no_follow, "agents_wanted": not args.no_user_agent, "acces_logs": profile.get("ACCESS_LOGS"),
                "exclude": exclusions, "chime": args.chime, "group": args.accentuate_group if group_members else None, "membres": group_members,
                "report_min": args.time_report or 0.0, "level": args.level, "modules_sort": modules_sort_state,
