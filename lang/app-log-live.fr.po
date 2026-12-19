@@ -1223,8 +1223,8 @@ msgstr "WARNING dans le flux quand l'espace libre de la partition des journaux (
 msgid "; 0 = never)"
 msgstr "; 0 = jamais)"
 
-msgid "Only the requests answered with 404 (page not found); the summary lists ALL these pages with their count"
-msgstr "Seulement les requêtes dont la réponse est 404 (page introuvable) ; le résumé liste TOUTES ces pages avec leur nombre"
+msgid "Only the requests answered with 404 (page not found); the summary lists ALL these pages with their count. With --no-follow and --days N (or --since), the whole period is read, rotated nginx logs included; otherwise the last --lines messages"
+msgstr "Seulement les requêtes dont la réponse est 404 (page introuvable) ; le résumé liste TOUTES ces pages avec leur nombre. Avec --no-follow et --days N (ou --since), toute la période est lue, journaux nginx archivés compris ; sinon les --lines derniers messages"
 
 msgid "WARNING disk space: "
 msgstr "WARNING espace disque : "
@@ -4161,3 +4161,10 @@ msgstr "refusé, jamais bloquée"
 # 1.302: b key
 msgid "Recommendations updated. web-monitor.py also reports: {alerts}"
 msgstr "Recommandations mises à jour. web-monitor.py signale aussi : {alerts}"
+
+# 1.303: --not-found over a period
+msgid "--not-found: every request of the period is read, from {start}"
+msgstr "--not-found : toutes les requêtes de la période sont lues, depuis {start}"
+
+msgid "--not-found: only the last {n} messages are read (--days N without --lines: the whole period)"
+msgstr "--not-found : seuls les {n} derniers messages sont lus (--days N sans --lines : toute la période)"

@@ -10,7 +10,7 @@
 #
 # Usage:
 #   python3 _logs_merge.py [--grep REGEX] [--grep-sensitive] [--lines N] [--nginx FILE [FILE ...]] [--no-follow]
-#                          [--since EPOCH] [--until EPOCH] [--version] [--wait SECONDS] [-- COMMAND [ARGUMENT ...]]
+#                          [--rotated] [--since EPOCH] [--until EPOCH] [--version] [--wait SECONDS] [-- COMMAND [ARGUMENT ...]]
 #
 # COMMAND (optional) is the application stream: "journalctl -o short-iso-precise ..." or the converter of the Odoo file
 # journal (apps/_odoo_journal.py). Its lines already begin with a systemd journal prefix: they are printed as they are.
@@ -19,6 +19,7 @@
 #   * access log: the "[29/Oct/2026:21:52:03 -0400]" of the request is removed (it is already in the prefix), as for the
 #     werkzeug lines of Odoo: "1.2.3.4 - - "GET /web HTTP/1.1" 200 ...";
 #   * error log: the date and time at the start of the line are removed (already in the prefix); the rest is kept.
+# With --no-follow --rotated, the rotated files of each nginx FILE (FILE.1, FILE.2.gz, FILE-20261218.xz...) are read first, the oldest first.
 # --grep, --since and --until apply to the nginx lines only (the application stream is already filtered by journalctl).
 #
 # Order (1.2): the lines are merged by log time, the oldest first. A line is held for --wait seconds (APP_LOG_MERGE_WAIT,
@@ -31,9 +32,13 @@
 # without a message.
 # ========================================================================================================================
 import argparse
+import collections
 import datetime
+import glob
+import gzip
 import heapq
 import itertools
+import lzma
 import os
 import queue
 import re
@@ -44,9 +49,10 @@ import sys
 import threading
 import time
 
-__version__ = "1.5.20261217.095702"
+__version__ = "1.6.20261219.100455"
 
 WAIT_DEFAULT = float(os.environ.get("APP_LOG_MERGE_WAIT", "30"))       # seconds a line is held to be placed in time order (1.2; 1.3: 12; 1.4: 20; 1.5: 30, lines seen 25 s late)
+UNLIMITED_LINES = 100000000                                            # 1.6 --rotated: from this --lines value on, no limit (ADVISE_LINES of app-log-live.py)
 JOURNAL_PROGRAM = "http"                                               # program name of the nginx lines in the journal format (4 characters, like "odoo")
 
 # Journal prefix of "journalctl -o short-iso-precise" and of apps/_odoo_journal.py: 2026-10-29T21:52:03.123456-0400 ...
@@ -222,6 +228,50 @@ def start(command):
         return None
 
 
+ROTATED_RE = re.compile(r"^[.-]\d+(?:[.-]\d+)*(?:\.(?:gz|xz))?$")           # what follows the name of the log: .1, .2.gz, -20261218, -20261218.xz
+
+
+def rotated_files(path, since=None):
+    """1.6 --rotated: the rotated files of a log then the log itself, the oldest first. A file last written before `since` holds no line of the period."""
+    dated = []
+    for name in glob.glob(glob.escape(path) + "[.-]*"):
+        if not ROTATED_RE.match(name[len(path):]):
+            continue
+        try:
+            written = os.path.getmtime(name)
+        except OSError:                                                    # rotated at this very moment
+            continue
+        if since is None or written >= since:
+            dated.append((written, name))
+    return [name for _, name in sorted(dated)] + [path]
+
+
+class RotatedReader:
+    """1.6 --rotated: reads the files one after the other; same use as a process (stdout, poll). At most the last `lines` lines are given."""
+    def __init__(self, files, lines):
+        self.stdout = self.last_lines(files, lines)
+
+    @staticmethod
+    def all_lines(files):
+        for name in files:
+            opener = gzip.open if name.endswith(".gz") else lzma.open if name.endswith(".xz") else open
+            try:
+                with opener(name, "rt", encoding="utf-8", errors="replace") as f:
+                    yield from f
+            except (OSError, EOFError, lzma.LZMAError) as e:               # unreadable or damaged: the other files are read
+                sys.stderr.write(f"_logs_merge.py: cannot read {name} ({e})\n")
+
+    @classmethod
+    def last_lines(cls, files, lines):
+        if lines >= UNLIMITED_LINES:
+            return cls.all_lines(files)
+        return iter(collections.deque(cls.all_lines(files), maxlen=max(0, lines)))
+
+    @staticmethod
+    def poll():
+        return 0
+
+
 def parse_arguments(argv):
     """Options (before "--") and the command (after it). The options are in alphabetical order, as in every program."""
     if "--" in argv:
@@ -235,6 +285,7 @@ def parse_arguments(argv):
     parser.add_argument("--lines", type=int, default=50, metavar="N", help="history lines of each nginx file (default: 50)")
     parser.add_argument("--nginx", nargs="+", default=[], metavar="FILE", help="nginx log files to merge")
     parser.add_argument("--no-follow", action="store_true", help="read the history of the files, then stop")
+    parser.add_argument("--rotated", action="store_true", help="with --no-follow: also read the rotated nginx files (.1, .gz, .xz), the oldest first")
     parser.add_argument("--since", type=float, default=None, metavar="EPOCH", help="nginx lines from this instant on")
     parser.add_argument("--until", type=float, default=None, metavar="EPOCH", help="nginx lines up to this instant")
     parser.add_argument("--version", action="version", version=f"_logs_merge.py version {__version__}")
@@ -260,14 +311,14 @@ def main(argv=None):
         sources.append((command, lambda raw: (journal_instant(raw), raw), None))
     for path in args.nginx:
         tail = ["tail", "-n", str(args.lines)] + ([] if args.no_follow else ["-F"]) + [path]
-        sources.append((tail, nginx_convert, host))
+        sources.append((RotatedReader(rotated_files(path, args.since), args.lines) if args.rotated and args.no_follow else tail, nginx_convert, host))
     if not sources:
         return 0
     merger = Merger(len(sources), args.wait)
     processes = []
     try:
         for index, (cmd, convert, prefix_host) in enumerate(sources):
-            process = start(cmd)
+            process = cmd if isinstance(cmd, RotatedReader) else start(cmd)
             if process is None:
                 merger.shared.put((index, None, None))
                 continue

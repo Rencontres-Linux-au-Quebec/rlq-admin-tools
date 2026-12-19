@@ -79,7 +79,7 @@ _arguments -s \
   '--no-truncate[Whole log lines on screen, even very long ones (cancels --truncate)]' \
   '--no-underline[No underlined line (same as --underline 0)]' \
   '--no-user-agent[Do not read the User-Agent in the nginx access log (robots are then recognized only by name or robots.txt)]' \
-  '--not-found[Only the requests answered with 404 (page not found); the summary lists ALL these pages with their count]' \
+  '--not-found[Only the requests answered with 404 (page not found); the summary lists ALL these pages with their count. With --no-follow and --days N (or --since), the whole period is read, rotated nginx logs inclu]' \
   '--only[Only the lines that contain TEXT (name, address, URL, module..., case-insensitive); repeatable - one OR the other]:TEXT:' \
   '--profile[Sample the Python of the application (all the Odoo workers) for SECONDS (default 60) with py-spy, installed if missing, without stopping it; then shows where the processor time goes and which function]:SECONDS:' \
   '--rate-limit[Detail of the 429 refusals (nginx rate limiting) of ONE address from the nginx logs - URL, limit_req zone, peaks, effects, what to change; then exits]:IP:' \

@@ -281,31 +281,34 @@ app-log-live.py --log-nginx -g ' 404 '           # the 404 answers of nginx and 
 
 <!-- AIDE:DEBUT -->
 ```text
-                       [--install-service] [--live] [--show-day [DATE]] [--uninstall-service]
-                       [--alert-history] [--accentuate-group NAME] [--changelog] [--ack CODE]
-                       [--ack-days N] [--ack-list] [--ack-note TEXT] [--apply] [--advise [DAYS]]
-                       [--unack CODE] [--cms CMS] [--connections PCT] [-c FILE] [--config-merge]
-                       [--chime [N]] [--days N] [--diagnose] [--diagnose-host NOM] [--disk-min GB]
-                       [--dns-max [N] | --dns-max-truncate [N]] [--exclude-ip IP,IP]
-                       [--export-ai [FILE]] [--health MIN] [--hide-addons] [--hide-ip]
-                       [--highlight WORDS] [--idle MIN] [--lang LANG] [--level N] [-n N]
-                       [--log-dir DIR] [--log-keep-days N] [--log-nginx] [--menu] [--min]
-                       [--modules] [--modules-custom] [--modules-latest [N]] [--modules-startup]
-                       [--modules-sort KEY] [--namespace NAMESPACE] [--no-cache] [--watch [TEXT]]
-                       [--no-ban-prompt] [--errors-only] [--no-banned] [--hide-bots]
-                       [--accounts-only] [--warmup-lines] [--visitor-report MIN] [--only TEXT]
-                       [--profile [SECONDS]] [--show-ip] [--slow SECONDS] [--steps-line]
-                       [--summary] [--not-found] [--suspect] [--no-follow] [--no-history]
-                       [--no-keys] [--no-log-file] [--no-html-journal] [--no-isp]
-                       [--hide-user-agent] [--display-host] [--request-length] [--no-user-agent]
-                       [--no-presence] [--record-max MIN] [--record-test-log MIN]
-                       [--rate-limit IP] [--recap SEC] [--report-err] [--service SERVICE]
-                       [--sitemap URL] [--no-sitemap] [--log-chk-sitemap] [--theme N]
-                       [--time-report [MIN]] [-v] [--truncate [N]] [--no-min] [--no-truncate]
-                       [--no-anonymize] [--no-underline] [--underline [N]] [--buffer N]
-                       [--status-every N] [--country CC,CC] [--exclude-country CC,CC] [-f]
-                       [-g REGEX] [--no-hostname] [--log-merge] [--status-header] [--no-pager]
-                       [-S TIME] [-U TIME] [--utc] [--version]
+                       [--install-service] [--live] [--show-routine] [--show-day [DATE]]
+                       [--uninstall-service] [--alert-history] [--accentuate-group NAME]
+                       [--changelog] [--ack CODE] [--ack-days N] [--ack-list] [--ack-note TEXT]
+                       [--apply] [--advise [DAYS]] [--unack CODE] [--cms CMS] [--connections PCT]
+                       [-c FILE] [--config-merge] [--chime [N]] [--days N] [--diagnose]
+                       [--diagnose-host NOM] [--disk-min GB] [--dns-max [N] |
+                       --dns-max-truncate [N]] [--domain-alias DOMAIN=TAG]
+                       [--url-alias PATH=SHORT] [--exclude-ip IP,IP] [--export-ai [FILE]]
+                       [--health MIN] [--hide-addons] [--hide-ip] [--highlight WORDS] [--idle MIN]
+                       [--lang LANG] [--level N] [-n N] [--log-dir DIR] [--log-keep-days N]
+                       [--log-nginx] [--menu] [--min] [--modules] [--modules-custom]
+                       [--modules-latest [N]] [--modules-startup] [--modules-sort KEY]
+                       [--namespace NAMESPACE] [--no-cache] [--watch [TEXT]] [--no-ban-prompt]
+                       [--errors-only] [--no-banned] [--hide-bots] [--accounts-only]
+                       [--warmup-lines] [--visitor-report MIN] [--only TEXT] [--profile [SECONDS]]
+                       [--show-ip] [--slow SECONDS] [--steps-line] [--summary] [--not-found]
+                       [--suspect] [--no-follow] [--no-history] [--no-keys] [--no-log-file]
+                       [--no-html-journal] [--no-isp] [--hide-user-agent] [--display-host]
+                       [--request-length] [--no-user-agent] [--no-presence] [--record-max MIN]
+                       [--record-test-log MIN] [--rate-limit IP] [--recap SEC]
+                       [--removed-pages PATH,PATH] [--report-err] [--service SERVICE]
+                       [--sitemap-historic SOURCE] [--sitemap-history-file FILE] [--sitemap URL]
+                       [--no-sitemap] [--log-chk-sitemap] [--theme N] [--time-report [MIN]] [-v]
+                       [--truncate [N]] [--no-min] [--no-truncate] [--no-anonymize]
+                       [--no-underline] [--underline [N]] [--buffer N] [--status-every N]
+                       [--country CC,CC] [--exclude-country CC,CC] [-f] [-g REGEX] [--no-hostname]
+                       [--log-merge] [--status-header] [--no-pager] [-S TIME] [-U TIME] [--utc]
+                       [--version]
 
 Real-time application log: local ISO time without duplicates, each IP address replaced by the name
 of the person already signed in (otherwise DNS name, otherwise owner of the address block),
@@ -397,6 +400,11 @@ options:
   --dns-max-truncate [N]
                         Names column of N characters, longer names are CUT at N (the last
                         character becomes « … ») (32 without value)
+  --domain-alias DOMAIN=TAG
+                        Show a short TAG instead of DOMAIN in the URLs, the names and the status
+                        bar (example.org=EX: bbb.example.org is shown bbb.EX); several separated
+                        by a comma, repeatable; display only, the logs are unchanged (also
+                        DOMAIN_ALIAS of the configuration)
   --errors-only         Only the errors and the suspicious requests (HTTP 400 and above, Odoo
                         WARNING / ERROR, traces, failed logins), not the normal transactions;
                         starts with the last 100 errors found in the history (at least 3000 lines
@@ -502,7 +510,9 @@ options:
   --no-user-agent       Do not read the User-Agent in the nginx access log (robots are then
                         recognized only by name or robots.txt)
   --not-found           Only the requests answered with 404 (page not found); the summary lists
-                        ALL these pages with their count
+                        ALL these pages with their count. With --no-follow and --days N (or
+                        --since), the whole period is read, rotated nginx logs included; otherwise
+                        the last --lines messages
   --only TEXT           Only the lines that contain TEXT (name, address, URL, module…, case-
                         insensitive); repeatable: one OR the other
   --profile [SECONDS]   Sample the Python of the application (all the Odoo workers) for SECONDS
@@ -520,6 +530,10 @@ options:
                         after MIN minutes, writes the .tar.xz archive to send for analysis, then
                         exits (same content as the R key; folder: ~USER/app-log-live-records under
                         sudo, otherwise LOG_DIR/records)
+  --removed-pages PATH,PATH
+                        Pages removed from the site on purpose (also REMOVED_PAGES of the
+                        configuration): a 404 there is a page to fix on the site (listed under key
+                        *), not an attack and not counted in the health
   --report-err          Print at the end an error report to copy and paste (program, version,
                         server, failures, warnings)
   --request-length      Show the request length of the nginx lines (rl=) in its own column before
@@ -529,6 +543,10 @@ options:
                         with --day-pager (less -R), colors kept, then exit
   --show-ip             Show the IP address in brackets after the name (default: hidden;
                         HIDE_IP=no in the configuration file)
+  --show-routine        BigBlueButton: show the routine lines, hidden by default when nothing is
+                        wrong with them (network check /bigbluebutton/rtt-check, updates of the
+                        learning dashboard); they are counted in the status bar; & key to switch;
+                        SHOW_ROUTINE
   -S, --since TIME      Show the lines from TIME: YYYY-MM-DD [HH:MM[:SS]] [Z or +HH:MM],
                         HH:MM[:SS] (today), today, yesterday, @EPOCH, now, or relative (-2h, '-30
                         min', '0.5 day', '3 days ago'). Local time, or UTC with --utc
@@ -538,6 +556,15 @@ options:
                         health); the other 404 pages never existed (attacks: not counted); the
                         paths refused on purpose by --disable-uri are tagged [disabled] (not
                         counted). Tag before the OS column
+  --sitemap-historic SOURCE
+                        Sitemap of the pages that existed (http or https address, local XML file,
+                        or text file with one URL or path per line; also SITEMAP_HISTORIC): a 404
+                        on one of them that is no longer in sitemap.xml is a page removed from the
+                        site (to fix, no points, no scan)
+  --sitemap-history-file FILE
+                        File where every page path ever seen in sitemap.xml is kept (grows only,
+                        read at each start): same effect as --sitemap-historic; off = not kept
+                        (also SITEMAP_HISTORY_FILE)
   --slow SECONDS        Odoo requests slower than SECONDS (SQL + Python): durations in orange, in
                         red at 3 times the threshold, with the total (default 5; 0: disabled)
   --status-every N      Status bar in reverse video after every N displayed lines: SQL injection
@@ -575,6 +602,11 @@ options:
   -U, --until TIME      Show only the lines BEFORE TIME (same formats as --since); a date alone
                         includes the whole day. With the live stream, the program stops at that
                         time
+  --url-alias PATH=SHORT
+                        Show a SHORT path instead of PATH in the URLs (/rooms/abc-
+                        def/join=/rooms/R1), whole segments, also inside a longer path; several
+                        separated by a comma, repeatable; display only, the logs are unchanged
+                        (also URL_ALIAS of the configuration)
   --utc                 Times in UTC: the time of each line, and the times given to --since /
                         --until without a time zone (default: local time)
   -v, --verbose         Show each external command run
