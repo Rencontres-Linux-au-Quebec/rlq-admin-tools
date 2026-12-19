@@ -52,6 +52,8 @@
 #                        depends on the origin: --ban-days-hosting (BAN_DAYS_HOSTING, default 30: hosting provider, cloud), --ban-days-isp
 #                        (BAN_DAYS_ISP, default 90: access provider, address reassigned more often), --ban-days-other (BAN_DAYS_OTHER, default
 #                        365: origin unknown). The expiry date is written in bans.tsv (columns 6 and 7: expiry, origin).
+#   - --repair-bans   : (2.175) does each ban really block? Order of the ufw rules, bans of fail2ban without a firewall rule; repairs after
+#                        a confirmation (--yes: none). Called by nginx-hardening.sh; the order is also checked by --ban and --unban-expired.
 #   - --unban-expired : (2.73) lifts the manual bans whose expiry date has passed (preview, then one question; --yes: none). A ban
 #                        recorded before 2.73 gets its expiry date from its ban date and its origin, written once in bans.tsv. Run every
 #                        day by /etc/cron.d/nginx-log-audit-expiry, written by --ban and --unban-expired (root).
@@ -148,7 +150,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.173.20261218.182634"
+readonly SCRIPT_VERSION="2.175.20261219.101836"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -227,6 +229,7 @@ DO_UNBAN_CHECK=0
 REFRESH=0; CACHE_HEURES=24          # 2.119: --unban-check reuses a result of the table up to CACHE_HEURES old; --refresh forces investigations
 DO_UNBAN_RECOMMENDED=0
 DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (preview first)
+DO_REPAIR_BANS=0         # 2.175 --repair-bans: do the bans really block? (order of the ufw rules, bans of fail2ban without a firewall rule)
 DO_UNBAN_EXPIRED=0       # 2.73 --unban-expired: lift the manual bans whose expiry date has passed
 BAN_DAYS=""              # 2.73 --ban-days N: duration of THIS ban (any origin); empty = by origin (below)
 BAN_DAYS_HOSTING=30      # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING); 2.129: 30 days (was 365)
@@ -316,6 +319,7 @@ MENU_ENTREES=(
     "--ban-history|Journal des bannissements (manuels et automatiques)|Ban journal (manual and automatic)|0"
     "--unban-check|Réévaluer les bannissements manuels|Re-check manual bans|0"
     "--unban-expired|Lever les bannissements échus|Lift expired bans|0"
+    "--repair-bans|Vérifier et réparer les bannissements sans effet|Check and repair the bans that block nothing|0"
     "--export-bans|Exporter les bannissements manuels|Export manual bans|0"
 )
 declare -F menu_si_demande >/dev/null && menu_si_demande "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "$@"
@@ -366,6 +370,7 @@ while [[ $# -gt 0 ]]; do
         --unban-cdn) DO_UNBAN_CDN=1; shift ;;
         --unban-recommended|--unban-low-score) DO_UNBAN_RECOMMENDED=1; shift ;;      # 2.124: former name, still accepted
         --unban-expired) DO_UNBAN_EXPIRED=1; shift ;;
+        --repair-bans) DO_REPAIR_BANS=1; shift ;;
         --ban-days) BAN_DAYS="${2:-}"; shift 2 ;;
         --ban-days-hosting) BAN_DAYS_HOSTING="${2:-}"; shift 2 ;;
         --ban-days-isp) BAN_DAYS_ISP="${2:-}"; shift 2 ;;
@@ -464,6 +469,7 @@ Options (par ordre alphabétique) :
   --parallel-threshold N        requêtes dynamiques d'une même IP dans la même seconde à partir desquelles la section [11] les signale (défaut : 5)
   --reason TEXT                avec --ban ou --unban : justification enregistrée dans le journal des bannissements
   --refresh                    avec --unban-check et --unban-recommended : refaire toutes les enquêtes, sans utiliser la table
+  --repair-bans                vérifier que chaque bannissement bloque vraiment (ordre des règles ufw, bannissements de fail2ban sans règle de pare-feu) et corriger après confirmation (--yes : sans question) ; code 3 s'il reste à corriger
   --report-err                 afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur,
   --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
@@ -693,6 +699,69 @@ surligner() {
     sed -E -u "s#(/?\\.env[^ \"]*|/?\\.git/[^ \"]*|/wp-[^ \"]*|/?wp-login[^ \"]*|/?xmlrpc\\.php|/?phpmyadmin[^ \"]*|/?\\.aws/[^ \"]*|/?\\.ssh/[^ \"]*|/config\\.(php|json|yml)|/server-status)#${C_MAL}&${C_RESET}#g; s#(\" |^| |[0-9]x)(4(03|04|29|44)|5[0-9][0-9])([ ,]|$)#\\1${C_MAL}\\2${C_RESET}\\4#g"
 }
 
+# couleur_score N (2.174): colour of a score out of 7: green 0, yellow below the threshold, magenta (ban recommended) from the threshold on.
+couleur_score() {
+    if ! [[ "${1:-}" =~ ^[0-9]+$ ]]; then printf '%s' "$C_RESET"
+    elif (( $1 >= BAN_THRESHOLD )); then printf '%s' "$C_MAL"
+    elif (( $1 > 0 )); then printf '%s' "$C_YELLOW"
+    else printf '%s' "$C_GREEN"; fi
+}
+
+# colorer_enquete [all] (2.174): colours what matters in the FRENCH text of an investigation (standard input): score, verdict, clues that
+# fired, number of signs, sensitive URLs, command. One place for the live output and for the reports captured or read from the cache, which
+# are kept without colour. A line that already has a colour is left as it is. The spans end where the messages end, so that the
+# translation (apps/_traduire.py, done afterwards) still recognizes them. "all": every URL of the list is suspicious.
+# No effect when the output is redirected (C_MAL empty).
+colorer_enquete() {
+    if [[ -z "${C_MAL:-}" ]]; then cat; return 0; fi
+    SENSITIVE_RE="${SENSITIVE_RE:-}" awk -v M="$C_MAL" -v R="$C_RED" -v Y="$C_YELLOW" -v G="$C_GREEN" -v B="$C_BOLD" -v E="$C_RESET" \
+        -v seuil="$BAN_THRESHOLD" -v tout="${1:-}" '
+        function niveau(n) { return n + 0 >= seuil ? M : (n + 0 > 0 ? Y : G) }
+        function ton(v) {
+            if (v ~ /^(BANNIR|À EXAMINER)/) return M
+            if (v ~ /^(GARDER|LAISSER|REFUSER)/) return Y
+            return v ~ /^aucun/ ? B : G }
+        function ligne(c,   t) { t = $0; match(t, /^ */); return substr(t, 1, RLENGTH) c substr(t, RLENGTH + 1) E }
+        # fin(re, c): the text after the part that matches re takes the colour c
+        function fin(re, c) { match($0, re); return substr($0, 1, RSTART + RLENGTH - 1) c substr($0, RSTART + RLENGTH) E }
+        # nombre(re, c): the number that follows the part that matches re takes the colour c
+        function nombre(re, c,   a, z) { match($0, re); a = substr($0, 1, RSTART + RLENGTH - 1); z = substr($0, RSTART + RLENGTH)
+            match(z, /^[0-9]+(\/7)?/); return a c substr(z, 1, RLENGTH) E substr(z, RLENGTH + 1) }
+        function valeur(re) { match($0, re); return substr($0, RSTART + RLENGTH) + 0 }
+        /\033/ { print; next }
+        /^ *\[✓\] / {       # yellow: sign of automation (or recidivism); red: sign of hostility
+            print ligne($0 ~ /\[✓\] (Rafale|Outil de script|Double identité|Serveur loué|Récidive) ?/ ? Y : R); next }
+        /^ *▶ / { match($0, /▶ [0-9a-fA-F.:]+/); if (RLENGTH > 0) $0 = substr($0, 1, RSTART - 1) Y substr($0, RSTART, RLENGTH) E substr($0, RSTART + RLENGTH); print; next }
+        /^ *→ Score [0-9]\/7/ {
+            if (/bannissement recommandé/) print ligne(M)
+            else if (/SOUS SURVEILLANCE/) print ligne(Y)
+            else if (/IP protégée|connectée à Odoo|AUTOMATISATION|moteur vérifié/) print ligne(G)
+            else print nombre("→ Score ", niveau(valeur("→ Score ")))
+            next }
+        /^ *Score : [0-9]+ points/ { print nombre("Score : ", niveau(valeur("Score : "))); next }
+        /^ *Signes d.hostilité : [0-9]/ { print nombre("hostilité : ", valeur("hostilité : ") > 0 ? M : G); next }
+        /^ *Signes d.automatisation : [0-9]/ { print nombre("automatisation : ", valeur("automatisation : ") > 0 ? Y : G); next }
+        /^ *Verdict : / { v = $0; sub(/^ *Verdict : /, "", v); print fin("^ *Verdict : ", ton(v)); next }
+        /^ *verdict : .*, score [0-9?]+\/7$/ {
+            v = $0; sub(/^ *verdict : /, "", v); sub(/, score .*/, "", v)
+            s = $0; sub(/.*, score /, "", s); n = s; sub(/\/7$/, "", n)
+            match($0, /^ *verdict : /); print substr($0, 1, RLENGTH) ton(v) v E ", score " (n == "?" ? B : niveau(n)) s E; next }
+        /^ *raison retenue par l.enquête : / { print fin("enquête : ", B); next }
+        /^ *Commande : / { print fin("^ *Commande : ", B); next }
+        /^ *(ANALYSE ET RECOMMANDATION|Indices :|URL demandées :)$/ { print ligne(B); next }
+        /^ *Liste blanche : oui/ || /^ *\[i\] Connectée à Odoo/ { print ligne(G); next }
+        /^ *\[i\] (Limitation de débit|Répétition)/ || /^ *· fail2ban la bannit/ { print ligne(Y); next }
+        /: [0-9]+ détections, [0-9]+ bannissements \(/ {
+            if (valeur("détections, ") > 0) print nombre("détections, ", M); else print
+            next }
+        /^ *Codes HTTP : / { gsub(/[0-9]+x[45][0-9][0-9]/, M "&" E); print; next }
+        /^ *[0-9]+x \// {
+            if (tout != "" || (ENVIRON["SENSITIVE_RE"] != "" && $2 ~ ENVIRON["SENSITIVE_RE"])) print fin("^ *[0-9]+x ", M); else print
+            next }
+        { print }'
+}
+indice() { printf '      %s\n' "$*" | colorer_enquete; }      # 2.174: one clue that fired
+
 # demander_oui QUESTION: returns 0 if the answer is yes (o, O, oui), 1 otherwise - "no" by default, Enter alone,
 # Ctrl-D ou Ctrl-C. Dans un terminal : lecture par readline (read -e), qui comprend la touche d'effacement que le
 # terminal sends ^H or ^? (many SSH clients send ^H, which the simple read displayed as "^H" without erasing),
@@ -741,6 +810,92 @@ demander_oui_strict() {
 # l'appliquer : le bannissement serait sans effet) ; sauvegarde persistante apres chaque changement ----------------
 ufw_active() {
     command -v ufw >/dev/null 2>&1 && run ufw status 2>/dev/null | grep_q '^Status: active'
+}
+
+# dns_inverse IP : nom inverse (PTR), « (confirmé) » si ce nom renvoie vers la même adresse ; « aucun » sinon. Délai 5 s.
+dns_inverse() {
+    local ip="$1" ptr="" retour=""
+    if command -v host >/dev/null 2>&1; then
+        ptr=$(timeout --foreground 5 host "$ip" 2>/dev/null | { grep -m1 -oE 'pointer [^ ]+' || true; } | awk '{print $2}' | sed 's/\.$//') || ptr=""
+    elif command -v getent >/dev/null 2>&1; then
+        ptr=$(timeout --foreground 5 getent hosts "$ip" 2>/dev/null | awk 'NF > 1 { print $2; exit }') || ptr=""
+    fi
+    if [[ -z "$ptr" ]]; then
+        echo "aucun"
+        return 0
+    fi
+    retour=$(timeout --foreground 5 getent ahosts "$ptr" 2>/dev/null | awk '{print $1}' | sort -u) || retour=""
+    if printf '%s\n' "$retour" | grep_q -xF "$ip"; then
+        echo "$ptr (confirmé)"
+    else
+        echo "$ptr (NON confirmé : ce nom ne renvoie pas vers $ip)"
+    fi
+}
+# cdn_cloudflare IP (2.150): 0 when IP is inside a Cloudflare range published in nginx/cdn/cloudflare-ips.txt.
+cdn_cloudflare() {
+    local ip="$1" plage
+    [[ -r "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt" ]] || return 1
+    while IFS= read -r plage; do
+        plage=${plage%%#*}; plage=${plage// /}
+        [[ -n "$plage" ]] && ip_dans "$ip" "$plage" && return 0
+    done < "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt"
+    return 1
+}
+# adresse_cdn IP: 0 when IP is a CDN node (Cloudflare ranges of nginx/cdn/cloudflare-ips.txt, or a reverse name of a CDN): many visitors behind it.
+adresse_cdn() {
+    local ip="$1" nom
+    cdn_cloudflare "$ip" && return 0
+    nom=$(dns_inverse "$ip")
+    [[ "${nom,,}" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn) ]]
+}
+
+# 2.175: the bans of ufw ("deny from IP"). ufw applies the FIRST rule that matches: a "deny" placed after "allow 443" blocks nothing.
+# ufw_bans_ips: the banned addresses, one per line (whole addresses: 45.148.10.18 is not 45.148.10.187). ufw_ban_present IP: is it one of them?
+ufw_bans_ips() {
+    ufw_active || return 0
+    run ufw status 2>/dev/null | awk '/^Anywhere( \(v6\))? +DENY/ { sub(/ +#.*/, ""); print $NF }' | grep -E '^[0-9a-fA-F:.]+$' || true
+}
+ufw_ban_present() { ufw_bans_ips | grep_q -xF -- "$1"; }
+# ufw_bans_mal_places: the "deny from IP" rules that come after a rule that lets everyone in (ALLOW or LIMIT from Anywhere, same family,
+# IPv4 or IPv6): "IP<TAB>comment". Only the rules for every port; a "deny" limited to a port is never touched.
+ufw_bans_mal_places() {
+    ufw_active || return 0
+    run ufw status numbered 2>/dev/null | awk '
+        { sub(/^\[ *[0-9]+\] */, "") }
+        / (ALLOW|LIMIT)( IN)? +Anywhere/ { if ($0 ~ /\(v6\)/) ouvert6 = 1; else ouvert4 = 1; next }
+        /^Anywhere( \(v6\))? +DENY( IN)? +[0-9a-fA-F:.]+( +#.*)?$/ {
+            c = ""; if (match($0, / +# */)) { c = substr($0, RSTART + RLENGTH); $0 = substr($0, 1, RSTART - 1) }
+            ip = $NF
+            if (index(ip, ":") ? ouvert6 : ouvert4) printf "%s\t%s\n", ip, c }' || true
+}
+# ufw_ban_en_tete IP [COMMENT]: "deny from IP" before every other rule (prepend, ufw 0.36; insert 1 before that, IPv4 only).
+ufw_ban_en_tete() {
+    local -a c=()
+    [[ -n "${2:-}" ]] && c=(comment "$2")
+    run ufw prepend deny from "$1" ${c[@]+"${c[@]}"} >/dev/null 2>&1 || run ufw insert 1 deny from "$1" ${c[@]+"${c[@]}"} >/dev/null 2>&1
+}
+# ufw_bans_reordonner: moves the misplaced bans before the rules that let everyone in. Sets REORDRE_OK, REORDRE_KO and REORDRE_GARDES.
+# A rule that blocked nothing starts to block: never for a protected address (team, place, CDN, this server) nor for an address connected
+# over SSH now. When the new rule is refused, the former one is put back.
+ufw_bans_reordonner() {
+    local ip com ssh_ips
+    REORDRE_OK=0; REORDRE_KO=0; REORDRE_GARDES=0
+    ssh_ips=$( { who 2>/dev/null | sed -nE 's/.*\(([0-9a-fA-F:.]+)\)$/\1/p'; printf '%s\n' "${SSH_CONNECTION%% *}"; } | sort -u) || ssh_ips=""
+    while IFS=$'\t' read -r ip com <&7; do
+        [[ -n "$ip" ]] || continue
+        if protected_ip_reason "$ip" >/dev/null || adresse_cdn "$ip" || printf '%s\n' "$ssh_ips" | grep_q -xF -- "$ip"; then
+            echo "  ${C_YELLOW}[ATTN]${C_RESET} $ip : règle non déplacée (adresse protégée, de CDN ou connectée en SSH) ; à examiner : nginx-log-audit.sh --investigate $ip"
+            REORDRE_GARDES=$((REORDRE_GARDES + 1)); continue
+        fi
+        if run ufw delete deny from "$ip" >/dev/null 2>&1 && ufw_ban_en_tete "$ip" "$com"; then
+            echo "  ${C_GREEN}[OK]${C_RESET} $ip : règle ufw déplacée avant les autorisations, le blocage est maintenant effectif"
+            REORDRE_OK=$((REORDRE_OK + 1))
+        else
+            ufw_ban_present "$ip" || run ufw deny from "$ip" >/dev/null 2>&1 || true
+            echo "  ${C_RED}[FAIL]${C_RESET} $ip : déplacement de la règle ufw impossible"
+            REORDRE_KO=$((REORDRE_KO + 1))
+        fi
+    done 7< <(ufw_bans_mal_places)
 }
 
 # 2.112: manual bans kept by nftables itself. A rule added with iptables (or nft) lives in the kernel only: nftables loads
@@ -1196,9 +1351,7 @@ list_manual_bans() {
         if command -v ip6tables >/dev/null 2>&1; then
             run ip6tables -S INPUT 2>/dev/null | sed -nE 's#^-A INPUT -s ([0-9a-fA-F:]+)(/128)? -j DROP$#\1#p' || true
         fi
-        if ufw_active; then
-            run ufw status 2>/dev/null | awk '/DENY/ {print $NF}' | grep -E '^[0-9a-fA-F:.]+$' || true
-        fi
+        ufw_bans_ips
     } | sort -V -u
 }
 
@@ -1518,7 +1671,7 @@ afficher_bannissements() {
         else
             command -v iptables >/dev/null 2>&1 && run iptables -C INPUT -s "$ip" -j DROP 2>/dev/null && pf="règle iptables « DROP »"
         fi
-        if [[ -z "$pf" ]] && ufw_active && run ufw status 2>/dev/null | awk '/DENY/ {print $NF}' | grep_q -xF -- "$ip"; then pf="règle ufw « deny from »"; fi
+        if [[ -z "$pf" ]] && ufw_ban_present "$ip"; then pf="règle ufw « deny from »"; fi
         if [[ -n "$pf" ]]; then
             trouve=1
             local eb_debut eb_fin
@@ -2003,6 +2156,18 @@ if [[ -n "$BAN_IP" ]]; then
         echo "${C_GREEN}$BAN_IP : déjà banni (iptables). Rien à faire : aucune modification.${C_RESET}"
         exit 0
     fi
+    # 2.175: the same with ufw (BigBlueButton). The investigation says "déjà banni (ufw)", which the gate read as a refusal. The rule must also
+    # be at the right place: a misplaced one is moved first.
+    if ufw_ban_present "$BAN_IP"; then
+        ufw_bans_reordonner
+        if ! ufw_bans_mal_places | cut -f1 | grep_q -xF -- "$BAN_IP"; then
+            echo "${C_GREEN}$BAN_IP : déjà banni (ufw).${C_RESET}"
+            [[ -z "$GATE_JAIL" ]] && ajouter_justification "$BAN_IP"
+            exit 0
+        fi
+        echo "${C_RED}$BAN_IP : la règle ufw existe mais ne bloque rien (placée après une autorisation).${C_RESET}" >&2
+        exit 1
+    fi
 
     echo
     # Preuves de TOUTES les sources avant la confirmation (demande interactive seulement : avec --yes, l'appel vient
@@ -2102,18 +2267,19 @@ if [[ -n "$BAN_IP" ]]; then
     [[ "$BAN_OVERRIDE" == "1" ]] && BAN_REASON="EXCEPTION (verdict $PREUVES_VERDICT) : $BAN_REASON"
 
     if ufw_active; then
-        if run ufw status 2>/dev/null | grep_q -F "$BAN_IP"; then
-            echo "${C_YELLOW}Déjà présent dans une règle ufw pour $BAN_IP — rien à faire.${C_RESET}"
-            ajouter_justification "$BAN_IP"
-        else
-            run ufw deny from "$BAN_IP" >/dev/null
-            echo "${C_GREEN}Règle ufw ajoutée : deny from $BAN_IP${C_RESET}"
-            note_ban banni "$BAN_IP" "$BAN_ECHEANCE" "$PROV_TEXTE"
-            echo "Justification enregistrée ($(date '+%Y-%m-%d %H:%M')) : $BAN_REASON"
-            echo "Bannissement : $(texte_echeance "$BAN_ECHEANCE")."
-            persist_firewall
-            cron_echeances_installer
+        # 2.175: before the rules that let everyone in (it was added at the end, where it blocked nothing), then checked.
+        # The bans already there are moved too.
+        ufw_bans_reordonner
+        if ! ufw_ban_en_tete "$BAN_IP" || ! ufw_ban_present "$BAN_IP" || ufw_bans_mal_places | cut -f1 | grep_q -xF -- "$BAN_IP"; then
+            echo "${C_RED}[FAIL] $BAN_IP : règle ufw non appliquée ou sans effet (ufw status numbered).${C_RESET}" >&2
+            exit 1
         fi
+        echo "${C_GREEN}Règle ufw ajoutée en tête : deny from $BAN_IP${C_RESET}"
+        note_ban banni "$BAN_IP" "$BAN_ECHEANCE" "$PROV_TEXTE"
+        echo "Justification enregistrée ($(date '+%Y-%m-%d %H:%M')) : $BAN_REASON"
+        echo "Bannissement : $(texte_echeance "$BAN_ECHEANCE")."
+        persist_firewall
+        cron_echeances_installer
     elif command -v iptables >/dev/null 2>&1; then
         if run iptables -C INPUT -s "$BAN_IP" -j DROP 2>/dev/null; then
             echo "${C_YELLOW}Déjà présent dans iptables pour $BAN_IP — règle inchangée.${C_RESET}"
@@ -2164,7 +2330,7 @@ if [[ -n "$UNBAN_IP" ]]; then
 
     # What bans the address: manual rule, fail2ban jails, CrowdSec sets.
     manuel_present=0
-    if command -v ufw >/dev/null 2>&1 && run ufw status 2>/dev/null | grep_q -F "$UNBAN_IP"; then manuel_present=1; fi
+    if ufw_ban_present "$UNBAN_IP"; then manuel_present=1; fi
     if command -v iptables >/dev/null 2>&1 && run iptables -C INPUT -s "$UNBAN_IP" -j DROP 2>/dev/null; then manuel_present=1; fi
     # 2.112: after a reboot the iptables rule is gone, but the address is still in the nftables file of the manual bans
     if [[ "$UNBAN_IP" != *:* ]] && nft_bans_lire | grep -qxF -- "$UNBAN_IP"; then manuel_present=1; fi
@@ -2214,7 +2380,7 @@ if [[ -n "$UNBAN_IP" ]]; then
 
     removed=0; leves=(); echecs=0
     if (( manuel_present )); then
-        if command -v ufw >/dev/null 2>&1 && run ufw status 2>/dev/null | grep_q -F "$UNBAN_IP"; then
+        if ufw_ban_present "$UNBAN_IP"; then
             run ufw delete deny from "$UNBAN_IP" >/dev/null 2>&1 && { echo "${C_GREEN}Règle ufw retirée pour $UNBAN_IP.${C_RESET}"; removed=1; }
         fi
         for ipt in iptables ip6tables; do
@@ -2523,7 +2689,7 @@ fi
 ip_deja_bannie() {
     local ip="$1" ou=() j
     if [[ "$ip" != *:* ]] && command -v iptables >/dev/null 2>&1 && run iptables -C INPUT -s "$ip" -j DROP 2>/dev/null; then ou+=("pare-feu iptables"); fi
-    if ufw_active && run ufw status 2>/dev/null | awk '/DENY/ {print $NF}' | grep_q -xF -- "$ip"; then ou+=("pare-feu ufw"); fi
+    if ufw_ban_present "$ip"; then ou+=("pare-feu ufw"); fi
     if command -v fail2ban-client >/dev/null 2>&1 && run fail2ban-client ping >/dev/null 2>&1; then
         for j in $(run fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' ' '); do
             if run fail2ban-client status "$j" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p' | tr ' ' '\n' | grep_q -xF -- "$ip"; then ou+=("fail2ban $j"); fi
@@ -2536,25 +2702,6 @@ ip_deja_bannie() {
 }
 
 # --- --ban-sqli (2.60) : contexte par adresse, pour ne pas bannir un internaute qui travaille normalement dans Odoo ---
-# dns_inverse IP : nom inverse (PTR), « (confirmé) » si ce nom renvoie vers la même adresse ; « aucun » sinon. Délai 5 s.
-dns_inverse() {
-    local ip="$1" ptr="" retour=""
-    if command -v host >/dev/null 2>&1; then
-        ptr=$(timeout --foreground 5 host "$ip" 2>/dev/null | { grep -m1 -oE 'pointer [^ ]+' || true; } | awk '{print $2}' | sed 's/\.$//') || ptr=""
-    elif command -v getent >/dev/null 2>&1; then
-        ptr=$(timeout --foreground 5 getent hosts "$ip" 2>/dev/null | awk 'NF > 1 { print $2; exit }') || ptr=""
-    fi
-    if [[ -z "$ptr" ]]; then
-        echo "aucun"
-        return 0
-    fi
-    retour=$(timeout --foreground 5 getent ahosts "$ptr" 2>/dev/null | awk '{print $1}' | sort -u) || retour=""
-    if printf '%s\n' "$retour" | grep_q -xF "$ip"; then
-        echo "$ptr (confirmé)"
-    else
-        echo "$ptr (NON confirmé : ce nom ne renvoie pas vers $ip)"
-    fi
-}
 # proprietaire_ip IP : titulaire du bloc d'adresses et pays (RDAP via apps/_reseau.py) : souvent le fournisseur d'accès, pas toujours.
 proprietaire_ip() {
     local ip="$1" ligne="" org="" net="" pays="" t
@@ -3153,7 +3300,7 @@ scan_ips() {
 ip_already_blocked() {
     local ip="$1"
     if command -v iptables >/dev/null 2>&1 && iptables -C INPUT -s "$ip" -j DROP 2>/dev/null; then echo "déjà banni (iptables)"; return 0; fi
-    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep_q -F "$ip"; then echo "déjà banni (ufw)"; return 0; fi
+    if ufw_ban_present "$ip"; then echo "déjà banni (ufw)"; return 0; fi
     if command -v ipset >/dev/null 2>&1; then
         local s
         for s in crowdsec-blocklist-v4 crowdsec-blocklist-v6; do
@@ -3227,7 +3374,8 @@ bloc_env_check() {
     else
         marque="$no_mark"; fin="(seuil : $BLOC_ENV_MIN) : pas d'indice"
     fi
-    echo "      ${marque:+$marque }Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont ${C_MAL}$n_env avec des requêtes .env${C_RESET} $fin"
+    local c_env=""; if (( n_env > 0 )); then c_env="$C_MAL"; fi      # 2.174: 0 is not shown as malicious
+    echo "      ${marque:+$marque }Autres adresses du bloc ${prefixe}.0/24 : $n_autres vue(s), dont $c_env$n_env avec des requêtes .env${c_env:+$C_RESET} $fin"
     printf '%s\n' "$resume" | awk -F'\t' '$3 > 0 { print }' | head -n 10 | while IFS=$'\t' read -r a t e; do
         [[ -n "$a" ]] || continue
         echo "        $a : $e requête(s) .env sur $t requête(s) au total"
@@ -3340,7 +3488,7 @@ investigate_and_propose() {
     local etapes="DNS inverse, connexions Odoo, capteur catch-all"
     if [[ -n "$INVESTIGATE_IP" ]]; then etapes="$etapes, propriétaire du bloc d'adresses"; fi
     progres "Enquête sur $ip : $etapes"
-    local score=0 score_brut=0 ok="${C_RED}[✓]${C_RESET}" no="[ ]" verified_engine=0 ptr fwd engines
+    local score=0 score_brut=0 ok="[✓]" no="[ ]" verified_engine=0 ptr fwd engines
     local -a motifs=()                 # clues retained: justification proposed if the ban is accepted (2.40)
     echo
     echo "  ▶ ${C_YELLOW}$ip${C_RESET} — $total requêtes $scope"
@@ -3413,22 +3561,22 @@ investigate_and_propose() {
     if (( n_url > ua_max )); then echo "        (+$((n_url - ua_max)) autres URL — toutes visibles avec : nginx-log-audit.sh --investigate $ip)"; fi
 
     echo
-    echo "      Indices :"
+    echo "      ${C_BOLD}Indices :${C_RESET}"
     # 2.93: a burst ALONE is an automation sign (a robot reads fast), not a sign of hostility: it becomes hostile only with another strong
     # sign (sensitive files, errors, fake engine, catch-all, sweep). Before, one burst of 15 pages recommended a 365-day ban.
-    if (( maxp >= PAGE_BURST )); then score=$((score+1)); motifs+=("rafale de $maxp pages en 10 s"); echo "      $ok Rafale : $maxp pages distinctes en 10 s ($maxb""x) — un humain lit une page à la fois (assets exclus du compte)"
+    if (( maxp >= PAGE_BURST )); then score=$((score+1)); motifs+=("rafale de $maxp pages en 10 s"); indice "$ok Rafale : $maxp pages distinctes en 10 s ($maxb""x) — un humain lit une page à la fois (assets exclus du compte)"
     else echo "      $no Rafale : au plus $maxp pages distinctes en 10 s (seuil : $PAGE_BURST)"; fi
-    if (( nscript > 0 )); then score=$((score+1)); motifs+=("outil de script ($nscript requêtes)"); echo "      $ok Outil de script déclaré : $nscript requêtes (bibliothèque HTTP, pas un navigateur)"
+    if (( nscript > 0 )); then score=$((score+1)); motifs+=("outil de script ($nscript requêtes)"); indice "$ok Outil de script déclaré : $nscript requêtes (bibliothèque HTTP, pas un navigateur)"
     else echo "      $no Outil de script : aucun"; fi
-    if (( nscript > 0 && nbrowser > 0 )); then score=$((score+1)); motifs+=("double identité"); echo "      $ok Double identité : outil de script ET User-Agent de navigateur depuis la même IP (client automatisé qui change d'identité)"
-    elif (( nf >= 2 )); then score=$((score+1)); motifs+=("double identité ($nf organisations de robots)"); echo "      $ok Double identité : se réclame de $nf organisations de robots (${fams//|/, })"
+    if (( nscript > 0 && nbrowser > 0 )); then score=$((score+1)); motifs+=("double identité"); indice "$ok Double identité : outil de script ET User-Agent de navigateur depuis la même IP (client automatisé qui change d'identité)"
+    elif (( nf >= 2 )); then score=$((score+1)); motifs+=("double identité ($nf organisations de robots)"); indice "$ok Double identité : se réclame de $nf organisations de robots (${fams//|/, })"
     else echo "      $no Double identité : non"; fi
-    if (( nprobe >= 3 )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nprobe tentatives d'accès à des fichiers sensibles (ex. $probes)"); echo "      $ok Recherche de fichiers sensibles : $nprobe requêtes (ex. $probes)"
+    if (( nprobe >= 3 )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nprobe tentatives d'accès à des fichiers sensibles (ex. $probes)"); indice "$ok Recherche de fichiers sensibles : $nprobe requêtes (ex. $probes)"
     else echo "      $no Recherche de fichiers sensibles : ${nprobe} requêtes"; fi
     # 2.123/2.125: .env requests from the other addresses of the same block (--investigate only). From BLOC_ENV_MIN of them the block
     # is hostile: a strong sign (the address is not lifted by --unban-recommended, and a score of 3 or more gives BANNIR).
     if [[ -n "$INVESTIGATE_IP" ]]; then
-        bloc_env_check "$ip" "$ok" "$no"
+        bloc_env_check "$ip" "${C_RED}$ok${C_RESET}" "$no"
         if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then
             score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1
             motifs+=("bloc $BLOC_ENV_PREFIXE.0/24 : $BLOC_ENV_N autres adresses sondent des fichiers .env")
@@ -3449,7 +3597,7 @@ investigate_and_propose() {
     if (( n_scripts >= SCRIPT_SWEEP )); then
         score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1
         motifs+=("balayage de $n_scripts fichiers de script inexistants (ex. $ex_scripts)")
-        echo "      $ok Balayage de scripts : $n_scripts fichiers de script distincts non servis (ex. $ex_scripts) : recherche d'une porte dérobée laissée par un autre pirate"
+        indice "$ok Balayage de scripts : $n_scripts fichiers de script distincts non servis (ex. $ex_scripts) : recherche d'une porte dérobée laissée par un autre pirate"
     else echo "      $no Balayage de scripts : $n_scripts fichiers de script distincts non servis (seuil : $SCRIPT_SWEEP)"; fi
     # 2.99: the requests REFUSED by the security rules of nginx (blocked-probes.log: hidden files, scripts, frameworks, devices...) are an
     # attack signature by themselves: these rules match nothing that Odoo serves. A strong sign; one more point only when the sensitive files
@@ -3459,7 +3607,7 @@ investigate_and_propose() {
         hostile=$((hostile+1)); SIGNE_FORT=1
         if (( nprobe < 3 )); then score=$((score+1)); fi
         motifs+=("$n_refus requêtes refusées par les règles de sécurité de nginx (blocked-probes.log)")
-        echo "      $ok Refusées par les règles de sécurité de nginx : $n_refus requêtes (blocked-probes.log : rien de ce qu'Odoo sert ne tombe sous ces règles)"
+        indice "$ok Refusées par les règles de sécurité de nginx : $n_refus requêtes (blocked-probes.log : rien de ce qu'Odoo sert ne tombe sous ces règles)"
     else echo "      $no Refusées par les règles de sécurité de nginx : $n_refus requêtes"; fi
     # 2.91: systematic sweep. A visitor reads the pages that interest him; a scraper enumerates: every combination of the filters of a listing
     # (/event?tags=[1,+10]...) and the same pages again under each language prefix (/es/..., /en_CA/...). 125.59.124.161 read 440 distinct URLs this way
@@ -3481,14 +3629,14 @@ investigate_and_propose() {
     [[ "$sweep_langs" == "-" ]] && sweep_langs=""
     if (( sweep_var >= 30 || (sweep_loc >= 2 && sweep_n >= 100) )); then
         INV_SWEEP=1; score=$((score+1)); hostile=$((hostile+1)); motifs+=("balayage systématique ($sweep_n URL distinctes)")
-        echo "      $ok Balayage systématique : $sweep_n URL distinctes, dont $sweep_var variantes de requête de $sweep_chemin${sweep_langs:+, reprises sous $sweep_loc préfixes de langue (${sweep_langs//,/, })} — un visiteur ne parcourt pas toutes les combinaisons de filtres"
+        indice "$ok Balayage systématique : $sweep_n URL distinctes, dont $sweep_var variantes de requête de $sweep_chemin${sweep_langs:+, reprises sous $sweep_loc préfixes de langue (${sweep_langs//,/, })} — un visiteur ne parcourt pas toutes les combinaisons de filtres"
     else echo "      $no Balayage systématique : non ($sweep_n URL distinctes)"; fi
     # 2.102: sendings (POST) of the account forms: a person sends a password reset or a sign-up once or twice; 5 or more is a robot that floods
     # the mailbox of a member with reset e-mails or creates accounts in series: a STRONG sign, like the sensitive files (PROD 2026-12-01).
     if (( nform >= ACCOUNT_FORM_POSTS )); then
         score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1
         motifs+=("$nform envois des formulaires de compte (mot de passe oublié, inscription)")
-        echo "      $ok Envois des formulaires de compte : $nform (mot de passe oublié, inscription ; une personne en envoie un ou deux)"
+        indice "$ok Envois des formulaires de compte : $nform (mot de passe oublié, inscription ; une personne en envoie un ou deux)"
     else echo "      $no Envois des formulaires de compte : $nform"; fi
     # 2.102: combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b): a visitor picks one filter, a robot enumerates them
     # all, and Odoo computes each page (PROD 2026-12-01: 67.9.63.157, requests of 25 s and an error 500). Massive: a strong sign.
@@ -3496,7 +3644,7 @@ investigate_and_propose() {
         score=$((score+1)); hostile=$((hostile+1))
         if (( nfacet >= FACET_SWEEP_N * 5 )); then SIGNE_FORT=1; fi
         motifs+=("énumération de $nfacet combinaisons de filtres")
-        echo "      $ok Énumération des combinaisons de filtres : $nfacet (/event?tags=[..], /blog/tag/a,b ; un visiteur en choisit un ou deux)$( (( nfacet >= FACET_SWEEP_N * 5 )) && printf ' — massive : signe fort')"
+        indice "$ok Énumération des combinaisons de filtres : $nfacet (/event?tags=[..], /blog/tag/a,b ; un visiteur en choisit un ou deux)$( (( nfacet >= FACET_SWEEP_N * 5 )) && printf ' — massive : signe fort')"
     else echo "      $no Énumération des combinaisons de filtres : $nfacet"; fi
     # 2.91: a real browser always sends "(KHTML, like Gecko)" after AppleWebKit; a client that omits it is a script that copies a User-Agent badly.
     local n_ua_incomplet n_ua_faute ua_fautes
@@ -3508,16 +3656,16 @@ investigate_and_propose() {
         END { print s + 0, (l == "" ? "-" : l) }')" || { n_ua_faute=0; ua_fautes="-"; }
     if (( n_ua_faute >= 3 )); then
         score=$((score+1)); hostile=$((hostile+1)); motifs+=("User-Agent de navigateur falsifié ($n_ua_faute requêtes : ${ua_fautes//,/, })")
-        echo "      $ok User-Agent de navigateur falsifié : $n_ua_faute requêtes, fautes de frappe ${ua_fautes//,/, } (un navigateur réel n'écorche jamais son propre nom ; script qui imite un navigateur)"
+        indice "$ok User-Agent de navigateur falsifié : $n_ua_faute requêtes, fautes de frappe ${ua_fautes//,/, } (un navigateur réel n'écorche jamais son propre nom ; script qui imite un navigateur)"
     elif (( n_ua_incomplet >= 20 )); then
         score=$((score+1)); hostile=$((hostile+1)); motifs+=("User-Agent de navigateur incomplet ($n_ua_incomplet requêtes)")
-        echo "      $ok User-Agent de navigateur incomplet : $n_ua_incomplet requêtes (AppleWebKit sans « KHTML, like Gecko » : un navigateur réel l'envoie toujours ; script qui imite un navigateur)"
+        indice "$ok User-Agent de navigateur incomplet : $n_ua_incomplet requêtes (AppleWebKit sans « KHTML, like Gecko » : un navigateur réel l'envoie toujours ; script qui imite un navigateur)"
     else echo "      $no User-Agent de navigateur incomplet : non"; fi
     # 2.65 : le 429 (limitation de débit nginx) n'est PAS une erreur hostile : compté à part, et croisé avec error.log (zone déclenchée).
     local n429 nerr_hostile zones
     n429=$(printf '%s' "$codes" | tr ',' '\n' | awk '/x429/ { split($0, a, "x"); s += a[1] } END { print s + 0 }') || n429=0
     nerr_hostile=$(( nerr - n429 - nmal )); (( nerr_hostile < 0 )) && nerr_hostile=0
-    if (( nerr_hostile >= 20 && nerr_hostile * 2 >= total )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nerr_hostile erreurs sur $total requêtes (hors 429)"); echo "      $ok Taux d'erreurs élevé : $nerr_hostile/$total (4xx/5xx/444, hors 429)"
+    if (( nerr_hostile >= 20 && nerr_hostile * 2 >= total )); then score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$nerr_hostile erreurs sur $total requêtes (hors 429)"); indice "$ok Taux d'erreurs élevé : $nerr_hostile/$total (4xx/5xx/444, hors 429)"
     else echo "      $no Taux d'erreurs : $nerr_hostile/$total (hors 429)"; fi
     if (( ${npreview:-0} > 0 )); then echo "      [i] Aperçu de lien : $npreview erreurs 404 non comptées (lien effacé ou tapé lettre par lettre dans un message)"; fi
     # 2.171: errors on malformed URLs are shown apart: they come from a robot that builds such paths, or from a broken link
@@ -3548,10 +3696,10 @@ investigate_and_propose() {
         ptr=$(run timeout --foreground 3 getent hosts "$ip" 2>/dev/null | awk '{print $2}' | head -1) || true
     fi
     if [[ -n "$ptr" ]] && printf '%s' "$ptr" | grep_q -iE "$CLOUD_PTR_RE" && ! printf '%s' "$ptr" | grep_q -i 'gae\.googleusercontent'; then
-        score=$((score+1)); motifs+=("serveur loué ($ptr)"); echo "      $ok Serveur loué chez un hébergeur : $ptr (DNS inverse) — pas une connexion d'internaute"
+        score=$((score+1)); motifs+=("serveur loué ($ptr)"); indice "$ok Serveur loué chez un hébergeur : $ptr (DNS inverse) — pas une connexion d'internaute"
     elif [[ -n "$INVESTIGATE_IP" ]] && reseau_hebergeur; then     # 2.72: the owner of the block (RDAP, read above by infos_reseau) is a hosting provider
         score=$((score+1)); motifs+=("serveur loué (${RESEAU_LABEL:-$RESEAU_NET})")
-        echo "      $ok Serveur loué chez un hébergeur : ${RESEAU_LABEL:-$RESEAU_NET} (propriétaire du bloc, RDAP ; DNS inverse : ${ptr:-aucun}) — pas une connexion d'internaute"
+        indice "$ok Serveur loué chez un hébergeur : ${RESEAU_LABEL:-$RESEAU_NET} (propriétaire du bloc, RDAP ; DNS inverse : ${ptr:-aucun}) — pas une connexion d'internaute"
     else
         echo "      $no Serveur loué : ${ptr:-aucun DNS inverse}"
     fi
@@ -3565,7 +3713,7 @@ investigate_and_propose() {
             echo "      ${C_GREEN}[=]${C_RESET} Moteur de recherche VÉRIFIÉ ($ptr ↔ $ip) — jamais proposé au bannissement"
         else
             engines=$(printf '%s\n' "${fams//|/$'\n'}" | grep -xE 'Google|Microsoft|Apple|Yandex' | paste -sd, - | sed 's/,/, /g') || true
-            score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("faux moteur de recherche ($engines)"); echo "      $ok Faux moteur de recherche : se dit robot de ${engines} mais la double vérification DNS (inverse puis directe) échoue"
+            score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("faux moteur de recherche ($engines)"); indice "$ok Faux moteur de recherche : se dit robot de ${engines} mais la double vérification DNS (inverse puis directe) échoue"
         fi
     fi
     # Capteur catch-all (enquetes sur tout l'historique : --investigate, --unban-check) : une IP qui frappe le serveur
@@ -3575,7 +3723,7 @@ investigate_and_propose() {
         read -r n_ca n_ico <<< "$(compter_catchall "$ip")"
         if (( n_ca > 0 )); then
             score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$n_ca tentatives au capteur catch-all")
-            echo "      $ok Capteur catch-all : $n_ca tentatives par IP brute ou domaine inconnu (typique d'un scanner)"
+            indice "$ok Capteur catch-all : $n_ca tentatives par IP brute ou domaine inconnu (typique d'un scanner)"
         elif (( n_ico > 0 )); then
             echo "      $no Capteur catch-all : $n_ico requêtes d'icône seulement (apple-touch-icon, favicon.ico) : non hostiles"
         else
@@ -3593,7 +3741,7 @@ investigate_and_propose() {
     INV_SQLI="$n_sqli_score"
     if (( n_sqli_score > 0 )); then
         score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$n_sqli_score requêtes d'injection SQL")
-        echo "      $ok Injection SQL : $n_sqli_score requêtes (UNION SELECT, UPDATEXML...) dans les journaux"
+        indice "$ok Injection SQL : $n_sqli_score requêtes (UNION SELECT, UPDATEXML...) dans les journaux"
     else
         echo "      $no Injection SQL : aucune requête dans les journaux"
     fi
@@ -3606,7 +3754,7 @@ investigate_and_propose() {
         n_f2b=${ETAT_F2B_BANS:-0}
         if (( n_f2b >= F2B_REPEAT_BANS )); then
             score=$((score+1)); motifs+=("récidive : bannie $n_f2b fois par fail2ban")
-            echo "      $ok Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS) : revient après chaque bannissement temporaire"
+            indice "$ok Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS) : revient après chaque bannissement temporaire"
         else
             echo "      $no Récidive : bannie $n_f2b fois par fail2ban (seuil : $F2B_REPEAT_BANS)"
         fi
@@ -3617,13 +3765,13 @@ investigate_and_propose() {
     if [[ "${SSH_IP:-}" == "$ip" ]]; then
         if (( SSH_ESSAIS >= SSH_SEUIL_SCORE )); then
             score=$((score+1)); motifs+=("$SSH_ESSAIS tentatives de connexion SSH (journal sshd)")
-            echo "      $ok Connexions SSH : $SSH_ESSAIS tentatives (seuil : $SSH_SEUIL_SCORE)"
+            indice "$ok Connexions SSH : $SSH_ESSAIS tentatives (seuil : $SSH_SEUIL_SCORE)"
         else
             echo "      $no Connexions SSH : $SSH_ESSAIS tentative(s) (seuil : $SSH_SEUIL_SCORE)"
         fi
         if (( SSH_REUSSIES > 0 )); then
             score=$((score+2)); motifs+=("connexion SSH réussie ($SSH_REUSSIES)")
-            echo "      $ok Connexion SSH RÉUSSIE : $SSH_REUSSIES (+2)"
+            indice "$ok Connexion SSH RÉUSSIE : $SSH_REUSSIES (+2)"
         fi
     fi
     echo
@@ -3705,11 +3853,11 @@ investigate_and_propose() {
         return 0
     fi
     if [[ "$verified_engine" == "1" ]]; then
-        echo "      → Score $score/7 — moteur vérifié, aucune action."
+        echo "      → Score $score/7 — moteur vérifié, aucune action." | colorer_enquete
         return 0
     fi
     if blocked=$(ip_already_blocked "$ip"); then
-        echo "      → Score $score/7 — $blocked, aucune action nécessaire."
+        echo "      → Score $score/7 — $blocked, aucune action nécessaire." | colorer_enquete
         return 0
     fi
     # Two families of clues: AUTOMATION (script tool, double identity, rented server) - a robot, often
@@ -3731,12 +3879,12 @@ investigate_and_propose() {
     local liste_hostile liste_auto
     liste_hostile=$(IFS='; '; printf '%s' "${sig_hostile[*]:-aucun}")
     liste_auto=$(IFS='; '; printf '%s' "${sig_auto[*]:-aucun}")
-    echo "      Signes d'hostilité : $hostile ($liste_hostile)"
-    echo "      Signes d'automatisation : ${#sig_auto[@]} ($liste_auto)"
+    echo "      Signes d'hostilité : $hostile ($liste_hostile)" | colorer_enquete
+    echo "      Signes d'automatisation : ${#sig_auto[@]} ($liste_auto)" | colorer_enquete
     if (( ${#sig_recid[@]} > 0 )); then echo "      Récidive : ${sig_recid[0]} (compte dans le score, pas un signe d'hostilité)"; fi
-    if (( score_brut > 7 )); then echo "      Score : $score_brut points pondérés, ramené à 7/7 (échelle fixe N/7 ; le seuil s'applique à 7)"; fi
+    if (( score_brut > 7 )); then echo "      Score : $score_brut points pondérés, ramené à 7/7 (échelle fixe N/7 ; le seuil s'applique à 7)" | colorer_enquete; fi
     if (( score < BAN_THRESHOLD )); then
-        echo "      → Score $score/7 (seuil de proposition : $BAN_THRESHOLD) — à surveiller, pas de bannissement proposé."
+        echo "      → Score $score/7 (seuil de proposition : $BAN_THRESHOLD) — à surveiller, pas de bannissement proposé." | colorer_enquete
         return 0
     fi
     if (( hostile == 0 )); then
@@ -3854,13 +4002,13 @@ traces_fail2ban_ip() {
 afficher_justification() {
     local ip="$1" traces
     echo "${C_BOLD}Justification du verdict pour $ip :${C_RESET}"
-    echo "      verdict : ${VERDICT_OF[$ip]:-aucun}, score ${SCORE_OF[$ip]:-?}/7"
-    [[ -n "${RAISON_OF[$ip]:-}" ]] && echo "      raison retenue par l'enquête : ${RAISON_OF[$ip]}"
+    echo "      verdict : ${VERDICT_OF[$ip]:-aucun}, score ${SCORE_OF[$ip]:-?}/7" | colorer_enquete
+    [[ -n "${RAISON_OF[$ip]:-}" ]] && echo "      raison retenue par l'enquête : ${RAISON_OF[$ip]}" | colorer_enquete
     echo "${C_BOLD}URL suspectes à l'origine du bannissement (pour confirmer le verdict) :${C_RESET}"
-    if [[ -n "${URLS_OF[$ip]:-}" ]]; then printf '%s\n' "${URLS_OF[$ip]}" | sed 's/^/      /'; else echo "      aucune URL suspecte retrouvée dans les journaux conservés (site, refus de nginx, capteur catch-all)"; fi
+    if [[ -n "${URLS_OF[$ip]:-}" ]]; then printf '%s\n' "${URLS_OF[$ip]}" | sed 's/^/      /' | colorer_enquete all; else echo "      aucune URL suspecte retrouvée dans les journaux conservés (site, refus de nginx, capteur catch-all)"; fi
     traces=$(traces_fail2ban_ip "$ip")
     echo "${C_BOLD}Traces dans fail2ban.log (détections et bannissements par jail) :${C_RESET}"
-    if [[ -n "$traces" ]]; then printf '%s\n' "$traces" | sed 's/^/      /'; else echo "      aucune trace dans les journaux de fail2ban conservés"; fi
+    if [[ -n "$traces" ]]; then printf '%s\n' "$traces" | sed 's/^/      /' | colorer_enquete; else echo "      aucune trace dans les journaux de fail2ban conservés"; fi
     if [[ -z "${URLS_OF[$ip]:-}" && -z "$traces" && -z "${RAISON_OF[$ip]:-}" ]]; then
         echo "      ${C_YELLOW}[ATTN]${C_RESET} aucune preuve retrouvée : vérifier avec nginx-log-audit.sh --investigate $ip --refresh avant de répondre."
     fi
@@ -3986,18 +4134,12 @@ evaluer_bannissement() {
     local ip="$1"
     UNBAN_VERDICT=""
     verdict_par_enquete "$ip"
-    # 2.116: the score value is coloured: green 0, yellow below the threshold, red from the threshold on (no colour when redirected).
-    local sc_couleur="$C_GREEN"
-    if [[ "${ENQUETE_SCORE:-}" =~ ^[0-9]+$ ]]; then
-        if (( ENQUETE_SCORE >= BAN_THRESHOLD )); then sc_couleur="$C_RED"
-        elif (( ENQUETE_SCORE > 0 )); then sc_couleur="$C_YELLOW"
-        fi
-    else
-        sc_couleur="$C_RESET"
-    fi
+    # 2.116, 2.174: the score value is coloured (couleur_score; no colour when redirected).
+    local sc_couleur
+    sc_couleur=$(couleur_score "${ENQUETE_SCORE:-}")
     echo "  ▶ ${C_YELLOW}$ip${C_RESET} — enquête de nginx-log-audit.sh --investigate (score ${sc_couleur}${ENQUETE_SCORE:-?}${C_RESET}/7)"
     if [[ -n "$ENQUETE_BLOC" ]]; then
-        printf '%s\n' "$ENQUETE_BLOC" | sed 's/^/   /'
+        printf '%s\n' "$ENQUETE_BLOC" | sed 's/^/   /' | colorer_enquete
     else
         echo "     (enquête sans verdict : nginx-log-audit.sh --investigate $ip --no-prompt)"
     fi
@@ -4053,7 +4195,7 @@ enquetes_compactes() {
         bloc=$(printf '%s\n' "$sortie" | sed -n '/ANALYSE ET RECOMMANDATION/,$p' | sed '1d')
         echo "   ${C_YELLOW}▶ $ip${C_RESET}"
         if [[ -n "$bloc" ]]; then
-            printf '%s\n' "$bloc" | sed '/^[[:space:]]*$/d' | sed 's/^/   /'
+            printf '%s\n' "$bloc" | sed '/^[[:space:]]*$/d' | sed 's/^/   /' | colorer_enquete
         else
             echo "     (enquête sans verdict : nginx-log-audit.sh --investigate $ip --no-prompt)"
         fi
@@ -4170,7 +4312,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
     echo "${C_BOLD}Enquêtes avant la levée (lancées par ce programme : verdict et recommandation de --investigate)${C_RESET}"
     for ip in "${LOW_IPS[@]}"; do
         echo "   ${C_YELLOW}▶ $ip${C_RESET}"
-        printf '%s\n' "${BLOC_OF[$ip]}" | sed 's/^/   /'
+        printf '%s\n' "${BLOC_OF[$ip]}" | sed 's/^/   /' | colorer_enquete
     done
     echo
     for ip in "${LOW_IPS[@]}"; do
@@ -4188,7 +4330,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
         # 2.89: the whole result of --investigate for this address, right above the question
         echo
         echo "${C_BOLD}==== Résultat complet de nginx-log-audit.sh --investigate $ip ====${C_RESET}"
-        printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /'
+        printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /' | colorer_enquete
         echo "${C_BOLD}==== Fin du résultat pour $ip ====${C_RESET}"
         afficher_justification "$ip"
         if [[ "$ASSUME_YES" == "1" ]]; then
@@ -4222,10 +4364,10 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
         echo
         echo "${C_BOLD}${#BAN_IPS[@]} IP bannies que --investigate recommande de BANNIR durablement : ${BAN_IPS[*]}${C_RESET}"
         for ip in "${BAN_IPS[@]}"; do
-            echo "   ${C_YELLOW}▶ $ip${C_RESET} (banni par ${BAN_SOURCE[$ip]}, score ${SCORE_OF[$ip]}/7)"
+            echo "   ${C_YELLOW}▶ $ip${C_RESET} (banni par ${BAN_SOURCE[$ip]}, score $(couleur_score "${SCORE_OF[$ip]}")${SCORE_OF[$ip]}/7${C_RESET})"
             echo
             echo "${C_BOLD}==== Résultat complet de nginx-log-audit.sh --investigate $ip ====${C_RESET}"
-            printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /'
+            printf '%s\n' "${SORTIE_OF[$ip]:-}" | sed 's/^/   /' | colorer_enquete
             echo "${C_BOLD}==== Fin du résultat pour $ip ====${C_RESET}"
             afficher_justification "$ip"
             if prot=$(protected_ip_reason "$ip"); then
@@ -4246,6 +4388,81 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
     exit 0
 fi
 
+# --- --repair-bans (2.175): does each ban really block? ------------------------------------------------------------------------------------
+# bbb3, 2026-12-19: 12 "deny from" rules of ufw placed after "allow 443" (they blocked nothing) and 2 addresses banned according to fail2ban
+# with no firewall rule at all. 1) the misplaced ufw rules are moved; 2) an address held by a jail whose action is nginx-gate-ban and that
+# nothing blocks goes through the gate (--ban: investigation, score, white list, ban journal), exactly as the action should have done; when
+# the gate refuses, the jail releases it (same rule as the action, 2.168). Without --yes nor a terminal: preview only.
+# Exit code: 0 everything blocks, 3 something left to repair (preview, answer no, or old action file), 1 a repair failed.
+GATE_ACTION_FILE="/etc/fail2ban/action.d/nginx-gate-ban.conf"
+ban_effectif() {      # ban_effectif IP: 0 when the firewall, ufw (at the right place) or the CrowdSec list blocks this address
+    local set_cs
+    if [[ "$1" == *:* ]]; then command -v ip6tables >/dev/null 2>&1 && run ip6tables -C INPUT -s "$1" -j DROP 2>/dev/null && return 0
+    else command -v iptables >/dev/null 2>&1 && run iptables -C INPUT -s "$1" -j DROP 2>/dev/null && return 0; fi
+    if ufw_ban_present "$1" && ! ufw_bans_mal_places | cut -f1 | grep_q -xF -- "$1"; then return 0; fi
+    if command -v ipset >/dev/null 2>&1; then
+        for set_cs in crowdsec-blocklist-v4 crowdsec-blocklist-v6; do run ipset test "$set_cs" "$1" >/dev/null 2>&1 && return 0; done
+    fi
+    return 1
+}
+bans_f2b_sans_effet() {      # "IP<TAB>jail" of each address held by a gate jail and that nothing blocks (a misplaced ufw rule is repaired apart)
+    local j ip
+    command -v fail2ban-client >/dev/null 2>&1 && run fail2ban-client ping >/dev/null 2>&1 || return 0
+    for j in $(run fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' ' '); do
+        run fail2ban-client get "$j" actions 2>/dev/null | grep_q -F nginx-gate-ban || continue
+        for ip in $(run fail2ban-client status "$j" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p'); do
+            ufw_ban_present "$ip" || ban_effectif "$ip" || printf '%s\t%s\n' "$ip" "$j"
+        done
+    done | awk -F'\t' '!vu[$1]++'
+}
+if [[ "$DO_REPAIR_BANS" == "1" ]]; then
+    if [[ "$EUID" -ne 0 ]]; then
+        echo "ERREUR: --repair-bans nécessite root (sudo)." >&2
+        exit 1
+    fi
+    echo "${C_BOLD}Bannissements sans effet${C_RESET}"
+    rb_ancien=0
+    if [[ -f "$GATE_ACTION_FILE" ]] && ! grep -v '^#' "$GATE_ACTION_FILE" | grep_q -F -- '--ban <ip>'; then
+        echo "  ${C_YELLOW}[ATTN]${C_RESET} $GATE_ACTION_FILE ancien : il ne bloque aucune adresse. Correction : nginx-hardening.sh --update"
+        rb_ancien=1
+    fi
+    mapfile -t RB_UFW < <(ufw_bans_mal_places)
+    mapfile -t RB_F2B < <(bans_f2b_sans_effet)
+    for rb in "${RB_UFW[@]}"; do echo "  ${C_YELLOW}[ATTN]${C_RESET} ${rb%%$'\t'*} : règle ufw placée après une autorisation, elle ne bloque rien"; done
+    for rb in "${RB_F2B[@]}"; do echo "  ${C_YELLOW}[ATTN]${C_RESET} ${rb%%$'\t'*} : bannie selon fail2ban (jail ${rb#*$'\t'}), mais aucune règle de pare-feu"; done
+    if (( ${#RB_UFW[@]} + ${#RB_F2B[@]} == 0 )); then
+        echo "  ${C_GREEN}[OK]${C_RESET} chaque bannissement trouvé bloque vraiment"
+        exit $(( rb_ancien ? 3 : 0 ))
+    fi
+    if [[ "$ASSUME_YES" != "1" ]]; then
+        if [[ ! -t 0 || "$NO_PROMPT" == "1" ]]; then
+            echo "  Aperçu seulement : nginx-log-audit.sh --repair-bans dans un terminal, ou avec --yes, pour corriger."
+            exit 3
+        fi
+        if ! demander_oui "Réparer ces $(( ${#RB_UFW[@]} + ${#RB_F2B[@]} )) bannissements ? [o/N] "; then echo "  Rien n'est changé : réponse négative."; exit 3; fi
+    fi
+    rb_echecs=0
+    if (( ${#RB_UFW[@]} > 0 )); then ufw_bans_reordonner; rb_echecs=$REORDRE_KO; fi
+    for rb in "${RB_F2B[@]}"; do
+        rb_ip="${rb%%$'\t'*}"; rb_jail="${rb#*$'\t'}"; rb_rc=0
+        progres "Porte de nginx-log-audit.sh pour $rb_ip (jail $rb_jail)"
+        rb_args=(--ban "$rb_ip" --yes --no-prompt --ban-days 1 --reason "fail2ban $rb_jail")
+        [[ -n "$APP_FORCE" ]] && rb_args+=(--app "$APP_FORCE")
+        rb_sortie=$(REPORT_ERR_COULEUR="" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${rb_args[@]}" </dev/null 2>&1) || rb_rc=$?
+        if (( rb_rc == 0 )) && ban_effectif "$rb_ip"; then
+            echo "  ${C_GREEN}[OK]${C_RESET} $rb_ip : bannie au pare-feu pour 24 h (score et liste blanche vérifiés)"
+        elif printf '%s\n' "$rb_sortie" | grep_q -E '^(REFUSÉ : |Refusé : )'; then
+            run fail2ban-client set "$rb_jail" unbanip "$rb_ip" >/dev/null 2>&1 || true
+            echo "  ${C_YELLOW}[ATTN]${C_RESET} $rb_ip : bannissement refusé par la porte (score ou liste blanche), retirée de la jail $rb_jail"
+        else
+            echo "  ${C_RED}[FAIL]${C_RESET} $rb_ip : non bloquée ; détail : nginx-log-audit.sh --ban $rb_ip"
+            rb_echecs=$((rb_echecs + 1))
+        fi
+    done
+    (( rb_echecs == 0 )) || exit 1
+    exit $(( rb_ancien ? 3 : 0 ))
+fi
+
 # --- --unban-expired (2.73): lifts the manual bans whose expiry date has passed -------------------------------------------------------------
 # Preview of every manual ban in place (ban date, origin, expiry), then ONE question (--yes: none, for cron). A ban recorded before 2.73 gets its
 # expiry date from its ban date and the duration for its origin, written once in bans.tsv (event "echeance"). A rule absent from the journal
@@ -4264,6 +4481,8 @@ if [[ "$DO_UNBAN_EXPIRED" == "1" ]]; then
         echo "${C_GREEN}Aucun bannissement manuel en place.${C_RESET}"
         exit 0
     fi
+    # 2.175: daily (cron, --yes): a rule allowed since then may have made a ban ineffective
+    if [[ "$ASSUME_YES" == "1" ]]; then ufw_bans_reordonner; fi
     maintenant=$(date '+%Y-%m-%d %H:%M')
     EXP_LIFT=(); EXP_WHY=(); n_inconnus=0
     printf '  %-40s %-16s %-16s %s\n' "IP" "Banni le" "Échéance" "Décision"
@@ -4670,8 +4889,8 @@ recommander() {
         *) echo "  Verdict : ${C_GREEN}$verdict${C_RESET}" ;;
     esac
     for j in "${raisons[@]}"; do echo "    - $j"; done
-    for j in "${notes[@]}"; do echo "    · $j"; done
-    [[ -n "$cmd" ]] && echo "  Commande : $cmd"
+    for j in "${notes[@]}"; do echo "    · $j" | colorer_enquete; done
+    [[ -n "$cmd" ]] && echo "  Commande : ${C_BOLD}$cmd${C_RESET}"
     echo "  RÉSUMÉ|$ip|$verdict|$INV_RAISON|${ETAT_F2B_BANS:-0}|${INV_SCORE:-0}" >> "${INV_RESUME_FILE:-/dev/null}"      # 2.79: read by app-log-live.py too; 2.85: score as 6th field
 }
 
@@ -4720,16 +4939,6 @@ robot_annonce() {
     return 0
 }
 
-# cdn_cloudflare IP (2.150): 0 when IP is inside a Cloudflare range published in nginx/cdn/cloudflare-ips.txt.
-cdn_cloudflare() {
-    local ip="$1" plage
-    [[ -r "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt" ]] || return 1
-    while IFS= read -r plage; do
-        plage=${plage%%#*}; plage=${plage// /}
-        [[ -n "$plage" ]] && ip_dans "$ip" "$plage" && return 0
-    done < "$SCRIPT_DIR/nginx/cdn/cloudflare-ips.txt"
-    return 1
-}
 
 # cdn_fournisseur TEXTE (2.150): the CDN named by a reverse name or an RDAP organisation, in lower case; nothing otherwise.
 cdn_fournisseur() {
@@ -4770,13 +4979,6 @@ refus_porte_ip() {
     return 0
 }
 
-# adresse_cdn IP: 0 when IP is a CDN node (Cloudflare ranges of nginx/cdn/cloudflare-ips.txt, or a reverse name of a CDN): many visitors behind it.
-adresse_cdn() {
-    local ip="$1" nom
-    cdn_cloudflare "$ip" && return 0
-    nom=$(dns_inverse "$ip")
-    [[ "${nom,,}" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn) ]]
-}
 
 # exemption_de IP: "LABEL<TAB>OPTIONS" of the exemption in force that covers IP (listes_exemptions); nothing otherwise.
 exemption_de() {

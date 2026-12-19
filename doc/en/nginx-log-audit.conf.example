@@ -86,6 +86,7 @@
 #   --min-score N         with --table: only the addresses whose score is at least N
 #   --reason TEXT         justification de --ban / --unban, enregistrée avec la date et l'heure dans bans.tsv
 #   --refresh             with --unban-check and --unban-recommended: run all the investigations again, without the table
+#   --repair-bans         check that each ban really blocks (order of the ufw rules, bans of fail2ban without a firewall rule) and repair after confirmation (--yes: no question); exit code 3 when something is left to repair
 #   --report-err          afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)
 #   --reverse             with --table: reverse the sort order
 #   --scan-coordination   one pass over all the logs: groups of script-tool requests (same User-Agent, same window) from several addresses; report only
