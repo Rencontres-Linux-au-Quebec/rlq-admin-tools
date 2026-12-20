@@ -12592,6 +12592,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.180.20261220.185445 - ShellCheck SC2015 in purger_temporaires_orphelins
+
+- Title: the ShellCheck note SC2015 of 2.179 is removed.
+- Reason: run-all.sh of 2026-12-20 on odoo-dev: "VERDICT : 1 ÉCHEC(S)", shellcheck nginx-log-audit.sh:2633 (A && B || C is not if-then-else).
+- Changes: nginx-log-audit.sh: purger_temporaires_orphelins, the test of the process number is written as an if.
+- Bugs fixed: symptom: run-all.sh refuses the deployment (1 ShellCheck finding). Diagnosis: "[[ ... ]] && (( ... )) || continue" added in 2.179. Fix: same logic with if; the behaviour does not change.
+- Guards and edge cases: a file named by the number of the running process, or by something else than a number, is still skipped.
+- Checks performed: ShellCheck 0.11.0 without finding; tests of purger_temporaires_orphelins.
+- Action required: none.
+
 ### 2.179.20261220.145244 - Temporary files of an interrupted run removed at start
 
 - Title: the temporary files that a killed run leaves in the state folder are removed at the next start.
