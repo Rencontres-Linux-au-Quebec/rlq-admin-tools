@@ -29,7 +29,7 @@
 #     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
 # Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, BBB_EMAIL,
 # BBB_GREENLIGHT, BBB_HOST, BBB_KEYCLOAK, BBB_OTHERS, BBB_VERSION (--bbb-update), CACHE_DIR, FULL_UPGRADE_AUTOREMOVE, FULL_UPGRADE_MIN_FREE_MB, FULL_UPGRADE_WAIT (--full-upgrade),
-# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_INTERNAL_IMAGES, DOCKER_LOCAL_BINARIES, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, HTML_ODOO, HTML_ODOO_LXC, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, ODOO_HTML_GROUP, ODOO_HTML_KEEP, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
+# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_INTERNAL_IMAGES, DOCKER_LOCAL_BINARIES, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, HTML_ODOO, HTML_ODOO_LXC, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, ODOO_HTML_GROUP, ODOO_HTML_KEEP, ODOO_HTML_PASSWORD_FILE, ODOO_HTML_PROTECT, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
 # NEEDRESTART_INSTALL, RESTART_EXCLUDE, RESTART_PROMPT, SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
 # ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
 #
@@ -40,29 +40,33 @@
 #   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable or comma-separated: --only 101,102)
 #   pve-security-audit.py --format json   the same result as JSON, for another program
 #   pve-security-audit.py --html-odoo --html-odoo-lxc 101   the audit, and its HTML page in the Odoo of the container 101
+#   pve-security-audit.py --html-odoo-password   sets or changes the password asked to open the HTML pages
 #   pve-security-audit.py --show-config   the files read and the effective configuration
 #   pve-security-audit.py --only 101 --only 430 --full-upgrade   complete upgrade, then reboot of 101, then of 430
 #   pve-security-audit.py --full-upgrade  inside an LXC container or a VM: complete upgrade of this system, after a question
 #   pve-security-audit.py --only 430 --docker-update        Docker containers of the VM 430 updated, database saved first
 #   pve-security-audit.py --only 430 --docker-rollback list the Docker backups of the VM 430
 #   pve-security-audit.py --only 430 --docker-purge 3       rollback images of the VM 430: only the 3 most recent versions kept
-#   --apply-security, --changelog, --docker-purge, --docker-rollback, --docker-update, --format, --html-odoo, --html-odoo-lxc, --lang, --no-apt-refresh, --no-email, --no-report,
+#   --apply-security, --changelog, --docker-purge, --docker-rollback, --docker-update, --format, --html-odoo, --html-odoo-lxc, --html-odoo-password, --lang, --no-apt-refresh, --no-email, --no-report,
 #   --no-restart, --offline, --only, --quiet, --report-dir, --show-config, --version, --window-days, --yes (and the common options)
 #
 # Exit codes: 0 all systems up to date, 1 update recommended, 2 at least one target unreachable or usage error, 3 invalid configuration.
 
 import argparse
+import base64
 import bz2
 import datetime as dt
 import email.message
 import fnmatch
 import functools
+import getpass
 import hashlib
 import html
 import importlib.util
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -79,7 +83,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.63.20261220.102945"
+__version__ = "1.64.20261220.105725"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -541,6 +545,43 @@ for f in $(ls -1 | grep -E "^pve-security-audit-$7-[0-9]{8}-[0-9]{6}\.html$" | s
 done
 [ "$n" -gt "$6" ] && n=$6
 echo "KEPT=$n"'''
+# 1.64: the page is encrypted HERE, on the Proxmox host (AES-256-GCM, key derived from the password by PBKDF2-SHA256), and decrypted by the
+# browser (Web Crypto). Odoo, its backups and its administrators hold neither the report in clear nor the password.
+HTML_PASSWORD_FILE = "/etc/pve-security-audit/html-odoo.password"
+HTML_PASSWORD_MIN = 12
+HTML_KDF_ITERATIONS = 600000
+# The password typed once is given to the page of Odoo around the frame (static/src/js/frame_password.js of rlq_update_report), which keeps it in
+# memory until it is reloaded or closed: the next reports open without a question. The decrypted page is put in place with innerHTML: a script
+# in it would never run, and the Content-Security-Policy of the page allows this script only (its hash).
+HTML_UNLOCK_SCRIPT = """(function () {
+  "use strict";
+  var data = JSON.parse(document.getElementById("data").textContent);
+  var field = document.getElementById("password"), button = document.getElementById("open"), error = document.getElementById("error");
+  var framed = window.parent !== window, origin = new URL(location.href).origin;
+  function bytes(text) { return Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); }); }
+  async function unlock(password) {
+    var raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    var key = await crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt: bytes(data.salt), iterations: data.iterations}, raw,
+                                            {name: "AES-GCM", length: 256}, false, ["decrypt"]);
+    var clear = await crypto.subtle.decrypt({name: "AES-GCM", iv: bytes(data.nonce)}, key, bytes(data.content));
+    document.documentElement.innerHTML = new TextDecoder().decode(clear);
+    if (framed) { window.parent.postMessage({rlqUpdateReport: "password", password: password}, origin); }
+  }
+  async function submit() {
+    error.textContent = "";
+    button.disabled = true;
+    try { await unlock(field.value); } catch (e) { error.textContent = error.dataset.wrong; button.disabled = false; field.select(); }
+  }
+  if (!window.crypto || !crypto.subtle) { error.textContent = error.dataset.https; button.disabled = true; return; }
+  button.addEventListener("click", submit);
+  field.addEventListener("keydown", function (e) { if (e.key === "Enter") { submit(); } });
+  window.addEventListener("message", function (e) {
+    if (e.source !== window.parent || e.origin !== origin || !e.data || e.data.rlqUpdateReport !== "known") { return; }
+    unlock(e.data.password).catch(function () { field.focus(); });
+  });
+  if (framed) { window.parent.postMessage({rlqUpdateReport: "ask"}, origin); }
+  field.focus();
+})();"""
 HTML_ERRORS = {"link": "html_err_link", "group": "html_err_group", "folder": "html_err_folder", "size": "html_err_size"}
 HTML_STYLE = """:root{--bg:#fff;--fg:#1f2328;--box:#f6f8fa;--line:#d0d7de;--red:#b42318;--green:#1a7f37;--yellow:#8a5a00;--cyan:#0b6e8a;--link:#0b5cad}
 @media (prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e2e5e9;--box:#1d2126;--line:#3a4048;--red:#ff8a80;--green:#6fd08c;--yellow:#e6b450;--cyan:#6cc7dd;--link:#82b7ff}}
@@ -552,7 +593,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 details{margin:8px 0;border:1px solid var(--line);border-radius:6px;background:var(--box)}summary{padding:8px 12px;cursor:pointer;font-weight:600}
 pre{margin:0;padding:8px 12px 12px;overflow-x:auto;font:13px/1.45 ui-monospace,monospace}
 .red{color:var(--red)}.green{color:var(--green)}.yellow{color:var(--yellow)}.cyan{color:var(--cyan)}.bold{font-weight:700}
-.reverse{outline:1px solid currentColor}"""
+.reverse{outline:1px solid currentColor}
+.lock{max-width:24rem;margin:12vh auto;text-align:center}.lock label{display:block;margin:16px 0 4px}
+.lock input,.lock button{box-sizing:border-box;width:100%;padding:10px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--fg)}
+.lock button{margin-top:8px;cursor:pointer;font-weight:600}.lock button:disabled{opacity:.6}#error{min-height:1.5em;color:var(--red)}"""
 
 MESSAGES = {
     "html_title": ("Mises à jour et sécurité", "Updates and security"),
@@ -570,6 +614,26 @@ MESSAGES = {
     "html_failed": ("--html-odoo : rapport non écrit dans le conteneur %s : %s", "--html-odoo: report not written in the container %s: %s"),
     "html_no_lxc": ("--html-odoo : indiquer le conteneur LXC d'Odoo avec --html-odoo-lxc N (ou HTML_ODOO_LXC=N)",
                     "--html-odoo: give the LXC container of Odoo with --html-odoo-lxc N (or HTML_ODOO_LXC=N)"),
+    "html_lock_text": ("Ce rapport est protégé par un mot de passe.", "This report is protected by a password."),
+    "html_lock_label": ("Mot de passe", "Password"),
+    "html_lock_open": ("Ouvrir", "Open"),
+    "html_lock_wrong": ("Mot de passe incorrect.", "Wrong password."),
+    "html_lock_https": ("Le navigateur ne peut déchiffrer cette page qu'en HTTPS.", "The browser can decrypt this page over HTTPS only."),
+    "html_password_title": ("Mot de passe des pages HTML dans Odoo (%d caractères au moins : minuscule, majuscule, chiffre et caractère spécial)",
+                            "Password of the HTML pages in Odoo (at least %d characters: lower case, upper case, digit and special character)"),
+    "html_password_new": ("Nouveau mot de passe : ", "New password: "),
+    "html_password_again": ("Encore une fois : ", "Once more: "),
+    "html_password_weak": ("Mot de passe trop faible.", "Password too weak."),
+    "html_password_differ": ("Les deux mots de passe sont différents.", "The two passwords differ."),
+    "html_password_saved": ("Mot de passe enregistré dans %s (lisible par root seulement) ; il sert aux prochaines pages, les pages déjà écrites gardent l'ancien",
+                            "Password saved in %s (readable by root only); it is used by the next pages, the pages already written keep the former one"),
+    "html_password_missing": ("aucun mot de passe dans %s : le créer avec --html-odoo-password (ou ODOO_HTML_PROTECT=no pour des pages en clair)",
+                              "no password in %s: create it with --html-odoo-password (or ODOO_HTML_PROTECT=no for pages in clear)"),
+    "html_password_open": ("%s est lisible par d'autres comptes : chmod 600", "%s can be read by other accounts: chmod 600"),
+    "html_password_terminal": ("--html-odoo-password : terminal requis", "--html-odoo-password: terminal required"),
+    "html_password_not_set": ("mot de passe non enregistré", "password not saved"),
+    "html_no_crypto": ("module Python cryptography absent : apt-get install python3-cryptography",
+                       "Python module cryptography missing: apt-get install python3-cryptography"),
     "html_err_state": ("conteneur absent ou arrêté (pct status : %s)", "container missing or stopped (pct status: %s)"),
     "html_err_group": ("groupe du compte d'Odoo introuvable ; l'indiquer dans ODOO_HTML_GROUP",
                        "group of the account of Odoo not found; give it in ODOO_HTML_GROUP"),
@@ -1056,6 +1120,10 @@ HELP = {
                   "of Odoo, module rlq_update_report (key HTML_ODOO)" % HTML_ODOO_DIR),
     "html-odoo-lxc": ("Numéro (VMID) du conteneur LXC d'Odoo qui reçoit la page ; active --html-odoo (clé HTML_ODOO_LXC)",
                       "Number (VMID) of the LXC container of Odoo that receives the page; turns --html-odoo on (key HTML_ODOO_LXC)"),
+    "html-odoo-password": ("Crée ou change le mot de passe demandé pour ouvrir les pages HTML (--html-odoo), puis quitte ; terminal requis "
+                           "(clé ODOO_HTML_PASSWORD_FILE)",
+                           "Set or change the password asked to open the HTML pages (--html-odoo), then exit; terminal required "
+                           "(key ODOO_HTML_PASSWORD_FILE)"),
     "help": ("Affiche cette aide", "Show this help"),
     "language": ("Langue des messages : fr, en ou both (--language : ancien nom, toujours accepté)",
                  "Message language: fr, en or both (--language: former name, still accepted)"),
@@ -1527,6 +1595,8 @@ class Settings:
             raise ConfigError("ODOO_HTML_KEEP must be a whole number")
         if not 1 <= self.odoo_html_keep <= 1000:
             raise ConfigError("ODOO_HTML_KEEP must be between 1 and 1000")
+        self.odoo_html_protect = CONFIG.booleen(cfg.get("ODOO_HTML_PROTECT", "yes"), True)          # 1.64
+        self.odoo_html_password_file = os.path.expanduser(cfg.get("ODOO_HTML_PASSWORD_FILE", "").strip() or HTML_PASSWORD_FILE)
         self.smtp_port = int(cfg.get("SMTP_PORT", "25"))
         self.smtp_starttls = CONFIG.booleen(cfg.get("SMTP_STARTTLS", "no"), False)
         self.smtp_user = cfg.get("SMTP_USER", "")
@@ -4303,6 +4373,93 @@ def render_html(text, targets, update_needed, unreachable, generated=None):
         "<tbody>", *rows, "</tbody></table></div>", "<h2>%s</h2>" % html.escape(tr("html_details")), intro, *details, "</body>", "</html>", ""])
 
 
+def password_strong(password):
+    """1.64: same rule as the protected reports of rlq_survey_report: 12 characters, lower case, upper case, digit, special character."""
+    return len(password) >= HTML_PASSWORD_MIN and all(re.search(rule, password) for rule in (r"[a-z]", r"[A-Z]", r"[0-9]", r"[^A-Za-z0-9]"))
+
+
+def read_html_password(path):
+    """1.64: the password of the HTML pages; CommandError when missing, too weak or readable by other accounts."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            if os.fstat(handle.fileno()).st_mode & 0o077:
+                raise CommandError(tr("html_password_open", path))
+            password = handle.read().rstrip("\r\n")
+    except FileNotFoundError:
+        raise CommandError(tr("html_password_missing", path))
+    if not password_strong(password):
+        raise CommandError("%s : %s" % (path, tr("html_password_weak")))
+    return password
+
+
+def set_html_password(path):
+    """1.64: ask for the password twice (hidden, three tries) and save it, mode 600. True when saved."""
+    print(tr("html_password_title", HTML_PASSWORD_MIN), file=sys.stderr)
+    for _ in range(3):
+        password = getpass.getpass(tr("html_password_new"))
+        if not password_strong(password):
+            print(tr("html_password_weak"), file=sys.stderr)
+            continue
+        if getpass.getpass(tr("html_password_again")) != password:
+            print(tr("html_password_differ"), file=sys.stderr)
+            continue
+        folder = os.path.dirname(os.path.abspath(path))
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=folder, delete=False) as handle:      # created with mode 600
+            handle.write(password + "\n")
+        os.replace(handle.name, path)
+        print(tr("html_password_saved", path), file=sys.stderr)
+        return True
+    return False
+
+
+def aes_gcm():
+    """1.64: the AESGCM class of python3-cryptography, installed after a question when missing (apps/_requis.py)."""
+    for attempt in (1, 2):
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            return AESGCM
+        except ImportError:
+            if attempt == 1:
+                load_module("_requis").verifier(SCRIPT_NAME + ".py", [("python3-cryptography", "python3-cryptography", tr("html_lock_text"))],
+                                                "en" if LANG == "en" else "fr")
+                importlib.invalidate_caches()
+    raise CommandError(tr("html_no_crypto"))
+
+
+def prepare_html_password(settings, interactive):
+    """1.64: before the audit, which is long: the encryption module and the password are there, or asked on a terminal the first time."""
+    aes_gcm()
+    if interactive and not os.path.exists(settings.odoo_html_password_file) and not set_html_password(settings.odoo_html_password_file):
+        raise CommandError(tr("html_password_not_set"))
+    read_html_password(settings.odoo_html_password_file)
+
+
+def protect_html(page, password, generated):
+    """1.64: a page that holds the encrypted report and asks for the password. In clear: the date, the host and the version only."""
+    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, HTML_KDF_ITERATIONS, dklen=32)
+    content = aes_gcm()(key).encrypt(nonce, page.encode("utf-8", errors="replace"), None)
+    data = {name: base64.b64encode(value).decode("ascii") for name, value in (("salt", salt), ("nonce", nonce), ("content", content))}
+    data["iterations"] = HTML_KDF_ITERATIONS
+    script_hash = base64.b64encode(hashlib.sha256(HTML_UNLOCK_SCRIPT.encode("utf-8")).digest()).decode("ascii")
+    host = socket.gethostname()
+    meta = {"generated": generated.isoformat(timespec="seconds"), "host": host, "protected": True, "version": __version__}
+    title = "%s - %s" % (html.escape(tr("html_title")), html.escape(host))
+    return "\n".join([
+        "<!DOCTYPE html>", '<html lang="%s">' % ("en" if LANG == "en" else "fr"), "<head>", '<meta charset="utf-8">',
+        '<meta name="rlq-update-report" content="%s">' % html.escape(json.dumps(meta, sort_keys=True), quote=True),
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'sha256-%s\'">' % script_hash,
+        '<meta name="viewport" content="width=device-width, initial-scale=1">', "<title>%s</title>" % title, "<style>%s</style>" % HTML_STYLE,
+        "</head>", "<body>", '<div class="lock">', "<h1>%s</h1>" % title,
+        "<p>%s</p>" % html.escape(tr("html_generated", generated.strftime("%Y-%m-%d %H:%M"), host, SCRIPT_NAME, __version__)),
+        "<p>%s</p>" % html.escape(tr("html_lock_text")), '<label for="password">%s</label>' % html.escape(tr("html_lock_label")),
+        '<input type="password" id="password" autocomplete="off">', '<button type="button" id="open">%s</button>' % html.escape(tr("html_lock_open")),
+        '<p id="error" role="alert" data-wrong="%s" data-https="%s"></p>' % (html.escape(tr("html_lock_wrong")), html.escape(tr("html_lock_https"))),
+        "</div>", '<script type="application/json" id="data">%s</script>' % json.dumps(data), "<script>%s</script>" % HTML_UNLOCK_SCRIPT,
+        "</body>", "</html>", ""])
+
+
 def html_odoo_step(vmid, script, *arguments):
     """1.63: run one of the HTML_ODOO_* scripts in the container; return its KEY=VALUE lines, CommandError when it fails."""
     code, out, err = run_cmd(["pct", "exec", vmid, "--", "/bin/sh", "-c", script, "sh", *[str(item) for item in arguments]], 120)
@@ -4443,6 +4600,7 @@ MENU_ENTRIES = [
     ([], "Audit de sécurité", "Security audit", False),
     (["--offline"], "Audit sans accès réseau", "Audit without network access", False),
     (["--html-odoo"], "Audit avec page HTML dans Odoo (RLQ > Mise à jour)", "Audit with an HTML page in Odoo (RLQ > Update)", False),   # 1.63
+    (["--html-odoo-password"], "Mot de passe des pages HTML dans Odoo", "Password of the HTML pages in Odoo", False),   # 1.64
     (["--show-config"], "Configuration en vigueur", "Configuration in effect", False),
     (["--apply-security"], "Appliquer les mises à jour de sécurité", "Apply the security updates", True),
     (["--apply-updates"], "Appliquer toutes les mises à jour sans redémarrage de l'hôte", "Apply all the updates that need no host reboot", True),   # 1.48
@@ -4471,6 +4629,7 @@ def build_parser():
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
     group.add_argument("--html-odoo", action="store_true", help=pick(HELP["html-odoo"]))   # 1.63
     group.add_argument("--html-odoo-lxc", metavar="N", default=None, help=pick(HELP["html-odoo-lxc"]))
+    group.add_argument("--html-odoo-password", action="store_true", help=pick(HELP["html-odoo-password"]))   # 1.64
     group.add_argument("--lang", "--language", dest="language", metavar="LANG", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
     group.add_argument("--menu", action="store_true", help=pick(HELP["menu"]))
     group.add_argument("--no-apt-refresh", action="store_true", help=pick(HELP["no-apt-refresh"]))
@@ -4601,6 +4760,23 @@ def main(argv=None):
     except Exception:
         pass
 
+    if args.html_odoo_password:                      # 1.64
+        if not sys.stdin.isatty():
+            print(tr("html_password_terminal"), file=sys.stderr)
+            return 2
+        try:
+            return 0 if set_html_password(settings.odoo_html_password_file) else 2
+        except OSError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    audit_only = not (args.bbb_update or args.full_upgrade or args.docker_rollback == "list")
+    if settings.html_odoo and settings.odoo_html_protect and audit_only and sys.stdin.isatty() and not QUIET:
+        try:                                         # without a terminal (cron): the same problem is a warning of the report
+            prepare_html_password(settings, True)
+        except (CommandError, OSError) as exc:
+            print(tr("html_failed", settings.html_odoo_lxc, exc), file=sys.stderr)
+            return 2
+
     warnings = []
     targets = discover_targets(settings, args.only, warnings)
     rlq_install(warnings)                      # 1.22: PATH and aliases of rlq-admin-tools for every user (root)
@@ -4700,7 +4876,10 @@ def main(argv=None):
     if settings.html_odoo:                           # 1.63: a failure is a warning, the audit and its exit code stay the same
         try:
             generated = dt.datetime.now().astimezone()
-            html_message = publish_html_odoo(settings, render_html(text, targets, update_needed, unreachable, generated), generated)
+            page = render_html(text, targets, update_needed, unreachable, generated)
+            if settings.odoo_html_protect:           # 1.64: never in clear when the password is missing
+                page = protect_html(page, read_html_password(settings.odoo_html_password_file), generated)
+            html_message = publish_html_odoo(settings, page, generated)
         except (CommandError, OSError) as exc:
             warnings.append(tr("html_failed", settings.html_odoo_lxc, exc))
 

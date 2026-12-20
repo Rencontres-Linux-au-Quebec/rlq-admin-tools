@@ -1,9 +1,12 @@
-"""pve-security-audit.py (1.63): --html-odoo writes the report as an HTML page in the LXC container of Odoo (--html-odoo-lxc N).
+"""pve-security-audit.py (1.63): --html-odoo writes the report as an HTML page in the LXC container of Odoo (--html-odoo-lxc N),
+encrypted with a password (1.64).
 pct, chown, getent and ps are replaced by small programs of a temporary folder: nothing runs on a real container."""
 # Environment of these tests, read by run-all.sh: commun (every server), odoo or bbb.
 ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
+import base64
 import contextlib
 import datetime as dt
+import hashlib
 import html
 import importlib.util
 import io
@@ -18,6 +21,8 @@ import unittest
 from unittest import mock
 
 from helpers import script_path
+
+PASSWORD = "Bon!MotDePasse1"
 
 FAKE = {
     # pct status N | pct exec N -- COMMAND... | pct push N SOURCE DESTINATION --perms MODE
@@ -139,11 +144,52 @@ class HtmlOdoo(unittest.TestCase):
         self.assertEqual((data["host"], data["verdict"], data["to_update"], data["machines"]), ("pve.example.org", "update", 1, 3))
         self.assertEqual(data["version"], self.pve.__version__)
 
+    def save_password(self, *typed):
+        path = os.path.join(self.d, "secret", "password")
+        answers = iter(typed if len(typed) > 1 else typed * 2)
+        with mock.patch.object(self.pve.getpass, "getpass", lambda prompt: next(answers)), contextlib.redirect_stderr(io.StringIO()):
+            return self.pve.set_html_password(path), path
+
+    def test_password_asked_twice_and_readable_by_root_only(self):
+        saved, path = self.save_password("faible", PASSWORD, "autre", PASSWORD, PASSWORD)      # weak, then different, then good
+        self.assertTrue(saved)
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        self.assertEqual(self.pve.read_html_password(path), PASSWORD)
+        os.chmod(path, 0o644)
+        with self.assertRaisesRegex(self.pve.CommandError, "chmod 600"):
+            self.pve.read_html_password(path)
+        self.assertFalse(self.save_password("a", "b", "c")[0])                # three weak passwords: the former one stays
+        os.chmod(path, 0o600)
+        self.assertEqual(self.pve.read_html_password(path), PASSWORD)
+
+    def test_protected_page_tells_nothing_and_can_be_decrypted(self):
+        try:
+            from cryptography.exceptions import InvalidTag
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        except ImportError:
+            self.skipTest("python3-cryptography missing")
+        clear = self.page()
+        page = self.pve.protect_html(clear, PASSWORD, dt.datetime(2026, 12, 20, 6, 37, tzinfo=dt.timezone.utc))
+        for secret in ("CVE-2026-1", "odoo&lt;", "MISE À JOUR RECOMMANDÉE", PASSWORD):
+            self.assertNotIn(secret, page)
+        meta = json.loads(html.unescape(re.search(r'<meta name="rlq-update-report" content="([^"]*)"', page[:4096]).group(1)))
+        self.assertEqual(set(meta), {"generated", "host", "protected", "version"})
+        data = json.loads(re.search(r'id="data">(.*?)</script>', page).group(1))
+        salt, nonce, content = (base64.b64decode(data[key]) for key in ("salt", "nonce", "content"))
+
+        def key(password):
+            return AESGCM(hashlib.pbkdf2_hmac("sha256", password.encode(), salt, data["iterations"], dklen=32))
+        self.assertEqual(key(PASSWORD).decrypt(nonce, content, None).decode("utf-8"), clear)
+        with self.assertRaises(InvalidTag):
+            key("Mauvais!Mot2Passe").decrypt(nonce, content, None)
+        script = re.search(r"<script>(.*?)</script>", page, re.S).group(1)   # the policy of the page allows this very script
+        self.assertIn("'sha256-%s'" % base64.b64encode(hashlib.sha256(script.encode()).digest()).decode(), page)
+
     def main(self, *argv):
         err = io.StringIO()
         config = os.path.join(self.d, "test.conf")
-        with open(config, "a", encoding="utf-8"):
-            pass
+        with open(config, "w", encoding="utf-8") as handle:
+            handle.write("ODOO_HTML_PASSWORD_FILE=%s\n" % os.path.join(self.d, "secret", "password"))
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
             code = self.pve.main(["--lang", "fr", "-c", config, *argv])
         return code, err.getvalue() + out.getvalue()
@@ -152,6 +198,7 @@ class HtmlOdoo(unittest.TestCase):
         code, text = self.main("--html-odoo")
         self.assertEqual(code, 2)
         self.assertIn("--html-odoo-lxc N", text)
+        self.assertEqual(self.main("--html-odoo-password")[0], 2)              # no terminal here
         for wrong in ("12", "101;id", "abc"):
             self.assertEqual(self.main("--html-odoo-lxc", wrong)[0], 3, wrong)
 
@@ -159,10 +206,20 @@ class HtmlOdoo(unittest.TestCase):
         quiet = {"discover_targets": lambda *a: [], "rlq_install": lambda *a: None, "nvd_watch": lambda *a: ([], {"unrelated": 0, "unanalysed": 0})}
         options = ("--offline", "--no-email", "--no-restart", "--no-report", "--html-odoo", "--html-odoo-lxc", "101")
         with mock.patch.multiple(self.pve, save_scores=lambda *a: None, **quiet):
+            code, text = self.main(*options)                                  # cron, no password yet: nothing written in clear
+            self.assertEqual(code, 0)
+            self.assertIn("--html-odoo-password", text)
+            self.assertFalse(os.path.exists(self.folder))
+            self.save_password(PASSWORD)
             code, text = self.main(*options)
             self.assertEqual(code, 0)
             self.assertIn("RLQ > Mise à jour", text)
-            self.assertEqual(len(os.listdir(self.folder)), 1)
+            names = os.listdir(self.folder)
+            self.assertEqual(len(names), 1)
+            with open(os.path.join(self.folder, names[0]), encoding="utf-8") as handle:
+                page = handle.read()
+            self.assertIn('id="password"', page)
+            self.assertNotIn("<table>", page)
             with mock.patch.dict(os.environ, {"FAKE_STATE": "stopped"}):
                 code, text = self.main(*options)
             self.assertEqual(code, 0)                                         # the exit code stays the one of the audit

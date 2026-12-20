@@ -29,6 +29,8 @@
 #   HTML_ODOO_LXC    number (VMID) of the LXC container of Odoo that receives the page (--html-odoo-lxc N)
 #   ODOO_HTML_GROUP  group of that container that may read the pages (empty: group of the account that runs Odoo)
 #   ODOO_HTML_KEEP   HTML pages kept per Proxmox host, 1 to 1000 (default 60)
+#   ODOO_HTML_PASSWORD_FILE file that holds the password of the pages, mode 600 (--html-odoo-password creates it)
+#   ODOO_HTML_PROTECT yes (default): the pages are encrypted and ask for the password; no: pages in clear
 #   TRANSPORT_<VMID> per guest: pct (container, default), agent (QEMU guest agent, default for VMs), ssh or skip
 #   SSH_TARGET_<VMID> required with TRANSPORT_<VMID>=ssh, e.g. root@bbb.example.org
 #
@@ -61,6 +63,8 @@ NEEDRESTART_INSTALL=yes
 NVD_API_KEY_FILE=
 ODOO_HTML_GROUP=
 ODOO_HTML_KEEP=60
+ODOO_HTML_PASSWORD_FILE=/etc/pve-security-audit/html-odoo.password
+ODOO_HTML_PROTECT=yes
 REPORT_DIR=/var/log/pve-security-audit
 RESTART_AUTO=app-log-live.service
 RESTART_EXCLUDE=

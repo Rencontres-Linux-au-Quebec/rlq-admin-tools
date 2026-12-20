@@ -11,7 +11,7 @@ _rlq_pve_security_audit_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--apply-security --apply-updates --bbb-update --changelog --config --config-merge --docker-purge --docker-rollback --docker-update --format --full-upgrade --html-odoo --html-odoo-lxc --menu --no-apt-refresh --no-email --no-report --no-restart --offline --only --quiet --report-dir --report-err --show-config --theme --verbose --version --window-days --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--apply-security --apply-updates --bbb-update --changelog --config --config-merge --docker-purge --docker-rollback --docker-update --format --full-upgrade --html-odoo --html-odoo-lxc --html-odoo-password --menu --no-apt-refresh --no-email --no-report --no-restart --offline --only --quiet --report-dir --report-err --show-config --theme --verbose --version --window-days --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

@@ -561,6 +561,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.64.20261220.105725 - HTML pages of Odoo encrypted with a password (--html-odoo-password)
+
+- Motif de la demande : les pages listent les failles des serveurs ; l'administrateur veut un mot de passe établi, demandé la première fois, comme pour les rapports de sondage avec des données sensibles.
+- Détail des modifications : pve-security-audit.py : la page est chiffrée sur l'hôte Proxmox (AES-256-GCM, clé dérivée par PBKDF2-SHA256, 600 000 itérations) et déchiffrée par le navigateur : protect_html(), HTML_UNLOCK_SCRIPT, aes_gcm() (python3-cryptography, proposé par apps/_requis.py s'il manque) ; set_html_password(), read_html_password(), password_strong(), prepare_html_password() ; option --html-odoo-password ; clés ODOO_HTML_PASSWORD_FILE et ODOO_HTML_PROTECT (yes par défaut) ; entrée du menu --menu. Modèles de configuration, historique, complétions, doc/fr et doc/en. Tests : 2 tests ajoutés et 2 complétés dans test_pve_security_audit_html_odoo.py.
+- Bugs corrigés : aucun.
+- Garde-fous et cas limites : sans mot de passe, la page n'est jamais écrite en clair (avertissement en cron, question dans un terminal avant l'audit) ; fichier du mot de passe en mode 600, refusé s'il est lisible par d'autres comptes ; 12 caractères au moins avec les 4 types ; seuls la date, l'hôte et la version restent en clair ; la politique de la page n'autorise que son propre script ; message clair sans HTTPS ; les pages déjà écrites gardent l'ancien mot de passe.
+- Vérifications effectuées : tests ci-dessus ; page, cadre et module d'Odoo essayés ensemble dans Chromium (mauvais mot de passe, bon mot de passe, deuxième rapport sans question, rechargement, fichier téléchargé) ; modules de test PVE, conventions, configuration, complétions, traductions et documentation. Non essayé sur un vrai hôte Proxmox.
+- Action requise de l'utilisateur : lancer une fois pve-security-audit.py --html-odoo-password sur l'hôte Proxmox, avant le cron ; installer rlq_update_report 18.0.1.1.0 ou plus récent.
+
 ### 1.63.20261220.102945 - HTML page of the audit in Odoo (--html-odoo, --html-odoo-lxc N)
 
 - Motif de la demande : exporter le résultat de l'audit dans un fichier HTML sauvegardé dans le répertoire /var/lib/pve-security-audit-report du conteneur LXC d'Odoo (numéro donné par --html-odoo-lxc N), et l'afficher dans le menu RLQ > Mise à jour d'Odoo.
