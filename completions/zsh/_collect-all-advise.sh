@@ -8,6 +8,9 @@ _arguments -s \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte]' \
   '--days[fenêtre danalyse en jours, de 1 à 366 (défaut 2)]:N:' \
   '--dest[dossier des rapports et de larchive]:DIR:' \
+  '--html-odoo[sommaire des journaux (attaques, données manquantes, conseils) en page HTML dans Odoo  - menu RLQ > Sommaire des logs]' \
+  '--html-odoo-lxc[numéro du conteneur LXC dOdoo qui reçoit la page ; active --html-odoo]:N:' \
+  '--html-odoo-password[crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte]' \
   '--install-timer[installe le service et le minuteur systemd (quotidien, root)]' \
   '--lang[fr|en                 langue des messages et des rapports]' \
   '--lxc-logs[journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels]' \
@@ -19,8 +22,10 @@ _arguments -s \
   '--no-logs[pas darchive des journaux bruts dans /var/lib/collect-all-advise/]' \
   '--no-lxc-logs[pas de copie des journaux des conteneurs LXC]' \
   '--no-security[pas de vérification des mises à jour de sécurité]' \
+  '--no-snapshot[pas détat du système (pare-feu, ports, comptes, SSH, sudo) des machines et de lhôte]' \
   '--no-sqli-evidence[pas de preuves dinjection SQL dans les conteneurs Odoo]' \
   '--no-sync[ne propose pas de mettre à jour la suite dans les invités]' \
+  '--no-vm-logs[pas de copie des journaux des machines virtuelles]' \
   '--program[app-log-live.py sur les machines]:file:_files' \
   '--report-err[rapport derreurs à copier-coller à la fin]' \
   '--sqli-evidence[preuves dinjection SQL dans CHAQUE conteneur Odoo en marche (défaut)]' \
@@ -31,4 +36,5 @@ _arguments -s \
   '--theme[thème de couleurs  - 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)]:N:' \
   '--uninstall-timer[supprime le minuteur systemd (root)]' \
   '(-v --verbose)'{-v,--verbose}'[affiche chaque étape et chaque commande lancée dans les invités]' \
-  '--version[affiche la version et quitte]'
+  '--version[affiche la version et quitte]' \
+  '--vm-logs[journaux des machines virtuelles en marche (--name), copiés tels quels par ssh (défaut)]'

@@ -15,6 +15,8 @@ Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tool
 - [Pour commencer](#pour-commencer)
 - [Fenêtre d'analyse](#fenêtre-danalyse)
 - [Verdict des preuves d'injection SQL](#verdict-des-preuves-dinjection-sql)
+- [Journaux des machines virtuelles et état du système](#journaux-des-machines-virtuelles-et-état-du-système)
+- [Sommaire dans Odoo (--html-odoo)](#sommaire-dans-odoo---html-odoo)
 - [Planification quotidienne](#planification-quotidienne)
 - [Toutes les options](#toutes-les-options)
 
@@ -56,6 +58,34 @@ Limites :
 - Les journaux nginx n'ont ni le contenu des réponses ni leur durée : une injection aveugle (`pg_sleep`) ou une extraction qui ne change pas la taille de la page ne laisse pas de preuve dans ces journaux. Un 200 compté reste un soupçon à vérifier dans `nginx-injections.txt`.
 - Une fenêtre longue (`--days 120`) mélange des mois de journaux : préférez une fenêtre de quelques jours autour de l'attaque (`--sqli-from`, `--sqli-to`).
 
+## Journaux des machines virtuelles et état du système
+
+- `--vm-logs` (par défaut) copie les journaux de **chaque VM en marche** dont le nom correspond à `--name` (`.*` pour toutes), par `ssh` (`SSH_USER`, sudo sans mot de passe), dans `/var/lib/collect-all-advise/HOTE.AAAA-MM-JJ.vm-logs.tar.xz`. Seuls les fichiers écrits dans les `VM_LOG_DAYS` derniers jours (30) sont pris. `VM_HOST_<VMID>` et `VM_PORT_<VMID>` donnent l'adresse et le port quand l'agent invité ne suffit pas. Une VM injoignable est signalée avec sa cause ; la collecte continue.
+- `SECURITY_LOG_PATHS` ajoute, pour les LXC et les VM, ce qui permet de reconnaître une intrusion : fail2ban, connexions SSH, sudo, paquets installés, auditd, AIDE et historique des bannissements. C'est une clé à part : une configuration écrite avant la version 1.45 garde son `LXC_LOG_PATHS` et reçoit quand même ces journaux.
+- `SNAPSHOT=yes` ajoute un dossier `snapshot/` par machine et pour l'hôte : pare-feu, fail2ban, ports, processus (sans leurs arguments), comptes et empreintes des clés SSH, journaux SSH, sudo et application de la période. Lecture seule.
+- Ces archives ne sont **pas anonymisées** : root seulement, et le compte qui a lancé sudo.
+
+## Sommaire dans Odoo (--html-odoo)
+
+```bash
+sudo collect-all-advise.sh --html-odoo-password              # une fois : mot de passe des pages
+sudo collect-all-advise.sh --days 7 --html-odoo-lxc 105      # collecte, puis page HTML dans le conteneur 105
+```
+
+La page répond à trois questions : y a-t-il eu des attaques, l'une a-t-elle réussi, et a-t-on gardé assez d'information pour le dire ? Elle finit par la liste de ce qu'il faut collecter. Elle est écrite dans `/var/lib/collect-all-advise-report/` du conteneur d'Odoo ; le module `rlq_update_report` (dépôt rlq-odoo-addons, 18.0.1.2.0 ou plus récent) l'affiche dans **RLQ > Sommaire des logs**.
+
+- **Mot de passe** : le même que `pve-security-audit.py --html-odoo-password` (fichier `ODOO_HTML_PASSWORD_FILE`, root seulement). Le changer avec l'un des programmes le change pour les deux. La page est chiffrée sur l'hôte et déchiffrée par le navigateur, en HTTPS. Sans mot de passe, elle n'est pas écrite.
+- `HTML_ODOO=yes` et `HTML_ODOO_LXC=N` dans la configuration écrivent la page à chaque collecte, minuteur compris.
+- Seules les archives de la collecte en cours sont lues. Les familles d'attaques sont celles de `attack-daily-report.py`.
+- « Aucun signe de réussite » décrit les données reçues, ce n'est pas une preuve d'absence.
+
+Pour relire d'anciennes archives, sans Odoo :
+
+```bash
+python3 -I /opt/rlq-admin-tools/apps/_log_summary.py --from "2026-12-12 00:00:00" --to "2026-12-19 10:00:00" \
+    --lxc-logs HOTE.2026-12-19.lxc-logs.tar.xz --evidence HOTE.2026-12-19.sqli-evidence.tar.xz --output sommaire.html
+```
+
 ## Planification quotidienne
 
 ```bash
@@ -80,6 +110,9 @@ Options (triées par ordre alphabétique) :
   --days N                     fenêtre d'analyse en jours, de 1 à 366 (défaut 2)
   --dest DIR                   dossier des rapports et de l'archive
   -h, --help                   affiche cette aide et quitte
+  --html-odoo                  sommaire des journaux (attaques, données manquantes, conseils) en page HTML dans Odoo : menu RLQ > Sommaire des logs
+  --html-odoo-lxc N            numéro du conteneur LXC d'Odoo qui reçoit la page ; active --html-odoo
+  --html-odoo-password         crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte
   --install-timer              installe le service et le minuteur systemd (quotidien, root)
   --lang fr|en                 langue des messages et des rapports
   --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels
@@ -91,8 +124,10 @@ Options (triées par ordre alphabétique) :
   --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/
   --no-lxc-logs                pas de copie des journaux des conteneurs LXC
   --no-security                pas de vérification des mises à jour de sécurité
+  --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte
   --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
   --no-sync                    ne propose pas de mettre à jour la suite dans les invités
+  --no-vm-logs                 pas de copie des journaux des machines virtuelles
   --program PATH               app-log-live.py sur les machines
   --report-err                 rapport d'erreurs à copier-coller à la fin
   --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut)
@@ -104,6 +139,7 @@ Options (triées par ordre alphabétique) :
   --uninstall-timer               supprime le minuteur systemd (root)
   -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités
   --version                    affiche la version et quitte
+  --vm-logs                    journaux des machines virtuelles en marche (--name), copiés tels quels par ssh (défaut)
 
 Configuration : /etc/default/collect-all-advise.conf, puis ~/.collect-all-advise.conf (le dernier l'emporte).
 ```

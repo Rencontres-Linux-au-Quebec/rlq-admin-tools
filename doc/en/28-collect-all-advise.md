@@ -15,6 +15,8 @@ Gathers, over a day (or more), the reports of the nginx-tools programs and the u
 - [Getting started](#getting-started)
 - [Analysis window](#analysis-window)
 - [Verdict of the SQL injection evidence](#verdict-of-the-sql-injection-evidence)
+- [Logs of the virtual machines and system state](#logs-of-the-virtual-machines-and-system-state)
+- [Log summary in Odoo (--html-odoo)](#log-summary-in-odoo---html-odoo)
 - [Daily scheduling](#daily-scheduling)
 - [All options](#all-options)
 
@@ -56,6 +58,34 @@ Limits:
 - The nginx logs hold neither the content of the answers nor their duration: a blind injection (`pg_sleep`) or an extraction that does not change the size of the page leaves no evidence in these logs. A counted 200 remains a suspicion to check in `nginx-injections.txt`.
 - A long window (`--days 120`) mixes months of logs: prefer a window of a few days around the attack (`--sqli-from`, `--sqli-to`).
 
+## Logs of the virtual machines and system state
+
+- `--vm-logs` (default) copies the logs of **every running VM** whose name matches `--name` (`.*` for all), through `ssh` (`SSH_USER`, sudo without a password), into `/var/lib/collect-all-advise/HOST.YYYY-MM-DD.vm-logs.tar.xz`. Only the files written in the last `VM_LOG_DAYS` days (30) are taken. `VM_HOST_<VMID>` and `VM_PORT_<VMID>` give the address and the port when the guest agent is not enough. A VM that cannot be reached is reported with its cause; the collection goes on.
+- `SECURITY_LOG_PATHS` adds, for the LXC containers and the VMs, what tells an intrusion: fail2ban, SSH logins, sudo, installed packages, auditd, AIDE and the ban history. It is a key of its own: a configuration written before version 1.45 keeps its `LXC_LOG_PATHS` and still gets these logs.
+- `SNAPSHOT=yes` adds a folder `snapshot/` per machine and for the host: firewall, fail2ban, ports, processes (without their arguments), accounts and fingerprints of the SSH keys, journals of SSH, sudo and the application for the period. Read-only.
+- These archives are **not anonymised**: root only, and the account that ran sudo.
+
+## Log summary in Odoo (--html-odoo)
+
+```bash
+sudo collect-all-advise.sh --html-odoo-password              # once: password of the pages
+sudo collect-all-advise.sh --days 7 --html-odoo-lxc 105      # collection, then the HTML page in the container 105
+```
+
+The page answers three questions: were there attacks, did one succeed, and was enough information kept to tell? It ends with the list of what to collect. It is written in `/var/lib/collect-all-advise-report/` of the container of Odoo; the module `rlq_update_report` (repository rlq-odoo-addons, 18.0.1.2.0 or later) shows it in **RLQ > Log summary**.
+
+- **Password**: the one of `pve-security-audit.py --html-odoo-password` (file `ODOO_HTML_PASSWORD_FILE`, root only). Changing it with one program changes it for both. The page is encrypted on the host and decrypted by the browser, over HTTPS. Without a password it is not written.
+- `HTML_ODOO=yes` and `HTML_ODOO_LXC=N` in the configuration write the page at every collection, timer included.
+- Only the archives of the current collection are read. The attack families are those of `attack-daily-report.py`.
+- "No sign of success" describes the data received, it is no proof of absence.
+
+To read older archives again, without Odoo:
+
+```bash
+python3 -I /opt/rlq-admin-tools/apps/_log_summary.py --lang en --from "2026-12-12 00:00:00" --to "2026-12-19 10:00:00" \
+    --lxc-logs HOST.2026-12-19.lxc-logs.tar.xz --evidence HOST.2026-12-19.sqli-evidence.tar.xz --output summary.html
+```
+
 ## Daily scheduling
 
 ```bash
@@ -80,6 +110,9 @@ Options (triées par ordre alphabétique) :
   --days N                     fenêtre d'analyse en jours, de 1 à 366 (défaut 2)
   --dest DIR                   dossier des rapports et de l'archive
   -h, --help                   affiche cette aide et quitte
+  --html-odoo                  sommaire des journaux (attaques, données manquantes, conseils) en page HTML dans Odoo : menu RLQ > Sommaire des logs
+  --html-odoo-lxc N            numéro du conteneur LXC d'Odoo qui reçoit la page ; active --html-odoo
+  --html-odoo-password         crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte
   --install-timer              installe le service et le minuteur systemd (quotidien, root)
   --lang fr|en                 langue des messages et des rapports
   --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels
@@ -91,8 +124,10 @@ Options (triées par ordre alphabétique) :
   --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/
   --no-lxc-logs                pas de copie des journaux des conteneurs LXC
   --no-security                pas de vérification des mises à jour de sécurité
+  --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte
   --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
   --no-sync                    ne propose pas de mettre à jour la suite dans les invités
+  --no-vm-logs                 pas de copie des journaux des machines virtuelles
   --program PATH               app-log-live.py sur les machines
   --report-err                 rapport d'erreurs à copier-coller à la fin
   --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut)
@@ -104,6 +139,7 @@ Options (triées par ordre alphabétique) :
   --uninstall-timer               supprime le minuteur systemd (root)
   -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités
   --version                    affiche la version et quitte
+  --vm-logs                    journaux des machines virtuelles en marche (--name), copiés tels quels par ssh (défaut)
 
 Configuration : /etc/default/collect-all-advise.conf, puis ~/.collect-all-advise.conf (le dernier l'emporte).
 ```

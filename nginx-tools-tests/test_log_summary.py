@@ -1,0 +1,291 @@
+"""apps/_log_summary.py and the VM logs, the snapshot and --html-odoo of collect-all-advise.sh (pct, qm and ssh mocked, no real log read)."""
+import datetime as dt
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+ENVIRONNEMENT = "commun"
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROG = os.path.join(ROOT, "collect-all-advise.sh")
+SUMMARY = os.path.join(ROOT, "apps", "_log_summary.py")
+PASSWORD = "Essai-Mot2Passe"
+DAY = "19/Dec/2026:09:%02d:00 -0500"
+UA = '"-" "Mozilla/5.0" host="example.org" rl=1 rt=0.1 urt="0.1" us=%s'
+
+
+def line(ip, request, status, us="200", minute=0):
+    return '%s - - [%s] "%s" %s 100 %s\n' % (ip, DAY % minute, request, status, UA % us)
+
+
+def archive(path, files):
+    with tarfile.open(path, "w:xz") as tar:
+        for name, text in files.items():
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size, info.mtime = len(data), dt.datetime(2026, 12, 19, 15, 0, tzinfo=dt.timezone.utc).timestamp()
+            tar.addfile(info, io.BytesIO(data))
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="test-rlq-log-summary-")
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        self.out = os.path.join(self.d, "page.html")
+        self.env = dict(os.environ, TZ="America/Toronto", NGINX_TOOLS_TESTS="1")
+
+    def summary(self, *options, files=None, evidence=None, lang="fr", vm=None):
+        arguments = [sys.executable, "-I", SUMMARY, "--host-name", "pve", "--from", "2026-12-18 00:00:00", "--to", "2026-12-19 12:00:00", "--lang", lang]
+        for option, content in (("--lxc-logs", files), ("--evidence", evidence), ("--vm-logs", vm)):
+            if content:
+                path = os.path.join(self.d, option.strip("-") + ".tar.xz")
+                archive(path, content)
+                arguments += [option, path]
+        if "--odoo-lxc" not in options:
+            arguments += ["--output", self.out]
+        return subprocess.run(arguments + list(options), capture_output=True, text=True, env=self.env, timeout=120)
+
+    def page(self, *options, **content):
+        done = self.summary(*options, **content)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(self.out, encoding="utf-8") as f:
+            return f.read()
+
+
+class LogSummary(Base):
+    LOG = "101-web-odoo/var/log/nginx/site-access.log"
+
+    def verdict(self, page):
+        meta = re.search(r'name="rlq-update-report" content="([^"]*)"', page)[1].replace("&quot;", '"')
+        return json.loads(meta)["verdict"]
+
+    def test_injection_without_success(self):
+        page = self.page(files={"./" + self.LOG: line("198.51.100.7", "GET /a?x=1%27%20AND%201=1 HTTP/1.1", 200)},
+                         evidence={"101-web-odoo/verdict.txt": "# x\nVERDICT=AUCUN\nCRITERE3_STABLE=1\n"})
+        self.assertEqual(self.verdict(page), "attack")
+        self.assertIn("1 requête d'injection SQL depuis 1 adresse", page.replace("&#x27;", "'"))
+        self.assertIn("aucune trace de réussite", page)
+        self.assertNotIn("signes de réussite à vérifier", page)
+
+    def test_sensitive_file_served_is_critical(self):
+        page = self.page(files={self.LOG: line("198.51.100.7", "GET /.env HTTP/1.1", 200)})
+        self.assertEqual(self.verdict(page), "critical")
+        self.assertIn("Fichier sensible servi", page)
+
+    def test_confirmed_injection_is_critical(self):
+        page = self.page(files={self.LOG: line("198.51.100.7", "GET / HTTP/1.1", 200)},
+                         evidence={"101-web-odoo/verdict.txt": "VERDICT=REEL\nCRITERE1=1\nCRITERE2=0\nCRITERE3=0\n"})
+        self.assertEqual(self.verdict(page), "critical")
+
+    def test_own_and_local_requests_are_not_attacks(self):
+        page = self.page(files={self.LOG: line("127.0.0.1", "GET /.env HTTP/1.1", 404) + line("203.0.113.5", "GET /.env HTTP/1.1", 404),
+                                "101-web-odoo/var/lib/app-log-live/ip-externe.txt": "203.0.113.5\n"})
+        self.assertEqual(self.verdict(page), "ok")
+
+    def test_outside_the_period_ignored(self):
+        old = line("198.51.100.7", "GET /.env HTTP/1.1", 200).replace("19/Dec", "10/Dec")
+        self.assertEqual(self.verdict(self.page(files={self.LOG: old})), "ok")
+
+    def test_content_of_the_logs_is_escaped(self):
+        page = self.page(files={self.LOG: line("198.51.100.7", "GET /<script>alert(1)</script> HTTP/1.1", 200)})
+        self.assertNotIn("<script>", page)
+        self.assertIn("&lt;script&gt;", page)
+
+    def test_looping_browser_is_not_scraping(self):
+        page = self.page(files={self.LOG: line("198.51.100.7", "POST /web/loop HTTP/1.1", 200) * 3100})
+        self.assertIn("Boucle d&#x27;un navigateur", page)
+        self.assertEqual(self.verdict(page), "ok")
+
+    def test_missing_sources_and_machines_listed(self):
+        page = self.page("--expect", "vm:430:bbb-prod:Connexion refusée.", files={self.LOG: line("198.51.100.7", "GET / HTTP/1.1", 200)})
+        self.assertIn("VM 430 bbb-prod", page)
+        self.assertIn("Aucun journal reçu. Connexion refusée.", page)
+        self.assertIn("Données insuffisantes", page)
+
+    def test_ssh_counted_once_and_firewall_off(self):
+        ssh = "2026-12-19T08:00:0%d-05:00 vm sshd[1]: Failed password for root from 198.51.100.9 port 1 ssh2\n"
+        auth = "Dec 19 08:00:0%d vm sshd[1]: Failed password for root from 198.51.100.9 port 1 ssh2\n"
+        page = self.page(vm={"430-bbb/snapshot/journal-ssh.txt": ssh % 1 + ssh % 2, "430-bbb/var/log/auth.log": auth % 1,
+                             "430-bbb/snapshot/firewall.txt": "*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n"}, lang="en")
+        self.assertIn("2 failures from 1 address", page)
+        self.assertIn("Firewall off", page)
+
+    def test_damaged_archive_reported(self):
+        path = os.path.join(self.d, "bad.tar.xz")
+        with open(path, "wb") as f:
+            f.write(b"nothing")
+        done = self.summary("--lxc-logs", path)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("archive illisible", done.stderr)
+        self.assertFalse(os.path.exists(self.out))
+
+
+PCT = """#!/bin/bash
+case "$1" in
+    list) printf 'VMID       Status     Lock         Name\\n101        running                 web-odoo\\n' ;;
+    exec) while [[ "$1" != "--" ]]; do shift; done; shift; exec "$@" ;;
+    push) cp "$3" "$4" ;;
+    pull) cp "$3" "$4" ;;
+esac
+"""
+QM = """#!/bin/bash
+if [[ "$1" == guest ]]; then exit 1; fi
+printf 'VMID NAME STATUS MEM BOOTDISK PID\\n430 bbb-prod running 1 1 1\\n431 bbb-dev running 1 1 1\\n432 bbb-off stopped 1 1 0\\n433 windows running 1 1 1\\n'
+"""
+SSH = """#!/bin/bash
+while [[ "$1" == -* ]]; do if [[ "$1" == "-o" || "$1" == "-p" ]]; then shift; fi; shift; done
+if [[ -n "${SSH_FAIL:-}" ]]; then echo "$SSH_FAIL" >&2; exit 255; fi
+shift; exec bash -c "$1"
+"""
+SUDO = "#!/bin/bash\nexec \"$@\"\n"
+APP = """#!/bin/bash
+if [[ "$1" == "--version" ]]; then echo "app-log-live.py v1.200.20261101.000000"; exit 0; fi
+while [[ $# -gt 0 ]]; do if [[ "$1" == "--export-ai" ]]; then echo x > "$2"; fi; shift; done
+"""
+
+
+class Collect(Base):
+    def setUp(self):
+        super().setUp()
+        binaries = os.path.join(self.d, "bin")
+        os.makedirs(binaries)
+        for name, text in (("pct", PCT), ("qm", QM), ("ssh", SSH), ("sudo", SUDO), ("app-log-live.py", APP), ("getent", "#!/bin/bash\nexit 2\n"),
+                           ("iptables-save", "#!/bin/bash\necho ':INPUT DROP [0:0]'\n")):
+            path = os.path.join(binaries, name)
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        self.logs = os.path.join(self.d, "guest")
+        os.makedirs(self.logs)
+        now = dt.datetime.now(dt.timezone.utc).strftime("%d/%b/%Y:%H:%M:%S +0000")
+        for name in ("x-access.log", "old-access.log", ".fail2ban_file_0.123"):
+            with open(os.path.join(self.logs, name), "w") as f:
+                f.write('198.51.100.7 - - [%s] "GET /.git/config HTTP/1.1" 404 1 "-" "x" us=-\n' % now)
+        os.utime(os.path.join(self.logs, "old-access.log"), (1, 1))
+        etc = os.path.join(self.d, "etc")
+        os.makedirs(etc)
+        self.var = os.path.join(self.d, "var")
+        self.log = os.path.join(self.d, "host", "log")
+        os.makedirs(self.log)
+        absent = os.path.join(self.d, "absent")
+        self.env.update(PATH=binaries + os.pathsep + os.environ["PATH"], HOME=self.d, SUDO_USER="", LANG="fr_CA.UTF-8", COLLECT_NO_PROMPT="1",
+                        NGINX_TOOLS_ETC_DEFAULT=etc, NGINX_TOOLS_VAR_ROOT=self.var, NGINX_TOOLS_LOG_ROOT=self.log, NGINX_TOOLS_LXC_LOG_PATHS=absent,
+                        NGINX_TOOLS_SECURITY_LOG_PATHS=self.logs, NGINX_TOOLS_VM_LOG_PATHS=absent, NGINX_TOOLS_SQLI_NGINX_LOGS=absent,
+                        NGINX_TOOLS_ODOO_SQL_MAINT=absent, NGINX_TOOLS_ATTACK_PROGRAM=absent)
+        for name in ("LC_ALL", "LC_MESSAGES", "LANGUAGE"):
+            self.env.pop(name, None)
+
+    def collect(self, *options, config="VM_HOST_430=10.0.0.43\n"):
+        path = os.path.join(self.d, "c.conf")
+        with open(path, "w") as f:
+            f.write("SECURITY=no\nSYNC=no\nSQLI_EVIDENCE=no\n" + config)
+        return subprocess.run(["bash", PROG, "-c", path, "--program", os.path.join(self.d, "bin", "app-log-live.py"), "--dest", os.path.join(self.d, "dest"),
+                               *options], capture_output=True, text=True, env=self.env, timeout=120)
+
+    def names(self, kind):
+        folder = os.path.join(self.var, "collect-all-advise")
+        found = [n for n in os.listdir(folder) if n.endswith(".%s.tar.xz" % kind)]
+        self.assertEqual(len(found), 1, os.listdir(folder))
+        with tarfile.open(os.path.join(folder, found[0])) as tar:
+            return [re.sub(r"^\./", "", m.name) for m in tar.getmembers() if m.isfile()]
+
+    def test_logs_of_the_chosen_vms(self):
+        done = self.collect()
+        names = self.names("vm-logs")
+        self.assertIn("430-bbb-prod" + self.logs + "/x-access.log", names)
+        self.assertIn("430-bbb-prod/snapshot/firewall.txt", names)
+        self.assertFalse([n for n in names if "old-access" in n or "fail2ban_file" in n or n.startswith(("432", "433"))], names)
+        self.assertNotIn("windows", done.stdout)                  # outside --name: no connection
+        self.assertIn("VM 431 bbb-dev : pas de journaux, adresse introuvable", done.stdout)
+        self.assertFalse([n for n in self.names("lxc-logs") if "fail2ban_file" in n])
+        self.assertIn("snapshot/firewall.txt", self.names("logs"))
+        self.assertEqual([n for n in os.listdir(os.path.join(self.var, "collect-all-advise")) if not n.endswith(".tar.xz")], [])
+
+    def test_no_vm_logs_no_snapshot(self):
+        self.assertEqual(self.collect("--no-vm-logs", "--no-snapshot", "--name", "odoo").returncode, 0)
+        files = os.listdir(os.path.join(self.var, "collect-all-advise"))
+        self.assertFalse([n for n in files if "vm-logs" in n])
+        self.assertFalse([n for n in self.names("lxc-logs") if "snapshot" in n])
+
+    def test_ssh_refused_reported_with_its_cause(self):
+        self.env["SSH_FAIL"] = "Permission denied (publickey)."
+        done = self.collect("--name", "bbb-prod")
+        self.assertIn("VM 430 bbb-prod : pas de journaux, ssh ou sudo refusé", done.stdout)
+        self.assertIn("authorized_keys", done.stdout)
+
+    def test_html_odoo_needs_a_container(self):
+        done = self.collect("--html-odoo")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("--html-odoo-lxc N", done.stderr)
+        self.assertEqual(self.collect("--html-odoo-lxc", "1;x").returncode, 2)
+
+    def test_html_odoo_without_password_writes_nothing(self):
+        done = self.collect("--html-odoo-lxc", "101", config="ODOO_HTML_PASSWORD_FILE=%s/none\n" % self.d)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("aucun mot de passe", done.stderr)
+
+
+@unittest.skipUnless(shutil.which("getent") and os.geteuid() == 0, "root needed: the page is given to a group")
+class Publish(Base):
+    """The page written in a "container" (fake pct, folder moved to the temporary folder), then decrypted as the browser does."""
+
+    def test_page_encrypted_with_the_shared_password(self):
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        except ImportError:
+            self.skipTest("python3-cryptography missing")
+        import base64
+        import hashlib
+        binaries, folder = os.path.join(self.d, "bin"), os.path.join(self.d, "ct")
+        os.makedirs(binaries)
+        with open(os.path.join(binaries, "pct"), "w") as f:
+            f.write(PCT)
+        os.chmod(os.path.join(binaries, "pct"), 0o755)
+        self.env["PATH"] = binaries + os.pathsep + os.environ["PATH"]
+        suite = os.path.join(self.d, "suite")
+        os.makedirs(os.path.join(suite, "apps"))
+        for name in os.listdir(os.path.join(ROOT, "apps")):
+            if name.startswith("_") and name.endswith(".py"):
+                shutil.copy(os.path.join(ROOT, "apps", name), os.path.join(suite, "apps"))
+        for name in ("attack-daily-report.py", "apps/_log_summary.py", "pve-security-audit.py"):
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                text = f.read().replace("/var/lib/collect-all-advise-report", folder)
+            with open(os.path.join(suite, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        secret = os.path.join(self.d, "password")
+        with open(secret, "w") as f:
+            f.write(PASSWORD + "\n")
+        logs = os.path.join(self.d, "l.tar.xz")
+        archive(logs, {LogSummary.LOG: line("198.51.100.7", "GET /.env HTTP/1.1", 404)})
+        command = [sys.executable, "-I", os.path.join(suite, "apps", "_log_summary.py"), "--host-name", "pve.example.org", "--from", "2026-12-18 00:00:00",
+                   "--to", "2026-12-19 12:00:00", "--lxc-logs", logs, "--odoo-lxc", "101", "--group", "root", "--password-file", secret]
+        os.chmod(secret, 0o644)
+        self.assertIn("chmod 600", subprocess.run(command, capture_output=True, text=True, env=self.env).stderr)
+        self.assertFalse(os.path.exists(folder))
+        os.chmod(secret, 0o600)
+        done = subprocess.run(command, capture_output=True, text=True, env=self.env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        files = os.listdir(folder)
+        self.assertEqual(len(files), 1)
+        self.assertRegex(files[0], r"^collect-all-advise-pve-\d{8}-\d{6}\.html$")
+        path = os.path.join(folder, files[0])
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+        with open(path, encoding="utf-8") as f:
+            page = f.read()
+        self.assertNotIn("198.51.100.7", page)
+        self.assertNotIn(PASSWORD, page)
+        data = json.loads(re.search(r'id="data">(.*?)</script>', page)[1])
+        raw = {k: base64.b64decode(data[k]) for k in ("salt", "nonce", "content")}
+        key = hashlib.pbkdf2_hmac("sha256", PASSWORD.encode(), raw["salt"], data["iterations"], dklen=32)
+        self.assertIn("198.51.100.7", AESGCM(key).decrypt(raw["nonce"], raw["content"], None).decode())
+
+
+if __name__ == "__main__":
+    unittest.main()

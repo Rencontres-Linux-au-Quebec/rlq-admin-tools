@@ -126,6 +126,8 @@ class CollectAllAdvise(unittest.TestCase):
         self.env["NGINX_TOOLS_VAR_ROOT"] = os.path.join(self.d, "var-default")   # never the real /var/lib
         self.env["NGINX_TOOLS_LXC_LOG_PATHS"] = os.path.join(self.d, "ct-absent")   # no real log of this machine in the containers
         self.env["NGINX_TOOLS_SQLI_NGINX_LOGS"] = os.path.join(self.d, "ct-absent")   # no real nginx log of this machine
+        self.env["NGINX_TOOLS_SECURITY_LOG_PATHS"] = os.path.join(self.d, "ct-absent")   # 1.45: no real fail2ban or SSH log of this machine
+        self.env["NGINX_TOOLS_SNAPSHOT"] = "no"        # 1.45: no state of this machine (firewall, accounts, journals)
         self.env["NGINX_TOOLS_ODOO_SQL_MAINT"] = os.path.join(self.d, "ct-absent")    # no odoo-sql-maint: no Odoo container
         self.env["SUDO_USER"] = ""                     # the default folder is the home of the current user
         self.env["HOME"] = self.d
@@ -379,6 +381,8 @@ class CollectAllAdvise(unittest.TestCase):
         with open(log, "w") as f:
             f.write("".join(ligne + "\n" for ligne in nginx_lignes))
         self.env["NGINX_TOOLS_SQLI_NGINX_LOGS"] = log
+        self.env["NGINX_TOOLS_SECURITY_LOG_PATHS"] = os.path.join(self.d, "ct-absent")   # 1.45: no real fail2ban or SSH log of this machine
+        self.env["NGINX_TOOLS_SNAPSHOT"] = "no"        # 1.45: no state of this machine (firewall, accounts, journals)
         local = datetime.datetime.now()
         # 1.20: the Odoo OS user of the test machine (the fake pct runs commands here)
         return ("ODOO_SQL_MAINT=%s\nSQLI_FROM=%s\nSQLI_TO=%s\nSQLI_ODOO_USER=%s\n" % (

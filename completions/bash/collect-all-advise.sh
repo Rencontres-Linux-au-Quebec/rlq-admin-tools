@@ -7,11 +7,11 @@ _rlq_collect_all_advise_sh() {
         --config|--program)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --days|--dest|--name|--sqli-from|--sqli-to|--ssh-user|--theme)
+        --days|--dest|--html-odoo-lxc|--name|--sqli-from|--sqli-to|--ssh-user|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --attack-report --changelog --config --config-merge --days --dest --install-timer --lang --lxc-logs --menu --name --no-anonymize --no-archive --no-attack-report --no-logs --no-lxc-logs --no-security --no-sqli-evidence --no-sync --program --report-err --sqli-evidence --sqli-from --sqli-to --ssh-user --sync --theme --uninstall-timer --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --attack-report --changelog --config --config-merge --days --dest --html-odoo --html-odoo-lxc --html-odoo-password --install-timer --lang --lxc-logs --menu --name --no-anonymize --no-archive --no-attack-report --no-logs --no-lxc-logs --no-security --no-snapshot --no-sqli-evidence --no-sync --no-vm-logs --program --report-err --sqli-evidence --sqli-from --sqli-to --ssh-user --sync --theme --uninstall-timer --verbose --version --vm-logs -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi
