@@ -76,6 +76,7 @@ The program prints the files it reads on the first line of its report ("Configur
 * `MAIL_TO` (recipient, empty: no e-mail), `EMAIL_POLICY` (`always`, or `issues` to mail only when an update is recommended or a target is unreachable).
 * `SEVERITY_MIN` (`high` by default), `WINDOW_DAYS` (90 by default, 1 to 120), `WATCH_KEYWORDS` (comma-separated).
 * `APT_REFRESH` (`yes` by default: `apt-get update` before the simulation), `CACHE_TTL_HOURS` (6 by default, for the vulnerability databases and the GitHub and NVD answers).
+* `HTML_ODOO` (`no` by default) and `HTML_ODOO_LXC` (container of Odoo): HTML page in Odoo; `ODOO_HTML_GROUP` (empty: found), `ODOO_HTML_KEEP` (60).
 * `EXCLUDE` (VMIDs left out of the audit, separated by commas or spaces).
 * `NEEDRESTART_INSTALL` (`yes` by default), `RESTART_PROMPT` (`yes`: question after the report), `RESTART_EXCLUDE` (services never restarted, besides the sessions, LXC, VMs and dbus).
 * `DOCKER_BACKUP_DIR` (`/var/backups/pve-security-audit/docker` on each machine), `DOCKER_AUTO_ROLLBACK` (`yes`), `DOCKER_HEALTH_WAIT` (120 seconds, 10 to 1800), `DOCKER_PROJECTS` (empty: every project).
@@ -135,6 +136,30 @@ The program is designed for a root cron task. `--quiet` prints one line (verdict
 ```
 
 To receive the report by e-mail, set `MAIL_TO` and `EMAIL_POLICY=issues` so that only the runs that need attention send a message.
+
+## Report in Odoo (--html-odoo)
+
+```bash
+pve-security-audit.py --html-odoo --html-odoo-lxc 101     # audit, then HTML page in the LXC container 101
+```
+
+`--html-odoo` also writes the result as an HTML page in the LXC container of Odoo, whose number is given by `--html-odoo-lxc N` (or `HTML_ODOO_LXC=N`). The page goes to `/var/lib/pve-security-audit-report/` **of the container**, named `pve-security-audit-HOST-YYYYMMDD-HHMMSS.html`. The module `rlq_update_report` (repository rlq-odoo-addons) shows it in Odoo: menu **RLQ > Update**, for administrators only.
+
+* The page holds the verdict, a table with one row per machine, then the full report in colour, section by section. It loads nothing from the Internet; its only script is the one that decrypts it (see "Password" below).
+* The folder belongs to root with the group of the account that runs Odoo (mode 750, files 640): Odoo reads the pages, it cannot change them. The group is found from the process of Odoo; `ODOO_HTML_GROUP` sets it.
+* The last `ODOO_HTML_KEEP` pages (60 by default) of each Proxmox host are kept.
+* `--html-odoo-lxc N` turns `--html-odoo` on. With `HTML_ODOO=yes` and `HTML_ODOO_LXC=N` in the configuration, every audit (cron included) writes the page.
+* When the container is stopped or the copy fails, the report gives a warning; the audit and its exit code do not change.
+* The page shows the state at the time of the audit: the services restarted afterwards, after the question, are not in it. The operations without an audit (`--full-upgrade`, `--bbb-update`, `--docker-rollback list`) write no page.
+
+**Password.** The pages are encrypted on the Proxmox host (AES-256-GCM, key derived from the password by PBKDF2-SHA256) and decrypted by the browser. Odoo receives neither the report in clear nor the password: only the date, the host name and the program version stay readable.
+
+* At the first `--html-odoo` on a terminal, the program asks to choose the password (at least 12 characters, with lower case, upper case, digit and special character). `--html-odoo-password` changes it later. **Create it before running the audit from cron**: without a password, the page is not written and the report gives a warning.
+* It is kept in `/etc/pve-security-audit/html-odoo.password` on the Proxmox host (key `ODOO_HTML_PASSWORD_FILE`, readable by root only).
+* In Odoo, it is asked when the first report is opened, then kept in memory until the tab is reloaded or closed. Odoo must be opened over HTTPS.
+* A change of password concerns the next pages only: the pages already written open with the former one.
+* Limit: an attacker with full control of Odoo could change the page and capture the password when somebody types it.
+* `ODOO_HTML_PROTECT=no` writes pages in clear.
 
 ## Reports and cache
 
@@ -221,6 +246,19 @@ Options:
                         time, stops at the first error; never the host; checks the disk space
                         first; asks for confirmation (--yes without terminal)
   -h, --help            Affiche cette aide / Show this help
+  --html-odoo           Écrit aussi le résultat en page HTML dans le conteneur LXC d'Odoo (--html-
+                        odoo-lxc N), dossier /var/lib/pve-security-audit-report : menu RLQ > Mise
+                        à jour d'Odoo, module rlq_update_report (clé HTML_ODOO) / Also write the
+                        result as an HTML page in the LXC container of Odoo (--html-odoo-lxc N),
+                        folder /var/lib/pve-security-audit-report: menu RLQ > Update of Odoo,
+                        module rlq_update_report (key HTML_ODOO)
+  --html-odoo-lxc N     Numéro (VMID) du conteneur LXC d'Odoo qui reçoit la page ; active --html-
+                        odoo (clé HTML_ODOO_LXC) / Number (VMID) of the LXC container of Odoo that
+                        receives the page; turns --html-odoo on (key HTML_ODOO_LXC)
+  --html-odoo-password  Crée ou change le mot de passe demandé pour ouvrir les pages HTML (--html-
+                        odoo), puis quitte ; terminal requis (clé ODOO_HTML_PASSWORD_FILE) / Set
+                        or change the password asked to open the HTML pages (--html-odoo), then
+                        exit; terminal required (key ODOO_HTML_PASSWORD_FILE)
   --lang, --language LANG
                         Langue des messages : fr, en ou both (--language : ancien nom, toujours
                         accepté) / Message language: fr, en or both (--language: former name,
