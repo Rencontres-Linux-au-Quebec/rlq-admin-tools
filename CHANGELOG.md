@@ -12592,6 +12592,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.179.20261220.145244 - Temporary files of an interrupted run removed at start
+
+- Title: the temporary files that a killed run leaves in the state folder are removed at the next start.
+- Reason: the collection of 2026-12-19 (collect-all-advise.sh) held 696 MB of .fail2ban_file_* and .fail2ban_part.* files in the state folder of the PROD container; the administrator asked for a fix.
+- Changes: nginx-log-audit.sh: new function purger_temporaires_orphelins(), called once after the state folder is created; lang/nginx-log-audit.en.po: its message; nginx-tools-tests/test_stale_tmp_files.py (new).
+- Bugs fixed: symptom: .fail2ban_file_N.PID files of 558 MB and older .fail2ban_part.PID files stayed in STATE_DIR for weeks. Diagnosis: these files are removed by the EXIT trap only, which does not run when the process is killed by SIGKILL (time limit of a service, out of memory); nothing removed them later. Fix: at start, every .fail2ban_* or .suspects.* file whose PID suffix is no running process, or older than 24 hours, is removed, with one line telling how many and their size.
+- Guards and edge cases: only files whose name ends with a process number are considered; files of a run in progress are kept (its PID is alive and the file is recent); the files of the current run are never touched; symbolic links are left alone; a file that cannot be removed is skipped without error; nothing is printed when nothing was removed.
+- Checks performed: test_stale_tmp_files.py (3 tests), ShellCheck, test_i18n.
+- Action required: none. The next run removes the files already left on PROD.
+
 ### 2.178.20261219.212758 - "y" accepted as a yes, questions fully translated
 
 - Title: every question shown as [y/N] accepts y and yes.
@@ -16038,6 +16048,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.3.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## apps/_odoo_db.py
+
+### 1.25.20261220.145244 - login_date read only when the column exists (Odoo 18)
+
+- Title: connexions_proches() no longer queries res_users.login_date on Odoo 18.
+- Reason: the collection of 2026-12-19 showed 600 PostgreSQL errors "column u.login_date does not exist" on PROD in one week, by the account postgres; the administrator asked for a fix.
+- Changes: apps/_odoo_db.py: connexions_proches() checks the column with _column_exists() before adding the source "dernière connexion"; nginx-tools-tests/test_odoo_db_login_date.py (new).
+- Bugs fixed: symptom: one SQL error in the PostgreSQL log at each nginx-log-audit.sh --investigate (via --correlate). Diagnosis: res_users.login_date is a stored column up to Odoo 17 only; Odoo 18 computes it from res_users_log, which the function already reads. Fix: the query is sent only when the column exists. The other error of the same log ("syntax error at or near AT", ir_cron) was already fixed in app-log-live.py: it came from an older version installed on the server.
+- Guards and edge cases: on Odoo 17 and earlier the source is kept; the result of Odoo 18 is unchanged (the query failed, its source was already skipped).
+- Checks performed: test_odoo_db_login_date.py (2 tests, PostgreSQL mocked), ruff.
+- Action required: update /opt/rlq-admin-tools on the Odoo containers (DEV, PROD).
 
 ### 1.23.20261031.180855 - --correlate: active Odoo accounts at given request times
 

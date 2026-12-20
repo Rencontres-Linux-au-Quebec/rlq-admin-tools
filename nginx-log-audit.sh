@@ -150,7 +150,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.178.20261219.212758"
+readonly SCRIPT_VERSION="2.179.20261220.145244"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2622,6 +2622,29 @@ fi
 if [[ -n "$PROFIL_CATCHALL" ]]; then CATCHALL_LOG="/var/log/nginx/$PROFIL_CATCHALL"; else CATCHALL_LOG=""; fi
 STATE_DIR="${NGINX_LOG_AUDIT_STATE_DIR:-$HOME/.local/state/nginx-log-audit}"
 mkdir -p "$STATE_DIR"
+# purger_temporaires_orphelins (2.179): the temporary files of the section [9] (.fail2ban_file_N.PID, .fail2ban_JAIL_merged.PID, older
+# .fail2ban_part.PID) and [10] (.suspects.PID) are removed by the EXIT trap only. A run killed by SIGKILL (time limit of a service, oom) left
+# them: 696 MB on PROD on 2026-12-19, copied into every collection. Removed here when their process is gone, or after 24 hours.
+purger_temporaires_orphelins() {
+    local f pid n=0 octets=0 taille
+    for f in "$STATE_DIR"/.fail2ban_* "$STATE_DIR"/.suspects.*; do
+        [[ -f "$f" && ! -L "$f" ]] || continue
+        pid="${f##*.}"
+        [[ "$pid" =~ ^[0-9]+$ ]] && (( pid != $$ )) || continue    # only the files named by a process number
+        if kill -0 "$pid" 2>/dev/null && [[ -z "$(find "$f" -maxdepth 0 -mmin +1440 2>/dev/null)" ]]; then
+            continue                                       # a run in progress
+        fi
+        taille=$(stat -c %s "$f" 2>/dev/null) || taille=0
+        if rm -f "$f" 2>/dev/null; then
+            n=$((n + 1)); octets=$((octets + taille))
+        fi
+    done
+    if (( n > 0 )); then
+        echo "Fichiers temporaires d'une exécution interrompue supprimés : $n ($((octets / 1048576)) Mo)"
+    fi
+    return 0
+}
+purger_temporaires_orphelins
 
 # 2.106: a profile pattern with a wildcard (YunoHost: one log per domain, "*-access.log", "*-error.log") was taken as a file
 # name ("ERREUR: impossible de lire /var/log/nginx/*-access.log"). The matching active logs are now read: ACCESS_LOG and
