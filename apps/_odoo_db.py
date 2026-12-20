@@ -28,7 +28,7 @@ import re
 import subprocess
 import sys
 
-__version__ = "1.24.22.20261115.172939"
+__version__ = "1.25.20261220.145244"
 # 1.20: PostgreSQL commands run as the postgres user: runuser under root, "sudo -n" otherwise (the account needs no root)
 POSTGRES_RUN = ["runuser", "-u", "postgres", "--"] if os.geteuid() == 0 else ["sudo", "-n", "-u", "postgres", "--"]
 
@@ -699,14 +699,18 @@ def connexions_proches(base, instants, marge=7200, delai=30):
         return (f"{colonne} BETWEEN (to_timestamp({debut}) AT TIME ZONE 'UTC') "
                 f"AND (to_timestamp({fin}) AT TIME ZONE 'UTC')")
 
-    sources = (
+    sources = [
         ("connexion (journal Odoo)", "SELECT u.login, p.name, to_char(l.create_date, 'YYYY-MM-DD HH24:MI:SS') FROM res_users_log l "
          "JOIN res_users u ON u.id = l.create_uid JOIN res_partner p ON p.id = u.partner_id WHERE " + fenetre("l.create_date")),
         ("dernière connexion", "SELECT u.login, p.name, to_char(u.login_date, 'YYYY-MM-DD HH24:MI:SS') FROM res_users u "
          "JOIN res_partner p ON p.id = u.partner_id WHERE " + fenetre("u.login_date")),
         ("activité (bus_presence)", "SELECT u.login, p.name, to_char(b.last_poll, 'YYYY-MM-DD HH24:MI:SS') FROM bus_presence b "
          "JOIN res_users u ON u.id = b.user_id JOIN res_partner p ON p.id = u.partner_id WHERE " + fenetre("b.last_poll")),
-    )
+    ]
+    # 1.25: res_users.login_date is a stored column up to Odoo 17 only; Odoo 18 computes it from res_users_log, already read above.
+    # Without this check every --correlate wrote "column u.login_date does not exist" in the PostgreSQL log (600 times in a week on PROD).
+    if not _column_exists(base, "res_users", "login_date"):
+        sources = [s for s in sources if s[0] != "dernière connexion"]
     resultats, lu = [], False
     for source, sql in sources:
         lignes = _requete(base, sql + " ORDER BY 3", delai)

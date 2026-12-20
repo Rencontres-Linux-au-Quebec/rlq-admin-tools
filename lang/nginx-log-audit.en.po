@@ -4154,3 +4154,6 @@ msgstr " Cloudflare bans? [y/N] "
 
 msgid "  Exempter "
 msgstr "  Exempt "
+
+msgid "Fichiers temporaires d'une exécution interrompue supprimés : "
+msgstr "Temporary files of an interrupted run removed: "
