@@ -20,6 +20,10 @@
 #DAYS=2
 # Dossier des rapports
 #DEST=
+# yes ou no (--html-odoo) : sommaire des journaux en page HTML dans Odoo (RLQ > Sommaire des logs) après chaque collecte
+#HTML_ODOO=no
+# Numéro (VMID) du conteneur LXC d'Odoo qui reçoit la page (--html-odoo-lxc N)
+#HTML_ODOO_LXC=
 # Langue des messages et des rapports (fr ou en)
 #LANGUAGE=fr
 # yes ou no (--no-logs) : journaux bruts de l'hôte, archivés dans /var/lib/collect-all-advise/
@@ -32,12 +36,24 @@
 #NAME_REGEX=bbb|odoo|yuno
 # Dossiers git du code Odoo, séparés par des espaces (vide : dossier de travail d'odoo-bin en marche)
 #ODOO_GIT_DIRS=
+# Groupe du conteneur qui peut lire les pages (vide : groupe du compte qui fait tourner Odoo)
+#ODOO_HTML_GROUP=
+# Pages HTML gardées par hôte Proxmox, de 1 à 1000
+#ODOO_HTML_KEEP=60
+# Fichier du mot de passe des pages, commun à pve-security-audit.py (--html-odoo-password le crée)
+#ODOO_HTML_PASSWORD_FILE=/etc/pve-security-audit/html-odoo.password
+# yes : pages chiffrées, mot de passe demandé ; no : pages en clair
+#ODOO_HTML_PROTECT=yes
 # odoo-sql-maint dans un conteneur Odoo
 #ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint.sh
 # app-log-live.py sur les machines
 #PROGRAM=/opt/rlq-admin-tools/app-log-live.py
 # yes ou no (--no-security) : mises à jour de sécurité en attente de l'hôte et des machines
 #SECURITY=yes
+# Journaux de sécurité copiés de chaque LXC et de chaque VM (fail2ban, SSH, sudo, paquets, auditd ; vide : liste par défaut)
+#SECURITY_LOG_PATHS=
+# yes ou no (--no-snapshot) : état de chaque machine et de l'hôte (pare-feu, ports, comptes, journaux SSH, sudo et application)
+#SNAPSHOT=yes
 # yes ou no (--no-sqli-evidence) : preuves d'injection SQL dans chaque conteneur Odoo, archive *.sqli-evidence.tar.xz
 #SQLI_EVIDENCE=yes
 # Fenêtre d'attaque, "AAAA-MM-JJ HH:MM:SS" en heure locale (vide : les derniers DAYS jours)
@@ -64,4 +80,10 @@
 # Minuteur quotidien (yes ou no) et son heure
 #TIMER=no
 #TIMER_TIME=03:30
+# yes ou no (--no-vm-logs) : journaux des machines virtuelles en marche (NAME_REGEX), par ssh, archive *.vm-logs.tar.xz
+#VM_LOGS=yes
+# Seulement les fichiers des VM écrits dans les N derniers jours, de 1 à 366
+#VM_LOG_DAYS=30
+# Chemins ou motifs cherchés dans chaque VM, séparés par des espaces (vide : liste par défaut du programme)
+#VM_LOG_PATHS=
 #   -v, --verbose  affiche chaque commande externe lancée (et chaque requête web pour les programmes Python)

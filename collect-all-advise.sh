@@ -27,6 +27,10 @@
 #   --days N                     analysis window in days, from 1 to 366 (default: 2)
 #   --dest DIR                   folder of the reports and of the archive (default: audit/collect-all-advise in the sudo user home)
 #   -h, --help                   show this help and exit
+#   --html-odoo                  also write the log summary (attacks, missing data, advice) as an HTML page in the LXC container of Odoo,
+#                                folder /var/lib/collect-all-advise-report: menu RLQ > Log summary, module rlq_update_report
+#   --html-odoo-lxc N            number (VMID) of the LXC container of Odoo that receives the page; turns --html-odoo on
+#   --html-odoo-password         set or change the password of the HTML pages (the one of pve-security-audit.py), then exit; terminal required
 #   --install-timer              install the systemd service and timer: run every day at TIMER_TIME (root)
 #   --lang fr|en                 language of the messages (default: LANGUAGE of the configuration file, then LC_ALL / LC_MESSAGES / LANG)
 #   --lxc-logs                   the logs of our programs of EVERY running LXC container, copied as they are (default; --no-lxc-logs: none)
@@ -37,8 +41,10 @@
 #   --no-logs                    no archive of the raw logs in /var/lib/collect-all-advise/
 #   --no-lxc-logs                no copy of the logs of the LXC containers
 #   --no-security                no check of the security updates
+#   --no-snapshot                no snapshot of the system state of the guests and of the host
 #   --no-sqli-evidence           no search of the SQL injection evidence in the Odoo containers
 #   --no-sync                    never offer to update the suite in the guests before the collection
+#   --no-vm-logs                 no copy of the logs of the virtual machines
 #   --program PATH               app-log-live.py on the guests (default: /opt/rlq-admin-tools/app-log-live.py)
 #   --uninstall-timer               disable and remove the systemd timer (root)
 #   --sqli-evidence              SQL injection evidence in EVERY running Odoo container (default; --no-sqli-evidence: none)
@@ -46,6 +52,7 @@
 #   --sqli-to "AAAA-MM-JJ HH:MM:SS"    end of the attack window, local time (default: now)
 #   --ssh-user USER              account used for the virtual machines; it needs sudo without a password (default: root)
 #   --sync                       update the suite in the guests that are behind, without a question (host-perf-audit.py --guest-sync)
+#   --vm-logs                    the logs of the running virtual machines (--name), copied as they are through ssh (default; --no-vm-logs: none)
 #   -v, --verbose                show each step and each command run in the guests (their address, exit codes)
 #   --version                    show the version and exit
 #
@@ -57,6 +64,19 @@
 #   ATTACK_PROGRAM=/opt/rlq-admin-tools/attack-daily-report.py   attack-daily-report.py in the guests
 #   ATTACK_REPORT=yes           yes or no (--no-attack-report): attack report with recommendations of each guest
 #                               (attack-advise-STAMP.md, through apps/_anonymiser.py of the guest with --anonymize)
+#   HTML_ODOO=no                yes or no (--html-odoo): log summary as an HTML page in the container HTML_ODOO_LXC after each collection
+#   HTML_ODOO_LXC=              number (VMID) of the LXC container of Odoo (--html-odoo-lxc N)
+#   ODOO_HTML_GROUP=            group of that container that may read the pages (empty: group of the account that runs Odoo)
+#   ODOO_HTML_KEEP=60           HTML pages kept per Proxmox host, from 1 to 1000
+#   ODOO_HTML_PASSWORD_FILE=/etc/pve-security-audit/html-odoo.password   password of the pages, shared with pve-security-audit.py
+#   ODOO_HTML_PROTECT=yes       yes: the pages are encrypted and ask for the password; no: pages in clear
+#   SECURITY_LOG_PATHS=...      fail2ban, SSH and sudo, packages, auditd, AIDE, bans: paths or globs copied from each LXC and each VM, with
+#                               LXC_LOG_PATHS or VM_LOG_PATHS
+#   SNAPSHOT=yes                yes or no (--no-snapshot): state of each guest and of the host (firewall, fail2ban, ports, accounts, journals
+#                               of SSH, sudo and the application) in the folder snapshot/ of the archives of the logs
+#   VM_LOGS=yes                 yes or no (--no-vm-logs): the logs of the running virtual machines (NAME_REGEX), through ssh, archive *.vm-logs.tar.xz
+#   VM_LOG_DAYS=30              only the log files of the VMs written in the last N days, from 1 to 366
+#   VM_LOG_PATHS=...            paths or globs looked for in each VM, separated by spaces
 #   LOGS=yes                    yes or no (--no-logs): raw logs of the host (nginx, fail2ban, Odoo, PostgreSQL) packed in /var/lib/collect-all-advise/
 #   LXC_LOGS=yes                yes or no (--no-lxc-logs): the logs of our programs (LXC_LOG_PATHS) of every running LXC container,
 #                               copied as they are (no anonymisation), packed in one archive *.lxc-logs.tar.xz
@@ -92,7 +112,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.44.20261217.083840"
+readonly SCRIPT_VERSION="1.45.20261220.113121"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -285,6 +305,24 @@ LOGS=yes
 LXC_LOGS=yes
 # paths or globs looked for in each LXC container, separated by spaces.
 LXC_LOG_PATHS=$LXC_LOG_PATHS_DEFAUT
+# fail2ban, SSH, sudo, packages, auditd, AIDE and bans, copied from each LXC and each VM with the other logs.
+SECURITY_LOG_PATHS=$SECURITY_LOG_PATHS_DEFAUT
+# yes: state of each guest and of the host (firewall, fail2ban, ports, accounts, journals of SSH, sudo and the application) in the archives; no: none.
+SNAPSHOT=yes
+# yes: the logs of the running virtual machines (NAME_REGEX) are copied through ssh (SSH_USER) into one root-only archive *.vm-logs.tar.xz; no: none.
+VM_LOGS=yes
+# only the files written in the last VM_LOG_DAYS days; paths or globs separated by spaces.
+VM_LOG_DAYS=30
+VM_LOG_PATHS=$VM_LOG_PATHS_DEFAUT
+# yes: after each collection, the log summary (attacks, missing data, advice) as an HTML page in the container HTML_ODOO_LXC of Odoo:
+# menu RLQ > Log summary, module rlq_update_report. Password: the one of pve-security-audit.py (--html-odoo-password).
+HTML_ODOO=no
+HTML_ODOO_LXC=
+# group of the container that may read the pages (empty: found), pages kept, password file, encryption of the pages.
+ODOO_HTML_GROUP=
+ODOO_HTML_KEEP=60
+ODOO_HTML_PASSWORD_FILE=/etc/pve-security-audit/html-odoo.password
+ODOO_HTML_PROTECT=yes
 # yes: evidence of an SQL injection (Odoo journal, injection requests of nginx, odoo-sql-maint.sh) in every running Odoo container, copied as they are
 # into one root-only archive *.sqli-evidence.tar.xz, with a verdict per container (HOST.AAAA-MM-JJ.sqli-verdict.txt); no: none.
 SQLI_EVIDENCE=yes
@@ -369,6 +407,9 @@ aide() {
 --days N                     fenêtre d'analyse en jours, de 1 à 366 (défaut 2) @@ analysis window in days, 1 to 366 (default 2)
 --dest DIR                   dossier des rapports et de l'archive @@ folder of the reports and of the archive
 -h, --help                   affiche cette aide et quitte @@ show this help and exit
+--html-odoo                  sommaire des journaux (attaques, données manquantes, conseils) en page HTML dans Odoo : menu RLQ > Sommaire des logs @@ log summary (attacks, missing data, advice) as an HTML page in Odoo: menu RLQ > Log summary
+--html-odoo-lxc N            numéro du conteneur LXC d'Odoo qui reçoit la page ; active --html-odoo @@ number of the LXC container of Odoo that receives the page; turns --html-odoo on
+--html-odoo-password         crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte @@ set or change the password of the pages, shared with pve-security-audit.py, then exit
 --install-timer              installe le service et le minuteur systemd (quotidien, root) @@ install the systemd service and timer (daily, root)
 --lang fr|en                 langue des messages et des rapports @@ language of the messages and the reports
 --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels @@ logs of our programs in EVERY running LXC container, copied as they are
@@ -380,8 +421,10 @@ aide() {
 --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/ @@ no archive of the raw logs in /var/lib/collect-all-advise/
 --no-lxc-logs                pas de copie des journaux des conteneurs LXC @@ no copy of the logs of the LXC containers
 --no-security                pas de vérification des mises à jour de sécurité @@ no check of the security updates
+--no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte @@ no system state (firewall, ports, accounts, SSH, sudo) of the guests and of the host
 --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo @@ no SQL injection evidence in the Odoo containers
 --no-sync                    ne propose pas de mettre à jour la suite dans les invités @@ never offer to update the suite in the guests
+--no-vm-logs                 pas de copie des journaux des machines virtuelles @@ no copy of the logs of the virtual machines
 --program PATH               app-log-live.py sur les machines @@ app-log-live.py on the guests
 --report-err                 rapport d'erreurs à copier-coller à la fin @@ error report to copy and paste at the end
 --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut) @@ SQL injection evidence in EVERY running Odoo container (default)
@@ -393,6 +436,7 @@ aide() {
 --uninstall-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
 -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités @@ show each step and each command run in the guests
 --version                    affiche la version et quitte @@ show the version and exit
+--vm-logs                    journaux des machines virtuelles en marche (--name), copiés tels quels par ssh (défaut) @@ logs of the running virtual machines (--name), copied as they are through ssh (default)
 EOF
     echo
     printf '%s\n' "$(t "Configuration : /etc/default/collect-all-advise.conf, puis ~/.collect-all-advise.conf (le dernier l'emporte)." \
@@ -893,6 +937,13 @@ print("CRITERE3_STABLE=%d" % stables)
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
 LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/attack-daily-report /var/lib/collect-all-advise}"
+# SECURITY_LOG_PATHS_DEFAUT: what tells an intrusion, in the containers and in the virtual machines. A key of its own: a configuration written
+# before 1.45 holds its own LXC_LOG_PATHS, and would not get these paths.
+SECURITY_LOG_PATHS_DEFAUT="${NGINX_TOOLS_SECURITY_LOG_PATHS:-/var/log/fail2ban.log* /var/log/auth.log* /var/log/dpkg.log* /var/log/apt/history.log* /var/log/unattended-upgrades /var/log/audit/audit.log* /var/log/aide /root/.local/state/nginx-log-audit /etc/default/nginx-tools-*.conf}"
+# VM_LOG_PATHS_DEFAUT: the logs of our programs, and those of BigBlueButton.
+VM_LOG_PATHS_DEFAUT="${NGINX_TOOLS_VM_LOG_PATHS:-$LXC_LOG_PATHS_DEFAUT /var/log/bigbluebutton /var/log/bbb-apps-akka /var/log/bbb-fsesl-akka /opt/freeswitch/var/log/freeswitch/freeswitch.log*}"
+# Temporary files that an interrupted nginx-log-audit.sh leaves in its state folder (hundreds of MB on PROD, 2026-12-19): never copied.
+readonly EXCLUS_TAR=(--exclude='.fail2ban_file_*' --exclude='.fail2ban_part*' --exclude='.fail2ban_*_merged.*')
 
 # SYSTEMD_DIR: unit files of the timer (/etc/systemd/system; NGINX_TOOLS_SYSTEMD_DIR for the tests).
 # installer_minuteur: a service that runs this script (its configuration is read from /etc/default) and a timer that starts
@@ -1222,7 +1273,7 @@ archiver() {
 # RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.logs.tar.xz, readable by root and by SUDO_USER (ACL; folder 0750, archive 0640).
 # Only the readable files are packed; the number of files is given. The archive is written under a temporary name, then renamed.
 archiver_journaux() {
-    local hote date_jour dossier base archive tmp liste n=2 nombre
+    local hote date_jour dossier base archive tmp liste n=2 nombre etat=""
     hote="$(uname -n)"
     date_jour="$(date +%Y-%m-%d)"
     dossier="$RACINE_VAR/$SCRIPT_NAME"
@@ -1238,16 +1289,160 @@ archiver_journaux() {
     tmp="$archive.part"
     # paths relative to the parent of RACINE_LOG, so that the archive stores log/nginx/... (no leading slash)
     if ! (cd "$RACINE_LOG/.." && { find "$(basename "$RACINE_LOG")/nginx" "$(basename "$RACINE_LOG")/odoo" "$(basename "$RACINE_LOG")/postgresql" \
-            -type f -readable -print0 2>/dev/null; find "$(basename "$RACINE_LOG")" -maxdepth 1 -type f -name 'fail2ban.log*' -readable -print0; } > "$liste") \
-        || ! (cd "$RACINE_LOG/.." && tar --null -T "$liste" -cJf "$tmp" 2>/dev/null); then
-        rm -f "$liste" "$tmp"
+            -type f -readable -print0 2>/dev/null; find "$(basename "$RACINE_LOG")" -maxdepth 1 -type f \( -name 'fail2ban.log*' -o -name 'auth.log*' \
+            -o -name 'dpkg.log*' -o -name 'pve-firewall.log*' \) -readable -print0; find "$(basename "$RACINE_LOG")/pveproxy" "$(basename "$RACINE_LOG")/apt" \
+            "$(basename "$RACINE_LOG")/audit" "$(basename "$RACINE_LOG")/aide" "$(basename "$RACINE_LOG")/pve/tasks" -maxdepth 1 -type f -readable -print0 2>/dev/null || true; } > "$liste") \
+        || ! { etat="$(mktemp -d)" && instantane hote - - "$etat" && mkdir -p "$etat/snapshot"; } \
+        || ! tar -cJf "$tmp" -C "$(dirname "$RACINE_LOG")" --null -T "$liste" -C "$etat" snapshot 2>/dev/null; then
+        rm -f "$liste" "$tmp"; rm -rf "$etat"
         printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "archive des journaux non créée" "logs archive not created") : $archive"
         return 1
     fi
     nombre="$(tr -cd '\0' < "$liste" | wc -c)"
-    rm -f "$liste"
+    rm -f "$liste"; rm -rf "$etat"
     chmod 0640 "$tmp" && mv -f "$tmp" "$archive"
+    ARCHIVES_SOMMAIRE+=(--host-logs "$archive")
     printf '%s\n' "[OK] $(t "journaux bruts" "raw logs") : $archive ($nombre $(t "fichier(s)" "file(s)"))"
+}
+
+# SCRIPT_INSTANTANE (1.45): read-only snapshot of a machine, run there by sh as root; $1 days of journal, $2 units of the application. Writes a
+# tar of text files on its standard output. The command lines of the processes are left out: they may hold a password.
+read -r -d '' SCRIPT_INSTANTANE <<'SH' || true
+d=$(mktemp -d) || exit 1
+trap 'rm -rf "$d"' EXIT
+s="$d/snapshot"; mkdir "$s"
+{ iptables-save; ip6tables-save; nft list ruleset; ipset list -t; ufw status verbose; } >"$s/firewall.txt" 2>/dev/null
+{ fail2ban-client status; for j in $(fail2ban-client status | sed -n 's/.*Jail list://p' | tr ',' ' '); do fail2ban-client status "$j"; done; } >"$s/fail2ban.txt" 2>/dev/null
+{ ss -tulpn; echo; ps -eo user:20,pid,ppid,lstart,comm; } >"$s/listening.txt" 2>/dev/null
+{ getent passwd | awk -F: '$3 == 0 || $7 !~ /(nologin|false|sync)$/'; getent group sudo adm docker
+  for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do [ -s "$f" ] && { echo "== $f"; ls -l "$f"; ssh-keygen -lf "$f"; }; done
+  ls -l /etc/cron.d /etc/crontab /var/spool/cron/crontabs; systemctl list-timers --all --no-pager; } >"$s/accounts.txt" 2>/dev/null
+{ last -Fw -n 500; echo; lastb -Fw -n 500; } >"$s/logins.txt" 2>/dev/null
+{ docker ps -a --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'; } >"$s/docker.txt" 2>/dev/null
+journalctl --no-pager -o short-iso --since "$1 days ago" -u ssh -u sshd >"$s/journal-ssh.txt" 2>/dev/null
+journalctl --no-pager -o short-iso --since "$1 days ago" _COMM=sudo >"$s/journal-sudo.txt" 2>/dev/null
+for u in $2; do journalctl --no-pager -o short-iso --since "$1 days ago" -u "$u"; done 2>/dev/null | grep -v '^-- No entries --$' >"$s/journal-app.txt"
+find "$s" -type f -empty -exec rm -f {} +
+tar -C "$d" -cf - snapshot
+SH
+
+# instantane KIND VMID ADDRESS FOLDER: SCRIPT_INSTANTANE in a machine (hote, lxc, vm), its files in FOLDER/snapshot/. Never fails the collection.
+instantane() {
+    local kind="$1" id="$2" adresse="$3" cible="$4" commande rc=0
+    (( SNAPSHOT == 1 )) || return 0
+    printf -v commande 'sh -c %q sh %q %q' "$SCRIPT_INSTANTANE" "$DAYS" "$SQLI_ODOO_UNITS"
+    sur_machine "$kind" "$id" "$adresse" "$commande" </dev/null 2>/dev/null | tar -C "$cible" -xf - 2>/dev/null || rc=$?
+    if (( rc != 0 )); then
+        printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET ${kind^^} $id : $(t "état du système non collecté (code $rc)" "system state not collected (code $rc)")"
+    fi
+    return 0
+}
+
+# archive_libre BASE: BASE.tar.xz, or BASE-2.tar.xz, BASE-3.tar.xz... when the day has one already.
+archive_libre() {
+    local archive="$1.tar.xz" n=2
+    while [[ -e "$archive" ]]; do
+        archive="$1-$n.tar.xz"
+        n=$((n + 1))
+    done
+    printf '%s' "$archive"
+}
+
+# collecter_journaux_vm (1.45): the logs (VM_LOG_PATHS, SECURITY_LOG_PATHS) and the snapshot of every running virtual machine chosen by --name,
+# through ssh (SSH_USER, sudo), copied as they are into one root-only archive: RACINE_VAR/collect-all-advise/HOST.AAAA-MM-JJ.vm-logs.tar.xz, same
+# layout as the LXC archive (VMID-NAME/var/log/...). Only the files written in the last VM_LOG_DAYS days. A VM without an address, or that ssh
+# cannot reach, is reported with its cause (ATTENDUS, shown in the HTML summary) and does not make the collection fail.
+collecter_journaux_vm() {
+    local dossier stage archive tmp vmid status name adresse cible sortie commande liste_vm n rc
+    local trouves=0 erreurs=0 vms=0
+    command -v qm >/dev/null 2>&1 || { trace "$(t "qm introuvable : pas de journaux des VM" "qm not found: no VM logs")"; return 0; }
+    dossier="$RACINE_VAR/$SCRIPT_NAME"
+    if ! { mkdir -p "$dossier" && chmod 0750 "$dossier"; }; then printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "dossier des journaux impossible" "logs folder not created") : $dossier"; return 1; fi
+    acces_sudo_user "$dossier"
+    stage="$(mktemp -d "$dossier/vm-logs.XXXXXX")" || return 1
+    chmod 0700 "$stage"
+    # run by the sh of the VM: the globs are expanded there, then the recent files are packed on the standard output
+    # shellcheck disable=SC2016  # the single quotes are sent to the shell of the VM, which expands them there
+    liste_vm='l=$(mktemp) || exit 1; for p in $1; do for f in $p; do [ -e "$f" ] && find "$f" -type f -mtime "-$2" -print0; done; done | sort -zu | sed -z "s|^/||" >"$l"; shift 2; tar -C / -cf - --ignore-failed-read "$@" --null -T "$l"; r=$?; rm -f "$l"; [ "$r" -le 1 ]'
+    printf -v commande ' %q' "$VM_LOG_PATHS $SECURITY_LOG_PATHS" "$VM_LOG_DAYS" "${EXCLUS_TAR[@]}"
+    printf -v commande 'sh -c %q sh%s' "$liste_vm" "$commande"
+    while read -r vmid status name <&3; do
+        [[ "$status" == "running" ]] || { trace "VM $vmid $name : $(t "ignorée (état $status)" "skipped (status $status)")"; continue; }
+        if ! [[ "$name" =~ $NAME_RE ]]; then                   # no ssh connection to a machine that --name leaves out
+            trace "VM $vmid $name : $(t "ignorée (nom hors de $NAME_RE)" "skipped (name outside $NAME_RE)")"
+            ATTENDUS+=(--expect "vm:$vmid:$name:$(t "Nom hors de --name : non demandé." "Name outside --name: not requested.")")
+            continue
+        fi
+        vms=$((vms + 1))
+        adresse="$(adresse_vm "$vmid" "$name" </dev/null)"
+        if [[ -z "$adresse" ]]; then
+            printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET VM $vmid $name : $(t "pas de journaux, adresse introuvable (mettez VM_HOST_$vmid=ADRESSE)" "no logs, address not found (set VM_HOST_$vmid=ADDRESS)")"
+            ATTENDUS+=(--expect "vm:$vmid:$name:$(t "Adresse introuvable : VM_HOST_$vmid à régler." "Address not found: set VM_HOST_$vmid.")")
+            continue
+        fi
+        sortie="$stage/erreurs"
+        if ! sur_machine vm "$vmid" "$adresse" true >/dev/null 2>"$sortie"; then
+            printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET VM $vmid $name : $(t "pas de journaux, ssh ou sudo refusé" "no logs, ssh or sudo refused")"
+            derniere_sortie "$sortie"
+            conseil_ssh "$sortie" "$vmid" "$adresse"
+            ATTENDUS+=(--expect "vm:$vmid:$name:$(t "Connexion ssh ou sudo refusée depuis l'hôte." "ssh or sudo refused from the host.")")
+            rm -f "$sortie"
+            continue
+        fi
+        rm -f "$sortie"
+        ATTENDUS+=(--expect "vm:$vmid:$name")
+        cible="$stage/$vmid-$name"
+        mkdir -p "$cible"
+        trace "VM $vmid $name : ssh $SSH_USER@$adresse \"sudo tar ...\" ($VM_LOG_PATHS $SECURITY_LOG_PATHS)"
+        rc=0
+        sur_machine vm "$vmid" "$adresse" "$commande" 2>/dev/null | tar -C "$cible" --no-same-owner -xf - || rc=$?
+        n="$(find "$cible" -type f | wc -l)"
+        instantane vm "$vmid" "$adresse" "$cible"
+        if (( rc == 0 )); then
+            printf '%s\n' "[OK] VM $vmid $name : $n $(t "fichier(s) copié(s)" "file(s) copied")"
+            trouves=$((trouves + 1))
+        else
+            printf '%s\n' "${C_RED}[ATTN]$C_RESET VM $vmid $name : $(t "copie incomplète (code $rc)" "incomplete copy (code $rc)")"
+            erreurs=$((erreurs + 1))
+        fi
+    done 3< <(qm list | awk 'NR > 1 {print $1, $3, $2}')
+    if (( vms == 0 )); then printf '%s\n' "$(t "aucune machine virtuelle en marche choisie par --name : pas de journaux des VM" "no running virtual machine chosen by --name: no VM logs")"; fi
+    if [[ -z "$(find "$stage" -type f -print -quit)" ]]; then
+        rm -rf "$stage"
+        if (( erreurs == 0 )); then return 0; fi
+        return 1
+    fi
+    archive="$(archive_libre "$dossier/$(uname -n).$(date +%Y-%m-%d).vm-logs")"
+    tmp="$archive.part"
+    if ! tar -C "$stage" -cJf "$tmp" .; then
+        rm -f "$tmp"; rm -rf "$stage"
+        printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "archive des journaux des VM non créée" "VM logs archive not created") : $archive"
+        return 1
+    fi
+    chmod 0640 "$tmp" && mv -f "$tmp" "$archive"
+    rm -rf "$stage"
+    ARCHIVES_SOMMAIRE+=(--vm-logs "$archive")
+    printf '%s\n' "[OK] $(t "journaux des VM" "VM logs") : $archive ($trouves $(t "machine(s)" "machine(s)"))"
+    if (( erreurs == 0 )); then return 0; fi
+    return 1
+}
+
+# mot_de_passe_html: --html-odoo-password, the password of the pages, in the file shared with pve-security-audit.py.
+mot_de_passe_html() {
+    python3 -I "$SCRIPT_DIR/apps/_log_summary.py" --set-password --password-file "$ODOO_HTML_PASSWORD_FILE" --lang "$LANGUE"
+}
+
+# sommaire_html (1.45): apps/_log_summary.py reads the archives of THIS run and writes the page in the container HTML_ODOO_LXC.
+sommaire_html() {
+    local -a options=(--lang "$LANGUE" --program-version "$SCRIPT_VERSION" --host-name "$(uname -n)" --odoo-lxc "$HTML_ODOO_LXC" --keep "$ODOO_HTML_KEEP"
+                      --group "$ODOO_HTML_GROUP" --password-file "$ODOO_HTML_PASSWORD_FILE" --to "$FIN_COLLECTE" --from "$DEBUT_COLLECTE")
+    if (( ODOO_HTML_PROTECT == 0 )); then options+=(--no-protect); fi
+    if (( ${#ARCHIVES_SOMMAIRE[@]} == 0 )); then
+        printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET --html-odoo : $(t "aucune archive de journaux dans cette collecte, pas de sommaire" "no archive of logs in this collection, no summary")"
+        return 1
+    fi
+    trace "python3 -I $SCRIPT_DIR/apps/_log_summary.py ${options[*]} ${ARCHIVES_SOMMAIRE[*]} ${ATTENDUS[*]}"
+    python3 -I "$SCRIPT_DIR/apps/_log_summary.py" "${options[@]}" "${ARCHIVES_SOMMAIRE[@]}" "${ATTENDUS[@]}"
 }
 
 # collecter_journaux_lxc: the logs of our programs (LXC_LOG_PATHS) in EVERY running LXC container, whatever its name (--name does
@@ -1256,7 +1451,7 @@ archiver_journaux() {
 # the path of the container without its leading slash (for example 101-bbb-lxc1/var/log/app-log-live/...).
 collecter_journaux_lxc() {
     local hote date_jour dossier stage base archive tmp n=2 vmid status name chemin cible rc=0
-    local trouves=0 erreurs=0 conteneurs=0
+    local trouves=0 erreurs=0 conteneurs=0 instantanes=0
     local -a rels
     command -v pct >/dev/null 2>&1 || { trace "$(t "pct introuvable : pas de journaux LXC" "pct not found: no LXC logs")"; return 0; }
     hote="$(uname -n)"
@@ -1269,21 +1464,25 @@ collecter_journaux_lxc() {
     while read -r vmid status name <&3; do
         [[ "$status" == "running" ]] || { trace "LXC $vmid $name : $(t "ignoré (état $status)" "skipped (status $status)")"; continue; }
         conteneurs=$((conteneurs + 1))
+        ATTENDUS+=(--expect "lxc:$vmid:$name")
         rels=()
         # the paths that exist in the container (the globs are expanded there, by its own shell)
         # shellcheck disable=SC2016  # the single quotes are sent to the shell of the container, which expands them there
         while IFS= read -r chemin; do
             [[ -n "$chemin" ]] && rels+=("${chemin#/}")
-        done < <(pct exec "$vmid" -- env "LISTE=$LXC_LOG_PATHS" sh -c 'for p in $LISTE; do for f in $p; do [ -e "$f" ] && printf "%s\n" "$f"; done; done' </dev/null 2>/dev/null || true)
+        done < <(pct exec "$vmid" -- env "LISTE=$LXC_LOG_PATHS $SECURITY_LOG_PATHS" sh -c 'for p in $LISTE; do for f in $p; do [ -e "$f" ] && printf "%s\n" "$f"; done; done' </dev/null 2>/dev/null || true)
         if (( ${#rels[@]} == 0 )); then
             trace "LXC $vmid $name : $(t "aucun journal de nos programmes" "no log of our programs")"
+            mkdir -p "$stage/$vmid-$name"
+            instantane lxc "$vmid" - "$stage/$vmid-$name"
+            rmdir "$stage/$vmid-$name" 2>/dev/null || instantanes=$((instantanes + 1))
             continue
         fi
         cible="$stage/$vmid-$name"
         mkdir -p "$cible"
         trace "LXC $vmid $name : pct exec $vmid -- tar -C / -cf - ${rels[*]}"
         rc=0
-        pct exec "$vmid" -- tar -C / -cf - --ignore-failed-read "${rels[@]}" </dev/null 2>/dev/null | tar -C "$cible" -xf - || rc=$?
+        pct exec "$vmid" -- tar -C / -cf - --ignore-failed-read "${EXCLUS_TAR[@]}" "${rels[@]}" </dev/null 2>/dev/null | tar -C "$cible" -xf - || rc=$?
         if (( rc == 0 )); then
             printf '%s\n' "[OK] LXC $vmid $name : ${#rels[@]} $(t "chemin(s) copié(s)" "path(s) copied")"
             trouves=$((trouves + 1))
@@ -1291,13 +1490,14 @@ collecter_journaux_lxc() {
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "copie incomplète (code $rc)" "incomplete copy (code $rc)")"
             erreurs=$((erreurs + 1))
         fi
+        instantane lxc "$vmid" - "$cible"
     done 3< <(pct list | awk 'NR > 1 {print $1, $2, $NF}')
     if (( conteneurs == 0 )); then
         printf '%s\n' "$(t "aucun conteneur LXC en marche : pas de journaux LXC" "no running LXC container: no LXC logs")"
         rm -rf "$stage"
         return 0
     fi
-    if (( trouves == 0 )); then
+    if (( trouves + instantanes == 0 )); then
         printf '%s\n' "$(t "aucun journal de nos programmes trouvé dans les conteneurs" "no log of our programs found in the containers")"
         rm -rf "$stage"
         if (( erreurs == 0 )); then return 0; fi
@@ -1317,6 +1517,7 @@ collecter_journaux_lxc() {
     fi
     chmod 0640 "$tmp" && mv -f "$tmp" "$archive"
     rm -rf "$stage"
+    ARCHIVES_SOMMAIRE+=(--lxc-logs "$archive")
     printf '%s\n' "[OK] $(t "journaux LXC" "LXC logs") : $archive ($trouves $(t "conteneur(s)" "container(s)"))"
     if (( erreurs == 0 )); then return 0; fi
     return 1
@@ -1517,6 +1718,7 @@ collecter_preuves_sqli() {
     fi
     chmod 0640 "$tmp" && mv -f "$tmp" "$archive"
     rm -rf "$stage"
+    ARCHIVES_SOMMAIRE+=(--evidence "$archive")
     printf '%s\n' "[OK] $(t "preuves SQL" "SQL evidence") : $archive ($trouves $(t "conteneur(s)" "container(s)"))"
     if (( erreurs == 0 )); then return 0; fi
     return 1
@@ -1566,6 +1768,8 @@ MENU_ENTREES=("|Collecte complète (journaux, sécurité, preuves SQL)|Full coll
               "--days 7|Collecte des 7 derniers jours|Collection of the last 7 days|0"
               "--no-sqli-evidence|Collecte sans les preuves d'injection SQL|Collection without the SQL injection evidence|0"
               "--no-archive|Collecte sans archive (dossier seulement)|Collection without an archive (folder only)|0"
+              "--html-odoo|Collecte avec le sommaire des journaux dans Odoo (RLQ > Sommaire des logs)|Collection with the log summary in Odoo (RLQ > Log summary)|0"
+              "--html-odoo-password|Mot de passe des pages HTML dans Odoo|Password of the HTML pages in Odoo|0"
               "--no-attack-report|Collecte sans le rapport des attaques|Collection without the attack report|0")
 if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
@@ -1573,7 +1777,7 @@ if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
     NGINX_TOOLS_I18N_LANGUE="$LANGUE" menu_si_demande "$SCRIPT_DIR/$SCRIPT_FILE" "$@"
 fi
 
-DO_CHANGELOG=0; DO_HELP=0; DO_VERSION=0; DO_TIMER=""
+DO_CHANGELOG=0; DO_HELP=0; DO_PASSWORD=0; DO_VERSION=0; DO_TIMER=""
 DAYS="${CFG[DAYS]:-2}"
 DEST="${CFG[DEST]:-$(dest_defaut)}"
 NAME_RE="${CFG[NAME_REGEX]:-bbb|odoo|yuno}"
@@ -1593,6 +1797,22 @@ LOGS_ARCHIVE=1
 if [[ "$(oui_non "${CFG[LOGS]:-yes}")" == 0 ]]; then LOGS_ARCHIVE=0; fi
 LXC_LOGS=1
 if [[ "$(oui_non "${CFG[LXC_LOGS]:-yes}")" == 0 ]]; then LXC_LOGS=0; fi
+SECURITY_LOG_PATHS="${CFG[SECURITY_LOG_PATHS]:-$SECURITY_LOG_PATHS_DEFAUT}"
+SNAPSHOT=1
+if [[ "$(oui_non "${CFG[SNAPSHOT]:-${NGINX_TOOLS_SNAPSHOT:-yes}}")" == 0 ]]; then SNAPSHOT=0; fi      # NGINX_TOOLS_SNAPSHOT: for the tests only
+VM_LOGS=1
+if [[ "$(oui_non "${CFG[VM_LOGS]:-yes}")" == 0 ]]; then VM_LOGS=0; fi
+VM_LOG_PATHS="${CFG[VM_LOG_PATHS]:-$VM_LOG_PATHS_DEFAUT}"
+VM_LOG_DAYS="${CFG[VM_LOG_DAYS]:-30}"
+valider_jours "$VM_LOG_DAYS" || VM_LOG_DAYS=30
+VM_LOG_DAYS=$((10#$VM_LOG_DAYS))
+HTML_ODOO="$(oui_non "${CFG[HTML_ODOO]:-no}")"
+HTML_ODOO_LXC="${CFG[HTML_ODOO_LXC]:-}"
+ODOO_HTML_GROUP="${CFG[ODOO_HTML_GROUP]:-}"
+ODOO_HTML_KEEP="${CFG[ODOO_HTML_KEEP]:-60}"
+[[ "$ODOO_HTML_KEEP" =~ ^[1-9][0-9]{0,2}$|^1000$ ]] || ODOO_HTML_KEEP=60
+ODOO_HTML_PASSWORD_FILE="${CFG[ODOO_HTML_PASSWORD_FILE]:-/etc/pve-security-audit/html-odoo.password}"
+ODOO_HTML_PROTECT="$(oui_non "${CFG[ODOO_HTML_PROTECT]:-yes}")"
 SQLI_EVIDENCE=1
 if [[ "$(oui_non "${CFG[SQLI_EVIDENCE]:-yes}")" == 0 ]]; then SQLI_EVIDENCE=0; fi
 SQLI_DEBUT="${CFG[SQLI_FROM]:-}"
@@ -1636,6 +1856,12 @@ while [[ $# -gt 0 ]]; do
             DEST="$2"; shift 2 ;;
         --dest=*) DEST="${1#--dest=}"; shift ;;
         -h|--help) DO_HELP=1; shift ;;
+        --html-odoo) HTML_ODOO=1; shift ;;
+        --html-odoo-lxc)
+            if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --html-odoo-lxc : numéro du conteneur attendu" "option --html-odoo-lxc: number of the container expected")" >&2; exit 2; fi
+            HTML_ODOO_LXC="$2"; HTML_ODOO=1; shift 2 ;;
+        --html-odoo-lxc=*) HTML_ODOO_LXC="${1#--html-odoo-lxc=}"; HTML_ODOO=1; shift ;;
+        --html-odoo-password) DO_PASSWORD=1; shift ;;
         --install-timer) DO_TIMER="install"; shift ;;
         --lang)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --lang : fr ou en attendu" "option --lang: fr or en expected")" >&2; exit 2; fi
@@ -1652,7 +1878,9 @@ while [[ $# -gt 0 ]]; do
         --no-logs) LOGS_ARCHIVE=0; shift ;;
         --no-lxc-logs) LXC_LOGS=0; shift ;;
         --no-security) SECURITY=0; shift ;;
+        --no-snapshot) SNAPSHOT=0; shift ;;
         --no-sync) SYNC="no"; shift ;;
+        --no-vm-logs) VM_LOGS=0; shift ;;
         --program)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --program : chemin attendu" "option --program: path expected")" >&2; exit 2; fi
             PROGRAM="$2"; shift 2 ;;
@@ -1674,6 +1902,7 @@ while [[ $# -gt 0 ]]; do
             SSH_USER="$2"; shift 2 ;;
         --ssh-user=*) SSH_USER="${1#--ssh-user=}"; shift ;;
         -v|--verbose) VERBOSE=1; shift ;;
+        --vm-logs) VM_LOGS=1; shift ;;
         --version) DO_VERSION=1; shift ;;
         *)
             printf '%s\n' "$(t "Option inconnue : " "Unknown option: ")$1" >&2
@@ -1685,11 +1914,17 @@ done
 if (( DO_VERSION == 1 )); then echo "$SCRIPT_FILE version $SCRIPT_VERSION"; exit 0; fi
 if (( DO_HELP == 1 )); then aide; exit 0; fi
 if (( DO_CHANGELOG == 1 )); then afficher_changelog || exit 1; exit 0; fi
+if (( DO_PASSWORD == 1 )); then mot_de_passe_html; exit $?; fi
 if [[ "$DO_TIMER" == "install" ]]; then installer_minuteur; exit $?; fi
 if [[ "$DO_TIMER" == "remove" ]]; then desinstaller_minuteur; exit $?; fi
 
 if ! valider_jours "$DAYS"; then
     printf '%s\n' "$(t "--days : un nombre de jours de 1 à 366 est attendu (reçu : " "--days: a number of days from 1 to 366 is expected (got: ")$DAYS)" >&2
+    exit 2
+fi
+# --html-odoo: the container is checked before the collection, which is long.
+if (( HTML_ODOO == 1 )) && ! [[ "$HTML_ODOO_LXC" =~ ^[1-9][0-9]{0,8}$ ]]; then
+    printf '%s\n' "$(t "--html-odoo : indiquer le conteneur LXC d'Odoo avec --html-odoo-lxc N (ou HTML_ODOO_LXC=N)" "--html-odoo: give the LXC container of Odoo with --html-odoo-lxc N (or HTML_ODOO_LXC=N)")" >&2
     exit 2
 fi
 # SQLI_DEBUT / SQLI_FIN: the attack window, local time (default: the last --days days). Checked before any collection.
@@ -1788,9 +2023,20 @@ for ligne in "${CIBLES[@]}"; do
     fi
 done
 
+if (( HTML_ODOO == 1 && ODOO_HTML_PROTECT == 1 )) && [[ -n "$INTERACTIF" && ! -e "$ODOO_HTML_PASSWORD_FILE" ]]; then
+    mot_de_passe_html || true                              # first time, on a terminal: asked before the long part
+fi
+# 1.45: archives of this run, machines expected and period of the HTML summary
+ARCHIVES_SOMMAIRE=(); ATTENDUS=()
+DEBUT_COLLECTE="$(date -d "$DAYS days ago" '+%Y-%m-%d %H:%M:%S')"
 LXC_LOGS_OK=1
 if (( LXC_LOGS == 1 )); then
     collecter_journaux_lxc || LXC_LOGS_OK=0
+fi
+
+VM_LOGS_OK=1
+if (( VM_LOGS == 1 )); then
+    collecter_journaux_vm || VM_LOGS_OK=0
 fi
 
 # 1.44: the SQL evidence (and its verdict file) comes before the archive of the reports, which carries the verdict
@@ -1809,6 +2055,12 @@ if (( LOGS_ARCHIVE == 1 )); then
     archiver_journaux || LOGS_OK=0
 fi
 
+HTML_OK=1
+if (( HTML_ODOO == 1 )); then
+    FIN_COLLECTE="$(date '+%Y-%m-%d %H:%M:%S')"
+    sommaire_html || HTML_OK=0
+fi
+
 printf '%s\n' "$(t "Rapports collectés : $RAPPORTS_OK · en échec : $RAPPORTS_KO · dossier : $RUN" \
     "Reports collected: $RAPPORTS_OK · failed: $RAPPORTS_KO · folder: $RUN")"
 if (( ATTACK_REPORT == 1 )); then
@@ -1820,5 +2072,5 @@ if (( SECURITY == 1 )); then
     mises_a_jour_securite
 fi
 
-if (( RAPPORTS_KO > 0 || ARCHIVE_OK == 0 || LOGS_OK == 0 || LXC_LOGS_OK == 0 || SQLI_OK == 0 )); then exit 1; fi
+if (( RAPPORTS_KO > 0 || ARCHIVE_OK == 0 || LOGS_OK == 0 || LXC_LOGS_OK == 0 || VM_LOGS_OK == 0 || SQLI_OK == 0 || HTML_OK == 0 )); then exit 1; fi
 exit 0

@@ -20,6 +20,10 @@
 #DAYS=2
 # Reports folder
 #DEST=
+# yes or no (--html-odoo): log summary as an HTML page in Odoo (RLQ > Log summary) after each collection
+#HTML_ODOO=no
+# Number (VMID) of the LXC container of Odoo that receives the page (--html-odoo-lxc N)
+#HTML_ODOO_LXC=
 # Language of the messages and reports (fr or en)
 #LANGUAGE=fr
 # yes or no (--no-logs): raw logs of the host, archived in /var/lib/collect-all-advise/
@@ -32,12 +36,24 @@
 #NAME_REGEX=bbb|odoo|yuno
 # git folders of the Odoo code, separated by spaces (empty: working folder of the running odoo-bin)
 #ODOO_GIT_DIRS=
+# Group of the container that may read the pages (empty: group of the account that runs Odoo)
+#ODOO_HTML_GROUP=
+# HTML pages kept per Proxmox host, from 1 to 1000
+#ODOO_HTML_KEEP=60
+# File of the password of the pages, shared with pve-security-audit.py (--html-odoo-password creates it)
+#ODOO_HTML_PASSWORD_FILE=/etc/pve-security-audit/html-odoo.password
+# yes: encrypted pages that ask for the password; no: pages in clear
+#ODOO_HTML_PROTECT=yes
 # odoo-sql-maint in an Odoo container
 #ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint.sh
 # app-log-live.py on the guests
 #PROGRAM=/opt/rlq-admin-tools/app-log-live.py
 # yes or no (--no-security): pending security updates of the host and the guests
 #SECURITY=yes
+# Security logs copied from each LXC and each VM (fail2ban, SSH, sudo, packages, auditd; empty: default list)
+#SECURITY_LOG_PATHS=
+# yes or no (--no-snapshot): state of each guest and of the host (firewall, ports, accounts, journals of SSH, sudo and the application)
+#SNAPSHOT=yes
 # yes or no (--no-sqli-evidence): evidence of SQL injection in each Odoo container, archive *.sqli-evidence.tar.xz
 #SQLI_EVIDENCE=yes
 # Attack window, "AAAA-MM-JJ HH:MM:SS" in local time (empty: the last DAYS days)
@@ -64,4 +80,10 @@
 # Daily timer (yes or no) and its time
 #TIMER=no
 #TIMER_TIME=03:30
+# yes or no (--no-vm-logs): logs of the running virtual machines (NAME_REGEX), through ssh, archive *.vm-logs.tar.xz
+#VM_LOGS=yes
+# Only the files of the VMs written in the last N days, from 1 to 366
+#VM_LOG_DAYS=30
+# Paths or globs looked for in each VM, separated by spaces (empty: default list of the program)
+#VM_LOG_PATHS=
 #   -v, --verbose  show each external command run (and each web request for the Python programs)
