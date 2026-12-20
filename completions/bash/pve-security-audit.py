@@ -7,11 +7,11 @@ _rlq_pve_security_audit_py() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --docker-purge|--docker-rollback|--only|--report-dir|--theme|--window-days)
+        --docker-purge|--docker-rollback|--html-odoo-lxc|--only|--report-dir|--theme|--window-days)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--apply-security --apply-updates --bbb-update --changelog --config --config-merge --docker-purge --docker-rollback --docker-update --format --full-upgrade --menu --no-apt-refresh --no-email --no-report --no-restart --offline --only --quiet --report-dir --report-err --show-config --theme --verbose --version --window-days --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--apply-security --apply-updates --bbb-update --changelog --config --config-merge --docker-purge --docker-rollback --docker-update --format --full-upgrade --html-odoo --html-odoo-lxc --menu --no-apt-refresh --no-email --no-report --no-restart --offline --only --quiet --report-dir --report-err --show-config --theme --verbose --version --window-days --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

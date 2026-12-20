@@ -12,6 +12,8 @@ _arguments -s \
   '--docker-update[Met à jour les conteneurs Docker Compose des cibles (pull puis up -d) après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB, MySQL), de leurs fichiers compose et des images en place ; re]' \
   '--format[{text,json}  Format de la sortie sur stdout / Output format on stdout]' \
   '--full-upgrade[Mise à jour complète (apt-get full-upgrade, puis autoremove) des conteneurs LXC et VM nommés avec --only VMID, puis redémarrage de chacun depuis lhôte (pct reboot ou qm reboot) et attente de son retou]' \
+  '--html-odoo[Écrit aussi le résultat en page HTML dans le conteneur LXC dOdoo (--html-odoo-lxc N), dossier /var/lib/pve- security-audit-report  - menu RLQ > Mise à jour dOdoo, module rlq_update_report (clé HTML_OD]' \
+  '--html-odoo-lxc[Numéro (VMID) du conteneur LXC dOdoo qui reçoit la page ; active --html-odoo (clé HTML_ODOO_LXC) / Number (VMID) of the LXC container of Odoo that receives the page; turns --html-odoo on (key HTML_ODO]:N:' \
   '--menu[Menu interactif des opérations courantes (dialog si installé ; terminal requis) / Interactive menu of the common operations (dialog if installed; terminal required)]' \
   '--no-apt-refresh[Ne pas exécuter apt-get update (clé APT_REFRESH) / Do not run apt-get update (key APT_REFRESH)]' \
   '--no-email[Ne pas envoyer de courriel / Do not send email]' \

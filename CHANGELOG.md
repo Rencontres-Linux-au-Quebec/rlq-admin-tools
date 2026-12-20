@@ -561,6 +561,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.63.20261220.102945 - HTML page of the audit in Odoo (--html-odoo, --html-odoo-lxc N)
+
+- Motif de la demande : exporter le résultat de l'audit dans un fichier HTML sauvegardé dans le répertoire /var/lib/pve-security-audit-report du conteneur LXC d'Odoo (numéro donné par --html-odoo-lxc N), et l'afficher dans le menu RLQ > Mise à jour d'Odoo.
+- Détail des modifications : pve-security-audit.py : options --html-odoo et --html-odoo-lxc N ; clés HTML_ODOO, HTML_ODOO_LXC, ODOO_HTML_GROUP et ODOO_HTML_KEEP ; render_html() (verdict, tableau par machine, sections du rapport en couleur), report_sections(), ansi_to_html(), html_text(), html_odoo_step(), publish_html_odoo() (pct exec, pct push) ; entrée du menu --menu ; champ html_odoo de --format json. Modèles de configuration, historique, complétions, doc/fr et doc/en 24-pve-security-audit.md. Tests : nginx-tools-tests/test_pve_security_audit_html_odoo.py (7 tests). L'affichage dans Odoo est le module rlq_update_report du dépôt rlq-odoo-addons.
+- Bugs corrigés : aucun.
+- Garde-fous et cas limites : dossier root:groupe d'Odoo en mode 750 et fichiers 640 (Odoo lit, ne modifie pas) ; fichier temporaire caché, taille vérifiée, puis renommé ; lien symbolique refusé ; numéro de conteneur et groupe validés ; les 60 dernières pages de chaque hôte sont gardées ; texte échappé, aucun script ; numéro de conteneur manquant signalé avant l'audit (code 2) ; conteneur arrêté ou copie impossible : avertissement, code de sortie de l'audit inchangé.
+- Vérifications effectuées : tests ci-dessus avec un faux pct, modules de test PVE, conventions, configuration, complétions, traductions et documentation ; ruff ; page affichée dans un navigateur en thème clair et sombre. Non essayé sur un vrai hôte Proxmox.
+- Action requise de l'utilisateur : installer le module rlq_update_report dans Odoo, puis lancer pve-security-audit.py --html-odoo --html-odoo-lxc N sur l'hôte Proxmox (ou HTML_ODOO=yes et HTML_ODOO_LXC=N dans /etc/default/pve-security-audit.conf).
+
 ### 1.62.20261218.112845 - Running QEMU version compared with pve-qemu-kvm, udevadm found under /bin
 
 - Motif de la demande : l'administrateur veut que le programme fasse lui-même les vérifications manuelles : version de QEMU en marche de chaque VM (qm status --verbose, running-qemu) comparée à pve-qemu-kvm installé, et appartenance de udevadm à un paquet. Sur la VM 430 (Ubuntu 22.04), dpkg-query -S /usr/bin/udevadm ne trouve rien alors que le paquet udev déclare /bin/udevadm.

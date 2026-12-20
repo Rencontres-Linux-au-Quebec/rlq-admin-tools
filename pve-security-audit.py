@@ -23,11 +23,13 @@
 #     before restarting the services it may restart (never the sessions and shells, LXC containers, VMs, dbus nor RESTART_EXCLUDE).
 #   * --docker-update: Docker Compose projects updated (pull, up -d) after a backup of their databases, compose files and images;
 #     automatic rollback when a container does not start again; --docker-rollback [STAMP|list] puts a backup back. No image is deleted.
+#   * --html-odoo: the result as an HTML page in the LXC container of Odoo (--html-odoo-lxc N, folder /var/lib/pve-security-audit-report),
+#     shown by the module rlq_update_report (rlq-odoo-addons): menu RLQ > Update.
 #   * Targets: the host (local), containers with pct exec (TRANSPORT_<VMID>=pct), VMs with the QEMU guest agent (TRANSPORT_<VMID>=agent,
 #     qm guest exec) or SSH (TRANSPORT_<VMID>=ssh with SSH_TARGET_<VMID>). Stopped guests are listed, not audited.
 # Configuration (common rule): /etc/default/pve-security-audit.conf THEN ~/.pve-security-audit.conf (the last one wins; keys APT_REFRESH, BBB_EMAIL,
 # BBB_GREENLIGHT, BBB_HOST, BBB_KEYCLOAK, BBB_OTHERS, BBB_VERSION (--bbb-update), CACHE_DIR, FULL_UPGRADE_AUTOREMOVE, FULL_UPGRADE_MIN_FREE_MB, FULL_UPGRADE_WAIT (--full-upgrade),
-# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_INTERNAL_IMAGES, DOCKER_LOCAL_BINARIES, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
+# CACHE_TTL_HOURS, CVE_DATES, CVE_DATES_MAX, DOCKER_AUTO_ROLLBACK, DOCKER_BACKUP_DIR, DOCKER_HEALTH_WAIT, DOCKER_INTERNAL_IMAGES, DOCKER_LOCAL_BINARIES, DOCKER_PROJECTS, EMAIL_FROM, EMAIL_POLICY, EXCLUDE, GITHUB_TOKEN_FILE, HTML_ODOO, HTML_ODOO_LXC, LANGUAGE, MAIL_TO, NVD_API_KEY_FILE, ODOO_HTML_GROUP, ODOO_HTML_KEEP, REPORT_DIR, SEVERITY_MIN, SMTP_HOST,
 # NEEDRESTART_INSTALL, RESTART_EXCLUDE, RESTART_PROMPT, SMTP_PASSWORD_FILE, SMTP_PORT, SMTP_STARTTLS, SMTP_USER, WATCH_KEYWORDS, WINDOW_DAYS, and per guest TRANSPORT_, SSH_TARGET_, SSH_KEY_, SSH_PORT_,
 # ODOO_BIN_ followed by the VMID); -c/--config: that file ALONE; the command line takes priority.
 #
@@ -37,13 +39,14 @@
 #   pve-security-audit.py --quiet         cron mode: the global verdict and the report path only
 #   pve-security-audit.py --only 101      only the guests given (VMIDs, repeatable or comma-separated: --only 101,102)
 #   pve-security-audit.py --format json   the same result as JSON, for another program
+#   pve-security-audit.py --html-odoo --html-odoo-lxc 101   the audit, and its HTML page in the Odoo of the container 101
 #   pve-security-audit.py --show-config   the files read and the effective configuration
 #   pve-security-audit.py --only 101 --only 430 --full-upgrade   complete upgrade, then reboot of 101, then of 430
 #   pve-security-audit.py --full-upgrade  inside an LXC container or a VM: complete upgrade of this system, after a question
 #   pve-security-audit.py --only 430 --docker-update        Docker containers of the VM 430 updated, database saved first
 #   pve-security-audit.py --only 430 --docker-rollback list the Docker backups of the VM 430
 #   pve-security-audit.py --only 430 --docker-purge 3       rollback images of the VM 430: only the 3 most recent versions kept
-#   --apply-security, --changelog, --docker-purge, --docker-rollback, --docker-update, --format, --lang, --no-apt-refresh, --no-email, --no-report,
+#   --apply-security, --changelog, --docker-purge, --docker-rollback, --docker-update, --format, --html-odoo, --html-odoo-lxc, --lang, --no-apt-refresh, --no-email, --no-report,
 #   --no-restart, --offline, --only, --quiet, --report-dir, --show-config, --version, --window-days, --yes (and the common options)
 #
 # Exit codes: 0 all systems up to date, 1 update recommended, 2 at least one target unreachable or usage error, 3 invalid configuration.
@@ -55,6 +58,7 @@ import email.message
 import fnmatch
 import functools
 import hashlib
+import html
 import importlib.util
 import json
 import os
@@ -67,6 +71,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -74,7 +79,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.62.20261218.112845"
+__version__ = "1.63.20261220.102945"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -509,7 +514,68 @@ DB_IMAGE_RE = {"pg": re.compile(r"(^|/)(postgres|postgis)[^/]*$"), "mysql": re.c
 ROLLBACK_REPO = "pve-audit-rollback"
 USED_STAMPS = set()                       # 1.18: (project, stamp) of the backups made by this run
 
+# 1.63: --html-odoo. The page is a file of the container of Odoo, read by the module rlq_update_report: no login, no API key. The folder
+# belongs to root with the group of the account of Odoo (mode 750, files 640): Odoo reads the reports, it cannot change them.
+HTML_ODOO_DIR = "/var/lib/pve-security-audit-report"
+HTML_ODOO_KEEP = 60
+# $1 folder, $2 group wanted ("" = found: account of the running Odoo, then group of the existing folder, then the group "odoo")
+HTML_ODOO_PREPARE = r'''d=$1; g=$2
+if [ -L "$d" ]; then echo ERR=link; exit 3; fi
+if [ -z "$g" ]; then
+  u=$(ps -eo user:64=,args= 2>/dev/null | awk '$1 != "root" && $0 ~ /python[0-9.]* .*odoo(-bin)?( |$)/ {print $1}' | sort | uniq -c | sort -rn | awk 'NR == 1 {print $2}')
+  [ -n "$u" ] && g=$(id -gn "$u" 2>/dev/null)
+  [ -z "$g" ] && [ -d "$d" ] && g=$(stat -c %G "$d" 2>/dev/null | grep -vxE 'root|UNKNOWN')
+  [ -z "$g" ] && g=odoo
+fi
+if ! getent group "$g" >/dev/null 2>&1; then echo ERR=group; exit 3; fi
+mkdir -p -m 750 "$d" && chown "root:$g" "$d" && chmod 750 "$d" || { echo ERR=folder; exit 3; }
+rm -f "$d"/.pve-security-audit-*.tmp
+echo "GROUP=$g"'''
+# $1 folder, $2 temporary name, $3 final name, $4 group, $5 size in bytes, $6 reports kept, $7 host name of the report
+HTML_ODOO_FINISH = r'''cd "$1" || { echo ERR=folder; exit 3; }
+if [ "$(wc -c < "$2" | tr -d ' ')" != "$5" ]; then rm -f "$2"; echo ERR=size; exit 3; fi
+chown "root:$4" "$2" && chmod 640 "$2" && mv -f "$2" "$3" || { rm -f "$2"; echo ERR=folder; exit 3; }
+n=0
+for f in $(ls -1 | grep -E "^pve-security-audit-$7-[0-9]{8}-[0-9]{6}\.html$" | sort -r); do
+  n=$((n + 1)); if [ "$n" -gt "$6" ]; then rm -f "$f"; fi
+done
+[ "$n" -gt "$6" ] && n=$6
+echo "KEPT=$n"'''
+HTML_ERRORS = {"link": "html_err_link", "group": "html_err_group", "folder": "html_err_folder", "size": "html_err_size"}
+HTML_STYLE = """:root{--bg:#fff;--fg:#1f2328;--box:#f6f8fa;--line:#d0d7de;--red:#b42318;--green:#1a7f37;--yellow:#8a5a00;--cyan:#0b6e8a;--link:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e2e5e9;--box:#1d2126;--line:#3a4048;--red:#ff8a80;--green:#6fd08c;--yellow:#e6b450;--cyan:#6cc7dd;--link:#82b7ff}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+h1{font-size:1.35rem;margin:0 0 4px}h2{font-size:1.1rem;margin:24px 0 8px}p{margin:4px 0}a{color:var(--link)}
+.verdict{display:inline-block;margin:8px 0;padding:6px 12px;border:2px solid;border-radius:6px;font-weight:700}
+.tw{overflow-x:auto}table{border-collapse:collapse;min-width:100%}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+details{margin:8px 0;border:1px solid var(--line);border-radius:6px;background:var(--box)}summary{padding:8px 12px;cursor:pointer;font-weight:600}
+pre{margin:0;padding:8px 12px 12px;overflow-x:auto;font:13px/1.45 ui-monospace,monospace}
+.red{color:var(--red)}.green{color:var(--green)}.yellow{color:var(--yellow)}.cyan{color:var(--cyan)}.bold{font-weight:700}
+.reverse{outline:1px solid currentColor}"""
+
 MESSAGES = {
+    "html_title": ("Mises à jour et sécurité", "Updates and security"),
+    "html_generated": ("Généré le %s sur %s par %s %s", "Generated on %s on %s by %s %s"),
+    "html_col_machine": ("Machine", "Machine"),
+    "html_col_kind": ("Type", "Type"),
+    "html_col_verdict": ("Verdict", "Verdict"),
+    "html_col_pending": ("MAJ en attente", "Pending updates"),
+    "html_col_security": ("dont sécurité", "of which security"),
+    "html_col_reboot": ("Redémarrage requis", "Reboot required"),
+    "html_col_score": ("Pointage", "Score"),
+    "html_details": ("Détails", "Details"),
+    "html_written": ("Rapport HTML pour Odoo : conteneur %s, %s (groupe %s, %s rapport(s) conservé(s)) ; menu RLQ > Mise à jour",
+                     "HTML report for Odoo: container %s, %s (group %s, %s report(s) kept); menu RLQ > Update"),
+    "html_failed": ("--html-odoo : rapport non écrit dans le conteneur %s : %s", "--html-odoo: report not written in the container %s: %s"),
+    "html_no_lxc": ("--html-odoo : indiquer le conteneur LXC d'Odoo avec --html-odoo-lxc N (ou HTML_ODOO_LXC=N)",
+                    "--html-odoo: give the LXC container of Odoo with --html-odoo-lxc N (or HTML_ODOO_LXC=N)"),
+    "html_err_state": ("conteneur absent ou arrêté (pct status : %s)", "container missing or stopped (pct status: %s)"),
+    "html_err_group": ("groupe du compte d'Odoo introuvable ; l'indiquer dans ODOO_HTML_GROUP",
+                       "group of the account of Odoo not found; give it in ODOO_HTML_GROUP"),
+    "html_err_link": ("%s est un lien symbolique" % HTML_ODOO_DIR, "%s is a symbolic link" % HTML_ODOO_DIR),
+    "html_err_folder": ("écriture impossible dans %s" % HTML_ODOO_DIR, "cannot write in %s" % HTML_ODOO_DIR),
+    "html_err_size": ("copie incomplète", "incomplete copy"),
     "usage": ("Utilisation", "Usage"),
     "options_title": ("Options", "Options"),
     "show_language": ("Langue : %s (source : %s)", "Language: %s (source: %s)"),
@@ -984,6 +1050,12 @@ HELP = {
                       "(PostgreSQL, MariaDB, MySQL), of their compose files and of the current images; automatic rollback when a "
                       "container does not start again; no image deleted"),
     "format": ("Format de la sortie sur stdout", "Output format on stdout"),
+    "html-odoo": ("Écrit aussi le résultat en page HTML dans le conteneur LXC d'Odoo (--html-odoo-lxc N), dossier %s : menu RLQ > Mise à jour "
+                  "d'Odoo, module rlq_update_report (clé HTML_ODOO)" % HTML_ODOO_DIR,
+                  "Also write the result as an HTML page in the LXC container of Odoo (--html-odoo-lxc N), folder %s: menu RLQ > Update "
+                  "of Odoo, module rlq_update_report (key HTML_ODOO)" % HTML_ODOO_DIR),
+    "html-odoo-lxc": ("Numéro (VMID) du conteneur LXC d'Odoo qui reçoit la page ; active --html-odoo (clé HTML_ODOO_LXC)",
+                      "Number (VMID) of the LXC container of Odoo that receives the page; turns --html-odoo on (key HTML_ODOO_LXC)"),
     "help": ("Affiche cette aide", "Show this help"),
     "language": ("Langue des messages : fr, en ou both (--language : ancien nom, toujours accepté)",
                  "Message language: fr, en or both (--language: former name, still accepted)"),
@@ -1441,6 +1513,20 @@ class Settings:
         if self.full_upgrade_wait < 30 or self.full_upgrade_min_free_mb < 0:
             raise ConfigError("FULL_UPGRADE_WAIT must be 30 or more, FULL_UPGRADE_MIN_FREE_MB 0 or more")
         self.full_upgrade_autoremove = CONFIG.booleen(cfg.get("FULL_UPGRADE_AUTOREMOVE", "yes"), True)
+        # 1.63: --html-odoo
+        self.html_odoo = CONFIG.booleen(cfg.get("HTML_ODOO", "no"), False)
+        self.html_odoo_lxc = cfg.get("HTML_ODOO_LXC", "").strip()
+        if self.html_odoo_lxc and not re.fullmatch(r"[1-9][0-9]{2,8}", self.html_odoo_lxc):
+            raise ConfigError("HTML_ODOO_LXC (--html-odoo-lxc) must be the number of an LXC container (100 or more)")
+        self.odoo_html_group = cfg.get("ODOO_HTML_GROUP", "").strip()
+        if self.odoo_html_group and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}", self.odoo_html_group):
+            raise ConfigError("ODOO_HTML_GROUP: invalid group name")
+        try:
+            self.odoo_html_keep = int(cfg.get("ODOO_HTML_KEEP", "").strip() or HTML_ODOO_KEEP)
+        except ValueError:
+            raise ConfigError("ODOO_HTML_KEEP must be a whole number")
+        if not 1 <= self.odoo_html_keep <= 1000:
+            raise ConfigError("ODOO_HTML_KEEP must be between 1 and 1000")
         self.smtp_port = int(cfg.get("SMTP_PORT", "25"))
         self.smtp_starttls = CONFIG.booleen(cfg.get("SMTP_STARTTLS", "no"), False)
         self.smtp_user = cfg.get("SMTP_USER", "")
@@ -4126,6 +4212,129 @@ def colorize_report(text):
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
+ANSI_CODE_RE = re.compile("\033\\[([0-9;]*)m")
+URL_RE = re.compile(r"https?://[^\s<>\"']*[^\s<>\"'.,;:()\[\]]")
+
+
+def html_text(text):
+    """1.63: text escaped for HTML, its web addresses as links (new tab)."""
+    out, last = [], 0
+    for match in URL_RE.finditer(text):
+        url = html.escape(match.group(0))
+        out.append(html.escape(text[last:match.start()]))
+        out.append('<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>' % (url, url))
+        last = match.end()
+    out.append(html.escape(text[last:]))
+    return "".join(out)
+
+
+def ansi_to_html(text):
+    """1.63: the colours of colorize_report as HTML: one span per coloured run (classes of HTML_STYLE)."""
+    names = {code: name for name, code in ANSI.items()}
+    out, classes = [], ""
+    for index, part in enumerate(ANSI_CODE_RE.split(text)):
+        if index % 2:
+            classes = " ".join(names[code] for code in part.split(";") if code in names)
+        elif part:
+            out.append('<span class="%s">%s</span>' % (classes, html_text(part)) if classes else html_text(part))
+    return "".join(out)
+
+
+def report_sections(text):
+    """1.63: (title, lines) of each "=== title ===" part of the text report; the lines before the first title have an empty title."""
+    sections = [("", [])]
+    for line in text.splitlines():
+        match = re.match(r"^=== (.*) ===$", line)
+        if match:
+            sections.append((match.group(1), []))
+        else:
+            sections[-1][1].append(line)
+    return sections
+
+
+def render_html(text, targets, update_needed, unreachable, generated=None):
+    """1.63: the report as one self-contained HTML page (no script, nothing loaded): verdict, one row per machine, then the sections of
+    the text report with their colours. The <meta> is read by the module rlq_update_report."""
+    global USE_COLOR
+    generated = generated or dt.datetime.now().astimezone()
+    host, overall = socket.gethostname(), global_score(targets)
+    to_update = sum(1 for target in targets if target.needs_update())
+    meta = {"generated": generated.isoformat(timespec="seconds"), "host": host, "machines": len(targets), "score": overall,
+            "to_update": to_update, "unreachable": unreachable, "verdict": "update" if update_needed else "ok", "version": __version__}
+    rows = []
+    for target in targets:
+        score = target.security_score()[0]
+        if target.skipped:
+            style, verdict = "yellow", tr("status_stopped")
+        elif not target.reachable:
+            style, verdict = "red", tr("unreachable")
+        else:
+            style, verdict = ("red", tr("verdict_update")) if target.needs_update() else ("green", tr("verdict_ok"))
+        audited = score is not None
+        security = target.security_pending()
+        rows.append('<tr><td>%s %s</td><td>%s</td><td class="%s bold">%s</td><td class="n">%s</td><td class="n%s">%s</td>'
+                    '<td class="%s">%s</td><td class="n %s">%s</td></tr>' % (
+                        html.escape(str(target.vmid)), html.escape(target.name), html.escape(tr(KIND_KEYS[target.kind])), style, html.escape(verdict),
+                        len(target.pending) if audited else "-", " red bold" if audited and security else "", security if audited else "-",
+                        "red bold" if audited and target.reboot else "", tr("pq_yes" if target.reboot else "pq_no") if audited else "-",
+                        " ".join(score_style(score)) if audited else "", "%d %%" % score if audited else "-"))
+    previous, USE_COLOR = USE_COLOR, True                     # the colours of the terminal, whatever the standard output is
+    try:
+        coloured = [(title, colorize_report("\n".join(lines).strip("\n"))) for title, lines in report_sections(text.replace("\u2014", "-"))]
+    finally:
+        USE_COLOR = previous
+    details = ["<details><summary>%s</summary><pre>%s</pre></details>" % (html.escape(title), ansi_to_html(body))
+               for title, body in coloured if title and body.strip()]
+    intro = "".join("<p>%s</p>" % ansi_to_html(line) for line in coloured[0][1].splitlines()[1:] if line.strip())
+    columns = (("html_col_machine", ""), ("html_col_kind", ""), ("html_col_verdict", ""), ("html_col_pending", "n"),
+               ("html_col_security", "n"), ("html_col_reboot", ""), ("html_col_score", "n"))
+    return "\n".join([
+        "<!DOCTYPE html>", '<html lang="%s">' % ("en" if LANG == "en" else "fr"), "<head>", '<meta charset="utf-8">',
+        '<meta name="rlq-update-report" content="%s">' % html.escape(json.dumps(meta, sort_keys=True), quote=True),
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        "<title>%s - %s</title>" % (html.escape(tr("html_title")), html.escape(host)), "<style>%s</style>" % HTML_STYLE, "</head>", "<body>",
+        "<h1>%s - %s</h1>" % (html.escape(tr("html_title")), html.escape(host)),
+        "<p>%s</p>" % html.escape(tr("html_generated", generated.strftime("%Y-%m-%d %H:%M"), host, SCRIPT_NAME, __version__)),
+        '<p class="verdict %s">%s : %s</p>' % ("red" if update_needed else "green", html.escape(tr("verdict_global")),
+                                              html.escape(tr("verdict_update") if update_needed else tr("verdict_ok"))),
+        "<p>%s</p>" % html.escape(tr("global_summary", sum(1 for t in targets if t.reachable), to_update, unreachable)),
+        '<div class="tw"><table><thead><tr>%s</tr></thead>' % "".join(
+            '<th scope="col"%s>%s</th>' % (' class="n"' if style else "", html.escape(tr(key))) for key, style in columns),
+        "<tbody>", *rows, "</tbody></table></div>", "<h2>%s</h2>" % html.escape(tr("html_details")), intro, *details, "</body>", "</html>", ""])
+
+
+def html_odoo_step(vmid, script, *arguments):
+    """1.63: run one of the HTML_ODOO_* scripts in the container; return its KEY=VALUE lines, CommandError when it fails."""
+    code, out, err = run_cmd(["pct", "exec", vmid, "--", "/bin/sh", "-c", script, "sh", *[str(item) for item in arguments]], 120)
+    values = parse_kv(out)
+    if code != 0 or "ERR" in values:
+        raise CommandError(tr(HTML_ERRORS[values["ERR"]]) if values.get("ERR") in HTML_ERRORS
+                           else (err.strip().splitlines() or ["pct exec: %d" % code])[-1])
+    return values
+
+
+def publish_html_odoo(settings, page, generated):
+    """1.63: the page in HTML_ODOO_DIR of the container HTML_ODOO_LXC: hidden temporary file, size checked, then renamed (Odoo never sees
+    a half-written page); the ODOO_HTML_KEEP latest reports of this host are kept. Returns the message to show."""
+    vmid = settings.html_odoo_lxc
+    state = guest_status("pct", vmid)
+    if state != "running":
+        raise CommandError(tr("html_err_state", state or "?"))
+    host = re.sub(r"[^A-Za-z0-9-]", "-", socket.gethostname().split(".")[0]).strip("-")[:63] or "server"
+    name = "%s-%s-%s.html" % (SCRIPT_NAME, host, generated.strftime("%Y%m%d-%H%M%S"))
+    hidden = ".%s.tmp" % name
+    data = page.encode("utf-8", errors="replace")
+    group = html_odoo_step(vmid, HTML_ODOO_PREPARE, HTML_ODOO_DIR, settings.odoo_html_group).get("GROUP", "")
+    with tempfile.NamedTemporaryFile(prefix=SCRIPT_NAME + "-") as handle:              # mode 600, removed at the end
+        handle.write(data)
+        handle.flush()
+        code, _, err = run_cmd(["pct", "push", vmid, handle.name, "%s/%s" % (HTML_ODOO_DIR, hidden), "--perms", "0600"], 120)
+    if code != 0:
+        raise CommandError((err.strip().splitlines() or ["pct push: %d" % code])[-1])
+    kept = html_odoo_step(vmid, HTML_ODOO_FINISH, HTML_ODOO_DIR, hidden, name, group, len(data), settings.odoo_html_keep, host).get("KEPT", "?")
+    return tr("html_written", vmid, "%s/%s" % (HTML_ODOO_DIR, name), group, kept)
+
+
 def write_report(settings, text):
     os.makedirs(settings.report_dir, mode=0o750, exist_ok=True)
     stamp = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
@@ -4233,6 +4442,7 @@ def lancer_avec_rapport(function):
 MENU_ENTRIES = [
     ([], "Audit de sécurité", "Security audit", False),
     (["--offline"], "Audit sans accès réseau", "Audit without network access", False),
+    (["--html-odoo"], "Audit avec page HTML dans Odoo (RLQ > Mise à jour)", "Audit with an HTML page in Odoo (RLQ > Update)", False),   # 1.63
     (["--show-config"], "Configuration en vigueur", "Configuration in effect", False),
     (["--apply-security"], "Appliquer les mises à jour de sécurité", "Apply the security updates", True),
     (["--apply-updates"], "Appliquer toutes les mises à jour sans redémarrage de l'hôte", "Apply all the updates that need no host reboot", True),   # 1.48
@@ -4259,6 +4469,8 @@ def build_parser():
     group.add_argument("--format", choices=["text", "json"], default=None, help=pick(HELP["format"]))
     group.add_argument("--full-upgrade", action="store_true", help=pick(HELP["full-upgrade"]))
     group.add_argument("-h", "--help", action=ColorHelpAction, help=pick(HELP["help"]))
+    group.add_argument("--html-odoo", action="store_true", help=pick(HELP["html-odoo"]))   # 1.63
+    group.add_argument("--html-odoo-lxc", metavar="N", default=None, help=pick(HELP["html-odoo-lxc"]))
     group.add_argument("--lang", "--language", dest="language", metavar="LANG", choices=list(LANGUAGES), default=None, help=pick(HELP["language"]))
     group.add_argument("--menu", action="store_true", help=pick(HELP["menu"]))
     group.add_argument("--no-apt-refresh", action="store_true", help=pick(HELP["no-apt-refresh"]))
@@ -4347,6 +4559,10 @@ def main(argv=None):
             cfg["LANGUAGE"] = args.language
         if args.report_dir:
             cfg["REPORT_DIR"] = args.report_dir
+        if args.html_odoo_lxc is not None:                     # 1.63: the container given on the command line asks for the page too
+            cfg["HTML_ODOO_LXC"], cfg["HTML_ODOO"] = args.html_odoo_lxc.strip(), "yes"
+        if args.html_odoo:
+            cfg["HTML_ODOO"] = "yes"
         if args.window_days is not None:
             cfg["WINDOW_DAYS"] = str(args.window_days)
         if args.no_apt_refresh:
@@ -4367,6 +4583,9 @@ def main(argv=None):
     if args.show_config:
         print_effective_config(settings)
         return 0
+    if settings.html_odoo and not settings.html_odoo_lxc:      # 1.63: said before the audit, which takes several minutes
+        print(tr("err_config", tr("html_no_lxc")), file=sys.stderr)
+        return 2
     if args.docker_rollback is not None and not re.fullmatch(r"last|list|\d{8}-\d{6}(-\d+)?", args.docker_rollback):
         print(tr("err_config", "--docker-rollback: last, list or YYYYMMDD-HHMMSS"), file=sys.stderr)
         return 2
@@ -4477,6 +4696,14 @@ def main(argv=None):
         except OSError as exc:
             warnings.append(str(exc))
 
+    html_message = ""
+    if settings.html_odoo:                           # 1.63: a failure is a warning, the audit and its exit code stay the same
+        try:
+            generated = dt.datetime.now().astimezone()
+            html_message = publish_html_odoo(settings, render_html(text, targets, update_needed, unreachable, generated), generated)
+        except (CommandError, OSError) as exc:
+            warnings.append(tr("html_failed", settings.html_odoo_lxc, exc))
+
     if settings.email_to and (settings.email_policy == "always" or update_needed or unreachable):
         verdict = tr("verdict_update") if update_needed else tr("verdict_ok")
         subject = "[%s] %s - %s" % (socket.gethostname(), verdict, dt.date.today().isoformat())
@@ -4490,7 +4717,7 @@ def main(argv=None):
         document = {
             "program": SCRIPT_NAME, "version": __version__,
             "verdict": "UPDATE_RECOMMENDED" if update_needed else "UP_TO_DATE",
-            "unreachable": unreachable, "report_file": report_path,
+            "unreachable": unreachable, "report_file": report_path, "html_odoo": html_message,
             "targets": [target.to_dict() for target in targets],
             "global_security_score": global_score(targets), "global_docker_score": global_docker_score(targets),
             "cve_watch": watch, "cve_dates": {key: {"published": value.get("published", ""), "modified": value.get("modified", ""),
@@ -4511,6 +4738,8 @@ def main(argv=None):
         print(colorize_report(screen) if USE_COLOR else screen, end="")
         if report_path:
             print(tr("report_written", report_path))
+        if html_message:
+            print(html_message)
     # 1.28: the WARNING lines come after the report (in 1.26 they were printed before it, the report being printed later)
     sys.stdout.flush()
     for warning in warnings:

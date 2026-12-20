@@ -25,6 +25,10 @@
 #   DOCKER_AUTO_ROLLBACK yes (default): --docker-update rolls back when a container does not start again
 #   FULL_UPGRADE_WAIT --full-upgrade: seconds to wait for a guest after its reboot (default 600)
 #   FULL_UPGRADE_MIN_FREE_MB --full-upgrade: free MB needed on / and /var/cache/apt of the guest (default 1000)
+#   HTML_ODOO        yes: every audit also writes its HTML page in the container of Odoo (--html-odoo; default no)
+#   HTML_ODOO_LXC    number (VMID) of the LXC container of Odoo that receives the page (--html-odoo-lxc N)
+#   ODOO_HTML_GROUP  group of that container that may read the pages (empty: group of the account that runs Odoo)
+#   ODOO_HTML_KEEP   HTML pages kept per Proxmox host, 1 to 1000 (default 60)
 #   TRANSPORT_<VMID> per guest: pct (container, default), agent (QEMU guest agent, default for VMs), ssh or skip
 #   SSH_TARGET_<VMID> required with TRANSPORT_<VMID>=ssh, e.g. root@bbb.example.org
 #
@@ -48,11 +52,15 @@ FULL_UPGRADE_AUTOREMOVE=yes
 FULL_UPGRADE_MIN_FREE_MB=1000
 FULL_UPGRADE_WAIT=600
 GITHUB_TOKEN_FILE=
+HTML_ODOO=no
+HTML_ODOO_LXC=
 # Message language: fr, en or both. Commented: the LANG variable chooses (fr_* gives fr, en_* gives en, other locales give both).
 #LANGUAGE=fr
 MAIL_TO=
 NEEDRESTART_INSTALL=yes
 NVD_API_KEY_FILE=
+ODOO_HTML_GROUP=
+ODOO_HTML_KEEP=60
 REPORT_DIR=/var/log/pve-security-audit
 RESTART_AUTO=app-log-live.service
 RESTART_EXCLUDE=
