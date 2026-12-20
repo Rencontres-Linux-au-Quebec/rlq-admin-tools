@@ -12555,6 +12555,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.177.20261219.202323 - Connected SSH addresses stay protected without SSH_CONNECTION; 4 test failures fixed
+
+- Title: ufw_bans_reordonner no longer loses the list of the addresses connected over SSH when SSH_CONNECTION is not set.
+- Reason: output of run-all.sh sent by the administrator on 2026-12-19 (mawk pass: 2679 tests, 4 failures).
+- Changes:
+  - nginx-log-audit.sh: ufw_bans_reordonner reads SSH_CONNECTION with an empty default value.
+  - nginx-tools-tests/test_bloc_env.py, test_nginx_log_audit.py, test_ufw_bans_order.py: corrected tests, 2 new tests.
+- Bugs fixed:
+  - symptom: "SSH_CONNECTION: unbound variable" with --repair-bans, --ban or --unban-expired under sudo or cron. Diagnosis: the variable is removed by sudo and does not exist under cron; with "set -u" the pipe fails and the whole list becomes empty, the addresses given by "who" included, so a misplaced ban of a connected administrator could be made effective. Fix: empty default value.
+  - symptom: test_appel_seulement_avec_investigate fails. Diagnosis: it searched the exact call from before the colours of 2.174. Fix: the colours around the mark are accepted, and a failure no longer prints the whole program.
+  - symptom: test_2174_le_texte_est_le_meme_avec_et_sans_couleur fails, counted twice. Diagnosis: run_cmd removes the colours that the test looks for; the loop variable _classe left in the module loaded the class a second time. Fix: raw output read directly, variable deleted.
+  - symptom: test_repare_par_la_porte_puis_plus_rien expects the exit code 0 and gets 3. Diagnosis: its simulated nginx-gate-ban action is the old one, which --repair-bans leaves to nginx-hardening.sh --update (exit code 3, as documented). Fix: 3 expected; a new test checks 0 with an up to date action.
+- Guards and edge cases: the score, the threshold, the white list and the exit codes are not changed.
+- Checks performed: see the pull request.
+- Action required: none, apart from the usual update of the servers.
+
 ### 2.176.20261219.141239 - --repair-bans no longer starts nginx-hardening.sh (endless loop)
 
 - Title: the endless loop between nginx-log-audit.sh and nginx-hardening.sh is stopped.

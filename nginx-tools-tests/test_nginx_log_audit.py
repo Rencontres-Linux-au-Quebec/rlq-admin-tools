@@ -2000,7 +2000,8 @@ class ChkNginxLogs2174Complet(ChkNginxLogs):
         self.assertEqual(rc, 0, brut + err)
         self.assertNotIn("\033", brut)
         self.env["REPORT_ERR_COULEUR"] = "1"
-        rc, couleur, err = self.run_cmd(cmd)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=self.env, stdin=subprocess.DEVNULL, timeout=120, check=False)      # run_cmd removes the colours
+        rc, couleur, err = r.returncode, r.stdout, r.stderr
         self.assertEqual(rc, 0, couleur + err)
         self.assertEqual(re.sub(r"\033\[[0-9;]*m", "", couleur), brut)
         self.assertRegex(couleur, r"\033\[[0-9;]*m→ Score [3-7]/7 : bannissement recommandé")
@@ -2017,3 +2018,4 @@ for _nom in [n for n in vars(ChkNginxLogs274) if n.startswith("test")]:
     setattr(ChkNginxLogs282, _nom, None)
 for _nom in [n for n in vars(ChkNginxLogs282) if n.startswith("test")]:
     setattr(ChkNginxLogs285, _nom, None)
+del _classe      # a class left in a module variable is loaded, and its tests run, a second time
