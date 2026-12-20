@@ -23,7 +23,8 @@
 #
 # Configuration (common rule): /etc/default/app-default.conf, then /etc/default/attack-daily-report.conf, then
 # ~/.attack-daily-report.conf (the last one wins). Keys: ACCESS_LOG, ADVISE_RUN, ADVISE_RUN_TIMEOUT, AUTH_LOG, CROWDSEC_STATE_DIR,
-# DAYS, FAIL2BAN_LOG, FORMAT, HTML_DIR, HTML_ODOO, LANGUAGE, NGINX_LOG_AUDIT_STATE_DIR, ODOO_HTML_GROUP, ODOO_HTML_KEEP, OUTPUT,
+# DAYS, FAIL2BAN_LOG, FORMAT, HTML_DIR, HTML_ODOO, LANGUAGE, NGINX_LOG_AUDIT_STATE_DIR, ODOO_HTML_GROUP, ODOO_HTML_KEEP,
+# ODOO_HTML_PASSWORD_FILE, ODOO_HTML_PROTECT, OUTPUT,
 # POSTGRES_LOG, WEB_MONITOR_STATE_DIR. -c/--config: that file ALONE. The command line wins.
 #
 # Usage:
@@ -35,14 +36,17 @@
 #   attack-daily-report.py --advise --no-advise-run recommendations without running their commands
 #   attack-daily-report.py --advise --html-odoo     also writes the HTML page for Odoo in /var/lib/attack-daily-report (Settings > RLQ >
 #                                                   Attack report, module rlq_attack_report of rlq-odoo-addons)
+#   attack-daily-report.py --html-odoo-password    sets or changes the password asked to open the pages in Odoo (daily and hourly)
 
 import argparse
+import base64
 import collections
 import csv
 import datetime as dt
 import fnmatch
 import glob
 import gzip
+import hashlib
 import html
 import importlib.util
 import io
@@ -59,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.25.20261218.071650"
+__version__ = "0.26.20261220.114553"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -233,6 +237,8 @@ DEFAULTS = {
     "HTML_ODOO": "no",
     "ODOO_HTML_GROUP": "",
     "ODOO_HTML_KEEP": "60",
+    "ODOO_HTML_PASSWORD_FILE": "/etc/attack-daily-report/html-odoo.password",
+    "ODOO_HTML_PROTECT": "auto",
     "AUTH_LOG": "/var/log/auth.log* /var/log/secure*",
     "DAYS": str(DEFAULT_DAYS),
     "FAIL2BAN_LOG": "/var/log/fail2ban.log*",
@@ -1589,7 +1595,7 @@ HTML_SCRIPT = """
   function apply() {
     boxes.forEach(function (box) {
       var shown = box.checked;
-      document.querySelectorAll('[data-col="' + box.dataset.col + '"]').forEach(function (cell) {
+      document.querySelectorAll('table [data-col="' + box.dataset.col + '"]').forEach(function (cell) {
         cell.style.display = shown ? '' : 'none';
       });
     });
@@ -1915,6 +1921,7 @@ MENU_ENTRIES = [
     ([], "Text report, 30 days", "Rapport texte, 30 jours", False),
     (["--advise"], "Text report with recommendations, 30 days", "Rapport texte avec recommandations, 30 jours", False),
     (["--format", "html"], "HTML report, 30 days", "Rapport HTML, 30 jours", False),
+    (["--html-odoo-password"], "Password of the pages in Odoo", "Mot de passe des pages dans Odoo", False),   # 0.26
     (["--format", "csv"], "CSV report, 30 days", "Rapport CSV, 30 jours", False),
     (["--format", "json", "--days", "7"], "JSON report, 7 days", "Rapport JSON, 7 jours", False),
 ]
@@ -1971,6 +1978,11 @@ def build_parser(argv):
     parser.add_argument("--html-odoo", action="store_true",
                         help=tr("Ecrit aussi la page HTML pour Odoo (HTML_DIR) : Parametres > RLQ > Rapport d'attaques (HTML_ODOO=yes)",
                                 "Also write the HTML page for Odoo (HTML_DIR): Settings > RLQ > Attack report (HTML_ODOO=yes)"))
+    parser.add_argument("--html-odoo-password", action="store_true",
+                        help=tr("Cree ou change le mot de passe demande pour ouvrir les pages dans Odoo, chiffre les pages encore en clair, puis quitte "
+                                "(root, terminal ; ODOO_HTML_PASSWORD_FILE)",
+                                "Set or change the password asked to open the pages in Odoo, encrypt the pages still in clear, then exit "
+                                "(root, terminal; ODOO_HTML_PASSWORD_FILE)"))
     parser.add_argument("--lang", choices=("en", "fr"), default=None, help=tr("Langue des messages : en ou fr", "Message language: en or fr"))
     parser.add_argument("--menu", action="store_true", help=tr("Menu des operations courantes (dialog si installe)",
                                                                "Menu of the common operations (dialog if installed)"))
@@ -2073,6 +2085,124 @@ def publish_html_dir(page, report, values):
                     f"--html-odoo: {target} (group {name}, {min(len(mine), keep)} report(s) of {host} kept): Settings > RLQ > Attack report")
 
 
+# 0.26: the pages for Odoo are encrypted as those of pve-security-audit.py --html-odoo: its password functions, its cipher and its unlocking
+# script are used, nothing is copied. The password file belongs to root: Odoo (not root) reads neither the password nor the report in clear.
+UNLOCKED_LINE = "document.documentElement.innerHTML = new TextDecoder().decode(clear);"
+
+
+def protection():
+    """0.26: pve-security-audit.py of the same suite, as a module; ValueError when it is missing."""
+    path = os.path.join(SCRIPT_DIR, "pve-security-audit.py")
+    if not os.path.isfile(path):
+        raise ValueError(tr(f"{path} absent : necessaire pour chiffrer les pages", f"{path} missing: needed to encrypt the pages"))
+    spec = importlib.util.spec_from_file_location("pve_security_audit", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.LANG, module.SCRIPT_NAME = LANG, SCRIPT_NAME
+    return module
+
+
+def html_password(values, pve=None):
+    """0.26: password of the pages for Odoo, None for pages in clear. ODOO_HTML_PROTECT: auto = encrypted as soon as the password file exists,
+    yes = never in clear, no = always in clear. ValueError when the password cannot be used (the page is then not written)."""
+    mode = str(setting("ODOO_HTML_PROTECT", values)).strip().lower()
+    path = os.path.expanduser(setting("ODOO_HTML_PASSWORD_FILE", values))
+    if mode != "auto" and not yes_no(mode, True):
+        return None
+    if mode == "auto" and not os.path.lexists(path):
+        eprint(tr("[ATTN] page ecrite en clair : creer un mot de passe avec --html-odoo-password",
+                  "[ATTN] page written in clear: create a password with --html-odoo-password"))
+        return None
+    pve = pve or protection()
+    try:
+        return pve.read_html_password(path)
+    except (pve.CommandError, OSError) as err:
+        raise ValueError(str(err)) from err
+
+
+def protect_page(page, password, pve=None):
+    """0.26: the page encrypted (AES-256-GCM, key derived by PBKDF2-SHA256), in a page that asks for the password. In clear: the server,
+    the date, the period and the version. The choice of the columns is started after the decryption: a script set by innerHTML never runs."""
+    pve = pve or protection()
+    found = re.search(r'<meta name="rlq-attack-report" content="([^"]*)">', page)
+    info = json.loads(html.unescape(found.group(1))) if found else {}
+    meta = {key: info[key] for key in ("host", "generated", "period", "days", "version") if key in info}
+    meta["protected"] = True
+    if UNLOCKED_LINE not in pve.HTML_UNLOCK_SCRIPT:
+        raise ValueError("pve-security-audit.py: unlocking script not recognized")
+    script = pve.HTML_UNLOCK_SCRIPT.replace(UNLOCKED_LINE, UNLOCKED_LINE + HTML_SCRIPT)
+    digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+    salt, nonce = os.urandom(16), os.urandom(12)
+    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, pve.HTML_KDF_ITERATIONS, dklen=32)
+    try:
+        content = pve.aes_gcm()(key).encrypt(nonce, page.encode("utf-8", errors="replace"), None)
+    except pve.CommandError as err:
+        raise ValueError(str(err)) from err
+    data = {name: base64.b64encode(value).decode("ascii") for name, value in (("salt", salt), ("nonce", nonce), ("content", content))}
+    data["iterations"] = pve.HTML_KDF_ITERATIONS
+    title = html.escape(tr("Rapport des attaques", "Attack report") + " - " + str(meta.get("host", "")))
+    about = " - ".join(str(meta[key]) for key in ("period", "version") if meta.get(key))
+    if meta.get("generated"):
+        about = tr("généré le", "generated on") + " " + human_time(meta["generated"]) + (" - " + about if about else "")
+    return "\n".join([
+        "<!DOCTYPE html>", f'<html lang="{LANG}"><head><meta charset="utf-8">',
+        f'<meta name="rlq-attack-report" content="{html.escape(json.dumps(meta, sort_keys=True), quote=True)}">',
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
+        f'script-src \'sha256-{digest}\'">',
+        f"<title>{title}</title><style>{pve.HTML_STYLE}</style></head><body>", f'<div class="lock"><h1>{title}</h1>',
+        f"<p>{html.escape(about)}</p>",
+        f"<p>{html.escape(tr('Ce rapport est protégé par un mot de passe.', 'This report is protected by a password.'))}</p>",
+        f'<label for="password">{html.escape(tr("Mot de passe", "Password"))}</label>',
+        '<input type="password" id="password" autocomplete="off">',
+        f'<button type="button" id="open">{html.escape(tr("Ouvrir", "Open"))}</button>',
+        f'<p id="error" role="alert" data-wrong="{html.escape(tr("Mot de passe incorrect.", "Wrong password."))}" data-https="'
+        + html.escape(tr("Le navigateur ne peut déchiffrer cette page qu'en HTTPS.", "The browser can decrypt this page over HTTPS only."))
+        + '"></p></div>', f'<script type="application/json" id="data">{json.dumps(data)}</script>', f"<script>{script}</script></body></html>\n"])
+
+
+def protect_existing(folders, password, pve):
+    """0.26: encrypts the pages already written in clear (same owner, group and mode); returns their number. An encrypted page keeps its
+    password: the former one is not known here."""
+    count = 0
+    for folder in folders:
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+            path = os.path.join(folder, name)
+            if not re.fullmatch(r"NetworkAttacks-.+-\d{6}(\d{2})?\.html", name) or os.path.islink(path) or not os.path.isfile(path):
+                continue
+            with open(path, encoding="utf-8", errors="replace") as f:
+                page = f.read()
+                state = os.fstat(f.fileno())
+            if "&quot;protected&quot;: true" in page[:4096]:
+                continue
+            temporary = path + ".tmp"
+            with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+                f.write(protect_page(page, password, pve))
+            os.chown(temporary, state.st_uid, state.st_gid)
+            os.chmod(temporary, state.st_mode & 0o777)
+            os.replace(temporary, path)
+            count += 1
+    return count
+
+
+def choose_password(values):
+    """0.26: --html-odoo-password: asks for the password twice, saves it (mode 600), then encrypts the pages still in clear. Exit code."""
+    if os.geteuid() != 0 or not sys.stdin.isatty():
+        eprint(tr("ERREUR : --html-odoo-password demande root et un terminal", "ERROR: --html-odoo-password needs root and a terminal"))
+        return 2
+    path = os.path.expanduser(setting("ODOO_HTML_PASSWORD_FILE", values))
+    try:
+        pve = protection()
+        pve.aes_gcm()                                   # before the question: no password without the means to use it
+        if not pve.set_html_password(path):
+            return 2
+        count = protect_existing((os.path.expanduser(setting("HTML_DIR", values)), HOURLY_DIR), pve.read_html_password(path), pve)
+    except Exception as err:                            # noqa: BLE001 - CommandError belongs to the module loaded above
+        eprint(f"[FAIL] --html-odoo-password : {err}")
+        return 1
+    eprint(tr(f"[OK] {count} page(s) en clair chiffree(s)", f"[OK] {count} page(s) in clear encrypted"))
+    return 0
+
+
 def machine_stdout(argv):
     """True when the report goes to the standard output in CSV, JSON or HTML (the first line must then be data)."""
     if "--output" in argv or any(a.startswith("--output=") for a in argv):
@@ -2118,6 +2248,8 @@ def main(argv=None):
     LANG = detect_language(argv, values)
     print(tr("Configuration lue : ", "Configuration read: ") + (", ".join(files) or tr("aucun fichier (valeurs par defaut)",
                                                                                         "no file (default values)")), file=sys.stderr)
+    if args.html_odoo_password:                          # 0.26
+        return choose_password(values)
     fmt = args.format or values.get("FORMAT") or "text"
     if fmt not in FORMATS:
         eprint(tr(f"ERREUR : format inconnu : {fmt}", f"ERROR: unknown format: {fmt}"))
@@ -2162,11 +2294,24 @@ def main(argv=None):
     color = fmt == "text" and not output and sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     text = render(report, fmt, args.details, color)
     output = output_file(output, report, args.hourly)
-    write_output(text, output)
+    # 0.26: a page of the hourly folder is read by Odoo: encrypted like the daily one; nothing is written when it should be and cannot
+    hourly_page = fmt == "html" and output and os.path.realpath(os.path.dirname(os.path.abspath(output))) == os.path.realpath(HOURLY_DIR)
+    try:
+        password = html_password(values) if hourly_page else None
+        write_output(protect_page(text, password) if password else text, output)
+    except ValueError as err:
+        eprint(tr(f"[FAIL] page non ecrite : {err}", f"[FAIL] page not written: {err}"))
+        return 1
     if fmt == "csv" and report.get("advice") is not None:      # CSV stays pure data: the advice goes to the standard error
         eprint(render_advice_text(report["advice"]))
     if args.html_odoo or yes_no(setting("HTML_ODOO", values), False):
         page = text if fmt == "html" else render_html(report)
+        try:
+            password = html_password(values)
+            page = protect_page(page, password) if password else page
+        except ValueError as err:
+            eprint(tr(f"[FAIL] page non ecrite : {err}", f"[FAIL] page not written: {err}"))
+            return 1
         ok, message = publish_html_dir(page, report, values)
         eprint(("[OK] " if ok else "[FAIL] ") + message)
         if not ok:

@@ -113,6 +113,20 @@ In CSV, the recommendations go to the standard error so that the output stays da
 
 There is no login and no API key: the folder belongs to root with the group of the account that runs Odoo (mode 750, files 640). Odoo reads the reports, it cannot change them. The group is found from the systemd unit of Odoo (`ODOO_HTML_GROUP` to force it). The last 60 pages of each server are kept (`ODOO_HTML_KEEP`). The program must run as root, in the container of Odoo. A failure (not root, group not found, cannot write) is explained and gives the exit code 1; the report is shown anyway.
 
+### Password
+
+```bash
+sudo attack-daily-report.py --html-odoo-password     # in the container of Odoo
+```
+
+The command asks to choose the password (at least 12 characters, with lower case, upper case, digit and special character), then encrypts the pages already written in clear. From then on, each daily or hourly page is encrypted (AES-256-GCM, key derived by PBKDF2-SHA256) and decrypted by the browser. The password is asked for the first page opened, then kept in memory until the tab is reloaded or closed. Odoo must be opened over HTTPS.
+
+* `ODOO_HTML_PROTECT=auto` (default): pages in clear, with a warning, as long as there is no password; encrypted afterwards. `yes`: never in clear. `no`: always in clear.
+* The password is kept in `/etc/attack-daily-report/html-odoo.password` (`ODOO_HTML_PASSWORD_FILE`), readable by root only. It is in the same container as Odoo: the account of Odoo cannot read it, but root and the backups of the container can.
+* After a change, the pages already encrypted open with the former password.
+* Still readable: the server, the date, the period and the version of the program.
+* The encryption uses `pve-security-audit.py` (same repository) and the package `python3-cryptography`, offered for installation when missing.
+
 ## Configuration
 
 Files read in this order (the last one wins; the command line always has priority):
@@ -121,7 +135,7 @@ Files read in this order (the last one wins; the command line always has priorit
 2. `/etc/default/attack-daily-report.conf` (system file)
 3. `~/.attack-daily-report.conf` (if it exists)
 
-The program prints the line "Configuration read: ..." at startup. The full model, with every key, is `doc/en/attack-daily-report.conf.example`. Main keys: `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+The program prints the line "Configuration read: ..." at startup. The full model, with every key, is `doc/en/attack-daily-report.conf.example`. Main keys: `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `ODOO_HTML_PASSWORD_FILE`, `ODOO_HTML_PROTECT`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder of the user who ran it. Set the right path in `NGINX_LOG_AUDIT_STATE_DIR` if it is not `/root/.local/state/nginx-log-audit`.
 
@@ -144,6 +158,7 @@ When run as root, `nginx-log-audit.sh` wrote its ban journal in the home folder 
 | `--disable-daily` | stops and removes the daily report timer, root needed |
 | `--enable-hourly` | installs the systemd timer of the hourly report, once an hour, root needed |
 | `--html-odoo` | also writes the HTML page for Odoo in `HTML_DIR`: Settings > RLQ > Attack report (`HTML_ODOO=yes`) |
+| `--html-odoo-password` | sets or changes the password asked to open the pages in Odoo, encrypts the pages still in clear, then exits (root, terminal; `ODOO_HTML_PASSWORD_FILE`) |
 | `--lang LANG` | message language: `en` or `fr` |
 | `--menu` | menu of the common operations (if `dialog` is installed) |
 | `--no-advise-run` | with `--advise`: show the commands without running them (`ADVISE_RUN=no`) |

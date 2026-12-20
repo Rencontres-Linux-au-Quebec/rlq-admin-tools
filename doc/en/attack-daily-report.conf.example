@@ -37,6 +37,10 @@
 # Group that may read the pages (empty: the group of the account that runs Odoo, found by its systemd unit)
 #ODOO_HTML_GROUP=
 #ODOO_HTML_KEEP=60
+# File of the password of the pages for Odoo (mode 600, created by --html-odoo-password)
+#ODOO_HTML_PASSWORD_FILE=/etc/attack-daily-report/html-odoo.password
+# Pages for Odoo: auto (encrypted as soon as the password exists), yes (never in clear), no (always in clear)
+#ODOO_HTML_PROTECT=auto
 # --output: file of the report, written in mode 600 (empty: standard output)
 #OUTPUT=
 # PostgreSQL logs, glob (rotations included)
