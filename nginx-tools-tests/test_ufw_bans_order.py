@@ -112,6 +112,14 @@ class OrdreUfw(EnvTest):
         r = self.bash("ufw_bans_reordonner")
         self.assertIn("45.148.10.18 : règle non déplacée", r.stdout)
 
+    def test_2177_session_ssh_protegee_sans_ssh_connection(self):
+        """sudo and cron remove SSH_CONNECTION: the addresses given by "who" stay protected."""
+        self.env.pop("SSH_CONNECTION", None)
+        self.mock("who", 'echo "dcp pts/0 2026-12-19 08:09 (45.148.10.18)"')
+        r = self.bash("unset SSH_CONNECTION; ufw_bans_reordonner")
+        self.assertNotIn("unbound variable", r.stderr)
+        self.assertIn("45.148.10.18 : règle non déplacée", r.stdout)
+
     def test_deplacement_refuse_la_regle_reste(self):
         r = self.bash('ufw_bans_reordonner; echo "$REORDRE_OK $REORDRE_KO"', env={"UFW_REFUSE": "prepend,insert"})
         self.assertTrue(r.stdout.endswith("0 3\n"), r.stdout + r.stderr)
@@ -182,7 +190,8 @@ case "$*" in ping) exit 0;; status) printf '`- Jail list:\\tnginx-blocked-probes
 
     def test_repare_par_la_porte_puis_plus_rien(self):
         rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--repair-bans", "--yes", "--no-prompt"])
-        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(rc, 3, "the old nginx-gate-ban action is left to nginx-hardening.sh --update\n" + out + err)
+        self.assertNotIn("unbound variable", err)
         o = self.ordre()
         self.assertLess(o.index(self.attaque), o.index("ALLOW"))
         self.assertNotIn(self.calme, o, "refused by the score: never blocked")
@@ -192,6 +201,12 @@ case "$*" in ping) exit 0;; status) printf '`- Jail list:\\tnginx-blocked-probes
         self.assertNotIn(f"unbanip {self.attaque}", appels)
         with open(os.path.join(self.env["NGINX_LOG_AUDIT_STATE_DIR"], "bans.tsv"), encoding="utf-8") as f:
             self.assertIn(f"banni\t{self.attaque}\tfail2ban nginx-blocked-probes", f.read())
+
+    def test_2177_action_a_jour_code_0(self):
+        self.write("f2b/action.d/nginx-gate-ban.conf", "actionban = nginx-log-audit.sh --ban <ip> --yes\n")
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--repair-bans", "--yes", "--no-prompt"])
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("il ne bloque aucune adresse", out)
 
 
 for _nom in [n for n in vars(OrdreUfw) if n.startswith("test")]:

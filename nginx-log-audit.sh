@@ -150,7 +150,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.176.20261219.141239"
+readonly SCRIPT_VERSION="2.177.20261219.202323"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -878,9 +878,9 @@ ufw_ban_en_tete() {
 # A rule that blocked nothing starts to block: never for a protected address (team, place, CDN, this server) nor for an address connected
 # over SSH now. When the new rule is refused, the former one is put back.
 ufw_bans_reordonner() {
-    local ip com ssh_ips
+    local ip com ssh_ips ssh_con="${SSH_CONNECTION:-}"      # 2.177: not set under sudo, cron or a console
     REORDRE_OK=0; REORDRE_KO=0; REORDRE_GARDES=0
-    ssh_ips=$( { who 2>/dev/null | sed -nE 's/.*\(([0-9a-fA-F:.]+)\)$/\1/p'; printf '%s\n' "${SSH_CONNECTION%% *}"; } | sort -u) || ssh_ips=""
+    ssh_ips=$( { who 2>/dev/null | sed -nE 's/.*\(([0-9a-fA-F:.]+)\)$/\1/p'; printf '%s\n' "${ssh_con%% *}"; } | sort -u) || ssh_ips=""
     while IFS=$'\t' read -r ip com <&7; do
         [[ -n "$ip" ]] || continue
         if protected_ip_reason "$ip" >/dev/null || adresse_cdn "$ip" || printf '%s\n' "$ssh_ips" | grep_q -xF -- "$ip"; then

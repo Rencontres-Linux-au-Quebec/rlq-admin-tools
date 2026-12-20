@@ -34,7 +34,8 @@ def fonction(s):
 class BlocEnv(unittest.TestCase):
     def test_appel_seulement_avec_investigate(self):
         """L'appel est dans les indices de --investigate, jamais dans le rapport normal."""
-        self.assertIn('if [[ -n "$INVESTIGATE_IP" ]]; then\n        bloc_env_check "$ip" "$ok" "$no"', script(), "appel absent")
+        # The colours around the mark may change (2.174); assertTrue: a failure does not print the whole program.
+        self.assertTrue(re.search(r'if \[\[ -n "\$INVESTIGATE_IP" \]\]; then\n +bloc_env_check "\$ip" "[^"\n]*\$ok[^"\n]*" "\$no"\n', script()), "appel absent")
 
     def test_seuil_et_signe_fort_dans_l_appelant(self):
         """2.125 : la fonction ne change pas le score ; l'appelant ajoute le signe fort à partir de BLOC_ENV_MIN adresses."""
