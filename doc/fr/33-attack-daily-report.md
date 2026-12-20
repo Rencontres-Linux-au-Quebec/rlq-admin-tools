@@ -113,6 +113,20 @@ En CSV, les recommandations vont sur l'erreur standard pour que la sortie reste 
 
 Il n'y a ni identifiant ni clé d'API : le dossier appartient à root avec le groupe du compte qui fait tourner Odoo (mode 750, fichiers 640). Odoo lit les rapports, il ne peut pas les changer. Le groupe est trouvé par l'unité systemd d'Odoo (`ODOO_HTML_GROUP` pour l'imposer). Les 60 dernières pages de chaque serveur sont conservées (`ODOO_HTML_KEEP`). Il faut lancer le programme en root, dans le conteneur d'Odoo. Un échec (pas root, groupe introuvable, écriture impossible) est expliqué et donne le code de sortie 1 ; le rapport est quand même affiché.
 
+### Mot de passe
+
+```bash
+sudo attack-daily-report.py --html-odoo-password     # dans le conteneur d'Odoo
+```
+
+La commande demande de choisir le mot de passe (12 caractères au moins, avec minuscule, majuscule, chiffre et caractère spécial), puis chiffre les pages déjà écrites en clair. Ensuite, chaque page quotidienne ou horaire est chiffrée (AES-256-GCM, clé dérivée par PBKDF2-SHA256) et déchiffrée par le navigateur. Le mot de passe est demandé à la première page ouverte, puis retenu en mémoire jusqu'au rechargement ou à la fermeture de l'onglet. Odoo doit être ouvert en HTTPS.
+
+* `ODOO_HTML_PROTECT=auto` (par défaut) : pages en clair, avec un avertissement, tant qu'il n'y a pas de mot de passe ; chiffrées ensuite. `yes` : jamais en clair. `no` : toujours en clair.
+* Le mot de passe est gardé dans `/etc/attack-daily-report/html-odoo.password` (`ODOO_HTML_PASSWORD_FILE`), lisible par root seulement. Il est dans le même conteneur qu'Odoo : le compte d'Odoo ne peut pas le lire, mais root et les sauvegardes du conteneur, oui.
+* Après un changement, les pages déjà chiffrées s'ouvrent avec l'ancien mot de passe.
+* Restent lisibles : le serveur, la date, la période et la version du programme.
+* Le chiffrement se sert de `pve-security-audit.py` (même dépôt) et du paquet `python3-cryptography`, proposé à l'installation s'il manque.
+
 ## Configuration
 
 Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est toujours prioritaire) :
@@ -121,7 +135,7 @@ Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est tou
 2. `/etc/default/attack-daily-report.conf` (fichier du système)
 3. `~/.attack-daily-report.conf` (s'il existe)
 
-Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `POSTGRES_LOG`, `REPORT_RELATIVE` (`yes` pour la période glissante), `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
+Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `ODOO_HTML_PASSWORD_FILE`, `ODOO_HTML_PROTECT`, `POSTGRES_LOG`, `REPORT_RELATIVE` (`yes` pour la période glissante), `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 
 Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans le dossier personnel de l'utilisateur qui l'a lancé. Indiquez le bon chemin dans `NGINX_LOG_AUDIT_STATE_DIR` si ce n'est pas `/root/.local/state/nginx-log-audit`.
 
@@ -144,6 +158,7 @@ Lancé en root, `nginx-log-audit.sh` a écrit son journal de bannissements dans 
 | `--disable-daily` | arrête et supprime la minuterie du rapport quotidien, root requis |
 | `--enable-hourly` | installe la minuterie systemd du rapport horaire, une fois par heure, root requis |
 | `--html-odoo` | écrit aussi la page HTML pour Odoo dans `HTML_DIR` : Paramètres > RLQ > Rapport d'attaques (`HTML_ODOO=yes`) |
+| `--html-odoo-password` | crée ou change le mot de passe demandé pour ouvrir les pages dans Odoo, chiffre les pages encore en clair, puis quitte (root, terminal ; `ODOO_HTML_PASSWORD_FILE`) |
 | `--lang LANG` | langue des messages : `en` ou `fr` |
 | `--menu` | menu des opérations courantes (si `dialog` est installé) |
 | `--no-advise-run` | avec `--advise` : affiche les commandes sans les lancer (`ADVISE_RUN=no`) |

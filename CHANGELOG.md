@@ -1281,6 +1281,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.26.20261220.114553 - Pages for Odoo encrypted with a password (--html-odoo-password)
+
+- Title: the daily and hourly pages shown in Odoo ask for a password.
+- Reason for the request: the administrator wants the same password protection for the attack reports as for the pages of pve-security-audit.py --html-odoo.
+- Detail of the changes: attack-daily-report.py: protection() (password functions, cipher and unlocking script of pve-security-audit.py, loaded from the same suite), html_password(), protect_page(), protect_existing(), choose_password(); option --html-odoo-password; keys ODOO_HTML_PASSWORD_FILE and ODOO_HTML_PROTECT (auto); entry of --menu. Configuration templates, history, completions, doc/fr and doc/en. Tests: 4 tests added to test_attack_daily_report.py.
+- Bugs fixed: symptom: the box of a hidden column disappeared from the page, so the column could not be shown again (addresses columns). Diagnosis: the script hid every element with the number of the column, its own box included. Fix: only the cells of the table are hidden (HTML_SCRIPT).
+- Safeguards and edge cases: auto keeps the pages in clear, with a warning, until a password is chosen: the timers already installed go on working. Once the password file exists, a page that cannot be encrypted is not written (exit code 1). --html-odoo-password also encrypts the pages already written in clear (same owner, group and mode; links and other files untouched). In clear: server, date, period and version only. --output to another place is unchanged.
+- Checks performed: tests above; page, frame and Odoo module tried together in Chromium (wrong and right password, second report without a question, choice of the columns); PVE, conventions, configuration, completions, translations and documentation test modules. Not tried on a real Odoo server.
+- Action required from the user: in the container of Odoo, update the suite and the module rlq_attack_report 18.0.1.8.0, then run once, as root: attack-daily-report.py --html-odoo-password.
+
 ### 0.25.20261218.071650 - attack-daily-report.py: NetworkAttacks file names, one file per day (hourly) and per month (daily); timer options --enable-daily, --enable-hourly, --disable-daily, --disable-hourly
 
 - Title: the HTML pages get fixed names rewritten in place, and the timer options are renamed, verb first.

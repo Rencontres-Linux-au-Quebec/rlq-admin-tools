@@ -15,6 +15,7 @@ _arguments -s \
   '--format[{text,csv,json,html} Format - text, csv, json or html (default - text)]' \
   '--hourly[One row per hour since midnight (nginx logs only; --days and --advise do not apply)]' \
   '--html-odoo[Also write the HTML page for Odoo (HTML_DIR) - Settings > RLQ > Attack report (HTML_ODOO=yes)]' \
+  '--html-odoo-password[Set or change the password asked to open the pages in Odoo, encrypt the pages still in clear, then exit (root, terminal; ODOO_HTML_PASSWORD_FILE)]' \
   '--lang[{en,fr}        Message language - en or fr]' \
   '--menu[Menu of the common operations (dialog if installed)]' \
   '--no-advise-run[With --advise - show the commands without running them (ADVISE_RUN=no)]' \

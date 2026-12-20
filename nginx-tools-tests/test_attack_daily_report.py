@@ -4,6 +4,8 @@ formats texte, CSV, JSON et HTML (details affichables), options, erreurs et conf
 Les journaux de test utilisent les adresses de documentation (RFC 5737) : aucune adresse ni nom reel."""
 import datetime as dt
 import importlib.util
+import base64
+import hashlib
 import json
 import re
 import html
@@ -701,6 +703,86 @@ class PagePourOdoo(Base):
                                                                        "ODOO_HTML_GROUP": "groupe-qui-n-existe-pas"})
         self.assertFalse(ok)
         self.assertIn("ODOO_HTML_GROUP", message)
+
+    MOT_DE_PASSE = "Bon!MotDePasse1"
+
+    def valeurs_protegees(self, **autres):
+        chemin = os.path.join(self.racine, "secret")
+        with open(os.open(chemin, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(self.MOT_DE_PASSE + "\n")
+        return dict({"ODOO_HTML_PASSWORD_FILE": chemin}, **autres)
+
+    def dechiffrer(self, page):
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        except ImportError:
+            self.skipTest("python3-cryptography missing")
+        donnees = json.loads(re.search(r'id="data">(.*?)</script>', page).group(1))
+        sel, nonce, contenu = (base64.b64decode(donnees[cle]) for cle in ("salt", "nonce", "content"))
+        cle = hashlib.pbkdf2_hmac("sha256", self.MOT_DE_PASSE.encode(), sel, donnees["iterations"], dklen=32)
+        return AESGCM(cle).decrypt(nonce, contenu, None).decode("utf-8")
+
+    def test_mot_de_passe_selon_le_reglage(self):
+        """0.26: auto = encrypted as soon as the password exists; yes = never in clear; no = in clear; an unusable password is an error."""
+        absent = {"ODOO_HTML_PASSWORD_FILE": os.path.join(self.racine, "absent")}
+        self.assertIsNone(PROG.html_password(absent))
+        with self.assertRaisesRegex(ValueError, "--html-odoo-password"):
+            PROG.html_password(dict(absent, ODOO_HTML_PROTECT="yes"))
+        valeurs = self.valeurs_protegees()
+        self.assertEqual(PROG.html_password(valeurs), self.MOT_DE_PASSE)
+        self.assertIsNone(PROG.html_password(dict(valeurs, ODOO_HTML_PROTECT="no")))
+        os.chmod(valeurs["ODOO_HTML_PASSWORD_FILE"], 0o644)
+        with self.assertRaisesRegex(ValueError, "chmod 600"):
+            PROG.html_password(valeurs)
+
+    def test_page_chiffree_ne_dit_rien_et_se_dechiffre(self):
+        claire = PROG.render_html(self.rapport())
+        self.assertIn("192.0.2.9", claire)
+        page = PROG.protect_page(claire, self.MOT_DE_PASSE)
+        for secret in ("192.0.2.9", "odoo.sqli", self.MOT_DE_PASSE):
+            self.assertNotIn(secret, page)
+        self.assertEqual(self.dechiffrer(page), claire)
+        meta = json.loads(html.unescape(re.search(r'<meta name="rlq-attack-report" content="([^"]*)">', page[:4096]).group(1)))
+        self.assertEqual(set(meta), {"host", "generated", "period", "days", "version", "protected"})
+        script = re.findall(r"<script>(.*?)</script>", page, re.S)[-1]
+        self.assertIn("col-toggle", script)                                          # the choice of the columns still works
+        self.assertIn("'sha256-%s'" % base64.b64encode(hashlib.sha256(script.encode()).digest()).decode(), page)
+
+    def test_pages_en_clair_chiffrees_une_seule_fois(self):
+        dossier = os.path.join(self.racine, "pages")
+        claire = PROG.render_html(self.rapport())
+        for nom in ("NetworkAttacks-odoo18-202611.html", "NetworkAttacks-odoo18-20261214.html", "notes.html"):
+            self.ecrire("pages/" + nom, claire)
+        os.chmod(os.path.join(dossier, "NetworkAttacks-odoo18-202611.html"), 0o640)
+        os.symlink(os.path.join(dossier, "notes.html"), os.path.join(dossier, "NetworkAttacks-lien-202611.html"))
+        dossiers = (dossier, os.path.join(self.racine, "absent"))
+        self.assertEqual(PROG.protect_existing(dossiers, self.MOT_DE_PASSE, PROG.protection()), 2)
+        self.assertEqual(PROG.protect_existing(dossiers, self.MOT_DE_PASSE, PROG.protection()), 0)
+        chemin = os.path.join(dossier, "NetworkAttacks-odoo18-202611.html")
+        self.assertEqual(os.stat(chemin).st_mode & 0o777, 0o640)
+        with open(chemin, encoding="utf-8") as f:
+            self.assertEqual(self.dechiffrer(f.read()), claire)
+        with open(os.path.join(dossier, "notes.html"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), claire)
+
+    def test_rapport_horaire_chiffre_ou_non_ecrit(self):
+        """0.26: the page of the timer (--output on the hourly folder) is encrypted; with an unusable password, nothing is written."""
+        dossier = os.path.join(self.racine, "horaire")
+        os.makedirs(dossier)
+        conf = os.path.join(self.racine, "test.conf")
+        valeurs = self.valeurs_protegees()
+        with open(conf, "w", encoding="utf-8") as f:
+            f.writelines(f"{cle}={valeur}\n" for cle, valeur in valeurs.items())
+        options = ["-c", conf, "--hourly", "--format", "html", "--output", dossier]
+        with unittest.mock.patch.object(PROG, "HOURLY_DIR", dossier), unittest.mock.patch.object(PROG, "build", lambda *a: self.rapport()):
+            self.assertEqual(PROG.main(options), 0)
+            (nom,) = os.listdir(dossier)
+            with open(os.path.join(dossier, nom), encoding="utf-8") as f:
+                self.assertIn("192.0.2.9", self.dechiffrer(f.read()))
+            os.remove(os.path.join(dossier, nom))
+            os.chmod(valeurs["ODOO_HTML_PASSWORD_FILE"], 0o644)
+            self.assertEqual(PROG.main(options), 1)
+            self.assertEqual(os.listdir(dossier), [])
 
     def test_informations_dans_la_page(self):
         page = PROG.render_html(self.rapport())
