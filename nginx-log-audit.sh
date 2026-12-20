@@ -150,7 +150,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.177.20261219.202323"
+readonly SCRIPT_VERSION="2.178.20261219.212758"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -762,7 +762,7 @@ colorer_enquete() {
 }
 indice() { printf '      %s\n' "$*" | colorer_enquete; }      # 2.174: one clue that fired
 
-# demander_oui QUESTION: returns 0 if the answer is yes (o, O, oui), 1 otherwise - "no" by default, Enter alone,
+# demander_oui QUESTION: returns 0 if the answer is yes (o, oui, y, yes, in any case), 1 otherwise - "no" by default, Enter alone,
 # Ctrl-D ou Ctrl-C. Dans un terminal : lecture par readline (read -e), qui comprend la touche d'effacement que le
 # terminal sends ^H or ^? (many SSH clients send ^H, which the simple read displayed as "^H" without erasing),
 # les fleches, Debut/Fin ; les touches non gerees (Page precedente...) sont ignorees au lieu d'inserer des caracteres.
@@ -786,7 +786,9 @@ demander_oui() {
     else
         tty_ligne; read -e -r -p "$question" reply || reply=""
     fi
-    case "$reply" in o|O|oui|Oui|OUI) return 0 ;; *) return 1 ;; esac
+    # 2.178: "y" and "yes" too. The question is shown as [y/N] in English, and "y" was taken as a "no".
+    reply="${reply//[[:space:]]/}"
+    case "${reply,,}" in o|oui|y|yes) return 0 ;; *) return 1 ;; esac
 }
 
 # 2.87: strict confirmation. No default answer: asks again until the reply is o/oui/y/yes or n/non/no. Ctrl+C or end of input counts as "no".
@@ -2524,7 +2526,7 @@ if [[ -n "$IMPORT_BANS" ]]; then
     fi
     if [[ "$ASSUME_YES" != "1" ]]; then
         echo
-        if ! demander_oui "Bannir ces ${#A_BANNIR[@]} IP sur $(hostname) (blocage au pare-feu, réversible par --unban) ? [o/N] "; then
+        if ! demander_oui "Bannir ces ${#A_BANNIR[@]} IP au pare-feu de $(hostname) (réversible par --unban) ? [o/N] "; then
             echo "Annulé."; exit 0
         fi
     fi
