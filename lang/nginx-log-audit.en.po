@@ -4124,3 +4124,33 @@ msgstr " : not blocked; detail: nginx-log-audit.sh --ban "
 # pattern that reads the FRENCH output of --ban (same on purpose)
 msgid "^(REFUSÉ : |Refusé : )"
 msgstr "^(REFUSÉ : |Refusé : )"
+
+msgid "Lever ces "
+msgstr "Lift these "
+
+msgid "Bannir ces "
+msgstr "Ban these "
+
+msgid " IP au pare-feu de "
+msgstr " IPs in the firewall of "
+
+msgid " (réversible par --unban) ? [o/N] "
+msgstr " (reversible with --unban)? [y/N] "
+
+msgid "      Bannir "
+msgstr "      Ban "
+
+msgid " maintenant ? [o/N] "
+msgstr " now? [y/N] "
+
+msgid "Confirmer ? [o/N] "
+msgstr "Confirm? [y/N] "
+
+msgid " ? [o/N] "
+msgstr "? [y/N] "
+
+msgid " bannissements Cloudflare ? [o/N] "
+msgstr " Cloudflare bans? [y/N] "
+
+msgid "  Exempter "
+msgstr "  Exempt "

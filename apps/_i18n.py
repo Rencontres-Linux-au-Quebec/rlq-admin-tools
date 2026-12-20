@@ -170,7 +170,7 @@ MOTS_FRANCAIS = re.compile(r"\b(?:le|la|les|des|du|une?|aucune?|pas|est|sont|ave
                            re.IGNORECASE)
 
 
-ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+ANSI = re.compile(r"\x1b\[\??[0-9;]*[A-Za-z]")       # 1.27: "?": private modes, e.g. ESC[?2004h that readline writes right before a question
 # Abbreviations of the North American time zones (1.25): in French, those of the OQLF (« N » = heure normale, « A » = heure avancée); the system
 # (date +%Z, strftime("%Z")) only gives the English ones. The change of time is already in the abbreviation, computed by the system from the date.
 FUSEAUX_FR = {"NST": "HNT", "NDT": "HAT", "AST": "HNA", "ADT": "HAA", "EST": "HNE", "EDT": "HAE",

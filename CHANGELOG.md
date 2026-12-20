@@ -12555,6 +12555,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.178.20261219.212758 - "y" accepted as a yes, questions fully translated
+
+- Title: every question shown as [y/N] accepts y and yes.
+- Reason: report of the administrator on 2026-12-19 (bbb3): --repair-bans asks "[y/N]", he answers "y", and the program says "Nothing changed: answer no".
+- Changes:
+  - nginx-log-audit.sh: demander_oui() accepts o, oui, y and yes, in any case, with spaces around. It is used by --repair-bans, --ban, --unban, --import-bans, --unban-expired, the Cloudflare bans, the bot exemptions and the report. The question of --import-bans is shorter in French.
+  - apps/_i18n.py 1.27: the private terminal codes (ESC[?2004h) are recognized as codes.
+  - lang/nginx-log-audit.en.po: missing English fragments of these questions.
+  - nginx-tools-tests/test_yes_answer.py (new).
+- Bugs fixed:
+  - symptom: "y" is taken as a "no". Diagnosis: the list of accepted answers had only o and oui, while the question is translated to [y/N]. Fix: both languages.
+  - symptom: "Réparer ces 3 bans? [y/N]", half in French. Diagnosis: readline writes ESC[?2004h right before the question; this code was not recognized, its last letter was glued to the first word, which was no longer a whole word. Fix: code recognized, for every program that uses the translator.
+- Guards and edge cases: Enter alone, Ctrl-C, Ctrl-D and any other answer are still a "no". The exception to the score still needs the word BANNIR.
+- Checks performed: see the pull request.
+- Action required: none, apart from the usual update of the servers.
+
 ### 2.177.20261219.202323 - Connected SSH addresses stay protected without SSH_CONNECTION; 4 test failures fixed
 
 - Title: ufw_bans_reordonner no longer loses the list of the addresses connected over SSH when SSH_CONNECTION is not set.
