@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.28.20261220.195426"
+__version__ = "0.29.20261220.195504"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1102,6 +1102,19 @@ def ip_in_networks(ip, networks):
     return any(address.version == n.version and address in n for n in networks)
 
 
+def ssh_maxretry(context):
+    """0.29: (maxretry of the sshd jail, True when read from fail2ban); 5, the fail2ban default, when it cannot be read."""
+    if context.get("ssh_maxretry") is not None:
+        return int(context["ssh_maxretry"]), True
+    runner = context.get("ban_runner")
+    if runner is None and os.geteuid() != 0:
+        return 5, False
+    result = (runner or run_quiet)(["fail2ban-client", "get", "sshd", "maxretry"])
+    if result and result[0] == 0 and result[1].strip().isdigit():
+        return int(result[1].strip()), True
+    return 5, False
+
+
 def ban_story(ip, events):
     """0.27: (number of bans, last ban (time, origin), lift after it (time, origin) or None) of an address in the period."""
     mine = sorted((e for e in events if e[1] == ip), key=lambda e: e[0])
@@ -1399,14 +1412,28 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                 commands += ["echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/10-no-password.conf",
                              "sshd -t && systemctl reload ssh"]
             if "fail2ban" in components and "sshd" not in counter("fail2ban_jail"):
-                facts.append(tr("aucun bannissement par la prison sshd sur la période",
-                                "no ban by the sshd jail over the period"))
-                if context.get("ssh_source") == "journald":
-                    facts.append(tr("sshd n'ecrit que dans journald : la prison sshd doit le lire "
-                                    "(fail2ban-client status sshd doit montrer « Journal matches », pas « File list »)",
-                                    "sshd writes to journald only: the sshd jail must read it "
-                                    "(fail2ban-client status sshd must show \"Journal matches\", not \"File list\")"))
-                commands.append("fail2ban-client status sshd")
+                # 0.29: no ban is expected while no address reaches maxretry: the journald reminder and the check are
+                # given only when an address had at least maxretry failures in one day and the jail banned nobody
+                maxretry, read = ssh_maxretry(context)
+                worst = max((n for day in days for n in agg.get(day, {}).get("ssh_failed", collections.Counter()).values()),
+                            default=0)
+                source = tr("lu dans fail2ban", "read from fail2ban") if read else tr("valeur par défaut", "default value")
+                if worst < maxretry:
+                    facts.append(tr(f"aucun bannissement par la prison sshd : aucune adresse n'a atteint maxretry "
+                                    f"({maxretry}, {source}) en un jour (au plus {worst}) ; c'est normal",
+                                    f"no ban by the sshd jail: no address reached maxretry ({maxretry}, {source}) "
+                                    f"in one day (at most {worst}); this is expected"))
+                else:
+                    facts.append(tr(f"aucun bannissement par la prison sshd alors qu'une adresse a eu {worst} échecs en un jour "
+                                    f"(maxretry {maxretry}, {source})",
+                                    f"no ban by the sshd jail although one address had {worst} failures in one day "
+                                    f"(maxretry {maxretry}, {source})"))
+                    if context.get("ssh_source") == "journald":
+                        facts.append(tr("sshd n'ecrit que dans journald : la prison sshd doit le lire "
+                                        "(fail2ban-client status sshd doit montrer « Journal matches », pas « File list »)",
+                                        "sshd writes to journald only: the sshd jail must read it "
+                                        "(fail2ban-client status sshd must show \"Journal matches\", not \"File list\")"))
+                    commands.append("fail2ban-client status sshd")
             note("warning" if password == "yes" else "info",
                  tr("Attaques SSH", "SSH attacks"), facts, commands)
 

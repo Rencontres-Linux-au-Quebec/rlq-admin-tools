@@ -1281,6 +1281,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.29.20261220.195504 - SSH: journald reminder only when an address reached maxretry
+
+- Title: "no ban by the sshd jail" is explained as expected while no address reaches maxretry, and the journald reminder is given only when one did.
+- Reason for the request: on odoo-dev, 16 failed SSH logins in 120 days (at most 3 from one address) showed the reminder "the sshd jail must read journald" although the jail already reads it ("Journal matches"); the administrator asked why, and asked that the reminder no longer suggest a problem that does not exist.
+- Detail of the changes: attack-daily-report.py: new ssh_maxretry() (fail2ban-client get sshd maxretry, 5 when it cannot be read, context key ssh_maxretry for the tests); build_advice(), SSH: the largest number of failures of one address in one day is compared with maxretry; below it, one fact says that no ban is expected; at or above it with no sshd ban, the journald reminder and "fail2ban-client status sshd" are given as before. doc/fr and doc/en 33-attack-daily-report.md. Tests: test_ssh_journald_et_prison_sshd updated (6 failures), 2 tests added.
+- Bugs fixed: symptom: the journald reminder and the check command appeared whenever the sshd jail had banned nobody, even when no address could have been banned. Diagnosis: the advice did not compare the failures with maxretry. Fix: comparison per address and per day.
+- Safeguards and edge cases: the count per day is wider than findtime (10 minutes by default), so the reminder may still come when the failures were spread over the day: it errs on the side of checking; without root, maxretry is 5 and the fact says "default value"; the level (info, warning when password logins are allowed) is unchanged.
+- Checks performed: test_attack_daily_report.py (104 passed; the 2 failures of PagePourOdoo also happen on main and pass alone). Not tried on a real server.
+- Action required from the user: none, beyond updating the suite.
+
 ### 0.28.20261220.195426 - Allowlisted address lifted and ignored by every jail: info
 
 - Title: an allowlisted address banned during the period, not banned now and ignored by every fail2ban jail is reported as info, not as a warning.

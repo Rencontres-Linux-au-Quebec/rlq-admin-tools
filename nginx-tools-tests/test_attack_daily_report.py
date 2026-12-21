@@ -598,10 +598,29 @@ class Recommandations(Base):
         self.assertIn("nginx-log-audit.sh --investigate 203.0.113.20", boucle["commands"])
 
     def test_ssh_journald_et_prison_sshd(self):
-        PROG.add(self.agg, self.JOURS[0], "ssh_failed", "198.51.100.30", 3)
-        ssh = [c for c in self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_source="journald")
+        # 0.29: 6 failures in one day with maxretry 5 and no ban: the journald reminder and the check are given
+        PROG.add(self.agg, self.JOURS[0], "ssh_failed", "198.51.100.30", 6)
+        ssh = [c for c in self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_source="journald", ssh_maxretry=5)
                if c["title"] == "Attaques SSH"][0]
         self.assertTrue(any("Journal matches" in f for f in ssh["facts"]))
+        self.assertIn("fail2ban-client status sshd", ssh["commands"])
+
+    def test_ssh_sous_maxretry_pas_de_rappel_journald(self):
+        # 0.29: at most 3 failures in one day, maxretry 5: no ban expected, no reminder, no check command
+        PROG.add(self.agg, self.JOURS[0], "ssh_failed", "198.51.100.30", 3)
+        PROG.add(self.agg, self.JOURS[1], "ssh_failed", "198.51.100.30", 3)
+        ssh = [c for c in self.conseils(components=("ssh", "fail2ban"), scopes=(), ssh_source="journald", ssh_maxretry=5)
+               if c["title"] == "Attaques SSH"][0]
+        texte = "\n".join(ssh["facts"])
+        self.assertNotIn("Journal matches", texte)
+        self.assertIn("aucune adresse n'a atteint maxretry (5, lu dans fail2ban) en un jour (au plus 3)", texte)
+        self.assertNotIn("fail2ban-client status sshd", ssh["commands"])
+        self.assertEqual(ssh["level"], "info")
+
+    def test_ssh_maxretry_lu_dans_fail2ban(self):
+        lu = PROG.ssh_maxretry({"ban_runner": lambda args: (0, "3\n") if args[-1] == "maxretry" else (1, "")})
+        self.assertEqual(lu, (3, True))
+        self.assertEqual(PROG.ssh_maxretry({"ban_runner": lambda args: None}), (5, False))
 
     def test_commandes_postgresql_lisent_les_journaux_tournes(self):
         for d in self.JOURS:
