@@ -4168,3 +4168,6 @@ msgstr "--not-found : toutes les requêtes de la période sont lues, depuis {sta
 
 msgid "--not-found: only the last {n} messages are read (--days N without --lines: the whole period)"
 msgstr "--not-found : seuls les {n} derniers messages sont lus (--days N sans --lines : toute la période)"
+
+msgid "Formats that BigBlueButton does not serve (406: XML, regional language file), not an attack: {n} requests"
+msgstr "formats que BigBlueButton ne sert pas (406 : XML, fichier de langue régionale), pas une attaque : {n} requêtes"

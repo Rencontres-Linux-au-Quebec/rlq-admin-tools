@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.303.20261219.100455"
+__version__ = "1.304.20261220.191753"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -8270,6 +8270,7 @@ class StatusBar:
         self.e499 = 0                                               # 1.254: 499 (client closed the connection): no penalty, not a problem
         self.client_429 = 0                                         # 1.265: 429 on a call of the Odoo web client from this site (loop of a tab): no points
         self.client_429_ips = set()                                 # 1.265: the addresses of those loops: one problem to fix each
+        self.format_406 = 0                                         # 1.304: 406 of BigBlueButton (Greenlight): a format it does not serve, no points
         self.removed_404 = 0                                        # 1.258: 404 of a page removed on purpose (REMOVED_PAGES): to fix on the site, no points
         self.probe_paths = {}                                       # 1.254: per address, the distinct URLs never listed that it asked (a scan)
         self.probe_ips = set()                                      # 1.254: addresses that asked PROBE_PATHS such URLs: 2 points each, once
@@ -8364,6 +8365,9 @@ class StatusBar:
                 if code == 429 and web_client_429(L.text, request.group(1)):       # 1.265: a member's tab in a loop: to fix in Odoo, not an attack
                     self.client_429 += 1
                     self.client_429_ips.add(ip or "-")
+                    problem = counted = False
+                if code == 406 and APP_FLAGS.get("bbb"):                            # 1.304: Greenlight serves neither XML (sitemap, feeds) nor a regional
+                    self.format_406 += 1                                            # language file (fr-FR.json: the browser then takes fr): not an attack
                     problem = counted = False
                 if code == 499:                                                     # 1.254: the client left before the answer: not a problem of the site nor an attack
                     self.e499 += 1
@@ -8475,7 +8479,7 @@ class StatusBar:
         """1.227: the points taken off the health, by cause: {"SQLi": ..., "5xx": ..., "4xx": ..., "banned": ..., "slow": ..., ("service", NAME): 10}.
         The same causes and the same points as before 1.227 (the services: 1.226).
         1.254: group "health" or "attack" keeps only the causes of that percentage (see cause_group())."""
-        never = self.unknown_404 + self.browser_404_n + self.browser_page_404 + self.disabled_404+ self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
+        never = self.unknown_404 + self.browser_404_n + self.browser_page_404 + self.disabled_404+ self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429 + self.format_406     # 1.142: 404 on URLs never in the sitemap (scans, see probe_ips), 1.143: refused on purpose, 1.206: link previews, 1.254: 404 of listed pages (to fix) and 499 (client): no penalty
         out = {"SQLi": 3 * self.sqli, "5xx": 2 * self.e5, "4xx": 0.1 * (self.e4 - never), "banned": 2 * len(self.banned), "slow": self.slow,
                "probe": 2 * len(self.probe_ips)}                            # 1.254: a scanner: 2 points once per address, whatever the number of URLs it asked
         since, now = services_down_since(), time.time()
@@ -8528,12 +8532,14 @@ class StatusBar:
         if self.client_429:                                                 # 1.265
             out.append("  " + TR("Odoo web client in a loop (429 from a page of the site, not an attack): {n} requests, {a} address(es)").format(
                 n=self.client_429, a=len(self.client_429_ips)))
+        if self.format_406:                                                 # 1.304
+            out.append("  " + TR("Formats that BigBlueButton does not serve (406: XML, regional language file), not an attack: {n} requests").format(n=self.format_406))
         return out
 
     def hostile_4xx(self):
         """1.256: the 4xx answers that count as attacks (400, 403 not for a refused robot, 405, 429, 444...): not the 499, not the 404 of
         listed pages, not the 404 of a scan (that one counts by address, see note_probe)."""
-        return self.e4 - (self.unknown_404 + self.browser_404_n + self.browser_page_404 + self.disabled_404+ self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429)
+        return self.e4 - (self.unknown_404 + self.browser_404_n + self.browser_page_404 + self.disabled_404+ self.preview_404 + self.broken_link_404 + self.gone_404 + self.removed_404 + self.e499 + self.client_429 + self.format_406)
 
     def attack_counts(self):
         """1.257: the attack requests since the start of the session, by kind: SQL injections, hostile 4xx, and the requests for
