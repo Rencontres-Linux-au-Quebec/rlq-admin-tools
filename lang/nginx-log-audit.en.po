@@ -4157,3 +4157,15 @@ msgstr "  Exempt "
 
 msgid "Fichiers temporaires d'une exécution interrompue supprimés : "
 msgstr "Temporary files of an interrupted run removed: "
+
+msgid "  Tentatives SSH (journal de sshd, 100 jours) : aucune depuis "
+msgstr "  SSH attempts (journal of sshd, 100 days): none from "
+
+msgid " sur cette machine"
+msgstr " on this machine"
+
+msgid "  Serveur par défaut de nginx (/var/log/nginx/access.log : adresse IP brute ou nom inconnu) : "
+msgstr "  Default server of nginx (/var/log/nginx/access.log: raw IP address or unknown name): "
+
+msgid " requête(s) de "
+msgstr " request(s) from "

@@ -119,7 +119,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.48.20261220.231332"
+readonly SCRIPT_VERSION="1.49.20261221.083525"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1334,6 +1334,9 @@ s="$d/snapshot"; mkdir "$s"
   for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do [ -s "$f" ] && { echo "== $f"; ls -l "$f"; ssh-keygen -lf "$f"; }; done
   ls -l /etc/cron.d /etc/crontab /var/spool/cron/crontabs; systemctl list-timers --all --no-pager; } >"$s/accounts.txt" 2>/dev/null
 { last -Fw -n 500; echo; lastb -Fw -n 500; } >"$s/logins.txt" 2>/dev/null
+{ sshd -T || /usr/sbin/sshd -T; } >"$s/sshd.txt" 2>/dev/null
+journalctl --list-boots --no-pager >"$s/boots.txt" 2>/dev/null
+{ ip -br addr; tailscale ip; } >"$s/addresses.txt" 2>/dev/null
 { docker ps -a --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'; } >"$s/docker.txt" 2>/dev/null
 journalctl --no-pager -o short-iso --since "$1 days ago" -u ssh -u sshd >"$s/journal-ssh.txt" 2>/dev/null
 journalctl --no-pager -o short-iso --since "$1 days ago" _COMM=sudo >"$s/journal-sudo.txt" 2>/dev/null

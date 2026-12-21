@@ -63,7 +63,7 @@ Limites :
 
 - `--vm-logs` (par défaut) copie les journaux de **chaque VM en marche** dont le nom correspond à `--name` (`.*` pour toutes), par `ssh` (`SSH_USER`, sudo sans mot de passe), dans `/var/lib/collect-all-advise/HOTE.AAAA-MM-JJ.vm-logs.tar.xz`. Seuls les fichiers écrits dans les `VM_LOG_DAYS` derniers jours (30) sont pris. `VM_HOST_<VMID>` et `VM_PORT_<VMID>` donnent l'adresse et le port quand l'agent invité ne suffit pas. Une VM injoignable est signalée avec sa cause ; la collecte continue.
 - `SECURITY_LOG_PATHS` ajoute, pour les LXC et les VM, ce qui permet de reconnaître une intrusion : fail2ban, connexions SSH, sudo, paquets installés, auditd, AIDE et historique des bannissements. C'est une clé à part : une configuration écrite avant la version 1.45 garde son `LXC_LOG_PATHS` et reçoit quand même ces journaux.
-- `SNAPSHOT=yes` ajoute un dossier `snapshot/` par machine et pour l'hôte : pare-feu, fail2ban, ports, processus (sans leurs arguments), comptes et empreintes des clés SSH, journaux SSH, sudo et application de la période. Lecture seule.
+- `SNAPSHOT=yes` ajoute un dossier `snapshot/` par machine et pour l'hôte : pare-feu, fail2ban, ports, processus (sans leurs arguments), comptes et empreintes des clés SSH, journaux SSH, sudo et application de la période, réglages de SSH en vigueur (`sshd -T`), démarrages de la machine (`journalctl --list-boots`) et adresses (`ip -br addr`, `tailscale ip`). Lecture seule.
 - Ces archives ne sont **pas anonymisées** : root seulement, et le compte qui a lancé sudo.
 
 ## Sommaire dans Odoo (--html-odoo)
@@ -79,6 +79,10 @@ La page répond à trois questions : y a-t-il eu des attaques, l'une a-t-elle r�
 - `HTML_ODOO=yes` et `HTML_ODOO_LXC=N` dans la configuration écrivent la page à chaque collecte, minuteur compris.
 - Seules les archives de la collecte en cours sont lues. Les familles d'attaques sont celles de `attack-daily-report.py`.
 - « Aucun signe de réussite » décrit les données reçues, ce n'est pas une preuve d'absence.
+- **Accès d'administration** : chaque connexion SSH réussie a sa ligne (compte, adresse, méthode, première et dernière heure) avec son réseau : VPN Tailscale (100.64.0.0/10), réseau local, un de nos serveurs (la collecte elle-même) ou Internet hors VPN. Une connexion SSH ou à l'interface web de Proxmox (port 8006) hors du VPN est un risque à corriger.
+- **Réglages de SSH** : `PermitRootLogin no`, `PubkeyAuthentication yes`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no` sont attendus ; tout autre réglage est signalé avec le fichier `/etc/ssh/sshd_config.d/00-rlq-hardening.conf` qui le corrige.
+- **Vue d'ensemble** : total des attaques, connexions SSH (réussies, échecs, coupées avant connexion), redémarrages de l'application et de la machine. Chaque en-tête de tableau s'explique quand on pose le pointeur dessus.
+- **Problèmes de nos outils** : les requêtes SQL en erreur et les outils de surveillance en panne sont donnés avec leurs heures, la requête fautive (ligne STATEMENT), la version qui les corrige quand elle est connue, et les commandes à lancer.
 
 Pour relire d'anciennes archives, sans Odoo :
 

@@ -135,6 +135,9 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise stay reachable.)
 export PATH
+# 2.184: shell commands in the URL (botnets Mozi, Mirai: "/shell?cd+/tmp;rm+-rf+*;wget+http://...", "/setup.cgi?...;wget+http://...") were not
+# counted as attacks. Defined here, before --evidence, which reads it; never empty (an empty pattern matches every line).
+readonly SENSITIVE_CMD='(wget|curl|tftp|busybox)(\+|%20)+(https?:|-)|[;|`](cd|rm|sh|chmod|wget|curl)(\+|%20)|/shell\?'
 SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
 # 2.183: boolean test after a quote, plain or encoded (' AND 1=1, %27 OR %271%27=%271, %27nvOpzp%3B+AND+1%3D1: probe of the
 # Acunetix scanner, seen on 155.254.22.112 on 2026-12-14). Added on a line of its own, in double quotes, for the quote.
@@ -153,7 +156,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.183.20261221.075856"
+readonly SCRIPT_VERSION="2.184.20261221.083525"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1551,7 +1554,7 @@ preuves_ip() {
     (( ${#fichiers_site[@]} > 0 )) && site=$(lire_chrono "${fichiers_site[@]}" | { grep -E "^$ipre " || true; })
     if [[ -n "$site" ]]; then
         n_site=$(printf '%s\n' "$site" | wc -l)
-        n_sens=$(printf '%s\n' "$site" | awk '$7 ~ /\.env|\.git\/|\/wp-|wp-login|\.php([?]|$)|cgi-bin|\.\.\/|%2e%2e|\.(bak|old|sql|swp)$/' | wc -l)
+        n_sens=$(printf '%s\n' "$site" | CMD_RE="$SENSITIVE_CMD" awk '$7 ~ /\.env|\.git\/|\/wp-|wp-login|\.php([?]|$)|cgi-bin|\.\.\/|%2e%2e|\.(bak|old|sql|swp)$/ || $7 ~ ENVIRON["CMD_RE"]' | wc -l)
         n_ok=$(printf '%s\n' "$site" | awk '$6 == "\"GET" && $9 ~ /^2/ && $7 !~ /\.env|\.git\/|\/wp-|\.php|cgi-bin|\.\.\//' | wc -l)
         echo "    Site : $n_site requêtes, dont ${C_MAL}$n_sens tentatives${C_RESET} d'accès à des fichiers sensibles ou à des failles et $n_ok pages servies"
         (( n_sens > 0 )) && pour+=("$n_sens tentatives d'accès à des fichiers sensibles ou à des failles sur le site")
@@ -1597,6 +1600,11 @@ preuves_ip() {
     if command -v journalctl >/dev/null 2>&1; then
         progres "Preuves pour $ip : tentatives SSH (journal sshd)"
         tentatives_ssh "$ip"
+        # 2.184: said, not silent: the title of this step was followed by nothing (yuno, 2026-12-21). --investigate stays silent (batch runs).
+        if (( SSH_ESSAIS + SSH_REUSSIES == 0 )); then
+            echo
+            echo "  Tentatives SSH (journal de sshd, 100 jours) : aucune depuis $ip sur cette machine"
+        fi
     fi
     # --- 4b) 2.103: failed logins to Odoo, by account (information: never a reason alone, the score decides) ---
     # 2.182: Odoo only (YunoHost, BigBlueButton... have no Odoo journal)
@@ -2082,6 +2090,13 @@ if [[ -n "$EVIDENCE_IP" ]]; then
     if prot=$(protected_ip_reason "$EVIDENCE_IP"); then
         echo "Adresse protégée : $(printf '%s\n' "$prot" | head -1) — jamais proposée au bannissement."
         exit 0
+    fi
+    # 2.184: the profile of the application is loaded further down; --evidence stops before. Without it, YunoHost was read as Odoo
+    # ("Lecture du journal systemd d'Odoo", "Échecs de connexion à Odoo" on yuno, 2026-12-21).
+    if [[ -r "$SCRIPT_DIR/apps/_profile.sh" ]]; then
+        # shellcheck source=/dev/null  # library apps/_profile.sh, shipped next to the program
+        . "$SCRIPT_DIR/apps/_profile.sh"
+        charger_profil_app "$SCRIPT_DIR/apps" "$APP_FORCE" >/dev/null || exit 1
     fi
     preuves_ip "$EVIDENCE_IP"
     exit 0
@@ -3230,6 +3245,7 @@ cms_wordpress() {
 # 2.108: /.well-known/security is no longer in this list: security.txt (RFC 9116) is the address to report a security flaw, a public
 # file that crawlers read; it counted as a sensitive-file probe.
 SENSITIVE_BASE='\.env|\.git/|phpmyadmin|\.aws/|\.ssh/|\.(bak|old|sql|swp)(\?|$)|/config\.(php|json|yml)|/server-status|/_ignition|/debug/default'
+SENSITIVE_BASE="$SENSITIVE_BASE|$SENSITIVE_CMD"       # 2.184: shell commands in the URL (defined at the top: --evidence uses it too)
 SENSITIVE_WP='/wp-|wp-login|xmlrpc\.php|/wp(/|\?|$)|/wordpress(/|\?|$)'
 # 2.99: Odoo runs no PHP, ASP, JSP or CGI script: asking for one is a probe (167.172.73.52 on 2026-11-20: //images/images/cache.php,
 # //cgi-bin/cgi-bin/cache.php... scored 0 sensitive requests). Not used when a WordPress is installed on the server (its .php are real pages).
@@ -5185,8 +5201,18 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     # address too. Without them, 132.196.59.85 (28 probes of .php files refused, 2 requests in the site log) scored 1/7 while its evidence said
     # "justifié", and --ban refused what app-log-live.py and web-monitor.py proposed.
     INV_REFUS=0
+    inv_ipre=$(printf '%s' "$INVESTIGATE_IP" | sed 's/[.]/\\./g')
+    # 2.184: YunoHost writes one log per domain (*-access.log); the requests to the raw IP address and to unknown names go to the log of the
+    # default server, /var/log/nginx/access.log, that the profile does not name. 188.166.120.67 (539 shell commands in the URL, 2026-12-13)
+    # was "Aucune requête" in --investigate while --evidence found it there.
+    INV_DEFAUT=0
+    if [[ -n "$ACCESS_GLOB" ]] && compgen -G "/var/log/nginx/access.log*" >/dev/null; then
+        INV_DEFAUT=$(lire_chrono /var/log/nginx/access.log* | { grep -E "^$inv_ipre " || true; } | tee -a "$INV_SRC" | wc -l)
+        if (( INV_DEFAUT > 0 )); then
+            echo "  Serveur par défaut de nginx (/var/log/nginx/access.log : adresse IP brute ou nom inconnu) : $INV_DEFAUT requête(s) de $INVESTIGATE_IP"
+        fi
+    fi
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null; then
-        inv_ipre=$(printf '%s' "$INVESTIGATE_IP" | sed 's/[.]/\\./g')
         INV_REFUS=$(lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$inv_ipre " || true; } | tee -a "$INV_SRC" | sans_decouverte | wc -l)
     fi
     CATCHALL_MERGED="$STATE_DIR/.investigate-catchall.$$"

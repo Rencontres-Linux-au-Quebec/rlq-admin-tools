@@ -2643,6 +2643,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.49.20261221.083525 - Log summary: SSH and administration access through the VPN or not, SSH settings, times and fixes of our own problems
+
+- Reason: request of 2026-12-21: check whether the SSH logins and the administration ports (Proxmox, Odoo) are used through the Tailscale VPN or not; one row per SSH login instead of one line for all; say when the SSH configuration is not safe (PermitRootLogin no, PubkeyAuthentication yes, PasswordAuthentication no); add to the overview the SSH logins, the SSH sessions cut before any login, the total of the attacks and the restarts of the application and of the server; a tooltip on each table header; the times of the problems to fix, with the commands that fix them.
+- Changes:
+  - Snapshot (`SCRIPT_INSTANTANE`): `sshd -T` (snapshot/sshd.txt), `journalctl --list-boots` (snapshot/boots.txt), `ip -br addr` and `tailscale ip` (snapshot/addresses.txt).
+  - apps/_log_summary.py, readers: `read_ssh()` keeps the first and last time of each login and counts the sessions cut before any login (`SSH_DROP_RE`: preauth, timeout, kex); `read_sshd()`, `read_listening()`, `read_boots()`, `read_addresses()`, `read_app_journal()` (logins of Odoo and "Started UNIT" of systemd), `read_pveproxy()` (web interface of Proxmox, port 8006); `read_postgres()` keeps the times of each error and the STATEMENT line that follows it; `read_alerts()` keeps the times and the first line of each failure of a tool.
+  - apps/_log_summary.py, findings: `network()` puts each address in the Tailscale VPN (100.64.0.0/10, fd7a:115c:a1e0::/48), the local network, one of our servers (public addresses of the snapshot: the collection itself) or the Internet; `ssh_findings()`: table of the SSH logins (account, address, owner, method, network, count, first, last), risk "Connexion SSH hors du VPN" with the ufw commands for the real SSH port, risk or watch "Configuration de SSH à durcir" with the file /etc/ssh/sshd_config.d/00-rlq-hardening.conf (first value wins in sshd, hence 00-), information on the administration ports open on every interface, table of the web interface of Proxmox with a risk when it is used outside the VPN; the administration interfaces of Odoo give the network of each address; `sql_error_findings()`: table with the times grouped by hour, the query and the known fix (`KNOWN_SQL`: login_date -> apps/_odoo_db.py 1.25, ir_cron BETWEEN -> app-log-live.py 1.263) and the commands (rlq_fetch, grep of the PostgreSQL log); failing tools: table with the times, the last error and `web-monitor.py --alert-history` and `--report-err`; "Redémarrages" with the times.
+  - apps/_log_summary.py, page: `overview()` in two tables (web; logins and restarts) with the new columns Attaques, SSH réussies, SSH échecs, SSH coupées, Redém. appli, Redém. machine; `table()` takes a tooltip per header (title, dotted underline) and the columns of long text (the others stay on one line); every table of the page has its tooltips; a finding may carry a table and a "À faire" block; the verdict names the machines with a risk; the web interface of Proxmox is "arrêté" when its log stops for two days (it stopped in September on proxmox1).
+  - Files: collect-all-advise.sh, apps/_log_summary.py, doc/fr/28-collect-all-advise.md, doc/en/28-collect-all-advise.md, nginx-tools-tests/test_log_summary.py.
+- Bugs fixed: none in the program; the report said "dcp9370@100.97.213.61, publickey = 9, ..." on one line, with no network and no time.
+- Safeguards and edge cases: a team address outside the VPN is shown in orange and is no risk; the public addresses of our machines (the collection logs in to the VMs from the host) are "un de nos serveurs"; no sshd -T (old archive): the SSH port comes from the listening sockets, else 22; times beyond 12 different hours are given as first and last; the STATEMENT line is cut at 200 characters and the page stays encrypted; every value from the logs is escaped.
+- Checks: test_log_summary.py (4 new tests: one row per SSH login and the network, secure SSH through the VPN is only information, times and fixes of our own problems, Proxmox web interface outside the VPN); page built from the real archives of 2026-12-20 and looked at in a browser (1200 and 390 pixels wide).
+- Action required: none. The SSH settings, boots and addresses appear from the next collection.
+
 ### 1.48.20261220.231332 - Safer offsite copy: known host key only, key bound to this host, checked paths
 
 - Reason: request to make sure everything is done safely and that all tests pass (review of 1.47).
@@ -12756,6 +12770,24 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.184.20261221.083525 - YunoHost: attacks on the default server, shell commands in the URL, --evidence with the profile
+
+- Reason: request of 2026-12-21: on the YunoHost server, --investigate and --evidence found nothing for addresses that the log summary showed as attackers (188.166.120.67: 539 requests, 103.213.112.160, 176.226.255.248).
+- Changes:
+  - `--investigate`: with a profile that has one log per domain (YunoHost, `*-access.log`), also reads /var/log/nginx/access.log and its rotations, the log of the default server of nginx (raw IP address, unknown names), and says how many requests of the address are there.
+  - `--evidence`: loads the profile of the application before gathering the evidence.
+  - `SENSITIVE_CMD` (new, at the top of the program): shell commands in the URL (`wget+http`, `;rm+`, `;cd+`, `/shell?`); added to `SENSITIVE_BASE` (score of --investigate) and to the count of attempts of --evidence.
+  - `preuves_ip()` (--evidence): says "aucune depuis IP sur cette machine" after the SSH step instead of printing nothing; `tentatives_ssh()` itself stays silent when it finds nothing (--investigate runs in batch).
+  - Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed:
+  - Symptom: "Aucune requête de 188.166.120.67 dans l'historique disponible du site (yunohost)". Diagnosis: YunoHost writes the requests to the raw IP address to /var/log/nginx/access.log, which does not match the pattern `*-access.log` of the profile; the 539 requests were in access.log.6.xz. Fix: that log is read by the investigation.
+  - Symptom: on yuno, --evidence printed "Lecture du journal systemd d'Odoo" and "Échecs de connexion à Odoo". Diagnosis: --evidence stops before the profile is loaded, so APP_NAME was empty and taken as odoo. Fix: the profile is loaded in --evidence.
+  - Symptom: "Site : 1 requêtes, dont 0 tentatives d'accès à des fichiers sensibles ou à des failles" for "/shell?cd+/tmp;rm+-rf+*;wget+http://...". Diagnosis: no pattern for shell commands in the URL. Fix: `SENSITIVE_CMD`.
+  - Symptom: in --evidence, the step "tentatives SSH (journal sshd)" printed its title and nothing after it. Diagnosis: `tentatives_ssh()` returns without a word when the journal has nothing, which suits --investigate but not --evidence. Fix: --evidence says so.
+- Safeguards and edge cases: `SENSITIVE_CMD` is defined before --evidence and read-only (an empty pattern would match every line); the default server log is read only for the profiles with one log per domain (Odoo is unchanged); an ordinary page such as /blog/curl-tutorial does not match; no ban is made by these changes, the score and the white list still decide.
+- Checks: test_nginx_log_audit.py, new test_yunohost_serveur_par_defaut_et_commandes_dans_l_adresse (fails on 2.183 with the same output as on yuno, passes on 2.184); test_tentatives_ssh.py (the function stays silent); the pattern checked with mawk and gawk on the real lines; shellcheck -S warning; test_i18n; full run of run-all.sh.
+- Action required: none.
 
 ### 2.183.20261221.075856 - Boolean SQL injection after a quote, hosting provider by its abuse mailbox
 
