@@ -99,9 +99,9 @@ Avec `--output FILE`, le rapport est écrit dans le fichier, en mode 600, car il
 | injections SQL | vagues (jours consécutifs) ; réponses 2xx aux injections (critique) ; nombre bloqué par nginx et rendu à l'application ; `sqli-investigate.py --top 20` et la ligne STATEMENT de PostgreSQL |
 | erreurs PostgreSQL | erreurs récurrentes et leurs messages les plus fréquents ; erreurs de syntaxe les jours d'injection (critique) ; échecs d'authentification |
 | alertes | `web-monitor.py --alert-history --days N`, N couvrant la première alerte |
-| bannissements | nom DNS inverse des adresses bannies (30 au plus, 8 secondes) : une adresse de CDN ou de la liste blanche bannie est critique ; bannissements en boucle ; refus de la porte (`gate-refusals.tsv`) |
+| bannissements | nom DNS inverse des adresses bannies (30 au plus, 8 secondes) : une adresse de CDN bannie est critique ; une adresse de la liste blanche bannie (0.27) est donnée avec le nombre et la date de ses bannissements, la levée qui a suivi, et son état actuel lu au pare-feu (iptables, ufw), dans fail2ban et dans les listes CrowdSec : critique si elle est encore bannie ou si cet état ne peut pas être lu (sans root), avertissement si elle n'est plus bannie, information (0.28) si elle n'est plus bannie et que toutes les jails de fail2ban l'ignorent maintenant (`ignoreip`) ; bannissements en boucle ; refus de la porte (`gate-refusals.tsv`) |
 | fort débit | adresses à au moins 3000 requêtes en un jour, marquées liste blanche, robot d'indexation ou accès résidentiel (sans doute un membre ou vous-même) : limite de débit nginx (`limit_req`) plutôt qu'un bannissement |
-| SSH | aucune source lisible ; connexions par mot de passe permises ; aucun bannissement par la prison `sshd` (qui doit lire journald quand sshd n'écrit que là) |
+| SSH | aucune source lisible ; connexions par mot de passe permises ; aucun bannissement par la prison `sshd` : normal tant qu'aucune adresse n'atteint `maxretry` en un jour (lu dans fail2ban, 5 par défaut) ; le rappel sur journald et `fail2ban-client status sshd` ne viennent (0.29) que si une adresse a atteint `maxretry` sans être bannie |
 | fail2ban | absent sur un serveur exposé (critique) |
 | serveur de développement | nom d'hôte avec `dev`, `test`, `staging` ou `preprod` et plus de 50 visiteurs : le réserver au réseau local ou au VPN |
 

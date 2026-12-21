@@ -1281,6 +1281,36 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.29.20261220.195504 - SSH: journald reminder only when an address reached maxretry
+
+- Title: "no ban by the sshd jail" is explained as expected while no address reaches maxretry, and the journald reminder is given only when one did.
+- Reason for the request: on odoo-dev, 16 failed SSH logins in 120 days (at most 3 from one address) showed the reminder "the sshd jail must read journald" although the jail already reads it ("Journal matches"); the administrator asked why, and asked that the reminder no longer suggest a problem that does not exist.
+- Detail of the changes: attack-daily-report.py: new ssh_maxretry() (fail2ban-client get sshd maxretry, 5 when it cannot be read, context key ssh_maxretry for the tests); build_advice(), SSH: the largest number of failures of one address in one day is compared with maxretry; below it, one fact says that no ban is expected; at or above it with no sshd ban, the journald reminder and "fail2ban-client status sshd" are given as before. doc/fr and doc/en 33-attack-daily-report.md. Tests: test_ssh_journald_et_prison_sshd updated (6 failures), 2 tests added.
+- Bugs fixed: symptom: the journald reminder and the check command appeared whenever the sshd jail had banned nobody, even when no address could have been banned. Diagnosis: the advice did not compare the failures with maxretry. Fix: comparison per address and per day.
+- Safeguards and edge cases: the count per day is wider than findtime (10 minutes by default), so the reminder may still come when the failures were spread over the day: it errs on the side of checking; without root, maxretry is 5 and the fact says "default value"; the level (info, warning when password logins are allowed) is unchanged.
+- Checks performed: test_attack_daily_report.py (104 passed; the 2 failures of PagePourOdoo also happen on main and pass alone). Not tried on a real server.
+- Action required from the user: none, beyond updating the suite.
+
+### 0.28.20261220.195426 - Allowlisted address lifted and ignored by every jail: info
+
+- Title: an allowlisted address banned during the period, not banned now and ignored by every fail2ban jail is reported as info, not as a warning.
+- Reason for the request: on odoo-dev, 142.126.46.49 (Martial) was banned once, on 2026-09-15 for 10 minutes by nginx-sqli, before the allowlist was given to fail2ban; it is now in the ignoreip of the 9 jails. The administrator asked that such a fixed case no longer be a warning.
+- Detail of the changes: attack-daily-report.py: current_bans() also reads "fail2ban-client get JAIL ignoreip" of each jail and gives "not_ignored" (the jails whose ignoreip does not cover the address, ranges included); new ignore_networks() and ip_in_networks(); build_advice(): info "banned during the period (protected since)" when every address is lifted and ignored everywhere, warning "lifted since" with "nginx-hardening.sh --check" when one is missing from an ignoreip (the jails are named) or when ignoreip cannot be read. doc/fr and doc/en 33-attack-daily-report.md. Tests: 2 tests added to test_attack_daily_report.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: a jail whose ignoreip cannot be read keeps the warning (no info without proof); IPv4 and IPv6 are compared separately; names and text in the ignoreip output are skipped; an address banned now or with an uncertain state stays critical as in 0.27.
+- Checks performed: test_attack_daily_report.py, class Recommandations (26 passed). Not tried on a real server.
+- Action required from the user: update the suite on odoo-dev; the next attack-daily-report.py --advise should show 142.126.46.49 as info.
+
+### 0.27.20261220.193650 - Allowlisted banned addresses: date of the ban and current state
+
+- Title: the advice "Allowlisted addresses banned" says when each address was banned, whether the ban was lifted, and whether it is banned now.
+- Reason for the request: on odoo-dev, --advise --days 120 showed 142.126.46.49 (Martial) as CRITICAL without a date or a state; the administrator could not tell an old ban, already lifted, from a ban still active, and asked for both in the report.
+- Detail of the changes: attack-daily-report.py: read_fail2ban() and read_state() take an optional events list and keep each ban and lift with its local time and origin (fail2ban jail, or nginx-log-audit for bans.tsv); new run_quiet(), current_bans() (read-only: iptables/ip6tables -C INPUT -s IP -j DROP, ufw status, fail2ban-client status of each jail, ipset test crowdsec-blocklist-v4/v6) and ban_story(); build_advice() gives, for each allowlisted banned address, the number of bans, the last one (time and origin), the lift after it, and the current state; build() passes the events in the context (ban_events). doc/fr and doc/en 33-attack-daily-report.md. Tests: 4 tests added to nginx-tools-tests/test_attack_daily_report.py.
+- Bugs fixed: symptom: an allowlisted address banned once during the period stayed CRITICAL with a "--unban" command for the whole period, even after its ban had been lifted. Diagnosis: the advice summed the bans of the period and never read the current state. Fix: the advice stays critical (with --investigate and --unban) only while the address is banned now or while its state cannot be read; otherwise it becomes a warning "banned during the period (lifted since)" with --investigate and no --unban.
+- Safeguards and edge cases: the checks only read (no ban, no lift); each command has 5 seconds; a missing tool (iptables, ufw, ipset) is skipped, a fail2ban that does not answer or a run without root makes the state "uncertain", which stays critical; at most 10 addresses are checked; the Unban lines of fail2ban are not counted as bans; an address with no event kept in the logs shows "ban date unknown"; the events are kept outside the daily figures, so the CSV, JSON and HTML tables do not change.
+- Checks performed: test_attack_daily_report.py (100 passed; the 2 failures of PagePourOdoo also happen on main without this change and pass when run alone: test order); test_conventions.py, test_changelog checks. Not tried on a real server.
+- Action required from the user: update the suite on odoo-dev, then run attack-daily-report.py --days 120 --advise as root and check the line of 142.126.46.49.
+
 ### 0.26.20261220.114553 - Pages for Odoo encrypted with a password (--html-odoo-password)
 
 - Title: the daily and hourly pages shown in Odoo ask for a password.
