@@ -139,6 +139,26 @@ class LogSummary(Base):
         self.assertIn("Aspiration du site.</strong> 198.51.100.8", page)
         self.assertNotIn("203.0.113.9", page)
 
+    def test_odoo_login_from_a_hostile_address(self):
+        odoo = ("2026-12-19 14:05:00,123 4242 INFO prod odoo.addons.base.models.res_users: Login successful for db:prod login:ana from 198.51.100.7\n"
+                "2026-12-19 14:06:00,123 4242 INFO prod odoo.addons.base.models.res_users: Login successful for db:prod login:bob from 203.0.113.20\n")
+        page = self.page(files={self.LOG: line("198.51.100.7", "GET /.env HTTP/1.1", 404), "101-web-odoo/var/log/odoo/odoo-server.log": odoo})
+        self.assertEqual(self.verdict(page), "critical")
+        self.assertIn("ana depuis 198.51.100.7", page)
+        self.assertNotIn("bob depuis", page)
+        self.assertIn("2 connexions réussies, 2 comptes, 2 adresses", page)
+
+    def test_settings_checked_on_the_odoo_machines(self):
+        nouveau = line("198.51.100.7", "GET / HTTP/1.1", 200).rstrip("\n") + " rid=%s ct=\"-\"\n" % ("ab" * 16)
+        page = self.page(files={self.LOG: nouveau, "101-web-odoo/var/log/odoo/odoo-server.log":
+                                "2026-12-19 14:05:00,123 1 INFO prod odoo.addons.base.models.res_users: Login successful for db:prod login:ana from 127.0.0.1\n"})
+        a_faire = page[page.index("À collecter"):page.index("Limites")]
+        self.assertNotIn("identifiant de requête (rid=)", a_faire)                    # rid= seen in the nginx line
+        self.assertIn("module rlq_request_id", a_faire)
+        self.assertIn("adresse de chaque connexion", a_faire)                         # Odoo wrote 127.0.0.1
+        self.assertIn("--offsite-setup", a_faire)
+        self.assertNotIn("--offsite-setup", self.page("--offsite", "rlqarchive@pve9", files={self.LOG: nouveau}))
+
     def test_damaged_archive_reported(self):
         path = os.path.join(self.d, "bad.tar.xz")
         with open(path, "wb") as f:
@@ -241,6 +261,46 @@ class Collect(Base):
         done = self.collect("--name", "bbb-prod")
         self.assertIn("VM 430 bbb-prod : pas de journaux, ssh ou sudo refusé", done.stdout)
         self.assertIn("authorized_keys", done.stdout)
+
+    def rsync(self):
+        trace = os.path.join(self.d, "rsync.args")
+        path = os.path.join(self.d, "bin", "rsync")
+        with open(path, "w") as f:
+            f.write('#!/bin/bash\nprintf "%%s\\n" "$@" > %s\n' % trace)
+        os.chmod(path, 0o755)
+        return trace
+
+    def test_offsite_copy_append_only(self):
+        trace, key = self.rsync(), os.path.join(self.d, "key")
+        with open(key, "w") as f:
+            f.write("x")
+        done = self.collect("--name", "odoo", config="OFFSITE_COPY=yes\nOFFSITE_TARGET=rlqarchive@pve9\nOFFSITE_KEY=%s\n" % key)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with open(trace) as f:
+            args = f.read().splitlines()
+        self.assertIn("--ignore-existing", args)
+        self.assertEqual(args[-1], "rlqarchive@pve9:")
+        self.assertTrue(any(a.endswith(".lxc-logs.tar.xz") for a in args))
+        self.assertTrue(any("-i %s" % key in a and "BatchMode=yes" in a for a in args))
+        self.assertIn("copie externe : ", done.stdout)
+
+    def test_offsite_copy_without_setup_or_with_a_bad_target(self):
+        self.rsync()
+        done = self.collect("--name", "odoo", "--offsite-copy", config="OFFSITE_KEY=%s/none\n" % self.d)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("OFFSITE_TARGET vide", done.stdout)
+        self.assertEqual(self.collect("--offsite-target", "a;b@c", "--offsite-copy").returncode, 2)
+
+    @unittest.skipUnless(shutil.which("ssh-keygen"), "ssh-keygen missing")
+    def test_offsite_setup_prints_the_restricted_key(self):
+        key = os.path.join(self.d, "k", "offsite")
+        done = self.collect("--offsite-setup", config="OFFSITE_KEY=%s\n" % key)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with open(key + ".pub") as f:
+            public = f.read().strip()
+        self.assertIn('command="/usr/bin/rrsync -wo -no-del -no-overwrite /srv/rlq-archives/', done.stdout)
+        self.assertIn(",restrict " + public, done.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.var, "collect-all-advise")))      # nothing collected
 
     def test_html_odoo_needs_a_container(self):
         done = self.collect("--html-odoo")

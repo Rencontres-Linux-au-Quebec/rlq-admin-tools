@@ -46,6 +46,12 @@
 #ODOO_HTML_PROTECT=yes
 # odoo-sql-maint dans un conteneur Odoo
 #ODOO_SQL_MAINT=/opt/rlq-admin-tools/odoo-sql-maint.sh
+# yes ou no (--offsite-copy) : archives copiées vers OFFSITE_TARGET après chaque collecte, en ajout seulement (rrsync)
+#OFFSITE_COPY=no
+# Clé ssh de la copie, limitée sur l'autre hôte à rrsync -wo -no-del -no-overwrite (--offsite-setup la crée)
+#OFFSITE_KEY=/root/.ssh/collect-all-advise-offsite
+# USER@HOTE de la copie (--offsite-target), par exemple rlqarchive@ADRESSE-TAILSCALE de Proxmox9
+#OFFSITE_TARGET=
 # app-log-live.py sur les machines
 #PROGRAM=/opt/rlq-admin-tools/app-log-live.py
 # yes ou no (--no-security) : mises à jour de sécurité en attente de l'hôte et des machines

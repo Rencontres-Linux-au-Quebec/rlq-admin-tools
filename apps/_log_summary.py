@@ -125,18 +125,21 @@ SOURCES = [
     ("pve", re.compile(r"^log/(?:pveproxy/access\.log|pve/tasks/)"), ("host",), True, "Interface web et tâches de Proxmox", "Proxmox web interface and tasks",
      "qui s'est connecté à Proxmox, et ce qui a été lancé", "who logged in to Proxmox, and what was run"),
 ]
-# Other measures that no file of the collection gives today: shown as advice in every report.
-ADVICE = [
-    ("nginx : transmettre un identifiant de requête ($request_id) à Odoo et l'écrire dans les deux journaux",
-     "nginx: pass a request identifier ($request_id) to Odoo and write it in both logs",
-     "relie une ligne de nginx à l'action exacte dans Odoo", "ties an nginx line to the exact action in Odoo"),
-    ("Odoo : noter l'adresse IP de chaque connexion, réussie ou refusée", "Odoo: record the IP address of each login, accepted or refused",
-     "dit si un compte a été utilisé depuis une adresse hostile", "tells whether an account was used from a hostile address"),
-    ("PostgreSQL : log_connections, et l'adresse du client (%h) dans log_line_prefix", "PostgreSQL: log_connections, and the client address (%h) in log_line_prefix",
-     "montre une connexion directe à la base", "shows a direct connection to the database"),
-    ("Copier chaque jour les archives hors de l'hôte Proxmox, en ajout seulement", "Copy the archives every day away from the Proxmox host, append-only",
-     "un intrus devenu root peut effacer les journaux locaux", "an intruder who became root can erase the local logs"),
+# 1.47: what our programs put in place to tie an attack to its effect, checked on each Odoo machine. Key, French and English name, how to get it.
+SETTINGS = [
+    ("nginx_rid", "nginx : identifiant de requête (rid=)", "nginx: request identifier (rid=)",
+     "nginx-hardening.sh --update (configuration nginx 1.41)", "nginx-hardening.sh --update (nginx configuration 1.41)"),
+    ("odoo_rid", "Odoo : identifiant de requête dans son journal", "Odoo: request identifier in its log",
+     "module rlq_request_id (rlq-odoo-addons)", "module rlq_request_id (rlq-odoo-addons)"),
+    ("odoo_login", "Odoo : adresse de chaque connexion", "Odoo: address of each login",
+     "proxy_mode = True et log_level info dans la configuration d'Odoo (nginx-hardening.sh le vérifie)",
+     "proxy_mode = True and log_level info in the configuration of Odoo (nginx-hardening.sh checks it)"),
+    ("pg_conn", "PostgreSQL : connexions et adresse du client", "PostgreSQL: connections and client address",
+     "nginx-hardening.sh --update (2.177)", "nginx-hardening.sh --update (2.177)"),
 ]
+ODOO_LOGIN_RE = re.compile(r"Login (successful|failed) for db:(\S+) login:(\S+) from ([0-9A-Fa-f:.]+)")
+ODOO_STAMP_RE = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}),\d+ \d+ ")
+RID_RE = re.compile(r" rid=[0-9a-f]{32}(?:\s|$)")
 
 
 class Machine:
@@ -169,6 +172,9 @@ class Machine:
         self.own = set()
         self.whois, self.verdicts = {}, {}
         self.leftovers = 0
+        self.flags = set()                                    # SETTINGS seen in the logs of this machine
+        self.odoo_ok = collections.Counter()                  # (login, address) -> successful logins to Odoo
+        self.odoo_fail = collections.Counter()                # (address, day) -> refused logins to Odoo
         self.errors4 = collections.Counter()                  # (address, day) -> 4xx answers
         self.probe_sizes = []                                 # size of each answer of probe_ok, -1 when unknown
         self.history = {}                                     # nginx access log, without its rotation suffix -> [oldest, newest] mtime
@@ -184,6 +190,7 @@ class Collection:
         self.machines = {}
         self.archives = []
         self.warnings = []
+        self.offsite = ""                                     # USER@HOST of the append-only copy of this run, "" when none
 
     def machine(self, key, kind):
         return self.machines.setdefault((kind, key), Machine(key, kind))
@@ -237,6 +244,8 @@ def read_access(col, m, lines, kind):
         m.paths[ip][path[:200]] += 1
         fields = line.split('"')
         m.agents[ip] = fields[5] if len(fields) > 5 else ""
+        if "nginx_rid" not in m.flags and RID_RE.search(line):
+            m.flags.add("nginx_rid")
         if status == "429":
             m.c["limited"] += 1
             m.refused[ip, day] += 1
@@ -334,11 +343,37 @@ def read_fail2ban(col, m, lines):
 
 def read_postgres(col, m, lines):
     for line in lines:
+        if "pg_conn" not in m.flags and "connection received: host=" in line:
+            m.flags.add("pg_conn")
         match = ATTACK.PG_RE.match(line)
         stamp = line_stamp(line, col) if match else None
         if stamp and col.within(stamp):
             account = PG_USER_RE.search(line)
             m.pg[ATTACK.pg_signature(match[2], match[3]), account[1] if account else "?"] += 1
+
+
+def read_odoo(col, m, lines, utc):
+    """Log of Odoo: logins (with the address when proxy_mode is on) and the lines of rlq_request_id. The files of /var/log/odoo are in UTC (Odoo
+    sets TZ=UTC); the journal of the snapshot is in local time."""
+    for line in lines:
+        if "odoo_rid" not in m.flags and "rlq_request_id: rid=" in line:
+            m.flags.add("odoo_rid")
+        match = ODOO_LOGIN_RE.search(line)
+        if not match:
+            continue
+        stamp = ODOO_STAMP_RE.search(line) if utc else None
+        if stamp:
+            moment = dt.datetime.fromisoformat("%sT%s+00:00" % (stamp[1], stamp[2])).astimezone().replace(tzinfo=None)
+        else:
+            moment = line_stamp(line, col)
+        if moment is None or not col.within(moment):
+            continue
+        ip = match[4]
+        m.flags.add("odoo_login" if ip not in ("127.0.0.1", "::1") else "odoo_login_local")
+        if match[1] == "successful":
+            m.odoo_ok[match[3], ip] += 1
+        else:
+            m.odoo_fail[ip, moment.date().isoformat()] += 1
 
 
 def read_alerts(col, m, lines):
@@ -482,6 +517,10 @@ def reader_of(inside):
         return read_fail2ban
     if "/postgresql/" in inside:
         return read_postgres
+    if "var/log/odoo/" in inside:
+        return lambda col, m, lines: read_odoo(col, m, lines, True)
+    if inside.endswith("snapshot/journal-app.txt"):
+        return lambda col, m, lines: read_odoo(col, m, lines, False)
     if base in ("alert-history.tsv",):
         return read_alerts
     if base == "blocked-daily.tsv":
@@ -640,6 +679,23 @@ def findings(m):
             out.append(("watch", t("Aspiration du site", "Site scraping"),
                         t("%s : %s le %s (%s refusées en 429), surtout %s.", "%s: %s on %s (%s refused with 429), mostly %s.")
                         % (who(m, ip), plural(count, "requête(s)", "request(s)"), day, number(refused), clip(path, 90)), []))
+    hostile = {ip for event in ("sqli", "probe", "payload", "ssh_failed") for ip in m.ips[event]} | \
+              {ip for (ip, day), count in m.load.items() if count >= HEAVY_REQUESTS and m.errors4[ip, day] - m.refused[ip, day] >= 0.5 * count}
+    intruders = [(login, ip, n) for (login, ip), n in m.odoo_ok.most_common() if ip in hostile and not team(ip)]
+    if intruders:
+        out.append(("critical", t("Connexion à Odoo depuis une adresse hostile", "Login to Odoo from a hostile address"),
+                    "; ".join(t("%s depuis %s = %d", "%s from %s = %d") % (clip(login, 60), who(m, ip), n) for login, ip, n in intruders[:8])
+                    + t(". Cette adresse a aussi attaqué le site : vérifier ce compte (mot de passe, sessions, actions).",
+                        ". This address also attacked the site: check this account (password, sessions, actions)."), []))
+    refused = [(ip, day, n) for (ip, day), n in m.odoo_fail.most_common() if n >= LOGIN_TRIES and not team(ip)]
+    if refused:
+        out.append(("watch", t("Mots de passe refusés par Odoo", "Passwords refused by Odoo"),
+                    "; ".join(t("%s : %s le %s", "%s: %s on %s") % (who(m, ip), plural(n, "refus", "refusal(s)"), day) for ip, day, n in refused[:5]) + ".", []))
+    if m.odoo_ok:
+        out.append(("info", t("Connexions à Odoo", "Logins to Odoo"),
+                    t("%s, %s, %s.", "%s, %s, %s.") % (plural(sum(m.odoo_ok.values()), "connexion(s) réussie(s)", "successful login(s)"),
+                                                     plural(len({login for login, _ in m.odoo_ok}), "compte(s)", "account(s)"),
+                                                     plural(len({ip for _, ip in m.odoo_ok}), "adresse(s)", "address(es)")), []))
     guessing = [(ip, day, count) for (ip, day), count in m.logins.most_common() if count >= LOGIN_TRIES]
     if guessing:
         out.append(("watch", t("Essais de mots de passe", "Password guessing"),
@@ -837,13 +893,22 @@ def render(col, version, generated):
         if missing:
             out.append("<li><strong>%s%s</strong>%s <span class=\"soft\">(%s)</span></li>" % (
                 esc(t(source[4], source[5])), " *" if source[3] else "", esc(t(" : ", ": ") + t(source[6], source[7]) + "."), esc(", ".join(missing))))
-    for fr, en, why_fr, why_en in ADVICE:
-        out.append("<li>%s <span class=\"soft\">(%s)</span></li>" % (esc(t(fr, en) + "."), esc(t("à régler à la main : ", "to set by hand: ") + t(why_fr, why_en))))
+    for key, fr, en, how_fr, how_en in SETTINGS:
+        missing = [m.label() for m in machines if m.received and m.role == "odoo" and key not in m.flags
+                   and (key != "odoo_login" or "odoo_login_local" in m.flags)]       # no login in the period proves nothing
+        if missing:
+            out.append("<li><strong>%s.</strong> %s <span class=\"soft\">(%s)</span></li>" % (esc(t(fr, en)), esc(t(how_fr, how_en) + "."), esc(", ".join(missing))))
+    if not col.offsite:
+        out.append("<li><strong>%s</strong> %s</li>" % (esc(t("Copie des archives hors de l'hôte, en ajout seulement.", "Copy of the archives away from the host, append-only.")),
+                                                    esc(t("collect-all-advise.sh --offsite-setup, puis OFFSITE_COPY=yes : un intrus devenu root ici ne peut plus effacer les journaux.",
+                                                          "collect-all-advise.sh --offsite-setup, then OFFSITE_COPY=yes: an intruder who became root here can no longer erase the logs."))))
     out.append("</ul>")
 
     out.append("<h2>%s</h2>" % esc(t("Limites", "Limits")))
-    limits = [t("Les journaux nginx n'ont pas le contenu des réponses ni des formulaires : une attaque dans le corps d'un POST n'y est pas visible.",
-                "The nginx logs hold neither the answers nor the forms: an attack in the body of a POST cannot be seen there."),
+    limits = [t("Le contenu des réponses et des formulaires n'est jamais écrit (mots de passe, données personnelles) : seuls la taille (rl=) et le type (ct=) "
+                "du corps le sont. Une attaque dans le corps d'un POST ne se voit donc qu'à ses effets.",
+                "The content of the answers and of the forms is never written (passwords, personal data): only the size (rl=) and the type (ct=) of the "
+                "body are. An attack in the body of a POST is therefore only seen by its effects."),
               t("« Aucun signe de réussite » décrit les données reçues, ce n'est pas une preuve d'absence.",
                 "\"No sign of success\" describes the data received, it is no proof of absence.")] + [clip(w, 300) for w in col.warnings[:20]]
     out.append("<ul>%s</ul>" % "".join("<li>%s</li>" % esc(item) for item in limits))
@@ -981,6 +1046,7 @@ def main():
     parser.add_argument("--lang", choices=("fr", "en"), default="fr")
     parser.add_argument("--lxc-logs", action="append", default=[], metavar="FILE", help="archive *.lxc-logs.tar.xz")
     parser.add_argument("--no-protect", action="store_true", help="page in clear in the container")
+    parser.add_argument("--offsite", default="", metavar="USER@HOST", help="the archives of this run were copied there, append-only")
     parser.add_argument("--odoo-lxc", default="", metavar="N", help="container of Odoo that receives the page")
     parser.add_argument("--output", default="", metavar="FILE", help="write the page in clear in this file (mode 600)")
     parser.add_argument("--password-file", default=PVE.HTML_PASSWORD_FILE, metavar="FILE")
@@ -1013,6 +1079,7 @@ def main():
             cipher_class()
         col = Collection(start, end)
         col.host = args.host_name
+        col.offsite = args.offsite
         col.machine(args.host_name, "host")
         for text in args.expect:
             add_expected(col, text)

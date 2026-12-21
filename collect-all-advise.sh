@@ -40,11 +40,15 @@
 #   --no-attack-report           no attack report with recommendations in the guests
 #   --no-logs                    no archive of the raw logs in /var/lib/collect-all-advise/
 #   --no-lxc-logs                no copy of the logs of the LXC containers
+#   --no-offsite-copy            no copy of the archives to the other host (OFFSITE_TARGET)
 #   --no-security                no check of the security updates
 #   --no-snapshot                no snapshot of the system state of the guests and of the host
 #   --no-sqli-evidence           no search of the SQL injection evidence in the Odoo containers
 #   --no-sync                    never offer to update the suite in the guests before the collection
 #   --no-vm-logs                 no copy of the logs of the virtual machines
+#   --offsite-copy               copy the archives of the collection to OFFSITE_TARGET, append-only (rrsync -wo -no-del -no-overwrite)
+#   --offsite-setup              create the key of the copy, print what to do on the other host, test the connection, then exit
+#   --offsite-target USER@HOST   the other host of the copy (OFFSITE_TARGET), for instance rlqarchive@proxmox9
 #   --program PATH               app-log-live.py on the guests (default: /opt/rlq-admin-tools/app-log-live.py)
 #   --uninstall-timer               disable and remove the systemd timer (root)
 #   --sqli-evidence              SQL injection evidence in EVERY running Odoo container (default; --no-sqli-evidence: none)
@@ -66,6 +70,9 @@
 #                               (attack-advise-STAMP.md, through apps/_anonymiser.py of the guest with --anonymize)
 #   HTML_ODOO=no                yes or no (--html-odoo): log summary as an HTML page in the container HTML_ODOO_LXC after each collection
 #   HTML_ODOO_LXC=              number (VMID) of the LXC container of Odoo (--html-odoo-lxc N)
+#   OFFSITE_COPY=no             yes or no (--offsite-copy): the archives copied to OFFSITE_TARGET after each collection, append-only
+#   OFFSITE_KEY=/root/.ssh/collect-all-advise-offsite   ssh key of the copy, restricted on the other host to rrsync -wo -no-del -no-overwrite
+#   OFFSITE_TARGET=             USER@HOST of the copy (--offsite-target), reached through Tailscale for instance
 #   ODOO_HTML_GROUP=            group of that container that may read the pages (empty: group of the account that runs Odoo)
 #   ODOO_HTML_KEEP=60           HTML pages kept per Proxmox host, from 1 to 1000
 #   ODOO_HTML_PASSWORD_FILE=/etc/pve-security-audit/html-odoo.password   password of the pages, shared with pve-security-audit.py
@@ -112,7 +119,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.46.20261220.222718"
+readonly SCRIPT_VERSION="1.47.20261220.230806"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -318,6 +325,11 @@ VM_LOG_PATHS=$VM_LOG_PATHS_DEFAUT
 # menu RLQ > Log summary, module rlq_update_report. Password: the one of pve-security-audit.py (--html-odoo-password).
 HTML_ODOO=no
 HTML_ODOO_LXC=
+# yes: after each collection, the archives are copied to OFFSITE_TARGET (USER@HOST) with the key OFFSITE_KEY, restricted on that host to
+# "rrsync -wo -no-del -no-overwrite": the copy can add files, never read, replace nor delete them. --offsite-setup prepares it.
+OFFSITE_COPY=no
+OFFSITE_KEY=/root/.ssh/collect-all-advise-offsite
+OFFSITE_TARGET=
 # group of the container that may read the pages (empty: found), pages kept, password file, encryption of the pages.
 ODOO_HTML_GROUP=
 ODOO_HTML_KEEP=60
@@ -420,11 +432,15 @@ aide() {
 --no-attack-report           pas de rapport des attaques dans les invités @@ no attack report in the guests
 --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/ @@ no archive of the raw logs in /var/lib/collect-all-advise/
 --no-lxc-logs                pas de copie des journaux des conteneurs LXC @@ no copy of the logs of the LXC containers
+--no-offsite-copy            pas de copie des archives vers l'autre hôte @@ no copy of the archives to the other host
 --no-security                pas de vérification des mises à jour de sécurité @@ no check of the security updates
 --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte @@ no system state (firewall, ports, accounts, SSH, sudo) of the guests and of the host
 --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo @@ no SQL injection evidence in the Odoo containers
 --no-sync                    ne propose pas de mettre à jour la suite dans les invités @@ never offer to update the suite in the guests
 --no-vm-logs                 pas de copie des journaux des machines virtuelles @@ no copy of the logs of the virtual machines
+--offsite-copy               copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync) @@ copy the archives to OFFSITE_TARGET, append-only (rrsync)
+--offsite-setup              crée la clé de la copie, dit quoi faire sur l'autre hôte, teste la connexion, puis quitte @@ create the key of the copy, tell what to do on the other host, test the connection, then exit
+--offsite-target USER@HOST   l'autre hôte de la copie, par exemple rlqarchive@proxmox9 @@ the other host of the copy, for instance rlqarchive@proxmox9
 --program PATH               app-log-live.py sur les machines @@ app-log-live.py on the guests
 --report-err                 rapport d'erreurs à copier-coller à la fin @@ error report to copy and paste at the end
 --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut) @@ SQL injection evidence in EVERY running Odoo container (default)
@@ -1427,6 +1443,72 @@ collecter_journaux_vm() {
     return 1
 }
 
+# copie_externe (1.47): the archives of RACINE_VAR/collect-all-advise (*.tar.xz) copied to OFFSITE_TARGET with the key OFFSITE_KEY. On the other host
+# the key runs "rrsync -wo -no-del -no-overwrite DIR" only: files can be added, never read, replaced nor deleted, so an intruder who became root
+# here cannot erase the copies. --ignore-existing: the files already there are not sent again. Never fails the collection for a missing setup.
+copie_externe() {
+    local dossier="$RACINE_VAR/$SCRIPT_NAME" sortie rc=0
+    local -a fichiers=()
+    if [[ -z "$OFFSITE_TARGET" ]]; then
+        printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET $(t "copie externe : OFFSITE_TARGET vide (voir --offsite-setup)" "offsite copy: OFFSITE_TARGET empty (see --offsite-setup)")"
+        return 1
+    fi
+    if [[ ! -r "$OFFSITE_KEY" ]]; then
+        printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET $(t "copie externe : clé $OFFSITE_KEY absente (voir --offsite-setup)" "offsite copy: key $OFFSITE_KEY missing (see --offsite-setup)")"
+        return 1
+    fi
+    command -v rsync >/dev/null 2>&1 || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "copie externe : rsync absent" "offsite copy: rsync missing")"; return 1; }
+    shopt -s nullglob
+    fichiers=("$dossier"/*.tar.xz)
+    shopt -u nullglob
+    if (( ${#fichiers[@]} == 0 )); then trace "$(t "copie externe : aucune archive dans $dossier" "offsite copy: no archive in $dossier")"; return 0; fi
+    sortie="$(mktemp)"
+    trace "rsync --ignore-existing -t ${#fichiers[@]} archive(s) -> $OFFSITE_TARGET: (ssh -i $OFFSITE_KEY)"
+    rsync -t --ignore-existing --chmod=F440 --timeout=300 \
+        -e "ssh -i $OFFSITE_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new" \
+        "${fichiers[@]}" "$OFFSITE_TARGET:" </dev/null >"$sortie" 2>&1 || rc=$?
+    if (( rc == 0 )); then
+        printf '%s\n' "[OK] $(t "copie externe" "offsite copy") : ${#fichiers[@]} $(t "archive(s) présentes sur" "archive(s) present on") $OFFSITE_TARGET"
+        OFFSITE_DONE=1
+    else
+        printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "copie externe vers $OFFSITE_TARGET en échec (code $rc)" "offsite copy to $OFFSITE_TARGET failed (code $rc)")"
+        derniere_sortie "$sortie"
+    fi
+    rm -f "$sortie"
+    return "$rc"
+}
+
+# preparer_copie_externe (1.47): --offsite-setup. Creates the key (ed25519, no passphrase: the copy runs from the timer), prints what root must do
+# once on the other host (account, folder, authorized_keys line restricted to rrsync, daily snapshot), then tests the connection.
+preparer_copie_externe() {
+    local cle_pub hote rc=0
+    hote="$(uname -n)"
+    if [[ ! -r "$OFFSITE_KEY" ]]; then
+        mkdir -p "$(dirname "$OFFSITE_KEY")" && chmod 700 "$(dirname "$OFFSITE_KEY")" || return 1
+        ssh-keygen -q -t ed25519 -N "" -C "collect-all-advise@$hote" -f "$OFFSITE_KEY" || return 1
+        printf '%s\n' "[OK] $(t "clé créée" "key created") : $OFFSITE_KEY"
+    fi
+    cle_pub="$(cat "$OFFSITE_KEY.pub")" || return 1
+    printf '\n%s\n\n' "$(t "Sur l'autre hôte (Proxmox9 par exemple), en root, une seule fois :" "On the other host (Proxmox9 for instance), as root, once:")"
+    cat <<EOF
+apt-get install -y rsync
+zfs create -o mountpoint=/srv/rlq-archives rpool/rlq-archives 2>/dev/null || mkdir -p /srv/rlq-archives
+useradd --system --home-dir /srv/rlq-archives --shell /bin/sh rlqarchive
+mkdir -p /srv/rlq-archives/$hote /srv/rlq-archives/.ssh && chown rlqarchive: /srv/rlq-archives/$hote
+printf '%s\n' 'command="/usr/bin/rrsync -wo -no-del -no-overwrite /srv/rlq-archives/$hote",restrict $cle_pub' >> /srv/rlq-archives/.ssh/authorized_keys
+chown -R root:rlqarchive /srv/rlq-archives/.ssh && chmod 750 /srv/rlq-archives/.ssh && chmod 640 /srv/rlq-archives/.ssh/authorized_keys
+# $(t "instantané ZFS quotidien : même rlqarchive ne peut pas le modifier" "daily ZFS snapshot: not even rlqarchive can change it")
+echo '17 4 * * * root zfs snapshot rpool/rlq-archives@\$(date +\%Y-\%m-\%d)' > /etc/cron.d/rlq-archives-snapshot
+EOF
+    printf '\n%s\n' "$(t "Puis ici : OFFSITE_TARGET=rlqarchive@ADRESSE et OFFSITE_COPY=yes dans /etc/default/collect-all-advise.conf (ADRESSE Tailscale de l'autre hôte)." \
+        "Then here: OFFSITE_TARGET=rlqarchive@ADDRESS and OFFSITE_COPY=yes in /etc/default/collect-all-advise.conf (Tailscale ADDRESS of the other host).")"
+    if [[ -n "$OFFSITE_TARGET" ]]; then
+        copie_externe || rc=$?
+        if (( rc != 0 )); then printf '%s\n' "$(t "Connexion à $OFFSITE_TARGET non réussie : refaire ces étapes sur l'autre hôte, puis --offsite-setup." "Connection to $OFFSITE_TARGET failed: do these steps on the other host, then --offsite-setup again.")"; fi
+    fi
+    return "$rc"
+}
+
 # mot_de_passe_html: --html-odoo-password, the password of the pages, in the file shared with pve-security-audit.py.
 mot_de_passe_html() {
     python3 -I "$SCRIPT_DIR/apps/_log_summary.py" --set-password --password-file "$ODOO_HTML_PASSWORD_FILE" --lang "$LANGUE"
@@ -1437,6 +1519,7 @@ sommaire_html() {
     local -a options=(--lang "$LANGUE" --program-version "$SCRIPT_VERSION" --host-name "$(uname -n)" --odoo-lxc "$HTML_ODOO_LXC" --keep "$ODOO_HTML_KEEP"
                       --group "$ODOO_HTML_GROUP" --password-file "$ODOO_HTML_PASSWORD_FILE" --to "$FIN_COLLECTE" --from "$DEBUT_COLLECTE")
     if (( ODOO_HTML_PROTECT == 0 )); then options+=(--no-protect); fi
+    if (( OFFSITE_DONE == 1 )); then options+=(--offsite "$OFFSITE_TARGET"); fi
     if (( ${#ARCHIVES_SOMMAIRE[@]} == 0 )); then
         printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET --html-odoo : $(t "aucune archive de journaux dans cette collecte, pas de sommaire" "no archive of logs in this collection, no summary")"
         return 1
@@ -1807,6 +1890,10 @@ VM_LOG_DAYS="${CFG[VM_LOG_DAYS]:-30}"
 valider_jours "$VM_LOG_DAYS" || VM_LOG_DAYS=30
 VM_LOG_DAYS=$((10#$VM_LOG_DAYS))
 HTML_ODOO="$(oui_non "${CFG[HTML_ODOO]:-no}")"
+OFFSITE_COPY="$(oui_non "${CFG[OFFSITE_COPY]:-no}")"
+OFFSITE_KEY="${CFG[OFFSITE_KEY]:-/root/.ssh/collect-all-advise-offsite}"
+OFFSITE_TARGET="${CFG[OFFSITE_TARGET]:-}"
+OFFSITE_DONE=0; DO_OFFSITE_SETUP=0
 HTML_ODOO_LXC="${CFG[HTML_ODOO_LXC]:-}"
 ODOO_HTML_GROUP="${CFG[ODOO_HTML_GROUP]:-}"
 ODOO_HTML_KEEP="${CFG[ODOO_HTML_KEEP]:-60}"
@@ -1877,10 +1964,17 @@ while [[ $# -gt 0 ]]; do
         --no-attack-report) ATTACK_REPORT=0; shift ;;
         --no-logs) LOGS_ARCHIVE=0; shift ;;
         --no-lxc-logs) LXC_LOGS=0; shift ;;
+        --no-offsite-copy) OFFSITE_COPY=0; shift ;;
         --no-security) SECURITY=0; shift ;;
         --no-snapshot) SNAPSHOT=0; shift ;;
         --no-sync) SYNC="no"; shift ;;
         --no-vm-logs) VM_LOGS=0; shift ;;
+        --offsite-copy) OFFSITE_COPY=1; shift ;;
+        --offsite-setup) DO_OFFSITE_SETUP=1; shift ;;
+        --offsite-target)
+            if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --offsite-target : USER@HOTE attendu" "option --offsite-target: USER@HOST expected")" >&2; exit 2; fi
+            OFFSITE_TARGET="$2"; shift 2 ;;
+        --offsite-target=*) OFFSITE_TARGET="${1#--offsite-target=}"; shift ;;
         --program)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --program : chemin attendu" "option --program: path expected")" >&2; exit 2; fi
             PROGRAM="$2"; shift 2 ;;
@@ -1914,7 +2008,12 @@ done
 if (( DO_VERSION == 1 )); then echo "$SCRIPT_FILE version $SCRIPT_VERSION"; exit 0; fi
 if (( DO_HELP == 1 )); then aide; exit 0; fi
 if (( DO_CHANGELOG == 1 )); then afficher_changelog || exit 1; exit 0; fi
+if [[ -n "$OFFSITE_TARGET" && ! "$OFFSITE_TARGET" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.:_-]+$ ]]; then
+    printf '%s\n' "$(t "OFFSITE_TARGET : USER@HOTE attendu, pas « $OFFSITE_TARGET »" "OFFSITE_TARGET: USER@HOST expected, not \"$OFFSITE_TARGET\"")" >&2
+    exit 2
+fi
 if (( DO_PASSWORD == 1 )); then mot_de_passe_html; exit $?; fi
+if (( DO_OFFSITE_SETUP == 1 )); then preparer_copie_externe; exit $?; fi
 if [[ "$DO_TIMER" == "install" ]]; then installer_minuteur; exit $?; fi
 if [[ "$DO_TIMER" == "remove" ]]; then desinstaller_minuteur; exit $?; fi
 
@@ -2055,6 +2154,11 @@ if (( LOGS_ARCHIVE == 1 )); then
     archiver_journaux || LOGS_OK=0
 fi
 
+OFFSITE_OK=1
+if (( OFFSITE_COPY == 1 )); then
+    copie_externe || OFFSITE_OK=0
+fi
+
 HTML_OK=1
 if (( HTML_ODOO == 1 )); then
     FIN_COLLECTE="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -2072,5 +2176,5 @@ if (( SECURITY == 1 )); then
     mises_a_jour_securite
 fi
 
-if (( RAPPORTS_KO > 0 || ARCHIVE_OK == 0 || LOGS_OK == 0 || LXC_LOGS_OK == 0 || VM_LOGS_OK == 0 || SQLI_OK == 0 || HTML_OK == 0 )); then exit 1; fi
+if (( RAPPORTS_KO > 0 || ARCHIVE_OK == 0 || LOGS_OK == 0 || LXC_LOGS_OK == 0 || VM_LOGS_OK == 0 || SQLI_OK == 0 || HTML_OK == 0 || OFFSITE_OK == 0 )); then exit 1; fi
 exit 0

@@ -17,6 +17,7 @@ Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tool
 - [Verdict des preuves d'injection SQL](#verdict-des-preuves-dinjection-sql)
 - [Journaux des machines virtuelles et état du système](#journaux-des-machines-virtuelles-et-état-du-système)
 - [Sommaire dans Odoo (--html-odoo)](#sommaire-dans-odoo---html-odoo)
+- [Copie des archives hors de l'hôte (--offsite-copy)](#copie-des-archives-hors-de-lhôte---offsite-copy)
 - [Planification quotidienne](#planification-quotidienne)
 - [Toutes les options](#toutes-les-options)
 
@@ -86,6 +87,18 @@ python3 -I /opt/rlq-admin-tools/apps/_log_summary.py --from "2026-12-12 00:00:00
     --lxc-logs HOTE.2026-12-19.lxc-logs.tar.xz --evidence HOTE.2026-12-19.sqli-evidence.tar.xz --output sommaire.html
 ```
 
+## Copie des archives hors de l'hôte (--offsite-copy)
+
+Un intrus devenu root sur l'hôte Proxmox pourrait effacer les journaux locaux. `--offsite-copy` (ou `OFFSITE_COPY=yes`) copie après chaque collecte les archives de `/var/lib/collect-all-advise/` vers un autre hôte, par exemple Proxmox9 par Tailscale. La clé de la copie est limitée là-bas à `rrsync -wo -no-del -no-overwrite` : elle peut ajouter des fichiers, jamais les lire, les remplacer ni les effacer.
+
+```bash
+sudo collect-all-advise.sh --offsite-setup --offsite-target rlqarchive@100.x.y.z   # crée la clé, affiche les commandes pour l'autre hôte
+# sur l'autre hôte, en root : les commandes affichées (compte rlqarchive, dossier, ligne authorized_keys, instantané ZFS quotidien)
+sudo collect-all-advise.sh --offsite-setup --offsite-target rlqarchive@100.x.y.z   # teste la connexion et copie une première fois
+```
+
+Puis `OFFSITE_TARGET=rlqarchive@100.x.y.z` et `OFFSITE_COPY=yes` dans `/etc/default/collect-all-advise.conf`. L'instantané ZFS quotidien de l'autre hôte protège même contre une erreur de rrsync.
+
 ## Planification quotidienne
 
 ```bash
@@ -123,11 +136,15 @@ Options (triées par ordre alphabétique) :
   --no-attack-report           pas de rapport des attaques dans les invités
   --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/
   --no-lxc-logs                pas de copie des journaux des conteneurs LXC
+  --no-offsite-copy            pas de copie des archives vers l'autre hôte
   --no-security                pas de vérification des mises à jour de sécurité
   --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte
   --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
   --no-sync                    ne propose pas de mettre à jour la suite dans les invités
   --no-vm-logs                 pas de copie des journaux des machines virtuelles
+  --offsite-copy               copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync)
+  --offsite-setup              crée la clé de la copie, dit quoi faire sur l'autre hôte, teste la connexion, puis quitte
+  --offsite-target USER@HOST   l'autre hôte de la copie, par exemple rlqarchive@proxmox9
   --program PATH               app-log-live.py sur les machines
   --report-err                 rapport d'erreurs à copier-coller à la fin
   --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut)
