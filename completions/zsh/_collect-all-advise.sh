@@ -21,11 +21,15 @@ _arguments -s \
   '--no-attack-report[pas de rapport des attaques dans les invités]' \
   '--no-logs[pas darchive des journaux bruts dans /var/lib/collect-all-advise/]' \
   '--no-lxc-logs[pas de copie des journaux des conteneurs LXC]' \
+  '--no-offsite-copy[pas de copie des archives vers lautre hôte]' \
   '--no-security[pas de vérification des mises à jour de sécurité]' \
   '--no-snapshot[pas détat du système (pare-feu, ports, comptes, SSH, sudo) des machines et de lhôte]' \
   '--no-sqli-evidence[pas de preuves dinjection SQL dans les conteneurs Odoo]' \
   '--no-sync[ne propose pas de mettre à jour la suite dans les invités]' \
   '--no-vm-logs[pas de copie des journaux des machines virtuelles]' \
+  '--offsite-copy[copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync)]' \
+  '--offsite-setup[crée la clé de la copie, dit quoi faire sur lautre hôte, teste la connexion, puis quitte]' \
+  '--offsite-target[USER@HOST   lautre hôte de la copie, par exemple rlqarchive@proxmox9]' \
   '--program[app-log-live.py sur les machines]:file:_files' \
   '--report-err[rapport derreurs à copier-coller à la fin]' \
   '--sqli-evidence[preuves dinjection SQL dans CHAQUE conteneur Odoo en marche (défaut)]' \
