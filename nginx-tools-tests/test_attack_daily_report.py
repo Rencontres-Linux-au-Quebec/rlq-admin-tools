@@ -467,6 +467,82 @@ class Recommandations(Base):
         debit = [c for c in conseils if c["title"] == "Adresses à fort débit"][0]
         self.assertTrue(any("[liste blanche : bureau]" in f for f in debit["facts"]))
 
+    def _listes_bureau(self):
+        class Entree:
+            libelle = "bureau"
+
+        class Listes:
+            def blanche_de(self, ip):
+                return Entree() if ip == "203.0.113.5" else None
+        return Listes()
+
+    def test_liste_blanche_levee_donne_date_etat_et_pas_de_unban(self):
+        # 0.27: banned during the period, lifted since, not banned now: a warning with the dates, no --unban
+        PROG.add(self.agg, self.JOURS[0], "fail2ban", "203.0.113.5")
+        evenements = [(f"{self.JOURS[0]} 07:26:01", "203.0.113.5", "ban", "fail2ban nginx-catchall"),
+                      (f"{self.JOURS[1]} 07:26:01", "203.0.113.5", "lift", "fail2ban nginx-catchall")]
+        conseils = self.conseils(listes=self._listes_bureau(), ban_events=evenements,
+                                 ban_states={"203.0.113.5": {"banned": [], "unknown": []}})
+        blanche = [c for c in conseils if c["title"].startswith("Adresses de la liste blanche bannies pendant")][0]
+        self.assertEqual(blanche["level"], "warning")
+        texte = "\n".join(blanche["facts"])
+        self.assertIn(f"le dernier le {self.JOURS[0]} 07:26 (fail2ban nginx-catchall)", texte)
+        self.assertIn(f"levé le {self.JOURS[1]} 07:26", texte)
+        self.assertIn("pas bannie en ce moment", texte)
+        self.assertFalse(any("--unban" in c for c in blanche["commands"]))
+        self.assertIn("nginx-log-audit.sh --investigate 203.0.113.5", blanche["commands"])
+
+    def test_liste_blanche_encore_bannie_lue_par_les_commandes(self):
+        # 0.27: the current state comes from fail2ban-client, iptables and ipset (read-only), through the runner
+        PROG.add(self.agg, self.JOURS[0], "audit_bans", "203.0.113.5")
+        appels = []
+
+        def runner(args):
+            appels.append(args)
+            if args == ["fail2ban-client", "status"]:
+                return 0, "Status\n`- Jail list:\tnginx-catchall, sshd\n"
+            if args == ["fail2ban-client", "status", "nginx-catchall"]:
+                return 0, "   `- Banned IP list:\t198.51.100.1 203.0.113.5\n"
+            if args == ["fail2ban-client", "status", "sshd"]:
+                return 0, "   `- Banned IP list:\t\n"
+            return 1, ""
+        evenements = [(f"{self.JOURS[2]} 10:00", "203.0.113.5", "ban", "nginx-log-audit")]
+        conseils = self.conseils(listes=self._listes_bureau(), ban_events=evenements, ban_runner=runner)
+        blanche = [c for c in conseils if c["title"] == "Adresses de la liste blanche bannies"][0]
+        self.assertEqual(blanche["level"], "critical")
+        texte = "\n".join(blanche["facts"])
+        self.assertIn("BANNIE en ce moment : fail2ban nginx-catchall", texte)
+        self.assertNotIn("fail2ban sshd", texte)
+        self.assertIn("nginx-log-audit.sh --unban 203.0.113.5", blanche["commands"])
+        self.assertIn(["iptables", "-C", "INPUT", "-s", "203.0.113.5", "-j", "DROP"], appels)
+        self.assertIn(["ipset", "test", "crowdsec-blocklist-v4", "203.0.113.5"], appels)
+
+    def test_liste_blanche_etat_illisible_reste_critique(self):
+        PROG.add(self.agg, self.JOURS[0], "fail2ban", "203.0.113.5")
+        conseils = self.conseils(listes=self._listes_bureau(), ban_runner=lambda args: None)
+        blanche = [c for c in conseils if c["title"] == "Adresses de la liste blanche bannies"][0]
+        self.assertEqual(blanche["level"], "critical")
+        self.assertIn("état actuel incertain", "\n".join(blanche["facts"]))
+        self.assertIn("date du bannissement inconnue", "\n".join(blanche["facts"]))
+
+    def test_evenements_de_bannissement_lus_avec_leur_heure(self):
+        jour0 = self.JOURS[0]
+        journal = os.path.join(self.racine, "fail2ban.log")
+        with open(journal, "w", encoding="utf-8") as f:
+            f.write(f"{jour0} 07:26:01,123 fail2ban.actions [1]: NOTICE  [nginx-catchall] Ban 203.0.113.5\n")
+            f.write(f"{jour0} 08:26:01,123 fail2ban.actions [1]: NOTICE  [nginx-catchall] Unban 203.0.113.5\n")
+        with open(os.path.join(self.racine, "bans.tsv"), "w", encoding="utf-8") as f:
+            f.write(f"{jour0} 09:00\tbanni\t203.0.113.5\tscanner\troot\n")
+        agg, evenements = {}, []
+        PROG.read_fail2ban(agg, [journal], set(self.JOURS), 0, [], events=evenements)
+        PROG.read_state(agg, self.racine, None, set(self.JOURS), [], events=evenements)
+        self.assertIn((f"{jour0} 07:26:01", "203.0.113.5", "ban", "fail2ban nginx-catchall"), evenements)
+        self.assertIn((f"{jour0} 08:26:01", "203.0.113.5", "lift", "fail2ban nginx-catchall"), evenements)
+        self.assertIn((f"{jour0} 09:00", "203.0.113.5", "ban", "nginx-log-audit"), evenements)
+        self.assertEqual(sum(agg[jour0]["fail2ban"].values()), 1)       # the Unban is not counted as a ban
+        nombre, dernier, levee = PROG.ban_story("203.0.113.5", evenements)
+        self.assertEqual((nombre, dernier, levee), (2, (f"{jour0} 09:00", "nginx-log-audit"), None))
+
     def test_acces_residentiel_signale(self):
         PROG.add(self.agg, self.JOURS[0], "odoo.requests", "198.51.100.88", 6278)
         conseils = self.conseils(resolver=lambda ip: "bras-base-x-198-51-100-88.dsl.bell.ca")

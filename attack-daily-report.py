@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.26.20261220.114553"
+__version__ = "0.27.20261220.193650"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -644,13 +644,20 @@ def read_access(agg, patterns, valid, since_ts, applications, default_scope, war
             doubt(valid, [scope])
 
 
-def read_fail2ban(agg, patterns, valid, since_ts, warnings):
+def read_fail2ban(agg, patterns, valid, since_ts, warnings, events=None):
+    """Bans of fail2ban per day; 0.27: with events, every Ban and Unban is also kept with its time and jail
+    (events: list of (local time, ip, "ban" or "lift", origin), used by --advise for the allowlisted addresses)."""
     for path in matching_files(patterns, since_ts, warnings, "fail2ban"):
         try:
             with open_text(path) as f:
                 for line in f:
                     m = F2B_RE.match(line)
-                    if not m or m.group(1) not in valid or m.group(3) != "Ban":
+                    if not m or m.group(1) not in valid:
+                        continue
+                    if events is not None:
+                        events.append((line[:19], m.group(4), "ban" if m.group(3) == "Ban" else "lift",
+                                       f"fail2ban {m.group(2)}"))
+                    if m.group(3) != "Ban":
                         continue
                     add(agg, m.group(1), "fail2ban", m.group(4))
                     add(agg, m.group(1), "fail2ban_jail", m.group(2))
@@ -673,8 +680,9 @@ def read_tsv(path, warnings, what):
         return []
 
 
-def read_state(agg, audit_dir, alert_file, valid, warnings):
-    """Bans and lifts of nginx-log-audit.sh, refusals of its gate (when nginx is present), alerts of web-monitor.py (local time)."""
+def read_state(agg, audit_dir, alert_file, valid, warnings, events=None):
+    """Bans and lifts of nginx-log-audit.sh, refusals of its gate (when nginx is present), alerts of web-monitor.py (local time).
+    0.27: with events, each ban and lift of bans.tsv is also kept with its time (see read_fail2ban)."""
     if audit_dir:
         for cols in read_tsv(os.path.join(audit_dir, "bans.tsv"), warnings, "nginx-log-audit"):
             if len(cols) < 3 or cols[0][:10] not in valid:
@@ -683,8 +691,12 @@ def read_state(agg, audit_dir, alert_file, valid, warnings):
             if action.startswith("bann"):
                 add(agg, day, "audit_bans", cols[2])
                 add(agg, day, "audit_origin", cols[4] if len(cols) > 4 and cols[4] not in ("", "-") else "-")
+                if events is not None:
+                    events.append((cols[0][:19], cols[2], "ban", "nginx-log-audit"))
             elif action.startswith("lev"):
                 add(agg, day, "audit_lifts", cols[2])
+                if events is not None:
+                    events.append((cols[0][:19], cols[2], "lift", "nginx-log-audit"))
         for cols in read_tsv(os.path.join(audit_dir, "gate-refusals.tsv"), warnings, "nginx-log-audit gate"):
             if len(cols) >= 3 and cols[0][:10] in valid:
                 add(agg, cols[0][:10], "gate_refusals", cols[2])
@@ -1006,6 +1018,76 @@ def safe_ip(ip):
         return None
 
 
+def run_quiet(args, seconds=5):
+    """(return code, standard output) of a read-only command, or None when it cannot run (missing, timeout, error)."""
+    try:
+        done = subprocess.run(args, capture_output=True, text=True, timeout=seconds, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.returncode, done.stdout
+
+
+def current_bans(ips, components, runner=None):
+    """0.27: where each address is blocked NOW, read-only: manual firewall rule (iptables/ip6tables DROP, ufw deny),
+    fail2ban jails, CrowdSec ipsets. Returns {ip: {"banned": [where], "unknown": [what could not be read]}}.
+    An address is "not banned" only when nothing is in "unknown": otherwise its state is uncertain."""
+    runner = runner or run_quiet
+    states = {ip: {"banned": [], "unknown": []} for ip in ips}
+    if not ips:
+        return states
+    if os.geteuid() != 0 and runner is run_quiet:
+        for state in states.values():
+            state["unknown"].append(tr("root requis", "root needed"))
+        return states
+    jails = None
+    if "fail2ban" in components:
+        status = runner(["fail2ban-client", "status"])
+        if status and status[0] == 0:
+            m = re.search(r"Jail list:\s*(.*)", status[1])
+            jails = {}
+            for jail in [j.strip() for j in (m.group(1) if m else "").split(",") if j.strip()]:
+                listed = runner(["fail2ban-client", "status", jail])
+                found = re.search(r"Banned IP list:\s*(.*)", listed[1]) if listed and listed[0] == 0 else None
+                jails[jail] = set(found.group(1).split()) if found else None
+    ufw = runner(["ufw", "status"]) if shutil.which("ufw") else None
+    for ip, state in states.items():
+        table = "ip6tables" if ":" in ip else "iptables"
+        if shutil.which(table) or runner is not run_quiet:
+            rule = runner([table, "-C", "INPUT", "-s", ip, "-j", "DROP"])
+            if rule is None:
+                state["unknown"].append(tr("pare-feu", "firewall"))
+            elif rule[0] == 0:
+                state["banned"].append(tr(f"pare-feu ({table} DROP)", f"firewall ({table} DROP)"))
+        if ufw and ufw[0] == 0 and re.search(r"\bDENY\b.*(?<![\d.:])" + re.escape(ip) + r"(?![\d.:/])", ufw[1]):
+            state["banned"].append(tr("pare-feu (ufw deny)", "firewall (ufw deny)"))
+        if "fail2ban" in components:
+            if jails is None:
+                state["unknown"].append("fail2ban")
+            else:
+                for jail, listed in sorted(jails.items()):
+                    if listed is None:
+                        state["unknown"].append(f"fail2ban {jail}")
+                    elif ip in listed:
+                        state["banned"].append(f"fail2ban {jail}")
+        if shutil.which("ipset") or runner is not run_quiet:
+            for name in ("crowdsec-blocklist-v4", "crowdsec-blocklist-v6"):
+                test = runner(["ipset", "test", name, ip])
+                if test is not None and test[0] == 0:
+                    state["banned"].append(tr(f"liste CrowdSec ({name})", f"CrowdSec list ({name})"))
+    return states
+
+
+def ban_story(ip, events):
+    """0.27: (number of bans, last ban (time, origin), lift after it (time, origin) or None) of an address in the period."""
+    mine = sorted((e for e in events if e[1] == ip), key=lambda e: e[0])
+    bans = [e for e in mine if e[2] == "ban"]
+    if not bans:
+        return 0, None, None
+    last = bans[-1]
+    lift = next((e for e in mine if e[2] == "lift" and e[0] >= last[0]), None)
+    return len(bans), (last[0][:16], last[3]), (lift[0][:16], lift[3]) if lift else None
+
+
 def build_advice(agg, days, scopes, components, context, resolver=None):
     """Recommendations, the most serious first: [{level, title, facts: [...], commands: [...]}]."""
     advice = []
@@ -1142,11 +1224,47 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                               resolver)
     protected = [ip for ip in banned if allowlisted(ip)]
     if protected:
-        note("critical", tr("Adresses de la liste blanche bannies", "Allowlisted addresses banned"),
-             [tr("ces adresses de la liste blanche ont été bannies : elles ne doivent jamais l'être",
-                 "these allowlisted addresses were banned: they must never be")]
-             + [f"  {ip} ({allowlisted(ip)})" for ip in protected[:10]],
-             ["nginx-log-audit.sh --ban-history"] + [f"nginx-log-audit.sh --unban {ip}" for ip in map(safe_ip, protected[:3]) if ip])
+        # 0.27: for each address, when it was last banned (and by what), whether it was lifted since, and where it is
+        # blocked NOW; the advice is critical only while one of them is still banned, or when its state cannot be read
+        events = context.get("ban_events") or []
+        states = context.get("ban_states")
+        if states is None:
+            states = current_bans(protected[:10], components, runner=context.get("ban_runner"))
+        facts, still = [], []
+        for ip in protected[:10]:
+            count, last, lift = ban_story(ip, events)
+            state = states.get(ip, {"banned": [], "unknown": [tr("non vérifié", "not checked")]})
+            if last:
+                when = tr(f"{count} bannissement(s), le dernier le {last[0]} ({last[1]})",
+                          f"{count} ban(s), the last one on {last[0]} ({last[1]})")
+                when += tr(f", levé le {lift[0]} ({lift[1]})", f", lifted on {lift[0]} ({lift[1]})") if lift else ""
+            else:
+                when = tr("date du bannissement inconnue", "ban date unknown")
+            if state["banned"]:
+                now = tr("BANNIE en ce moment : ", "BANNED right now: ") + ", ".join(state["banned"])
+                still.append(ip)
+            elif state["unknown"]:
+                now = tr("état actuel incertain (non lu : ", "current state uncertain (not read: ") + ", ".join(state["unknown"]) + ")"
+                still.append(ip)
+            else:
+                now = tr("pas bannie en ce moment", "not banned right now")
+            facts.append(f"  {ip} ({allowlisted(ip)}) : {when} ; {now}")
+        if still:
+            note("critical", tr("Adresses de la liste blanche bannies", "Allowlisted addresses banned"),
+                 [tr("ces adresses de la liste blanche ont été bannies : elles ne doivent jamais l'être",
+                     "these allowlisted addresses were banned: they must never be")] + facts,
+                 ["nginx-log-audit.sh --ban-history"]
+                 + [f"nginx-log-audit.sh --investigate {ip}" for ip in map(safe_ip, still[:3]) if ip]
+                 + [f"nginx-log-audit.sh --unban {ip}" for ip in map(safe_ip, still[:3]) if ip])
+        else:
+            note("warning", tr("Adresses de la liste blanche bannies pendant la période (levées depuis)",
+                               "Allowlisted addresses banned during the period (lifted since)"),
+                 [tr("ces adresses de la liste blanche ont été bannies, mais aucune ne l'est en ce moment : "
+                     "chercher pourquoi la liste blanche ne les a pas protégées",
+                     "these allowlisted addresses were banned, but none is right now: "
+                     "find out why the allowlist did not protect them")] + facts,
+                 ["nginx-log-audit.sh --ban-history"]
+                 + [f"nginx-log-audit.sh --investigate {ip}" for ip in map(safe_ip, protected[:3]) if ip])
     if banned:
         checked = [ip for ip in banned if ip in names]
         cdn = [ip for ip in checked if CDN_RE.search(names[ip])]
@@ -1826,10 +1944,11 @@ def build(args, values, files, warnings):
                     cutoff=cutoff, hourly=hourly)
     ssh_source = "files"
     fw_since = None
+    ban_events = []                                      # 0.27: times of the bans and lifts, for the allowlisted addresses
     if not hourly:                                       # 0.12: the file sources are per day only: not read with --hourly
         if "fail2ban" in components:
-            read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings)
-        read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings)
+            read_fail2ban(agg, setting("FAIL2BAN_LOG", values).split(), valid, since_ts, warnings, events=ban_events)
+        read_state(agg, audit_dir if "nginx" in components else None, alert_file, valid, warnings, events=ban_events)
         if "ssh" in components:
             ssh_source = read_ssh(agg, setting("AUTH_LOG", values).split(), valid, since_ts, today, warnings)
         if "postgresql" in components:
@@ -1853,7 +1972,8 @@ def build(args, values, files, warnings):
             listes = None
         context = {"audit_dir": audit_dir, "ssh_read": ssh_source is not None, "ssh_source": ssh_source, "host": meta["host"],
                    "access_log": setting("ACCESS_LOG", values), "postgres_log": setting("POSTGRES_LOG", values),
-                   "ssh_password": ssh_password_auth() if "ssh" in components else None, "listes": listes}
+                   "ssh_password": ssh_password_auth() if "ssh" in components else None, "listes": listes,
+                   "ban_events": ban_events}
         report["advice"] = build_advice(agg, sorted(valid), scopes, components, context)
         if getattr(args, "advise_run", True):
             try:

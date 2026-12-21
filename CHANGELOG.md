@@ -1281,6 +1281,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.27.20261220.193650 - Allowlisted banned addresses: date of the ban and current state
+
+- Title: the advice "Allowlisted addresses banned" says when each address was banned, whether the ban was lifted, and whether it is banned now.
+- Reason for the request: on odoo-dev, --advise --days 120 showed 142.126.46.49 (Martial) as CRITICAL without a date or a state; the administrator could not tell an old ban, already lifted, from a ban still active, and asked for both in the report.
+- Detail of the changes: attack-daily-report.py: read_fail2ban() and read_state() take an optional events list and keep each ban and lift with its local time and origin (fail2ban jail, or nginx-log-audit for bans.tsv); new run_quiet(), current_bans() (read-only: iptables/ip6tables -C INPUT -s IP -j DROP, ufw status, fail2ban-client status of each jail, ipset test crowdsec-blocklist-v4/v6) and ban_story(); build_advice() gives, for each allowlisted banned address, the number of bans, the last one (time and origin), the lift after it, and the current state; build() passes the events in the context (ban_events). doc/fr and doc/en 33-attack-daily-report.md. Tests: 4 tests added to nginx-tools-tests/test_attack_daily_report.py.
+- Bugs fixed: symptom: an allowlisted address banned once during the period stayed CRITICAL with a "--unban" command for the whole period, even after its ban had been lifted. Diagnosis: the advice summed the bans of the period and never read the current state. Fix: the advice stays critical (with --investigate and --unban) only while the address is banned now or while its state cannot be read; otherwise it becomes a warning "banned during the period (lifted since)" with --investigate and no --unban.
+- Safeguards and edge cases: the checks only read (no ban, no lift); each command has 5 seconds; a missing tool (iptables, ufw, ipset) is skipped, a fail2ban that does not answer or a run without root makes the state "uncertain", which stays critical; at most 10 addresses are checked; the Unban lines of fail2ban are not counted as bans; an address with no event kept in the logs shows "ban date unknown"; the events are kept outside the daily figures, so the CSV, JSON and HTML tables do not change.
+- Checks performed: test_attack_daily_report.py (100 passed; the 2 failures of PagePourOdoo also happen on main without this change and pass when run alone: test order); test_conventions.py, test_changelog checks. Not tried on a real server.
+- Action required from the user: update the suite on odoo-dev, then run attack-daily-report.py --days 120 --advise as root and check the line of 142.126.46.49.
+
 ### 0.26.20261220.114553 - Pages for Odoo encrypted with a password (--html-odoo-password)
 
 - Title: the daily and hourly pages shown in Odoo ask for a password.
