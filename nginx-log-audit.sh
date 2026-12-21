@@ -150,7 +150,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.181.20261220.191753"
+readonly SCRIPT_VERSION="2.182.20261220.202415"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1594,7 +1594,8 @@ preuves_ip() {
         tentatives_ssh "$ip"
     fi
     # --- 4b) 2.103: failed logins to Odoo, by account (information: never a reason alone, the score decides) ---
-    if command -v journalctl >/dev/null 2>&1; then
+    # 2.182: Odoo only (YunoHost, BigBlueButton... have no Odoo journal)
+    if [[ "${APP_NAME:-odoo}" == "odoo" ]] && command -v journalctl >/dev/null 2>&1; then
         charger_echecs                       # outside any sub-shell: the journal is read once
         local echecs_ip
         echecs_ip=$(echecs_odoo "$ip")
@@ -1799,6 +1800,8 @@ LOGINS_TABLE=""
 charger_logins() {
     (( LOGINS_CHARGES )) && return 0
     LOGINS_CHARGES=1
+    # 2.182: the logins come from the journal of Odoo: on another application (YunoHost, BigBlueButton...) there is none to read
+    if [[ "${APP_NAME:-odoo}" != "odoo" ]]; then LOGINS_TABLE=""; return 0; fi
     # 2.88: table already read once by lot_preparer (--unban-recommended): no journalctl per address
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -e "$NGINX_TOOLS_BATCH_CACHE/logins.ok" ]]; then
         LOGINS_TABLE=$(cat -- "$NGINX_TOOLS_BATCH_CACHE/logins.tsv" 2>/dev/null) || LOGINS_TABLE=""
@@ -1842,6 +1845,7 @@ ECHECS_TABLE=""
 charger_echecs() {
     (( ECHECS_CHARGES )) && return 0
     ECHECS_CHARGES=1
+    if [[ "${APP_NAME:-odoo}" != "odoo" ]]; then ECHECS_TABLE=""; return 0; fi     # 2.182: Odoo only
     local unites=() u
     for u in ${SERVICES:-erplibre.service erplibre_erplibre.service odoo.service}; do
         [[ "$u" == postgresql* ]] || unites+=(-u "$u")
@@ -3634,7 +3638,7 @@ investigate_and_propose() {
         hostile=$((hostile+1)); SIGNE_FORT=1
         if (( nprobe < 3 )); then score=$((score+1)); fi
         motifs+=("$n_refus requêtes refusées par les règles de sécurité de nginx (blocked-probes.log)")
-        indice "$ok Refusées par les règles de sécurité de nginx : $n_refus requêtes (blocked-probes.log : rien de ce qu'Odoo sert ne tombe sous ces règles)"
+        indice "$ok Refusées par les règles de sécurité de nginx : $n_refus requêtes (blocked-probes.log : rien de ce que sert l'application ne tombe sous ces règles)"
     else echo "      $no Refusées par les règles de sécurité de nginx : $n_refus requêtes"; fi
     # 2.91: systematic sweep. A visitor reads the pages that interest him; a scraper enumerates: every combination of the filters of a listing
     # (/event?tags=[1,+10]...) and the same pages again under each language prefix (/es/..., /en_CA/...). 125.59.124.161 read 440 distinct URLs this way
@@ -3660,14 +3664,19 @@ investigate_and_propose() {
     else echo "      $no Balayage systématique : non ($sweep_n URL distinctes)"; fi
     # 2.102: sendings (POST) of the account forms: a person sends a password reset or a sign-up once or twice; 5 or more is a robot that floods
     # the mailbox of a member with reset e-mails or creates accounts in series: a STRONG sign, like the sensitive files (PROD 2026-12-01).
-    if (( nform >= ACCOUNT_FORM_POSTS )); then
+    # 2.182: the account forms and the filter combinations are URLs of Odoo (/web/reset_password, /event?tags=...): checked on Odoo only
+    if [[ "${APP_NAME:-odoo}" != "odoo" ]]; then
+        :
+    elif (( nform >= ACCOUNT_FORM_POSTS )); then
         score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1
         motifs+=("$nform envois des formulaires de compte (mot de passe oublié, inscription)")
         indice "$ok Envois des formulaires de compte : $nform (mot de passe oublié, inscription ; une personne en envoie un ou deux)"
     else echo "      $no Envois des formulaires de compte : $nform"; fi
     # 2.102: combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b): a visitor picks one filter, a robot enumerates them
     # all, and Odoo computes each page (PROD 2026-12-01: 67.9.63.157, requests of 25 s and an error 500). Massive: a strong sign.
-    if (( nfacet >= FACET_SWEEP_N )); then
+    if [[ "${APP_NAME:-odoo}" != "odoo" ]]; then
+        :
+    elif (( nfacet >= FACET_SWEEP_N )); then
         score=$((score+1)); hostile=$((hostile+1))
         if (( nfacet >= FACET_SWEEP_N * 5 )); then SIGNE_FORT=1; fi
         motifs+=("énumération de $nfacet combinaisons de filtres")
@@ -3717,7 +3726,7 @@ investigate_and_propose() {
         echo "      ${C_YELLOW}[i] Limitation de débit nginx (429) : $n429 requête(s) refusée(s) - non comptée comme hostilité${C_RESET}"
         zones=$(limites_debit_ip "$ip") || zones=""
         if [[ -n "$zones" ]]; then printf '%s\n' "$zones" | sed 's/^/          /'; fi
-        echo "          Un client légitime (éditeur Odoo, rafale d'images) peut en recevoir : vérifier la zone avant tout bannissement."
+        echo "          Un client légitime (éditeur du site, rafale d'images) peut en recevoir : vérifier la zone avant tout bannissement."
     fi
 
     ptr=$(run timeout --foreground 3 host "$ip" 2>/dev/null | awk '/pointer/{print $NF}' | sed 's/\.$//' | head -1) || true
@@ -3811,7 +3820,9 @@ investigate_and_propose() {
     top_n=${top_n:-0}
     charger_logins
     logins=$(logins_odoo "$ip")
-    if [[ -n "$logins" ]]; then
+    if [[ "${APP_NAME:-odoo}" != "odoo" ]]; then
+        n_bo=0                                # 2.182: /web/dataset, /mail/, /bus/ are calls of the Odoo back office
+    elif [[ -n "$logins" ]]; then
         echo "      ${C_GREEN}[i] Connectée à Odoo avec un compte (journal, 100 jours) :${C_RESET}"
         printf '%s\n' "$logins" | sed 's/^/            /'
     elif [[ -n "$LOGINS_TABLE" ]]; then       # 2.91: the reliable answer to "which logged-in user already used this address"
@@ -3823,7 +3834,7 @@ investigate_and_propose() {
     # 2.72: only when the address asked for a page that needs a session (login, back office, chat, customer account): Odoo does not record the
     # address of a session, so the list is a time coincidence, and for a robot that only reads public pages it designates members wrongly.
     local n_session=0
-    if [[ -n "$INVESTIGATE_IP" ]]; then
+    if [[ -n "$INVESTIGATE_IP" && "${APP_NAME:-odoo}" == "odoo" ]]; then       # 2.182: the accounts are read in the database of Odoo
         n_session=$(printf '%s\n' "$urls" | tr '\001' '\n' | awk '$2 ~ /^(\/[a-z][a-z](_[A-Z][A-Z])?)?\/(web(\/(login|session|dataset|action|webclient|signup|reset_password)|[?#]|$)|odoo([\/?#]|$)|my([\/?#]|$)|mail\/|discuss\/|bus\/|websocket|longpolling)/ { s += $1 } END { print s + 0 }') || n_session=0
         if (( n_session > 0 )); then
             comptes_bd_ip "$ip"

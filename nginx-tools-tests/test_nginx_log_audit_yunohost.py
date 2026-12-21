@@ -126,3 +126,17 @@ class BalayageDeScripts(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnqueteSansOdoo(Base):
+    """2.182: on YunoHost, --investigate must not speak of Odoo (logins, accounts, account forms, filter combinations,
+    failed logins). Sample of 34.96.39.16 (YunoHost, 2026-12-20): the investigation showed 'Connexions Odoo depuis cette adresse'."""
+
+    def test_aucune_ligne_odoo_dans_l_enquete(self):
+        rc, sortie = self.lancer("--no-prompt", "--investigate", "1.2.3.4")
+        self.assertNotIn("ARRÊT INATTENDU", sortie)
+        enquete = sortie.split("ENQUÊTE SUR 1.2.3.4", 1)[1]
+        self.assertNotIn("Odoo", enquete, [l for l in enquete.splitlines() if "Odoo" in l])
+        self.assertNotIn("Envois des formulaires de compte", enquete)
+        self.assertNotIn("Énumération des combinaisons de filtres", enquete)
+        self.assertIn("Recherche de fichiers sensibles", enquete)          # the generic checks are still there

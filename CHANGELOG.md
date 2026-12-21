@@ -12632,6 +12632,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.182.20261220.202415 - Investigation: no Odoo lines on other applications
+
+- Title: on YunoHost, BigBlueButton or any application other than Odoo, --investigate no longer speaks of Odoo.
+- Reason for the request: on the YunoHost server, the investigation of 34.96.39.16 (2026-12-20) showed "Connexions Odoo depuis cette adresse", "Comptes Odoo actifs pendant ces requêtes", the account forms and the filter combinations of Odoo; the administrator runs the nginx programs on several servers (Odoo, BigBlueButton, YunoHost, Tikiwiki...) and asked that the Odoo checks stay on Odoo.
+- Detail of the changes: nginx-log-audit.sh: charger_logins() and charger_echecs() read nothing when APP_NAME is not odoo (no journalctl on the Odoo units); in investigate_and_propose(), the account forms, the filter combinations, the Odoo logins, the active Odoo accounts (database) and the back office calls are checked on Odoo only; in the ban history, the section "Failed logins to Odoo" is shown on Odoo only; the line on blocked-probes.log says "nothing that the application serves" instead of "nothing that Odoo serves", and the 429 note says "site editor" instead of "Odoo editor". lang/nginx-log-audit.en.po: the two changed messages. nginx-tools-tests/test_nginx_log_audit_yunohost.py: class EnqueteSansOdoo (new).
+- Bugs fixed: symptom: Odoo lines in the investigations of a YunoHost server. Diagnosis: these checks did not look at the detected application (APP_NAME); only the site map was limited to Odoo (2.181). Fix: the same condition on every Odoo check.
+- Safeguards and edge cases: nothing changes on Odoo (same lines, same score); on another application the two Odoo signs (account forms, filter combinations) can no longer add to the score, which they could only do by mistake there; the generic checks (sensitive files, bursts, script sweep, nginx refusals, hosting) are unchanged.
+- Checks performed: the new test fails on main with the three Odoo lines of the investigation of 34.96.39.16, and passes with the change; test_nginx_log_audit_yunohost.py (7 passed); see the pull request for the other modules.
+- Action required from the user: none, apart from the usual update of the servers.
+
 ### 2.181.20261220.191753 - No site map on BigBlueButton
 
 - Title: an investigation no longer asks BigBlueButton for its site map.
