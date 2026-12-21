@@ -49,6 +49,10 @@ class Base(unittest.TestCase):
         self._dossier = tempfile.TemporaryDirectory()
         self.racine = self._dossier.name
         self.avertissements = []
+        # 1.192: PROG.LANG is global to the module; Recommandations and main() change it. Each test starts in English, as the
+        # expected texts, and gets the former value back: otherwise the result depended on the order of the tests (run-all.sh splits them).
+        self.addCleanup(setattr, PROG, "LANG", PROG.LANG)
+        PROG.LANG = "en"
 
     def tearDown(self):
         self._dossier.cleanup()
