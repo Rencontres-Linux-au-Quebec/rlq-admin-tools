@@ -12771,6 +12771,24 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.184.20261221.083525 - YunoHost: attacks on the default server, shell commands in the URL, --evidence with the profile
+
+- Reason: request of 2026-12-21: on the YunoHost server, --investigate and --evidence found nothing for addresses that the log summary showed as attackers (188.166.120.67: 539 requests, 103.213.112.160, 176.226.255.248).
+- Changes:
+  - `--investigate`: with a profile that has one log per domain (YunoHost, `*-access.log`), also reads /var/log/nginx/access.log and its rotations, the log of the default server of nginx (raw IP address, unknown names), and says how many requests of the address are there.
+  - `--evidence`: loads the profile of the application before gathering the evidence.
+  - `SENSITIVE_CMD` (new, at the top of the program): shell commands in the URL (`wget+http`, `;rm+`, `;cd+`, `/shell?`); added to `SENSITIVE_BASE` (score of --investigate) and to the count of attempts of --evidence.
+  - `preuves_ip()` (--evidence): says "aucune depuis IP sur cette machine" after the SSH step instead of printing nothing; `tentatives_ssh()` itself stays silent when it finds nothing (--investigate runs in batch).
+  - Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed:
+  - Symptom: "Aucune requête de 188.166.120.67 dans l'historique disponible du site (yunohost)". Diagnosis: YunoHost writes the requests to the raw IP address to /var/log/nginx/access.log, which does not match the pattern `*-access.log` of the profile; the 539 requests were in access.log.6.xz. Fix: that log is read by the investigation.
+  - Symptom: on yuno, --evidence printed "Lecture du journal systemd d'Odoo" and "Échecs de connexion à Odoo". Diagnosis: --evidence stops before the profile is loaded, so APP_NAME was empty and taken as odoo. Fix: the profile is loaded in --evidence.
+  - Symptom: "Site : 1 requêtes, dont 0 tentatives d'accès à des fichiers sensibles ou à des failles" for "/shell?cd+/tmp;rm+-rf+*;wget+http://...". Diagnosis: no pattern for shell commands in the URL. Fix: `SENSITIVE_CMD`.
+  - Symptom: in --evidence, the step "tentatives SSH (journal sshd)" printed its title and nothing after it. Diagnosis: `tentatives_ssh()` returns without a word when the journal has nothing, which suits --investigate but not --evidence. Fix: --evidence says so.
+- Safeguards and edge cases: `SENSITIVE_CMD` is defined before --evidence and read-only (an empty pattern would match every line); the default server log is read only for the profiles with one log per domain (Odoo is unchanged); an ordinary page such as /blog/curl-tutorial does not match; no ban is made by these changes, the score and the white list still decide.
+- Checks: test_nginx_log_audit.py, new test_yunohost_serveur_par_defaut_et_commandes_dans_l_adresse (fails on 2.183 with the same output as on yuno, passes on 2.184); test_tentatives_ssh.py (the function stays silent); the pattern checked with mawk and gawk on the real lines; shellcheck -S warning; test_i18n; full run of run-all.sh.
+- Action required: none.
+
 ### 2.183.20261221.075856 - Boolean SQL injection after a quote, hosting provider by its abuse mailbox
 
 - Title: the boolean tests after a quote (' AND 1=1) count as SQL injection, and an abuse mailbox at a "host" domain marks a hosting provider.
