@@ -263,6 +263,15 @@ app-log-live.py --log-nginx -g ' 404 '           # the 404 answers of nginx and 
 - The merge is done by `apps/_logs_merge.py`, which can also be run alone (`--help`, `--version`).
 - BigBlueButton: its nginx lines were already shown and stay so.
 
+## Administration access (ADMIN, 1.307)
+
+When following live, each machine shows its own administration access in the stream, on an `ADMIN` line, the last 24 hours first:
+
+- SSH logins and logouts, with the network of the address: Tailscale VPN, local network, this machine, or Internet outside the VPN (in orange, and kept in the alert history when the white list does not name the address);
+- on the Proxmox host: logins to the web interface (port 8006) with their address, refused logins, consoles opened from the web interface on a container, a VM or the host, and consoles opened from a terminal of the host (`pct enter`, `pct console`, `lxc-attach`, `qm terminal`).
+
+On the Proxmox host, which has no application, `app-log-live.py` without option shows only this access. The SSH logins of the host to the machines (the log collection, for example) appear in the stream of each machine. When the access log of the web interface (`/var/log/pveproxy/access.log`) is no longer written, the logins come from the journal of pvedaemon, without their address.
+
 ## Options
 * **1.114 - status bar details**: the bar also names the three addresses with the most problem lines (`top IP`), only when addresses are displayed (`--show-ip`, or the **H** key); otherwise it says they are hidden. The first time the bar turns red, one beep and one red **ALERT** line are shown; the alert is given again only after **Ctrl-T** or **g**.
 * **1.114 - configuration file**: `BUFFER=` (`--buffer`) and `STATUS_EVERY=` (`--status-every`) can be set in `/etc/default/app-log-live.conf` or `~/.app-log-live.conf`. The command line keeps priority.

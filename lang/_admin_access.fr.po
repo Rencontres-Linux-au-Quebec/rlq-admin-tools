@@ -1,0 +1,81 @@
+# French translation of the messages of apps/_admin_access.py (administration access, shown by app-log-live) (msgid = English text of the code, msgstr = French translation).
+# Standard PO format (Poedit, Weblate, Crowdin...). Empty msgstr = untranslated (English stays); identical to the msgid = valid in both languages.
+# Messages are sentence FRAGMENTS (the code assembles sentences with variables): keep leading/trailing spaces and the order of the pieces.
+msgid ""
+msgstr ""
+"Project-Id-Version: _admin_access\n"
+"Language: fr\n"
+"Source-Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+
+msgid "key"
+msgstr "clé"
+
+msgid "password"
+msgstr "mot de passe"
+
+msgid "Tailscale VPN"
+msgstr "VPN Tailscale"
+
+msgid "this machine"
+msgstr "cette machine"
+
+msgid "local network"
+msgstr "réseau local"
+
+msgid "Internet, outside the VPN"
+msgstr "Internet, hors du VPN"
+
+msgid "container"
+msgstr "conteneur"
+
+msgid "VM"
+msgstr "VM"
+
+msgid "guest"
+msgstr "invité"
+
+msgid "console (noVNC)"
+msgstr "console (noVNC)"
+
+msgid "console (xterm.js)"
+msgstr "console (xterm.js)"
+
+msgid "shell of the host (noVNC)"
+msgstr "shell de l'hôte (noVNC)"
+
+msgid "console (SPICE)"
+msgstr "console (SPICE)"
+
+msgid "SSH login: {user} from {ip} ({how}, {net})"
+msgstr "Connexion SSH : {user} depuis {ip} ({how}, {net})"
+
+msgid "SSH logout: {user} from {ip}"
+msgstr "Déconnexion SSH : {user} depuis {ip}"
+
+msgid "Proxmox web login REFUSED: {user} from {ip} ({net})"
+msgstr "Connexion web à Proxmox REFUSÉE : {user} depuis {ip} ({net})"
+
+msgid "Proxmox web login: {user}"
+msgstr "Connexion web à Proxmox : {user}"
+
+msgid "Proxmox {what} opened on {guest} {vmid} by {user} (web interface)"
+msgstr "Proxmox : {what} ouverte sur {guest} {vmid} par {user} (interface web)"
+
+msgid "Proxmox {what} opened by {user} (web interface)"
+msgstr "Proxmox : {what} ouverte par {user} (interface web)"
+
+msgid "Proxmox web login from {ip} ({net})"
+msgstr "Connexion web à Proxmox depuis {ip} ({net})"
+
+msgid "Proxmox web login REFUSED from {ip} ({net}, HTTP {status})"
+msgstr "Connexion web à Proxmox REFUSÉE depuis {ip} ({net}, HTTP {status})"
+
+msgid "Console opened on {guest} {vmid} from the host: {command} (account {user})"
+msgstr "Console ouverte sur {guest} {vmid} depuis l'hôte : {command} (compte {user})"
+
+msgid "Console closed on {guest} {vmid}: {command} (account {user}, {minutes:.0f} min)"
+msgstr "Console fermée sur {guest} {vmid} : {command} (compte {user}, {minutes:.0f} min)"

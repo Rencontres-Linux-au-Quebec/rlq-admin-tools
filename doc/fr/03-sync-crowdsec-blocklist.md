@@ -90,6 +90,19 @@ sudo nginx-log-audit.sh --unban 198.51.100.4 --reason "membre légitime, vérifi
 
 **Retirer le programme** : `sudo sync-crowdsec-blocklist.sh --uninstall-cron` retire cron, règles et ensembles, sans toucher au reste du pare-feu.
 
+### Hôte Proxmox (root)
+
+La même liste protège l'hôte lui-même : SSH et l'interface web (port 8006). Le trafic vers les conteneurs et les VM n'est pas filtré ici ; chaque machine garde sa propre liste.
+
+```bash
+sudo sync-crowdsec-blocklist.sh --install-cron --cron-hours 6
+sudo sync-crowdsec-blocklist.sh --status
+```
+
+- `iptables-persistent` n'est jamais installé sur l'hôte : il sauvegarderait aussi les chaînes du pare-feu de Proxmox. Au démarrage, l'entrée `@reboot` du cron recrée ensembles et règles.
+- La règle DROP est placée devant le saut vers `PVEFW-INPUT` (pare-feu de Proxmox) et y est remise à chaque synchronisation : un paquet accepté par le pare-feu de Proxmox n'atteindrait jamais une règle placée après.
+- Ne sont jamais bloqués : la liste blanche et les lieux protégés (`/etc/default/nginx-tools-*.conf`, même sans nginx), les adresses de l'hôte, les autres nœuds de la grappe (`/etc/pve/corosync.conf`, `/etc/pve/.members`) et Tailscale (100.64.0.0/10).
+
 ## Toutes les options
 
 <!-- AIDE:DEBUT -->

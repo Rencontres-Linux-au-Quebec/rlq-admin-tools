@@ -3349,6 +3349,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.307.20261221.105224 - Administration access in the stream: SSH on every machine, Proxmox web interface and consoles on the host
+
+- Reason: request of 2026-12-21: show the SSH logins on all the servers (Proxmox included), the logins to the web administration port, and the connections of Proxmox to the LXC containers and VMs.
+- Changes:
+  - New module apps/_admin_access.py: `AdminWatcher` follows in background threads the journal of sshd (and sshd-session), and on a Proxmox host the journal of pvedaemon and pveproxy, the access log of pveproxy (POST /api2/json/access/ticket: logins with their address) and the console processes of the host (pct enter, pct console, lxc-attach, lxc-console, qm terminal, polled every 5 s); `parse_journal()`, `parse_access()`, `network()` (Tailscale VPN, this machine, local network, Internet), `guest_kind()` (container or VM from /etc/pve).
+  - app-log-live.py: `start_admin_watcher()` when following live (not with --no-follow), `check_admin()` in the main loop and at the end of the stream: one line "ADMIN ..." per event, the last 24 hours first; outside the VPN and not named by the white list: orange, and kept in the alert history ("Administration access to check").
+  - app-log-live.py: `admin_only()`: on a Proxmox host without application, the program shows only this administration stream instead of stopping with "no application".
+  - Catalogues: lang/_admin_access.fr.po (new, added to SUPPLEMENTARY_CATALOGUES), lang/app-log-live.fr.po.
+  - Files: app-log-live.py, apps/_admin_access.py, lang/_admin_access.fr.po, lang/app-log-live.fr.po, doc/fr/07-app-log-live.md, doc/en/07-app-log-live.md, nginx-tools-tests/test_admin_access.py, nginx-tools-tests/test_app_log_live.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: the failed SSH logins are not shown (fail2ban already reports them, and a scanner would flood the stream); the web logins come from the access log, which has the address, and from the journal (account only) when that log is no longer written (the case of proxmox1 since September); a console of the web interface is recognised by its task (vncproxy, termproxy, vncshell, spiceproxy), not the start or stop of a guest; consoles already open at the start are not reported as new; a missing module never stops the program; the events waiting when the stream ends are still shown.
+- Checks: test_admin_access.py (5 tests: SSH with the network and the white list, consoles and refused logins, web logins from the access log, console processes, host mode of app-log-live.py), test_app_log_live.py test_connexions_ssh_dans_le_flux (4 runs in a row), the time of the journal checked in two time zones, test_i18n.
+- Action required: none. On proxmox1: `sudo app-log-live.py` shows the administration access of the host.
+
 ### 1.306.20261220.235855 - Tests independent of the free space of the test machine
 
 - Reason: request to make sure that all the tests pass. The full run of run-all.sh on 2026-12-20 failed 26 tests of app-log-live.py.
@@ -14672,6 +14686,19 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Current version. Earlier history archived outside the repository.
 
 ## sync-crowdsec-blocklist.sh
+
+### 1.48.20261221.105224 - Proxmox host: no iptables-persistent, DROP rule before the Proxmox firewall, cluster nodes protected
+
+- Reason: request of 2026-12-21: put the CrowdSec community list on the Proxmox host proxmox1, to protect the host itself (SSH, web interface on port 8006).
+- Changes:
+  - `proxmox_installed()` (package pve-manager); `ensure_packages()` never installs iptables-persistent nor ipset-persistent on a Proxmox host (they would save and restore the PVEFW-* chains of the Proxmox firewall with ours); `save_persistent()` and `--status` say that the @reboot entry of the cron restores the sets and the rules.
+  - `rule_first()`: when the DROP rule comes after the jump to PVEFW-INPUT, it is moved to the top of INPUT at each synchronisation (a packet accepted by the Proxmox firewall never reaches a rule placed after it; pve-firewall may put its jump back at the top).
+  - `collect_protected_ips()`: the white list and the protected places are read even without nginx (the Proxmox host has none); the other nodes of a Proxmox cluster (`ring*_addr` of /etc/pve/corosync.conf, "ip" of /etc/pve/.members) are never blocked.
+  - Files: sync-crowdsec-blocklist.sh, lang/sync-crowdsec-blocklist.en.po, doc/fr/03-sync-crowdsec-blocklist.md, doc/en/03-sync-crowdsec-blocklist.md, nginx-tools-tests/test_sync_crowdsec.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: the traffic forwarded to the containers and VMs is not filtered (each machine keeps its own list; forwarded rules need the nftables firewall of Proxmox); with the nftables firewall of Proxmox (no PVEFW-INPUT chain in iptables) the rule is left where it is; Tailscale (100.64.0.0/10) and the CDN ranges stay excluded as before; the test folder of Proxmox is set by SYNC_CROWDSEC_PVE_ETC (tests only).
+- Checks: test_sync_crowdsec.py (new test_hote_proxmox_sans_iptables_persistent_et_regle_devant_son_pare_feu: no iptables-persistent, no netfilter-persistent, rule before PVEFW-INPUT and put back there, cluster node never blocked), test_sync_crowdsec_tube.py, shellcheck -S warning, test_i18n.
+- Action required: on proxmox1, after the update (rlq_fetch): `sudo sync-crowdsec-blocklist.sh --install-cron --cron-hours 6`, then `sudo sync-crowdsec-blocklist.sh --status`.
 
 ### 1.47.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
 

@@ -123,12 +123,12 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.306.20261220.235855"
+__version__ = "1.307.20261221.105224"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 # Catalogues of the shared modules whose messages this program displays (lang/NAME.LANG.po), read at start and again by refresh_translations().
-SUPPLEMENTARY_CATALOGUES = ("_bbb", "_listes", "nginx-log-audit", "_connexions", "_limites", "_advisor", "_pyprofile")
+SUPPLEMENTARY_CATALOGUES = ("_bbb", "_listes", "nginx-log-audit", "_connexions", "_limites", "_advisor", "_pyprofile", "_admin_access")
 
 
 def catalogues_mtime():
@@ -9970,6 +9970,21 @@ def follow(cmd, people, resolver, options, output):
             output.flush()
         alert.update(stats=instant, res=res, next_one=now_dt + options["health"] * 60)
 
+    def check_admin(_now_dt=None):
+        """1.307: administration access (apps/_admin_access.py): SSH logins and logouts of this machine; on a Proxmox host, the logins to its web
+        interface and the consoles opened on the containers and VMs. One line each, in the stream; outside the VPN in orange."""
+        watcher = options.get("admin")
+        if watcher is None:
+            return
+        events = watcher.drain()
+        for epoch, level, text in events:
+            style = STYLES["warning"] if level == "watch" else STYLES["connection"] if level == "ok" else STYLES["server"]
+            output.write(color_code(STYLES["debug"], clock_or_date(epoch)) + "  " + color_code(style, TR("ADMIN") + " " + text) + "\n")
+            if level == "watch":
+                live_history.record("admin", TR("Administration access to check"), text, key=("admin", text), every=3600, when=epoch)
+        if events:
+            output.flush()
+
     def check_disk(now_dt):
         """--disk-min GB: every minute, the free space of the partitions where the journals are written (Odoo, nginx, systemd journal); WARNING in the stream below the threshold
         (repeated every 10 minutes as long as it lasts, and a line when the space becomes sufficient again)."""
@@ -11620,6 +11635,7 @@ def follow(cmd, people, resolver, options, output):
                 live_history.record("health", TR("Health {old} % -> {new} %").format(old=health_entry[1], new=health_entry[2]),
                                     detail=HealthHistory.entry_text(health_entry, health_name), key=("healthdrop", health_entry[0]), every=0, when=health_entry[0])
             check_health(time.time())                   # 1.135: the periodic checks also run while the stream is busy (lines discarded by --min
+            check_admin()                               # 1.307: SSH and Proxmox access, also while the stream is busy
             check_disk(time.time())                     # and the filters never reached them: the health alert came hours late); each one
             check_connections(time.time())              # returns at once when not due
             check_external_ip(time.time())
@@ -11643,6 +11659,7 @@ def follow(cmd, people, resolver, options, output):
                 startup_status_bar()                    # 1.126: after the history lines
                 check_service(time.time())
                 check_health(time.time())
+                check_admin()
                 check_disk(time.time())
                 check_connections(time.time())
                 check_external_ip(time.time())
@@ -11758,6 +11775,7 @@ def follow(cmd, people, resolver, options, output):
             check_record(time.time())
         release_deferred(None)
         warmup_flush(None)
+        check_admin()                                   # 1.307: the administration events still waiting when the stream ends
         finish_recording("end")
         show_summary()
         startup_status_bar()
@@ -12248,6 +12266,9 @@ def main():
     try:
         profile = load_profile(args.app)
     except Exception as e:                                  # ProfileError (message in French)
+        admin = load_module("_admin_access")
+        if not args.app and admin is not None and admin.is_proxmox_host():      # 1.307: a Proxmox host, no application: its administration access
+            return admin_only(args)
         eprint(f"ERROR: {e}")
         return 2
     if profile.get("APP_LOG_KIND") == "file":
@@ -12491,7 +12512,50 @@ def main():
     if STARTUP_LINES is not None:                               # 1.160: end of the capture; no pointer line (the "Keys:" line names the ? key)
         STARTUP_INFO[:] = STARTUP_LINES
         STARTUP_LINES = None
+    options["admin"] = start_admin_watcher(resolver.lists) if not args.no_follow else None
     return follow(cmd, people, resolver, options, output)
+
+
+def start_admin_watcher(lists, history_hours=24):
+    """1.307: background follower of the administration access (apps/_admin_access.py); None if the component is missing."""
+    module = load_module("_admin_access")
+    if module is None:
+        return None
+    label = (lambda ip: lists.etiquette(ip) if lists is not None else "")
+    watcher = module.AdminWatcher(TR, history_hours=history_hours, label=label).start()
+    atexit.register(watcher.stop)
+    eprint(TR("Administration access in the stream (ADMIN): SSH logins of this machine{pve}, the last {hours} h first").format(
+        hours=history_hours, pve=TR(", logins to the Proxmox web interface and consoles on the containers and VMs") if watcher.pve else ""))
+    return watcher
+
+
+def admin_only(args):
+    """1.307: a Proxmox host has no application: only the administration access is followed (SSH, web interface on port 8006, consoles on the
+    containers and VMs), until Ctrl-C. 0, or 2 if the component is missing."""
+    module = load_module("_admin_access")
+    if module is None:
+        eprint("ERROR: apps/_admin_access.py is missing.")
+        return 2
+    lists = read_lists()
+    label = (lambda ip: lists.etiquette(ip) if lists is not None else "")
+    hours = 24 if args.lines else 0
+    watcher = module.AdminWatcher(TR, history_hours=hours, label=label).start()
+    atexit.register(watcher.stop)
+    print(color_code(STYLES["title"], TR("Proxmox host {host}: administration access (SSH, web interface on port 8006, consoles on the containers and VMs); "
+                                         "the last {hours} h first. Ctrl-C: quit").format(host=host_name(), hours=hours)), flush=True)
+    if not watcher.access_log:
+        print(color_code(STYLES["warning"], TR("The access log of the web interface ({path}) is not written: the logins come from the journal, without their address.").format(
+            path=module.PVE_ACCESS_LOG)), flush=True)
+    try:
+        while True:
+            for epoch, level, text in watcher.drain():
+                style = STYLES["warning"] if level == "watch" else STYLES["connection"] if level == "ok" else STYLES["server"]
+                print(color_code(STYLES["debug"], clock_or_date(epoch)) + "  " + color_code(style, TR("ADMIN") + " " + text), flush=True)
+            if args.no_follow and time.time() - watcher.started > 3:
+                return 0
+            time.sleep(1)
+    except KeyboardInterrupt:
+        return 0
 
 
 def protected_main():

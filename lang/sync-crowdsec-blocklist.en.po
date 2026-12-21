@@ -701,3 +701,21 @@ msgstr " %) - update CANCELLED."
 
 msgid "Vérifiez la source, puis relancez avec --max-rise 0 si cette hausse est attendue. Aucun ipset n'a été modifié."
 msgstr "Check the source, then run again with --max-rise 0 if this rise is expected. No ipset was changed."
+
+msgid "      Hôte Proxmox : iptables-persistent/ipset-persistent volontairement NON installés (ils sauvegarderaient et"
+msgstr "      Proxmox host: iptables-persistent/ipset-persistent deliberately NOT installed (they would also save and"
+
+msgid "      restaureraient aussi les chaînes du pare-feu de Proxmox). Au démarrage : l'entrée @reboot du cron (--install-cron)."
+msgstr "      restore the chains of the Proxmox firewall). At boot: the @reboot entry of the cron (--install-cron)."
+
+msgid "      Hôte Proxmox : pas de netfilter-persistent ; l'entrée @reboot du cron (--install-cron) recrée ipsets et règles"
+msgstr "      Proxmox host: no netfilter-persistent; the @reboot entry of the cron (--install-cron) recreates ipsets and rules"
+
+msgid "      ~60 s après le démarrage, devant les chaînes du pare-feu de Proxmox."
+msgstr "      ~60 s after boot, before the chains of the Proxmox firewall."
+
+msgid ") remise devant le pare-feu de Proxmox (PVEFW-INPUT)."
+msgstr ") put back before the Proxmox firewall (PVEFW-INPUT)."
+
+msgid "Persistance : via l'entrée @reboot du cron (hôte Proxmox, netfilter-persistent volontairement absent)"
+msgstr "Persistence: via the cron @reboot entry (Proxmox host, netfilter-persistent deliberately absent)"

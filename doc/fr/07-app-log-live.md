@@ -163,6 +163,15 @@ app-log-live.py --diagnose --diagnose-host www.example.org
 
 **Astuce** : `--chime 2` fait sonner le terminal pour chaque erreur 5xx et 4xx. Pratique pendant une conférence, mais désactivez-le ailleurs.
 
+### Accès d'administration (ADMIN)
+
+En suivi en direct, chaque machine montre ses propres accès d'administration dans le flux, sur une ligne `ADMIN`, les dernières 24 heures d'abord :
+
+- connexions et déconnexions SSH, avec le réseau de l'adresse : VPN Tailscale, réseau local, cette machine, ou Internet hors du VPN (en orange, et gardé dans l'historique d'alertes si la liste blanche ne nomme pas l'adresse) ;
+- sur l'hôte Proxmox : connexions à l'interface web (port 8006) avec leur adresse, connexions refusées, consoles ouvertes depuis l'interface web sur un conteneur, une VM ou l'hôte, et consoles ouvertes depuis un terminal de l'hôte (`pct enter`, `pct console`, `lxc-attach`, `qm terminal`).
+
+Sur l'hôte Proxmox, qui n'a pas d'application, `app-log-live.py` lancé sans option ne montre que ces accès. Les connexions de l'hôte aux machines par SSH (la collecte des journaux, par exemple) apparaissent dans le flux de chaque machine. Si le journal d'accès de l'interface web (`/var/log/pveproxy/access.log`) n'est plus écrit, les connexions viennent du journal de pvedaemon, sans leur adresse.
+
 ## Toutes les options
 
 <!-- AIDE:DEBUT -->
