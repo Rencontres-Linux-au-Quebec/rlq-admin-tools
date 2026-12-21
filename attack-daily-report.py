@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.29.20261220.195504"
+__version__ = "0.30.20261220.224639"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -282,7 +282,7 @@ PROBE_RE = re.compile(r"/\.(?:env|git|svn|aws|htaccess|ds_store)\b|wp-(?:login|a
 # Combined nginx format: ip - user [time] "method url protocol" status ...
 ACCESS_RE = re.compile(r'^(?P<ip>\S+) \S+ \S+ \[(?P<ts>[^\]]+)\] "(?P<method>[A-Z]+) (?P<url>\S*)[^"]*" (?P<status>\d{3}) ')
 # 0.8: $upstream_status of the log formats of nginx-hardening.sh (us=200, us=- when nginx answered itself, without the application)
-UPSTREAM_RE = re.compile(r' us="?([^"\s]*)"?\s*$')
+UPSTREAM_RE = re.compile(r' us="?([^"\s]*)"?(?=\s|$)')       # 0.30: rid= and ct= may follow (nginx configuration 1.41)
 # Without us= in the line: only the answers that nginx alone gives are counted as blocked by nginx (444: connection closed, 429: rate limit)
 NGINX_ONLY_STATUSES = ("444", "429")
 NGINX_TS_RE = re.compile(r"(\d{2})/(\w{3})/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})")

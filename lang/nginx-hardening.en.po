@@ -2535,6 +2535,9 @@ msgstr "PostgreSQL: queries longer than "
 msgid " ms, verrous attendus, autovacuum et fichiers temporaires déjà journalisés."
 msgstr " ms, lock waits, autovacuum and temporary files already logged."
 
+msgid " ms, verrous attendus, autovacuum, fichiers temporaires et connexions (avec l'adresse du client) déjà journalisés."
+msgstr " ms, lock waits, autovacuum, temporary files and connections (with the client address) already logged."
+
 msgid "PostgreSQL : journal incomplet ("
 msgstr "PostgreSQL: log incomplete ("
 
@@ -2561,6 +2564,9 @@ msgstr " written and reloaded (queries longer than "
 
 msgid " ms, verrous, autovacuum, fichiers temporaires)."
 msgstr " ms, locks, autovacuum, temporary files)."
+
+msgid " ms, verrous, autovacuum, fichiers temporaires, connexions et adresse du client)."
+msgstr " ms, locks, autovacuum, temporary files, connections and client address)."
 
 msgid " écrit, mais rechargement impossible — systemctl reload postgresql à la main."
 msgstr " written, but it could not be reloaded — systemctl reload postgresql by hand."
@@ -4238,3 +4244,6 @@ msgstr "--- 9d) Bans really applied (firewall, fail2ban) ---"
 
 msgid "contrôle des bannissements sans effet (déjà en cours)"
 msgstr "check of the bans without effect (already running)"
+
+msgid "# 2.177 : chaque connexion à la base, et l'adresse du client (%h) sur chaque ligne : une connexion directe, hors d'Odoo, se voit."
+msgstr "# 2.177: every connection to the database, and the client address (%h) on each line: a direct connection, outside Odoo, can be seen."
