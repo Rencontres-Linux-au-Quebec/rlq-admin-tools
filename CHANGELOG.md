@@ -3335,6 +3335,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.306.20261220.235855 - Tests independent of the free space of the test machine
+
+- Reason: request to make sure that all the tests pass. The full run of run-all.sh on 2026-12-20 failed 26 tests of app-log-live.py.
+- Changes: nginx-tools-tests/test_app_log_live.py, `sans_min()`: every run of the program in the tests passes `--disk-min 0` (also with `--min` or `--no-min`), except those that test the disk warning (name with "disk" or "disque") or pass their own `--disk-min`. app-log-live.py: version only, the program itself is unchanged.
+- Bugs fixed:
+  - Symptom: 26 failures and 2 errors in test_app_log_live (columns "6 != 5", expected line not found, `'NoneType' object has no attribute 'group'`). Diagnosis: while the suite ran, /var/log of the test machine had less than 5 GB free; app-log-live.py then printed, as it should, "WARNING espace disque" as the first line, and every test that reads the first lines or counts the columns failed. The same tests passed once the space came back. Fix: the tests no longer depend on the real disk.
+- Safeguards and edge cases: test_avertissement_espace_disque_des_journaux still checks the warning with its own `--disk-min`; the default value (5 GB) of the program does not change.
+- Checks: the failed tests run again, OK; the whole test_app_log_live run with the threshold of the program forced to 1e9 GB (warning always shown), then the program restored; full run of run-all.sh.
+- Action required: none.
+
 ### 1.305.20261220.224639 - rid= and ct= of nginx kept off the screen
 
 - Title: the identifier of the request and the type of the body (nginx configuration 1.41) are not shown, like rt=, urt= and us=.
