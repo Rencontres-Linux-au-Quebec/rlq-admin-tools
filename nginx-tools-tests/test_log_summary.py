@@ -117,6 +117,28 @@ class LogSummary(Base):
         self.assertIn("2 failures from 1 address", page)
         self.assertIn("Firewall off", page)
 
+    def sized(self, ip, request, status, size, minute=0):
+        return line(ip, request, status, minute=minute).replace('" %s 100 ' % status, '" %s %d ' % (status, size))
+
+    def test_fallback_page_is_no_file_served(self):
+        greenlight = "".join(self.sized("198.51.100.7", "GET %s HTTP/1.1" % p, 200, 1280 + i) for i, p in enumerate(("/actuator/env", "/actuator/heapdump", "/.git/config")))
+        home = self.sized("198.51.100.8", "GET /?url=/app/.env HTTP/1.1", 200, 612)
+        page = self.page(files={self.LOG: greenlight + home})
+        self.assertEqual(self.verdict(page), "attack")
+        self.assertNotIn("Fichier sensible servi", page)
+        self.assertIn("page ordinaire de l&#x27;application", page)
+        alone = self.page(files={self.LOG: self.sized("198.51.100.7", "GET /.env HTTP/1.1", 200, 900) + greenlight})
+        self.assertEqual(self.verdict(alone), "critical")                       # a size of its own: really sent
+
+    def test_scan_scraping_and_team(self):
+        scan = "".join(self.sized("198.51.100.7", "GET /probe-%d HTTP/1.1" % i, 404, 10) for i in range(3100))
+        scrape = "".join(self.sized("198.51.100.8", "GET /page-%d HTTP/1.1" % (i % 50), 200, 10) for i in range(3100))
+        own = "".join(self.sized("203.0.113.9", "GET /room-%d HTTP/1.1" % (i % 50), 200, 10) for i in range(3100))
+        page = self.page(files={self.LOG: scan + scrape + own, "101-web-odoo/etc/default/nginx-tools-white-list.conf": "203.0.113.0/24  # Martial\n"})
+        self.assertIn("Balayage de vulnérabilités.</strong> 198.51.100.7", page)
+        self.assertIn("Aspiration du site.</strong> 198.51.100.8", page)
+        self.assertNotIn("203.0.113.9", page)
+
     def test_damaged_archive_reported(self):
         path = os.path.join(self.d, "bad.tar.xz")
         with open(path, "wb") as f:

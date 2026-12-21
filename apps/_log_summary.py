@@ -50,7 +50,10 @@ HEAVY_REQUESTS = 3000          # requests of ONE address in ONE day: a scraper, 
 LOGIN_TRIES = 10               # login forms sent by one address in one day: password guessing
 RETENTION_DAYS = 180           # six months of logs wanted by the administrator
 MAX_SQLITE = 300 * 1024 * 1024
+FALLBACK_SPREAD = 64          # bytes: answers to at least FALLBACK_PATHS different paths this close in size are one fallback page
+FALLBACK_PATHS = 3
 ENGLISH = False
+TEAM = {}                     # network of the white list (nginx-tools-white-list.conf of the archives) -> comment
 
 
 class SummaryError(Exception):
@@ -73,7 +76,7 @@ ATTACK = load_program("attack-daily-report.py")               # attack families 
 PVE = load_program("pve-security-audit.py")                   # password, encryption and unlocking script of the pages
 
 # IP - user [time] "request" status ... (combined), and the shorter format of the catch-all (no user). The request may be empty or binary.
-LINE_RE = re.compile(r'^(?P<ip>[0-9A-Fa-f:.]+) -(?: \S+)? \[(?P<ts>[^\]]+)\] "(?P<request>(?:[^"\\]|\\.)*)" (?P<status>\d{3})(?: |$)')
+LINE_RE = re.compile(r'^(?P<ip>[0-9A-Fa-f:.]+) -(?: \S+)? \[(?P<ts>[^\]]+)\] "(?P<request>(?:[^"\\]|\\.)*)" (?P<status>\d{3})(?: (?P<size>\d+|-))?(?: |$)')
 ADMIN_RE = re.compile(r"^(?:/[a-z]{2}(?:_[A-Za-z]{2})?)?/(?:xmlrpc|jsonrpc|web/database)(?:/|\?|$)")
 LOGIN_RE = re.compile(r"^(?:/[a-z]{2}(?:_[A-Za-z]{2})?)?/(?:web/login|yunohost/(?:portalapi|api)/login)(?:/|\?|$)")
 SSH_ACCEPT_RE = re.compile(r"sshd(?:-session)?\[\d+\]: Accepted (\S+) for (\S+) from (\S+)")
@@ -166,6 +169,8 @@ class Machine:
         self.own = set()
         self.whois, self.verdicts = {}, {}
         self.leftovers = 0
+        self.errors4 = collections.Counter()                  # (address, day) -> 4xx answers
+        self.probe_sizes = []                                 # size of each answer of probe_ok, -1 when unknown
         self.history = {}                                     # nginx access log, without its rotation suffix -> [oldest, newest] mtime
 
     def label(self):
@@ -227,6 +232,8 @@ def read_access(col, m, lines, kind):
         m.ips["requests"][ip] += 1
         m.days[day]["requests"] += 1
         m.load[ip, day] += 1
+        if status.startswith("4"):
+            m.errors4[ip, day] += 1
         m.paths[ip][path[:200]] += 1
         fields = line.split('"')
         m.agents[ip] = fields[5] if len(fields) > 5 else ""
@@ -258,6 +265,7 @@ def read_access(col, m, lines, kind):
             event = "probe"
             if answered:
                 m.probe_ok.append(sample)
+                m.probe_sizes.append(int(match["size"]) if (match["size"] or "-").isdigit() else -1)
         elif method == "CONNECT" or url.startswith(("http://", "https://")):
             event = "proxy"
             if answered and method == "CONNECT":
@@ -408,6 +416,9 @@ def read_archive(col, path, kind):
                 if "access" in m.files and SOURCES[0][1].search(inside) and member.size:
                     span = m.history.setdefault(ROTATION_RE.sub("", inside), [member.mtime, member.mtime])
                     span[:] = [min(span[0], member.mtime), max(span[1], member.mtime)]
+                if inside.endswith("nginx-tools-white-list.conf") and member.size < 1048576:
+                    read_team(text_lines(stream, inside))
+                    continue
                 if LEFTOVER_RE.search(inside):
                     m.leftovers += member.size
                     continue
@@ -494,7 +505,52 @@ def plural(value, french, english):
     return "%s %s" % (number(value), text.replace("(s)", "s" if many else ""))
 
 
+def read_team(lines):
+    """Addresses of the team: ADDRESS[/MASK] [# comment] per line. Their traffic is never called an attack."""
+    for line in lines:
+        text, _, comment = line.partition("#")
+        for word in text.split()[:1]:
+            try:
+                TEAM[ipaddress.ip_network(word, strict=False)] = comment.strip()
+            except ValueError:
+                pass
+
+
+def team(ip):
+    """Comment of the white list for this address, "" when it is not in the list."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ""
+    return next((comment or t("équipe", "team") for network, comment in TEAM.items() if address in network), "")
+
+
+def fallback_split(m):
+    """(fallback, served): answers 2xx to sensitive files. Two cases are no file sent:
+      * the sensitive name is only in the parameters ("/?url=/app/.env"): the answer is the page of the path, the home page for instance;
+      * an application that answers every unknown path with the same page (Greenlight, a single-page application) gives answers of nearly
+        the same size to many different paths: groups of sizes no more than FALLBACK_SPREAD bytes apart, over FALLBACK_PATHS paths or more."""
+    fallback = []
+    for sample, size in zip(m.probe_ok, m.probe_sizes):
+        target = sample[3].split(" ", 1)[-1]
+        if not ATTACK.PROBE_RE.search(urllib.parse.unquote_plus(target.split("?", 1)[0])):
+            fallback.append(sample)
+    rest = sorted(((size, sample) for sample, size in zip(m.probe_ok, m.probe_sizes) if size >= 0 and sample not in fallback), key=lambda x: x[0])
+    group = []
+    for size, sample in rest + [(float("inf"), None)]:
+        if group and size - group[-1][0] > FALLBACK_SPREAD:
+            if len({g[1][3].split("?")[0] for g in group}) >= FALLBACK_PATHS:
+                fallback.extend(g[1] for g in group)
+            group = []
+        group.append((size, sample))
+    inside = set(map(id, fallback))
+    return fallback, [sample for sample in m.probe_ok if id(sample) not in inside]
+
+
 def who(m, ip):
+    member = team(ip)
+    if member:
+        return "%s (%s)" % (ip, t("équipe : ", "team: ") + member)
     owner = m.whois.get(ip)
     details = [str(value) for value in (owner or ())[:2] if value] or ([str(owner[2])] if owner and owner[2] else [])
     if owner and any(ATTACK.CDN_RE.search(str(value)) for value in owner if value):
@@ -517,10 +573,11 @@ def findings(m):
                     % tuple(m.sqli_verdict.get("CRITERE%d" % i, "?") for i in (1, 2, 3)), []))
     if m.firewall is False:
         out.append(("risk", t("Pare-feu inactif", "Firewall off"), t("Aucune règle de blocage au moment de la collecte.", "No blocking rule at the time of the collection."), []))
-    if m.probe_ok:
+    fallback, served = fallback_split(m)
+    if served:
         out.append(("critical", t("Fichier sensible servi", "Sensitive file served"),
-                    plural(len(m.probe_ok), "requête(s) vers un fichier sensible avec une réponse 2xx : vérifier ce qui a été envoyé.",
-                           "request(s) for a sensitive file answered 2xx: check what was sent."), m.probe_ok[:8]))
+                    plural(len(served), "requête(s) vers un fichier sensible avec une réponse 2xx : vérifier ce qui a été envoyé.",
+                           "request(s) for a sensitive file answered 2xx: check what was sent."), served[:8]))
     if m.proxy_ok:
         out.append(("critical", t("Serveur utilisé comme relais", "Server used as a proxy"),
                     plural(len(m.proxy_ok), "demande(s) CONNECT acceptée(s).", "CONNECT request(s) accepted."), m.proxy_ok[:8]))
@@ -550,21 +607,35 @@ def findings(m):
                     t("%s depuis %s, dont %s avec une réponse 2xx. Principales : %s.", "%s from %s, of which %s answered 2xx. Main ones: %s.") % (
                         plural(c["payload"], "requête(s)", "request(s)"), plural(len(m.ips["payload"]), "adresse(s)", "address(es)"),
                         number(len(m.payload_ok)), top(m, "payload")), m.payload_ok[:5] or list(m.payload_seen.values())[:2]))
-    if c["probe"] and not m.probe_ok:
-        out.append(("watch", t("Recherche de fichiers sensibles", "Search for sensitive files"),
-                    t("%s (.env, .git, WordPress, scripts PHP) depuis %s, aucune réponse 200. Principales : %s.",
-                      "%s (.env, .git, WordPress, PHP scripts) from %s, no 200 answer. Main ones: %s.") % (
-                          plural(c["probe"], "tentative(s)", "attempt(s)"), plural(len(m.ips["probe"]), "adresse(s)", "address(es)"), top(m, "probe")), []))
+    if c["probe"] and not served:
+        text = t("%s (.env, .git, WordPress, scripts PHP) depuis %s, aucun fichier envoyé. Principales : %s.",
+                 "%s (.env, .git, WordPress, PHP scripts) from %s, no file sent. Main ones: %s.") % (
+                     plural(c["probe"], "tentative(s)", "attempt(s)"), plural(len(m.ips["probe"]), "adresse(s)", "address(es)"), top(m, "probe"))
+        if fallback:
+            sizes = sorted({size for sample, size in zip(m.probe_ok, m.probe_sizes) if size >= 0 and sample in fallback})
+            text += " " + t("%s avec une réponse 200 ont reçu une page ordinaire de l'application (page d'accueil, ou page de repli servie pour "
+                            "toute adresse inconnue : %s octets), pas le fichier demandé.",
+                            "%s answered 200 got an ordinary page of the application (home page, or fallback page served for any unknown "
+                            "path: %s bytes), not the file asked for.") % (plural(len(fallback), "requête(s)", "request(s)"),
+                                                                          "-".join(number(v) for v in (sizes[0], sizes[-1]) if sizes) or "?")
+        out.append(("watch", t("Recherche de fichiers sensibles", "Search for sensitive files"), text, fallback[:3]))
     for (ip, day), count in m.load.most_common():
         if count < HEAVY_REQUESTS:
             break
         path, hits = m.paths[ip].most_common(1)[0]
         refused = m.refused[ip, day]
+        if team(ip):
+            continue                                          # the team itself, for instance a BigBlueButton meeting (rtt-check)
         if hits >= 0.9 * sum(m.paths[ip].values()):
             out.append(("info", t("Boucle d'un navigateur, pas une attaque", "Looping browser, not an attack"),
                         t("%s : %s le %s, presque toutes vers %s (%s refusées en 429). Le client répète la même requête : corriger la page, ne pas bannir.",
                           "%s: %s on %s, nearly all to %s (%s refused with 429). The client repeats the same request: fix the page, do not ban.")
                         % (who(m, ip), plural(count, "requête(s)", "request(s)"), day, clip(path, 90), number(refused)), []))
+        elif m.errors4[ip, day] - refused >= 0.5 * count:     # 429 is the limit of nginx, not a missing path
+            out.append(("watch", t("Balayage de vulnérabilités", "Vulnerability scan"),
+                        t("%s : %s le %s, dont %s réponses 4xx : un outil essaie des milliers d'adresses connues.",
+                          "%s: %s on %s, of which %s answered 4xx: a tool tries thousands of known paths.")
+                        % (who(m, ip), plural(count, "requête(s)", "request(s)"), day, number(m.errors4[ip, day])), []))
         else:
             out.append(("watch", t("Aspiration du site", "Site scraping"),
                         t("%s : %s le %s (%s refusées en 429), surtout %s.", "%s: %s on %s (%s refused with 429), mostly %s.")
@@ -587,7 +658,7 @@ def findings(m):
     if m.ssh_ok:
         out.append(("info", t("Connexions SSH réussies", "Successful SSH logins"),
                     t("À reconnaître une par une : ", "To recognise one by one: ")
-                    + ", ".join("%s@%s, %s = %d" % (clip(user, 40), clip(ip, 60), how, n) for (user, ip, how), n in m.ssh_ok.most_common(8)) + ".", []))
+                    + ", ".join("%s@%s, %s = %d" % (clip(user, 40), clip(who(m, ip), 90), how, n) for (user, ip, how), n in m.ssh_ok.most_common(8)) + ".", []))
     if c["scan"] or c["proxy"] or c["malformed"]:
         out.append(("info", t("Bruit de fond d'Internet", "Background noise of the Internet"),
                     t("%s vers l'adresse IP brute ou un nom inconnu (connexion fermée), %s de relais (proxy), %s.",

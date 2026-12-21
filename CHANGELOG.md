@@ -2633,6 +2633,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.46.20261220.222718 - Log summary: fallback pages, vulnerability scans and the team told apart
+
+- Reason for the request: the summary of the collection of 2026-12-20 marked the VM bbb30 "critical" for 34 sensitive files answered 200 (/actuator/heapdump, /actuator/env); the administrator asked for an analysis of these logs.
+- Changes: apps/_log_summary.py: fallback_split() (answers that are an ordinary page), read_team() and team() (white list nginx-tools-white-list.conf read from the archives), size of each answer read (LINE_RE), 4xx counted per address and day; the finding "Vulnerability scan" for an address whose answers are mostly 4xx; who() names the members of the team. nginx-tools-tests/test_log_summary.py: 2 tests.
+- Bugs fixed: symptom: "Sensitive file served" on bbb30 for /actuator/heapdump answered 200. Diagnosis: Greenlight answers every unknown path with the same page of about 1280 bytes, and "/?url=/app/.env" is the home page (612 bytes): no file was sent. Fix: answers of nearly the same size (64 bytes) to 3 different paths or more, and answers whose path itself is not sensitive, are reported as an ordinary page. Symptom: 102.91.92.151 and 78.153.140.225 (15 925 and 11 577 answers 404 in a day) were called "site scraping", and 69.157.88.222 (the administrator in a BigBlueButton meeting) too. Fix: mostly 4xx (429 apart) is a scan; addresses of the white list are never a heavy client.
+- Guards and edge cases: a sensitive file answered with a size of its own stays critical; a looping browser (429) is tested before the scan; a white list over 1 MB is ignored; an unreadable line of the white list is skipped.
+- Checks performed: test_log_summary.py; the collection of 2026-12-20 (5 machines, 255 MB) read again: verdict "attack", no critical finding left, the 34 answers of bbb30 explained.
+- Action required: none.
+
 ### 1.45.20261220.113121 - Logs of the virtual machines, security logs, HTML log summary in Odoo (--html-odoo)
 
 - Reason for the request: the administrator wants an HTML report that tells whether there were attacks and whether enough information is kept to tell, in the menu RLQ > Sommaire des logs of Odoo, with the password of pve-security-audit.py --html-odoo-password; the logs of the virtual machines were not collected, only those of the LXC containers. The collection of 2026-12-19 also had no fail2ban, SSH, sudo, firewall or ban history of the containers.
