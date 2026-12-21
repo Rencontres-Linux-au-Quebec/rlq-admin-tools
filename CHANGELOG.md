@@ -14687,6 +14687,19 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.48.20261221.105224 - Proxmox host: no iptables-persistent, DROP rule before the Proxmox firewall, cluster nodes protected
+
+- Reason: request of 2026-12-21: put the CrowdSec community list on the Proxmox host proxmox1, to protect the host itself (SSH, web interface on port 8006).
+- Changes:
+  - `proxmox_installed()` (package pve-manager); `ensure_packages()` never installs iptables-persistent nor ipset-persistent on a Proxmox host (they would save and restore the PVEFW-* chains of the Proxmox firewall with ours); `save_persistent()` and `--status` say that the @reboot entry of the cron restores the sets and the rules.
+  - `rule_first()`: when the DROP rule comes after the jump to PVEFW-INPUT, it is moved to the top of INPUT at each synchronisation (a packet accepted by the Proxmox firewall never reaches a rule placed after it; pve-firewall may put its jump back at the top).
+  - `collect_protected_ips()`: the white list and the protected places are read even without nginx (the Proxmox host has none); the other nodes of a Proxmox cluster (`ring*_addr` of /etc/pve/corosync.conf, "ip" of /etc/pve/.members) are never blocked.
+  - Files: sync-crowdsec-blocklist.sh, lang/sync-crowdsec-blocklist.en.po, doc/fr/03-sync-crowdsec-blocklist.md, doc/en/03-sync-crowdsec-blocklist.md, nginx-tools-tests/test_sync_crowdsec.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: the traffic forwarded to the containers and VMs is not filtered (each machine keeps its own list; forwarded rules need the nftables firewall of Proxmox); with the nftables firewall of Proxmox (no PVEFW-INPUT chain in iptables) the rule is left where it is; Tailscale (100.64.0.0/10) and the CDN ranges stay excluded as before; the test folder of Proxmox is set by SYNC_CROWDSEC_PVE_ETC (tests only).
+- Checks: test_sync_crowdsec.py (new test_hote_proxmox_sans_iptables_persistent_et_regle_devant_son_pare_feu: no iptables-persistent, no netfilter-persistent, rule before PVEFW-INPUT and put back there, cluster node never blocked), test_sync_crowdsec_tube.py, shellcheck -S warning, test_i18n.
+- Action required: on proxmox1, after the update (rlq_fetch): `sudo sync-crowdsec-blocklist.sh --install-cron --cron-hours 6`, then `sudo sync-crowdsec-blocklist.sh --status`.
+
 ### 1.47.20261216.082752 - English translations of the messages added on 2026-12-15 and 2026-12-16
 
 - Title: the help of --max-rise and its refusal message translated in English (lang/sync-crowdsec-blocklist.en.po).
