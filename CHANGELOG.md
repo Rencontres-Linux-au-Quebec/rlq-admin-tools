@@ -12757,6 +12757,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.183.20261221.075856 - Boolean SQL injection after a quote, hosting provider by its abuse mailbox
+
+- Title: the boolean tests after a quote (' AND 1=1) count as SQL injection, and an abuse mailbox at a "host" domain marks a hosting provider.
+- Reason for the request: the investigation of 155.254.22.112 (odoo prod, 2026-12-21) said "Injection SQL : aucune requête" although the address had sent at least 37 probes of the Acunetix scanner (%27nvOpzp;%20AND%201=1%20OR...), and gave "provenance inconnue" for H4Y Technologies LLC (abuse@host4yourself.com), so a ban of 365 days (BAN_DAYS_OTHER) instead of BAN_DAYS_HOSTING.
+- Detail of the changes: nginx-log-audit.sh: SQLI_RE completed by a second line (SQLI_RE+="...", in double quotes for the quote): a quote, plain or %27, optional letters and digits, optional ; or ), then AND or OR and a comparison of numbers, quoted or not, plain or encoded (%3D); CLOUD_ORG_RE: "h4y technologies" and an abuse mailbox whose domain contains "host" (@...host...). Every user of SQLI_RE gets the new form: the score of --investigate (sqli_hits_ip), the evidence of --ban, --ban-sqli, the guard of --unban-check. nginx-tools-tests/test_sqli_unban.py: sqli_re() reads the added line, 4 tests added.
+- Bugs fixed: symptom: no SQL injection seen for an address of the Acunetix scanner; H4Y not seen as a hosting provider. Diagnosis: SQLI_RE only knew UNION SELECT, EXTRACTVALUE, UPDATEXML, SLEEP, information_schema...; CLOUD_ORG_RE looked for hosting words that H4Y Technologies LLC does not have. Fix: the two forms above.
+- Safeguards and edge cases: a lone quote (faq%27, week%27) is not an injection; the comparison must be of numbers (1=1, '1'='1'), so French text with an apostrophe and "and" or "or" is not matched (tests on blog, event and shop URLs); no interval {m,n} in the pattern, which mawk does not know (checked with mawk); the abuse rule needs "@" before the domain, so an organisation name with "host" alone is not enough; ISPs Bell, Videotron, Comcast, Cogeco and a university stay ISPs (tests). app-log-live.py has its own SQLI_RE (Python), which already knows ' or / ' and: unchanged. The nginx-sqli fail2ban filter is unchanged.
+- Checks performed: test_sqli_unban.py (9 passed); the Acunetix line matched by mawk with the awk match() of --ban-sqli; see the pull request for the other modules.
+- Action required from the user: none, apart from the usual update; a new --investigate 155.254.22.112 should show the injections and the hosting provider.
+
 ### 2.182.20261220.202415 - Investigation: no Odoo lines on other applications
 
 - Title: on YunoHost, BigBlueButton or any application other than Odoo, --investigate no longer speaks of Odoo.
