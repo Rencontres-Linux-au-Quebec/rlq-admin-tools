@@ -159,7 +159,8 @@ class Programme(EnvTest):
  "iostat -l -H -p") printf "rpool\\t1\\t2\\t3\\t4\\t5\\t6\\t9000000\\t30000000\\t8000000\\t25000000\\t0\\t40000000\\t0\\t20000000\\t0\\n";;
 esac''')
         self.mock("zfs", 'printf "rpool/data\\tcompression\\toff\\nrpool/data\\tatime\\ton\\nrpool/data\\trelatime\\toff\\nrpool/data\\tsync\\tstandard\\n"')
-        self.env.update(NGINX_TOOLS_PROC_ROOT=self.racine, HOST_PERF_AUDIT_PVE_DIR=os.path.join(self.d, "pve"))
+        self.env.update(NGINX_TOOLS_PROC_ROOT=self.racine, HOST_PERF_AUDIT_PVE_DIR=os.path.join(self.d, "pve"),
+                        HOST_PERF_AUDIT_ROOT_FS=os.path.join(self.d, "racine-absente"))      # 1.40: never the free space of the test machine
 
     def test_execution_complete_en_francais_avec_csv(self):
         csv = os.path.join(self.d, "perf.csv")
@@ -932,6 +933,7 @@ class LatenceES(unittest.TestCase):
         self.stat(300, 300, "kvm", 0)
         self.stat(300, 301, "iothread", 50)
         t = self.m.Tracer(20, 5, pools=(), which=lambda n: None)
+        self.assertIsNone(t.find_tool(("/bin/sh",)), "1.3: an absolute path goes through the given which, never the real machine")
         t.ticks_per_s = 100
         t.start()
         self.assertEqual(t.state, "enabled")
