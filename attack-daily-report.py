@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.27.20261220.193650"
+__version__ = "0.28.20261220.195426"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1032,14 +1032,14 @@ def current_bans(ips, components, runner=None):
     fail2ban jails, CrowdSec ipsets. Returns {ip: {"banned": [where], "unknown": [what could not be read]}}.
     An address is "not banned" only when nothing is in "unknown": otherwise its state is uncertain."""
     runner = runner or run_quiet
-    states = {ip: {"banned": [], "unknown": []} for ip in ips}
+    states = {ip: {"banned": [], "unknown": [], "not_ignored": None} for ip in ips}
     if not ips:
         return states
     if os.geteuid() != 0 and runner is run_quiet:
         for state in states.values():
             state["unknown"].append(tr("root requis", "root needed"))
         return states
-    jails = None
+    jails, ignored = None, {}
     if "fail2ban" in components:
         status = runner(["fail2ban-client", "status"])
         if status and status[0] == 0:
@@ -1049,6 +1049,7 @@ def current_bans(ips, components, runner=None):
                 listed = runner(["fail2ban-client", "status", jail])
                 found = re.search(r"Banned IP list:\s*(.*)", listed[1]) if listed and listed[0] == 0 else None
                 jails[jail] = set(found.group(1).split()) if found else None
+                ignored[jail] = ignore_networks(runner(["fail2ban-client", "get", jail, "ignoreip"]))
     ufw = runner(["ufw", "status"]) if shutil.which("ufw") else None
     for ip, state in states.items():
         table = "ip6tables" if ":" in ip else "iptables"
@@ -1069,12 +1070,36 @@ def current_bans(ips, components, runner=None):
                         state["unknown"].append(f"fail2ban {jail}")
                     elif ip in listed:
                         state["banned"].append(f"fail2ban {jail}")
+                # 0.28: the jails whose ignoreip does not cover the address (None: ignoreip could not be read)
+                if jails and all(ignored.get(j) is not None for j in jails):
+                    state["not_ignored"] = [j for j in sorted(jails) if not ip_in_networks(ip, ignored[j])]
         if shutil.which("ipset") or runner is not run_quiet:
             for name in ("crowdsec-blocklist-v4", "crowdsec-blocklist-v6"):
                 test = runner(["ipset", "test", name, ip])
                 if test is not None and test[0] == 0:
                     state["banned"].append(tr(f"liste CrowdSec ({name})", f"CrowdSec list ({name})"))
     return states
+
+
+def ignore_networks(result):
+    """0.28: networks of "fail2ban-client get JAIL ignoreip", or None when the command failed (names and text are skipped)."""
+    if not result or result[0] != 0:
+        return None
+    networks = []
+    for word in re.findall(r"[0-9A-Fa-f:.]+(?:/\d+)?", result[1]):
+        try:
+            networks.append(ipaddress.ip_network(word, strict=False))
+        except ValueError:
+            pass
+    return networks
+
+
+def ip_in_networks(ip, networks):
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(address.version == n.version and address in n for n in networks)
 
 
 def ban_story(ip, events):
@@ -1230,7 +1255,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
         states = context.get("ban_states")
         if states is None:
             states = current_bans(protected[:10], components, runner=context.get("ban_runner"))
-        facts, still = [], []
+        facts, still, exposed = [], [], []        # 0.28: exposed: not banned, but not (known to be) ignored by every jail
         for ip in protected[:10]:
             count, last, lift = ban_story(ip, events)
             state = states.get(ip, {"banned": [], "unknown": [tr("non vérifié", "not checked")]})
@@ -1248,6 +1273,15 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                 still.append(ip)
             else:
                 now = tr("pas bannie en ce moment", "not banned right now")
+                missing = state.get("not_ignored")
+                if missing == []:
+                    now += tr(" ; ignorée par toutes les jails de fail2ban (ignoreip)",
+                              "; ignored by every fail2ban jail (ignoreip)")
+                else:
+                    exposed.append(ip)
+                    if missing:
+                        now += tr(f" ; ABSENTE de l'ignoreip de : {', '.join(missing)}",
+                                  f"; MISSING from the ignoreip of: {', '.join(missing)}")
             facts.append(f"  {ip} ({allowlisted(ip)}) : {when} ; {now}")
         if still:
             note("critical", tr("Adresses de la liste blanche bannies", "Allowlisted addresses banned"),
@@ -1256,15 +1290,24 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                  ["nginx-log-audit.sh --ban-history"]
                  + [f"nginx-log-audit.sh --investigate {ip}" for ip in map(safe_ip, still[:3]) if ip]
                  + [f"nginx-log-audit.sh --unban {ip}" for ip in map(safe_ip, still[:3]) if ip])
-        else:
+        elif exposed:
             note("warning", tr("Adresses de la liste blanche bannies pendant la période (levées depuis)",
                                "Allowlisted addresses banned during the period (lifted since)"),
                  [tr("ces adresses de la liste blanche ont été bannies, mais aucune ne l'est en ce moment : "
                      "chercher pourquoi la liste blanche ne les a pas protégées",
                      "these allowlisted addresses were banned, but none is right now: "
                      "find out why the allowlist did not protect them")] + facts,
-                 ["nginx-log-audit.sh --ban-history"]
-                 + [f"nginx-log-audit.sh --investigate {ip}" for ip in map(safe_ip, protected[:3]) if ip])
+                 ["nginx-log-audit.sh --ban-history", "nginx-hardening.sh --check"]
+                 + [f"nginx-log-audit.sh --investigate {ip}" for ip in map(safe_ip, exposed[:3]) if ip])
+        else:
+            # 0.28: lifted, and every jail now ignores them: the cause is fixed, the bans are history
+            note("info", tr("Adresses de la liste blanche bannies pendant la période (protégées depuis)",
+                            "Allowlisted addresses banned during the period (protected since)"),
+                 [tr("ces adresses de la liste blanche ont été bannies pendant la période ; aucune ne l'est en ce moment "
+                     "et toutes les jails de fail2ban les ignorent maintenant : rien à faire",
+                     "these allowlisted addresses were banned during the period; none is right now "
+                     "and every fail2ban jail now ignores them: nothing to do")] + facts,
+                 ["nginx-log-audit.sh --ban-history"])
     if banned:
         checked = [ip for ip in banned if ip in names]
         cdn = [ip for ip in checked if CDN_RE.search(names[ip])]

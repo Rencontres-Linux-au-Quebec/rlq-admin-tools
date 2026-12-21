@@ -492,6 +492,45 @@ class Recommandations(Base):
         self.assertFalse(any("--unban" in c for c in blanche["commands"]))
         self.assertIn("nginx-log-audit.sh --investigate 203.0.113.5", blanche["commands"])
 
+    def test_liste_blanche_levee_et_ignoree_partout_devient_info(self):
+        # 0.28: lifted, and every jail ignores the address now (ignoreip, range included): info, nothing to do
+        PROG.add(self.agg, self.JOURS[0], "fail2ban", "203.0.113.5")
+
+        def runner(args):
+            if args == ["fail2ban-client", "status"]:
+                return 0, "`- Jail list:\tnginx-sqli, sshd\n"
+            if args[:2] == ["fail2ban-client", "status"]:
+                return 0, "   `- Banned IP list:\t\n"
+            if args == ["fail2ban-client", "get", "nginx-sqli", "ignoreip"]:
+                return 0, "These IP addresses/networks are ignored:\n|- 127.0.0.1/8\n`- 203.0.113.5\n"
+            if args == ["fail2ban-client", "get", "sshd", "ignoreip"]:
+                return 0, "These IP addresses/networks are ignored:\n`- 203.0.113.0/24\n"
+            return 1, ""
+        conseils = self.conseils(listes=self._listes_bureau(), ban_runner=runner)
+        blanche = [c for c in conseils if "protégées depuis" in c["title"]][0]
+        self.assertEqual(blanche["level"], "info")
+        self.assertIn("ignorée par toutes les jails", "\n".join(blanche["facts"]))
+        self.assertFalse(any("--unban" in c for c in blanche["commands"]))
+
+    def test_liste_blanche_levee_mais_absente_d_un_ignoreip_reste_avertissement(self):
+        PROG.add(self.agg, self.JOURS[0], "fail2ban", "203.0.113.5")
+
+        def runner(args):
+            if args == ["fail2ban-client", "status"]:
+                return 0, "`- Jail list:\tnginx-sqli, sshd\n"
+            if args[:2] == ["fail2ban-client", "status"]:
+                return 0, "   `- Banned IP list:\t\n"
+            if args == ["fail2ban-client", "get", "nginx-sqli", "ignoreip"]:
+                return 0, "`- 203.0.113.5\n"
+            if args == ["fail2ban-client", "get", "sshd", "ignoreip"]:
+                return 0, "`- 127.0.0.1/8\n"
+            return 1, ""
+        conseils = self.conseils(listes=self._listes_bureau(), ban_runner=runner)
+        blanche = [c for c in conseils if "levées depuis" in c["title"]][0]
+        self.assertEqual(blanche["level"], "warning")
+        self.assertIn("ABSENTE de l'ignoreip de : sshd", "\n".join(blanche["facts"]))
+        self.assertIn("nginx-hardening.sh --check", blanche["commands"])
+
     def test_liste_blanche_encore_bannie_lue_par_les_commandes(self):
         # 0.27: the current state comes from fail2ban-client, iptables and ipset (read-only), through the runner
         PROG.add(self.agg, self.JOURS[0], "audit_bans", "203.0.113.5")

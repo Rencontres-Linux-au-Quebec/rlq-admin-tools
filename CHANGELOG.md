@@ -1281,6 +1281,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.28.20261220.195426 - Allowlisted address lifted and ignored by every jail: info
+
+- Title: an allowlisted address banned during the period, not banned now and ignored by every fail2ban jail is reported as info, not as a warning.
+- Reason for the request: on odoo-dev, 142.126.46.49 (Martial) was banned once, on 2026-09-15 for 10 minutes by nginx-sqli, before the allowlist was given to fail2ban; it is now in the ignoreip of the 9 jails. The administrator asked that such a fixed case no longer be a warning.
+- Detail of the changes: attack-daily-report.py: current_bans() also reads "fail2ban-client get JAIL ignoreip" of each jail and gives "not_ignored" (the jails whose ignoreip does not cover the address, ranges included); new ignore_networks() and ip_in_networks(); build_advice(): info "banned during the period (protected since)" when every address is lifted and ignored everywhere, warning "lifted since" with "nginx-hardening.sh --check" when one is missing from an ignoreip (the jails are named) or when ignoreip cannot be read. doc/fr and doc/en 33-attack-daily-report.md. Tests: 2 tests added to test_attack_daily_report.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: a jail whose ignoreip cannot be read keeps the warning (no info without proof); IPv4 and IPv6 are compared separately; names and text in the ignoreip output are skipped; an address banned now or with an uncertain state stays critical as in 0.27.
+- Checks performed: test_attack_daily_report.py, class Recommandations (26 passed). Not tried on a real server.
+- Action required from the user: update the suite on odoo-dev; the next attack-daily-report.py --advise should show 142.126.46.49 as info.
+
 ### 0.27.20261220.193650 - Allowlisted banned addresses: date of the ban and current state
 
 - Title: the advice "Allowlisted addresses banned" says when each address was banned, whether the ban was lifted, and whether it is banned now.
