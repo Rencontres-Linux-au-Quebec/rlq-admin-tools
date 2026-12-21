@@ -2643,6 +2643,23 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.48.20261220.231332 - Safer offsite copy: known host key only, key bound to this host, checked paths
+
+- Reason: request to make sure everything is done safely and that all tests pass (review of 1.47).
+- Changes:
+  - `copie_externe()`: the daily copy uses `StrictHostKeyChecking=yes` (new variable OFFSITE_HOSTKEY); only `--offsite-setup`, run by hand, uses `accept-new` to record the key of the other host. The copy stops when the private key can be read by other accounts (mode not 600).
+  - `preparer_copie_externe()`: the authorized_keys line starts with `from="TAILSCALE-ADDRESS",` when `tailscale ip -4` answers, otherwise a line says to add it by hand. The host name is reduced to `A-Za-z0-9.-` and the public key is checked (`ssh-ed25519 BASE64 COMMENT`) before being printed in a shell command.
+  - Option checks: OFFSITE_TARGET must start with a letter or digit on both sides of `@` (never an rsync or ssh option such as `-e` or `-oProxyCommand`); OFFSITE_KEY must be an absolute path of `A-Za-z0-9._/-` (it goes into the ssh command of `rsync -e`). Exit code 2 otherwise.
+  - Files: collect-all-advise.sh, doc/fr/28-collect-all-advise.md, doc/en/28-collect-all-advise.md, nginx-tools-tests/test_log_summary.py.
+- Bugs fixed:
+  - Symptom: a first daily copy to a new or impersonated host would have been accepted silently. Diagnosis: `accept-new` was used on every run. Fix: `yes` for the daily copy, `accept-new` only in the setup run by hand.
+  - Symptom: a key path with a space or a target starting with `-` would have changed the ssh command. Diagnosis: values put in `rsync -e` and in the arguments without a check. Fix: strict patterns, exit 2.
+  - Symptom: test_conventions.MotifEtOu failed on `mkdir -p ... && chmod 700 ... || return 1` (added in 1.47). Diagnosis: the pattern "A && B || C" also runs C when B fails, and hides which one failed. Fix: an explicit `if`.
+  - Symptom: test_preuves_sqli_historique_git_du_code_d_odoo failed with "git commit ... code 128" in the isolated run. Diagnosis: the git settings of the test machine (commit signing by a program outside the sandbox) applied to the test repository. Fix: GIT_CONFIG_GLOBAL=/dev/null and GIT_CONFIG_NOSYSTEM=1 for that repository (file nginx-tools-tests/test_collect_all_advise.py).
+- Safeguards and edge cases: no Tailscale on the host (hand-written from=), private key mode 644 (copy refused, rsync not started), host name with unexpected characters.
+- Checks: full run-all.sh; test_collect_all_advise.py and test_log_summary.py (74 tests, OK), conformity tests (test_conventions, test_config_*, test_i18n, test_completions, test_requis, test_docs: OK); new test_offsite_copy_refuses_unsafe_key_and_target; the setup test now runs everywhere with a fake ssh-keygen and tailscale and checks from=; shellcheck -S warning clean.
+- Action required: none for a new setup. If 1.47 was already set up, run `collect-all-advise.sh --offsite-setup` once by hand and add the printed `from="..."`, at the start of the line in /srv/rlq-archives/.ssh/authorized_keys on Proxmox9.
+
 ### 1.47.20261220.230806 - Append-only copy of the archives to another host; Odoo logins and settings in place read by the log summary
 
 - Reason for the request: the log summary listed four measures "to set by hand"; the administrator asked to do them in the programs (2026-12-20). Choices: copy to Proxmox9 through Tailscale, append-only; request identifier written by a small Odoo module; PostgreSQL set by nginx-hardening.sh --update; the body of the POST never written.

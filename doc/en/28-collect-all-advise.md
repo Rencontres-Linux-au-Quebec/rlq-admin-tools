@@ -91,6 +91,8 @@ python3 -I /opt/rlq-admin-tools/apps/_log_summary.py --lang en --from "2026-12-1
 
 An intruder who became root on the Proxmox host could erase the local logs. `--offsite-copy` (or `OFFSITE_COPY=yes`) copies after each collection the archives of `/var/lib/collect-all-advise/` to another host, for instance Proxmox9 through Tailscale. The key of the copy is restricted there to `rrsync -wo -no-del -no-overwrite`: it can add files, never read, replace nor delete them.
 
+The key works only from the Tailscale address of this host (`from=`, added by `--offsite-setup`). The daily copy refuses an unknown or changed host key (`StrictHostKeyChecking=yes`): only `--offsite-setup`, run by hand, records the key of the other host on the first connection. The private key must be mode 600.
+
 ```bash
 sudo collect-all-advise.sh --offsite-setup --offsite-target rlqarchive@100.x.y.z   # creates the key, prints the commands for the other host
 # on the other host, as root: the printed commands (account rlqarchive, folder, authorized_keys line, daily ZFS snapshot)

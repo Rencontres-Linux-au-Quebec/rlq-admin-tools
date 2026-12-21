@@ -91,6 +91,8 @@ python3 -I /opt/rlq-admin-tools/apps/_log_summary.py --from "2026-12-12 00:00:00
 
 Un intrus devenu root sur l'hôte Proxmox pourrait effacer les journaux locaux. `--offsite-copy` (ou `OFFSITE_COPY=yes`) copie après chaque collecte les archives de `/var/lib/collect-all-advise/` vers un autre hôte, par exemple Proxmox9 par Tailscale. La clé de la copie est limitée là-bas à `rrsync -wo -no-del -no-overwrite` : elle peut ajouter des fichiers, jamais les lire, les remplacer ni les effacer.
 
+La clé ne sert que depuis l'adresse Tailscale de cet hôte (`from=`, ajouté par `--offsite-setup`). La copie quotidienne refuse une clé d'hôte inconnue ou changée (`StrictHostKeyChecking=yes`) : seul `--offsite-setup`, lancé à la main, enregistre la clé de l'autre hôte à la première connexion. La clé privée doit être en mode 600.
+
 ```bash
 sudo collect-all-advise.sh --offsite-setup --offsite-target rlqarchive@100.x.y.z   # crée la clé, affiche les commandes pour l'autre hôte
 # sur l'autre hôte, en root : les commandes affichées (compte rlqarchive, dossier, ligne authorized_keys, instantané ZFS quotidien)
