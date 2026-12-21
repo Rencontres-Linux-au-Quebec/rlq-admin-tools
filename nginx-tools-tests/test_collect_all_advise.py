@@ -562,7 +562,8 @@ class CollectAllAdvise(unittest.TestCase):
             self.skipTest("git absent")
         depot = os.path.join(self.d, "erplibre")
         os.makedirs(depot)
-        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org")
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org",
+                   GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")     # never the git settings of the machine (commit signing, hooks)
         for commande in (["git", "init", "-q"], ["git", "commit", "-q", "--allow-empty", "-m", "Update Odoo 18 modules"]):
             subprocess.run(commande, cwd=depot, env=env, check=True)
         maintenant = datetime.datetime.now(datetime.timezone.utc)

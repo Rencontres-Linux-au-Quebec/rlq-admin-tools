@@ -274,6 +274,7 @@ class Collect(Base):
         trace, key = self.rsync(), os.path.join(self.d, "key")
         with open(key, "w") as f:
             f.write("x")
+        os.chmod(key, 0o600)
         done = self.collect("--name", "odoo", config="OFFSITE_COPY=yes\nOFFSITE_TARGET=rlqarchive@pve9\nOFFSITE_KEY=%s\n" % key)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         with open(trace) as f:
@@ -282,7 +283,21 @@ class Collect(Base):
         self.assertEqual(args[-1], "rlqarchive@pve9:")
         self.assertTrue(any(a.endswith(".lxc-logs.tar.xz") for a in args))
         self.assertTrue(any("-i %s" % key in a and "BatchMode=yes" in a for a in args))
+        self.assertTrue(any("StrictHostKeyChecking=yes" in a for a in args))      # the daily copy never accepts a new host key
         self.assertIn("copie externe : ", done.stdout)
+
+    def test_offsite_copy_refuses_unsafe_key_and_target(self):
+        trace, key = self.rsync(), os.path.join(self.d, "key")
+        with open(key, "w") as f:
+            f.write("x")
+        os.chmod(key, 0o644)
+        done = self.collect("--name", "odoo", config="OFFSITE_COPY=yes\nOFFSITE_TARGET=rlqarchive@pve9\nOFFSITE_KEY=%s\n" % key)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("chmod 600", done.stdout)
+        self.assertFalse(os.path.exists(trace))                                    # rsync never started
+        for target in ("-e@x", "a@-oProxyCommand=x", "a b@c"):
+            self.assertEqual(self.collect("--offsite-target", target, "--offsite-copy").returncode, 2, target)
+        self.assertEqual(self.collect("--no-snapshot", config="OFFSITE_KEY=/tmp/a key\n").returncode, 2)
 
     def test_offsite_copy_without_setup_or_with_a_bad_target(self):
         self.rsync()
@@ -291,15 +306,22 @@ class Collect(Base):
         self.assertIn("OFFSITE_TARGET vide", done.stdout)
         self.assertEqual(self.collect("--offsite-target", "a;b@c", "--offsite-copy").returncode, 2)
 
-    @unittest.skipUnless(shutil.which("ssh-keygen"), "ssh-keygen missing")
     def test_offsite_setup_prints_the_restricted_key(self):
         key = os.path.join(self.d, "k", "offsite")
+        for name, body in (("ssh-keygen", 'while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; shift; done; echo private > "$f"; chmod 600 "$f"\n'
+                                          'echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOk test@host" > "$f.pub"\n'),
+                           ("tailscale", 'echo 100.64.0.7\n')):
+            path = os.path.join(self.d, "bin", name)
+            with open(path, "w") as f:
+                f.write("#!/bin/bash\n" + body)
+            os.chmod(path, 0o755)
         done = self.collect("--offsite-setup", config="OFFSITE_KEY=%s\n" % key)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         with open(key + ".pub") as f:
             public = f.read().strip()
         self.assertIn('command="/usr/bin/rrsync -wo -no-del -no-overwrite /srv/rlq-archives/', done.stdout)
         self.assertIn(",restrict " + public, done.stdout)
+        self.assertIn('from="100.64.0.7",command=', done.stdout)                 # the key works only from this host
         self.assertFalse(os.path.exists(os.path.join(self.var, "collect-all-advise")))      # nothing collected
 
     def test_html_odoo_needs_a_container(self):

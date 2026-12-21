@@ -476,3 +476,9 @@ msgstr "s/^ *([0-9]+) (.*)$/\\1 tests disabled (without root): \\2/"
 
 msgid " tests désactivés (sans root) : "
 msgstr " tests disabled (without root): "
+
+msgid "), le script n'est pas vérifié"
+msgstr "), the script is not checked"
+
+msgid " : interrompu (code "
+msgstr ": interrupted (code "

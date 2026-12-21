@@ -1487,7 +1487,10 @@ class JournalEtPostgres283(BaseNginxHardening):
         out = self.etape(re.sub(r"\x1b\[[0-9;]*m", "", self.setup("--check")), 17)
         self.assertIn("journal incomplet (log_min_duration_statement : -1 → 2000 ; log_lock_waits : off → on", out)
         self.assertIn("/etc/postgresql/18/main/conf.d/90-nginx-hardening-logging.conf", out)
+        self.assertIn("log_connections", out)                                            # 2.177: connections and client address (%h)
+        self.assertIn("%h", out)
         psql = self.psql(["log_min_duration_statement=2000", "log_lock_waits=on", "log_autovacuum_min_duration=250", "log_temp_files=10240",
+                          "log_connections=on", "'log_line_prefix=%m [%p] %q%u@%d %h '",
                           "config_file=/etc/postgresql/18/main/postgresql.conf", "shared_buffers=262144", "block_size=8192"])
         out = self.etape(re.sub(r"\x1b\[[0-9;]*m", "", self.setup("--check")), 17)
         self.assertIn("[OK]", out)

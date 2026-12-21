@@ -2643,6 +2643,23 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.48.20261220.231332 - Safer offsite copy: known host key only, key bound to this host, checked paths
+
+- Reason: request to make sure everything is done safely and that all tests pass (review of 1.47).
+- Changes:
+  - `copie_externe()`: the daily copy uses `StrictHostKeyChecking=yes` (new variable OFFSITE_HOSTKEY); only `--offsite-setup`, run by hand, uses `accept-new` to record the key of the other host. The copy stops when the private key can be read by other accounts (mode not 600).
+  - `preparer_copie_externe()`: the authorized_keys line starts with `from="TAILSCALE-ADDRESS",` when `tailscale ip -4` answers, otherwise a line says to add it by hand. The host name is reduced to `A-Za-z0-9.-` and the public key is checked (`ssh-ed25519 BASE64 COMMENT`) before being printed in a shell command.
+  - Option checks: OFFSITE_TARGET must start with a letter or digit on both sides of `@` (never an rsync or ssh option such as `-e` or `-oProxyCommand`); OFFSITE_KEY must be an absolute path of `A-Za-z0-9._/-` (it goes into the ssh command of `rsync -e`). Exit code 2 otherwise.
+  - Files: collect-all-advise.sh, doc/fr/28-collect-all-advise.md, doc/en/28-collect-all-advise.md, nginx-tools-tests/test_log_summary.py.
+- Bugs fixed:
+  - Symptom: a first daily copy to a new or impersonated host would have been accepted silently. Diagnosis: `accept-new` was used on every run. Fix: `yes` for the daily copy, `accept-new` only in the setup run by hand.
+  - Symptom: a key path with a space or a target starting with `-` would have changed the ssh command. Diagnosis: values put in `rsync -e` and in the arguments without a check. Fix: strict patterns, exit 2.
+  - Symptom: test_conventions.MotifEtOu failed on `mkdir -p ... && chmod 700 ... || return 1` (added in 1.47). Diagnosis: the pattern "A && B || C" also runs C when B fails, and hides which one failed. Fix: an explicit `if`.
+  - Symptom: test_preuves_sqli_historique_git_du_code_d_odoo failed with "git commit ... code 128" in the isolated run. Diagnosis: the git settings of the test machine (commit signing by a program outside the sandbox) applied to the test repository. Fix: GIT_CONFIG_GLOBAL=/dev/null and GIT_CONFIG_NOSYSTEM=1 for that repository (file nginx-tools-tests/test_collect_all_advise.py).
+- Safeguards and edge cases: no Tailscale on the host (hand-written from=), private key mode 644 (copy refused, rsync not started), host name with unexpected characters.
+- Checks: full run-all.sh; test_collect_all_advise.py and test_log_summary.py (74 tests, OK), conformity tests (test_conventions, test_config_*, test_i18n, test_completions, test_requis, test_docs: OK); new test_offsite_copy_refuses_unsafe_key_and_target; the setup test now runs everywhere with a fake ssh-keygen and tailscale and checks from=; shellcheck -S warning clean.
+- Action required: none for a new setup. If 1.47 was already set up, run `collect-all-advise.sh --offsite-setup` once by hand and add the printed `from="..."`, at the start of the line in /srv/rlq-archives/.ssh/authorized_keys on Proxmox9.
+
 ### 1.47.20261220.230806 - Append-only copy of the archives to another host; Odoo logins and settings in place read by the log summary
 
 - Reason for the request: the log summary listed four measures "to set by hand"; the administrator asked to do them in the programs (2026-12-20). Choices: copy to Proxmox9 through Tailscale, append-only; request identifier written by a small Odoo module; PostgreSQL set by nginx-hardening.sh --update; the body of the POST never written.
@@ -3317,6 +3334,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.306.20261220.235855 - Tests independent of the free space of the test machine
+
+- Reason: request to make sure that all the tests pass. The full run of run-all.sh on 2026-12-20 failed 26 tests of app-log-live.py.
+- Changes: nginx-tools-tests/test_app_log_live.py, `sans_min()`: every run of the program in the tests passes `--disk-min 0` (also with `--min` or `--no-min`), except those that test the disk warning (name with "disk" or "disque") or pass their own `--disk-min`. app-log-live.py: version only, the program itself is unchanged.
+- Bugs fixed:
+  - Symptom: 26 failures and 2 errors in test_app_log_live (columns "6 != 5", expected line not found, `'NoneType' object has no attribute 'group'`). Diagnosis: while the suite ran, /var/log of the test machine had less than 5 GB free; app-log-live.py then printed, as it should, "WARNING espace disque" as the first line, and every test that reads the first lines or counts the columns failed. The same tests passed once the space came back. Fix: the tests no longer depend on the real disk.
+- Safeguards and edge cases: test_avertissement_espace_disque_des_journaux still checks the warning with its own `--disk-min`; the default value (5 GB) of the program does not change.
+- Checks: the failed tests run again, OK; the whole test_app_log_live run with the threshold of the program forced to 1e9 GB (warning always shown), then the program restored; full run of run-all.sh.
+- Action required: none.
 
 ### 1.305.20261220.224639 - rid= and ct= of nginx kept off the screen
 
@@ -9964,6 +9991,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.178.20261221.004028 - Test of step 17 with the two settings added in 2.177
+
+- Reason: request to make sure that all the tests pass. The full run of run-all.sh failed on test_nginx_hardening.JournalEtPostgres283.test_283_postgres_journal_incomplet_puis_complet.
+- Changes: nginx-tools-tests/test_nginx_hardening.py only; nginx-hardening.sh: version only, the program is unchanged.
+- Bugs fixed:
+  - Symptom: "[OK]" not found, "[ATTN] PostgreSQL : journal incomplet" in the "complete" case. Diagnosis: 2.177 added log_connections and %h in log_line_prefix to the wanted settings, but the fake psql of this test still answered only the four older settings, so the configuration was rightly seen as incomplete. The test of 2.177 only read the text of the script. Fix: the "complete" case answers `log_connections=on` and a prefix with `%h`; the "incomplete" case now checks that both are proposed.
+- Safeguards and edge cases: a prefix with spaces is passed as one value, as PostgreSQL gives it.
+- Checks: JournalEtPostgres283 (6 tests, OK); full run of run-all.sh.
+- Action required: none.
+
 ### 2.177.20261220.224639 - PostgreSQL: connections and client address in the log
 
 - Title: --update adds log_connections and the client address (%h) to the PostgreSQL log of Odoo.
@@ -16463,6 +16500,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## run-all.sh
+
+### 1.225.20261221.004028 - A ShellCheck killed for lack of memory is no longer counted as a success
+
+- Reason: request to make sure that all the tests pass and that everything is done safely. In the runs of 2026-12-20 and 2026-12-21 the kernel killed one ShellCheck ("Killed", several run at the same time), and its script was still shown "[OK] shellcheck ... : 0 signalement".
+- Changes: section "2) ShellCheck": each ShellCheck writes its exit code beside its output. Codes 0 (nothing found) and 1 (findings) are read as before; any other code, or no code at all, runs ShellCheck again alone; a second failure is "[ÉCHEC] shellcheck X : interrompu (code N), le script n'est pas vérifié". Its translation is in lang/run-all.en.po ("[FAILED] shellcheck X: interrupted (code N), the script is not checked").
+- Bugs fixed:
+  - Symptom: "Killed shellcheck -f gcc ..." in the log, yet 25 "[OK]" lines for 25 scripts. Diagnosis: `|| true` dropped the exit code and an empty output meant "no finding". Fix: exit code kept and checked.
+- Safeguards and edge cases: subshell killed before writing its code (no .rc file: checked again alone); no change when every ShellCheck ends normally.
+- Checks: shellcheck -S warning on run-all.sh; test_i18n (36 tests, OK) and the English output checked with apps/_traduire.py; full run of run-all.sh, where ShellCheck was killed again and checked again alone, with no false [OK]; every bash script checked alone, one at a time: 0 finding, nginx-hardening.sh included (the killed one hid nothing).
+- Action required: none.
 
 ### 1.224.20261217.222505 - last-instable.log: this run only, the block of each unstable test only
 

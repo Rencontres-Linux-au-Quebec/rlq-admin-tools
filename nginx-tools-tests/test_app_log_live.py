@@ -129,6 +129,11 @@ class AppLogLive(EnvTest):
     def sans_min(self, cmd, ip=False):
         """1.112 : l'adresse IP est masquée PAR DÉFAUT (HIDE_IP, 1.107) ; les tests qui lisent les adresses demandent --show-ip, sauf ceux qui testent ce défaut
         (nom du test : hide_ip / par_defaut / ip_gardee) ou qui passent eux-mêmes une option d'adresse."""
+        if len(cmd) > 1 and cmd[1] == self.prog and not any(o in cmd for o in ("--help", "--version", "--changelog")) \
+                and "--disk-min" not in cmd and not any(m in self._testMethodName for m in ("disk", "disque")):
+            # the free space of the real disk is not a property of the program: without --disk-min 0, a test server with less than 5 GB free
+            # on /var/log printed a WARNING first and 26 tests failed (run of 2026-12-20). The disk tests pass their own --disk-min.
+            cmd = cmd[:2] + ["--disk-min", "0"] + cmd[2:]
         if len(cmd) > 1 and cmd[1] == self.prog and not any(o in cmd for o in ("--min", "--no-min", "--help", "--version", "--changelog")):
             extra = ["--no-min"]
             if ip and not any(m in self._testMethodName for m in ("hide_ip", "par_defaut", "ip_gardee")) and not any(o in cmd for o in ("--show-ip", "--hide-ip")):

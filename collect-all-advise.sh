@@ -119,7 +119,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.47.20261220.230806"
+readonly SCRIPT_VERSION="1.48.20261220.231332"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1457,6 +1457,10 @@ copie_externe() {
         printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET $(t "copie externe : clé $OFFSITE_KEY absente (voir --offsite-setup)" "offsite copy: key $OFFSITE_KEY missing (see --offsite-setup)")"
         return 1
     fi
+    if [[ -n "$(find "$OFFSITE_KEY" -maxdepth 0 -perm /077 2>/dev/null)" ]]; then       # 1.48: ssh would refuse it; say why
+        printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "copie externe : $OFFSITE_KEY lisible par d'autres comptes (chmod 600)" "offsite copy: $OFFSITE_KEY readable by other accounts (chmod 600)")"
+        return 1
+    fi
     command -v rsync >/dev/null 2>&1 || { printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "copie externe : rsync absent" "offsite copy: rsync missing")"; return 1; }
     shopt -s nullglob
     fichiers=("$dossier"/*.tar.xz)
@@ -1465,7 +1469,7 @@ copie_externe() {
     sortie="$(mktemp)"
     trace "rsync --ignore-existing -t ${#fichiers[@]} archive(s) -> $OFFSITE_TARGET: (ssh -i $OFFSITE_KEY)"
     rsync -t --ignore-existing --chmod=F440 --timeout=300 \
-        -e "ssh -i $OFFSITE_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new" \
+        -e "ssh -i $OFFSITE_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=$OFFSITE_HOSTKEY" \
         "${fichiers[@]}" "$OFFSITE_TARGET:" </dev/null >"$sortie" 2>&1 || rc=$?
     if (( rc == 0 )); then
         printf '%s\n' "[OK] $(t "copie externe" "offsite copy") : ${#fichiers[@]} $(t "archive(s) présentes sur" "archive(s) present on") $OFFSITE_TARGET"
@@ -1481,28 +1485,37 @@ copie_externe() {
 # preparer_copie_externe (1.47): --offsite-setup. Creates the key (ed25519, no passphrase: the copy runs from the timer), prints what root must do
 # once on the other host (account, folder, authorized_keys line restricted to rrsync, daily snapshot), then tests the connection.
 preparer_copie_externe() {
-    local cle_pub hote rc=0
-    hote="$(uname -n)"
+    local cle_pub hote rc=0 source_ip restriction=""
+    hote="$(uname -n | tr -cd 'A-Za-z0-9.-')"
     if [[ ! -r "$OFFSITE_KEY" ]]; then
-        mkdir -p "$(dirname "$OFFSITE_KEY")" && chmod 700 "$(dirname "$OFFSITE_KEY")" || return 1
+        if ! mkdir -p "$(dirname "$OFFSITE_KEY")" || ! chmod 700 "$(dirname "$OFFSITE_KEY")"; then return 1; fi
         ssh-keygen -q -t ed25519 -N "" -C "collect-all-advise@$hote" -f "$OFFSITE_KEY" || return 1
         printf '%s\n' "[OK] $(t "clé créée" "key created") : $OFFSITE_KEY"
     fi
     cle_pub="$(cat "$OFFSITE_KEY.pub")" || return 1
+    [[ "$cle_pub" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ [A-Za-z0-9@._-]+$ ]] || { printf '%s\n' "$(t "clé publique inattendue : $OFFSITE_KEY.pub" "unexpected public key: $OFFSITE_KEY.pub")" >&2; return 1; }
+    # 1.48: the key works only from the Tailscale address of this host, when Tailscale is there (from=)
+    source_ip="$(tailscale ip -4 2>/dev/null | head -1)" || source_ip=""
+    if [[ "$source_ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then restriction="from=\"$source_ip\","; fi
     printf '\n%s\n\n' "$(t "Sur l'autre hôte (Proxmox9 par exemple), en root, une seule fois :" "On the other host (Proxmox9 for instance), as root, once:")"
     cat <<EOF
 apt-get install -y rsync
 zfs create -o mountpoint=/srv/rlq-archives rpool/rlq-archives 2>/dev/null || mkdir -p /srv/rlq-archives
 useradd --system --home-dir /srv/rlq-archives --shell /bin/sh rlqarchive
 mkdir -p /srv/rlq-archives/$hote /srv/rlq-archives/.ssh && chown rlqarchive: /srv/rlq-archives/$hote
-printf '%s\n' 'command="/usr/bin/rrsync -wo -no-del -no-overwrite /srv/rlq-archives/$hote",restrict $cle_pub' >> /srv/rlq-archives/.ssh/authorized_keys
+printf '%s\n' '${restriction}command="/usr/bin/rrsync -wo -no-del -no-overwrite /srv/rlq-archives/$hote",restrict $cle_pub' >> /srv/rlq-archives/.ssh/authorized_keys
 chown -R root:rlqarchive /srv/rlq-archives/.ssh && chmod 750 /srv/rlq-archives/.ssh && chmod 640 /srv/rlq-archives/.ssh/authorized_keys
 # $(t "instantané ZFS quotidien : même rlqarchive ne peut pas le modifier" "daily ZFS snapshot: not even rlqarchive can change it")
 echo '17 4 * * * root zfs snapshot rpool/rlq-archives@\$(date +\%Y-\%m-\%d)' > /etc/cron.d/rlq-archives-snapshot
 EOF
     printf '\n%s\n' "$(t "Puis ici : OFFSITE_TARGET=rlqarchive@ADRESSE et OFFSITE_COPY=yes dans /etc/default/collect-all-advise.conf (ADRESSE Tailscale de l'autre hôte)." \
         "Then here: OFFSITE_TARGET=rlqarchive@ADDRESS and OFFSITE_COPY=yes in /etc/default/collect-all-advise.conf (Tailscale ADDRESS of the other host).")"
+    if [[ -z "$restriction" ]]; then
+        printf '%s\n' "$(t "Tailscale absent ici : ajouter à la main from=\"ADRESSE-DE-CET-HÔTE\", au début de la ligne authorized_keys." \
+            "Tailscale not found here: add from=\"ADDRESS-OF-THIS-HOST\", by hand at the start of the authorized_keys line.")"
+    fi
     if [[ -n "$OFFSITE_TARGET" ]]; then
+        OFFSITE_HOSTKEY="accept-new"                   # first connection only, run by hand: the key of the other host is recorded
         copie_externe || rc=$?
         if (( rc != 0 )); then printf '%s\n' "$(t "Connexion à $OFFSITE_TARGET non réussie : refaire ces étapes sur l'autre hôte, puis --offsite-setup." "Connection to $OFFSITE_TARGET failed: do these steps on the other host, then --offsite-setup again.")"; fi
     fi
@@ -1894,6 +1907,7 @@ OFFSITE_COPY="$(oui_non "${CFG[OFFSITE_COPY]:-no}")"
 OFFSITE_KEY="${CFG[OFFSITE_KEY]:-/root/.ssh/collect-all-advise-offsite}"
 OFFSITE_TARGET="${CFG[OFFSITE_TARGET]:-}"
 OFFSITE_DONE=0; DO_OFFSITE_SETUP=0
+OFFSITE_HOSTKEY="yes"            # 1.48: the daily copy never accepts an unknown host key; only --offsite-setup records it
 HTML_ODOO_LXC="${CFG[HTML_ODOO_LXC]:-}"
 ODOO_HTML_GROUP="${CFG[ODOO_HTML_GROUP]:-}"
 ODOO_HTML_KEEP="${CFG[ODOO_HTML_KEEP]:-60}"
@@ -2008,8 +2022,12 @@ done
 if (( DO_VERSION == 1 )); then echo "$SCRIPT_FILE version $SCRIPT_VERSION"; exit 0; fi
 if (( DO_HELP == 1 )); then aide; exit 0; fi
 if (( DO_CHANGELOG == 1 )); then afficher_changelog || exit 1; exit 0; fi
-if [[ -n "$OFFSITE_TARGET" && ! "$OFFSITE_TARGET" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.:_-]+$ ]]; then
+if [[ -n "$OFFSITE_TARGET" && ! "$OFFSITE_TARGET" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.:_-]*$ ]]; then   # never an option of rsync (-...)
     printf '%s\n' "$(t "OFFSITE_TARGET : USER@HOTE attendu, pas « $OFFSITE_TARGET »" "OFFSITE_TARGET: USER@HOST expected, not \"$OFFSITE_TARGET\"")" >&2
+    exit 2
+fi
+if ! [[ "$OFFSITE_KEY" =~ ^/[A-Za-z0-9._/-]+$ ]]; then                  # 1.48: the path goes into the ssh command of rsync -e
+    printf '%s\n' "$(t "OFFSITE_KEY : chemin absolu attendu (lettres, chiffres, . _ / -)" "OFFSITE_KEY: absolute path expected (letters, digits, . _ / -)")" >&2
     exit 2
 fi
 if (( DO_PASSWORD == 1 )); then mot_de_passe_html; exit $?; fi
