@@ -83,7 +83,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.47.20261216.082752"
+readonly SCRIPT_VERSION="1.48.20261221.105224"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -388,6 +388,23 @@ yunohost_installed() {
     dpkg-query -W -f='${Status}' yunohost 2>/dev/null | grep_q "install ok installed"
 }
 
+# 1.48: Proxmox VE host. iptables-persistent would save the chains of the Proxmox firewall (PVEFW-*) with ours and restore them at boot,
+# before pve-firewall: never installed there. The @reboot entry of the cron restores the ipsets and the rules; pve-firewall leaves alone the
+# rules of other programs (it only manages its PVEFW-* chains).
+proxmox_installed() {
+    dpkg-query -W -f='${Status}' pve-manager 2>/dev/null | grep_q "install ok installed"
+}
+
+# rule_first TOOL SET (1.48): our DROP rule must come BEFORE the jump to the Proxmox firewall (PVEFW-INPUT): a packet that this chain accepts
+# (port 8006 or SSH opened to everybody) never reaches a rule placed after it. Moved to the top of INPUT if needed; 0 if moved.
+rule_first() {
+    local tool="$1" set_name="$2" ours pve
+    ours=$("$tool" -S INPUT 2>/dev/null | grep -n -- "--match-set $set_name src -j DROP" | head -1 | cut -d: -f1) || ours=""
+    pve=$("$tool" -S INPUT 2>/dev/null | grep -n -- "-j PVEFW-INPUT" | head -1 | cut -d: -f1) || pve=""
+    [[ -n "$ours" && -n "$pve" ]] && (( ours > pve )) || return 1
+    run "$tool" -D INPUT -m set --match-set "$set_name" src -j DROP && run "$tool" -I INPUT 1 -m set --match-set "$set_name" src -j DROP
+}
+
 set_exists() {
     ipset list -n 2>/dev/null | grep_q -xF "$1"
 }
@@ -466,6 +483,11 @@ save_persistent() {
         fi
         return 0
     fi
+    if proxmox_installed; then
+        echo "      Hôte Proxmox : pas de netfilter-persistent ; l'entrée @reboot du cron (--install-cron) recrée ipsets et règles"
+        echo "      ~60 s après le démarrage, devant les chaînes du pare-feu de Proxmox."
+        return 0
+    fi
     if ! command -v netfilter-persistent >/dev/null 2>&1; then
         echo "      ${C_YELLOW}netfilter-persistent introuvable — état NON sauvegardé pour le redémarrage.${C_RESET}"
         return 0
@@ -537,6 +559,9 @@ ensure_packages() {
     elif yunohost_installed; then
         echo "      YunoHost est installé : iptables-persistent/ipset-persistent volontairement NON installés (conflit avec"
         echo "      le paquet yunohost : apt refuse leur installation). Les règles ipset restent en mémoire seulement."
+    elif proxmox_installed; then
+        echo "      Hôte Proxmox : iptables-persistent/ipset-persistent volontairement NON installés (ils sauvegarderaient et"
+        echo "      restaureraient aussi les chaînes du pare-feu de Proxmox). Au démarrage : l'entrée @reboot du cron (--install-cron)."
     else
         pkg_installed iptables-persistent || missing+=(iptables-persistent)
         pkg_installed ipset-persistent || missing+=(ipset-persistent)
@@ -657,8 +682,19 @@ collect_protected_ips() {
     local out="" ip pub
     if command -v nginx >/dev/null 2>&1; then
         out+=$(run nginx -T 2>/dev/null | grep -oE 'allow [0-9a-fA-F:./]+;' | awk '{print $2}' | tr -d ';')$'\n' || true
-        # White list and [protected] places (/etc/default/nginx-tools-*.conf, apps/_listes.sh): protected even without a nginx "allow" list (BBB).
+    fi
+    # White list and [protected] places (/etc/default/nginx-tools-*.conf, apps/_listes.sh): protected even without nginx (BBB; 1.48: the
+    # Proxmox host, which has no nginx).
+    if declare -F listes_ne_pas_bannir >/dev/null; then
         out+=$(listes_ne_pas_bannir)$'\n' || true
+    fi
+    # 1.48: the other nodes of a Proxmox cluster (corosync.conf, .members): never blocked, the cluster would break.
+    local pve_etc="${SYNC_CROWDSEC_PVE_ETC:-/etc/pve}"
+    if [[ -r "$pve_etc/corosync.conf" ]]; then
+        out+=$(sed -nE 's/^[[:space:]]*ring[0-9]+_addr:[[:space:]]*([0-9a-fA-F:.]+).*/\1/p' "$pve_etc/corosync.conf")$'\n' || true
+    fi
+    if [[ -r "$pve_etc/.members" ]]; then
+        out+=$(grep -oE '"ip": *"[0-9a-fA-F:.]+"' "$pve_etc/.members" | grep -oE '[0-9a-fA-F:.]+"$' | tr -d '"')$'\n' || true
     fi
     out+=$(hostname -I 2>/dev/null | tr ' ' '\n')$'\n' || true
     pub=$(cat "$PUBLIC_IP_CACHE" 2>/dev/null) || pub=""
@@ -916,6 +952,8 @@ if [[ "$DO_STATUS" == "1" ]]; then
     done
     if ufw_installed; then
         echo "Persistance : via l'entrée @reboot du cron (ufw installé, netfilter-persistent volontairement absent)"
+    elif proxmox_installed; then
+        echo "Persistance : via l'entrée @reboot du cron (hôte Proxmox, netfilter-persistent volontairement absent)"
     elif command -v netfilter-persistent >/dev/null 2>&1; then
         echo "Persistance : ${C_GREEN}netfilter-persistent présent${C_RESET}"
     else
@@ -1291,7 +1329,11 @@ for pair in "iptables:$IPSET_V4:IPv4" "ip6tables:$IPSET_V6:IPv6"; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "      ${C_YELLOW}$tool introuvable — règle $fam non appliquée.${C_RESET}"
     elif rule_exists "$tool" "$set_name"; then
-        echo "      Règle $tool ($fam) déjà présente."
+        if rule_first "$tool" "$set_name"; then
+            echo "      ${C_GREEN}Règle $tool ($fam) remise devant le pare-feu de Proxmox (PVEFW-INPUT).${C_RESET}"
+        else
+            echo "      Règle $tool ($fam) déjà présente."
+        fi
     else
         run "$tool" -I INPUT -m set --match-set "$set_name" src -j DROP
         echo "      ${C_GREEN}Règle $tool ($fam) ajoutée.${C_RESET}"

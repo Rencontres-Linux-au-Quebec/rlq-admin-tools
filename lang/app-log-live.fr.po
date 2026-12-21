@@ -4171,3 +4171,21 @@ msgstr "--not-found : seuls les {n} derniers messages sont lus (--days N sans --
 
 msgid "Formats that BigBlueButton does not serve (406: XML, regional language file), not an attack: {n} requests"
 msgstr "formats que BigBlueButton ne sert pas (406 : XML, fichier de langue régionale), pas une attaque : {n} requêtes"
+
+msgid "ADMIN"
+msgstr "ADMIN"
+
+msgid "Administration access to check"
+msgstr "Accès d'administration à vérifier"
+
+msgid "Administration access in the stream (ADMIN): SSH logins of this machine{pve}, the last {hours} h first"
+msgstr "Accès d'administration dans le flux (ADMIN) : connexions SSH de cette machine{pve}, les dernières {hours} h d'abord"
+
+msgid ", logins to the Proxmox web interface and consoles on the containers and VMs"
+msgstr ", connexions à l'interface web de Proxmox et consoles sur les conteneurs et les VM"
+
+msgid "Proxmox host {host}: administration access (SSH, web interface on port 8006, consoles on the containers and VMs); the last {hours} h first. Ctrl-C: quit"
+msgstr "Hôte Proxmox {host} : accès d'administration (SSH, interface web sur le port 8006, consoles sur les conteneurs et les VM) ; les dernières {hours} h d'abord. Ctrl-C : quitter"
+
+msgid "The access log of the web interface ({path}) is not written: the logins come from the journal, without their address."
+msgstr "Le journal d'accès de l'interface web ({path}) n'est pas écrit : les connexions viennent du journal, sans leur adresse."

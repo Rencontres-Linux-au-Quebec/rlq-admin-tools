@@ -3349,6 +3349,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.307.20261221.105224 - Administration access in the stream: SSH on every machine, Proxmox web interface and consoles on the host
+
+- Reason: request of 2026-12-21: show the SSH logins on all the servers (Proxmox included), the logins to the web administration port, and the connections of Proxmox to the LXC containers and VMs.
+- Changes:
+  - New module apps/_admin_access.py: `AdminWatcher` follows in background threads the journal of sshd (and sshd-session), and on a Proxmox host the journal of pvedaemon and pveproxy, the access log of pveproxy (POST /api2/json/access/ticket: logins with their address) and the console processes of the host (pct enter, pct console, lxc-attach, lxc-console, qm terminal, polled every 5 s); `parse_journal()`, `parse_access()`, `network()` (Tailscale VPN, this machine, local network, Internet), `guest_kind()` (container or VM from /etc/pve).
+  - app-log-live.py: `start_admin_watcher()` when following live (not with --no-follow), `check_admin()` in the main loop and at the end of the stream: one line "ADMIN ..." per event, the last 24 hours first; outside the VPN and not named by the white list: orange, and kept in the alert history ("Administration access to check").
+  - app-log-live.py: `admin_only()`: on a Proxmox host without application, the program shows only this administration stream instead of stopping with "no application".
+  - Catalogues: lang/_admin_access.fr.po (new, added to SUPPLEMENTARY_CATALOGUES), lang/app-log-live.fr.po.
+  - Files: app-log-live.py, apps/_admin_access.py, lang/_admin_access.fr.po, lang/app-log-live.fr.po, doc/fr/07-app-log-live.md, doc/en/07-app-log-live.md, nginx-tools-tests/test_admin_access.py, nginx-tools-tests/test_app_log_live.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: the failed SSH logins are not shown (fail2ban already reports them, and a scanner would flood the stream); the web logins come from the access log, which has the address, and from the journal (account only) when that log is no longer written (the case of proxmox1 since September); a console of the web interface is recognised by its task (vncproxy, termproxy, vncshell, spiceproxy), not the start or stop of a guest; consoles already open at the start are not reported as new; a missing module never stops the program; the events waiting when the stream ends are still shown.
+- Checks: test_admin_access.py (5 tests: SSH with the network and the white list, consoles and refused logins, web logins from the access log, console processes, host mode of app-log-live.py), test_app_log_live.py test_connexions_ssh_dans_le_flux (4 runs in a row), the time of the journal checked in two time zones, test_i18n.
+- Action required: none. On proxmox1: `sudo app-log-live.py` shows the administration access of the host.
+
 ### 1.306.20261220.235855 - Tests independent of the free space of the test machine
 
 - Reason: request to make sure that all the tests pass. The full run of run-all.sh on 2026-12-20 failed 26 tests of app-log-live.py.

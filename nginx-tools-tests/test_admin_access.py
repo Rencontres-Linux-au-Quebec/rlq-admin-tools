@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+ENVIRONNEMENT = "commun"   # every server: SSH; Proxmox host: web interface and consoles
+# Tests of apps/_admin_access.py (app-log-live.py 1.307): administration access in real time. SSH logins of every machine with the network of the
+# address, logins to the Proxmox web interface (access log of pveproxy, refused logins of pvedaemon), consoles opened on a container or a VM
+# (tasks vncproxy / termproxy, processes pct enter / lxc-attach / qm terminal), and the Proxmox host mode of app-log-live.py.
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SSH = ("2026-12-21T10:00:01-05:00 pve sshd-session[11]: Accepted publickey for root from 100.97.213.61 port 50000 ssh2: ED25519 SHA256:abc\n"
+       "2026-12-21T10:00:02-05:00 pve sshd-session[12]: Accepted password for bob from 11.51.100.20 port 50001 ssh2\n"
+       "2026-12-21T10:00:03-05:00 pve sshd-session[13]: Accepted publickey for alice from 11.0.0.9 port 50002 ssh2\n"
+       "2026-12-21T10:05:00-05:00 pve sshd-session[11]: Disconnected from user root 100.97.213.61 port 50000\n"
+       "2026-12-21T10:06:00-05:00 pve sshd-session[14]: Failed password for root from 11.66.0.1 port 1 ssh2\n")
+PVE = ("2026-12-21T10:10:00-05:00 pve pvedaemon[2215]: <root@pam> starting task UPID:pve:00012F3B:0123ABCD:6766A1B2:vncproxy:105:root@pam:\n"
+       "2026-12-21T10:11:00-05:00 pve pvedaemon[2215]: <root@pam> starting task UPID:pve:00012F3C:0123ABCE:6766A1B3:termproxy:430:root@pam:\n"
+       "2026-12-21T10:12:00-05:00 pve pvedaemon[2215]: <root@pam> starting task UPID:pve:00012F3D:0123ABCF:6766A1B4:vncshell::root@pam:\n"
+       "2026-12-21T10:13:00-05:00 pve pvedaemon[2215]: <root@pam> starting task UPID:pve:00012F3E:0123ABD0:6766A1B5:vzstart:105:root@pam:\n"
+       "2026-12-21T10:14:00-05:00 pve pvedaemon[2216]: authentication failure; rhost=::ffff:11.77.0.5 user=root@pam msg=Authentication failure\n"
+       "2026-12-21T10:15:00-05:00 pve pvedaemon[2216]: <root@pam> successful auth for user 'root@pam'\n")
+RECENT = time.strftime("%d/%m/%Y:%H:%M:%S %z", time.localtime(time.time() - 600))        # inside the 24 hours of history, whatever the day of the test
+ACCESS = (f'::ffff:100.111.176.48 - root@pam [{RECENT}] "POST /api2/json/access/ticket HTTP/1.1" 200 1234\n'
+          f'::ffff:11.88.0.1 - - [{RECENT}] "POST /api2/json/access/ticket HTTP/1.1" 401 -\n'
+          f'::ffff:100.111.176.48 - root@pam [{RECENT}] "GET /api2/json/version HTTP/1.1" 200 66\n')
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("_admin_access", os.path.join(ROOT, "apps", "_admin_access.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Parsing(unittest.TestCase):
+    def setUp(self):
+        self.m = load()
+        self.label = lambda ip: "Alice (Bell)" if ip == "11.0.0.9" else ""
+
+    def events(self, text, **kw):
+        return [e for e in (self.m.parse_journal(l, str, ("10.0.0.2",), label=self.label, **kw) for l in text.splitlines()) if e]
+
+    def test_ssh_logins_with_their_network(self):
+        got = self.events(SSH)
+        texts = [t for _, _, t in got]
+        self.assertEqual(texts[0], "SSH login: root from 100.97.213.61 (key, Tailscale VPN)")
+        self.assertEqual(got[0][1], "ok")
+        self.assertEqual(texts[1], "SSH login: bob from 11.51.100.20 (password, Internet, outside the VPN)")
+        self.assertEqual(got[1][1], "watch")                                           # outside the VPN, unknown: to check
+        self.assertEqual(texts[2], "SSH login: alice from 11.0.0.9 = Alice (Bell) (key, Internet, outside the VPN)")
+        self.assertEqual(got[2][1], "ok")                                              # the white list names it: no warning
+        self.assertEqual(texts[3], "SSH logout: root from 100.97.213.61")
+        self.assertEqual(len(got), 4)                                                  # the failures are fail2ban's business, not shown here
+        self.assertEqual(got[0][0], 1797865201.0)                                      # 2026-12-21T10:00:01-05:00, whatever the time zone of the test
+
+    def test_proxmox_consoles_and_refused_logins(self):
+        folder = tempfile.mkdtemp(prefix="test-rlq-pve-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.makedirs(os.path.join(folder, "lxc"))
+        os.makedirs(os.path.join(folder, "qemu-server"))
+        open(os.path.join(folder, "lxc", "105.conf"), "w").close()
+        open(os.path.join(folder, "qemu-server", "430.conf"), "w").close()
+        self.m.PVE_ETC = folder
+        texts = [t for _, _, t in self.events(PVE)]
+        self.assertIn("Proxmox console (noVNC) opened on container 105 by root@pam (web interface)", texts)
+        self.assertIn("Proxmox console (xterm.js) opened on VM 430 by root@pam (web interface)", texts)
+        self.assertIn("Proxmox shell of the host (noVNC) opened by root@pam (web interface)", texts)
+        self.assertNotIn("vzstart", " ".join(texts))                                   # a start is no console
+        self.assertIn("Proxmox web login REFUSED: root@pam from 11.77.0.5 (Internet, outside the VPN)", texts)
+        self.assertIn("Proxmox web login: root@pam", texts)
+        self.assertNotIn("Proxmox web login: root@pam", [t for _, _, t in self.events(PVE, pve_logins=False)])   # the access log gives them, with the address
+
+    def test_web_logins_from_the_access_log(self):
+        got = [e for e in (self.m.parse_access(l, str) for l in ACCESS.splitlines()) if e]
+        self.assertEqual([t for _, _, t in got], ["Proxmox web login from 100.111.176.48 (Tailscale VPN)",
+                                                   "Proxmox web login REFUSED from 11.88.0.1 (Internet, outside the VPN, HTTP 401)"])
+        self.assertEqual([lvl for _, lvl, _ in got], ["ok", "watch"])
+
+    def test_consoles_opened_from_a_shell_of_the_host(self):
+        self.assertEqual(self.m.CONSOLE_PROC_RE.match("pct enter 105").group(2), "105")
+        self.assertEqual(self.m.CONSOLE_PROC_RE.match("/usr/bin/lxc-attach -n 104 --").group(3), "104")
+        self.assertEqual(self.m.CONSOLE_PROC_RE.match("qm terminal 430").group(5), "430")
+        self.assertIsNone(self.m.CONSOLE_PROC_RE.match("grep pct enter 105"))
+
+
+class HostMode(unittest.TestCase):
+    """app-log-live.py on a Proxmox host without application: only the administration access, from the journal and the access log."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="test-rlq-adm-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.bin = os.path.join(self.d, "bin")
+        os.makedirs(self.bin)
+        with open(os.path.join(self.d, "journal.txt"), "w") as f:
+            f.write(SSH + PVE)
+        with open(os.path.join(self.d, "access.log"), "w") as f:
+            f.write(ACCESS)
+        for name, body in (("journalctl", f'cat "{self.d}/journal.txt"\n'), ("ps", "exit 0\n"), ("hostname", "echo 10.0.0.2\n"),
+                           ("systemctl", "exit 1\n")):
+            path = os.path.join(self.bin, name)
+            with open(path, "w") as f:
+                f.write("#!/bin/bash\n" + body)
+            os.chmod(path, 0o755)
+
+    def test_host_without_application_shows_its_administration_access(self):
+        env = dict(os.environ, PATH=self.bin + ":" + os.environ["PATH"], ADMIN_ACCESS_PVE="1", ADMIN_ACCESS_PVE_LOG=os.path.join(self.d, "access.log"),
+                   ADMIN_ACCESS_PVE_ETC=os.path.join(self.d, "pve"), APP_DETECT_ROOT=self.d, NO_COLOR="1", HOME=self.d, LANGUAGE="en")
+        done = subprocess.run([sys.executable, os.path.join(ROOT, "app-log-live.py"), "--no-follow", "--lang", "en"], capture_output=True, text=True, env=env, timeout=60)
+        out = done.stdout
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        self.assertIn("administration access (SSH, web interface on port 8006, consoles on the containers and VMs)", out)
+        self.assertIn("ADMIN SSH login: bob from 11.51.100.20 (password, Internet, outside the VPN)", out)
+        self.assertIn("ADMIN Proxmox web login from 100.111.176.48 (Tailscale VPN)", out)            # the access log is written: logins with the address
+        self.assertIn("ADMIN Proxmox console (noVNC) opened on guest 105 by root@pam (web interface)", out)
+        self.assertNotIn("ADMIN Proxmox web login: root@pam", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,6 +20,19 @@ sync-crowdsec-blocklist.sh --uninstall-cron        # remove cron, rules and ipse
 
 > **Source**: by default, the list comes from a third-party, unofficial GitHub repository (`Y3ll0w/CrowdSec-CAPI-Decisions`), not from the official CrowdSec API. It is neither pinned by hash nor signed. The guards (`--min-ips`, `--max-drop`, exclusion of CDNs and private ranges) limit the damage, but no upward cap exists yet: a compromised list could block many addresses at once. For another source, use `--source`.
 
+## Proxmox host (1.48)
+
+The same list protects the host itself: SSH and the web interface (port 8006). The traffic to the containers and VMs is not filtered here; each machine keeps its own list.
+
+```bash
+sudo sync-crowdsec-blocklist.sh --install-cron --cron-hours 6
+sudo sync-crowdsec-blocklist.sh --status
+```
+
+- `iptables-persistent` is never installed on the host: it would also save the chains of the Proxmox firewall. At boot, the `@reboot` entry of the cron restores the sets and the rules.
+- The DROP rule is put before the jump to `PVEFW-INPUT` (Proxmox firewall) and put back there at each synchronisation: a packet accepted by the Proxmox firewall would never reach a rule placed after it.
+- Never blocked: the white list and the protected places (`/etc/default/nginx-tools-*.conf`, even without nginx), the addresses of the host, the other nodes of the cluster (`/etc/pve/corosync.conf`, `/etc/pve/.members`) and Tailscale (100.64.0.0/10).
+
 ## Options
 <!-- AIDE:DEBUT -->
 ```text

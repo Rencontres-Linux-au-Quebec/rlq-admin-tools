@@ -64,7 +64,8 @@ class SyncCrowdsec(EnvTest):
         self.mock("curl", 'for a in "$@"; do [[ "$a" == *icanhazip* ]] && { echo 11.85.38.12; exit 0; }; done\n'
                           'out=""; prev=""; for a in "$@"; do [[ "$prev" == "-o" ]] && out="$a"; prev="$a"; done\n'
                           f'cp {self.liste} "$out"')
-        self.mock("dpkg-query", f'[[ "$*" == *ufw* ]] && {{ [[ -f {self.d}/ufw-installe ]] && echo "install ok installed" || exit 1; }}; echo "install ok installed"')
+        self.mock("dpkg-query", f'[[ "$*" == *ufw* ]] && {{ [[ -f {self.d}/ufw-installe ]] && echo "install ok installed" || exit 1; }}; '
+                                f'[[ "$*" == *pve-manager* ]] && {{ [[ -f {self.d}/proxmox ]] && echo "install ok installed" || exit 1; }}; echo "install ok installed"')
         self.mock("apt-get", f'echo "apt-get $*" >> {self.d}/apt.log')
         self.mock_exit("netfilter-persistent"); self.mock_exit("logger"); self.mock_exit("debconf-set-selections")
         self.env.update(TEST_IPSET_DB=self.path("ipset.json"), SYNC_CROWDSEC_STATE_DIR=os.path.dirname(self.path("state", "x")),
@@ -287,6 +288,42 @@ class SyncCrowdsec(EnvTest):
         self.sync()
         apt = open(os.path.join(self.d, "apt.log")).read() if os.path.exists(os.path.join(self.d, "apt.log")) else ""
         self.assertNotIn("iptables-persistent", apt)
+
+    @unittest.skipUnless(os.geteuid() == 0, "la synchronisation exige root")
+    def test_hote_proxmox_sans_iptables_persistent_et_regle_devant_son_pare_feu(self):
+        """1.48 : sur l'hôte Proxmox, jamais iptables-persistent (il sauvegarderait les chaînes PVEFW-* du pare-feu de Proxmox) ; la règle DROP passe
+        devant le saut vers PVEFW-INPUT (un paquet accepté par cette chaîne n'atteindrait jamais une règle placée après) ; les nœuds de la grappe protégés."""
+        open(os.path.join(self.d, "proxmox"), "w").close()
+        self.mock("dpkg-query", f'[[ "$*" == *pve-manager* ]] && {{ echo "install ok installed"; exit 0; }}; [[ "$*" == *ufw* || "$*" == *yunohost* ]] && exit 1; '
+                                'echo "install ok installed"')
+        self.mock("netfilter-persistent", f'echo "netfilter-persistent $*" >> {self.d}/nfp.log')
+        for t in ("iptables", "ip6tables"):                  # INPUT with a position: -S lists it, -I puts at the top, -D removes
+            self.mock(t, f'F={self.d}/r.{t}; touch $F; o=$1; shift; c=$1; shift; [[ "$1" =~ ^[0-9]+$ ]] && shift; r="$*"\n'
+                         f'case $o in -C) grep -qxF -e "$r" $F;; -I) {{ echo "$r"; cat $F; }} > $F.t; mv $F.t $F;; -D) grep -vxF -e "$r" $F > $F.t; mv $F.t $F;; '
+                         f'-S) echo "-P INPUT ACCEPT"; sed "s/^/-A INPUT /" $F;; esac')
+            with open(os.path.join(self.d, f"r.{t}"), "w") as f:
+                f.write("-j PVEFW-INPUT\n")
+        pve = os.path.dirname(self.path("pve", "x"))
+        with open(os.path.join(pve, "corosync.conf"), "w") as f:
+            f.write("nodelist {\n  node {\n    name: pve9\n    ring0_addr: 11.200.0.5\n  }\n}\n")
+        self.env["SYNC_CROWDSEC_PVE_ETC"] = pve
+        self.ecrire_liste(["11.200.0.5"])
+        rc, out, err = self.sync()
+        self.assertEqual(rc, 0, err)
+        apt = open(os.path.join(self.d, "apt.log")).read() if os.path.exists(os.path.join(self.d, "apt.log")) else ""
+        self.assertNotIn("iptables-persistent", apt)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "nfp.log")), "netfilter-persistent ne doit pas être appelé sur l'hôte Proxmox")
+        self.assertIn("Hôte Proxmox", out)
+        with open(os.path.join(self.d, "r.iptables")) as f:
+            self.assertEqual(f.read().splitlines()[0], "-m set --match-set crowdsec-blocklist-v4 src -j DROP")     # before PVEFW-INPUT
+        self.assertFalse(self.bloquee("11.200.0.5"), "un nœud de la grappe Proxmox ne doit jamais être bloqué")
+        with open(os.path.join(self.d, "r.iptables"), "w") as f:      # pve-firewall put its jump back at the top: the next sync moves ours again
+            f.write("-j PVEFW-INPUT\n-m set --match-set crowdsec-blocklist-v4 src -j DROP\n")
+        rc, out, err = self.sync()
+        self.assertEqual(rc, 0, err)
+        self.assertIn("remise devant le pare-feu de Proxmox", out)
+        with open(os.path.join(self.d, "r.iptables")) as f:
+            self.assertEqual(f.read().splitlines(), ["-m set --match-set crowdsec-blocklist-v4 src -j DROP", "-j PVEFW-INPUT"])
 
     def test_crochet_ufw_retire_a_l_identique(self):
         original = "#!/bin/sh\nset -e\ncase \"$1\" in\nstart) ;;\nesac\n"

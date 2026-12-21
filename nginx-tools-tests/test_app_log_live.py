@@ -740,6 +740,24 @@ class AppLogLive(EnvTest):
         self.assertIn("Échecs définitifs de mise à jour simultanée : 1", out + err)
         self.assertIn("Conflits de mise à jour réessayés (sans gravité) : 2", out + err)
 
+    def test_connexions_ssh_dans_le_flux(self):
+        """1.307 : les connexions SSH de la machine apparaissent dans le flux (ADMIN), avec le réseau de l'adresse ; un compte hors du VPN est signalé."""
+        import subprocess
+        import time
+        now = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() - 60))
+        text_line = '2026-10-13T21:40:01.000000-04:00 h odoo[1]: 2026-10-13 21:40:01,123 7 INFO base werkzeug: 127.0.0.1 - - [13/Oct/2026 21:40:01] "GET /web/x1 HTTP/1.1" 200 - 3 0.01 0.02'
+        ssh = (f"{now} h sshd-session[5]: Accepted publickey for alice from 100.97.213.61 port 1 ssh2\n"
+               f"{now} h sshd-session[6]: Accepted password for bob from 11.51.100.20 port 1 ssh2")
+        self.write("ssh.txt", ssh + "\n")
+        self.mock("journalctl", f'case "$*" in *SYSLOG_IDENTIFIER*) cat {self.d}/ssh.txt; sleep 4;; *" -g "*) exit 0;; *) echo \'{text_line}\'; sleep 3;; esac')
+        env = dict(self.env, APP_LOG_LIVE_WAIT="0.2", ADMIN_ACCESS_PVE="0")
+        proc = subprocess.run(["python3", "-u", self.prog, "--lines", "0", "--no-presence", "--status-every", "0"], capture_output=True, text=True, env=env, timeout=60)
+        out = proc.stdout
+        self.assertIn("ADMIN Connexion SSH : alice depuis 100.97.213.61 (clé, VPN Tailscale)", out)
+        self.assertIn("ADMIN Connexion SSH : bob depuis 11.51.100.20 (mot de passe, Internet, hors du VPN)", out)
+        self.assertIn("/web/x1", out)                                                  # the stream of the application is still shown
+        self.assertIn("SSH", proc.stderr)                                              # the start says it follows the administration access
+
     def test_recherche_de_l_ip_externe_ne_retient_pas_l_affichage(self):
         """1.59 : « curl ifconfig.me » (jusqu'à 10 s) bloquait la boucle d'affichage : les lignes arrivaient d'un coup, en retard. La recherche se fait dans un fil à part."""
         import subprocess
