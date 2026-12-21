@@ -9991,6 +9991,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.178.20261221.004028 - Test of step 17 with the two settings added in 2.177
+
+- Reason: request to make sure that all the tests pass. The full run of run-all.sh failed on test_nginx_hardening.JournalEtPostgres283.test_283_postgres_journal_incomplet_puis_complet.
+- Changes: nginx-tools-tests/test_nginx_hardening.py only; nginx-hardening.sh: version only, the program is unchanged.
+- Bugs fixed:
+  - Symptom: "[OK]" not found, "[ATTN] PostgreSQL : journal incomplet" in the "complete" case. Diagnosis: 2.177 added log_connections and %h in log_line_prefix to the wanted settings, but the fake psql of this test still answered only the four older settings, so the configuration was rightly seen as incomplete. The test of 2.177 only read the text of the script. Fix: the "complete" case answers `log_connections=on` and a prefix with `%h`; the "incomplete" case now checks that both are proposed.
+- Safeguards and edge cases: a prefix with spaces is passed as one value, as PostgreSQL gives it.
+- Checks: JournalEtPostgres283 (6 tests, OK); full run of run-all.sh.
+- Action required: none.
+
 ### 2.177.20261220.224639 - PostgreSQL: connections and client address in the log
 
 - Title: --update adds log_connections and the client address (%h) to the PostgreSQL log of Odoo.
