@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.304.20261220.191753"
+__version__ = "1.305.20261220.224639"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2338,7 +2338,7 @@ RL_WIDTH = 5                                                       # 1.136: widt
 RL_RE = re.compile(r"\srl=(\d+)")
 HOST_TEXT_RE = re.compile(r'\shost="[^"]*"')                       # 1.145: the host of an nginx line (--display-host shows it, at the end of the line)
 NGINX_RT_RE = re.compile(r"\srt=([\d.]+)")                                   # 1.181
-NGINX_TIMES_RE = re.compile(r'\s(?:rt=[\d.]+|urt="[^"]*"|us=[\d, :-]+?(?=\s|$))')   # 1.181: rt= urt= us= of the nginx format (nginx-hardening.sh 2.83), never on screen
+NGINX_TIMES_RE = re.compile(r'\s(?:rt=[\d.]+|urt="[^"]*"|us=[\d, :-]+?(?=\s|$)|rid=[0-9a-f]+|ct="[^"]*")')   # 1.305: rid= ct= (nginx configuration 1.41)   # 1.181: rt= urt= us= of the nginx format (nginx-hardening.sh 2.83), never on screen
 
 
 def os_code(agent):

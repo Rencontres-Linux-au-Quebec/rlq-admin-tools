@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.176.20261219.141239"
+readonly SCRIPT_VERSION="2.177.20261220.224639"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -5773,14 +5773,24 @@ if [[ "$APP_NAME" == "odoo" && ( "$PG_LOGGING" == "1" || "$PG_TUNING" == "1" ) ]
         sans_root_verif "PostgreSQL (réglages du journal, compte postgres)"
     else
         pg_sql() { if [[ -n "$PSQL_CMD" ]]; then $PSQL_CMD -XAtqc "$1"; else runuser -u postgres -- psql -XAtqc "$1"; fi; }
-        pg_now=$(pg_sql "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('log_min_duration_statement','log_lock_waits','log_autovacuum_min_duration','log_temp_files','config_file','shared_buffers','block_size')" 2>/dev/null) || pg_now=""
+        pg_now=$(pg_sql "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('log_min_duration_statement','log_lock_waits','log_autovacuum_min_duration','log_temp_files','log_connections','log_line_prefix','config_file','shared_buffers','block_size')" 2>/dev/null) || pg_now=""
         if [[ -z "$pg_now" ]]; then
             warn "PostgreSQL : réglages illisibles (service arrêté, ou psql refusé au compte postgres) — non vérifié."
         else
             pg_get() { printf '%s\n' "$pg_now" | sed -n "s/^$1=//p" | head -1; }
-            pg_want=("log_min_duration_statement=$PG_SLOW_MS" "log_lock_waits=on" "log_autovacuum_min_duration=250" "log_temp_files=10240")
+            # 2.177: log_connections (every connection to the database, with its account) and the client address (%h) in log_line_prefix: a
+            # direct connection to the database, outside Odoo, is seen. %h only adds a field after user@database: the readers of the suite are kept.
+            pg_prefixe="$(pg_get log_line_prefix)"
+            [[ -n "$pg_prefixe" ]] || pg_prefixe="%m [%p] %q%u@%d "
+            [[ "$pg_prefixe" == *"%h"* ]] || pg_prefixe="${pg_prefixe% } %h "
+            pg_want=("log_min_duration_statement=$PG_SLOW_MS" "log_lock_waits=on" "log_autovacuum_min_duration=250" "log_temp_files=10240" "log_connections=on"
+                     "log_line_prefix=$pg_prefixe")
             pg_diff=()
             for kv in "${pg_want[@]}"; do
+                case "${kv%%=*}:$(pg_get "${kv%%=*}")" in
+                    log_connections:off|log_connections:) ;;
+                    log_connections:*) continue ;;                 # on, all, or a list (PostgreSQL 18): connections already written
+                esac
                 [[ "$(pg_get "${kv%%=*}")" == "${kv#*=}" ]] || pg_diff+=("${kv%%=*} : $(pg_get "${kv%%=*}") → ${kv#*=}")
             done
             pg_diff_txt=$(printf '%s ; ' "${pg_diff[@]}"); pg_diff_txt="${pg_diff_txt% ; }"
@@ -5789,7 +5799,7 @@ if [[ "$APP_NAME" == "odoo" && ( "$PG_LOGGING" == "1" || "$PG_TUNING" == "1" ) ]
             if [[ "$PG_LOGGING" != "1" ]]; then
                 :                                                                                  # 2.91: step entered for PG_TUNING only
             elif (( ${#pg_diff[@]} == 0 )); then
-                pass "PostgreSQL : requêtes de plus de ${PG_SLOW_MS} ms, verrous attendus, autovacuum et fichiers temporaires déjà journalisés."
+                pass "PostgreSQL : requêtes de plus de ${PG_SLOW_MS} ms, verrous attendus, autovacuum, fichiers temporaires et connexions (avec l'adresse du client) déjà journalisés."
             elif [[ "$CHECK_ONLY" == "1" ]]; then
                 warn "PostgreSQL : journal incomplet ($pg_diff_txt) — --update écrira $pg_dropin et rechargera PostgreSQL (sans redémarrage)."
             elif [[ -n "$pg_conf" ]] && ! grep -qsE "^[[:space:]]*include_dir[[:space:]]*=[[:space:]]*'conf\.d'" "$pg_conf"; then
@@ -5798,15 +5808,18 @@ if [[ "$APP_NAME" == "odoo" && ( "$PG_LOGGING" == "1" || "$PG_TUNING" == "1" ) ]
                 mkdir -p "$(dirname "$pg_dropin")"
                 {
                     echo "# Ajouté par nginx-hardening.sh 2.83 : requêtes lentes, verrous attendus, autovacuum et fichiers temporaires dans le journal de PostgreSQL."
+                    echo "# 2.177 : chaque connexion à la base, et l'adresse du client (%h) sur chaque ligne : une connexion directe, hors d'Odoo, se voit."
                     echo "# Le texte des requêtes lentes y est écrit : il suit la rotation de ce journal. Pour retirer : supprimer ce fichier, puis SELECT pg_reload_conf();"
                     echo "log_min_duration_statement = $PG_SLOW_MS"
                     echo "log_lock_waits = on"
                     echo "log_autovacuum_min_duration = 250"
                     echo "log_temp_files = 10240"
+                    echo "log_connections = on"
+                    echo "log_line_prefix = '$pg_prefixe'"
                 } > "$pg_dropin"
                 chown postgres:postgres "$pg_dropin" 2>/dev/null || true
                 if pg_sql "SELECT pg_reload_conf()" >/dev/null 2>&1; then
-                    pass "PostgreSQL : $pg_dropin écrit et rechargé (requêtes de plus de ${PG_SLOW_MS} ms, verrous, autovacuum, fichiers temporaires)."
+                    pass "PostgreSQL : $pg_dropin écrit et rechargé (requêtes de plus de ${PG_SLOW_MS} ms, verrous, autovacuum, fichiers temporaires, connexions et adresse du client)."
                 else
                     warn "PostgreSQL : $pg_dropin écrit, mais rechargement impossible — systemctl reload postgresql à la main."
                 fi

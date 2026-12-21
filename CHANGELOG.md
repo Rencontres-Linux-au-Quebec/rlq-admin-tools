@@ -1296,6 +1296,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.30.20261220.224639 - us= read when rid= and ct= follow
+
+- Title: the status given by Odoo (us=) is still read on the lines of the nginx configuration 1.41.
+- Reason for the request: the nginx configuration 1.41 adds rid= and ct= after us=; UPSTREAM_RE expected us= at the end of the line.
+- Changes: UPSTREAM_RE ends at a space or the end of the line.
+- Bugs fixed: none (fixed before the new format is deployed).
+- Safeguards and edge cases: lines written before 1.41 read as before.
+- Checks performed: nginx-tools-tests/test_request_id_pg_logging.py.
+- Action required: none.
+
 ### 0.29.20261220.195504 - SSH: journald reminder only when an address reached maxretry
 
 - Title: "no ban by the sshd jail" is explained as expected while no address reaches maxretry, and the journald reminder is given only when one did.
@@ -3307,6 +3317,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.305.20261220.224639 - rid= and ct= of nginx kept off the screen
+
+- Title: the identifier of the request and the type of the body (nginx configuration 1.41) are not shown, like rt=, urt= and us=.
+- Reason for the request: the nginx configuration 1.41 adds rid= and ct= at the end of the lines of the Odoo sites.
+- Changes: NGINX_TIMES_RE also removes rid= and ct= from the displayed line; the logs are unchanged.
+- Bugs fixed: none.
+- Safeguards and edge cases: lines written before 1.41 display as before.
+- Checks performed: nginx-tools-tests/test_request_id_pg_logging.py.
+- Action required: none.
 
 ### 1.304.20261220.191753 - 406 of BigBlueButton not counted as attacks
 
@@ -9726,6 +9746,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.41.20261220.224639 - Identifier of the request (rid=, X-Request-ID) and type of the body (ct=)
+
+- Title: every line of the Odoo sites has the identifier of the request and the type of its body; Odoo receives the identifier.
+- Reason for the request: the log summary of collect-all-advise.sh lists what was missing to analyse the attacks of 2026-12-13 to 2026-12-20; the administrator asked to collect it with the programs of the suite. Choice of the administrator: the body of the POST is never written (passwords, personal data), only its size (rl=, already there) and its type.
+- Changes: nginx/conf.d/odoo-global.conf: log_format combined_host ends with rid=$request_id ct="$content_type"; nginx/snippets/odoo/_odoo-common.conf: proxy_set_header X-Request-ID $request_id at the server level and in the three locations that declare their own headers.
+- Bugs fixed: none.
+- Safeguards and edge cases: the new fields are AFTER us=, every field before them is unchanged; the readers anchored at the end of the line are fixed in the same change (attack-daily-report.py 0.30, app-log-live.py 1.305); a location that declares a proxy_set_header repeats X-Request-ID, otherwise it would lose it (inheritance of nginx).
+- Checks performed: nginx-tools-tests/test_request_id_pg_logging.py. Not tried with nginx -t here (nginx absent).
+- Action required: nginx-hardening.sh --update on the Odoo containers (DEV, then PROD), then nginx -t and systemctl reload nginx. Install the module rlq_request_id (rlq-odoo-addons) for the identifier to be written by Odoo.
+
 ### 1.40.20261217.101228 - Refuse the log-file probes (error_log, error.log, errors.log) before Odoo
 
 - Title: requests for error log files are refused with 404 by nginx, before Odoo sees them.
@@ -9933,6 +9963,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.177.20261220.224639 - PostgreSQL: connections and client address in the log
+
+- Title: --update adds log_connections and the client address (%h) to the PostgreSQL log of Odoo.
+- Reason for the request: the log summary of collect-all-advise.sh lists what was missing to analyse the attacks of 2026-12-13 to 2026-12-20; the administrator asked to collect it with the programs of the suite. Choice of the administrator: applied by nginx-hardening.sh --update, with the other settings of the Odoo profile.
+- Changes: step 17 (PG_LOGGING): log_connections = on and log_line_prefix with %h added to conf.d/90-nginx-hardening-logging.conf; the current prefix is kept and %h added after it; check-only mode reports them; lang/nginx-hardening.en.po; nginx-tools-tests/test_request_id_pg_logging.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: reload only, no restart (both settings are read again by new connections); a prefix that has %h already is not changed; log_connections set to on, all or a list (PostgreSQL 18) is accepted as already done; %h comes after user@database, so the readers of the suite (attack-daily-report.py, _log_summary.py) keep their fields.
+- Checks performed: test_request_id_pg_logging.py (prefix built from three starting values), ShellCheck. Not tried on a real PostgreSQL here.
+- Action required: nginx-hardening.sh --update on the Odoo containers. The log of PostgreSQL grows by two lines per connection of Odoo (pooled: a few hundred lines a day).
 
 ### 2.176.20261219.141239 - Step 9d never runs inside itself (endless loop)
 
