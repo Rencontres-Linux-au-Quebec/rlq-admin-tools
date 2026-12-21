@@ -16501,6 +16501,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## run-all.sh
 
+### 1.225.20261221.004028 - A ShellCheck killed for lack of memory is no longer counted as a success
+
+- Reason: request to make sure that all the tests pass and that everything is done safely. In the runs of 2026-12-20 and 2026-12-21 the kernel killed one ShellCheck ("Killed", several run at the same time), and its script was still shown "[OK] shellcheck ... : 0 signalement".
+- Changes: section "2) ShellCheck": each ShellCheck writes its exit code beside its output. Codes 0 (nothing found) and 1 (findings) are read as before; any other code, or no code at all, runs ShellCheck again alone; a second failure is "[ÉCHEC] shellcheck X : interrompu (code N), le script n'est pas vérifié". Its translation is in lang/run-all.en.po ("[FAILED] shellcheck X: interrupted (code N), the script is not checked").
+- Bugs fixed:
+  - Symptom: "Killed shellcheck -f gcc ..." in the log, yet 25 "[OK]" lines for 25 scripts. Diagnosis: `|| true` dropped the exit code and an empty output meant "no finding". Fix: exit code kept and checked.
+- Safeguards and edge cases: subshell killed before writing its code (no .rc file: checked again alone); no change when every ShellCheck ends normally.
+- Checks: shellcheck -S warning on run-all.sh; test_i18n (36 tests, OK) and the English output checked with apps/_traduire.py; full run of run-all.sh, where ShellCheck was killed again and checked again alone, with no false [OK]; every bash script checked alone, one at a time: 0 finding, nginx-hardening.sh included (the killed one hid nothing).
+- Action required: none.
+
 ### 1.224.20261217.222505 - last-instable.log: this run only, the block of each unstable test only
 
 - Title: last-instable.log is emptied at the start of each run and keeps only the failure block of each unstable test.

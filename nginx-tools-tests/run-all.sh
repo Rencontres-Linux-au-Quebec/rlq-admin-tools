@@ -50,7 +50,7 @@ run_all_nettoyer() {
 CTRL_C_NETTOYAGE=run_all_nettoyer
 trap 'run_all_nettoyer; exit 143' TERM
 
-readonly SCRIPT_VERSION="1.224.20261217.222505"
+readonly SCRIPT_VERSION="1.225.20261221.004028"
 RUN_ALL_DEBUT=$(date +%s)
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly TESTS_DIR
 PROG_DIR="${TEST_SCRIPTS_DIR:-$(dirname "$TESTS_DIR")}"; readonly PROG_DIR
@@ -362,11 +362,21 @@ if command -v shellcheck >/dev/null 2>&1; then
     SC_DIR=$(mktemp -d)
     while IFS=' ' read -r _taille i; do
         attendre_place
-        ( shellcheck -f gcc "${BASH_PROGS[$i]}" > "$SC_DIR/$i" 2>&1 || true ) &
+        ( rc=0; shellcheck -f gcc "${BASH_PROGS[$i]}" > "$SC_DIR/$i" 2>&1 || rc=$?; echo "$rc" > "$SC_DIR/$i.rc" ) &
     done < <(for i in "${!BASH_PROGS[@]}"; do printf '%s %s\n' "$(stat -c %s "${BASH_PROGS[$i]}" 2>/dev/null || echo 0)" "$i"; done | sort -rn)
     wait
     for i in "${!BASH_PROGS[@]}"; do
         f="${BASH_PROGS[$i]}"; out=$(cat "$SC_DIR/$i" 2>/dev/null) || out=""
+        sc_rc=$(cat "$SC_DIR/$i.rc" 2>/dev/null) || sc_rc=""
+        # 1.225: ShellCheck answers 0 (nothing found) or 1 (findings). Any other code (137: killed by the kernel for lack of memory while
+        # several ran at the same time) left an empty output that was counted "0 signalement". Now the script is checked again alone, and a
+        # second failure is an ÉCHEC, never an [OK].
+        if [[ "$sc_rc" != 0 && "$sc_rc" != 1 ]]; then
+            sc_rc=0; out=$(shellcheck -f gcc "$f" 2>&1) || sc_rc=$?
+            if [[ "$sc_rc" != 0 && "$sc_rc" != 1 ]]; then
+                ko "shellcheck $(basename "$f") : interrompu (code $sc_rc), le script n'est pas vérifié"; continue
+            fi
+        fi
         if [[ -z "$out" ]]; then ok "shellcheck $(basename "$f") : 0 signalement"
         else ko "shellcheck $(basename "$f") : $(printf '%s\n' "$out" | grep -c .) signalements"; printf '%s\n' "$out" | sed 's/^/      /'; fi
     done
