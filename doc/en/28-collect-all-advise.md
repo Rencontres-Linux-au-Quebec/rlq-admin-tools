@@ -63,7 +63,7 @@ Limits:
 
 - `--vm-logs` (default) copies the logs of **every running VM** whose name matches `--name` (`.*` for all), through `ssh` (`SSH_USER`, sudo without a password), into `/var/lib/collect-all-advise/HOST.YYYY-MM-DD.vm-logs.tar.xz`. Only the files written in the last `VM_LOG_DAYS` days (30) are taken. `VM_HOST_<VMID>` and `VM_PORT_<VMID>` give the address and the port when the guest agent is not enough. A VM that cannot be reached is reported with its cause; the collection goes on.
 - `SECURITY_LOG_PATHS` adds, for the LXC containers and the VMs, what tells an intrusion: fail2ban, SSH logins, sudo, installed packages, auditd, AIDE and the ban history. It is a key of its own: a configuration written before version 1.45 keeps its `LXC_LOG_PATHS` and still gets these logs.
-- `SNAPSHOT=yes` adds a folder `snapshot/` per machine and for the host: firewall, fail2ban, ports, processes (without their arguments), accounts and fingerprints of the SSH keys, journals of SSH, sudo and the application for the period. Read-only.
+- `SNAPSHOT=yes` adds a folder `snapshot/` per machine and for the host: firewall, fail2ban, ports, processes (without their arguments), accounts and fingerprints of the SSH keys, journals of SSH, sudo and the application for the period, SSH settings in force (`sshd -T`), boots of the machine (`journalctl --list-boots`) and addresses (`ip -br addr`, `tailscale ip`). Read-only.
 - These archives are **not anonymised**: root only, and the account that ran sudo.
 
 ## Log summary in Odoo (--html-odoo)
@@ -79,6 +79,10 @@ The page answers three questions: were there attacks, did one succeed, and was e
 - `HTML_ODOO=yes` and `HTML_ODOO_LXC=N` in the configuration write the page at every collection, timer included.
 - Only the archives of the current collection are read. The attack families are those of `attack-daily-report.py`.
 - "No sign of success" describes the data received, it is no proof of absence.
+- **Administration access**: each successful SSH login has its own row (account, address, method, first and last time) with its network: Tailscale VPN (100.64.0.0/10), local network, one of our servers (the collection itself) or Internet outside the VPN. An SSH login or a use of the Proxmox web interface (port 8006) outside the VPN is a risk to fix.
+- **SSH settings**: `PermitRootLogin no`, `PubkeyAuthentication yes`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no` are expected; any other value is reported with the file `/etc/ssh/sshd_config.d/00-rlq-hardening.conf` that fixes it.
+- **Overview**: total of the attacks, SSH logins (successful, failed, cut before any login), restarts of the application and of the machine. Each table header explains itself when the pointer rests on it.
+- **Problems of our tools**: SQL queries in error and failing monitoring tools come with their times, the faulty query (STATEMENT line), the version that fixes them when it is known, and the commands to run.
 
 To read older archives again, without Odoo:
 

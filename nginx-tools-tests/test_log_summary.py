@@ -117,6 +117,81 @@ class LogSummary(Base):
         self.assertIn("2 failures from 1 address", page)
         self.assertIn("Firewall off", page)
 
+    def test_ssh_logins_one_row_each_with_the_network(self):
+        """1.49: one row per login with its network (Tailscale, our servers, Internet), the sshd settings to harden, and the fix to run."""
+        ssh = ("2026-12-19T08:00:01-05:00 vm sshd[1]: Accepted publickey for alice from 100.97.213.61 port 1 ssh2\n"
+               "2026-12-19T08:10:01-05:00 vm sshd[1]: Accepted publickey for alice from 100.97.213.61 port 1 ssh2\n"
+               "2026-12-19T09:00:01-05:00 vm sshd[1]: Accepted password for bob from 11.51.100.20 port 1 ssh2\n"
+               "2026-12-19T09:05:01-05:00 vm sshd[1]: Accepted publickey for rlqcollect from 11.0.113.5 port 1 ssh2\n"
+               "2026-12-19T09:06:01-05:00 vm sshd[1]: Connection closed by 11.51.100.30 port 1 [preauth]\n"
+               "2026-12-19T09:07:01-05:00 vm sshd[1]: Timeout before authentication for connection from 11.51.100.31 to 10.0.0.2, pid = 5\n")
+        sshd = "port 2222\npermitrootlogin yes\npubkeyauthentication yes\npasswordauthentication yes\nkbdinteractiveauthentication no\n"
+        listen = 'tcp   LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=1,fd=3))\n'
+        page = self.page(vm={"430-bbb/snapshot/journal-ssh.txt": ssh, "430-bbb/snapshot/sshd.txt": sshd, "430-bbb/snapshot/listening.txt": listen,
+                             "430-bbb/snapshot/addresses.txt": "lo UNKNOWN 127.0.0.1/8\neth0 UP 11.0.113.5/24\n"})
+        self.assertIn("Connexion SSH hors du VPN", page)
+        self.assertIn("11.51.100.20", page.split("Connexion SSH hors du VPN")[1].split("</strong>")[1][:300])
+        self.assertNotIn("11.0.113.5, ", page.split("Connexion SSH hors du VPN")[1][:400])          # our own server: not outside the VPN
+        rows = re.findall(r"<tr><td>(alice|bob|rlqcollect)</td>.*?</tr>", page)
+        self.assertEqual(sorted(rows), ["alice", "bob", "rlqcollect"])                            # one row each, not one line for all
+        self.assertIn("VPN Tailscale", page)
+        self.assertIn("un de nos serveurs", page)
+        self.assertIn("2026-12-19 08:00", page)
+        self.assertIn("2026-12-19 08:10", page)
+        self.assertIn("Configuration de SSH à durcir", page)
+        self.assertIn("permitrootlogin yes (attendu no)", page)
+        self.assertIn("passwordauthentication yes (attendu no)", page)
+        self.assertIn("PasswordAuthentication no\nKbdInteractiveAuthentication no", page)
+        self.assertIn("ufw allow from 100.64.0.0/10 to any port 2222 proto tcp", page)
+        self.assertIn("ufw allow from 11.0.113.5 to any port 2222", page)
+        self.assertIn("sshd 2222", page)                                                         # open on every interface
+        logins = page.split("Accès et redémarrages")[1].split("</table>")[0]                   # second table of the overview
+        self.assertRegex(logins, r'<th scope="col" class="n" title="[^"]+">SSH coupées</th>')
+        self.assertRegex(logins, r'<td>VM 430 bbb</td><td class="n">4</td><td class="n">0</td><td class="n">2</td>')
+
+    def test_secure_ssh_through_the_vpn_is_only_information(self):
+        ssh = "2026-12-19T08:00:01-05:00 vm sshd[1]: Accepted publickey for alice from 100.97.213.61 port 1 ssh2\n"
+        sshd = "permitrootlogin no\npubkeyauthentication yes\npasswordauthentication no\nkbdinteractiveauthentication no\n"
+        page = self.page(vm={"430-bbb/snapshot/journal-ssh.txt": ssh, "430-bbb/snapshot/sshd.txt": sshd}, lang="en")
+        self.assertIn("1 login, all through the VPN or the local network", page)
+        self.assertNotIn("SSH configuration to harden", page)
+        self.assertNotIn("Risks to fix", page)
+
+    def test_times_and_fixes_of_our_own_problems(self):
+        """1.49: the times of the SQL errors of our tools (with their query) and of the failing tools, and the commands that fix them."""
+        pg = ("2026-12-19 03:10:00.1 EST [9] postgres@prod ERROR:  column u.login_date does not exist at character 51\n"
+              "2026-12-19 03:10:00.1 EST [9] postgres@prod STATEMENT:  SELECT u.login, to_char(u.login_date, 'YYYY') FROM res_users u\n"
+              "2026-12-19 03:40:00.1 EST [9] postgres@prod ERROR:  column u.login_date does not exist at character 51\n"
+              "2026-12-19 07:00:00.1 EST [9] postgres@prod ERROR:  column u.login_date does not exist at character 51\n")
+        alerts = ("2026-12-19 04:00\tnginx-log-audit.sh: the tool itself failed\tline 12: unbound variable\n"
+                  "2026-12-19 05:00\tnginx-log-audit.sh: the tool itself failed\tline 12: unbound variable\n")
+        journal = ("2026-12-19T02:00:00-05:00 web systemd[1]: Started odoo.service - Odoo.\n"
+                   "2026-12-19T06:00:00-05:00 web systemd[1]: Started odoo.service - Odoo.\n")
+        boots = (" IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY\n"
+                 " -1 4ecf7a88f74848fbb94a481788ad6685 Thu 2026-12-10 09:00:00 EST Thu 2026-12-19 01:00:00 EST\n"
+                 "  0 5ecf7a88f74848fbb94a481788ad6685 Thu 2026-12-19 01:30:00 EST Thu 2026-12-19 11:00:00 EST\n")
+        page = self.page(files={"101-web-odoo/var/log/postgresql/postgresql-16-main.log": pg, "101-web-odoo/var/lib/web-monitor/alert-history.tsv": alerts,
+                                "101-web-odoo/snapshot/journal-app.txt": journal, "101-web-odoo/snapshot/boots.txt": boots})
+        self.assertIn("2026-12-19 03h (2), 07h", page)
+        self.assertIn("SELECT u.login, to_char(u.login_date, &#x27;YYYY&#x27;) FROM res_users u", page)
+        self.assertIn("corrigé dans apps/_odoo_db.py 1.25", page)
+        self.assertIn("rlq_fetch", page)
+        self.assertIn("2026-12-19 04h, 05h", page)
+        self.assertIn("line 12: unbound variable", page)
+        self.assertIn("sudo nginx-log-audit.sh --report-err", page)
+        self.assertIn("application démarrée 2 fois (2026-12-19 02h, 06h)", page)
+        self.assertIn("machine redémarrée 1 fois (2026-12-19 01h)", page)
+        self.assertRegex(page, r'<th scope="col"[^>]* title="Heures locales')                     # every header explains itself
+
+    def test_proxmox_web_interface_outside_the_vpn(self):
+        log = ("::ffff:100.111.176.48 - root@pam [19/12/2026:08:00:00 -0500] \"GET /api2/json/version HTTP/1.1\" 200 66\n"
+               "::ffff:11.51.100.40 - root@pam [19/12/2026:09:00:00 -0500] \"GET /api2/json/version HTTP/1.1\" 200 66\n")
+        path = os.path.join(self.d, "host.tar.xz")
+        archive(path, {"log/pveproxy/access.log": log})
+        page = self.page("--host-logs", path)
+        self.assertIn("Interface web de Proxmox utilisée hors du VPN", page)
+        self.assertIn("Adresses : 11.51.100.40.", page)
+
     def sized(self, ip, request, status, size, minute=0):
         return line(ip, request, status, minute=minute).replace('" %s 100 ' % status, '" %s %d ' % (status, size))
 

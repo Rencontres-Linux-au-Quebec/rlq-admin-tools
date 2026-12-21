@@ -54,6 +54,7 @@ FALLBACK_SPREAD = 64          # bytes: answers to at least FALLBACK_PATHS differ
 FALLBACK_PATHS = 3
 ENGLISH = False
 TEAM = {}                     # network of the white list (nginx-tools-white-list.conf of the archives) -> comment
+SERVERS = set()               # public addresses of our own machines (1.49: the collection logs in to the VMs from the host)
 
 
 class SummaryError(Exception):
@@ -91,6 +92,16 @@ ORDINARY_RE = re.compile(r"/\.well-known/|/sitemap|/robots\.txt|/favicon", re.I)
 PG_USER_RE = re.compile(r"\] (\S+?)@")
 ROTATION_RE = re.compile(r"(?:\.\d+)?(?:\.(?:gz|xz))?$")
 LEFTOVER_RE = re.compile(r"/\.fail2ban_(?:file|part)")
+# 1.49: SSH sessions cut before any login (scanners, or a client that gave up), and the network an administration access came from.
+SSH_DROP_RE = re.compile(r"sshd(?:-session)?\[\d+\]: (?:Connection (?:closed|reset) by .*\[preauth\]|Disconnected from .*\[preauth\]|"
+                         r"Received disconnect from .*\[preauth\]|Timeout before authentication|kex_exchange_identification|banner exchange)")
+SSH_STAMP_FMT = "%Y-%m-%d %H:%M"
+VPN_NETS = [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "fd7a:115c:a1e0::/48")]      # addresses of Tailscale
+PVEPROXY_RE = re.compile(r"^(?:::ffff:)?(?P<ip>[0-9A-Fa-f:.]+) - (?P<user>\S+) \[(?P<ts>\d{2}/\d{2}/\d{4}:\d{2}:\d{2}:\d{2})")
+BOOT_RE = re.compile(r"^\s*-?\d+\s+[0-9a-f]{32}\s+\w{3} (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})")
+STARTED_RE = re.compile(r"systemd\[1\]: Started (\S+)")
+# Settings of sshd -T that decide who can log in, with the safe value. Any other value is reported, with the drop-in file that fixes it.
+SSHD_SAFE = (("permitrootlogin", "no"), ("pubkeyauthentication", "yes"), ("passwordauthentication", "no"), ("kbdinteractiveauthentication", "no"))
 
 # Sources of evidence: key, path (inside a machine), roles that should have it, essential or not, French and English name, what it proves.
 SOURCES = [
@@ -122,6 +133,8 @@ SOURCES = [
      "Installed packages", "un logiciel ajouté, une mise à jour manquante", "an added program, a missing update"),
     ("audit", re.compile(r"(?:var/)?log/(?:audit/audit\.log|aide/)"), ("bbb", "other", "host"), False, "auditd et AIDE", "auditd and AIDE",
      "fichiers du système modifiés", "changed system files"),
+    ("sshd", re.compile(r"snapshot/sshd\.txt"), ("odoo", "yuno", "bbb", "other", "host"), False, "Configuration de SSH", "SSH configuration",
+     "qui peut se connecter : root, mot de passe, clé", "who can log in: root, password, key"),
     ("pve", re.compile(r"^log/(?:pveproxy/access\.log|pve/tasks/)"), ("host",), True, "Interface web et tâches de Proxmox", "Proxmox web interface and tasks",
      "qui s'est connecté à Proxmox, et ce qui a été lancé", "who logged in to Proxmox, and what was run"),
 ]
@@ -166,7 +179,17 @@ class Machine:
         self.pg = collections.Counter()
         self.tools = collections.Counter()
         self.ssh_ok = collections.Counter()
-        self.ssh = {}                                         # auth.log and journal hold the same events: source -> (accepted, failed)
+        self.ssh = {}                                         # auth.log and journal hold the same events: source -> (accepted, failed, cut, when)
+        self.ssh_when = {}                                    # (user, address, method) -> [first, last] login
+        self.sshd = {}                                        # sshd -T: setting -> value (1.49)
+        self.listen = []                                      # (program, address, port) of the listening TCP sockets
+        self.boots = []                                       # start of each boot of this machine inside the period
+        self.starts = []                                      # (time, unit) of each start of the application
+        self.pve = collections.Counter()                      # (user, address) -> requests to the web interface of Proxmox
+        self.pve_when = {}                                    # (user, address) -> [first, last]
+        self.pg_when = collections.defaultdict(list)          # (signature, account) -> times of the errors
+        self.pg_sql = {}                                      # (signature, account) -> first STATEMENT
+        self.tool_when = collections.defaultdict(list)        # tool -> (time, first line of its error)
         self.firewall = None                                  # True: at least one rule, False: none, None: not collected
         self.sqli_verdict = {}
         self.own = set()
@@ -307,24 +330,126 @@ def line_stamp(line, col):
 
 
 def read_ssh(col, m, lines, source):
-    accepted, failed = m.ssh.setdefault(source, (collections.Counter(), collections.Counter()))
+    accepted, failed, cut, when = m.ssh.setdefault(source, (collections.Counter(), collections.Counter(), collections.Counter(), {}))
     for line in lines:
         stamp = line_stamp(line, col) if "sshd" in line else None
         if stamp is None or not col.within(stamp):
             continue
         good, bad = SSH_ACCEPT_RE.search(line), SSH_FAIL_RE.search(line)
         if good:
-            accepted[good[2], good[3], good[1]] += 1
+            key = good[2], good[3], good[1]
+            accepted[key] += 1
+            span = when.setdefault(key, [stamp, stamp])
+            span[:] = [min(span[0], stamp), max(span[1], stamp)]
         elif bad:
             failed[bad[1]] += 1
+        elif SSH_DROP_RE.search(line):
+            cut[stamp.date().isoformat()] += 1
 
 
 def settle_ssh(m):
     """auth.log and the journal of the snapshot describe the same logins: only the more complete of the two is counted."""
     if m.ssh:
-        m.ssh_ok, failed = max(m.ssh.values(), key=lambda pair: sum(pair[0].values()) + sum(pair[1].values()))
+        m.ssh_ok, failed, cut, m.ssh_when = max(m.ssh.values(), key=lambda four: sum(four[0].values()) + sum(four[1].values()) + sum(four[2].values()))
         m.ips["ssh_failed"] = failed
         m.c["ssh_failed"] = sum(failed.values())
+        m.c["ssh_cut"] = sum(cut.values())
+
+
+def network(ip):
+    """vpn (Tailscale), local (private network, the machine itself) or internet."""
+    try:
+        address = ipaddress.ip_address(ip.removeprefix("::ffff:"))
+    except ValueError:
+        return "internet"
+    if any(address in net for net in VPN_NETS if net.version == address.version):
+        return "vpn"
+    if str(address) in SERVERS:
+        return "server"
+    return "local" if address.is_private or address.is_loopback or address.is_link_local else "internet"
+
+
+def network_name(ip):
+    return {"vpn": t("VPN Tailscale", "Tailscale VPN"), "local": t("réseau local", "local network"), "server": t("un de nos serveurs", "one of our servers"),
+            "internet": t("Internet, hors VPN", "Internet, outside the VPN")}[network(ip)]
+
+
+def net_cell(ip):
+    """Network of an address for a table: red outside the VPN, orange for the team outside the VPN, green otherwise."""
+    level = "ok" if network(ip) != "internet" else "watch" if team(ip) else "critical"
+    return '<span class="%s">%s</span>' % (level, esc(network_name(ip)))
+
+
+def read_sshd(_col, m, lines):
+    """sshd -T: the settings really in force (sshd_config and its sshd_config.d files, first value wins)."""
+    for line in lines:
+        key, _, value = line.strip().partition(" ")
+        if key in ("port", "listenaddress"):
+            m.sshd.setdefault(key, []).append(value)
+        elif key:
+            m.sshd.setdefault(key, value.strip())
+
+
+def read_listening(_col, m, lines):
+    """ss -tulpn: the TCP sockets in LISTEN state and their program (the administration ports: sshd, pveproxy, odoo)."""
+    for line in lines:
+        cells = line.split()
+        if len(cells) < 5 or cells[0] != "tcp" or cells[1] != "LISTEN":
+            continue
+        address, _, port = cells[4].rpartition(":")
+        program = re.search(r'\(\("([^"]+)"', line)
+        m.listen.append((program[1] if program else "?", address.strip("[]"), port))
+
+
+def read_addresses(_col, m, lines):
+    """ip -br addr and tailscale ip: the public addresses of the machine are its own (the host logs in to the VMs to collect their logs)."""
+    for line in lines:
+        for word in line.split():
+            try:
+                address = ipaddress.ip_interface(word).ip
+            except ValueError:
+                continue
+            if address.is_global and not any(address in net for net in VPN_NETS if net.version == address.version):
+                m.own.add(str(address))
+
+
+def read_boots(col, m, lines):
+    """journalctl --list-boots: a boot that started inside the period is a restart of the machine (of the container for an LXC)."""
+    for line in lines:
+        match = BOOT_RE.match(line)
+        if match:
+            stamp = dt.datetime.fromisoformat("%sT%s" % (match[1], match[2]))
+            if col.within(stamp):
+                m.boots.append(stamp)
+
+
+def read_app_journal(col, m, lines):
+    """Journal of the units of the application (snapshot): logins of Odoo, and each start of a unit (systemd: "Started UNIT")."""
+    lines = list(lines)
+    read_odoo(col, m, lines, False)
+    for line in lines:
+        match = STARTED_RE.search(line)
+        stamp = line_stamp(line, col) if match else None
+        if stamp and col.within(stamp):
+            m.starts.append((stamp, match[1]))
+
+
+def read_pveproxy(col, m, lines):
+    """Access log of the web interface of Proxmox (pveproxy): who used it, from where. Time: dd/mm/yyyy, local."""
+    for line in lines:
+        match = PVEPROXY_RE.match(line)
+        if not match:
+            continue
+        try:
+            stamp = dt.datetime.strptime(match["ts"], "%d/%m/%Y:%H:%M:%S")
+        except ValueError:
+            continue
+        if not col.within(stamp):
+            continue
+        key = match["user"], match["ip"]
+        m.pve[key] += 1
+        span = m.pve_when.setdefault(key, [stamp, stamp])
+        span[:] = [min(span[0], stamp), max(span[1], stamp)]
 
 
 def read_firewall_rules(_col, m, lines):
@@ -342,14 +467,24 @@ def read_fail2ban(col, m, lines):
 
 
 def read_postgres(col, m, lines):
+    last = None                                               # (signature, account) of the previous ERROR line: its STATEMENT follows it
     for line in lines:
         if "pg_conn" not in m.flags and "connection received: host=" in line:
             m.flags.add("pg_conn")
+        if last and "STATEMENT:" in line:
+            m.pg_sql.setdefault(last, clip(line.split("STATEMENT:", 1)[1].strip(), 200))
+            last = None
+            continue
         match = ATTACK.PG_RE.match(line)
         stamp = line_stamp(line, col) if match else None
+        last = None
         if stamp and col.within(stamp):
             account = PG_USER_RE.search(line)
-            m.pg[ATTACK.pg_signature(match[2], match[3]), account[1] if account else "?"] += 1
+            key = ATTACK.pg_signature(match[2], match[3]), account[1] if account else "?"
+            m.pg[key] += 1
+            if len(m.pg_when[key]) < 500:
+                m.pg_when[key].append(stamp)
+            last = key
 
 
 def read_odoo(col, m, lines, utc):
@@ -384,7 +519,9 @@ def read_alerts(col, m, lines):
         except ValueError:
             continue
         if col.within(stamp) and len(cells) > 1 and ("the tool itself failed" in cells[1] or "synchronization failing" in cells[1]):
-            m.tools[cells[1].split(":")[0].strip()] += 1
+            name = cells[1].split(":")[0].strip()
+            m.tools[name] += 1
+            m.tool_when[name].append((stamp, clip(cells[2].strip(), 160) if len(cells) > 2 else ""))
 
 
 def read_crowdsec(col, m, lines):
@@ -520,7 +657,17 @@ def reader_of(inside):
     if "var/log/odoo/" in inside:
         return lambda col, m, lines: read_odoo(col, m, lines, True)
     if inside.endswith("snapshot/journal-app.txt"):
-        return lambda col, m, lines: read_odoo(col, m, lines, False)
+        return read_app_journal
+    if inside.endswith("snapshot/sshd.txt"):
+        return read_sshd
+    if inside.endswith("snapshot/listening.txt"):
+        return read_listening
+    if inside.endswith("snapshot/addresses.txt"):
+        return read_addresses
+    if inside.endswith("snapshot/boots.txt"):
+        return read_boots
+    if "pveproxy/access.log" in inside:
+        return read_pveproxy
     if base in ("alert-history.tsv",):
         return read_alerts
     if base == "blocked-daily.tsv":
@@ -594,6 +741,8 @@ def who(m, ip):
     details = [str(value) for value in (owner or ())[:2] if value] or ([str(owner[2])] if owner and owner[2] else [])
     if owner and any(ATTACK.CDN_RE.search(str(value)) for value in owner if value):
         details.append(t("CDN : ne pas bannir", "CDN: do not ban"))
+    if not details and network(ip) != "internet":
+        details.append(network_name(ip))                       # 1.49: an address of the VPN or of our servers says so
     return "%s (%s)" % (ip, ", ".join(details)) if details else ip
 
 
@@ -700,21 +849,19 @@ def findings(m):
     if guessing:
         out.append(("watch", t("Essais de mots de passe", "Password guessing"),
                     "; ".join(t("%s : %s formulaires de connexion le %s", "%s: %s login forms on %s") % (who(m, ip), number(n), day) for ip, day, n in guessing[:5]) + ".", []))
-    remote = [(key, n) for key, n in m.admin.most_common() if key[2][0] in "25"]
+    remote = [(key, n) for key, n in m.admin.most_common() if key[2][0] in "25" and network(key[0]) == "internet" and not team(key[0])]
     if m.admin:
         total = sum(m.admin.values())
         out.append(("watch" if remote else "info", t("Interfaces d'administration d'Odoo", "Administration interfaces of Odoo"),
-                    t("%s vers /xmlrpc, /jsonrpc ou /web/database ; %s avec une réponse 2xx ou 5xx.", "%s to /xmlrpc, /jsonrpc or /web/database; %s answered 2xx or 5xx.")
+                    t("%s vers /xmlrpc, /jsonrpc ou /web/database ; %s avec une réponse 2xx ou 5xx depuis Internet hors du VPN.",
+                      "%s to /xmlrpc, /jsonrpc or /web/database; %s answered 2xx or 5xx from the Internet outside the VPN.")
                     % (plural(total, "requête(s)", "request(s)"), number(sum(n for _, n in remote))),
-                    [("", ip, status, path + " = %d" % n) for (ip, path, status), n in (remote or m.admin.most_common())[:5]]))
+                    [("", ip, network_name(ip), status, path + " = %d" % n) for (ip, path, status), n in (remote or m.admin.most_common())[:5]]))
     if c["ssh_failed"]:
         out.append(("watch", t("Essais de connexion SSH", "SSH login attempts"),
                     t("%s depuis %s. Principales : %s.", "%s from %s. Main ones: %s.") % (plural(c["ssh_failed"], "échec(s)", "failure(s)"),
                                                       plural(len(m.ips["ssh_failed"]), "adresse(s)", "address(es)"), top(m, "ssh_failed")), []))
-    if m.ssh_ok:
-        out.append(("info", t("Connexions SSH réussies", "Successful SSH logins"),
-                    t("À reconnaître une par une : ", "To recognise one by one: ")
-                    + ", ".join("%s@%s, %s = %d" % (clip(user, 40), clip(who(m, ip), 90), how, n) for (user, ip, how), n in m.ssh_ok.most_common(8)) + ".", []))
+    out += ssh_findings(m)
     if c["scan"] or c["proxy"] or c["malformed"]:
         out.append(("info", t("Bruit de fond d'Internet", "Background noise of the Internet"),
                     t("%s vers l'adresse IP brute ou un nom inconnu (connexion fermée), %s de relais (proxy), %s.",
@@ -727,23 +874,198 @@ def findings(m):
     if refused:
         out.append(("watch", t("Connexions PostgreSQL refusées", "Refused PostgreSQL connections"),
                     plural(refused, "mot(s) de passe refusé(s) : vérifier le compte et la provenance.", "password(s) refused: check the account and the origin."), []))
-    wrong = [(sig, account, n) for (sig, account), n in m.pg.most_common() if "column" in sig and "does not exist" in sig or "syntax error" in sig]
-    if wrong:
-        out.append(("info", t("Requêtes SQL en erreur", "SQL queries in error"),
-                    "; ".join(t("%s (compte %s) = %s", "%s (account %s) = %s") % (clip(sig, 90), clip(account, 30), number(n)) for sig, account, n in wrong[:3]) + ". "
-                    + (t("Le compte postgres est celui des outils d'administration, pas celui d'Odoo : un de nos programmes est à corriger, ce n'est pas une attaque.",
-                         "The account postgres is used by the administration tools, not by Odoo: one of our programs needs a fix, this is no attack.")
-                       if all(account == "postgres" for _, account, _ in wrong)
-                       else t("Voir STATEMENT dans le journal de PostgreSQL pour connaître la requête.", "See STATEMENT in the PostgreSQL log for the query.")), []))
+    out += sql_error_findings(m)
     if m.tools:
+        rows = []
+        for name, n in m.tools.most_common(5):
+            events = sorted(m.tool_when[name])
+            rows.append([esc(clip(name, 60)), number(n), esc(moments([stamp for stamp, _ in events])), esc(events[-1][1] if events else "")])
+        names = [name for name, _ in m.tools.most_common(5)]
         out.append(("info", t("Outils de surveillance en panne", "Monitoring tools failing"),
                     ", ".join("%s = %d" % (clip(name, 60), n) for name, n in m.tools.most_common(5))
-                    + t(" dans la période : pendant ces pannes, la surveillance est incomplète.", " in the period: the monitoring is incomplete while they fail."), []))
+                    + t(" dans la période : pendant ces pannes, la surveillance est incomplète.", " in the period: the monitoring is incomplete while they fail."), [],
+                    {"table": ([t("Outil", "Tool"), t("Pannes", "Failures"), t("Quand", "When"), t("Dernière erreur", "Last error")], rows, (1,),
+                               [t("Programme qui a échoué, d'après l'historique d'alertes de web-monitor.py", "Program that failed, from the alert history of web-monitor.py"),
+                                t("Nombre d'alertes « l'outil lui-même a échoué » dans la période", "Number of \"the tool itself failed\" alerts in the period"),
+                                t("Heures locales des pannes (les mêmes heures sont regroupées)", "Local times of the failures (the same hours are grouped)"),
+                                t("Première ligne de l'erreur de la dernière panne", "First line of the error of the last failure")], (2, 3)),
+                     "fix": "\n".join(["web-monitor.py --alert-history --days 7"] + ["sudo %s --report-err" % shlex_quote(name) for name in names if re.match(r"^[\w.-]+$", name)])}))
     if m.leftovers > 10 * 1024 * 1024:
         out.append(("info", t("Fichiers temporaires oubliés", "Forgotten temporary files"),
                     t("%s Mo de fichiers .fail2ban_* dans le dossier d'état de nginx-log-audit.sh, laissés par une exécution interrompue.",
                       "%s MB of .fail2ban_* files in the state folder of nginx-log-audit.sh, left by an interrupted run.") % number(m.leftovers // 1048576), []))
+    if m.boots or m.starts:
+        text = []
+        if m.boots:
+            text.append(t("machine redémarrée %s (%s)", "machine restarted %s (%s)") % (plural(len(m.boots), "fois", "time(s)"), moments(m.boots)))
+        if m.starts:
+            text.append(t("application démarrée %s (%s)", "application started %s (%s)") % (plural(len(m.starts), "fois", "time(s)"), moments([s for s, _ in m.starts])))
+        out.append(("info", t("Redémarrages", "Restarts"), "; ".join(text) + t(". Un redémarrage imprévu peut venir d'un manque de mémoire, d'une mise à jour ou d'un plantage.",
+                                                                            ". An unplanned restart can come from a lack of memory, an update or a crash."), []))
     out.sort(key=lambda item: LEVELS.index(item[0]))
+    return out
+
+
+def shlex_quote(text):
+    return text if re.match(r"^[\w./-]+$", text) else "'" + text.replace("'", "'\\''") + "'"
+
+
+def moments(stamps, limit=12):
+    """Times of events, grouped by hour: "2026-12-20 03h (4), 04h (1); 2026-12-21 07h (2)"."""
+    hours = collections.Counter(stamp.strftime("%Y-%m-%d %H") for stamp in stamps)
+    days = collections.OrderedDict()
+    for hour in sorted(hours)[:limit]:
+        day, h = hour.split(" ")
+        days.setdefault(day, []).append("%sh%s" % (h, " (%d)" % hours[hour] if hours[hour] > 1 else ""))
+    if len(hours) > limit:                                    # many hours: the first and the last, and how many
+        first, last = min(stamps), max(stamps)
+        return t("du %s au %s, %s", "from %s to %s, %s") % (first.strftime("%Y-%m-%d %Hh"), last.strftime("%Y-%m-%d %Hh"),
+                                                          plural(len(hours), "heure(s) différente(s)", "different hour(s)"))
+    return "; ".join("%s %s" % (day, ", ".join(items)) for day, items in days.items())
+
+
+# Known errors of our own programs: pattern of the error or of its query -> (program, version that fixes it). The fix is the same: update the tools.
+KNOWN_SQL = ((re.compile(r"login_date does not exist"), "apps/_odoo_db.py", "1.25"),
+             (re.compile(r"FROM ir_cron WHERE active AND lastcall BETWEEN to_timestamp"), "app-log-live.py", "1.263"))
+
+
+def sql_error_findings(m):
+    wrong = [(sig, account, n) for (sig, account), n in m.pg.most_common() if "column" in sig and "does not exist" in sig or "syntax error" in sig]
+    if not wrong:
+        return []
+    rows, fixes = [], []
+    for sig, account, n in wrong[:6]:
+        statement = m.pg_sql.get((sig, account), "")
+        known = next(((prog, version) for rx, prog, version in KNOWN_SQL if rx.search(sig) or rx.search(statement)), None)
+        rows.append([esc(clip(sig, 90)), esc(clip(account, 30)), number(n), esc(moments(m.pg_when[sig, account])),
+                     esc(m.pg_sql.get((sig, account), "-")),
+                     esc(t("corrigé dans %s %s : mettre les outils à jour", "fixed in %s %s: update the tools") % known if known else t("à corriger", "to fix"))])
+        if known:
+            fixes.append(t("# %s : corrigé dans %s %s. Mettre les outils à jour sur cette machine :", "# %s: fixed in %s %s. Update the tools on this machine:")
+                         % (clip(sig, 50), known[0], known[1]))
+    if fixes:
+        fixes.append("rlq_fetch          # " + t("ou : git -C /opt/rlq-admin-tools pull --ff-only", "or: git -C /opt/rlq-admin-tools pull --ff-only"))
+    fixes.append(t("# Si l'erreur revient après la mise à jour : la requête complète et le programme (application_name) sont dans le journal :",
+                   "# If the error comes back after the update: the full query and the program (application_name) are in the log:"))
+    fixes.append("sudo grep -A2 -E 'does not exist|syntax error' /var/log/postgresql/postgresql-*-main.log | tail -20")
+    ours = all(account == "postgres" for _, account, _ in wrong)
+    text = "; ".join(t("%s (compte %s) = %s", "%s (account %s) = %s") % (clip(sig, 90), clip(account, 30), number(n)) for sig, account, n in wrong[:3]) + ". " + (
+        t("Le compte postgres est celui des outils d'administration, pas celui d'Odoo : un de nos programmes est à corriger, ce n'est pas une attaque.",
+          "The account postgres is used by the administration tools, not by Odoo: one of our programs needs a fix, this is no attack.") if ours
+        else t("Voir STATEMENT dans le journal de PostgreSQL pour connaître la requête.", "See STATEMENT in the PostgreSQL log for the query."))
+    head = [t("Erreur", "Error"), t("Compte", "Account"), t("Nombre", "Count"), t("Quand", "When"), t("Requête (STATEMENT)", "Query (STATEMENT)"), t("État", "State")]
+    tips = [t("Message de PostgreSQL, sans les valeurs", "PostgreSQL message, without the values"),
+            t("Compte PostgreSQL qui a envoyé la requête : postgres = nos outils d'administration", "PostgreSQL account that sent the query: postgres = our administration tools"),
+            t("Nombre de fois dans la période", "Number of times in the period"),
+            t("Heures locales, regroupées par heure : (N) = N fois dans la même heure", "Local times, grouped by hour: (N) = N times in the same hour"),
+            t("Début de la requête en erreur, lue dans la ligne STATEMENT qui suit l'erreur", "Start of the failing query, read from the STATEMENT line after the error"),
+            t("Correction connue, ou à faire", "Known fix, or to do")]
+    return [("info", t("Requêtes SQL en erreur", "SQL queries in error"), text, [], {"table": (head, rows, (2,), tips, (0, 3, 4, 5)), "fix": "\n".join(fixes)})]
+
+
+SSHD_FIX = """sudo tee /etc/ssh/sshd_config.d/00-rlq-hardening.conf >/dev/null <<'EOF'
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+EOF
+sudo sshd -t && sudo systemctl reload ssh
+sudo sshd -T | grep -E '^(permitrootlogin|pubkeyauthentication|passwordauthentication|kbdinteractiveauthentication) '"""
+
+
+def ssh_port(m):
+    """Port of sshd: sshd -T, else the socket open on every interface, else 22."""
+    if m.sshd.get("port"):
+        return m.sshd["port"][0]
+    ports = sorted((address not in ("0.0.0.0", "::", "*"), port) for program, address, port in m.listen if program == "sshd")
+    return ports[0][1] if ports else "22"
+
+
+def ssh_findings(m):
+    """Logins (one row each, with the network), sshd settings and administration ports open to every interface."""
+    out = []
+    outside = sorted({ip for (_, ip, _) in m.ssh_ok if network(ip) == "internet" and not team(ip)})
+    if m.ssh_ok:
+        rows = []
+        for (user, ip, how), n in sorted(m.ssh_ok.items(), key=lambda item: (network(item[0][1]) != "internet", -item[1])):
+            first, last = m.ssh_when.get((user, ip, how), [None, None])
+            label = who(m, ip)
+            owner = re.sub(r"^\S+ \((.*)\)$", r"\1", label) if label != ip else "-"   # the address has its own column
+            rows.append([esc(clip(user, 40)), esc(ip), esc(clip(owner, 80)), esc(how),
+                         net_cell(ip), number(n),
+                         esc(first.strftime(SSH_STAMP_FMT) if first else "-"), esc(last.strftime(SSH_STAMP_FMT) if last else "-")])
+        tips = [t("Compte utilisé sur cette machine", "Account used on this machine"), t("Adresse d'où venait la connexion", "Address the login came from"),
+                t("Propriétaire de l'adresse ou nom dans la liste blanche", "Owner of the address or name in the white list"),
+                t("publickey = clé SSH ; password ou keyboard-interactive = mot de passe", "publickey = SSH key; password or keyboard-interactive = password"),
+                t("VPN Tailscale (100.64.0.0/10), réseau local, ou Internet hors VPN", "Tailscale VPN (100.64.0.0/10), local network, or Internet outside the VPN"),
+                t("Nombre de connexions réussies dans la période", "Number of successful logins in the period"),
+                t("Première connexion de la période, heure locale", "First login of the period, local time"),
+                t("Dernière connexion de la période, heure locale", "Last login of the period, local time")]
+        table_ = ([t("Compte", "Account"), t("Adresse", "Address"), t("Qui", "Who"), t("Méthode", "Method"), t("Réseau", "Network"), t("Connexions", "Logins"),
+                   t("Première", "First"), t("Dernière", "Last")], rows, (5,), tips, (2,))
+        passwords = sum(n for (_, _, how), n in m.ssh_ok.items() if how != "publickey")
+        port = ssh_port(m)
+        allow = sorted({ip for (_, ip, _) in m.ssh_ok if network(ip) == "server"})
+        if outside:
+            out.append(("risk", t("Connexion SSH hors du VPN", "SSH login outside the VPN"),
+                        t("%s depuis Internet sans passer par Tailscale : %s. À reconnaître ; sinon, changer les clés et les mots de passe de ces comptes.",
+                          "%s from the Internet without going through Tailscale: %s. To recognise; otherwise change the keys and passwords of these accounts.")
+                        % (plural(sum(n for (_, ip, _), n in m.ssh_ok.items() if ip in outside), "connexion(s)", "login(s)"), ", ".join(outside[:5])), [],
+                        {"table": table_, "fix": "\n".join(
+                            [t("# Réserver SSH au VPN et à nos serveurs (ufw dans la machine, ou pare-feu de Proxmox). Garder une session ouverte pendant le test :",
+                               "# Keep SSH for the VPN and our servers (ufw in the machine, or Proxmox firewall). Keep a session open while testing:"),
+                             "sudo ufw allow from 100.64.0.0/10 to any port %s proto tcp" % port]
+                            + ["sudo ufw allow from %s to any port %s proto tcp   # %s" % (ip, port, t("collecte des journaux", "log collection")) for ip in allow]
+                            + ["sudo ufw deny %s/tcp" % port,
+                               t("# Ensuite, l'équipe hors VPN (liste blanche comprise) passe par Tailscale.", "# Then the team outside the VPN (white list included) goes through Tailscale.")])}))
+        else:
+            out.append(("info", t("Connexions SSH réussies", "Successful SSH logins"),
+                        t("%s, toutes par le VPN ou le réseau local%s. À reconnaître ligne par ligne.", "%s, all through the VPN or the local network%s. To recognise row by row.")
+                        % (plural(sum(m.ssh_ok.values()), "connexion(s)", "login(s)"),
+                           t(", dont %s par mot de passe", ", of which %s with a password") % number(passwords) if passwords else ""), [], {"table": table_}))
+    if m.sshd:
+        bad = [(key, m.sshd.get(key, "?"), safe) for key, safe in SSHD_SAFE if m.sshd.get(key, safe) != safe]
+        if bad:
+            serious = any(key in ("passwordauthentication", "pubkeyauthentication") or value == "yes" for key, value, _ in bad)
+            note = t(" Sur l'hôte Proxmox, une grappe de plusieurs nœuds a besoin de root par clé entre les nœuds : y garder « PermitRootLogin prohibit-password » "
+                     "et ne l'ouvrir qu'aux autres nœuds (Match Address).",
+                     " On the Proxmox host, a cluster of several nodes needs root with a key between the nodes: keep \"PermitRootLogin prohibit-password\" there "
+                     "and open it to the other nodes only (Match Address).") if m.kind == "host" else ""
+            out.append(("risk" if serious else "watch", t("Configuration de SSH à durcir", "SSH configuration to harden"),
+                        "; ".join("%s %s (%s %s)" % (key, value, t("attendu", "expected"), safe) for key, value, safe in bad)
+                        + t(". Avant de recharger : vérifier qu'un compte non root avec sudo entre par clé, et garder une session ouverte.",
+                            ". Before reloading: check that a non-root account with sudo gets in with a key, and keep a session open.") + note, [],
+                        {"fix": SSHD_FIX}))
+    exposed = sorted({(program, port) for program, address, port in m.listen
+                      if program in ("sshd", "pveproxy", "odoo", "python3") and address in ("0.0.0.0", "*", "::", "")
+                      and (program != "python3" or port in ("8069", "8072"))})
+    if exposed:
+        out.append(("info", t("Ports d'administration ouverts sur toutes les interfaces", "Administration ports open on every interface"),
+                    ", ".join("%s %s" % (program, port) for program, port in exposed)
+                    + t(" : seul le pare-feu les sépare d'Internet. Vérifier qu'il ne les laisse passer que depuis le VPN (100.64.0.0/10) et le réseau local.",
+                        ": only the firewall keeps them from the Internet. Check that it lets them through only from the VPN (100.64.0.0/10) and the local network."), []))
+    if m.pve:
+        rows, outside_pve = [], []
+        for (user, ip), n in sorted(m.pve.items(), key=lambda item: -item[1]):
+            first, last = m.pve_when[user, ip]
+            if network(ip) == "internet" and not team(ip):
+                outside_pve.append(ip)
+            rows.append([esc(user if user != "-" else t("(page de connexion)", "(login page)")), esc(ip.removeprefix("::ffff:")),
+                         net_cell(ip), number(n),
+                         esc(first.strftime(SSH_STAMP_FMT)), esc(last.strftime(SSH_STAMP_FMT))])
+        table_ = ([t("Compte", "Account"), t("Adresse", "Address"), t("Réseau", "Network"), t("Requêtes", "Requests"), t("Première", "First"), t("Dernière", "Last")],
+                  rows[:15], (3,), [t("Compte Proxmox (root@pam...) ; « page de connexion » : pas encore connecté", "Proxmox account (root@pam...); \"login page\": not logged in yet"),
+                                    t("Adresse d'où venait le navigateur", "Address of the browser"),
+                                    t("VPN Tailscale, réseau local, ou Internet hors VPN", "Tailscale VPN, local network, or Internet outside the VPN"),
+                                    t("Requêtes à l'interface web (port 8006) dans la période", "Requests to the web interface (port 8006) in the period"),
+                                    t("Première requête, heure locale", "First request, local time"), t("Dernière requête, heure locale", "Last request, local time")])
+        if outside_pve:
+            out.append(("risk", t("Interface web de Proxmox utilisée hors du VPN", "Proxmox web interface used outside the VPN"),
+                        t("Adresses : %s. Le port 8006 doit être réservé au VPN.", "Addresses: %s. Port 8006 must be kept for the VPN.") % ", ".join(sorted(set(outside_pve))[:5]), [],
+                        {"table": table_}))
+        else:
+            out.append(("info", t("Interface web de Proxmox", "Proxmox web interface"),
+                        t("Utilisée seulement par le VPN ou le réseau local.", "Used only through the VPN or the local network."), [], {"table": table_}))
     return out
 
 
@@ -754,7 +1076,7 @@ def coverage(col, m):
         if key in m.files:
             snapshot_only = key in ("firewall", "ports", "accounts")
             newest = m.files[key][3]
-            stale = not snapshot_only and key in ("access", "app") and newest < col.end.timestamp() - 2 * 86400
+            stale = not snapshot_only and key in ("access", "app", "pve") and newest < col.end.timestamp() - 2 * 86400
             result[key] = "partial" if stale else "yes"
         else:
             result[key] = "no" if m.role in roles else ""
@@ -770,7 +1092,9 @@ h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1.15rem;margin:32px 0 8px}h3{fon
 .verdict{margin:12px 0;padding:12px 16px;border:2px solid;border-radius:8px}.verdict p{color:var(--fg)}.verdict strong{font-size:1.1rem}
 .critical,.risk{color:var(--critical)}.watch{color:var(--watch)}.info{color:var(--info)}.ok{color:var(--ok)}.no{color:var(--critical);font-weight:700}
 .tw{overflow-x:auto}table{border-collapse:collapse;min-width:100%}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}ul{margin:6px 0;padding-left:20px}li{margin:6px 0}li,p{overflow-wrap:anywhere}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}th[title]{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+th{vertical-align:bottom;overflow-wrap:normal;word-break:normal;hyphens:manual}.tw td{white-space:nowrap}.tw td.w{white-space:normal;min-width:14em}
+.fix{margin:6px 0 2px;font-weight:600}td.c{font-size:.9em}ul{margin:6px 0;padding-left:20px}li{margin:6px 0}li,p{overflow-wrap:anywhere}
 pre{margin:6px 0;padding:8px 10px;overflow-x:auto;background:var(--box);border:1px solid var(--line);border-radius:6px;font:12.5px/1.45 ui-monospace,monospace}
 .lock{max-width:24rem;margin:12vh auto;text-align:center}.lock label{display:block;margin:16px 0 4px}
 .lock input,.lock button{box-sizing:border-box;width:100%;padding:10px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--fg)}
@@ -779,9 +1103,13 @@ pre{margin:6px 0;padding:8px 10px;overflow-x:auto;background:var(--box);border:1
 esc = html.escape
 
 
-def table(head, rows, numeric=()):
-    cells = "".join('<th scope="col"%s>%s</th>' % (' class="n"' if i in numeric else "", esc(h)) for i, h in enumerate(head))
-    body = "".join("<tr>%s</tr>" % "".join("<td%s>%s</td>" % (' class="n"' if i in numeric else "", cell) for i, cell in enumerate(row)) for row in rows)
+def table(head, rows, numeric=(), tips=(), wrap=()):
+    """tips: one explanation per column, shown when the pointer rests on the header (title). wrap: columns of long text, the others stay on one line."""
+    tips = list(tips) + [""] * (len(head) - len(tips))
+    cells = "".join('<th scope="col"%s%s>%s</th>' % (' class="n"' if i in numeric else "", ' title="%s"' % esc(tips[i], quote=True) if tips[i] else "", esc(h))
+                    for i, h in enumerate(head))
+    body = "".join("<tr>%s</tr>" % "".join("<td%s>%s</td>" % (' class="n"' if i in numeric else ' class="w"' if i in wrap else "", cell)
+                                           for i, cell in enumerate(row)) for row in rows)
     return '<div class="tw"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (cells, body)
 
 
@@ -803,6 +1131,9 @@ def conclusion(col, machines, results):
         text = t("Machines visées : ", "Machines targeted: ") + ", ".join(attacked) + "."
     else:
         level, title, text = "ok", t("Aucune attaque notable dans les données reçues", "No notable attack in the data received"), ""
+    risky = [m.label() for m in machines if any(f[0] == "risk" for f in results[m])]
+    if risky:
+        text += " " + t("Risques à corriger (configuration ou accès hors du VPN) : %s.", "Risks to fix (configuration or access outside the VPN): %s.") % ", ".join(risky)
     if not any(m.kind == "vm" for m in machines):
         lacking.append(t("toutes les machines virtuelles", "all the virtual machines"))
     if lacking:
@@ -813,10 +1144,56 @@ def conclusion(col, machines, results):
     return level, title, text.strip()
 
 
+def attacks(m):
+    """Total of the attacks of one machine: SQL injections, other attacks in the URL, searches for sensitive files, refused SSH and Odoo logins."""
+    return m.c["sqli"] + m.c["payload"] + m.c["probe"] + m.c["ssh_failed"] + sum(m.odoo_fail.values())
+
+
+def overview(seen):
+    columns = [
+        (t("Machine", "Machine"), t("Hôte Proxmox, conteneur LXC ou machine virtuelle", "Proxmox host, LXC container or virtual machine"), None),
+        (t("Attaques", "Attacks"), t("Total : injections SQL + autres attaques dans l'adresse + recherches de fichiers sensibles + échecs SSH + mots de passe refusés "
+                                     "par Odoo. Le bruit de fond (adresse IP brute) n'est pas compté.",
+                                     "Total: SQL injections + other attacks in the URL + searches for sensitive files + SSH failures + passwords refused by Odoo. "
+                                     "The background noise (raw IP address) is not counted."), attacks),
+        (t("Requêtes", "Requests"), t("Requêtes reçues par nginx dans la période, sans celles de la machine elle-même", "Requests received by nginx in the period, "
+                                       "without those of the machine itself"), lambda m: m.c["requests"]),
+        (t("Adresses", "Addresses"), t("Adresses IP différentes qui ont envoyé ces requêtes", "Different IP addresses that sent these requests"), lambda m: len(m.ips["requests"])),
+        (t("Injections SQL", "SQL injections"), t("Requêtes qui portent une injection SQL (UNION SELECT, SLEEP, ...)", "Requests that carry an SQL injection (UNION SELECT, SLEEP, ...)"),
+         lambda m: m.c["sqli"]),
+        (t("Fichiers sensibles", "Sensitive files"), t("Recherches de .env, .git, WordPress, scripts PHP...", "Searches for .env, .git, WordPress, PHP scripts..."), lambda m: m.c["probe"]),
+        (t("Scanners", "Scanners"), t("Requêtes vers l'adresse IP brute ou un nom inconnu : bruit de fond d'Internet", "Requests to the raw IP address or an unknown name: "
+                                      "background noise of the Internet"), lambda m: m.c["scan"]),
+        (t("Freinées (429)", "Slowed (429)"), t("Requêtes refusées par la limite de débit de nginx", "Requests refused by the rate limit of nginx"), lambda m: m.c["limited"]),
+        ("5xx", t("Erreurs du serveur (502, 504...) : l'application n'a pas répondu", "Server errors (502, 504...): the application did not answer"), lambda m: m.c["5xx"]),
+        (t("SSH réussies", "SSH logins"), t("Connexions SSH réussies (le détail, avec le réseau, est dans les constats)", "Successful SSH logins (details, with the network, in the findings)"),
+         lambda m: sum(m.ssh_ok.values())),
+        (t("SSH échecs", "SSH failures"), t("Mots de passe ou clés refusés, comptes inconnus", "Refused passwords or keys, unknown accounts"), lambda m: m.c["ssh_failed"]),
+        (t("SSH coupées", "SSH cut"), t("Sessions SSH fermées avant toute connexion : scanners, délai dépassé, client qui abandonne", "SSH sessions closed before any login: "
+                                        "scanners, timeout, client that gives up"), lambda m: m.c["ssh_cut"]),
+        (t("Redém. appli", "App restarts"), t("Démarrages de l'application (unités systemd de l'application) dans la période", "Starts of the application (systemd units of the "
+                                              "application) in the period"), lambda m: len(m.starts)),
+        (t("Redém. machine", "Machine restarts"), t("Démarrages de la machine (ou du conteneur) dans la période, d'après journalctl --list-boots",
+                                                    "Starts of the machine (or of the container) in the period, from journalctl --list-boots"), lambda m: len(m.boots)),
+        (t("Bloqués au pare-feu", "Blocked by the firewall"), t("Paquets arrêtés par la liste CrowdSec (des paquets, pas des requêtes)", "Packets stopped by the CrowdSec list "
+                                                                 "(packets, not requests)"), lambda m: m.c["fw_blocked"] if "crowdsec" in m.files else None),
+    ]
+    rows = []
+    for m in seen:
+        cells = [esc(m.label())]
+        for _, _, value in columns[1:]:
+            v = value(m)
+            cells.append("-" if v is None else number(v))
+        rows.append(cells)
+    return [c[0] for c in columns], rows, range(1, len(columns)), [c[1] for c in columns]
+
+
 def render(col, version, generated):
     machines = sorted(col.machines.values(), key=sort_key)
     for m in machines:
         settle_ssh(m)
+    SERVERS.clear()
+    SERVERS.update(ip for m in machines for ip in m.own)
     results = {m: findings(m) for m in machines}
     level, title, text = conclusion(col, machines, results)
     heading = t("Sommaire des journaux", "Log summary")
@@ -828,11 +1205,11 @@ def render(col, version, generated):
 
     out.append("<h2>%s</h2>" % esc(t("Vue d'ensemble", "Overview")))
     seen = [m for m in machines if m.received]
-    out.append(table([t("Machine", "Machine"), t("Requêtes", "Requests"), t("Adresses", "Addresses"), t("Injections SQL", "SQL injections"),
-                      t("Fichiers sensibles", "Sensitive files"), t("Scanners", "Scanners"), t("Freinées (429)", "Slowed (429)"), "5xx",
-                      t("Bloqués au pare-feu", "Blocked by the firewall")],
-                     [[esc(m.label())] + [number(v) for v in (m.c["requests"], len(m.ips["requests"]), m.c["sqli"], m.c["probe"], m.c["scan"], m.c["limited"], m.c["5xx"])]
-                      + [number(m.c["fw_blocked"]) if "crowdsec" in m.files else "-"] for m in seen if m.kind != "host" or m.c["requests"]], range(1, 9)))
+    head, rows, numeric, tips = overview(seen)
+    split = 9                                                 # web side, then logins and restarts: two tables that fit the width of the page
+    out.append(table(head[:split] + head[-1:], [row[:split] + row[-1:] for row in rows], range(1, split + 1), tips[:split] + tips[-1:]))
+    out.append("<h3>%s</h3>" % esc(t("Accès et redémarrages", "Logins and restarts")))
+    out.append(table(head[:1] + head[split:-1], [row[:1] + row[split:-1] for row in rows], range(1, len(head) - split), tips[:1] + tips[split:-1]))
     out.append('<p class="soft">%s</p>' % esc(t("Les requêtes locales et celles des adresses publiques des serveurs eux-mêmes ne sont pas comptées. Le pare-feu compte des paquets, pas des requêtes.",
                                                 "Local requests and those of the public addresses of the servers themselves are not counted. The firewall counts packets, not requests.")))
 
@@ -847,10 +1224,16 @@ def render(col, version, generated):
                 out.append("<p>%s</p>" % esc(t("Rien de notable dans les journaux reçus.", "Nothing notable in the logs received.")))
             continue
         out.append("<ul>")
-        for lvl, name, body, samples in results[m]:
+        for lvl, name, body, samples, *rest in results[m]:
+            extra = rest[0] if rest else {}
             out.append('<li><strong class="%s">%s : %s.</strong> %s' % (lvl, esc(names[lvl]), esc(name), esc(body)))
             if samples:
                 out.append("<pre>%s</pre>" % esc("\n".join("  ".join(str(cell) for cell in row if cell) for row in samples)))
+            if "table" in extra:
+                head, rows, numeric, tips, *wrap = extra["table"]
+                out.append(table(head, rows, numeric, tips, wrap[0] if wrap else ()))
+            if extra.get("fix"):
+                out.append('<p class="fix">%s</p><pre>%s</pre>' % (esc(t("À faire :", "To do:")), esc(extra["fix"])))
             out.append("</li>")
         out.append("</ul>")
 
@@ -861,14 +1244,23 @@ def render(col, version, generated):
         out.append("<h3>%s</h3>" % esc(t("Par jour : %s", "By day: %s") % m.label()))
         out.append(table([t("Jour", "Day"), t("Requêtes", "Requests"), t("Injections SQL", "SQL injections"), t("Fichiers sensibles", "Sensitive files"),
                           t("Scanners", "Scanners"), "5xx"],
-                         [[d] + [number(m.days[d][k]) for k in ("requests", "sqli", "probe", "scan", "5xx")] for d in days], range(1, 6)))
+                         [[d] + [number(m.days[d][k]) for k in ("requests", "sqli", "probe", "scan", "5xx")] for d in days], range(1, 6),
+                         [t("Jour, heure locale", "Day, local time"), t("Requêtes reçues par nginx ce jour-là", "Requests received by nginx that day"),
+                          t("Requêtes qui portent une injection SQL", "Requests that carry an SQL injection"),
+                          t("Recherches de .env, .git, WordPress, scripts PHP...", "Searches for .env, .git, WordPress, PHP scripts..."),
+                          t("Requêtes vers l'adresse IP brute ou un nom inconnu", "Requests to the raw IP address or an unknown name"),
+                          t("Erreurs du serveur : l'application n'a pas répondu", "Server errors: the application did not answer")]))
 
     out.append("<h2>%s</h2>" % esc(t("A-t-on gardé assez d'information ?", "Was enough information kept?")))
     states = {m: coverage(col, m) for m in machines}
     marks = {"yes": '<span class="ok">%s</span>' % t("oui", "yes"), "partial": '<span class="watch">%s</span>' % t("arrêté", "stopped"),
              "no": '<span class="no">%s</span>' % t("non", "no"), "": '<span class="soft">-</span>'}
     out.append(table([t("Source", "Source"), t("Ce qu'elle prouve", "What it proves")] + [m.label() for m in machines],
-                     [["%s%s" % (esc(t(s[4], s[5])), " *" if s[3] else ""), esc(t(s[6], s[7]))] + [marks[states[m][s[0]]] for m in machines] for s in SOURCES]))
+                     [["%s%s" % (esc(t(s[4], s[5])), " *" if s[3] else ""), esc(t(s[6], s[7]))] + [marks[states[m][s[0]]] for m in machines] for s in SOURCES],
+                     (), [t("Journal ou instantané copié par collect-all-advise.sh ; * = essentiel", "Log or snapshot copied by collect-all-advise.sh; * = essential"),
+                          t("Question à laquelle cette source permet de répondre", "Question this source can answer")]
+                     + [t("oui : reçu ; arrêté : plus rien d'écrit depuis deux jours ; non : manquant ; - : sans objet", "yes: received; stopped: nothing written for two "
+                          "days; no: missing; -: not applicable")] * len(machines)))
     out.append('<p class="soft">%s</p>' % esc(t("* essentielle. « arrêté » : rien d'écrit depuis plus de deux jours. « - » : sans objet pour cette machine.",
                                                 "* essential. \"stopped\": nothing written for more than two days. \"-\": not applicable to this machine.")))
     if not any(m.kind == "vm" for m in machines):
