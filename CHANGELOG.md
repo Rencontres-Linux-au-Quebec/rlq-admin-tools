@@ -6608,6 +6608,21 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## host-perf-audit.py
 
+### 1.40.20261220.212655 - Tests independent of the test machine
+
+- Title: two checks no longer read the real test machine during the tests.
+- Reason for the request: run-all.sh of 2026-12-20 at 21:17 on a desktop (MAB-R7-2700-U24): 3 failures of test_host_perf_audit.
+- Changes:
+  - host-perf-audit.py: check_system reads the free space of HOST_PERF_AUDIT_ROOT_FS (variable for the tests only, "/" by default).
+  - apps/_iolatency.py 1.3: Tracer.find_tool and find_slow_tool look up the absolute paths with the given which (see its entry).
+  - nginx-tools-tests/test_host_perf_audit.py: HOST_PERF_AUDIT_ROOT_FS points to a missing folder; the latency test checks an absolute path.
+- Bugs fixed:
+  - symptom: test_health_disque_qui_faiblit (exit code 1) and test_health_interieur_des_invites_et_alerte ("4 to watch" instead of 3). Diagnosis: "/ of the host: 13.6 GiB free of 200.0 GiB", the root of the test machine, was added to the findings. Fix: the tests point the check to a missing folder, which skips it.
+  - symptom: test_attente_par_processus_et_invite finds /usr/sbin/zfsslower-bpfcc. Diagnosis: the absolute paths were checked on the disk, not with the which given to the Tracer. Fix: see apps/_iolatency.py 1.3.
+- Guards and edge cases: in normal use nothing changes: "/" is read, and shutil.which finds an absolute path without PATH (cron).
+- Checks performed: test_host_perf_audit complete; the absolute path test fails before the change.
+- Action required from the user: none.
+
 ### 1.39.20261215.144545 - Copy to a VM in a private folder, not a fixed name in /tmp
 
 - Reason for the request: security audit of 2026-12-15 (finding F3): the archive copied into a VM had a fixed, predictable name in the shared /tmp; it was checked by digest, then extracted and run as root, with a gap in between.
@@ -15817,6 +15832,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## apps/_iolatency.py
+
+### 1.3.20261220.212655 - Absolute paths through the given which
+
+- Title: Tracer.find_tool and find_slow_tool use the which given to the Tracer for every name, absolute paths included.
+- Reason: see host-perf-audit.py 1.40.20261220.212655.
+- Changes: find_tool; find_slow_tool calls find_tool(SLOWER_TOOLS).
+- Bugs fixed: see host-perf-audit.py 1.40.20261220.212655 (test_attente_par_processus_et_invite).
+- Safeguards and edge cases: shutil.which checks an absolute path directly, without PATH: same result in normal use, cron included.
+- Checks performed: see host-perf-audit.py 1.40.20261220.212655.
+- Action required: none.
 
 ### 1.2.20261118.114500 - libbpf-tools first, failures kept
 

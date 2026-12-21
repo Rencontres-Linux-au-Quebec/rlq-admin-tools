@@ -30,7 +30,7 @@ import signal
 import subprocess
 import threading
 
-__version__ = "1.2.20261118.114500"
+__version__ = "1.3.20261220.212655"
 
 ROOT = os.environ.get("NGINX_TOOLS_PROC_ROOT", "")
 DELAYACCT = "/proc/sys/kernel/task_delayacct"
@@ -180,18 +180,16 @@ class Tracer:
 
     # ------------------------------------------------------------------ zfsslower
     def find_tool(self, names):
+        # 1.3: an absolute path goes through self.which too (shutil.which checks it directly, without PATH): the "which" given to the
+        # Tracer is the only source, so a test that says "no tool" no longer finds the real /usr/sbin/zfsslower-bpfcc of the machine.
         for name in names:
-            path = self.which(name) if not name.startswith("/") else (name if os.path.isfile(name) and os.access(name, os.X_OK) else None)
+            path = self.which(name)
             if path:
                 return path
         return None
 
     def find_slow_tool(self):
-        for name in SLOWER_TOOLS:
-            path = self.which(name) if not name.startswith("/") else (name if os.path.isfile(name) and os.access(name, os.X_OK) else None)
-            if path:
-                return path
-        return None
+        return self.find_tool(SLOWER_TOOLS)
 
     def _read_slow(self, stream):
         cache = {}

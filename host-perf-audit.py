@@ -49,7 +49,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.39.20261215.144545"
+__version__ = "1.40.20261220.212655"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -2208,7 +2208,7 @@ def check_system(h, zfs, names):
         h.add("bad" if grave else "warn", "kernel-disk", f"kernel: {len(hits)} disk or blocked-task messages in 24 hours — the last one: {hits[-1][:160]}",
               ["journalctl -k --since -24h -p warning --no-pager | tail -40"])
     try:
-        st = os.statvfs("/")
+        st = os.statvfs(os.environ.get("HOST_PERF_AUDIT_ROOT_FS", "/"))      # 1.40: the variable for the tests only (free space of the real machine)
         if st.f_blocks and st.f_bavail * 10 < st.f_blocks:
             h.add("bad" if st.f_bavail * 20 < st.f_blocks else "warn", "root-full", f"/ of the host: {size(st.f_bavail * st.f_frsize)} free of {size(st.f_blocks * st.f_frsize)} — "
                   "a full root stops Proxmox", [DISK_USAGE + "/ 2>/dev/null | sort -h | tail -20"])
