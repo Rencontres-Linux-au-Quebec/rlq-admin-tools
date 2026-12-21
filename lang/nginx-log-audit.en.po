@@ -2396,8 +2396,8 @@ msgstr "[i] nginx rate limiting (429): "
 msgid " requête(s) refusée(s) - non comptée comme hostilité"
 msgstr " request(s) refused - not counted as hostility"
 
-msgid "          Un client légitime (éditeur Odoo, rafale d'images) peut en recevoir : vérifier la zone avant tout bannissement."
-msgstr "          A legitimate client (Odoo editor, burst of images) can receive some: check the zone before any ban."
+msgid "          Un client légitime (éditeur du site, rafale d'images) peut en recevoir : vérifier la zone avant tout bannissement."
+msgstr "          A legitimate client (site editor, burst of images) can receive some: check the zone before any ban."
 
 msgid " (propriétaire du bloc, RDAP ; DNS inverse : "
 msgstr " (owner of the address block, RDAP; reverse DNS: "
@@ -3321,8 +3321,8 @@ msgstr "confirmed robot"
 msgid " Refusées par les règles de sécurité de nginx : "
 msgstr " Refused by the security rules of nginx: "
 
-msgid " requêtes (blocked-probes.log : rien de ce qu'Odoo sert ne tombe sous ces règles)"
-msgstr " requests (blocked-probes.log: nothing that Odoo serves falls under these rules)"
+msgid " requêtes (blocked-probes.log : rien de ce que sert l'application ne tombe sous ces règles)"
+msgstr " requests (blocked-probes.log: nothing that the application serves falls under these rules)"
 
 msgid " requêtes refusées par les règles de sécurité de nginx (blocked-probes.log)"
 msgstr " requests refused by the security rules of nginx (blocked-probes.log)"
