@@ -278,6 +278,9 @@ class EnvTest(unittest.TestCase):
                         WEB_MONITOR_STATE_DIR=os.path.join(self.d, "web-monitor-state"),       # recommended-bans.json : jamais celui du vrai serveur
                         NGINX_TOOLS_WHITE_LIST=os.path.join(self.d, "etc-default", "nginx-tools-white-list.conf"),
                         NGINX_TOOLS_IP_LOCATION=os.path.join(self.d, "etc-default", "nginx-tools-ip-location.conf"))
+        # 1.192: the GNU variable LANGUAGE of the test machine (fr_CA:fr on a French desktop) comes before LC_ALL in apps/_i18n.py:
+        # a test that sets LC_ALL=en_US.UTF-8 then got French. The tests choose their language with LC_ALL, LANG or --lang only.
+        self.env.pop("LANGUAGE", None)
 
     # --- fichiers et faux outils --------------------------------------------------------------------------------
     def path(self, *parts):

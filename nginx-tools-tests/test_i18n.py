@@ -20,7 +20,7 @@ PROGRAMMES_PYTHON = {"sqli-investigate": "SQLI_INVESTIGATE_LANG", "web-monitor":
 PROGRAMMES_BASH = {"sync-crowdsec-blocklist": "SYNC_CROWDSEC_BLOCKLIST_LANG", "odoo-backup": "ODOO_BACKUP_LANG", "odoo-update-module": "ODOO_UPDATE_MODULE_LANG", "nginx-log-audit": "NGINX_LOG_AUDIT_LANG",
                    "nginx-hardening": "NGINX_HARDENING_LANG", "nginx-link-page": "NGINX_LINK_PAGE_LANG"}
 BIBLIOTHEQUES_BASH = {"apps/_listes.sh": "_listes", "apps/_profile.sh": "_profile", "apps/_rapport.sh": "_rapport", "apps/_i18n.sh": "_config"}
-VARIABLES = ("NGINX_TOOLS_LANG", "LC_ALL", "LC_MESSAGES", "LANG") + tuple(PROGRAMMES_PYTHON.values()) + tuple(PROGRAMMES_BASH.values()) + ("RUN_ALL_LANG",)
+VARIABLES = ("NGINX_TOOLS_LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG") + tuple(PROGRAMMES_PYTHON.values()) + tuple(PROGRAMMES_BASH.values()) + ("RUN_ALL_LANG",)
 
 
 def catalogue(nom, code="en"):

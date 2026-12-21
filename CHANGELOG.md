@@ -38,6 +38,21 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.192.20261220.212132 - Tests independent of the language of the machine and of their order
+
+- Title: the tests no longer take the language of the test machine, nor the language left by another test.
+- Reason for the request: run-all.sh of 2026-12-20 at 21:17 on a French desktop (MAB-R7-2700-U24): 10 failures, 6 of them about the language.
+- Changes:
+  - nginx-tools-tests/helpers.py: EnvTest removes LANGUAGE from the environment of the tested programs.
+  - nginx-tools-tests/test_i18n.py: LANGUAGE is cleared and restored like LC_ALL, LC_MESSAGES and LANG.
+  - nginx-tools-tests/test_attack_daily_report.py: Base sets PROG.LANG to "en" at the start of each test and restores it at the end.
+- Bugs fixed:
+  - symptom: test_choix_de_la_langue, test_ajouter_une_langue_c_est_ajouter_un_fichier and test_langue_anglaise_aide_tableau_et_statut get "fr" instead of "en" or "es". Diagnosis: LANGUAGE=fr_CA:fr of the machine was inherited; as in gettext, it comes before LC_ALL. Fix: removed from the test environment.
+  - symptom: 3 tests of attack-daily-report.py get French, then pass alone ([INSTABLE]). Diagnosis: Recommandations and main() set the global PROG.LANG to "fr" and nothing restored it; the result depended on the tests run before in the same process. Fix: each test starts in English and restores the former value.
+- Guards and edge cases: the tests that check LANGUAGE set it themselves; no program is changed.
+- Checks performed: the 6 tests fail with LANGUAGE=fr_CA:fr before the change and pass after; test_i18n, test_web_monitor and test_attack_daily_report complete with and without LANGUAGE.
+- Action required from the user: none.
+
 ### 1.191.20261217.222505 - run-all.sh 1.224: last-instable.log rewritten at each run
 
 - Title: see run-all.sh 1.224 and nginx-tools-tests/test_app_log_live.py.
