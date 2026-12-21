@@ -150,7 +150,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.180.20261220.185445"
+readonly SCRIPT_VERSION="2.181.20261220.191753"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3700,8 +3700,10 @@ investigate_and_propose() {
         echo "      [i] URL mal formées (%22 ou HTML dans le chemin) : $nmal requête(s) en erreur, non comptées comme hostilité"
     fi
     # 2.172: le plan du site dit-il que ces URL existent ? (lu une fois, même pour toutes les adresses du passage)
-    plan_site_lire
-    case "$PLAN_SITE_ETAT" in
+    # 2.181: Odoo only. BigBlueButton has no site map: every investigation asked for it and got a 406 from Greenlight.
+    if [[ "$APP_NAME" == "odoo" ]]; then plan_site_lire; fi
+    case "${PLAN_SITE_ETAT:-skipped}" in
+        skipped) ;;
         ok)
             if (( PLAN_SITE_BAD > 0 )); then
                 echo "      [i] Plan du site (sitemap.xml) : $PLAN_SITE_BAD URL mal formée(s) sur $PLAN_SITE_TOTAL"

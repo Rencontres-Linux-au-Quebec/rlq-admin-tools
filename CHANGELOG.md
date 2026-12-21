@@ -3245,6 +3245,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.304.20261220.191753 - 406 of BigBlueButton not counted as attacks
+
+- Title: on BigBlueButton, a 406 of Greenlight is not a hostile 4xx.
+- Reason: question of the administrator on 2026-12-20: why does his BigBlueButton server show 406 and 403 errors, when it has no sitemap.xml?
+- Changes: app-log-live.py: StatusBar.format_406 (new counter); StatusBar.observe() puts a 406 apart on BigBlueButton; hostile_4xx() and the points leave it out; maintenance_lines() shows how many there were. lang/app-log-live.fr.po. nginx-tools-tests/test_bbb_406_sitemap.py (new).
+- Bugs fixed: symptom: "attaques" and "4xx hostiles" counted the 406 of bbb3. Diagnosis: Greenlight answers 406 for a format it does not serve: XML (site map, feeds of a news reader) and a regional language file (fr-FR.json, then the browser takes fr). Nothing hostile. Fix: counted apart, without points.
+- Guards and edge cases: on Odoo the 406 stay counted as before. The 403 are not changed: refused sensitive files, refused robots, and the access by the IP address refused by Greenlight (checked on bbb3: 403 by the address, 200 by the name) stay counted.
+- Checks performed: see the pull request.
+- Action required: none, apart from the usual update of the servers.
+
 ### 1.303.20261219.100455 - --not-found with --days reads the whole period
 
 - Title: --not-found --no-follow --days N (or --since) lists every 404 page of the period, not only those of the last 50 messages.
@@ -12591,6 +12601,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.181.20261220.191753 - No site map on BigBlueButton
+
+- Title: an investigation no longer asks BigBlueButton for its site map.
+- Reason: question of the administrator on 2026-12-20: why does his BigBlueButton server show 406 and 403 errors, when it has no sitemap.xml?
+- Changes: nginx-log-audit.sh: plan_site_lire() is called for Odoo only; the line "[i] Site map (sitemap.xml)" is no longer shown elsewhere. nginx-tools-tests/test_bbb_406_sitemap.py (new).
+- Bugs fixed: symptom: on bbb3, the server itself asks for /sitemap.xml and gets a 406 (15 a day). Diagnosis: every investigation (each one is a process of its own) read the site map, which only Odoo has; Greenlight answers 406 for an XML file. Fix: Odoo only.
+- Guards and edge cases: nothing changes on Odoo (same line, same reading once per process).
+- Checks performed: see the pull request.
+- Action required: none, apart from the usual update of the servers.
 
 ### 2.180.20261220.185445 - ShellCheck SC2015 in purger_temporaires_orphelins
 
