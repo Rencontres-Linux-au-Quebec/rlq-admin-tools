@@ -136,6 +136,9 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise stay reachable.)
 export PATH
 SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
+# 2.183: boolean test after a quote, plain or encoded (' AND 1=1, %27 OR %271%27=%271, %27nvOpzp%3B+AND+1%3D1: probe of the
+# Acunetix scanner, seen on 155.254.22.112 on 2026-12-14). Added on a line of its own, in double quotes, for the quote.
+SQLI_RE+="|(%27|')[[:alnum:]]*(;|%3b|[)]|%29)?([[:space:]]|%20|[+])+(and|or)([[:space:]]|%20|[+])+(%27|')?[0-9]+(%27|')?(=|%3d)(%27|')?[0-9]+"
 
 # grep_q: equivalent of "grep -q" WITHOUT the SIGPIPE race. "cmd | grep -q pattern" under "set -o pipefail" can
 # repondre FAUX alors que le motif est present : grep -q s'arrete a la premiere correspondance et ferme le tube ; si
@@ -150,7 +153,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.182.20261220.202415"
+readonly SCRIPT_VERSION="2.183.20261221.075856"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1050,7 +1053,7 @@ PUBLIC_IP_CACHE="${NGINX_LOG_AUDIT_STATE_DIR:-$HOME/.local/state/nginx-log-audit
 CLOUD_PTR_RE='ip-[0-9]{1,3}-[0-9]{1,3}-[0-9]{1,3}\.(eu|net|us)$|amazonaws\.com|googleusercontent\.com|compute\.|cloudapp\.|azure|ovh\.(net|com|ca)|hetzner|your-server\.de|digitalocean|linode|akamai|vultr|contabo|scaleway|oraclecloud|aliyun|alibaba|tencent|leaseweb|m247|choopa|hwclouds|kimsufi|hostinger|ionos'
 # 2.72: owner of the address block (RDAP organisation, network name or abuse mailbox), when the reverse DNS does not show the provider
 # (140.82.7.85: Vultr Holdings, LLC, PTR valtrona.eu). Names of providers, plus a few generic words of the trade.
-CLOUD_ORG_RE='amazon|(^|[^a-z])aws([^a-z]|$)|vultr|choopa|digitalocean|linode|akamai connected cloud|(^|[^a-z])ovh|hetzner|scaleway|online s\.?a\.?s|contabo|leaseweb|m247|oracle|google cloud|google llc|microsoft|alibaba|aliyun|tencent|huawei cloud|ionos|hostinger|kamatera|hostwinds|colocrossing|datacamp|cdn77|g-core|gcore|interserver|quadranet|selectel|timeweb|netcup|hostkey|hosting|data ?cent(er|re)|colocation'
+CLOUD_ORG_RE='amazon|(^|[^a-z])aws([^a-z]|$)|vultr|choopa|digitalocean|linode|akamai connected cloud|(^|[^a-z])ovh|hetzner|scaleway|online s\.?a\.?s|contabo|leaseweb|m247|oracle|google cloud|google llc|microsoft|alibaba|aliyun|tencent|huawei cloud|ionos|hostinger|kamatera|hostwinds|colocrossing|datacamp|cdn77|g-core|gcore|interserver|quadranet|selectel|timeweb|netcup|hostkey|hosting|data ?cent(er|re)|colocation|h4y technologies|@[a-z0-9.-]*host[a-z0-9-]*\.[a-z]'
 # reseau_lire IP (2.72): owner of the address block through apps/_reseau.py (RDAP, then whois; cache of addresses), without display.
 # Sets RESEAU_ORG, RESEAU_NET, RESEAU_PLAGE, RESEAU_PAYS, RESEAU_ABUS, RESEAU_REGISTRE, RESEAU_SOURCE (all empty when unknown).
 reseau_lire() {
@@ -1091,6 +1094,8 @@ vpn_lire() {
 }
 # reseau_hebergeur (2.72): 0 when the owner read by reseau_lire is a hosting provider (CLOUD_ORG_RE on the organisation, the network name
 # and the abuse mailbox), 1 otherwise or when unknown.
+# 2.183: an abuse mailbox whose domain contains "host" (abuse@host4yourself.com) is a hosting provider: H4Y Technologies LLC has no
+# hosting word in its name.
 reseau_hebergeur() {
     [[ -n "$RESEAU_ORG$RESEAU_NET$RESEAU_ABUS" ]] || return 1
     printf '%s %s %s' "$RESEAU_ORG" "$RESEAU_NET" "$RESEAU_ABUS" | grep -qiE "$CLOUD_ORG_RE"
