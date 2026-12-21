@@ -294,7 +294,7 @@ class SyncCrowdsec(EnvTest):
         """1.48 : sur l'hôte Proxmox, jamais iptables-persistent (il sauvegarderait les chaînes PVEFW-* du pare-feu de Proxmox) ; la règle DROP passe
         devant le saut vers PVEFW-INPUT (un paquet accepté par cette chaîne n'atteindrait jamais une règle placée après) ; les nœuds de la grappe protégés."""
         open(os.path.join(self.d, "proxmox"), "w").close()
-        self.mock("dpkg-query", f'[[ "$*" == *pve-manager* ]] && {{ echo "install ok installed"; exit 0; }}; [[ "$*" == *ufw* || "$*" == *yunohost* ]] && exit 1; '
+        self.mock("dpkg-query", '[[ "$*" == *pve-manager* ]] && { echo "install ok installed"; exit 0; }; [[ "$*" == *ufw* || "$*" == *yunohost* ]] && exit 1; '
                                 'echo "install ok installed"')
         self.mock("netfilter-persistent", f'echo "netfilter-persistent $*" >> {self.d}/nfp.log')
         for t in ("iptables", "ip6tables"):                  # INPUT with a position: -S lists it, -I puts at the top, -D removes
