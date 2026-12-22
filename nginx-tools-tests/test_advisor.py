@@ -843,6 +843,36 @@ class Version17(unittest.TestCase):
         self.assertTrue(any("not found in the access logs read: 10" in e for e in a["evidence"]))
         self.assertTrue(any("@example.net" in e and "signed in 2 times since" in e for e in a["evidence"]))
 
+    def test_liste_des_nouveaux_comptes(self):
+        t = time.time()
+        comptes = [{"id": 45, "t": t - 100, "name": "Akim Soulé", "login": "a@example.org", "last": t - 90, "base": ""},
+                   {"id": 44, "t": t - 200, "name": "SOULE akim", "login": "b@example.org", "last": 0, "base": ""},
+                   {"id": 43, "t": t - 300, "name": "Daniel", "login": "c@example.org", "last": 0, "base": ""},
+                   {"id": 42, "t": t - 400, "name": "Daniel", "login": "d@example.org", "last": t - 390, "base": ""}]
+        a = par_id(ADV.analyze(faits(), {"new_accounts": comptes}))["new-accounts"]      # no request of the forms needed
+        self.assertEqual((a["severity"], a["count"], len(a["evidence"])), (ADV.LOOK, 4, 4))
+        self.assertIn("4 (never signed in: 2)", a["title"])
+        self.assertIn("same name as #45", a["evidence"][1])
+        self.assertIn("NEVER SIGNED IN", a["evidence"][1])
+        self.assertNotIn("same name", a["evidence"][2], "a first name alone is not the same person")
+        a = par_id(ADV.analyze(faits(), {"new_accounts": comptes[:1]}))["new-accounts"]
+        self.assertEqual(a["severity"], ADV.INFO)
+        self.assertNotIn("new-accounts", par_id(ADV.analyze(faits(), {})))
+        beaucoup = [dict(comptes[0], id=i) for i in range(ADV.NEW_ACCOUNTS_SHOWN + 7)]
+        a = par_id(ADV.analyze(faits(), {"new_accounts": beaucoup}))["new-accounts"]
+        self.assertEqual(len(a["evidence"]), ADV.NEW_ACCOUNTS_SHOWN + 1)
+        self.assertIn("7 older", a["evidence"][-1])
+
+    def test_jamais_connectes_compte_toute_la_periode(self):
+        """2026-12-21: 3 announced instead of 7: only the 10 newest accounts were counted."""
+        dix = [{"t": time.time(), "domain": "example.org", "logins": 0 if i < 3 else 1} for i in range(10)]
+        tous = [{"id": i, "t": time.time(), "name": f"N{i}", "login": f"u{i}@example.org", "last": 0 if i < 7 else 1.0, "base": ""} for i in range(34)]
+        details = {"nginx": {"/web/signup": {"methods": Counter({"GET": 18})}}, "signup": {"scope": "b2c", "new_users": 34, "accounts": dix}, "new_accounts": tous}
+        a = par_id(ADV.analyze(faits(account_ips={"192.0.2.%d" % i: 2 for i in range(9)}, account_urls=["/web/signup"]), details))["account-forms"]
+        self.assertIn("never signed in: 7", a["title"])
+        self.assertFalse(a["confirmed"], "an account that never signed in is not a proof of a robot")
+        self.assertFalse(any("@example.org" in e for e in a["evidence"]), "the list is in its own finding")
+
     def test_bannies_pendant_la_periode_et_chronologie(self):
         t = time.time() - 1800
         facts = faits(banned_during=[("192.0.2.77", t, ["nginx-badrequests"])], who={"192.0.2.77": "scanner.example.net [192.0.2.77]"},

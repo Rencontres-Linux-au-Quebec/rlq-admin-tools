@@ -163,6 +163,10 @@ app-log-live.py --diagnose --diagnose-host www.example.org
 
 **Astuce** : `--chime 2` fait sonner le terminal pour chaque erreur 5xx et 4xx. Pratique pendant une conférence, mais désactivez-le ailleurs.
 
+### Nouveaux comptes portail
+
+`app-log-live.py --advise --days 30` (et la touche `z`, et `--export-ai`) liste les comptes portail créés pendant la période : date, numéro, nom, courriel, dernière connexion. Un compte « JAMAIS CONNECTÉ » n'est pas forcément un robot : « même nom que #955 » signale souvent une personne qui s'est trompée d'adresse et a recommencé. Avec `--no-anonymize`, les vrais noms et courriels sont affichés ; sinon ce sont des pseudonymes.
+
 ### Accès d'administration (ADMIN)
 
 En suivi en direct, chaque machine montre ses propres accès d'administration dans le flux, sur une ligne `ADMIN`, les dernières 24 heures d'abord :

@@ -108,6 +108,10 @@ For each problem, the analysis now checks the facts itself instead of only point
 
 With **`--apply`** (with `--advise`, on a terminal), the corrections are offered one by one after the analysis, one question each: ban the addresses through `nginx-log-audit.sh --ban` (it investigates each address, checks the white list and its score, and asks its own confirmation), open `odoo-mail-retry.py` for the failed e-mails (it lists them and asks before resending), warm Odoo up with `odoo-warmup.py` after a restart. Nothing is done without a « yes », and `odoo.conf` is never modified.
 
+### New portal accounts (1.308)
+
+`app-log-live.py --advise --days 30` (also the `z` key and `--export-ai`) lists the portal accounts created in the window: date, number, name, e-mail, last sign-in. An account that "NEVER SIGNED IN" is not always a robot: "same name as #955" is often a person who made a mistake in the address and started again. With `--no-anonymize` the real names and e-mails are shown, otherwise pseudonyms.
+
 ### Daily check: --export-ai (1.178)
 
 ```
