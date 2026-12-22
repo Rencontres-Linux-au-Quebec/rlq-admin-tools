@@ -1326,6 +1326,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.32.20261222.102506 - --advise shows the most recent alerts and bans, not the oldest
+- Title: when the list of --alert-history or --ban-history is longer than 40 lines, its last 40 lines are kept.
+- Reason for the request: in the collection of 2026-12-22, the four reports showed the alerts of 2026-12-01 and the bans of September, and nothing of the last two days.
+- Changes: run_advice_commands(), run_text(), new constant OLDEST_FIRST; the first line says how many older lines are left out.
+- Bugs fixed: symptom: no recent alert in the report. Diagnosis: the first 40 lines were kept, and these two lists go from the oldest to the most recent. Fix: their end is kept.
+- Safeguards and edge cases: the other commands (counts sorted from the largest, --investigate, tail) keep their first lines as before; a short list is shown whole.
+- Checks performed: new test in test_attack_daily_report.py; whole module.
+- Action required: none.
+
 ### 0.31.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
