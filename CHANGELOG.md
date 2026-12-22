@@ -2273,6 +2273,16 @@ shows the version from `__version__`.
 
 ## app-health-check.py
 
+### 2.49.20261222.113307 - E-mail not configured is a warning, not a failure
+
+- Title: --check-email-dns reports a missing e-mail configuration as [ATTN].
+- Reason for the request: run-all.sh of 2026-12-22 on odoo-dev, step 6: "[FAIL] Setup: courriel non configuré"; the e-mail is optional since 2026-12-01.
+- Changes: check_email_dns (level ATTN); nginx-tools-tests/test_app_health_check.py (test_check_email_dns_sans_target_ni_application, test_report_err, test_dns_complet_puis_defauts).
+- Bugs fixed: symptom: a server without e-mail gets a [FAIL] in nginx-hardening.sh --check (section 13) and in step 6 of run-all.sh. Diagnosis: the level dated from before the rule of 2026-12-01 (automatic bans no longer wait for the e-mail). Fix: ATTN; --check-email-dns returns 0 in this case.
+- Guards and edge cases: once SMTP_HOST and NOTIFY_EMAIL_TO are set, an unreachable relay or a missing MX is still a [FAIL]; --test-email still refuses to send without configuration.
+- Checks performed: test_app_health_check; the warning is listed under AVERTISSEMENTS in --report-err.
+- Action required from the user: none.
+
 ### 2.48.20261218.180623 - BigBlueButton: no stop because of ODOO_DB=None
 
 - Title: on a BigBlueButton server, the program no longer stops because of ODOO_DB=None.
