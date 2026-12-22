@@ -763,6 +763,7 @@ esac''')
             "b": {"UserID": 9, "TailscaleIPs": ["100.90.0.9"], "HostName": "autre"},
             "c": {"UserID": 7, "TailscaleIPs": ["100.90.0.10"], "HostName": "etiquete", "Tags": ["tag:ci"]},
             "d": {"UserID": 7, "TailscaleIPs": ["100.90.0.11"], "HostName": "partage", "ShareeNode": True},
+            "f": {"UserID": 7, "TailscaleIPs": ["100.90.0.12"], "HostName": "localhost", "DNSName": "tel-martial.x.ts.net.", "Expired": True},
             "e": {"UserID": 7, "TailscaleIPs": ["8.8.8.8"], "HostName": "public"}}}) + "\nJSON")
         self.mock("fail2ban-client", f'echo "$*" >> {self.d}/f2b.log; case "$1" in ping) echo pong;; -t) exit "${{FAKE_F2B_BAD:-0}}";; get) cat {self.jail} 2>/dev/null;; '
                                      'status) if [ -z "${2:-}" ]; then printf "|- Jail list:\\tsshd\\n"; else printf "   |- Banned IP list:\\t100.81.204.40 203.0.113.9 100.90.0.9\\n"; fi;; esac')
@@ -777,8 +778,10 @@ esac''')
             f.write("198.51.100.7   # Alice\nbad;address  # x\n203.0.113.200  # Bob")              # no end of line
         rc, out, err = self.lancer()
         self.assertIn("vos appareils absents de la liste blanche (system-hardening.sh --update) : 100.70.0.1 (proxmox1), 100.81.204.40 (posteidx)", out, err)
-        self.assertIn("jamais ajoutés automatiquement", out)
-        self.assertIn("100.90.0.9 (autre), 100.90.0.10 (etiquete), 100.90.0.11 (partage)", out)
+        self.assertIn("non ajoutés automatiquement", out)
+        for ligne in ("100.90.0.9  # autre - autre propriétaire que ce serveur", "100.90.0.10  # etiquete - étiqueté (tag)",
+                      "100.90.0.11  # partage - partagé depuis un autre réseau", "100.90.0.12  # tel-martial - clé expirée"):
+            self.assertIn(ligne, out)
         rc, out, err = self.lancer("--update")
         lignes = self.lire(self.liste).splitlines()
         self.assertEqual(lignes[2:], ["203.0.113.200  # Bob", "100.70.0.1          # proxmox1 (Tailscale, system-hardening.sh)",
@@ -805,6 +808,9 @@ esac''')
             f.write("198.51.100.7   # Alice\n100.64.0.0/10       # VPN Tailscale (system-hardening.sh)\n")
         rc, out, err = self.lancer("--update")
         self.assertEqual(self.lire(self.liste), "198.51.100.7   # Alice\n", out + err)
+        self.assertIn("100.81.204.40  # poste - ce serveur est étiqueté (tag)", out)
+        self.assertEqual(out.count("10. Vos appareils Tailscale"), 1)
+        self.assertLess(out.index("10. Vos appareils Tailscale"), out.index("retiré de la liste blanche"))
         self.assertNotIn("100.64.0.0/10", self.lire(self.jail))
 
     def test_1_25_vpn_avec_nginx_liste_blanche_seulement(self):
