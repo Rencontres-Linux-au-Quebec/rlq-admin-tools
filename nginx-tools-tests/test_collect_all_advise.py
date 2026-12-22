@@ -190,7 +190,7 @@ class CollectAllAdvise(unittest.TestCase):
         with tarfile.open(os.path.join(self.dest, archives[0]), "r:xz") as t:
             noms = [m.name for m in t.getmembers() if m.isfile()]
         self.assertTrue(noms, "archive vide")
-        self.assertTrue(all(n.endswith(".md") for n in noms), noms)
+        self.assertTrue(all(n.endswith((".md", "security-updates.txt")) for n in noms), noms)
 
     def dossier_du_run(self):
         dossiers = [n for n in os.listdir(self.dest) if re.match(r"\d{8}-\d{6}$", n)]
@@ -273,6 +273,50 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("bbb-lxc1 : " , r.stdout)                              # the container is checked too
         self.assertIn("pas de terminal", r.stdout)
         self.assertFalse(os.path.exists(self.env["APT_LOG"]), "rien ne doit être installé sans réponse")
+
+    def test_mises_a_jour_en_attente_dans_l_archive(self):
+        """1.51: the archive sent every morning says which security updates are pending in each machine."""
+        self.lancer("--days", "2", "--dest", self.dest, config="VM_HOST_201=10.0.0.21\n")
+        nom = next(n for n in os.listdir(self.dest) if n.endswith(".tar.xz"))
+        with tarfile.open(os.path.join(self.dest, nom)) as archive:
+            membre = next(m for m in archive.getnames() if m.endswith("security-updates.txt"))
+            texte = archive.extractfile(membre).read().decode()
+        self.assertIn("bbb-lxc1\topenssl", texte)
+        self.assertIn("bbb-vm1\topenssl", texte)
+        self.assertNotIn("vim", texte)
+
+    def test_instantane_disques_connexions_et_comptes(self):
+        """1.51: the script of the snapshot, run by sh: Debian 13 without "last", a disk almost full, the accounts of Greenlight."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        script = texte[debut:texte.index("\nSH\n", debut)]
+        outils = os.path.join(self.d, "outils")
+        os.makedirs(outils)
+        for nom in ("sh", "awk", "sed", "grep", "sort", "head", "tail", "cat", "mktemp", "mkdir", "find", "tar", "nice", "tr"):
+            os.symlink(shutil.which(nom), os.path.join(outils, nom))
+        for nom, corps in (("timeout", 'shift; exec "$@"'), ("rm", "exit 0"), ("wtmpdb", 'echo "admin pts/0 192.0.2.7"'), ("lslogins", 'echo "admin 1000"'),
+                           ("df", 'case "$1" in -P) printf "H\\n/dev/sda1 100 91 9 91%% /\\n/dev/sdb1 100 10 90 10%% /data\\n";; *) echo "df $*";; esac'),
+                           ("du", 'echo "5G $3"'),
+                           ("docker", 'case "$*" in *pg_database*) echo greenlight-v3-production;; *"FROM users"*) echo "$*" >> "$DOCKER_LOG"; echo "2026-12-20 | new@example.org";; esac')):
+            chemin = os.path.join(outils, nom)
+            with open(chemin, "w") as f:
+                f.write("#!/bin/sh\n" + corps + "\n")
+            os.chmod(chemin, 0o755)
+        journal = os.path.join(self.d, "docker.log")
+        r = subprocess.run([os.path.join(outils, "sh"), "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=60,
+                           env={"PATH": outils, "TMPDIR": self.d, "DOCKER_LOG": journal})
+        with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+            lus = {os.path.basename(m.name): archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+        self.assertIn("admin pts/0 192.0.2.7", lus["logins.txt"])
+        self.assertIn("== lslogins", lus["logins.txt"])
+        self.assertIn("== /\n5G /", lus["disks.txt"])
+        self.assertNotIn("== /data", lus["disks.txt"])                       # 10 % used: nothing to look for
+        self.assertIn("new@example.org", lus["app-accounts.txt"])
+        with open(journal) as f:
+            requete = f.read()
+        for secret in ("password", "digest", "token", "SELECT *"):
+            self.assertNotIn(secret, requete)
 
     def test_pas_de_verification_avec_no_security(self):
         r = self.lancer("--days", "2", "--dest", self.dest, "--no-security", config="VM_HOST_201=10.0.0.21\n")
