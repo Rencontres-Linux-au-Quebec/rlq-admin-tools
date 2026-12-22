@@ -3119,6 +3119,15 @@ msgstr "Reading the logs once for the "
 msgid " adresses (partagée par toutes les enquêtes)"
 msgstr " addresses (shared by all the investigations)"
 
+msgid "Tentatives SSH des "
+msgstr "SSH attempts of the "
+
+msgid " adresses (journal sshd)"
+msgstr " addresses (sshd journal)"
+
+msgid "ERREUR: dossier temporaire impossible à créer ("
+msgstr "ERROR: cannot create the temporary folder ("
+
 msgid "Comptage des adresses voisines (blocs /24)"
 msgstr "Counting the neighbouring addresses (/24 blocks)"
 
