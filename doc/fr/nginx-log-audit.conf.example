@@ -23,6 +23,8 @@
 # --ban-days-other : durée en jours pour une adresse de provenance inconnue. 0 = sans expiration.
 # L'échéance est écrite dans bans.tsv au bannissement ; --unban-expired lève les bannissements échus (cron /etc/cron.d/nginx-log-audit-expiry, chaque jour).
 #BAN_DAYS_OTHER=365
+# --ban-days-vpn : durée en jours pour une sortie de VPN, de Tor ou d'un relais (partagée par plusieurs personnes : un long bannissement les bloquerait aussi). 0 = sans expiration.
+#BAN_DAYS_VPN=7
 # --ban-threshold
 #BAN_THRESHOLD=3
 

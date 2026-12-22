@@ -2426,6 +2426,9 @@ msgstr "  --ban-days-isp N             duration of a ban of an access provider a
 msgid "  --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)"
 msgstr "  --ban-days-other N           duration of a ban of an address of unknown origin, in days (default: 365; 0: no expiry)"
 
+msgid "  --ban-days-vpn N             durée d'un bannissement d'une sortie de VPN, de Tor ou d'un relais, en jours (défaut : 7 ; 0 : sans expiration)"
+msgstr "  --ban-days-vpn N             duration of a ban of a VPN, Tor or relay exit, in days (default: 7; 0: no expiry)"
+
 msgid "  --unban-cdn                  lever les bannissements des adresses Cloudflare (aperçu, puis confirmation)"
 msgstr "  --unban-cdn                  lift the bans of Cloudflare addresses (preview, then confirmation)"
 
@@ -2573,8 +2576,20 @@ msgstr " d (BAN_DAYS_HOSTING), access provider "
 msgid " j (BAN_DAYS_ISP), inconnue "
 msgstr " d (BAN_DAYS_ISP), unknown "
 
-msgid " j (BAN_DAYS_OTHER) ; 0 = sans expiration."
-msgstr " d (BAN_DAYS_OTHER); 0 = no expiry."
+msgid " j (BAN_DAYS_OTHER), VPN "
+msgstr " d (BAN_DAYS_OTHER), VPN "
+
+msgid " j (BAN_DAYS_VPN) ; 0 = sans expiration."
+msgstr " d (BAN_DAYS_VPN); 0 = no expiry."
+
+msgid "Durée du bannissement en jours (Entrée accepte la proposition ; 0 = sans expiration) :"
+msgstr "Duration of the ban in days (Enter accepts the proposal; 0 = no expiry):"
+
+msgid "Un nombre de jours entre 0 et 36500 est attendu."
+msgstr "A number of days between 0 and 36500 is expected."
+
+msgid "relais : "
+msgstr "relay: "
 
 msgid "Aucun bannissement manuel en place."
 msgstr "No manual ban in place."

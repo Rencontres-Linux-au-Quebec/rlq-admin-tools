@@ -1243,14 +1243,14 @@ class ChkNginxLogs(EnvTest):
                     pass
                 self._burst_aws()
                 text, _ = self.run_pty(["bash", self.prog, "prod", "--history-active"],
-                                       [(b"maintenant ? [o/N]", b"n" + effacement + b"o\n", 0.2), (b"> ", b"\n", 0.3)])
+                                       [(b"maintenant ? [o/N]", b"n" + effacement + b"o\n", 0.2), (b"en jours (Entr", b"\n", 0.3), (b"Justification (enregistr", b"\n", 0.3)])
                 self.assertIn("Règle iptables ajoutée", text, "réponse « n », effacée, puis « o » : doit bannir")
 
     @unittest.skipUnless(os.geteuid() == 0, "la question de bannissement exige root")
     def test_reponse_tapee_lentement_acceptee(self):
         """1.26 : « $? » après un « if » sans « else » valait 0 — une réponse tapée en plus d'1 s était ignorée."""
         self._burst_aws()
-        text, _ = self.run_pty(["bash", self.prog, "prod", "--history-active"], [(b"maintenant ? [o/N]", b"o\n", 1.5), (b"> ", b"\n", 0.3)])
+        text, _ = self.run_pty(["bash", self.prog, "prod", "--history-active"], [(b"maintenant ? [o/N]", b"o\n", 1.5), (b"en jours (Entr", b"\n", 0.3), (b"Justification (enregistr", b"\n", 0.3)])
         self.assertIn("Règle iptables ajoutée", text)
         self.assertIn("11.22.62.38", open(os.path.join(self.d, "rules")).read())
 
@@ -1698,6 +1698,90 @@ TC_RDAP = ('{"name": "TC-DATACENTER-LIMITED", "country": "HK", "port43": "whois.
 GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 
 
+class DureeBannissementVpn(ChkNginxLogs):
+    """2.185: a VPN, Tor or relay exit is shared by many people: BAN_DAYS_VPN (7 days), and the number of days asked on a terminal.
+    Case of 85.203.15.130 (BigBlueButton, 2026-12-21): "VPN Consumer Frankfurt, Germany" was banned for 365 days (origin unknown)."""
+    VPN, TOR = "11.203.15.130", "11.66.6.6"
+
+    def setUp(self):
+        super().setUp()
+        self.mock("iptables", f'F={self.d}/rules; touch $F; o=$1; shift; case $o in -C) grep -qxF "$*" $F;; '
+                              f'-I) echo "$*" >> $F;; -D) grep -vxF "$*" $F > $F.t; mv $F.t $F;; -S) sed "s/^/-A /" $F;; esac')
+        rdap = ('{"name":"FRANKFURT-AM-MAIN-DE-11-203-15-0","country":"DE","entities":[{"roles":["registrant"],'
+                '"vcardArray":["vcard",[["fn",{},"text","VPN Consumer Frankfurt, Germany"]]]}]}')
+        tor = "\\n".join(["11.200.0.%d" % i for i in range(1, 12)] + [self.TOR])
+        self.mock("curl", 'for a in "$@"; do case "$a" in\n'
+                          f'  *rdap.org/ip/{self.VPN}) echo \'{rdap}\'; exit 0;;\n'
+                          f'  *torbulkexitlist) printf "{tor}\\n"; exit 0;;\n'
+                          'esac; done; exit 1')
+        self.env["NGINX_TOOLS_IP_CACHE"] = self.path("cache-ip", "x")[:-2]
+        self.env["NGINX_TOOLS_TOR_CACHE"] = os.path.join(self.d, "tor-exits.txt")
+        self.env["NGINX_LOG_AUDIT_CRON_DIR"] = self.path("cron.d", "x")[:-2]
+        os.makedirs(self.env["NGINX_LOG_AUDIT_CRON_DIR"], exist_ok=True)
+
+    def echeance(self, ip):
+        with open(os.path.join(self.env["NGINX_LOG_AUDIT_STATE_DIR"], "bans.tsv"), encoding="utf-8") as f:
+            return [l.rstrip("\n").split("\t") for l in f if l.split("\t")[1:3] == ["banni", ip]][-1][5]
+
+    @staticmethod
+    def dans(jours):
+        import datetime
+        return (datetime.datetime.now() + datetime.timedelta(days=jours)).strftime("%Y-%m-%d")
+
+    @unittest.skipUnless(os.geteuid() == 0, "--ban exige root")
+    def test_vpn_et_tor_sept_jours_par_defaut(self):
+        for ip, texte in ((self.VPN, "Provenance : VPN : VPN Consumer Frankfurt, Germany."), (self.TOR, "Provenance : sortie Tor.")):
+            with self.subTest(ip=ip):
+                self._preuves_sqli(ip)
+                rc, out, err = self.run_cmd(["bash", self.prog, "--ban", ip, "--yes"])
+                self.assertEqual(rc, 0, out + err)
+                self.assertIn("(7 jours, BAN_DAYS_VPN)", out)
+                self.assertIn(texte, out)
+                self.assertNotIn("Durée du bannissement en jours", out)          # --yes: no question
+                self.assertTrue(self.echeance(ip).startswith(self.dans(7)))
+
+    @unittest.skipUnless(os.geteuid() == 0, "--ban exige root")
+    def test_ban_days_vpn_option(self):
+        self._preuves_sqli(self.VPN)
+        rc, out, err = self.run_cmd(["bash", self.prog, "--ban", self.VPN, "--yes", "--ban-days-vpn", "2"])
+        self.assertEqual(rc, 0, out + err)
+        self.assertTrue(self.echeance(self.VPN).startswith(self.dans(2)))
+        rc, _, err = self.run_cmd(["bash", self.prog, "--ban", self.VPN, "--yes", "--ban-days-vpn", "x"])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("--ban-days-vpn attend un nombre de jours", err)
+
+    def test_enquete_annonce_la_duree_vpn(self):
+        self._preuves_sqli(self.VPN)
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", self.VPN, "--no-prompt"])
+        self.assertIn("durée : 7 jours (BAN_DAYS_VPN) ; VPN : VPN Consumer Frankfurt, Germany", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--ban exige root")
+    def test_nombre_de_jours_demande_dans_un_terminal(self):
+        """The default is on the line (readline): Ctrl-U clears it. An invalid number is asked again; Enter keeps the default; 0 = no expiry."""
+        self._preuves_sqli(self.VPN)
+        question = b"en jours (Entr"
+        for reponses, attendu in (([(question, b"\x153\n", 0.3)], self.dans(3)),
+                                  ([(question, b"\x15abc\n", 0.3), (b"est attendu.", b"\x1512\n", 0.3)], self.dans(12)),
+                                  ([(question, b"\n", 0.3)], self.dans(7)),
+                                  ([(question, b"\x150\n", 0.3)], "jamais")):
+            with self.subTest(attendu=attendu):
+                if os.path.exists(os.path.join(self.d, "rules")):
+                    os.remove(os.path.join(self.d, "rules"))
+                texte, envoyees = self.run_pty(["bash", self.prog, "--ban", self.VPN],
+                                               [(b"Confirmer le bannissement", b"o\n", 0.3)] + reponses + [(b"Justification du bannissement", b"\n", 0.3)])
+                self.assertEqual(envoyees, 2 + len(reponses), texte[-1500:])
+                self.assertIn("Règle iptables ajoutée", texte)
+                self.assertTrue(self.echeance(self.VPN).startswith(attendu), self.echeance(self.VPN))
+
+    @unittest.skipUnless(os.geteuid() == 0, "--ban exige root")
+    def test_ban_days_donne_pas_de_question(self):
+        self._preuves_sqli(self.VPN)
+        texte, _ = self.run_pty(["bash", self.prog, "--ban", self.VPN, "--ban-days", "4"],
+                                [(b"Confirmer le bannissement", b"o\n", 0.3), (b"Justification du bannissement", b"\n", 0.3)])
+        self.assertNotIn("Durée du bannissement en jours", texte)
+        self.assertTrue(self.echeance(self.VPN).startswith(self.dans(4)))
+
+
 class ChkNginxLogs278(ChkNginxLogs):
     """2.75 à 2.78 : type d'adresse (VPN, Tor, hébergeur, apps/_vpn.py), nom du réseau quand l'organisation RDAP ne dit rien (« Admin »), verdict et
     recommandation de --investigate, plusieurs adresses avec synthèse."""
@@ -2036,7 +2120,7 @@ class ChkNginxLogs2174Complet(ChkNginxLogs):
         self.assertRegex(couleur, r"Commande : \033\[")
 
 
-for _classe in (ChkNginxLogs272, ChkNginxLogs273, ChkNginxLogs274, ChkNginxLogs278, ChkNginxLogs279, ChkNginxLogs282, ChkNginxLogs285, ChkNginxLogs2174Complet):
+for _classe in (ChkNginxLogs272, ChkNginxLogs273, ChkNginxLogs274, DureeBannissementVpn, ChkNginxLogs278, ChkNginxLogs279, ChkNginxLogs282, ChkNginxLogs285, ChkNginxLogs2174Complet):
     for _nom in [n for n in vars(ChkNginxLogs) if n.startswith("test")]:
         setattr(_classe, _nom, None)                                      # same fixtures as ChkNginxLogs, without running its tests twice
 for _nom in [n for n in vars(ChkNginxLogs278) if n.startswith("test")]:

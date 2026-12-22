@@ -14,7 +14,7 @@
 #
 # Usage : nginx-log-audit.sh [dev|lab|prod] [-v|--verbose] [--ip ADRESSE] [--history-active] [--history-all] [--stats] [--last HEURES]
 #                            [--details] [--fail2ban] [--ban IP [--yes] [--reason TEXT]] [--unban IP] [--ban-history] [--investigate IP [IP...]] [--evidence IP]
-#                            [--ban-days N] [--ban-days-hosting N] [--ban-days-isp N] [--ban-days-other N] [--unban-expired]
+#                            [--ban-days N] [--ban-days-hosting N] [--ban-days-isp N] [--ban-days-other N] [--ban-days-vpn N] [--unban-expired]
 #                            [--unban-check] [--unban-cdn] [--unban-recommended] [--ban-threshold N] [--bloc-env-min N] [--page-burst N] [--parallel-threshold N] [--no-prompt] [--version]
 #                            [--changelog]
 #   - [dev|lab|prod]  : optional, auto-detected from the files present in /var/log/nginx/.
@@ -51,7 +51,8 @@
 #   - --ban-days N    : (2.73) duration in days of THIS ban, whatever the origin of the address (0 = no expiry). Without it, the duration
 #                        depends on the origin: --ban-days-hosting (BAN_DAYS_HOSTING, default 30: hosting provider, cloud), --ban-days-isp
 #                        (BAN_DAYS_ISP, default 90: access provider, address reassigned more often), --ban-days-other (BAN_DAYS_OTHER, default
-#                        365: origin unknown). The expiry date is written in bans.tsv (columns 6 and 7: expiry, origin).
+#                        365: origin unknown), --ban-days-vpn (BAN_DAYS_VPN, default 7: VPN, Tor or relay exit, shared by many people).
+#                        On a terminal, --ban also asks for the number of days (2.185; Enter = the default). The expiry date is written in bans.tsv (columns 6 and 7: expiry, origin).
 #   - --repair-bans   : (2.175) does each ban really block? Order of the ufw rules, bans of fail2ban without a firewall rule; repairs after
 #                        a confirmation (--yes: none). Called by nginx-hardening.sh; the order is also checked by --ban and --unban-expired.
 #   - --unban-expired : (2.73) lifts the manual bans whose expiry date has passed (preview, then one question; --yes: none). A ban
@@ -156,7 +157,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.184.20261221.083525"
+readonly SCRIPT_VERSION="2.185.20261221.192414"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -241,6 +242,7 @@ BAN_DAYS=""              # 2.73 --ban-days N: duration of THIS ban (any origin);
 BAN_DAYS_HOSTING=30      # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING); 2.129: 30 days (was 365)
 BAN_DAYS_ISP=90          # 2.73 access provider: addresses reassigned to other customers more often (BAN_DAYS_ISP)
 BAN_DAYS_OTHER=365       # 2.73 origin unknown (BAN_DAYS_OTHER)
+BAN_DAYS_VPN=7           # 2.185 VPN, Tor or relay exit: shared by many people, left quickly by the attacker (BAN_DAYS_VPN)
 # Set by investigate_and_propose: ENQUETE_INCOHERENTE=1 when the address changed during the investigation (no verdict then);
 # SIGNE_FORT=1 when a strong sign of hostility was found (sensitive files, errors, fake search engine, catch-all).
 ENQUETE_INCOHERENTE=0
@@ -286,7 +288,7 @@ fi
 # --export-bans writes a LIST of addresses meant to be redirected into a file then re-imported: the version goes to the error output.
 case " $* " in *" --version "*) ;; *" --export-bans "*) echo "nginx-log-audit.sh v$SCRIPT_VERSION" >&2 ;; *) echo "nginx-log-audit.sh v$SCRIPT_VERSION" ;; esac
 # Configuration (/etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf; -c/--config: this file ONLY): default values of the options, the command line wins.
-# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_THRESHOLD, BLOC_ENV_MIN, F2B_REPEAT_BANS, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
+# Keys: APP, BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_DAYS_VPN, BAN_THRESHOLD, BLOC_ENV_MIN, F2B_REPEAT_BANS, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE.
 if declare -F config_lire >/dev/null; then
     config_lire nginx-log-audit "$@"
     config_defaut ACCOUNT_FORM_POSTS ACCOUNT_FORM_POSTS --account-form-posts nombre
@@ -294,6 +296,7 @@ if declare -F config_lire >/dev/null; then
     config_defaut BAN_DAYS_HOSTING BAN_DAYS_HOSTING --ban-days-hosting nombre
     config_defaut BAN_DAYS_ISP BAN_DAYS_ISP --ban-days-isp nombre
     config_defaut BAN_DAYS_OTHER BAN_DAYS_OTHER --ban-days-other nombre
+    config_defaut BAN_DAYS_VPN BAN_DAYS_VPN --ban-days-vpn nombre
     config_defaut BAN_THRESHOLD BAN_THRESHOLD --ban-threshold nombre
     config_defaut BLOC_ENV_MIN BLOC_ENV_MIN --bloc-env-min nombre
     config_defaut NO_PROMPT NO_PROMPT --no-prompt booleen
@@ -381,6 +384,7 @@ while [[ $# -gt 0 ]]; do
         --ban-days-hosting) BAN_DAYS_HOSTING="${2:-}"; shift 2 ;;
         --ban-days-isp) BAN_DAYS_ISP="${2:-}"; shift 2 ;;
         --ban-days-other) BAN_DAYS_OTHER="${2:-}"; shift 2 ;;
+        --ban-days-vpn) BAN_DAYS_VPN="${2:-}"; shift 2 ;;
         --export-bans) if [[ -n "${2:-}" && "${2:0:2}" != "--" ]]; then EXPORT_BANS="$2"; shift 2; else EXPORT_BANS="-"; shift; fi ;;
         --import-bans) IMPORT_BANS="${2:-}"; shift 2 ;;
         -c|--config) shift 2 ;;                # lus avant (apps/_i18n.sh : config_lire)
@@ -436,6 +440,7 @@ Options (par ordre alphabétique) :
   --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)
   --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
   --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
+  --ban-days-vpn N             durée d'un bannissement d'une sortie de VPN, de Tor ou d'un relais, en jours (défaut : 7 ; 0 : sans expiration)
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
   --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
@@ -575,7 +580,7 @@ if ! [[ "$F2B_REPEAT_BANS" =~ ^[0-9]+$ ]]; then          # 2.140: 0 = recidivism
     echo "ERREUR: --f2b-repeat-bans attend un entier >= 0 (reçu: '$F2B_REPEAT_BANS')" >&2
     exit 1
 fi
-for pair in "BAN_DAYS:--ban-days" "BAN_DAYS_HOSTING:--ban-days-hosting" "BAN_DAYS_ISP:--ban-days-isp" "BAN_DAYS_OTHER:--ban-days-other"; do
+for pair in "BAN_DAYS:--ban-days" "BAN_DAYS_HOSTING:--ban-days-hosting" "BAN_DAYS_ISP:--ban-days-isp" "BAN_DAYS_OTHER:--ban-days-other" "BAN_DAYS_VPN:--ban-days-vpn"; do
     var="${pair%%:*}"; opt="${pair##*:}"
     if [[ -n "${!var}" ]] && ! [[ "${!var}" =~ ^[0-9]+$ && "${!var}" -le 36500 ]]; then        # 2.73: 0 = no expiry; 100 years at most
         echo "ERREUR: $opt attend un nombre de jours entre 0 et 36500 (reçu: '${!var}')" >&2
@@ -1226,11 +1231,19 @@ note_gate_refusal() {
 # The duration depends on the origin of the address, decided by provenance_ip; the expiry is written in bans.tsv; --unban-expired lifts it.
 # Reverse DNS of an access provider's customer line (words of the trade, or the address itself written in the name).
 ISP_PTR_RE='(^|[.-])(dyn|dynamic|dhcp|dsl|adsl|vdsl|xdsl|cable|pool|ppp|pppoe|ftth|fttx|fibre|fiber|broadband|cust|customer|client|clients|res|resi|residential|home|subscriber|cpe|wireless|mobile|lte|cgnat)([0-9.-]|$)'
-# provenance_ip IP: sets PROV_TYPE ("hebergeur", "acces" or "inconnue") and PROV_TEXTE (shown and written in bans.tsv). Reverse DNS first, then
+# provenance_ip IP: sets PROV_TYPE ("vpn", "hebergeur", "acces" or "inconnue") and PROV_TEXTE (shown and written in bans.tsv). Reverse DNS first, then
 # the owner of the block (RDAP, reseau_lire) for a hosting provider. Never an error; without network, "inconnue".
 provenance_ip() {
     local ip="$1" ptr="" a b c d
     PROV_TYPE="inconnue"; PROV_TEXTE="provenance inconnue"
+    # 2.185: VPN, Tor or relay exit FIRST (most of them are in a data center): the address is shared by many people, so the ban is short.
+    reseau_lire "$ip" || true
+    vpn_lire "$ip"
+    case "$VPN_TYPE" in
+        VPN)   PROV_TYPE="vpn"; PROV_TEXTE="VPN : ${VPN_NOM:-$RESEAU_LABEL}"; return 0 ;;
+        Tor)   PROV_TYPE="vpn"; PROV_TEXTE="sortie Tor"; return 0 ;;
+        Relay) PROV_TYPE="vpn"; PROV_TEXTE="relais : ${VPN_NOM:-$RESEAU_LABEL}"; return 0 ;;
+    esac
     ptr=$(run timeout --foreground 3 host "$ip" 2>/dev/null | awk '/pointer/{print $NF}' | sed 's/\.$//' | head -1) || ptr=""
     [[ -n "$ptr" ]] || ptr=$(run timeout --foreground 3 getent hosts "$ip" 2>/dev/null | awk '{print $2}' | head -1) || ptr=""
     if [[ -n "$ptr" ]] && printf '%s' "$ptr" | grep_q -iE "$CLOUD_PTR_RE"; then
@@ -1254,13 +1267,14 @@ duree_ban_jours() {
     case "$1" in
         hebergeur) echo "$BAN_DAYS_HOSTING" ;;
         acces) echo "$BAN_DAYS_ISP" ;;
+        vpn) echo "$BAN_DAYS_VPN" ;;
         *) echo "$BAN_DAYS_OTHER" ;;
     esac
 }
 # cle_duree TYPE: the configuration key that gives that duration (shown next to the expiry date).
 cle_duree() {
     if [[ -n "$BAN_DAYS" ]]; then echo "--ban-days"; return 0; fi
-    case "$1" in hebergeur) echo "BAN_DAYS_HOSTING" ;; acces) echo "BAN_DAYS_ISP" ;; *) echo "BAN_DAYS_OTHER" ;; esac
+    case "$1" in hebergeur) echo "BAN_DAYS_HOSTING" ;; acces) echo "BAN_DAYS_ISP" ;; vpn) echo "BAN_DAYS_VPN" ;; *) echo "BAN_DAYS_OTHER" ;; esac
 }
 # echeance_calcul START DAYS: "YYYY-MM-DD HH:MM" (local time), or "jamais" for 0 days; empty when START is unreadable.
 echeance_calcul() {
@@ -1291,8 +1305,8 @@ cron_echeances_installer() {
     local dossier="${NGINX_LOG_AUDIT_CRON_DIR:-/etc/cron.d}" cron contenu
     cron="$dossier/nginx-log-audit-expiry"
     [[ "$EUID" -eq 0 && -d "$dossier" ]] || return 0
-    (( BAN_DAYS_HOSTING + BAN_DAYS_ISP + BAN_DAYS_OTHER > 0 )) || return 0
-    contenu="# nginx-log-audit.sh $SCRIPT_VERSION: lifts every day the manual bans whose expiry date has passed (BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER).
+    (( BAN_DAYS_HOSTING + BAN_DAYS_ISP + BAN_DAYS_OTHER + BAN_DAYS_VPN > 0 )) || return 0
+    contenu="# nginx-log-audit.sh $SCRIPT_VERSION: lifts every day the manual bans whose expiry date has passed (BAN_DAYS_HOSTING, BAN_DAYS_ISP, BAN_DAYS_OTHER, BAN_DAYS_VPN).
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 23 4 * * * root bash $SELF_PATH --unban-expired --yes --no-prompt >> /var/log/nginx-log-audit-expiry.log 2>&1"
@@ -1329,6 +1343,22 @@ demander_texte() {
     rm -f "$tmp"
     if (( rc != 0 )); then reponse="$defaut"; echo >/dev/tty; fi
     printf '%s' "$reponse"
+}
+# demander_duree INDENT DEFAULT (2.185): number of days of this ban, asked on a terminal (Enter = DEFAULT, 0 = no expiry); the reply is in
+# DUREE_CHOISIE. Asks again until it is a number from 0 to 36500; without a terminal, or on Ctrl+C, the default. The text goes through
+# echo (translated), only "> " is written on /dev/tty.
+demander_duree() {
+    local indent="$1" defaut="$2" reponse
+    DUREE_CHOISIE="$defaut"
+    [[ -t 0 ]] || return 0
+    echo "${indent}Durée du bannissement en jours (Entrée accepte la proposition ; 0 = sans expiration) :"
+    while true; do
+        reponse=$(demander_texte "${indent}> " "$defaut")
+        reponse="${reponse//[[:space:]]/}"
+        [[ -n "$reponse" ]] || reponse="$defaut"
+        if [[ "$reponse" =~ ^[0-9]{1,5}$ ]] && (( 10#$reponse <= 36500 )); then DUREE_CHOISIE=$(( 10#$reponse )); return 0; fi
+        echo "${indent}Un nombre de jours entre 0 et 36500 est attendu."
+    done
 }
 # Raison d'un bannissement par un jail fail2ban (ceux de nginx-hardening.sh et les jails courants), pour --investigate.
 raison_jail() {
@@ -2277,6 +2307,15 @@ if [[ -n "$BAN_IP" ]]; then
     if [[ "$ASSUME_YES" != "1" && "$BAN_OVERRIDE" != "1" ]]; then
         echo
         if ! demander_oui "Confirmer le bannissement de $BAN_IP ? [o/N] "; then echo "Annulé."; exit 0; fi
+    fi
+    # 2.185: the number of days can be changed here; not asked with --ban-days (already chosen) or --yes.
+    if [[ "$ASSUME_YES" != "1" && -z "$BAN_DAYS" ]]; then
+        echo
+        demander_duree "" "$BAN_JOURS"
+        if [[ "$DUREE_CHOISIE" != "$BAN_JOURS" ]]; then
+            BAN_JOURS="$DUREE_CHOISIE"
+            BAN_ECHEANCE=$(echeance_calcul "$(date '+%Y-%m-%d %H:%M')" "$BAN_JOURS")
+        fi
     fi
     # Justification (2.40), recorded with the date and time in the ban log (--investigate, --unban-check and
     # --ban-history l'affichent) : au clavier (proposition modifiable : --reason, sinon les preuves), --reason avec --yes, sinon automatique.
@@ -3974,10 +4013,12 @@ confirm_and_ban() {
         # lecture du journal etant deja enregistree a ce stade.
         if demander_oui "      Bannir $ip maintenant ? [o/N] "; then
             local justif
+            provenance_ip "$ip"
+            demander_duree "      " "$(duree_ban_jours "$PROV_TYPE")"          # 2.185
             echo "      Justification (enregistrée avec la date et l'heure ; Entrée accepte la proposition) :"
             justif=$(demander_texte "      > " "${PROP_RAISON:-}")
             echo
-            relancer_action --ban "$ip" --yes --reason "${justif:-${PROP_RAISON:-}}"
+            relancer_action --ban "$ip" --yes --ban-days "$DUREE_CHOISIE" --reason "${justif:-${PROP_RAISON:-}}"
         elif [[ "$DEMANDER_INTERROMPU" == "1" ]]; then
             echo "      (Ctrl-C : non banni, le rapport continue — plus tard : nginx-log-audit.sh --investigate $ip)"
         else
@@ -4536,7 +4577,7 @@ if [[ "$DO_UNBAN_EXPIRED" == "1" ]]; then
     echo "=============================================================="
     echo " BANNISSEMENTS MANUELS ÉCHUS (échéance passée)"
     echo "=============================================================="
-    echo "Durées : hébergeur $BAN_DAYS_HOSTING j (BAN_DAYS_HOSTING), fournisseur d'accès $BAN_DAYS_ISP j (BAN_DAYS_ISP), inconnue $BAN_DAYS_OTHER j (BAN_DAYS_OTHER) ; 0 = sans expiration."
+    echo "Durées : hébergeur $BAN_DAYS_HOSTING j (BAN_DAYS_HOSTING), fournisseur d'accès $BAN_DAYS_ISP j (BAN_DAYS_ISP), inconnue $BAN_DAYS_OTHER j (BAN_DAYS_OTHER), VPN $BAN_DAYS_VPN j (BAN_DAYS_VPN) ; 0 = sans expiration."
     mapfile -t EXP_BANS < <(list_manual_bans)
     if (( ${#EXP_BANS[@]} == 0 )); then
         echo "${C_GREEN}Aucun bannissement manuel en place.${C_RESET}"

@@ -9,6 +9,7 @@ _arguments -s \
   '--ban-days-hosting[length of a ban of a hosting or cloud address, in days (default - 30; 0 - no expiry)]:N:' \
   '--ban-days-isp[duration of a ban of an access provider address, in days (default - 90; 0 - no expiry)]:N:' \
   '--ban-days-other[duration of a ban of an address of unknown origin, in days (default - 365; 0 - no expiry)]:N:' \
+  '--ban-days-vpn[duration of a ban of a VPN, Tor or relay exit, in days (default - 7; 0 - no expiry)]:N:' \
   '--ban-history[journal of the bans and lifts, manual and automatic (fail2ban) - date, time, justification, origin (read-only)]' \
   '--ban-sqli[ban the addresses that sent an SQL injection in the access log (list and confirmation asked, unless --yes)]' \
   '--ban-threshold[number of clues from which a ban is suggested (default - 3)]:N:' \

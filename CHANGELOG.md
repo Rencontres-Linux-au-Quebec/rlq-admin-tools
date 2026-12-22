@@ -12785,6 +12785,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.185.20261221.192414 - Short bans for VPN, Tor and relay exits, number of days asked when banning
+
+- Title: a VPN, Tor or relay exit is banned for 7 days by default (BAN_DAYS_VPN), and --ban asks for the number of days on a terminal.
+- Reason for the request: on the BigBlueButton server, the investigation of 85.203.15.130 (2026-12-21, "VPN Consumer Frankfurt, Germany") recognized a VPN but proposed a ban of 365 days (origin unknown), on an address shared by all the customers of that VPN. The administrator asked for a duration of its own for the VPN, and for a way to give the number of days with a default for each origin.
+- Detail of the changes: nginx-log-audit.sh: new key BAN_DAYS_VPN and option --ban-days-vpn (default 7, 0 = no expiry); provenance_ip() reads the kind of address (vpn_lire(), apps/_vpn.py) first and gives the origin "vpn"; duree_ban_jours(), cle_duree(), the daily cron of the expired bans and the "Durations" line of --unban-expired know it; new demander_duree(): after the confirmation of --ban and of the question "Ban now?" of the report, the number of days is asked with the default of the origin already on the line. Templates, documentation (fr, en), completions, translations, doc/conf-history. nginx-tools-tests/test_nginx_log_audit.py: class DureeBannissementVpn (5 tests); two tests of the report question also answer the new question.
+- Bugs fixed: symptom: 365 days proposed for a VPN exit. Diagnosis: provenance_ip() knew only hosting provider, access provider and unknown. Fix: the origin "vpn", checked before the hosting provider, because most VPN exits are in a data center.
+- Safeguards and edge cases: the question is not asked with --ban-days, --yes or without a terminal, so fail2ban (--ban-days 1) and the scripts do not change; a reply that is not a number from 0 to 36500 is asked again; Enter or Ctrl+C at this question keeps the default; the score and the decision to ban do not change; bans already recorded keep their expiry date.
+- Checks performed: see the pull request.
+- Action required from the user: none. To choose another default: BAN_DAYS_VPN=N in /etc/default/nginx-log-audit.conf.
+
 ### 2.184.20261221.083525 - YunoHost: attacks on the default server, shell commands in the URL, --evidence with the profile
 
 - Reason: request of 2026-12-21: on the YunoHost server, --investigate and --evidence found nothing for addresses that the log summary showed as attackers (188.166.120.67: 539 requests, 103.213.112.160, 176.226.255.248).

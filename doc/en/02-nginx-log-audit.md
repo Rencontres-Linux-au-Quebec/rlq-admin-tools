@@ -84,11 +84,12 @@ A firewall ban is no longer permanent: an address changes hands over time (a clo
 
 | Origin | Recognized by | Key (option) | Default |
 |---|---|---|---|
+| VPN, Tor, relay (checked first) | owner of the block (RDAP) or official list of the Tor exits | `BAN_DAYS_VPN` (`--ban-days-vpn`) | 7 days |
 | hosting provider, cloud | reverse DNS (AWS, OVH, Vultr...) or owner of the block (RDAP) | `BAN_DAYS_HOSTING` (`--ban-days-hosting`) | 30 days |
 | access provider | reverse DNS of a subscriber line (dsl, cable, pool, dyn..., or the address written in the name) | `BAN_DAYS_ISP` (`--ban-days-isp`) | 90 days |
 | unknown | neither | `BAN_DAYS_OTHER` (`--ban-days-other`) | 365 days |
 
-`0` = no expiry. `--ban IP --ban-days N` sets the duration of that ban only, whatever the origin. The expiry date and the origin are written in `bans.tsv` (columns 6 and 7) and shown by `--investigate` and `--ban-history`.
+`0` = no expiry. `--ban IP --ban-days N` sets the duration of that ban only, whatever the origin. On a terminal, without `--ban-days` or `--yes`, `--ban IP` asks for the number of days after the confirmation and proposes the default of the origin (Enter accepts it). The expiry date and the origin are written in `bans.tsv` (columns 6 and 7) and shown by `--investigate` and `--ban-history`.
 
 `--unban-expired` (root) shows each manual ban with its date, its expiry date and the decision, then asks once (`--yes`: no question) and lifts those whose expiry date has passed, through `--unban` (journal and persistent rules updated). A ban recorded before version 2.73 gets an expiry date computed from its ban date, written once in the journal. A rule absent from the journal (set by hand) has no known date: it stays in place; `--ban IP --reason TEXT` sets its expiry from today.
 
@@ -112,6 +113,7 @@ Options (in alphabetical order):
   --ban-days-hosting N         length of a ban of a hosting or cloud address, in days (default: 30; 0: no expiry)
   --ban-days-isp N             duration of a ban of an access provider address, in days (default: 90; 0: no expiry)
   --ban-days-other N           duration of a ban of an address of unknown origin, in days (default: 365; 0: no expiry)
+  --ban-days-vpn N             duration of a ban of a VPN, Tor or relay exit, in days (default: 7; 0: no expiry)
   --ban-history                journal of the bans and lifts, manual and automatic (fail2ban): date, time, justification, origin (read-only)
   --ban-sqli                   ban the addresses that sent an SQL injection in the access log (list and confirmation asked, unless --yes)
   --ban-threshold N            number of clues from which a ban is suggested (default: 3)
