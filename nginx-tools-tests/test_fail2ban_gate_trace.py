@@ -74,14 +74,47 @@ class GateTrace(EnvTest):
         self.kill_like_fail2ban("manual reason")
         self.assertEqual(self.refusals(), [])
 
-    def test_lock_busy_is_recorded(self):
+    def scan(self):
+        """95 requests refused by nginx in the last minutes: enough for a ban."""
+        stamp = time.strftime("%d/%b/%Y:%H:", time.localtime(time.time() - 3600))
+        with open(os.path.join(self.logs, "blocked-probes.log"), "w") as f:
+            f.writelines(f'{IP} - - [{stamp}{i // 60:02d}:{i % 60:02d} -0500] "GET /x{i}.php HTTP/1.1" 404 146 "-" "-" host="www.example.org"\n' for i in range(95))
+
+    def test_report_running_does_not_stop_the_gate(self):
+        """2.187: on 2026-12-21, five addresses were not blocked: the gate waited for the lock of the hourly report, then gave up."""
+        self.scan()
         with open(os.path.join(self.locks, "nginx-log-audit.lock"), "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            rc, _, _ = self.run_cmd(self.command(), {"NGINX_TOOLS_LOCK_WAIT": "1"})
+            rc, out, err = self.run_cmd(self.command(), {"NGINX_TOOLS_LOCK_WAIT": "1"})
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertIn(f"INPUT -s {IP} -j DROP", open(self.rules).read())
+        self.assertEqual(self.refusals(), [])
+
+    def test_manual_ban_still_waits_for_the_report(self):
+        with open(os.path.join(self.locks, "nginx-log-audit.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            rc, _, _ = self.run_cmd(self.command("manual reason"), {"NGINX_TOOLS_LOCK_WAIT": "1"})
+        self.assertEqual(rc, 75)
+
+    def test_firewall_lock_busy_is_recorded(self):
+        self.scan()
+        with open(os.path.join(self.locks, "nginx-log-audit-firewall.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            rc, _, _ = self.run_cmd(self.command(), {"NGINX_TOOLS_FIREWALL_LOCK_WAIT": "1"})
         self.assertEqual(rc, 75)
         lines = self.refusals()
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("contrôle en échec (code 75)", lines[0][3])
+
+    def test_two_jails_at_the_same_time_one_rule(self):
+        self.scan()
+        runs = [subprocess.Popen(self.command(f"fail2ban nginx-{jail}"), env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL) for jail in ("blocked-probes", "badrequests", "catchall")]
+        self.assertEqual([p.wait(120) for p in runs], [0, 0, 0])
+        self.assertEqual(open(self.rules).read().count(f"INPUT -s {IP} -j DROP"), 1)
+        with open(os.path.join(self.state, "bans.tsv"), encoding="utf-8") as f:
+            self.assertEqual(sum("\tbanni\t" in line for line in f), 1)
+        self.assertEqual(self.refusals(), [])
 
     def test_ordinary_refusal_is_recorded_once(self):
         rc, _, _ = self.run_cmd(self.command())
