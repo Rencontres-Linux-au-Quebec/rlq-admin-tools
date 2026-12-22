@@ -9119,6 +9119,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-update-module.sh
 
+### 2.28.20261221.223117 - Older versions of a module: question to delete their .zip archives
+
+- Title: when several versions of a module are present as .zip archives, the program offers to delete the older ones.
+- Reason for the request: the administrator asked that, when there are several versions of an Odoo module, the program ask whether to delete the oldest ones (with a confirmation).
+- Changes: new functions comparer_archives (reads the manifests without extracting), proposer_anciennes_archives (list and question at the start) and supprimer_anciennes_archives (deletion at the end); trouver_zip sets aside the older versions requested together (--zip *.zip) on a terminal and uses the most recent one. Files: odoo-update-module.sh, lang/odoo-update-module.en.po, doc/fr and doc/en 09-odoo-update-module.md, nginx-tools-tests/test_odoo_update_module.py. No new option or configuration key.
+- Bugs fixed: symptom: --zip *.zip with two versions of a module stopped the program on a terminal. Diagnosis: any module present in two archives was refused. Fix: the highest manifest version is used, the others are offered for deletion; without a terminal the refusal is unchanged.
+- Guards and edge cases: the default answer is no; nothing is deleted without a terminal, with --yes, with --dry-run, without an answer within 60 seconds, or when the update fails. Only the folder of the archives used is read. An archive is offered only when all its modules have a strictly higher numeric manifest version in the archive used (18.0.1.99 is older than 18.0.1.100); never offered: same version, unreadable version, other files at the root, a module found nowhere else, symbolic link. The archives are compared again just before the deletion. A more recent archive that is not used is reported.
+- Checks performed: bash -n, ShellCheck, 5 new tests test_2_28_*, test_i18n, test_conventions, test_docs. In the tests rm is simulated (its arguments are checked). test_odoo_update_module: 103 of 105 pass in the work session; test_erreurs_apres_le_demarrage_retour_arriere_automatique and test_site_occupe_attente_puis_mise_a_jour_quand_il_devient_calme need a real rm, which that session blocks, and fail there without this change too.
+- Action required from the user: none.
+
 ### 2.27.20261217.200934 - PostgreSQL check no longer fails at random
 
 - Title: the PostgreSQL process and the listening port are looked for with grep without -q.

@@ -1304,6 +1304,85 @@ while IFS='|' read -r n e v a m c; do printf '%s\n' "$n$SEP$e$SEP$v$SEP$a$SEP$m$
         self.assertIn("rlq_survey_report présent dans deux archives", out + err)
         self.assertFalse([l for l in self.appels() if l.startswith("odoo ")])        # nothing updated
 
+    # --- 2.28: older versions of the modules (.zip archives): question, deletion after a successful update ------------------------------------------
+    def lot_228(self):
+        """Dossier « lot » : 99, 100 et 101 (la plus récente par date ET par version), et des archives qui ne doivent jamais être proposées."""
+        lot = os.path.join(self.d, "lot 1")
+        os.makedirs(lot)
+        m = "rlq_survey_report"
+        c = {"v99": self.zip_modules(f"{m}.99.zip", ((m, "18.0.1.99.0"),), lot), "v100": self.zip_modules(f"{m}.100.zip", ((m, "18.0.1.100.0"),), lot),
+             "meme": self.zip_modules(f"{m}.101 (1).zip", ((m, "18.0.1.101.0"),), lot),
+             "mixte": self.zip_modules(f"{m}.mixte.zip", ((m, "18.0.1.5.0"), ("rlq_unique", "18.0.1.0.0")), lot),
+             "fichiers": self.zip_modules(f"{m}.fichiers.zip", ((m, "18.0.1.5.0"),), lot, extra=["notes.txt"]),
+             "inconnue": self.zip_modules(f"{m}.x.zip", ((m, "beta"),), lot), "autre": self.zip_modules("rlq_autre.1.zip", (("rlq_autre", "18.0.0.1"),), lot)}
+        lien = os.path.join(lot, f"{m}.lien.zip")
+        os.symlink(self.zip_modules("ailleurs.zip", ((m, "18.0.1.1.0"),)), lien)
+        c["lien"] = lien
+        for f in c.values():
+            os.utime(f, (1, 1))
+        self.faux_rm()
+        c["v101"] = self.zip_modules(f"{m}.101.zip", ((m, "18.0.1.101.0"),), lot)
+        return lot, c
+
+    def faux_rm(self):
+        self.write("rm.log", "")
+        self.mock("rm", 'printf "%s\\n" "$@" >> "$D/rm.log"')
+
+    def pty_228(self, reponse, *args):
+        q = [(b"mise \xc3\xa0 jour r\xc3\xa9ussie ? [o/N]", reponse, 0.2)] if reponse else []
+        q += [(b"Seuil :", b"\r", 0.1), (b"Pendant combien", b"\r", 0.1), (b"connect\xc3\xa9 est actif", b"\r", 0.1), (b"non connect\xc3\xa9s sont actifs", b"\r", 0.1)]
+        return self.run_pty(["bash", self.prog, "--lang", "fr", "--addons-dir", f"{self.odoo}/custom", *args], q, timeout=90)[0]
+
+    def effacees(self):
+        """Archives .zip passées à rm (simulé : note ses arguments, n'efface rien ; le test ne dépend donc pas du rm de la machine)."""
+        with open(os.path.join(self.d, "rm.log"), encoding="utf-8") as f:
+            return sorted(l for l in f.read().splitlines() if l.endswith(".zip"))
+
+    def test_2_28_anciennes_versions_effacees_apres_un_oui(self):
+        """2.28 : 99 < 100 < 101 (numérique) ; après « o », seules les versions strictement plus anciennes sont effacées, après la mise à jour."""
+        lot, c = self.lot_228()
+        out = self.pty_228(b"o\r", "--zip", lot)
+        self.assertIn("mise à jour terminée", out)
+        self.assertEqual(self.effacees(), sorted((c["v99"], c["v100"])), out)
+        self.assertLess(out.index("Décompression de"), out.index("archive plus ancienne effacée"))
+
+    def test_2_28_anciennes_versions_gardees_sans_un_oui(self):
+        """2.28 : Entrée (= non), --yes, --dry-run et l'absence de terminal : la liste est affichée, rien n'est effacé."""
+        lot, c = self.lot_228()
+        self.assertIn("archives conservées", self.pty_228(b"\r", "--zip", lot))
+        self.assertIn("archives conservées", self.pty_228(b"", "--zip", lot, "--yes"))
+        self.assertIn("rien n'est effacé", self.pty_228(b"", "--zip", lot, "--dry-run"))
+        rc, out, err = self.lancer("--zip", lot, "--addons-dir", f"{self.odoo}/custom")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("rlq_survey_report 18.0.1.99.0", out)
+        self.assertIn("archives conservées", out)
+        self.assertEqual(self.effacees(), [])
+
+    def test_2_28_anciennes_versions_gardees_si_la_mise_a_jour_echoue(self):
+        lot, c = self.lot_228()
+        self.write("odoo_code", "1")
+        out = self.pty_228(b"o\r", "--zip", lot, "--no-rollback")
+        self.assertIn("archives plus anciennes conservées : la mise à jour a échoué", out)
+        self.assertEqual(self.effacees(), [], out)
+
+    def test_2_28_plusieurs_versions_demandees_la_plus_recente_est_utilisee(self):
+        """2.28 : --zip avec deux versions du même module, sur un terminal : la plus récente est décompressée, l'autre est proposée à la suppression."""
+        a = self.zip_modules("a.zip", (("rlq_survey_report", "18.0.1.101.0"),))
+        b = self.zip_modules("b.zip", (("rlq_survey_report", "18.0.1.99.0"),))
+        self.faux_rm()
+        out = self.pty_228(b"o\r", "--zip", b, a)
+        self.assertIn("Décompression de a.zip", out)
+        self.assertNotIn("Décompression de b.zip", out)
+        self.assertEqual(self.effacees(), [b], out)
+
+    def test_2_28_version_plus_recente_non_utilisee_signalee(self):
+        """2.28 : l'archive choisie (la plus récente par date) n'a pas la version la plus haute : signalé, rien n'est proposé à la suppression."""
+        lot, c = self.lot_228()
+        rc, out, err = self.lancer("--zip", c["v99"], "--addons-dir", f"{self.odoo}/custom")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("archive plus récente dans le même dossier", out)
+        self.assertNotIn("Versions plus anciennes", out)
+
     def test_137_archive_indiquee_deux_fois_refusee_et_non_avec_autre_archive(self):
         a = self.zip_modules("a.zip", modules=(("rlq_survey_report", "18.0.1.101.0"),))
         rc, out, err = self.lancer("--zip", a, "--zip", a, "--addons-dir", f"{self.odoo}/custom")

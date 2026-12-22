@@ -44,6 +44,8 @@ sudo odoo-update-module.sh --remove-missing --yes # retire de la base les module
 
 - `--backup` lance d'abord `odoo-backup.sh` ; si la sauvegarde échoue, tout est annulé et rien n'est arrêté.
 - `--zip` accepte un fichier ou un dossier (la plus récente est prise). Plusieurs archives sont décompressées dans l'ordre ; un module ne peut être que dans une seule.
+- Plusieurs versions d'un même module : si le dossier de l'archive contient des versions plus anciennes, le programme les affiche et demande `[o/N]` s'il faut les effacer. Elles ne sont effacées qu'après une mise à jour réussie. Sans terminal, avec `--yes`, avec `--dry-run` ou sans réponse en 60 secondes, rien n'est effacé. Avec `--zip *.zip` sur un terminal, seule la version la plus récente de chaque module est utilisée ; sans terminal, deux versions du même module sont refusées.
+- Une archive n'est proposée que si tous ses modules existent en version strictement plus récente dans l'archive utilisée (version du manifeste, et non date du fichier).
 - Un Odoo lancé à la main arrête le programme, sauf avec `--force` (il est alors ignoré, pas arrêté).
 
 ## Retour arrière
@@ -191,7 +193,8 @@ Options (par ordre alphabétique) :
   --yes                        confirme --remove-missing sans question (sans terminal : obligatoire)
   --zip FILE                   archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; option répétable :
                                plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus
-                               récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser
+                               récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser ; s'il y a des versions plus anciennes des
+                               mêmes modules dans le dossier, propose de les effacer après une mise à jour réussie (question [o/N], jamais avec --yes)
 
 Configuration (/etc/default/odoo-update-module.conf, créée au premier lancement, PUIS ~/.odoo-update-module.conf s'il existe ; lue sans être
 exécutée ; la ligne de commande l'emporte sur les fichiers) :

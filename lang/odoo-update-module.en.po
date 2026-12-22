@@ -402,8 +402,11 @@ msgstr "  --zip FILE                   modules' .zip archive to unpack before th
 msgid "                               plusieurs archives, décompressées dans l'ordre ; un module ne peut être que dans une seule ; défaut : ZIP, sinon la plus"
 msgstr "                               several archives, unpacked in order; a module can be in only one; default: ZIP, else the newest"
 
-msgid "                               récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser"
-msgstr "                               « MODULE*.zip » of the current folder; « non »: unpack nothing"
+msgid "                               récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser ; s'il y a des versions plus anciennes des"
+msgstr "                               « MODULE*.zip » of the current folder; « non »: unpack nothing; when the folder holds older versions of the"
+
+msgid "                               mêmes modules dans le dossier, propose de les effacer après une mise à jour réussie (question [o/N], jamais avec --yes)"
+msgstr "                               same modules, offers to delete them after a successful update (question [y/N], never with --yes)"
 
 msgid "  ADDONS_DIR=                   dossier de décompression de l'archive .zip (vide : celui de addons_path qui contient déjà les modules)"
 msgstr "  ADDONS_DIR=                   folder to unpack the .zip archive into (empty: the addons_path folder that already holds the modules)"
@@ -1549,3 +1552,42 @@ msgstr "unit not run since Odoo started: started once by this program"
 
 msgid "préchauffage de l'unité sans succès : préchauffage par ce programme"
 msgstr "warm-up of the unit did not succeed: warming up by this program"
+
+msgid "version plus ancienne non utilisée : "
+msgstr "older version not used: "
+
+msgid "archive plus récente dans le même dossier, non utilisée : "
+msgstr "more recent archive in the same folder, not used: "
+
+msgid "Versions plus anciennes des modules de cette mise à jour :"
+msgstr "Older versions of the modules of this update:"
+
+msgid "question : effacer ces archives plus anciennes ? (rien n'est effacé)"
+msgstr "question: delete these older archives? (nothing is deleted)"
+
+msgid "archives conservées : leur suppression demande une confirmation sur un terminal, sans --yes"
+msgstr "archives kept: deleting them needs a confirmation on a terminal, without --yes"
+
+msgid "  Effacer ces "
+msgstr "  Delete these "
+
+msgid " archives plus anciennes une fois la mise à jour réussie ? [o/N] "
+msgstr " older archives once the update has succeeded? [y/N] "
+
+msgid "elles seront effacées à la fin, seulement si la mise à jour réussit"
+msgstr "they will be deleted at the end, only if the update succeeds"
+
+msgid "archives conservées"
+msgstr "archives kept"
+
+msgid "archive plus ancienne effacée : "
+msgstr "older archive deleted: "
+
+msgid "archive impossible à effacer : "
+msgstr "archive that could not be deleted: "
+
+msgid "archive changée ou absente depuis la question, non effacée : "
+msgstr "archive changed or missing since the question, not deleted: "
+
+msgid "archives plus anciennes conservées : la mise à jour a échoué"
+msgstr "older archives kept: the update failed"
