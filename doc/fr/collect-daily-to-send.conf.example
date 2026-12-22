@@ -3,12 +3,12 @@
 #   1. /etc/default/collect-daily-to-send.conf    (fichier du système)
 #   2. ~/.collect-daily-to-send.conf               (s'il existe : réglages de l'utilisateur)
 # -c/--config FICHIER : ce fichier SEUL. Format : CLÉ=valeur, une par ligne ; # = commentaire. Ce fichier est LU, jamais exécuté.
-# Important : LOG_DAYS (taille du fichier à envoyer), DEST (où il est créé), TIMER_TIME (heure du passage quotidien).
+# Important : RUN_1... (programmes lancés avant), SEND_USER (qui transfère le fichier), DEST (où il est créé), TIMER_TIME (heure du passage quotidien).
 
 # --- Options (ordre alphabétique / alphabetical order) ---
 # --days : période des rapports en jours, de 1 à 366
 #DAYS=2
-# --dest : dossier du fichier à envoyer (vide : audit/collect-daily-to-send dans le dossier personnel de l'utilisateur de sudo)
+# --dest : dossier du fichier à envoyer (vide : audit/collect-daily-to-send dans le dossier personnel de SEND_USER)
 #DEST=
 # --keep : nombre de fichiers gardés, de 1 à 366
 #KEEP=7
@@ -16,9 +16,17 @@
 #LANGUAGE=auto
 # --log-days : journaux bruts des N derniers jours, de 1 à 366 (plus de jours : fichier plus gros)
 #LOG_DAYS=3
+# Programmes de la suite lancés AVANT la collecte, l'un après l'autre (RUN_1 à RUN_20) ; leur sortie et leur statut vont dans le fichier du jour.
+# Nom du programme puis options simples, sans guillemets ni redirection. --apply-security et --apply-updates MODIFIENT les invités. Exemple :
+#RUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates
+#RUN_2=
+# Minutes accordées à chacun de ces programmes
+#RUN_TIMEOUT=120
+# --send-user : compte de l'hôte qui transfère le fichier, accès en lecture par ACL (vide : l'utilisateur de sudo)
+#SEND_USER=
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 #THEME=0
 # --install-timer : heure du passage quotidien, HH:MM, heure locale de l'hôte
-#TIMER_TIME=06:00
+#TIMER_TIME=06:30
 # --verbose : afficher chaque commande lancée
 #VERBOSE=no

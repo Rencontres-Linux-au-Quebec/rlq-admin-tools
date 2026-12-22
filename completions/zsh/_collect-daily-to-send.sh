@@ -11,7 +11,9 @@ _arguments -s \
   '--lang[fr|en                 langue des messages et des rapports (clé LANGUAGE)]' \
   '--log-days[journaux bruts des N derniers jours, de 1 à 366 (défaut 3 ; clé LOG_DAYS)]:N:' \
   '--menu[menu interactif des opérations courantes (dialog si installé ; terminal requis)]' \
+  '--no-run[ne lance pas les programmes RUN_1, RUN_2... de la configuration  - collecte seulement]' \
   '--report-err[rapport derreurs à copier-coller à la fin]' \
+  '--send-user[compte qui transfère le fichier  - accès en lecture par ACL (défaut  - lutilisateur de sudo ; clé SEND_USER)]:USER:' \
   '--theme[thème de couleurs, de 0 à 4  - 0 couleurs du terminal (défaut ; clé THEME)]:N:' \
   '--uninstall-timer[retire le minuteur systemd (root)]' \
   '(-v --verbose)'{-v,--verbose}'[affiche chaque commande lancée (clé VERBOSE)]' \

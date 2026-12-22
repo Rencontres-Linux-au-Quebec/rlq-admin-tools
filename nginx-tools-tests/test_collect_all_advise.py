@@ -318,6 +318,30 @@ class CollectAllAdvise(unittest.TestCase):
         for secret in ("password", "digest", "token", "SELECT *"):
             self.assertNotIn(secret, requete)
 
+    def test_instantane_minuteries_et_crontabs(self):
+        """1.53: programs.txt (state and last result of the timers) and crontabs.txt (secrets masked), for collect-daily-to-send.sh."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        script = texte[debut:texte.index("\nSH\n", debut)]
+        for nom, corps in (("systemctl", 'case "$2" in web-monitor.timer) printf "LoadState=loaded\\nActiveState=active\\nUnitFileState=enabled\\nLastTriggerUSec=Tue 2026-12-22 05:19:42 UTC\\n";; '
+                                         'web-monitor.service) printf "Result=exit-code\\nExecMainStatus=2\\nExecMainExitTimestamp=Tue 2026-12-22 05:20:00 UTC\\nActiveState=failed\\n";; '
+                                         '*) echo LoadState=not-found;; esac'),
+                           ("crontab", 'echo "# note"; echo "30 6 * * * TOKEN=abc123 /opt/x.py --url https://bob:abc123@example.org"'),
+                           ("journalctl", 'case "$*" in *"-u web-monitor.service"*) echo "journal of web-monitor";; esac'), ("rm", "exit 0")):
+            chemin = os.path.join(self.bin, nom)
+            with open(chemin, "w") as f:
+                f.write("#!/bin/sh\n" + corps + "\n")
+            os.chmod(chemin, 0o755)
+        r = subprocess.run(["sh", "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=120, env=dict(self.env, TMPDIR=self.d))
+        with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+            lus = {os.path.basename(m.name): archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+        self.assertIn("timer\tweb-monitor\tactive\tenabled\t1797916782\texit-code\t2\t1797916800\tfailed\n", lus["programs.txt"])
+        self.assertNotIn("odoo-backup", lus["programs.txt"])
+        self.assertIn("journal of web-monitor", lus["journal-programs.txt"])
+        self.assertIn("/opt/x.py", lus["crontabs.txt"])
+        self.assertNotIn("abc123", lus["crontabs.txt"])
+
     def test_pas_de_verification_avec_no_security(self):
         r = self.lancer("--days", "2", "--dest", self.dest, "--no-security", config="VM_HOST_201=10.0.0.21\n")
         self.assertNotIn("Mises à jour de sécurité", r.stdout + r.stderr)

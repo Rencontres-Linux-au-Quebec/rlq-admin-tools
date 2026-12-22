@@ -3,12 +3,12 @@
 #   1. /etc/default/collect-daily-to-send.conf    (system file)
 #   2. ~/.collect-daily-to-send.conf               (if it exists: the user's settings)
 # -c/--config FILE: that file ALONE. Format: KEY=value, one per line; # = comment. This file is READ, never executed.
-# Important: LOG_DAYS (size of the file to send), DEST (where it is created), TIMER_TIME (time of the daily run).
+# Important: RUN_1... (programs run first), SEND_USER (who transfers the file), DEST (where it is created), TIMER_TIME (time of the daily run).
 
 # --- Options (alphabetical order) ---
 # --days: period of the reports in days, from 1 to 366
 #DAYS=2
-# --dest: folder of the file to send (empty: audit/collect-daily-to-send in the home folder of the sudo user)
+# --dest: folder of the file to send (empty: audit/collect-daily-to-send in the home folder of SEND_USER)
 #DEST=
 # --keep: number of files kept, from 1 to 366
 #KEEP=7
@@ -16,9 +16,17 @@
 #LANGUAGE=auto
 # --log-days: raw logs of the last N days, from 1 to 366 (more days: bigger file)
 #LOG_DAYS=3
+# Programs of the suite run BEFORE the collection, one after the other (RUN_1 to RUN_20); their output and their status go in the file of the day.
+# Name of the program, then plain options, without quotes or redirection. --apply-security and --apply-updates CHANGE the guests. Example:
+#RUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates
+#RUN_2=
+# Minutes given to each of these programs
+#RUN_TIMEOUT=120
+# --send-user: account of the host that transfers the file, read access by ACL (empty: the user of sudo)
+#SEND_USER=
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #THEME=0
 # --install-timer: time of the daily run, HH:MM, local time of the host
-#TIMER_TIME=06:00
+#TIMER_TIME=06:30
 # --verbose: show each command run
 #VERBOSE=no
