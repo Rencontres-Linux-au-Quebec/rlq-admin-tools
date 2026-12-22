@@ -66,7 +66,7 @@ try:                    # line editing in prompts
 except ImportError:
     pass
 
-__version__ = "1.49.20261217.160654"
+__version__ = "1.50.20261221.225221"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -164,7 +164,9 @@ def read_config(explicite=None):
             common = [c for c, exists_ in load_module("_config").chemins_communs() if exists_]
         except Exception:
             common = []
-    for path in (common if not explicite else []) + ([explicite] if explicite else [SYSTEM_CONF, personal_conf()]):
+    # the system first, then the user; in each folder the common file, then the one of the program (reading_order of apps/_config.py)
+    system_common = [c for c in common if os.path.dirname(c) == os.path.dirname(SYSTEM_CONF)]
+    for path in [explicite] if explicite else system_common + [SYSTEM_CONF] + [c for c in common if c not in system_common] + [personal_conf()]:
         try:
             with open(path, encoding="utf-8") as f:
                 lines = f.read().splitlines()
@@ -172,7 +174,7 @@ def read_config(explicite=None):
             continue
         files_read.append(path)
         for n, line in enumerate(lines, 1):
-            line = line.split("#", 1)[0].strip()
+            line = re.sub(r"^LANG\s*=\s*[\"']?([A-Za-z]{2})\b[^\"']*[\"']?$", r"LANGUAGE=\1", re.sub(r"^LANG(UAGE)?\s*=\s*[\"']?(C|POSIX)\b.*$", "LANGUAGE=en", line.split("#", 1)[0].strip()))      # LANG=fr_CA.UTF-8 = LANGUAGE=fr
             if not line:
                 continue
             m = re.fullmatch(r"(REPEAT|WAIT|LINKS|LATEST|PROFILE|WORKER_LANES)\s*=\s*[\"']?(\d+)[\"']?", line)

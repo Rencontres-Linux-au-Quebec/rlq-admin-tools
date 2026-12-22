@@ -94,7 +94,7 @@ _arguments -s \
   '--show-ip[Show the IP address in brackets after the name (default - hidden; HIDE_IP=no in the configuration file)]' \
   '--show-routine[BigBlueButton - show the routine lines, hidden by default when nothing is wrong with them (network check /bigbluebutton/rtt-check, updates of the learning dashboard); they are counted in the status ba]' \
   '(-S --since)'{-S,--since}'[Show the lines from TIME - YYYY-MM-DD (HH -MM( -SS)) (Z or +HH -MM), HH -MM( -SS) (today), today, yesterday, @EPOCH, now, or relative (-2h, -30 min, 0.5 day, 3 days ago). Local time, or UTC with --utc]:TIME:' \
-  '--sitemap[Odoo sitemap.xml (http or https address; default - SITEMAP of the configuration, otherwise the site built into the program) - the 404 pages listed in it are important pages that no longer exist (count]:URL:' \
+  '--sitemap[Odoo sitemap.xml (http or https address; default - SITEMAP of the configuration, otherwise the site of this server found in nginx) - the 404 pages listed in it are important pages that no longer exist]:URL:' \
   '--sitemap-historic[Sitemap of the pages that existed (http or https address, local XML file, or text file with one URL or path per line; also SITEMAP_HISTORIC) - a 404 on one of them that is no longer in sitemap.xml is ]:SOURCE:' \
   '--sitemap-history-file[File where every page path ever seen in sitemap.xml is kept (grows only, read at each start) - same effect as --sitemap-historic; off = not kept (also SITEMAP_HISTORY_FILE)]:file:_files' \
   '--slow[Odoo requests slower than SECONDS (SQL + Python) - durations in orange, in red at 3 times the threshold, with the total (default 5; 0 - disabled)]:SECONDS:' \

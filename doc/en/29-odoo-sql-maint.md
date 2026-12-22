@@ -56,7 +56,7 @@ odoo-sql-maint.sh --run push-purge --yes                        # destructive: c
 
 ## Configuration
 
-Files read, in this order (the last one wins): `/etc/default/odoo-sql-maint.conf`, then `~/.odoo-sql-maint.conf`. The command line wins over both.
+Files read, in this order (the last one wins): `/etc/default/odoo-sql-maint.conf`, then `~/.odoo-sql-maint.conf`. The command line wins over both. The language is also read in `app-default.conf`: see [Reading order](00-overview.md#reading-order-of-the-configuration).
 
 Main keys:
 

@@ -1,9 +1,11 @@
 # Fichier de configuration COMMUN à tous les programmes de la suite (exemple : toutes les clés, en commentaire = valeur par défaut).
 # Chaque programme lit, DANS CET ORDRE (le dernier l'emporte ; la ligne de commande est toujours prioritaire) :
-#   1. /etc/default/app-default.conf      (commun, système)
-#   2. ~/.app-default.conf                 (commun, utilisateur)
-#   3. /etc/default/PROGRAMME.conf        (propre au programme)
-#   4. ~/.PROGRAMME.conf                   (propre au programme, utilisateur)
+#   1. variables d'environnement           (LC_ALL, LC_MESSAGES, LANG : la langue du système)
+#   2. /etc/default/app-default.conf        (commun, système)
+#   3. /etc/default/PROGRAMME.conf          (propre au programme, système)
+#   4. ~/.app-default.conf                  (commun, utilisateur)
+#   5. ~/.PROGRAMME.conf                    (propre au programme, utilisateur)
+#   6. ligne de commande                   (ex. --lang=fr)
 # -c/--config FICHIER : ce fichier SEUL (le fichier commun n'est alors pas lu). Ce fichier est créé au premier lancement d'un programme s'il n'existe pas (toutes les clés en commentaire) :
 # il n'est jamais écrasé. Seules les clés ci-dessous sont lues ici ; les autres sont ignorées.
 # Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
@@ -18,7 +20,8 @@
 # Nombre entier ; 0 = aucun. 1 ou plus : active VERBOSE (sauf si VERBOSE est écrit dans un fichier) et exporte le niveau dans la variable
 # NGINX_TOOLS_DEBUG_LEVEL, que les programmes lancés par d'autres reçoivent.
 #DEBUG_LEVEL=0
-# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG). Ordre de choix : --lang, NGINX_TOOLS_LANG, variable du programme, LANGUAGE du programme, cette clé, LC_ALL, LC_MESSAGES, LANG.
+# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG). LANG=fr ou LANG=fr_CA.UTF-8 est accepté aussi : c'est le même réglage. Une valeur écrite ici l'emporte sur
+# la variable d'environnement LANG ; un fichier lu après celui-ci, puis --lang, l'emportent sur elle.
 #LANGUAGE=auto
 # Nombre de jours gardés par les programmes qui écrivent leurs propres journaux : app-log-live.py (journaux quotidiens), web-monitor.py (rapports),
 # odoo-update-module.sh (journaux de mise à jour, en plus des 10 plus récents). Défaut : 180 jours ; 0 = ne jamais effacer. Un LOG_KEEP_DAYS écrit dans le fichier

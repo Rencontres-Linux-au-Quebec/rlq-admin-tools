@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.16.20261217.200934"
+SCRIPT_VERSION="1.17.20261221.225221"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -71,10 +71,10 @@ die() {
 # then NGINX_TOOLS_LANG, then LC_ALL, LC_MESSAGES and LANG. "auto", or no value, follows the environment.
 LANGUE=en
 
-# lire_langue_fichier FICHIER: the value of LANGUAGE in the file (nothing when the file or the key is absent).
+# lire_langue_fichier FICHIER: the value of LANGUAGE or LANG in the file, the last line wins (nothing when the file or the key is absent).
 lire_langue_fichier() {
     [ -r "$1" ] || return 0
-    sed -n 's/^[[:space:]]*LANGUAGE[[:space:]]*=[[:space:]]*//p' "$1" | tail -n 1 | tr -d "\"' \t\r"
+    sed -n -e 's/^[[:space:]]*LANG[[:space:]]*=[[:space:]]*//p' -e 's/^[[:space:]]*LANGUAGE[[:space:]]*=[[:space:]]*//p' "$1" | sed 's/#.*//' | tail -n 1 | tr -d "\"' \t\r"
 }
 
 # choisir_langue [OPTION]: sets LANGUE to fr or en.
@@ -87,10 +87,11 @@ choisir_langue() {
         lue="$(lire_langue_fichier "$fichier")"
         if [ -n "$lue" ]; then valeur="$lue"; fi
     done
-    case "$valeur" in
-        fr|en) LANGUE="$valeur"; return 0 ;;
+    case "${NGINX_TOOLS_LANG:-$valeur}" in                     # NGINX_TOOLS_LANG: given by the program that starts this one, like --lang
+        fr|fr[_.@-]*) LANGUE=fr; return 0 ;;
+        en|en[_.@-]*|C|C.*|POSIX) LANGUE=en; return 0 ;;
     esac
-    environnement="${NGINX_TOOLS_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
+    environnement="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
     case "$environnement" in
         fr*) LANGUE=fr ;;
         *) LANGUE=en ;;

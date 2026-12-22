@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.72.20261214.225139"
+readonly SCRIPT_VERSION="1.73.20261221.225221"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -220,6 +220,7 @@ lire_fichier() {
             valeur="${valeur%% #*}"; valeur="${valeur%"${valeur##*[![:space:]]}"}"   # commentaire en fin de ligne
         fi
         if [[ "$cle" =~ ^[A-Z][A-Z0-9_]*$ ]]; then
+            if [[ "$cle" == LANG || "$cle" == LANGUAGE ]]; then continue; fi      # language of the messages: read by apps/_config.py (translator)
             if [[ "${CFG_LIGNE[$cle]:-}" == "$f:"* ]]; then DOUBLONS+=("$cle ${CFG_LIGNE[$cle]}:$n"); fi      # 1.44
             CFG["$cle"]="$valeur"; CFG_LIGNE["$cle"]="$f:$n"
         else

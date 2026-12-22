@@ -24,7 +24,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.13.20261213.191357"
+__version__="1.14.20261221.225221"
 
 set -u
 set -o pipefail
@@ -385,7 +385,8 @@ log_line() {  # log_line QUERY MODE RESULT
 }
 
 load_config_file() {  # load_config_file PATH
-  local file="$1" line key value
+  local file="$1" line key value common=0
+  if [[ "$1" == */*app-default.conf && "$1" != "$CONFIG_OVERRIDE" ]]; then common=1; fi
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%%#*}"
     [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
@@ -395,7 +396,18 @@ load_config_file() {  # load_config_file PATH
     value="${value#\"}"
     value="${value%\"}"
     case "$key" in
-      PG_HOST|PG_PORT|PG_USER|PG_DATABASE|DIALOG_BIN|EXPORT_DIR|LOG_FILE|PROD_PATTERN|UI_LANG)
+      LANG|LANGUAGE|UI_LANG)                         # the same setting in the three names; an empty value changes nothing
+        case "$value" in
+          "") ;;
+          auto) UI_LANG="" ;;
+          C|C.*|POSIX) UI_LANG=en ;;
+          *) UI_LANG="${value%%[_.@-]*}" ;;
+        esac
+        continue ;;
+    esac
+    [[ "$common" -eq 1 ]] && continue                # common file: only the language
+    case "$key" in
+      PG_HOST|PG_PORT|PG_USER|PG_DATABASE|DIALOG_BIN|EXPORT_DIR|LOG_FILE|PROD_PATTERN)
         printf -v "$key" '%s' "$value"
         ;;
     esac
@@ -463,10 +475,11 @@ load_configuration() {
     fi
     load_config_file "$CONFIG_OVERRIDE"
   else
-    for file in /etc/default/odoo-sql-maint.conf "$default_file"; do
+    # The system first, then the user; in each folder the common file, then the one of this program: the last one that sets a key wins.
+    for file in /etc/default/app-default.conf /etc/default/odoo-sql-maint.conf "$HOME/.app-default.conf" "$default_file"; do
       if [[ -r "$file" ]]; then
         load_config_file "$file"
-        found=1
+        [[ "$file" == */*app-default.conf ]] || found=1
       fi
     done
     # No configuration file at all: create the default one, then read it.
@@ -487,7 +500,7 @@ load_configuration() {
 
 resolve_language() {
   if [[ -z "$UI_LANG" ]]; then
-    case "${LANG:-fr}" in
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}}" in
       en*) UI_LANG="en" ;;
       *)   UI_LANG="fr" ;;
     esac

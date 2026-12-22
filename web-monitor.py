@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.106.20261214.080817"
+__version__ = "2.107.20261221.225221"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -146,16 +146,17 @@ def _load_module(display_name):
 
 def _load_i18n():
     """(language, translator, available languages, configuration, configuration files read). Module or catalog missing: French, no error."""
-    cfg, files = {}, []
+    cfg, files, came_from = {}, [], ""
     try:
         _cfg_mod = _load_module("_config")
         cfg, files = _cfg_mod.lire(SCRIPT_NAME, EXPLICIT_CONFIG)
+        came_from = _cfg_mod.LANGUAGE_FROM                 # 2.107: the setting (LANG or LANGUAGE) and the file that gave the language
     except Exception:
         pass
     try:
         module = _load_module("_i18n")
         avail = module.langues_disponibles(SCRIPT_DIR, SCRIPT_NAME)
-        chosen, origin = module.langue_et_origine(variable_programme="WEB_MONITOR_LANG", disponibles=avail, configuration=cfg.get("LANGUAGE", "")) \
+        chosen, origin = module.langue_et_origine(variable_programme="WEB_MONITOR_LANG", disponibles=avail, configuration=cfg.get("LANGUAGE", ""), origine=came_from) \
             if hasattr(module, "langue_et_origine") else (module.langue(variable_programme="WEB_MONITOR_LANG", disponibles=avail, configuration=cfg.get("LANGUAGE", "")), "")
         globals()["LANGUAGE_ORIGIN"] = origin             # 2.67: which setting decided the language (shown in "Options: --lang xx (origin)")
         return chosen, module.traducteur(chosen, SCRIPT_DIR, SCRIPT_NAME, ("_bbb", "_connexions", "_email_check", "_listes", "_odoo_db", "_profile", "nginx-log-audit", "sync-crowdsec-blocklist", "app-log-check")), avail, cfg, files

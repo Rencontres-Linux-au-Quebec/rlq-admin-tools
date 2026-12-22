@@ -28,7 +28,16 @@ CALLER="${SUDO_USER:-$(id -un 2>/dev/null || echo unknown)}"
 
 say() { printf '%s\n' "$*" >&2; }
 die() { say "rlq-role-run.sh: $*"; exit 2; }
-fr() { [[ "${LANG:-}${LC_ALL:-}" == *fr* ]]; }
+# Language of the messages, common order: LC_ALL / LC_MESSAGES / LANG, then LANG or LANGUAGE of /etc/default/app-default.conf, then of /root/.app-default.conf (the last one
+# that sets it wins). The files are searched for one line, never executed.
+LANGUE="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
+for f in /etc/default/app-default.conf /root/.app-default.conf; do
+    if [[ -r "$f" ]]; then
+        v="$(sed -n -E 's/^[[:space:]]*LANG(UAGE)?[[:space:]]*=[[:space:]]*["'"'"']?([A-Za-z_.@-]+).*/\2/p' "$f" 2>/dev/null | tail -n 1 || true)"
+        if [[ -n "$v" && "$v" != auto ]]; then LANGUE="$v"; fi
+    fi
+done
+fr() { [[ "$LANGUE" == [fF][rR]* ]]; }
 msg() { if fr; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 
 usage() {

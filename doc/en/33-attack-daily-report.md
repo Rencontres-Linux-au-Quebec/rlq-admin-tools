@@ -133,7 +133,8 @@ Files read in this order (the last one wins; the command line always has priorit
 
 1. `/etc/default/app-default.conf` (common to all programs)
 2. `/etc/default/attack-daily-report.conf` (system file)
-3. `~/.attack-daily-report.conf` (if it exists)
+3. `~/.app-default.conf` (common, personal)
+4. `~/.attack-daily-report.conf` (if it exists)
 
 The program prints the line "Configuration read: ..." at startup. The full model, with every key, is `doc/en/attack-daily-report.conf.example`. Main keys: `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `ODOO_HTML_PASSWORD_FILE`, `ODOO_HTML_PROTECT`, `POSTGRES_LOG`, `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 

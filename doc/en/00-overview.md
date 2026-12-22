@@ -71,13 +71,13 @@ The programs and the tests come from the same repository: they are always at the
 
 **Versions.** `MAJOR.MINOR.YYYYMMDD.HHMMSS` (local time). `--version` prints it; `--changelog` shows the section `## NAME` of `CHANGELOG.md`, newest first, with version numbers colored on a terminal only.
 
-**Configuration layering.** `/etc/default/NAME.conf` is read first, then `~/.NAME.conf` if it exists (the last one wins), then the command line (highest priority). The personal file always ends with `.conf`: an old personal file with the `.cfg` extension (previous rule) is renamed to `.conf` automatically at the next run, with a notice; if both exist, the `.conf` is read and the old one is reported, never merged nor deleted. `-c/--config FILE` reads that file **alone** and it must exist. Files are *parsed, never executed*; only known keys are kept. At start-up each program prints which files it read, with their modification date and a one-line summary of the important options. A default file is created on first run from `doc/NAME.conf.example`. A file in which **no option is active** (everything still in comments: never changed) is rewritten from the current template at the next run when the template changed (new keys, new comments); a file with at least one active `KEY=value` line is never touched (`NGINX_TOOLS_CONFIG_MAJ_AUTO=0`: never rewrite). Shared keys (`ANONYMIZE`, `LOG_KEEP_DAYS`, language...) live in `/etc/default/app-default.conf`.
+**Configuration layering.** Like the usual Linux programs, from the most general to the most precise: the last source that sets a value wins (see [Reading order of the configuration](#reading-order-of-the-configuration)). The personal file always ends with `.conf`: an old personal file with the `.cfg` extension (previous rule) is renamed to `.conf` automatically at the next run, with a notice; if both exist, the `.conf` is read and the old one is reported, never merged nor deleted. `-c/--config FILE` reads that file **alone** and it must exist. Files are *parsed, never executed*; only known keys are kept. At start-up each program prints which files it read, with their modification date and a one-line summary of the important options. A default file is created on first run from `doc/NAME.conf.example`. A file in which **no option is active** (everything still in comments: never changed) is rewritten from the current template at the next run when the template changed (new keys, new comments); a file with at least one active `KEY=value` line is never touched (`NGINX_TOOLS_CONFIG_MAJ_AUTO=0`: never rewrite). Shared keys (`ANONYMIZE`, `LOG_KEEP_DAYS`, language...) live in `/etc/default/app-default.conf`.
 
 **Checked values.** Every configuration value is checked by its name at start: an existing PostgreSQL database for `*DB`, a whole number for `*_DAYS`, `*_MAX`, `*_TIMEOUT`..., a port from 1 to 65535, an existing file or folder, an `http://` or `https://` address, an e-mail address. A wrong value is reported with its reason; the program goes on with its default values.
 
 **Important messages in red.** Errors and configuration warnings are shown in bold red on a terminal (not in redirected output, and not when `NO_COLOR` is set).
 
-**Language.** Programs speak English and French (other languages: add `lang/NAME.XX.po`, see *Translation*). Priority: `--lang` > `NGINX_TOOLS_LANG` > the program's variable (`WEB_MONITOR_LANG`...) > `LANGUAGE=` in the file > the environment as gettext: GNU `LANGUAGE` (`fr_CA:fr:en`, ignored under the `C` locale), then `LC_ALL`, `LC_MESSAGES`, `LANG` - the first defined wins, so a forgotten `LC_ALL` hides `LANG`. The *Options* line at start-up says which setting decided: `--lang en (LC_ALL=C.UTF-8 ; LANG=fr_CA.UTF-8 ignored)`.
+**Language.** Programs speak English and French (other languages: add `lang/NAME.XX.po`, see *Translation*). Priority: `--lang` > `NGINX_TOOLS_LANG` > the program's variable (`WEB_MONITOR_LANG`...) > `LANG=` or `LANGUAGE=` in the configuration files (the last one read wins) > the environment as gettext: GNU `LANGUAGE` (`fr_CA:fr:en`, ignored under the `C` locale), then `LC_ALL`, `LC_MESSAGES`, `LANG` - the first defined wins, so a forgotten `LC_ALL` hides `LANG`. The *Options* line at start-up says which setting decided: `--lang en (LC_ALL=C.UTF-8 ; LANG=fr_CA.UTF-8 ignored)`.
 
 **Color themes (`--theme N`).** `0` = the colors of the terminal (default, nothing changes); `1` = dark background; `2` = light background; `3` = dark background, high contrast; `4` = light background, high contrast. Every color a program writes is replaced by the nearest one of the 256-color palette whose contrast with the background of the theme reaches the minimum (WCAG ratio 4.5 for the themes 1 and 2, 7 for 3 and 4); a reverse video becomes an explicit text and background; "faint" text becomes a gray that reads. The reference backgrounds are the worst plausible ones (#262626 and #eeeeee): a pure black or white background reads even better. Order of choice: `--theme`, `THEME` of the program's file, `THEME` of `app-default.conf` (one value for all the programs), `NGINX_TOOLS_THEME` (exported to the programs started), 0. Programs wired: app-log-live.py, web-monitor.py, nginx-log-audit.sh. Preview of each theme on its reference background: `python3 apps/_theme.py --demo [N]`. A test (`test_theme.py`) checks the contrast of EVERY color these programs write, for each theme.
 
@@ -92,6 +92,27 @@ The programs and the tests come from the same repository: they are always at the
 **Progress.** Long programs print one line per step with elapsed time on standard error, only on a terminal or with `--verbose` (never in pipes or cron).
 
 **Privilege notice.** A reader program run without root prints "Limited rights (not root): ..." stating what will be incomplete (silence with `NGINX_TOOLS_AVIS_ROOT=0`). See *Who must be root*.
+
+## Reading order of the configuration
+
+Every program reads its settings in this order. The **last** source that sets a value wins.
+
+| Order | Source | Scope |
+|---|---|---|
+| 1 | environment variables (`LC_ALL`, `LC_MESSAGES`, `LANG` for the language) | session |
+| 2 | `/etc/default/app-default.conf` | every program, every user |
+| 3 | `/etc/default/NAME.conf` | one program, every user |
+| 4 | `~/.app-default.conf` | every program, one user |
+| 5 | `~/.NAME.conf` | one program, one user |
+| 6 | command line (`--lang=fr`) | this run |
+
+Example: the server has `LANG=en_US.UTF-8` and `/etc/default/app-default.conf` contains `LANG=fr`. The programs are shown in French; `--lang=en` gives English for one run.
+
+- In the files, `LANG=fr`, `LANG=fr_CA.UTF-8` and `LANGUAGE=fr` are the same setting. `auto` follows the environment.
+- The common files give only the common settings: `ANONYMIZE`, `DEBUG_LEVEL`, `LANG` / `LANGUAGE`, `LOG_KEEP_DAYS`, `THEME`, `VERBOSE`.
+- `-c FILE` replaces the four files by that one alone.
+- The start line "Options: --lang fr (LANG=fr ...)" says where the language comes from.
+- `NGINX_TOOLS_LANG` and `NAME_OF_THE_PROGRAM_LANG` are not settings of the system: a program of the suite uses them to give its language to those it starts. They are worth `--lang`.
 
 ## Common options
 
@@ -110,7 +131,7 @@ Every administration program has these ten options, with the same meaning everyw
 | `-v, --verbose` | Shows each external command run (and each web request for the Python programs) on the error output | `VERBOSE` (where the program reads it) |
 | `--version` | Shows the name and the version of the program | none |
 
-`LANGUAGE`, `THEME` and `VERBOSE` can also be set once for every program in `/etc/default/app-default.conf`; the file of the program wins, and the command line wins over both. Other options found in many programs keep a meaning of their own: `--anonymize` (only where the output holds addresses, e-mails or identifiers), `--yes`, `--dry-run`, `--install-timer`. The test runner `nginx-tools-tests/run-all.sh` is not an administration program and has only some of these options.
+`LANGUAGE`, `THEME` and `VERBOSE` can also be set once for every program in `/etc/default/app-default.conf`; the reading order above applies. Other options found in many programs keep a meaning of their own: `--anonymize` (only where the output holds addresses, e-mails or identifiers), `--yes`, `--dry-run`, `--install-timer`. The test runner `nginx-tools-tests/run-all.sh` is not an administration program and has only some of these options.
 
 ## Anonymized output (`--anonymize`)
 

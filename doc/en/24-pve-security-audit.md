@@ -64,10 +64,11 @@ Otherwise the machine is **SYSTÈMES À JOUR**. The global verdict is update rec
 
 Files are read in this order, the last one winning. Command-line options win over all of them.
 
-1. `/etc/default/app-default.conf`: common file, only `LANGUAGE` is used by this program.
+1. `/etc/default/app-default.conf`: common file, only `LANG` (or `LANGUAGE`) is used by this program.
 2. `/etc/default/pve-security-audit.conf`: the system file.
-3. `~/.pve-security-audit.conf`: the personal file (`/root/` for root).
-4. `-c FILE`: this file **alone**, if you give it.
+3. `~/.app-default.conf`: the personal common file.
+4. `~/.pve-security-audit.conf`: the personal file (`/root/` for root).
+5. `-c FILE`: this file **alone**, if you give it.
 
 The program prints the files it reads on the first line of its report ("Configuration lue : ...").
 

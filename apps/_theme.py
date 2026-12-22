@@ -22,7 +22,7 @@ background and text (the terminal does not decide any more), the faint attribute
 The references of the backgrounds are the worst plausible ones (#262626 for a dark terminal, #eeeeee for a light one): a pure black or pure white
 background reads even better. Theme 0 returns the code as it is. Nothing is sent to the terminal here: only the text of the codes is computed.
 
-The theme is chosen, by priority: --theme, THEME of the configuration file of the program, THEME of /etc/default/app-default.conf (or ~/.app-default.conf),
+The theme is chosen, by priority: --theme, THEME of the configuration files (the last one that sets it wins, see choose),
 the environment variable NGINX_TOOLS_THEME (which each program exports for the programs it starts), 0.
 
 Command line (the programs of bash use it):
@@ -36,7 +36,7 @@ import os
 import re
 import sys
 
-__version__ = "1.1.20261207.081148"
+__version__ = "1.2.20261221.225221"
 
 ENV_VARIABLE = "NGINX_TOOLS_THEME"
 # number -> (name in French, name in English, reference background, default text, minimum contrast); theme 0 has no reference
@@ -308,28 +308,25 @@ def _config_value(path):
 
 def choose(cli_value, program, explicit=None):
     """The theme of the program, exported in NGINX_TOOLS_THEME: --theme (cli_value), then THEME of the configuration (with -c: that file ALONE;
-    otherwise /etc/default/PROGRAM.conf then ~/.PROGRAM.conf), then THEME of app-default.conf (not with -c), then NGINX_TOOLS_THEME, then 0.
+    otherwise /etc/default/app-default.conf, /etc/default/PROGRAM.conf, ~/.app-default.conf, ~/.PROGRAM.conf: the last one that sets it), then
+    NGINX_TOOLS_THEME, then 0.
     ValueError for a wrong --theme; a wrong value in a file is reported on the error output and ignored."""
     if cli_value is not None:
         return set_theme(cli_value)
     etc = os.environ.get("NGINX_TOOLS_ETC_DEFAULT", "/etc/default")
     home = os.path.expanduser("~")
-    if explicit:
-        groups = [[explicit]]
-    else:
-        groups = [[f"{etc}/{program}.conf", f"{home}/.{program}.conf"], [f"{etc}/app-default.conf", f"{home}/.app-default.conf"]]
-    for files in groups:
-        found = None
-        for path in files:
-            value = _config_value(path)
-            if value is not None:
-                found = (path, value)
-        if found:
-            try:
-                return set_theme(found[1])
-            except ValueError as error:
-                print(f"{found[0]}: THEME: {error}", file=sys.stderr)
-            break
+    # 1.2: same order as every other key (reading_order of apps/_config.py): the last file that sets THEME wins
+    files = [explicit] if explicit else [f"{etc}/app-default.conf", f"{etc}/{program}.conf", f"{home}/.app-default.conf", f"{home}/.{program}.conf"]
+    found = None
+    for path in files:
+        value = _config_value(path)
+        if value is not None:
+            found = (path, value)
+    if found:
+        try:
+            return set_theme(found[1])
+        except ValueError as error:
+            print(f"{found[0]}: THEME: {error}", file=sys.stderr)
     return set_theme(current())
 
 

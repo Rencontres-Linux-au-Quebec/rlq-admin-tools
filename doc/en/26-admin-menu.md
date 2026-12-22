@@ -34,7 +34,7 @@ If `dialog` is missing, `--list` reports it with the `[ATTN]` mark: the text men
 
 ## Configuration
 
-Files read, in this order (the last one wins): `/etc/default/app-default.conf` (common), `/etc/default/admin-menu.conf`, then `~/.admin-menu.conf`. `-c FILE` reads only that file. The program states which files it read.
+Files read, in this order (the last one wins): `/etc/default/app-default.conf` (common), `/etc/default/admin-menu.conf`, `~/.app-default.conf`, then `~/.admin-menu.conf`. `-c FILE` reads only that file. The program states which files it read.
 
 Main keys:
 

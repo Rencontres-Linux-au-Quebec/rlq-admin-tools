@@ -62,10 +62,11 @@ Sinon, la machine est **SYSTÈMES À JOUR**. Le verdict global est « mise à jo
 
 Les fichiers sont lus dans cet ordre, le dernier l'emporte. Les options de la ligne de commande l'emportent sur tous.
 
-1. `/etc/default/app-default.conf` : fichier commun, seule la clé `LANGUAGE` est utilisée par ce programme.
+1. `/etc/default/app-default.conf` : fichier commun, seule la clé `LANG` (ou `LANGUAGE`) est utilisée par ce programme.
 2. `/etc/default/pve-security-audit.conf` : le fichier du système.
-3. `~/.pve-security-audit.conf` : le fichier personnel (`/root/` pour root).
-4. `-c FILE` : ce fichier **seul**, si vous le donnez.
+3. `~/.app-default.conf` : le fichier commun personnel.
+4. `~/.pve-security-audit.conf` : le fichier personnel (`/root/` pour root).
+5. `-c FILE` : ce fichier **seul**, si vous le donnez.
 
 Le programme indique les fichiers lus sur la première ligne de son rapport (« Configuration lue : ... »).
 

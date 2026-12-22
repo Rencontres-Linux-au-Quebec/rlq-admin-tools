@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.18.20261211.224614"
+__version__ = "1.19.20261221.225221"
 OUI = ("1", "true", "yes", "oui", "on", "vrai")
 NON = ("0", "false", "no", "non", "off", "faux", "")
 # 1.9: values are written in English only; these old French values are still read (same meaning), with a warning (valeurs_francaises).
@@ -30,6 +30,38 @@ FRANCAIS = {"oui": "yes", "non": "no", "vrai": "true", "faux": "false", "aucun":
 
 COMMUN = "app-default"                                         # common file for all the programs: /etc/default/app-default.conf, ~/.app-default.conf
 CLES_COMMUNES = ("LANGUAGE", "VERBOSE", "DEBUG_LEVEL", "LOG_KEEP_DAYS", "ANONYMIZE", "THEME")         # the only keys read in the common file (the program's file wins)
+
+
+def file_language(value):
+    """1.19: language written in a file (LANGUAGE=fr or LANG=fr_CA.UTF-8) reduced to its code: fr_CA.UTF-8 -> fr, C or POSIX -> en; "auto" and the rest are kept."""
+    text = str(value).strip()
+    if text.split(".")[0].upper() in ("C", "POSIX"):
+        return "en"
+    m = re.match(r"([A-Za-z]{2})(?:[_.@-].*)?$", text)
+    return m.group(1).lower() if m else text
+
+
+def with_language(cfg):
+    """1.19: LANG=... of a file is the same setting as LANGUAGE=... (the last line of the file wins). Returns the values with LANGUAGE only."""
+    res = {}
+    for key, value in cfg.items():
+        if key in ("LANG", "LANGUAGE"):
+            if str(value).strip():
+                res["LANGUAGE"] = file_language(value)
+        else:
+            res[key] = value
+    return res
+
+
+def reading_order(programme):
+    """1.19: [(path, common)] of the configuration files, in the order they are read (the last one that sets a key wins): the system first, then
+    the user; in each folder, the file common to all the programs, then the one of the program. The environment (LANG...) comes before them, the command line after."""
+    (system_common, _), (user_common, _) = chemins_communs()
+    (system, _), (user, _) = chemins_regle(programme)
+    return [(system_common, True), (system, False), (user_common, True), (user, False)]
+
+
+LANGUAGE_FROM = ""                     # 1.19: "LANG=fr", and the file that set the language, for the start line (set by lire())
 
 
 def chemins_communs():
@@ -298,18 +330,21 @@ def _creer(chemins, nom, dossier_doc, variable):
 
 def lire(programme, explicite=None):
     """(configuration, [fichiers lus]) : fusion des fichiers de la règle (le dernier l'emporte) ; `explicite` (-c / --config) : ce fichier seul.
-    Aucun fichier : le fichier par défaut est créé (creer_par_defaut). Sans `explicite`, le fichier COMMUN à tous les programmes (app-default.conf : LANGUAGE, VERBOSE,
-    DEBUG_LEVEL) est lu d'abord, puis celui du programme, qui l'emporte. DEBUG_LEVEL >= 1 vaut VERBOSE=yes (sauf VERBOSE écrit quelque part) ; le niveau est exporté
+    Aucun fichier : le fichier par défaut est créé (creer_par_defaut). Sans `explicite`, l'ordre est celui de reading_order() : /etc/default (commun, puis programme),
+    puis le dossier personnel (commun, puis programme) ; le fichier commun ne donne que les clés CLES_COMMUNES. DEBUG_LEVEL >= 1 vaut VERBOSE=yes (sauf VERBOSE écrit quelque part) ; le niveau est exporté
     dans NGINX_TOOLS_DEBUG_LEVEL."""
     if not explicite:
         creer_par_defaut(programme)
-    communs = [] if explicite else [c for c, existe in chemins_communs() if existe]
-    propres = [explicite] if explicite else [c for c, existe in chemins_regle(programme) if existe]
-    cfg = {}
-    for c in communs:
-        cfg.update({k: v for k, v in lire_fichier(c).items() if k in CLES_COMMUNES})
-    for c in propres:
-        cfg.update(lire_fichier(c))
+    global LANGUAGE_FROM
+    files = [(explicite, False)] if explicite else [(c, common) for c, common in reading_order(programme) if os.path.isfile(c)]
+    cfg, LANGUAGE_FROM = {}, ""
+    for c, common in files:
+        raw = lire_fichier(c)
+        values = with_language(raw)
+        if values.get("LANGUAGE"):
+            name = [k for k in raw if k in ("LANG", "LANGUAGE") and str(raw[k]).strip()][-1]
+            LANGUAGE_FROM = f"{name}={raw[name].strip()} du fichier de configuration {c}"
+        cfg.update({k: v for k, v in values.items() if not common or k in CLES_COMMUNES})
     niveau = niveau_debug(cfg)
     if niveau >= 1 and "VERBOSE" not in cfg:
         cfg["VERBOSE"] = "yes"
@@ -317,7 +352,7 @@ def lire(programme, explicite=None):
         os.environ["NGINX_TOOLS_DEBUG_LEVEL"] = str(niveau)
     if str(cfg.get("LOG_KEEP_DAYS", "")).strip().isdigit():
         os.environ["NGINX_TOOLS_LOG_KEEP_DAYS"] = str(cfg["LOG_KEEP_DAYS"]).strip()
-    return cfg, communs + propres
+    return cfg, [c for c, _common in files]
 
 
 def valeurs_francaises(cfg):

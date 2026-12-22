@@ -27,7 +27,7 @@ try:                    # line editing in all the input() prompts (backspace ^H 
 except ImportError:     # Windows, Python sans readline
     pass
 
-__version__ = "1.26.20261214.170938"
+__version__ = "1.27.20261221.225221"
 LANGUE_SOURCE = "fr"          # langue des messages dans le code
 
 
@@ -69,7 +69,7 @@ def langue(argv=None, variable_programme="", defaut="fr", disponibles=("en", "fr
 LOCALE_C = ("c", "posix")
 
 
-def langue_et_origine(argv=None, variable_programme="", defaut="fr", disponibles=("en", "fr"), configuration=""):
+def langue_et_origine(argv=None, variable_programme="", defaut="fr", disponibles=("en", "fr"), configuration="", origine=""):
     """(langue, origine) : la langue d'affichage et CE QUI l'a décidée (affiché dans « Options : --lang xx (origine) »). Ordre : --lang=xx / --lang xx,
     NGINX_TOOLS_LANG (langue imposée à tous les outils), la variable du programme (ex. WEB_MONITOR_LANG), l'option LANGUAGE du fichier de configuration
     (« auto » ou vide = suivre l'environnement), puis l'environnement comme gettext (1.17) : la variable GNU LANGUAGE (liste « fr_CA:fr:en », la première
@@ -90,7 +90,7 @@ def langue_et_origine(argv=None, variable_programme="", defaut="fr", disponibles
         if v.strip():
             return _code(v, disponibles) or "en", f"{nom}={v.strip()}"
     if configuration.strip() and configuration.strip().lower() != "auto":
-        return _code(configuration, disponibles) or "en", f"LANGUAGE={configuration.strip()} du fichier de configuration"
+        return _code(configuration, disponibles) or "en", origine or f"LANGUAGE={configuration.strip()} du fichier de configuration"
     definies = [(n, os.environ.get(n, "").strip()) for n in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(n, "").strip()]
     locale = next((v for n, v in definies if n != "LANGUAGE"), "")
     choix = None
@@ -416,13 +416,15 @@ class Contexte:
     def __init__(self, dossier, programme, variable, supplementaires=(), argv=None):
         self.programme, self.argv = programme, list(sys.argv[1:] if argv is None else argv)
         self.explicite = config_explicite(self.argv)
-        self.config, self.fichiers = {}, []
+        self.config, self.fichiers, origine = {}, [], ""
         try:
-            self.config, self.fichiers = _module_voisin("_config").lire(programme, self.explicite)
+            module = _module_voisin("_config")
+            self.config, self.fichiers = module.lire(programme, self.explicite)
+            origine = module.LANGUAGE_FROM                    # 1.27: which file, and LANG or LANGUAGE
         except Exception:
             pass
         self.disponibles = langues_disponibles(dossier, programme)
-        self.langue, self.origine_langue = langue_et_origine(self.argv, variable, disponibles=self.disponibles, configuration=self.config.get("LANGUAGE", ""))
+        self.langue, self.origine_langue = langue_et_origine(self.argv, variable, disponibles=self.disponibles, configuration=self.config.get("LANGUAGE", ""), origine=origine)
         self.tr = traducteur(self.langue, dossier, programme, supplementaires)
         self._print, self._input = print, saisie
         if argv is None:                                  # real execution of the program (not an analysis of another program's arguments): --anonymize relaunches behind the filter
