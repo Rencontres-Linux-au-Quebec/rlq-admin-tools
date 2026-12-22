@@ -13023,6 +13023,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.187.20261222.102710 - A ban asked by fail2ban no longer waits for the end of a report
+- Title: the gate (--ban --reason "fail2ban JAIL") does not take the general lock any more; a short lock protects the change of the firewall.
+- Reason for the request: collection of 2026-12-22: on 2026-12-21, four addresses were announced as banned by fail2ban and not blocked (three on BigBlueButton, one on odoo18), "check failed (code 75) after 150 s"; a fifth one on YunoHost was interrupted after 60 s.
+- Changes: new function verrou_pare_feu() (lock nginx-log-audit-firewall.lock, 60 s at most, NGINX_TOOLS_FIREWALL_LOCK_WAIT), called by --ban and --unban just before they change the firewall and the ban journal; the general lock is not taken when GATE_JAIL is set; after its investigation, the gate looks again whether another jail has blocked the address.
+- Bugs fixed: symptom: address "NOT blocked", code 75. Diagnosis: the hourly report and the other investigations hold the general lock for minutes, and the gate gave up after 120 s. Fix: the investigation of the gate only reads, so it runs without this lock.
+- Safeguards and edge cases: score, white list and refusals unchanged; two jails for the same address give one rule and one line in the journal; a firewall lock that stays busy is still recorded in gate-refusals.tsv; a manual ban still waits for the report.
+- Checks performed: test_fail2ban_gate_trace.py: report running, firewall lock busy, three jails at the same time (new); the modules of the gate; ShellCheck.
+- Action required: none, apart from the update of the suite on the guests.
+
 ### 2.186.20261222.075200 - --investigate with several addresses: about 7 times faster
 
 - Title: the logs are read once for all the addresses, and the investigations run in parallel.

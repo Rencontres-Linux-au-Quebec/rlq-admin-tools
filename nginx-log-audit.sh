@@ -157,7 +157,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.186.20261222.075200"
+readonly SCRIPT_VERSION="2.187.20261222.102710"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -558,9 +558,22 @@ prendre_verrou() {
     fi
     export "$var=1"
 }
+# verrou_pare_feu (2.187): short lock taken by --ban and --unban just before they change the firewall and the ban journal, whoever asks (gate,
+# report, administrator). The general lock above is held by the hourly report for minutes; a ban of fail2ban no longer waits for it.
+verrou_pare_feu() {
+    local attente="${NGINX_TOOLS_FIREWALL_LOCK_WAIT:-60}" dir="${NGINX_TOOLS_LOCK_DIR:-/run/lock}"
+    command -v flock >/dev/null 2>&1 || return 0
+    [[ -d "$dir" && -w "$dir" ]] || dir="${TMPDIR:-/tmp}"
+    exec 8>>"$dir/nginx-log-audit-firewall.lock" || return 0
+    if ! flock -w "$attente" 8; then
+        echo "ERREUR: le pare-feu est en cours de modification par une autre exécution (verrou $dir/nginx-log-audit-firewall.lock) : abandon." >&2
+        exit 75
+    fi
+}
 # Lecture seule (--stats, --investigate, --evidence, --export-bans, --ban-history) : sans verrou ; sinon (rapport, positions, --ban, --unban,
 # --unban-check, --import-bans): wait for NGINX_TOOLS_LOCK_WAIT seconds at most (120 by default).
-if [[ "$DO_STATS" != "1" && "$DO_COMPARE" != "1" && -z "$INVESTIGATE_IP" && -z "$EVIDENCE_IP" && -z "$EXPORT_BANS" && "$DO_BAN_HISTORY" != "1" ]]; then
+# 2.187: the gate of fail2ban does not take it either: its investigation only reads, and verrou_pare_feu protects the change itself.
+if [[ -z "$GATE_JAIL" && "$DO_STATS" != "1" && "$DO_COMPARE" != "1" && -z "$INVESTIGATE_IP" && -z "$EVIDENCE_IP" && -z "$EXPORT_BANS" && "$DO_BAN_HISTORY" != "1" ]]; then
     prendre_verrou "${NGINX_TOOLS_LOCK_WAIT:-120}" nginx-log-audit
 fi
 
@@ -2194,6 +2207,7 @@ if [[ -n "$BAN_IP" ]]; then
     # 2.175: the same with ufw (BigBlueButton). The investigation says "déjà banni (ufw)", which the gate read as a refusal. The rule must also
     # be at the right place: a misplaced one is moved first.
     if ufw_ban_present "$BAN_IP"; then
+        verrou_pare_feu
         ufw_bans_reordonner
         if ! ufw_bans_mal_places | cut -f1 | grep_q -xF -- "$BAN_IP"; then
             echo "${C_GREEN}$BAN_IP : déjà banni (ufw).${C_RESET}"
@@ -2310,6 +2324,12 @@ if [[ -n "$BAN_IP" ]]; then
     [[ -z "$BAN_REASON" ]] && BAN_REASON="automatique : aucune justification fournie"
     [[ "$BAN_OVERRIDE" == "1" ]] && BAN_REASON="EXCEPTION (verdict $PREUVES_VERDICT) : $BAN_REASON"
 
+    verrou_pare_feu
+    # 2.187: several jails can investigate the same address at the same time: the first one has blocked it meanwhile.
+    if [[ -n "$GATE_JAIL" ]] && { iptables -C INPUT -s "$BAN_IP" -j DROP 2>/dev/null || ufw_ban_present "$BAN_IP"; }; then
+        echo "${C_GREEN}$BAN_IP : déjà banni par une autre jail pendant l'enquête. Rien à faire.${C_RESET}"
+        exit 0
+    fi
     if ufw_active; then
         # 2.175: before the rules that let everyone in (it was added at the end, where it blocked nothing), then checked.
         # The bans already there are moved too.
@@ -2422,6 +2442,7 @@ if [[ -n "$UNBAN_IP" ]]; then
     BAN_REASON=$(nettoyer_texte "$BAN_REASON")
     [[ -z "$BAN_REASON" ]] && BAN_REASON="automatique : aucune justification fournie"
 
+    verrou_pare_feu
     removed=0; leves=(); echecs=0
     if (( manuel_present )); then
         if ufw_ban_present "$UNBAN_IP"; then

@@ -4193,3 +4193,12 @@ msgstr "  Default server of nginx (/var/log/nginx/access.log: raw IP address or 
 
 msgid " requête(s) de "
 msgstr " request(s) from "
+
+msgid "ERREUR: le pare-feu est en cours de modification par une autre exécution (verrou "
+msgstr "ERROR: the firewall is being changed by another run (lock "
+
+msgid "/nginx-log-audit-firewall.lock) : abandon."
+msgstr "/nginx-log-audit-firewall.lock): given up."
+
+msgid " : déjà banni par une autre jail pendant l'enquête. Rien à faire."
+msgstr ": already banned by another jail during the investigation. Nothing to do."
