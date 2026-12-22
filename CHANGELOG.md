@@ -15435,6 +15435,14 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.27.20261222.170928 - Tailscale: why a device is not added to the white list
+- Reason: on proxmox1, 1.26 left out 100.81.204.40, the very device that had been banned, among "shared, tagged or of another person" devices, without saying which of these it was.
+- Details: `system-hardening.sh`, step 10: `vpn_devices` gives the exact reason (shared, tagged, expired key, tagged server, another owner), `vpn_reason` says it; one line per device, ready to copy into the white list. A phone that calls itself "localhost" is shown with its name in Tailscale. `vpn_title`: the title comes before the actions of `--update`. File: tests.
+- Bugs fixed: symptom: a missing device shown as a simple information, with an expired key described as a shared or tagged device; diagnosis: one word for five cases; fix: one reason per device, as a warning. The line about fail2ban was printed under step 9.
+- Safeguards: still nothing added automatically for these devices.
+- Checks: tests of step 10 in `test_system_hardening.py`, ShellCheck.
+- Required action: copy into `/etc/default/nginx-tools-white-list.conf` the devices you recognize, then `system-hardening.sh --update`.
+
 ### 1.26.20261222.165428 - Tailscale: each device of the administrator in the white list, not the whole range
 - Reason: the administrator refused the range 100.64.0.0/10 added by 1.25: a white list holds only the few addresses that are really his.
 - Details: `system-hardening.sh`, step 10: new function `vpn_devices` (`tailscale status --json`), `vpn_white_addresses`, `vpn_ignore_list`, `vpn_in_file`. `--update` adds the address of each device that has the same owner as this machine, one line each with its name. ignoreip of fail2ban (without nginx) holds the white list and the IPv6 address of these devices, no range of Tailscale. Files: `doc/*/19-system-hardening.md`, `doc/*/system-hardening.conf.example`, tests.
