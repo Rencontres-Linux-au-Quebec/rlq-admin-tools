@@ -29,13 +29,31 @@ import shutil
 import subprocess
 import sys
 
-__version__ = "1.5.20261213.172055"
+__version__ = "1.6.20261222.070715"
 
 VERBOSE = False     # --verbose : chaque commande externe (curl, wget, whois) est affichee avant son execution
 SEP = "\x1f"
 CHAMPS = ("organisation", "reseau", "plage", "pays", "abus", "registre", "source")
 WHOIS_CHAMPS = {"organisation": r"OrgName|org-name|owner|descr", "reseau": r"NetName|netname",
                 "plage": r"CIDR|inetnum|NetRange|inet6num", "pays": r"Country", "abus": r"OrgAbuseEmail|abuse-mailbox"}
+
+# 1.6: a registry asked about a block of ANOTHER registry (blocks moved between registries, old blocks) does not say "unknown": it answers with a
+# placeholder, or with its own name. RIPE: netname NON-RIPE-NCC-MANAGED-ADDRESS-BLOCK, "IPv4 address block not managed by the RIPE NCC", country
+# "EU # Country is really world wide". It is not the owner: the other registries are asked, and it is never stored. Same rule in apps/_cache_ip.py.
+PLACEHOLDER_RE = re.compile(r"NON-RIPE-NCC-MANAGED|not managed by the RIPE|^IANA-(?:NETBLOCK|BLK)|^(?:RIPE Network Coordination Cent|Asia Pacific Network Information Cent|"
+                            r"Latin American and Caribbean IP address|African Network Information Cent)", re.I)
+OTHER_REGISTRIES = ("whois.arin.net", "whois.apnic.net", "whois.lacnic.net", "whois.afrinic.net")
+
+
+def is_placeholder(r):
+    """1.6: True when the answer names no owner, only a registry that does not manage the block."""
+    return any(PLACEHOLDER_RE.search(r.get(c) or "") for c in ("organisation", "reseau"))
+
+
+def country_code(text):
+    """1.6: the two-letter code at the start of the field ("CA", "NL # comment"); "" for anything else."""
+    m = re.match(r"([A-Za-z]{2})(?![A-Za-z])", (text or "").strip())
+    return m.group(1).upper() if m else ""
 
 
 def lancer(cmd, delai):
@@ -85,7 +103,7 @@ def lire_rdap(texte):
         cidrs = ["%s/%s" % (c.get("v4prefix") or c.get("v6prefix"), c.get("length")) for c in d.get("cidr0_cidrs") or []]
         plage = ", ".join(cidrs) or " - ".join(x for x in (d.get("startAddress"), d.get("endAddress")) if x)
         return {"organisation": organisation, "reseau": d.get("name") or "", "plage": plage,
-                "pays": d.get("country") or "", "abus": abus, "registre": d.get("port43") or "", "source": "RDAP"}
+                "pays": country_code(d.get("country")), "abus": abus, "registre": d.get("port43") or "", "source": "RDAP"}
     except (ValueError, AttributeError, TypeError, IndexError):
         return None
 
@@ -95,6 +113,7 @@ def lire_whois(texte):
     for champ, noms in WHOIS_CHAMPS.items():
         m = re.search(r"(?im)^(?:%s):[ \t]*(.+)$" % noms, texte)
         r[champ] = m.group(1).strip() if m else ""
+    r["pays"] = country_code(r["pays"])
     return r
 
 
@@ -138,9 +157,14 @@ def _interroger(ip, delai):
     elif shutil.which("wget"):
         texte = lancer(["wget", "-qO-", "--timeout=%d" % delai, "https://rdap.org/ip/" + ip], delai)
     r = lire_rdap(texte) if texte else None
-    if r is None and shutil.which("whois"):
+    if (r is None or is_placeholder(r)) and shutil.which("whois"):
         r = lire_whois(lancer(["whois", ip], delai))
-    if r is None or not (r["organisation"] or r["reseau"] or r["plage"]):
+        for server in OTHER_REGISTRIES if is_placeholder(r) else ():
+            r = lire_whois(lancer(["whois", "-h", server, ip], min(delai, 5)))
+            if (r["organisation"] or r["reseau"]) and not is_placeholder(r):
+                r["registre"] = server
+                break
+    if r is None or is_placeholder(r) or not (r["organisation"] or r["reseau"] or r["plage"]):
         return None
     return r
 

@@ -203,6 +203,17 @@ class CacheEtReseau(EnvTest):
         self.assertEqual(self.reseau("--raw", cache=False)[0], 0)                          # NGINX_TOOLS_IP_CACHE=off: disabled
         self.assertEqual(self.appels(), 5)
 
+    def test_old_placeholder_is_asked_again(self):
+        """2026-12-22: the placeholder of RIPE, stored before _reseau.py 1.6, is not served any more."""
+        c = module().Cache(self.cache)
+        c.ecrire_rdap("192.0.2.9", {"organisation": "IPv4 address block not managed by the RIPE NCC", "reseau": "NON-RIPE-NCC-MANAGED-ADDRESS-BLOCK",
+                                    "pays": "EU # Country is really world wide"})
+        self.assertIsNone(c.rdap("192.0.2.9"))
+        self.assertIsNone(c.pays("192.0.2.9"))
+        self.assertEqual([c.lire("192.0.2.9")[x] for x in ("organisation", "reseau", "pays")], [None] * 3, "erased from the file too")
+        c.ecrire_rdap("192.0.2.9", {"organisation": "Example Hosting Inc.", "pays": "US"})
+        self.assertEqual((c.rdap("192.0.2.9")["organisation"], c.pays("192.0.2.9")), ("Example Hosting Inc.", "US"))
+
     def test_un_echec_n_est_jamais_memorise(self):
         self.mock("curl", f'echo "$@" >> {self.d}/curl.log; exit 22')
         rc, out, err = self.reseau("--raw")

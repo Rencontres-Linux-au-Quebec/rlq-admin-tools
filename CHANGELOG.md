@@ -15908,6 +15908,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## apps/_cache_ip.py
 
+### 1.5.20261222.070715 - Placeholder answers of a registry are ignored
+
+- Title: an owner that is only the placeholder of a registry, or a country that is not two letters, is not served.
+- Reason: question of 2026-12-22 (see apps/_reseau.py 1.6): these answers were kept 90 days.
+- Changes: PLACEHOLDER_RE (new); rdap() and pays() treat them as unknown, so the address is asked again; rdap() also erases them from the file, which apps/_log_summary.py reads directly.
+- Bugs fixed: see apps/_reseau.py 1.6.
+- Safeguards and edge cases: the DNS name and the dates of the address are kept.
+- Checks: test_cache_ip.py.
+- Action required: none.
+
 ### 1.4.20261030.153422 - No plural marker "(s)" in the displayed texts
 
 - Title: the texts shown by the program no longer contain "(s)": "requête(s)" becomes "requêtes", "adresse(s)" becomes "adresses", "lente(s)" becomes "lentes" (French and English).
@@ -16735,6 +16745,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## apps/_reseau.py
+
+### 1.6.20261222.070715 - The placeholder of a registry is no longer shown as the owner
+
+- Title: an answer such as "IPv4 address block not managed by the RIPE NCC" is not an owner; the other registries are asked.
+- Reason: question of 2026-12-22: app-log-live.py showed "EU # Country is really world wide 194.164.107.6 IPv4 address block not managed by the RIPE NCC", and the columns moved.
+- Changes: PLACEHOLDER_RE, OTHER_REGISTRIES, is_placeholder(), country_code() (new); lire_rdap() and lire_whois() keep only the two letters of the country; _interroger() asks ARIN, APNIC, LACNIC and AFRINIC when the first answer is a placeholder.
+- Bugs fixed: symptom: a sentence of RIPE instead of the country and the owner. Diagnosis: rdap.org had not answered, whois asked RIPE, which answers with a generic record for the blocks that it does not manage; its text was taken as the owner and kept 90 days. Fix: the generic record is recognized, never shown, never stored.
+- Safeguards and edge cases: no registry knows the block: owner unknown, asked again at the next run; a registry that answers with its own name is not the owner either; 5 seconds at most for each other registry.
+- Checks: test_reseau.py, test_cache_ip.py.
+- Action required: none, the wrong answers of the cache are ignored and asked again.
 
 ### 1.5.20261213.172055 - RDAP organisation: the registrant is preferred to the administrative contact
 
