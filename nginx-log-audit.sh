@@ -157,7 +157,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.187.20261222.102710"
+readonly SCRIPT_VERSION="2.188.20261222.150633"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -991,9 +991,10 @@ persist_firewall() {
         echo "${C_YELLOW}Pour la rendre permanente : inclure /etc/nftables.d/*.conf dans $NFT_BANS_CONF et activer nftables (systemctl enable nftables).${C_RESET}"
         return 0
     fi
-    if ! command -v ufw >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1 && [[ "$(id -u)" == "0" ]]; then
+    if { ! command -v ufw >/dev/null 2>&1 || [[ "${FIREWALL_TOOL:-}" == "iptables" ]]; } && command -v apt-get >/dev/null 2>&1 && [[ "$(id -u)" == "0" ]]; then
         # Neither ufw nor a backup tool: the firewall is iptables alone, whose rules disappear at reboot - we install what keeps them (iptables-persistent removes nothing
-        # without ufw; with ufw installed, apt would remove it, hence the exclusion above).
+        # without ufw; with ufw installed, apt would remove it, hence the exclusion above). 2.188: a server whose profile says iptables (Odoo)
+        # does not use ufw: ufw_active was false above, so removing it takes no protection away.
         echo "${C_YELLOW}Aucun outil de sauvegarde des règles : installation de iptables-persistent et ipset-persistent...${C_RESET}"
         if DEBIAN_FRONTEND=noninteractive run apt-get install -y iptables-persistent ipset-persistent >/dev/null 2>&1 && command -v netfilter-persistent >/dev/null 2>&1; then
             persist_firewall
@@ -1002,7 +1003,7 @@ persist_firewall() {
         echo "${C_RED}Installation de iptables-persistent en échec : lancer « apt-get install iptables-persistent ipset-persistent » et lire l'erreur.${C_RESET}"
     fi
     echo "${C_YELLOW}Règle en mémoire seulement : aucun outil de sauvegarde installé (netfilter-persistent absent).${C_RESET}"
-    if command -v ufw >/dev/null 2>&1; then
+    if command -v ufw >/dev/null 2>&1 && [[ "${FIREWALL_TOOL:-}" != "iptables" ]]; then
         echo "${C_YELLOW}ufw est installé (inactif) : NE PAS installer iptables-persistent, apt supprimerait ufw.${C_RESET}"
     else
         echo "${C_YELLOW}Pour la rendre permanente : apt install iptables-persistent ipset-persistent, puis relancer ce${C_RESET}"

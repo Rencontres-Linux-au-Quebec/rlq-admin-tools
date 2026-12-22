@@ -114,6 +114,12 @@ Incident du 2026-12-09 : deux commits ont été poussés sur `fix/stats-runner-f
 - Toute règle fail2ban a un test dans `nginx-tools-tests/` avant d'être proposée.
 - Les bannissements automatiques n'attendent pas les notifications par courriel (`SMTP_HOST` et `NOTIFY_EMAIL_TO` sont facultatifs, règle modifiée le 2026-12-01). Chaque décision automatique est conservée dans l'historique d'alertes : bannissements et levées dans le journal de `nginx-log-audit.sh` (`--ban-history`), bannissements refusés par la porte dans `gate-refusals.tsv`, alertes de `web-monitor.py` dans `alert-history.tsv`. Tous sont affichés par `web-monitor.py --alert-history`.
 
+## 10 bis. Pare-feu de chaque serveur
+
+- L'outil de pare-feu dépend de l'application, et il est écrit dans son profil (clé `FIREWALL_TOOL` d'`apps/*.conf`) : **Odoo = `iptables`** (avec `iptables-persistent`), **BigBlueButton = `ufw`** (géré par son installateur), **YunoHost = `yunohost`** (son propre pare-feu).
+- Ne jamais conseiller ni utiliser `ufw` sur un serveur Odoo, ni installer `iptables-persistent` sur BigBlueButton ou YunoHost (`apt` retirerait `ufw`, ou refuserait).
+- Un programme lit cette clé, il ne déduit pas l'outil de la présence d'une commande : `ufw` installé mais inactif n'applique aucune règle.
+
 ## 11. Tests : le moins de jetons possible
 
 - Pour lancer ou vérifier les tests, déléguer à l'agent `testeur` (`.claude/agents/testeur.md`, Claude Haiku 5.5, effort faible). Il lance `nginx-tools-tests/run-all.sh` (ou seulement les modules nommés) et ne rapporte que le verdict, les échecs et les statistiques. Ne jamais relire toute la sortie de `run-all.sh` dans la conversation principale.

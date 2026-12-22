@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.313.20261222.125534"
+__version__ = "1.314.20261222.150649"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6789,7 +6789,7 @@ class Stats:
         fw_since = firewall_down_since(wait=_SERVER["watch"])   # 1.237: a firewall that is not active is a problem (red), since when
         if fw_since is not None:
             indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
-                      [TR("check: ufw status ; iptables -S INPUT ; nft list ruleset (sudo -n if not root)")], (1, 5), 1)
+                      [TR(FIREWALL_ADVICE.get(APP_FLAGS["firewall"], FIREWALL_ADVICE["iptables"]))], (1, 5), 1)
         elif _SERVER["watch"] and _FIREWALL["state"] == "active":                    # 1.313: said even when all is well, so that a missing line means "not checked"
             indicator(0, TR("Firewall active"))
         elif _SERVER["watch"] and _FIREWALL["at"]:
@@ -7481,7 +7481,11 @@ def unit_state(service):
 # they name are then read with systemctl for the time of their last change. The reads run in a thread: the dashboard never waits for them.
 # ------------------------------------------------------------------------------------------------------------------
 SERVICES_WATCH = {"units": [], "bbb": False}          # set by main() from the profile and the Odoo unit found
-APP_FLAGS = {"bbb": False}                            # 1.225: BigBlueButton profile (set by main()): its lines have no Odoo SQL, Odoo 404 or Odoo errors
+APP_FLAGS = {"bbb": False, "firewall": "iptables"}                            # 1.225: BigBlueButton profile (set by main()): its lines have no Odoo SQL, Odoo 404 or Odoo errors
+# 1.314: the firewall of this server, key FIREWALL_TOOL of its profile (apps/*.conf): Odoo iptables, BigBlueButton ufw, YunoHost its own
+FIREWALL_ADVICE = {"iptables": "this server uses iptables, not ufw: system-hardening.sh --update ; check: iptables -S INPUT",
+                   "ufw": "this server uses ufw: allow SSH, 80 and 443 first, then ufw enable ; check: ufw status",
+                   "yunohost": "this server uses the firewall of YunoHost: yunohost firewall reload ; check: nft list ruleset"}
 SERVICES_TTL = 30                                     # seconds between two reads (the dashboard is redrawn often)
 BBB_STATUS_TIMEOUT = 60                               # seconds for bbb-conf --status (it may be slow on a busy server)
 SERVICE_UNIT_RE = re.compile(r"([\w@.-]+\.service)")
@@ -12713,6 +12717,7 @@ def main():
     elif service and args.namespace is None:
         ns = lancer(["systemctl", "show", "-p", "LogNamespace", "--value", service], 10)[1].strip()
     SERVICES_WATCH.update(units=services_to_watch(profile, service), bbb=profile.get("APP_NAME") == "bbb")      # 1.222: services of the health
+    APP_FLAGS["firewall"] = profile.get("FIREWALL_TOOL") or "iptables"      # 1.314
     APP_FLAGS["bbb"] = profile.get("APP_NAME") == "bbb"                                                            # 1.225: BigBlueButton lines
     cmd = stream_command(args, profile, service, ns)
     if cmd is None:

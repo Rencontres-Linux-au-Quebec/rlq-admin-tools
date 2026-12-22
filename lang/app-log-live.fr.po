@@ -3992,6 +3992,15 @@ msgstr "état du serveur non lu : {reason}"
 msgid "Firewall inactive: every listening port can be reached"
 msgstr "Pare-feu inactif : tous les ports en écoute sont joignables"
 
+msgid "this server uses iptables, not ufw: system-hardening.sh --update ; check: iptables -S INPUT"
+msgstr "ce serveur utilise iptables, pas ufw : system-hardening.sh --update ; vérifier : iptables -S INPUT"
+
+msgid "this server uses ufw: allow SSH, 80 and 443 first, then ufw enable ; check: ufw status"
+msgstr "ce serveur utilise ufw : autoriser d'abord SSH, 80 et 443, puis ufw enable ; vérifier : ufw status"
+
+msgid "this server uses the firewall of YunoHost: yunohost firewall reload ; check: nft list ruleset"
+msgstr "ce serveur utilise le pare-feu de YunoHost : yunohost firewall reload ; vérifier : nft list ruleset"
+
 msgid "Firewall active"
 msgstr "Pare-feu actif"
 
@@ -4009,9 +4018,6 @@ msgstr "Problème du serveur terminé : {text}"
 
 msgid "Firewall inactive since {when}"
 msgstr "Pare-feu inactif depuis {when}"
-
-msgid "check: ufw status ; iptables -S INPUT ; nft list ruleset (sudo -n if not root)"
-msgstr "vérifier : ufw status ; iptables -S INPUT ; nft list ruleset (sudo -n si pas root)"
 
 msgid "5xx answers"
 msgstr "réponses 5xx"

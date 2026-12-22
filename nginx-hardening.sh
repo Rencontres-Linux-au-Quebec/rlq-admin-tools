@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.180.20261222.100517"
+readonly SCRIPT_VERSION="2.181.20261222.150633"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -999,7 +999,7 @@ if [[ -r "$APPS_DIR/_profile.sh" ]]; then
     . "$APPS_DIR/_profile.sh"
     charger_profil_app "$APPS_DIR" "$APP_FORCE" || exit 1
 else
-    APP_NAME="odoo"; APP_LABEL="Odoo"; ODOO_SPECIFIC_STEPS="yes"; HARDENING_CONFIG="nginx-odoo"; TLS_TERMINATION="nginx"
+    APP_NAME="odoo"; APP_LABEL="Odoo"; ODOO_SPECIFIC_STEPS="yes"; HARDENING_CONFIG="nginx-odoo"; TLS_TERMINATION="nginx"; FIREWALL_TOOL="iptables"
     APP_DETECTION="par défaut (dossier apps/ absent à côté du programme)"
 fi
 echo "Application : $APP_LABEL ($APP_DETECTION)"
@@ -3520,14 +3520,14 @@ echo
 
 # --- 5) Firewall: block direct external access to Odoo ports ---
 # Defense in depth: even if Odoo is fixed to listen only locally (step 4), an explicit firewall
-# also protects if this setting is accidentally changed one day. Detects ufw first (more readable/portable
-# sur Debian), sinon retombe sur iptables direct.
+# also protects if this setting is accidentally changed one day. 2.181: ufw only when it is ACTIVE or when the profile says so
+# (FIREWALL_TOOL): Odoo uses iptables, and "ufw deny" on an installed but inactive ufw blocks nothing.
 else
     sans_objet "ports du serveur d'application Odoo"
 fi
 echo "--- 5) Pare-feu (ports $ODOO_HTTP_PORT et $ODOO_GEVENT_PORT bloqués depuis l'extérieur) ---"
 if [[ "${ODOO_SPECIFIC_STEPS:-yes}" == "yes" ]]; then
-if command -v ufw >/dev/null 2>&1; then
+if command -v ufw >/dev/null 2>&1 && { [[ "${FIREWALL_TOOL:-iptables}" == "ufw" ]] || ufw status 2>/dev/null | grep_q '^Status: active'; }; then
     for port in "$ODOO_HTTP_PORT" "$ODOO_GEVENT_PORT"; do
         if run ufw status 2>/dev/null | grep_q -E "^${port}/tcp[[:space:]]+DENY"; then
             pass "ufw : règle DENY déjà présente pour le port $port/tcp."
@@ -3760,7 +3760,11 @@ pare_feu_actif() {
         echo; return 0
     fi
     banniere_rouge "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES"
-    fail "aucun pare-feu actif : conteneur LXC -> system-hardening.sh --update (iptables : SSH, 80, 443) ; YunoHost -> nginx-hardening.sh --update ; VM -> avec une session SSH ouverte, autoriser SSH, 80 et 443 puis ufw enable."
+    case "${FIREWALL_TOOL:-iptables}" in        # 2.181: only the command for this server
+        ufw) fail "aucun pare-feu actif : ce serveur utilise ufw. Avec une session SSH ouverte, autoriser SSH, 80 et 443, puis ufw enable." ;;
+        yunohost) fail "aucun pare-feu actif : ce serveur utilise le pare-feu de YunoHost. Lancer nginx-hardening.sh --update." ;;
+        *) fail "aucun pare-feu actif : ce serveur utilise iptables. Lancer system-hardening.sh --update (SSH, 80 et 443 ouverts)." ;;
+    esac
     echo
 }
 if [[ "$APP_NAME" == "yunohost" ]]; then

@@ -4029,8 +4029,14 @@ msgstr "firewall active (iptables: the input is filtered)."
 msgid "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES"
 msgstr "NO ACTIVE FIREWALL: EVERY LISTENING PORT CAN BE REACHED"
 
-msgid "aucun pare-feu actif : conteneur LXC -> system-hardening.sh --update (iptables : SSH, 80, 443) ; YunoHost -> nginx-hardening.sh --update ; VM -> avec une session SSH ouverte, autoriser SSH, 80 et 443 puis ufw enable."
-msgstr "no active firewall: LXC container -> system-hardening.sh --update (iptables: SSH, 80, 443); YunoHost -> nginx-hardening.sh --update; VM -> with an SSH session open, allow SSH, 80 and 443, then ufw enable."
+msgid "aucun pare-feu actif : ce serveur utilise ufw. Avec une session SSH ouverte, autoriser SSH, 80 et 443, puis ufw enable."
+msgstr "no active firewall: this server uses ufw. With an SSH session open, allow SSH, 80 and 443, then ufw enable."
+
+msgid "aucun pare-feu actif : ce serveur utilise le pare-feu de YunoHost. Lancer nginx-hardening.sh --update."
+msgstr "no active firewall: this server uses the firewall of YunoHost. Run nginx-hardening.sh --update."
+
+msgid "aucun pare-feu actif : ce serveur utilise iptables. Lancer system-hardening.sh --update (SSH, 80 et 443 ouverts)."
+msgstr "no active firewall: this server uses iptables. Run system-hardening.sh --update (SSH, 80 and 443 open)."
 
 msgid " on → off (ZFS)"
 msgstr " on → off (ZFS)"
