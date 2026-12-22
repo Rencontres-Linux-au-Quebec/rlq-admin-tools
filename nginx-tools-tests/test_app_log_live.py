@@ -753,8 +753,9 @@ class AppLogLive(EnvTest):
         env = dict(self.env, APP_LOG_LIVE_WAIT="0.2", ADMIN_ACCESS_PVE="0")
         proc = subprocess.run(["python3", "-u", self.prog, "--lines", "0", "--no-presence", "--status-every", "0"], capture_output=True, text=True, env=env, timeout=60)
         out = proc.stdout
-        self.assertIn("ADMIN Connexion SSH : alice depuis 100.97.213.61 (clé, VPN Tailscale)", out)
-        self.assertIn("ADMIN Connexion SSH : bob depuis 11.51.100.20 (mot de passe, Internet, hors du VPN)", out)
+        flat = [" ".join(x.split()) for x in out.splitlines()]                          # 1.309: columns
+        self.assertTrue(any("ADMIN Connexion SSH alice 100.97.213.61 clé VPN Tailscale" in x for x in flat), out)
+        self.assertTrue(any("ADMIN Connexion SSH bob 11.51.100.20 mot de passe Internet, hors du VPN" in x for x in flat), out)
         self.assertIn("/web/x1", out)                                                  # the stream of the application is still shown
         self.assertIn("SSH", proc.stderr)                                              # the start says it follows the administration access
 
@@ -4587,10 +4588,9 @@ class AppLogLive143(unittest.TestCase):
     def test_143_option_sitemap_par_defaut_et_desactivation(self):
         """Le sitemap du site est lu par défaut ; --no-sitemap le désactive (configuration SITEMAP et NO_SITEMAP)."""
         m = self.m
-        self.assertEqual(m.DEFAULT_SITEMAP_URL, "https://www.rencontres-linux.quebec/sitemap.xml")
+        self.assertFalse(hasattr(m, "DEFAULT_SITEMAP_URL"), "1.309: no site address in the program")
         self.assertEqual(m.SCHEMA_CONFIG["NO_SITEMAP"][0], "no_sitemap")
         self.assertEqual(m.SCHEMA_CONFIG["SITEMAP"][0], "sitemap")
-        self.assertTrue(m.SITEMAP_OFF_BY_ENV or m.DEFAULT_SITEMAP_URL)
 
 
 class AppLogLive144(unittest.TestCase):

@@ -38,44 +38,62 @@ msgstr "VM"
 msgid "guest"
 msgstr "invité"
 
-msgid "console (noVNC)"
-msgstr "console (noVNC)"
+msgid "ACTION"
+msgstr "ACTION"
 
-msgid "console (xterm.js)"
-msgstr "console (xterm.js)"
+msgid "ACCOUNT"
+msgstr "COMPTE"
 
-msgid "shell of the host (noVNC)"
-msgstr "shell de l'hôte (noVNC)"
+msgid "ADDRESS / GUEST"
+msgstr "ADRESSE / INVITÉ"
 
-msgid "console (SPICE)"
-msgstr "console (SPICE)"
+msgid "METHOD"
+msgstr "MOYEN"
 
-msgid "SSH login: {user} from {ip} ({how}, {net})"
-msgstr "Connexion SSH : {user} depuis {ip} ({how}, {net})"
+msgid "NETWORK"
+msgstr "RÉSEAU"
 
-msgid "SSH logout: {user} from {ip}"
-msgstr "Déconnexion SSH : {user} depuis {ip}"
+msgid "NAME / DETAIL"
+msgstr "NOM / DÉTAIL"
 
-msgid "Proxmox web login REFUSED: {user} from {ip} ({net})"
-msgstr "Connexion web à Proxmox REFUSÉE : {user} depuis {ip} ({net})"
+msgid "SSH login"
+msgstr "Connexion SSH"
 
-msgid "Proxmox web login: {user}"
-msgstr "Connexion web à Proxmox : {user}"
+msgid "SSH logout"
+msgstr "Déconnexion SSH"
 
-msgid "Proxmox {what} opened on {guest} {vmid} by {user} (web interface)"
-msgstr "Proxmox : {what} ouverte sur {guest} {vmid} par {user} (interface web)"
+msgid "Web login"
+msgstr "Connexion web"
 
-msgid "Proxmox {what} opened by {user} (web interface)"
-msgstr "Proxmox : {what} ouverte par {user} (interface web)"
+msgid "Web login REFUSED"
+msgstr "Connexion web REFUSÉE"
 
-msgid "Proxmox web login from {ip} ({net})"
-msgstr "Connexion web à Proxmox depuis {ip} ({net})"
+msgid "Console opened"
+msgstr "Console ouverte"
 
-msgid "Proxmox web login REFUSED from {ip} ({net}, HTTP {status})"
-msgstr "Connexion web à Proxmox REFUSÉE depuis {ip} ({net}, HTTP {status})"
+msgid "Console closed"
+msgstr "Console fermée"
 
-msgid "Console opened on {guest} {vmid} from the host: {command} (account {user})"
-msgstr "Console ouverte sur {guest} {vmid} depuis l'hôte : {command} (compte {user})"
+msgid "host"
+msgstr "hôte"
 
-msgid "Console closed on {guest} {vmid}: {command} (account {user}, {minutes:.0f} min)"
-msgstr "Console fermée sur {guest} {vmid} : {command} (compte {user}, {minutes:.0f} min)"
+msgid "web interface"
+msgstr "interface web"
+
+msgid "shell of the host"
+msgstr "terminal de l'hôte"
+
+msgid "{minutes:.0f} min"
+msgstr "{minutes:.0f} min"
+
+msgid "noVNC"
+msgstr "noVNC"
+
+msgid "xterm.js"
+msgstr "xterm.js"
+
+msgid "shell noVNC"
+msgstr "shell noVNC"
+
+msgid "SPICE"
+msgstr "SPICE"

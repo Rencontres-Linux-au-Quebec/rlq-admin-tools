@@ -163,6 +163,10 @@ app-log-live.py --diagnose --diagnose-host www.example.org
 
 **Astuce** : `--chime 2` fait sonner le terminal pour chaque erreur 5xx et 4xx. Pratique pendant une conférence, mais désactivez-le ailleurs.
 
+### Adresse du sitemap
+
+Aucune adresse n'est écrite dans le programme : sur un serveur Odoo, le site est trouvé dans nginx (`server_name` des blocs qui servent l'application, sans ceux qui ne font que rediriger) et la ligne « Sitemap vérifié : ... » du démarrage donne l'adresse retenue. Avec plusieurs noms, celui de `web.base.url` est pris si nginx le sert ici, sinon un nom en https, `www.` d'abord. `SITEMAP=https://...` ou `--sitemap` impose une autre adresse. Sur un serveur sans Odoo (BigBlueButton, YunoHost, hôte Proxmox), aucun sitemap n'est lu ; en root dans un terminal, le programme propose une fois d'écrire `NO_SITEMAP=yes` dans la configuration.
+
 ### Nouveaux comptes portail
 
 `app-log-live.py --advise --days 30` (et la touche `z`, et `--export-ai`) liste les comptes portail créés pendant la période : date, numéro, nom, courriel, dernière connexion. Un compte « JAMAIS CONNECTÉ » n'est pas forcément un robot : « même nom que #955 » signale souvent une personne qui s'est trompée d'adresse et a recommencé. Avec `--no-anonymize`, les vrais noms et courriels sont affichés ; sinon ce sont des pseudonymes.
@@ -174,7 +178,7 @@ En suivi en direct, chaque machine montre ses propres accès d'administration da
 - connexions et déconnexions SSH, avec le réseau de l'adresse : VPN Tailscale, réseau local, cette machine, ou Internet hors du VPN (en orange, et gardé dans l'historique d'alertes si la liste blanche ne nomme pas l'adresse) ;
 - sur l'hôte Proxmox : connexions à l'interface web (port 8006) avec leur adresse, connexions refusées, consoles ouvertes depuis l'interface web sur un conteneur, une VM ou l'hôte, et consoles ouvertes depuis un terminal de l'hôte (`pct enter`, `pct console`, `lxc-attach`, `qm terminal`).
 
-Sur l'hôte Proxmox, qui n'a pas d'application, `app-log-live.py` lancé sans option ne montre que ces accès. Les connexions de l'hôte aux machines par SSH (la collecte des journaux, par exemple) apparaissent dans le flux de chaque machine. Si le journal d'accès de l'interface web (`/var/log/pveproxy/access.log`) n'est plus écrit, les connexions viennent du journal de pvedaemon, sans leur adresse.
+Les informations sont alignées en colonnes : action, compte, adresse (ou conteneur, VM), moyen, réseau, nom de l'adresse. Sur l'hôte Proxmox, qui n'a pas d'application, `app-log-live.py` lancé sans option ne montre que ces accès, avec la date complète et une ligne de titres. Les connexions de l'hôte aux machines par SSH (la collecte des journaux, par exemple) apparaissent dans le flux de chaque machine. Si le journal d'accès de l'interface web (`/var/log/pveproxy/access.log`) n'est plus écrit, les connexions viennent du journal de pvedaemon, sans leur adresse.
 
 ## Toutes les options
 
@@ -475,8 +479,8 @@ options :
                         relatif (-2h, '-30 min', '0.5 day', '3 days ago'). Heure locale, ou UTC
                         avec --utc
   --sitemap URL         sitemap.xml d'Odoo (adresse http ou https ; par défaut : SITEMAP de la
-                        configuration, sinon le site prévu dans le programme) : les pages 404 qui
-                        y figurent sont des pages importantes qui n'existent plus (comptées dans
+                        configuration, sinon le site de ce serveur trouvé dans nginx) : les pages
+                        404 qui y figurent sont des pages importantes qui n'existent plus (comptées dans
                         la santé) ; les autres pages 404 n'ont jamais existé (attaques : non
                         comptées) ; les chemins refusés volontairement par --disable-uri sont
                         étiquetés [désactivé] (non comptés). Étiquette avant la colonne OS
