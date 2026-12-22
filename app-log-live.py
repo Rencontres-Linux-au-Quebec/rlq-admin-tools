@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.311.20261222.080258"
+__version__ = "1.312.20261222.100743"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4460,8 +4460,8 @@ def stream_command(args, profile, service, ns):
     if not nginx_files:
         return base
     merge = [sys.executable, "-u", LOGS_MERGE, "--lines", str(args.lines)] + (["--no-follow"] if args.no_follow else [])
-    if getattr(args, "not_found_period", False):
-        merge.append("--rotated")                        # 1.303: the period may begin before the last rotation of the nginx logs
+    if getattr(args, "not_found_period", False) or getattr(args, "advise", None) is not None:
+        merge.append("--rotated")                        # 1.303, 1.312 (--advise): the period may begin before the last rotation of the nginx logs
     if getattr(args, "since_epoch", None) is not None:
         merge.append(f"--since={args.since_epoch}")
     if getattr(args, "until_epoch", None) is not None:
@@ -7629,14 +7629,18 @@ def services_down_since():
 # --- Pare-feu (1.237): a firewall that is not active costs health points, like a stopped service (see StatusBar.penalties) ---
 FIREWALL_TTL = 30                                      # seconds between two reads of the firewall rules
 FIREWALL_STEP = 30                                     # 10 points at once, then 10 more every FIREWALL_STEP s it stays inactive (as SERVICE_STEP)
-FIREWALL_RULE_RE = re.compile(r"^-A INPUT .*-j (DROP|REJECT|YNH_INPUT)\b")        # an INPUT rule that filters (YunoHost: a jump to YNH_INPUT)
+# An INPUT rule that drops everything else, or the jump of YunoHost to YNH_INPUT. 1.312: not a rule for one address, one list or one port: a server
+# with bans only has every port open (odoo18, 2026-12-22).
+FIREWALL_RULE_RE = re.compile(r'^-A INPUT( (! )?-i [^ ]+)?( -p (tcp|all))?( -m comment --comment ("[^"]*"|[^ ]+))?'
+                              r'( -m conntrack --ctstate [A-Z,]*NEW[A-Z,]*)? -j (DROP|REJECT|YNH_INPUT|ufw-before-input)\b')
 FIREWALL_NFT_RE = re.compile(r"hook input\b.*\bpolicy (drop|reject)\b")          # 1.242: an nftables input chain that drops by default (YunoHost 12.1)
+FIREWALL_NFT_IP6_RE = re.compile(r"^table ip6 .*?^}", re.MULTILINE | re.DOTALL)  # 1.312: a policy drop for IPv6 only leaves IPv4 open
 _FIREWALL = {"at": 0.0, "busy": False, "lock": threading.Lock(), "state": None, "since": None}
 
 
 def firewall_state():
     """1.237: "active", "inactive", or None when unknown (neither ufw, iptables nor nft can be read: no root and no "sudo -n" rule).
-    Active: ufw says "Status: active", or the INPUT policy is DROP or REJECT, or an INPUT rule drops, rejects or jumps to YNH_INPUT,
+    Active: ufw says "Status: active", or the INPUT policy is DROP or REJECT, or an INPUT rule drops everything else or jumps to YNH_INPUT,
     or (1.242) an nftables input chain has policy drop or reject. YunoHost 12.1 writes its rules in nftables ("table inet filter"):
     "iptables -S INPUT" then only shows "-P INPUT ACCEPT", and the firewall was reported inactive while it drops the input."""
     code, output = lancer_root(["ufw", "status"], 10)
@@ -7651,7 +7655,7 @@ def firewall_state():
         if any(FIREWALL_RULE_RE.match(line) for line in lines):
             return "active"
     code, output = lancer_root(["nft", "list", "ruleset"], 10)
-    if code == 0 and FIREWALL_NFT_RE.search(output):
+    if code == 0 and FIREWALL_NFT_RE.search(FIREWALL_NFT_IP6_RE.sub("", output)):
         return "active"
     if not iptables_lu and code != 0:
         return None
@@ -10869,7 +10873,8 @@ def follow(cmd, people, resolver, options, output):
             access += sorted(r for f in list(access) for r in glob.glob(f + ".*") if os.path.isfile(r) and os.path.getmtime(r) >= facts["start"])
         by_4xx = Counter()
         for url, n in facts["plain_4xx"].items():
-            by_4xx[url.split("?", 1)[0]] += n
+            if not module.CONFIG_SCAN_RE.search(url.split("?", 1)[0]):          # 1.312: the scans have their own finding, without details
+                by_4xx[url.split("?", 1)[0]] += n
         pages_404 = list(OrderedDict.fromkeys([u.split("?", 1)[0] for u in facts["gone_404"]] + [u for u, n in by_4xx.most_common(8) if n >= 3]))
         urls = pages_404 + list(facts["account_urls"])
         if access and urls:

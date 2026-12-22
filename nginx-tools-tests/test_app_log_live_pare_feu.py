@@ -76,6 +76,19 @@ class PareFeu(unittest.TestCase):
         self.simuler()
         self.assertIsNone(self.module.firewall_state())
 
+    def test_1312_bans_and_ipv6_alone_are_not_a_firewall(self):
+        """1.312, odoo18 on 2026-12-22: said "active" with every IPv4 port open."""
+        rules = IPT_OUVERT + ("-A INPUT -s 198.51.100.7/32 -j DROP\n-A INPUT -m set --match-set crowdsec-blocklist-v4 src -j DROP\n"
+                              "-A INPUT ! -s 127.0.0.1/32 -p tcp -m tcp --dport 10000 -j DROP\n")
+        nft = ("table inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter; policy accept;\n\t}\n}\n"
+               "table ip6 filter {\n\tchain INPUT {\n\t\ttype filter hook input priority filter; policy drop;\n\t}\n}\n")
+        self.simuler(iptables=(0, rules), nft=(0, nft))
+        self.assertEqual(self.module.firewall_state(), "inactive")
+        self.simuler(iptables=(0, rules + "-A INPUT -j DROP\n"), nft=(0, nft))
+        self.assertEqual(self.module.firewall_state(), "active")
+        self.simuler(iptables=(0, rules), nft=(0, nft + self.NFT_YNH_121))
+        self.assertEqual(self.module.firewall_state(), "active")
+
     def test_ufw_actif(self):
         self.simuler(ufw=(0, UFW_ACTIF))
         self.assertEqual(self.module.firewall_state(), "active")

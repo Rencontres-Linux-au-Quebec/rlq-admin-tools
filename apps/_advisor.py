@@ -34,7 +34,7 @@ import time
 import unicodedata
 from collections import Counter
 
-__version__ = "1.20.20261221.194121"
+__version__ = "1.21.20261222.100743"
 
 LOGIN_PATH_RE = re.compile(r"^/(?:[a-z]{2}(?:_[A-Z]{2})?/)?web/login\b")      # 1.17: the sign-in page of Odoo (with or without a language prefix)
 NEW_ACCOUNTS_SHOWN = 100                              # 1.20: lines of the list of new accounts
@@ -80,6 +80,10 @@ UPSTREAM_RE = re.compile(r"while connecting to upstream|upstream timed out|no li
 EVENT_ID_RE = re.compile(r"^(?:/[a-z]{2}(?:_[A-Z]{2})?)?/event/[^/]*?-(\d+)(?:/|$)")
 PRODUCT_ID_RE = re.compile(r"^(?:/[a-z]{2}(?:_[A-Z]{2})?)?/shop/(?:product/)?[^/]*?-(\d+)(?:/|$)")
 WP_SITEMAP_RE = re.compile(r"/(?:sitemap_index|wp-sitemap|sitemap-index|post-sitemap|page-sitemap)\.xml$|/sitemap\.xml\.gz$")
+# 1.21: configuration files of other software (React, Angular, ASP.NET, Firebase, OpenAPI), at the root or under a language prefix: Odoo, YunoHost
+# and BigBlueButton have none there. Only scanners ask for them, with a forged Referer that looks like a link of the site.
+CONFIG_SCAN_RE = re.compile(r"^/(?:[a-z]{2}(?:_[a-z]{2})?/)?(?:(?:app-config|config|env|runtime-config|settings)\.js(?:on)?|appsettings(?:\.[a-z]+)?\.json"
+                            r"|asset-manifest\.json|firebase-config\.js(?:on)?|(?:openapi|swagger)\.json)$", re.I)
 LONG_CONNECTION_RE = re.compile(r"/(?:websocket|longpolling)(?:[/?\s\"]|$)")          # 1.4: a connection kept open (chat, bus): its duration is not a slowness
 KILLED_RE = re.compile(r"oom-kill|code=killed|status=9/KILL|Failed with result|Killing process|signal=KILL|core-dump|Main process exited, code=(?:exited, status=[1-9]|killed|dumped)")
 FILE_RE = re.compile(r"/static/|^/(?:[a-z]{2}(?:_[A-Z]{2})?/)?web/(?:image|content)\b|\.(?:png|jpe?g|gif|webp|svg|ico|woff2?|ttf|css|js)(?:\?|$)", re.I)   # 1.16: files (no computation by Odoo)
@@ -835,6 +839,12 @@ class Analyzer:
         by_path = Counter()
         for url, n in (facts.get("plain_4xx") or {}).items():
             by_path[url.split("?", 1)[0]] += n
+        scans = Counter({path: by_path.pop(path) for path in list(by_path) if CONFIG_SCAN_RE.search(path)})      # 1.21: they hid the real dead links (8 pages at most)
+        if sum(scans.values()) >= 3:
+            self.add("config-scan", INFO, tr("Scan for configuration files: {n} requests refused (4xx)").format(n=sum(scans.values())), sum(scans.values()),
+                     [tr("Files: ") + " ; ".join(f"{raw(path)} ×{k}" for path, k in scans.most_common(8))],
+                     tr("scanners look for keys and addresses in the configuration files of other software; the Referer of these requests is forged, no page of the site links to them"),
+                     [tr("nothing to correct in the pages; the rules of nginx and fail2ban handle these addresses (nginx-hardening.sh --update installs the latest rules)")])
         for path, n in by_path.most_common(8):
             if path in gone or n < 3:
                 continue
