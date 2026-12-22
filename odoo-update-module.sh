@@ -79,7 +79,8 @@
 #   --zip FILE...                archive .zip des modules à décompresser avant la mise à jour (fichier, ou dossier : la plus récente) ; plusieurs archives :
 #                                --zip a.zip b.zip, --zip *.zip ou --zip a.zip --zip b.zip, décompressées dans l'ordre ; un module ne peut être que dans
 #                                une seule ; défaut : ZIP, sinon la plus
-#                                récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser
+#                                récente « MODULE*.zip » du dossier courant ; « non » : ne rien décompresser ; s'il y a des versions plus anciennes des
+#                                mêmes modules dans le dossier, propose de les effacer après une mise à jour réussie (question [o/N], jamais avec --yes)
 #
 # Configuration (/etc/default/odoo-update-module.conf, créée au premier lancement, PUIS ~/.odoo-update-module.conf s'il existe ; lue sans être
 # exécutée ; la ligne de commande l'emporte sur les fichiers) :
@@ -125,7 +126,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.27.20261217.200934"
+readonly SCRIPT_VERSION="2.28.20261221.223117"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -481,7 +482,7 @@ PYEOF
 # Each archive is inspected and its modules are added; a module that is in two archives is an error (which one is meant?).
 trouver_zip() {
     local source motif f cand="" dossier
-    local -a MOTIFS=() SOURCES=() PROPRES=()
+    local -a MOTIFS=() SOURCES=() PROPRES=() CHOISIES=()
     read -ra MOTIFS <<< "$MODULES_MOTIFS"                      # without expanding the "*" by the shell in the current folder
     if (( ${#ZIP_ARGS[@]} > 0 )); then SOURCES=("${ZIP_ARGS[@]}")
     elif [[ -n "$ZIP_ARG" && ( -f "$ZIP_ARG" || -d "$ZIP_ARG" ) ]]; then SOURCES=("$ZIP_ARG")
@@ -522,7 +523,120 @@ trouver_zip() {
                 return 0
             fi
         fi
+        CHOISIES+=("$cand")
+    done
+    # 2.28: several versions of a module requested together (--zip *.zip): on a terminal the most recent one is used, the older ones are set aside
+    # (their deletion is offered later). Without a terminal, ajouter_zip refuses them as before: nobody can confirm which one is meant.
+    if (( ${#CHOISIES[@]} > 1 )) && peut_demander; then
+        while IFS=$'\t' read -r _ f _; do [[ -n "$f" ]] && ZIP_ECARTEES+=("$f"); done < <(comparer_archives lot "${CHOISIES[@]}")
+    fi
+    for cand in "${CHOISIES[@]}"; do
+        for f in ${ZIP_ECARTEES[@]+"${ZIP_ECARTEES[@]}"}; do
+            if [[ "$f" == "$cand" ]]; then attn "version plus ancienne non utilisée : $cand"; continue 2; fi
+        done
         ajouter_zip "$cand"
+    done
+}
+
+# 2.28: older versions of the modules, in .zip archives. comparer_archives reads archives without extracting them and prints "TYPE<TAB>file<TAB>modules
+# and versions" per line. An archive is OLDER only when it holds nothing but module folders and EVERY one of its modules has a strictly lower manifest
+# version in the reference: an archive that is the only one to hold a module, holds other files, has the same version, an unreadable version or is a
+# symbolic link is never listed.
+#   lot FILE...                   reference: the highest version of each module among FILE... ; type A: older archive
+#   dossier FILE... -- OTHER...   reference: FILE... (archives of this update) ; looks in their folders and at OTHER... ; A: older, R: more recent
+comparer_archives() {
+    python3 - "$@" <<'PYEOF'
+import ast, glob, os, re, sys, zipfile
+
+
+def lire(chemin):
+    """{module: version as a tuple of numbers} of an archive that holds only module folders with a numeric version, otherwise None."""
+    try:
+        with zipfile.ZipFile(chemin) as z:
+            noms = z.namelist()
+            racines = {n.split("/")[0] for n in noms}
+            modules = {}
+            for r in racines:
+                version = str(ast.literal_eval(z.read(r + "/__manifest__.py").decode("utf-8", "replace")).get("version", ""))
+                if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", version):
+                    return None
+                modules[r] = tuple(int(x) for x in version.split("."))
+            return modules or None
+    except (OSError, KeyError, ValueError, SyntaxError, AttributeError, RuntimeError, NotImplementedError, zipfile.BadZipFile):
+        return None
+
+
+def texte(modules):
+    return ", ".join(f"{m} {'.'.join(map(str, v))}" for m, v in sorted(modules.items()))
+
+
+mode, reste = sys.argv[1], sys.argv[2:]
+coupe = reste.index("--") if "--" in reste else len(reste)
+choisies, autres = reste[:coupe], reste[coupe + 1:]
+reference = {}
+for f in choisies:
+    for m, v in (lire(f) or {}).items():
+        reference[m] = max(v, reference.get(m, v))
+if mode == "lot":
+    candidates = choisies
+else:
+    vues = {os.path.realpath(f) for f in choisies}
+    candidates = []
+    for f in autres + [x for d in dict.fromkeys(os.path.dirname(c) for c in choisies) for x in sorted(glob.glob(os.path.join(glob.escape(d), "*.zip")))]:
+        f = os.path.abspath(f)
+        if os.path.realpath(f) not in vues:
+            vues.add(os.path.realpath(f))
+            candidates.append(f)
+for f in candidates:
+    if os.path.islink(f) or not os.path.isfile(f) or re.search(r"[\x00-\x1f\x7f]", f):
+        continue
+    modules = lire(f)
+    if not modules or not set(modules) <= set(reference):
+        continue
+    if all(v < reference[m] for m, v in modules.items()):
+        print("A", f, texte(modules), sep="\t")
+    elif mode == "dossier" and any(v > reference[m] for m, v in modules.items()):
+        print("R", f, texte(modules), sep="\t")
+PYEOF
+}
+
+# proposer_anciennes_archives: lists the older archives and asks whether to delete them; the deletion itself waits for the success of the update
+# (supprimer_anciennes_archives). Never deleted without an explicit yes: no terminal, --yes, --dry-run or no answer within 60 s = everything is kept.
+ZIP_ECARTEES=(); ZIP_A_EFFACER=()
+proposer_anciennes_archives() {
+    local type f texte reponse
+    local -a anciennes=()
+    (( ${#ZIP_FICHIERS[@]} > 0 )) || return 0
+    while IFS=$'\t' read -r type f texte; do
+        case "$type" in
+            R) attn "archive plus récente dans le même dossier, non utilisée : $(basename "$f") ($texte)" ;;
+            A) if (( ${#anciennes[@]} == 0 )); then echo; echo "  ${C_BOLD}Versions plus anciennes des modules de cette mise à jour :${C_RESET}"; fi
+               anciennes+=("$f"); echo "    ${C_YELLOW}$f${C_RESET} ${C_DIM}($texte)${C_RESET}" ;;
+        esac
+    done < <(comparer_archives dossier "${ZIP_FICHIERS[@]}" -- ${ZIP_ECARTEES[@]+"${ZIP_ECARTEES[@]}"})
+    (( ${#anciennes[@]} > 0 )) || return 0
+    if (( DO_DRY_RUN )); then sim "question : effacer ces archives plus anciennes ? (rien n'est effacé)"; return 0; fi
+    if ! peut_demander || (( DO_YES )); then detail "archives conservées : leur suppression demande une confirmation sur un terminal, sans --yes"; return 0; fi
+    reponse=$(question_reponse "  Effacer ces ${#anciennes[@]} archives plus anciennes une fois la mise à jour réussie ? [o/N] " "n" 60)
+    case "${reponse,,}" in
+        o|oui|y|yes) ZIP_A_EFFACER=("${anciennes[@]}"); detail "elles seront effacées à la fin, seulement si la mise à jour réussit" ;;
+        *) detail "archives conservées" ;;
+    esac
+}
+
+# supprimer_anciennes_archives: deletes the confirmed archives. They are compared again first: a file replaced since the question is kept.
+supprimer_anciennes_archives() {
+    local f type g encore
+    (( ${#ZIP_A_EFFACER[@]} > 0 )) || return 0
+    encore=$(comparer_archives dossier "${ZIP_FICHIERS[@]}" -- "${ZIP_A_EFFACER[@]}")
+    for f in "${ZIP_A_EFFACER[@]}"; do
+        while IFS=$'\t' read -r type g _; do
+            [[ "$type" == "A" && "$g" == "$f" ]] || continue
+            trace rm -f -- "$f"
+            if rm -f -- "$f"; then ok "archive plus ancienne effacée : $f"; else attn "archive impossible à effacer : $f"; fi
+            continue 2
+        done <<< "$encore"
+        attn "archive changée ou absente depuis la question, non effacée : $f"
     done
 }
 
@@ -2239,6 +2353,7 @@ if (( RESTART_ONLY )); then                                    # 1.34: quiet sit
 fi
 
 if (( CHECK_ACTIVITY )); then rapport_activite; exit $?; fi
+proposer_anciennes_archives                                   # 2.28: older versions of the modules (.zip): question, deletion after the success
 demander_parametres_demarrage                                 # 1.17: questions at the start (threshold, window, wait), defaults after 10 s
 echecs=0
 find_module_dirs
@@ -2260,6 +2375,7 @@ if (( ZIP_ECHEC )); then
     ko "mise à jour des modules annulée : l'archive n'a pas été décompressée"
     if [[ -n "$MODULES_BACKUP" ]]; then restore_modules || true; fi           # half-replaced files: put back as before (the database did not change)
     if (( ETAIT_ACTIF )); then sc start "$SERVICE" >/dev/null 2>&1 || true; fi
+    if (( ${#ZIP_A_EFFACER[@]} > 0 )); then detail "archives plus anciennes conservées : la mise à jour a échoué"; fi
     exit 1
 fi
 T_MAJ_DEBUT=$SECONDS
@@ -2278,6 +2394,7 @@ fi
 if (( echecs > 0 )); then
     echo
     ko "mise à jour terminée avec ${echecs} échecs"
+    if (( ${#ZIP_A_EFFACER[@]} > 0 )); then detail "archives plus anciennes conservées : la mise à jour a échoué"; fi
     resume_durees
     if (( INSTALL_ECHOUE && echecs == 1 )); then                            # 2.19: only the installation failed: the updates are fine
         attn "seule l'installation de nouveaux modules a échoué (journal : ${JOURNAL%.log}-installation.log) : pas de retour arrière, les modules mis à jour sont en service"
@@ -2291,4 +2408,5 @@ if (( echecs > 0 )); then
 fi
 if (( DO_DRY_RUN )); then rollback || true; fi
 echo
+supprimer_anciennes_archives
 if (( DO_DRY_RUN )); then echo "${C_BOLD}Simulation terminée.${C_RESET}"; else echo "${C_GREEN}✔ ${C_BOLD}mise à jour terminée${C_RESET} : ${C_CYAN}${MODULES_TROUVES[*]-}${MODULES_SERVEUR[*]+ ${MODULES_SERVEUR[*]}}${C_RESET}"; resume_durees; fi
