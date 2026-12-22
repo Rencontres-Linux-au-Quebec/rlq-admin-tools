@@ -112,7 +112,7 @@ sudo collect-all-advise.sh --install-timer   # daily systemd service and timer
 sudo collect-all-advise.sh --uninstall-timer    # removes the timer
 ```
 
-The program's configuration is read from `/etc/default/collect-all-advise.conf`, then `~/.collect-all-advise.conf` (the last one wins).
+The program's configuration is read from `/etc/default/collect-all-advise.conf`, then `~/.collect-all-advise.conf` (the last one wins). The language is also read in `app-default.conf`: see [Reading order](00-overview.md#reading-order-of-the-configuration).
 
 ## All options
 

@@ -11,8 +11,8 @@
 # Usage, in a program, AFTER its color variables C_RED, C_GREEN... are set (empty when the output is not a terminal):
 #   . "$SCRIPT_DIR/apps/_theme.sh"
 #   theme_appliquer PROGRAM "$@"
-# The theme is, by priority: --theme N, THEME of the configuration (with -c: that file ALONE; otherwise /etc/default/PROGRAM.conf, then
-# ~/.PROGRAM.conf), THEME of app-default.conf, NGINX_TOOLS_THEME, then 0. Every variable C_* that holds one SGR sequence is rewritten in the
+# The theme is, by priority: --theme N, THEME of the configuration (with -c: that file ALONE; otherwise /etc/default/app-default.conf,
+# /etc/default/PROGRAM.conf, ~/.app-default.conf, ~/.PROGRAM.conf: the last one that sets it), NGINX_TOOLS_THEME, then 0. Every variable C_* that holds one SGR sequence is rewritten in the
 # colors of the theme (apps/_theme.py); NGINX_TOOLS_THEME is exported for the programs started. A wrong --theme stops the program (code 2).
 # Theme 0, no python3 or no apps/_theme.py: nothing changes. python3 runs only when a theme is asked somewhere.
 # The option parser of the program accepts "--theme) shift 2 ;;" and "--theme=*) shift ;;".

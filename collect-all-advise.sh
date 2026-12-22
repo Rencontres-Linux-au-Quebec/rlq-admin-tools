@@ -119,7 +119,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.49.20261221.083525"
+readonly SCRIPT_VERSION="1.50.20261221.225221"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -188,15 +188,18 @@ oui_non() {
 # lire_config: /etc/default/collect-all-advise.conf then ~/.collect-all-advise.conf (or -c FILE only). KEY=VALUE lines, never executed.
 lire_config() {
     local -a fichiers=()
-    local f ligne cle valeur
+    local f ligne cle valeur commun propres=0
     if [[ -n "$CONFIG_EXPLICITE" ]]; then
         fichiers=("$CONFIG_EXPLICITE")
     else
-        fichiers=("$ETC_DEFAULT/$SCRIPT_NAME.conf" "${HOME:-/root}/.$SCRIPT_NAME.conf")
+        # 1.50: the system first, then the user; in each folder the common file (only the language is read there), then the one of this program
+        fichiers=("$ETC_DEFAULT/app-default.conf" "$ETC_DEFAULT/$SCRIPT_NAME.conf" "${HOME:-/root}/.app-default.conf" "${HOME:-/root}/.$SCRIPT_NAME.conf")
     fi
     for f in "${fichiers[@]}"; do
         [[ -r "$f" ]] || continue
         CONFIG_LUES+=("$f")
+        commun=0
+        if [[ -z "$CONFIG_EXPLICITE" && "$f" == */*app-default.conf ]]; then commun=1; else propres=1; fi
         while IFS= read -r ligne || [[ -n "$ligne" ]]; do
             ligne="${ligne%%#*}"
             ligne="${ligne#"${ligne%%[![:space:]]*}"}"
@@ -206,10 +209,15 @@ lire_config() {
             cle="${cle//[[:space:]]/}"; cle="${cle^^}"
             valeur="${valeur#"${valeur%%[![:space:]]*}"}"; valeur="${valeur%"${valeur##*[![:space:]]}"}"
             if [[ "$valeur" == \"*\" && ${#valeur} -ge 2 ]]; then valeur="${valeur:1:${#valeur}-2}"; fi
+            if [[ "$cle" == LANG || "$cle" == LANGUAGE ]]; then                # LANG=fr_CA.UTF-8 is the same setting as LANGUAGE=fr
+                case "$valeur" in "") ;; C|C.*|POSIX) CFG[LANGUAGE]=en ;; *) CFG[LANGUAGE]="${valeur%%[_.@-]*}" ;; esac
+                continue
+            fi
+            if (( commun )); then continue; fi
             [[ "$cle" =~ ^[A-Z][A-Z0-9_]*$ ]] && CFG["$cle"]="$valeur"
         done < "$f"
     done
-    if (( ${#CONFIG_LUES[@]} == 0 )) && [[ -z "$CONFIG_EXPLICITE" ]]; then
+    if (( propres == 0 )) && [[ -z "$CONFIG_EXPLICITE" ]]; then
         creer_config
     fi
     # Value check by name (apps/_valeurs.sh): a wrong value is reported at start, the program goes on with its defaults.
@@ -2074,7 +2082,7 @@ cfg_etat() {
 if [[ -n "$CONFIG_EXPLICITE" ]]; then
     cfg_candidats=("$CONFIG_EXPLICITE")
 else
-    cfg_candidats=("$ETC_DEFAULT/$SCRIPT_NAME.conf" "${HOME:-/root}/.$SCRIPT_NAME.conf")
+    cfg_candidats=("$ETC_DEFAULT/app-default.conf" "$ETC_DEFAULT/$SCRIPT_NAME.conf" "${HOME:-/root}/.app-default.conf" "${HOME:-/root}/.$SCRIPT_NAME.conf")
 fi
 cfg_resume=""
 for cfg_f in "${cfg_candidats[@]}"; do

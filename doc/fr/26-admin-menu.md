@@ -34,7 +34,7 @@ Si `dialog` manque, `--list` le signale avec la mention `[ATTN]` : le menu texte
 
 ## Configuration
 
-Fichiers lus, dans cet ordre (le dernier l'emporte) : `/etc/default/app-default.conf` (commun), `/etc/default/admin-menu.conf`, puis `~/.admin-menu.conf`. `-c FILE` lit seulement ce fichier. Le programme indique les fichiers lus.
+Fichiers lus, dans cet ordre (le dernier l'emporte) : `/etc/default/app-default.conf` (commun), `/etc/default/admin-menu.conf`, `~/.app-default.conf`, puis `~/.admin-menu.conf`. `-c FILE` lit seulement ce fichier. Le programme indique les fichiers lus.
 
 Clés importantes :
 

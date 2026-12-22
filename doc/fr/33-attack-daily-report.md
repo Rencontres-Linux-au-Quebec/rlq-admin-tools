@@ -133,7 +133,8 @@ Fichiers lus dans cet ordre (le dernier l'emporte ; la ligne de commande est tou
 
 1. `/etc/default/app-default.conf` (commun à tous les programmes)
 2. `/etc/default/attack-daily-report.conf` (fichier du système)
-3. `~/.attack-daily-report.conf` (s'il existe)
+3. `~/.app-default.conf` (commun, personnel)
+4. `~/.attack-daily-report.conf` (s'il existe)
 
 Le programme affiche la ligne « Configuration lue : ... » au démarrage. Le modèle complet, avec toutes les clés, est `doc/fr/attack-daily-report.conf.example`. Clés principales : `ACCESS_LOG`, `ADVISE_RUN`, `ADVISE_RUN_TIMEOUT`, `AUTH_LOG`, `CROWDSEC_STATE_DIR`, `DAYS`, `FAIL2BAN_LOG`, `FORMAT`, `HTML_DIR`, `HTML_ODOO`, `NGINX_LOG_AUDIT_STATE_DIR`, `ODOO_HTML_GROUP`, `ODOO_HTML_KEEP`, `ODOO_HTML_PASSWORD_FILE`, `ODOO_HTML_PROTECT`, `POSTGRES_LOG`, `REPORT_RELATIVE` (`yes` pour la période glissante), `WEB_MONITOR_STATE_DIR`, `OUTPUT`.
 

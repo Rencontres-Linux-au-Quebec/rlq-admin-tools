@@ -13,7 +13,7 @@
 #   --external (other machine)    : each application is reached by its public name, from the Internet (--targets FILE).
 # Read only: no data is sent, no form is submitted, no login is attempted.
 # ========================================================================================================================
-SCRIPT_VERSION="0.6.20261211.163009"
+SCRIPT_VERSION="0.7.20261221.225221"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -21,6 +21,7 @@ CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
 # Configuration: /etc/default/app-default.conf (common file: LANGUAGE and VERBOSE only), then /etc/default/yunohost-check.conf,
 # then ~/.yunohost-check.conf (the last one read wins; the command line wins over all of them). -c FILE: that file ALONE.
 CONF_COMMUNE="${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf"
+CONF_COMMUNE_UTILISATEUR="${HOME:-/root}/.app-default.conf"
 CONF_SYSTEME="${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/$SCRIPT_NAME.conf"
 CONF_UTILISATEUR="${HOME:-/root}/.$SCRIPT_NAME.conf"
 TIMEOUT=15                                   # seconds per request (key TIMEOUT)
@@ -32,16 +33,18 @@ CONF_LUES=()
 CONFIG_EXPLICITE=""                          # 0.2: -c/--config FILE: that file ALONE
 
 lire_config() {
-    local f commun
-    local -a fichiers=("$CONF_COMMUNE" "$CONF_SYSTEME" "$CONF_UTILISATEUR")
+    local f commun valeur
+    local -a fichiers=("$CONF_COMMUNE" "$CONF_SYSTEME" "$CONF_COMMUNE_UTILISATEUR" "$CONF_UTILISATEUR")
     [[ -n "$CONFIG_EXPLICITE" ]] && fichiers=("$CONFIG_EXPLICITE")
     for f in "${fichiers[@]}"; do
         [[ -r "$f" ]] || continue
         CONF_LUES+=("$f")
-        commun=0; [[ "$f" == "$CONF_COMMUNE" && -z "$CONFIG_EXPLICITE" ]] && commun=1
+        commun=0; [[ ( "$f" == "$CONF_COMMUNE" || "$f" == "$CONF_COMMUNE_UTILISATEUR" ) && -z "$CONFIG_EXPLICITE" ]] && commun=1
         while IFS= read -r ligne || [[ -n "$ligne" ]]; do
             case "$ligne" in
-                LANGUAGE=*) LANGUE_CONFIG="${ligne#LANGUAGE=}" ;;
+                LANGUAGE=*|LANG=*)                          # LANG=fr_CA.UTF-8 is the same setting as LANGUAGE=fr; empty: nothing changes
+                    valeur="${ligne#*=}"; valeur="${valeur//[\"\']/}"; valeur="${valeur%%[[:space:]#]*}"
+                    case "$valeur" in "") ;; auto) LANGUE_CONFIG="" ;; C|C.*|POSIX) LANGUE_CONFIG=en ;; *) LANGUE_CONFIG="$valeur" ;; esac ;;
                 VERBOSE=*) case "${ligne#VERBOSE=}" in yes|true|1|oui) VERBOSE=1 ;; *) VERBOSE=0 ;; esac ;;
             esac
             (( commun )) && continue                    # the common file gives LANGUAGE and VERBOSE only
@@ -344,8 +347,8 @@ if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
     config_fusion_si_demande yunohost-check "$@"
 fi
 lire_config
-# Language: --lang, then LANGUAGE (configuration), then NGINX_TOOLS_LANG, then LC_ALL / LC_MESSAGES / LANG (French by default).
-case "${LANGUE_CLI:-${LANGUE_CONFIG:-${NGINX_TOOLS_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}}}}}" in
+# Language: --lang, then NGINX_TOOLS_LANG (given by the program that starts this one), then LANG / LANGUAGE (configuration), then LC_ALL / LC_MESSAGES / LANG (French by default).
+case "${LANGUE_CLI:-${NGINX_TOOLS_LANG:-${LANGUE_CONFIG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}}}}}" in
     en*|EN*) LANGUE="en" ;;
     *) LANGUE="fr" ;;
 esac

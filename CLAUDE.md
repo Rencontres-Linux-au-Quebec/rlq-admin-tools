@@ -38,7 +38,8 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 
 ## 5. Configuration
 
-- Lecture dans cet ordre : `/etc/default/app-default.conf` (fichier commun à tous les programmes, Bash et Python, lu en premier), puis `/etc/default/PROGRAMME.conf`, puis `~/.PROGRAMME.conf` s'il existe. Le dernier fichier lu l'emporte. Une clé définie dans le fichier propre au programme remplace la valeur du fichier commun.
+- Ordre de lecture, le même pour tous les programmes, la dernière source qui définit un réglage l'emporte : variables d'environnement (`LC_ALL`, `LC_MESSAGES`, `LANG`), `/etc/default/app-default.conf`, `/etc/default/PROGRAMME.conf`, `~/.app-default.conf`, `~/.PROGRAMME.conf`, ligne de commande. Fonctions communes : `reading_order()` et `lire()` d'`apps/_config.py`, `config_lire` d'`apps/_i18n.sh` ; `test_config_order.py` le vérifie pour chaque programme.
+- `LANG=fr` et `LANGUAGE=fr` sont le même réglage dans un fichier.
 - Les options de la ligne de commande sont prioritaires sur les fichiers.
 - Au démarrage, le programme indique exactement quels fichiers il lit (ligne « Configuration lue : ... »).
 - L'aide ou la documentation résume en une ou deux lignes les options importantes du fichier.

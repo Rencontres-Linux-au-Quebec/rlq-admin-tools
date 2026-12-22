@@ -74,15 +74,36 @@ Un programme qui modifie le système refuse de démarrer sans root, avant tout t
 
 - **Première ligne** : chaque exécution affiche d'abord `NOM vVERSION`, même pour `--help`.
 - **Versions** : `MAJEUR.MINEUR.AAAAMMJJ.HHMMSS` (heure locale). `--version` l'affiche, `--changelog` montre les modifications du programme.
-- **Configuration en couches** : `/etc/default/NOM.conf` est lu d'abord, puis `~/.NOM.conf` s'il existe, puis la ligne de commande, qui est prioritaire. Au démarrage, le programme indique les fichiers lus. Les fichiers sont analysés, jamais exécutés.
+- **Configuration en couches** : comme les programmes Linux habituels, du plus général au plus précis ; la dernière source qui définit un réglage l'emporte (voir [Ordre de lecture de la configuration](#ordre-de-lecture-de-la-configuration)). Au démarrage, le programme indique les fichiers lus. Les fichiers sont analysés, jamais exécutés.
 - **Valeurs vérifiées** : chaque valeur de configuration est contrôlée d'après son nom au démarrage (base PostgreSQL existante pour `*DB`, entier pour `*_DAYS`, `*_MAX`, `*_TIMEOUT`..., port de 1 à 65535, fichier ou dossier existant, adresse `http://` ou `https://`, adresse courriel). Une valeur fausse est signalée avec sa raison ; le programme continue avec ses valeurs par défaut.
 - **Messages importants en rouge** : les erreurs et les avertissements de configuration sont affichés en rouge gras dans un terminal (pas dans une sortie redirigée, et pas si `NO_COLOR` est défini).
-- **Langue** : anglais ou français (`--lang`, ou la variable `LANGUAGE` / `LC_ALL` / `LANG`).
+- **Langue** : anglais ou français (`--lang`, `LANG` ou `LANGUAGE` dans un fichier de configuration, sinon la langue du système).
 - **Couleurs** : `--theme N` adapte les couleurs au fond du terminal (0 = couleurs du terminal, 1 et 2 fond sombre et clair, 3 et 4 contraste élevé).
 - **Options** : toujours en anglais, classées par ordre alphabétique dans l'aide.
 - **`--anonymize`** : remplace adresses IP, courriels et identifiants par des pseudonymes stables, pour partager une sortie sans révéler les personnes.
 - **`--report-err`** : rapport à copier-coller pour signaler un problème.
 - **Ctrl+C** demande toujours confirmation avant d'arrêter.
+
+## Ordre de lecture de la configuration
+
+Tous les programmes lisent leurs réglages dans cet ordre. La **dernière** source qui définit un réglage l'emporte.
+
+| Ordre | Source | Portée |
+|---|---|---|
+| 1 | variables d'environnement (`LC_ALL`, `LC_MESSAGES`, `LANG` pour la langue) | session |
+| 2 | `/etc/default/app-default.conf` | tous les programmes, tous les utilisateurs |
+| 3 | `/etc/default/NOM.conf` | un programme, tous les utilisateurs |
+| 4 | `~/.app-default.conf` | tous les programmes, un utilisateur |
+| 5 | `~/.NOM.conf` | un programme, un utilisateur |
+| 6 | ligne de commande (`--lang=fr`) | cette exécution |
+
+Exemple : le serveur a `LANG=en_US.UTF-8` et `/etc/default/app-default.conf` contient `LANG=fr`. Les programmes s'affichent en français ; `--lang=en` donne l'anglais pour une seule exécution.
+
+- Dans les fichiers, `LANG=fr`, `LANG=fr_CA.UTF-8` et `LANGUAGE=fr` sont le même réglage. `auto` suit l'environnement.
+- Les fichiers communs ne donnent que les réglages communs : `ANONYMIZE`, `DEBUG_LEVEL`, `LANG` / `LANGUAGE`, `LOG_KEEP_DAYS`, `THEME`, `VERBOSE`.
+- `-c FICHIER` remplace les quatre fichiers par celui-là seul.
+- La ligne « Options : --lang fr (LANG=fr du fichier de configuration ...) » du démarrage dit d'où vient la langue.
+- `NGINX_TOOLS_LANG` et `NOM_DU_PROGRAMME_LANG` ne sont pas des réglages du système : un programme de la suite s'en sert pour transmettre sa langue à ceux qu'il lance. Elles valent `--lang`.
 
 ## Options communes
 
@@ -101,7 +122,7 @@ Chaque programme d'administration a ces dix options, avec le même sens partout.
 | `-v, --verbose` | Affiche chaque commande externe lancée (et chaque requête web pour les programmes Python) sur la sortie d'erreur | `VERBOSE` (là où le programme la lit) |
 | `--version` | Affiche le nom et la version du programme | aucune |
 
-`LANGUAGE`, `THEME` et `VERBOSE` peuvent aussi être réglées une fois pour tous les programmes dans `/etc/default/app-default.conf` ; le fichier du programme l'emporte, et la ligne de commande l'emporte sur les deux. D'autres options présentes dans beaucoup de programmes gardent un sens propre à chacun : `--anonymize` (seulement là où la sortie contient des adresses, des courriels ou des identifiants), `--yes`, `--dry-run`, `--install-timer`. Le lanceur de tests `nginx-tools-tests/run-all.sh` n'est pas un programme d'administration et n'a qu'une partie de ces options.
+`LANGUAGE`, `THEME` et `VERBOSE` peuvent aussi être réglées une fois pour tous les programmes dans `/etc/default/app-default.conf` ; l'ordre de lecture ci-dessus s'applique. D'autres options présentes dans beaucoup de programmes gardent un sens propre à chacun : `--anonymize` (seulement là où la sortie contient des adresses, des courriels ou des identifiants), `--yes`, `--dry-run`, `--install-timer`. Le lanceur de tests `nginx-tools-tests/run-all.sh` n'est pas un programme d'administration et n'a qu'une partie de ces options.
 
 ## Installation (administrateur)
 

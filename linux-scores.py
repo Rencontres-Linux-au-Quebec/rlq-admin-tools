@@ -55,7 +55,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.9.20261213.181910"
+__version__ = "0.10.20261221.225221"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -927,7 +927,11 @@ def main(argv=None):
     for key, value in defaults.items():
         if getattr(args, key, None) is None:                        # the command line takes priority
             setattr(args, key, value)
-    LANGUAGE = "en" if str(args.lang or "fr").lower().startswith("en") else "fr"
+    language = args.lang
+    if not language or str(language).lower() == "auto":              # neither --lang nor a file: LC_ALL, LC_MESSAGES, LANG, like the other programs
+        i18n = load_module("_i18n")
+        language = i18n.langue([], "LINUX_SCORES_LANG") if i18n is not None else "fr"
+    LANGUAGE = "en" if str(language).lower().startswith("en") else "fr"
     COLOR = sys.stdout.isatty() and not args.no_color
     theme = load_module("_theme")                                       # common option --theme (apps/_theme.py)
     if theme is not None:

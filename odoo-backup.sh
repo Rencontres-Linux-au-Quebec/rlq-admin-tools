@@ -73,7 +73,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
 
-readonly SCRIPT_VERSION="1.42.20261211.163009"
+readonly SCRIPT_VERSION="1.43.20261221.225221"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -302,21 +302,24 @@ if [[ -r "$SCRIPT_DIR/apps/_valeurs.sh" ]]; then
     valeurs_verifier CONTROLE PROBLEMES
     if (( ${#PROBLEMES[@]} > 0 )); then valeurs_afficher "${PROBLEMES[@]}"; fi
 fi
-# COMMON file for all the programs (app-default.conf, then ~/.app-default.conf): VERBOSE and DEBUG_LEVEL read here; LANGUAGE and ANONYMIZE are read by apps/_i18n.sh; the program's file key wins.
+# VERBOSE and DEBUG_LEVEL: the common order (reading_order of apps/_config.py), the last file that sets the key wins, -v always wins: the system first, then the user; in each
+# folder the common file, then the one of this program. LANG / LANGUAGE and ANONYMIZE are read by apps/_i18n.sh.
 if (( ! CONFIG_EXPLICITE )); then
-    commun_perso="${HOME:-/root}/.app-default.conf"
+    commun_perso="${HOME:-/root}/.app-default.conf"; verbeux=""
     if declare -F config_migrer_ancien >/dev/null; then config_migrer_ancien "$commun_perso"; commun_perso="$CFG_A_LIRE"; fi     # 1.19: legacy ~/.app-default.cfg renamed
-    for fichier_commun in "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf" "$commun_perso"; do
+    for fichier_commun in "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf" "$CONFIG_DEFAUT" "$commun_perso" "$CONFIG_PERSO"; do
         [[ -r "$fichier_commun" ]] || continue
         while IFS= read -r ligne || [[ -n "$ligne" ]]; do
             [[ "$ligne" =~ ^[[:space:]]*(VERBOSE|DEBUG_LEVEL)=(.*)$ ]] || continue
             valeur="${BASH_REMATCH[2]%%#*}"; valeur="${valeur%"${valeur##*[![:space:]]}"}"; valeur="${valeur#\"}"; valeur="${valeur%\"}"
             case "${BASH_REMATCH[1]}:${valeur,,}" in
-                VERBOSE:1|VERBOSE:true|VERBOSE:yes|VERBOSE:oui|VERBOSE:on) VERBOSE=1 ;;
-                DEBUG_LEVEL:[1-9]*) VERBOSE=1; export NGINX_TOOLS_DEBUG_LEVEL="${valeur}" ;;
+                VERBOSE:1|VERBOSE:true|VERBOSE:yes|VERBOSE:oui|VERBOSE:on) verbeux=1 ;;
+                VERBOSE:?*) verbeux=0 ;;
+                DEBUG_LEVEL:[1-9]*) VERBOSE_DEBUG=1; export NGINX_TOOLS_DEBUG_LEVEL="${valeur}" ;;
             esac
         done < "$fichier_commun"
     done
+    if [[ "${verbeux:-${VERBOSE_DEBUG:-0}}" == 1 ]]; then VERBOSE=1; fi
 fi
 [[ -n "$OPT_DEST" ]] && DEST="$OPT_DEST"
 [[ -n "$OPT_FORMAT" ]] && FORMAT="$OPT_FORMAT"

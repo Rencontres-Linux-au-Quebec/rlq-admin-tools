@@ -112,7 +112,7 @@ sudo collect-all-advise.sh --install-timer   # service et minuteur systemd, une 
 sudo collect-all-advise.sh --uninstall-timer    # retire le minuteur
 ```
 
-La configuration du programme est lue dans `/etc/default/collect-all-advise.conf`, puis `~/.collect-all-advise.conf` (le dernier l'emporte).
+La configuration du programme est lue dans `/etc/default/collect-all-advise.conf`, puis `~/.collect-all-advise.conf` (le dernier l'emporte). La langue est aussi lue dans `app-default.conf` : voir [Ordre de lecture](00-overview.md#ordre-de-lecture-de-la-configuration).
 
 ## Toutes les options
 

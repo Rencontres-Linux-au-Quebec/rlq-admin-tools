@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.30.20261220.224639"
+__version__ = "0.31.20261221.225221"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -392,11 +392,11 @@ def detect_language(argv, values=None):
             return argv[i + 1]
         if item.startswith("--lang=") and item[7:] in ("en", "fr"):
             return item[7:]
-    if values and values.get("LANGUAGE") in ("en", "fr"):
-        return values["LANGUAGE"]
-    suite = os.environ.get("NGINX_TOOLS_LANG", "")                 # language of the whole suite (set by the installation)
+    suite = os.environ.get("NGINX_TOOLS_LANG", "")                 # language given by the program that starts this one: like --lang
     if suite in ("en", "fr"):
         return suite
+    if values and values.get("LANGUAGE") in ("en", "fr"):
+        return values["LANGUAGE"]
     env = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
     return "fr" if env.lower().startswith("fr") else "en"
 
@@ -424,7 +424,7 @@ def read_config(explicit=None):
     if config is not None:
         return config.lire(SCRIPT_NAME, explicit)
     values, files = {}, []
-    for path in ([explicit] if explicit else [COMMON_CONF, SYSTEM_CONF, os.path.expanduser(USER_CONF)]):
+    for path in ([explicit] if explicit else [COMMON_CONF, SYSTEM_CONF, os.path.expanduser("~/.app-default.conf"), os.path.expanduser(USER_CONF)]):
         try:
             read_key_values(path, values)
         except OSError:
@@ -2119,7 +2119,13 @@ MENU_ENTRIES = [
 
 def build_parser(argv):
     global LANG
-    LANG = detect_language(argv)
+    explicit = next((argv[i + 1] if a in ("-c", "--config") else a.split("=", 1)[1] for i, a in enumerate(argv)
+                     if a.startswith("--config=") or (a in ("-c", "--config") and i + 1 < len(argv))), None)
+    try:                                                           # 0.31: --help too follows the language of the configuration files
+        values = read_config(explicit)[0]
+    except (OSError, ValueError):                                  # a wrong -c is reported by main()
+        values = {}
+    LANG = detect_language(argv, values)
     parser = argparse.ArgumentParser(
         add_help=False,
         prog=SCRIPT_NAME + ".py",

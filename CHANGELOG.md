@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.193.20261221.225221 - One reading order of the settings for all the programs
+
+- Title: One reading order of the settings for all the programs.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: every program reads: environment (LC_ALL, LC_MESSAGES, LANG), /etc/default/app-default.conf, /etc/default/PROGRAM.conf, ~/.app-default.conf, ~/.PROGRAM.conf, command line; the last one that sets a value wins. New test nginx-tools-tests/test_config_order.py. rlq-role-run.sh: the language comes from the environment, then app-default.conf (system, then root), instead of the environment alone.
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: rlq-role-run.sh searches one line in the two files, never executes them; the actions and their options are not changed.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none.
+
 ### 1.192.20261220.212132 - Tests independent of the language of the machine and of their order
 
 - Title: the tests no longer take the language of the test machine, nor the language left by another test.
@@ -407,6 +417,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.17.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: lire_langue_fichier(): LANG accepted, the last line wins, a comment at the end of the line is removed; NGINX_TOOLS_LANG before the files, as in the other programs.
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 1.16.20261217.200934 - Root of the platform detection can be set
 
@@ -1205,6 +1225,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.10.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: main(): without --lang nor a file, the language comes from LC_ALL, LC_MESSAGES, LANG (before: always French).
+- Bugs fixed: symptom: French on a server in English. Diagnosis: the environment was not read. Fix: apps/_i18n.py langue().
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
+
 ### 0.9.20261213.181910 - Text names odoo-sql-maint.sh
 
 - Title: the report names the renamed program.
@@ -1295,6 +1325,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## attack-daily-report.py
+
+### 0.31.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: detect_language(): NGINX_TOOLS_LANG before the files, as in the other programs; build_parser(): --help follows the configuration files.
+- Bugs fixed: symptom: --help ignored the language of the configuration. Diagnosis: the help was built before the files were read. Fix: they are read first.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 0.30.20261220.224639 - us= read when rid= and ct= follow
 
@@ -1661,6 +1701,16 @@ shows the version from `__version__`.
 
 ## sqli-investigate.py
 
+### 0.8.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: read_config(): app-default.conf and ~/.app-default.conf are read for the language; LANG accepted.
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
+
 ### 0.7.20261208.135122 - Help of the French page follows the program
 
 - Title: Help of the French page follows the program.
@@ -1968,6 +2018,16 @@ shows the version from `__version__`.
 - Action required: run admin-menu.sh once on a terminal. If dialog is missing, answer o to install it; then check the window menu. No other action.
 
 ## odoo-sql-maint.sh
+
+### 1.14.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: load_configuration(): app-default.conf and ~/.app-default.conf are read, for the language only; load_config_file(): LANG, LANGUAGE and UI_LANG are the same setting; LC_ALL and LC_MESSAGES are read before LANG.
+- Bugs fixed: symptom: UI_LANG= (empty, written by the template) would have hidden the common file. Fix: an empty value changes nothing.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 1.12.20261213.181910 - Renamed odoo-sql-maint.sh
 
@@ -2642,6 +2702,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.50.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: lire_config(): app-default.conf and ~/.app-default.conf are read, for the language only; the start line shows the four files.
+- Bugs fixed: symptom: the language of app-default.conf was ignored. Diagnosis: the common file was not read. Fix: it is.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone. The first-run questions still depend on the files of the program only. ANONYMIZE of the common file is not used here: the reports have their own setting.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 1.49.20261221.083525 - Log summary: SSH and administration access through the VPN or not, SSH settings, times and fixes of our own problems
 
@@ -7546,6 +7616,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-mail-retry.py
 
+### 1.25.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: read_config(): the four files in the common order; LANG accepted.
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
+
 ### 1.24.20261208.075926 - Messages of the one-by-one resend translated
 
 - Title: the messages of the one-by-one resend (--interval) are shown in French when the display language is French.
@@ -7669,6 +7749,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.14.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-warmup.py
+
+### 1.50.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: read_config(): the four files in the common order; LANG accepted.
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 1.49.20261217.160654 - --start-timeout in the configuration templates
 
@@ -8370,6 +8460,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## web-monitor.py
 
+### 2.107.20261221.225221 - The start line names the file that gives the language
+
+- Title: The start line names the file that gives the language.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: _load_i18n() passes the setting and the file (apps/_config.py LANGUAGE_FROM).
+- Bugs fixed: none.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none.
+
 ### 2.106.20261214.080817 - A crash of app-health-check.py is an alert, not "nothing to report"
 
 - Title: analyze_sanity reports "the tool itself failed" when app-health-check.py prints a Python traceback, or ends with code 1 without any [FAIL] line.
@@ -8851,6 +8951,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.15.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-backup.sh
+
+### 1.43.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: VERBOSE and DEBUG_LEVEL are read in the common order, with VERBOSE=no able to cancel an earlier VERBOSE=yes.
+- Bugs fixed: symptom: VERBOSE=no of a later file had no effect. Diagnosis: only the value yes was read. Fix: the last value wins; -v always wins.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 1.42.20261211.163009 - Configuration value check at start
 
@@ -9982,6 +10092,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action requise: relancer nginx-hardening.sh --update sur chaque serveur pour installer la regle ; aucune autre action.
 
 ## yunohost-check.sh
+
+### 0.7.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: lire_config(): ~/.app-default.conf is read too; LANG accepted; NGINX_TOOLS_LANG before the files.
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 0.6.20261211.163009 - Configuration value check at start
 
@@ -11976,6 +12096,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.73.20261221.225221 - LANG and LANGUAGE accepted in its configuration
+
+- Title: LANG and LANGUAGE accepted in its configuration.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: lire_fichier(): LANG and LANGUAGE (language of the messages, read by the translator) are no longer refused as unknown keys.
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: SITE_LANGUAGE and PAGE_n_LANGUAGES, the languages of the pages, are not changed.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none.
 
 ### 1.72.20261214.225139 - Relative link addresses accepted by the value check
 
@@ -15373,6 +15503,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## apps/_theme.py
 
+### 1.2.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: choose(): THEME follows the same order. Also apps/_theme.sh (comment).
+- Bugs fixed: none.
+- Safeguards and edge cases: a wrong THEME is reported and ignored, as before.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
+
 ### 1.1.20261207.081148 - Common option --theme for every program
 
 - Title: Common option --theme for every program.
@@ -15800,6 +15940,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## apps/_config.py
 
+### 1.19.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: reading_order(), file_language(), with_language() (new); lire() reads environment (LC_ALL, LC_MESSAGES, LANG), /etc/default/app-default.conf, /etc/default/PROGRAM.conf, ~/.app-default.conf, ~/.PROGRAM.conf, command line; the last one that sets a value wins. LANGUAGE_FROM gives the setting and the file that decided the language. Before, the two common files were read before the two files of the program. Also CLAUDE.md, doc/fr and doc/en (00-overview, 24, 26, 28, 29, 33, app-default.conf.example), nginx-tools-tests/test_config_order.py (new).
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone. NGINX_TOOLS_LANG and PROGRAM_LANG keep the priority of --lang: a program of the suite gives its language to those it starts with them.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
+
 ### 1.18.20261211.224614 - A yes/no value of a setting named *_MIN is no longer an integer error
 
 - Reason: test_reglages_bannis_limites.test_relecture_des_valeurs_ecrites reported "MIN=no (entier attendu, 0 ou plus)". MIN is a yes/no setting of app-log-live (--min), but the name rule for integers (suffix _MIN) also applied to it.
@@ -16098,6 +16248,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## apps/_i18n.py
+
+### 1.27.20261221.225221 - Settings read in the common order
+
+- Title: Settings read in the common order.
+- Reason: request of 2026-12-21: LANG=fr was written in app-default.conf and app-log-live.py stayed in English, because the environment had LANG=en_US.UTF-8. All the programs must follow the same logic as the Linux programs.
+- Changes: the start line names the setting and the file: "--lang fr (LANG=fr du fichier de configuration /etc/default/app-default.conf)". Also apps/_i18n.sh: config_lire (same order as apps/_config.py), config_langue (new), _i18n_anonymize_configure (the last file that sets ANONYMIZE wins), i18n_relancer (app-default.conf alone is enough to choose the language).
+- Bugs fixed: symptom: LANG=fr of a configuration file had no effect. Diagnosis: only the key LANGUAGE was known. Fix: LANG and LANGUAGE are the same setting.
+- Safeguards and edge cases: an empty value changes nothing; `auto` follows the environment; -c FILE reads that file alone.
+- Checks: test_config_order.py (new: the six levels, for each program), test_config_commune.py, test_i18n.py, test_theme.py, ShellCheck.
+- Action required: none, unless ~/.app-default.conf and /etc/default/PROGRAM.conf set the same key: the personal file now wins.
 
 ### 1.26.20261214.170938 - Lists in the Options line without quotes
 

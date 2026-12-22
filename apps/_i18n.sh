@@ -64,15 +64,15 @@ i18n_relancer() {
 # _i18n_anonymize_configure PROGRAMME : vrai si un fichier de configuration (commun ou du programme) contient ANONYMIZE=yes ET que la sortie est un terminal (jamais pour un tube ni
 # cron: see apps/_anonymiser.py); NGINX_TOOLS_ANONYMIZE=0 prevents it.
 _i18n_anonymize_configure() {
-    local f valeur
+    local f valeur demande=1
     [[ -t 1 && "${NGINX_TOOLS_ANONYMIZE:-}" != "0" ]] || return 1
     for f in "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf" "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/$1.conf" "${HOME:-/root}/.app-default.conf" "${HOME:-/root}/.$1.conf" \
              "${HOME:-/root}/.app-default.cfg" "${HOME:-/root}/.$1.cfg"; do          # 1.16: legacy personal names too (renamed later by config_lire)
         [[ -r "$f" ]] || continue
         valeur=$(grep -iE '^[[:space:]]*ANONYMIZE[[:space:]]*=' "$f" | tail -n 1 | cut -d= -f2- | tr -d "\"' \t" | tr '[:upper:]' '[:lower:]')
-        case "$valeur" in 1|oui|yes|true|on|vrai) return 0 ;; esac
+        case "$valeur" in 1|oui|yes|true|on|vrai) demande=0 ;; "") ;; *) demande=1 ;; esac      # 1.27: the last file that sets the key wins
     done
-    return 1
+    return $demande
 }
 
 _i18n_relancer() {
@@ -95,7 +95,7 @@ _i18n_relancer() {
         esac
     fi
     if [[ -z "$signal" ]]; then
-        if [[ -f "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/$programme.conf" || -f "${HOME:-/root}/.$programme.conf" || -f "${HOME:-/root}/.$programme.cfg" ]]; then signal=1
+        if [[ -f "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/$programme.conf" || -f "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf" || -f "${HOME:-/root}/.app-default.conf" || -f "${HOME:-/root}/.$programme.conf" || -f "${HOME:-/root}/.$programme.cfg" ]]; then signal=1
         elif [[ -n "${LANGUAGE:-}${LC_ALL:-}${LC_MESSAGES:-}${LANG:-}" ]]; then signal=1; fi
     fi
     [[ -n "$signal" ]] || return 0
@@ -248,6 +248,16 @@ CFG_OPTIONS=()
 CFG_PROBLEMES=()
 CFG_FRANCAIS=()         # values in French (oui, non...) still read; config_afficher asks for them to be written in English
 
+# config_langue VALUE: 1.27: the language written in a file (LANGUAGE=fr or LANG=fr_CA.UTF-8) reduced to its code: fr_CA.UTF-8 -> fr, C and POSIX -> en;
+# "auto" and the rest are printed as they are (same rule as file_language of apps/_config.py).
+config_langue() {
+    case "$1" in
+        C|C.*|POSIX) echo en ;;
+        [A-Za-z][A-Za-z]|[A-Za-z][A-Za-z][_.@-]*) local l="${1:0:2}"; echo "${l,,}" ;;
+        *) echo "$1" ;;
+    esac
+}
+
 # config_migrer_ancien CHEMIN.conf (1.16) : personal file to READ, in CFG_A_LIRE. The rule is now ~/.PROGRAMME.conf; the legacy name ~/.PROGRAMME.cfg is handled here:
 #   * legacy file only: RENAMED to CHEMIN.conf (same owner, rights, content), one notice on stderr; rename impossible: the legacy file is read as is (notice);
 #   * both files: CHEMIN.conf is read, the legacy file is IGNORED (never merged nor deleted: its settings may differ), one notice per run.
@@ -380,18 +390,17 @@ config_lire() {
         fichiers=("$CFG_EXPLICITE")
     else
         config_creer_defaut "$programme" "${args[@]}"
-        # COMMON file for all the programs (app-default.conf): read first, only LANGUAGE, VERBOSE, DEBUG_LEVEL, LOG_KEEP_DAYS and ANONYMIZE; the program's one wins.
+        # COMMON file for all the programs (app-default.conf): only LANG / LANGUAGE, VERBOSE, DEBUG_LEVEL, LOG_KEEP_DAYS, ANONYMIZE and THEME are read there.
         config_migrer_ancien "${HOME:-/root}/.app-default.conf"          # 1.16: ~/.NAME.conf (a legacy ~/.NAME.cfg is renamed; the name to read is in CFG_A_LIRE)
-        for f in "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf" "$CFG_A_LIRE"; do
-            [[ -f "$f" ]] && communs+=("$f")
-        done
+        communs=("${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf" "$CFG_A_LIRE")
         config_migrer_ancien "${HOME:-/root}/.$programme.conf"
-        for f in "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/$programme.conf" "$CFG_A_LIRE"; do
+        # 1.27: the system first, then the user; in each folder the common file, then the one of the program (reading_order of apps/_config.py)
+        for f in "${communs[0]}" "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/$programme.conf" "${communs[1]}" "$CFG_A_LIRE"; do
             [[ -f "$f" ]] && fichiers+=("$f")
         done
     fi
     local commun=0
-    for f in ${communs[@]+"${communs[@]}"} ${fichiers[@]+"${fichiers[@]}"}; do
+    for f in ${fichiers[@]+"${fichiers[@]}"}; do
         [[ -r "$f" ]] || continue
         CFG_FICHIERS+=("$f")
         commun=0; for c in ${communs[@]+"${communs[@]}"}; do [[ "$c" == "$f" ]] && commun=1; done
@@ -401,12 +410,16 @@ config_lire() {
             cle="${ligne%%=*}"; valeur="${ligne#*=}"
             if [[ "$valeur" =~ ^[[:space:]]+# ]]; then valeur=""; fi          # "KEY=    # comment": empty value, not the text of the comment
             cle="${cle//[[:space:]]/}"; cle="${cle^^}"
-            if (( commun )); then case "$cle" in LANGUAGE|VERBOSE|DEBUG_LEVEL|LOG_KEEP_DAYS|ANONYMIZE|THEME) ;; *) continue ;; esac; fi
+            if (( commun )); then case "$cle" in LANG|LANGUAGE|VERBOSE|DEBUG_LEVEL|LOG_KEEP_DAYS|ANONYMIZE|THEME) ;; *) continue ;; esac; fi
             valeur="${valeur#"${valeur%%[![:space:]]*}"}"; valeur="${valeur%"${valeur##*[![:space:]]}"}"
             if [[ "${valeur:0:1}" == '"' || "${valeur:0:1}" == "'" ]] && [[ "${valeur: -1}" == "${valeur:0:1}" && ${#valeur} -ge 2 ]]; then
                 valeur="${valeur:1:${#valeur}-2}"
             elif [[ "$valeur" == *" #"* ]]; then
                 valeur="${valeur%% #*}"; valeur="${valeur%"${valeur##*[![:space:]]}"}"
+            fi
+            if [[ "$cle" == LANG || "$cle" == LANGUAGE ]]; then                 # 1.27: LANG=fr_CA.UTF-8 is the same setting as LANGUAGE=fr
+                [[ -n "$valeur" ]] && CFG[LANGUAGE]="$(config_langue "$valeur")"
+                continue
             fi
             [[ "$cle" =~ ^[A-Z][A-Z0-9_]*$ ]] && CFG["$cle"]="$valeur"
         done < "$f"

@@ -46,7 +46,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.7.20261208.135122"
+__version__ = "0.8.20261221.225221"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -130,7 +130,9 @@ def read_config(explicite=None):
             load_module("_config").creer_par_defaut(SCRIPT_NAME)
         except Exception:
             pass
-    for path in ([explicite] if explicite else [SYSTEM_CONF, os.path.expanduser(USER_CONF)]):
+    user = os.path.expanduser(USER_CONF)
+    common = [os.path.join(os.path.dirname(SYSTEM_CONF), "app-default.conf"), os.path.join(os.path.dirname(user), ".app-default.conf")]
+    for path in ([explicite] if explicite else [common[0], SYSTEM_CONF, common[1], user]):      # the last one that sets a key wins
         try:
             with open(path, encoding="utf-8") as f:
                 lines = f.read().splitlines()
@@ -143,6 +145,10 @@ def read_config(explicite=None):
             if not m:
                 continue
             key, value = m.group(1), m.group(2)
+            if key in ("LANG", "LANGUAGE"):                                                   # LANG=fr_CA.UTF-8 is the same setting as LANGUAGE=fr
+                key, value = "LANGUAGE", "en" if value.split(".")[0] in ("C", "POSIX") else re.sub(r"^([A-Za-z]{2})[_.@-].*$", r"\1", value)
+            elif path in common and not explicite:                                             # the other common keys are read by the shared components
+                continue
             if key == "TOP" and value.isdigit():
                 values["TOP"] = int(value)
             elif key in ("ACCESS_LOG", "FAIL2BAN_LOG", "JAIL", "ODOO_LOG", "OUTPUT", "LANGUAGE") and value:
