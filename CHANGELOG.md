@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.195.20261222.171222 - test_odoo_conf: the fake ufw is active
+
+- Title: the fake ufw of test_odoo_conf answers "Status: active".
+- Reason for the request: run-all.sh of 2026-12-22 on odoo-dev: 6 failures (2 tests in 3 classes), "ufw : aucune règle DENY pour le port 8169/tcp" not found.
+- Changes: nginx-tools-tests/test_odoo_conf.py, setUp of the tests of the firewall of the Odoo ports.
+- Bugs fixed: symptom: "Ni ufw ni iptables trouvés" instead of the expected ufw line. Diagnosis: nginx-hardening.sh 2.181 (PR #810) uses ufw only when it is active or when FIREWALL_TOOL=ufw; the fake ufw answered nothing to "ufw status", so it was taken as inactive. The program is right. Fix: the fake ufw is active, as on a server where these rules matter.
+- Guards and edge cases: the test that removes ufw (iptables-persistent) is unchanged; an inactive ufw is checked by test_nginx_hardening_pare_feu_actif.
+- Checks performed: test_odoo_conf complete.
+- Action required from the user: none.
+
 ### 1.194.20261222.113734 - test_bloc_env_lot_identique follows the single pass of lot_preparer
 
 - Title: the test reads the awk of lot_preparer in its form of nginx-log-audit.sh 2.186.
