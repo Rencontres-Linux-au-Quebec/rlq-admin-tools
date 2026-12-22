@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.48.20261218.180623"
+__version__ = "2.49.20261222.113307"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1320,7 +1320,9 @@ def check_email_dns(cfg):
     List of (level OK/ATTN/FAIL, message, [detail lines]) — records to add are indicated."""
     res = []
     if not cfg.get("SMTP_HOST") or not cfg.get("NOTIFY_EMAIL_TO"):
-        return [("FAIL", "e-mail not configured (SMTP_HOST and NOTIFY_EMAIL_TO empty)",
+        # 2.49: ATTN, not FAIL - the e-mail is optional since 2026-12-01 (automatic bans do not wait for it, CLAUDE.md section 10);
+        # nginx-hardening.sh --check and run-all.sh relay this level.
+        return [("ATTN", "e-mail not configured (SMTP_HOST and NOTIFY_EMAIL_TO empty)",
                  ["see doc/email-setup.md: choose an SMTP relay, fill in the configuration, then run this test again"])]
     sender = cfg.get("NOTIFY_EMAIL_FROM") or ""
     dom = sender.split("@")[-1].strip("> ").lower() if "@" in sender else ""

@@ -305,7 +305,7 @@ class Courriel(EnvTest):
         self.assertIn("[FAIL] no MX for the recipient domain destinataire.exemple", texte)
         self.assertIn("[FAIL] SMTP relay unreachable: 127.0.0.1:1", texte)
         self.assertIn('add to DNS: _dmarc.rencontres-linux.quebec. TXT "v=DMARC1; p=none; rua=mailto:postmaster@rencontres-linux.quebec; fo=1"', texte)
-        self.assertEqual(m.check_email_dns({})[0][0], "FAIL")                    # not configured
+        self.assertEqual(m.check_email_dns({})[0][0], "ATTN")                    # not configured: optional (2.49)
 
     def test_spf_exact_selon_le_relais_et_dkim_avec_modele(self):
         """2.20 : l'enregistrement SPF proposé est EXACT : include: du domaine du relais s'il publie un SPF, sinon a:HOTE ; relais local : mx a ; DKIM : modèle complet."""
@@ -410,8 +410,8 @@ class ProgrammeComplet(EnvTest):
         self.env.pop("APP_PROFILE", None)
         rc, out, err = self.run_cmd(["python3", prog, "--check-email-dns", "-c", cfg])
         self.assertNotIn("argument --target requis", err)
-        self.assertIn("[FAIL] courriel non configuré", out)
-        self.assertEqual(rc, 1)
+        self.assertIn("[ATTN] courriel non configuré", out)                      # 2.49: optional, a warning
+        self.assertEqual(rc, 0)
 
     @unittest.skipUnless(os.geteuid() == 0, "exige root")
     def test_premiere_execution_cree_la_configuration(self):
@@ -456,13 +456,13 @@ class ConfigurationEnCouches(EnvTest):
         prog = self.prepare("app-health-check.py")
         cfg = self.write("ahc.conf", "ODOO_PUBLIC_HOST=www.exemple.org\nSMTP_PASSWORD=motdepasse\n")
         rc, out, err = self.run_cmd(["python3", prog, "--report-err", "--check-email-dns", "-c", cfg, "--app", "odoo"])
-        self.assertEqual(rc, 1, err)                                                # code kept (e-mail not configured)
-        self.assertLess(out.index("[FAIL] courriel non configuré"), out.index("RAPPORT D'ERREURS"))
+        self.assertEqual(rc, 0, err)                                                # 2.49: e-mail not configured is a warning
+        self.assertLess(out.index("[ATTN] courriel non configuré"), out.index("RAPPORT D'ERREURS"))
         rapport = out[out.index("RAPPORT D'ERREURS"):]
         self.assertRegex(rapport, r"Programme : app-health-check\.py v2\.\d+\.\d{8}\.\d{6} — commande : app-health-check\.py --check-email-dns -c \S+ --app odoo\n")
         self.assertIn("Contexte  : Application : Odoo", rapport)
         self.assertIn("Configuration lue : ", rapport)
-        self.assertIn("ÉCHECS (1) :\n  1. [FAIL] courriel non configuré", rapport)
+        self.assertIn("AVERTISSEMENTS (1) :\n  1. [ATTN] courriel non configuré", rapport)
         self.assertIn("voir doc/email-setup.md", rapport)                          # detail line
         self.assertNotIn("motdepasse", out)
         rc, out, err = self.run_cmd(["python3", prog, "--version", "--report-err"])
