@@ -100,8 +100,8 @@ msgstr "Retirer la minuterie de --install-timer, puis quitter"
 msgid "Show each command run"
 msgstr "Afficher chaque commande lancée"
 
-msgid "With --acme-setup or --metrics-setup: without a question"
-msgstr "Avec --acme-setup ou --metrics-setup : sans question"
+msgid "With --acme-setup, --metrics-setup or --tailscale-setup: without a question"
+msgstr "Avec --acme-setup, --metrics-setup ou --tailscale-setup : sans question"
 
 msgid "Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit"
 msgstr "Réécrire le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis quitter"
@@ -431,8 +431,8 @@ msgstr " (les navigateurs affichent un avertissement)"
 msgid "certificate of Proxmox: does not cover "
 msgstr "certificat de Proxmox : ne couvre pas "
 
-msgid "certificate of Proxmox: signed by Proxmox itself, browsers show a warning (Let's Encrypt: pve-watch.py --acme-setup)"
-msgstr "certificat de Proxmox : signé par Proxmox lui-même, les navigateurs affichent un avertissement (Let's Encrypt : pve-watch.py --acme-setup)"
+msgid "certificate of Proxmox: signed by Proxmox itself, browsers show a warning (certificate: "
+msgstr "certificat de Proxmox : signé par Proxmox lui-même, les navigateurs affichent un avertissement (certificat : "
 
 msgid "certificate of Proxmox: port 80 closed by the firewall of the host: Let's Encrypt cannot validate the name"
 msgstr "certificat de Proxmox : port 80 fermé par le pare-feu de l'hôte : Let's Encrypt ne peut pas valider le nom"
@@ -511,3 +511,72 @@ msgstr "ERREUR : la commande s'est terminée sans erreur, mais le nouveau certif
 
 msgid "certificate in place until "
 msgstr "certificat en place jusqu'au "
+
+msgid "Renew the certificate installed by --tailscale-setup when needed (what its daily timer runs), then exit"
+msgstr "Renouveler au besoin le certificat installé par --tailscale-setup (ce que lance sa minuterie quotidienne), puis quitter"
+
+msgid "For a host reached through Tailscale: give the web interface (port 8006) the certificate of its Tailscale name, without opening any port, and install a daily renewal timer; removes the setup of --acme-setup; shows the commands and asks first. Then exit"
+msgstr "Pour un hôte joint par Tailscale : donner à l'interface web (port 8006) le certificat de son nom Tailscale, sans ouvrir de port, et installer une minuterie quotidienne de renouvellement ; retire la configuration de --acme-setup ; montre les commandes et demande avant. Puis quitter"
+
+msgid "Certificate of the web interface (Tailscale)"
+msgstr "Certificat de l'interface web (Tailscale)"
+
+msgid "ERROR: Tailscale is absent or stopped on this host."
+msgstr "ERREUR : Tailscale est absent ou arrêté sur cet hôte."
+
+msgid "  Another certificate is in place: nothing changed. To use the one of "
+msgstr "  Un autre certificat est en place : rien n'a été changé. Pour utiliser celui de "
+
+msgid "ERROR: certificate of "
+msgstr "ERREUR : certificat de "
+
+msgid " not renewed: "
+msgstr " non renouvelé : "
+
+msgid " not installed: "
+msgstr " non installé : "
+
+msgid "certificate of "
+msgstr "certificat de "
+
+msgid "still the current one"
+msgstr "toujours le même, encore bon"
+
+msgid "renewed"
+msgstr "renouvelé"
+
+msgid "ERROR: certificates are not enabled in your Tailscale network. In the admin console (login.tailscale.com/admin/dns): enable MagicDNS, then HTTPS Certificates."
+msgstr "ERREUR : les certificats ne sont pas activés dans votre réseau Tailscale. Dans la console (login.tailscale.com/admin/dns) : activer MagicDNS, puis HTTPS Certificates."
+
+msgid "ERROR: the configuration of Proxmox cannot be read (pvesh): nothing done."
+msgstr "ERREUR : la configuration de Proxmox ne peut pas être lue (pvesh) : rien n'a été fait."
+
+msgid "  Tailscale name: "
+msgstr "  nom Tailscale : "
+
+msgid ".timer: renewal checked every day (pve-watch.py --tailscale-renew)"
+msgstr ".timer : renouvellement vérifié chaque jour (pve-watch.py --tailscale-renew)"
+
+msgid "  No port is opened. The name of this host is published in the public registers of certificates (this gives no access)."
+msgstr "  Aucun port n'est ouvert. Le nom de cet hôte est publié dans les registres publics de certificats (cela ne donne aucun accès)."
+
+msgid "  Address to open: "
+msgstr "  Adresse à ouvrir : "
+
+msgid "  To go back: "
+msgstr "  Pour revenir en arrière : "
+
+msgid "certificate of Proxmox: does not cover the Tailscale name "
+msgstr "certificat de Proxmox : ne couvre pas le nom Tailscale "
+
+msgid " (certificate: "
+msgstr " (certificat : "
+
+msgid ": nothing renews it, timer "
+msgstr " : rien ne le renouvelle, minuterie "
+
+msgid ".timer missing"
+msgstr ".timer absente"
+
+msgid "Tailscale runs on this host: pve-watch.py --tailscale-setup gives a certificate without opening any port"
+msgstr "Tailscale tourne sur cet hôte : pve-watch.py --tailscale-setup donne un certificat sans ouvrir de port"

@@ -11,7 +11,7 @@ _rlq_pve_watch_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--acme-domain --acme-setup --alert-history --anonymize --backup-exclude --backup-max-age --cert-warn --changelog --chat-thread --config --config-merge --disk-warn --exclude --guests --install-timer --json --lang --mail-to --mem-warn --menu --metrics-bucket --metrics-id --metrics-org --metrics-port --metrics-proto --metrics-server --metrics-setup --no-config-check --no-host-health --no-inside --notify --report-err --storage-warn --tasks-hours --theme --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--acme-domain --acme-setup --alert-history --anonymize --backup-exclude --backup-max-age --cert-warn --changelog --chat-thread --config --config-merge --disk-warn --exclude --guests --install-timer --json --lang --mail-to --mem-warn --menu --metrics-bucket --metrics-id --metrics-org --metrics-port --metrics-proto --metrics-server --metrics-setup --no-config-check --no-host-health --no-inside --notify --report-err --storage-warn --tailscale-renew --tailscale-setup --tasks-hours --theme --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

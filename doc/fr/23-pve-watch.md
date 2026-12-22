@@ -37,6 +37,16 @@ Avec `--notify` (lancé par la minuterie), une alerte part seulement quand un pr
 
 ## Certificat de l'interface web
 
+### Hôte joint par Tailscale : aucun port à ouvrir
+
+```bash
+sudo pve-watch.py --tailscale-setup     # montre les commandes, puis demande avant d'agir
+```
+
+À utiliser quand l'interface n'est ouverte que par le VPN Tailscale. L'option demande à Tailscale le certificat du nom de l'hôte (`https://NOM.RESEAU.ts.net:8006`), le donne à Proxmox et installe la minuterie `pve-watch-cert.timer`, qui le renouvelle. Elle retire aussi la configuration ACME de Proxmox et la règle du port 80 créée par `--acme-setup`. À activer avant, dans la console de Tailscale, page DNS : MagicDNS et HTTPS Certificates.
+
+### Hôte joint par Internet : validation par le port 80
+
 ```bash
 sudo pve-watch.py --acme-setup                                  # montre les commandes, puis demande avant d'agir
 sudo pve-watch.py --acme-setup --acme-domain pve.exemple.org    # si aucun nom n'est encore réglé dans Proxmox
@@ -106,8 +116,9 @@ usage : pve-watch.py [--acme-domain NAME] [--acme-setup] [--alert-history [DAYS]
                     [--metrics-bucket NAME] [--metrics-id ID] [--metrics-org NAME]
                     [--metrics-port PORT] [--metrics-proto PROTO] [--metrics-server HOST]
                     [--metrics-setup] [--no-config-check] [--no-host-health] [--no-inside]
-                    [--notify] [--report-err] [--storage-warn PERCENT] [--tasks-hours HOURS]
-                    [--theme N] [--uninstall-timer] [-v] [--version] [--yes]
+                    [--notify] [--report-err] [--storage-warn PERCENT] [--tailscale-renew]
+                    [--tailscale-setup] [--tasks-hours HOURS] [--theme N] [--uninstall-timer] [-v]
+                    [--version] [--yes]
 
 Vue d'ensemble d'un serveur Proxmox VE : l'hôte et chaque conteneur et VM dans un tableau, puis
 les problèmes trouvés (pools, stockages, tâches en échec, sauvegardes, services, pare-feu, mises à
@@ -195,6 +206,12 @@ options :
   --storage-warn PERCENT
                         Un stockage de Proxmox est presque plein à partir de cette utilisation
                         (défaut : 85 ; 95 : problème) ; clé STORAGE_WARN
+  --tailscale-renew     Renouveler au besoin le certificat installé par --tailscale-setup (ce que
+                        lance sa minuterie quotidienne), puis quitter
+  --tailscale-setup     Pour un hôte joint par Tailscale : donner à l'interface web (port 8006) le
+                        certificat de son nom Tailscale, sans ouvrir de port, et installer une
+                        minuterie quotidienne de renouvellement ; retire la configuration de
+                        --acme-setup ; montre les commandes et demande avant. Puis quitter
   --tasks-hours HOURS   Tâches Proxmox en échec des HOURS dernières heures (défaut : 24) ; clé
                         TASKS_HOURS
   --theme N             Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond
@@ -204,6 +221,6 @@ options :
   --uninstall-timer     Retirer la minuterie de --install-timer, puis quitter
   -v, --verbose         Afficher chaque commande lancée
   --version             affiche la version et quitte
-  --yes                 Avec --acme-setup ou --metrics-setup : sans question
+  --yes                 Avec --acme-setup, --metrics-setup ou --tailscale-setup : sans question
 ```
 <!-- AIDE:FIN -->
