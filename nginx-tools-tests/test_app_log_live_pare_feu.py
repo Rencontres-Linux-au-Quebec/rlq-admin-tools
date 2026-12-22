@@ -130,5 +130,80 @@ class PareFeu(unittest.TestCase):
         self.assertFalse(self.module.health_cause_text(("firewall", "inactive")).startswith("service"))
 
 
+IPT_ODOO18 = ("-P INPUT ACCEPT\n-N f2b-nginx\n-A INPUT -s 20.226.92.40/32 -j DROP\n-A INPUT -p tcp -m multiport --dports 80,443 -j f2b-nginx\n"
+              "-A INPUT -m set --match-set crowdsec-blocklist-v4 src -j DROP\n-A INPUT ! -s 127.0.0.1/32 -p tcp -m tcp --dport 10000 -j DROP\n-A f2b-nginx -j RETURN\n")
+IPT_RLQ = ("-P INPUT DROP\n-N RLQ_INPUT\n-A INPUT -j RLQ_INPUT\n-A RLQ_INPUT -i lo -j ACCEPT\n-A RLQ_INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n"
+           "-A RLQ_INPUT -p icmp -j ACCEPT\n-A RLQ_INPUT -p tcp -m tcp --dport 443 -j ACCEPT\n")
+IPT_UFW = ("-P INPUT DROP\n-N ufw-user-input\n-N ufw-not-local\n-A INPUT -j ufw-not-local\n-A INPUT -j ufw-user-input\n-A ufw-not-local -m addrtype --dst-type LOCAL -j RETURN\n"
+           "-A ufw-not-local -j DROP\n-A ufw-user-input -p udp -m multiport --dports 16384:32768 -j ACCEPT\n-A ufw-user-input -s 10.0.0.0/8 -j ACCEPT\n")
+SOCKETS = "".join(f'{p} LISTEN 0 5 {a} 0.0.0.0:* users:(("{n}",pid=1,fd=4))\n' for p, a, n in (
+    ("udp", "0.0.0.0:111", "rpcbind"), ("tcp", "[::]:111", "rpcbind"), ("tcp", "*:44321", "pmcd"), ("tcp", "0.0.0.0:443", "nginx"), ("tcp", "0.0.0.0:3812", "sshd"),
+    ("tcp", "0.0.0.0:10000", "python3"), ("tcp", "127.0.0.1:5432", "postgres"), ("tcp", "[::1]:25", "master"), ("tcp", "192.168.122.1:53", "dnsmasq"),
+    ("tcp", "100.101.1.2:9000", "tailscaled"), ("udp", "0.0.0.0:20000", "freeswitch")))
+
+
+class ServerState(PareFeu):
+    """1.313, 2026-12-22: odoo18 (production) had no firewall, with rpcbind and PCP listening on its public address."""
+
+    def setUp(self):
+        super().setUp()
+        self.server_before = {k: v for k, v in self.module._SERVER.items() if k != "lock"}
+        self.mounts, self.module.mounted_filesystems = self.module.mounted_filesystems, lambda: []
+        self.module._FIREWALL.update(at=0.0, busy=False, state=None, since=None)
+        self.module._SERVER.update(at=0.0, busy=False, rows=[], watch=True)
+
+    def tearDown(self):
+        self.module._SERVER.update(self.server_before)
+        self.module.mounted_filesystems = self.mounts
+        super().tearDown()
+
+    def machine(self, iptables, nft=(127, ""), fail2ban="active", failed=""):
+        self.module.lancer = Commandes({"ufw status": (127, ""), "ss -H": (0, SOCKETS), "iptables -S": iptables, "nft list ruleset": nft,
+                                        "systemctl list-unit-files": (0, "fail2ban.service enabled enabled\n"), "systemctl is-active": (0, fail2ban + "\n"),
+                                        "systemctl list-units": (0, failed)})
+
+    def test_1313_ports_without_a_rule(self):
+        self.machine((0, IPT_ODOO18))
+        self.assertEqual(self.module.unfiltered_ports(), ["111/tcp (rpcbind)", "111/udp (rpcbind)", "20000/udp (freeswitch)", "44321/tcp (pmcd)"])
+        self.machine((0, IPT_RLQ))
+        self.assertEqual(self.module.unfiltered_ports(), [])
+        self.machine((0, IPT_UFW))
+        self.assertEqual(self.module.unfiltered_ports(), [], "a port opened by a rule of ufw is opened on purpose")
+        self.machine((0, "-P INPUT ACCEPT\n-A INPUT -p tcp -j DROP\n"))
+        self.assertEqual(self.module.unfiltered_ports(), ["111/udp (rpcbind)", "20000/udp (freeswitch)"], "TCP only is not the whole firewall")
+        self.machine((0, IPT_OUVERT), nft=(0, self.NFT_YNH_121))
+        self.assertEqual(self.module.unfiltered_ports(), [])
+        self.machine((1, ""), nft=(1, ""))
+        self.assertIsNone(self.module.unfiltered_ports(), "rules not readable: nothing is said")
+
+    def test_1313_first_dashboard_already_says_it(self):
+        self.machine((0, IPT_ODOO18), fail2ban="failed", failed="odoo-warmup.service loaded failed failed x\n")
+        self.module.mounted_filesystems = lambda: [("/", "ext4", 3, 100, 1, 1), ("/srv", "ext4", 50, 100, 1, 1)]
+        level, lines = self.module.Stats(5.0).health()
+        text = "\n".join(lines)
+        self.assertEqual(level, 2)
+        for word in ("111/tcp (rpcbind)", "44321/tcp (pmcd)", "fail2ban", "odoo-warmup.service", "97 %"):
+            self.assertIn(word, text)
+        self.assertRegex(text, "Firewall inactive since|Pare-feu inactif depuis")
+        self.assertNotIn("/srv", text)
+        self.assertEqual([key for key, _ in self.module.server_problems()], ["firewall", "ports", "fail2ban", "units", "disk /"])
+
+    def test_1313_all_is_well(self):
+        self.machine((0, IPT_RLQ))
+        self.assertRegex("\n".join(self.module.Stats(5.0).health()[1]), "Firewall active|Pare-feu actif")
+        self.assertEqual(self.module.server_problems(), [])
+
+    def test_1313_without_root_is_said_but_is_not_a_problem(self):
+        self.machine((1, ""), nft=(1, ""))
+        level, lines = self.module.Stats(5.0).health()
+        self.assertEqual(level, 0, lines)
+        self.assertRegex("\n".join(lines), "Firewall not checked|Pare-feu non vérifié")
+
+    def test_1313_nothing_is_read_outside_follow(self):
+        self.module._SERVER["watch"] = False
+        self.module.lancer = lambda *a: self.fail("no command expected")
+        self.assertEqual(self.module.server_state(wait=True), [])
+
+
 if __name__ == "__main__":
     unittest.main()
