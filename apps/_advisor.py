@@ -31,11 +31,13 @@ import json
 import os
 import re
 import time
+import unicodedata
 from collections import Counter
 
-__version__ = "1.19.20261129.210614"
+__version__ = "1.20.20261221.194121"
 
 LOGIN_PATH_RE = re.compile(r"^/(?:[a-z]{2}(?:_[A-Z]{2})?/)?web/login\b")      # 1.17: the sign-in page of Odoo (with or without a language prefix)
+NEW_ACCOUNTS_SHOWN = 100                              # 1.20: lines of the list of new accounts
 PROBLEM, LOOK, INFO = 2, 1, 0                         # severities: problem, to look at, information
 
 HISTORY_FILE = "advisor-history.json"
@@ -220,6 +222,12 @@ GENERIC_MAIL_REASON_RE = re.compile(r"^\s*(?:[ÉE]chec d'envoi de l'e-mail|Mail 
 
 def _identity(text):
     return text
+
+
+def _name_key(name):
+    """1.20: a name compared without case, accents or order of the words ("SOULE Akim" = "Akim Soule"); "" for a single word (a first name is not a proof)."""
+    words = "".join(ch for ch in unicodedata.normalize("NFKD", name or "") if not unicodedata.combining(ch)).lower().replace("-", " ").split()
+    return " ".join(sorted(words)) if len(words) > 1 else ""
 
 
 def _cut(text, limit):
@@ -485,7 +493,7 @@ class Analyzer:
         self.findings = []
         for rule in (self.rule_5xx, self.rule_nginx_upstream, self.rule_sitemap_404, self.rule_repeated_4xx, self.rule_odoo_errors, self.rule_conflicts,
                      self.rule_push_duplicates, self.rule_mails, self.rule_slow, self.rule_memory, self.rule_odoo_conf_check, self.rule_odoo_runtime, self.rule_hot_pairs, self.rule_bans,
-                     self.rule_account_forms, self.rule_disk_space,
+                     self.rule_account_forms, self.rule_new_accounts, self.rule_disk_space,
                      self.rule_latency_sample):
             try:
                 rule(facts, details)
@@ -1540,13 +1548,14 @@ class Analyzer:
                             + (" · " + tr("not found in the access logs read: {n} (older rotated logs, or other methods)").format(n=total - found) if total > found else ""))
         signup = details.get("signup") or {}
         accounts = signup.get("accounts") or []
-        never = sum(1 for a in accounts if not a.get("logins"))
+        listed = details.get("new_accounts") or []         # 1.20: the whole list has its own finding (rule_new_accounts); accounts holds only the 10 newest
+        never = sum(1 for a in listed if not a.get("last")) if listed else sum(1 for a in accounts if not a.get("logins"))
         if signup:
             scope = signup.get("scope")
             evidence.append((tr("Sign-up in Odoo: free (anyone can create an account)") if scope == "b2c" else tr("Sign-up in Odoo: on invitation") if scope == "b2b"
                              else tr("Sign-up in Odoo: {scope}").format(scope=raw(str(scope or "?"))))
                             + (" · " + tr("portal accounts created in the window: {n}").format(n=signup["new_users"]) if signup.get("new_users") is not None else ""))
-            for a in accounts[:5]:
+            for a in () if listed else accounts[:5]:
                 # 1.7: each account created: when, domain of the login, signed in since or never
                 evidence.append("    " + time.strftime("%Y-%m-%d %H:%M", time.localtime(a.get("t") or 0)) + " · @" + raw(a.get("domain") or "?") + " · "
                                 + (tr("signed in {n} times since").format(n=a["logins"]) if a.get("logins") else tr("never signed in")))
@@ -1557,7 +1566,7 @@ class Analyzer:
             advice = [tr("look at the portal accounts created recently (Settings > Users, filter « Portal »): remove the fake ones"),
                       tr("enable reCAPTCHA or Cloudflare Turnstile (Website > Configuration > Settings), or set the sign-up to « On invitation »")]
             self.add("account-forms", LOOK, tr("Accounts created that never signed in: {n}").format(n=never), never, evidence,
-                     tr("accounts created by a robot (it creates the account and never comes back), or people who did not confirm"), advice, confirmed=True)
+                     tr("accounts created by a robot (it creates the account and never comes back), or people who did not confirm"), advice)
         elif known * 2 >= total and posts < 30:
             evidence.append(tr("Requests of people already known to the site (an account signed in from this address): {kn} of {all_n}").format(kn=known, all_n=total))
             self.add("account-forms", INFO, tr("Sign-up and password reset forms: {n} requests, mostly from people already known").format(n=total), total, evidence,
@@ -1576,6 +1585,31 @@ class Analyzer:
         else:
             self.add("account-forms", INFO, tr("Sign-up and password reset forms: {n} requests from {k} addresses").format(n=total, k=len(ips)), total, evidence,
                      tr("normal use and search engines following the links"), [tr("nothing to do")])
+
+    def rule_new_accounts(self, facts, details):
+        """1.20: the portal accounts created in the window, one line each (date, number, name, login, last sign-in). An account that never signed in is
+        marked; so are two accounts with the same name: often a person who made a mistake in the address and started again, not a robot."""
+        tr, raw = self.tr, self.raw
+        accounts = details.get("new_accounts") or []
+        if not accounts:
+            return
+        same = {}
+        for a in accounts:
+            same.setdefault((a.get("base"), _name_key(a.get("name"))), []).append(a["id"])
+        evidence = []
+        for a in accounts[:NEW_ACCOUNTS_SHOWN]:
+            twins = [i for i in same[(a.get("base"), _name_key(a.get("name")))] if i != a["id"]] if _name_key(a.get("name")) else []
+            evidence.append(time.strftime("%Y-%m-%d %H:%M", time.localtime(a.get("t") or 0)) + f" · #{a['id']} · " + raw(_cut(a.get("name") or "?", 40)) + " · " + raw(_cut(a.get("login") or "?", 60))
+                            + (" · " + raw(a["base"]) if a.get("base") else "") + " · "
+                            + (tr("last sign-in {when}").format(when=time.strftime("%Y-%m-%d %H:%M", time.localtime(a["last"]))) if a.get("last") else tr("never signed in").upper())
+                            + (" · " + tr("same name as {ids}").format(ids=", ".join(f"#{i}" for i in twins[:3])) if twins else ""))
+        if len(accounts) > NEW_ACCOUNTS_SHOWN:
+            evidence.append(tr("... and {n} older accounts").format(n=len(accounts) - NEW_ACCOUNTS_SHOWN))
+        never = sum(1 for a in accounts if not a.get("last"))
+        title = tr("New portal accounts: {n} (never signed in: {never})").format(n=len(accounts), never=never)
+        advice = ([tr("check the accounts that never signed in; an unknown name is not a proof of a robot: archive an account rather than delete it (Settings > Users, filter « Portal »)")]
+                  if never else [tr("nothing to do if you know these people")])
+        self.add("new-accounts", LOOK if never else INFO, title, len(accounts), evidence, tr("sign-ups on the site, or portal access given by an administrator"), advice)
 
     # --- latency sample ----------------------------------------------------------------------------------------------------------
     def rule_disk_space(self, facts, details):

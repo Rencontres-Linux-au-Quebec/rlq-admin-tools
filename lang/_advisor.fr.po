@@ -1327,3 +1327,24 @@ msgstr "Terminé : dernière occurrence il y a {span} ; Odoo a redémarré le {w
 
 msgid "(over)"
 msgstr "(terminé)"
+
+msgid "... and {n} older accounts"
+msgstr "... et {n} comptes plus anciens"
+
+msgid "New portal accounts: {n} (never signed in: {never})"
+msgstr "Nouveaux comptes portail : {n} (jamais connectés : {never})"
+
+msgid "check the accounts that never signed in; an unknown name is not a proof of a robot: archive an account rather than delete it (Settings > Users, filter « Portal »)"
+msgstr "vérifier les comptes jamais connectés ; un nom inconnu ne prouve pas que c'est un robot : archiver un compte plutôt que le supprimer (Configuration > Utilisateurs, filtre « Portail »)"
+
+msgid "last sign-in {when}"
+msgstr "dernière connexion {when}"
+
+msgid "nothing to do if you know these people"
+msgstr "rien à faire si vous connaissez ces personnes"
+
+msgid "same name as {ids}"
+msgstr "même nom que {ids}"
+
+msgid "sign-ups on the site, or portal access given by an administrator"
+msgstr "inscriptions sur le site, ou accès au portail donné par un administrateur"

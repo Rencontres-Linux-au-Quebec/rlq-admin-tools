@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.307.20261221.105224"
+__version__ = "1.308.20261221.194121"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -8158,6 +8158,7 @@ def lower_priority():
 ADVISE_DAYS_DEFAULT = 14           # 1.165 --advise without a value: the last 14 days
 ADVISE_DAYS_MAX = 366
 ADVISE_LINES = 100000000           # 1.165 --advise: no line limit inside the window (journalctl --lines, tail -n)
+NEW_ACCOUNTS_MAX = 500             # 1.308 --advise: portal accounts created in the window, read in each database
 ADVISE_SITEMAP_WAIT_S = 20         # 1.165 --advise: seconds to wait for the first read of sitemap.xml before counting the 404
 
 BUFFER_DEFAULT = 200                # 1.113 --buffer N: last displayed lines kept in memory (f: displayed again with the current options; P: printed to a file)
@@ -10795,6 +10796,22 @@ def follow(cmd, people, resolver, options, output):
             if any("Vapid" in " ".join(t) for t in details["tracebacks"].values()):
                 rows = db_rows("SELECT to_char(write_date, 'YYYY-MM-DD HH24:MI') FROM ir_config_parameter WHERE key = 'mail.web_push_vapid_public_key'")
                 details["vapid"] = (rows[0][0] + " UTC") if rows and rows[0] and rows[0][0] else None
+            # 1.308: every portal account created in the window, newest first (name, login, date of the last sign-in): the administrator sees who is new.
+            # res_users_log keeps only the last sign-in of a user (Odoo cleans the older rows): a date is shown, never a number of sign-ins.
+            clean = "translate(COALESCE({}, ''), E'\\n\\r\\t', '   ')"
+            new_accounts = []
+            for base in bases[:3]:
+                rows = odoo_db._requete(base, f"SELECT u.id, floor(extract(epoch FROM u.create_date)), {clean.format('p.name')}, {clean.format('u.login')}, "
+                                              "COALESCE((SELECT floor(extract(epoch FROM max(l.create_date))) FROM res_users_log l WHERE l.create_uid = u.id), 0) "
+                                              "FROM res_users u JOIN res_partner p ON p.id = u.partner_id "
+                                              f"WHERE u.share AND u.create_date > now() - interval '{days} days' ORDER BY u.create_date DESC LIMIT {NEW_ACCOUNTS_MAX}") or []
+                for r in rows:
+                    if len(r) >= 5 and r[0].isdigit():
+                        note_name(r[2], r[3])                             # --anonymize: the name becomes membre-xxxxxx (the e-mail has its own pseudonym)
+                        new_accounts.append({"id": int(r[0]), "t": float(r[1] or 0), "name": r[2].strip(), "login": r[3].strip(), "last": float(r[4] or 0),
+                                             "base": base if len(bases) > 1 else ""})
+            if new_accounts:
+                details["new_accounts"] = sorted(new_accounts, key=lambda x: -x["t"])
             if sum(facts["account_ips"].values()) >= 10:
                 params = odoo_db.parametres(bases[0], "auth_signup.") or {}
                 rows = odoo_db._requete(bases[0], f"SELECT count(*) FROM res_users WHERE share AND create_date > now() - interval '{days} days'")

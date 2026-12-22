@@ -1541,6 +1541,27 @@ class AppLogLive(EnvTest):
             self.assertEqual(len(json.load(f)["runs"]), 1)
         self.assertFalse(os.path.exists(os.path.join(etat, "advisor-history.json")))     # the z key keeps its own history
 
+    def test_308_liste_des_nouveaux_comptes(self):
+        """1.308: --advise lists every new portal account (name, login, last sign-in), without any request of the account forms; pseudonyms with --anonymize."""
+        self.journal([werkzeug(PERSONNE, "/event")])
+        now = int(time.time())
+        self.mock("runuser", 'case "$*" in *pg_database*) printf "base\\n";; *to_regclass*) printf "t\\n";; *"ORDER BY u.create_date DESC LIMIT 500"*) '
+                             f'printf "945\\037{now - 7200}\\037Zoe Exemple\\037zoe@example.org\\037{now - 3600}\\n944\\037{now - 9000}\\037EXEMPLE Zoe\\037z@example.net\\0370\\n";; '
+                             f'*) printf "{UTILISATEURS}";; esac')
+        env = {"APP_LOG_LIVE_STATE_DIR": os.path.join(self.d, "etat"), "WEB_MONITOR_STATE_DIR": self.d}
+        options = ("--advise", "7", "--no-history", "--no-isp", "--no-presence", "--no-banned")
+        rc, out, err = self.lancer(*options, "--no-anonymize", env_extra=env)
+        self.assertEqual(rc, 0, err)
+        out = " ".join(out.split())
+        self.assertIn("Nouveaux comptes portail : 2 (jamais connectés : 1)", out)
+        self.assertIn("#945 · Zoe Exemple · zoe@example.org · dernière connexion", out)
+        self.assertIn("JAMAIS CONNECTÉ · même nom que #945", out)
+        rc, out, err = self.lancer(*options, "--anonymize", env_extra=env)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("#945 · membre-", " ".join(out.split()))
+        for private in ("Zoe", "zoe@example.org", "z@example.net"):
+            self.assertNotIn(private, out)
+
     def test_178_export_ai_avec_advise(self):
         """1.178 : --advise 7 --export-ai FICHIER écrit le sommaire, l'analyse, la chronologie et les contrôles de cohérence, sans couleurs, en mode 600."""
         self.journal([werkzeug(PERSONNE, "/event"), werkzeug(DNS, "/boum", 500), werkzeug(DNS, "/boum", 500),

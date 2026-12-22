@@ -3349,6 +3349,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.308.20261221.194121 - The new portal accounts are listed in the analysis and in the export
+
+- Title: --advise, --export-ai and the z key show the list of the new accounts.
+- Reason: request of 2026-12-21: the report announced "accounts created that never signed in: 3" with five hidden examples; the administrator had to query PostgreSQL by hand to know who the new accounts are.
+- Changes:
+  - app-log-live.py: gather_details() reads every portal account created in the window (number, date, name, login, last sign-in; NEW_ACCOUNTS_MAX, 500 per database), even when the account forms were hardly used.
+  - apps/_advisor.py 1.20: new finding `new-accounts` (rule_new_accounts), one line per account, newest first (100 lines at most, then the number of the others); "never signed in" in capitals; two accounts with the same name are pointed out (`_name_key()`: no case, accents or word order). To look at when an account never signed in, otherwise for information.
+  - Files: app-log-live.py, apps/_advisor.py, lang/_advisor.fr.po, doc/fr/07-app-log-live.md, doc/en/07-app-log-live.md, nginx-tools-tests/test_advisor.py, nginx-tools-tests/test_app_log_live.py.
+- Bugs fixed:
+  - Symptom: 3 accounts that never signed in announced on 2026-12-21, 7 in the database. Diagnosis: they were counted among the 10 newest accounts only. Fix: counted in the whole window.
+  - Symptom: "Cause (confirmed): accounts created by a robot". Diagnosis: an account that never signed in proves nothing; on 2026-12-21, 3 of the 7 were people who had made a second account a few minutes later, and the address shown first had only displayed the forms. Fix: the cause is given as probable.
+  - Symptom: "signed in 1 times since" for everyone. Diagnosis: Odoo keeps only the last row of res_users_log. Fix: the list gives the date of the last sign-in.
+- Safeguards and edge cases: read-only query; names and e-mails become pseudonyms with --anonymize; a line break in a name does not break the list; a first name alone is never a "same name"; several databases: the database is written on the line; dates in local time.
+- Checks: test_advisor.py, test_app_log_live.py (test_308), and a run of --advise --export-ai against a real PostgreSQL 16 with test accounts, in French and English, with and without --anonymize.
+- Action required: update the suite in the Odoo containers.
+
 ### 1.307.20261221.105224 - Administration access in the stream: SSH on every machine, Proxmox web interface and consoles on the host
 
 - Reason: request of 2026-12-21: show the SSH logins on all the servers (Proxmox included), the logins to the web administration port, and the connections of Proxmox to the LXC containers and VMs.
