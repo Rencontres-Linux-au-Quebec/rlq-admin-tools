@@ -2759,6 +2759,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.54.20261222.151537 - Report: SSH advice with iptables on Odoo, ufw on BigBlueButton
+- Title: the commands that keep SSH for the VPN use the firewall of each server.
+- Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables.
+- Changes: apps/_log_summary.py, ssh_vpn_fix() (new).
+- Bugs fixed: symptom: the report gave ufw commands for the Odoo and YunoHost containers, where ufw is not used. Fix: iptables commands there.
+- Safeguards and edge cases: only new connections are refused, so the open sessions are not cut; the chains of fail2ban are left out of the saved rules; YunoHost: the report says that its firewall erases these rules.
+- Checks: test_log_summary.py.
+- Action required: none.
+
 ### 1.53.20261222.144348 - Timers, scheduled files and crontabs in the state of each machine
 - Title: the snapshot gives the state and the last result of the timers, the age of the files that the programs must write, the crontabs and the journal of these programs.
 - Reason for the request: collect-daily-to-send.sh must give the status of each program that runs by itself.
