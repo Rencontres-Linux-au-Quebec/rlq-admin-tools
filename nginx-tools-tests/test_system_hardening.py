@@ -747,6 +747,75 @@ esac''')
         self.lancer("--update", "--yes")
         self.assertIn("fail2ban", self.lire(self.installed).split())
 
+    def vpn(self, nginx=False):
+        """A machine with tailscale0; the fake fail2ban ignores what the jail file holds, and has banned a device of the VPN."""
+        self.liste = os.path.join(self.chemins["SYSTEM_HARDENING_DEFAULT_DIR"], "nginx-tools-white-list.conf")
+        self.chemins["SYSTEM_HARDENING_FAIL2BAN_DIR"] = self.path("f2b", "x")[:-2]
+        self.env["NGINX_TOOLS_WHITE_LIST"] = self.liste
+        self.jail = os.path.join(self.chemins["SYSTEM_HARDENING_FAIL2BAN_DIR"], "jail.d", "zz-system-hardening-ignoreip.local")
+        self.mock("ip", "exit 0")
+        self.mock("fail2ban-client", f'echo "$*" >> {self.d}/f2b.log; case "$1" in ping) echo pong;; -t) exit "${{FAKE_F2B_BAD:-0}}";; get) cat {self.jail} 2>/dev/null;; '
+                                     'status) if [ -z "${2:-}" ]; then printf "|- Jail list:\\tsshd\\n"; else printf "   |- Banned IP list:\\t100.81.204.40 203.0.113.9\\n"; fi;; esac')
+        if nginx:
+            self.mock("nginx", "exit 0")
+
+    def test_1_25_vpn_dans_la_liste_blanche_et_fail2ban(self):
+        """proxmox1, 2026-12-19: the host banned 100.81.204.40, a device of the administrator (SSH through Tailscale)."""
+        self.vpn()
+        self.machine("debian13", "proxmox")
+        with open(self.liste, "w", encoding="utf-8") as f:
+            f.write("198.51.100.7   # Alice\nbad;address  # x\n203.0.113.200  # Bob")              # no end of line
+        rc, out, err = self.lancer()
+        self.assertIn("plage 100.64.0.0/10 absente de la liste blanche", out, err)
+        self.assertIn("adresses du VPN bannies en ce moment : 100.81.204.40 (sshd)", out)
+        rc, out, err = self.lancer("--update")
+        lignes = self.lire(self.liste).splitlines()
+        self.assertEqual(lignes[2:], ["203.0.113.200  # Bob", "100.64.0.0/10       # VPN Tailscale (system-hardening.sh)"], out + err)
+        self.assertIn("ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10 fd7a:115c:a1e0::/48 198.51.100.7 203.0.113.200\n", self.lire(self.jail))
+        appels = self.lire(os.path.join(self.d, "f2b.log"))
+        self.assertIn("set sshd unbanip 100.81.204.40", appels)
+        self.assertNotIn("unbanip 203.0.113.9", appels)
+        self.assertIn("fail2ban ignore la plage 100.64.0.0/10", out)
+        self.lancer("--update")                                                   # once only
+        self.assertEqual(self.lire(self.liste).count("100.64.0.0/10"), 1)
+        self.assertEqual(self.lire(os.path.join(self.d, "f2b.log")).count("reload"), 1)
+
+    def test_1_25_vpn_avec_nginx_liste_blanche_seulement(self):
+        self.vpn(nginx=True)
+        self.machine("debian13", "lxc")
+        modele = os.path.join(os.path.dirname(self.prog), "doc", "fr", "nginx-tools-white-list.conf.example")
+        os.makedirs(os.path.dirname(modele), exist_ok=True)
+        shutil.copy(os.path.join(os.path.dirname(script_path("system-hardening.sh")), "doc", "fr", "nginx-tools-white-list.conf.example"), modele)
+        rc, out, err = self.lancer("--update")
+        self.assertIn("100.64.0.0/10", self.lire(self.liste))
+        self.assertIn("jamais bannies", self.lire(self.liste))                    # created from the template
+        self.assertFalse(os.path.exists(self.jail))                               # nginx-hardening.sh writes ignoreip there
+        self.assertIn("nginx-hardening.sh --update lui donne la liste blanche", out, err)
+        self.assertNotIn("unbanip", self.lire(os.path.join(self.d, "f2b.log")))
+
+    def test_1_25_vpn_absent_ou_refuse(self):
+        self.vpn()
+        self.mock("ip", "exit 1")
+        self.machine("debian13", "proxmox")
+        rc, out, err = self.lancer("--update")
+        self.assertFalse(os.path.exists(self.liste))
+        self.assertNotIn("VPN Tailscale", out, err)
+        self.mock("ip", "exit 0")
+        self.write("etc-default-vide/system-hardening.conf", "TAILSCALE_WHITE_LIST=no\n")
+        self.lancer("--update")
+        self.assertFalse(os.path.exists(self.liste))
+
+    def test_1_25_vpn_fail2ban_refuse_le_fichier(self):
+        self.vpn()
+        self.machine("debian13", "proxmox")
+        os.makedirs(os.path.dirname(self.jail), exist_ok=True)
+        with open(self.jail, "w", encoding="utf-8") as f:
+            f.write("[DEFAULT]\nignoreip = 127.0.0.1/8\n")
+        self.env["FAKE_F2B_BAD"] = "1"
+        rc, out, err = self.lancer("--update")
+        self.assertIn("fail2ban a refusé la liste blanche", out, err)
+        self.assertEqual(self.lire(self.jail), "[DEFAULT]\nignoreip = 127.0.0.1/8\n")
+
     def test_19_fail2ban_hors_conteneur_non_verifie(self):
         self.machine("debian12", "kvm")
         os.remove(os.path.join(self.bin, "fail2ban-client"))

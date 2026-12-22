@@ -46,6 +46,12 @@ L'étape 9 affiche les ports qui écoutent hors de la machine. Deux cas sont sig
 
 `--disable-services` accepte d'autres services, séparés par des virgules, mais refuse ceux dont le serveur a besoin (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` réactive les services et retire le réglage de PCP.
 
+## VPN Tailscale jamais banni (1.25)
+
+Sur une machine qui a l'interface `tailscale0`, `--update` ajoute la plage `100.64.0.0/10` à la liste blanche `/etc/default/nginx-tools-white-list.conf`. Sans nginx (hôte Proxmox), il donne aussi toute la liste blanche à fail2ban (`ignoreip`) et débannit les adresses du VPN. Avec nginx, `nginx-hardening.sh --update` s'en charge.
+
+La liste blanche ouvre aussi les sites DEV et LAB : tous les appareils de votre réseau Tailscale y ont donc accès. `TAILSCALE_WHITE_LIST=no` pour ne rien ajouter.
+
 ## Options avancées (root ou rôle sudo)
 
 ```bash

@@ -68,7 +68,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -78,7 +78,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.24.20261222.125335"
+readonly SCRIPT_VERSION="1.25.20261222.163813"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -245,7 +245,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -253,10 +253,10 @@ usage() {
 # load_settings: values of the configuration file(s), defaults otherwise (the command line has priority, read afterwards).
 load_settings() {
     VERBOSE=0; yes_value "${CFG[VERBOSE]:-no}" && VERBOSE=1
-    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0
+    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0; DO_TAILSCALE_LIST=1
     local key var
     for key in UNATTENDED_UPGRADES:DO_UU AUDITD:DO_AUDIT AIDE:DO_AIDE NOTIFY:DO_NOTIFY_TIMER AUTOMATIC_REBOOT:AUTO_REBOOT \
-               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN PCP_LOCAL:PCP_LOCAL; do
+               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN PCP_LOCAL:PCP_LOCAL TAILSCALE_WHITE_LIST:DO_TAILSCALE_LIST; do
         var="${key#*:}"; key="${key%%:*}"
         [[ -n "${CFG[$key]:-}" ]] || continue
         if yes_value "${CFG[$key]}"; then printf -v "$var" '%s' 1
@@ -1158,6 +1158,7 @@ rollback() {
     if (( ROLLBACK_COLLECT == 1 )); then removed=1; fi
     if fw_rollback; then removed=1; fi
     if services_rollback; then removed=1; fi
+    if vpn_list_rollback; then removed=1; fi
     for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
         if [[ -f "$f" ]]; then rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; removed=1; fi
     done
@@ -2232,6 +2233,109 @@ services_apply() {
     list="$(exposed_listeners)"
     if [[ -n "$list" ]]; then echo "  $(t "Ports encore à l'écoute :" "Ports still listening:") $(awk '{printf "%s%s (%s)", (NR > 1 ? ", " : ""), $1, $2}' <<<"$list")"; fi
 }
+# ------------------------------------------------------------------------------------------------------------------------
+# 10. Addresses of Tailscale never banned (1.25), on a machine that has the interface tailscale0. On 2026-12-19 the Proxmox host banned
+# 100.81.204.40, a device of the administrator: his address was not in the white list, and the jail sshd of the host ignored nobody.
+#   White list (/etc/default/nginx-tools-white-list.conf): the range 100.64.0.0/10 added, once. Read by nginx-log-audit.sh, sync-crowdsec-blocklist.sh
+#   and nginx-hardening.sh, which gives it to nginx and fail2ban.
+#   fail2ban: without nginx (Proxmox host), nginx-hardening.sh does not run: the white list is written here in VPN_JAIL (ignoreip).
+# ------------------------------------------------------------------------------------------------------------------------
+VPN_RANGE="100.64.0.0/10"
+VPN_RANGE6="fd7a:115c:a1e0::/48"
+VPN_LABEL="VPN Tailscale (system-hardening.sh)"
+WHITE_LIST="${NGINX_TOOLS_WHITE_LIST:-$PCP_DEFAULTS_DIR/nginx-tools-white-list.conf}"
+VPN_JAIL="${SYSTEM_HARDENING_FAIL2BAN_DIR:-/etc/fail2ban}/jail.d/zz-system-hardening-ignoreip.local"
+
+vpn_listed() { grep -qsE "^[[:space:]]*${VPN_RANGE//./\\.}([[:space:]#]|\$)" "$WHITE_LIST"; }
+# vpn_banned: "JAIL ADDRESS" of every address of Tailscale banned right now.
+vpn_banned() {
+    local jail
+    for jail in $(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' ' ' || true); do
+        fail2ban-client status "$jail" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p' | tr ' ' '\n' \
+            | awk -F. -v j="$jail" 'NF == 4 && $1 == 100 && $2 >= 64 && $2 <= 127 {print j, $0}' || true
+    done
+}
+# vpn_jail_content: the [DEFAULT] ignoreip of fail2ban: this machine, the VPN and the valid addresses of the white list in force.
+vpn_jail_content() {
+    local list=""
+    if [[ -r "$SCRIPT_DIR/apps/_listes.sh" ]]; then
+        # shellcheck source=/dev/null  # library shipped next to the program
+        list="$(. "$SCRIPT_DIR/apps/_listes.sh"; export NGINX_TOOLS_WHITE_LIST="$WHITE_LIST"; listes_blanche | listes_valides | cut -d "$LISTES_SEP" -f1 | grep -vxF "$VPN_RANGE" | sort -u | tr '\n' ' ' || true)"
+    fi
+    printf '%s\n' "# Written by system-hardening.sh from the white list ($WHITE_LIST) - do not edit: change the list, then system-hardening.sh --update." \
+        "[DEFAULT]" "ignoreip = 127.0.0.1/8 ::1 $VPN_RANGE $VPN_RANGE6${list:+ ${list% }}"
+}
+vpn_ignored() {
+    local jail
+    for jail in $(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' ' ' || true); do
+        fail2ban-client get "$jail" ignoreip 2>/dev/null | grep_q -F "$VPN_RANGE" || return 1
+    done
+}
+
+vpn_list_check() {
+    if (( DO_TAILSCALE_LIST == 1 )) && ipv6fw_tailscale; then :; else return 0; fi
+    title "10. $(t "Adresses du VPN Tailscale jamais bannies" "Addresses of the Tailscale VPN never banned")"
+    if vpn_listed; then pass "$(t "plage $VPN_RANGE dans la liste blanche :" "range $VPN_RANGE in the white list:") $WHITE_LIST"
+    else warn "$(t "plage $VPN_RANGE absente de la liste blanche $WHITE_LIST : system-hardening.sh --update" "range $VPN_RANGE missing from the white list $WHITE_LIST: system-hardening.sh --update")"; fi
+    if ! is_root || ! fail2ban_running; then return 0; fi
+    if vpn_ignored; then pass "$(t "fail2ban ignore la plage $VPN_RANGE dans toutes ses jails" "fail2ban ignores the range $VPN_RANGE in all its jails")"
+    elif have nginx; then warn "$(t "fail2ban peut encore bannir une adresse du VPN : nginx-hardening.sh --update lui donne la liste blanche" "fail2ban can still ban an address of the VPN: nginx-hardening.sh --update gives it the white list")"
+    else warn "$(t "fail2ban peut encore bannir une adresse du VPN : system-hardening.sh --update" "fail2ban can still ban an address of the VPN: system-hardening.sh --update")"; fi
+    local banned
+    banned="$(vpn_banned | awk '{printf "%s%s (%s)", s, $2, $1; s = ", "}')"
+    if [[ -n "$banned" ]]; then warn "$(t "adresses du VPN bannies en ce moment :" "addresses of the VPN banned right now:") $banned"; fi
+}
+
+vpn_list_apply() {
+    if (( DO_TAILSCALE_LIST == 1 )) && ipv6fw_tailscale; then :; else return 0; fi
+    local model before="" jail ip
+    if ! vpn_listed; then
+        if [[ ! -e "$WHITE_LIST" ]]; then
+            mkdir -p "$(dirname "$WHITE_LIST")"
+            model="$SCRIPT_DIR/doc/$(t fr en)/nginx-tools-white-list.conf.example"
+            if [[ -r "$model" ]]; then cat "$model" > "$WHITE_LIST"; else : > "$WHITE_LIST"; fi
+            chmod 0644 "$WHITE_LIST"
+        fi
+        # a last line without an end of line would swallow the new one
+        if [[ -s "$WHITE_LIST" && -n "$(tail -c 1 "$WHITE_LIST")" ]]; then echo >> "$WHITE_LIST"; fi
+        printf '%-19s # %s\n' "$VPN_RANGE" "$VPN_LABEL" >> "$WHITE_LIST"
+        echo "  $(t "ajouté à la liste blanche :" "added to the white list:") $VPN_RANGE ($WHITE_LIST)"
+    fi
+    if fail2ban_running && ! have nginx; then
+        if [[ -f "$VPN_JAIL" ]]; then before="$(cat -- "$VPN_JAIL")"; fi
+        if write_if_changed "$VPN_JAIL" "$(vpn_jail_content)" 644; then
+            if run fail2ban-client -t >/dev/null 2>&1 && run fail2ban-client reload >/dev/null 2>&1; then
+                echo "  $(t "fail2ban relu avec la liste blanche :" "fail2ban reloaded with the white list:") $VPN_JAIL"
+            else                                                             # never a fail2ban that does not start again
+                if [[ -n "$before" ]]; then printf '%s\n' "$before" > "$VPN_JAIL"; else rm -f -- "${VPN_JAIL:?}"; fi
+                run fail2ban-client reload >/dev/null 2>&1 || true
+                fail "$(t "fail2ban a refusé la liste blanche : fichier d'avant remis" "fail2ban refused the white list: previous file put back")"
+            fi
+        fi
+    fi
+    if fail2ban_running && vpn_ignored; then                                 # otherwise the ban would come back
+        while read -r jail ip; do
+            if run fail2ban-client set "$jail" unbanip "$ip" >/dev/null 2>&1; then echo "  $(t "adresse du VPN débannie :" "address of the VPN unbanned:") $ip ($jail)"; fi
+        done < <(vpn_banned)
+    fi
+    vpn_list_check
+}
+
+# vpn_list_rollback: only the line and the file written by this step; true when something changed.
+vpn_list_rollback() {
+    local changed=1
+    if grep -qsF "# $VPN_LABEL" "$WHITE_LIST"; then
+        sed -i "\\@^${VPN_RANGE}[[:space:]]*# ${VPN_LABEL}\$@d" "$WHITE_LIST"
+        pass "$(t "retiré de la liste blanche :" "removed from the white list:") $VPN_RANGE"; changed=0
+    fi
+    if [[ -f "$VPN_JAIL" ]]; then
+        rm -f -- "${VPN_JAIL:?}"
+        if fail2ban_running; then run fail2ban-client reload >/dev/null 2>&1 || true; fi
+        pass "$(t "retiré :" "removed:") $VPN_JAIL"; changed=0
+    fi
+    return "$changed"
+}
+
 # services_rollback: the units of DISABLED_LIST enabled and started again, the block of --pcp-local removed; true when something changed.
 services_rollback() {
     local unit name f changed=1
@@ -2255,10 +2359,10 @@ services_rollback() {
 case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply ;;
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply ;;
     rollback) rollback ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check ;;
 esac
 
 echo

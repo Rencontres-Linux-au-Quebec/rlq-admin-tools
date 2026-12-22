@@ -15404,6 +15404,14 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.25.20261222.163813 - Addresses of the Tailscale VPN never banned
+- Reason: on 2026-12-19 the Proxmox host banned 100.81.204.40, a device of the administrator connected through Tailscale. The address was missing from the white list, and `fail2ban-client get sshd ignoreip` answered that no address was ignored.
+- Details: `system-hardening.sh`: new step 10 (`vpn_list_check`, `vpn_list_apply`, `vpn_list_rollback`), on a machine that has the interface tailscale0. `--update` adds 100.64.0.0/10 once to `/etc/default/nginx-tools-white-list.conf` (created from the template when missing). Without nginx it also writes the white list in `/etc/fail2ban/jail.d/zz-system-hardening-ignoreip.local`, reloads fail2ban and unbans the addresses of the VPN. The check reports a missing range, a jail that does not ignore it, and the addresses of the VPN banned right now. New key TAILSCALE_WHITE_LIST=yes. Files: `doc/*/19-system-hardening.md`, `doc/*/system-hardening.conf.example`, `lang/`, tests.
+- Bugs fixed: symptom: the administrator banned by his own server; diagnosis: ignoreip was written only by nginx-hardening.sh, which does not run on the Proxmox host; fix: step 10.
+- Safeguards: only 100.64.0.0/10 and the matching IPv6 range of Tailscale are added; invalid entries of the list never reach fail2ban; the file is tested with `fail2ban-client -t` and the previous one is put back when refused; only addresses of the VPN are unbanned, and only when the range is really ignored; with nginx the ignoreip stays the work of nginx-hardening.sh; `--rollback` removes only what this step wrote.
+- Checks: 4 new tests in `test_system_hardening.py`, ShellCheck.
+- Required action: on the Proxmox host, `system-hardening.sh --update`. The white list also opens the DEV and LAB sites to every device of the Tailscale network; TAILSCALE_WHITE_LIST=no to add nothing.
+
 ### 1.24.20261222.125335 - Services that listen on the network: rpcbind, PCP (dstat)
 - Title: step 9 lists the services that listen on the network, stops the useless ones and limits PCP to this machine.
 - Reason: request of 2026-12-22: NFS is not used, so rpcbind can be disabled; PCP (dstat) is needed, but not its open ports.
