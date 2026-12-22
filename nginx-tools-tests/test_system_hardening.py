@@ -447,6 +447,23 @@ class SystemHardening(EnvTest):
         rc, out, err = self.lancer()
         self.assertIn("AUCUN PARE-FEU ACTIF", out, out + err)
 
+    def test_pare_feu_adresses_bannies_seules_conteneur_ouvert(self):
+        """1.22, odoo18 on 2026-12-22: rules for single addresses and lists, IPv6 dropped, IPv4 open: said "active" before."""
+        self.machine("debian12", "lxc")
+        self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n-A INPUT -s 198.51.100.7/32 -j DROP\\n-A INPUT -m set --match-set crowdsec-blocklist-v4 src -j DROP\\n"')
+        self.mock("nft", 'printf "table ip6 filter {\\n chain INPUT {\\n type filter hook input priority filter; policy drop;\\n }\\n}\\n"')
+        rc, out, err = self.lancer()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("AUCUN PARE-FEU DANS CE CONTENEUR", out)
+
+    def test_pare_feu_nftables_ipv4_actif(self):
+        """1.22, odoo-dev: iptables accepts, "table inet filter" drops by default."""
+        self.machine("debian12", "lxc")
+        self.mock("iptables", 'printf -- "-P INPUT ACCEPT\\n-A INPUT -s 198.51.100.7/32 -j DROP\\n"')
+        self.mock("nft", 'printf "table ip6 x {\\n}\\ntable inet filter {\\n chain input {\\n type filter hook input priority filter; policy drop;\\n }\\n}\\n"')
+        rc, out, err = self.lancer()
+        self.assertNotIn("AUCUN PARE-FEU DANS CE CONTENEUR", out, out + err)
+
     def test_pare_feu_conteneur_absent_en_rouge(self):
         """1.9 : le conteneur doit se filtrer lui-même (le pare-feu de Proxmox n'est pas utilisé) : bannière rouge et ÉCHEC."""
         self.machine("debian12", "lxc")

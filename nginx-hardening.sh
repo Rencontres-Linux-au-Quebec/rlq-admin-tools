@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.179.20261221.194456"
+readonly SCRIPT_VERSION="2.180.20261222.100517"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -3717,12 +3717,26 @@ yunohost_pare_feu() {
     echo
 }
 # --- 5 ter) Firewall active (2.141), every application: a red banner when nothing filters the input ---
-# Check only. Active: ufw "Status: active", an INPUT policy DROP or REJECT, an INPUT rule DROP, REJECT, YNH_INPUT or
-# ufw-before-input, or an nftables input hook with policy drop. A fail2ban chain (f2b-*) alone is not a firewall.
+# Check only. Active: ufw "Status: active", an INPUT policy DROP or REJECT, an INPUT rule that drops everything else (or jumps to
+# YNH_INPUT or ufw-before-input), or an nftables input hook with policy drop (IPv6-only tables left out). A fail2ban chain (f2b-*),
+# or rules that drop one address, one list or one port (2.180), are not a firewall.
 banniere_rouge() {
     echo "  ${C_RED}==============================================================================================${C_RESET}"
     echo "  ${C_RED}!! $1 !!${C_RESET}"
     echo "  ${C_RED}==============================================================================================${C_RESET}"
+}
+# nft_filters_input: reads "nft list ruleset"; true when an input chain drops by default. A chain of "table ip6" does not count: on
+# 2026-12-22 a container dropped IPv6 only, with IPv4 wide open. Shell builtins only.
+nft_filters_input() {
+    local line v6=0
+    while IFS= read -r line; do
+        case "$line" in
+            "table ip6 "*) v6=1 ;;
+            "table "*) v6=0 ;;
+            *"hook input "*"policy drop"*|*"hook input "*"policy reject"*) if (( v6 == 0 )); then return 0; fi ;;
+        esac
+    done
+    return 1
 }
 pare_feu_actif() {
     local regles
@@ -3736,12 +3750,12 @@ pare_feu_actif() {
             if [[ "$EUID" -ne 0 ]]; then sans_root_verif "pare-feu actif (iptables -S INPUT)"; echo; return 0; fi
             regles=""
         fi
-        if printf '%s\n' "$regles" | grep_q -E '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)'; then
+        if printf '%s\n' "$regles" | grep_q -E '^-P INPUT (DROP|REJECT)$|^-A INPUT( (! )?-i [^ ]+)?( -p (tcp|all))?( -m comment --comment ("[^"]*"|[^ ]+))?( -m conntrack --ctstate [A-Z,]*NEW[A-Z,]*)? -j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)'; then
             pass "pare-feu actif (iptables : l'entrée est filtrée)."
             echo; return 0
         fi
     fi
-    if command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep_q -E 'hook input .*policy (drop|reject)'; then
+    if command -v nft >/dev/null 2>&1 && nft_filters_input < <(nft list ruleset 2>/dev/null); then
         pass "pare-feu actif (nftables)."
         echo; return 0
     fi

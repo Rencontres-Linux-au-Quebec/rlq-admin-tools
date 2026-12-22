@@ -83,6 +83,21 @@ class TestPareFeuActif(unittest.TestCase):
         self.stub("iptables", "-P INPUT ACCEPT\n-A INPUT -p tcp -j f2b-sshd")
         self.assertIn("AUCUN PARE-FEU ACTIF", self.lancer())
 
+    def test_adresses_bannies_ne_sont_pas_un_pare_feu(self):
+        """2.180, odoo18 on 2026-12-22: bans, the CrowdSec list, two closed ports, IPv6 dropped by default, and every IPv4 port open."""
+        self.stub("iptables", "-P INPUT ACCEPT\n-A INPUT -s 198.51.100.7/32 -j DROP\n-A INPUT -p tcp -m multiport --dports 80,443 -j f2b-nginx-sensitive\n"
+                              "-A INPUT -m set --match-set crowdsec-blocklist-v4 src -j DROP\n-A INPUT ! -s 127.0.0.1/32 -p tcp -m tcp --dport 10000 -j DROP")
+        self.stub("nft", "table inet filter {\n chain input {\n  type filter hook input priority filter; policy accept;\n }\n}\n"
+                         "table ip6 filter {\n chain INPUT {\n  type filter hook input priority filter; policy drop;\n }\n}")
+        self.assertIn("AUCUN PARE-FEU ACTIF", self.lancer())
+
+    def test_regle_finale_qui_refuse_tout(self):
+        for regle in ("-A INPUT -j DROP", "-A INPUT -j REJECT --reject-with icmp-host-prohibited", "-A INPUT ! -i lo -j DROP",
+                      '-A INPUT -m comment --comment "the rest" -j DROP', "-A INPUT -p tcp -j DROP", "-A INPUT -i eth0 -m conntrack --ctstate INVALID,NEW -j DROP"):
+            with self.subTest(regle=regle):
+                self.stub("iptables", "-P INPUT ACCEPT\n-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n" + regle)
+                self.assertIn("[OK] pare-feu actif (iptables", self.lancer())
+
     def test_nftables_policy_drop(self):
         self.stub("nft", "table inet filter {\n chain input {\n  type filter hook input priority 0; policy drop;\n }\n}")
         self.assertIn("[OK] pare-feu actif (nftables)", self.lancer())

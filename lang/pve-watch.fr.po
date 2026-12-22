@@ -190,8 +190,8 @@ msgid "  Alert: "
 msgstr "  Alerte : "
 
 
-msgid ": no active firewall (no DROP or REJECT rule in iptables or nftables, ufw inactive): every port is open"
-msgstr " : aucun pare-feu actif (aucune règle DROP ou REJECT dans iptables ou nftables, ufw inactif) : tous les ports sont ouverts"
+msgid ": no active firewall (nothing drops the IPv4 input by default in iptables or nftables, ufw inactive): every port is open"
+msgstr " : aucun pare-feu actif (rien ne refuse l'entrée IPv4 par défaut dans iptables ou nftables, ufw inactif) : tous les ports sont ouverts"
 
 msgid ": failed services: "
 msgstr " : services en échec : "

@@ -45,7 +45,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.3.20261209.193406"
+__version__ = "1.4.20261222.100517"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -69,7 +69,8 @@ VERBOSE = False
 INSIDE_SCRIPT = r'''
 echo @@failed; systemctl --failed --plain --no-legend 2>/dev/null | awk '{print $1}'
 echo @@firewall
-ipt=$(iptables -S INPUT 2>/dev/null | grep -cE -- '-P INPUT (DROP|REJECT)|-j (DROP|REJECT)'); nft=$(nft list ruleset 2>/dev/null | grep -cE '\b(drop|reject)\b')
+ipt=$(iptables -S INPUT 2>/dev/null | grep -cE -- '^-P INPUT (DROP|REJECT)$|^-A INPUT( (! )?-i [^ ]+)?( -p (tcp|all))?( -m comment --comment ("[^"]*"|[^ ]+))?( -m conntrack --ctstate [A-Z,]*NEW[A-Z,]*)? -j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)')
+nft=$(nft list ruleset 2>/dev/null | awk '/^table /{v6=($2 == "ip6")} !v6 && /hook input .*policy (drop|reject)/{n++} END{print n+0}')
 ufw=$(ufw status 2>/dev/null | head -1 | awk '{print $2}'); echo "ipt=${ipt:-0} nft=${nft:-0} ufw=${ufw:-none}"
 echo @@fail2ban; if [ -e /etc/fail2ban ]; then systemctl is-active fail2ban 2>/dev/null || echo inactive; else echo absent; fi
 echo @@reboot; [ -f /var/run/reboot-required ] && echo yes
@@ -385,7 +386,7 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
     active = fw.get("ufw") == "active" or fw.get("ipt", "0") not in ("0", "") or fw.get("nft", "0") not in ("0", "")
     row["firewall"] = active
     if not active:
-        f.add("bad", f"firewall:{vmid}", vmid, f"{who}: no active firewall (no DROP or REJECT rule in iptables or nftables, ufw inactive): every port is open",
+        f.add("bad", f"firewall:{vmid}", vmid, f"{who}: no active firewall (nothing drops the IPv4 input by default in iptables or nftables, ufw inactive): every port is open",
               [f"{prefix} iptables -S INPUT", f"{prefix} nft list ruleset", "system-hardening.sh (in the guest) installs and checks the firewall"])
     f2b = (parts.get("fail2ban") or ["?"])[0].strip()
     if f2b not in ("active", "absent"):
