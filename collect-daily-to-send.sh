@@ -33,7 +33,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.2.20261222.151253"
+readonly SCRIPT_VERSION="1.3.20261222.170539"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -180,7 +180,7 @@ releve() {
     shift 2
     command -v "$1" >/dev/null 2>&1 || return 0
     if (( VERBOSE )); then printf '+ %s\n' "$*" >&2; fi
-    { printf '$ %s\n' "$*"; timeout "$delai" nice -n 10 "$@" </dev/null 2>&1; } >> "$fichier" || rc=$?
+    { printf '$ %s\n' "$*"; timeout --foreground "$delai" nice -n 10 "$@" </dev/null 2>&1; } >> "$fichier" || rc=$?
     printf '\n' >> "$fichier"
     if (( rc == 124 )); then manque "host/${fichier##*/} : $* : $(t "arrêtée après $delai s" "stopped after $delai s")"; fi
     return 0                  # another exit code is a result (pve-watch.py: 1 or 2 when it finds a problem)
@@ -380,7 +380,7 @@ lancer_programmes() {
         debut="$(date +%s)"; code=0
         printf '%s\n' "$ ${mots[*]}" "# $(date '+%Y-%m-%d %H:%M:%S %Z')" > "$journal"
         if [[ "$nom" == *.py ]]; then mots=(python3 "$TOOLS_DIR/$nom" "${mots[@]:1}"); else mots=(bash "$TOOLS_DIR/$nom" "${mots[@]:1}"); fi
-        NO_COLOR=1 COLLECT_NO_PROMPT=1 timeout -k 60 "${RUN_TIMEOUT}m" "${mots[@]}" </dev/null >> "$journal" 2>&1 9>&- || code=$?
+        NO_COLOR=1 COLLECT_NO_PROMPT=1 timeout --foreground -k 60 "${RUN_TIMEOUT}m" "${mots[@]}" </dev/null >> "$journal" 2>&1 9>&- || code=$?
         fin="$(date +%s)"
         printf '%s\n' "# $(date '+%Y-%m-%d %H:%M:%S %Z') exit code $code" >> "$journal"
         # exit code 1 of the programs of the suite: it ran, and found something to look at

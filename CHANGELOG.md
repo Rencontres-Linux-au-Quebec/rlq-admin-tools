@@ -6893,6 +6893,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.3.20261222.170539 - timeout keeps Ctrl+C
+
+- Title: the two "timeout" calls get --foreground.
+- Reason for the request: run-all.sh of 2026-12-22: test_aucun_timeout_sans_foreground_dans_les_programmes_bash (convention of the repository).
+- Changes: releve (read-only commands of the host) and the loop of the programs of the morning (RUN_TIMEOUT, -k 60 kept).
+- Bugs fixed: symptom: the convention test lists collect-daily-to-send.sh:183 and 383. Diagnosis: without --foreground, Ctrl+C during the first run (questions, then programs) had no effect until the end of the delay. Fix: --foreground.
+- Guards and edge cases: the delays and the exit code 124 (stopped after the delay) do not change.
+- Checks performed: test_ctrl_c, ShellCheck, the tests of collect-daily-to-send.sh.
+- Action required: none.
+
 ### 1.2.20261222.151253 - Questions on the first run, and --setup
 - Title: the first run on a terminal asks a few questions, then writes the configuration file; --setup asks them again.
 - Reason for the request: the configuration file had to be written by hand.
