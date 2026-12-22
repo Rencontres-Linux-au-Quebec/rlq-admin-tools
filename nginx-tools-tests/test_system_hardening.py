@@ -132,6 +132,40 @@ class SystemHardening(EnvTest):
         self.assertIn("base de référence déjà présente", out)
 
     # --- Proxmox host, Debian 13 ------------------------------------------------------------------------------------
+    def test_audit_bruit_d_ebtables_restore_ecarte(self):
+        """1.23: proxmox1, 2026-12-22: 77 % of the audit log came from ebtables-restore (pve-firewall), 5 days kept."""
+        def programme(nom, lien):
+            reel = self.path(lien, nom)
+            self.write(os.path.join(lien, nom), "#!/bin/sh\n")
+            os.chmod(reel, 0o755)
+            os.symlink(reel, os.path.join(self.d, lien, "ebtables-restore"))
+            self.env["SYSTEM_HARDENING_EBTABLES_RESTORE"] = os.path.join(self.d, lien, "ebtables-restore")
+            return os.path.realpath(reel)
+
+        def regles():
+            rc, out, err = self.lancer("--update")
+            self.assertEqual(rc, 0, out + err)
+            return self.lire(self.fichier("SYSTEM_HARDENING_AUDIT_DIR", "60-rlq-hardening.rules"))
+
+        self.machine("debian13", "proxmox")
+        reel = programme("ebtables-legacy-restore", "legacy")
+        self.assertEqual(regles().rstrip().split("\n")[-1], f"-a always,exclude -F exe={reel} -F auid=unset")      # the last line: a refusal loses no other rule
+        self.assertIn("ebtables-restore non écartés", self.lancer()[1])                 # written, not loaded in the kernel
+        self.mock("auditctl", f'echo "-a always,exclude -F exe={reel} -F auid=-1"')
+        self.assertIn("ebtables-restore (pve-firewall) écartés", self.lancer()[1])
+        programme("xtables-nft-multi", "nft")                                            # shared with iptables: nothing is left out
+        self.assertNotIn("exclude", regles())
+        self.env["SYSTEM_HARDENING_EBTABLES_RESTORE"] = os.path.join(self.d, "absent")
+        self.assertNotIn("exclude", regles())
+
+    def test_audit_bruit_seulement_sur_proxmox(self):
+        self.machine("debian12", "kvm")
+        self.write("ebtables-restore", "#!/bin/sh\n")
+        os.chmod(os.path.join(self.d, "ebtables-restore"), 0o755)
+        self.env["SYSTEM_HARDENING_EBTABLES_RESTORE"] = os.path.join(self.d, "ebtables-restore")
+        self.lancer("--update")
+        self.assertNotIn("exclude", self.lire(self.fichier("SYSTEM_HARDENING_AUDIT_DIR", "60-rlq-hardening.rules")))
+
     def test_hote_proxmox_regles_d_audit_et_conteneurs(self):
         self.machine("debian13", "proxmox")
         racine = os.path.join(self.chemins["SYSTEM_HARDENING_LXC_DIR"], "101", "rootfs")

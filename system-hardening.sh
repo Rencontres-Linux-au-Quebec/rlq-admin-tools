@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.22.20261222.100517"
+readonly SCRIPT_VERSION="1.23.20261222.111148"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -106,6 +106,7 @@ STATE_DIR="${SYSTEM_HARDENING_STATE_DIR:-/var/lib/system-hardening}"    # 1.9: c
 # Files written by this program (and only these: --rollback removes them).
 UU_FILE="$APT_CONF_DIR/52rlq-unattended-upgrades"
 AUDIT_FILE="$AUDIT_RULES_DIR/60-rlq-hardening.rules"
+EBTABLES_RESTORE="${SYSTEM_HARDENING_EBTABLES_RESTORE:-/usr/sbin/ebtables-restore}"      # 1.23: its events are left out on a Proxmox host
 AIDE_FILE="$AIDE_CONF_DIR/99_rlq_exclusions"
 NOTIFY_SERVICE="$SYSTEMD_DIR/system-hardening-notify.service"
 NOTIFY_TIMER="$SYSTEMD_DIR/system-hardening-notify.timer"
@@ -593,8 +594,19 @@ container_roots() {
     return 0
 }
 
+# audit_noise_rule (1.23): on a Proxmox host, pve-firewall runs ebtables-restore every ten seconds or so: 77 % of the audit log of proxmox1, which kept 5
+# days only (2026-12-22). Its events are left out, except those of a logged-in person (auid set). The real program must be one of ebtables: when the
+# name leads to xtables-nft-multi, shared with iptables, nothing is left out, because the changes of iptables would disappear too.
+audit_noise_rule() {
+    local real
+    [[ "$MACHINE" == proxmox && -e "$EBTABLES_RESTORE" ]] || return 0
+    real="$(readlink -f -- "$EBTABLES_RESTORE" 2>/dev/null || true)"
+    [[ -x "$real" && "${real##*/}" == ebtables* ]] || return 0
+    echo "-a always,exclude -F exe=$real -F auid=unset"
+}
+
 audit_content() {
-    local h sudo_bin root
+    local h sudo_bin root noise
     echo "## Written by system-hardening.sh (rlq-admin-tools) - do not edit: system-hardening.sh --update regenerates it."
     echo "## Keys: ausearch -k rlq-sudo (or rlq-ssh-keys, rlq-cron, rlq-identity...) -i"
     echo "## sudo: configuration and runs by real users"
@@ -637,6 +649,12 @@ audit_content() {
             watch "$root/etc/ssh/sshd_config" rlq-sshd
         done < <(container_roots)
     fi
+    noise="$(audit_noise_rule)"
+    if [[ -n "$noise" ]]; then
+        # last line on purpose: auditctl stops at the first rule that it refuses, and every rule above is then loaded already
+        echo "## Noise of pve-firewall (ebtables-restore without a login)"
+        echo "$noise"
+    fi
 }
 
 audit_check() {
@@ -668,6 +686,10 @@ audit_check() {
     loaded="$(auditctl -l 2>/dev/null | grep -cE '(-k |key=)rlq-' || true)"        # "-w PATH -p wa -k KEY" and "-a ... -F key=KEY"
     if [[ "${loaded:-0}" -gt 0 ]]; then pass "$loaded $(t "règles rlq-* chargées dans le noyau" "rlq-* rules loaded in the kernel")"
     else warn "$(t "aucune règle rlq-* chargée dans le noyau" "no rlq-* rule loaded in the kernel") : augenrules --load"; fi
+    if [[ -n "$(audit_noise_rule)" ]]; then
+        if auditctl -l 2>/dev/null | grep_q -E 'exclude.*exe=[^ ]*ebtables'; then pass "$(t "événements d'ebtables-restore (pve-firewall) écartés du journal d'audit" "events of ebtables-restore (pve-firewall) left out of the audit log")"
+        else warn "$(t "événements d'ebtables-restore non écartés : ils remplissent le journal d'audit" "events of ebtables-restore not left out: they fill the audit log") : system-hardening.sh --update"; fi
+    fi
     local counts
     counts="$(audit_counts)"
     if [[ -n "$counts" ]]; then info "$(t "événements des dernières 24 h :" "events of the last 24 h:") $counts"; fi

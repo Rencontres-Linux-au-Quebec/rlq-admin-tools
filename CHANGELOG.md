@@ -15228,6 +15228,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.23.20261222.111148 - The events of ebtables-restore no longer fill the audit log of the Proxmox host
+- Title: on a Proxmox host, the events of ebtables-restore run by pve-firewall are left out of the audit log.
+- Reason for the request: collection of 2026-12-22: on proxmox1, 77 % of the audit log came from ebtables-restore (15639 events in two days), and the log went back 5 days only.
+- Changes: new function audit_noise_rule(), called by audit_content(): last line "-a always,exclude -F exe=PATH -F auid=unset" of 60-rlq-hardening.rules; audit_check() says whether the rule is loaded; new variable EBTABLES_RESTORE (SYSTEM_HARDENING_EBTABLES_RESTORE for the tests).
+- Bugs fixed: symptom: audit log of 5 days. Diagnosis: pve-firewall writes its ebtables rules again and again, and the kernel records three lines each time. Fix: exclusion rule.
+- Safeguards and edge cases: a person who runs ebtables-restore after a login is still recorded (auid set), and so are iptables, ip6tables and nft; nothing is left out when ebtables-restore leads to xtables-nft-multi, the program that iptables shares; only on a Proxmox host; the rule is the last line, so a kernel that refuses it still loads all the others.
+- Checks performed: two new tests in test_system_hardening.py, ShellCheck. The rule was not loaded in a real kernel (no auditctl on the test machine).
+- Action required: update the suite on the Proxmox host, then system-hardening.sh --update and system-hardening.sh --check.
+
 ### 1.22.20261222.100517 - Bans alone are not a firewall
 - Title: an address ban, a list or an IPv6-only policy no longer counts as an active firewall.
 - Reason for the request: on 2026-12-22 the copy of the logs of the container odoo18 (production) showed that IPv4 accepts every port (INPUT policy ACCEPT, only bans, the CrowdSec list and ports 10000 and 10002 dropped), while the suite said "firewall active" 322 times. The administrator wants an inactive firewall to be a critical problem.
