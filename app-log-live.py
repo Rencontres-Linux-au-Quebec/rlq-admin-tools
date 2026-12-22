@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.309.20261221.214919"
+__version__ = "1.310.20261222.071736"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -9158,6 +9158,27 @@ def audit_verdict(ip, app_args=()):
     return None, "investigation inconclusive", 0
 
 
+def verified_candidates(stats, investigate, announce):
+    """1.310: (candidates, held) of the b key. Only the addresses whose verdict is "BANNIR" are candidates. A verdict valid when the key is pressed stays
+    valid until the end of the checks: before, it could pass AUDIT_TTL while the other addresses were checked, and the refused address was then proposed
+    (89.39.66.231, 2026-12-22). An address that appears during the checks is checked too. investigate(ip) -> (verdict, reason, bans); announce(n)."""
+    verdicts = {ip: stats.audit[ip] for ip in list(stats.audit) if stats.audit_fresh(ip) is not None}
+    candidates = stats.to_ban()
+    while True:
+        unchecked = [ip for ip, _ in candidates if ip not in verdicts]
+        if not unchecked:
+            break
+        announce(len(unchecked))
+        for ip in unchecked:
+            verdicts[ip] = stats.audit[ip] = (time.time(),) + tuple(investigate(ip))
+        candidates = stats.to_ban()
+    prefix = TR("nginx-log-audit.sh: {verdict}")
+    held = [(ip, why) for ip, why in stats.not_proposed if why.startswith(prefix.split("{")[0])]
+    held += [(ip, prefix.format(verdict=verdicts[ip][1]) + (f" - {verdicts[ip][2]}" if verdicts[ip][2] else ""))
+             for ip, _ in candidates if verdicts[ip][1] != "BANNIR"]
+    return [(ip, n) for ip, n in candidates if verdicts[ip][1] == "BANNIR"], held
+
+
 REPEAT_MIN = seuil_commun("REPEAT_MIN", 2)            # past fail2ban bans from which an address is "often banned" (same threshold as nginx-log-audit.sh: "recidivism")
 try:                                                                              # seconds left to answer the ban proposal; without an answer, the tracking continues
     BAN_DELAY = float(os.environ.get("APP_LOG_LIVE_BAN_DELAY", "10"))         # APP_LOG_LIVE_BAN_DELAY: the tests use a shorter delay
@@ -10622,16 +10643,14 @@ def follow(cmd, people, resolver, options, output):
             refresh_recommendations()
             candidates = stats.to_ban()
         # 1.155: each candidate is checked first by nginx-log-audit.sh --investigate, the program that bans: only its "BANNIR" is proposed here.
-        unchecked = [ip for ip, _ in candidates if stats.audit_fresh(ip) is None]
-        if unchecked:
-            write_out(["  " + TR("Checking {n} address(es) with nginx-log-audit.sh --investigate (the program that bans decides)…").format(n=len(unchecked))])
-            app_args = ["--app", options["app"]] if options.get("app") else []
-            for ip in unchecked:
-                with investigation_lock:
-                    verdict, reason, bans = audit_verdict(ip, app_args)
-                stats.audit[ip] = (time.time(), verdict, reason, bans)
-            candidates = stats.to_ban()
-        held = [(ip, why) for ip, why in stats.not_proposed if why.startswith(TR("nginx-log-audit.sh: {verdict}").split("{")[0])]
+        app_args = ["--app", options["app"]] if options.get("app") else []
+
+        def investigate(ip):
+            with investigation_lock:
+                return audit_verdict(ip, app_args)
+
+        candidates, held = verified_candidates(stats, investigate, lambda n: write_out(
+            ["  " + TR("Checking {n} address(es) with nginx-log-audit.sh --investigate (the program that bans decides)…").format(n=n)]))
         if held:
             write_out(["  " + TR("Not proposed (verdict of nginx-log-audit.sh --investigate):")]
                    + [f"    {ip} — {why}" for ip, why in held])
@@ -10641,7 +10660,6 @@ def follow(cmd, people, resolver, options, output):
         proposed = {ip for ip, _ in candidates}
         watch = [ip for ip in stats.recommended if ip not in proposed and not stats.already_banned(ip) and ip != "?"]
         if watch:
-            app_args = ["--app", options["app"]] if options.get("app") else []
             for ip in watch:
                 if stats.audit_fresh(ip) is None:
                     write_out(["  " + TR("Checking {ip} with nginx-log-audit.sh --investigate...").format(ip=ip)])
