@@ -356,6 +356,52 @@ class ChkNginxLogs(EnvTest):
             self.assertRegex(out, r"\s" + re.escape(ip) + r"\s+\d/7\s+\S", out)
         self.assertIn("Lecture unique des journaux pour les 3 adresses", err)
 
+    def test_protected_address_never_read_through_a_pipe_that_can_fail(self):
+        """2.186: "prot=$(protected_ip_reason ... | head -1) || prot=''" lost the protection of an address when head ended first."""
+        with open(self.prog, encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotRegex(src, r"protected_ip_reason [^\n]*\|[^\n|]*\) \|\| prot=")
+
+    def test_investigate_batch_same_result_as_one_by_one(self):
+        """2.186: --investigate with several addresses reads the journals and the site map once, and says the same as one address at a time."""
+        ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%d.0.0.0 Safari/537.36"
+        ips = ["11.89.160.80", "11.89.160.81", "11.89.161.82", "11.89.160.8"]                    # 11.89.160.8 is a prefix of the first two
+        self.add(*(acc(ips[0], "25/Sep/2026", f"08:00:0{k}", p, 403, ua % 120) for k, p in enumerate(["/.env", "/a/.env", "/.git/config", "/wp-login.php"])))
+        self.add(*(acc(ips[1], "25/Sep/2026", f"08:00:0{k}", f"/page-{k}", 200, ua % 120) for k in range(3)),
+                 *(acc(ips[2], "26/Sep/2026", f"09:00:0{k}", "/event?tags=1", 429, ua % 140) for k in range(3)),
+                 acc(ips[3], "25/Sep/2026", "08:00:01", "/robots.txt", 200, ua % 120), acc("11.7.7.7", "25/Sep/2026", "08:00:02", "/x", 502, ua % 153))
+        with open(os.path.join(self.logs, "rencontres_linux_quebec_prod-error.log"), "a") as f:
+            f.write(f'2026/09/26 09:00:01 [error] 1#1: *1 limiting requests, excess: 5 by zone "zone_x", client: {ips[2]}, server: s\n')
+        self.mock("journalctl", f'echo "$*" >> {self.d}/journalctl.count; case "$*" in *"-u ssh.service"*) '
+                                f'echo "2026-09-25T08:00:00-0400 h sshd[1]: Failed password for root from {ips[0]} port 22 ssh2";; esac; exit 0')
+
+        def clues(out, ip):
+            block = out[out.index(f" ENQUÊTE SUR {ip} "):]
+            block = block[:block.index("SYNTHÈSE")] if "SYNTHÈSE" in block else block
+            end = block.find(" ENQUÊTE SUR ", 20)
+            return [l.rstrip() for l in (block[:end] if end > 0 else block).splitlines() if l.strip() and not l.startswith(("=====", "nginx-log-audit.sh v", "  Base des résultats"))]
+        alone = {}
+        for ip in ips:
+            rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt"])
+            self.assertEqual(rc, 0, err)
+            alone[ip] = clues(out, ip)
+        self.assertTrue(any("Période d'activité : du 2026-09-25" in l for l in alone[ips[0]]), alone[ips[0]])
+        self.assertTrue(any("zone_x" in l for l in alone[ips[2]]), alone[ips[2]])
+        os.unlink(f"{self.d}/journalctl.count")
+        resume = os.path.join(self.d, "resume")
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", *ips, ips[0], "--no-prompt"], {"INV_RESUME_FILE": resume})
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("ARRÊT INATTENDU", out + err)
+        for ip in ips:
+            self.assertEqual(clues(out, ip), alone[ip])
+        self.assertIn("SYNTHÈSE DES 4 ADRESSES", out)
+        with open(resume, encoding="utf-8") as f:
+            self.assertEqual([l.split("|")[1] for l in f], ips, "one line per address for the caller")
+        with open(f"{self.d}/journalctl.count") as f:
+            calls = f.read().splitlines()
+        for reading in ("-u ssh.service", "Login successful for", "Login failed for"):
+            self.assertEqual(sum(reading in c for c in calls), 1, reading)
+
     @unittest.skipUnless(os.geteuid() == 0, "--unban-recommended exige root")
     def test_unban_low_score_sans_ip_a_lever_sort_sans_erreur(self):
         """2.89 : aucune levée recommandée : code 0 et pas de « ARRÊT INATTENDU » (le piège de sortie rendait 123 quand kill échouait)."""

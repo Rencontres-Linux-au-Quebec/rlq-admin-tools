@@ -12965,6 +12965,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.186.20261222.075200 - --investigate with several addresses: about 7 times faster
+
+- Title: the logs are read once for all the addresses, and the investigations run in parallel.
+- Reason: request of 2026-12-22: the b key of app-log-live.py (addresses to ban) is very slow.
+- Changes: --investigate IP1 IP2 ... uses lot_preparer and enqueter_lot, as --unban-recommended does; lot_indices(), lot_journaux_systeme(), indices_calcul() and limites_lignes() (new): the period of activity, the complementary clues, the sshd journal, the failed Odoo logins, the 429 refusals and the site map are read once for the batch. INV_RESUME_FILE of the caller receives the summary line of each address. --unban-check and --unban-recommended gain too.
+- Bugs fixed: symptom: 24 addresses took 4 min 22 s on 100 MB of logs (178 files). Diagnosis: each investigation decompressed the whole history four times; the clues added in 2.159 and 2.164 were not in the shared read of 2.88. Fix: shared read, 37 s for the same 24 addresses. Also: with two User-Agents equally frequent, the one compared with the other addresses was arbitrary: now the first in alphabetical order.
+  Second symptom: about 1 time in 8 (test_unban_check_verdicts), an address of an nginx "allow" rule got the verdict of an ordinary address. Diagnosis: in recommander, "protected_ip_reason | head -1" fails (SIGPIPE, pipefail) when head ends first, and the failure was read as "not protected". Fix: the first line is taken without a pipe.
+- Safeguards and edge cases: one address: unchanged; a journalctl that times out in the batch is asked again for each address; same address given twice: investigated once; NGINX_TOOLS_JOBS sets the number of investigations in parallel (4 at most by default).
+- Checks: outputs of the 24 addresses compared before and after (same verdicts, scores and reasons); new test in test_nginx_log_audit.py.
+- Action required: none.
+
 ### 2.185.20261221.192414 - Short bans for VPN, Tor and relay exits, number of days asked when banning
 
 - Title: a VPN, Tor or relay exit is banned for 7 days by default (BAN_DAYS_VPN), and --ban asks for the number of days on a terminal.
