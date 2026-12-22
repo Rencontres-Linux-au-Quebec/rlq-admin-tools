@@ -45,6 +45,16 @@ The port stays open, because Proxmox needs it at each renewal; nothing listens o
 
 The check runs each time: alert `CERT_WARN` days before the expiry (20 by default; Proxmox renews from 30).
 
+## Mail of the host
+
+`pve-watch.py` reports the messages of the host that the other server refused during the last 24 hours, with the reason: alerts may be among them.
+
+```bash
+pve-watch.py --postfix-ipv4     # Postfix sends over IPv4 only; shows the commands, then asks
+```
+
+To use when Gmail refuses the mail sent over IPv6 by a server without a PTR record. Gmail also wants an SPF or DKIM record: the program then shows the TXT record to add to the DNS.
+
 ## Graphs: InfluxDB and Grafana
 
 `pve-watch.py` says what is wrong now; the **history** (CPU, memory, disks, network of the host and of each guest over weeks) comes from the metric server built into Proxmox, sent to InfluxDB and drawn by Grafana.
@@ -66,9 +76,9 @@ usage: pve-watch.py [--acme-domain NAME] [--acme-setup] [--alert-history [DAYS]]
                     [--metrics-bucket NAME] [--metrics-id ID] [--metrics-org NAME]
                     [--metrics-port PORT] [--metrics-proto PROTO] [--metrics-server HOST]
                     [--metrics-setup] [--no-config-check] [--no-host-health] [--no-inside]
-                    [--notify] [--report-err] [--storage-warn PERCENT] [--tailscale-renew]
-                    [--tailscale-setup] [--tasks-hours HOURS] [--theme N] [--uninstall-timer] [-v]
-                    [--version] [--yes]
+                    [--notify] [--postfix-ipv4] [--report-err] [--storage-warn PERCENT]
+                    [--tailscale-renew] [--tailscale-setup] [--tasks-hours HOURS] [--theme N]
+                    [--uninstall-timer] [-v] [--version] [--yes]
 
 Overview of a Proxmox VE server: the host and every container and VM in one table, then the
 problems found (pools, storages, failed tasks, backups, services, firewall, updates, full disks,
@@ -147,6 +157,9 @@ options:
                         NO_INSIDE
   --notify              Send the problems when something is new (system journal, e-mail, Odoo
                         thread); reminder after 24 hours; one message when all is back to normal
+  --postfix-ipv4        Make Postfix, the mail server of the host, send over IPv4 only
+                        (inet_protocols=ipv4, then a restart), when Gmail refuses its IPv6 mail;
+                        shows the commands and asks first. Then exit
   --report-err          Print at the end an error report to copy and paste (program, version,
                         server, failures, warnings)
   --storage-warn PERCENT
@@ -167,7 +180,7 @@ options:
   --uninstall-timer     Remove the timer of --install-timer, then exit
   -v, --verbose         Show each command run
   --version             show program's version number and exit
-  --yes                 With --acme-setup, --metrics-setup or --tailscale-setup: without a
-                        question
+  --yes                 With --acme-setup, --metrics-setup, --postfix-ipv4 or --tailscale-setup:
+                        without a question
 ```
 <!-- AIDE:FIN -->

@@ -20,7 +20,7 @@ NOM_SUITE = os.path.basename(os.path.dirname(os.path.abspath(__file__)))
 
 PROGRAMMES = ["admin-menu.sh", "nginx-log-audit.sh", "nginx-hardening.sh", "system-hardening.sh", "sync-crowdsec-blocklist.sh", "odoo-backup.sh", "odoo-update-module.sh",
               "app-log-check.py", "app-health-check.py", "web-monitor.py", "zip-versions.py", "sqli-investigate.py", "attack-daily-report.py", "app-log-live.py", "odoo-mail-retry.py", "odoo-chat-post.py", "odoo-docs.py", "odoo-warmup.py", "host-perf-audit.py", "pve-config-sync.py", "pve-watch.py",
-              "collect-all-advise.sh", "linux-scores.py", "nginx-link-page.sh", "pve-security-audit.py", "yunohost-check.sh",
+              "collect-all-advise.sh", "collect-daily-to-send.sh", "linux-scores.py", "nginx-link-page.sh", "pve-security-audit.py", "yunohost-check.sh",
               f"{NOM_SUITE}/run-all.sh"]
 VERSION_RE = r"(\d+)\.(\d+)\.(\d{8})\.(\d{6})"
 
@@ -224,8 +224,8 @@ class RegleDesConfigurations(unittest.TestCase):
     la ligne de commande (prioritaire) ; -c/--config : ce fichier seul ; les fichiers lus sont TOUJOURS affichés."""
     PYTHON = ("web-monitor", "sqli-investigate", "attack-daily-report", "zip-versions", "odoo-mail-retry", "odoo-chat-post", "odoo-docs", "odoo-warmup", "app-health-check", "app-log-check", "app-log-live", "host-perf-audit", "pve-config-sync", "pve-watch", "linux-scores", "pve-security-audit")
     BASH = ("admin-menu", "sync-crowdsec-blocklist", "odoo-backup", "odoo-update-module", "nginx-log-audit", "nginx-hardening", "system-hardening",
-            "collect-all-advise", "yunohost-check")
-    PROPRES = {"odoo-backup", "app-health-check", "odoo-mail-retry", "odoo-warmup", "sqli-investigate", "collect-all-advise", "yunohost-check"}        # programs that read their files themselves (in addition to the common rule)
+            "collect-all-advise", "collect-daily-to-send", "yunohost-check")
+    PROPRES = {"odoo-backup", "app-health-check", "odoo-mail-retry", "odoo-warmup", "sqli-investigate", "collect-all-advise", "collect-daily-to-send", "yunohost-check"}        # programs that read their files themselves (in addition to the common rule)
     AVEC_CONFIGURATION = {f"{n}.py": (f"{n}.conf", f".{n}.conf") for n in PYTHON}
     AVEC_CONFIGURATION.update({f"{n}.sh": (f"{n}.conf", f".{n}.conf") for n in BASH})
 

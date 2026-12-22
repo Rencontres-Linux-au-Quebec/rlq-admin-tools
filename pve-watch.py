@@ -20,6 +20,8 @@
 #   * Certificate of the web interface (port 8006): expiry (CERT_WARN days), name, ACME never obtained, port 80 closed to Let's Encrypt.
 #   * --acme-setup: opens the port 80 of the host in the firewall of Proxmox for the ACME validation (HTTP), then orders the certificate.
 #   * --tailscale-setup: for a host reached through Tailscale only: certificate of its name in *.ts.net, no port opened, renewed every day by a timer.
+#   * Mail of the host: messages refused by the other server during the last 24 hours, with the reason; --postfix-ipv4 makes Postfix send over IPv4 only
+#     (Gmail refuses the IPv6 mail of a server without a PTR record).
 #   * --metrics-setup: sends the metrics of Proxmox (host, guests, storages) to an InfluxDB server, for the graphs of Grafana (METRICS_* keys).
 # Configuration (common rule): /etc/default/pve-watch.conf THEN ~/.pve-watch.conf (the last one wins; keys ACME_DOMAIN, BACKUP_EXCLUDE, BACKUP_MAX_AGE, CERT_WARN, CHAT_THREAD, DISK_WARN,
 # EXCLUDE, LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE, STORAGE_WARN, TASKS_HOURS, VERBOSE); -c/--config: that file
@@ -52,7 +54,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.6.20261222.121552"
+__version__ = "1.7.20261222.140038"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -230,6 +232,7 @@ def check_host(f, args, resources, info):
               [f"systemctl status {u} --no-pager -n 15" for u in failed[:3]])
     check_tasks(f, args)
     check_backups(f, args, info)
+    check_mail(f)
     row["certificate"] = check_certificate(f, args, node)
     servers = PVE.pvesh_json("/cluster/metrics/server") if PVE else None
     row["metrics"] = [s.get("id") for s in servers or [] if not s.get("disable")]
@@ -302,6 +305,75 @@ def check_backups(f, args, info):
         elif time.time() - last[vmid] > args.backup_max_age * 3600:
             f.add("warn", f"backup-old:{vmid}", vmid, f"{vmid} ({g['name']}): last backup {ago(time.time() - last[vmid])} ago "
                   f"(more than {args.backup_max_age:g} h)", ["cat /etc/pve/jobs.cfg", f"vzdump {vmid} --mode snapshot   # one backup now"])
+
+
+# ------------------------------------------------------------------------------------------------------------------ mail of the host (Postfix)
+def postfix_protocols():
+    """Value of inet_protocols of Postfix (all, ipv4...), "" when Postfix is not installed."""
+    code, out = run(["postconf", "-h", "inet_protocols"], 15)
+    return out.strip() if code == 0 else ""
+
+
+def check_mail(f):
+    """Messages that another mail server refused during the last 24 hours: the alerts of the host may be among them."""
+    protocols = postfix_protocols()
+    if not protocols:
+        return
+    _code, out = run(["journalctl", "--no-pager", "-o", "cat", "--since", "24 hours ago", "-u", "postfix*"], 60)
+    refused = [l for l in (out or "").splitlines() if "status=bounced" in l and re.search(r"relay=[^,]*\[", l)]       # another server, not a local delivery
+    if not refused:
+        return
+    ipv6 = [l for l in refused if re.search(r"relay=[^,]*\[[0-9a-fA-F]*:", l) and re.search(r"IPv6|PTR", l)]
+    spf = next((m for m in (re.search(r"SPF \[([A-Za-z0-9.-]+)\] with ip: \[([0-9a-fA-F.:]+)\]", l) for l in reversed(refused)) if m), None)
+    reason = re.search(r"said: (.*)$", refused[-1])
+    text = f"mail of the host: {len(refused)} messages refused by the other server during the last 24 hours: {reason.group(1)[:160] if reason else refused[-1][-160:]}"
+    commands = ["journalctl -u 'postfix*' --since -24h | grep status=bounced"]
+    if ipv6 and protocols != "ipv4":
+        commands.insert(0, "pve-watch.py --postfix-ipv4")
+    f.add("warn", "mail-refused", "host", text, commands)
+    if spf:
+        kind = "ip6" if ":" in spf.group(2) else "ip4"
+        f.add("warn", "mail-spf", "host", f"mail of the host: no valid SPF record; add this TXT record to the DNS for {spf.group(1)}: v=spf1 {kind}:{spf.group(2)} -all")
+
+
+def postfix_ipv4(args):
+    """--postfix-ipv4: inet_protocols=ipv4, then a restart of Postfix; the previous value comes back when Postfix does not start."""
+    before = postfix_protocols()
+    if not before:
+        eprint("ERROR: Postfix is not installed on this host (postconf not found).")
+        return 2
+    if before == "ipv4":
+        print(f"  {tag('ok')} nothing to do: Postfix already uses IPv4 only")
+        return 0
+    if not (run(["ip", "-4", "route", "show", "default"], 15)[1] or "").strip():
+        eprint("ERROR: this host has no IPv4 route to the Internet: nothing done.")
+        return 2
+    todo = [["postconf", "-e", "inet_protocols=ipv4"], ["systemctl", "restart", "postfix"]]
+    print(f"\nPOSTFIX OVER IPv4 ONLY (now: inet_protocols={before})")
+    print("  What will be done:")
+    for cmd in todo:
+        print("    $ " + shlex.join(cmd))
+    if not args.yes:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print("  Not done: no terminal to confirm it (add --yes).")
+            return 2
+        try:
+            answer = input("  Go on? [y/N]: ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("o", "oui", "y", "yes"):
+            print("  Not done.")
+            return 2
+    for cmd in todo + [["systemctl", "is-active", "postfix"]]:
+        code, out = run(cmd, 120)
+        if code != 0:
+            run(["postconf", "-e", f"inet_protocols={before}"], 15)
+            run(["systemctl", "restart", "postfix"], 120)
+            eprint(f"ERROR: failed: {shlex.join(cmd)}: {(out or '').strip()[:300]}. Previous value put back.")
+            return 1
+    print(f"  {tag('ok')} done: Postfix sends over IPv4 only")
+    print(f"  To go back: postconf -e 'inet_protocols={before}' && systemctl restart postfix")
+    return 0
 
 
 # ------------------------------------------------------------------------------------------------ certificate of the web interface (ACME)
@@ -1173,6 +1245,7 @@ MENU_ENTRIES = [
     ([], 'Health report of the host and the guests', 'Health report of the host and the guests', False),
     (['--alert-history'], 'History of the alerts', 'History of the alerts', False),
     (['--acme-setup'], "Certificate of the web interface (Let's Encrypt)", "Certificate of the web interface (Let's Encrypt)", True),
+    (['--postfix-ipv4'], 'Mail of the host over IPv4 only (Postfix)', 'Mail of the host over IPv4 only (Postfix)', True),
     (['--tailscale-setup'], 'Certificate of the web interface (Tailscale)', 'Certificate of the web interface (Tailscale)', True),
     (['--notify'], 'Report and notifications', 'Report and notifications', True),
 ]
@@ -1223,6 +1296,9 @@ def main():
     parser.add_argument("--no-inside", action="store_true", help="Do not look inside the guests (only what Proxmox knows of them); key NO_INSIDE")
     parser.add_argument("--notify", action="store_true",
                         help="Send the problems when something is new (system journal, e-mail, Odoo thread); reminder after 24 hours; one message when all is back to normal")
+    parser.add_argument("--postfix-ipv4", action="store_true",
+                        help="Make Postfix, the mail server of the host, send over IPv4 only (inet_protocols=ipv4, then a restart), when Gmail refuses its IPv6 mail; "
+                             "shows the commands and asks first. Then exit")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--storage-warn", type=float, default=85, metavar="PERCENT", help="A storage of Proxmox is almost full from this use (default: 85; 95: problem); key STORAGE_WARN")
     parser.add_argument("--tailscale-renew", action="store_true",
@@ -1234,7 +1310,7 @@ def main():
     parser.add_argument("--uninstall-timer", action="store_true", help="Remove the timer of --install-timer, then exit")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
     parser.add_argument("--version", action="version", version=f"pve-watch.py version {__version__}")
-    parser.add_argument("--yes", action="store_true", help="With --acme-setup, --metrics-setup or --tailscale-setup: without a question")
+    parser.add_argument("--yes", action="store_true", help="With --acme-setup, --metrics-setup, --postfix-ipv4 or --tailscale-setup: without a question")
     if "--version" not in sys.argv[1:]:
         print(f"pve-watch.py v{__version__}", file=sys.stderr if "--json" in sys.argv[1:] else sys.stdout)
     defaults, problems = I18N.defauts(parser, SCHEMA_CONFIG) if I18N else ({}, [])
@@ -1284,6 +1360,8 @@ def main():
             eprint("ERROR: component apps/_pve.py missing: copy the whole rlq-admin-tools folder (apps/ included).")
             return 2
         return tailscale_renew() if args.tailscale_renew else tailscale_setup(args) if args.tailscale_setup else acme_setup(args)
+    if args.postfix_ipv4:
+        return postfix_ipv4(args)
     if args.metrics_setup:
         return metrics_setup(args)
     return watch(args)

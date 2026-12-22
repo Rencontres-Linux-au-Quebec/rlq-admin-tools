@@ -402,6 +402,28 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("203.0.113.7 user@example.org", contenu)    # copied as they are: no anonymisation
         self.assertFalse([n for n in os.listdir(dossier) if n.startswith("lxc-logs.")])   # staging removed
 
+    def test_log_days_seulement_les_journaux_recents(self):
+        """1.52: --log-days N: a small archive to send every day (196 MB with all the logs of the containers, 2026-12-22)."""
+        src = os.path.join(self.d, "ct", "app-log-live")
+        os.makedirs(src)
+        for nom, jours in (("recent.log", 0), ("ancien.log", 10), ("ip-cache.sqlite", 0), (".investigate-catchall.123", 0)):
+            chemin = os.path.join(src, nom)
+            with open(chemin, "w") as f:
+                f.write(nom)
+            quand = datetime.datetime.now().timestamp() - jours * 86400
+            os.utime(chemin, (quand, quand))
+        var = os.path.join(self.d, "var")
+        self.env["NGINX_TOOLS_VAR_ROOT"] = var
+        for args, attendus in ((("--log-days", "3"), {"recent.log"}), ((), {"recent.log", "ancien.log"})):
+            with self.subTest(args=args):
+                r = self.lancer("--dest", self.dest, "--name", "aucun-nom", "--no-security", *args, config=f"LXC_LOG_PATHS={src}\n")
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+                archive = max(glob.glob(os.path.join(var, "collect-all-advise", "*.lxc-logs*.tar.xz")), key=os.path.getmtime)
+                membres = subprocess.run(["tar", "-tJf", archive], capture_output=True, text=True, check=True).stdout.split()
+                self.assertEqual({os.path.basename(m) for m in membres if not m.endswith("/")}, attendus)
+        for mauvais in ("0", "abc", "400"):
+            self.assertEqual(self.lancer("--log-days", mauvais).returncode, 2)
+
     def test_no_lxc_logs_ne_copie_rien(self):
         var = os.path.join(self.d, "var")
         os.makedirs(var)

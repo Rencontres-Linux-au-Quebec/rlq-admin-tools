@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.32.20261222.102506"
+__version__ = "0.33.20261222.140038"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -293,6 +293,7 @@ SSH_JOURNAL_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})T\S+ \S+ sshd(?:-session)?\[\d
                             r"(?:Failed password|Invalid user|Failed publickey)")
 SSH_IP_RE = re.compile(r" from (\S+)")
 PG_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) [\d:.]+ .*?\b(FATAL|ERROR):\s+(.*)$")
+PG_ADMIN_RE = re.compile(r"^\S+ \S+ \S+ \[\d+\] postgres@")       # log_line_prefix of Debian: '%m [%p] %q%u@%d '
 MONTHS = {name: index + 1 for index, name in enumerate(
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
 ALERT_KINDS = ("alert", "attack", "odoo", "nginx", "postgresql", "problem", "health")
@@ -795,7 +796,8 @@ def read_postgres(agg, patterns, valid, since_ts, warnings):
                     add(agg, day, "pg_message", pg_signature(level, message))
                     if "authentication failed" in message:
                         add(agg, day, "pg_auth", level)
-                    if "syntax error at or near" in message:
+                    # 0.33: "postgres@base" is an administrator or one of our tools, never the application: its mistakes are not an injection
+                    if "syntax error at or near" in message and not PG_ADMIN_RE.match(line):
                         add(agg, day, "pg_syntax", level)
         except PermissionError:
             warnings.append(tr(f"lecture refusée : {path} (droits root ?)", f"read denied: {path} (root needed?)"))

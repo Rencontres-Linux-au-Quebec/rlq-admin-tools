@@ -428,6 +428,15 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.18.20261222.140628 - --applicable knows collect-daily-to-send.sh
+- Title: the new program is in the table of the programs that can run on the machine (Proxmox).
+- Reason for the request: new program collect-daily-to-send.sh.
+- Changes: APPLICABLE_TABLE.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: test_rlq_applicable.py.
+- Action required: none.
+
 ### 1.17.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -1335,6 +1344,15 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## attack-daily-report.py
+
+### 0.33.20261222.140038 - SQL syntax errors of our own tools are not injections
+- Title: a syntax error of the PostgreSQL account "postgres" is no longer counted as a possible injection.
+- Reason for the request: a CRITICAL advice on odoo18 came from a query of our own tools, corrected since.
+- Changes: read_postgres(), new constant PG_ADMIN_RE.
+- Bugs fixed: symptom: "SQL syntax errors on injection days" on four days. Diagnosis: all the syntax errors of the logs kept came from postgres@BASE, near "AT"; the application connects with another account. Fix: account read in the line.
+- Safeguards and edge cases: still counted in pg_errors; a line without an account is counted as before.
+- Checks performed: test_attack_daily_report.py completed.
+- Action required: none.
 
 ### 0.32.20261222.102506 - --advise shows the most recent alerts and bans, not the oldest
 - Title: when the list of --alert-history or --ban-history is longer than 40 lines, its last 40 lines are kept.
@@ -2283,6 +2301,15 @@ shows the version from `__version__`.
 
 ## app-health-check.py
 
+### 2.50.20261222.140038 - HSTS is no longer expected on the HTTP redirection
+- Title: check_hsts_multi_host() no longer asks for the HSTS header on the answer of the port 80.
+- Reason for the request: the same failure "HSTS absent (HTTP, redirection)" came back every hour on odoo18.
+- Changes: check_hsts_multi_host().
+- Bugs fixed: symptom: a failure every hour for two names that redirect correctly. Diagnosis: a server must not send this header over HTTP, and the browsers ignore it there (RFC 6797). Fix: header checked over HTTPS only.
+- Safeguards and edge cases: the redirection itself is still checked over HTTP, and HSTS over HTTPS for each name.
+- Checks performed: test_app_health_check.py completed.
+- Action required: none.
+
 ### 2.49.20261222.113307 - E-mail not configured is a warning, not a failure
 
 - Title: --check-email-dns reports a missing e-mail configuration as [ATTN].
@@ -2731,6 +2758,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.52.20261222.140038 - --log-days: only the recent logs of the guests
+- Title: new option --log-days N, for a small archive to send every day.
+- Reason for the request: the archive of the logs of the containers was 196 MB on 2026-12-22; collect-daily-to-send.sh needs the last days only.
+- Changes: option --log-days; key LXC_LOG_DAYS (VM_LOG_DAYS existed already); constant SCRIPT_RECENTS, shared by the containers and the virtual machines; conf.example (fr, en), history, completions, doc.
+- Bugs fixed: symptom: about 50 MB of leftovers of nginx-log-audit.sh (.investigate-catchall.*) and 48 MB of a cache of addresses copied each day from odoo18. Diagnosis: not in the exclusions. Fix: EXCLUS_TAR.
+- Safeguards and edge cases: without the option, all the logs are copied as before; values from 1 to 366.
+- Checks performed: one new test in test_collect_all_advise.py, ShellCheck.
+- Action required: none.
 
 ### 1.51.20261222.103834 - Disks, certificates, application accounts, mail logs and pending security updates in the collection
 - Title: the snapshot of each machine says more, and the archive of the reports lists the pending security updates.
@@ -6808,7 +6844,27 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: py_compile; nginx-tools-tests/test_pve_config_sync.py (6 tests: install in a container and a VM, merge keeping the values of the guest, list merged by address, --check and --diff, --force, mode 600 kept, backup, history, no write without --yes and without a terminal, secret values hidden, timer); test_conventions and test_i18n with the new program.
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
+## collect-daily-to-send.sh
+
+### 1.0.20261222.140038 - One file to send every day for the analysis of the servers
+- Title: new program for the Proxmox host: one .tar file a day with all that the analysis of the servers needs.
+- Reason for the request: the daily analysis needed five archives, sent one by one; two were missing on 2026-12-22, and the archive of the containers was 196 MB.
+- Changes: collect-daily-to-send.sh (runs collect-all-advise.sh with --log-days, then adds the overview of pve-watch.py, the health of the disks, the storages, the warnings of the journal, the configuration of Proxmox, the state of each machine and the changes since the previous file); options --days, --dest, --install-timer, --keep, --log-days, --uninstall-timer and the ten common ones; keys DAYS, DEST, KEEP, LANGUAGE, LOG_DAYS, THEME, TIMER_TIME, VERBOSE; doc 34 (fr, en), conf.example, completions, rlq.sh --applicable, test lists.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing is changed in the guests; the archives that collect-all-advise.sh keeps in /var/lib are not touched; pve-watch.py works on a copy of its state, so no alert is hidden from its timer; passwords and tokens of /etc/pve are masked; file in mode 600; an incomplete collection still gives a file, with the list of what is missing (exit code 1); only one run at a time; only the files of this program and host are deleted (--keep); bans, counters and process numbers are not counted as changes.
+- Checks performed: seven new tests in test_collect_daily_to_send.py with a fake collection, a run on the real archives of 2026-12-22, ShellCheck. The parts that delete files (--keep, --uninstall-timer, temporary folder) were not checked: no rm command on the test machine. Not run on a real Proxmox host.
+- Action required: on the Proxmox host, sudo collect-daily-to-send.sh, then sudo collect-daily-to-send.sh --install-timer.
+
 ## pve-watch.py
+
+### 1.7.20261222.140038 - Refused mail of the host, and --postfix-ipv4
+- Title: the overview reports the messages of the host that another server refused; --postfix-ipv4 makes Postfix send over IPv4 only.
+- Reason for the request: on proxmox1, Gmail refused the two messages of the host (IPv6 without a PTR record, then no SPF record), and nothing said so.
+- Changes: new option --postfix-ipv4; new functions postfix_protocols(), check_mail() and postfix_ipv4(); entry in --menu; lang/pve-watch.fr.po, doc 23 (fr, en), completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: the commands are shown and a question is asked (--yes: none); nothing is done without an IPv4 route; the previous value comes back when Postfix does not start; a local delivery that fails is not counted; the TXT record is shown, never created.
+- Checks performed: three new tests in test_pve_watch.py with fake postconf, systemctl and journalctl. Not run on a real Proxmox host.
+- Action required: on the Proxmox host, pve-watch.py --postfix-ipv4; add the SPF record shown by pve-watch.py to the DNS.
 
 ### 1.6.20261222.121552 - Certificate of a host reached through Tailscale, without any open port
 - Title: --tailscale-setup gives the web interface of Proxmox the certificate of its Tailscale name; no more advice to open the port 80 on such a host.

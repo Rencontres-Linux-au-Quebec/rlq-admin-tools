@@ -118,52 +118,53 @@ The program's configuration is read from `/etc/default/collect-all-advise.conf`,
 
 <!-- AIDE:DEBUT -->
 ```text
-Usage: collect-all-advise.sh [OPTION]...
+Usage : collect-all-advise.sh [OPTION]...
 
-Options (sorted alphabetically):
-  --anonymize                  pseudonyms in the reports: IP addresses, e-mails and names (default)
-  --attack-report              attack report with recommendations in every guest (default)
-  --changelog                  change log of this program
-  -c, --config FILE            this configuration file ONLY
-  --config-merge               rewrites the configuration file from the NEW default configuration, keeping its values, then exits
-  --days N                     analysis window in days, 1 to 366 (default 2)
-  --dest DIR                   folder of the reports and of the archive
-  -h, --help                   show this help and exit
-  --html-odoo                  log summary (attacks, missing data, advice) as an HTML page in Odoo: menu RLQ > Log summary
-  --html-odoo-lxc N            number of the LXC container of Odoo that receives the page; turns --html-odoo on
-  --html-odoo-password         set or change the password of the pages, shared with pve-security-audit.py, then exit
-  --install-timer              install the systemd service and timer (daily, root)
-  --lang fr|en                 language of the messages and the reports
-  --lxc-logs                   logs of our programs in EVERY running LXC container, copied as they are
-  --menu                       interactive menu of the common operations (dialog if installed; terminal required)
-  --name REGEX                 only the guests whose name matches (default bbb|odoo|yuno)
-  --no-anonymize               keep the real addresses, e-mails and names
-  --no-archive                 no archive: only the folder
-  --no-attack-report           no attack report in the guests
-  --no-logs                    no archive of the raw logs in /var/lib/collect-all-advise/
-  --no-lxc-logs                no copy of the logs of the LXC containers
-  --no-offsite-copy            no copy of the archives to the other host
-  --no-security                no check of the security updates
-  --no-snapshot                no system state (firewall, ports, accounts, SSH, sudo) of the guests and of the host
-  --no-sqli-evidence           no SQL injection evidence in the Odoo containers
-  --no-sync                    never offer to update the suite in the guests
-  --no-vm-logs                 no copy of the logs of the virtual machines
-  --offsite-copy               copy the archives to OFFSITE_TARGET, append-only (rrsync)
-  --offsite-setup              create the key of the copy, tell what to do on the other host, test the connection, then exit
-  --offsite-target USER@HOST   the other host of the copy, for instance rlqarchive@proxmox9
-  --program PATH               app-log-live.py on the guests
-  --report-err                 error report to copy and paste at the end
-  --sqli-evidence              SQL injection evidence in EVERY running Odoo container (default)
-  --sqli-from DATE             start of the attack window, YYYY-MM-DD HH:MM:SS, local time (default: --days)
-  --sqli-to DATE               end of the attack window, local time (default: now)
-  --ssh-user USER              account of the VMs (sudo without a password)
-  --sync                       update the suite in the guests that are behind, no question
-  --theme N                    color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
-  --uninstall-timer            remove the systemd timer (root)
-  -v, --verbose                show each step and each command run in the guests
-  --version                    show the version and exit
-  --vm-logs                    logs of the running virtual machines (--name), copied as they are through ssh (default)
+Options (triées par ordre alphabétique) :
+  --anonymize                  pseudonymes dans les rapports : adresses IP, courriels et noms (défaut)
+  --attack-report              rapport des attaques avec recommandations dans chaque invité (défaut)
+  --changelog                  journal des modifications de ce programme
+  -c, --config FILE            ce fichier de configuration SEUL
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte
+  --days N                     fenêtre d'analyse en jours, de 1 à 366 (défaut 2)
+  --dest DIR                   dossier des rapports et de l'archive
+  -h, --help                   affiche cette aide et quitte
+  --html-odoo                  sommaire des journaux (attaques, données manquantes, conseils) en page HTML dans Odoo : menu RLQ > Sommaire des logs
+  --html-odoo-lxc N            numéro du conteneur LXC d'Odoo qui reçoit la page ; active --html-odoo
+  --html-odoo-password         crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte
+  --install-timer              installe le service et le minuteur systemd (quotidien, root)
+  --lang fr|en                 langue des messages et des rapports
+  --log-days N                 seulement les fichiers de journaux des invités écrits dans les N derniers jours, de 1 à 366
+  --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels
+  --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo|yuno)
+  --no-anonymize               garde les vraies adresses, courriels et noms
+  --no-archive                 pas d'archive : seulement le dossier
+  --no-attack-report           pas de rapport des attaques dans les invités
+  --no-logs                    pas d'archive des journaux bruts dans /var/lib/collect-all-advise/
+  --no-lxc-logs                pas de copie des journaux des conteneurs LXC
+  --no-offsite-copy            pas de copie des archives vers l'autre hôte
+  --no-security                pas de vérification des mises à jour de sécurité
+  --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte
+  --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
+  --no-sync                    ne propose pas de mettre à jour la suite dans les invités
+  --no-vm-logs                 pas de copie des journaux des machines virtuelles
+  --offsite-copy               copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync)
+  --offsite-setup              crée la clé de la copie, dit quoi faire sur l'autre hôte, teste la connexion, puis quitte
+  --offsite-target USER@HOST   l'autre hôte de la copie, par exemple rlqarchive@proxmox9
+  --program PATH               app-log-live.py sur les machines
+  --report-err                 rapport d'erreurs à copier-coller à la fin
+  --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut)
+  --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days)
+  --sqli-to DATE               fin de la fenêtre d'attaque, heure locale (défaut : maintenant)
+  --ssh-user USER              compte des VM (sudo sans mot de passe)
+  --sync                       met à jour sans question la suite dans les invités en retard
+  --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
+  --uninstall-timer               supprime le minuteur systemd (root)
+  -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités
+  --version                    affiche la version et quitte
+  --vm-logs                    journaux des machines virtuelles en marche (--name), copiés tels quels par ssh (défaut)
 
-Configuration: /etc/default/collect-all-advise.conf, then ~/.collect-all-advise.conf (the last one wins).
+Configuration : /etc/default/collect-all-advise.conf, puis ~/.collect-all-advise.conf (le dernier l'emporte).
 ```
 <!-- AIDE:FIN -->

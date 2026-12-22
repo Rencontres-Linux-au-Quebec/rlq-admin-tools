@@ -213,7 +213,7 @@ else:
 '''
 
 
-class ProxmoxCertificate(EnvTest):
+class ProxmoxBase(EnvTest):
     """1.5: certificate of the web interface. Real case, proxmox1, 2026-12-22: 220 renewals failed, the port 80 was closed by the firewall of the host."""
     RULES = [{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "8006", "source": "+ip_admin", "enable": 1},
              {"type": "in", "action": "DROP", "proto": "tcp", "dport": "8006", "enable": 1},
@@ -260,6 +260,9 @@ class ProxmoxCertificate(EnvTest):
         with open(self.env["FAKE_PVESH_LOG"], encoding="utf-8") as f:
             return f.read()
 
+
+class ProxmoxCertificate(ProxmoxBase):
+    """1.5 and 1.6: see ProxmoxBase."""
     def test_check(self):
         out = self.voir()
         self.assertIn("never obtained from the ACME server for pve.example.org", out)
@@ -406,6 +409,54 @@ class ProxmoxCertificate(EnvTest):
         self.assertEqual(code, 1, out)
         self.assertIn("status: invalid", out)
         self.assertIn("5 failures in an hour", out)
+
+
+class MailOfTheHost(ProxmoxBase):
+    """1.7: proxmox1, 2026-12-22: Gmail refused the two messages of the host (IPv6 without PTR, then no SPF record); nothing said so."""
+    LOG = ("8D: to=<a@example.org>, relay=gmail-smtp-in.l.google.com[2001:db8::1a]:25, status=bounced (host gmail-smtp-in.l.google.com[2001:db8::1a] said: "
+           "550-5.7.1 Gmail has detected that this message does not meet IPv6 sending guidelines regarding PTR records)\n"
+           "76: to=<a@example.org>, relay=gmail-smtp-in.l.google.com[192.0.2.26]:25, status=bounced (host gmail-smtp-in.l.google.com[192.0.2.26] said: "
+           "550-5.7.26 blocked because the sender is unauthenticated. SPF [pve.example.org] with ip: [203.0.113.10] = did not pass)\n"
+           "77: to=<root@pve>, relay=local, status=bounced (unknown user)\n")
+
+    def setUp(self):
+        super().setUp()
+        self.state(days=60, config={})
+        self.write("mail.log", self.LOG)
+        self.write("protocols", "all\n")
+        self.write("calls", "")
+        self.mock("journalctl", f"cat {self.path('mail.log')}")
+        self.mock("postconf", f'if [ "$1" = -h ]; then cat {self.path("protocols")}; else echo "postconf $*" >> {self.path("calls")}; echo "${{2#*=}}" > {self.path("protocols")}; fi')
+        self.mock("systemctl", f'echo "systemctl $*" >> {self.path("calls")}; [ "$1" = is-active ] && exit ${{FAKE_POSTFIX_DEAD:-0}}; exit 0')
+
+    def calls(self):
+        with open(self.path("calls"), encoding="utf-8") as f:
+            return [line for line in f.read().splitlines() if "postfix" in line or "postconf" in line]
+
+    def test_refused_messages(self):
+        out = self.voir()
+        self.assertIn("mail of the host: 2 messages refused by the other server", out)
+        self.assertIn("$ pve-watch.py --postfix-ipv4", out)
+        self.assertIn("TXT record to the DNS for pve.example.org: v=spf1 ip4:203.0.113.10 -all", out)
+        self.assertIn("courriel de l'hôte : 2 messages refusés par l'autre serveur", self.voir(lang="fr"))
+        self.write("protocols", "ipv4\n")
+        self.assertNotIn("--postfix-ipv4", self.voir())
+        self.write("mail.log", "78: to=<a@example.org>, relay=mx.example.org[192.0.2.1]:25, status=sent (250 OK)\n")
+        self.assertNotIn("mail of the host", self.voir())
+
+    def test_postfix_ipv4(self):
+        code, out = self.lancer("--postfix-ipv4")
+        self.assertEqual((code, self.calls()), (2, []), out)                     # shown, not done
+        code, out = self.lancer("--postfix-ipv4", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.calls(), ["postconf -e inet_protocols=ipv4", "systemctl restart postfix", "systemctl is-active postfix"])
+        self.assertIn("nothing to do", self.lancer("--postfix-ipv4", "--yes")[1])
+
+    def test_postfix_ipv4_put_back_when_it_does_not_start(self):
+        self.env["FAKE_POSTFIX_DEAD"] = "3"
+        code, out = self.lancer("--postfix-ipv4", "--yes")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.calls()[-2:], ["postconf -e inet_protocols=all", "systemctl restart postfix"])
 
 
 class FirewallInsideTheGuest(EnvTest):

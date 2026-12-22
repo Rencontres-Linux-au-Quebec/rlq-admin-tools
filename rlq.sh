@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.17.20261221.225221"
+SCRIPT_VERSION="1.18.20261222.140628"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -215,6 +215,7 @@ APPLICABLE_TABLE=(
     "attack-daily-report.py|linux"
     "admin-menu.sh|linux"
     "collect-all-advise.sh|proxmox"
+    "collect-daily-to-send.sh|proxmox"
     "sqli-investigate.py|nginx"
     "web-monitor.py|nginx"
     "zip-versions.py|odoo"

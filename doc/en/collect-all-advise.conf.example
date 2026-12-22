@@ -30,6 +30,8 @@
 #LOGS=yes
 # yes or no (--no-lxc-logs): logs of our programs (LXC_LOG_PATHS) of every running LXC container, archive *.lxc-logs.tar.xz
 #LXC_LOGS=yes
+# LXC_LOG_DAYS: only the log files of the containers written in the last N days, from 1 to 366 (empty: all of them); --log-days sets VM_LOG_DAYS too
+#LXC_LOG_DAYS=
 # Paths or globs looked for in each LXC, separated by spaces (empty: the program's default list)
 #LXC_LOG_PATHS=
 # Guests analysed (regular expression, .* for all)

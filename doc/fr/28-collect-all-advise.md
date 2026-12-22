@@ -134,6 +134,7 @@ Options (triées par ordre alphabétique) :
   --html-odoo-password         crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte
   --install-timer              installe le service et le minuteur systemd (quotidien, root)
   --lang fr|en                 langue des messages et des rapports
+  --log-days N                 seulement les fichiers de journaux des invités écrits dans les N derniers jours, de 1 à 366
   --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
   --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo|yuno)

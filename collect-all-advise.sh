@@ -33,6 +33,7 @@
 #   --html-odoo-password         set or change the password of the HTML pages (the one of pve-security-audit.py), then exit; terminal required
 #   --install-timer              install the systemd service and timer: run every day at TIMER_TIME (root)
 #   --lang fr|en                 language of the messages (default: LANGUAGE of the configuration file, then LC_ALL / LC_MESSAGES / LANG)
+#   --log-days N                 only the log files of the guests written in the last N days, from 1 to 366 (LXC_LOG_DAYS and VM_LOG_DAYS)
 #   --lxc-logs                   the logs of our programs of EVERY running LXC container, copied as they are (default; --no-lxc-logs: none)
 #   --name REGEX                 only the guests whose name matches REGEX (default: bbb|odoo|yuno)
 #   --no-anonymize               keep the real addresses, e-mails and names in the reports
@@ -87,6 +88,7 @@
 #   LOGS=yes                    yes or no (--no-logs): raw logs of the host (nginx, fail2ban, Odoo, PostgreSQL) packed in /var/lib/collect-all-advise/
 #   LXC_LOGS=yes                yes or no (--no-lxc-logs): the logs of our programs (LXC_LOG_PATHS) of every running LXC container,
 #                               copied as they are (no anonymisation), packed in one archive *.lxc-logs.tar.xz
+#   LXC_LOG_DAYS=               only the log files of the LXC written in the last N days, from 1 to 366 (empty: all of them)
 #   LXC_LOG_PATHS=...           paths or globs looked for in each LXC, separated by spaces (no space inside a path)
 #   SQLI_EVIDENCE=yes           yes or no (--no-sqli-evidence): evidence of SQL injection in each Odoo container, archived as
 #                               *.sqli-evidence.tar.xz, with a verdict per container (HOST.AAAA-MM-JJ.sqli-verdict.txt)
@@ -119,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.51.20261222.103834"
+readonly SCRIPT_VERSION="1.52.20261222.140038"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -318,7 +320,8 @@ ATTACK_PROGRAM=$ATTACK_PROGRAM_DEFAUT
 LOGS=yes
 # yes: the logs of our programs are searched in EVERY running LXC container and copied as they are (no anonymisation) into one root-only archive; no: none.
 LXC_LOGS=yes
-# paths or globs looked for in each LXC container, separated by spaces.
+# only the files written in the last LXC_LOG_DAYS days, from 1 to 366 (empty: all of them); paths or globs separated by spaces.
+LXC_LOG_DAYS=
 LXC_LOG_PATHS=$LXC_LOG_PATHS_DEFAUT
 # fail2ban, SSH, sudo, packages, auditd, AIDE and bans, copied from each LXC and each VM with the other logs.
 SECURITY_LOG_PATHS=$SECURITY_LOG_PATHS_DEFAUT
@@ -432,6 +435,7 @@ aide() {
 --html-odoo-password         crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte @@ set or change the password of the pages, shared with pve-security-audit.py, then exit
 --install-timer              installe le service et le minuteur systemd (quotidien, root) @@ install the systemd service and timer (daily, root)
 --lang fr|en                 langue des messages et des rapports @@ language of the messages and the reports
+--log-days N                 seulement les fichiers de journaux des invités écrits dans les N derniers jours, de 1 à 366 @@ only the log files of the guests written in the last N days, 1 to 366
 --lxc-logs                   journaux de nos programmes dans TOUS les conteneurs LXC en marche, copiés tels quels @@ logs of our programs in EVERY running LXC container, copied as they are
 --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis) @@ interactive menu of the common operations (dialog if installed; terminal required)
 --name REGEX                 seulement les machines dont le nom correspond (défaut bbb|odoo|yuno) @@ only the guests whose name matches (default bbb|odoo|yuno)
@@ -980,7 +984,11 @@ SECURITY_LOG_PATHS_DEFAUT="${NGINX_TOOLS_SECURITY_LOG_PATHS:-/var/log/fail2ban.l
 # VM_LOG_PATHS_DEFAUT: the logs of our programs, and those of BigBlueButton.
 VM_LOG_PATHS_DEFAUT="${NGINX_TOOLS_VM_LOG_PATHS:-$LXC_LOG_PATHS_DEFAUT /var/log/bigbluebutton /var/log/bbb-apps-akka /var/log/bbb-fsesl-akka /opt/freeswitch/var/log/freeswitch/freeswitch.log*}"
 # Temporary files that an interrupted nginx-log-audit.sh leaves in its state folder (hundreds of MB on PROD, 2026-12-19): never copied.
-readonly EXCLUS_TAR=(--exclude='.fail2ban_file_*' --exclude='.fail2ban_part*' --exclude='.fail2ban_*_merged.*')
+readonly EXCLUS_TAR=(--exclude='.fail2ban_file_*' --exclude='.fail2ban_part*' --exclude='.fail2ban_*_merged.*'
+    --exclude='.investigate.[0-9]*' --exclude='.investigate-catchall.[0-9]*' --exclude='ip-cache.sqlite*')      # 1.52: other leftovers, and a cache that is built again
+# SCRIPT_RECENTS: run by the sh of a guest ($1 paths or globs, $2 days, then the exclusions of tar): packs the recent files on the standard output.
+# shellcheck disable=SC2016  # expanded by the shell of the guest
+readonly SCRIPT_RECENTS='l=$(mktemp) || exit 1; for p in $1; do for f in $p; do [ -e "$f" ] && find "$f" -type f -mtime "-$2" -print0; done; done | sort -zu | sed -z "s|^/||" >"$l"; shift 2; tar -C / -cf - --ignore-failed-read "$@" --null -T "$l"; r=$?; rm -f "$l"; [ "$r" -le 1 ]'
 
 # SYSTEMD_DIR: unit files of the timer (/etc/systemd/system; NGINX_TOOLS_SYSTEMD_DIR for the tests).
 # installer_minuteur: a service that runs this script (its configuration is read from /etc/default) and a timer that starts
@@ -1410,7 +1418,7 @@ archive_libre() {
 # layout as the LXC archive (VMID-NAME/var/log/...). Only the files written in the last VM_LOG_DAYS days. A VM without an address, or that ssh
 # cannot reach, is reported with its cause (ATTENDUS, shown in the HTML summary) and does not make the collection fail.
 collecter_journaux_vm() {
-    local dossier stage archive tmp vmid status name adresse cible sortie commande liste_vm n rc
+    local dossier stage archive tmp vmid status name adresse cible sortie commande n rc
     local trouves=0 erreurs=0 vms=0
     command -v qm >/dev/null 2>&1 || { trace "$(t "qm introuvable : pas de journaux des VM" "qm not found: no VM logs")"; return 0; }
     dossier="$RACINE_VAR/$SCRIPT_NAME"
@@ -1418,11 +1426,8 @@ collecter_journaux_vm() {
     acces_sudo_user "$dossier"
     stage="$(mktemp -d "$dossier/vm-logs.XXXXXX")" || return 1
     chmod 0700 "$stage"
-    # run by the sh of the VM: the globs are expanded there, then the recent files are packed on the standard output
-    # shellcheck disable=SC2016  # the single quotes are sent to the shell of the VM, which expands them there
-    liste_vm='l=$(mktemp) || exit 1; for p in $1; do for f in $p; do [ -e "$f" ] && find "$f" -type f -mtime "-$2" -print0; done; done | sort -zu | sed -z "s|^/||" >"$l"; shift 2; tar -C / -cf - --ignore-failed-read "$@" --null -T "$l"; r=$?; rm -f "$l"; [ "$r" -le 1 ]'
     printf -v commande ' %q' "$VM_LOG_PATHS $SECURITY_LOG_PATHS" "$VM_LOG_DAYS" "${EXCLUS_TAR[@]}"
-    printf -v commande 'sh -c %q sh%s' "$liste_vm" "$commande"
+    printf -v commande 'sh -c %q sh%s' "$SCRIPT_RECENTS" "$commande"
     while read -r vmid status name <&3; do
         [[ "$status" == "running" ]] || { trace "VM $vmid $name : $(t "ignorée (état $status)" "skipped (status $status)")"; continue; }
         if ! [[ "$name" =~ $NAME_RE ]]; then                   # no ssh connection to a machine that --name leaves out
@@ -1619,7 +1624,11 @@ collecter_journaux_lxc() {
         mkdir -p "$cible"
         trace "LXC $vmid $name : pct exec $vmid -- tar -C / -cf - ${rels[*]}"
         rc=0
-        pct exec "$vmid" -- tar -C / -cf - --ignore-failed-read "${EXCLUS_TAR[@]}" "${rels[@]}" </dev/null 2>/dev/null | tar -C "$cible" -xf - || rc=$?
+        if [[ -n "$LXC_LOG_DAYS" ]]; then                    # 1.52
+            pct exec "$vmid" -- sh -c "$SCRIPT_RECENTS" sh "$LXC_LOG_PATHS $SECURITY_LOG_PATHS" "$LXC_LOG_DAYS" "${EXCLUS_TAR[@]}" </dev/null 2>/dev/null | tar -C "$cible" -xf - || rc=$?
+        else
+            pct exec "$vmid" -- tar -C / -cf - --ignore-failed-read "${EXCLUS_TAR[@]}" "${rels[@]}" </dev/null 2>/dev/null | tar -C "$cible" -xf - || rc=$?
+        fi
         if (( rc == 0 )); then
             printf '%s\n' "[OK] LXC $vmid $name : ${#rels[@]} $(t "chemin(s) copié(s)" "path(s) copied")"
             trouves=$((trouves + 1))
@@ -1943,6 +1952,8 @@ VM_LOG_PATHS="${CFG[VM_LOG_PATHS]:-$VM_LOG_PATHS_DEFAUT}"
 VM_LOG_DAYS="${CFG[VM_LOG_DAYS]:-30}"
 valider_jours "$VM_LOG_DAYS" || VM_LOG_DAYS=30
 VM_LOG_DAYS=$((10#$VM_LOG_DAYS))
+LXC_LOG_DAYS="${CFG[LXC_LOG_DAYS]:-}"
+valider_jours "$LXC_LOG_DAYS" || LXC_LOG_DAYS=""
 HTML_ODOO="$(oui_non "${CFG[HTML_ODOO]:-no}")"
 OFFSITE_COPY="$(oui_non "${CFG[OFFSITE_COPY]:-no}")"
 OFFSITE_KEY="${CFG[OFFSITE_KEY]:-/root/.ssh/collect-all-advise-offsite}"
@@ -2009,6 +2020,10 @@ while [[ $# -gt 0 ]]; do
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --lang : fr ou en attendu" "option --lang: fr or en expected")" >&2; exit 2; fi
             shift 2 ;;
         --lang=*) shift ;;
+        --log-days|--log-days=*)
+            if [[ "$1" == *=* ]]; then VM_LOG_DAYS="${1#--log-days=}"; shift; else VM_LOG_DAYS="${2:-}"; shift "$(( $# > 1 ? 2 : 1 ))"; fi
+            if ! valider_jours "$VM_LOG_DAYS"; then printf '%s\n' "$(t "option --log-days : un nombre de jours de 1 à 366 est attendu" "option --log-days: a number of days from 1 to 366 is expected")" >&2; exit 2; fi
+            VM_LOG_DAYS=$((10#$VM_LOG_DAYS)); LXC_LOG_DAYS="$VM_LOG_DAYS" ;;
         --lxc-logs) LXC_LOGS=1; shift ;;
         --name)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --name : expression attendue" "option --name: expression expected")" >&2; exit 2; fi

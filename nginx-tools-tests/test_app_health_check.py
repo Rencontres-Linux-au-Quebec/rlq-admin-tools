@@ -732,3 +732,12 @@ class AccesDirectRedirection(unittest.TestCase):
         self.assertEqual(len(directs), 1)
         self.assertTrue(directs[0][1], directs[0])
         self.assertIn(("/", 3), Faux.appels)
+        # 2.50: no HSTS asked for at the HTTP redirection (RFC 6797: a server must not send it there); a failure every hour on odoo18 before
+        reponse = unittest.mock.Mock(status=301, getheader=lambda nom, defaut="": "https://www.exemple.org/" if nom == "Location" else defaut)
+        reponse.getheaders.return_value = [("Location", "https://www.exemple.org/")]
+        with unittest.mock.patch.object(m.http.client, "HTTPConnection") as connexion:
+            connexion.return_value.getresponse.return_value = reponse
+            resultats = m.check_hsts_multi_host({"ODOO_PUBLIC_HOST": "www.exemple.org", "ADDITIONAL_PUBLIC_HOSTS": "exemple.org"}, "external")
+        self.assertTrue(next(r for r in resultats if r[0].startswith("Redirection HTTP exemple.org"))[1])
+        self.assertEqual([r[0] for r in resultats if r[0].startswith("HSTS present") and "exemple.org (HTTP," in r[0]], [])
+        self.assertTrue([r for r in resultats if r[0].startswith("HSTS present") and "exemple.org (HTTPS," in r[0]])

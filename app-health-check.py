@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.49.20261222.113307"
+__version__ = "2.50.20261222.140038"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -846,8 +846,8 @@ def check_hsts_multi_host(cfg, target, verbose=False):
         results.append((f"Direct access {host} (HTTPS)", False, f"exception: {e}"))
 
     for extra in extra_hosts:
-        # 2) HTTP entry (port 80, cleartext): must redirect in ONE hop to https://host/, with HSTS from this
-        #    very first response - the Http class only handles HTTPS, simple HTTP request here through http.client.
+        # 2) HTTP entry (port 80, cleartext): must redirect in ONE hop to https://host/. 2.50: HSTS is not asked for
+        #    here: a browser ignores this header over HTTP (RFC 6797, 8.1) and a server must not send it (7.2) - the Http class only handles HTTPS, simple HTTP request here through http.client.
         try:
             conn = http.client.HTTPConnection(connect_for(extra), 80, timeout=15)
             conn.putrequest("GET", "/", skip_host=True)
@@ -856,7 +856,6 @@ def check_hsts_multi_host(cfg, target, verbose=False):
             conn.endheaders()
             resp = conn.getresponse()
             resp.read()
-            headers_http = dict(resp.getheaders())
             location = resp.getheader("Location", "")
             status_http = resp.status
             conn.close()
@@ -865,7 +864,6 @@ def check_hsts_multi_host(cfg, target, verbose=False):
                 f"Redirection HTTP {extra} → https://{host}/ in one hop", ok_redirect,
                 f"status: {status_http}, Location: {location!r}",
             ))
-            check_hsts_on(headers_http, f"{extra} (HTTP, redirection)")
         except Exception as e:
             results.append((f"Redirection HTTP {extra}", False, f"exception: {e}"))
 
