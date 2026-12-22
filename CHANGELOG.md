@@ -6810,6 +6810,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-watch.py
 
+### 1.6.20261222.121552 - Certificate of a host reached through Tailscale, without any open port
+- Title: --tailscale-setup gives the web interface of Proxmox the certificate of its Tailscale name; no more advice to open the port 80 on such a host.
+- Reason for the request: proxmox1 is reached through the Tailscale VPN only (SSH and port 8006); --acme-setup opened the port 80 to the Internet for a public name that nobody uses to reach it.
+- Changes: new options --tailscale-renew and --tailscale-setup; new functions tailscale_name(), tailscale_install(), tailscale_renew() and tailscale_setup(); timer pve-watch-cert.timer (every day); check_certificate(): the advice is --tailscale-setup when Tailscale runs, certificate that does not cover the Tailscale name (information), renewal timer missing (warning); --acme-setup warns when Tailscale runs; entry in --menu; lang/pve-watch.fr.po, doc 23 (fr, en), completions.
+- Bugs fixed: symptom: on a host reached through a VPN, the check advised to open the port 80. Diagnosis: Tailscale was not looked at. Fix: see above.
+- Safeguards and edge cases: commands shown and question asked; the ACME configuration and the rule of the port 80 (found by its comment) are removed after the success only; the renewal never replaces another certificate, and does not restart the web interface when the certificate is the same; the private key only goes through a temporary folder of root; clear message when HTTPS certificates are not enabled in the Tailscale network.
+- Checks performed: four new tests in test_pve_watch.py with fake tailscale, pvesh and pvenode. Not run on a real Proxmox host.
+- Action required: on the Proxmox host, pve-watch.py --tailscale-setup.
+
 ### 1.5.20261222.112344 - Certificate of the web interface: check, and --acme-setup
 - Title: the overview checks the certificate of the web interface of Proxmox, and --acme-setup gets the one of Let's Encrypt (port 80 opened in the firewall, then the order).
 - Reason for the request: on proxmox1, the ACME renewal failed 220 times out of 220 since 2026-05-17, because the firewall of the host closes the port 80; the user asked for an option that opens it and for a check of the certificate.

@@ -171,7 +171,9 @@ PVESH_ACME = r'''#!/usr/bin/env python3
 import json, os, sys
 a, path = sys.argv[1:], os.environ["FAKE_PVE_STATE"]
 state = json.load(open(path))
-if a[0] == "get":
+if a[0] == "delete":
+    open(os.environ["FAKE_PVESH_LOG"], "a").write(" ".join(a) + "\n")
+elif a[0] == "get":
     if a[1] not in state:
         sys.exit(2)
     print(json.dumps(state[a[1]]))
@@ -190,7 +192,24 @@ if os.environ.get("FAKE_ORDER_FAILS") and a[0] == "acme":
 state = json.load(open(path))
 if a[0] == "acme":
     state[os.environ["FAKE_NODE"] + "/certificates/info"].append({"filename": "pveproxy-ssl.pem", "notafter": int(time.time()) + 90 * 86400, "san": ["pve.example.org"]})
+if a[:2] == ["cert", "set"]:
+    pem = open(a[2]).read(); assert "KEY" in open(a[3]).read()
+    os.makedirs(os.environ["PVE_TOOLS_PVE_DIR"] + "/local", exist_ok=True)
+    open(os.environ["PVE_TOOLS_PVE_DIR"] + "/local/pveproxy-ssl.pem", "w").write(pem)
+    certs = state[os.environ["FAKE_NODE"] + "/certificates/info"]
+    certs[:] = [c for c in certs if c["filename"] != "pveproxy-ssl.pem"] + [{"filename": "pveproxy-ssl.pem", "notafter": int(time.time()) + 90 * 86400, "san": ["pve.tail-net.ts.net"]}]
 json.dump(state, open(path, "w"))
+'''
+TAILSCALE = r'''#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+if a[0] == "status":
+    print(os.environ["FAKE_TAILSCALE"])
+else:
+    if os.environ.get("FAKE_CERT_FAILS"):
+        print("500 Internal Server Error: acme"); sys.exit(1)
+    open(a[a.index("--cert-file") + 1], "w").write("CERT " + os.environ.get("FAKE_SERIAL", "1") + "\n")
+    open(a[a.index("--key-file") + 1], "w").write("KEY\n")
 '''
 
 
@@ -314,6 +333,72 @@ class ProxmoxCertificate(EnvTest):
         del self.env["FAKE_DNS"]
         self.state(accounts=())
         refuse("no ACME account in Proxmox")
+
+    def tailscale(self, allowed=True, state="Running"):
+        with open(os.path.join(self.bin, "tailscale"), "w", encoding="utf-8") as f:
+            f.write(TAILSCALE)
+        os.chmod(os.path.join(self.bin, "tailscale"), 0o755)
+        self.env.update(PVE_TOOLS_SYSTEMD_DIR=self.path("systemd"), FAKE_TAILSCALE=json.dumps(
+            {"BackendState": state, "Self": {"DNSName": "pve.tail-net.ts.net."}, "CertDomains": ["pve.tail-net.ts.net"] if allowed else None}))
+
+    def test_tailscale_setup_then_renew(self):
+        """1.6: proxmox1 is reached through Tailscale only: no port must be opened for its certificate."""
+        self.tailscale()
+        self.state(rules=[{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "80", "enable": 1, "pos": 0, "comment": "ACME validation (pve-watch.py)"},
+                          {"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "80", "enable": 1, "pos": 1, "comment": "mine"}])
+        code, out = self.lancer("--tailscale-setup")
+        self.assertEqual((code, self.log()), (2, ""), out)                       # shown, not done
+        code, out = self.lancer("--tailscale-setup", "--yes")
+        self.assertEqual(code, 0, out)
+        lines = self.log().splitlines()
+        self.assertEqual(len(lines), 3, lines)
+        self.assertRegex(lines[0], r"^pvenode cert set \S+/cert.pem \S+/key.pem --force 1 --restart 1$")
+        self.assertEqual(lines[1:], ["pvenode config set --delete acme", f"delete {self.node}/firewall/rules/0"])
+        self.assertFalse(os.path.exists(lines[0].split()[4]))                    # the private key does not stay on the disk
+        self.assertIn("https://pve.tail-net.ts.net:8006", out)
+        with open(self.path("systemd", "pve-watch-cert.service"), encoding="utf-8") as f:
+            self.assertIn("--tailscale-renew", f.read())
+        self.write("pvesh.log", "")
+        code, out = self.lancer("--tailscale-renew")
+        self.assertEqual((code, self.log()), (0, ""), out)                       # same certificate: the web interface is not restarted
+        self.env["FAKE_SERIAL"] = "2"
+        code, out = self.lancer("--tailscale-renew")
+        self.assertEqual(code, 0, out)
+        self.assertIn("pvenode cert set", self.log())
+
+    def test_tailscale_renew_never_replaces_another_certificate(self):
+        self.tailscale()
+        self.state(days=60)
+        code, out = self.lancer("--tailscale-renew")
+        self.assertEqual((code, self.log()), (0, ""), out)
+        self.assertIn("Another certificate is in place", out)
+
+    def test_tailscale_refusals(self):
+        for text, code, kw in (("certificates are not enabled in your Tailscale network", 2, {"allowed": False}), ("Tailscale is absent or stopped", 2, {"state": "Stopped"})):
+            with self.subTest(text):
+                self.tailscale(**kw)
+                got, out = self.lancer("--tailscale-setup", "--yes")
+                self.assertEqual((got, self.log()), (code, ""), out)
+                self.assertIn(text, out)
+        self.tailscale()
+        self.env["FAKE_CERT_FAILS"] = "1"
+        code, out = self.lancer("--tailscale-setup", "--yes")
+        self.assertEqual((code, self.log()), (1, ""), out)                       # the previous setup stays
+        self.assertIn("500 Internal Server Error", out)
+
+    def test_tailscale_check(self):
+        self.tailscale()
+        out = self.voir()
+        self.assertIn("$ pve-watch.py --tailscale-setup", out)
+        self.assertNotIn("--acme-setup", out)                                    # no advice to open a port
+        self.state(days=60, config={})
+        self.assertIn("[i]    certificate of Proxmox: does not cover the Tailscale name pve.tail-net.ts.net", self.voir())
+        self.state(days=60, config={}, san=("pve.tail-net.ts.net",))
+        self.assertIn("nothing renews it", self.voir())
+        self.write("systemd/pve-watch-cert.timer", "")
+        self.assertNotIn("certificate of Proxmox:", self.voir())
+        self.state()
+        self.assertIn("gives a certificate without opening any port", self.lancer("--acme-setup")[1])
 
     def test_setup_order_refused(self):
         self.env["FAKE_ORDER_FAILS"] = "1"

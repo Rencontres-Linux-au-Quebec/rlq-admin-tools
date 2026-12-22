@@ -34,9 +34,11 @@ _arguments -s \
   '--notify[Send the problems when something is new (system journal, e-mail, Odoo thread); reminder after 24 hours; one message when all is back to normal]' \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \
   '--storage-warn[A storage of Proxmox is almost full from this use (default - 85; 95 - problem); key STORAGE_WARN]:PERCENT:' \
+  '--tailscale-renew[Renew the certificate installed by --tailscale-setup when needed (what its daily timer runs), then exit]' \
+  '--tailscale-setup[For a host reached through Tailscale - give the web interface (port 8006) the certificate of its Tailscale name, without opening any port, and install a daily renewal timer; removes the setup of --acm]' \
   '--tasks-hours[Failed Proxmox tasks of the last HOURS hours (default - 24); key TASKS_HOURS]:HOURS:' \
   '--theme[Color theme - 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration f]:N:' \
   '--uninstall-timer[Remove the timer of --install-timer, then exit]' \
   '(-v --verbose)'{-v,--verbose}'[Show each command run]' \
   '--version[show programs version number and exit]' \
-  '--yes[With --acme-setup or --metrics-setup - without a question]'
+  '--yes[With --acme-setup, --metrics-setup or --tailscale- setup - without a question]'

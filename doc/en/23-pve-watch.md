@@ -24,6 +24,16 @@ With `--notify` (what the timer runs), an alert goes out only when a problem is 
 
 ## Certificate of the web interface
 
+### Host reached through Tailscale: no port to open
+
+```bash
+pve-watch.py --tailscale-setup     # shows the commands, then asks before doing anything
+```
+
+To use when the interface is open through the Tailscale VPN only. The option asks Tailscale for the certificate of the name of the host (`https://NAME.NETWORK.ts.net:8006`), gives it to Proxmox and installs the timer `pve-watch-cert.timer`, which renews it. It also removes the ACME configuration of Proxmox and the rule of the port 80 created by `--acme-setup`. To enable first, in the admin console of Tailscale, page DNS: MagicDNS and HTTPS Certificates.
+
+### Host reached through the Internet: validation by the port 80
+
 ```bash
 pve-watch.py --acme-setup                                  # shows the commands, then asks before doing anything
 pve-watch.py --acme-setup --acme-domain pve.example.org    # when no name is set in Proxmox yet
@@ -56,8 +66,9 @@ usage: pve-watch.py [--acme-domain NAME] [--acme-setup] [--alert-history [DAYS]]
                     [--metrics-bucket NAME] [--metrics-id ID] [--metrics-org NAME]
                     [--metrics-port PORT] [--metrics-proto PROTO] [--metrics-server HOST]
                     [--metrics-setup] [--no-config-check] [--no-host-health] [--no-inside]
-                    [--notify] [--report-err] [--storage-warn PERCENT] [--tasks-hours HOURS]
-                    [--theme N] [--uninstall-timer] [-v] [--version] [--yes]
+                    [--notify] [--report-err] [--storage-warn PERCENT] [--tailscale-renew]
+                    [--tailscale-setup] [--tasks-hours HOURS] [--theme N] [--uninstall-timer] [-v]
+                    [--version] [--yes]
 
 Overview of a Proxmox VE server: the host and every container and VM in one table, then the
 problems found (pools, storages, failed tasks, backups, services, firewall, updates, full disks,
@@ -141,6 +152,12 @@ options:
   --storage-warn PERCENT
                         A storage of Proxmox is almost full from this use (default: 85; 95:
                         problem); key STORAGE_WARN
+  --tailscale-renew     Renew the certificate installed by --tailscale-setup when needed (what its
+                        daily timer runs), then exit
+  --tailscale-setup     For a host reached through Tailscale: give the web interface (port 8006)
+                        the certificate of its Tailscale name, without opening any port, and
+                        install a daily renewal timer; removes the setup of --acme-setup; shows
+                        the commands and asks first. Then exit
   --tasks-hours HOURS   Failed Proxmox tasks of the last HOURS hours (default: 24); key
                         TASKS_HOURS
   --theme N             Color theme: 0 = the colors of the terminal (default); 1 = dark
@@ -150,6 +167,7 @@ options:
   --uninstall-timer     Remove the timer of --install-timer, then exit
   -v, --verbose         Show each command run
   --version             show program's version number and exit
-  --yes                 With --acme-setup or --metrics-setup: without a question
+  --yes                 With --acme-setup, --metrics-setup or --tailscale-setup: without a
+                        question
 ```
 <!-- AIDE:FIN -->

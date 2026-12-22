@@ -19,6 +19,7 @@
 #     thread (odoo-chat-post.py). Every change of state is kept in /var/lib/pve-watch/alert-history.tsv (--alert-history).
 #   * Certificate of the web interface (port 8006): expiry (CERT_WARN days), name, ACME never obtained, port 80 closed to Let's Encrypt.
 #   * --acme-setup: opens the port 80 of the host in the firewall of Proxmox for the ACME validation (HTTP), then orders the certificate.
+#   * --tailscale-setup: for a host reached through Tailscale only: certificate of its name in *.ts.net, no port opened, renewed every day by a timer.
 #   * --metrics-setup: sends the metrics of Proxmox (host, guests, storages) to an InfluxDB server, for the graphs of Grafana (METRICS_* keys).
 # Configuration (common rule): /etc/default/pve-watch.conf THEN ~/.pve-watch.conf (the last one wins; keys ACME_DOMAIN, BACKUP_EXCLUDE, BACKUP_MAX_AGE, CERT_WARN, CHAT_THREAD, DISK_WARN,
 # EXCLUDE, LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE, STORAGE_WARN, TASKS_HOURS, VERBOSE); -c/--config: that file
@@ -34,6 +35,7 @@
 #   pve-watch.py --acme-setup          the certificate of Let's Encrypt for the web interface of Proxmox (port 80 opened, after a question)
 #   pve-watch.py --metrics-setup       the metrics of Proxmox sent to InfluxDB (graphs in Grafana)
 #   pve-watch.py --json                the same overview for another program
+#   pve-watch.py --tailscale-setup     the certificate of the Tailscale name for the port 8006, without any open port
 #   --exclude, --guests, --lang, --verbose, --report-err, --version, --changelog
 import argparse
 import datetime
@@ -47,9 +49,10 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
-__version__ = "1.5.20261222.112344"
+__version__ = "1.6.20261222.121552"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -63,6 +66,7 @@ UNIT = "pve-watch"
 REMINDER_SECONDS = 86400
 ACME_COMMENT = "ACME validation (pve-watch.py)"        # comment of the firewall rule, to find it again
 ACME_RENEW_DAYS = 30                                        # Proxmox renews by itself from this age (pve-daily-update)
+CERT_UNIT = "pve-watch-cert"                                # timer of --tailscale-setup: pve-watch.py --tailscale-renew, every day
 FIREWALL_WAIT = float(os.environ.get("PVE_WATCH_FIREWALL_WAIT", "30"))       # seconds; pve-firewall applies a new rule within 10 s; the variable: tests only
 LXC_NORMAL_FAILURES = {"run-rpc_pipefs.mount", "sys-kernel-config.mount", "sys-kernel-debug.mount", "sys-kernel-tracing.mount", "sys-fs-fuse-connections.mount",
                        "dev-hugepages.mount", "dev-mqueue.mount", "proc-sys-fs-binfmt_misc.mount", "systemd-udev-load-credentials.service", "systemd-udev-trigger.service",
@@ -371,6 +375,136 @@ def port80_open(node):
     return str(cluster.get("policy_in", "DROP")).upper() == "ACCEPT"
 
 
+def tailscale_name():
+    """(name of this host in the Tailscale network, certificates allowed): ("", False) when Tailscale is absent or stopped."""
+    code, out = run(["tailscale", "status", "--json"], 20)
+    try:
+        status = json.loads(out) if code == 0 else {}
+    except ValueError:
+        status = {}
+    name = str((status.get("Self") or {}).get("DNSName") or "").rstrip(".").lower()
+    if status.get("BackendState") != "Running" or not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+ts\.net", name):
+        return "", False
+    return name, name in [str(d).lower() for d in status.get("CertDomains") or []]
+
+
+def tailscale_install(name):
+    """Asks tailscaled for the certificate of this name (it renews its own copy when needed) and gives it to Proxmox when it changed.
+    Returns (ok, changed, message). The private key only goes through a temporary folder of root, mode 700."""
+    with tempfile.TemporaryDirectory(prefix="pve-watch-cert-") as folder:
+        crt, key = os.path.join(folder, "cert.pem"), os.path.join(folder, "key.pem")
+        code, out = run(["tailscale", "cert", "--cert-file", crt, "--key-file", key, name], 300)
+        if code != 0:
+            return False, False, "tailscale cert: " + ((out or "").strip()[-300:] or "no answer")
+        try:
+            with open(crt, encoding="ascii") as fh:
+                fresh = "".join(fh.read().split())
+        except (OSError, ValueError) as problem:
+            return False, False, f"tailscale cert: {problem}"
+        try:
+            with open(os.path.join(PVE.PVE_DIR, "local", "pveproxy-ssl.pem"), encoding="ascii") as fh:
+                if "".join(fh.read().split()) == fresh:
+                    return True, False, ""
+        except (OSError, ValueError):
+            pass
+        code, out = run(["pvenode", "cert", "set", crt, key, "--force", "1", "--restart", "1"], 120)
+        return code == 0, code == 0, "" if code == 0 else "pvenode cert set: " + (out or "").strip()[-300:]
+
+
+def tailscale_renew():
+    """What the daily timer runs. Never replaces a certificate that --tailscale-setup did not install."""
+    node = socket.gethostname().split(".")[0]
+    name, _allowed = tailscale_name()
+    if not name:
+        eprint("ERROR: Tailscale is absent or stopped on this host.")
+        return 1
+    cert, custom = certificate(node)
+    if not cert:
+        eprint("ERROR: pvesh does not answer: run this option on the Proxmox host, as root.")
+        return 1
+    if not custom or names_missing(cert, [name]):
+        print(f"  Another certificate is in place: nothing changed. To use the one of {name}: pve-watch.py --tailscale-setup")
+        return 0
+    ok, changed, problem = tailscale_install(name)
+    if not ok:
+        eprint(f"ERROR: certificate of {name} not renewed: {problem}")
+        return 1
+    print(f"  {tag('ok')} certificate of {name}: " + ("renewed" if changed else "still the current one"))
+    return 0
+
+
+def tailscale_setup(args):
+    """Certificate of the Tailscale name of the host, given to the web interface (port 8006): no port opened, clients still seen with their own address."""
+    node = socket.gethostname().split(".")[0]
+    cert, _custom = certificate(node)
+    if not cert:
+        eprint("ERROR: pvesh does not answer: run this option on the Proxmox host, as root.")
+        return 2
+    name, allowed = tailscale_name()
+    if not name:
+        eprint("ERROR: Tailscale is absent or stopped on this host.")
+        return 2
+    if not allowed:
+        eprint("ERROR: certificates are not enabled in your Tailscale network. In the admin console (login.tailscale.com/admin/dns): enable MagicDNS, then HTTPS Certificates.")
+        return 2
+    conf = PVE.pvesh_json(f"/nodes/{node}/config")
+    rules = PVE.pvesh_json(f"/nodes/{node}/firewall/rules")
+    if conf is None or rules is None:
+        eprint("ERROR: the configuration of Proxmox cannot be read (pvesh): nothing done.")
+        return 2
+    _account, domains = acme_config(node)
+    cleaning = []
+    if domains:                                             # otherwise Proxmox would replace this certificate by the ACME one at its next renewal
+        cleaning.append(["pvenode", "config", "set", "--delete", ",".join(sorted(k for k in conf if re.fullmatch(r"acme(domain\d+)?", k)))])
+    for pos in sorted((int(x["pos"]) for x in rules if x.get("comment") == ACME_COMMENT and str(x.get("pos", "")).isdigit()), reverse=True):
+        cleaning.append(["pvesh", "delete", f"/nodes/{node}/firewall/rules/{pos}"])
+    print(f"\nCERTIFICATE OF THE WEB INTERFACE OF PROXMOX ({node})")
+    print(f"  Tailscale name: {name}")
+    print("  What will be done:")
+    print(f"    $ tailscale cert {name}")
+    print("    $ pvenode cert set cert.pem key.pem --force 1 --restart 1")
+    for cmd in cleaning:
+        print("    $ " + shlex.join(cmd))
+    print(f"    {CERT_UNIT}.timer: renewal checked every day (pve-watch.py --tailscale-renew)")
+    print("  No port is opened. The name of this host is published in the public registers of certificates (this gives no access).")
+    if not args.yes:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print("  Not done: no terminal to confirm it (add --yes).")
+            return 2
+        try:
+            answer = input("  Go on? [y/N]: ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("o", "oui", "y", "yes"):
+            print("  Not done.")
+            return 2
+    print("  Order of the certificate (up to a few minutes)...", flush=True)
+    ok, _changed, problem = tailscale_install(name)
+    if not ok:
+        eprint(f"ERROR: certificate of {name} not installed: {problem}")
+        return 1
+    cert, custom = certificate(node)
+    if not cert or not custom or names_missing(cert, [name]):
+        eprint("ERROR: the order ended without an error, but the new certificate is not in place: pvenode cert info")
+        return 1
+    for cmd in cleaning:                                    # after the success only: a failure leaves the previous setup as it was
+        code, out = run(cmd, 60)
+        if code != 0:
+            eprint(f"ERROR: failed: {shlex.join(cmd)}: {(out or '').strip()[:300]}")
+            return 1
+        print(f"  {tag('ok')} done ({shlex.join(cmd)})")
+    ok, where = PVE.install_timer(CERT_UNIT, "Renewal of the Tailscale certificate of the web interface of Proxmox",
+                                  f"{sys.executable} {os.path.realpath(__file__)} --tailscale-renew", "*-*-* 04:20:00", "pve-watch.py")
+    until = datetime.datetime.fromtimestamp(float(cert.get("notafter") or 0)).strftime("%Y-%m-%d")
+    print(f"  {tag('ok')} certificate in place until {until}: {', '.join(cert.get('san') or [])}")
+    if not ok:
+        eprint(f"ERROR: timer not installed: {where}")
+        return 1
+    print(f"  Address to open: https://{name}:8006")
+    print(f"  To go back: pvenode cert delete --restart 1; systemctl disable --now {CERT_UNIT}.timer")
+    return 0
+
+
 def check_certificate(f, args, node):
     """Expiry and names of the certificate of the web interface, and what would keep Proxmox from renewing it. Returns its row for the table."""
     if args.cert_warn <= 0:
@@ -379,7 +513,8 @@ def check_certificate(f, args, node):
     if not cert:
         return None
     _account, domains = acme_config(node)
-    look, setup = "pvenode cert info", "pve-watch.py --acme-setup"
+    vpn = tailscale_name()[0]
+    look, setup = "pvenode cert info", "pve-watch.py --tailscale-setup" if vpn else "pve-watch.py --acme-setup"      # with a VPN, no advice to open a port
     days = (float(cert.get("notafter") or 0) - time.time()) / 86400
     until = datetime.datetime.fromtimestamp(float(cert.get("notafter") or 0)).strftime("%Y-%m-%d")
     fix = [look, setup] if custom else [look, "pvecm updatecerts --force"]
@@ -392,9 +527,14 @@ def check_certificate(f, args, node):
     elif domains and names_missing(cert, domains):
         f.add("warn", "cert-names", "host", f"certificate of Proxmox: does not cover {', '.join(names_missing(cert, domains))}", [look, setup])
     elif not domains and not custom:
-        f.add("info", "cert-self-signed", "host", "certificate of Proxmox: signed by Proxmox itself, browsers show a warning (Let's Encrypt: pve-watch.py --acme-setup)")
+        f.add("info", "cert-self-signed", "host", f"certificate of Proxmox: signed by Proxmox itself, browsers show a warning (certificate: {setup})")
     if "standalone" in domains.values() and port80_open(node) is False:
         f.add("warn", "cert-port80", "host", "certificate of Proxmox: port 80 closed by the firewall of the host: Let's Encrypt cannot validate the name", [setup])
+    if custom and vpn and not domains:
+        if names_missing(cert, [vpn]):
+            f.add("info", "cert-tailscale", "host", f"certificate of Proxmox: does not cover the Tailscale name {vpn} (certificate: {setup})")
+        elif not os.path.isfile(os.path.join(PVE.SYSTEMD_DIR, CERT_UNIT + ".timer")):
+            f.add("warn", "cert-timer", "host", f"certificate of Proxmox: {vpn}: nothing renews it, timer {CERT_UNIT}.timer missing", [setup])
     return {"custom": custom, "expires": until, "days": int(days), "names": cert.get("san") or []}
 
 
@@ -475,6 +615,8 @@ def acme_setup(args):
     for cmd in todo:
         print("    $ " + shlex.join(cmd))
     if not opened:
+        if tailscale_name()[0]:
+            print(f"  {tag('warn')} Tailscale runs on this host: pve-watch.py --tailscale-setup gives a certificate without opening any port")
         print("  The port 80 stays open: Proxmox needs it to renew the certificate. Nothing listens on it outside the validation.")
     if not args.yes:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -1031,6 +1173,7 @@ MENU_ENTRIES = [
     ([], 'Health report of the host and the guests', 'Health report of the host and the guests', False),
     (['--alert-history'], 'History of the alerts', 'History of the alerts', False),
     (['--acme-setup'], "Certificate of the web interface (Let's Encrypt)", "Certificate of the web interface (Let's Encrypt)", True),
+    (['--tailscale-setup'], 'Certificate of the web interface (Tailscale)', 'Certificate of the web interface (Tailscale)', True),
     (['--notify'], 'Report and notifications', 'Report and notifications', True),
 ]
 
@@ -1082,11 +1225,16 @@ def main():
                         help="Send the problems when something is new (system journal, e-mail, Odoo thread); reminder after 24 hours; one message when all is back to normal")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--storage-warn", type=float, default=85, metavar="PERCENT", help="A storage of Proxmox is almost full from this use (default: 85; 95: problem); key STORAGE_WARN")
+    parser.add_argument("--tailscale-renew", action="store_true",
+                        help="Renew the certificate installed by --tailscale-setup when needed (what its daily timer runs), then exit")
+    parser.add_argument("--tailscale-setup", action="store_true",
+                        help="For a host reached through Tailscale: give the web interface (port 8006) the certificate of its Tailscale name, without opening any port, "
+                             "and install a daily renewal timer; removes the setup of --acme-setup; shows the commands and asks first. Then exit")
     parser.add_argument("--tasks-hours", type=float, default=24, metavar="HOURS", help="Failed Proxmox tasks of the last HOURS hours (default: 24); key TASKS_HOURS")
     parser.add_argument("--uninstall-timer", action="store_true", help="Remove the timer of --install-timer, then exit")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
     parser.add_argument("--version", action="version", version=f"pve-watch.py version {__version__}")
-    parser.add_argument("--yes", action="store_true", help="With --acme-setup or --metrics-setup: without a question")
+    parser.add_argument("--yes", action="store_true", help="With --acme-setup, --metrics-setup or --tailscale-setup: without a question")
     if "--version" not in sys.argv[1:]:
         print(f"pve-watch.py v{__version__}", file=sys.stderr if "--json" in sys.argv[1:] else sys.stdout)
     defaults, problems = I18N.defauts(parser, SCHEMA_CONFIG) if I18N else ({}, [])
@@ -1131,11 +1279,11 @@ def main():
     if os.geteuid() != 0 and "PVE_TOOLS_PVE_DIR" not in os.environ:
         eprint("ERROR: this program needs root on the Proxmox host (pvesh, pct exec, qm guest exec).")
         return 2
-    if args.acme_setup:
+    if args.acme_setup or args.tailscale_renew or args.tailscale_setup:
         if PVE is None:
             eprint("ERROR: component apps/_pve.py missing: copy the whole rlq-admin-tools folder (apps/ included).")
             return 2
-        return acme_setup(args)
+        return tailscale_renew() if args.tailscale_renew else tailscale_setup(args) if args.tailscale_setup else acme_setup(args)
     if args.metrics_setup:
         return metrics_setup(args)
     return watch(args)
