@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.195.20261222.171222 - test_odoo_conf: the fake ufw is active
+
+- Title: the fake ufw of test_odoo_conf answers "Status: active".
+- Reason for the request: run-all.sh of 2026-12-22 on odoo-dev: 6 failures (2 tests in 3 classes), "ufw : aucune règle DENY pour le port 8169/tcp" not found.
+- Changes: nginx-tools-tests/test_odoo_conf.py, setUp of the tests of the firewall of the Odoo ports.
+- Bugs fixed: symptom: "Ni ufw ni iptables trouvés" instead of the expected ufw line. Diagnosis: nginx-hardening.sh 2.181 (PR #810) uses ufw only when it is active or when FIREWALL_TOOL=ufw; the fake ufw answered nothing to "ufw status", so it was taken as inactive. The program is right. Fix: the fake ufw is active, as on a server where these rules matter.
+- Guards and edge cases: the test that removes ufw (iptables-persistent) is unchanged; an inactive ufw is checked by test_nginx_hardening_pare_feu_actif.
+- Checks performed: test_odoo_conf complete.
+- Action required from the user: none.
+
 ### 1.194.20261222.113734 - test_bloc_env_lot_identique follows the single pass of lot_preparer
 
 - Title: the test reads the awk of lot_preparer in its form of nginx-log-audit.sh 2.186.
@@ -2758,6 +2768,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.55.20261222.165922 - timeout keeps Ctrl+C in the collection of disks and Greenlight accounts
+
+- Title: the four "timeout" calls added in 1.51 get --foreground.
+- Reason for the request: run-all.sh of 2026-12-22 on odoo-dev: test_aucun_timeout_sans_foreground_dans_les_programmes_bash.
+- Changes: collect-all-advise.sh, collection of each server: du of the full file systems, docker system df, the two psql of Greenlight.
+  nginx-tools-tests/test_collect_all_advise.py: the fake timeout also accepts --foreground.
+- Bugs fixed: symptom: the convention test lists collect-all-advise.sh:1376. Diagnosis: without --foreground, timeout runs the command in its own process group, out of reach of Ctrl+C until the end of the delay. Fix: --foreground, as in the rest of the repository.
+- Guards and edge cases: the delays (120, 60, 20 s) do not change; these commands start no child that would outlive the delay.
+- Checks performed: test_ctrl_c, ShellCheck, test_collect_all_advise.
+- Action required: none.
 
 ### 1.54.20261222.151537 - Report: SSH advice with iptables on Odoo, ufw on BigBlueButton
 - Title: the commands that keep SSH for the VPN use the firewall of each server.
@@ -6881,6 +6902,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.3.20261222.170539 - timeout keeps Ctrl+C
+
+- Title: the two "timeout" calls get --foreground.
+- Reason for the request: run-all.sh of 2026-12-22: test_aucun_timeout_sans_foreground_dans_les_programmes_bash (convention of the repository).
+- Changes: releve (read-only commands of the host) and the loop of the programs of the morning (RUN_TIMEOUT, -k 60 kept).
+- Bugs fixed: symptom: the convention test lists collect-daily-to-send.sh:183 and 383. Diagnosis: without --foreground, Ctrl+C during the first run (questions, then programs) had no effect until the end of the delay. Fix: --foreground.
+- Guards and edge cases: the delays and the exit code 124 (stopped after the delay) do not change.
+- Checks performed: test_ctrl_c, ShellCheck, the tests of collect-daily-to-send.sh.
+- Action required: none.
 
 ### 1.2.20261222.151253 - Questions on the first run, and --setup
 - Title: the first run on a terminal asks a few questions, then writes the configuration file; --setup asks them again.

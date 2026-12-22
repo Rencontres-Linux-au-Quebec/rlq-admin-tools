@@ -114,7 +114,8 @@ class PareFeuSelonLaConfiguration(EnvTest):
         self.env["APP_DETECT_ROOT"] = ""                               # absolute ODOO_CONF_PATHS paths, not prefixed
         self.mock("systemctl", 'exit 1')
         self.mock("ss", "exit 0")
-        self.mock("ufw", f'[[ "$1" == status ]] && exit 0; echo "$@" >> {self.d}/ufw.log; exit 0')
+        # nginx-hardening.sh 2.181: ufw is used only when it is active (or FIREWALL_TOOL=ufw): the fake ufw says so.
+        self.mock("ufw", f'[[ "$1" == status ]] && {{ echo "Status: active"; exit 0; }}; echo "$@" >> {self.d}/ufw.log; exit 0')
 
     def lancer(self, *args):
         rc, out, err = self.run_cmd(["bash", self.prog, *args])

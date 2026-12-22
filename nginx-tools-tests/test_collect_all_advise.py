@@ -295,7 +295,7 @@ class CollectAllAdvise(unittest.TestCase):
         os.makedirs(outils)
         for nom in ("sh", "awk", "sed", "grep", "sort", "head", "tail", "cat", "mktemp", "mkdir", "find", "tar", "nice", "tr"):
             os.symlink(shutil.which(nom), os.path.join(outils, nom))
-        for nom, corps in (("timeout", 'shift; exec "$@"'), ("rm", "exit 0"), ("wtmpdb", 'echo "admin pts/0 192.0.2.7"'), ("lslogins", 'echo "admin 1000"'),
+        for nom, corps in (("timeout", '[ "$1" = --foreground ] && shift; shift; exec "$@"'), ("rm", "exit 0"), ("wtmpdb", 'echo "admin pts/0 192.0.2.7"'), ("lslogins", 'echo "admin 1000"'),
                            ("df", 'case "$1" in -P) printf "H\\n/dev/sda1 100 91 9 91%% /\\n/dev/sdb1 100 10 90 10%% /data\\n";; *) echo "df $*";; esac'),
                            ("du", 'echo "5G $3"'),
                            ("docker", 'case "$*" in *pg_database*) echo greenlight-v3-production;; *"FROM users"*) echo "$*" >> "$DOCKER_LOG"; echo "2026-12-20 | new@example.org";; esac')):
