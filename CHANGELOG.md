@@ -15404,6 +15404,14 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.26.20261222.165428 - Tailscale: each device of the administrator in the white list, not the whole range
+- Reason: the administrator refused the range 100.64.0.0/10 added by 1.25: a white list holds only the few addresses that are really his.
+- Details: `system-hardening.sh`, step 10: new function `vpn_devices` (`tailscale status --json`), `vpn_white_addresses`, `vpn_ignore_list`, `vpn_in_file`. `--update` adds the address of each device that has the same owner as this machine, one line each with its name. ignoreip of fail2ban (without nginx) holds the white list and the IPv6 address of these devices, no range of Tailscale. Files: `doc/*/19-system-hardening.md`, `doc/*/system-hardening.conf.example`, tests.
+- Bugs fixed: symptom: any address of 100.64.0.0/10 escaped the bans and reached the DEV and LAB sites; diagnosis: whole range added by 1.25; fix: one address per device, and `--update` removes the line written by 1.25.
+- Safeguards: a shared, tagged or expired device, or one of another person, is shown and never added; addresses outside the ranges of Tailscale are ignored; the name chosen by a device is reduced to plain characters; on a tagged machine nothing is added; only addresses of the white list are unbanned; `--rollback` removes only the lines of this program.
+- Checks: 5 tests of step 10 in `test_system_hardening.py`, ShellCheck. Not tried with a real Tailscale network.
+- Required action: on the Proxmox host, `system-hardening.sh --update`, then read the lines added to `/etc/default/nginx-tools-white-list.conf`. Remove a lost device from it by hand.
+
 ### 1.25.20261222.163813 - Addresses of the Tailscale VPN never banned
 - Reason: on 2026-12-19 the Proxmox host banned 100.81.204.40, a device of the administrator connected through Tailscale. The address was missing from the white list, and `fail2ban-client get sshd ignoreip` answered that no address was ignored.
 - Details: `system-hardening.sh`: new step 10 (`vpn_list_check`, `vpn_list_apply`, `vpn_list_rollback`), on a machine that has the interface tailscale0. `--update` adds 100.64.0.0/10 once to `/etc/default/nginx-tools-white-list.conf` (created from the template when missing). Without nginx it also writes the white list in `/etc/fail2ban/jail.d/zz-system-hardening-ignoreip.local`, reloads fail2ban and unbans the addresses of the VPN. The check reports a missing range, a jail that does not ignore it, and the addresses of the VPN banned right now. New key TAILSCALE_WHITE_LIST=yes. Files: `doc/*/19-system-hardening.md`, `doc/*/system-hardening.conf.example`, `lang/`, tests.

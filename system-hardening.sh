@@ -78,7 +78,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.25.20261222.163813"
+readonly SCRIPT_VERSION="1.26.20261222.165428"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -2234,62 +2234,125 @@ services_apply() {
     if [[ -n "$list" ]]; then echo "  $(t "Ports encore à l'écoute :" "Ports still listening:") $(awk '{printf "%s%s (%s)", (NR > 1 ? ", " : ""), $1, $2}' <<<"$list")"; fi
 }
 # ------------------------------------------------------------------------------------------------------------------------
-# 10. Addresses of Tailscale never banned (1.25), on a machine that has the interface tailscale0. On 2026-12-19 the Proxmox host banned
-# 100.81.204.40, a device of the administrator: his address was not in the white list, and the jail sshd of the host ignored nobody.
-#   White list (/etc/default/nginx-tools-white-list.conf): the range 100.64.0.0/10 added, once. Read by nginx-log-audit.sh, sync-crowdsec-blocklist.sh
-#   and nginx-hardening.sh, which gives it to nginx and fail2ban.
+# 10. Devices of the administrator on Tailscale never banned (1.25; each address since 1.26), on a machine that has the interface tailscale0.
+# On 2026-12-19 the Proxmox host banned 100.81.204.40, a device of the administrator: his address was not in the white list, and the jail sshd of
+# the host ignored nobody.
+#   White list (/etc/default/nginx-tools-white-list.conf): the address of each device that has the SAME owner as this machine (tailscale status),
+#   never the whole range 100.64.0.0/10: a shared or tagged device, or one of another person, is shown and left to the administrator.
 #   fail2ban: without nginx (Proxmox host), nginx-hardening.sh does not run: the white list is written here in VPN_JAIL (ignoreip).
 # ------------------------------------------------------------------------------------------------------------------------
-VPN_RANGE="100.64.0.0/10"
-VPN_RANGE6="fd7a:115c:a1e0::/48"
-VPN_LABEL="VPN Tailscale (system-hardening.sh)"
+VPN_RANGE="100.64.0.0/10"                                                    # added by 1.25 only: removed by --update
+VPN_LABEL="(Tailscale, system-hardening.sh)"
+VPN_LABEL_125="VPN Tailscale (system-hardening.sh)"
 WHITE_LIST="${NGINX_TOOLS_WHITE_LIST:-$PCP_DEFAULTS_DIR/nginx-tools-white-list.conf}"
 VPN_JAIL="${SYSTEM_HARDENING_FAIL2BAN_DIR:-/etc/fail2ban}/jail.d/zz-system-hardening-ignoreip.local"
+VPN_DEVICES=""
 
-vpn_listed() { grep -qsE "^[[:space:]]*${VPN_RANGE//./\\.}([[:space:]#]|\$)" "$WHITE_LIST"; }
-# vpn_banned: "JAIL ADDRESS" of every address of Tailscale banned right now.
+# vpn_devices: "mine|other IPV4 IPV6|- NAME" of each device of the Tailscale network. "mine": same owner as this machine, neither tagged nor
+# shared from another network. The name is chosen by the device: only plain characters are kept.
+vpn_devices() {
+    if ! have tailscale || ! have python3; then return 0; fi
+    tailscale status --json 2>/dev/null | python3 -I -c '
+import ipaddress, json, re, sys
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    sys.exit(0)
+me = data.get("Self") or {}
+for d in [me] + list((data.get("Peer") or {}).values()):
+    ips = []
+    for a in d.get("TailscaleIPs") or []:
+        try:
+            ips.append(ipaddress.ip_address(a))
+        except ValueError:
+            pass
+    v4 = [i for i in ips if i.version == 4 and i in ipaddress.ip_network("100.64.0.0/10")]
+    v6 = [i for i in ips if i.version == 6 and i in ipaddress.ip_network("fd7a:115c:a1e0::/48")]
+    if not v4:
+        continue
+    mine = (me.get("UserID") and d.get("UserID") == me["UserID"] and not me.get("Tags") and not d.get("Tags")
+            and not d.get("ShareeNode") and not d.get("Expired"))
+    name = re.sub(r"[^A-Za-z0-9.-]", "", str(d.get("HostName") or ""))[:40] or "?"
+    print("mine" if mine else "other", v4[0], v6[0] if v6 else "-", name)
+' 2>/dev/null || true
+}
+# vpn_white_addresses: valid addresses and ranges of the white list in force, one per line.
+vpn_white_addresses() {
+    [[ -r "$SCRIPT_DIR/apps/_listes.sh" ]] || return 0
+    # shellcheck source=/dev/null  # library shipped next to the program
+    (. "$SCRIPT_DIR/apps/_listes.sh"; export NGINX_TOOLS_WHITE_LIST="$WHITE_LIST"; listes_blanche | listes_valides | cut -d "$LISTES_SEP" -f1 | sort -u) || true
+}
+vpn_in_file() { awk -v ip="$1" '$1 == ip {f = 1} END {exit !f}' "$WHITE_LIST" 2>/dev/null; }
+# vpn_banned: "JAIL ADDRESS" of every address of the white list banned right now.
 vpn_banned() {
-    local jail
+    local jail ip white
+    white="$(vpn_ignore_list | tr ' ' '\n')"
     for jail in $(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' ' ' || true); do
-        fail2ban-client status "$jail" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p' | tr ' ' '\n' \
-            | awk -F. -v j="$jail" 'NF == 4 && $1 == 100 && $2 >= 64 && $2 <= 127 {print j, $0}' || true
+        for ip in $(fail2ban-client status "$jail" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p' || true); do
+            if grep_q -xF -- "$ip" <<<"$white"; then echo "$jail $ip"; fi
+        done
     done
 }
-# vpn_jail_content: the [DEFAULT] ignoreip of fail2ban: this machine, the VPN and the valid addresses of the white list in force.
-vpn_jail_content() {
-    local list=""
-    if [[ -r "$SCRIPT_DIR/apps/_listes.sh" ]]; then
-        # shellcheck source=/dev/null  # library shipped next to the program
-        list="$(. "$SCRIPT_DIR/apps/_listes.sh"; export NGINX_TOOLS_WHITE_LIST="$WHITE_LIST"; listes_blanche | listes_valides | cut -d "$LISTES_SEP" -f1 | grep -vxF "$VPN_RANGE" | sort -u | tr '\n' ' ' || true)"
-    fi
-    printf '%s\n' "# Written by system-hardening.sh from the white list ($WHITE_LIST) - do not edit: change the list, then system-hardening.sh --update." \
-        "[DEFAULT]" "ignoreip = 127.0.0.1/8 ::1 $VPN_RANGE $VPN_RANGE6${list:+ ${list% }}"
+# vpn_ignore_list: addresses of the white list, and the IPv6 address of each device of the VPN whose IPv4 address is in it, on one line.
+vpn_ignore_list() {
+    local white kind v4 v6 name
+    white="$(vpn_white_addresses)"
+    while read -r kind v4 v6 name; do
+        if [[ -n "$v4" && "$v6" != - ]] && grep_q -xF -- "$v4" <<<"$white"; then white+=$'\n'"$v6"; fi
+    done <<<"$VPN_DEVICES"
+    sed '/^$/d' <<<"$white" | sort -u | tr '\n' ' ' | sed 's/ $//'
 }
+vpn_jail_content() {
+    local list; list="$(vpn_ignore_list)"
+    printf '%s\n' "# Written by system-hardening.sh from the white list ($WHITE_LIST) - do not edit: change the list, then system-hardening.sh --update." \
+        "[DEFAULT]" "ignoreip = 127.0.0.1/8 ::1${list:+ $list}"
+}
+# vpn_ignored: true when every jail ignores each address of the white list.
 vpn_ignored() {
-    local jail
+    local jail ip got list
+    list="$(vpn_ignore_list)"
     for jail in $(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' ' ' || true); do
-        fail2ban-client get "$jail" ignoreip 2>/dev/null | grep_q -F "$VPN_RANGE" || return 1
+        got="$(fail2ban-client get "$jail" ignoreip 2>/dev/null | tr -s ' \t|`-' '\n' || true)"
+        for ip in $list; do grep_q -xF -- "$ip" <<<"$got" || return 1; done
     done
 }
 
 vpn_list_check() {
     if (( DO_TAILSCALE_LIST == 1 )) && ipv6fw_tailscale; then :; else return 0; fi
-    title "10. $(t "Adresses du VPN Tailscale jamais bannies" "Addresses of the Tailscale VPN never banned")"
-    if vpn_listed; then pass "$(t "plage $VPN_RANGE dans la liste blanche :" "range $VPN_RANGE in the white list:") $WHITE_LIST"
-    else warn "$(t "plage $VPN_RANGE absente de la liste blanche $WHITE_LIST : system-hardening.sh --update" "range $VPN_RANGE missing from the white list $WHITE_LIST: system-hardening.sh --update")"; fi
+    title "10. $(t "Vos appareils Tailscale jamais bannis" "Your Tailscale devices never banned")"
+    local kind v4 v6 name absent="" others="" count=0 banned
+    [[ -n "$VPN_DEVICES" ]] || VPN_DEVICES="$(vpn_devices)"
+    if [[ -z "$VPN_DEVICES" ]]; then
+        warn "$(t "appareils Tailscale inconnus (tailscale status --json) : écrire leurs adresses dans $WHITE_LIST" "Tailscale devices unknown (tailscale status --json): write their addresses in $WHITE_LIST")"
+    fi
+    while read -r kind v4 v6 name; do
+        [[ -n "$v4" ]] || continue
+        if vpn_in_file "$v4"; then count=$((count + 1))
+        elif [[ "$kind" == mine ]]; then absent+="${absent:+, }$v4 ($name)"
+        else others+="${others:+, }$v4 ($name)"; fi
+    done <<<"$VPN_DEVICES"
+    if [[ -n "$absent" ]]; then warn "$(t "vos appareils absents de la liste blanche (system-hardening.sh --update) :" "your devices missing from the white list (system-hardening.sh --update):") $absent"
+    elif (( count > 0 )); then pass "$(t "appareils Tailscale dans la liste blanche :" "Tailscale devices in the white list:") $count"; fi
+    if [[ -n "$others" ]]; then info "$(t "autres appareils, partagés, étiquetés ou d'une autre personne, jamais ajoutés automatiquement ; à écrire dans $WHITE_LIST si vous leur faites confiance :" "other devices, shared, tagged or of another person, never added automatically; write them in $WHITE_LIST if you trust them:") $others"; fi
+    if grep -qsF "# $VPN_LABEL_125" "$WHITE_LIST"; then warn "$(t "toute la plage $VPN_RANGE est dans la liste blanche (version 1.25) : --update la retire" "the whole range $VPN_RANGE is in the white list (version 1.25): --update removes it")"; fi
     if ! is_root || ! fail2ban_running; then return 0; fi
-    if vpn_ignored; then pass "$(t "fail2ban ignore la plage $VPN_RANGE dans toutes ses jails" "fail2ban ignores the range $VPN_RANGE in all its jails")"
-    elif have nginx; then warn "$(t "fail2ban peut encore bannir une adresse du VPN : nginx-hardening.sh --update lui donne la liste blanche" "fail2ban can still ban an address of the VPN: nginx-hardening.sh --update gives it the white list")"
-    else warn "$(t "fail2ban peut encore bannir une adresse du VPN : system-hardening.sh --update" "fail2ban can still ban an address of the VPN: system-hardening.sh --update")"; fi
-    local banned
+    if vpn_ignored; then pass "$(t "fail2ban ignore les adresses de la liste blanche dans toutes ses jails" "fail2ban ignores the addresses of the white list in all its jails")"
+    elif have nginx; then warn "$(t "fail2ban peut encore bannir une adresse de la liste blanche : nginx-hardening.sh --update" "fail2ban can still ban an address of the white list: nginx-hardening.sh --update")"
+    else warn "$(t "fail2ban peut encore bannir une adresse de la liste blanche : system-hardening.sh --update" "fail2ban can still ban an address of the white list: system-hardening.sh --update")"; fi
     banned="$(vpn_banned | awk '{printf "%s%s (%s)", s, $2, $1; s = ", "}')"
-    if [[ -n "$banned" ]]; then warn "$(t "adresses du VPN bannies en ce moment :" "addresses of the VPN banned right now:") $banned"; fi
+    if [[ -n "$banned" ]]; then warn "$(t "adresses de la liste blanche bannies en ce moment :" "addresses of the white list banned right now:") $banned"; fi
 }
 
 vpn_list_apply() {
     if (( DO_TAILSCALE_LIST == 1 )) && ipv6fw_tailscale; then :; else return 0; fi
-    local model before="" jail ip
-    if ! vpn_listed; then
+    local model before="" jail ip kind v4 v6 name
+    VPN_DEVICES="$(vpn_devices)"
+    if grep -qsF "# $VPN_LABEL_125" "$WHITE_LIST"; then
+        sed -i "\@^${VPN_RANGE}[[:space:]]*# ${VPN_LABEL_125}\$@d" "$WHITE_LIST"
+        echo "  $(t "retiré de la liste blanche :" "removed from the white list:") $VPN_RANGE"
+    fi
+    while read -r kind v4 v6 name; do
+        if [[ "$kind" != mine ]] || vpn_in_file "$v4"; then continue; fi
         if [[ ! -e "$WHITE_LIST" ]]; then
             mkdir -p "$(dirname "$WHITE_LIST")"
             model="$SCRIPT_DIR/doc/$(t fr en)/nginx-tools-white-list.conf.example"
@@ -2298,9 +2361,9 @@ vpn_list_apply() {
         fi
         # a last line without an end of line would swallow the new one
         if [[ -s "$WHITE_LIST" && -n "$(tail -c 1 "$WHITE_LIST")" ]]; then echo >> "$WHITE_LIST"; fi
-        printf '%-19s # %s\n' "$VPN_RANGE" "$VPN_LABEL" >> "$WHITE_LIST"
-        echo "  $(t "ajouté à la liste blanche :" "added to the white list:") $VPN_RANGE ($WHITE_LIST)"
-    fi
+        printf '%-19s # %s %s\n' "$v4" "$name" "$VPN_LABEL" >> "$WHITE_LIST"
+        echo "  $(t "ajouté à la liste blanche :" "added to the white list:") $v4 ($name)"
+    done <<<"$VPN_DEVICES"
     if fail2ban_running && ! have nginx; then
         if [[ -f "$VPN_JAIL" ]]; then before="$(cat -- "$VPN_JAIL")"; fi
         if write_if_changed "$VPN_JAIL" "$(vpn_jail_content)" 644; then
@@ -2315,7 +2378,7 @@ vpn_list_apply() {
     fi
     if fail2ban_running && vpn_ignored; then                                 # otherwise the ban would come back
         while read -r jail ip; do
-            if run fail2ban-client set "$jail" unbanip "$ip" >/dev/null 2>&1; then echo "  $(t "adresse du VPN débannie :" "address of the VPN unbanned:") $ip ($jail)"; fi
+            if run fail2ban-client set "$jail" unbanip "$ip" >/dev/null 2>&1; then echo "  $(t "adresse de la liste blanche débannie :" "address of the white list unbanned:") $ip ($jail)"; fi
         done < <(vpn_banned)
     fi
     vpn_list_check
@@ -2324,9 +2387,9 @@ vpn_list_apply() {
 # vpn_list_rollback: only the line and the file written by this step; true when something changed.
 vpn_list_rollback() {
     local changed=1
-    if grep -qsF "# $VPN_LABEL" "$WHITE_LIST"; then
-        sed -i "\\@^${VPN_RANGE}[[:space:]]*# ${VPN_LABEL}\$@d" "$WHITE_LIST"
-        pass "$(t "retiré de la liste blanche :" "removed from the white list:") $VPN_RANGE"; changed=0
+    if grep -qsF -e "$VPN_LABEL" -e "# $VPN_LABEL_125" "$WHITE_LIST"; then
+        sed -i -e "\\@^${VPN_RANGE}[[:space:]]*# ${VPN_LABEL_125}\$@d" -e "\\@^100\..*# [A-Za-z0-9.?-]* ${VPN_LABEL}\$@d" "$WHITE_LIST"
+        pass "$(t "appareils Tailscale ajoutés par ce programme retirés de la liste blanche" "Tailscale devices added by this program removed from the white list")"; changed=0
     fi
     if [[ -f "$VPN_JAIL" ]]; then
         rm -f -- "${VPN_JAIL:?}"

@@ -34,11 +34,13 @@ Step 9 lists the ports that listen outside the machine. Two cases are reported:
 
 `--disable-services` accepts other services, separated by commas, but refuses those the server needs (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` enables the services again and removes the PCP setting.
 
-## Tailscale VPN never banned (1.25)
+## Your Tailscale devices never banned (1.26)
 
-On a machine that has the interface `tailscale0`, `--update` adds the range `100.64.0.0/10` to the white list `/etc/default/nginx-tools-white-list.conf`. Without nginx (Proxmox host), it also gives the whole white list to fail2ban (`ignoreip`) and unbans the addresses of the VPN. With nginx, `nginx-hardening.sh --update` does it.
+On a machine that has the interface `tailscale0`, `--update` adds to the white list `/etc/default/nginx-tools-white-list.conf` the address of each device that has the same owner as this machine (`tailscale status`), one per line, never the whole range `100.64.0.0/10`. A shared or tagged device, or one of another person, is shown, and you add it yourself if you trust it.
 
-The white list also opens the DEV and LAB sites: every device of your Tailscale network can then reach them. `TAILSCALE_WHITE_LIST=no` adds nothing.
+Without nginx (Proxmox host), `--update` also gives the whole white list to fail2ban (`ignoreip`) and unbans its addresses. With nginx, `nginx-hardening.sh --update` does it.
+
+The white list also opens the DEV and LAB sites to these devices. Remove a lost device, or one taken out of Tailscale, from the list by hand. `TAILSCALE_WHITE_LIST=no` adds nothing.
 
 ## Files written
 
