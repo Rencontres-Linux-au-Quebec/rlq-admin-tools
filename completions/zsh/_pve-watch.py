@@ -32,6 +32,7 @@ _arguments -s \
   '--no-host-health[Do not run host-perf-audit.py --health (SMART counters, kernel messages); key NO_HOST_HEALTH]' \
   '--no-inside[Do not look inside the guests (only what Proxmox knows of them); key NO_INSIDE]' \
   '--notify[Send the problems when something is new (system journal, e-mail, Odoo thread); reminder after 24 hours; one message when all is back to normal]' \
+  '--postfix-ipv4[Make Postfix, the mail server of the host, send over IPv4 only (inet_protocols=ipv4, then a restart), when Gmail refuses its IPv6 mail; shows the commands and asks first. Then exit]' \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \
   '--storage-warn[A storage of Proxmox is almost full from this use (default - 85; 95 - problem); key STORAGE_WARN]:PERCENT:' \
   '--tailscale-renew[Renew the certificate installed by --tailscale-setup when needed (what its daily timer runs), then exit]' \
@@ -41,4 +42,4 @@ _arguments -s \
   '--uninstall-timer[Remove the timer of --install-timer, then exit]' \
   '(-v --verbose)'{-v,--verbose}'[Show each command run]' \
   '--version[show programs version number and exit]' \
-  '--yes[With --acme-setup, --metrics-setup or --tailscale- setup - without a question]'
+  '--yes[With --acme-setup, --metrics-setup, --postfix-ipv4 or --tailscale-setup - without a question]'

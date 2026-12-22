@@ -1,0 +1,41 @@
+# Comment lines of every shipped version of the template collect-daily-to-send.conf.example (sha1 of the stripped line, 16 hex).
+# Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
+# administrator. Updated by: python3 apps/_config.py --history collect-daily-to-send
+07e506deaa66e9b7
+14d9649cd0eeb67f
+156d8c44fe4d663a
+27085bf196e4fba8
+2db73ddcfbe2641e
+49b714d4cd66cc24
+4f6797ef811cda91
+51621bb4a62cb4ef
+557b57d24cf09bcd
+636dcacb4f5a2eb9
+638252f81c0e0204
+67d103f76bb5fee5
+6c77d8c17cff1cd7
+703e31bb06c9fe15
+732e2e44b23bea62
+75fd72d94d14e2ca
+817c87198cde3afb
+882c7d380fb52c46
+89c7c7496f150bf0
+8c12604fd248b754
+8ebb8e37edba774e
+96acf3e43273ced6
+9c59d8f28385b311
+a08c197af4b6555e
+a7d6855d831b84f0
+ab57f5b89a3fa06a
+b19f5803f4e32855
+c27ff43fd96720ea
+cf1365ff4c44656d
+d6bb3c7b79f02c0b
+d710828cf34b5658
+e14ea940b314776f
+e21e728373e3abec
+ef732b387a5dbba5
+f09f763b47f98407
+f39c1e7c052dea84
+f635220a5b21bb1e
+f84bf5ea88a777b7

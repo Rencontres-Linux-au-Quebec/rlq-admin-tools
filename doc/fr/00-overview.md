@@ -32,6 +32,7 @@
 | [app-log-live.py](07-app-log-live.md) | journal d'Odoo, BBB ou YunoHost en temps réel, avec noms, pays et bannissements | en partie |
 | [attack-daily-report.py](33-attack-daily-report.md) | rapport quotidien des attaques, du pare-feu jusqu'à l'application, avec recommandations (`--advise`) | en partie ; root pour tout lire |
 | [collect-all-advise.sh](28-collect-all-advise.md) | rapport quotidien : rassemble les rapports et les journaux des invités Odoo, BigBlueButton et YunoHost, anonymisés | root |
+| [collect-daily-to-send.sh](34-collect-daily-to-send.md) | un seul fichier .tar à envoyer chaque jour pour l'analyse des serveurs, avec les changements depuis la veille | root |
 | [host-perf-audit.py](18-host-perf-audit.md) | ce qui limite les performances d'un hôte Proxmox | root |
 | [linux-scores.py](21-linux-scores.md) | pointage quotidien de santé des serveurs Linux | en partie |
 | [nginx-hardening.sh](01-nginx-hardening.md) | audit et installation du serveur nginx, pare-feu, Odoo, fail2ban | lecture ; modifications : root ou rôle |

@@ -1,0 +1,24 @@
+# Fichier de configuration de collect-daily-to-send.sh (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est prioritaire sur les fichiers :
+#   1. /etc/default/collect-daily-to-send.conf    (fichier du système)
+#   2. ~/.collect-daily-to-send.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Format : CLÉ=valeur, une par ligne ; # = commentaire. Ce fichier est LU, jamais exécuté.
+# Important : LOG_DAYS (taille du fichier à envoyer), DEST (où il est créé), TIMER_TIME (heure du passage quotidien).
+
+# --- Options (ordre alphabétique / alphabetical order) ---
+# --days : période des rapports en jours, de 1 à 366
+#DAYS=2
+# --dest : dossier du fichier à envoyer (vide : audit/collect-daily-to-send dans le dossier personnel de l'utilisateur de sudo)
+#DEST=
+# --keep : nombre de fichiers gardés, de 1 à 366
+#KEEP=7
+# --lang : fr, en ou auto (suivre LC_ALL / LC_MESSAGES / LANG)
+#LANGUAGE=auto
+# --log-days : journaux bruts des N derniers jours, de 1 à 366 (plus de jours : fichier plus gros)
+#LOG_DAYS=3
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# --install-timer : heure du passage quotidien, HH:MM, heure locale de l'hôte
+#TIMER_TIME=06:00
+# --verbose : afficher chaque commande lancée
+#VERBOSE=no

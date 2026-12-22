@@ -1,0 +1,62 @@
+# collect-daily-to-send.sh - un seul fichier à envoyer chaque jour
+
+Crée sur l'hôte Proxmox un fichier `.tar` qui contient tout ce qu'il faut pour analyser les serveurs : attaques, bannissements, comptes, erreurs, pare-feu, disques, sauvegardes. Il lance [collect-all-advise.sh](28-collect-all-advise.md), puis ajoute l'état de l'hôte et **ce qui a changé depuis la dernière fois**. Il ne modifie rien dans les invités.
+
+> **Droits** : root, sur l'hôte Proxmox. Le fichier contient de vraies adresses, des noms et des courriels : à envoyer seulement à une personne ou à un service de confiance.
+
+## Pour commencer
+
+```bash
+sudo collect-daily-to-send.sh                     # crée le fichier du jour (plusieurs minutes)
+sudo collect-daily-to-send.sh --install-timer     # le crée chaque jour à TIMER_TIME (06:00)
+```
+
+Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ.tar` (droits 600, au nom de l'utilisateur qui a lancé sudo). Les 7 derniers sont gardés (`--keep`).
+
+## Ce que contient le fichier
+
+| Élément | Contenu |
+|---|---|
+| `README.txt` | l'ordre de lecture et la question à poser |
+| `MANIFEST.txt` | période, versions, **ce qui manque**, taille et SHA-256 de chaque fichier |
+| `changes.txt` | ce qui a changé depuis le fichier précédent : comptes, ports ouverts, pare-feu, SSH, certificats, adresses, Docker (sans les bannissements) |
+| `host/` | vue d'ensemble de `pve-watch.py`, santé des disques, stockages, avertissements du journal, configuration de Proxmox (mots de passe et jetons masqués) |
+| `state/MACHINE/` | pare-feu, ports, comptes, certificats et disques de chaque machine |
+| `archives/` | rapports, journaux bruts des `LOG_DAYS` derniers jours, preuves d'injection SQL |
+| `collection.txt` | ce que `collect-all-advise.sh` a affiché |
+
+Les journaux bruts sont limités à 3 jours (`--log-days`) pour garder un fichier facile à envoyer. Les archives complètes restent celles de `collect-all-advise.sh`, dans `/var/lib/collect-all-advise/`.
+
+## Configuration
+
+Fichiers lus : `/etc/default/collect-daily-to-send.conf`, puis `~/.collect-daily-to-send.conf`. Clés principales : `DAYS`, `LOG_DAYS`, `DEST`, `KEEP`, `TIMER_TIME`. Les réglages de la collecte (machines, anonymisation des rapports, adresses des VM) sont ceux de `collect-all-advise.conf`.
+
+## Toutes les options
+
+<!-- AIDE:DEBUT -->
+```text
+Usage : collect-daily-to-send.sh [OPTION]...
+Un seul fichier .tar à envoyer chaque jour pour l'analyse des serveurs (hôte Proxmox, root).
+
+Options (par ordre alphabétique) :
+  --changelog                  journal des modifications de ce programme
+  -c, --config FILE            ce fichier de configuration SEUL
+  --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte
+  --days N                     période des rapports en jours, de 1 à 366 (défaut 2 ; clé DAYS)
+  --dest DIR                   dossier du fichier à envoyer (défaut : ~/audit/collect-daily-to-send ; clé DEST)
+  -h, --help                   affiche cette aide et quitte
+  --install-timer              installe un minuteur systemd quotidien à TIMER_TIME (root)
+  --keep N                     nombre de fichiers gardés, de 1 à 366 (défaut 7 ; clé KEEP)
+  --lang fr|en                 langue des messages et des rapports (clé LANGUAGE)
+  --log-days N                 journaux bruts des N derniers jours, de 1 à 366 (défaut 3 ; clé LOG_DAYS)
+  --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --report-err                 rapport d'erreurs à copier-coller à la fin
+  --theme N                    thème de couleurs, de 0 à 4 : 0 couleurs du terminal (défaut ; clé THEME)
+  --uninstall-timer            retire le minuteur systemd (root)
+  -v, --verbose                affiche chaque commande lancée (clé VERBOSE)
+  --version                    affiche la version et quitte
+
+
+Codes de sortie : 0 complet ; 1 fichier créé mais incomplet, ou échec ; 2 usage.
+```
+<!-- AIDE:FIN -->

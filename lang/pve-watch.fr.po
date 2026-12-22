@@ -100,8 +100,8 @@ msgstr "Retirer la minuterie de --install-timer, puis quitter"
 msgid "Show each command run"
 msgstr "Afficher chaque commande lancée"
 
-msgid "With --acme-setup, --metrics-setup or --tailscale-setup: without a question"
-msgstr "Avec --acme-setup, --metrics-setup ou --tailscale-setup : sans question"
+msgid "With --acme-setup, --metrics-setup, --postfix-ipv4 or --tailscale-setup: without a question"
+msgstr "Avec --acme-setup, --metrics-setup, --postfix-ipv4 ou --tailscale-setup : sans question"
 
 msgid "Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit"
 msgstr "Réécrire le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis quitter"
@@ -580,3 +580,36 @@ msgstr ".timer absente"
 
 msgid "Tailscale runs on this host: pve-watch.py --tailscale-setup gives a certificate without opening any port"
 msgstr "Tailscale tourne sur cet hôte : pve-watch.py --tailscale-setup donne un certificat sans ouvrir de port"
+
+msgid "Make Postfix, the mail server of the host, send over IPv4 only (inet_protocols=ipv4, then a restart), when Gmail refuses its IPv6 mail; shows the commands and asks first. Then exit"
+msgstr "Faire envoyer Postfix, le serveur de courriel de l'hôte, en IPv4 seulement (inet_protocols=ipv4, puis redémarrage), quand Gmail refuse ses courriels en IPv6 ; montre les commandes et demande avant. Puis quitter"
+
+msgid "Mail of the host over IPv4 only (Postfix)"
+msgstr "Courriel de l'hôte en IPv4 seulement (Postfix)"
+
+msgid "mail of the host: "
+msgstr "courriel de l'hôte : "
+
+msgid " messages refused by the other server during the last 24 hours: "
+msgstr " messages refusés par l'autre serveur pendant les dernières 24 heures : "
+
+msgid "no valid SPF record; add this TXT record to the DNS for "
+msgstr "pas d'enregistrement SPF valide ; ajouter cet enregistrement TXT au DNS pour "
+
+msgid "ERROR: Postfix is not installed on this host (postconf not found)."
+msgstr "ERREUR : Postfix n'est pas installé sur cet hôte (postconf introuvable)."
+
+msgid "nothing to do: Postfix already uses IPv4 only"
+msgstr "rien à faire : Postfix utilise déjà seulement IPv4"
+
+msgid "ERROR: this host has no IPv4 route to the Internet: nothing done."
+msgstr "ERREUR : cet hôte n'a pas de route IPv4 vers Internet : rien n'a été fait."
+
+msgid "\nPOSTFIX OVER IPv4 ONLY (now: "
+msgstr "\nPOSTFIX EN IPv4 SEULEMENT (maintenant : "
+
+msgid ". Previous value put back."
+msgstr ". Valeur précédente remise."
+
+msgid "done: Postfix sends over IPv4 only"
+msgstr "fait : Postfix envoie en IPv4 seulement"

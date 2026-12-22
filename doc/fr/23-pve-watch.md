@@ -10,6 +10,7 @@ Affiche un tableau pour l'hôte et chaque conteneur ou VM, puis les problèmes t
 - [Ce qui est regardé](#ce-qui-est-regardé)
 - [Alertes](#alertes)
 - [Certificat de l'interface web](#certificat-de-linterface-web)
+- [Courriel de l'hôte](#courriel-de-lhôte)
 - [Graphiques : InfluxDB et Grafana](#graphiques-influxdb-et-grafana)
 - [Options avancées](#options-avancées)
 - [Guide par profil](#guide-par-profil)
@@ -57,6 +58,16 @@ Let's Encrypt vérifie le nom en se connectant au port 80 de l'hôte. L'option o
 Le port reste ouvert, car Proxmox en a besoin à chaque renouvellement ; rien n'écoute dessus en dehors de la validation. Avec un module DNS (`acmedomain0: nom,plugin=...`), aucun port n'est ouvert.
 
 La vérification est faite à chaque passage : alerte `CERT_WARN` jours avant l'expiration (20 par défaut ; Proxmox renouvelle à partir de 30).
+
+## Courriel de l'hôte
+
+`pve-watch.py` signale les courriels de l'hôte refusés par l'autre serveur pendant les dernières 24 heures, avec la raison : des alertes sont peut-être du nombre.
+
+```bash
+sudo pve-watch.py --postfix-ipv4     # Postfix envoie en IPv4 seulement ; montre les commandes, puis demande
+```
+
+À utiliser quand Gmail refuse les courriels envoyés en IPv6 par un serveur sans enregistrement PTR. Gmail exige aussi un enregistrement SPF ou DKIM : le programme affiche alors l'enregistrement TXT à ajouter au DNS.
 
 ## Graphiques : InfluxDB et Grafana
 
@@ -116,9 +127,9 @@ usage : pve-watch.py [--acme-domain NAME] [--acme-setup] [--alert-history [DAYS]
                     [--metrics-bucket NAME] [--metrics-id ID] [--metrics-org NAME]
                     [--metrics-port PORT] [--metrics-proto PROTO] [--metrics-server HOST]
                     [--metrics-setup] [--no-config-check] [--no-host-health] [--no-inside]
-                    [--notify] [--report-err] [--storage-warn PERCENT] [--tailscale-renew]
-                    [--tailscale-setup] [--tasks-hours HOURS] [--theme N] [--uninstall-timer] [-v]
-                    [--version] [--yes]
+                    [--notify] [--postfix-ipv4] [--report-err] [--storage-warn PERCENT]
+                    [--tailscale-renew] [--tailscale-setup] [--tasks-hours HOURS] [--theme N]
+                    [--uninstall-timer] [-v] [--version] [--yes]
 
 Vue d'ensemble d'un serveur Proxmox VE : l'hôte et chaque conteneur et VM dans un tableau, puis
 les problèmes trouvés (pools, stockages, tâches en échec, sauvegardes, services, pare-feu, mises à
@@ -201,6 +212,9 @@ options :
   --notify              Envoyer les problèmes quand quelque chose est nouveau (journal du système,
                         courriel, fil Odoo) ; rappel après 24 heures ; un message quand tout est
                         revenu à la normale
+  --postfix-ipv4        Faire envoyer Postfix, le serveur de courriel de l'hôte, en IPv4 seulement
+                        (inet_protocols=ipv4, puis redémarrage), quand Gmail refuse ses courriels
+                        en IPv6 ; montre les commandes et demande avant. Puis quitter
   --report-err          Afficher à la fin un rapport d'erreurs à copier-coller (programme,
                         version, serveur, échecs, avertissements)
   --storage-warn PERCENT
@@ -221,6 +235,7 @@ options :
   --uninstall-timer     Retirer la minuterie de --install-timer, puis quitter
   -v, --verbose         Afficher chaque commande lancée
   --version             affiche la version et quitte
-  --yes                 Avec --acme-setup, --metrics-setup ou --tailscale-setup : sans question
+  --yes                 Avec --acme-setup, --metrics-setup, --postfix-ipv4 ou --tailscale-setup :
+                        sans question
 ```
 <!-- AIDE:FIN -->

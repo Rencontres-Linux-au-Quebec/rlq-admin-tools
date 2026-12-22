@@ -27,6 +27,7 @@
 | `system-hardening.sh` | bash | operating system hardening (Proxmox host, VM, LXC container): security updates (unattended-upgrades), audit (auditd), file integrity (AIDE), daily summary by e-mail | `--update` only |
 | `admin-menu.sh` | bash | single menu for the administration programs (those with `--menu`), graphical with dialog or text | no (the programs it starts ask for their own rights) |
 | `collect-all-advise.sh` | bash | daily report: gathers the reports and logs of the Odoo, BigBlueButton and YunoHost guests, anonymised | root |
+| `collect-daily-to-send.sh` | bash | one .tar file to send every day for the analysis of the servers, with the changes since the day before | root |
 | `nginx-link-page.sh` | bash | public link pages on the Odoo site, built from one configuration file, with statistics and access groups | root for `--update` and passwords |
 | `odoo-sql-maint.sh` | bash | maintenance SQL queries for an Odoo database (push keys, orphan tables, Odoo backups, XSS traces) | PostgreSQL account; `--yes` for destructive queries on production |
 | `yunohost-check.sh` | bash | functional tests of the YunoHost applications, internal or external, with reference and comparison | root in internal mode |

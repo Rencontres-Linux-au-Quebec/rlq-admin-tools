@@ -30,6 +30,8 @@
 #LOGS=yes
 # yes ou no (--no-lxc-logs) : journaux de nos programmes (LXC_LOG_PATHS) de chaque conteneur LXC en marche, archive *.lxc-logs.tar.xz
 #LXC_LOGS=yes
+# LXC_LOG_DAYS : seulement les fichiers de journaux des conteneurs écrits dans les N derniers jours, de 1 à 366 (vide : tous) ; --log-days règle aussi VM_LOG_DAYS
+#LXC_LOG_DAYS=
 # Chemins ou motifs cherchés dans chaque LXC, séparés par des espaces (vide : liste par défaut du programme)
 #LXC_LOG_PATHS=
 # Machines analysées (expression régulière, .* pour toutes)

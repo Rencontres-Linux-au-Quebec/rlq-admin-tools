@@ -202,11 +202,13 @@ class Journaux(Base):
             f"{AUJOURDHUI.isoformat()} 10:00:00.123 EST [42] FATAL:  password authentication failed for user \"x\"",
             f"{AUJOURDHUI.isoformat()} 10:00:01.456 EST [43] ERROR:  syntax error at or near \"UNION\"",
             f"{AUJOURDHUI.isoformat()} 10:00:02.789 EST [44] LOG:  connection received",
+            # 0.33: one of our tools, run as postgres (odoo18, 2026-12-22: a CRITICAL advice for it): an error, not an injection
+            f"{AUJOURDHUI.isoformat()} 10:00:03.123 EST [45] postgres@base ERROR:  syntax error at or near \"AT\" at character 147",
         ]) + "\n")
         agg = {}
         PROG.read_postgres(agg, [pg], self.valides(2), 0, self.avertissements)
         jour_courant = agg[AUJOURDHUI.isoformat()]
-        self.assertEqual(sum(jour_courant["pg_errors"].values()), 2)
+        self.assertEqual(sum(jour_courant["pg_errors"].values()), 3)
         self.assertEqual(sum(jour_courant["pg_auth"].values()), 1)
         self.assertEqual(sum(jour_courant["pg_syntax"].values()), 1)
 
