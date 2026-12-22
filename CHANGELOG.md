@@ -15266,6 +15266,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.24.20261222.125335 - Services that listen on the network: rpcbind, PCP (dstat)
+- Title: step 9 lists the services that listen on the network, stops the useless ones and limits PCP to this machine.
+- Reason: request of 2026-12-22: NFS is not used, so rpcbind can be disabled; PCP (dstat) is needed, but not its open ports.
+- Changes: options --disable-services NAMES and --pcp-local, keys DISABLE_SERVICES and PCP_LOCAL; services_check(), services_apply(), services_rollback(), service_disable(), pcp_local_apply(), exposed_listeners(), nfs_used(), services_from_list() (new). With --update on a terminal, a question is asked for rpcbind without NFS and for PCP open to the network.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing is stopped without an answer or an option (--yes alone is not enough); rpcbind is kept when NFS is mounted, exported or used by Proxmox; SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd and other needed services are refused; the result is checked with ss; --rollback enables the services again and removes the PCP setting.
+- Checks: four new tests in test_system_hardening.py; ShellCheck.
+- Action required: on each server, system-hardening.sh --update, then answer the two questions.
+
 ### 1.23.20261222.111148 - The events of ebtables-restore no longer fill the audit log of the Proxmox host
 - Title: on a Proxmox host, the events of ebtables-restore run by pve-firewall are left out of the audit log.
 - Reason for the request: collection of 2026-12-22: on proxmox1, 77 % of the audit log came from ebtables-restore (15639 events in two days), and the log went back 5 days only.

@@ -23,6 +23,8 @@
 #      --update, "yunohost firewall reload" on YunoHost, otherwise iptables rules (lo, replies, ICMP, SSH, 80, 443; policy DROP)
 #      saved by iptables-persistent. Never on a BigBlueButton server (its installer manages ufw).
 #   8. fail2ban (1.9), in a container: installed, started, jails loaded, and every banned address really in the firewall.
+#   9. Services that listen on the network (1.24): list of them; rpcbind without NFS, and PCP (dstat) open to the network, are
+#      reported. --update proposes to stop them / to limit PCP to this machine (--disable-services, --pcp-local); --rollback undoes it.
 #
 # NO DANGER BY DEFAULT: without --update, it ONLY checks and changes nothing. --update installs the packages and writes ONLY files
 # of its own (52rlq-unattended-upgrades, 60-rlq-hardening.rules, 99_rlq_exclusions, system-hardening-notify.*), plus ONE line of
@@ -49,12 +51,14 @@
 #   --collect-account NAME  account for collect-all-advise.sh on a VM (with --collect-key; key only, sudo without password)
 #   --collect-key FILE  public key file of that account (one line: ssh-ed25519 AAAA... comment)
 #   -c, --config FILE  this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
+#   --disable-services NAMES  with --update: stop and disable these services (commas), e.g. rpcbind; --rollback enables them again
 #   -h, --help         show this help and exit
 #   --ipv6-accept      open incoming IPv6 (INPUT policy ACCEPT) and remove the rules of --ipv6-drop
 #   --ipv6-drop        block incoming IPv6 (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open
 #   --lang LANG        fr or en
 #   --menu             menu of the usual operations (dialog if installed)
 #   --notify           daily summary: printed, and sent by e-mail when something needs attention (used by the timer)
+#   --pcp-local        with --update: PCP (pmcd, pmproxy, pmlogger) listens on this machine only; dstat keeps working
 #   --report-err       print at the end an error report to copy and paste (apps/_rapport.sh)
 #   --rollback         remove the files written by --update (packages kept)
 #   --update           apply: packages, configuration, audit rules, AIDE baseline, daily timer
@@ -64,7 +68,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -74,7 +78,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.23.20261222.111148"
+readonly SCRIPT_VERSION="1.24.20261222.125335"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -213,6 +217,8 @@ usage() {
         "this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)")"
     opt "--config-merge" "$(t "réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte" \
         "rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit")"
+    opt "--disable-services NAMES" "$(t "avec --update : arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive" \
+        "with --update: stop and disable these unused services, separated by commas (e.g. rpcbind); --rollback enables them again")"
     opt "-h, --help" "$(t "affiche cette aide et quitte" "show this help and exit")"
     opt "--ipv6-accept" "$(t "ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop" "open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop")"
     opt "--ipv6-drop" "$(t "bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts" "block incoming IPv6 traffic (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open")"
@@ -220,6 +226,8 @@ usage() {
     opt "--menu" "$(t "menu des opérations courantes (dialog s'il est installé)" "menu of the usual operations (dialog if installed)")"
     opt "--notify" "$(t "sommaire quotidien : affiché, et envoyé par courriel s'il y a quelque chose à voir (utilisé par le minuteur)" \
         "daily summary: printed, and sent by e-mail when something needs attention (used by the timer)")"
+    opt "--pcp-local" "$(t "avec --update : PCP (pmcd, pmproxy, pmlogger) n'écoute que sur cette machine ; dstat continue de fonctionner" \
+        "with --update: PCP (pmcd, pmproxy, pmlogger) listens on this machine only; dstat keeps working")"
     opt "--report-err" "$(t "rapport d'erreurs à copier-coller à la fin" "error report to copy and paste at the end")"
     opt "--rollback" "$(t "retire les fichiers écrits par --update (les paquets restent installés)" "remove the files written by --update (packages stay installed)")"
     opt "--sudo-admins NAMES" "$(t "comptes avec root complet (--sudo-roles), séparés par des virgules ; remplace SUDO_ADMINS de la configuration ; vide : aucun" \
@@ -237,7 +245,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -245,10 +253,10 @@ usage() {
 # load_settings: values of the configuration file(s), defaults otherwise (the command line has priority, read afterwards).
 load_settings() {
     VERBOSE=0; yes_value "${CFG[VERBOSE]:-no}" && VERBOSE=1
-    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1
+    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0
     local key var
     for key in UNATTENDED_UPGRADES:DO_UU AUDITD:DO_AUDIT AIDE:DO_AIDE NOTIFY:DO_NOTIFY_TIMER AUTOMATIC_REBOOT:AUTO_REBOOT \
-               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN; do
+               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN PCP_LOCAL:PCP_LOCAL; do
         var="${key#*:}"; key="${key%%:*}"
         [[ -n "${CFG[$key]:-}" ]] || continue
         if yes_value "${CFG[$key]}"; then printf -v "$var" '%s' 1
@@ -271,8 +279,25 @@ load_settings() {
     for name in ${CFG[SUDO_ADMINS]:-}; do
         if [[ "$name" =~ ^[a-z_][a-z0-9_.-]*$ ]]; then SUDO_ADMINS+="${SUDO_ADMINS:+ }$name"; else CFG_PROBLEMES+=("SUDO_ADMINS=$name"); fi
     done
+    if ! services_from_list "${CFG[DISABLE_SERVICES]:-}"; then CFG_PROBLEMES+=("DISABLE_SERVICES=$SERVICE_BAD"); fi
     SUDO_ADMIN_MIN="${CFG[SUDO_ADMIN_MINUTES]:-15}"
     if [[ ! "$SUDO_ADMIN_MIN" =~ ^[1-9][0-9]?$ ]] || (( SUDO_ADMIN_MIN > 60 )); then CFG_PROBLEMES+=("SUDO_ADMIN_MINUTES=$SUDO_ADMIN_MIN"); SUDO_ADMIN_MIN=15; fi
+}
+
+# services_from_list LIST (1.24): the services to disable, separated by commas or spaces, into DISABLE_SERVICES. Returns 1, with the refused
+# name in SERVICE_BAD, for a name that is not a plain unit name or for a service the server or its administrator needs (SSH, web, database...).
+SERVICES_KEPT='^(ssh|sshd|nginx|apache2|postgresql.*|redis.*|odoo.*|erplibre.*|bbb-.*|bigbluebutton.*|freeswitch|yunohost.*|slapd|fail2ban|ufw|nftables|netfilter-persistent|tailscaled|systemd-.*|dbus.*|cron|networking|NetworkManager|qemu-guest-agent|pve.*|pmxcfs|corosync|docker|containerd|auditd|unattended-upgrades)$'
+services_from_list() {
+    local -a noms=()
+    local name
+    DISABLE_SERVICES=""; SERVICE_BAD=""
+    IFS=', ' read -r -a noms <<< "$1" || true
+    for name in ${noms[@]+"${noms[@]}"}; do
+        [[ -n "$name" ]] || continue
+        name="${name%.service}"
+        if [[ ! "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ || "$name" =~ $SERVICES_KEPT ]]; then SERVICE_BAD="$name"; return 1; fi
+        DISABLE_SERVICES+="${DISABLE_SERVICES:+ }$name"
+    done
 }
 
 # sudo_admins_from_list LIST: the accounts of --sudo-admins, separated by commas or spaces ("" clears the list). Same names as the
@@ -1132,6 +1157,7 @@ rollback() {
     roles_rollback
     if (( ROLLBACK_COLLECT == 1 )); then removed=1; fi
     if fw_rollback; then removed=1; fi
+    if services_rollback; then removed=1; fi
     for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
         if [[ -f "$f" ]]; then rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; removed=1; fi
     done
@@ -1472,6 +1498,10 @@ while [[ $# -gt 0 ]]; do
             if [[ $# -lt 2 ]]; then { t "option -c : fichier attendu" "option -c: file expected"; echo; } >&2; exit 2; fi
             shift 2 ;;                                  # read before (apps/_i18n.sh)
         --config=*) shift ;;
+        --disable-services)
+            if [[ $# -lt 2 ]]; then { t "option --disable-services : noms de services séparés par des virgules attendus" "option --disable-services: service names separated by commas expected"; echo; } >&2; exit 2; fi
+            SERVICES_CLI="$2"; SERVICES_CLI_SET=1; shift 2 ;;
+        --disable-services=*) SERVICES_CLI="${1#--disable-services=}"; SERVICES_CLI_SET=1; shift ;;
         -h|--help) DO_HELP=1; shift ;;
         --ipv6-accept)
             if [[ -n "$IPV6FW_ACTION" && "$IPV6FW_ACTION" != accept ]]; then { t "--ipv6-drop et --ipv6-accept sont incompatibles" "--ipv6-drop and --ipv6-accept cannot be used together"; echo; } >&2; exit 2; fi
@@ -1485,6 +1515,7 @@ while [[ $# -gt 0 ]]; do
         --lang=*) shift ;;
         --menu) shift ;;                                # handled before (apps/_menu.sh)
         --notify) MODE="notify"; shift ;;
+        --pcp-local) PCP_LOCAL=1; shift ;;
         --report-err) shift ;;                          # read before (apps/_rapport.sh)
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
@@ -1514,6 +1545,11 @@ if (( SUDO_ADMINS_CLI_SET == 1 )); then
         { t "--sudo-admins : nom de compte invalide (minuscules, chiffres, _ . et -) :" "--sudo-admins: invalid account name (lower case, digits, _ . and -):"; echo " $SUDO_ADMIN_BAD"; } >&2
         exit 2
     fi
+fi
+
+if (( ${SERVICES_CLI_SET:-0} == 1 )) && ! services_from_list "$SERVICES_CLI"; then
+    { t "--disable-services : nom refusé (service indispensable au serveur, ou nom invalide) :" "--disable-services: name refused (service the server needs, or invalid name):"; echo " $SERVICE_BAD"; } >&2
+    exit 2
 fi
 
 if (( DO_VERSION == 1 )); then echo "$SCRIPT_FILE version $SCRIPT_VERSION"; exit 0; fi
@@ -2084,13 +2120,145 @@ fail2ban_apply() {
     fail2ban_check
 }
 
+# ------------------------------------------------------------------------------------------------------------------------
+# 9. Services that listen on the network (1.24). On 2026-12-22 the container of Odoo in production had rpcbind (111) and PCP (44321 to 44323,
+# 4330) listening on its public address, installed with a set of tools (nfs-common, dstat), with no firewall in front. A firewall hides them;
+# not listening at all protects even when the firewall is missing.
+#   rpcbind: only NFS (and NIS) needs it. Reported when no NFS mount, export or storage exists.
+#   PCP: pmcd, pmproxy and pmlogger accept remote hosts by default; PMCD_LOCAL=1, PMPROXY_LOCAL=1 and PMLOGGER_LOCAL=1 limit them to this machine.
+# ------------------------------------------------------------------------------------------------------------------------
+DISABLED_LIST="$STATE_DIR/disabled-services"            # units disabled by this program, one per line: --rollback enables them again
+PCP_DEFAULTS_DIR="${SYSTEM_HARDENING_DEFAULT_DIR:-/etc/default}"
+PCP_MARK="rlq-admin-tools (system-hardening.sh --pcp-local)"
+
+# exposed_listeners: "PORT/PROTO PROCESS" of every socket that does not listen on the loopback only, sorted, once.
+exposed_listeners() {
+    have ss || return 0
+    ss -H -tulnp 2>/dev/null | awk '
+        { a = $5; port = a; sub(/.*:/, "", port); sub(/:[^:]*$/, "", a); sub(/%.*/, "", a); gsub(/[][]/, "", a)
+          if (a ~ /^127\./ || a == "::1" || a ~ /^::ffff:127\./) next
+          p = "?"; if (match($0, /users:\(\("[^"]+/)) p = substr($0, RSTART + 9, RLENGTH - 9)
+          print port "/" $1 " " p }' | sort -u | sort -n || true
+}
+# nfs_used: true when this machine mounts, exports or stores something with NFS.
+nfs_used() {
+    awk '$3 ~ /^nfs4?$/ { f = 1 } END { exit !f }' /proc/mounts 2>/dev/null && return 0
+    grep -Eqs '^[^#]*[[:space:]]nfs4?[[:space:]]' "${SYSTEM_HARDENING_FSTAB:-/etc/fstab}" && return 0
+    grep -Eqs '^[[:space:]]*/' "${SYSTEM_HARDENING_EXPORTS:-/etc/exports}" && return 0
+    grep -Eqs '^nfs:' /etc/pve/storage.cfg && return 0
+    return 1
+}
+services_unused() { if grep -q ' rpcbind$' <<<"$1" && ! nfs_used; then echo rpcbind; fi; }
+pcp_exposed() { grep -Eq ' (pmcd|pmproxy|pmlogger)$' <<<"$1"; }
+
+services_check() {
+    local list
+    title "9. $(t "Services à l'écoute sur le réseau" "Services that listen on the network")"
+    if ! have ss; then warn "$(t "ss introuvable (paquet iproute2) : services non contrôlés" "ss not found (package iproute2): services not checked")"; return 0; fi
+    list="$(exposed_listeners)"
+    if [[ -z "$list" ]]; then pass "$(t "aucun service n'écoute hors de cette machine" "no service listens outside this machine")"; return 0; fi
+    echo "  $(t "Ports à l'écoute (le pare-feu décide s'ils sont joignables) :" "Listening ports (the firewall decides whether they can be reached):") $(awk '{printf "%s%s (%s)", (NR > 1 ? ", " : ""), $1, $2}' <<<"$list")"
+    if [[ -n "$(services_unused "$list")" ]]; then
+        warn "$(t "rpcbind écoute sur le réseau, mais rien n'utilise NFS ici : system-hardening.sh --update --disable-services rpcbind" "rpcbind listens on the network, but nothing uses NFS here: system-hardening.sh --update --disable-services rpcbind")"
+    fi
+    if pcp_exposed "$list"; then
+        warn "$(t "PCP (dstat) accepte les autres machines : system-hardening.sh --update --pcp-local le limite à celle-ci, dstat continue de fonctionner" "PCP (dstat) accepts other machines: system-hardening.sh --update --pcp-local limits it to this one, dstat keeps working")"
+    fi
+    if [[ -z "$(services_unused "$list")" ]] && ! pcp_exposed "$list"; then pass "$(t "ni rpcbind inutile, ni PCP ouvert au réseau" "no useless rpcbind, no PCP open to the network")"; fi
+}
+
+# service_disable NAME: NAME.socket first (it would start the service again), then NAME.service; the units that were enabled go to DISABLED_LIST.
+service_disable() {
+    local name="$1" unit found=0 ok=1
+    for unit in "$name.socket" "$name.service"; do
+        systemctl cat "$unit" >/dev/null 2>&1 || continue
+        found=1
+        if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+            mkdir -p "$STATE_DIR"
+            grep -qxFs "$unit" "$DISABLED_LIST" || echo "$unit" >> "$DISABLED_LIST"
+        fi
+        run systemctl disable --now "$unit" >/dev/null 2>&1 || ok=0
+    done
+    if (( found == 0 )); then info "$(t "service absent de cette machine :" "service not on this machine:") $name"
+    elif (( ok == 0 )) || systemctl is-active --quiet "$name.service" 2>/dev/null; then fail "$(t "service non arrêté :" "service not stopped:") $name (systemctl status $name)"
+    else pass "$(t "service arrêté et désactivé :" "service stopped and disabled:") $name ($(t "pour revenir :" "to undo:") systemctl enable --now $name)"; fi
+}
+
+# pcp_local_apply: the three variables in a marked block at the END of the files of /etc/default (the last value wins), then a restart.
+pcp_local_apply() {
+    local name var f i
+    for name in pmcd pmproxy pmlogger; do
+        systemctl cat "$name.service" >/dev/null 2>&1 || continue
+        f="$PCP_DEFAULTS_DIR/$name"; var="${name^^}_LOCAL"
+        if ! grep -qsF "# BEGIN $PCP_MARK" "$f"; then
+            printf '%s\n' "# BEGIN $PCP_MARK" "$var=1" "# END $PCP_MARK" >> "$f"
+        fi
+        if systemctl is-active --quiet "$name.service" 2>/dev/null; then
+            run systemctl restart "$name.service" >/dev/null 2>&1 || warn "$(t "redémarrage refusé :" "restart refused:") $name (systemctl status $name)"
+        fi
+    done
+    # shellcheck disable=SC2034  # i only counts the tries
+    for i in 1 2 3 4 5; do pcp_exposed "$(exposed_listeners)" || break; sleep "${SYSTEM_HARDENING_WAIT:-2}"; done
+    if pcp_exposed "$(exposed_listeners)"; then
+        fail "$(t "PCP écoute encore sur le réseau après le réglage : ss -tlnp | grep pm" "PCP still listens on the network after the setting: ss -tlnp | grep pm")"
+    else pass "$(t "PCP limité à cette machine" "PCP limited to this machine") ($PCP_DEFAULTS_DIR/pmcd, pmproxy, pmlogger)"; fi
+}
+
+services_ask() {      # services_ask TEXT: true when "yes" is typed on a terminal; never a question elsewhere
+    local reponse
+    [[ -t 0 ]] || return 1
+    read -r -p "  $1 [$(t "o/N" "y/N")] " reponse || reponse=""
+    case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) return 0 ;; esac
+    return 1
+}
+services_apply() {
+    local list name wanted="$DISABLE_SERVICES" pcp="$PCP_LOCAL"
+    if ! have systemctl || ! systemd_running || ! have ss; then services_check; return 0; fi
+    title "9. $(t "Services à l'écoute sur le réseau" "Services that listen on the network")"
+    list="$(exposed_listeners)"
+    if [[ -n "$(services_unused "$list")" && " $wanted " != *" rpcbind "* ]]; then
+        if services_ask "$(t "rpcbind écoute sur le réseau et rien n'utilise NFS ici. L'arrêter et le désactiver ?" "rpcbind listens on the network and nothing uses NFS here. Stop and disable it?")"; then wanted+="${wanted:+ }rpcbind"
+        else warn "$(t "rpcbind laissé en marche (--disable-services rpcbind, ou DISABLE_SERVICES=rpcbind dans la configuration)" "rpcbind left running (--disable-services rpcbind, or DISABLE_SERVICES=rpcbind in the configuration)")"; fi
+    fi
+    for name in $wanted; do
+        if [[ "$name" == rpcbind ]] && nfs_used; then fail "$(t "rpcbind non désactivé : NFS est utilisé sur cette machine" "rpcbind not disabled: NFS is used on this machine")"; continue; fi
+        service_disable "$name"
+    done
+    if pcp_exposed "$list"; then
+        if (( pcp == 0 )) && services_ask "$(t "PCP (dstat) accepte les autres machines. Le limiter à celle-ci ?" "PCP (dstat) accepts other machines. Limit it to this one?")"; then pcp=1; fi
+        if (( pcp == 1 )); then pcp_local_apply
+        else warn "$(t "PCP laissé ouvert au réseau (--pcp-local, ou PCP_LOCAL=yes dans la configuration)" "PCP left open to the network (--pcp-local, or PCP_LOCAL=yes in the configuration)")"; fi
+    else pass "$(t "PCP absent ou limité à cette machine" "PCP missing or limited to this machine")"; fi
+    list="$(exposed_listeners)"
+    if [[ -n "$list" ]]; then echo "  $(t "Ports encore à l'écoute :" "Ports still listening:") $(awk '{printf "%s%s (%s)", (NR > 1 ? ", " : ""), $1, $2}' <<<"$list")"; fi
+}
+# services_rollback: the units of DISABLED_LIST enabled and started again, the block of --pcp-local removed; true when something changed.
+services_rollback() {
+    local unit name f changed=1
+    if [[ -s "$DISABLED_LIST" ]]; then
+        while IFS= read -r unit; do
+            if run systemctl enable --now "$unit" >/dev/null 2>&1; then pass "$(t "service réactivé :" "service enabled again:") $unit"
+            else warn "$(t "service non réactivé :" "service not enabled again:") $unit"; fi
+        done < "$DISABLED_LIST"
+        rm -f -- "$DISABLED_LIST"; changed=0
+    fi
+    for name in pmcd pmproxy pmlogger; do
+        f="$PCP_DEFAULTS_DIR/$name"
+        grep -qsF "# BEGIN $PCP_MARK" "$f" || continue
+        sed -i '/^# BEGIN rlq-admin-tools (system-hardening.sh --pcp-local)$/,/^# END rlq-admin-tools (system-hardening.sh --pcp-local)$/d' "$f"
+        if systemctl is-active --quiet "$name.service" 2>/dev/null; then run systemctl restart "$name.service" >/dev/null 2>&1 || true; fi
+        pass "$(t "réglage de PCP retiré :" "PCP setting removed:") $f"; changed=0
+    done
+    return "$changed"
+}
+
 case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply ;;
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply ;;
     rollback) rollback ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check ;;
 esac
 
 echo

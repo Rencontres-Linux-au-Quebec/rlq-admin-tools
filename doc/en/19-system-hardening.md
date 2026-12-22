@@ -25,6 +25,15 @@ The distribution sets `Checksums = H` in `/etc/aide/aide.conf`: every checksum c
 
 The kernel audit cannot run in an unprivileged LXC container: the kernel belongs to the host. In a container, the program sets up unattended-upgrades, AIDE and the daily summary, and says that the audit is done on the host. On the **Proxmox host**, `--update` also writes watches for the sensitive files of each **running** container (seen in `/var/lib/lxc/ID/rootfs`): sudoers, `.ssh`, cron, passwd, shadow, sshd. After a container is restarted, run `--update` again on the host so that the watches follow its new mount (`AUDIT_WATCH_CONTAINERS=no` to leave the containers out).
 
+## Services that listen on the network (1.24)
+
+Step 9 lists the ports that listen outside the machine. Two cases are reported:
+
+- **rpcbind** (port 111) is only needed by NFS. Without any NFS mount, export or storage, `--update` proposes to stop it (`--disable-services rpcbind`, or `DISABLE_SERVICES=rpcbind`).
+- **PCP** (`dstat`, ports 4330 and 44321 to 44323) accepts other machines by default, for remote monitoring. `--update` proposes to limit it to this machine (`--pcp-local`, or `PCP_LOCAL=yes`): `dstat` keeps working.
+
+`--disable-services` accepts other services, separated by commas, but refuses those the server needs (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` enables the services again and removes the PCP setting.
+
 ## Files written
 
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
@@ -46,12 +55,14 @@ Options (sorted alphabetically):
   --collect-key FILE   public key file of this account (one line: ssh-ed25519 AAAA... comment)
   -c, --config FILE    this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
   --config-merge       rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+  --disable-services NAMES with --update: stop and disable these unused services, separated by commas (e.g. rpcbind); --rollback enables them again
   -h, --help           show this help and exit
   --ipv6-accept        open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop
   --ipv6-drop          block incoming IPv6 traffic (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open
   --lang LANG          language of the messages: fr or en
   --menu               menu of the usual operations (dialog if installed)
   --notify             daily summary: printed, and sent by e-mail when something needs attention (used by the timer)
+  --pcp-local          with --update: PCP (pmcd, pmproxy, pmlogger) listens on this machine only; dstat keeps working
   --report-err         error report to copy and paste at the end
   --rollback           remove the files written by --update (packages stay installed)
   --sudo-admins NAMES  accounts with full root (--sudo-roles), separated by commas; replaces SUDO_ADMINS of the configuration; empty: none
@@ -73,11 +84,13 @@ Configuration (keys, one per line; template: doc/en/system-hardening.conf.exampl
   AIDE=yes
   AIDE_CHECKSUMS=sha512
   AIDE_EXCLUDE=
+  DISABLE_SERVICES=
   FAIL2BAN=yes
   FIREWALL=yes
   NOTIFY=yes
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
+  PCP_LOCAL=no
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15
 ```

@@ -61,6 +61,11 @@ class SystemHardening(EnvTest):
         self.mock("iptables", 'echo "-P INPUT DROP"')                       # 1.7: an active firewall by default (step 7)
         self.mock("fail2ban-client", 'case "$1" in ping) echo pong;; status) if [ -z "${2:-}" ]; then printf "Status\\n|- Number of jail:\\t1\\n|- Jail list:\\tsshd\\n"; '
                                      'else printf "   |- Banned IP list:\\t\\n"; fi;; esac')   # 1.9: fail2ban running with the sshd jail
+        self.mock("ss", "exit 0")                                            # 1.24: no socket by default (step 9)
+        self.chemins["SYSTEM_HARDENING_DEFAULT_DIR"] = self.path("etc-default-pcp", "x")[:-2]
+        self.chemins["SYSTEM_HARDENING_FSTAB"] = self.write("fstab", "# none\n")
+        self.chemins["SYSTEM_HARDENING_EXPORTS"] = self.write("exports", "# none\n")
+        self.chemins["SYSTEM_HARDENING_WAIT"] = "0"
         self.chemins["SYSTEM_HARDENING_IPTABLES_DIR"] = self.path("iptables", "x")[:-2]
         self.chemins["SYSTEM_HARDENING_STATE_DIR"] = self.path("state-sh", "x")[:-2]
 
@@ -537,6 +542,69 @@ exit 0''')
         self.mock("sshd", 'echo "port 2222"')
         regles = self.path("iptables", "rules.v4")
         self.mock("netfilter-persistent", f'echo "save" >> {self.d}/iptables.log; cat {self.d}/iptables.etat > {regles}; echo ":f2b-sshd - [0:0]" >> {regles}')
+
+    # --- 9. services that listen on the network (1.24) ----------------------------------------------------------------
+    def reseau(self):
+        """The sockets of odoo18 on 2026-12-22: rpcbind and PCP on every address. A disabled or limited service does not listen outside any more."""
+        etat = os.path.join(self.d, "units")
+        os.makedirs(etat)
+        pcp = self.chemins["SYSTEM_HARDENING_DEFAULT_DIR"]
+        self.mock("systemctl", f'echo "$@" >> {self.d}/systemctl.log\nu="${{@: -1}}"\ncase "$1" in\n'
+                               f' cat) case "$u" in rpcbind.*|pmcd.service|pmproxy.service|pmlogger.service) exit 0;; esac; exit 1;;\n'
+                               f' is-enabled|is-active) [[ ! -e {etat}/$u.off ]];;\n disable) touch {etat}/$u.off;;\n enable) rm -f {etat}/$u.off;;\n'
+                               f' restart) cp {pcp}/${{u%.service}} {etat}/$u.conf 2>/dev/null; exit 0;;\nesac')
+        self.mock("ss", f'l() {{ echo "$1 LISTEN 0 5 $2 0.0.0.0:* users:((\\"$3\\",pid=1,fd=4))"; }}\n'
+                        f'l tcp 0.0.0.0:443 nginx; l tcp 127.0.0.1:5432 postgres; l tcp "[::1]:25" master\n'
+                        f'if [[ ! -e {etat}/rpcbind.service.off || ! -e {etat}/rpcbind.socket.off ]]; then l udp 0.0.0.0:111 rpcbind; l tcp "[::]:111" rpcbind; fi\n'
+                        f'for p in pmcd:44321 pmproxy:44322 pmlogger:4330; do n=${{p%:*}}; a=0.0.0.0; [[ "$(tail -n 2 {etat}/$n.service.conf 2>/dev/null | head -n 1)" == "${{n^^}}_LOCAL=1" ]] && a=127.0.0.1; '
+                        'l tcp $a:${p#*:} $n; done; exit 0')
+
+    def test_124_check_lists_and_changes_nothing(self):
+        self.machine("debian12", "lxc")
+        self.reseau()
+        _rc, out, err = self.lancer()
+        self.assertIn("111/tcp (rpcbind), 111/udp (rpcbind), 443/tcp (nginx), 4330/tcp (pmlogger), 44321/tcp (pmcd), 44322/tcp (pmproxy)", out, out + err)
+        self.assertNotIn("5432", out)
+        self.assertIn("--disable-services rpcbind", out)
+        self.assertIn("--pcp-local", out)
+        self.assertEqual(os.listdir(os.path.join(self.d, "units")), [])
+        self.assertEqual(os.listdir(self.chemins["SYSTEM_HARDENING_DEFAULT_DIR"]), [])
+
+    def test_124_update_disables_limits_and_rollback_undoes(self):
+        self.machine("debian12", "lxc")
+        self.reseau()
+        pmcd = self.write("etc-default-pcp/pmcd", "PMCD_LOCAL=0\n")
+        rc, out, err = self.lancer("--update", "--yes")                         # --yes alone: nothing stopped without being named
+        self.assertIn("rpcbind laissé en marche", out, out + err)
+        self.assertIn("PCP laissé ouvert au réseau", out)
+        self.assertEqual(os.listdir(os.path.join(self.d, "units")), [])
+        rc, out, err = self.lancer("--update", "--yes", "--disable-services", "rpcbind", "--pcp-local")
+        self.assertIn("service arrêté et désactivé : rpcbind", out, out + err)
+        self.assertIn("PCP limité à cette machine", out)
+        self.assertIn("Ports encore à l'écoute : 443/tcp (nginx)\n", out)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.lire(pmcd).count("PMCD_LOCAL=1"), 1)
+        self.lancer("--update", "--yes", "--disable-services=rpcbind", "--pcp-local")
+        self.assertEqual(self.lire(pmcd).count("PMCD_LOCAL=1"), 1, "written once")
+        _rc, out, err = self.lancer("--rollback")
+        self.assertIn("service réactivé : rpcbind.socket", out, out + err)
+        self.assertIn("service réactivé : rpcbind.service", out)
+        self.assertEqual(self.lire(pmcd), "PMCD_LOCAL=0\n")
+        self.assertFalse([n for n in os.listdir(os.path.join(self.d, "units")) if n.startswith("rpcbind")])
+
+    def test_124_rpcbind_kept_when_nfs_is_used(self):
+        self.machine("debian12", "lxc")
+        self.reseau()
+        self.write("fstab", "nas:/data /mnt nfs4 defaults 0 0\n")
+        _rc, out, err = self.lancer("--update", "--yes", "--disable-services", "rpcbind")
+        self.assertIn("rpcbind non désactivé : NFS est utilisé", out, out + err)
+        self.assertFalse(os.listdir(os.path.join(self.d, "units")))
+
+    def test_124_needed_services_are_refused(self):
+        for name in ("ssh", "nginx.service", "postgresql@17-main", "fail2ban", "systemd-logind", "odoo", "rpcbind;reboot", "../x"):
+            rc, _out, err = self.lancer("--update", "--disable-services", name)
+            self.assertEqual(rc, 2, name)
+            self.assertIn("nom refusé", err)
 
     def test_19_update_conteneur_applique_iptables(self):
         self.machine("debian12", "lxc")

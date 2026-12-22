@@ -12,6 +12,7 @@ _arguments -s \
   '--lang[langue des messages  - fr ou en]:LANG:' \
   '--menu[menu des opérations courantes (dialog sil est installé)]' \
   '--notify[sommaire quotidien  - affiché, et envoyé par courriel sil y a quelque chose à voir (utilisé par le minuteur)]' \
+  '--pcp-local[avec --update  - PCP (pmcd, pmproxy, pmlogger) nécoute que sur cette machine ; dstat continue de fonctionner]' \
   '--report-err[rapport derreurs à copier-coller à la fin]' \
   '--rollback[retire les fichiers écrits par --update (les paquets restent installés)]' \
   '--sudo-admins[comptes avec root complet (--sudo-roles), séparés par des virgules ; remplace SUDO_ADMINS de la configuration ; vide  - aucun]:NAMES:' \
