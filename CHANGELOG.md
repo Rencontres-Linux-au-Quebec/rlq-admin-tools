@@ -10035,6 +10035,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.179.20261221.194456 - Jail sshd: slow attacks are banned
+
+- Title: step 9d counts the SSH failures over one day and bans for one day the first time.
+- Reason: request of 2026-12-21: check that the configuration bans the addresses of the SSH attacks on bbb3.
+- Changes: step 9d: `f2b_sshd_duration()` (new) and `f2b_sshd_increment_local()` write findtime and bantime (86400 s each) in jail.d/zz-nginx-hardening-sshd-increment.local, with the longer ban at each repeat (one day, two days, four days, up to one week); lang/nginx-hardening.en.po; nginx-tools-tests/test_fail2ban_sshd_increment.py.
+- Bugs fixed: symptom: 213.189.26.81 (2424 failures), 202.165.25.8 (1198), 222.210.35.197 (888), 43.228.157.168 (811) and 164.30.7.153 (686) never banned on bbb3 between 2026-11-15 and 2026-12-21. Diagnosis: findtime of 10 minutes; these addresses wait between their attempts and never reach 5 failures in 10 minutes. Fix: findtime of one day, same maxretry.
+- Safeguards and edge cases: maxretry and the ignoreip list are not changed; a longer findtime or bantime already set is kept, a permanent ban too; an unreadable value gives the default; the other jails are not touched. A person outside the white list who fails 5 times in one day is banned for one day: `fail2ban-client set sshd unbanip ADDRESS`.
+- Checks: test_fail2ban_sshd_increment.py (slow attack banned, member with a few mistakes not banned, values never shortened); the 13095 failures seen by fail2ban on bbb3 (1118 addresses) replayed with both settings: 136 addresses banned before, 341 after, and 71 % fewer failures let through; ShellCheck.
+- Action required: `nginx-hardening.sh --update` on bbb3, then on the other servers.
+
 ### 2.178.20261221.004028 - Test of step 17 with the two settings added in 2.177
 
 - Reason: request to make sure that all the tests pass. The full run of run-all.sh failed on test_nginx_hardening.JournalEtPostgres283.test_283_postgres_journal_incomplet_puis_complet.

@@ -26,7 +26,7 @@ def fonctions(*noms):
     return "\n".join(morceaux)
 
 
-def executer(corps, version="Fail2Ban v0.11.2", sshd=True, check_only="0", fichier=None, euid_root=True):
+def executer(corps, version="Fail2Ban v0.11.2", sshd=True, check_only="0", fichier=None, euid_root=True, findtime="600", bantime="600"):
     """Runs the functions of step 9d with a fake fail2ban-client in PATH; returns (completed process, file path)."""
     d = tempfile.mkdtemp(prefix="test-rlq-sshd-")
     faux = os.path.join(d, "fail2ban-client")
@@ -34,6 +34,8 @@ def executer(corps, version="Fail2Ban v0.11.2", sshd=True, check_only="0", fichi
         f.write("#!/bin/bash\n"
                 f'if [[ "$1" == --version ]]; then echo "{version}"; exit 0; fi\n'
                 f'if [[ "$1" == status && "$2" == sshd ]]; then {"exit 0" if sshd else "exit 1"}; fi\n'
+                f'if [[ "$1" == get && "$2" == sshd && "$3" == findtime ]]; then echo "{findtime}"; exit 0; fi\n'
+                f'if [[ "$1" == get && "$2" == sshd && "$3" == bantime ]]; then echo "{bantime}"; exit 0; fi\n'
                 "exit 0\n")
     os.chmod(faux, 0o755)
     fichier = fichier or os.path.join(d, "jail.d", "zz-nginx-hardening-sshd-increment.local")
@@ -42,7 +44,8 @@ def executer(corps, version="Fail2Ban v0.11.2", sshd=True, check_only="0", fichi
             'pass() { echo "[OK] $1"; }\nwarn() { echo "[ATTN] $1"; }\n'
             'sans_objet() { echo "[--] $1"; }\nsans_root_verif() { echo "[ATTN] $1"; }\n'
             f'CHECK_ONLY={check_only}\nNEED_FAIL2BAN_RESTART=0\nF2B_SSHD_INCREMENT_FILE="{fichier}"\n'
-            + fonctions("f2b_sshd_increment_local", "f2b_version_ok", "verifier_sshd_increment") + "\n" + corps)
+            'F2B_SSHD_FINDTIME=86400\nF2B_SSHD_BANTIME=86400\n'
+            + fonctions("f2b_sshd_duration", "f2b_sshd_increment_local", "f2b_version_ok", "verifier_sshd_increment") + "\n" + corps)
     env = dict(os.environ, PATH=d + os.pathsep + os.environ.get("PATH", ""), TMPDIR=d)
     return subprocess.run(["bash", "-c", prog], capture_output=True, text=True, env=env), fichier
 
@@ -56,7 +59,33 @@ class JailSshdRecidive(unittest.TestCase):
         self.assertRegex(r.stdout, r"(?m)^bantime\.increment = true$")
         self.assertRegex(r.stdout, r"(?m)^bantime\.maxtime = 1w$")
         self.assertRegex(r.stdout, r"(?m)^bantime\.overalljails = false$")
-        self.assertNotRegex(r.stdout, r"(?m)^(bantime|maxretry|findtime|ignoreip|enabled)\s*=", "ni la durée de base, ni les seuils, ni la liste blanche")
+        self.assertNotRegex(r.stdout, r"(?m)^(maxretry|ignoreip|enabled)\s*=", "ni le nombre d'essais, ni la liste blanche")
+
+    def reglages(self, **valeurs):
+        r, _ = executer("f2b_sshd_increment_local", **valeurs)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {c: int(v) for c, v in re.findall(r"(?m)^(findtime|bantime) = (-?\d+)$", r.stdout)}
+
+    def test_durees_jamais_raccourcies(self):
+        self.assertEqual(self.reglages(), {"findtime": 86400, "bantime": 86400})
+        self.assertEqual(self.reglages(findtime="172800", bantime="604800"), {"findtime": 172800, "bantime": 604800})
+        self.assertEqual(self.reglages(bantime="-1"), {"findtime": 86400, "bantime": -1}, "un bannissement permanent reste permanent")
+        for illisible in ("", "erreur", "0"):
+            with self.subTest(valeur=illisible):
+                self.assertEqual(self.reglages(findtime=illisible, bantime=illisible), {"findtime": 86400, "bantime": 86400})
+
+    @staticmethod
+    def bannie(essais, findtime, maxretry=5):
+        return any(essais[i + maxretry - 1] - essais[i] <= findtime for i in range(len(essais) - maxretry + 1))
+
+    def test_attaque_lente_bannie_membre_distrait_non(self):
+        """2026-12-21, bbb3: an address that tries every 8 minutes stayed under 5 failures in 10 minutes for two weeks."""
+        findtime = self.reglages()["findtime"]
+        lente = [i * 480 for i in range(100)]
+        self.assertFalse(self.bannie(lente, 600), "the former setting never saw it")
+        self.assertTrue(self.bannie(lente, findtime))
+        self.assertFalse(self.bannie([0, 30, 60, 90], findtime), "4 mistakes in a day: a member is not banned")
+        self.assertFalse(self.bannie([i * 43200 for i in range(20)], findtime), "2 mistakes a day are not an attack")
 
     def test_version_de_fail2ban(self):
         for version, attendu in (("Fail2Ban v0.11.2", 0), ("Fail2Ban v1.0.2", 0), ("Fail2Ban v1.1.0", 0), ("Fail2Ban v0.10.2", 1), ("", 1)):

@@ -3276,8 +3276,8 @@ msgstr "bantime.increment (fail2ban 0.11 or later required)"
 msgid "Jail sshd : chaque nouveau bannissement d'une même adresse est plus long, jusqu'à une semaine ("
 msgstr "Jail sshd: each new ban of the same address is longer, up to one week ("
 
-msgid "Jail sshd : une adresse bannie revient dès la fin de son bannissement (relancer avec --update : bannissement plus long à chaque récidive, jusqu'à une semaine)."
-msgstr "Jail sshd: a banned address comes back as soon as its ban ends (run again with --update: a longer ban at each repeat, up to one week)."
+msgid "Jail sshd : les attaques lentes ne sont pas bannies, ou une adresse bannie revient trop vite (relancer avec --update : échecs comptés sur 24 h, bannissement de 24 h, plus long à chaque récidive, jusqu'à une semaine)."
+msgstr "Jail sshd: slow attacks are not banned, or a banned address comes back too soon (run again with --update: failures counted over one day, a ban of one day, longer at each repeat, up to one week)."
 
 msgid "Jail sshd : bannissement plus long à chaque récidive, jusqu'à une semaine ("
 msgstr "Jail sshd: a longer ban at each repeat, up to one week ("
