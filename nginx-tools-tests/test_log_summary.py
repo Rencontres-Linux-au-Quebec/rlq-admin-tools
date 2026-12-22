@@ -466,5 +466,25 @@ class Publish(Base):
         self.assertIn("198.51.100.7", AESGCM(key).decrypt(raw["nonce"], raw["content"], None).decode())
 
 
+class SshAdvice(unittest.TestCase):
+    """2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables."""
+    def test_firewall_of_each_server(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("log_summary", SUMMARY)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["log_summary"] = module
+        self.addCleanup(sys.modules.pop, "log_summary", None)
+        spec.loader.exec_module(module)
+        odoo = module.ssh_vpn_fix("odoo", "3812", ["11.0.113.5"])
+        self.assertNotIn("ufw", odoo)
+        rules = [l for l in odoo.splitlines() if l.startswith("sudo iptables")]
+        self.assertIn("--ctstate NEW -j DROP", rules[0])
+        self.assertIn("-s 11.0.113.5 -p tcp --dport 3812 -j ACCEPT", rules[1])
+        self.assertIn("-s 100.64.0.0/10 -p tcp --dport 3812 -j ACCEPT", rules[2], "inserted last: read first")
+        self.assertIn("netfilter-persistent save", odoo)
+        self.assertNotIn("netfilter-persistent", module.ssh_vpn_fix("yuno", "22", []))
+        self.assertIn("sudo ufw deny 2222/tcp", module.ssh_vpn_fix("bbb", "2222", []))
+
+
 if __name__ == "__main__":
     unittest.main()

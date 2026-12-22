@@ -11,6 +11,9 @@
 # collect-daily-to-send.sh - run on the Proxmox host (root). ONE file to send every day for the analysis of the servers:
 #   DEST/collect-daily-to-send.HOST.AAAA-MM-JJ.tar   (mode 600, a suffix -2, -3... when the day has one)
 # What it holds:
+#   status.txt          status of each program: those of RUN_1, RUN_2... with their exit code, the timers of each machine, the files that they must
+#                       have written, and the archives of this file: [OK], [ATTN] or [FAIL]
+#   programs/           output of each program of RUN_1, RUN_2...
 #   README.txt          what is inside, and the question to ask with the file
 #   MANIFEST.txt        host, period, versions, what is missing, then size and SHA-256 of every file
 #   changes.txt         what changed since the previous file: accounts, open ports, firewall, SSH, certificates, addresses, Docker (without the bans)
@@ -19,15 +22,18 @@
 #   state/GUEST/        firewall, ports, accounts, certificates, disks of each machine, ready to read
 #   host/               overview of pve-watch.py, health of host-perf-audit.py, storages, pools, warnings of the journal, configuration of Proxmox
 #                       (firewall, guests, storages, jobs; passwords and tokens masked), last report of pve-security-audit.py
-# It only reads: nothing is changed in the guests. Real addresses, names and e-mails are in the file: send it to someone you trust only.
+# RUN_1, RUN_2... (configuration only): programs of the suite run first, one after the other, so that their logs are complete in the file of the day.
+# The collection itself only reads: nothing is changed in the guests, except by the programs of RUN_N (--apply-security...). Real addresses, names and e-mails are in the file: send it to someone you trust only.
 #
+# First run on a terminal: a few questions (Enter = the value suggested), then the configuration file is written; --setup asks them again.
 # Configuration: /etc/default/app-default.conf (LANGUAGE, VERBOSE only), /etc/default/collect-daily-to-send.conf, ~/.app-default.conf, then
 # ~/.collect-daily-to-send.conf (the last one wins; -c FILE: that file ALONE; the command line wins). Keys: DAYS=2 (period of the reports),
-# DEST= (folder), KEEP=7 (files kept), LANGUAGE, LOG_DAYS=3 (raw logs), THEME, TIMER_TIME=06:00, VERBOSE.
+# DEST= (folder), KEEP=7 (files kept), LANGUAGE, LOG_DAYS=3 (raw logs), RUN_1 to RUN_20 (programs run first), RUN_TIMEOUT=120 (minutes, each),
+# SEND_USER= (account that takes the file: read access by ACL), THEME, TIMER_TIME=06:30, VERBOSE.
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.20261222.140038"
+readonly SCRIPT_VERSION="1.2.20261222.151253"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -41,15 +47,17 @@ TOOLS_DIR="${COLLECT_DAILY_TOOLS:-$SCRIPT_DIR}"
 PVE_DIR="${PVE_TOOLS_PVE_DIR:-/etc/pve}"
 AUDIT_REPORTS="${COLLECT_DAILY_AUDIT_REPORTS:-/var/log/pve-security-audit}"
 
-DAYS=2; LOG_DAYS=3; KEEP=7; DEST=""; TIMER_TIME="06:00"; VERBOSE=0
+DAYS=2; LOG_DAYS=3; KEEP=7; DEST=""; TIMER_TIME="06:30"; VERBOSE=0
+RUN_TIMEOUT=120; SEND_USER=""; DO_RUN=1
+declare -A RUNS=()          # RUN_1... of the configuration: number -> command
 LANGUE=""; LANGUE_CONFIG=""; LANGUE_CLI=""; CONFIG_EXPLICITE=""
 CONF_LUES=()
 MANQUES=()                 # what could not be collected, shown at the end and written in MANIFEST.txt
 
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
-    C_OK=$'\e[32m'; C_WARN=$'\e[33m'; C_OPT=$'\e[1;36m'; C_RESET=$'\e[0m'
+    C_FAIL=$'\e[31m'; C_OK=$'\e[32m'; C_WARN=$'\e[33m'; C_OPT=$'\e[1;36m'; C_RESET=$'\e[0m'
 else
-    C_OK=""; C_WARN=""; C_OPT=""; C_RESET=""
+    C_FAIL=""; C_OK=""; C_WARN=""; C_OPT=""; C_RESET=""
 fi
 if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
@@ -88,16 +96,19 @@ lire_config() {
                 DEST) DEST="$valeur" ;;
                 KEEP) KEEP="$valeur" ;;
                 LOG_DAYS) LOG_DAYS="$valeur" ;;
+                RUN_TIMEOUT) RUN_TIMEOUT="$valeur" ;;
+                RUN_[1-9]|RUN_1[0-9]|RUN_20) RUNS["${cle#RUN_}"]="$valeur" ;;
+                SEND_USER) SEND_USER="$valeur" ;;
                 TIMER_TIME) TIMER_TIME="$valeur" ;;
             esac
         done < "$f"
     done
 }
 
-# dest_defaut: audit/collect-daily-to-send in the home folder of the user who ran sudo.
+# dest_defaut: audit/collect-daily-to-send in the home folder of SEND_USER (by default the user who ran sudo).
 dest_defaut() {
     local h=""
-    if [[ -n "${SUDO_USER:-}" ]]; then h="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"; fi
+    if [[ -n "$SEND_USER" ]]; then h="$(getent passwd "$SEND_USER" 2>/dev/null | cut -d: -f6 || true)"; fi
     printf '%s' "${h:-${HOME:-/root}}/audit/$SCRIPT_NAME"
 }
 
@@ -121,14 +132,17 @@ aide() {
 --lang fr|en                 langue des messages et des rapports (clé LANGUAGE) @@ language of the messages and the reports (key LANGUAGE)
 --log-days N                 journaux bruts des N derniers jours, de 1 à 366 (défaut 3 ; clé LOG_DAYS) @@ raw logs of the last N days, 1 to 366 (default 3; key LOG_DAYS)
 --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis) @@ interactive menu of the common operations (dialog if installed; terminal required)
+--no-run                     ne lance pas les programmes RUN_1, RUN_2... de la configuration : collecte seulement @@ do not run the programs RUN_1, RUN_2... of the configuration: collection only
 --report-err                 rapport d'erreurs à copier-coller à la fin @@ error report to copy and paste at the end
+--send-user USER             compte qui transfère le fichier : accès en lecture par ACL (défaut : l'utilisateur de sudo ; clé SEND_USER) @@ account that transfers the file: read access by ACL (default: the user of sudo; key SEND_USER)
+--setup                      pose les questions du premier lancement, écrit le fichier de configuration, puis quitte (terminal requis) @@ ask the questions of the first run, write the configuration file, then exit (terminal required)
 --theme N                    thème de couleurs, de 0 à 4 : 0 couleurs du terminal (défaut ; clé THEME) @@ color theme, 0 to 4: 0 terminal colors (default; key THEME)
 --uninstall-timer            retire le minuteur systemd (root) @@ remove the systemd timer (root)
 -v, --verbose                affiche chaque commande lancée (clé VERBOSE) @@ show each command run (key VERBOSE)
 --version                    affiche la version et quitte @@ show the version and exit
 EOF
     printf '\n%s\n' "$(t "Configuration lue : /etc/default/collect-daily-to-send.conf, puis ~/.collect-daily-to-send.conf (le dernier l'emporte)." "Configuration read: /etc/default/collect-daily-to-send.conf, then ~/.collect-daily-to-send.conf (the last one wins).")" \
-        "$(t "Codes de sortie : 0 complet ; 1 fichier créé mais incomplet, ou échec ; 2 usage." "Exit codes: 0 complete; 1 file created but incomplete, or failure; 2 usage.")"
+        "$(t "Codes de sortie : 0 complet ; 1 fichier créé mais incomplet, ou un programme en échec ; 2 usage." "Exit codes: 0 complete; 1 file created but incomplete, or a program failed; 2 usage.")"
 }
 
 afficher_changelog() {
@@ -142,11 +156,10 @@ entier() { [[ "$1" =~ ^[0-9]{1,3}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 366 )); }
 installer_minuteur() {
     if (( EUID != 0 )) && [[ -z "${NGINX_TOOLS_SYSTEMD_DIR:-}" ]]; then printf '%s\n' "[ATTN] $(t "le minuteur demande root" "the timer needs root")" >&2; return 1; fi
     mkdir -p "$SYSTEMD_DIR"
-    # SUDO_USER: the file belongs to the person who installs the timer, as with a run by hand
     { printf '%s\n' "[Unit]" "Description=One file a day to send for the analysis of the servers" "Wants=network-online.target" "After=network-online.target" "" \
         "[Service]" "Type=oneshot" "Nice=10" "IOSchedulingClass=idle" "TimeoutStartSec=infinity"
-      if [[ -n "${SUDO_USER:-}" ]]; then printf 'Environment=SUDO_USER=%s\n' "$SUDO_USER"; fi
-      printf 'ExecStart=%s --dest "%s"\n' "$SCRIPT_DIR/$SCRIPT_NAME.sh" "$DEST"; } > "$SYSTEMD_DIR/$SCRIPT_NAME.service"
+      # the user of sudo at the installation is given to the run, which has none
+      printf 'ExecStart=%s --dest "%s"%s\n' "$SCRIPT_DIR/$SCRIPT_NAME.sh" "$DEST" "${SEND_USER:+ --send-user $SEND_USER}"; } > "$SYSTEMD_DIR/$SCRIPT_NAME.service"
     printf '%s\n' "[Unit]" "Description=$SCRIPT_NAME every day at $TIMER_TIME" "" "[Timer]" "OnCalendar=*-*-* $TIMER_TIME:00" "Persistent=true" "" \
         "[Install]" "WantedBy=timers.target" > "$SYSTEMD_DIR/$SCRIPT_NAME.timer"
     if [[ -z "${NGINX_TOOLS_SYSTEMD_DIR:-}" ]]; then systemctl daemon-reload && systemctl enable --now "$SCRIPT_NAME.timer" || return 1; fi
@@ -171,6 +184,314 @@ releve() {
     printf '\n' >> "$fichier"
     if (( rc == 124 )); then manque "host/${fichier##*/} : $* : $(t "arrêtée après $delai s" "stopped after $delai s")"; fi
     return 0                  # another exit code is a result (pve-watch.py: 1 or 2 when it finds a problem)
+}
+
+# ---------------------------------------------------------------------------------------------------- first run: the questions
+# demander QUESTION DEFAULT: the answer read on the terminal in REPONSE; Enter gives DEFAULT. No answer (closed terminal): nothing is written.
+demander() {
+    REPONSE=""
+    if ! read -r -p "  $1 [${2:-$(t "aucun" "none")}] : " REPONSE </dev/tty 2>/dev/tty; then
+        printf '\n%s\n' "$(t "Interrompu : rien n'a été écrit." "Interrupted: nothing was written.")" >&2; exit 2
+    fi
+    REPONSE="${REPONSE#"${REPONSE%%[![:space:]]*}"}"; REPONSE="${REPONSE%"${REPONSE##*[![:space:]]}"}"
+    REPONSE="${REPONSE:-$2}"
+}
+# oui QUESTION yes|no: 0 for yes.
+oui() {
+    while :; do
+        demander "$1" "$(if [[ "$2" == yes ]]; then t "oui" "yes"; else t "non" "no"; fi)"
+        case "${REPONSE,,}" in o|oui|y|yes) return 0 ;; n|non|no) return 1 ;; esac
+        printf '  %s\n' "$(t "répondre oui ou non" "answer yes or no")"
+    done
+}
+demander_nombre() {
+    while :; do
+        demander "$1" "$2"
+        if entier "$REPONSE"; then REPONSE="$((10#$REPONSE))"; return 0; fi
+        printf '  %s\n' "$(t "nombre de 1 à 366 attendu" "number from 1 to 366 expected")"
+    done
+}
+
+compte_valide() { [[ "$1" =~ ^[a-z_][a-z0-9_-]*$ ]] && getent passwd "$1" >/dev/null; }
+
+# compte_propose: the user of sudo, otherwise the first person of the group sudo, otherwise the first account of a person.
+compte_propose() {
+    local u
+    if [[ -n "$SEND_USER" ]]; then printf '%s' "$SEND_USER"; return 0; fi
+    if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]]; then printf '%s' "$SUDO_USER"; return 0; fi
+    while IFS= read -r u; do
+        if [[ -n "$u" ]] && compte_valide "$u" && (( $(id -u "$u") >= 1000 )); then printf '%s' "$u"; return 0; fi
+    done < <(getent group sudo 2>/dev/null | cut -d: -f4 | tr ',' '\n')
+    getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ {printf "%s", $1; exit}' || true
+}
+
+# conteneur_propose: the container already set for the HTML pages, otherwise the running Odoo container that is not a development one.
+conteneur_propose() {
+    local n
+    n="$(sed -nE 's/^[[:space:]]*HTML_ODOO_LXC=[[:space:]"]*([0-9]+).*/\1/p' "$ETC_DEFAULT/pve-security-audit.conf" "$ETC_DEFAULT/$SCRIPT_COLLECTE.conf" 2>/dev/null | head -n 1 || true)"
+    if [[ -z "$n" ]] && command -v pct >/dev/null 2>&1; then
+        n="$(pct list 2>/dev/null | awk 'NR > 1 && $2 == "running" && tolower($NF) ~ /odoo/ && tolower($NF) !~ /dev|test/ {print $1; exit}' || true)"
+    fi
+    printf '%s' "$n"
+}
+
+# regler FILE KEY VALUE: the key in the file: its line is replaced, active or commented, otherwise added at the end.
+regler() {
+    CLE="$2" VALEUR="$3" awk 'BEGIN {k = ENVIRON["CLE"]; v = ENVIRON["VALEUR"]}
+        {l[NR] = $0; if (index($0, k "=") == 1) actif = NR; else if (index($0, "#" k "=") == 1 && !modele) modele = NR}
+        END {n = actif ? actif : modele; for (i = 1; i <= NR; i++) print (i == n) ? k "=" v : l[i]; if (!n) print k "=" v}' "$1" > "$1.new" && cat "$1.new" > "$1"
+    rm -f "${1:?}.new"
+}
+
+# configurer: the questions, a summary, then the configuration file. An existing file is copied first to FILE.bak-DATE; its other keys are kept.
+FAIRE_MINUTEUR=0
+configurer() {
+    local cible modele tmp n numero="" audit="" lxc="" securite=yes mises=yes page heure dest_defaut_actuel
+    if (( EUID == 0 )) || [[ -n "${NGINX_TOOLS_ETC_DEFAULT:-}" ]]; then cible="$ETC_DEFAULT/$SCRIPT_NAME.conf"; else cible="${HOME:-/root}/.$SCRIPT_NAME.conf"; fi
+    printf '\n%s\n' "$(t "Configuration de $SCRIPT_NAME.sh (Entrée = valeur entre crochets)" "Configuration of $SCRIPT_NAME.sh (Enter = value between brackets)")"
+    if [[ -z "$LANGUE_CLI" ]]; then
+        while :; do
+            demander "$(t "Langue des messages et des rapports, fr ou en" "Language of the messages and the reports, fr or en")" "$LANGUE"
+            case "${REPONSE,,}" in fr*) LANGUE=fr; break ;; en*) LANGUE=en; break ;; esac
+        done
+    fi
+    while :; do
+        demander "$(t "Compte qui transfère le fichier (accès en lecture)" "Account that transfers the file (read access)")" "$(compte_propose)"
+        if [[ -z "$REPONSE" ]] || compte_valide "$REPONSE"; then SEND_USER="$REPONSE"; break; fi
+        printf '  %s\n' "$(t "compte inconnu sur cet hôte" "unknown account on this host") : $REPONSE"
+    done
+    dest_defaut_actuel="${DEST:-$(dest_defaut)}"
+    while :; do
+        demander "$(t "Dossier du fichier à envoyer" "Folder of the file to send")" "$dest_defaut_actuel"
+        if [[ "$REPONSE" == /?* && "$REPONSE" != *[\"\$\\%#]* ]]; then DEST="$REPONSE"; break; fi
+        printf '  %s\n' "$(t "chemin absolu attendu" "absolute path expected")"
+    done
+    while :; do
+        demander "$(t "Heure du passage quotidien, HH:MM" "Time of the daily run, HH:MM")" "$TIMER_TIME"
+        heure="$REPONSE"
+        if [[ "$heure" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then TIMER_TIME="$heure"; break; fi
+        printf '  %s\n' "$(t "HH:MM attendu, par exemple 06:30" "HH:MM expected, for instance 06:30")"
+    done
+    demander_nombre "$(t "Période des rapports, en jours" "Period of the reports, in days")" "$DAYS"; DAYS="$REPONSE"
+    demander_nombre "$(t "Journaux bruts, en jours (plus de jours : fichier plus gros)" "Raw logs, in days (more days: bigger file)")" "$LOG_DAYS"; LOG_DAYS="$REPONSE"
+    demander_nombre "$(t "Nombre de fichiers gardés" "Number of files kept")" "$KEEP"; KEEP="$REPONSE"
+
+    # the audit of the morning: the number that already runs it, otherwise the first free one
+    for n in "${!RUNS[@]}"; do if [[ "${RUNS[$n]}" == pve-security-audit.py* ]]; then numero="$n"; audit=" ${RUNS[$n]} "; fi; done
+    if [[ -z "$numero" ]]; then for ((numero = 1; numero < 20; numero++)); do [[ -n "${RUNS[$numero]:-}" ]] || break; done
+    else
+        [[ "$audit" == *" --apply-security "* ]] || securite=no
+        [[ "$audit" == *" --apply-updates "* ]] || mises=no
+    fi
+    if oui "$(t "Lancer pve-security-audit.py chaque matin avant la collecte ?" "Run pve-security-audit.py every morning before the collection?")" yes; then
+        RUNS[$numero]="pve-security-audit.py"
+        while :; do
+            demander "$(t "Conteneur LXC d'Odoo qui reçoit la page HTML (non : pas de page)" "LXC container of Odoo that receives the HTML page (no: no page)")" "$(conteneur_propose)"
+            page="${REPONSE,,}"
+            if [[ -z "$page" || "$page" == non || "$page" == no || "$page" == n ]]; then break; fi
+            if [[ "$page" =~ ^[1-9][0-9]{0,8}$ ]]; then lxc="$page"; RUNS[$numero]+=" --html-odoo --html-odoo-lxc $lxc"; break; fi
+            printf '  %s\n' "$(t "numéro de conteneur attendu, ou non" "number of a container expected, or no")"
+        done
+        printf '  %s\n' "${C_WARN}[ATTN]${C_RESET} $(t "les deux questions suivantes modifient TOUS les invités, production comprise, sans demander chaque matin" "the next two questions change ALL the guests, production included, without asking every morning")"
+        if oui "$(t "Installer chaque matin les mises à jour de sécurité ?" "Install the security updates every morning?")" "$securite"; then
+            RUNS[$numero]+=" --apply-security"
+            if oui "$(t "Installer aussi les autres mises à jour (sans redémarrage) ?" "Install the other updates too (without a reboot)?")" "$mises"; then RUNS[$numero]+=" --apply-updates"; fi
+        fi
+    else
+        RUNS[$numero]=""
+    fi
+
+    printf '\n%s\n' "$(t "Ce qui sera écrit dans" "What will be written in") $cible :"
+    printf '    %s\n' "LANGUAGE=$LANGUE" "SEND_USER=$SEND_USER" "DEST=$DEST" "TIMER_TIME=$TIMER_TIME" "DAYS=$DAYS" "LOG_DAYS=$LOG_DAYS" "KEEP=$KEEP" "RUN_$numero=${RUNS[$numero]}"
+    if ! oui "$(t "Écrire ce fichier ?" "Write this file?")" yes; then printf '%s\n' "$(t "Rien n'a été écrit." "Nothing was written.")"; exit 0; fi
+
+    mkdir -p "$(dirname "$cible")"
+    tmp="$(mktemp)"
+    modele="$SCRIPT_DIR/doc/$LANGUE/$SCRIPT_NAME.conf.example"
+    if [[ -s "$cible" ]]; then cat "$cible" > "$tmp"; cp -p "$cible" "$cible.bak-$(date +%Y%m%d-%H%M%S)"
+    elif [[ -r "$modele" ]]; then cat "$modele" > "$tmp"; fi
+    regler "$tmp" LANGUAGE "$LANGUE"; regler "$tmp" SEND_USER "$SEND_USER"; regler "$tmp" DEST "$DEST"; regler "$tmp" TIMER_TIME "$TIMER_TIME"
+    regler "$tmp" DAYS "$DAYS"; regler "$tmp" LOG_DAYS "$LOG_DAYS"; regler "$tmp" KEEP "$KEEP"; regler "$tmp" "RUN_$numero" "${RUNS[$numero]}"
+    if ! cat "$tmp" > "$cible"; then rm -f "${tmp:?}"; usage_erreur "$(t "fichier non écrit" "file not written") : $cible"; fi
+    rm -f "${tmp:?}"
+    chmod 0644 "$cible"
+    ok "$(t "configuration écrite" "configuration written") : $cible"
+    if [[ " ${CONF_LUES[*]:-} " != *" $cible "* ]]; then CONF_LUES+=("$cible"); fi
+    if [[ -z "${RUNS[$numero]}" ]]; then unset "RUNS[$numero]"; fi
+    if [[ -n "$lxc" && ! -s "${COLLECT_DAILY_HTML_PASSWORD:-/etc/pve-security-audit/html-odoo.password}" ]]; then
+        printf '%s\n' "${C_WARN}[ATTN]${C_RESET} $(t "les pages HTML demandent un mot de passe, à créer une fois" "the HTML pages need a password, to create once") : pve-security-audit.py --html-odoo-password"
+    fi
+
+    if [[ "$ACTION" != installer ]] && oui "$(t "Créer le fichier automatiquement chaque jour à $TIMER_TIME (minuteur systemd) ?" "Create the file automatically every day at $TIMER_TIME (systemd timer)?")" yes; then FAIRE_MINUTEUR=1; fi
+    if [[ "$ACTION" == collecter ]]; then
+        if ! oui "$(t "Lancer une première collecte maintenant (environ 20 minutes) ?" "Run a first collection now (about 20 minutes)?")" yes; then ACTION=fini
+        elif (( DO_RUN == 1 && ${#RUNS[@]} > 0 )) && ! oui "$(t "Lancer AUSSI maintenant les programmes du matin (mises à jour comprises) ?" "ALSO run the programs of the morning now (updates included)?")" no; then DO_RUN=0; fi
+    fi
+    echo
+}
+
+# premier_lancement: 0 when no configuration file of this program exists (system or user), on a terminal, for a run that collects or installs.
+premier_lancement() {
+    [[ "$ACTION" == collecter || "$ACTION" == installer ]] || return 1
+    [[ -z "$CONFIG_EXPLICITE" && -z "${COLLECT_NO_PROMPT:-}" && "${NGINX_TOOLS_CONFIG_CREER:-}" != 0 ]] || return 1
+    [[ ! -e "$ETC_DEFAULT/$SCRIPT_NAME.conf" && ! -e "${HOME:-/root}/.$SCRIPT_NAME.conf" ]] || return 1
+    terminal
+}
+terminal() { [[ -t 0 && -t 1 ]] && { : </dev/tty; } 2>/dev/null; }
+
+# statut LEVEL MACHINE NAME TEXT: one line of status.txt (ok, attn, fail, info), shown in color; the failures count in the exit code.
+ECHECS=0; ATTENTIONS=0
+statut() {
+    local etiquette couleur="" ligne
+    case "$1" in
+        ok) etiquette="[OK]  "; couleur="$C_OK" ;;
+        attn) etiquette="[ATTN]"; couleur="$C_WARN"; ATTENTIONS=$((ATTENTIONS + 1)) ;;
+        fail) etiquette="[FAIL]"; couleur="$C_FAIL"; ECHECS=$((ECHECS + 1)) ;;
+        *) etiquette="[i]   " ;;
+    esac
+    printf -v ligne '%-16s %-30s %s' "$2" "$3" "$4"
+    printf '%s %s\n' "$etiquette" "$ligne" >> "$OUT/status.txt"
+    printf '  %s%s%s %s\n' "$couleur" "$etiquette" "${couleur:+$C_RESET}" "$ligne"
+}
+titre_statut() { printf '\n%s\n' "$1" >> "$OUT/status.txt"; printf '%s\n' "$1"; }
+
+# verifier_runs: only programs of the suite, with plain arguments; they are started without a shell.
+verifier_runs() {
+    local n
+    for n in "${!RUNS[@]}"; do
+        [[ "${RUNS[$n]}" =~ ^[a-z0-9-]+\.(py|sh)([[:space:]]+[A-Za-z0-9=._:/,@+-]+)*$ && "${RUNS[$n]%% *}" != "$SCRIPT_NAME.sh" ]] \
+            || usage_erreur "RUN_$n : $(t "programme de la suite et options simples attendus, reçu" "program of the suite and plain options expected, got") ${RUNS[$n]}"
+    done
+}
+
+# lancer_programmes: RUN_1, RUN_2... in order; output in programs/NN-NAME.log, then status: exit code, warnings, files written.
+lancer_programmes() {
+    local n nom journal debut fin code niveau texte avertissements lxc f
+    local -a mots
+    (( DO_RUN == 1 && ${#RUNS[@]} > 0 )) || return 0
+    mkdir -p "$OUT/programs"
+    titre_statut "$(t "Programmes lancés avant la collecte (RUN_1, RUN_2...)" "Programs run before the collection (RUN_1, RUN_2...)")"
+    while IFS= read -r n; do
+        read -ra mots <<< "${RUNS[$n]}"
+        nom="${mots[0]}"
+        printf -v journal '%s/programs/%02d-%s.log' "$OUT" "$n" "${nom%.*}"
+        if [[ ! -f "$TOOLS_DIR/$nom" ]]; then statut fail "$HOTE" "$nom" "$(t "programme absent de" "program missing in") $TOOLS_DIR"; continue; fi
+        printf '%s\n' "    $(date +%H:%M) $nom ${mots[*]:1}"
+        debut="$(date +%s)"; code=0
+        printf '%s\n' "$ ${mots[*]}" "# $(date '+%Y-%m-%d %H:%M:%S %Z')" > "$journal"
+        if [[ "$nom" == *.py ]]; then mots=(python3 "$TOOLS_DIR/$nom" "${mots[@]:1}"); else mots=(bash "$TOOLS_DIR/$nom" "${mots[@]:1}"); fi
+        NO_COLOR=1 COLLECT_NO_PROMPT=1 timeout -k 60 "${RUN_TIMEOUT}m" "${mots[@]}" </dev/null >> "$journal" 2>&1 9>&- || code=$?
+        fin="$(date +%s)"
+        printf '%s\n' "# $(date '+%Y-%m-%d %H:%M:%S %Z') exit code $code" >> "$journal"
+        # exit code 1 of the programs of the suite: it ran, and found something to look at
+        case "$code" in
+            0) niveau=ok; texte="$(t "terminé" "done")" ;;
+            1) niveau=attn; texte="$(t "terminé, quelque chose à regarder" "done, something to look at")" ;;
+            124|137) niveau=fail; texte="$(t "arrêté après $RUN_TIMEOUT min" "stopped after $RUN_TIMEOUT min")" ;;
+            *) niveau=fail; texte="$(t "en échec" "failed")" ;;
+        esac
+        avertissements="$(grep -cE '^(WARNING|ATTENTION|AVERTISSEMENT)' "$journal" || true)"
+        if (( avertissements > 0 )); then
+            if [[ "$niveau" == ok ]]; then niveau=attn; fi
+            texte+=", $avertissements $(t "avertissement(s)" "warning(s)")"
+        fi
+        statut "$niveau" "$HOTE" "$nom" "code $code, $(( (fin - debut + 59) / 60 )) min, $texte : programs/${journal##*/}"
+        if [[ "$nom" == pve-security-audit.py && " ${RUNS[$n]} " != *" --no-report "* ]]; then
+            f="$(find "$AUDIT_REPORTS" -maxdepth 1 -type f -name 'pve-security-audit-2*.txt' -size +0 -newermt "@$((debut - 1))" 2>/dev/null | sort | tail -n 1 || true)"
+            if [[ -n "$f" ]]; then statut ok "$HOTE" "  $(t "rapport" "report")" "$f"
+            else statut fail "$HOTE" "  $(t "rapport" "report")" "$(t "aucun rapport écrit dans" "no report written in") $AUDIT_REPORTS"; fi
+            lxc=""
+            if [[ " ${RUNS[$n]} " =~ \ --html-odoo-lxc[=\ ]([0-9]+)\  ]]; then lxc="${BASH_REMATCH[1]}"; fi
+            if [[ -n "$lxc" ]]; then
+                f="$(pct exec "$lxc" -- find /var/lib/pve-security-audit-report -type f -name '*.html' -size +0 -newermt "@$((debut - 1))" </dev/null 2>/dev/null | sort | tail -n 1 || true)"
+                if [[ -n "$f" ]]; then statut ok "LXC $lxc" "  $(t "page HTML d'Odoo" "HTML page of Odoo")" "$f"
+                else statut fail "LXC $lxc" "  $(t "page HTML d'Odoo" "HTML page of Odoo")" "$(t "aucune page écrite, voir le journal du programme" "no page written, see the log of the program")"; fi
+            fi
+        fi
+    done < <(printf '%s\n' "${!RUNS[@]}" | sort -n)
+}
+
+quand() { if (( ${1:-0} > 0 )); then date -d "@$1" '+%Y-%m-%d %H:%M'; else t "jamais" "never"; fi; }
+
+# statut_machines: the timers and the files of programs.txt of each machine (written by the snapshot of collect-all-advise.sh).
+statut_machines() {
+    local d nom genre x a b c r code fin etat maxi maintenant installees="" p
+    maintenant="$(date +%s)"
+    titre_statut "$(t "Minuteries et fichiers de chaque machine" "Timers and files of each machine")"
+    for d in "$OUT"/state/*/; do
+        [[ -d "$d" ]] || continue
+        nom="$(basename "$d")"
+        if [[ ! -s "$d/programs.txt" ]]; then statut attn "$nom" "programs.txt" "$(t "aucune minuterie ni fichier relevé" "no timer or file reported")"; continue; fi
+        # tabs become a character that is not a blank: read would merge the empty fields
+        while IFS=$'\x1f' read -r genre x a b c r code fin etat; do
+            if [[ "$genre" == timer ]]; then
+                if [[ "$nom" == "$HOTE" ]]; then installees+=" $x "; fi
+                case "$x" in *-hourly|pve-watch|host-perf-audit-health) maxi=3 ;; apt-daily-upgrade) maxi=50 ;; *) maxi=26 ;; esac
+                if [[ "$a" != active ]]; then statut fail "$nom" "$x.timer" "$(t "arrêtée" "stopped") ($a, $b)"
+                elif (( ${c:-0} == 0 )); then statut attn "$nom" "$x.timer" "$(t "pas encore lancée depuis le démarrage ou l'installation" "not started yet since the boot or the installation")"
+                elif (( maintenant - c > maxi * 3600 )); then statut attn "$nom" "$x.timer" "$(t "dernier lancement trop ancien" "last start too old") : $(quand "$c")"
+                elif [[ "$etat" == activating ]]; then statut info "$nom" "$x.timer" "$(quand "$c") $(t "en cours" "running")"
+                elif [[ "$r" == success && "${code:-0}" == 0 ]]; then statut ok "$nom" "$x.timer" "$(quand "$c") code 0"
+                elif [[ "$code" == 1 ]]; then statut attn "$nom" "$x.timer" "$(quand "$c") code 1 : $(t "échec, ou quelque chose à regarder" "failure, or something to look at")"
+                else statut fail "$nom" "$x.timer" "$(quand "$c") code ${code:-?} (${r:-?})"; fi
+            elif [[ "$genre" == file ]]; then
+                # fields: label, path, date, bytes
+                if (( ${c:-0} == 0 )); then statut fail "$nom" "$x" "$(t "fichier vide" "empty file") : $a"
+                elif (( maintenant - ${b:-0} > 26 * 3600 )); then statut attn "$nom" "$x" "$(t "pas écrit depuis le" "not written since") $(quand "$b") : $a"
+                else statut ok "$nom" "$x" "$(quand "$b") $a"; fi
+            fi
+        done < <(tr '\t' '\037' < "$d/programs.txt")
+    done
+    for p in "pve-watch:pve-watch.py" "host-perf-audit-health:host-perf-audit.py" "$SCRIPT_NAME:$SCRIPT_NAME.sh"; do
+        if [[ "$installees" != *" ${p%%:*} "* ]]; then statut info "$HOTE" "${p%%:*}.timer" "$(t "non installée" "not installed") : ${p#*:} --install-timer"; fi
+    done
+    for p in "${RUNS[@]}"; do
+        if (( DO_RUN == 1 )) && grep -qF "${p%% *}" "$OUT/state/$HOTE/crontabs.txt" 2>/dev/null; then
+            statut attn "$HOTE" "${p%% *}" "$(t "aussi dans un crontab de l'hôte : il est lancé deux fois" "also in a crontab of the host: it runs twice")"
+        fi
+    done
+}
+
+# statut_archives: every archive is read to its end; every running container has its state.
+statut_archives() {
+    local f id etat nom
+    titre_statut "$(t "Fichiers de cette collecte" "Files of this collection")"
+    for f in "$OUT"/archives/*.tar.xz; do
+        [[ -f "$f" ]] || continue
+        if xz -t "$f" 2>/dev/null; then statut ok "$HOTE" "archive" "${f##*/} ($(du -h "$f" | cut -f1))"; else statut fail "$HOTE" "archive" "${f##*/} : $(t "illisible" "unreadable")"; fi
+    done
+    for f in "${MANQUES[@]}"; do statut fail "$HOTE" "$(t "manque" "missing")" "$f"; done
+    if command -v pct >/dev/null 2>&1; then
+        while read -r id etat nom; do
+            [[ "$etat" == running && ! -d "$OUT/state/$id-$nom" ]] || continue
+            statut fail "$id-$nom" "state" "$(t "conteneur en marche sans état collecté" "running container without a collected state")"
+        done < <(pct list 2>/dev/null | awk 'NR > 1 {print $1, $2, $NF}')
+    fi
+}
+
+# donner_acces FILE: SEND_USER may read the file and list its folder, by ACL (the file keeps root as owner). Checked as this user at the end.
+donner_acces() {
+    local fichier="$1" d
+    [[ -n "$SEND_USER" && "$SEND_USER" != root ]] || return 0
+    if ! command -v setfacl >/dev/null 2>&1; then
+        manque "$(t "setfacl absent : apt-get install acl ; le fichier est donné à $SEND_USER" "setfacl missing: apt-get install acl; the file is given to $SEND_USER")"
+        chown "$SEND_USER:" "$DEST" "$fichier" 2>/dev/null || true
+    else
+        # after chmod: the mode of the group is the mask of the ACL
+        setfacl -m "u:$SEND_USER:r-x" "$DEST" 2>/dev/null || true
+        setfacl -m "u:$SEND_USER:r--" "$fichier" 2>/dev/null || true
+        d="$(dirname "$DEST")"
+        while [[ "$d" != / && "$d" != . ]]; do
+            # only the right to go through, only where it is missing, and never on /root
+            if [[ "$d" != /root ]] && ! runuser -u "$SEND_USER" -- test -x "$d" 2>/dev/null; then setfacl -m "u:$SEND_USER:--x" "$d" 2>/dev/null || true; fi
+            d="$(dirname "$d")"
+        done
+    fi
+    if runuser -u "$SEND_USER" -- test -r "$fichier" 2>/dev/null; then
+        ok "$(t "lisible par" "readable by") $SEND_USER"
+    else
+        manque "$(t "$SEND_USER ne peut pas lire le fichier : choisir un autre dossier (DEST), hors de /root" "$SEND_USER cannot read the file: choose another folder (DEST), outside /root") : $DEST"
+    fi
 }
 
 # masquer: hides the value of the passwords, secrets, tokens and private keys of a configuration file.
@@ -224,8 +545,9 @@ normaliser() {
             | grep -vE -- '-s [0-9a-fA-F.:/]+ .*-j (DROP|REJECT)|: -A f2b-|addr [0-9a-fA-F.:/]+ .*(drop|reject)|PVESIG' \
             | sed -E 's/ \[[0-9]+:[0-9]+\]//; s/counter packets [0-9]+ bytes [0-9]+ ?//' ;;
         app-accounts.txt) awk -F'|' 'NF >= 6 {print $1 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7}' "$1" ;;
+        programs.txt) awk -F'\t' '$1 == "timer" {print $2 ".timer", $3, $4}' "$1" ;;
         docker.txt) awk '{print $1, $2}' "$1" ;;
-        certificates.txt|sshd.txt|addresses.txt) cat "$1" ;;
+        certificates.txt|crontabs.txt|sshd.txt|addresses.txt) cat "$1" ;;
     esac | sort -u || true
 }
 
@@ -270,7 +592,9 @@ Question à poser avec ce fichier :
   Analyse la collecte du jour : attaques, bannissements, nouveaux comptes, erreurs, et ce que je dois corriger, par ordre d'urgence.
 
 À lire dans cet ordre :
+  status.txt       statut de chaque programme, minuterie et fichier attendu : [OK], [ATTN] ou [FAIL]
   MANIFEST.txt     période, versions, et ce qui manque
+  programs/        sortie des programmes lancés avant la collecte
   changes.txt      ce qui a changé depuis le fichier précédent (comptes, ports, pare-feu, SSH, certificats)
   host/            vue d'ensemble (pve-watch.txt), santé des disques, stockages, configuration de Proxmox
   state/MACHINE/   pare-feu, ports, comptes, certificats et disques de chaque machine
@@ -284,7 +608,9 @@ Question to ask with this file:
   Analyse the collection of the day: attacks, bans, new accounts, errors, and what I have to fix, by order of urgency.
 
 To read in this order:
+  status.txt       status of each program, timer and expected file: [OK], [ATTN] or [FAIL]
   MANIFEST.txt     period, versions, and what is missing
+  programs/        output of the programs run before the collection
   changes.txt      what changed since the previous file (accounts, ports, firewall, SSH, certificates)
   host/            overview (pve-watch.txt), health of the disks, storages, configuration of Proxmox
   state/MACHINE/   firewall, ports, accounts, certificates and disks of each machine
@@ -323,6 +649,9 @@ collecter() {
     OUT="$STAGE/$base"
     mkdir -p "$OUT/archives" "$OUT/host" "$OUT/state"
 
+    printf '%s\n' "$SCRIPT_NAME.sh $SCRIPT_VERSION - $HOTE - $(date '+%Y-%m-%d %H:%M')" > "$OUT/status.txt"
+    lancer_programmes
+
     printf '%s\n' "$(t "1/4 Collecte des machines (collect-all-advise.sh, plusieurs minutes)..." "1/4 Collection of the machines (collect-all-advise.sh, several minutes)...")"
     # the folder of the archives is moved to the stage: the archives kept on the host by collect-all-advise.sh itself are not touched
     if (( VERBOSE )); then printf '+ %s\n' "$COLLECTOR --days $DAYS --log-days $LOG_DAYS --dest $STAGE/reports --lxc-logs --vm-logs --sqli-evidence --no-offsite-copy --lang $LANGUE" >&2; fi
@@ -360,6 +689,9 @@ collecter() {
     etats
     if ! compgen -G "$OUT/state/*" >/dev/null; then manque "$(t "aucun état de machine dans les archives (pare-feu, ports, comptes)" "no state of a machine in the archives (firewall, ports, accounts)")"; fi
     changements
+    statut_machines
+    statut_archives
+    printf '\n%s\n' "$(t "Total : $ECHECS en échec, $ATTENTIONS à regarder" "Total: $ECHECS failed, $ATTENTIONS to look at")" >> "$OUT/status.txt"
 
     printf '%s\n' "$(t "4/4 Création du fichier..." "4/4 Creation of the file...")"
     lisezmoi
@@ -372,7 +704,7 @@ collecter() {
         return 1
     fi
     chmod 0600 "$fichier"
-    if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]]; then chown "$SUDO_USER:" "$DEST" "$fichier" 2>/dev/null || true; fi
+    donner_acces "$fichier"
     rm -rf "${STATE_DIR:?}/previous"
     mv "$STAGE/etat" "$STATE_DIR/previous"
     # only the files of this program and of this host, the oldest first
@@ -383,7 +715,8 @@ collecter() {
     echo
     ok "$(t "fichier à envoyer" "file to send") : $fichier ($(du -h "$fichier" | cut -f1))"
     printf '%s\n' "       $(t "changements depuis la dernière fois" "changes since the last time") : $(grep -c '^== ' "$OUT/changes.txt" || true)"
-    (( ${#MANQUES[@]} == 0 )) || return 1
+    printf '%s\n' "       $(t "programmes et fichiers : $ECHECS en échec, $ATTENTIONS à regarder (status.txt)" "programs and files: $ECHECS failed, $ATTENTIONS to look at (status.txt)")"
+    (( ${#MANQUES[@]} == 0 && ECHECS == 0 )) || return 1
 }
 
 # ------------------------------------------------------------------------------------------------------------------------ main
@@ -414,7 +747,9 @@ lire_config
 case "${LANGUE_CLI:-${NGINX_TOOLS_LANG:-${LANGUE_CONFIG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}}}}}" in en*|EN*) LANGUE=en ;; *) LANGUE=fr ;; esac
 # shellcheck disable=SC2034  # read by apps/_menu.sh
 MENU_ENTREES=("|Créer le fichier du jour|Create the file of the day|0"
+              "--no-run|Créer le fichier sans lancer les programmes RUN_1, RUN_2...|Create the file without running the programs RUN_1, RUN_2...|0"
               "--days 7 --log-days 8|Créer un fichier de 7 jours|Create a file of 7 days|0"
+              "--setup|Refaire la configuration (questions)|Configure again (questions)|0"
               "--install-timer|Créer le fichier automatiquement chaque jour|Create the file automatically every day|1")
 if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
@@ -425,7 +760,7 @@ fi
 ACTION=collecter
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --days|--dest|--keep|--lang|--log-days|--theme|-c|--config)
+        --days|--dest|--keep|--lang|--log-days|--send-user|--theme|-c|--config)
             [[ $# -ge 2 ]] || usage_erreur "$(t "valeur attendue après" "value expected after") $1" ;;
     esac
     case "$1" in
@@ -442,6 +777,10 @@ while [[ $# -gt 0 ]]; do
         --keep=*) KEEP="${1#*=}"; shift ;;
         --log-days) LOG_DAYS="$2"; shift 2 ;;
         --log-days=*) LOG_DAYS="${1#*=}"; shift ;;
+        --no-run) DO_RUN=0; shift ;;
+        --setup) ACTION=configurer; shift ;;
+        --send-user) SEND_USER="$2"; shift 2 ;;
+        --send-user=*) SEND_USER="${1#*=}"; shift ;;
         --report-err) shift ;;                      # read before (apps/_rapport.sh)
         --uninstall-timer) ACTION=desinstaller; shift ;;
         -v|--verbose) VERBOSE=1; shift ;;
@@ -458,6 +797,18 @@ for cle in DAYS KEEP LOG_DAYS; do
     entier "${!cle}" || usage_erreur "$cle : $(t "nombre de 1 à 366 attendu, reçu" "number from 1 to 366 expected, got") ${!cle}"
     printf -v "$cle" '%d' "$((10#${!cle}))"
 done
+[[ "$RUN_TIMEOUT" =~ ^[1-9][0-9]{0,3}$ ]] || usage_erreur "RUN_TIMEOUT : $(t "minutes attendues, reçu" "minutes expected, got") $RUN_TIMEOUT"
+if (( EUID != 0 )) && [[ "$ACTION" == collecter || "$ACTION" == configurer ]] && [[ -z "${COLLECT_DAILY_COLLECTOR:-}" ]]; then usage_erreur "$(t "root est nécessaire" "root is needed") : sudo $SCRIPT_NAME.sh"; fi
+if [[ "$ACTION" == configurer ]]; then
+    terminal || usage_erreur "$(t "--setup demande un terminal" "--setup needs a terminal")"
+    configurer
+    ACTION=fini
+elif premier_lancement; then
+    configurer
+fi
+verifier_runs
+SEND_USER="${SEND_USER:-${SUDO_USER:-}}"
+if [[ -n "$SEND_USER" ]] && ! { [[ "$SEND_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] && getent passwd "$SEND_USER" >/dev/null; }; then usage_erreur "SEND_USER : $(t "compte inconnu sur cet hôte" "unknown account on this host") : $SEND_USER"; fi
 [[ "$TIMER_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || usage_erreur "TIMER_TIME : $(t "HH:MM attendu, reçu" "HH:MM expected, got") $TIMER_TIME"
 DEST="${DEST:-$(dest_defaut)}"
 [[ "$DEST" == /?* && "$DEST" != *[\"\$\\%]* ]] || usage_erreur "DEST : $(t "chemin absolu attendu, reçu" "absolute path expected, got") $DEST"
@@ -467,14 +818,16 @@ else
     printf '%s\n' "$(t "Configuration lue : aucune (valeurs par défaut)" "Configuration read: none (default values)")"
 fi
 printf '%s\n' "  $(t "Options : rapports $DAYS jour(s), journaux $LOG_DAYS jour(s), $KEEP fichier(s) gardé(s), dossier $DEST" "Options: reports $DAYS day(s), logs $LOG_DAYS day(s), $KEEP file(s) kept, folder $DEST")"
+printf '%s\n' "            $(t "fichier lisible par ${SEND_USER:-root}, programmes lancés avant : $(( DO_RUN == 1 ? ${#RUNS[@]} : 0 ))" "file readable by ${SEND_USER:-root}, programs run first: $(( DO_RUN == 1 ? ${#RUNS[@]} : 0 ))")"
+if (( FAIRE_MINUTEUR == 1 )); then installer_minuteur || true; fi
 case "$ACTION" in
+    fini) exit 0 ;;
     installer) installer_minuteur; exit $? ;;
     desinstaller) desinstaller_minuteur; exit $? ;;
 esac
-if (( EUID != 0 )) && [[ -z "${COLLECT_DAILY_COLLECTOR:-}" ]]; then usage_erreur "$(t "root est nécessaire" "root is needed") : sudo $SCRIPT_NAME.sh"; fi
 if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_requis.sh"
-    requis_verifier "$SCRIPT_NAME.sh" "xz:xz-utils:archives des journaux|archives of the logs" "python3:python3:vue d'ensemble de l'hôte|overview of the host"
+    requis_verifier "$SCRIPT_NAME.sh" "xz:xz-utils:archives des journaux|archives of the logs" "setfacl:acl:accès au fichier à envoyer|access to the file to send" "python3:python3:vue d'ensemble de l'hôte|overview of the host"
 fi
 collecter

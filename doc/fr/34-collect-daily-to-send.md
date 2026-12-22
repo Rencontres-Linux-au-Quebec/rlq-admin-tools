@@ -1,6 +1,6 @@
 # collect-daily-to-send.sh - un seul fichier à envoyer chaque jour
 
-Crée sur l'hôte Proxmox un fichier `.tar` qui contient tout ce qu'il faut pour analyser les serveurs : attaques, bannissements, comptes, erreurs, pare-feu, disques, sauvegardes. Il lance [collect-all-advise.sh](28-collect-all-advise.md), puis ajoute l'état de l'hôte et **ce qui a changé depuis la dernière fois**. Il ne modifie rien dans les invités.
+Crée sur l'hôte Proxmox un fichier `.tar` qui contient tout ce qu'il faut pour analyser les serveurs : attaques, bannissements, comptes, erreurs, pare-feu, disques, sauvegardes. Il lance [collect-all-advise.sh](28-collect-all-advise.md), puis ajoute l'état de l'hôte et **ce qui a changé depuis la dernière fois**. La collecte ne modifie rien dans les invités ; seuls les programmes que vous mettez dans `RUN_1`, `RUN_2`... peuvent le faire.
 
 > **Droits** : root, sur l'hôte Proxmox. Le fichier contient de vraies adresses, des noms et des courriels : à envoyer seulement à une personne ou à un service de confiance.
 
@@ -8,16 +8,21 @@ Crée sur l'hôte Proxmox un fichier `.tar` qui contient tout ce qu'il faut pour
 
 ```bash
 sudo collect-daily-to-send.sh                     # crée le fichier du jour (plusieurs minutes)
-sudo collect-daily-to-send.sh --install-timer     # le crée chaque jour à TIMER_TIME (06:00)
+sudo collect-daily-to-send.sh --setup             # pose de nouveau les questions du premier lancement
+sudo collect-daily-to-send.sh --install-timer     # le crée chaque jour à TIMER_TIME (06:30)
 ```
 
-Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ.tar` (droits 600, au nom de l'utilisateur qui a lancé sudo). Les 7 derniers sont gardés (`--keep`).
+**Au premier lancement**, dans un terminal, le programme pose quelques questions (Entrée garde la valeur proposée), montre le résultat, puis écrit `/etc/default/collect-daily-to-send.conf`. Il propose ensuite la minuterie et une première collecte. Sans terminal, il ne pose aucune question et n'écrit rien. `--setup` garde les autres réglages du fichier et en fait d'abord une copie.
+
+Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ.tar` (propriétaire root, lisible par `SEND_USER` grâce à une ACL). Les 7 derniers sont gardés (`--keep`).
 
 ## Ce que contient le fichier
 
 | Élément | Contenu |
 |---|---|
 | `README.txt` | l'ordre de lecture et la question à poser |
+| `status.txt` | **statut de chaque programme** : ceux lancés avant la collecte, les minuteries de chaque machine, les fichiers qu'ils doivent écrire |
+| `programs/` | sortie complète des programmes lancés avant la collecte |
 | `MANIFEST.txt` | période, versions, **ce qui manque**, taille et SHA-256 de chaque fichier |
 | `changes.txt` | ce qui a changé depuis le fichier précédent : comptes, ports ouverts, pare-feu, SSH, certificats, adresses, Docker (sans les bannissements) |
 | `host/` | vue d'ensemble de `pve-watch.py`, santé des disques, stockages, avertissements du journal, configuration de Proxmox (mots de passe et jetons masqués) |
@@ -27,9 +32,28 @@ Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM
 
 Les journaux bruts sont limités à 3 jours (`--log-days`) pour garder un fichier facile à envoyer. Les archives complètes restent celles de `collect-all-advise.sh`, dans `/var/lib/collect-all-advise/`.
 
+## Programmes lancés chaque matin
+
+`RUN_1`, `RUN_2`, etc., dans la configuration, nomment des programmes de la suite lancés **avant** la collecte, l'un après l'autre. Leur sortie est donc complète dans le fichier du jour, et une seule minuterie suffit.
+
+```bash
+# /etc/default/collect-daily-to-send.conf
+RUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates
+SEND_USER=alice
+TIMER_TIME=06:30
+```
+
+`--apply-security` et `--apply-updates` installent des mises à jour dans les invités. Pour refaire un fichier dans la journée sans relancer ces programmes : `--no-run`.
+
+Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent.
+
+## Transfert du fichier
+
+`SEND_USER` (ou `--send-user`) est le compte de l'hôte qui transfère le fichier. Il reçoit par ACL le droit de lire le fichier et de traverser ses dossiers, jamais celui d'écrire. L'accès est vérifié à la fin. Le dossier `/root` n'est jamais ouvert : choisir `DEST` ailleurs.
+
 ## Configuration
 
-Fichiers lus : `/etc/default/collect-daily-to-send.conf`, puis `~/.collect-daily-to-send.conf`. Clés principales : `DAYS`, `LOG_DAYS`, `DEST`, `KEEP`, `TIMER_TIME`. Les réglages de la collecte (machines, anonymisation des rapports, adresses des VM) sont ceux de `collect-all-advise.conf`.
+Fichiers lus : `/etc/default/collect-daily-to-send.conf`, puis `~/.collect-daily-to-send.conf`. Clés principales : `RUN_1`..., `SEND_USER`, `DEST`, `TIMER_TIME`, `DAYS`, `LOG_DAYS`, `KEEP`. Les réglages de la collecte (machines, anonymisation des rapports, adresses des VM) sont ceux de `collect-all-advise.conf`.
 
 ## Toutes les options
 
@@ -50,13 +74,16 @@ Options (par ordre alphabétique) :
   --lang fr|en                 langue des messages et des rapports (clé LANGUAGE)
   --log-days N                 journaux bruts des N derniers jours, de 1 à 366 (défaut 3 ; clé LOG_DAYS)
   --menu                       menu interactif des opérations courantes (dialog si installé ; terminal requis)
+  --no-run                     ne lance pas les programmes RUN_1, RUN_2... de la configuration : collecte seulement
   --report-err                 rapport d'erreurs à copier-coller à la fin
+  --send-user USER             compte qui transfère le fichier : accès en lecture par ACL (défaut : l'utilisateur de sudo ; clé SEND_USER)
+  --setup                      pose les questions du premier lancement, écrit le fichier de configuration, puis quitte (terminal requis)
   --theme N                    thème de couleurs, de 0 à 4 : 0 couleurs du terminal (défaut ; clé THEME)
   --uninstall-timer            retire le minuteur systemd (root)
   -v, --verbose                affiche chaque commande lancée (clé VERBOSE)
   --version                    affiche la version et quitte
 
 
-Codes de sortie : 0 complet ; 1 fichier créé mais incomplet, ou échec ; 2 usage.
+Codes de sortie : 0 complet ; 1 fichier créé mais incomplet, ou un programme en échec ; 2 usage.
 ```
 <!-- AIDE:FIN -->

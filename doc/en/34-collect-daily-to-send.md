@@ -1,6 +1,6 @@
 # collect-daily-to-send.sh - one file to send every day
 
-Creates on the Proxmox host a `.tar` file that holds all that is needed to analyse the servers: attacks, bans, accounts, errors, firewall, disks, backups. It runs [collect-all-advise.sh](28-collect-all-advise.md), then adds the state of the host and **what changed since the last time**. It changes nothing in the guests.
+Creates on the Proxmox host a `.tar` file that holds all that is needed to analyse the servers: attacks, bans, accounts, errors, firewall, disks, backups. It runs [collect-all-advise.sh](28-collect-all-advise.md), then adds the state of the host and **what changed since the last time**. The collection changes nothing in the guests; only the programs that you put in `RUN_1`, `RUN_2`... may do so.
 
 > **Rights**: root, on the Proxmox host. The file holds real addresses, names and e-mails: send it only to a person or a service that you trust.
 
@@ -8,16 +8,21 @@ Creates on the Proxmox host a `.tar` file that holds all that is needed to analy
 
 ```bash
 sudo collect-daily-to-send.sh                     # creates the file of the day (several minutes)
-sudo collect-daily-to-send.sh --install-timer     # creates it every day at TIMER_TIME (06:00)
+sudo collect-daily-to-send.sh --setup             # asks the questions of the first run again
+sudo collect-daily-to-send.sh --install-timer     # creates it every day at TIMER_TIME (06:30)
 ```
 
-The file is `~/audit/collect-daily-to-send/collect-daily-to-send.HOST.YYYY-MM-DD.tar` (mode 600, owned by the user who ran sudo). The last 7 are kept (`--keep`).
+**On the first run**, on a terminal, the program asks a few questions (Enter keeps the suggested value), shows the result, then writes `/etc/default/collect-daily-to-send.conf`. It then offers the timer and a first collection. Without a terminal it asks nothing and writes nothing. `--setup` keeps the other settings of the file and first makes a copy of it.
+
+The file is `~/audit/collect-daily-to-send/collect-daily-to-send.HOST.YYYY-MM-DD.tar` (owned by root, readable by `SEND_USER` through an ACL). The last 7 are kept (`--keep`).
 
 ## What the file holds
 
 | Item | Content |
 |---|---|
 | `README.txt` | the reading order and the question to ask |
+| `status.txt` | **status of each program**: those run before the collection, the timers of each machine, the files that they must write |
+| `programs/` | complete output of the programs run before the collection |
 | `MANIFEST.txt` | period, versions, **what is missing**, size and SHA-256 of each file |
 | `changes.txt` | what changed since the previous file: accounts, open ports, firewall, SSH, certificates, addresses, Docker (without the bans) |
 | `host/` | overview of `pve-watch.py`, health of the disks, storages, warnings of the journal, configuration of Proxmox (passwords and tokens masked) |
@@ -27,9 +32,28 @@ The file is `~/audit/collect-daily-to-send/collect-daily-to-send.HOST.YYYY-MM-DD
 
 The raw logs are limited to 3 days (`--log-days`) to keep a file that is easy to send. The complete archives are still those of `collect-all-advise.sh`, in `/var/lib/collect-all-advise/`.
 
+## Programs run every morning
+
+`RUN_1`, `RUN_2`, etc., in the configuration, name programs of the suite run **before** the collection, one after the other. Their output is then complete in the file of the day, and one timer is enough.
+
+```bash
+# /etc/default/collect-daily-to-send.conf
+RUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates
+SEND_USER=alice
+TIMER_TIME=06:30
+```
+
+`--apply-security` and `--apply-updates` install upgrades in the guests. To make another file during the day without running these programs again: `--no-run`.
+
+In `status.txt`, `[OK]`: done, file present and recent. `[ATTN]`: the program found something (code 1), or the file is old. `[FAIL]`: failure, stopped timer or missing file.
+
+## Transfer of the file
+
+`SEND_USER` (or `--send-user`) is the account of the host that transfers the file. An ACL gives it the right to read the file and to go through its folders, never to write. The access is checked at the end. The folder `/root` is never opened: choose `DEST` elsewhere.
+
 ## Configuration
 
-Files read: `/etc/default/collect-daily-to-send.conf`, then `~/.collect-daily-to-send.conf`. Main keys: `DAYS`, `LOG_DAYS`, `DEST`, `KEEP`, `TIMER_TIME`. The settings of the collection (machines, anonymization of the reports, addresses of the VMs) are those of `collect-all-advise.conf`.
+Files read: `/etc/default/collect-daily-to-send.conf`, then `~/.collect-daily-to-send.conf`. Main keys: `RUN_1`..., `SEND_USER`, `DEST`, `TIMER_TIME`, `DAYS`, `LOG_DAYS`, `KEEP`. The settings of the collection (machines, anonymization of the reports, addresses of the VMs) are those of `collect-all-advise.conf`.
 
 ## All the options
 
@@ -50,13 +74,16 @@ Options (alphabetical order):
   --lang fr|en                 language of the messages and the reports (key LANGUAGE)
   --log-days N                 raw logs of the last N days, 1 to 366 (default 3; key LOG_DAYS)
   --menu                       interactive menu of the common operations (dialog if installed; terminal required)
+  --no-run                     do not run the programs RUN_1, RUN_2... of the configuration: collection only
   --report-err                 error report to copy and paste at the end
+  --send-user USER             account that transfers the file: read access by ACL (default: the user of sudo; key SEND_USER)
+  --setup                      ask the questions of the first run, write the configuration file, then exit (terminal required)
   --theme N                    color theme, 0 to 4: 0 terminal colors (default; key THEME)
   --uninstall-timer            remove the systemd timer (root)
   -v, --verbose                show each command run (key VERBOSE)
   --version                    show the version and exit
 
 
-Exit codes: 0 complete; 1 file created but incomplete, or failure; 2 usage.
+Exit codes: 0 complete; 1 file created but incomplete, or a program failed; 2 usage.
 ```
 <!-- AIDE:FIN -->

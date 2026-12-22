@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.52.20261222.140038"
+readonly SCRIPT_VERSION="1.54.20261222.151537"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1387,6 +1387,37 @@ for f in /var/log/mail.log /var/log/mattermost/*.log /home/yunohost.app/nextclou
 journalctl --no-pager -o short-iso --since "$1 days ago" -u ssh -u sshd >"$s/journal-ssh.txt" 2>/dev/null
 journalctl --no-pager -o short-iso --since "$1 days ago" _COMM=sudo >"$s/journal-sudo.txt" 2>/dev/null
 for u in $2; do journalctl --no-pager -o short-iso --since "$1 days ago" -u "$u"; done 2>/dev/null | grep -v '^-- No entries --$' >"$s/journal-app.txt"
+# 1.53: the jobs that run by themselves. programs.txt, one line each, fields separated by tabs:
+#   timer NAME active enabled last-start(epoch) result exit-code last-end(epoch) state-of-the-service    file LABEL path date(epoch) bytes
+v() { printf '%s\n' "$x" | sed -n "s/^$1=//p"; }
+e() { case "$1" in ""|n/a) echo 0 ;; *) date -d "${1#* }" +%s 2>/dev/null || echo 0 ;; esac; }
+j=""
+for n in apt-daily-upgrade attack-daily-report-daily attack-daily-report-hourly certbot chkrootkit collect-all-advise collect-daily-to-send dailyaidecheck \
+    host-perf-audit-health logrotate odoo-backup pve-config-sync pve-daily-update pve-security-audit pve-watch pve-watch-cert system-hardening-notify web-monitor; do
+  x=$(LC_ALL=C systemctl show "$n.timer" -p LoadState -p ActiveState -p UnitFileState -p LastTriggerUSec 2>/dev/null)
+  [ "$(v LoadState)" = loaded ] || continue
+  a="$(v ActiveState)"; b="$(v UnitFileState)"; c="$(e "$(v LastTriggerUSec)")"
+  x=$(LC_ALL=C systemctl show "$n.service" -p Result -p ExecMainStatus -p ExecMainExitTimestamp -p ActiveState 2>/dev/null)
+  printf 'timer\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$a" "$b" "$c" "$(v Result)" "$(v ExecMainStatus)" "$(e "$(v ExecMainExitTimestamp)")" "$(v ActiveState)"
+  j="$j -u $n.service"
+done >"$s/programs.txt" 2>/dev/null
+while IFS='|' read -r n p; do
+  # shellcheck disable=SC2086  # $p holds globs
+  x=$(find $p -type f -printf '%T@\t%s\t%p\n' 2>/dev/null | sort -rn | head -n 1)
+  [ -n "$x" ] && printf '%s\n' "$x" | awk -F'\t' -v n="$n" '{printf "file\t%s\t%s\t%d\t%s\n", n, $3, $1, $2}'
+done >>"$s/programs.txt" 2>/dev/null <<'FILES'
+aide|/var/log/aide/aide.log
+attack-daily-report|/var/lib/attack-daily-report
+nginx-log-audit-expiry|/var/log/nginx-log-audit-expiry.log
+pve-security-audit|/var/log/pve-security-audit/pve-security-audit-2*.txt
+pve-security-audit-html|/var/lib/pve-security-audit-report
+sync-crowdsec-blocklist|/var/log/sync-crowdsec-blocklist.log
+web-monitor|/var/log/web-monitor
+FILES
+{ [ -n "$j" ] && journalctl --no-pager -o short-iso --since "$1 days ago" $j -n 20000
+  echo "== cron"; journalctl --no-pager -o short-iso --since "$1 days ago" -t CRON -n 5000 | grep -F CMD; } >"$s/journal-programs.txt" 2>/dev/null
+{ echo "== crontab root"; crontab -l; for f in /etc/crontab /etc/cron.d/*; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done; } 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' \
+  | sed -E 's/((password|passwd|pass|secret|token|key)[A-Za-z_]*[= ])[^ ]+/\1********/Ig; s#(://[^:/ ]+:)[^@ ]+@#\1********@#g' >"$s/crontabs.txt"
 find "$s" -type f -empty -exec rm -f {} +
 tar -C "$d" -cf - snapshot
 SH

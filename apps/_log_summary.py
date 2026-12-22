@@ -973,6 +973,29 @@ sudo sshd -t && sudo systemctl reload ssh
 sudo sshd -T | grep -E '^(permitrootlogin|pubkeyauthentication|passwordauthentication|kbdinteractiveauthentication) '"""
 
 
+def ssh_vpn_fix(role, port, allow):
+    """The commands that keep SSH for the VPN, with the firewall of this server: ufw on BigBlueButton, iptables on Odoo (never ufw) and YunoHost."""
+    last = t("# Ensuite, l'équipe hors VPN (liste blanche comprise) passe par Tailscale.", "# Then the team outside the VPN (white list included) goes through Tailscale.")
+    collect = t("collecte des journaux", "log collection")
+    if role in ("odoo", "yuno"):
+        rule = "sudo iptables -I INPUT 1 -s %s -p tcp --dport %s -j ACCEPT"
+        lines = [t("# Réserver SSH au VPN et à nos serveurs (iptables : chaque règle se place avant la précédente). Garder une session ouverte pendant le test :",
+                   "# Keep SSH for the VPN and our servers (iptables: each rule goes before the previous one). Keep a session open while testing:"),
+                 "sudo iptables -I INPUT 1 -p tcp --dport %s -m conntrack --ctstate NEW -j DROP" % port]
+        lines += [rule % (ip, port) + "   # " + collect for ip in allow] + [rule % ("100.64.0.0/10", port)]
+        if role == "odoo":
+            lines += [t("# Après le test, garder les règles au redémarrage (sans les chaînes de fail2ban, qu'il recrée lui-même) :",
+                        "# After the test, keep the rules at reboot (without the chains of fail2ban, which creates them itself):"),
+                      "sudo netfilter-persistent save && sudo sed -i '/f2b-/d' /etc/iptables/rules.v4"]
+        else:
+            lines.append(t("# YunoHost efface ces règles à chaque « yunohost firewall reload » et au redémarrage.", "# YunoHost erases these rules at each \"yunohost firewall reload\" and at reboot."))
+        return "\n".join(lines + [last])
+    return "\n".join([t("# Réserver SSH au VPN et à nos serveurs (ufw dans la machine, ou pare-feu de Proxmox). Garder une session ouverte pendant le test :",
+                        "# Keep SSH for the VPN and our servers (ufw in the machine, or Proxmox firewall). Keep a session open while testing:"),
+                      "sudo ufw allow from 100.64.0.0/10 to any port %s proto tcp" % port]
+                     + ["sudo ufw allow from %s to any port %s proto tcp   # %s" % (ip, port, collect) for ip in allow] + ["sudo ufw deny %s/tcp" % port, last])
+
+
 def ssh_port(m):
     """Port of sshd: sshd -T, else the socket open on every interface, else 22."""
     if m.sshd.get("port"):
@@ -1011,13 +1034,7 @@ def ssh_findings(m):
                         t("%s depuis Internet sans passer par Tailscale : %s. À reconnaître ; sinon, changer les clés et les mots de passe de ces comptes.",
                           "%s from the Internet without going through Tailscale: %s. To recognise; otherwise change the keys and passwords of these accounts.")
                         % (plural(sum(n for (_, ip, _), n in m.ssh_ok.items() if ip in outside), "connexion(s)", "login(s)"), ", ".join(outside[:5])), [],
-                        {"table": table_, "fix": "\n".join(
-                            [t("# Réserver SSH au VPN et à nos serveurs (ufw dans la machine, ou pare-feu de Proxmox). Garder une session ouverte pendant le test :",
-                               "# Keep SSH for the VPN and our servers (ufw in the machine, or Proxmox firewall). Keep a session open while testing:"),
-                             "sudo ufw allow from 100.64.0.0/10 to any port %s proto tcp" % port]
-                            + ["sudo ufw allow from %s to any port %s proto tcp   # %s" % (ip, port, t("collecte des journaux", "log collection")) for ip in allow]
-                            + ["sudo ufw deny %s/tcp" % port,
-                               t("# Ensuite, l'équipe hors VPN (liste blanche comprise) passe par Tailscale.", "# Then the team outside the VPN (white list included) goes through Tailscale.")])}))
+                        {"table": table_, "fix": ssh_vpn_fix(m.role, port, allow)}))
         else:
             out.append(("info", t("Connexions SSH réussies", "Successful SSH logins"),
                         t("%s, toutes par le VPN ou le réseau local%s. À reconnaître ligne par ligne.", "%s, all through the VPN or the local network%s. To recognise row by row.")

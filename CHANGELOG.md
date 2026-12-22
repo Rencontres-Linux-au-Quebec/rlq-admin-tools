@@ -2759,6 +2759,24 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.54.20261222.151537 - Report: SSH advice with iptables on Odoo, ufw on BigBlueButton
+- Title: the commands that keep SSH for the VPN use the firewall of each server.
+- Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables.
+- Changes: apps/_log_summary.py, ssh_vpn_fix() (new).
+- Bugs fixed: symptom: the report gave ufw commands for the Odoo and YunoHost containers, where ufw is not used. Fix: iptables commands there.
+- Safeguards and edge cases: only new connections are refused, so the open sessions are not cut; the chains of fail2ban are left out of the saved rules; YunoHost: the report says that its firewall erases these rules.
+- Checks: test_log_summary.py.
+- Action required: none.
+
+### 1.53.20261222.144348 - Timers, scheduled files and crontabs in the state of each machine
+- Title: the snapshot gives the state and the last result of the timers, the age of the files that the programs must write, the crontabs and the journal of these programs.
+- Reason for the request: collect-daily-to-send.sh must give the status of each program that runs by itself.
+- Changes: SCRIPT_INSTANTANE: new files programs.txt, crontabs.txt and journal-programs.txt.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only; passwords, tokens and keys of the crontabs are masked; a timer that is not installed is left out.
+- Checks performed: one new test in test_collect_all_advise.py, ShellCheck.
+- Action required: none.
+
 ### 1.52.20261222.140038 - --log-days: only the recent logs of the guests
 - Title: new option --log-days N, for a small archive to send every day.
 - Reason for the request: the archive of the logs of the containers was 196 MB on 2026-12-22; collect-daily-to-send.sh needs the last days only.
@@ -6854,6 +6872,24 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.2.20261222.151253 - Questions on the first run, and --setup
+- Title: the first run on a terminal asks a few questions, then writes the configuration file; --setup asks them again.
+- Reason for the request: the configuration file had to be written by hand.
+- Changes: new option --setup; new functions demander(), oui(), demander_nombre(), compte_valide(), compte_propose(), conteneur_propose(), regler(), configurer(), premier_lancement() and terminal(); entry in --menu; doc 34 (fr, en), completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: Enter keeps the suggested value; each answer is checked; summary and confirmation before the file is written; the programs of the morning, which install updates, are not run at once unless asked; nothing is asked nor written without a terminal, with -c, or when a configuration file exists; --setup copies the existing file to FILE.bak-DATE and keeps its other keys.
+- Checks performed: four new tests in test_collect_daily_to_send.py on a real terminal (pty), ShellCheck. Not run on a real Proxmox host.
+- Action required: on the Proxmox host, sudo collect-daily-to-send.sh, and answer the questions (--setup when a configuration file exists already).
+
+### 1.1.20261222.144348 - Programs of the morning, status of each program, access of the user who sends the file
+- Title: RUN_1, RUN_2... run programs of the suite before the collection; status.txt tells what worked; SEND_USER may read the file.
+- Reason for the request: the file of the day must hold the logs of the programs run at 06:30 (pve-security-audit.py...), check that the important files are written, give the status of each program and timer, and be readable by the account that transfers it.
+- Changes: keys RUN_1 to RUN_20, RUN_TIMEOUT and SEND_USER; options --no-run and --send-user; new functions statut(), verifier_runs(), lancer_programmes(), statut_machines(), statut_archives() and donner_acces(); status.txt and programs/ in the file; timers and crontabs in changes.txt; TIMER_TIME 06:30 by default (was 06:00); conf.example, doc 34 (fr, en), history, completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: RUN_N accepts a program of the suite and plain options only, never started by a shell; a program that fails or takes more than RUN_TIMEOUT minutes does not stop the collection; warning when it is also in a crontab of the host; ACL for reading only, the right to go through a parent folder is added only where it is missing and never on /root; the access is checked as the user.
+- Checks performed: five new tests in test_collect_daily_to_send.py with fake programs, setfacl and runuser; ShellCheck. The parts that delete files were not checked (no rm command on the test machine). Not run on a real Proxmox host.
+- Action required: on the Proxmox host, set RUN_1 and SEND_USER in /etc/default/collect-daily-to-send.conf, then collect-daily-to-send.sh --install-timer (again, when it is already installed).
 
 ### 1.0.20261222.140038 - One file to send every day for the analysis of the servers
 - Title: new program for the Proxmox host: one .tar file a day with all that the analysis of the servers needs.
