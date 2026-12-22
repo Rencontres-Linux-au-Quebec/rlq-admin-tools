@@ -10000,6 +10000,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.42.20261222.103710 - Refuse the scans of configuration files (env.js, appsettings.json, firebase-config.json...) before Odoo
+- Title: the configuration files of other software, asked at the root or under a language prefix, are refused with 404 by nginx.
+- Reason for the request: collection of 2026-12-22: these scans were the main attack on odoo18 (more than 200 answers 404 built by Odoo in two days); 30 days of logs show them on the four servers.
+- Changes: nginx/snippets/securite-commune.conf, new rule 10 bis (same form as rule 8 ter: return 404, access_log to blocked-probes.log, read by the jail nginx-blocked-probes).
+- Bugs fixed: none (the files do not exist: no leak).
+- Safeguards and edge cases: exact names, at the root or under a language prefix only; /web/, /blog/, any other folder and /.well-known/ unchanged. The jail still goes through the gate of nginx-log-audit.sh (score of 3, white list).
+- Checks performed: nginx-tools-tests/test_nginx_sondes_logs.py (18 refused names, 16 pages kept); 30 days of real logs of the four servers: no page served by Odoo or YunoHost under these names. Not tried with nginx -t here (nginx absent).
+- Action required: nginx-hardening.sh --update on odoo-dev, then on odoo18.
+
 ### 1.41.20261220.224639 - Identifier of the request (rid=, X-Request-ID) and type of the body (ct=)
 
 - Title: every line of the Odoo sites has the identifier of the request and the type of its body; Odoo receives the identifier.
