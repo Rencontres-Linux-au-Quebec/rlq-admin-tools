@@ -13165,6 +13165,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.189.20261222.153744 - ASP.NET code injection recognized, different URLs counted, readable date of the burst
+
+- Title: an ASP.NET code injection in the URL is a sign of attack; the list of URLs says how many different URLs a cut line stands for; the date of the burst is readable.
+- Reason for the request: investigation of 20.230.118.71 (2026-12-22): "30 distinct pages in 10 s" and "1 distinct URLs" in the same report, and "sensitive files: 0" for 32 injections of VB.NET code. The administrator also asked for "20 Dec 2026 19:37:2x" instead of "20/Dec/2026:19:37:2x".
+- Changes: new pattern SENSITIVE_ASPNET (cookieless segment "/(X(A))/", HttpContext.Current, /Windows/WinSxS/), added to SENSITIVE_BASE (score of --investigate and of the report) and to the attempts counted by --evidence; awk of scan_ips: urld counts the different full URLs behind the first 100 characters, shown as "[...] (32 URL différentes)"; "Balayage systématique" shows the number of full URLs; line "Rafale": date with spaces. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: 32 different URLs shown as one. Diagnosis: the list was grouped by the first 100 characters, and the attack changed only the end of the URL. Fix: the different full URLs are counted. Second symptom: no sign of attack. Diagnosis: the page ".aspx" was followed by "/sss", so the pattern of the scripts did not match. Fix: SENSITIVE_ASPNET.
+- Safeguards and edge cases: at least 3 such requests are needed for the point, as for the other sensitive files; ordinary parentheses ("f(x)") do not match; the threshold of the systematic sweep still uses the same count as before, so no other verdict changes; long URLs are cut in the justification of the ban; a group of different URLs is no longer taken for one URL repeated in a loop.
+- Checks performed: two new tests (the attack in French and in English, ordinary long URLs); see the pull request for the complete suite.
+- Action required from the user: none, apart from the update of the suite on the servers.
+
 ### 2.188.20261222.150633 - Bans kept at reboot on Odoo even when an inactive ufw is installed
 - Title: bans kept at reboot on Odoo even when an inactive ufw is installed.
 - Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables; the programs must remember it.

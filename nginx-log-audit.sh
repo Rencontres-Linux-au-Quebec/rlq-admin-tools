@@ -139,6 +139,9 @@ export PATH
 # 2.184: shell commands in the URL (botnets Mozi, Mirai: "/shell?cd+/tmp;rm+-rf+*;wget+http://...", "/setup.cgi?...;wget+http://...") were not
 # counted as attacks. Defined here, before --evidence, which reads it; never empty (an empty pattern matches every line).
 readonly SENSITIVE_CMD='(wget|curl|tftp|busybox)(\+|%20)+(https?:|-)|[;|`](cd|rm|sh|chmod|wget|curl)(\+|%20)|/shell\?'
+# 2.189: code injection against ASP.NET: cookieless segment of the path ("/(X(A))/", also A, F and S), VB.NET code (HttpContext.Current), pages of
+# the Windows component store (/Windows/WinSxS/). Nothing legitimate asks for them on a Linux server. Read by --evidence too.
+readonly SENSITIVE_ASPNET='/(\(|%28)[AFSXafsx](\(|%28)|[Hh]ttp[Cc]ontext\.[Cc]urrent|/[Ww]indows/[Ww]in[Ss]x[Ss]/'
 SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
 # 2.183: boolean test after a quote, plain or encoded (' AND 1=1, %27 OR %271%27=%271, %27nvOpzp%3B+AND+1%3D1: probe of the
 # Acunetix scanner, seen on 155.254.22.112 on 2026-12-14). Added on a line of its own, in double quotes, for the quote.
@@ -157,7 +160,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.188.20261222.150633"
+readonly SCRIPT_VERSION="2.189.20261222.153744"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1567,7 +1570,7 @@ preuves_ip() {
     (( ${#fichiers_site[@]} > 0 )) && site=$(lire_chrono "${fichiers_site[@]}" | { grep -E "^$ipre " || true; })
     if [[ -n "$site" ]]; then
         n_site=$(printf '%s\n' "$site" | wc -l)
-        n_sens=$(printf '%s\n' "$site" | CMD_RE="$SENSITIVE_CMD" awk '$7 ~ /\.env|\.git\/|\/wp-|wp-login|\.php([?]|$)|cgi-bin|\.\.\/|%2e%2e|\.(bak|old|sql|swp)$/ || $7 ~ ENVIRON["CMD_RE"]' | wc -l)
+        n_sens=$(printf '%s\n' "$site" | CMD_RE="$SENSITIVE_CMD|$SENSITIVE_ASPNET" awk '$7 ~ /\.env|\.git\/|\/wp-|wp-login|\.php([?]|$)|cgi-bin|\.\.\/|%2e%2e|\.(bak|old|sql|swp)$/ || $7 ~ ENVIRON["CMD_RE"]' | wc -l)
         n_ok=$(printf '%s\n' "$site" | awk '$6 == "\"GET" && $9 ~ /^2/ && $7 !~ /\.env|\.git\/|\/wp-|\.php|cgi-bin|\.\.\//' | wc -l)
         echo "    Site : $n_site requêtes, dont ${C_MAL}$n_sens tentatives${C_RESET} d'accès à des fichiers sensibles ou à des failles et $n_ok pages servies"
         (( n_sens > 0 )) && pour+=("$n_sens tentatives d'accès à des fichiers sensibles ou à des failles sur le site")
@@ -3285,7 +3288,7 @@ cms_wordpress() {
 # 2.108: /.well-known/security is no longer in this list: security.txt (RFC 9116) is the address to report a security flaw, a public
 # file that crawlers read; it counted as a sensitive-file probe.
 SENSITIVE_BASE='\.env|\.git/|phpmyadmin|\.aws/|\.ssh/|\.(bak|old|sql|swp)(\?|$)|/config\.(php|json|yml)|/server-status|/_ignition|/debug/default'
-SENSITIVE_BASE="$SENSITIVE_BASE|$SENSITIVE_CMD"       # 2.184: shell commands in the URL (defined at the top: --evidence uses it too)
+SENSITIVE_BASE="$SENSITIVE_BASE|$SENSITIVE_CMD|$SENSITIVE_ASPNET"       # 2.184, 2.189: shell commands and ASP.NET code in the URL (defined at the top: --evidence uses them too)
 SENSITIVE_WP='/wp-|wp-login|xmlrpc\.php|/wp(/|\?|$)|/wordpress(/|\?|$)'
 # 2.99: Odoo runs no PHP, ASP, JSP or CGI script: asking for one is a probe (167.172.73.52 on 2026-11-20: //images/images/cache.php,
 # //cgi-bin/cgi-bin/cache.php... scored 0 sensitive requests). Not used when a WordPress is installed on the server (its .php are real pages).
@@ -3342,7 +3345,10 @@ scan_ips() {
         split($2, r, " "); path = r[2]
         split($3, st, " "); code = st[1]
         ua = $6; l = tolower(ua)
-        total[ip]++; sc[ip SUBSEP code]++; uac[ip SUBSEP ua]++; urlc[ip SUBSEP substr(path, 1, 100)]++
+        total[ip]++; sc[ip SUBSEP code]++; uac[ip SUBSEP ua]++
+        # 2.189: the list is grouped by the first 100 characters; urld counts the DIFFERENT full URLs of a group (32 URLs were shown as one)
+        court = substr(path, 1, 100); urlc[ip SUBSEP court]++
+        if (length(path) > 100 && !((ip SUBSEP path) in vuurl)) { vuurl[ip SUBSEP path] = 1; urld[ip SUBSEP court]++ }
         pvq = path; sub(/[?#].*$/, "", pvq); pvt = substr(t, 13, 2) * 3600 + substr(t, 16, 2) * 60 + substr(t, 19, 2)      # 2.173
         walk = (code == 404 && path !~ sens_re && preview_step(ip, pvq, pvt))
         if (walk) npv[ip]++
@@ -3364,7 +3370,10 @@ scan_ips() {
         if (!walk && code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
         # 2.171: errors on malformed URLs (encoded quotes, HTML in the path): produced by a robot or a broken link, not counted as hostility
         if (!walk && code ~ /^[45]/ && code != 429 && path ~ /%22|%3[cC]|%3[eE]|http:\//) nmal[ip]++
-        if (path ~ sens_re) { nprobe[ip]++; if (nprobe[ip] <= 3) probes[ip] = probes[ip] (probes[ip] == "" ? "" : ", ") path }
+        if (path ~ sens_re) { nprobe[ip]++
+            # 2.189: a long URL is cut, and written once: these examples go to the justification of the ban
+            ex = length(path) > 100 ? court "[...]" : path
+            if (nprobe[ip] <= 3 && !(length(path) > 100 && index(probes[ip], ex) > 0)) probes[ip] = probes[ip] (probes[ip] == "" ? "" : ", ") ex }
         # 2.102: SENDINGS of the account forms (password reset, sign-up: each one makes Odoo write an e-mail or create an account; the display
         # in GET is not counted) and combinations of the filters of a listing (/event?tags=[7,+3], /blog/tag/a,b: Odoo computes each one).
         if (r[1] == "POST" && path ~ /^\/([a-z][a-z](_[A-Z][A-Z])?\/)?web\/(reset_password|signup)([?]|$)/) nform[ip]++
@@ -3373,7 +3382,8 @@ scan_ips() {
     END {
         for (k in sc)  { split(k, p, SUBSEP); codes[p[1]] = codes[p[1]] (codes[p[1]] == "" ? "" : ", ") sc[k] "x" p[2] }
         for (k in uac) { split(k, p, SUBSEP); uas[p[1]] = uas[p[1]] "\001" uac[k] "x " p[2] }
-        for (k in urlc) { split(k, p, SUBSEP); urls[p[1]] = urls[p[1]] "\001" urlc[k] "x " p[2] }
+        for (k in urlc) { split(k, p, SUBSEP)
+            urls[p[1]] = urls[p[1]] "\001" urlc[k] "x " p[2] (urld[k] > 1 ? " [...] (" urld[k] " URL différentes)" : (urld[k] == 1 ? " [...]" : "")) }
         for (ip in total) {
             s = 0
             if (maxp[ip] >= pb) s++
@@ -3668,7 +3678,10 @@ investigate_and_propose() {
     echo "      ${C_BOLD}Indices :${C_RESET}"
     # 2.93: a burst ALONE is an automation sign (a robot reads fast), not a sign of hostility: it becomes hostile only with another strong
     # sign (sensitive files, errors, fake engine, catch-all, sweep). Before, one burst of 15 pages recommended a 365-day ban.
-    if (( maxp >= PAGE_BURST )); then score=$((score+1)); motifs+=("rafale de $maxp pages en 10 s"); indice "$ok Rafale : $maxp pages distinctes en 10 s ($maxb""x) — un humain lit une page à la fois (assets exclus du compte)"
+    # 2.189: "20/Dec/2026:19:37:2" (time of the log, cut at the ten seconds) is shown as "20 Dec 2026 19:37:2"
+    local maxb_lisible="${maxb%%:*} ${maxb#*:}"
+    maxb_lisible="${maxb_lisible//\// }"
+    if (( maxp >= PAGE_BURST )); then score=$((score+1)); motifs+=("rafale de $maxp pages en 10 s"); indice "$ok Rafale : $maxp pages distinctes en 10 s ($maxb_lisible""x) - un humain lit une page à la fois (assets exclus du compte)"
     else echo "      $no Rafale : au plus $maxp pages distinctes en 10 s (seuil : $PAGE_BURST)"; fi
     if (( nscript > 0 )); then score=$((score+1)); motifs+=("outil de script ($nscript requêtes)"); indice "$ok Outil de script déclaré : $nscript requêtes (bibliothèque HTTP, pas un navigateur)"
     else echo "      $no Outil de script : aucun"; fi
@@ -3716,25 +3729,25 @@ investigate_and_propose() {
     # 2.91: systematic sweep. A visitor reads the pages that interest him; a scraper enumerates: every combination of the filters of a listing
     # (/event?tags=[1,+10]...) and the same pages again under each language prefix (/es/..., /en_CA/...). 125.59.124.161 read 440 distinct URLs this way
     # and was proposed for a lift as "a robot that reads fast".
-    local sweep_n=0 sweep_var=0 sweep_loc=0 sweep_chemin="" sweep_langs=""
+    local sweep_n=0 sweep_urls=0 sweep_var=0 sweep_loc=0 sweep_chemin="" sweep_langs=""
     INV_SWEEP=0
-    read -r sweep_n sweep_var sweep_loc sweep_chemin sweep_langs <<< "$(printf '%s\n' "$urls" | tr '\001' '\n' | awk '
+    read -r sweep_n sweep_var sweep_loc sweep_chemin sweep_langs sweep_urls <<< "$(printf '%s\n' "$urls" | tr '\001' '\n' | awk '
         NF >= 2 { u = $2; loc = ""
             if (match(u, /^\/[a-z][a-z](_[A-Z][A-Z])?(\/|$)/)) { loc = substr(u, 2, RLENGTH - 1); sub(/\/$/, "", loc); u = "/" substr(u, RLENGTH + 1) }
             q = index(u, "?"); path = q ? substr(u, 1, q - 1) : u
-            n++
+            n++; d += ($4 ~ /^\([0-9]/ ? substr($4, 2) + 0 : 1)      # 2.189: d = different full URLs (shown); n = lines of the list (decision, unchanged)
             if (loc == "") base[path] = 1
             else { lp[loc, path] = 1; locs[loc] = 1 }
             if (q) { v[path]++; if (v[path] > vmax) { vmax = v[path]; vpath = path } } }
         END { nl = 0; langs = ""
             for (k in lp) { split(k, a, SUBSEP); if (a[2] in base) hit[a[1]]++ }
             for (l in hit) if (hit[l] >= 5) { nl++; langs = langs (langs == "" ? "" : ",") l }
-            print n + 0, vmax + 0, nl, (vpath == "" ? "-" : vpath), (langs == "" ? "-" : langs) }')" || true
+            print n + 0, vmax + 0, nl, (vpath == "" ? "-" : vpath), (langs == "" ? "-" : langs), d + 0 }')" || true
     [[ "$sweep_langs" == "-" ]] && sweep_langs=""
     if (( sweep_var >= 30 || (sweep_loc >= 2 && sweep_n >= 100) )); then
-        INV_SWEEP=1; score=$((score+1)); hostile=$((hostile+1)); motifs+=("balayage systématique ($sweep_n URL distinctes)")
-        indice "$ok Balayage systématique : $sweep_n URL distinctes, dont $sweep_var variantes de requête de $sweep_chemin${sweep_langs:+, reprises sous $sweep_loc préfixes de langue (${sweep_langs//,/, })} — un visiteur ne parcourt pas toutes les combinaisons de filtres"
-    else echo "      $no Balayage systématique : non ($sweep_n URL distinctes)"; fi
+        INV_SWEEP=1; score=$((score+1)); hostile=$((hostile+1)); motifs+=("balayage systématique ($sweep_urls URL distinctes)")
+        indice "$ok Balayage systématique : $sweep_urls URL distinctes, dont $sweep_var variantes de requête de $sweep_chemin${sweep_langs:+, reprises sous $sweep_loc préfixes de langue (${sweep_langs//,/, })} - un visiteur ne parcourt pas toutes les combinaisons de filtres"
+    else echo "      $no Balayage systématique : non ($sweep_urls URL distinctes)"; fi
     # 2.102: sendings (POST) of the account forms: a person sends a password reset or a sign-up once or twice; 5 or more is a robot that floods
     # the mailbox of a member with reset e-mails or creates accounts in series: a STRONG sign, like the sensitive files (PROD 2026-12-01).
     # 2.182: the account forms and the filter combinations are URLs of Odoo (/web/reset_password, /event?tags=...): checked on Odoo only
@@ -3889,7 +3902,7 @@ investigate_and_propose() {
     # Indications (outside the score): session open in the back office, URL repeated in a loop.
     local n_bo top_n top_u logins=""
     n_bo=$(printf '%s\n' "$urls" | tr '\001' '\n' | awk '$2 ~ /^\/(web\/(dataset|action|webclient)|mail\/|discuss\/|bus\/)/ { s += $1 } END { print s + 0 }')
-    read -r top_n top_u < <(printf '%s\n' "$urls" | tr '\001' '\n' | sed '/^$/d' | sort -t x -k1,1nr | awk 'NR == 1' | sed 's/x / /') || true
+    read -r top_n top_u < <(printf '%s\n' "$urls" | tr '\001' '\n' | sed '/^$/d' | sort -t x -k1,1nr | awk '$4 == "" && !vu++ { print $1, $2 }' | sed 's/x / /') || true      # 2.189: not a group of different URLs
     top_n=${top_n:-0}
     charger_logins
     logins=$(logins_odoo "$ip")

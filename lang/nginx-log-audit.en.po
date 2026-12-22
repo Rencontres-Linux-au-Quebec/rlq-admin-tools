@@ -773,8 +773,8 @@ msgstr " other URLs — all visible with: nginx-log-audit.sh --investigate "
 msgid " pages distinctes en 10 s ("
 msgstr " distinct pages in 10 s ("
 
-msgid "x) — un humain lit une page à la fois (assets exclus du compte)"
-msgstr "x) — a human reads one page at a time (assets excluded from the count)"
+msgid "x) - un humain lit une page à la fois (assets exclus du compte)"
+msgstr "x) - a human reads one page at a time (assets excluded from the count)"
 
 msgid " Rafale : au plus "
 msgstr " Burst: at most "
@@ -805,6 +805,9 @@ msgstr " Double identity: no"
 
 msgid " Recherche de fichiers sensibles : "
 msgstr " Search for sensitive files: "
+
+msgid " URL différentes)"
+msgstr " different URLs)"
 
 msgid " Balayage de scripts : "
 msgstr " Sweep of script files: "
@@ -3176,7 +3179,7 @@ msgstr " query variants of "
 msgid " préfixes de langue ("
 msgstr " language prefixes ("
 
-msgid " — un visiteur ne parcourt pas toutes les combinaisons de filtres"
+msgid " - un visiteur ne parcourt pas toutes les combinaisons de filtres"
 msgstr " - a visitor does not browse every combination of filters"
 
 msgid " Balayage systématique : non ("
@@ -4070,7 +4073,7 @@ msgstr "investigation: "
 msgid "détections, "
 msgstr "detections, "
 
-msgid ") — un humain lit une page à la fois (assets exclus du compte)"
+msgid ") - un humain lit une page à la fois (assets exclus du compte)"
 msgstr ") - a human reads one page at a time (assets excluded from the count)"
 
 msgid "  --repair-bans                vérifier que chaque bannissement bloque vraiment (ordre des règles ufw, bannissements de fail2ban sans règle de pare-feu) et corriger après confirmation (--yes : sans question) ; code 3 s'il reste à corriger"
