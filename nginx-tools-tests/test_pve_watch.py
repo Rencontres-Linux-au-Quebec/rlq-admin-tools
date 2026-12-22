@@ -167,6 +167,162 @@ class PveWatch(EnvTest):
             self.assertIn("OnCalendar=*:0/15", f.read())
 
 
+PVESH_ACME = r'''#!/usr/bin/env python3
+import json, os, sys
+a, path = sys.argv[1:], os.environ["FAKE_PVE_STATE"]
+state = json.load(open(path))
+if a[0] == "get":
+    if a[1] not in state:
+        sys.exit(2)
+    print(json.dumps(state[a[1]]))
+else:
+    open(os.environ["FAKE_PVESH_LOG"], "a").write(" ".join(a) + "\n")
+    options = dict(zip(a[2::2], a[3::2]))
+    state[a[1]].insert(0, {"type": options["--type"], "action": options["--action"], "proto": options["--proto"], "dport": options["--dport"], "enable": 1})
+    json.dump(state, open(path, "w"))
+'''
+PVENODE = r'''#!/usr/bin/env python3
+import json, os, sys, time
+a, path = sys.argv[1:], os.environ["FAKE_PVE_STATE"]
+open(os.environ["FAKE_PVESH_LOG"], "a").write("pvenode " + " ".join(a) + "\n")
+if os.environ.get("FAKE_ORDER_FAILS") and a[0] == "acme":
+    print("validating challenge failed - status: invalid"); sys.exit(255)
+state = json.load(open(path))
+if a[0] == "acme":
+    state[os.environ["FAKE_NODE"] + "/certificates/info"].append({"filename": "pveproxy-ssl.pem", "notafter": int(time.time()) + 90 * 86400, "san": ["pve.example.org"]})
+json.dump(state, open(path, "w"))
+'''
+
+
+class ProxmoxCertificate(EnvTest):
+    """1.5: certificate of the web interface. Real case, proxmox1, 2026-12-22: 220 renewals failed, the port 80 was closed by the firewall of the host."""
+    RULES = [{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "8006", "source": "+ip_admin", "enable": 1},
+             {"type": "in", "action": "DROP", "proto": "tcp", "dport": "8006", "enable": 1},
+             {"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "80", "source": "192.0.2.1", "enable": 1},           # one address only
+             {"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "80", "enable": 0}]                                    # disabled
+
+    def setUp(self):
+        super().setUp()
+        self.node = "/nodes/" + os.uname().nodename.split(".")[0]
+        for name, body in (("pvesh", PVESH_ACME), ("pvenode", PVENODE)):
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8") as f:
+                f.write(body)
+            os.chmod(os.path.join(self.bin, name), 0o755)
+        self.mock("ss", 'echo "$FAKE_LISTEN"')
+        self.mock("getent", '[ "$FAKE_DNS" = none ] || echo "203.0.113.10 STREAM pve.example.org"')
+        self.mock("ip", 'case "$*" in *route*) echo "default via 203.0.113.1 dev vmbr0 proto static";; *) echo "2: vmbr0 inet 203.0.113.10/24 scope global vmbr0";; esac')
+        self.mock("iptables", 'echo "-A PVEFW-HOST-IN -p tcp -m tcp --dport 80 -j RETURN"')
+        for name in ("nft", "zpool", "pvesm", "systemctl"):
+            self.mock(name, "exit 0")
+        self.env.update(FAKE_PVE_STATE=self.path("pve.json"), FAKE_PVESH_LOG=self.path("pvesh.log"), FAKE_NODE=self.node, FAKE_LISTEN="",
+                        PVE_TOOLS_PVE_DIR=self.path("pve"), PVE_WATCH_STATE_DIR=self.path("state"), PVE_WATCH_TASKS_INDEX=self.path("absent"),
+                        PVE_WATCH_FIREWALL_WAIT="3", NO_COLOR="1", NGINX_TOOLS_CONFIG_CREER="0")
+        self.write("pvesh.log", "")
+        self.state()
+
+    def state(self, days=None, san=("pve.example.org",), rules=None, config=None, accounts=("default",), **options):
+        certs = [{"filename": "pve-ssl.pem", "notafter": int(time.time()) + 700 * 86400, "san": ["proxmox1"]}]
+        if days is not None:
+            certs.append({"filename": "pveproxy-ssl.pem", "notafter": int(time.time() + (days + 0.5) * 86400), "san": list(san)})
+        self.write("pve.json", json.dumps({
+            self.node + "/certificates/info": certs, self.node + "/config": {"acme": "account=default,domains=pve.example.org"} if config is None else config,
+            "/cluster/acme/account": [{"name": a} for a in accounts], "/cluster/firewall/options": dict({"enable": 1}, **options), self.node + "/firewall/options": {},
+            self.node + "/firewall/rules": self.RULES if rules is None else rules, "/cluster/firewall/rules": [], "/cluster/resources": [],
+            "/cluster/metrics/server": [], "/cluster/firewall/groups/web": [{"type": "in", "action": "ACCEPT", "macro": "Web", "enable": 1}]}))
+
+    def lancer(self, *args, lang="en"):
+        r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", lang, *args], capture_output=True, text=True, env=self.env, timeout=120, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout + r.stderr
+
+    def voir(self, *args, **kw):
+        return self.lancer("--no-host-health", "--no-config-check", "--chat-thread", "", *args, **kw)[1]
+
+    def log(self):
+        with open(self.env["FAKE_PVESH_LOG"], encoding="utf-8") as f:
+            return f.read()
+
+    def test_check(self):
+        out = self.voir()
+        self.assertIn("never obtained from the ACME server for pve.example.org", out)
+        self.assertIn("port 80 closed by the firewall of the host", out)
+        out = self.voir(lang="fr")
+        self.assertIn("certificat de Proxmox : jamais obtenu du serveur ACME pour pve.example.org (les navigateurs affichent un avertissement)", out)
+        self.assertIn("certificat de Proxmox : port 80 fermé par le pare-feu de l'hôte", out)
+        self.assertNotIn("certificate of", self.voir("--cert-warn", "0"))
+        for days, text in ((60, None), (15, "[WARN] certificate of Proxmox: expires on"), (3, "[FAIL] certificate of Proxmox: expires on"), (-2, "[FAIL] certificate of Proxmox: expired since")):
+            with self.subTest(days=days):
+                self.state(days=days, rules=[{"type": "in", "action": "ACCEPT", "macro": "HTTP", "enable": 1}])
+                out = self.voir()
+                self.assertIn(text or f"({days} days left)", out)
+                self.assertEqual("certificate of Proxmox:" in out, text is not None, out)
+        self.state(days=60, san=("other.example.org",))
+        self.assertIn("does not cover pve.example.org", self.voir())
+        self.state(config={})
+        self.assertIn("[i]    certificate of Proxmox: signed by Proxmox itself", self.voir())
+
+    def test_port_80_in_the_firewall(self):
+        accept = {"type": "in", "action": "ACCEPT", "proto": "tcp", "enable": 1}
+        for name, closed, kw in (("list", False, {"rules": [dict(accept, dport="443,80")]}), ("range", False, {"rules": [dict(accept, dport="70:90")]}),
+                                 ("group", False, {"rules": [{"type": "group", "action": "web", "enable": 1}]}), ("8080", True, {"rules": [dict(accept, dport="8080")]}),
+                                 ("drop first", True, {"rules": [dict(accept, action="DROP", dport="80"), dict(accept, dport="80")]}),
+                                 ("udp", True, {"rules": [dict(accept, proto="udp")]}), ("private interface", True, {"rules": [dict(accept, dport="80", iface="vmbr1")]}),
+                                 ("public interface", False, {"rules": [dict(accept, dport="80", iface="vmbr0")]}),
+                                 ("firewall off", False, {"rules": [], "enable": 0}), ("policy", False, {"rules": [], "policy_in": "ACCEPT"}),
+                                 ("dns plugin", False, {"rules": [], "config": {"acme": "account=default", "acmedomain0": "pve.example.org,plugin=ionos"}})):
+            with self.subTest(name):
+                self.state(days=60, **kw)
+                self.assertEqual("port 80 closed" in self.voir(), closed)
+
+    def test_setup_opens_the_port_then_orders(self):
+        code, out = self.lancer("--acme-setup")                                 # no terminal, no --yes: shows, does nothing
+        self.assertEqual(code, 2, out)
+        self.assertIn("What will be done", out)
+        self.assertEqual(self.log(), "")
+        code, out = self.lancer("--acme-setup", "--yes")
+        self.assertEqual(code, 0, out)
+        lines = self.log().splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertIn("firewall/rules --type in --action ACCEPT --proto tcp --dport 80 --enable 1", lines[0])
+        self.assertEqual(lines[1], "pvenode acme cert order")
+        self.assertIn("certificate in place until", out)
+        code, out = self.lancer("--acme-setup", "--yes")                        # second run: nothing more
+        self.assertEqual((code, len(self.log().splitlines())), (0, 2), out)
+        self.assertIn("nothing to do", out)
+
+    def test_setup_domain_and_dns_plugin(self):
+        self.state(config={}, accounts=("perso",))
+        code, out = self.lancer("--acme-setup", "--yes", "--acme-domain", "pve.example.org")
+        self.assertEqual(code, 0, out)
+        self.assertIn("pvenode config set --acme account=perso,domains=pve.example.org", self.log())
+        self.write("pvesh.log", "")
+        self.state(days=5, config={"acme": "account=default", "acmedomain0": "pve.example.org,plugin=ionos"})
+        code, out = self.lancer("--acme-setup", "--yes")
+        self.assertEqual(self.log(), "pvenode acme cert order --force 1\n", out)     # no port opened for a validation by DNS
+
+    def test_setup_refusals(self):
+        def refuse(text, *args):
+            code, out = self.lancer("--acme-setup", "--yes", *args)
+            self.assertEqual(code, 2, out)
+            self.assertIn(text, out)
+            self.assertEqual(self.log(), "")
+        refuse("not a public domain name", "--acme-domain", "proxmox1.local")
+        refuse("not a public domain name", "--acme-domain", "a.example.org;reboot")
+        self.env["FAKE_LISTEN"] = "LISTEN 0 511 0.0.0.0:80 0.0.0.0:*"
+        refuse("already listens on the port 80")
+        self.env.update(FAKE_LISTEN="", FAKE_DNS="none")
+        refuse("no address found in the DNS")
+        del self.env["FAKE_DNS"]
+        self.state(accounts=())
+        refuse("no ACME account in Proxmox")
+
+    def test_setup_order_refused(self):
+        self.env["FAKE_ORDER_FAILS"] = "1"
+        code, out = self.lancer("--acme-setup", "--yes")
+        self.assertEqual(code, 1, out)
+        self.assertIn("status: invalid", out)
+        self.assertIn("5 failures in an hour", out)
+
+
 class FirewallInsideTheGuest(EnvTest):
     """1.4: the lines of INSIDE_SCRIPT that read the firewall, run by sh with fake iptables, nft and ufw."""
     def counts(self, iptables, nft):

@@ -9,6 +9,7 @@ Affiche un tableau pour l'hôte et chaque conteneur ou VM, puis les problèmes t
 - [Pour commencer](#pour-commencer)
 - [Ce qui est regardé](#ce-qui-est-regardé)
 - [Alertes](#alertes)
+- [Certificat de l'interface web](#certificat-de-linterface-web)
 - [Graphiques : InfluxDB et Grafana](#graphiques-influxdb-et-grafana)
 - [Options avancées](#options-avancées)
 - [Guide par profil](#guide-par-profil)
@@ -25,6 +26,7 @@ sudo pve-watch.py --alert-history 7     # ce qui est apparu ou disparu pendant l
 ## Ce qui est regardé
 
 - **L'hôte** : mémoire, stockages presque pleins (85 %), pools ZFS, services en échec, tâches Proxmox en échec dans les 24 dernières heures, âge de la dernière sauvegarde de chaque invité (36 heures par défaut), état SMART des disques.
+- **Le certificat de l'interface web** (port 8006) : bientôt expiré, jamais obtenu de Let's Encrypt, nom non couvert, ou port 80 fermé alors que Let's Encrypt en a besoin (voir [Certificat](#certificat-de-linterface-web)).
 - **Chaque invité** : arrêté alors qu'il devrait démarrer avec l'hôte, mémoire ou disque presque pleins, redémarré récemment, verrouillé.
 - **Dans chaque invité en marche**, en lecture seule : services en échec, **pare-feu inactif**, fail2ban arrêté, redémarrage requis, mises à jour de sécurité en attente, systèmes de fichiers pleins, version de la suite comparée à celle de l'hôte, nouvelles alertes de `web-monitor.py` et `app-log-live.py`.
 - **Fichiers communs de `/etc/default`** absents ou incomplets dans un invité (voir [pve-config-sync.py](22-pve-config-sync.md)).
@@ -32,6 +34,19 @@ sudo pve-watch.py --alert-history 7     # ce qui est apparu ou disparu pendant l
 ## Alertes
 
 Avec `--notify` (lancé par la minuterie), une alerte part seulement quand un problème est **nouveau**, avec un rappel après 24 heures et un message quand tout est revenu à la normale. Les canaux : le journal du système, un courriel à l'adresse configurée, et le fil d'alertes Odoo quand `odoo-chat-post.py` est configuré sur l'hôte. Chaque problème qui apparaît ou disparaît est gardé dans l'historique.
+
+## Certificat de l'interface web
+
+```bash
+sudo pve-watch.py --acme-setup                                  # montre les commandes, puis demande avant d'agir
+sudo pve-watch.py --acme-setup --acme-domain pve.exemple.org    # si aucun nom n'est encore réglé dans Proxmox
+```
+
+Let's Encrypt vérifie le nom en se connectant au port 80 de l'hôte. L'option ouvre ce port dans le pare-feu de Proxmox, attend que la règle soit active, commande le certificat et vérifie qu'il est en place. Elle s'arrête avant tout changement si un programme écoute déjà sur le port 80, si le nom n'est pas dans le DNS ou s'il n'y a pas de compte ACME.
+
+Le port reste ouvert, car Proxmox en a besoin à chaque renouvellement ; rien n'écoute dessus en dehors de la validation. Avec un module DNS (`acmedomain0: nom,plugin=...`), aucun port n'est ouvert.
+
+La vérification est faite à chaque passage : alerte `CERT_WARN` jours avant l'expiration (20 par défaut ; Proxmox renouvelle à partir de 30).
 
 ## Graphiques : InfluxDB et Grafana
 
@@ -83,16 +98,16 @@ sudo pve-watch.py --alert-history 7     # ce qui est apparu ou disparu pendant 7
 
 <!-- AIDE:DEBUT -->
 ```text
-usage : pve-watch.py [--alert-history [DAYS]] [--anonymize] [--backup-exclude IDS]
-                    [--backup-max-age HOURS] [--changelog] [--chat-thread CHANNEL/THREAD]
-                    [-c FILE] [--config-merge] [--disk-warn PERCENT] [--exclude IDS]
-                    [--guests IDS] [-h] [--install-timer] [--json] [--lang LANG]
-                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--menu] [--metrics-bucket NAME]
-                    [--metrics-id ID] [--metrics-org NAME] [--metrics-port PORT]
-                    [--metrics-proto PROTO] [--metrics-server HOST] [--metrics-setup]
-                    [--no-config-check] [--no-host-health] [--no-inside] [--notify] [--report-err]
-                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--theme N] [--uninstall-timer]
-                    [-v] [--version] [--yes]
+usage : pve-watch.py [--acme-domain NAME] [--acme-setup] [--alert-history [DAYS]] [--anonymize]
+                    [--backup-exclude IDS] [--backup-max-age HOURS] [--cert-warn DAYS]
+                    [--changelog] [--chat-thread CHANNEL/THREAD] [-c FILE] [--config-merge]
+                    [--disk-warn PERCENT] [--exclude IDS] [--guests IDS] [-h] [--install-timer]
+                    [--json] [--lang LANG] [--mail-to ADDRESS] [--mem-warn PERCENT] [--menu]
+                    [--metrics-bucket NAME] [--metrics-id ID] [--metrics-org NAME]
+                    [--metrics-port PORT] [--metrics-proto PROTO] [--metrics-server HOST]
+                    [--metrics-setup] [--no-config-check] [--no-host-health] [--no-inside]
+                    [--notify] [--report-err] [--storage-warn PERCENT] [--tasks-hours HOURS]
+                    [--theme N] [--uninstall-timer] [-v] [--version] [--yes]
 
 Vue d'ensemble d'un serveur Proxmox VE : l'hôte et chaque conteneur et VM dans un tableau, puis
 les problèmes trouvés (pools, stockages, tâches en échec, sauvegardes, services, pare-feu, mises à
@@ -100,6 +115,12 @@ jour, disques pleins, alertes des programmes de la suite), avec des alertes quan
 nouveau apparaît.
 
 options :
+  --acme-domain NAME    Avec --acme-setup : nom public de l'hôte (défaut : les noms déjà réglés
+                        dans Proxmox, sinon le nom complet de l'hôte) ; clé ACME_DOMAIN
+  --acme-setup          Obtenir le certificat de Let's Encrypt pour l'interface web de Proxmox :
+                        ouvre le port 80 de l'hôte dans le pare-feu de Proxmox (nécessaire aussi à
+                        chaque renouvellement), puis commande le certificat ; montre les commandes
+                        et demande avant. Puis quitter
   --alert-history [DAYS]
                         Afficher les problèmes apparus ou disparus pendant les DAYS derniers jours
                         (défaut : 7), puis quitter
@@ -110,15 +131,18 @@ options :
   --backup-max-age HOURS
                         Alerte quand la dernière sauvegarde d'un invité est plus ancienne (défaut
                         : 36 ; 0 : aucune vérification) ; clé BACKUP_MAX_AGE
+  --cert-warn DAYS      Alerte quand le certificat de l'interface web expire dans moins de DAYS
+                        jours (défaut : 20, Proxmox le renouvelle à partir de 30 ; 0 : aucune
+                        vérification) ; clé CERT_WARN
   --changelog           Afficher le journal des modifications
   --chat-thread CHANNEL/THREAD
                         Avec --notify : fil de discussion Odoo des alertes, par odoo-chat-post.py
                         (défaut : Odoo-Erreurs/Linux ; vide : aucun) ; clé CHAT_THREAD
   -c, --config FILE     Configuration file to read ALONE (otherwise: /etc/default/pve-watch.conf,
-                        then the personal file .pve-watch.conf; keys BACKUP_EXCLUDE,
-                        BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS, LANGUAGE,
-                        MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE,
-                        STORAGE_WARN, TASKS_HOURS, VERBOSE)
+                        then the personal file .pve-watch.conf; keys ACME_DOMAIN, BACKUP_EXCLUDE,
+                        BACKUP_MAX_AGE, CERT_WARN, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS,
+                        LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH,
+                        NO_INSIDE, STORAGE_WARN, TASKS_HOURS, VERBOSE)
   --config-merge        Réécrire le fichier de configuration d'après la NOUVELLE configuration par
                         défaut (exemple de la langue actuelle), en gardant les valeurs du fichier
                         lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-
@@ -180,6 +204,6 @@ options :
   --uninstall-timer     Retirer la minuterie de --install-timer, puis quitter
   -v, --verbose         Afficher chaque commande lancée
   --version             affiche la version et quitte
-  --yes                 Avec --metrics-setup : sans question
+  --yes                 Avec --acme-setup ou --metrics-setup : sans question
 ```
 <!-- AIDE:FIN -->

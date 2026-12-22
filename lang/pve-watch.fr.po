@@ -100,8 +100,8 @@ msgstr "Retirer la minuterie de --install-timer, puis quitter"
 msgid "Show each command run"
 msgstr "Afficher chaque commande lancée"
 
-msgid "With --metrics-setup: without a question"
-msgstr "Avec --metrics-setup : sans question"
+msgid "With --acme-setup or --metrics-setup: without a question"
+msgstr "Avec --acme-setup ou --metrics-setup : sans question"
 
 msgid "Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit"
 msgstr "Réécrire le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis quitter"
@@ -394,3 +394,120 @@ msgstr "Historique des alertes"
 
 msgid "Report and notifications"
 msgstr "Rapport et notifications"
+
+msgid "With --acme-setup: public name of the host (default: the names already set in Proxmox, otherwise the full name of the host); key ACME_DOMAIN"
+msgstr "Avec --acme-setup : nom public de l'hôte (défaut : les noms déjà réglés dans Proxmox, sinon le nom complet de l'hôte) ; clé ACME_DOMAIN"
+
+msgid "Get the certificate of Let's Encrypt for the web interface of Proxmox: opens the port 80 of the host in the firewall of Proxmox (needed at each renewal too), then orders the certificate; shows the commands and asks first. Then exit"
+msgstr "Obtenir le certificat de Let's Encrypt pour l'interface web de Proxmox : ouvre le port 80 de l'hôte dans le pare-feu de Proxmox (nécessaire aussi à chaque renouvellement), puis commande le certificat ; montre les commandes et demande avant. Puis quitter"
+
+msgid "Alert when the certificate of the web interface expires within DAYS days (default: 20, Proxmox renews it from 30; 0: no check); key CERT_WARN"
+msgstr "Alerte quand le certificat de l'interface web expire dans moins de DAYS jours (défaut : 20, Proxmox le renouvelle à partir de 30 ; 0 : aucune vérification) ; clé CERT_WARN"
+
+msgid "Certificate of the web interface (Let's Encrypt)"
+msgstr "Certificat de l'interface web (Let's Encrypt)"
+
+msgid "  certificate of the web interface: until "
+msgstr "  certificat de l'interface web : jusqu'au "
+
+msgid " days left)"
+msgstr " jours restants)"
+
+msgid " days left): it was not renewed"
+msgstr " jours restants) : il n'a pas été renouvelé"
+
+msgid "certificate of Proxmox: expired since "
+msgstr "certificat de Proxmox : expiré depuis le "
+
+msgid "certificate of Proxmox: expires on "
+msgstr "certificat de Proxmox : expire le "
+
+msgid "certificate of Proxmox: never obtained from the ACME server for "
+msgstr "certificat de Proxmox : jamais obtenu du serveur ACME pour "
+
+msgid " (browsers show a warning)"
+msgstr " (les navigateurs affichent un avertissement)"
+
+msgid "certificate of Proxmox: does not cover "
+msgstr "certificat de Proxmox : ne couvre pas "
+
+msgid "certificate of Proxmox: signed by Proxmox itself, browsers show a warning (Let's Encrypt: pve-watch.py --acme-setup)"
+msgstr "certificat de Proxmox : signé par Proxmox lui-même, les navigateurs affichent un avertissement (Let's Encrypt : pve-watch.py --acme-setup)"
+
+msgid "certificate of Proxmox: port 80 closed by the firewall of the host: Let's Encrypt cannot validate the name"
+msgstr "certificat de Proxmox : port 80 fermé par le pare-feu de l'hôte : Let's Encrypt ne peut pas valider le nom"
+
+msgid "ERROR: not a public domain name: "
+msgstr "ERREUR : pas un nom de domaine public : "
+
+msgid ". Give it with --acme-domain NAME."
+msgstr ". Le donner avec --acme-domain NOM."
+
+msgid "done ("
+msgstr "fait ("
+
+msgid "ERROR: no ACME account in Proxmox. Create it first (it asks you to accept the terms of Let's Encrypt): pvenode acme account register default ADDRESS@DOMAIN"
+msgstr "ERREUR : aucun compte ACME dans Proxmox. Le créer d'abord (il demande d'accepter les conditions de Let's Encrypt) : pvenode acme account register default ADRESSE@DOMAINE"
+
+msgid "ERROR: ACME account "
+msgstr "ERREUR : compte ACME "
+
+msgid " not found among "
+msgstr " introuvable parmi "
+
+msgid "ERROR: the firewall of Proxmox cannot be read (pvesh): nothing done."
+msgstr "ERREUR : le pare-feu de Proxmox ne peut pas être lu (pvesh) : rien n'a été fait."
+
+msgid "\nCERTIFICATE OF THE WEB INTERFACE OF PROXMOX ("
+msgstr "\nCERTIFICAT DE L'INTERFACE WEB DE PROXMOX ("
+
+msgid "  names: "
+msgstr "  noms : "
+
+msgid "; ACME account: "
+msgstr " ; compte ACME : "
+
+msgid "ERROR: a program already listens on the port 80 of the host: Proxmox cannot answer Let's Encrypt. Which one: ss -ltnp 'sport = :80'"
+msgstr "ERREUR : un programme écoute déjà sur le port 80 de l'hôte : Proxmox ne peut pas répondre à Let's Encrypt. Lequel : ss -ltnp 'sport = :80'"
+
+msgid ": no address found in the DNS: Let's Encrypt cannot reach this host."
+msgstr " : aucune adresse trouvée dans le DNS : Let's Encrypt ne peut pas joindre cet hôte."
+
+msgid " not found on this host (normal behind a router: its port 80 must lead here)"
+msgstr " absente de cet hôte (normal derrière un routeur : son port 80 doit mener ici)"
+
+msgid ": address "
+msgstr " : adresse "
+
+msgid "nothing to do: valid for "
+msgstr "rien à faire : valide pendant "
+
+msgid " days, renewed by Proxmox during the last "
+msgstr " jours, renouvelé par Proxmox pendant les derniers "
+
+msgid "  What will be done:"
+msgstr "  Ce qui sera fait :"
+
+msgid "  The port 80 stays open: Proxmox needs it to renew the certificate. Nothing listens on it outside the validation."
+msgstr "  Le port 80 reste ouvert : Proxmox en a besoin pour renouveler le certificat. Rien n'écoute dessus en dehors de la validation."
+
+msgid "  Go on? [y/N]: "
+msgstr "  Continuer ? [o/N] : "
+
+msgid "rule not seen yet in the rules of the kernel: the order may fail"
+msgstr "règle pas encore vue dans les règles du noyau : la commande du certificat peut échouer"
+
+msgid "  Order of the certificate (up to a few minutes)..."
+msgstr "  Commande du certificat (jusqu'à quelques minutes)..."
+
+msgid "ERROR: failed: "
+msgstr "ERREUR : échec : "
+
+msgid "  Before another try: Let's Encrypt refuses new orders after 5 failures in an hour. Check that the firewall of the hosting provider lets the port 80 in."
+msgstr "  Avant un autre essai : Let's Encrypt refuse les nouvelles demandes après 5 échecs en une heure. Vérifier que le pare-feu de l'hébergeur laisse entrer le port 80."
+
+msgid "ERROR: the order ended without an error, but the new certificate is not in place: pvenode cert info"
+msgstr "ERREUR : la commande s'est terminée sans erreur, mais le nouveau certificat n'est pas en place : pvenode cert info"
+
+msgid "certificate in place until "
+msgstr "certificat en place jusqu'au "
