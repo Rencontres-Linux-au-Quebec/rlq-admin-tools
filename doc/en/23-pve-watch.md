@@ -13,6 +13,7 @@ pve-watch.py --json                # the same overview for another program
 ## What is looked at
 
 * **Host**: memory, storages almost full (`STORAGE_WARN`, 85 %), ZFS pools (`zpool status -x`), failed services, Proxmox tasks that failed during the last 24 hours (backups, migrations, starts), age of the last backup of each guest (`BACKUP_MAX_AGE`, 36 hours; `BACKUP_EXCLUDE` for the guests saved another way, such as an Odoo saved by `odoo-backup.sh`), `host-perf-audit.py --health` (SMART counters, kernel messages), metric server.
+* **Certificate of the web interface** (port 8006): about to expire, never obtained from Let's Encrypt, name not covered, or port 80 closed although Let's Encrypt needs it (see below).
 * **Each guest**: stopped although it starts with the host, memory and disk almost full, restarted recently, locked.
 * **Inside each running guest**, read-only (`pct exec`, QEMU guest agent): failed services, **firewall inactive**, fail2ban stopped, restart required, security updates, full file systems, version of the suite in `/opt/rlq-admin-tools` compared with the host, new alerts of `web-monitor.py` and `app-log-live.py` (their `alert-history*.tsv`).
 * **Common files of `/etc/default`** missing or incomplete in a guest (`pve-config-sync.py --check`).
@@ -20,6 +21,19 @@ pve-watch.py --json                # the same overview for another program
 ## Alerts
 
 With `--notify` (what the timer runs), an alert goes out only when a problem is **new**, a reminder after 24 hours, and one message when everything is back to normal: system journal (`journalctl -t pve-watch`), e-mail to `MAIL_TO` (root by default: Proxmox forwards it to the address of root@pam) and the Odoo thread `CHAT_THREAD` (default `Odoo-Erreurs/Linux`) through `odoo-chat-post.py` when it is configured on the host. Every problem that appears or disappears is kept in `/var/lib/pve-watch/alert-history.tsv` (6 months).
+
+## Certificate of the web interface
+
+```bash
+pve-watch.py --acme-setup                                  # shows the commands, then asks before doing anything
+pve-watch.py --acme-setup --acme-domain pve.example.org    # when no name is set in Proxmox yet
+```
+
+Let's Encrypt checks the name by a connection to the port 80 of the host. The option opens this port in the firewall of Proxmox, waits until the rule is active, orders the certificate and checks that it is in place. It stops before any change when a program already listens on the port 80, when the name is not in the DNS or when there is no ACME account.
+
+The port stays open, because Proxmox needs it at each renewal; nothing listens on it outside the validation. With a DNS plugin (`acmedomain0: name,plugin=...`), no port is opened.
+
+The check runs each time: alert `CERT_WARN` days before the expiry (20 by default; Proxmox renews from 30).
 
 ## Graphs: InfluxDB and Grafana
 
@@ -34,22 +48,28 @@ Configuration: `/etc/default/pve-watch.conf` then `~/.pve-watch.conf`.
 
 <!-- AIDE:DEBUT -->
 ```text
-usage: pve-watch.py [--alert-history [DAYS]] [--anonymize] [--backup-exclude IDS]
-                    [--backup-max-age HOURS] [--changelog] [--chat-thread CHANNEL/THREAD]
-                    [-c FILE] [--config-merge] [--disk-warn PERCENT] [--exclude IDS]
-                    [--guests IDS] [-h] [--install-timer] [--json] [--lang LANG]
-                    [--mail-to ADDRESS] [--mem-warn PERCENT] [--menu] [--metrics-bucket NAME]
-                    [--metrics-id ID] [--metrics-org NAME] [--metrics-port PORT]
-                    [--metrics-proto PROTO] [--metrics-server HOST] [--metrics-setup]
-                    [--no-config-check] [--no-host-health] [--no-inside] [--notify] [--report-err]
-                    [--storage-warn PERCENT] [--tasks-hours HOURS] [--theme N] [--uninstall-timer]
-                    [-v] [--version] [--yes]
+usage: pve-watch.py [--acme-domain NAME] [--acme-setup] [--alert-history [DAYS]] [--anonymize]
+                    [--backup-exclude IDS] [--backup-max-age HOURS] [--cert-warn DAYS]
+                    [--changelog] [--chat-thread CHANNEL/THREAD] [-c FILE] [--config-merge]
+                    [--disk-warn PERCENT] [--exclude IDS] [--guests IDS] [-h] [--install-timer]
+                    [--json] [--lang LANG] [--mail-to ADDRESS] [--mem-warn PERCENT] [--menu]
+                    [--metrics-bucket NAME] [--metrics-id ID] [--metrics-org NAME]
+                    [--metrics-port PORT] [--metrics-proto PROTO] [--metrics-server HOST]
+                    [--metrics-setup] [--no-config-check] [--no-host-health] [--no-inside]
+                    [--notify] [--report-err] [--storage-warn PERCENT] [--tasks-hours HOURS]
+                    [--theme N] [--uninstall-timer] [-v] [--version] [--yes]
 
 Overview of a Proxmox VE server: the host and every container and VM in one table, then the
 problems found (pools, storages, failed tasks, backups, services, firewall, updates, full disks,
 alerts of the programs of the suite), with alerts when something new appears.
 
 options:
+  --acme-domain NAME    With --acme-setup: public name of the host (default: the names already set
+                        in Proxmox, otherwise the full name of the host); key ACME_DOMAIN
+  --acme-setup          Get the certificate of Let's Encrypt for the web interface of Proxmox:
+                        opens the port 80 of the host in the firewall of Proxmox (needed at each
+                        renewal too), then orders the certificate; shows the commands and asks
+                        first. Then exit
   --alert-history [DAYS]
                         Show the problems that appeared or disappeared during the last DAYS days
                         (default: 7), then exit
@@ -60,15 +80,17 @@ options:
   --backup-max-age HOURS
                         Alert when the last backup of a guest is older (default: 36; 0: no check);
                         key BACKUP_MAX_AGE
+  --cert-warn DAYS      Alert when the certificate of the web interface expires within DAYS days
+                        (default: 20, Proxmox renews it from 30; 0: no check); key CERT_WARN
   --changelog           Show the change log
   --chat-thread CHANNEL/THREAD
                         With --notify: Odoo discussion thread of the alerts, through odoo-chat-
                         post.py (default: Odoo-Erreurs/Linux; empty: none); key CHAT_THREAD
   -c, --config FILE     Configuration file to read ALONE (otherwise: /etc/default/pve-watch.conf,
-                        then the personal file .pve-watch.conf; keys BACKUP_EXCLUDE,
-                        BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS, LANGUAGE,
-                        MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE,
-                        STORAGE_WARN, TASKS_HOURS, VERBOSE)
+                        then the personal file .pve-watch.conf; keys ACME_DOMAIN, BACKUP_EXCLUDE,
+                        BACKUP_MAX_AGE, CERT_WARN, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS,
+                        LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH,
+                        NO_INSIDE, STORAGE_WARN, TASKS_HOURS, VERBOSE)
   --config-merge        Rewrite the configuration file from the NEW default configuration (example
                         of the current language), keeping the values set in the file read until
                         now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c:
@@ -128,6 +150,6 @@ options:
   --uninstall-timer     Remove the timer of --install-timer, then exit
   -v, --verbose         Show each command run
   --version             show program's version number and exit
-  --yes                 With --metrics-setup: without a question
+  --yes                 With --acme-setup or --metrics-setup: without a question
 ```
 <!-- AIDE:FIN -->

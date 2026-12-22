@@ -6790,6 +6790,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-watch.py
 
+### 1.5.20261222.112344 - Certificate of the web interface: check, and --acme-setup
+- Title: the overview checks the certificate of the web interface of Proxmox, and --acme-setup gets the one of Let's Encrypt (port 80 opened in the firewall, then the order).
+- Reason for the request: on proxmox1, the ACME renewal failed 220 times out of 220 since 2026-05-17, because the firewall of the host closes the port 80; the user asked for an option that opens it and for a check of the certificate.
+- Changes: new options --acme-domain, --acme-setup and --cert-warn; new keys ACME_DOMAIN and CERT_WARN; new functions certificate(), acme_config(), names_missing(), port_in(), port80_open(), check_certificate(), wait_for_firewall(), acme_setup() and is_numbered(); line "certificate of the web interface" above the table; entry in --menu; "certificate" in --json; lang/pve-watch.fr.po, conf.example (fr, en), doc 23 (fr, en), history of the configuration, completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: the commands are shown and a question is asked (--yes: none; without a terminal, nothing is done); nothing is changed when a program listens on the port 80, when the name is not public or not in the DNS, or when there is no ACME account (accepting the terms of Let's Encrypt is left to the user); no port is opened with a DNS plugin; a valid certificate is not ordered again; the other names already set are kept. Rules read in their order: a rule for some addresses, another interface, UDP or a disabled one does not count, a DROP placed before counts. Both versions of the firewall of Proxmox (iptables, nftables).
+- Checks performed: six new tests in test_pve_watch.py with fake pvesh and pvenode. Not run on a real Proxmox host.
+- Action required: on the Proxmox host, pve-watch.py --acme-setup.
+
 ### 1.4.20261222.100517 - A guest with bans only has no firewall
 - Title: the overview counts only what drops the input by default.
 - Reason for the request: on 2026-12-22 the copy of the logs of the container odoo18 (production) showed that IPv4 accepts every port (INPUT policy ACCEPT, only bans, the CrowdSec list and ports 10000 and 10002 dropped), while the suite said "firewall active" 322 times. The administrator wants an inactive firewall to be a critical problem.

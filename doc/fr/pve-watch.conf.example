@@ -9,10 +9,14 @@
 # Important : BACKUP_EXCLUDE (invités sauvegardés autrement), CHAT_THREAD et MAIL_TO (où vont les alertes), METRICS_* (graphiques dans Grafana).
 
 # --- Options (ordre alphabétique / alphabetical order) ---
+# --acme-domain : avec --acme-setup, nom public de l'hôte ; vide : les noms déjà réglés dans Proxmox, sinon le nom complet de l'hôte
+#ACME_DOMAIN=
 # --backup-exclude : invités sauvegardés autrement (odoo-backup.sh...) : aucune alerte sur leurs sauvegardes Proxmox, par numéro : 105
 #BACKUP_EXCLUDE=
 # --backup-max-age : alerte quand la dernière sauvegarde d'un invité a plus de ce nombre d'heures (0 : aucune vérification)
 #BACKUP_MAX_AGE=36
+# --cert-warn : alerte quand le certificat de l'interface web expire dans moins de ce nombre de jours (Proxmox le renouvelle à partir de 30 ; 0 : aucune vérification)
+#CERT_WARN=20
 # --chat-thread : avec --notify, fil de discussion Odoo des alertes, par odoo-chat-post.py (configuré sur l'hôte) ; vide : aucun
 #CHAT_THREAD=Odoo-Erreurs/Linux
 # --disk-warn : un disque d'invité est presque plein à partir de cette utilisation, en % (97 % : problème)

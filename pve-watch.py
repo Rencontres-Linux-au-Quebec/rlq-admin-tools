@@ -17,8 +17,10 @@
 #   * Common files of /etc/default not up to date in the guests (pve-config-sync.py --check).
 #   * --notify: when a problem is NEW (reminder after 24 hours, one message when all is back to normal): system journal, e-mail and an Odoo discussion
 #     thread (odoo-chat-post.py). Every change of state is kept in /var/lib/pve-watch/alert-history.tsv (--alert-history).
+#   * Certificate of the web interface (port 8006): expiry (CERT_WARN days), name, ACME never obtained, port 80 closed to Let's Encrypt.
+#   * --acme-setup: opens the port 80 of the host in the firewall of Proxmox for the ACME validation (HTTP), then orders the certificate.
 #   * --metrics-setup: sends the metrics of Proxmox (host, guests, storages) to an InfluxDB server, for the graphs of Grafana (METRICS_* keys).
-# Configuration (common rule): /etc/default/pve-watch.conf THEN ~/.pve-watch.conf (the last one wins; keys BACKUP_EXCLUDE, BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN,
+# Configuration (common rule): /etc/default/pve-watch.conf THEN ~/.pve-watch.conf (the last one wins; keys ACME_DOMAIN, BACKUP_EXCLUDE, BACKUP_MAX_AGE, CERT_WARN, CHAT_THREAD, DISK_WARN,
 # EXCLUDE, LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE, STORAGE_WARN, TASKS_HOURS, VERBOSE); -c/--config: that file
 # ALONE; the command line takes priority.
 #
@@ -29,6 +31,7 @@
 #   pve-watch.py --notify              alerts (journal, e-mail, Odoo) when something is new: what the timer runs
 #   pve-watch.py --install-timer       every 15 minutes
 #   pve-watch.py --alert-history 7     the problems that appeared or disappeared during the last 7 days
+#   pve-watch.py --acme-setup          the certificate of Let's Encrypt for the web interface of Proxmox (port 80 opened, after a question)
 #   pve-watch.py --metrics-setup       the metrics of Proxmox sent to InfluxDB (graphs in Grafana)
 #   pve-watch.py --json                the same overview for another program
 #   --exclude, --guests, --lang, --verbose, --report-err, --version, --changelog
@@ -38,6 +41,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -45,7 +49,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.4.20261222.100517"
+__version__ = "1.5.20261222.112344"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -57,6 +61,9 @@ GUEST_ALERTS = os.environ.get("PVE_WATCH_GUEST_ALERTS", "/var/lib/web-monitor/al
 HISTORY_KEEP_DAYS = 183
 UNIT = "pve-watch"
 REMINDER_SECONDS = 86400
+ACME_COMMENT = "ACME validation (pve-watch.py)"        # comment of the firewall rule, to find it again
+ACME_RENEW_DAYS = 30                                        # Proxmox renews by itself from this age (pve-daily-update)
+FIREWALL_WAIT = float(os.environ.get("PVE_WATCH_FIREWALL_WAIT", "30"))       # seconds; pve-firewall applies a new rule within 10 s; the variable: tests only
 LXC_NORMAL_FAILURES = {"run-rpc_pipefs.mount", "sys-kernel-config.mount", "sys-kernel-debug.mount", "sys-kernel-tracing.mount", "sys-fs-fuse-connections.mount",
                        "dev-hugepages.mount", "dev-mqueue.mount", "proc-sys-fs-binfmt_misc.mount", "systemd-udev-load-credentials.service", "systemd-udev-trigger.service",
                        "systemd-udevd.service", "systemd-modules-load.service", "systemd-sysctl.service", "systemd-remount-fs.service", "systemd-binfmt.service",
@@ -115,7 +122,7 @@ def load_module(name):
 
 
 PVE = load_module("_pve")
-SCHEMA_CONFIG = {"BACKUP_EXCLUDE": ("backup_exclude", str), "BACKUP_MAX_AGE": ("backup_max_age", float), "CHAT_THREAD": ("chat_thread", str), "DISK_WARN": ("disk_warn", float),
+SCHEMA_CONFIG = {"ACME_DOMAIN": ("acme_domain", str), "CERT_WARN": ("cert_warn", float), "BACKUP_EXCLUDE": ("backup_exclude", str), "BACKUP_MAX_AGE": ("backup_max_age", float), "CHAT_THREAD": ("chat_thread", str), "DISK_WARN": ("disk_warn", float),
                  "EXCLUDE": ("exclude", str), "GUESTS": ("guests", str), "MAIL_TO": ("mail_to", str), "MEM_WARN": ("mem_warn", float),
                  "METRICS_BUCKET": ("metrics_bucket", str), "METRICS_ID": ("metrics_id", str), "METRICS_ORG": ("metrics_org", str), "METRICS_PORT": ("metrics_port", int),
                  "METRICS_PROTO": ("metrics_proto", str), "METRICS_SERVER": ("metrics_server", str), "METRICS_TOKEN": ("metrics_token", str),
@@ -219,6 +226,7 @@ def check_host(f, args, resources, info):
               [f"systemctl status {u} --no-pager -n 15" for u in failed[:3]])
     check_tasks(f, args)
     check_backups(f, args, info)
+    row["certificate"] = check_certificate(f, args, node)
     servers = PVE.pvesh_json("/cluster/metrics/server") if PVE else None
     row["metrics"] = [s.get("id") for s in servers or [] if not s.get("disable")]
     if servers is not None and not row["metrics"]:
@@ -290,6 +298,225 @@ def check_backups(f, args, info):
         elif time.time() - last[vmid] > args.backup_max_age * 3600:
             f.add("warn", f"backup-old:{vmid}", vmid, f"{vmid} ({g['name']}): last backup {ago(time.time() - last[vmid])} ago "
                   f"(more than {args.backup_max_age:g} h)", ["cat /etc/pve/jobs.cfg", f"vzdump {vmid} --mode snapshot   # one backup now"])
+
+
+# ------------------------------------------------------------------------------------------------ certificate of the web interface (ACME)
+def certificate(node):
+    """The certificate served on the port 8006: (information, custom). custom: ordered or uploaded (pveproxy-ssl.pem), otherwise the one signed by Proxmox itself.
+    (None, False) when pvesh does not answer."""
+    certs = {c.get("filename"): c for c in (PVE.pvesh_json(f"/nodes/{node}/certificates/info") if PVE else None) or []}
+    custom = certs.get("pveproxy-ssl.pem")
+    return custom or certs.get("pve-ssl.pem"), bool(custom)
+
+
+def acme_config(node):
+    """(account, {domain: plugin}) of the ACME configuration of the node; plugin "standalone": validation by HTTP on the port 80."""
+    conf = (PVE.pvesh_json(f"/nodes/{node}/config") if PVE else None) or {}
+    account, domains = "", {}
+    for part in str(conf.get("acme") or "").split(","):
+        key, _, value = part.partition("=")
+        if key == "account":
+            account = value
+        elif key == "domains":
+            domains.update((d.strip().lower(), "standalone") for d in value.split(";") if d.strip())
+    for key, value in conf.items():
+        if re.fullmatch(r"acmedomain\d+", key):
+            parts = [p.partition("=") for p in str(value).split(",")]
+            fields = {k if eq else "domain": v if eq else k for k, eq, v in parts}
+            if fields.get("domain"):
+                domains[fields["domain"].lower()] = fields.get("plugin") or "standalone"
+    return account, domains
+
+
+def names_missing(cert, domains):
+    """The domains that the certificate does not cover (a name *.example.com covers one level)."""
+    names = {str(n).lower() for n in cert.get("san") or []}
+    return sorted(d for d in domains if d not in names and "*." + d.partition(".")[2] not in names)
+
+
+def port_in(ports, port):
+    """True when the list of ports of a rule (« 80 », « 80,443 », « 70:90 ») holds this one."""
+    for part in str(ports).split(","):
+        low, _, high = part.strip().partition(":")
+        if low.isdigit() and int(low) <= port <= int(high if high.isdigit() else low):
+            return True
+    return str(ports).strip().lower() in ("http", "www") and port == 80
+
+
+def port80_open(node):
+    """True / False: does the firewall of Proxmox let everyone reach the port 80 of the host? None: unknown (pvesh does not answer).
+    Read from its configuration, the same for its two versions (iptables and nftables); the first rule that applies to everyone decides."""
+    cluster, host = PVE.pvesh_json("/cluster/firewall/options"), PVE.pvesh_json(f"/nodes/{node}/firewall/options")
+    if cluster is None or host is None:
+        return None
+    if str(cluster.get("enable", 0)) != "1" or str(host.get("enable", 1)) == "0":
+        return True
+    own, common = PVE.pvesh_json(f"/nodes/{node}/firewall/rules"), PVE.pvesh_json("/cluster/firewall/rules")
+    if own is None or common is None:
+        return None
+    m = re.search(r"\bdev (\S+)", run(["ip", "-o", "route", "show", "default"], 15)[1] or "")
+    public = m.group(1) if m else None
+    rules = []
+    for rule in own + common:
+        if str(rule.get("enable", 1)) == "0" or (rule.get("iface") and rule["iface"] != public):
+            continue
+        rules += PVE.pvesh_json(f"/cluster/firewall/groups/{rule.get('action')}") or [] if rule.get("type") == "group" else [rule]
+    for rule in rules:
+        if rule.get("type") != "in" or str(rule.get("enable", 1)) == "0" or rule.get("source") or rule.get("sport"):
+            continue                                        # a rule for some addresses only does not decide for Let's Encrypt
+        macro, proto = str(rule.get("macro") or "").lower(), str(rule.get("proto") or "").lower()
+        if macro and macro not in ("http", "web") or proto not in ("", "tcp", "6") or rule.get("dport") and not port_in(rule["dport"], 80):
+            continue
+        return str(rule.get("action", "")).upper() == "ACCEPT"
+    return str(cluster.get("policy_in", "DROP")).upper() == "ACCEPT"
+
+
+def check_certificate(f, args, node):
+    """Expiry and names of the certificate of the web interface, and what would keep Proxmox from renewing it. Returns its row for the table."""
+    if args.cert_warn <= 0:
+        return None
+    cert, custom = certificate(node)
+    if not cert:
+        return None
+    _account, domains = acme_config(node)
+    look, setup = "pvenode cert info", "pve-watch.py --acme-setup"
+    days = (float(cert.get("notafter") or 0) - time.time()) / 86400
+    until = datetime.datetime.fromtimestamp(float(cert.get("notafter") or 0)).strftime("%Y-%m-%d")
+    fix = [look, setup] if custom else [look, "pvecm updatecerts --force"]
+    if days <= 0:
+        f.add("bad", "cert-expired", "host", f"certificate of Proxmox: expired since {until}", fix)
+    elif days <= args.cert_warn:
+        f.add("bad" if days <= 7 else "warn", "cert-expires", "host", f"certificate of Proxmox: expires on {until} ({days:.0f} days left): it was not renewed", fix)
+    if domains and not custom:
+        f.add("warn", "cert-missing", "host", f"certificate of Proxmox: never obtained from the ACME server for {', '.join(sorted(domains))} (browsers show a warning)", [setup])
+    elif domains and names_missing(cert, domains):
+        f.add("warn", "cert-names", "host", f"certificate of Proxmox: does not cover {', '.join(names_missing(cert, domains))}", [look, setup])
+    elif not domains and not custom:
+        f.add("info", "cert-self-signed", "host", "certificate of Proxmox: signed by Proxmox itself, browsers show a warning (Let's Encrypt: pve-watch.py --acme-setup)")
+    if "standalone" in domains.values() and port80_open(node) is False:
+        f.add("warn", "cert-port80", "host", "certificate of Proxmox: port 80 closed by the firewall of the host: Let's Encrypt cannot validate the name", [setup])
+    return {"custom": custom, "expires": until, "days": int(days), "names": cert.get("san") or []}
+
+
+def wait_for_firewall():
+    """pve-firewall applies a new rule within about 10 seconds: waits until the port 80 is seen in the rules of the kernel, FIREWALL_WAIT at most."""
+    end = time.time() + FIREWALL_WAIT
+    while time.time() < end:
+        if any(re.search(r"dport (80|\{[^}]*\b80\b[^}]*\}).*(RETURN|ACCEPT|accept)", run(c, 30)[1] or "")
+               for c in (["iptables", "-S", "PVEFW-HOST-IN"], ["nft", "list", "table", "inet", "proxmox-firewall"])):
+            return True
+        time.sleep(2)
+    return False
+
+
+def acme_setup(args):
+    """Certificate of Let's Encrypt for the web interface of Proxmox, validated by HTTP: port 80 of the host opened, then « pvenode acme cert order »."""
+    node = socket.gethostname().split(".")[0]
+    cert, custom = certificate(node)
+    if not cert:
+        eprint("ERROR: pvesh does not answer: run this option on the Proxmox host, as root.")
+        return 2
+    account, domains = acme_config(node)
+    wanted = [d for d in re.split(r"[\s,;]+", (args.acme_domain or "").lower()) if d] or sorted(domains) or [socket.getfqdn().lower()]
+    for name in wanted:
+        if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", name) or name.endswith((".local", ".lan", ".localdomain", ".internal", ".home", ".arpa")):
+            eprint(f"ERROR: not a public domain name: {name}. Give it with --acme-domain NAME.")
+            return 2
+    accounts = [a.get("name") for a in PVE.pvesh_json("/cluster/acme/account") or []]
+    if not accounts:
+        eprint("ERROR: no ACME account in Proxmox. Create it first (it asks you to accept the terms of Let's Encrypt): pvenode acme account register default ADDRESS@DOMAIN")
+        return 2
+    chosen = account or "default"
+    if chosen not in accounts:
+        if len(accounts) > 1:
+            eprint(f"ERROR: ACME account {chosen} not found among {', '.join(accounts)}: pvenode config set --acme account=NAME")
+            return 2
+        chosen = accounts[0]
+    new = [d for d in wanted if d not in domains]
+    everything = dict(domains, **{d: "standalone" for d in new})
+    http = "standalone" in everything.values()
+    opened = port80_open(node) if http else True
+    if opened is None:
+        eprint("ERROR: the firewall of Proxmox cannot be read (pvesh): nothing done.")
+        return 2
+    days = (float(cert.get("notafter") or 0) - time.time()) / 86400
+    order = not custom or days <= ACME_RENEW_DAYS or bool(names_missing(cert, everything))
+    set_account = bool(new) or chosen != (account or "default")
+    print(f"\nCERTIFICATE OF THE WEB INTERFACE OF PROXMOX ({node})")
+    print(f"  names: {', '.join(sorted(everything))}; ACME account: {chosen}")
+    if http and order:
+        code, out = run(["ss", "-Hltn", "sport = :80"], 15)
+        if code == 0 and out.strip():
+            eprint("ERROR: a program already listens on the port 80 of the host: Proxmox cannot answer Let's Encrypt. Which one: ss -ltnp 'sport = :80'")
+            return 2
+        local = set(re.findall(r"\binet6? ([0-9a-f.:]+)/", run(["ip", "-o", "addr"], 15)[1] or ""))
+        for name in sorted(d for d, plugin in everything.items() if plugin == "standalone"):
+            found = sorted({line.split()[0] for line in (run(["getent", "ahosts", name], 30)[1] or "").splitlines() if line.split()})
+            public = [a for a in found if not a.startswith("127.") and a != "::1"]             # /etc/hosts may answer 127.0.1.1
+            if not found:
+                eprint(f"ERROR: {name}: no address found in the DNS: Let's Encrypt cannot reach this host.")
+                return 2
+            strange = [a for a in public if a not in local]
+            if strange:
+                print(f"  {tag('warn')} {name}: address {', '.join(strange)} not found on this host (normal behind a router: its port 80 must lead here)")
+    if opened and not order and not set_account:
+        print(f"  {tag('ok')} nothing to do: valid for {days:.0f} days, renewed by Proxmox during the last {ACME_RENEW_DAYS}")
+        return 0
+    todo = []
+    if not opened:
+        todo.append(["pvesh", "create", f"/nodes/{node}/firewall/rules", "--type", "in", "--action", "ACCEPT", "--proto", "tcp", "--dport", "80", "--enable", "1",
+                     "--comment", ACME_COMMENT])            # Proxmox puts a new rule first
+    if set_account:
+        old = [d for d, plugin in domains.items() if plugin == "standalone" and not is_numbered(node, d)]
+        todo.append(["pvenode", "config", "set", "--acme", f"account={chosen}" + (",domains=" + ";".join(sorted(old + new)) if old + new else "")])
+    if order:
+        todo.append(["pvenode", "acme", "cert", "order"] + (["--force", "1"] if custom else []))
+    print("  What will be done:")
+    for cmd in todo:
+        print("    $ " + shlex.join(cmd))
+    if not opened:
+        print("  The port 80 stays open: Proxmox needs it to renew the certificate. Nothing listens on it outside the validation.")
+    if not args.yes:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print("  Not done: no terminal to confirm it (add --yes).")
+            return 2
+        try:
+            answer = input("  Go on? [y/N]: ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("o", "oui", "y", "yes"):
+            print("  Not done.")
+            return 2
+    for cmd in todo:
+        ordering = cmd[:4] == ["pvenode", "acme", "cert", "order"]
+        if ordering and not opened and not wait_for_firewall():
+            print(f"  {tag('warn')} rule not seen yet in the rules of the kernel: the order may fail")
+        if ordering:
+            print("  Order of the certificate (up to a few minutes)...", flush=True)
+        code, out = run(cmd, 900)
+        if code != 0:
+            eprint(f"ERROR: failed: {shlex.join(cmd)}")
+            for line in (out or "").strip().splitlines()[-12:]:
+                eprint("    " + line[:300])
+            if ordering:
+                eprint("  Before another try: Let's Encrypt refuses new orders after 5 failures in an hour. Check that the firewall of the hosting provider lets the port 80 in.")
+            return 1
+        print(f"  {tag('ok')} done ({shlex.join(cmd)})")
+    if order:
+        cert, custom = certificate(node)
+        missing = names_missing(cert, everything) if cert else sorted(everything)
+        if not custom or missing:
+            eprint("ERROR: the order ended without an error, but the new certificate is not in place: pvenode cert info")
+            return 1
+        until = datetime.datetime.fromtimestamp(float(cert.get("notafter") or 0)).strftime("%Y-%m-%d")
+        print(f"  {tag('ok')} certificate in place until {until}: {', '.join(cert.get('san') or [])}")
+    return 0
+
+
+def is_numbered(node, domain):
+    """True when the domain comes from an acmedomainN key of the node (not from the key acme, the only one rewritten by --acme-setup)."""
+    conf = PVE.pvesh_json(f"/nodes/{node}/config") or {}
+    return any(re.fullmatch(r"acmedomain\d+", k) and domain in re.split(r"[,=]", str(v).lower()) for k, v in conf.items())
 
 
 def host_health(f):
@@ -559,6 +786,8 @@ def print_table(host_row, rows):
               f" · up {ago(host_row['uptime'])}")
     if host_row.get("storages"):
         print("  storages: " + ", ".join(f"{n} {u:.0f} %" for n, u in host_row["storages"]))
+    if host_row.get("certificate"):
+        print(f"  certificate of the web interface: until {host_row['certificate']['expires']} ({host_row['certificate']['days']} days left)")
     if host_row.get("metrics") is not None:
         print("  graphs (metric server): " + ", ".join(host_row["metrics"]) if host_row["metrics"] else "  graphs (metric server): none")
     heads = (T("ID"), T("NAME"), T("TYPE"), T("STATE"), T("CPU"), T("MEMORY"), T("DISK"), T("UP"), T("FIREWALL"), T("UPDATES"), T("ALERTS 24h"), T("VERDICT"))
@@ -801,6 +1030,7 @@ def apply_common_options(args, program, trace=False):
 MENU_ENTRIES = [
     ([], 'Health report of the host and the guests', 'Health report of the host and the guests', False),
     (['--alert-history'], 'History of the alerts', 'History of the alerts', False),
+    (['--acme-setup'], "Certificate of the web interface (Let's Encrypt)", "Certificate of the web interface (Let's Encrypt)", True),
     (['--notify'], 'Report and notifications', 'Report and notifications', True),
 ]
 
@@ -810,16 +1040,23 @@ def main():
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
         description="Overview of a Proxmox VE server: the host and every container and VM in one table, then the problems found (pools, storages, failed tasks, "
                     "backups, services, firewall, updates, full disks, alerts of the programs of the suite), with alerts when something new appears.")
+    parser.add_argument("--acme-domain", default=None, metavar="NAME",
+                        help="With --acme-setup: public name of the host (default: the names already set in Proxmox, otherwise the full name of the host); key ACME_DOMAIN")
+    parser.add_argument("--acme-setup", action="store_true",
+                        help="Get the certificate of Let's Encrypt for the web interface of Proxmox: opens the port 80 of the host in the firewall of Proxmox "
+                             "(needed at each renewal too), then orders the certificate; shows the commands and asks first. Then exit")
     parser.add_argument("--alert-history", nargs="?", type=int, const=7, default=None, metavar="DAYS",
                         help="Show the problems that appeared or disappeared during the last DAYS days (default: 7), then exit")
     parser.add_argument("--backup-exclude", default=None, metavar="IDS", help="Guests saved another way (odoo-backup.sh...): no alert on their Proxmox backups; key BACKUP_EXCLUDE")
     parser.add_argument("--backup-max-age", type=float, default=36, metavar="HOURS", help="Alert when the last backup of a guest is older (default: 36; 0: no check); key BACKUP_MAX_AGE")
+    parser.add_argument("--cert-warn", type=float, default=20, metavar="DAYS",
+                        help="Alert when the certificate of the web interface expires within DAYS days (default: 20, Proxmox renews it from 30; 0: no check); key CERT_WARN")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
     parser.add_argument("--chat-thread", default="Odoo-Erreurs/Linux", metavar="CHANNEL/THREAD",
                         help="With --notify: Odoo discussion thread of the alerts, through odoo-chat-post.py (default: Odoo-Erreurs/Linux; empty: none); key CHAT_THREAD")
     parser.add_argument("-c", "--config", metavar="FILE",
-                        help="Configuration file to read ALONE (otherwise: /etc/default/pve-watch.conf, then the personal file .pve-watch.conf; keys BACKUP_EXCLUDE, "
-                             "BACKUP_MAX_AGE, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS, LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE, "
+                        help="Configuration file to read ALONE (otherwise: /etc/default/pve-watch.conf, then the personal file .pve-watch.conf; keys ACME_DOMAIN, BACKUP_EXCLUDE, "
+                             "BACKUP_MAX_AGE, CERT_WARN, CHAT_THREAD, DISK_WARN, EXCLUDE, GUESTS, LANGUAGE, MAIL_TO, MEM_WARN, METRICS_*, NO_CONFIG_CHECK, NO_HOST_HEALTH, NO_INSIDE, "
                              "STORAGE_WARN, TASKS_HOURS, VERBOSE)")
     parser.add_argument("--disk-warn", type=float, default=90, metavar="PERCENT", help="A disk of a guest is almost full from this use (default: 90; 97: problem); key DISK_WARN")
     parser.add_argument("--exclude", default=None, metavar="IDS", help="Guests left out of the overview, by number; key EXCLUDE")
@@ -849,7 +1086,7 @@ def main():
     parser.add_argument("--uninstall-timer", action="store_true", help="Remove the timer of --install-timer, then exit")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
     parser.add_argument("--version", action="version", version=f"pve-watch.py version {__version__}")
-    parser.add_argument("--yes", action="store_true", help="With --metrics-setup: without a question")
+    parser.add_argument("--yes", action="store_true", help="With --acme-setup or --metrics-setup: without a question")
     if "--version" not in sys.argv[1:]:
         print(f"pve-watch.py v{__version__}", file=sys.stderr if "--json" in sys.argv[1:] else sys.stdout)
     defaults, problems = I18N.defauts(parser, SCHEMA_CONFIG) if I18N else ({}, [])
@@ -894,6 +1131,11 @@ def main():
     if os.geteuid() != 0 and "PVE_TOOLS_PVE_DIR" not in os.environ:
         eprint("ERROR: this program needs root on the Proxmox host (pvesh, pct exec, qm guest exec).")
         return 2
+    if args.acme_setup:
+        if PVE is None:
+            eprint("ERROR: component apps/_pve.py missing: copy the whole rlq-admin-tools folder (apps/ included).")
+            return 2
+        return acme_setup(args)
     if args.metrics_setup:
         return metrics_setup(args)
     return watch(args)
