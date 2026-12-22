@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.312.20261222.100743"
+__version__ = "1.313.20261222.125534"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6786,10 +6786,16 @@ class Stats:
         meetings_line = "".join(text for text, _ in meetings_pieces()) if APP_FLAGS["bbb"] else ""      # 1.293
         if meetings_line:
             indicator(0, "BigBlueButton: " + meetings_line)
-        fw_since = firewall_down_since()                        # 1.237: a firewall that is not active is a problem (red), since when
+        fw_since = firewall_down_since(wait=_SERVER["watch"])   # 1.237: a firewall that is not active is a problem (red), since when
         if fw_since is not None:
             indicator(2, TR("Firewall inactive since {when}").format(when=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fw_since))),
                       [TR("check: ufw status ; iptables -S INPUT ; nft list ruleset (sudo -n if not root)")], (1, 5), 1)
+        elif _SERVER["watch"] and _FIREWALL["state"] == "active":                    # 1.313: said even when all is well, so that a missing line means "not checked"
+            indicator(0, TR("Firewall active"))
+        elif _SERVER["watch"] and _FIREWALL["at"]:
+            lines.append("  " + color_code("90", "· " + TR("Firewall not checked (root or sudo -n required)")))      # no root: not a problem of the server
+        for _key, level_s, text_s, detail_s in server_state(wait=True):      # 1.313: ports with no filter, fail2ban, failed services, disks
+            indicator(level_s, text_s, detail_s, (1, 5), 0)
         if SITEMAP is not None:                                 # 1.142 --sitemap: the two kinds of 404
             if SITEMAP.paths is None:
                 indicator(1, TR("Sitemap not read yet: ") + (SITEMAP.error or TR("waiting for the first read")) + f" ({SITEMAP.url})", (), (1, 5), 0)
@@ -7678,13 +7684,188 @@ def _refresh_firewall():
             _FIREWALL.update(at=now, busy=False, state=state, since=since)
 
 
-def firewall_down_since():
-    """1.237: epoch since which the firewall is seen inactive, or None (active or unknown). Read in a thread every FIREWALL_TTL seconds."""
+def firewall_down_since(wait=False):
+    """1.237: epoch since which the firewall is seen inactive, or None (active or unknown). Read in a thread every FIREWALL_TTL seconds.
+    1.313: wait=True (the dashboard) reads it at once when it was never read: the first answer was always None, so a single dashboard
+    (--advise, --export-ai) could say nothing of a missing firewall."""
+    if wait and not _FIREWALL["at"]:
+        _refresh_firewall()
     with _FIREWALL["lock"]:
         if not _FIREWALL["busy"] and time.time() - _FIREWALL["at"] >= FIREWALL_TTL:
             _FIREWALL["busy"] = True
             threading.Thread(target=_refresh_firewall, daemon=True).start()
         return _FIREWALL["since"]
+
+
+# --- 1.313: the state of the server itself. On 2026-12-22 the server of Odoo in production was found without a firewall, with rpcbind and PCP
+# listening on its public address: nothing in the dashboard named these ports. ---
+SERVER_TTL = 60                                        # seconds between two reads
+SERVER_HISTORY_EVERY = 86400                           # the same problem goes to the alert history once a day
+DISK_FULL_PCT = (90, 95)                               # used space of a file system: to look at, problem
+PUBLIC_PORTS = {80, 443}                               # served to everybody on purpose; SSH too (process sshd)
+_SERVER = {"at": 0.0, "busy": False, "lock": threading.Lock(), "rows": [], "watch": False}       # watch: set by follow(), nothing is read before
+
+
+def listening_outside():
+    """1.313: {(protocol, port): process} of the sockets reachable from another machine: not the loopback, nor a private or Tailscale address. None: not read."""
+    code, output = lancer_root(["ss", "-H", "-tulnp"], 10)
+    if code != 0:
+        return None
+    found = {}
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) < 6 or ":" not in parts[4]:
+            continue
+        address, _, port = parts[4].rpartition(":")
+        address = address.strip("[]").split("%")[0]
+        try:
+            ip = ipaddress.ip_address("0.0.0.0" if address == "*" else address)
+            if not port.isdigit() or (not ip.is_unspecified and (not ip.is_global or ip.is_multicast)):
+                continue
+        except ValueError:
+            continue
+        name = re.search(r'users:\(\("([^"]+)"', line)
+        found.setdefault((parts[0], int(port)), name.group(1) if name else "?")
+    return found
+
+
+def filter_verdict(rules, protocol, port, chain="INPUT", depth=0):
+    """1.313: what "iptables -S" does with a new connection of an ordinary address of the Internet: "drop", "accept" (by default, or by a rule that
+    names no port: nobody opened this port on purpose), "opened" (a rule names the port), None (end of a chain). A rule for some addresses, a list,
+    a local interface or a state other than NEW is skipped: it does not concern such a connection."""
+    if depth > 12:
+        return None
+    for words in rules["chains"].get(chain, ()):
+        target, named, match, i = None, False, True, 0
+        while i < len(words) and match:
+            word, value = words[i], words[i + 1] if i + 1 < len(words) else ""
+            negated = i > 0 and words[i - 1] == "!"
+            if word == "-p":
+                match = (value in (protocol, "all")) != negated
+            elif word in ("-s", "-d"):
+                match = negated or value in ("0.0.0.0/0",)
+            elif word == "-i":
+                local = value == "lo" or value.startswith(("tailscale", "docker", "br-", "virbr", "veth", "wg", "tun"))
+                match = local if negated else not local
+            elif word in ("--dport", "--dports"):
+                spans = [(p.split(":") * 2)[:2] for p in value.split(",")]
+                match = any(a.isdigit() and b.isdigit() and int(a) <= port <= int(b) for a, b in spans) != negated
+                named = not negated
+            elif word in ("--ctstate", "--state"):
+                match = ("NEW" in value.split(",")) != negated
+            elif word == "--dst-type":
+                match = (value == "LOCAL") != negated
+            elif word == "-m":
+                match = value not in ("set", "limit", "recent", "hashlimit", "connlimit", "string", "owner", "mark", "geoip")
+            elif word in ("--sport", "--sports", "--icmp-type", "--tcp-flags"):
+                match = False
+            elif word == "-j":
+                target = value
+                break
+            i += 1
+        if not match or not target:
+            continue
+        if target in ("DROP", "REJECT"):
+            return "drop"
+        if target == "ACCEPT":
+            return "opened" if named else "accept"
+        if target == "RETURN":
+            return None
+        if target in rules["chains"]:
+            verdict = filter_verdict(rules, protocol, port, target, depth + 1)
+            if verdict:
+                return verdict
+    if chain != "INPUT":
+        return None
+    return "drop" if rules["policy"] in ("DROP", "REJECT") else "accept"
+
+
+def parse_iptables(output):
+    """1.313: {"policy", "chains": {name: [words of each rule]}} of "iptables -S"."""
+    rules = {"policy": "ACCEPT", "chains": {}}
+    for line in output.splitlines():
+        try:
+            words = shlex.split(line)
+        except ValueError:
+            continue
+        if words[:2] == ["-P", "INPUT"] and len(words) > 2:
+            rules["policy"] = words[2]
+        elif words[:1] == ["-N"] and len(words) > 1:
+            rules["chains"].setdefault(words[1], [])
+        elif words[:1] == ["-A"] and len(words) > 2:
+            rules["chains"].setdefault(words[1], []).append(words[2:])
+    return rules
+
+
+def unfiltered_ports():
+    """1.313: ["111/tcp (rpcbind)", ...]: ports that listen for other machines and that no firewall of this machine filters, and that no rule opened on
+    purpose. HTTP, HTTPS and SSH are left out. None when the sockets or the rules cannot be read. An nftables chain that drops by default is trusted."""
+    sockets = listening_outside()
+    code, output = lancer_root(["iptables", "-S"], 10)
+    nft_code, nft = lancer_root(["nft", "list", "ruleset"], 10)
+    if sockets is None or (code != 0 and nft_code != 0):
+        return None
+    if nft_code == 0 and any(FIREWALL_NFT_RE.search(table) for table in re.findall(r"^table (?:inet|ip) .*?^}", nft, re.MULTILINE | re.DOTALL)
+                             if not table.startswith("table ip filter ")):              # "table ip filter": the rules of iptables, read above
+        return []
+    rules = parse_iptables(output if code == 0 else "")
+    return [f"{port}/{protocol} ({name})" for (protocol, port), name in sorted(sockets.items(), key=lambda item: (item[0][1], item[0][0]))
+            if port not in PUBLIC_PORTS and name != "sshd" and filter_verdict(rules, protocol, port) == "accept"]
+
+
+def read_server_state():
+    """1.313: [(key, level, text, detail)] of the server: firewall, ports with no filter, fail2ban, failed systemd units, file systems almost full."""
+    rows = []
+    ports = unfiltered_ports()
+    if ports:
+        rows.append(("ports", 2, TR("Ports open to other machines with no firewall rule: {ports}").format(ports=raw(", ".join(ports))),
+                     [TR("close them with the firewall, or stop the service if it is not used: {command}").format(command=raw("system-hardening.sh --update"))]))
+    if unit_installed("fail2ban.service"):
+        state = lancer(["systemctl", "is-active", "fail2ban.service"], 10)[1].strip()
+        if state in ("inactive", "failed"):
+            rows.append(("fail2ban", 2, TR("fail2ban is stopped: attacks are no longer banned"), [restart_hint("systemctl start fail2ban", "fail2ban")]))
+    code, output = lancer(["systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], 10)
+    failed = [line.split()[0] for line in output.splitlines() if line.split()] if code == 0 else []
+    if failed:
+        rows.append(("units", 1, TR("systemd services in failure: {names}").format(names=raw(", ".join(failed[:8]) + ("..." if len(failed) > 8 else ""))),
+                     [TR("cause: {command}").format(command=raw(f"journalctl -u {failed[0]} -n 50 --no-pager"))]))
+    for point, _kind, free, total, _inodes, _all in mounted_filesystems():
+        used = 100.0 * (1 - free / total) if total else 0.0
+        if used >= DISK_FULL_PCT[0]:
+            rows.append((f"disk {point}", 2 if used >= DISK_FULL_PCT[1] else 1,
+                         TR("Disk almost full: {point} at {used} %, {free} free").format(point=raw(point), used=f"{used:.0f}", free=readable_bytes(free)), []))
+    return rows
+
+
+def _refresh_server():
+    rows = []
+    try:
+        rows = read_server_state()
+    except Exception as problem:                              # noqa: BLE001 - the dashboard keeps running; the reason is shown as a warning
+        rows = [("error", 1, TR("state of the server not read: {reason}").format(reason=problem), [])]
+    finally:
+        with _SERVER["lock"]:
+            _SERVER.update(at=time.time(), busy=False, rows=rows)
+
+
+def server_state(wait=False):
+    """1.313: rows of read_server_state(), read again in a thread every SERVER_TTL seconds; wait=True: read at once when never read (dashboard)."""
+    if not _SERVER["watch"]:
+        return []
+    if wait and not _SERVER["at"]:
+        _refresh_server()
+    with _SERVER["lock"]:
+        if not _SERVER["busy"] and time.time() - _SERVER["at"] >= SERVER_TTL:
+            _SERVER["busy"] = True
+            threading.Thread(target=_refresh_server, daemon=True).start()
+        return list(_SERVER["rows"])
+
+
+def server_problems():
+    """1.313: [(key, text)] of the problems of the server to announce in the stream and to keep in the alert history: the firewall first."""
+    since = firewall_down_since()
+    found = [("firewall", TR("Firewall inactive: every listening port can be reached"))] if since is not None else []
+    return found + [(key, text) for key, _level, text, _detail in server_state() if key != "error"]
 
 
 # --- 1.291: PostgreSQL activity of BigBlueButton. Its log lines give no SQL figure (Odoo writes them, bbb-web and nginx do not), so the counters of
@@ -9486,6 +9667,8 @@ def follow(cmd, people, resolver, options, output):
     ref = {"stats": stats.snapshot(), "res": resources0, "cache": Counter()}              # last display (Ctrl-G / Ctrl-T): base of the difference
     stats.list_404 = options["not_found"]
     disk_alert = {"next_one": 0.0, "reminder": {}}
+    _SERVER["watch"] = True
+    server_alert = {"next_one": 0.0, "seen": {}}       # 1.313: see check_server()
     connections_alert = {"next_one": 0.0, "reminder": {}}
     service_state = {"next_one": time.time() + float(os.environ.get("APP_LOG_LIVE_SERVICE_WAIT", "30")), "warned": False}
 
@@ -10181,6 +10364,24 @@ def follow(cmd, people, resolver, options, output):
             del connections_alert["reminder"][old]
             output.write(color_code(STYLES["debug"], f"Connections back to normal: {old}") + "\n")
             output.flush()
+
+    def check_server(now_dt):
+        """1.313: a problem of the server (firewall, open port, fail2ban, failed service, disk) is announced in the stream when it appears, and kept in
+        the alert history once a day as long as it lasts; one line when it is over."""
+        if now_dt < server_alert["next_one"]:
+            return
+        server_alert["next_one"] = now_dt + 10
+        current = {key: re.sub("[\ue001\ue002]", "", text) for key, text in server_problems()}
+        for key, text in current.items():
+            if key not in server_alert["seen"]:
+                output.write(color_code("1;31", "  " + TR("SERVER ALERT: {text}").format(text=raw(text))) + "\n")
+                output.flush()
+            live_history.record("problem", TR("Server problem"), text, key=("server", key), every=SERVER_HISTORY_EVERY, when=now_dt)
+        for key in [k for k in server_alert["seen"] if k not in current]:
+            output.write(color_code(STYLES["debug"], "  " + TR("Server problem over: {text}").format(text=raw(server_alert["seen"][key]))) + "\n")
+            live_history.last.pop(("server", key), None)
+            output.flush()
+        server_alert["seen"] = current
 
     def check_external_ip(now_dt, wait=False):
         """Every 10 minutes (curl ifconfig.me; never with --no-isp): if the external IP address changed since the last known one (memorized in a file),
@@ -11804,6 +12005,7 @@ def follow(cmd, people, resolver, options, output):
                                     detail=HealthHistory.entry_text(health_entry, health_name), key=("healthdrop", health_entry[0]), every=0, when=health_entry[0])
             check_health(time.time())                   # 1.135: the periodic checks also run while the stream is busy (lines discarded by --min
             check_admin()                               # 1.307: SSH and Proxmox access, also while the stream is busy
+            check_server(time.time())                   # 1.313: firewall, open ports, fail2ban, failed services, disks
             check_disk(time.time())                     # and the filters never reached them: the health alert came hours late); each one
             check_connections(time.time())              # returns at once when not due
             check_external_ip(time.time())

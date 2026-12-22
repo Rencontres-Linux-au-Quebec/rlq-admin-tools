@@ -37,6 +37,15 @@ Dans un conteneur LXC non privilégié, l'audit du noyau ne peut pas tourner : l
 
 > **Attention** : `--collect-account` donne au compte de collecte un `sudo` sans mot de passe (`NOPASSWD: ALL`). Son seul verrou est la clé SSH de ce compte : qui détient cette clé obtient root sans mot de passe sur la VM. Ne donner cette clé qu'à la collecte de `collect-all-advise.sh`, la protéger comme un accès root et la retirer dès que la collecte n'est plus nécessaire.
 
+## Services à l'écoute sur le réseau (1.24)
+
+L'étape 9 affiche les ports qui écoutent hors de la machine. Deux cas sont signalés :
+
+- **rpcbind** (port 111) ne sert qu'à NFS. Sans montage, export ni stockage NFS, `--update` propose de l'arrêter (`--disable-services rpcbind`, ou `DISABLE_SERVICES=rpcbind`).
+- **PCP** (`dstat`, ports 4330 et 44321 à 44323) accepte les autres machines par défaut, pour la surveillance à distance. `--update` propose de le limiter à la machine locale (`--pcp-local`, ou `PCP_LOCAL=yes`) : `dstat` continue de fonctionner.
+
+`--disable-services` accepte d'autres services, séparés par des virgules, mais refuse ceux dont le serveur a besoin (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` réactive les services et retire le réglage de PCP.
+
 ## Options avancées (root ou rôle sudo)
 
 ```bash
@@ -114,12 +123,14 @@ Options (par ordre alphabétique) :
   --collect-key FILE   fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)
   -c, --config FILE    ce fichier de configuration SEUL (défaut : /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)
   --config-merge       réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+  --disable-services NAMES avec --update : arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive
   -h, --help           affiche cette aide et quitte
   --ipv6-accept        ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop
   --ipv6-drop          bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts
   --lang LANG          langue des messages : fr ou en
   --menu               menu des opérations courantes (dialog s'il est installé)
   --notify             sommaire quotidien : affiché, et envoyé par courriel s'il y a quelque chose à voir (utilisé par le minuteur)
+  --pcp-local          avec --update : PCP (pmcd, pmproxy, pmlogger) n'écoute que sur cette machine ; dstat continue de fonctionner
   --report-err         rapport d'erreurs à copier-coller à la fin
   --rollback           retire les fichiers écrits par --update (les paquets restent installés)
   --sudo-admins NAMES  comptes avec root complet (--sudo-roles), séparés par des virgules ; remplace SUDO_ADMINS de la configuration ; vide : aucun
@@ -141,11 +152,13 @@ Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.exa
   AIDE=yes
   AIDE_CHECKSUMS=sha512
   AIDE_EXCLUDE=
+  DISABLE_SERVICES=
   FAIL2BAN=yes
   FIREWALL=yes
   NOTIFY=yes
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
+  PCP_LOCAL=no
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15
 ```

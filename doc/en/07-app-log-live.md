@@ -59,7 +59,7 @@ While following live, app-log-live writes the problems it sees into `/var/lib/we
 | ODOO | stops and starts of the service (systemd lines), Odoo unreachable from nginx (start of each interruption) |
 | NGINX | other nginx errors |
 | POSTGRES | PostgreSQL errors seen by Odoo (`OperationalError`, too many connections, deadlock, lost connection...) |
-| PROBLEM | Odoo errors (ERROR, CRITICAL), 5xx answers |
+| PROBLEM | Odoo errors (ERROR, CRITICAL), 5xx answers, problems of the server itself (firewall, open port, fail2ban, failed service, full disk: once a day, 1.313) |
 | HEALTH | each health alert (`--health`) |
 
 The same problem is written at most once per period (10 minutes; one hour for an attacking address). Several app-log-live open at
@@ -68,6 +68,10 @@ the same time do not write the same line twice. The lines already in the journal
 The `!` key (number of days asked, 7 by default), the option `--alert-history --days N` and the menu entry "Alert history" show
 `web-monitor.py --alert-history`: these problems, the alerts of web-monitor.py, the bans and lifts (manual and automatic) and the
 bans refused by the gate, in time order.
+
+## State of the server (1.313)
+
+The health of the dashboard also shows the state of the server itself: firewall active or not, ports open to other machines with no firewall rule (with the name of the program), fail2ban stopped, systemd services in failure, disks used at 90 % or more. A new problem is announced in the stream by a red line `SERVER ALERT`, and kept in the alert history once a day as long as it lasts.
 
 ## Analysis of the problems raised (z key, 1.163)
 

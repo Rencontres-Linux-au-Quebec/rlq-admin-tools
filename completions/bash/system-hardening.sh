@@ -11,7 +11,7 @@ _rlq_system_hardening_sh() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--baseline-update --changelog --check --collect-key --config --config-merge --ipv6-accept --ipv6-drop --lang --menu --notify --report-err --rollback --sudo-admins --sudo-roles --theme --update --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--baseline-update --changelog --check --collect-key --config --config-merge --ipv6-accept --ipv6-drop --lang --menu --notify --pcp-local --report-err --rollback --sudo-admins --sudo-roles --theme --update --verbose --version --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

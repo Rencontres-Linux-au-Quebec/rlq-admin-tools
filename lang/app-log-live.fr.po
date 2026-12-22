@@ -3968,6 +3968,45 @@ msgstr "service {svc}"
 msgid "firewall inactive"
 msgstr "pare-feu inactif"
 
+msgid "Ports open to other machines with no firewall rule: {ports}"
+msgstr "Ports ouverts aux autres machines sans règle de pare-feu : {ports}"
+
+msgid "close them with the firewall, or stop the service if it is not used: {command}"
+msgstr "les fermer avec le pare-feu, ou arrêter le service s'il ne sert pas : {command}"
+
+msgid "fail2ban is stopped: attacks are no longer banned"
+msgstr "fail2ban est arrêté : les attaques ne sont plus bannies"
+
+msgid "systemd services in failure: {names}"
+msgstr "services systemd en échec : {names}"
+
+msgid "cause: {command}"
+msgstr "cause : {command}"
+
+msgid "Disk almost full: {point} at {used} %, {free} free"
+msgstr "Disque presque plein : {point} à {used} %, {free} libres"
+
+msgid "state of the server not read: {reason}"
+msgstr "état du serveur non lu : {reason}"
+
+msgid "Firewall inactive: every listening port can be reached"
+msgstr "Pare-feu inactif : tous les ports en écoute sont joignables"
+
+msgid "Firewall active"
+msgstr "Pare-feu actif"
+
+msgid "Firewall not checked (root or sudo -n required)"
+msgstr "Pare-feu non vérifié (root ou sudo -n requis)"
+
+msgid "SERVER ALERT: {text}"
+msgstr "ALERTE SERVEUR : {text}"
+
+msgid "Server problem"
+msgstr "Problème du serveur"
+
+msgid "Server problem over: {text}"
+msgstr "Problème du serveur terminé : {text}"
+
 msgid "Firewall inactive since {when}"
 msgstr "Pare-feu inactif depuis {when}"
 

@@ -54,6 +54,10 @@ Les options qui décident de ce qui est affiché (`--app`, `--level`, `--slow`, 
 | `D` | diagnostic du site : pourquoi la page de maintenance s'affiche |
 | `Ctrl-C` | arrêt, avec un résumé de la session |
 
+## État du serveur (1.313)
+
+La santé du tableau de bord montre aussi l'état du serveur lui-même : pare-feu actif ou non, ports ouverts aux autres machines sans règle de pare-feu (avec le nom du programme), fail2ban arrêté, services systemd en échec, disques remplis à 90 % ou plus. Un nouveau problème est annoncé dans le flux par une ligne rouge `ALERTE SERVEUR`, puis gardé dans l'historique des alertes une fois par jour tant qu'il dure.
+
 ## Options avancées (root ou rôle sudo)
 
 > **Rôles** : `rlq-logs` pour les lectures sans mot de passe (`ufw status`, `iptables -S INPUT`, `nft list ruleset`, `fail2ban-client status`) ; `rlq-ban` pour bannir depuis le programme ; root pour tout le reste (PostgreSQL, `nginx -T`, service systemd).

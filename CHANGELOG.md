@@ -3496,6 +3496,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.313.20261222.125534 - State of the server: firewall, open ports, fail2ban, failed services, disks
+- Title: a serious problem of the server itself is shown in the dashboard, announced in the stream and kept in the alert history.
+- Reason: request of 2026-12-22: the server of Odoo in production had no firewall and nothing had told it.
+- Changes: read_server_state(), server_state(), server_problems(), unfiltered_ports(), filter_verdict(), parse_iptables(), listening_outside() and check_server() (new). Health of the dashboard: "Firewall active" (or not checked), ports that listen for other machines with no firewall rule (with the name of the process), fail2ban stopped, systemd services in failure, file systems used at 90 % or more. Stream: one red line "SERVER ALERT" when a problem appears, one line when it is over. Alert history: once a day as long as it lasts.
+- Bugs fixed: symptom: a dashboard shown once (--advise, --export-ai: the daily collection) could say nothing of a missing firewall. Diagnosis: the first call only started the read and answered "nothing". Fix: the dashboard waits for the first read.
+- Safeguards and edge cases: the ports are judged with the rules of iptables (chains of ufw included) as for an ordinary address of the Internet; a port opened by a rule that names it, HTTP, HTTPS and SSH are not reported; an nftables chain that drops by default is trusted; private, Tailscale and loopback addresses are left out; rules not readable (no root): "not checked", and the health does not change. IPv4 rules only.
+- Checks: tests of test_app_log_live_pare_feu.py; the real rules of four servers (2026-12-21): the 6 ports of odoo18 are found, nothing on odoo-dev, yuno and bbb3.
+- Action required: none.
+
 ### 1.312.20261222.100743 - --advise reads the rotated nginx logs; bans alone are not a firewall
 - Title: the analysis of --advise covers the whole window; a server with bans only is no longer said to have an active firewall.
 - Reason for the request: collection of 2026-12-22 (--days 2): the analysis began at 03:07 on YunoHost and at 00:00 on BigBlueButton, so the day of the attacks was missing; and odoo18 was said to have a firewall although every IPv4 port is open.
@@ -15321,6 +15330,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.24.20261222.125335 - Services that listen on the network: rpcbind, PCP (dstat)
+- Title: step 9 lists the services that listen on the network, stops the useless ones and limits PCP to this machine.
+- Reason: request of 2026-12-22: NFS is not used, so rpcbind can be disabled; PCP (dstat) is needed, but not its open ports.
+- Changes: options --disable-services NAMES and --pcp-local, keys DISABLE_SERVICES and PCP_LOCAL; services_check(), services_apply(), services_rollback(), service_disable(), pcp_local_apply(), exposed_listeners(), nfs_used(), services_from_list() (new). With --update on a terminal, a question is asked for rpcbind without NFS and for PCP open to the network.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing is stopped without an answer or an option (--yes alone is not enough); rpcbind is kept when NFS is mounted, exported or used by Proxmox; SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd and other needed services are refused; the result is checked with ss; --rollback enables the services again and removes the PCP setting.
+- Checks: four new tests in test_system_hardening.py; ShellCheck.
+- Action required: on each server, system-hardening.sh --update, then answer the two questions.
 
 ### 1.23.20261222.111148 - The events of ebtables-restore no longer fill the audit log of the Proxmox host
 - Title: on a Proxmox host, the events of ebtables-restore run by pve-firewall are left out of the audit log.
