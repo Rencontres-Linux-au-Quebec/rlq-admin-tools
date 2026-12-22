@@ -27,17 +27,20 @@
 #   python3 apps/_cache_ip.py --version
 
 import os
+import re
 import sqlite3
 import sys
 import threading
 import time
 
-__version__ = "1.4.20261030.153422"
+__version__ = "1.5.20261222.070715"
 
 DEFAUT_ROOT = "/var/lib/nginx-tools/ip-cache.sqlite"
 JOUR = 86400.0
 VALIDITE = {"ptr": 30 * JOUR, "ptr_vide": 3 * JOUR, "rdap": 90 * JOUR, "pays": 90 * JOUR}
 RETENTION_JOURS = 180
+# 1.5: placeholder answers of a registry (see PLACEHOLDER_RE of apps/_reseau.py) stored by the versions before 1.6 of _reseau.py: not an owner, asked again
+PLACEHOLDER_RE = re.compile(r"NON-RIPE-NCC-MANAGED|not managed by the RIPE|^IANA-(?:NETBLOCK|BLK)", re.I)
 CHAMPS_RDAP = ("organisation", "reseau", "plage", "pays", "abus", "registre", "source")
 SCHEMA = """CREATE TABLE IF NOT EXISTS ip (
     ip TEXT PRIMARY KEY,
@@ -128,12 +131,18 @@ class Cache(object):
         e = self.lire(ip)
         if not e or not self._frais(e["rdap_t"], VALIDITE["rdap"]):
             return None
-        return {c: e[c] or "" for c in CHAMPS_RDAP}
+        if any(PLACEHOLDER_RE.search(e[c] or "") for c in ("organisation", "reseau")):
+            wrong = {c: None for c in ("organisation", "reseau", "plage", "abus", "registre", "source", "rdap_t")}
+            if self.pays(ip) is None or e["pays_src"] == "rdap":
+                wrong.update(pays=None, pays_t=None, pays_src=None)
+            self._ecrire(ip, wrong)         # erased: apps/_log_summary.py reads the file directly
+            return None
+        return dict({c: e[c] or "" for c in CHAMPS_RDAP}, pays=self.pays(ip) or "")
 
     def pays(self, ip):
         """Code du pays mémorisé, ou None (inconnu ou périmé)."""
         e = self.lire(ip)
-        return e["pays"] if e and e["pays"] and self._frais(e["pays_t"], VALIDITE["pays"]) else None
+        return e["pays"] if e and re.fullmatch(r"[A-Za-z]{2}", e["pays"] or "") and self._frais(e["pays_t"], VALIDITE["pays"]) else None
 
     def _ecrire(self, ip, champs):
         t = self.maintenant()
