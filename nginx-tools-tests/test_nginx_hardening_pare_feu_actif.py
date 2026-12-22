@@ -48,7 +48,7 @@ class TestPareFeuActif(unittest.TestCase):
             f.write("#!/bin/bash\ncat <<'EOF'\n" + sortie + f"\nEOF\nexit {code}\n")
         os.chmod(chemin, 0o755)
 
-    def lancer(self, euid_root=True):
+    def lancer(self, euid_root=True, tool="iptables"):
         # Only the fake commands and the basic tools (grep, cat) are reachable: never the real ufw or iptables
         base = os.path.join(self.tmp, "base")
         os.makedirs(base, exist_ok=True)
@@ -62,7 +62,7 @@ class TestPareFeuActif(unittest.TestCase):
         script = self.script + (".root" if euid_root else ".user")
         with open(script, "w", encoding="utf-8") as f:
             f.write(texte)
-        env = {"PATH": self.bin + ":" + base, "LANG": "C"}
+        env = {"PATH": self.bin + ":" + base, "LANG": "C", "FIREWALL_TOOL": tool}
         return subprocess.run([shutil.which("bash"), script], capture_output=True, text=True, timeout=60, env=env).stdout
 
     def test_aucun_pare_feu_bandeau_rouge(self):
@@ -70,6 +70,25 @@ class TestPareFeuActif(unittest.TestCase):
         sortie = self.lancer()
         self.assertIn("AUCUN PARE-FEU ACTIF", sortie)
         self.assertIn("[FAIL] aucun pare-feu actif", sortie)
+
+    def test_advice_for_the_firewall_of_this_server(self):
+        self.stub("iptables", "-P INPUT ACCEPT")
+        for tool, wanted, other in (("iptables", "ce serveur utilise iptables", "ufw"), ("ufw", "ufw enable", "iptables"), ("yunohost", "pare-feu de YunoHost", "ufw")):
+            with self.subTest(tool=tool):
+                line = [l for l in self.lancer(tool=tool).splitlines() if "[FAIL]" in l][0]
+                self.assertIn(wanted, line)
+                self.assertNotIn(other, line)
+
+    def test_step_5_inactive_ufw_is_not_used_on_odoo(self):
+        """An installed but inactive ufw applies no rule: "ufw deny" said [OK] and blocked nothing."""
+        start = TEXTE.index('if command -v ufw >/dev/null 2>&1 && { [[ "${FIREWALL_TOOL')
+        condition = TEXTE[start:TEXTE.index("\n", start)]
+        for status, tool, used in (("inactive", "iptables", "iptables"), ("active", "iptables", "ufw"), ("inactive", "ufw", "ufw")):
+            with self.subTest(status=status, tool=tool):
+                self.stub("ufw", "Status: " + status)
+                out = subprocess.run([shutil.which("bash"), "-c", 'grep_q() { grep "$@" >/dev/null; }\n' + condition + " echo ufw; else echo iptables; fi"], capture_output=True, text=True,
+                                     timeout=30, env={"PATH": self.bin + ":" + os.environ["PATH"], "FIREWALL_TOOL": tool}).stdout
+                self.assertEqual(out.strip(), used)
 
     def test_ufw_actif(self):
         self.stub("ufw", "Status: active")

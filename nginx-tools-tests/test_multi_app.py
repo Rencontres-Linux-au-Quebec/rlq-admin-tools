@@ -65,7 +65,7 @@ class Profils(EnvTest):
 
     def test_profils_complets(self):
         requises = {"APP_NAME", "APP_LABEL", "DETECT_UNITS", "DETECT_FILES", "SERVICES", "ACCESS_LOGS", "ERROR_LOGS", "CATCHALL_LOG",
-                    "APP_LOG_KIND", "APP_LOG_FILES", "TLS_TERMINATION", "HEALTH_CHECKS", "ODOO_SPECIFIC_STEPS", "HARDENING_CONFIG"}
+                    "APP_LOG_KIND", "APP_LOG_FILES", "TLS_TERMINATION", "HEALTH_CHECKS", "ODOO_SPECIFIC_STEPS", "HARDENING_CONFIG", "FIREWALL_TOOL"}
         import sys
         sys.path.insert(0, os.path.join(SCRIPTS_DIR, "apps"))
         import _profile
@@ -74,6 +74,14 @@ class Profils(EnvTest):
                 p = _profile.lire_profil(os.path.join(SCRIPTS_DIR, "apps", f"{f}.conf"))
                 self.assertEqual(requises - set(p), set(), "clés manquantes")
                 self.assertEqual(p["APP_NAME"], f)
+
+
+class FirewallTool(unittest.TestCase):
+    """2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables, YunoHost its own firewall."""
+    def test_tool_of_each_profile(self):
+        for name, tool in (("odoo", "iptables"), ("bbb", "ufw"), ("yunohost", "yunohost")):
+            with open(os.path.join(SCRIPTS_DIR, "apps", name + ".conf"), encoding="utf-8") as f:
+                self.assertIn(f'\nFIREWALL_TOOL="{tool}"\n', f.read(), name)
 
 
 class ProfilsLivres(unittest.TestCase):

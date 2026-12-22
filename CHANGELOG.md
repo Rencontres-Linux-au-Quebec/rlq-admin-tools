@@ -3514,6 +3514,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.314.20261222.150649 - Inactive firewall: advice for the firewall of this server
+- Title: inactive firewall: advice for the firewall of this server.
+- Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables; the programs must remember it.
+- Changes: FIREWALL_ADVICE (new), read from FIREWALL_TOOL of the profile (apps/*.conf): iptables for Odoo, ufw for BigBlueButton, its own for YunoHost.
+- Bugs fixed: none.
+- Safeguards and edge cases: profile without the key: iptables.
+- Checks: test_app_log_live_pare_feu.py, test_i18n.py.
+- Action required: none.
+
 ### 1.313.20261222.125534 - State of the server: firewall, open ports, fail2ban, failed services, disks
 - Title: a serious problem of the server itself is shown in the dashboard, announced in the stream and kept in the alert history.
 - Reason: request of 2026-12-22: the server of Odoo in production had no firewall and nothing had told it.
@@ -10388,6 +10397,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.181.20261222.150633 - FIREWALL_TOOL: the firewall is a fact of the profile, not a guess
+- Title: fIREWALL_TOOL: the firewall is a fact of the profile, not a guess.
+- Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables; the programs must remember it.
+- Changes: key FIREWALL_TOOL in apps/odoo.conf (iptables), apps/bbb.conf (ufw) and apps/yunohost.conf (yunohost); step 5 uses ufw only when it is active or when the profile says ufw; step 5 ter gives the command for this server only.
+- Bugs fixed: symptom: on an Odoo server where ufw is installed but inactive, step 5 ran "ufw deny" on the ports of Odoo and said [OK]. Diagnosis: ufw was chosen as soon as it was installed; an inactive ufw applies no rule. Fix: iptables is used.
+- Safeguards and edge cases: an active ufw on an Odoo server is still used; profile without the key: iptables.
+- Checks: new tests in test_nginx_hardening_pare_feu_actif.py and test_multi_app.py; ShellCheck.
+- Action required: none.
+
 ### 2.180.20261222.100517 - Step 5 ter: bans alone are not a firewall
 - Title: step 5 ter no longer says that the firewall is active when only addresses are banned.
 - Reason for the request: on 2026-12-22 the copy of the logs of the container odoo18 (production) showed that IPv4 accepts every port (INPUT policy ACCEPT, only bans, the CrowdSec list and ports 10000 and 10002 dropped), while the suite said "firewall active" 322 times. The administrator wants an inactive firewall to be a critical problem.
@@ -13182,6 +13200,25 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.189.20261222.153744 - ASP.NET code injection recognized, different URLs counted, readable date of the burst
+
+- Title: an ASP.NET code injection in the URL is a sign of attack; the list of URLs says how many different URLs a cut line stands for; the date of the burst is readable.
+- Reason for the request: investigation of 20.230.118.71 (2026-12-22): "30 distinct pages in 10 s" and "1 distinct URLs" in the same report, and "sensitive files: 0" for 32 injections of VB.NET code. The administrator also asked for "20 Dec 2026 19:37:2x" instead of "20/Dec/2026:19:37:2x".
+- Changes: new pattern SENSITIVE_ASPNET (cookieless segment "/(X(A))/", HttpContext.Current, /Windows/WinSxS/), added to SENSITIVE_BASE (score of --investigate and of the report) and to the attempts counted by --evidence; awk of scan_ips: urld counts the different full URLs behind the first 100 characters, shown as "[...] (32 URL différentes)"; "Balayage systématique" shows the number of full URLs; line "Rafale": date with spaces. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: 32 different URLs shown as one. Diagnosis: the list was grouped by the first 100 characters, and the attack changed only the end of the URL. Fix: the different full URLs are counted. Second symptom: no sign of attack. Diagnosis: the page ".aspx" was followed by "/sss", so the pattern of the scripts did not match. Fix: SENSITIVE_ASPNET.
+- Safeguards and edge cases: at least 3 such requests are needed for the point, as for the other sensitive files; ordinary parentheses ("f(x)") do not match; the threshold of the systematic sweep still uses the same count as before, so no other verdict changes; long URLs are cut in the justification of the ban; a group of different URLs is no longer taken for one URL repeated in a loop.
+- Checks performed: two new tests (the attack in French and in English, ordinary long URLs); see the pull request for the complete suite.
+- Action required from the user: none, apart from the update of the suite on the servers.
+
+### 2.188.20261222.150633 - Bans kept at reboot on Odoo even when an inactive ufw is installed
+- Title: bans kept at reboot on Odoo even when an inactive ufw is installed.
+- Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables; the programs must remember it.
+- Changes: persist_firewall() reads FIREWALL_TOOL of the profile: with iptables, iptables-persistent is installed even if an inactive ufw is there.
+- Bugs fixed: symptom: on such a server the program refused iptables-persistent to protect ufw, and the bans were lost at reboot. Fix: the profile decides.
+- Safeguards and edge cases: an active ufw, BigBlueButton and YunoHost: unchanged, iptables-persistent is never installed.
+- Checks: test_multi_app.py (profiles), ShellCheck.
+- Action required: none.
 
 ### 2.187.20261222.102710 - A ban asked by fail2ban no longer waits for the end of a report
 - Title: the gate (--ban --reason "fail2ban JAIL") does not take the general lock any more; a short lock protects the change of the firewall.

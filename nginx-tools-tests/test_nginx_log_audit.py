@@ -708,6 +708,36 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("bannissement recommandé", bloc)
         self.assertRegex(bloc, r"Signes d'hostilité : [1-9]")
 
+    def test_injection_de_code_asp_net_dans_l_adresse(self):
+        """2.189 (20.230.118.71, 2026-12-20): 32 different URLs of an ASP.NET code injection. The list cut at 100 characters showed ONE URL, no sign of
+        attack, and the date of the burst was 20/Dec/2026:19:37:2x."""
+        ip = "11.230.118.71"
+        debut = ("/(X(A))/a:%E2%80%9D,1)%E2%80%A8%23If%20N=0%E2%80%A8%23Const%20N=1%E2%80%A8End%20Sub%E2%80%A8Dim%20z=G%E2%80%A8Function%20G"
+                 "%E2%80%A8Dim%20c=HttpContext.Current%E2%80%A8/.../.../Windows/WinSxS/amd64_")
+        self.add(*(acc(ip, "20/Dec/2026", f"19:37:2{k % 4}", f"{debut}{k}/error.aspx/sss/..?x", 404, "bissa-nemesiis/1.0") for k in range(32)))
+        for lang, attendus in (("fr", ("Rafale : 32 pages distinctes en 10 s (20 Dec 2026 19:37:2x) - un humain lit", "[...] (32 URL différentes)",
+                                       "Balayage systématique : non (32 URL distinctes)", "Recherche de fichiers sensibles : 32 requêtes")),
+                               ("en", ("Burst: 32 distinct pages in 10 s (20 Dec 2026 19:37:2x) - a human reads", "[...] (32 different URLs)"))):
+            _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", "--lang", lang])
+            out = re.sub(r"\x1b\[[0-9;]*m", "", out)
+            for attendu in attendus:
+                self.assertIn(attendu, out)
+            self.assertNotIn("20/Dec/2026:19", out)
+            self.assertNotIn("WinSxS", out)                                  # the examples of the justification are cut too
+        self.assertEqual(out.count("(X(A))"), out.count("(X(A))/a:%E2%80%9D,1)%E2%80%A8%23If%20N=0"))
+
+    def test_adresses_longues_ordinaires_ne_sont_pas_une_injection(self):
+        """2.189: ordinary pages with parentheses or a long query are not an ASP.NET injection; one long URL has no "different URLs"."""
+        ip = "11.230.118.72"
+        longue = "/event/rencontre-(linux)-12/register?" + "utm_source=lettre&" * 8
+        self.add(*(acc(ip, "20/Dec/2026", f"10:0{k}:00", longue, 200, CHROME) for k in range(4)),
+                 *(acc(ip, "20/Dec/2026", f"11:0{k}:00", "/blog/fonction-f(x)-et-s(t)", 200, CHROME) for k in range(4)))
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", "--lang", "fr"])
+        self.assertIn("Recherche de fichiers sensibles : 0 requêtes", out)
+        self.assertIn("Balayage systématique : non (2 URL distinctes)", out)
+        self.assertRegex(out, r"4x /event/rencontre-\S+ \[\.\.\.\]\n")
+        self.assertNotIn("URL différentes", out)
+
     def test_une_seule_rafale_ne_fait_pas_recommander_le_bannissement(self):
         """2.93 : 15 pages en 10 s d'une adresse, sans autre signe d'hostilité (un robot qui lit vite) : ni « bannissement recommandé »,
         ni verdict BANNIR ; la rafale reste affichée comme signe d'automatisation."""
