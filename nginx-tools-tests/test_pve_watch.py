@@ -167,5 +167,31 @@ class PveWatch(EnvTest):
             self.assertIn("OnCalendar=*:0/15", f.read())
 
 
+class FirewallInsideTheGuest(EnvTest):
+    """1.4: the lines of INSIDE_SCRIPT that read the firewall, run by sh with fake iptables, nft and ufw."""
+    def counts(self, iptables, nft):
+        with open(script_path("pve-watch.py"), encoding="utf-8") as f:
+            text = f.read()
+        part = text[text.index("ipt=$(iptables"):text.index("\necho @@fail2ban;")]
+        for name, content in (("iptables", iptables), ("nft", nft)):
+            path = self.path(name + ".txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            self.mock(name, f"cat {path}")
+        self.mock("ufw", "exit 1")
+        return subprocess.run(["sh", "-c", part], capture_output=True, text=True, timeout=30, env=self.env).stdout.strip()
+
+    def test_bans_and_ipv6_alone_are_not_a_firewall(self):
+        out = self.counts("-P INPUT ACCEPT\n-A INPUT -s 198.51.100.7/32 -j DROP\n-A INPUT -m set --match-set crowdsec-blocklist-v4 src -j DROP\n",
+                          "table inet filter {\n chain input {\n type filter hook input priority filter; policy accept;\n ip saddr 192.0.2.0/24 drop\n }\n}\n"
+                          "table ip6 filter {\n chain INPUT {\n type filter hook input priority filter; policy drop;\n }\n}\n")
+        self.assertEqual(out, "ipt=0 nft=0 ufw=none")
+
+    def test_default_drop_is_a_firewall(self):
+        self.assertEqual(self.counts("-P INPUT DROP\n", ""), "ipt=1 nft=0 ufw=none")
+        self.assertEqual(self.counts("-P INPUT ACCEPT\n", "table inet filter {\n type filter hook input priority filter; policy drop;\n}\n"),
+                         "ipt=0 nft=1 ufw=none")
+
+
 if __name__ == "__main__":
     unittest.main()

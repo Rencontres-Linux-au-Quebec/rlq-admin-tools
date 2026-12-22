@@ -74,7 +74,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.21.20261213.181747"
+readonly SCRIPT_VERSION="1.22.20261222.100517"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -406,6 +406,19 @@ write_if_changed() {
 
 systemd_running() { [[ -d /run/systemd/system ]] || [[ -n "${NGINX_TOOLS_TESTS:-}" ]]; }
 
+# nft_filters_input: reads "nft list ruleset"; true when an input chain drops by default. A chain of "table ip6" does not count: on
+# 2026-12-22 a container dropped IPv6 only, with IPv4 wide open. Shell builtins only.
+nft_filters_input() {
+    local line v6=0
+    while IFS= read -r line; do
+        case "$line" in
+            "table ip6 "*) v6=1 ;;
+            "table "*) v6=0 ;;
+            *"hook input "*"policy drop"*|*"hook input "*"policy reject"*) if (( v6 == 0 )); then return 0; fi ;;
+        esac
+    done
+    return 1
+}
 # local_firewall_state: "active", "inactive" or "unknown" (the rules cannot be read without root). Defined here: --notify uses it (1.9).
 local_firewall_state() {
     local regles
@@ -416,12 +429,13 @@ local_firewall_state() {
             regles=""
         fi
         # A fail2ban chain (f2b-*) alone is not a firewall: it only blocks the banned addresses, so it is not listed here.
-        if grep -Eq '^-P INPUT (DROP|REJECT)$|^-A INPUT .*-j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)' <<<"$regles"; then echo active; return 0; fi
+        # 1.22: nor is a rule for one address, one list or one port (-s IP, --match-set, --dport): only a rule that drops everything else counts.
+        if grep -Eq '^-P INPUT (DROP|REJECT)$|^-A INPUT( (! )?-i [^ ]+)?( -p (tcp|all))?( -m comment --comment ("[^"]*"|[^ ]+))?( -m conntrack --ctstate [A-Z,]*NEW[A-Z,]*)? -j (DROP|REJECT|YNH_INPUT|ufw-before-input)( |$)' <<<"$regles"; then echo active; return 0; fi
     fi
     # 1.10: the ruleset is read first, then searched: neither SIGPIPE nor an exit code of nft (pipefail) can hide a policy drop.
     if have nft; then
         regles="$(nft list ruleset 2>/dev/null || true)"
-        if grep -Eq 'hook input .*policy (drop|reject)' <<<"$regles"; then echo active; return 0; fi
+        if nft_filters_input <<<"$regles"; then echo active; return 0; fi
     fi
     echo inactive
 }

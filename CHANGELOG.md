@@ -6758,6 +6758,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-watch.py
 
+### 1.4.20261222.100517 - A guest with bans only has no firewall
+- Title: the overview counts only what drops the input by default.
+- Reason for the request: on 2026-12-22 the copy of the logs of the container odoo18 (production) showed that IPv4 accepts every port (INPUT policy ACCEPT, only bans, the CrowdSec list and ports 10000 and 10002 dropped), while the suite said "firewall active" 322 times. The administrator wants an inactive firewall to be a critical problem.
+- Changes: INSIDE_SCRIPT (part @@firewall), text of the problem, lang/pve-watch.fr.po.
+- Bugs fixed: symptom: "firewall active" on a container whose IPv4 ports are all open. Diagnosis: any INPUT rule ending with DROP was enough, even for a single banned address, and the policy DROP of the IPv6 table was taken for the whole firewall. Fix: only a rule that drops everything else counts, and the tables "ip6" of nftables are left out.
+- Safeguards and edge cases: still active: ufw, INPUT policy DROP or REJECT, final rule DROP or REJECT (with an interface, a comment, -p tcp or the state NEW), YNH_INPUT, table "inet" or "ip" with policy drop (odoo-dev and yuno checked on their real rules).
+- Checks performed: two new tests in test_pve_watch.py, run by sh with fake commands.
+- Action required: none.
+
 ### 1.3.20261209.193406 - Test isolation: the guest probe no longer reads the real systemctl
 
 - Motif: the full run of run-all.sh on the Odoo server fails test_pve_watch.test_alert_only_when_new_then_back_to_normal (exit code 1 instead of 0). The output shows "[WARN] 105 (odoo18): fail2ban is inactive": the fake pct runs the guest probe on the test machine, and the probe reads the real systemctl and /etc/fail2ban of the server.
@@ -10198,6 +10207,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.180.20261222.100517 - Step 5 ter: bans alone are not a firewall
+- Title: step 5 ter no longer says that the firewall is active when only addresses are banned.
+- Reason for the request: on 2026-12-22 the copy of the logs of the container odoo18 (production) showed that IPv4 accepts every port (INPUT policy ACCEPT, only bans, the CrowdSec list and ports 10000 and 10002 dropped), while the suite said "firewall active" 322 times. The administrator wants an inactive firewall to be a critical problem.
+- Changes: pare_feu_actif(); new function nft_filters_input().
+- Bugs fixed: symptom: "firewall active" on a container whose IPv4 ports are all open. Diagnosis: any INPUT rule ending with DROP was enough, even for a single banned address, and the policy DROP of the IPv6 table was taken for the whole firewall. Fix: only a rule that drops everything else counts, and the tables "ip6" of nftables are left out.
+- Safeguards and edge cases: still active: ufw, INPUT policy DROP or REJECT, final rule DROP or REJECT (with an interface, a comment, -p tcp or the state NEW), YNH_INPUT, table "inet" or "ip" with policy drop (odoo-dev and yuno checked on their real rules).
+- Checks performed: two new tests in test_nginx_hardening_pare_feu_actif.py (the rules of odoo18, six forms of a final rule); ShellCheck.
+- Action required: none here; the fix of the container is system-hardening.sh --update.
 
 ### 2.179.20261221.194456 - Jail sshd: slow attacks are banned
 
@@ -15159,6 +15177,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.22.20261222.100517 - Bans alone are not a firewall
+- Title: an address ban, a list or an IPv6-only policy no longer counts as an active firewall.
+- Reason for the request: on 2026-12-22 the copy of the logs of the container odoo18 (production) showed that IPv4 accepts every port (INPUT policy ACCEPT, only bans, the CrowdSec list and ports 10000 and 10002 dropped), while the suite said "firewall active" 322 times. The administrator wants an inactive firewall to be a critical problem.
+- Changes: local_firewall_state(); new function nft_filters_input() (shell builtins only).
+- Bugs fixed: symptom: "firewall active" on a container whose IPv4 ports are all open. Diagnosis: any INPUT rule ending with DROP was enough, even for a single banned address, and the policy DROP of the IPv6 table was taken for the whole firewall. Fix: only a rule that drops everything else counts, and the tables "ip6" of nftables are left out.
+- Safeguards and edge cases: still active: ufw, INPUT policy DROP or REJECT, final rule DROP or REJECT (with an interface, a comment, -p tcp or the state NEW), YNH_INPUT, table "inet" or "ip" with policy drop (odoo-dev and yuno checked on their real rules).
+- Checks performed: two new tests in test_system_hardening.py; the 4 failures of this module on the test machine exist without the change (tools missing); ShellCheck.
+- Action required: on odoo18, system-hardening.sh --check now says that the container has no firewall; system-hardening.sh --update proposes one (SSH, 80 and 443 open, policy DROP), with an SSH session kept open.
 
 ### 1.21.20261213.181747 - Sudo roles call rlq-role-run.sh
 
