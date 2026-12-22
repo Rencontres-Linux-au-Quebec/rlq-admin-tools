@@ -19,6 +19,7 @@
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 #SUDO_ADMINS=                   # comptes avec root complet (--sudo-roles), séparés par des espaces ; mot de passe demandé, puis gardé SUDO_ADMIN_MINUTES ; option --sudo-admins NOMS (virgules ou espaces)
 #SUDO_ADMIN_MINUTES=15          # minutes sans redemander le mot de passe à ces comptes (1 à 60)
+#TAILSCALE_WHITE_LIST=yes       # yes : sur une machine qui a Tailscale, --update ajoute à la liste blanche l'adresse de chacun de vos appareils (jamais bannis ; accès aux sites DEV et LAB) ; no : rien
 #THEME=0
 #UNATTENDED_UPGRADES=yes        # correctifs de sécurité appliqués chaque jour (unattended-upgrades, sécurité seulement)
 #VERBOSE=no                     # yes : affiche chaque commande système (--verbose)

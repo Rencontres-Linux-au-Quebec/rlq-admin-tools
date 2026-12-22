@@ -34,6 +34,14 @@ Step 9 lists the ports that listen outside the machine. Two cases are reported:
 
 `--disable-services` accepts other services, separated by commas, but refuses those the server needs (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` enables the services again and removes the PCP setting.
 
+## Your Tailscale devices never banned (1.26)
+
+On a machine that has the interface `tailscale0`, `--update` adds to the white list `/etc/default/nginx-tools-white-list.conf` the address of each device that has the same owner as this machine (`tailscale status`), one per line, never the whole range `100.64.0.0/10`. A shared or tagged device, or one of another person, is shown, and you add it yourself if you trust it.
+
+Without nginx (Proxmox host), `--update` also gives the whole white list to fail2ban (`ignoreip`) and unbans its addresses. With nginx, `nginx-hardening.sh --update` does it.
+
+The white list also opens the DEV and LAB sites to these devices. Remove a lost device, or one taken out of Tailscale, from the list by hand. `TAILSCALE_WHITE_LIST=no` adds nothing.
+
 ## Files written
 
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
