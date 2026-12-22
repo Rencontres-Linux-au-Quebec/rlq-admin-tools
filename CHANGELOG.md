@@ -6864,6 +6864,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.2.20261222.151253 - Questions on the first run, and --setup
+- Title: the first run on a terminal asks a few questions, then writes the configuration file; --setup asks them again.
+- Reason for the request: the configuration file had to be written by hand.
+- Changes: new option --setup; new functions demander(), oui(), demander_nombre(), compte_valide(), compte_propose(), conteneur_propose(), regler(), configurer(), premier_lancement() and terminal(); entry in --menu; doc 34 (fr, en), completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: Enter keeps the suggested value; each answer is checked; summary and confirmation before the file is written; the programs of the morning, which install updates, are not run at once unless asked; nothing is asked nor written without a terminal, with -c, or when a configuration file exists; --setup copies the existing file to FILE.bak-DATE and keeps its other keys.
+- Checks performed: four new tests in test_collect_daily_to_send.py on a real terminal (pty), ShellCheck. Not run on a real Proxmox host.
+- Action required: on the Proxmox host, sudo collect-daily-to-send.sh, and answer the questions (--setup when a configuration file exists already).
+
 ### 1.1.20261222.144348 - Programs of the morning, status of each program, access of the user who sends the file
 - Title: RUN_1, RUN_2... run programs of the suite before the collection; status.txt tells what worked; SEND_USER may read the file.
 - Reason for the request: the file of the day must hold the logs of the programs run at 06:30 (pve-security-audit.py...), check that the important files are written, give the status of each program and timer, and be readable by the account that transfers it.

@@ -4,6 +4,7 @@ ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
 import getpass
 import glob
 import os
+import pty
 import re
 import stat
 import subprocess
@@ -214,6 +215,84 @@ class CollectDailyToSend(EnvTest):
             self.assertNotRegex(f.read(), r"--x /(root)?\n")                     # never / nor /root
         self.configurer("SEND_USER=nobody-here\n")
         self.assertEqual(self.lancer()[0], 2)
+
+    def terminal(self, reponses, *args):
+        """The program on a real terminal (pty), with these answers typed: (exit code, text shown)."""
+        pid, fd = pty.fork()
+        if pid == 0:
+            env = {k: v for k, v in self.env.items() if k not in ("NGINX_TOOLS_CONFIG_CREER", "COLLECT_NO_PROMPT")}
+            # --dest: never the real home folder of the account that runs the tests
+            os.execvpe("bash", ["bash", script_path("collect-daily-to-send.sh"), "--lang", "en", "--dest", self.dest, *args], env)
+        os.write(fd, "".join(r + "\n" for r in reponses).encode())
+        texte = b""
+        while True:
+            try:
+                bloc = os.read(fd, 65536)
+            except OSError:
+                break
+            if not bloc:
+                break
+            texte += bloc
+        os.close(fd)
+        return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), texte.decode("utf-8", "replace").replace("\r", "")
+
+    def premiere_fois(self):
+        self.qui = getpass.getuser() if os.geteuid() else "daemon"          # root is never suggested
+        self.env.update(SUDO_USER=self.qui, COLLECT_DAILY_HTML_PASSWORD=self.path("absent"))
+        self.mock("pct", '[ "$1" = list ] && printf "VMID Status Lock Name\\n104 running odoo-dev\\n105 running odoo18\\n"; exit 0')
+        self.mock("setfacl", "exit 0")
+        self.mock("runuser", "exit 0")
+        self.write("tools/pve-security-audit.py", f"open({self.path('ran')!r}, 'w').write('ran')\n")
+        return self.path("etc", "collect-daily-to-send.conf")
+
+    def test_first_run_enter_keeps_the_suggested_values(self):
+        """1.2: account, folder, time, periods (3), files kept, audit, container, security, updates, write, timer, collection now, programs now."""
+        conf = self.premiere_fois()
+        code, out = self.terminal([""] * 14)
+        with open(conf, encoding="utf-8") as f:
+            texte = f.read()
+        for ligne in ("RUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates", f"SEND_USER={self.qui}", "TIMER_TIME=06:30",
+                      "DAYS=2", "LOG_DAYS=3", "KEEP=7", "LANGUAGE=en"):
+            self.assertEqual(len(re.findall(rf"(?m)^{re.escape(ligne)}$", texte)), 1, ligne + "\n" + texte)
+        self.assertIn("# Minutes given to each", texte)                          # the comments of the template are kept
+        self.assertIn("change ALL the guests, production included", out)
+        self.assertIn("--html-odoo-password", out)
+        self.assertTrue(os.path.exists(self.path("systemd", "collect-daily-to-send.timer")), out)
+        self.assertFalse(os.path.exists(self.path("ran")), out)                  # the updates are not run at once, unless asked
+        self.assertIn("file to send", out)
+        code, out = self.lancer("--no-run")                                      # second run: no question
+        self.assertNotIn("Enter = value", out)
+
+    def test_first_run_other_answers_and_wrong_ones(self):
+        conf = self.premiere_fois()
+        code, out = self.terminal(["nobody-here", "", "relative", self.path("ailleurs"), "25:00", "05:45", "0", "4", "5", "9", "maybe", "yes", "x", "no", "no", "yes", "no", "no"])
+        self.assertEqual(code, 0, out)
+        with open(conf, encoding="utf-8") as f:
+            texte = f.read()
+        for ligne in ("RUN_1=pve-security-audit.py", "TIMER_TIME=05:45", "DAYS=4", "LOG_DAYS=5", "KEEP=9", f"DEST={self.path('ailleurs')}"):
+            self.assertRegex(texte, rf"(?m)^{re.escape(ligne)}$")
+        self.assertFalse(os.path.exists(self.path("systemd", "collect-daily-to-send.timer")))
+        self.assertFalse(os.path.exists(self.path("log")))                       # no collection
+
+    def test_first_run_refused_or_without_a_terminal(self):
+        conf = self.premiere_fois()
+        code, out = self.terminal([""] * 10 + ["no"])
+        self.assertIn("Nothing was written", out)
+        self.assertFalse(os.path.exists(conf))
+        self.assertNotIn("Enter = value", self.lancer()[1])                      # no terminal: no question, no file
+        self.assertFalse(os.path.exists(conf))
+        self.assertEqual(self.lancer("--setup")[0], 2)
+
+    def test_setup_keeps_the_other_settings(self):
+        conf = self.premiere_fois()
+        self.configurer("# my note\nRUN_1=other.sh --check\nRUN_2=pve-security-audit.py --apply-security\nKEEP=30\nTHEME=2\n")
+        code, out = self.terminal([""] * 13, "--setup")
+        self.assertEqual(code, 0, out)
+        with open(conf, encoding="utf-8") as f:
+            texte = f.read()
+        self.assertTrue(texte.startswith("# my note\nRUN_1=other.sh --check\nRUN_2=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security\nKEEP=30\nTHEME=2\n"), texte)
+        self.assertEqual(len(glob.glob(conf + ".bak-*")), 1)
+        self.assertFalse(os.path.exists(self.path("log")))                       # --setup does not collect
 
     def test_refused_values(self):
         for args in (("--days", "0"), ("--log-days", "x"), ("--keep", "999"), ("--days",), ("--nope",), ("--dest", "relative")):

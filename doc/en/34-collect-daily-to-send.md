@@ -8,8 +8,11 @@ Creates on the Proxmox host a `.tar` file that holds all that is needed to analy
 
 ```bash
 sudo collect-daily-to-send.sh                     # creates the file of the day (several minutes)
+sudo collect-daily-to-send.sh --setup             # asks the questions of the first run again
 sudo collect-daily-to-send.sh --install-timer     # creates it every day at TIMER_TIME (06:30)
 ```
+
+**On the first run**, on a terminal, the program asks a few questions (Enter keeps the suggested value), shows the result, then writes `/etc/default/collect-daily-to-send.conf`. It then offers the timer and a first collection. Without a terminal it asks nothing and writes nothing. `--setup` keeps the other settings of the file and first makes a copy of it.
 
 The file is `~/audit/collect-daily-to-send/collect-daily-to-send.HOST.YYYY-MM-DD.tar` (owned by root, readable by `SEND_USER` through an ACL). The last 7 are kept (`--keep`).
 
@@ -74,6 +77,7 @@ Options (alphabetical order):
   --no-run                     do not run the programs RUN_1, RUN_2... of the configuration: collection only
   --report-err                 error report to copy and paste at the end
   --send-user USER             account that transfers the file: read access by ACL (default: the user of sudo; key SEND_USER)
+  --setup                      ask the questions of the first run, write the configuration file, then exit (terminal required)
   --theme N                    color theme, 0 to 4: 0 terminal colors (default; key THEME)
   --uninstall-timer            remove the systemd timer (root)
   -v, --verbose                show each command run (key VERBOSE)

@@ -8,8 +8,11 @@ Crée sur l'hôte Proxmox un fichier `.tar` qui contient tout ce qu'il faut pour
 
 ```bash
 sudo collect-daily-to-send.sh                     # crée le fichier du jour (plusieurs minutes)
+sudo collect-daily-to-send.sh --setup             # pose de nouveau les questions du premier lancement
 sudo collect-daily-to-send.sh --install-timer     # le crée chaque jour à TIMER_TIME (06:30)
 ```
+
+**Au premier lancement**, dans un terminal, le programme pose quelques questions (Entrée garde la valeur proposée), montre le résultat, puis écrit `/etc/default/collect-daily-to-send.conf`. Il propose ensuite la minuterie et une première collecte. Sans terminal, il ne pose aucune question et n'écrit rien. `--setup` garde les autres réglages du fichier et en fait d'abord une copie.
 
 Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ.tar` (propriétaire root, lisible par `SEND_USER` grâce à une ACL). Les 7 derniers sont gardés (`--keep`).
 
@@ -74,6 +77,7 @@ Options (par ordre alphabétique) :
   --no-run                     ne lance pas les programmes RUN_1, RUN_2... de la configuration : collecte seulement
   --report-err                 rapport d'erreurs à copier-coller à la fin
   --send-user USER             compte qui transfère le fichier : accès en lecture par ACL (défaut : l'utilisateur de sudo ; clé SEND_USER)
+  --setup                      pose les questions du premier lancement, écrit le fichier de configuration, puis quitte (terminal requis)
   --theme N                    thème de couleurs, de 0 à 4 : 0 couleurs du terminal (défaut ; clé THEME)
   --uninstall-timer            retire le minuteur systemd (root)
   -v, --verbose                affiche chaque commande lancée (clé VERBOSE)
