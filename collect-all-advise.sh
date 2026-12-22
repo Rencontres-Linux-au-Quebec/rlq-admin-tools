@@ -119,7 +119,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.50.20261221.225221"
+readonly SCRIPT_VERSION="1.51.20261222.103834"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -628,6 +628,20 @@ sur_machine() {
     esac
 }
 
+# relever_securite (1.51): the pending security updates of each machine, read once before the archive is made: SECU_PAQUETS["KIND VMID"], and one
+# line "MACHINE<TAB>PACKAGES" (none: 0) in security-updates.txt, which goes into the archive of the reports.
+declare -A SECU_PAQUETS=()
+relever_securite() {
+    local cible kind id adresse nom pkgs
+    for cible in "${SECU_CIBLES[@]}"; do
+        read -r kind id adresse nom <<<"$cible" || true
+        if [[ "$kind" == "hote" && "$EUID" != 0 ]]; then continue; fi
+        pkgs="$(sur_machine "$kind" "$id" "$adresse" "$COMMANDE_SECURITE" 2>/dev/null | tr '\n' ' ' || true)"
+        SECU_PAQUETS["$kind $id"]="${pkgs%" "}"
+        printf '%s\t%s\n' "$nom" "${pkgs:-0}" >> "$RUN/security-updates.txt"
+    done
+}
+
 # mises_a_jour_securite: lists the pending security updates of each machine and, on a terminal only, asks before installing them
 # (apt-get install --only-upgrade of these packages). Nothing is installed without an answer; no reboot is done.
 mises_a_jour_securite() {
@@ -639,8 +653,7 @@ mises_a_jour_securite() {
             printf '%s\n' "[ATTN] $nom : $(t "lancez en root pour vérifier l'hôte" "run as root to check the host")"
             continue
         fi
-        pkgs="$(sur_machine "$kind" "$id" "$adresse" "$COMMANDE_SECURITE" 2>/dev/null | tr '\n' ' ' || true)"
-        pkgs="${pkgs%" "}"
+        pkgs="${SECU_PAQUETS["$kind $id"]:-}"
         if [[ -z "$pkgs" ]]; then
             printf '%s\n' "[OK] $nom : $(t "aucune mise à jour de sécurité en attente" "no security update pending")"
             continue
@@ -1272,7 +1285,7 @@ verifier_suite() {
 }
 
 # archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run and, 1.44, the SQL verdict file of the
-# day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran); a suffix -2, -3... if the day has one.
+# day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran), 1.51, the pending security updates (security-updates.txt); a suffix -2, -3... if the day has one.
 archiver() {
     local hote date_jour base archive n=2 verdict
     hote="$(uname -n)"
@@ -1286,7 +1299,7 @@ archiver() {
     # 1.44: the SQL verdict of the day is copied next to the reports, so that the archive carries it (same name, unique per host and day)
     verdict="$RACINE_VAR/$SCRIPT_NAME/$hote.$date_jour.sqli-verdict.txt"
     if [[ -f "$verdict" ]]; then cp -p "$verdict" "$RUN/" 2>/dev/null || true; fi
-    if ! (cd "$RUN" && find . \( -name '*.md' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
+    if ! (cd "$RUN" && find . \( -name '*.md' -o -name 'security-updates.txt' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
         printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "archive non créée" "archive not created") : $archive"
         return 1
     fi
@@ -1341,11 +1354,28 @@ s="$d/snapshot"; mkdir "$s"
 { getent passwd | awk -F: '$3 == 0 || $7 !~ /(nologin|false|sync)$/'; getent group sudo adm docker
   for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do [ -s "$f" ] && { echo "== $f"; ls -l "$f"; ssh-keygen -lf "$f"; }; done
   ls -l /etc/cron.d /etc/crontab /var/spool/cron/crontabs; systemctl list-timers --all --no-pager; } >"$s/accounts.txt" 2>/dev/null
-{ last -Fw -n 500; echo; lastb -Fw -n 500; } >"$s/logins.txt" 2>/dev/null
+# Debian 13 has no "last" unless wtmpdb is installed: its database, then lslogins and the logins of the journal
+{ if command -v last >/dev/null; then last -Fw -n 500; echo; lastb -Fw -n 500; elif command -v wtmpdb >/dev/null; then wtmpdb last -n 500; fi
+  echo; echo "== lslogins"; lslogins -u -o USER,UID,LAST-LOGIN,LAST-TTY,LAST-HOSTNAME,FAILED-LOGIN; echo "== logind"
+  journalctl --no-pager -o short-iso --since "$1 days ago" -u systemd-logind -g '^(New|Removed) session' -n 500; } >"$s/logins.txt" 2>/dev/null
 { sshd -T || /usr/sbin/sshd -T; } >"$s/sshd.txt" 2>/dev/null
 journalctl --list-boots --no-pager >"$s/boots.txt" 2>/dev/null
 { ip -br addr; tailscale ip; } >"$s/addresses.txt" 2>/dev/null
 { docker ps -a --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'; } >"$s/docker.txt" 2>/dev/null
+# 1.51: disks (and what fills a file system used at 85 % or more), certificates, accounts of the applications, mail and collaboration logs
+{ df -hT -x tmpfs -x devtmpfs -x overlay -x squashfs; echo; df -i -x tmpfs -x devtmpfs -x overlay -x squashfs
+  df -P -x tmpfs -x devtmpfs -x overlay -x squashfs | awk 'NR > 1 && $5 + 0 >= 85 {print $6}' | while read -r m; do
+    echo; echo "== $m"; timeout 120 nice -n 19 du -xh --max-depth=3 "$m" | sort -rh | head -n 40; done
+  command -v docker >/dev/null && { echo; echo "== docker"; timeout 60 docker system df; }; } >"$s/disks.txt" 2>/dev/null
+for f in /etc/pve/local/pve-ssl.pem /etc/pve/local/pveproxy-ssl.pem /etc/letsencrypt/live/*/fullchain.pem /etc/yunohost/certs/*/crt.pem; do
+  [ -s "$f" ] && { echo "== $f"; openssl x509 -in "$f" -noout -subject -issuer -enddate; }; done >"$s/certificates.txt" 2>/dev/null
+# accounts of Greenlight (BigBlueButton), a chosen list of columns: never a password or a token (YunoHost: its accounts are in accounts.txt, getent)
+{ b=$(timeout 20 docker exec postgres psql -U postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'greenlight%' LIMIT 1" </dev/null)
+  [ -n "$b" ] && { echo "== greenlight"; timeout 20 docker exec postgres psql -U postgres -d "$b" -c "SELECT u.created_at, to_jsonb(u)->>'last_login' AS last_login, to_jsonb(u)->>'name' AS name, to_jsonb(u)->>'email' AS email, r.name AS role, to_jsonb(u)->>'provider' AS provider, to_jsonb(u)->>'status' AS status FROM users u LEFT JOIN roles r ON r.id = u.role_id ORDER BY u.created_at DESC LIMIT 500" </dev/null; }
+} >"$s/app-accounts.txt" 2>/dev/null
+journalctl --no-pager -o short-iso --since "$1 days ago" -u 'postfix*' -u dovecot -n 20000 2>/dev/null | grep -v '^-- No entries --$' >"$s/journal-mail.txt"
+for f in /var/log/mail.log /var/log/mattermost/*.log /home/yunohost.app/nextcloud/data/nextcloud.log /var/log/nextcloud/*.log; do
+  [ -s "$f" ] && { echo "== $f"; tail -n 5000 "$f"; }; done >"$s/apps.txt" 2>/dev/null
 journalctl --no-pager -o short-iso --since "$1 days ago" -u ssh -u sshd >"$s/journal-ssh.txt" 2>/dev/null
 journalctl --no-pager -o short-iso --since "$1 days ago" _COMM=sudo >"$s/journal-sudo.txt" 2>/dev/null
 for u in $2; do journalctl --no-pager -o short-iso --since "$1 days ago" -u "$u"; done 2>/dev/null | grep -v '^-- No entries --$' >"$s/journal-app.txt"
@@ -2174,6 +2204,7 @@ if (( SQLI_EVIDENCE == 1 )); then
 fi
 
 ARCHIVE_OK=1
+if (( SECURITY == 1 )); then relever_securite; fi      # 1.51: before the archive, which carries security-updates.txt
 if (( ARCHIVE == 1 && RAPPORTS_OK > 0 )); then
     archiver || ARCHIVE_OK=0
 fi

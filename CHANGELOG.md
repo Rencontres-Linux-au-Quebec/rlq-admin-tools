@@ -2712,6 +2712,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.51.20261222.103834 - Disks, certificates, application accounts, mail logs and pending security updates in the collection
+- Title: the snapshot of each machine says more, and the archive of the reports lists the pending security updates.
+- Reason for the request: analysis of the collection of 2026-12-22: the disk of BigBlueButton is almost full and nothing says what fills it, logins.txt is empty on the Proxmox host (Debian 13 has no "last"), and the new accounts of Greenlight, the mail logs of YunoHost, the expiry of the certificates and the pending security updates were missing.
+- Changes:
+  - snapshot (SCRIPT_INSTANTANE): new files disks.txt (df, and the 40 largest folders of a file system used at 85 % or more), certificates.txt (Proxmox, Let's Encrypt, YunoHost: subject, issuer, end date), app-accounts.txt (Greenlight), journal-mail.txt (Postfix, Dovecot), apps.txt (end of the logs of Mattermost and Nextcloud); logins.txt with wtmpdb, lslogins and the sessions of logind.
+  - relever_securite() (new): the pending security updates are read once, before the archive, and written in security-updates.txt; mises_a_jour_securite() uses the same list.
+  - apps/_log_summary.py: app-accounts.txt counts as a source for the accounts.
+- Bugs fixed: symptom: no list of security updates in the archive. Diagnosis: they were read after the archive was made. Fix: read before.
+- Safeguards and edge cases: read-only; every new command has a time limit or a number of lines; the columns of Greenlight are chosen, never a password nor a token; a missing tool, container or file gives no file; no new configuration key, so the existing configurations get it at once. These files hold names and e-mail addresses, like the others of these root-only archives.
+- Checks performed: two new tests in test_collect_all_advise.py (whole module), ShellCheck, the script run by sh on a Debian machine.
+- Action required: none. Update the suite on the Proxmox host; the guests need nothing.
+
 ### 1.50.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.

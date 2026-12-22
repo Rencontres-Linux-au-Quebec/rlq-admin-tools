@@ -127,7 +127,7 @@ SOURCES = [
      "Blocked packets (CrowdSec)", "ce que le pare-feu a arrêté", "what the firewall stopped"),
     ("ports", re.compile(r"snapshot/listening\.txt"), ("odoo", "yuno", "bbb", "other", "host"), False, "Ports et processus", "Ports and processes",
      "un service ou une porte dérobée inattendus", "an unexpected service or backdoor"),
-    ("accounts", re.compile(r"snapshot/accounts\.txt"), ("odoo", "yuno", "bbb", "other", "host"), False, "Comptes et clés SSH", "Accounts and SSH keys",
+    ("accounts", re.compile(r"snapshot/(?:app-)?accounts\.txt"), ("odoo", "yuno", "bbb", "other", "host"), False, "Comptes et clés SSH", "Accounts and SSH keys",
      "un compte ou une clé ajoutés", "an account or a key that was added"),
     ("packages", re.compile(r"(?:var/)?log/(?:dpkg|apt/history)\.log"), ("odoo", "yuno", "bbb", "other", "host"), False, "Paquets installés",
      "Installed packages", "un logiciel ajouté, une mise à jour manquante", "an added program, a missing update"),
