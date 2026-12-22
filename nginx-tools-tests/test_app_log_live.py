@@ -4940,6 +4940,41 @@ class AppLogLive155(unittest.TestCase):
         self.assertEqual(sorted(proposees), ["11.138.12.41", "11.5.5.5"])
         self.assertTrue(any(ip == "11.196.59.85" and "AUCUNE ACTION" in why for ip, why in st.not_proposed), st.not_proposed)
 
+    def test_310_verdict_that_expires_during_the_checks(self):
+        """2026-12-22: 89.39.66.231 (verdict "no action", 29 minutes old) was proposed for banning because 24 other checks took more than a minute."""
+        st = self.m.Stats(5.0)
+        st.load_recommended = lambda: None
+        st.suspect_ips.update({"11.0.0.1": 1, "11.0.0.2": 3, "11.0.0.3": 4})
+        clock = [time.time()]
+        st.audit["11.0.0.1"] = (clock[0] - self.m.AUDIT_TTL + 60, "AUCUNE ACTION", "rien", 0)
+        asked, announced = [], []
+
+        def investigate(ips):
+            asked.extend(ips)
+            clock[0] += 120                                                         # the verdict of 11.0.0.1 passes 30 minutes
+            st.suspect_ips.setdefault("11.0.0.4", 1)                                # and another address appears meanwhile
+            known = {"11.0.0.2": ("BANNIR", "sondes", 3), "11.0.0.3": (None, "investigation impossible", 0)}
+            return {ip: known.get(ip, ("AUCUNE ACTION", "rien", 0)) for ip in ips}
+        with unittest.mock.patch.object(self.m.time, "time", lambda: clock[0]):
+            candidates, held = self.m.verified_candidates(st, investigate, announced.append)
+        self.assertEqual(candidates, [("11.0.0.2", 3)], "only the verdict BANNIR is proposed")
+        self.assertEqual(sorted(ip for ip, _ in held), ["11.0.0.1", "11.0.0.3", "11.0.0.4"])
+        self.assertEqual((sorted(asked), announced), (["11.0.0.2", "11.0.0.3", "11.0.0.4"], [2, 1]))
+
+    def test_311_one_call_for_all_the_addresses(self):
+        """2026-12-22, b key very slow: one call of nginx-log-audit.sh (2.186 or later) for all the addresses; an older one is called for each address."""
+        journal = os.path.join(self.dossier, "calls")
+        body = (f'echo "$*" >> {journal}; shift; for ip in "$@"; do case "$ip" in 11.0.0.3) [[ $# -gt 2 ]] && continue;; --*) continue;; esac; '
+                'echo "  RÉSUMÉ|$ip|BANNIR|sondes de $ip|2|4" >> "$INV_RESUME_FILE"; done')
+        ips = ["11.0.0.1", "11.0.0.2", "11.0.0.3"]
+        for version, calls in (("2.186.20261222.080000", ["--investigate 11.0.0.1 11.0.0.2 11.0.0.3 --no-prompt", "--investigate 11.0.0.3 --no-prompt"]),
+                               ("2.185.20261221.192414", [f"--investigate {ip} --no-prompt" for ip in ips])):
+            self.faux_nla(f'readonly SCRIPT_VERSION="{version}"\n' + body)
+            self.assertEqual(self.m.audit_verdicts(ips), {ip: ("BANNIR", f"sondes de {ip}", 2) for ip in ips})
+            with open(journal) as f:
+                self.assertEqual(f.read().splitlines(), calls)
+            os.unlink(journal)
+
     def test_155_proposition_en_arriere_plan_par_l_enquete(self):
         with open(script_path("app-log-live.py"), encoding="utf-8") as f:
             s = f.read()

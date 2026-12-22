@@ -3419,6 +3419,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.311.20261222.080258 - Key b: all the addresses are checked in one call
+
+- Title: the addresses to ban are investigated together instead of one after the other.
+- Reason: request of 2026-12-22: the b key is very slow.
+- Changes: audit_verdicts() (new), used by the b key for the candidates and for the recommendations of web-monitor.py: one call of nginx-log-audit.sh --investigate for all, when its version is 2.186 or later.
+- Bugs fixed: none.
+- Safeguards and edge cases: older nginx-log-audit.sh, or an address missing from the answer: one call per address, as before.
+- Checks: test_311 (new), test_310.
+- Action required: update nginx-log-audit.sh to 2.186 too: without it, the b key works but stays slow.
+
+### 1.310.20261222.071736 - Key b: an address refused by the investigation is no longer proposed
+
+- Title: only the addresses with the verdict "ban" of nginx-log-audit.sh --investigate are proposed, whatever the duration of the checks.
+- Reason: question of 2026-12-22: 89.39.66.231 was proposed for banning ("1 suspicious requests"), then its investigation gave 0/7, no action.
+- Changes: verified_candidates() (new), used by the b key.
+- Bugs fixed: symptom: "address(es) to ban" lists addresses that the investigation refuses. Diagnosis: a verdict is valid 30 minutes; valid when the key was pressed, it was not asked again, then it expired during the checks of the other addresses, and an address without a valid verdict was proposed. Fix: a verdict valid at the start stays valid until the end of the checks, and the final list keeps only the verdict "ban".
+- Safeguards and edge cases: an address that appears during the checks is checked too; an impossible investigation is not proposed.
+- Checks: test_310 (new), other tests of the bans in test_app_log_live.py.
+- Action required: none.
+
 ### 1.309.20261221.214919 - Sitemap of the server itself; Proxmox administration access in columns
 
 - Title: no production address in the program any more; NO_SITEMAP=yes offered on a server without Odoo; ADMIN lines aligned in columns.
