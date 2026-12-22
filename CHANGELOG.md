@@ -3419,6 +3419,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.311.20261222.080258 - Key b: all the addresses are checked in one call
+
+- Title: the addresses to ban are investigated together instead of one after the other.
+- Reason: request of 2026-12-22: the b key is very slow.
+- Changes: audit_verdicts() (new), used by the b key for the candidates and for the recommendations of web-monitor.py: one call of nginx-log-audit.sh --investigate for all, when its version is 2.186 or later.
+- Bugs fixed: none.
+- Safeguards and edge cases: older nginx-log-audit.sh, or an address missing from the answer: one call per address, as before.
+- Checks: test_311 (new), test_310.
+- Action required: update nginx-log-audit.sh to 2.186 too: without it, the b key works but stays slow.
+
 ### 1.310.20261222.071736 - Key b: an address refused by the investigation is no longer proposed
 
 - Title: only the addresses with the verdict "ban" of nginx-log-audit.sh --investigate are proposed, whatever the duration of the checks.
