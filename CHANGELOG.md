@@ -3349,6 +3349,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.309.20261221.214919 - Sitemap of the server itself; Proxmox administration access in columns
+
+- Title: no production address in the program any more; NO_SITEMAP=yes offered on a server without Odoo; ADMIN lines aligned in columns.
+- Reason: requests of 2026-12-21: bbb3, yuno and odoo-dev all read the sitemap of the production site every hour (3000 requests in 30 days); on the Proxmox host the information was hard to read, each line had its own layout.
+- Changes:
+  - DEFAULT_SITEMAP_URL removed. `site_sitemap_url()` and `nginx_sites()` (new) find the site of this server in nginx (sites-enabled, conf.d); start line "Sitemap checked: URL". Also for --log-chk-sitemap and the y key.
+  - `propose_no_sitemap()` (new): on a server without Odoo (BigBlueButton, YunoHost, Proxmox host), one question as root in a terminal, then NO_SITEMAP=yes in the configuration file. A refusal is kept in /var/lib/app-log-live/no-sitemap-refused.
+  - apps/_admin_access.py: `columns()` and `heading()` (new): action, account, address or guest, method, network, name. Proxmox host mode: full date on every line and a line of titles. The network is also given for the SSH logouts.
+  - Files: app-log-live.py, apps/_admin_access.py, lang/app-log-live.fr.po, lang/_admin_access.fr.po, doc/fr and doc/en 07-app-log-live.md, nginx-tools-tests/test_admin_access.py, test_app_log_live.py, test_site_sitemap.py (new).
+- Bugs fixed: symptom: odoo-dev compared its 404 with the pages of the production site. Diagnosis: the address of the production site was the default of every server. Fix: the name comes from the nginx of the server.
+- Safeguards and edge cases: web.base.url is used only to choose between names that nginx serves here (a test copy of a production database keeps the production address); blocks that only redirect are left out; no name found: no check and a line that says so; the service, --advise and a session without terminal never ask; SITEMAP and --sitemap always win.
+- Checks: test_site_sitemap.py, test_admin_access.py, test_app_log_live.py, test_i18n.py; question tried in a pseudo-terminal.
+- Action required: update the suite, then restart the service app-log-live.service.
+
 ### 1.308.20261221.194121 - The new portal accounts are listed in the analysis and in the export
 
 - Title: --advise, --export-ai and the z key show the list of the new accounts.

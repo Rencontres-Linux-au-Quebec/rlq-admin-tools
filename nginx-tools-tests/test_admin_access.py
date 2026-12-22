@@ -46,16 +46,20 @@ class Parsing(unittest.TestCase):
     def events(self, text, **kw):
         return [e for e in (self.m.parse_journal(l, str, ("10.0.0.2",), label=self.label, **kw) for l in text.splitlines()) if e]
 
+    @staticmethod
+    def flat(event):
+        return " ".join(event[2].split())
+
     def test_ssh_logins_with_their_network(self):
         got = self.events(SSH)
-        texts = [t for _, _, t in got]
-        self.assertEqual(texts[0], "SSH login: root from 100.97.213.61 (key, Tailscale VPN)")
+        texts = [self.flat(e) for e in got]
+        self.assertEqual(texts[0], "SSH login root 100.97.213.61 key Tailscale VPN")
         self.assertEqual(got[0][1], "ok")
-        self.assertEqual(texts[1], "SSH login: bob from 11.51.100.20 (password, Internet, outside the VPN)")
+        self.assertEqual(texts[1], "SSH login bob 11.51.100.20 password Internet, outside the VPN")
         self.assertEqual(got[1][1], "watch")                                           # outside the VPN, unknown: to check
-        self.assertEqual(texts[2], "SSH login: alice from 11.0.0.9 = Alice (Bell) (key, Internet, outside the VPN)")
+        self.assertEqual(texts[2], "SSH login alice 11.0.0.9 key Internet, outside the VPN Alice (Bell)")
         self.assertEqual(got[2][1], "ok")                                              # the white list names it: no warning
-        self.assertEqual(texts[3], "SSH logout: root from 100.97.213.61")
+        self.assertEqual(texts[3], "SSH logout root 100.97.213.61 Tailscale VPN")
         self.assertEqual(len(got), 4)                                                  # the failures are fail2ban's business, not shown here
         self.assertEqual(got[0][0], 1797865201.0)                                      # 2026-12-21T10:00:01-05:00, whatever the time zone of the test
 
@@ -67,19 +71,19 @@ class Parsing(unittest.TestCase):
         open(os.path.join(folder, "lxc", "105.conf"), "w").close()
         open(os.path.join(folder, "qemu-server", "430.conf"), "w").close()
         self.m.PVE_ETC = folder
-        texts = [t for _, _, t in self.events(PVE)]
-        self.assertIn("Proxmox console (noVNC) opened on container 105 by root@pam (web interface)", texts)
-        self.assertIn("Proxmox console (xterm.js) opened on VM 430 by root@pam (web interface)", texts)
-        self.assertIn("Proxmox shell of the host (noVNC) opened by root@pam (web interface)", texts)
+        texts = [self.flat(e) for e in self.events(PVE)]
+        self.assertIn("Console opened root@pam container 105 noVNC web interface", texts)
+        self.assertIn("Console opened root@pam VM 430 xterm.js web interface", texts)
+        self.assertIn("Console opened root@pam host shell noVNC web interface", texts)
         self.assertNotIn("vzstart", " ".join(texts))                                   # a start is no console
-        self.assertIn("Proxmox web login REFUSED: root@pam from 11.77.0.5 (Internet, outside the VPN)", texts)
-        self.assertIn("Proxmox web login: root@pam", texts)
-        self.assertNotIn("Proxmox web login: root@pam", [t for _, _, t in self.events(PVE, pve_logins=False)])   # the access log gives them, with the address
+        self.assertIn("Web login REFUSED root@pam 11.77.0.5 Internet, outside the VPN", texts)
+        self.assertIn("Web login root@pam", texts)
+        self.assertNotIn("Web login root@pam", [self.flat(e) for e in self.events(PVE, pve_logins=False)])   # the access log gives them, with the address
 
     def test_web_logins_from_the_access_log(self):
         got = [e for e in (self.m.parse_access(l, str) for l in ACCESS.splitlines()) if e]
-        self.assertEqual([t for _, _, t in got], ["Proxmox web login from 100.111.176.48 (Tailscale VPN)",
-                                                   "Proxmox web login REFUSED from 11.88.0.1 (Internet, outside the VPN, HTTP 401)"])
+        self.assertEqual([self.flat(e) for e in got], ["Web login root@pam 100.111.176.48 Tailscale VPN",
+                                                   "Web login REFUSED 11.88.0.1 HTTP 401 Internet, outside the VPN"])
         self.assertEqual([lvl for _, lvl, _ in got], ["ok", "watch"])
 
     def test_consoles_opened_from_a_shell_of_the_host(self):
@@ -113,12 +117,18 @@ class HostMode(unittest.TestCase):
                    ADMIN_ACCESS_PVE_ETC=os.path.join(self.d, "pve"), APP_DETECT_ROOT=self.d, NO_COLOR="1", HOME=self.d, LANGUAGE="en")
         done = subprocess.run([sys.executable, os.path.join(ROOT, "app-log-live.py"), "--no-follow", "--lang", "en"], capture_output=True, text=True, env=env, timeout=60)
         out = done.stdout
+        flat = " ".join(out.split())
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         self.assertIn("administration access (SSH, web interface on port 8006, consoles on the containers and VMs)", out)
-        self.assertIn("ADMIN SSH login: bob from 11.51.100.20 (password, Internet, outside the VPN)", out)
-        self.assertIn("ADMIN Proxmox web login from 100.111.176.48 (Tailscale VPN)", out)            # the access log is written: logins with the address
-        self.assertIn("ADMIN Proxmox console (noVNC) opened on guest 105 by root@pam (web interface)", out)
-        self.assertNotIn("ADMIN Proxmox web login: root@pam", out)
+        self.assertIn("ADMIN SSH login bob 11.51.100.20 password Internet, outside the VPN", flat)
+        self.assertIn("ADMIN Web login root@pam 100.111.176.48 Tailscale VPN", flat)            # the access log is written: logins with the address
+        self.assertIn("ADMIN Console opened root@pam guest 105 noVNC web interface", flat)
+        self.assertNotIn("ADMIN Web login root@pam ADMIN", flat)
+        lines = [x for x in out.splitlines() if "ADMIN" in x]
+        self.assertIn("ACCOUNT", lines[0])
+        column = lines[0].index("ADDRESS / GUEST")
+        for text_line, value in ((x, v) for x in lines[1:] for v in ("100.97.213.61", "11.51.100.20", "guest 105") if v in x):
+            self.assertEqual(text_line.index(value), column, text_line)                  # 1.309: same column whatever the event
 
 
 if __name__ == "__main__":

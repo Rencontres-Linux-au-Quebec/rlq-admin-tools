@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.308.20261221.194121"
+__version__ = "1.309.20261221.214919"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5550,7 +5550,10 @@ ISO_639_1 = frozenset("aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn 
                       "kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa "
                       "pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty "
                       "ug uk ur uz ve vi vo wa wo xh yi yo za zh zu".split())
-DEFAULT_SITEMAP_URL = "https://www.rencontres-linux.quebec/sitemap.xml"     # 1.143: read by default; --sitemap URL gives another one, --no-sitemap turns it off
+# 1.309: no address in the program any more (every server read the sitemap of one production site): the site of THIS server is found in its nginx
+# configuration (site_sitemap_url); no Odoo on the server: no check. --sitemap URL gives another address, --no-sitemap turns the check off.
+SITEMAP_NGINX_GLOBS = ("/etc/nginx/sites-enabled/*", "/etc/nginx/conf.d/*.conf")
+NO_SITEMAP_REFUSED = "/var/lib/app-log-live/no-sitemap-refused"              # 1.309: the question of a server without Odoo was answered no
 SITEMAP_OFF_BY_ENV = os.environ.get("APP_LOG_LIVE_SITEMAP", "").strip().lower() in ("off", "no", "0")   # 1.143: APP_LOG_LIVE_SITEMAP=off: no default sitemap (tests, offline servers); --sitemap still works
 DISABLED_URI_CONF = "/etc/nginx/snippets/uri-desactivees.conf"               # 1.143: written by nginx-hardening.sh --disable-uri: one "# uri : CHEMIN" line per path
 NGINX_LOG_DIR = "/var/log/nginx"                                             # 1.143 --log-chk-sitemap: the nginx access logs (current and rotated, .gz)
@@ -5685,6 +5688,95 @@ def reload_terminal_size():
             continue
         return size.columns > 0
     return False
+
+
+NGINX_STATEMENT_RE = re.compile(r"""((?:"[^"]*"|'[^']*'|[^{};"'])*)([{};])""")
+
+
+def nginx_sites(text):
+    """1.309: [(name, https, application)] of the server blocks of an nginx configuration text: the names of the sites really served, in the order of
+    the file. A block that only redirects (return 30x for the whole server or for "location /") is left out: its name is not the one of the site.
+    application: the block has a proxy_pass, or includes a snippet of Odoo or of a proxy. Wildcards, regular expressions, "_" and names without a dot are ignored."""
+    text = re.sub(r"(?m)(^|\s)#.*$", r"\1", text)
+    stack, sites = [], []
+    for m in NGINX_STATEMENT_RE.finditer(text):
+        words, end = m.group(1).split(), m.group(2)
+        server = next((b for b in reversed(stack) if b["kind"] == "server"), None)
+        if end == "{":
+            stack.append({"kind": " ".join(words), "names": [], "tls": False, "redirect": False, "app": False})
+        elif end == "}":
+            block = stack.pop() if stack else None
+            if block and block["kind"] == "server" and not block["redirect"]:
+                sites += [(n, block["tls"], block["app"]) for n in block["names"]]
+        elif server is not None and words:
+            if words[0] == "server_name" and stack[-1] is server:
+                server["names"] += [w.lower() for w in words[1:] if re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z0-9-]*", w)]
+            elif words[0] == "listen" and ("ssl" in words or re.search(r"(?:^|:)443$", words[1] if len(words) > 1 else "")):
+                server["tls"] = True
+            elif words[0] == "proxy_pass" or (words[0] == "include" and re.search(r"odoo|proxy", words[-1], re.I)):      # the proxy_pass is often in a snippet
+                server["app"] = True
+            elif words[0] == "return" and len(words) > 1 and words[1] in ("301", "302", "303", "307", "308") and (stack[-1] is server or stack[-1]["kind"] == "location /"):
+                server["redirect"] = True
+    return sites
+
+
+def site_sitemap_url(profile, globs=SITEMAP_NGINX_GLOBS, base_urls=None):
+    """1.309: address of the sitemap of the site of this server, "" when there is none (no Odoo here, or no name found in nginx). Several names: the one
+    of web.base.url (base_urls(): addresses read in the Odoo databases) when nginx really serves it here - a test copy of a production database may
+    still hold the address of the production site -, otherwise an https name, "www." first."""
+    if profile.get("APP_NAME") != "odoo":
+        return ""
+    sites = []
+    for path in sorted({p for g in globs for p in glob.glob(g)}):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                sites += nginx_sites(f.read())
+        except OSError:
+            continue
+    sites = [s for s in sites if s[2]] or sites
+    if not sites:
+        return ""
+    if len({s[0] for s in sites}) > 1:
+        hosts = [urlsplit(u if "://" in u else "//" + u).hostname for u in (base_urls() if base_urls else [])]
+        named = [s for h in hosts for s in sites if s[0] == h]
+    else:
+        named = []
+    name, tls, _app = min(named, key=lambda s: not s[1]) if named else min(sites, key=lambda s: (not s[1], not s[0].startswith("www.")))
+    return f"{'https' if tls else 'http'}://{name}/sitemap.xml"
+
+
+def odoo_base_urls():
+    """1.309: web.base.url of the Odoo databases of this server ([] when they cannot be read)."""
+    try:
+        odoo_db = load_module("_odoo_db")
+        return [row[0] for base in (odoo_db.bases_odoo() or [])[:3] for row in (odoo_db._requete(base, "SELECT value FROM ir_config_parameter WHERE key = 'web.base.url'") or []) if row and row[0]]
+    except Exception:                                                  # noqa: BLE001 - only a preference between several names
+        return []
+
+
+def propose_no_sitemap(args, path=None):
+    """1.309: no Odoo on this server: NO_SITEMAP=yes is proposed for the configuration file (one question, root in a terminal, live follow only). The
+    check is off in every case; a refusal is kept (NO_SITEMAP_REFUSED). True when the key was written."""
+    if args.no_sitemap or args.sitemap or args.daemon or args.no_follow or os.geteuid() != 0 or not (sys.stdin.isatty() and sys.stderr.isatty()) \
+            or os.path.exists(NO_SITEMAP_REFUSED):
+        return False
+    path = path or args.config or f"/etc/default/{SCRIPT_NAME}.conf"
+    sys.stderr.write(TR("No Odoo on this server: there is no sitemap to check. Write NO_SITEMAP=yes in {path}? [Y/n] ").format(path=path))
+    sys.stderr.flush()
+    answer = sys.stdin.readline()
+    try:
+        if not answer or answer.strip().lower() not in ("", "y", "yes", "o", "oui"):
+            if answer:                                                  # a closed input is not an answer
+                os.makedirs(os.path.dirname(NO_SITEMAP_REFUSED), exist_ok=True)
+                with open(NO_SITEMAP_REFUSED, "w", encoding="utf-8") as f:
+                    f.write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
+            return False
+        write_config(path, {"NO_SITEMAP": "yes"})
+    except OSError as problem:
+        eprint(TR("NO_SITEMAP=yes not written in {path}: {problem}").format(path=path, problem=problem))
+        return False
+    eprint(TR("NO_SITEMAP=yes written in {path}").format(path=path))
+    return True
 
 
 def sitemap_path(url):
@@ -7129,7 +7221,7 @@ def advisor_facts(stats):
     during = stats.banned_during()
     shown_ips = ({ip for _t, _c, _u, ip in errors5} | set(stats.account_ips) | {ip for ip, _n in to_ban} | {h["ip"] for h in hot} | {s["ip"] for s in slow}
                  | {ip for ip, _r in stats.not_proposed} | {ip for ip, _e, _j in during})
-    site = urlsplit(SITEMAP.url if SITEMAP is not None else DEFAULT_SITEMAP_URL).hostname
+    site = urlsplit(SITEMAP.url).hostname if SITEMAP is not None else None
     starts = [t for t in (stats.first_any, stats.first) if t] + [v[0] for v in stats.nginx_errors_time.values() if v] + [v[0] for v in stats.odoo_errors_time.values() if v]
     return {"start": min(starts) if starts else stats.start, "end": time.time(), "requests": stats.requests, "lines": stats.lines,
             "requests_start": stats.first, "push_duplicates": stats.push_duplicates, "push_duplicate_warnings": stats.push_duplicate_warnings,
@@ -9980,7 +10072,7 @@ def follow(cmd, people, resolver, options, output):
         events = watcher.drain()
         for epoch, level, text in events:
             style = STYLES["warning"] if level == "watch" else STYLES["connection"] if level == "ok" else STYLES["server"]
-            output.write(color_code(STYLES["debug"], clock_or_date(epoch)) + "  " + color_code(style, TR("ADMIN") + " " + text) + "\n")
+            output.write(color_code(STYLES["debug"], clock_or_date(epoch)) + "  " + color_code(style, TR("ADMIN") + "  " + text) + "\n")
             if level == "watch":
                 live_history.record("admin", TR("Administration access to check"), text, key=("admin", text), every=3600, when=epoch)
         if events:
@@ -11371,7 +11463,10 @@ def follow(cmd, people, resolver, options, output):
         elif key_value == "sitemap":                        # 1.170: y key - the 404 tags of sitemap.xml
             if SITEMAP is None:
                 try:
-                    SITEMAP = Sitemap(options.get("sitemap_url") or DEFAULT_SITEMAP_URL)
+                    address = options.get("sitemap_url") or site_sitemap_url({"APP_NAME": options.get("app")}, base_urls=odoo_base_urls)
+                    if not address:
+                        raise ValueError(TR("no site of Odoo found in nginx: give its address with --sitemap URL or SITEMAP="))
+                    SITEMAP = Sitemap(address)
                     write_out(["  --no-sitemap : no" + TR(" (sitemap.xml read in the background; the following lines)")])
                 except ValueError as problem:
                     write_out([color_code(STYLES["error"], f"  --sitemap : {problem}")])
@@ -12093,7 +12188,7 @@ def main():
                         help="File where every page path ever seen in sitemap.xml is kept (grows only, read at each start): same effect as "
                              "--sitemap-historic; off = not kept (also SITEMAP_HISTORY_FILE)")          # 1.267
     parser.add_argument("--sitemap", default=None, metavar="URL",
-                        help="Odoo sitemap.xml (http or https address; default: SITEMAP of the configuration, otherwise the site built into the program): the 404 pages listed in it are important pages that no "
+                        help="Odoo sitemap.xml (http or https address; default: SITEMAP of the configuration, otherwise the site of this server found in nginx): the 404 pages listed in it are important pages that no "
                              "longer exist (counted in the health); the other 404 pages never existed (attacks: not counted); the paths refused on purpose by "
                              "--disable-uri are tagged [disabled] (not counted). Tag before the OS column")     # 1.142, 1.143
     parser.add_argument("--no-sitemap", action="store_true", help="No sitemap check: no tag column; the 404 pages are counted as before")     # 1.143
@@ -12285,9 +12380,12 @@ def main():
     except Exception as e:                                  # ProfileError (message in French)
         admin = load_module("_admin_access")
         if not args.app and admin is not None and admin.is_proxmox_host():      # 1.307: a Proxmox host, no application: its administration access
+            propose_no_sitemap(args)
             return admin_only(args)
         eprint(f"ERROR: {e}")
         return 2
+    if profile.get("APP_NAME") != "odoo":
+        propose_no_sitemap(args)                            # 1.309
     if profile.get("APP_LOG_KIND") == "file":
         args.log_nginx = True                               # 1.209 BigBlueButton: its nginx lines stay shown (as before), now in the Odoo format (time, INFO, nginx, country, address)
     if profile.get("APP_NAME") == "bbb":
@@ -12324,7 +12422,10 @@ def main():
         except Exception as problem:
             parser.error(f"--sitemap-historic: {problem or problem.__class__.__name__}")
     if args.log_chk_sitemap:                                          # 1.143: report of the 404 answers in the sitemap, then exits
-        report_lines, report_code = sitemap_report(args.sitemap or DEFAULT_SITEMAP_URL, days=args.days)
+        address = args.sitemap or site_sitemap_url(profile, base_urls=odoo_base_urls)
+        if not address:
+            parser.error("--log-chk-sitemap: " + TR("no site of Odoo found in nginx: give its address with --sitemap URL or SITEMAP="))
+        report_lines, report_code = sitemap_report(address, days=args.days)
         for text_line in report_lines:
             print(text_line)
         return report_code
@@ -12446,9 +12547,14 @@ def main():
         banned_ips = Bans(resolver)                  # 1.228: the resolver gives the ISP and country lines under each ban
         banned_ips.start()
         eprint(banned_ips.summary())
-    if not args.no_sitemap and (args.sitemap or not SITEMAP_OFF_BY_ENV):      # 1.142-1.143 --sitemap (default: the site's sitemap): read in the background
+    if not args.no_sitemap and (args.sitemap or not SITEMAP_OFF_BY_ENV):      # 1.142-1.143 --sitemap (default: the sitemap of the site of this server): read in the background
+        address = args.sitemap or site_sitemap_url(profile, base_urls=odoo_base_urls)
         try:
-            SITEMAP = Sitemap(args.sitemap or DEFAULT_SITEMAP_URL)
+            SITEMAP = Sitemap(address) if address else None
+            if address:
+                eprint(TR("Sitemap checked: {url}").format(url=address))
+            elif is_odoo:
+                eprint(TR("Sitemap not checked: ") + TR("no site of Odoo found in nginx: give its address with --sitemap URL or SITEMAP="))
         except ValueError as problem:                                 # a wrong address stops the program at once
             parser.error(f"--sitemap: {problem}")
     options = {"keep_ip": not args.hide_ip, "minimal": args.min, "hide_addons": args.hide_addons, "lines": args.lines, "recap": args.recap,
@@ -12563,11 +12669,13 @@ def admin_only(args):
     if not watcher.access_log:
         print(color_code(STYLES["warning"], TR("The access log of the web interface ({path}) is not written: the logins come from the journal, without their address.").format(
             path=module.PVE_ACCESS_LOG)), flush=True)
+    # 1.309: aligned columns; the full date on every line (a date shown only on the lines of yesterday moved the columns)
+    print(color_code(STYLES["title"], TR("DATE").ljust(19) + "  " + TR("ADMIN") + "  " + module.heading(TR)), flush=True)
     try:
         while True:
             for epoch, level, text in watcher.drain():
                 style = STYLES["warning"] if level == "watch" else STYLES["connection"] if level == "ok" else STYLES["server"]
-                print(color_code(STYLES["debug"], clock_or_date(epoch)) + "  " + color_code(style, TR("ADMIN") + " " + text), flush=True)
+                print(color_code(STYLES["debug"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch))) + "  " + color_code(style, TR("ADMIN") + "  " + text), flush=True)
             if args.no_follow and time.time() - watcher.started > 3:
                 return 0
             time.sleep(1)

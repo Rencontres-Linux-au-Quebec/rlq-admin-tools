@@ -32,7 +32,7 @@ SSH_CLOSE_RE = re.compile(r"sshd(?:-session)?\[\d+\]: Disconnected from user (\S
 PVE_FAIL_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: authentication failure; rhost=(\S+) user=(\S+)")
 PVE_OK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> successful auth for user '([^']+)'")
 PVE_TASK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> starting task UPID:[^:]*:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:(\w+):([^:]*):([^:]*):")
-CONSOLE_TASKS = {"vncproxy": "console (noVNC)", "termproxy": "console (xterm.js)", "vncshell": "shell of the host (noVNC)", "spiceproxy": "console (SPICE)"}
+CONSOLE_TASKS = {"vncproxy": "noVNC", "termproxy": "xterm.js", "vncshell": "shell noVNC", "spiceproxy": "SPICE"}
 ACCESS_RE = re.compile(r'^(?:::ffff:)?(\S+) - (\S+) \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})[^\]]*\] "POST /api2/json/access/ticket[^"]*" (\d{3})')
 CONSOLE_PROC_RE = re.compile(r"^(?:/usr/s?bin/)?(?:pct (enter|console) (\d+)|lxc-attach (?:-n |--name[= ])?(\d+)|lxc-console (?:-n )?(\d+)|qm terminal (\d+))\b")
 PVE_ACCESS_LOG = os.environ.get("ADMIN_ACCESS_PVE_LOG", "/var/log/pveproxy/access.log")
@@ -89,10 +89,23 @@ def journal_epoch(line):
         return None
 
 
-def who(ip, label):
-    """"1.2.3.4" or "1.2.3.4 = Martial (Bell)" when the white list or the places file names the address."""
-    name = label(ip) if label else ""
-    return f"{ip} = {name}" if name else ip
+def name_of(ip, label):
+    """Name of the address in the white list or the places file ("Martial (Bell)"), "" if none."""
+    return label(ip) if label else ""
+
+
+COLUMNS = (22, 12, 16, 13, 21)                    # widths: action, account, address or guest, method, network; the name comes last (free width)
+
+
+def columns(*fields):
+    """The fields of one event, aligned: action, account, address (or container, VM), method, network, name. A longer field moves only its own line."""
+    padded = [str(f or "").ljust(COLUMNS[i]) if i < len(COLUMNS) else str(f or "") for i, f in enumerate(fields)]
+    return "  ".join(padded).rstrip()
+
+
+def heading(tr):
+    """Titles of the columns (Proxmox host mode)."""
+    return columns(tr("ACTION"), tr("ACCOUNT"), tr("ADDRESS / GUEST"), tr("METHOD"), tr("NETWORK"), tr("NAME / DETAIL"))
 
 
 def level_of(kind, ip, label):
@@ -112,28 +125,23 @@ def parse_journal(line, tr, own=(), pve_logins=True, label=None):
         method, user, ip = m.groups()
         kind = network(ip, own)
         how = tr("key") if method == "publickey" else tr("password") if method in ("password", "keyboard-interactive/pam") else method
-        return epoch, level_of(kind, ip, label), tr("SSH login: {user} from {ip} ({how}, {net})").format(
-            user=user, ip=who(ip, label), how=how, net=network_name(kind, tr))
+        return epoch, level_of(kind, ip, label), columns(tr("SSH login"), user, ip, how, network_name(kind, tr), name_of(ip, label))
     m = SSH_CLOSE_RE.search(line)
     if m:
         user, ip = m.groups()
-        return epoch, "info", tr("SSH logout: {user} from {ip}").format(user=user, ip=who(ip, label))
+        return epoch, "info", columns(tr("SSH logout"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label))
     m = PVE_FAIL_RE.search(line)
     if m:
         ip, user = m.group(1).removeprefix("::ffff:"), m.group(2)
-        kind = network(ip, own)
-        return epoch, "watch", tr("Proxmox web login REFUSED: {user} from {ip} ({net})").format(user=user, ip=who(ip, label), net=network_name(kind, tr))
+        return epoch, "watch", columns(tr("Web login REFUSED"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label))
     m = PVE_OK_RE.search(line)
     if m and pve_logins:
-        return epoch, "ok", tr("Proxmox web login: {user}").format(user=m.group(2))
+        return epoch, "ok", columns(tr("Web login"), m.group(2))
     m = PVE_TASK_RE.search(line)
     if m and m.group(2) in CONSOLE_TASKS:
         user, task, vmid = m.group(1), m.group(2), m.group(3)
-        what = tr(CONSOLE_TASKS[task])
-        if vmid and vmid.isdigit():
-            return epoch, "info", tr("Proxmox {what} opened on {guest} {vmid} by {user} (web interface)").format(
-                what=what, guest=guest_kind(vmid, tr), vmid=vmid, user=user)
-        return epoch, "info", tr("Proxmox {what} opened by {user} (web interface)").format(what=what, user=user)
+        target = f"{guest_kind(vmid, tr)} {vmid}" if vmid and vmid.isdigit() else tr("host")
+        return epoch, "info", columns(tr("Console opened"), user, target, tr(CONSOLE_TASKS[task]), tr("web interface"))
     return None
 
 
@@ -142,12 +150,12 @@ def parse_access(line, tr, own=(), label=None):
     m = ACCESS_RE.match(line)
     if not m:
         return None
-    ip, _user, day, month, year, hour, minute, second, status = m.groups()
+    ip, user, day, month, year, hour, minute, second, status = m.groups()
     epoch = time.mktime((int(year), int(month), int(day), int(hour), int(minute), int(second), 0, 0, -1))
     kind = network(ip, own)
     if status == "200":
-        return epoch, level_of(kind, ip, label), tr("Proxmox web login from {ip} ({net})").format(ip=who(ip, label), net=network_name(kind, tr))
-    return epoch, "watch", tr("Proxmox web login REFUSED from {ip} ({net}, HTTP {status})").format(ip=who(ip, label), net=network_name(kind, tr), status=status)
+        return epoch, level_of(kind, ip, label), columns(tr("Web login"), "" if user == "-" else user, ip, "", network_name(kind, tr), name_of(ip, label))
+    return epoch, "watch", columns(tr("Web login REFUSED"), "" if user == "-" else user, ip, f"HTTP {status}", network_name(kind, tr), name_of(ip, label))
 
 
 def guest_kind(vmid, tr):
@@ -242,13 +250,11 @@ class AdminWatcher:
             for pid, (vmid, command, user) in now.items():
                 if pid not in seen:
                     opened[pid] = time.time()
-                    self.put((time.time(), "info", self.tr("Console opened on {guest} {vmid} from the host: {command} (account {user})").format(
-                        guest=guest_kind(vmid, self.tr), vmid=vmid, command=command, user=user)))
+                    self.put((time.time(), "info", columns(self.tr("Console opened"), user, f"{guest_kind(vmid, self.tr)} {vmid}", command, self.tr("shell of the host"))))
             for pid, (vmid, command, user) in seen.items():
                 if pid not in now:
                     minutes = (time.time() - opened.pop(pid, time.time())) / 60
-                    self.put((time.time(), "info", self.tr("Console closed on {guest} {vmid}: {command} (account {user}, {minutes:.0f} min)").format(
-                        guest=guest_kind(vmid, self.tr), vmid=vmid, command=command, user=user, minutes=minutes)))
+                    self.put((time.time(), "info", columns(self.tr("Console closed"), user, f"{guest_kind(vmid, self.tr)} {vmid}", command, self.tr("shell of the host"), self.tr("{minutes:.0f} min").format(minutes=minutes))))
             seen = now
 
     def drain(self):

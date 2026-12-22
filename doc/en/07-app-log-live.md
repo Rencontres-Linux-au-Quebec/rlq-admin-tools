@@ -108,6 +108,10 @@ For each problem, the analysis now checks the facts itself instead of only point
 
 With **`--apply`** (with `--advise`, on a terminal), the corrections are offered one by one after the analysis, one question each: ban the addresses through `nginx-log-audit.sh --ban` (it investigates each address, checks the white list and its score, and asks its own confirmation), open `odoo-mail-retry.py` for the failed e-mails (it lists them and asks before resending), warm Odoo up with `odoo-warmup.py` after a restart. Nothing is done without a « yes », and `odoo.conf` is never modified.
 
+### Address of the sitemap (1.309)
+
+No address is written in the program: on an Odoo server the site is found in nginx (`server_name` of the blocks that serve the application, without those that only redirect), and the start line "Sitemap checked: ..." gives the address. With several names, the one of `web.base.url` is taken when nginx serves it here, otherwise an https name, `www.` first. `SITEMAP=https://...` or `--sitemap` gives another address. On a server without Odoo (BigBlueButton, YunoHost, Proxmox host) no sitemap is read; as root in a terminal, the program offers once to write `NO_SITEMAP=yes` in the configuration.
+
 ### New portal accounts (1.308)
 
 `app-log-live.py --advise --days 30` (also the `z` key and `--export-ai`) lists the portal accounts created in the window: date, number, name, e-mail, last sign-in. An account that "NEVER SIGNED IN" is not always a robot: "same name as #955" is often a person who made a mistake in the address and started again. With `--no-anonymize` the real names and e-mails are shown, otherwise pseudonyms.
@@ -274,7 +278,7 @@ When following live, each machine shows its own administration access in the str
 - SSH logins and logouts, with the network of the address: Tailscale VPN, local network, this machine, or Internet outside the VPN (in orange, and kept in the alert history when the white list does not name the address);
 - on the Proxmox host: logins to the web interface (port 8006) with their address, refused logins, consoles opened from the web interface on a container, a VM or the host, and consoles opened from a terminal of the host (`pct enter`, `pct console`, `lxc-attach`, `qm terminal`).
 
-On the Proxmox host, which has no application, `app-log-live.py` without option shows only this access. The SSH logins of the host to the machines (the log collection, for example) appear in the stream of each machine. When the access log of the web interface (`/var/log/pveproxy/access.log`) is no longer written, the logins come from the journal of pvedaemon, without their address.
+The information is aligned in columns: action, account, address (or container, VM), method, network, name of the address. On the Proxmox host, which has no application, `app-log-live.py` without option shows only this access, with the full date and a line of titles. The SSH logins of the host to the machines (the log collection, for example) appear in the stream of each machine. When the access log of the web interface (`/var/log/pveproxy/access.log`) is no longer written, the logins come from the journal of pvedaemon, without their address.
 
 ## Options
 * **1.114 - status bar details**: the bar also names the three addresses with the most problem lines (`top IP`), only when addresses are displayed (`--show-ip`, or the **H** key); otherwise it says they are hidden. The first time the bar turns red, one beep and one red **ALERT** line are shown; the alert is given again only after **Ctrl-T** or **g**.
@@ -564,7 +568,7 @@ options:
                         HH:MM[:SS] (today), today, yesterday, @EPOCH, now, or relative (-2h, '-30
                         min', '0.5 day', '3 days ago'). Local time, or UTC with --utc
   --sitemap URL         Odoo sitemap.xml (http or https address; default: SITEMAP of the
-                        configuration, otherwise the site built into the program): the 404 pages
+                        configuration, otherwise the site of this server found in nginx): the 404 pages
                         listed in it are important pages that no longer exist (counted in the
                         health); the other 404 pages never existed (attacks: not counted); the
                         paths refused on purpose by --disable-uri are tagged [disabled] (not
