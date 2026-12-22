@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.31.20261221.225221"
+__version__ = "0.32.20261222.102506"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1464,6 +1464,7 @@ RUN_BUDGET = 600          # seconds for all the commands of one report
 READ_ONLY_TOOLS = {"zgrep", "grep", "awk", "sort", "uniq", "head", "tail", "cut", "wc", "ss", "journalctl",
                    "sqli-investigate.py", "web-monitor.py", "nginx-log-audit.sh", "fail2ban-client"}
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+OLDEST_FIRST = ("--alert-history", "--ban-history")      # 0.32: these lists end with the most recent line: when too long, their END is kept
 
 
 def read_only(command):
@@ -1545,7 +1546,9 @@ def run_advice_commands(advice, timeout, budget=RUN_BUDGET, runner=None):
                     try:
                         code, text = runner(command, min(timeout, left))
                         lines = [ANSI_RE.sub("", line)[:RUN_WIDTH] for line in text.splitlines() if line.strip()]
-                        cache[command] = {"code": code, "lines": lines[:RUN_LINES], "truncated": len(lines) > RUN_LINES, "note": ""}
+                        end_kept = any(option in command.split() for option in OLDEST_FIRST)
+                        cache[command] = {"code": code, "lines": lines[-RUN_LINES:] if end_kept else lines[:RUN_LINES], "note": "",
+                                          "truncated": len(lines) > RUN_LINES, "older_left_out": max(0, len(lines) - RUN_LINES) if end_kept else 0}
                     except subprocess.TimeoutExpired:
                         cache[command] = {"code": None, "lines": [], "truncated": False,
                                           "note": tr(f"arretee apres {int(min(timeout, left))} s", f"stopped after {int(min(timeout, left))} s")}
@@ -1557,7 +1560,10 @@ def run_advice_commands(advice, timeout, budget=RUN_BUDGET, runner=None):
 def run_text(run):
     """Lines shown under a command that was run."""
     out = [f"      | {line}" for line in run["lines"]]
-    if run["truncated"]:
+    older = run.get("older_left_out", 0)
+    if older:
+        out.insert(0, tr(f"      | ... ({older} lignes plus anciennes non affichees)", f"      | ... ({older} older lines not shown)"))
+    elif run["truncated"]:
         out.append(tr(f"      | ... (sortie coupee a {RUN_LINES} lignes)", f"      | ... (output cut at {RUN_LINES} lines)"))
     if run["note"]:
         out.append(f"      [ATTN] {run['note']}")

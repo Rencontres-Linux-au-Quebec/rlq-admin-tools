@@ -778,6 +778,19 @@ class CommandesDeAdvise(unittest.TestCase):
         self.assertIn("sortie coupee a 40 lignes", texte)
         self.assertIn("    $ apt-get install -y x", texte)                          # affichee, pas lancee
 
+    def test_historique_les_lignes_recentes_sont_gardees(self):
+        """0.32: 2026-12-22, the 40 lines kept of --alert-history --days 22 were those of 2026-12-01."""
+        for commande in ("web-monitor.py --alert-history --days 22", "nginx-log-audit.sh --ban-history"):
+            conseils = [{"level": "warning", "title": "a", "facts": [], "commands": [commande]}]
+            PROG.run_advice_commands(conseils, 30, runner=lambda c, d: (0, "\n".join(f"line {i}" for i in range(60))))
+            texte = PROG.render_advice_text(conseils)
+            self.assertIn("      | ... (20 older lines not shown)\n      | line 20\n", texte)
+            self.assertIn("      | line 59", texte)
+            self.assertNotIn("| line 19\n", texte)
+            self.assertNotIn("output cut at", texte)
+            PROG.run_advice_commands(conseils, 30, runner=lambda c, d: (0, "line 0"))
+            self.assertNotIn("not shown", PROG.render_advice_text(conseils))
+
     def test_adresse_invalide_jamais_dans_une_commande(self):
         self.assertEqual(PROG.safe_ip("198.51.100.7"), "198.51.100.7")
         self.assertIsNone(PROG.safe_ip("1.2.3.4'; rm -rf /; '"))
