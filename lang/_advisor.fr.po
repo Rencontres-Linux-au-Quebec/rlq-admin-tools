@@ -1348,3 +1348,15 @@ msgstr "même nom que {ids}"
 
 msgid "sign-ups on the site, or portal access given by an administrator"
 msgstr "inscriptions sur le site, ou accès au portail donné par un administrateur"
+
+msgid "Scan for configuration files: {n} requests refused (4xx)"
+msgstr "Balayage de fichiers de configuration : {n} requêtes refusées (4xx)"
+
+msgid "Files: "
+msgstr "Fichiers : "
+
+msgid "scanners look for keys and addresses in the configuration files of other software; the Referer of these requests is forged, no page of the site links to them"
+msgstr "des robots cherchent des clés et des adresses dans les fichiers de configuration d'autres logiciels ; le référent de ces requêtes est falsifié, aucune page du site n'y mène"
+
+msgid "nothing to correct in the pages; the rules of nginx and fail2ban handle these addresses (nginx-hardening.sh --update installs the latest rules)"
+msgstr "rien à corriger dans les pages ; les règles de nginx et fail2ban s'occupent de ces adresses (nginx-hardening.sh --update installe les dernières règles)"

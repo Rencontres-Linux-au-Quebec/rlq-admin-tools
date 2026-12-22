@@ -128,6 +128,19 @@ class Regles(unittest.TestCase):
         self.assertEqual(f["sitemap-404:/vieille-page"]["severity"], ADV.LOOK)
         self.assertNotIn("all-clear", f)
 
+    def test_balayage_de_fichiers_de_configuration(self):
+        """1.21, odoo18 on 2026-12-22: seven files of a scan (forged Referer) reported as links of the site, and no room left for a real dead link."""
+        scan = {f"/en_CA/{name}": 30 for name in ("env.js", "config.js", "appsettings.json", "openapi.json", "asset-manifest.json", "firebase-config.json",
+                                                  "swagger.json", "appsettings.Production.json", "runtime-config.js")}
+        details = {"nginx": {"/en_CA/env.js": {"codes": Counter({"404": 30}), "referers": Counter({"https://s.example/": 30}), "hosts": Counter({"s.example": 30}), "agents": Counter()},
+                             "/a": {"codes": Counter({"404": 4}), "referers": Counter({"https://s.example/page": 4}), "hosts": Counter({"s.example": 4}), "agents": Counter()}}}
+        f = par_id(ADV.analyze(faits(plain_4xx={**scan, "/a": 4}), details))
+        self.assertEqual((f["config-scan"]["severity"], f["config-scan"]["count"]), (ADV.INFO, 270))
+        self.assertFalse([i for i in f if i.startswith("dead-link:/en_CA")])
+        self.assertEqual(f["dead-link:/a"]["severity"], ADV.LOOK)
+        for page in ("/web/assets/1/abc/util/config.js", "/configuration", "/blog/config.json-explained", "/web/static/env.js"):
+            self.assertIsNone(ADV.CONFIG_SCAN_RE.search(page), page)
+
     def test_lien_mort_du_site_et_produit(self):
         details = {"nginx": {"/a": {"codes": Counter({"404": 4}), "referers": Counter({"https://s.example/page": 4}), "hosts": Counter({"s.example": 4}), "agents": Counter()},
                              "/shop/tasse": {"codes": Counter({"404": 6}), "referers": Counter(), "hosts": Counter(), "agents": Counter()},

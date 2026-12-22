@@ -135,5 +135,14 @@ class WholeProgram(EnvTest):
         self.assertIn("only the last 50 messages are read", err)
 
 
+    def test_advise_reads_the_rotated_logs_of_the_window(self):
+        """1.312: --advise 2 began at the last rotation: 5 hours of the 48 on YunoHost, 8 on BigBlueButton (2026-12-22)."""
+        env = {"APP_LOG_LIVE_NGINX_DIR": self.nginx, "APP_LOG_LIVE_LOG_DIR": "off", "APP_LOG_LIVE_STATE_DIR": os.path.join(self.d, "state"), "WEB_MONITOR_STATE_DIR": self.d}
+        rc, out, err = self.run_cmd(["python3", self.prog, "--advise", "2", "--no-isp", "--no-history", "--no-presence", "--no-banned", "--no-sitemap", "--log-nginx", "--lang", "en"], env)
+        self.assertEqual(rc, 0, err)
+        begin = time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
+        self.assertIn(f"since {begin}", " ".join(out.split()))           # the request of yesterday, in site-access.log.1, is the first one
+
+
 if __name__ == "__main__":
     unittest.main()

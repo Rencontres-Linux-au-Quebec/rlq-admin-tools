@@ -3419,6 +3419,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.312.20261222.100743 - --advise reads the rotated nginx logs; bans alone are not a firewall
+- Title: the analysis of --advise covers the whole window; a server with bans only is no longer said to have an active firewall.
+- Reason for the request: collection of 2026-12-22 (--days 2): the analysis began at 03:07 on YunoHost and at 00:00 on BigBlueButton, so the day of the attacks was missing; and odoo18 was said to have a firewall although every IPv4 port is open.
+- Changes: stream_command (the --rotated option of apps/_logs_merge.py also with --advise); FIREWALL_RULE_RE, new FIREWALL_NFT_IP6_RE, firewall_state(); the scans of configuration files no longer take the place of the real dead links in the details (gather_details, with apps/_advisor.py 1.21).
+- Bugs fixed:
+  - symptom: 5 hours analysed instead of 48. Diagnosis: --rotated was given with --not-found only. Fix: given with --advise too.
+  - symptom: "firewall active" with IPv4 open. Diagnosis: any INPUT rule ending with DROP counted, and the policy of the ip6 table of nftables too. Fix: only a rule that drops everything else counts, ip6 tables left out.
+- Safeguards and edge cases: the live display and the service still read the current file only; --since still cuts the window; ufw, YNH_INPUT and the nftables table of YunoHost are still active.
+- Checks performed: new tests in test_app_log_live_not_found_days.py and test_app_log_live_pare_feu.py; --advise 2 run on the real nginx logs of BigBlueButton and YunoHost of 2026-12-22 (the events of 2026-12-21 are now listed).
+- Action required: none. The counts of --advise are higher than before: the period is complete.
+
 ### 1.311.20261222.080258 - Key b: all the addresses are checked in one call
 
 - Title: the addresses to ban are investigated together instead of one after the other.
@@ -15621,6 +15632,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Not changed: nginx-log-audit.sh keeps its own bash values (its --page-burst default is 8 against 15 here; this difference is still to be decided).
 
 ## apps/_advisor.py
+
+### 1.21.20261222.100743 - Scans of configuration files are not links of the site
+- Title: requests for env.js, config.js, appsettings.json, firebase-config.json... give one line "Scan for configuration files" instead of one "dead link" per file.
+- Reason for the request: on 2026-12-22 the report of odoo18 advised to correct a link of the site for seven such files (210 answers 404); these addresses are scanners.
+- Changes: CONFIG_SCAN_RE (new), rule_repeated_4xx(), new finding config-scan (for information), lang/_advisor.fr.po.
+- Bugs fixed: symptom: "correct the link in the page that holds it". Diagnosis: the scanners forge a Referer of the site itself. Fix: the names of these files, at the root or under a language prefix, are recognized before the Referer is read. They also filled the list of 8 pages and hid the real dead links.
+- Safeguards and edge cases: files under /web/ or any other folder are not concerned; fewer than 3 requests: nothing is shown.
+- Checks performed: new test in test_advisor.py; names checked on 30 days of real logs of the four servers.
+- Action required: none.
 
 ### 1.19.20261129.210614 - Reads .xz rotations as well as .gz
 
