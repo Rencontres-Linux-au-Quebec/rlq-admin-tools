@@ -2759,6 +2759,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.55.20261222.165922 - timeout keeps Ctrl+C in the collection of disks and Greenlight accounts
+
+- Title: the four "timeout" calls added in 1.51 get --foreground.
+- Reason for the request: run-all.sh of 2026-12-22 on odoo-dev: test_aucun_timeout_sans_foreground_dans_les_programmes_bash.
+- Changes: collect-all-advise.sh, collection of each server: du of the full file systems, docker system df, the two psql of Greenlight.
+  nginx-tools-tests/test_collect_all_advise.py: the fake timeout also accepts --foreground.
+- Bugs fixed: symptom: the convention test lists collect-all-advise.sh:1376. Diagnosis: without --foreground, timeout runs the command in its own process group, out of reach of Ctrl+C until the end of the delay. Fix: --foreground, as in the rest of the repository.
+- Guards and edge cases: the delays (120, 60, 20 s) do not change; these commands start no child that would outlive the delay.
+- Checks performed: test_ctrl_c, ShellCheck, test_collect_all_advise.
+- Action required: none.
+
 ### 1.54.20261222.151537 - Report: SSH advice with iptables on Odoo, ufw on BigBlueButton
 - Title: the commands that keep SSH for the VPN use the firewall of each server.
 - Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables.

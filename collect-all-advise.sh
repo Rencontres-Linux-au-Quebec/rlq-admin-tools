@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.54.20261222.151537"
+readonly SCRIPT_VERSION="1.55.20261222.165922"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1373,13 +1373,13 @@ journalctl --list-boots --no-pager >"$s/boots.txt" 2>/dev/null
 # 1.51: disks (and what fills a file system used at 85 % or more), certificates, accounts of the applications, mail and collaboration logs
 { df -hT -x tmpfs -x devtmpfs -x overlay -x squashfs; echo; df -i -x tmpfs -x devtmpfs -x overlay -x squashfs
   df -P -x tmpfs -x devtmpfs -x overlay -x squashfs | awk 'NR > 1 && $5 + 0 >= 85 {print $6}' | while read -r m; do
-    echo; echo "== $m"; timeout 120 nice -n 19 du -xh --max-depth=3 "$m" | sort -rh | head -n 40; done
-  command -v docker >/dev/null && { echo; echo "== docker"; timeout 60 docker system df; }; } >"$s/disks.txt" 2>/dev/null
+    echo; echo "== $m"; timeout --foreground 120 nice -n 19 du -xh --max-depth=3 "$m" | sort -rh | head -n 40; done
+  command -v docker >/dev/null && { echo; echo "== docker"; timeout --foreground 60 docker system df; }; } >"$s/disks.txt" 2>/dev/null
 for f in /etc/pve/local/pve-ssl.pem /etc/pve/local/pveproxy-ssl.pem /etc/letsencrypt/live/*/fullchain.pem /etc/yunohost/certs/*/crt.pem; do
   [ -s "$f" ] && { echo "== $f"; openssl x509 -in "$f" -noout -subject -issuer -enddate; }; done >"$s/certificates.txt" 2>/dev/null
 # accounts of Greenlight (BigBlueButton), a chosen list of columns: never a password or a token (YunoHost: its accounts are in accounts.txt, getent)
-{ b=$(timeout 20 docker exec postgres psql -U postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'greenlight%' LIMIT 1" </dev/null)
-  [ -n "$b" ] && { echo "== greenlight"; timeout 20 docker exec postgres psql -U postgres -d "$b" -c "SELECT u.created_at, to_jsonb(u)->>'last_login' AS last_login, to_jsonb(u)->>'name' AS name, to_jsonb(u)->>'email' AS email, r.name AS role, to_jsonb(u)->>'provider' AS provider, to_jsonb(u)->>'status' AS status FROM users u LEFT JOIN roles r ON r.id = u.role_id ORDER BY u.created_at DESC LIMIT 500" </dev/null; }
+{ b=$(timeout --foreground 20 docker exec postgres psql -U postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'greenlight%' LIMIT 1" </dev/null)
+  [ -n "$b" ] && { echo "== greenlight"; timeout --foreground 20 docker exec postgres psql -U postgres -d "$b" -c "SELECT u.created_at, to_jsonb(u)->>'last_login' AS last_login, to_jsonb(u)->>'name' AS name, to_jsonb(u)->>'email' AS email, r.name AS role, to_jsonb(u)->>'provider' AS provider, to_jsonb(u)->>'status' AS status FROM users u LEFT JOIN roles r ON r.id = u.role_id ORDER BY u.created_at DESC LIMIT 500" </dev/null; }
 } >"$s/app-accounts.txt" 2>/dev/null
 journalctl --no-pager -o short-iso --since "$1 days ago" -u 'postfix*' -u dovecot -n 20000 2>/dev/null | grep -v '^-- No entries --$' >"$s/journal-mail.txt"
 for f in /var/log/mail.log /var/log/mattermost/*.log /home/yunohost.app/nextcloud/data/nextcloud.log /var/log/nextcloud/*.log; do
