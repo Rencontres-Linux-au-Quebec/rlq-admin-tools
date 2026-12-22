@@ -59,7 +59,7 @@ Verdicts de `--investigate` :
 | LEVER LE BANNISSEMENT | adresse bannie sans signe d'hostilité |
 | AUCUNE ACTION | rien à signaler |
 
-La durée d'un bannissement dépend de la **provenance** de l'adresse : hébergeur ou nuage 30 jours, fournisseur d'accès 90 jours, inconnue 365 jours. Ces valeurs se règlent avec `--ban-days-hosting`, `--ban-days-isp` et `--ban-days-other` (0 = sans expiration).
+La durée d'un bannissement dépend de la **provenance** de l'adresse : hébergeur ou nuage 30 jours, fournisseur d'accès 90 jours, inconnue 365 jours, sortie de VPN, de Tor ou d'un relais 7 jours (adresse partagée par plusieurs personnes). Ces valeurs se règlent avec `--ban-days-hosting`, `--ban-days-isp`, `--ban-days-other` et `--ban-days-vpn` (0 = sans expiration). Dans un terminal, sans `--ban-days` ni `--yes`, `--ban IP` demande le nombre de jours après la confirmation et propose la valeur par défaut de la provenance (Entrée l'accepte).
 
 ## Options avancées (root ou rôle sudo)
 
@@ -195,6 +195,7 @@ Options (par ordre alphabétique) :
   --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)
   --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
   --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
+  --ban-days-vpn N             durée d'un bannissement d'une sortie de VPN, de Tor ou d'un relais, en jours (défaut : 7 ; 0 : sans expiration)
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
   --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)

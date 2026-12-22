@@ -23,6 +23,8 @@
 # --ban-days-other: duration in days for an address of unknown origin. 0 = no expiry.
 # The expiry date is written in bans.tsv when banning; --unban-expired lifts the expired bans (cron /etc/cron.d/nginx-log-audit-expiry, every day).
 #BAN_DAYS_OTHER=365
+# --ban-days-vpn: duration in days for a VPN, Tor or relay exit (shared by many people: a long ban would block them too). 0 = no expiry.
+#BAN_DAYS_VPN=7
 # --ban-threshold
 #BAN_THRESHOLD=3
 
