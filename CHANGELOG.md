@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.194.20261222.113734 - test_bloc_env_lot_identique follows the single pass of lot_preparer
+
+- Title: the test reads the awk of lot_preparer in its form of nginx-log-audit.sh 2.186.
+- Reason for the request: run-all.sh of 2026-12-22 on odoo-dev: "awk of lot_preparer not found".
+- Changes: nginx-tools-tests/test_unban_check_lot.py, test_bloc_env_lot_identique: new pattern (awk -v blocs, ips, sel; output to bloc.tsv); the awk is run with these variables; new check of periode.sel.
+- Bugs fixed: symptom: "AssertionError: unexpectedly None : awk of lot_preparer not found". Diagnosis: nginx-log-audit.sh 2.186 merged two reads of the logs into one awk that receives its files with -v; the test still searched the former call. The program is right. Fix: the test follows the new form.
+- Guards and edge cases: the same output with and without the batch cache is still checked; periode.sel holds only the lines of the address (not 45.138.12.1680).
+- Checks performed: test_unban_check_lot complete; the test fails on the former pattern.
+- Action required from the user: none.
+
 ### 1.193.20261221.225221 - One reading order of the settings for all the programs
 
 - Title: One reading order of the settings for all the programs.

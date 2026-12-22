@@ -114,7 +114,9 @@ class UnbanCheckLot(unittest.TestCase):
     def test_bloc_env_lot_identique(self):
         """bloc_env_check: same output from bloc.tsv (made by the awk of lot_preparer) as from the logs."""
         s = script()
-        m = re.search(r"lire_chrono /var/log/nginx/\*access\.log\* /var/log/nginx/\*catchall\*\.log\* 2>/dev/null \| awk '(.*?)' \"\$LOT_DIR/blocs\.txt\" -",
+        # nginx-log-audit.sh 2.186: one pass, the files are given with -v (blocs, ips, sel) and the counts go to bloc.tsv.
+        m = re.search(r"lire_chrono /var/log/nginx/\*access\.log\* /var/log/nginx/\*catchall\*\.log\* 2>/dev/null \| awk "
+                      r"-v blocs=\"\$LOT_DIR/blocs\.txt\" -v ips=\"\$LOT_DIR/ips\.txt\" -v sel=\"\$LOT_DIR/periode\.sel\" '(.*?)' > \"\$LOT_DIR/bloc\.tsv\"",
                       s, re.S)
         self.assertIsNotNone(m, "awk of lot_preparer not found")
         with tempfile.TemporaryDirectory(prefix="unban-lot-") as tmp:
@@ -123,6 +125,8 @@ class UnbanCheckLot(unittest.TestCase):
                 f.write(JOURNAL)
             with open(os.path.join(tmp, "blocs.txt"), "w", encoding="utf-8") as f:
                 f.write("45.138.12.\n")
+            with open(os.path.join(tmp, "ips.txt"), "w", encoding="utf-8") as f:
+                f.write("45.138.12.168\n")
             with open(os.path.join(tmp, "prog.awk"), "w", encoding="utf-8") as f:
                 f.write(m.group(1))
             code = (
@@ -130,12 +134,16 @@ class UnbanCheckLot(unittest.TestCase):
                 'lire_chrono() { cat "$JOURNAL_TEST"; }\n'
                 + fonction(s, "bloc_env_check")
                 + 'unset NGINX_TOOLS_BATCH_CACHE; bloc_env_check 45.138.12.168 "[OK]" "[ ]" > "$TMPT/a"\n'
-                'awk -f "$TMPT/prog.awk" "$TMPT/blocs.txt" "$JOURNAL_TEST" > "$TMPT/bloc.tsv"\n'
+                'awk -v blocs="$TMPT/blocs.txt" -v ips="$TMPT/ips.txt" -v sel="$TMPT/periode.sel" -f "$TMPT/prog.awk" "$JOURNAL_TEST" > "$TMPT/bloc.tsv"\n'
                 'lire_chrono() { echo "lire_chrono must not be called" >&2; return 1; }\n'
                 'NGINX_TOOLS_BATCH_CACHE="$TMPT" bloc_env_check 45.138.12.168 "[OK]" "[ ]" > "$TMPT/b"\n'
                 'cat "$TMPT/a"; echo ====; cat "$TMPT/b"\n'
             )
             res = bash(code, {"JOURNAL_TEST": journal, "TMPT": tmp})
+            with open(os.path.join(tmp, "periode.sel"), encoding="utf-8") as f:
+                selection = f.read()
+        # 2.186: the same pass keeps the lines of the address (periode_activite), and only them (not 45.138.12.1680)
+        self.assertEqual(selection, JOURNAL.splitlines(True)[0])
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertNotIn("must not be called", res.stderr)
         a, b = res.stdout.split("====\n")
