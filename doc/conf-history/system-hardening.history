@@ -1,6 +1,7 @@
 # Comment lines of every shipped version of the template system-hardening.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history system-hardening
+02673d93eb9de189
 02d2498006d8087e
 03dfa0aec387a1ae
 05442f277c96bbb4
@@ -11,6 +12,7 @@
 1e22ccd148ab7364
 20f8862b1259383b
 252c1ae6056630c0
+262a1fa506a59ba1
 28a5c7d3b42727be
 2d762b0de6941591
 3304eacaf0e7797c
@@ -39,6 +41,7 @@
 67974ee357aa3cd9
 6aeda9f2bc1850d0
 6f29be51e6b3171b
+73d09c57c8ba4327
 748dfab0d5fb4108
 74b1dd9b8512d703
 76a024426d048384
@@ -64,6 +67,7 @@
 94f86cebf2dd0cd6
 a08c197af4b6555e
 a2520b7cd9713fce
+a2a53e2638ba42f5
 a2ceddacaf934a78
 a4c45dc573f19f0a
 a5573403569bb772
@@ -84,12 +88,14 @@ cca03bf8905d5386
 d006ebfce8303125
 d534aa33e81aa541
 d967aa14878c79b4
+dbf3a2a7ec9a889d
 dc2212a24e7c539c
 e0315fa46c300413
 e092374ac4267ac2
 e43846b7e10b0a34
 e50a5389d87286a8
 e6cbff5b7dabb526
+e885f69195940bbe
 e90e8ac36e15f4a3
 e9e7bbf720493a28
 f422aebf748be275

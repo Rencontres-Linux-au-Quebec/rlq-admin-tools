@@ -53,6 +53,8 @@
 #   -c, --config FILE  this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
 #   --disable-services NAMES  with --update: stop and disable these services (commas), e.g. rpcbind; --rollback enables them again
 #   -h, --help         show this help and exit
+#   --integrity-refresh     after the daily check of AIDE (used by its timer): keep the report, then a new baseline when packages were updated
+#   --integrity-report      what is new since the previous check of AIDE, and which changes no package update explains
 #   --ipv6-accept      open incoming IPv6 (INPUT policy ACCEPT) and remove the rules of --ipv6-drop
 #   --ipv6-drop        block incoming IPv6 (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open
 #   --lang LANG        fr or en
@@ -68,7 +70,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, AIDE_REBASE_AFTER_UPDATE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -78,7 +80,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.29.20261222.204133"
+readonly SCRIPT_VERSION="1.30.20261223.142505"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -95,6 +97,8 @@ AIDE_MAIN_CONF="${SYSTEM_HARDENING_AIDE_CONF:-/etc/aide/aide.conf}"
 AIDE_DB_DIR="${SYSTEM_HARDENING_AIDE_DB:-/var/lib/aide}"
 AIDE_LOG="${SYSTEM_HARDENING_AIDE_LOG:-/var/log/aide/aide.log}"
 AIDE_CRON="${SYSTEM_HARDENING_AIDE_CRON:-/etc/cron.daily/aide}"
+DPKG_DIR="${SYSTEM_HARDENING_DPKG_DIR:-/var/lib/dpkg}"                  # 1.30: sums of the packages, to sort the differences of AIDE
+DPKG_LOGS="${SYSTEM_HARDENING_DPKG_LOGS:-/var/log/dpkg.log*}"
 UU_LOG="${SYSTEM_HARDENING_UU_LOG:-/var/log/unattended-upgrades/unattended-upgrades.log}"
 REBOOT_FILE="${SYSTEM_HARDENING_REBOOT_FILE:-/var/run/reboot-required}"
 SYSTEMD_DIR="${SYSTEM_HARDENING_SYSTEMD_DIR:-/etc/systemd/system}"
@@ -112,6 +116,10 @@ UU_FILE="$APT_CONF_DIR/52rlq-unattended-upgrades"
 AUDIT_FILE="$AUDIT_RULES_DIR/60-rlq-hardening.rules"
 EBTABLES_RESTORE="${SYSTEM_HARDENING_EBTABLES_RESTORE:-/usr/sbin/ebtables-restore}"      # 1.23: its events are left out on a Proxmox host
 AIDE_FILE="$AIDE_CONF_DIR/99_rlq_exclusions"
+AIDE_DROPIN="$SYSTEMD_DIR/dailyaidecheck.service.d/rlq-integrity-refresh.conf"      # 1.30: --integrity-refresh after the daily check (systemd)
+AIDE_REFRESH_CRON="$(dirname "$AIDE_CRON")/zz-rlq-integrity-refresh"               # the same without this timer (Ubuntu 22.04): run-parts, after aide
+AIDE_REPORT="$STATE_DIR/aide-report.txt"
+AIDE_STAMP="$STATE_DIR/aide-baseline"
 NOTIFY_SERVICE="$SYSTEMD_DIR/system-hardening-notify.service"
 NOTIFY_TIMER="$SYSTEMD_DIR/system-hardening-notify.timer"
 readonly AUDIT_KEYS="rlq-sudo rlq-sudo-exec rlq-ssh-keys rlq-sshd rlq-cron rlq-identity rlq-pam rlq-preload rlq-systemd rlq-apt"
@@ -220,6 +228,10 @@ usage() {
     opt "--disable-services NAMES" "$(t "avec --update : arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive" \
         "with --update: stop and disable these unused services, separated by commas (e.g. rpcbind); --rollback enables them again")"
     opt "-h, --help" "$(t "affiche cette aide et quitte" "show this help and exit")"
+    opt "--integrity-refresh" "$(t "après le contrôle quotidien d'AIDE (utilisé par sa minuterie) : garde le rapport, puis nouvelle référence si des paquets ont été mis à jour" \
+        "after the daily check of AIDE (used by its timer): keep the report, then a new baseline when packages were updated")"
+    opt "--integrity-report" "$(t "ce qui est nouveau depuis le contrôle précédent d'AIDE, et les changements qu'aucune mise à jour de paquet n'explique" \
+        "what is new since the previous check of AIDE, and the changes that no package update explains")"
     opt "--ipv6-accept" "$(t "ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop" "open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop")"
     opt "--ipv6-drop" "$(t "bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts" "block incoming IPv6 traffic (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open")"
     opt "--lang LANG" "$(t "langue des messages : fr ou en" "language of the messages: fr or en")"
@@ -245,7 +257,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -253,9 +265,9 @@ usage() {
 # load_settings: values of the configuration file(s), defaults otherwise (the command line has priority, read afterwards).
 load_settings() {
     VERBOSE=0; yes_value "${CFG[VERBOSE]:-no}" && VERBOSE=1
-    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0; DO_TAILSCALE_LIST=1
+    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0; DO_TAILSCALE_LIST=1; AIDE_REBASE=1
     local key var
-    for key in UNATTENDED_UPGRADES:DO_UU AUDITD:DO_AUDIT AIDE:DO_AIDE NOTIFY:DO_NOTIFY_TIMER AUTOMATIC_REBOOT:AUTO_REBOOT \
+    for key in UNATTENDED_UPGRADES:DO_UU AUDITD:DO_AUDIT AIDE:DO_AIDE AIDE_REBASE_AFTER_UPDATE:AIDE_REBASE NOTIFY:DO_NOTIFY_TIMER AUTOMATIC_REBOOT:AUTO_REBOOT \
                NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN PCP_LOCAL:PCP_LOCAL TAILSCALE_WHITE_LIST:DO_TAILSCALE_LIST; do
         var="${key#*:}"; key="${key%%:*}"
         [[ -n "${CFG[$key]:-}" ]] || continue
@@ -846,6 +858,127 @@ aide_repartition() {
 }
 
 # ------------------------------------------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------------------------------------------------
+# 1.30: the report of AIDE lists every day all that changed since the baseline. apps/_integrity_report.py keeps what is new and sets apart
+# what a package update explains. After an update of packages, the baseline is renewed with the database that the daily check just
+# wrote (aide.db.new): nothing is read again, and nothing is accepted that the report kept just before does not list.
+# ------------------------------------------------------------------------------------------------------------------------
+aide_db() { local f; for f in "$AIDE_DB_DIR/aide.db" "$AIDE_DB_DIR/aide.db.gz"; do if [[ -f "$f" ]]; then printf '%s' "$f"; return 0; fi; done; return 1; }
+
+# aide_baseline_date: local time of the baseline. The date kept with it (start of the check that wrote it) when this file is still the
+# one put in place by aide_renew, otherwise the date of the file.
+aide_baseline_date() {
+    local db date="" size=""
+    db="$(aide_db)" || return 0
+    if [[ -r "$AIDE_STAMP" ]]; then IFS='|' read -r date size < "$AIDE_STAMP" || true; fi
+    if [[ -n "$date" && "$size" == "$(stat -c '%Y %s' "$db")" ]]; then printf '%s' "$date"; else date -r "$db" '+%Y-%m-%d %H:%M:%S'; fi
+}
+
+# aide_tool ACTION [OPTION]...: apps/_integrity_report.py on the last report.
+aide_tool() {
+    local action="$1"; shift
+    python3 -I "$SCRIPT_DIR/apps/_integrity_report.py" "$action" --log "$AIDE_LOG" --baseline "$(aide_baseline_date)" --dpkg "$DPKG_DIR" --dpkg-logs "$DPKG_LOGS" --lang "$UI_LANG" "$@"
+}
+
+# aide_kept: true when the report kept by --integrity-refresh is the one of the last check.
+aide_kept() {
+    local start
+    [[ -r "$AIDE_REPORT" ]] || return 1
+    start="$(sed -nE 's/^Start timestamp: ([0-9-]{10}) ([0-9:]{8}).*/\1T\2/p;/^Summary:/q' "$AIDE_LOG" 2>/dev/null | head -n 1 || true)"
+    [[ -n "$start" ]] && head -n 1 "$AIDE_REPORT" | grep_q -F "# check=$start "
+}
+
+# aide_report: --integrity-report. The report kept after the last check, or the same work now (read-only).
+aide_report() {
+    if [[ ! -r "$AIDE_LOG" ]]; then fail "$(t "rapport d'AIDE absent ou illisible (root ?) :" "report of AIDE missing or unreadable (root?):") $AIDE_LOG"; return 0; fi
+    if aide_kept; then cat -- "$AIDE_REPORT"; return 0; fi
+    if ! aide_tool report; then fail "$(t "rapport d'AIDE non analysé" "report of AIDE not analysed")"; fi
+}
+
+# aide_renew NEW START: NEW becomes the baseline, the old one is kept as .previous; START is the start of the check that wrote it.
+aide_renew() {
+    local target old
+    target="$AIDE_DB_DIR/aide.db${1##*aide.db.new}"
+    if old="$(aide_db)"; then mv -f -- "$old" "$old.previous"; fi
+    mv -f -- "$1" "$target"
+    if [[ -n "$2" ]]; then printf '%s|%s\n' "$2" "$(stat -c '%Y %s' "$target")" > "$AIDE_STAMP"; fi
+}
+
+# aide_refresh: --integrity-refresh, run after the daily check.
+aide_refresh() {
+    local start updates new="" f
+    title "AIDE : $(t "rapport du jour et base de référence" "report of the day and baseline")"
+    if ! is_root; then fail "$(t "il faut root" "root is needed")"; return 0; fi
+    if [[ ! -r "$AIDE_LOG" ]] || ! aide_db >/dev/null; then info "$(t "aucun rapport ou aucune base de référence d'AIDE" "no report or no baseline of AIDE")"; return 0; fi
+    if ! have python3; then fail "$(t "python3 introuvable : rapport d'AIDE non analysé" "python3 not found: report of AIDE not analysed")"; return 0; fi
+    if aide_kept; then info "$(t "rapport déjà traité" "report already processed") : $AIDE_REPORT"; return 0; fi
+    start="$(aide_tool start)" || start=""
+    if [[ -z "$start" ]]; then fail "$(t "contrôle d'AIDE incomplet : rien n'est changé" "check of AIDE not complete: nothing is changed") ($AIDE_LOG)"; return 0; fi
+    mkdir -p "$STATE_DIR"
+    updates="$(aide_tool updates)" || updates=0
+    if (( updates > 0 && AIDE_REBASE == 1 )); then
+        for f in "$AIDE_DB_DIR/aide.db.new" "$AIDE_DB_DIR/aide.db.new.gz"; do
+            # written by this check only: an older file would bring back older sums
+            if [[ -s "$f" ]] && (( $(stat -c %Y "$f") >= $(date -d "$start" +%s) )); then new="$f"; fi
+        done
+        if [[ -z "$new" ]]; then
+            fail "$(t "AIDE n'a pas écrit de nouvelle base pendant ce contrôle : COMMAND=update dans /etc/default/aide" "AIDE wrote no new database during this check: COMMAND=update in /etc/default/aide")"
+            return 0
+        fi
+    fi
+    if ! ( umask 077; aide_tool report > "$AIDE_REPORT.part" ); then
+        rm -f -- "$AIDE_REPORT.part"; fail "$(t "rapport d'AIDE non analysé : la référence n'est pas changée" "report of AIDE not analysed: the baseline is not changed")"; return 0
+    fi
+    if (( updates == 0 )); then
+        mv -f -- "$AIDE_REPORT.part" "$AIDE_REPORT"
+        pass "$(t "aucun paquet mis à jour depuis la référence : elle est gardée" "no package updated since the baseline: it is kept")"
+    elif (( AIDE_REBASE == 0 )); then
+        mv -f -- "$AIDE_REPORT.part" "$AIDE_REPORT"
+        info "$updates $(t "paquets mis à jour, référence gardée (AIDE_REBASE_AFTER_UPDATE=no)" "packages updated, baseline kept (AIDE_REBASE_AFTER_UPDATE=no)")"
+    else
+        # the complete list of what is accepted, before accepting it
+        if ! ( umask 077; aide_tool report --all --limit 0 > "$STATE_DIR/aide-accepted-${start//[ :]/-}.txt" ); then
+            rm -f -- "$AIDE_REPORT.part"; fail "$(t "liste des changements non écrite : la référence n'est pas changée" "list of the changes not written: the baseline is not changed")"; return 0
+        fi
+        aide_renew "$new" "$start"
+        printf '\n== %s\n' "$(t "Référence renouvelée après ce contrôle ($updates paquets mis à jour). Liste complète :" "Baseline renewed after this check ($updates packages updated). Complete list:") $STATE_DIR/aide-accepted-${start//[ :]/-}.txt" >> "$AIDE_REPORT.part"
+        mv -f -- "$AIDE_REPORT.part" "$AIDE_REPORT"
+        find "$STATE_DIR" -maxdepth 1 -type f -name 'aide-accepted-*.txt' -mtime +180 -delete 2>/dev/null || true
+        pass "$(t "référence renouvelée :" "baseline renewed:") $updates $(t "paquets mis à jour" "packages updated")"
+    fi
+    aide_kept_line
+}
+
+# aide_kept_line: the result of the kept report, in one line.
+aide_kept_line() {
+    local n
+    n="$(sed -nE '1s/.* to_check=([0-9]+).*/\1/p' "$AIDE_REPORT")"
+    if (( ${n:-0} > 0 )); then warn "AIDE : $n $(t "fichiers système à vérifier, qu'aucune mise à jour n'explique :" "system files to check, that no update explains:") system-hardening.sh --integrity-report"
+    else pass "AIDE : $(t "aucun nouveau changement inexpliqué dans les dossiers système" "no new unexplained change in the system folders")"; fi
+}
+
+aide_dropin_content() { printf '# Written by system-hardening.sh (rlq-admin-tools): report of the day, and a new baseline after an update of packages.\n[Service]\nExecStartPost=+%s --integrity-refresh\n' "$SCRIPT_DIR/$SCRIPT_FILE"; }
+aide_cron_content() { printf '#!/bin/sh\n# Written by system-hardening.sh (rlq-admin-tools): report of the day, and a new baseline after an update of packages.\nexec %s --integrity-refresh >/dev/null\n' "$SCRIPT_DIR/$SCRIPT_FILE"; }
+aide_timer() { have systemctl && systemd_running && systemctl is-enabled dailyaidecheck.timer >/dev/null 2>&1; }
+
+# aide_hook_ok: --integrity-refresh follows the daily check. aide_hook_apply: installs it.
+aide_hook_ok() {
+    if aide_timer; then [[ -f "$AIDE_DROPIN" && "$(cat -- "$AIDE_DROPIN")" == "$(aide_dropin_content)" ]]
+    else [[ -x "$AIDE_REFRESH_CRON" && "$(cat -- "$AIDE_REFRESH_CRON")" == "$(aide_cron_content)" ]]; fi
+}
+aide_hook_apply() {
+    if ! aide_daily_enabled; then warn "$(t "aucune vérification quotidienne d'AIDE : le rapport du jour ne sera pas trié" "no daily check of AIDE: the report of the day will not be sorted")"; return 0; fi
+    if aide_timer; then
+        mkdir -p "$(dirname "$AIDE_DROPIN")"
+        if write_if_changed "$AIDE_DROPIN" "$(aide_dropin_content)" 644; then run systemctl daemon-reload >/dev/null 2>&1 || true; fi
+        if [[ -e "$AIDE_REFRESH_CRON" ]]; then rm -f -- "$AIDE_REFRESH_CRON"; fi
+    else
+        write_if_changed "$AIDE_REFRESH_CRON" "$(aide_cron_content)" 755 || true
+    fi
+    if aide_hook_ok; then pass "$(t "rapport du jour, et nouvelle référence après une mise à jour de paquets" "report of the day, and new baseline after an update of packages")"
+    else fail "$(t "suite du contrôle quotidien non installée" "follow-up of the daily check not installed")"; fi
+}
+
 # 1.1: the checksums of AIDE. The distribution sets "Checksums = H": EVERY checksum compiled in (md5, sha1, sha256, sha512, rmd160, tiger, whirlpool,
 # gost, stribog, crc32...) is computed for every file, several times the processor time of one, for no real gain: SHA-512 alone is enough to detect a
 # changed file. The groups of aide.conf (Full, VarFile...) take the value of Checksums when THEY are defined, so the line must be changed where it is
@@ -922,6 +1055,9 @@ aide_check() {
     if aide_daily_enabled; then pass "$(t "vérification quotidienne active" "daily check enabled")"
     else warn "$(t "aucune vérification quotidienne (dailyaidecheck.timer ou" "no daily check (dailyaidecheck.timer or") $AIDE_CRON)"; fi
     local result
+    if aide_hook_ok; then pass "$(t "rapport du jour, et nouvelle référence après une mise à jour de paquets" "report of the day, and new baseline after an update of packages")"
+    else warn "$(t "rapport du jour non trié, référence jamais renouvelée :" "report of the day not sorted, baseline never renewed:") system-hardening.sh --update"; fi
+    if aide_kept; then aide_kept_line; return 0; fi
     result="$(aide_last_result)"
     case "$result" in
         *"|ok") pass "$(t "dernière vérification" "last check") (${result%%|*}) : $(t "aucune différence" "no difference")" ;;
@@ -961,6 +1097,7 @@ aide_apply() {
     if have systemctl && systemd_running && systemctl list-unit-files dailyaidecheck.timer >/dev/null 2>&1; then
         run systemctl enable --now dailyaidecheck.timer >/dev/null 2>&1 || true
     fi
+    aide_hook_apply
     if [[ -f "$AIDE_DB_DIR/aide.db" || -f "$AIDE_DB_DIR/aide.db.gz" ]] && (( sums_changed == 1 || excl_changed == 1 )); then
         # The old baseline holds the old checksums: every file would be reported as changed. It is created again with the new ones.
         # 1.3: same after a change of the exclusions: the entries now excluded would be reported as removed at every daily check.
@@ -1092,7 +1229,12 @@ notify() {
     fi
     why="$(reboot_pending)"
     if [[ -n "$why" ]]; then add "[ATTN] $(t "redémarrage en attente :" "reboot pending:") $why"; attention=1; fi
-    if (( DO_AIDE == 1 )); then
+    if (( DO_AIDE == 1 )) && aide_kept; then                             # 1.30: only what is new, and that no update explains
+        result="$(sed -nE '1s/.* to_check=([0-9]+).*/\1/p' "$AIDE_REPORT")"
+        if (( ${result:-0} > 0 )); then
+            add "[ATTN] AIDE : $result $(t "fichiers système à vérifier, qu'aucune mise à jour n'explique" "system files to check, that no update explains") : system-hardening.sh --integrity-report"; attention=1
+        else add "[OK] AIDE : $(t "aucun nouveau changement inexpliqué dans les dossiers système" "no new unexplained change in the system folders")"; fi
+    elif (( DO_AIDE == 1 )); then
         result="$(aide_last_result)"
         case "$result" in
             *"|differences|"*)
@@ -1165,7 +1307,7 @@ rollback() {
     if fw_rollback; then removed=1; fi
     if services_rollback; then removed=1; fi
     if vpn_list_rollback; then removed=1; fi
-    for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
+    for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$AIDE_DROPIN" "$AIDE_REFRESH_CRON" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
         if [[ -f "$f" ]]; then rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; removed=1; fi
     done
     if (( removed == 0 )); then info "$(t "rien à retirer : aucun fichier de system-hardening.sh" "nothing to remove: no file of system-hardening.sh")"; return 0; fi
@@ -1480,6 +1622,7 @@ MENU_ENTREES=(
     "|Vérifier (ne modifie rien)|Check (changes nothing)|0"
     "--update|Appliquer le durcissement|Apply the hardening|1"
     "--notify|Sommaire quotidien maintenant|Daily summary now|0"
+    "--integrity-report|Nouveaux changements de fichiers (AIDE)|New file changes (AIDE)|0"
     "--baseline-update|Accepter les changements de fichiers (AIDE)|Accept the file changes (AIDE)|1"
     "--rollback|Retirer les fichiers du durcissement|Remove the hardening files|1"
 )
@@ -1510,6 +1653,8 @@ while [[ $# -gt 0 ]]; do
             SERVICES_CLI="$2"; SERVICES_CLI_SET=1; shift 2 ;;
         --disable-services=*) SERVICES_CLI="${1#--disable-services=}"; SERVICES_CLI_SET=1; shift ;;
         -h|--help) DO_HELP=1; shift ;;
+        --integrity-refresh) MODE="integrity-refresh"; shift ;;
+        --integrity-report) MODE="integrity-report"; shift ;;
         --ipv6-accept)
             if [[ -n "$IPV6FW_ACTION" && "$IPV6FW_ACTION" != accept ]]; then { t "--ipv6-drop et --ipv6-accept sont incompatibles" "--ipv6-drop and --ipv6-accept cannot be used together"; echo; } >&2; exit 2; fi
             IPV6FW_ACTION=accept; shift ;;
@@ -2645,6 +2790,8 @@ case "$MODE" in
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
         uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check ;;
     rollback) rollback ;;
+    integrity-refresh) aide_refresh ;;
+    integrity-report) aide_report; if (( N_FAIL > 0 )); then exit 1; fi; exit 0 ;;
     baseline-update) aide_accept ;;
     *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check ;;
 esac

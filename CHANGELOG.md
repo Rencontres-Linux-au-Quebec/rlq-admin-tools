@@ -15659,6 +15659,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.30.20261223.142505 - AIDE: only what is new each day, and a new baseline after an update of packages
+
+- Title: --integrity-report shows the new differences of the day; the baseline of AIDE is renewed after an update of packages.
+- Reason for the request: the report of AIDE repeats every day all that changed since the baseline (53,290 lines on yuno on 2026-12-23, 53,245 the day before): a real change could not be seen. After a Linux update, the database must be initialized again.
+- Changes: new options --integrity-refresh (run after the daily check) and --integrity-report (read-only, also in --menu); new key AIDE_REBASE_AFTER_UPDATE (yes); new module apps/_integrity_report.py; aide_refresh(), aide_report(), aide_renew(), aide_hook_apply(); --update installs the follow-up in dailyaidecheck.service.d, or in /etc/cron.daily when there is no such timer (Ubuntu 22.04); --notify and --check give the number of files to check instead of every difference; doc 19 (fr, en), templates, completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: the baseline is renewed only when packages were updated before the start of the check, with the database written by this same check (no second read of the files, nothing accepted that the check did not report); an unfinished check, an old database or a report that cannot be analysed change nothing; before accepting, the complete list is kept 180 days in /var/lib/system-hardening and the old database as .previous. A file is "explained" only when its content has the MD5 sum of the updated package and its owner and mode did not change; the MD5 sums come from the machine itself, so this sorts the changes and does not prove that they are safe.
+- Checks performed: 7 tests in test_integrity_report.py, one in test_system_hardening.py, ShellCheck, ruff; the module on the real reports of the five machines of 2026-12-23 (yuno: 3 system files to check instead of 53,290 lines). Not run with a real AIDE nor a real systemd.
+- Action required: once on each machine, "system-hardening.sh --update" installs the follow-up of the daily check.
+
 ### 1.29.20261222.204133 - TAILSCALE_OWNER: your devices recognized from a tagged server
 - Title: the devices of the Tailscale account named in the configuration are added to the white list, even when the server is tagged.
 - Reason: request of 2026-12-22: on proxmox1, tagged tag:proxmox, five devices of the administrator were never added, because a tagged machine has no owner to compare with.
@@ -16437,6 +16447,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: Python 3.8; every text through the translator given by the program, every piece of log data protected from translation; unreadable or corrupt history: started again empty, reason kept; history limited to 200 analyses and 90 days; one failing rule never stops the others.
 - Checks performed: nginx-tools-tests/test_advisor.py.
 - Action required from the user: none.
+
+## apps/_integrity_report.py
+
+### 1.0.20261223.142505 - New differences of AIDE
+
+- Title: first version.
+- Reason for the request: see system-hardening.sh 1.30.
+- Changes: actions report, start and updates; options --all, --baseline, --dpkg, --dpkg-logs, --lang, --limit, --log.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only; a file changed twice with the same flags is seen by its new values; a check made with an older baseline is not compared; merged /usr.
+- Checks performed: test_integrity_report.py, and the real reports of five machines (AIDE 0.17.4 to 0.19.1).
+- Action required: none.
 
 ## apps/_anonymiser.py
 

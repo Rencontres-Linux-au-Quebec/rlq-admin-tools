@@ -517,6 +517,22 @@ class SystemHardening(EnvTest):
         self.assertNotIn("firewall=1", out)
 
     # --- 1.9 : pare-feu du conteneur appliqué par --update, fail2ban vérifié --------------------------------------------
+    def test_1_30_suite_du_controle_d_aide(self):
+        """--update installs --integrity-refresh after the daily check: systemd, or cron.daily without this timer; --rollback removes it."""
+        self.machine("debian12", "lxc")
+        self.mock("systemctl", "exit 0")
+        depot, cron = self.fichier("SYSTEM_HARDENING_SYSTEMD_DIR", "dailyaidecheck.service.d/rlq-integrity-refresh.conf"), os.path.join(self.d, "cron.daily", "zz-rlq-integrity-refresh")
+        out = self.lancer("--update")[1]
+        self.assertIn(f"ExecStartPost=+{os.path.dirname(self.prog)}/system-hardening.sh --integrity-refresh\n", self.lire(depot), out)
+        self.assertFalse(os.path.exists(cron))
+        self.mock("systemctl", 'case "$*" in *dailyaidecheck*) exit 1;; esac; exit 0')
+        os.chmod(self.write("cron.daily/aide", "#!/bin/sh\n"), 0o755)
+        self.lancer("--update")
+        self.assertIn("system-hardening.sh --integrity-refresh", self.lire(cron))
+        self.assertTrue(os.access(cron, os.X_OK))
+        self.lancer("--rollback")
+        self.assertFalse(os.path.exists(cron) or os.path.exists(depot))
+
     def faux_iptables(self, refuser=""):
         """iptables / ip6tables simulés avec un état : politique, chaînes, saut depuis INPUT ; chaque appel dans iptables.log."""
         for cmd in ("iptables", "ip6tables"):

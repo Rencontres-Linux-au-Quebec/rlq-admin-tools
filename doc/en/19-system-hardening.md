@@ -17,6 +17,15 @@ sudo system-hardening.sh --rollback  # remove the files written by --update (pac
 3. **AIDE**: file integrity. The folders that change all the time are excluded (logs, caches, PostgreSQL, Docker, BigBlueButton recordings, Odoo filestore and the `data_dir` of each Odoo configuration found, Proxmox storage and `/etc/pve`, the git object stores `.git/objects` under `/opt` and `/home`: packs of several GB, while the checked-out files, `.git/config` and `.git/hooks` stay watched); `AIDE_EXCLUDE` adds others. When the exclusions change, `--update` creates the baseline again (read the last AIDE report first). The baseline is created once (5 to 30 minutes), then checked every day by the distribution (`dailyaidecheck.timer` or `/etc/cron.daily/aide`).
 4. **Daily summary by e-mail**: `system-hardening-notify.timer` runs `--notify` every day (`NOTIFY_TIME`, 07:30 by default). The mail goes through the mail settings of the suite (`/etc/default/nginx-tools-mail.conf`, set up by `nginx-hardening.sh --update --mail-setup`): no local mail server is needed. A mail is sent only when something needs attention (security updates installed, reboot pending, AIDE differences, sensitive audit events), or every day with `NOTIFY_ALWAYS=yes`.
 
+### Report of the day and new baseline (1.30)
+
+AIDE always compares with its baseline: the same change comes back every day, among tens of thousands of lines. After each daily check, `--integrity-refresh` (run after `dailyaidecheck.service`, or by `/etc/cron.daily` without this timer) does two things:
+
+1. **Report of the day**: only what is new since the previous check. The system files (`/etc`, `/usr`, `/boot`, `/root`...) are sorted: explained by an update (same content as in the package), not verifiable (removed or regenerated during an update), or **to check**. Read it: `sudo system-hardening.sh --integrity-report`.
+2. **New baseline**, only when packages were updated since the baseline: the database that this check just wrote is put in place, no file is read again. An update of the morning is therefore taken in the next night, after being shown once.
+
+Before accepting, the complete list is kept 180 days in `/var/lib/system-hardening/aide-accepted-DATE.txt`, and the old database as `.previous`. A file to check is accepted too: it does not come back the next day, so read it the same day. `AIDE_REBASE_AFTER_UPDATE=no` keeps the baseline.
+
 ### Checksums of AIDE (1.1)
 
 The distribution sets `Checksums = H` in `/etc/aide/aide.conf`: every checksum compiled in AIDE (md5, sha1, sha256, sha512, rmd160, tiger, whirlpool, gost...) is computed for every file, several times the processor time of one, for no real gain: **SHA-512 alone is enough** to detect a changed file. `--update` sets `Checksums = sha512` (key `AIDE_CHECKSUMS`; `keep` leaves the distribution value). The line is changed where it is, because the groups of `aide.conf` (`Full`, `VarFile`...) take the value of `Checksums` when they are defined: a new definition in `aide.conf.d` would change nothing. The old line is kept in a comment just above it, and `--rollback` puts it back. The baseline is then created again (the old one, kept as `aide.db.previous`, holds the old checksums: every file would be reported as changed): read the last AIDE report first.
@@ -92,6 +101,8 @@ Options (sorted alphabetically):
   --config-merge       rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
   --disable-services NAMES with --update: stop and disable these unused services, separated by commas (e.g. rpcbind); --rollback enables them again
   -h, --help           show this help and exit
+  --integrity-refresh  after the daily check of AIDE (used by its timer): keep the report, then a new baseline when packages were updated
+  --integrity-report   what is new since the previous check of AIDE, and the changes that no package update explains
   --ipv6-accept        open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop
   --ipv6-drop          block incoming IPv6 traffic (INPUT policy DROP); lo, replies, ICMPv6, tailscale0 and SSH stay open
   --lang LANG          language of the messages: fr or en
@@ -119,6 +130,7 @@ Configuration (keys, one per line; template: doc/en/system-hardening.conf.exampl
   AIDE=yes
   AIDE_CHECKSUMS=sha512
   AIDE_EXCLUDE=
+  AIDE_REBASE_AFTER_UPDATE=yes
   DISABLE_SERVICES=
   FAIL2BAN=yes
   FIREWALL=yes
@@ -128,5 +140,8 @@ Configuration (keys, one per line; template: doc/en/system-hardening.conf.exampl
   PCP_LOCAL=no
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15
+  TAILSCALE_GUESTS=
+  TAILSCALE_OWNER=
+  TAILSCALE_WHITE_LIST=yes
 ```
 <!-- AIDE:FIN -->
