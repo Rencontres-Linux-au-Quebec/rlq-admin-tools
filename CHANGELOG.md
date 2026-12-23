@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.196.20261223.075536 - test_nginx_maintenance declares its environment
+
+- Title: the line ENVIRONNEMENT, required in each test module, was missing in test_nginx_maintenance.py.
+- Reason for the request: run-all.sh on odoo-dev (2026-12-23): test_chaque_module_declare_son_environnement failed.
+- Changes: nginx-tools-tests/test_nginx_maintenance.py: ENVIRONNEMENT = "commun".
+- Bugs fixed: symptom: 1 failure of 2921 under mawk. Diagnosis: module created with the nginx configuration 1.43, test_conventions.py not run again after its creation. Fix: line added.
+- Safeguards and edge cases: no program changed.
+- Checks performed: test_nginx_maintenance.py and test_conventions.py.
+- Action required from the user: none.
+
 ### 1.195.20261222.171222 - test_odoo_conf: the fake ufw is active
 
 - Title: the fake ufw of test_odoo_conf answers "Status: active".
