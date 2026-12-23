@@ -814,6 +814,41 @@ esac''')
         self.assertLess(out.index("10. Vos appareils Tailscale"), out.index("retiré de la liste blanche"))
         self.assertNotIn("100.64.0.0/10", self.lire(self.jail))
 
+    def test_1_29_proprietaire_sur_un_serveur_etiquete(self):
+        """TAILSCALE_OWNER: the devices of this account only, even when the server is tagged; never on a doubt."""
+        self.vpn()
+        self.machine("debian13", "proxmox")
+        pairs = {"a": {"UserID": 7, "TailscaleIPs": ["100.81.204.40"], "HostName": "poste"},
+                 "b": {"UserID": 9, "TailscaleIPs": ["100.90.0.9"], "HostName": "benevole"},
+                 "c": {"UserID": 7, "TailscaleIPs": ["100.90.0.12"], "HostName": "vieux", "Expired": True},
+                 "d": {"UserID": 7, "TailscaleIPs": ["100.90.0.10"], "HostName": "srv2", "Tags": ["tag:srv"]}}
+        moi = {"UserID": 5, "Tags": ["tag:srv"], "TailscaleIPs": ["100.70.0.1"], "HostName": "srv"}
+
+        def essai(compte, autre):
+            comptes = {"5": {"LoginName": "tagged-devices"}, "7": {"LoginName": "Alice.Roy@example.com"}, "9": {"LoginName": autre}}
+            self.mock("tailscale", "echo '" + json.dumps({"Self": moi, "Peer": pairs, "User": comptes}) + "'")
+            self.write("etc-default-vide/system-hardening.conf", f"TAILSCALE_OWNER={compte}\n")
+            with open(self.liste, "w", encoding="utf-8") as f:
+                f.write("198.51.100.7   # Alice\n")
+            rc, out, err = self.lancer("--update")
+            return [x.split()[0] for x in self.lire(self.liste).splitlines()][1:], out + err
+
+        for compte in ("alice.roy", "alice.roy@", "alice.roy@example.com"):
+            with self.subTest(compte):
+                ajoutes, out = essai(compte, "bob@example.com")
+                self.assertEqual(ajoutes, ["100.81.204.40"], out)
+                self.assertIn("100.90.0.9  # benevole - autre compte que TAILSCALE_OWNER", out)
+                self.assertIn("100.90.0.12  # vieux - clé expirée", out)
+        for compte, autre in (("alice.roy", "alice.roy@example.net"), ("carol", "bob@example.com"), ("alice", "bob@example.com")):
+            with self.subTest(compte, autre=autre):
+                ajoutes, out = essai(compte, autre)
+                self.assertEqual(ajoutes, [], out)
+                self.assertIn("compte TAILSCALE_OWNER introuvable, ou plusieurs comptes de ce nom", out)
+        ajoutes, out = essai("alice.roy@example.com", "alice.roy@example.net")      # full address: no doubt left
+        self.assertEqual(ajoutes, ["100.81.204.40"], out)
+        ajoutes, out = essai("alice roy;x", "bob@example.com")                      # refused value: as without the key
+        self.assertEqual(ajoutes, [], out)
+
     def test_1_25_vpn_avec_nginx_liste_blanche_seulement(self):
         self.vpn(nginx=True)
         self.machine("debian13", "lxc")

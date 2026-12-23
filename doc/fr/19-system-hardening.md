@@ -50,6 +50,8 @@ L'étape 9 affiche les ports qui écoutent hors de la machine. Deux cas sont sig
 
 Sur une machine qui a l'interface `tailscale0`, `--update` ajoute à la liste blanche `/etc/default/nginx-tools-white-list.conf` l'adresse de chaque appareil qui a le même propriétaire que cette machine (`tailscale status`), une par ligne, jamais la plage entière `100.64.0.0/10`. Un appareil partagé, étiqueté ou d'une autre personne est affiché, et vous l'ajoutez vous-même si vous lui faites confiance.
 
+Le propriétaire est le compte utilisé pour connecter l'appareil à Tailscale. Un serveur étiqueté (`tag:...`) n'en a plus : écrire alors votre compte dans `TAILSCALE_OWNER` (1.29), par exemple `TAILSCALE_OWNER=nom@exemple.com`. Le nom seul, sans `@`, est accepté s'il désigne un seul compte du réseau. Les appareils des autres comptes ne sont jamais ajoutés.
+
 Sans nginx (hôte Proxmox), `--update` donne aussi toute la liste blanche à fail2ban (`ignoreip`) et débannit ses adresses. Avec nginx, `nginx-hardening.sh --update` s'en charge.
 
 La liste blanche ouvre aussi les sites DEV et LAB à ces appareils. Un appareil perdu ou retiré de Tailscale est à effacer de la liste à la main. `TAILSCALE_WHITE_LIST=no` pour ne rien ajouter.
