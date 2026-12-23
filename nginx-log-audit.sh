@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.194.20261223.064530"
+readonly SCRIPT_VERSION="2.195.20261223.073528"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -5632,10 +5632,10 @@ revue_controles() {
 
 # enqueter_suspectes (2.193): the investigation of EVERY suspect of section 3 (SUSPECTES_IPS: not only the 10 displayed; the banned addresses and the
 # ranges of Cloudflare are left out), asked once in a terminal. A separate run: its batch reads the logs once for all the addresses. The bans
-# recommended are asked once too; each one goes through --ban (white list, evidence, score). Its input is /dev/null: a refused ban stays refused
+# recommended are asked ONE BY ONE (2.195: never 29 at once), Ctrl-C stops the questions; each one goes through --ban (white list, evidence, score). Its input is /dev/null: a refused ban stays refused
 # (the exception "type BANNIR" needs a terminal) and is written in gate-refusals.tsv.
 enqueter_suspectes() {
-    local n=${#SUSPECTES_IPS[@]} resume ip ligne verdict raison score fait=0 echec=0
+    local n=${#SUSPECTES_IPS[@]} resume ip ligne verdict raison score rang=0 fait=0 echec=0
     local -a args a_bannir=()
     local -A pourquoi=()
     (( n > 0 )) || return 0
@@ -5673,14 +5673,21 @@ enqueter_suspectes() {
     if (( n == 0 )); then echo "${C_GREEN}[OK]${C_RESET} aucun bannissement recommandé par ces enquêtes"; return 0; fi
     echo "${C_RED}[ATTN]${C_RESET} $n bannissement(s) recommandé(s) : ${a_bannir[*]}"
     echo "Réversible : nginx-log-audit.sh --unban IP. Durée selon l'origine de chaque adresse (hébergeur : $BAN_DAYS_HOSTING jours)."
-    if ! demander_oui "Bannir ces $n adresse(s) maintenant ? [o/N] "; then echo "Aucune adresse bannie."; return 0; fi
+    echo "Une question par adresse ; Entrée = non ; Ctrl-C = arrêter ici, sans toucher aux adresses suivantes."
     for ip in "${a_bannir[@]}"; do
-        progres "Bannissement $((fait + echec + 1))/$n : $ip (nginx-log-audit.sh --ban)"
-        echo "  $ip"
+        rang=$((rang + 1))
+        echo
+        echo "  $rang/$n  ${C_BOLD}$ip${C_RESET} : ${pourquoi[$ip]#*: }"
+        if ! demander_oui "  Bannir $ip maintenant ? [o/N] "; then
+            if [[ "$DEMANDER_INTERROMPU" == "1" ]]; then echo "  Arrêt demandé : adresses restantes non bannies."; break; fi
+            continue
+        fi
+        progres "Bannissement de $ip (nginx-log-audit.sh --ban)"
         relancer_action --ban "$ip" --yes --reason "${pourquoi[$ip]}" < /dev/null
         if ip_already_blocked "$ip" > /dev/null; then fait=$((fait + 1)); else echec=$((echec + 1)); fi      # relancer_action never fails: look at the firewall
     done
-    echo "Bannies : $fait ; non bannies : $echec"
+    echo
+    echo "Bannies : $fait ; laissées : $((n - fait - echec)) ; échecs : $echec"
 }
 
 # --- --unban-check : reevalue chaque bannissement manuel avec la logique ACTUELLE, sur tout l'historique --------------

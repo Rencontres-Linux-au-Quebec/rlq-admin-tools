@@ -1306,11 +1306,11 @@ class ChkNginxLogs(EnvTest):
         """2.193 (request of 2026-12-22): one question investigates every suspect of section 3, a second one bans those with the verdict BANNIR."""
         self._suspectes()
         texte, envoyees = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"],
-                                       [(b"sur ces 2 adresse(s) ? [o/N]", b"o\n", 0.3), (b"Bannir ces 1 adresse(s) maintenant ? [o/N]", b"o\n", 0.3)])
+                                       [(b"sur ces 2 adresse(s) ? [o/N]", b"o\n", 0.3), (f"Bannir {self.attaquant} maintenant ? [o/N]".encode(), b"o\n", 0.3)])
         self.assertEqual(envoyees, 2, texte)
         self.assertRegex(texte, re.escape(self.attaquant) + r"\s+BANNIR\s+[3-7]/7")
         self.assertNotRegex(texte, r"198\.51\.100\.91\s+BANNIR")
-        self.assertIn("Bannies : 1 ; non bannies : 0", texte)
+        self.assertIn("Bannies : 1 ; laissées : 0 ; échecs : 0", texte)
         with open(os.path.join(self.d, "rules")) as f:
             regles = f.read()
         self.assertIn(self.attaquant, regles)
@@ -1319,11 +1319,33 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("(--unban-check, section 3) : score", journal)
 
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_bannies_une_par_une(self):
+        """2.195 (request of 2026-12-23, 29 addresses in one question): one question per address; "no" leaves the address, Ctrl-C stops the questions."""
+        self._suspectes()
+        ips = [self.attaquant, "11.83.10.21", "11.83.10.22", "11.83.10.23"]
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            for rang, ip in enumerate(ips[1:]):                              # fewer requests each: the order of the questions is known
+                f.writelines(f'{ip} - - [26/Oct/2026:09:00:0{k % 10} +0000] "GET /.env.{k} HTTP/1.1" 404 146 "-" "curl/8.5.0" host="www.exemple.org"\n'
+                             for k in range(28 - rang))
+        self.add(*(acc(ip, "26/Oct/2026", "09:00:01", "/accueil", 200, "curl/8.5.0") for ip in ips[1:]))
+        question = lambda ip: f"Bannir {ip} maintenant ? [o/N]".encode()
+        texte, envoyees = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"],
+                                       [(b"sur ces 5 adresse(s) ? [o/N]", b"o\n", 0.3), (question(ips[0]), b"n\n", 0.3), (question(ips[1]), b"o\n", 0.3),
+                                        (question(ips[2]), b"\x03", 0.3)], timeout=120)
+        self.assertEqual(envoyees, 4, texte)
+        self.assertIn("Arrêt demandé", texte)
+        self.assertNotIn(question(ips[3]).decode(), texte)
+        self.assertIn("Bannies : 1 ; laissées : 3 ; échecs : 0", texte)
+        with open(os.path.join(self.d, "rules")) as f:
+            regles = f.read()
+        self.assertEqual([ip for ip in ips if ip in regles], [ips[1]])
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_suspectes_reponse_non_ne_change_rien(self):
         self._suspectes()
         texte, _ = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"], [(b"sur ces 2 adresse(s) ? [o/N]", b"n\n", 0.3)])
         self.assertIn("Aucune enquête. Plus tard : nginx-log-audit.sh prod --investigate", texte)
-        self.assertNotIn("Bannir ces", texte)
+        self.assertNotRegex(texte, r"Bannir \S+ maintenant")
 
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_unban_check_verdicts(self):
