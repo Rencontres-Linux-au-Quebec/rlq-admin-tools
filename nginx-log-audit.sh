@@ -162,7 +162,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.190.20261222.200226"
+readonly SCRIPT_VERSION="2.191.20261222.220024"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1896,7 +1896,7 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
         END { for (l in n) printf "%s (%d échec(s), dernier %s)\n", l, n[l], substr(d[l], 1, 16) }'
 }
 
-# 2.143: tentatives SSH of an address (journal of sshd, 100 days), for --investigate: the ports targeted, the number of attempts,
+# 2.143: tentatives SSH of an address (journal of sshd, 100 days), for --investigate: the port attacked, the number of attempts,
 # the accounts tried (an account that does not exist on the server is marked), the time range and the SUCCESSFUL logins.
 # 2.144: an attempt is a connection: "Failed password" (account known or not) or "Invalid user" (account unknown, no password tried,
 # the usual scan). The "Connection closed by invalid user" lines repeat the same port: they are not counted.
@@ -1904,29 +1904,47 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
 SSH_ESSAIS=0
 SSH_REUSSIES=0
 SSH_IP=""                  # 2.145: the address the counters above belong to (read by the score of investigate_and_propose)
+SSH_HOSTILES=0             # 2.191: refused attempts on an account that does not exist, or on root (never a member who forgot a password)
+SSH_SEUIL_HOSTILE=10       # 2.191: such attempts from which the address is hostile (strong sign: never lifted)
 SSH_SEUIL_SCORE=3          # 2.145: connections from which the SSH attempts add 1 to the score; a successful login adds 2
+# port_ssh_attaque JOURNAL IP_RE (2.191): the port of THIS server that was attacked. The "port N" of "Failed password ... from IP port N" is the source
+# port of the attacker, a new one for each connection: it was shown as "targeted". sshd writes its own port only with LogLevel VERBOSE
+# ("Connection from IP port N on ADDRESS port 22"); otherwise the ports on which sshd listens now.
+port_ssh_attaque() {
+    local p
+    p=$(printf '%s\n' "$1" | sed -nE "s/.* Connection from $2 port [0-9]+ on [^ ]+ port ([0-9]+).*/\1/p" | sort -n | uniq | paste -sd, - | sed 's/,/, /g') || p=""
+    if [[ -n "$p" ]]; then echo "    Port attaqué : $p (journal de sshd)"; return 0; fi
+    p=$({ sshd -T 2>/dev/null || true; } | awk '$1 == "port" { print $2 }' | sort -n | uniq | paste -sd, - | sed 's/,/, /g') || p=""
+    if [[ -z "$p" ]]; then           # without root, sshd -T answers nothing: the sockets that listen (not the loopback: tunnels)
+        p=$({ ss -Hltnp 2>/dev/null || true; } | awk '/"sshd"/ && $4 !~ /^(127\.|\[::1\])/ { n = split($4, a, ":"); print a[n] }' | sort -n | uniq | paste -sd, - | sed 's/,/, /g') || p=""
+    fi
+    if [[ -n "$p" ]]; then echo "    Port attaqué : $p (port d'écoute actuel de sshd sur ce serveur)"
+    else echo "    Port attaqué : inconnu (configuration de sshd illisible : lancer en root)"; fi
+}
 tentatives_ssh() {
-    local ip="$1" ipre tsv premier dernier nports ports comptes reussies
+    local ip="$1" ipre brut tsv premier dernier nports comptes reussies
     SSH_IP="$ip"
     SSH_ESSAIS=0
     SSH_REUSSIES=0
+    SSH_HOSTILES=0
     command -v journalctl >/dev/null 2>&1 || return 0
     ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
     # One line per attempt: time, kind (Failed/Accepted), account, port, "invalid user " when the account does not exist.
     # "Invalid user X" (no password tried) is an attempt too: it is written as Failed with the flag set.
-    tsv=$(if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -r "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" ]]; then grep -F -- "$ip" "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" || true      # 2.186
-          else timeout --foreground 30 journalctl -u ssh.service -u sshd.service -q --no-pager -o short-iso --since "-100 days" -g "$ipre" 2>/dev/null; fi \
+    brut=$(if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -r "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" ]]; then grep -F -- "$ip" "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" || true      # 2.186
+          else timeout --foreground 30 journalctl -u ssh.service -u sshd.service -q --no-pager -o short-iso --since "-100 days" -g "$ipre" 2>/dev/null; fi) || true
+    tsv=$(printf '%s\n' "$brut" \
           | sed -nE -e "s/^([^ ]+) .* (Failed [^ ]+|Accepted [^ ]+) for (invalid user )?([^ ]+) from ${ipre} port ([0-9]+).*/\1\t\2\t\4\t\5\t\3/p" \
                     -e "s/^([^ ]+) .* Invalid user ([^ ]+) from ${ipre} port ([0-9]+).*/\1\tFailed\t\2\t\3\tinvalid user /p") || tsv=""
     [[ -n "$tsv" ]] || return 0
     SSH_ESSAIS=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n++ } END { print n + 0 }')
     SSH_REUSSIES=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { n++ } END { print n + 0 }')
+    SSH_HOSTILES=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ && ($5 != "" || $3 == "root") { n++ } END { print n + 0 }')
     (( SSH_ESSAIS + SSH_REUSSIES > 0 )) || return 0
     # Time range of the ATTEMPTS only (the journal is in chronological order): a successful login is shown on its own line below.
     premier=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { print substr($1, 1, 19); exit }' | tr T ' ')
     dernier=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { t = substr($1, 1, 19) } END { print t }' | tr T ' ')
     nports=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { print $4 }' | sort -u | awk 'END { print NR + 0 }')
-    ports=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n[$4]++ } END { for (p in n) print n[p], p }' | sort -k1,1nr -k2,2n | head -n 8)
     comptes=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n[$3]++; if ($5 != "") inconnu[$3] = 1 }
         END { for (u in n) print n[u], u, (u in inconnu ? "inexistant" : "-") }' | sort -k1,1nr -k2,2 | head -n 8)
     echo
@@ -1935,13 +1953,13 @@ tentatives_ssh() {
     inconnus=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ && $5 != "" { n++ } END { print n + 0 }')
     echo "    ${SSH_ESSAIS} tentative(s) de connexion SSH refusée(s), dont ${inconnus} sur un compte inconnu, du $premier au $dernier"
     if (( SSH_ESSAIS > 0 )); then
-        echo "    Ports visés : ${nports} (les plus visés) :"
-        printf '%s\n' "$ports" | awk '{ printf "      %5d essai(s)  port %s\n", $1, $2 }'
+        port_ssh_attaque "$brut" "$ipre"
+        echo "    Ports de départ de l'attaquant : ${nports} (un nouveau à chaque connexion)"
         echo "    Comptes essayés (les plus essayés) :"
         printf '%s\n' "$comptes" | awk '{ printf "      %5d essai(s)  %s%s\n", $1, $2, ($3 == "inexistant" ? "  (compte inexistant)" : "") }'
     fi
     if (( SSH_REUSSIES > 0 )); then
-        reussies=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { t = substr($1, 1, 19); gsub(/T/, " ", t); printf "%s  compte %s  port %s\n", t, $3, $4 }')
+        reussies=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { t = substr($1, 1, 19); gsub(/T/, " ", t); printf "%s  compte %s\n", t, $3 }')
         echo "    ${C_MAL}${SSH_REUSSIES} connexion(s) SSH RÉUSSIE(S) depuis cette adresse${C_RESET} :"
         printf '%s\n' "$reussies" | sed 's/^/      /' | surligner
     fi
@@ -3886,12 +3904,14 @@ investigate_and_propose() {
         fi
     fi
     # 2.145: SSH attempts of this address (sshd journal, read by --investigate just before): +1 from SSH_SEUIL_SCORE connections
-    # (a scan of unknown accounts without password counts too), +2 for a successful SSH login. Not a sign of hostility by itself:
-    # the ban is still decided by the hostility signs (as for the recidivism).
+    # (a scan of unknown accounts without password counts too), +2 for a successful SSH login. A few attempts are not a sign of
+    # hostility; from SSH_SEUIL_HOSTILE attempts on unknown accounts or on root, they are (2.191).
     if [[ "${SSH_IP:-}" == "$ip" ]]; then
         if (( SSH_ESSAIS >= SSH_SEUIL_SCORE )); then
             score=$((score+1)); motifs+=("$SSH_ESSAIS tentatives de connexion SSH (journal sshd)")
             indice "$ok Connexions SSH : $SSH_ESSAIS tentatives (seuil : $SSH_SEUIL_SCORE)"
+            # 2.191: many attempts on unknown accounts or on root: a strong sign of hostility, without another point
+            if (( SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then hostile=$((hostile+1)); SIGNE_FORT=1; fi
         else
             echo "      $no Connexions SSH : $SSH_ESSAIS tentative(s) (seuil : $SSH_SEUIL_SCORE)"
         fi
@@ -5010,7 +5030,9 @@ recommander() {
             raisons+=("le score de l'enquête ($INV_SCORE/7) est sous le seuil de $BAN_THRESHOLD : un bannissement au pare-feu demanderait une exception (--reason, puis BANNIR)")
         fi
     else
-        if (( INV_TOTAL == 0 && ${INV_NCA:-0} == 0 )); then
+        if [[ "$SSH_IP" == "$ip" ]] && (( INV_TOTAL == 0 && ${INV_NCA:-0} == 0 && SSH_ESSAIS + SSH_REUSSIES > 0 )); then      # 2.191
+            raisons+=("SSH seulement : $SSH_ESSAIS tentative(s) refusée(s), dont $SSH_HOSTILES sur un compte inconnu ou root (signe d'attaque à partir de $SSH_SEUIL_HOSTILE)")
+        elif (( INV_TOTAL == 0 && ${INV_NCA:-0} == 0 )); then
             raisons+=("aucune trace dans les journaux conservés (site, refus de nginx, capteur catch-all) : rien ne justifie plus ce bannissement")
         elif (( INV_HOSTILE == 0 )); then
             raisons+=("aucun signe d'hostilité (fichiers sensibles, erreurs en masse, faux moteur, capteur catch-all)")
@@ -5057,6 +5079,9 @@ recommander() {
     [[ -n "$nature" ]] && notes+=("nature probable : $nature")
     # 2.84: requests to the password reset and sign-up forms (shown red in app-log-live.py). Information only: a crawler that follows the links of the login page
     # reads these forms (GET) without submitting anything; the logs of the sites do not tell a form shown from a form submitted, so no hostility score is added.
+    if [[ "$SSH_IP" == "$ip" ]] && (( SSH_REUSSIES > 0 && SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then      # 2.191
+        notes+=("URGENT : $SSH_REUSSIES connexion(s) SSH réussie(s) depuis cette adresse qui attaque : vérifier ce compte (last, authorized_keys) et changer son mot de passe")
+    fi
     nforms=$(printf '%s\n' "$INV_URLS" | tr '\001' '\n' | awk '$2 ~ /^(\/[a-z][a-z](_[A-Z][A-Z])?)?\/web\/(reset_password|signup)/ { s += $1 } END { print s + 0 }') || nforms=0
     (( nforms >= 10 )) && notes+=("formulaires de compte : $nforms requêtes à /web/reset_password ou /web/signup (mot de passe oublié, inscription) ; un robot qui suit les liens de la page de connexion les lit sans rien soumettre, mais les journaux ne distinguent pas un formulaire affiché d'un formulaire envoyé : vérifier les connexions échouées d'Odoo si l'adresse n'est pas un robot connu")
     case "$VPN_TYPE" in
@@ -5432,6 +5457,14 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then
             INV_SCORE=$((INV_SCORE + 1))
             SIGNE_FORT=1; INV_HOSTILE=1; INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }bloc ${BLOC_ENV_PREFIXE}.0/24 : $BLOC_ENV_N autres adresses sondent des fichiers .env"
+        fi
+        # 2.191: the SSH attempts count here too, as in investigate_and_propose: 770 attempts gave "no trace, score 0/7, lift the ban"
+        if [[ "$SSH_IP" == "$INVESTIGATE_IP" ]]; then
+            if (( SSH_ESSAIS >= SSH_SEUIL_SCORE )); then
+                INV_SCORE=$((INV_SCORE + 1)); INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }$SSH_ESSAIS tentatives de connexion SSH (journal sshd)"
+                if (( SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then SIGNE_FORT=1; INV_HOSTILE=1; fi
+            fi
+            if (( SSH_REUSSIES > 0 )); then INV_SCORE=$((INV_SCORE + 2)); INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }connexion SSH réussie ($SSH_REUSSIES)"; fi
         fi
         recommander
         exit 0

@@ -3713,11 +3713,38 @@ msgstr " SSH connection attempt(s) refused, including "
 msgid " sur un compte inconnu, du "
 msgstr " on an unknown account, from "
 
-msgid "    Ports visés : "
-msgstr "    Ports targeted: "
+msgid "    Port attaqué : "
+msgstr "    Port attacked: "
 
-msgid " (les plus visés) :"
-msgstr " (most targeted):"
+msgid " (journal de sshd)"
+msgstr " (sshd journal)"
+
+msgid " (port d'écoute actuel de sshd sur ce serveur)"
+msgstr " (port on which sshd listens now on this server)"
+
+msgid "    Port attaqué : inconnu (configuration de sshd illisible : lancer en root)"
+msgstr "    Port attacked: unknown (sshd configuration not readable: run as root)"
+
+msgid "    Ports de départ de l'attaquant : "
+msgstr "    Source ports of the attacker: "
+
+msgid " (un nouveau à chaque connexion)"
+msgstr " (a new one for each connection)"
+
+msgid "SSH seulement : "
+msgstr "SSH only: "
+
+msgid " tentative(s) refusée(s), dont "
+msgstr " attempt(s) refused, including "
+
+msgid " sur un compte inconnu ou root (signe d'attaque à partir de "
+msgstr " on an unknown account or root (sign of attack from "
+
+msgid "URGENT : "
+msgstr "URGENT: "
+
+msgid " connexion(s) SSH réussie(s) depuis cette adresse qui attaque : vérifier ce compte (last, authorized_keys) et changer son mot de passe"
+msgstr " successful SSH login(s) from this attacking address: check that account (last, authorized_keys) and change its password"
 
 msgid "    Comptes essayés (les plus essayés) :"
 msgstr "    Accounts tried (most tried):"

@@ -13302,6 +13302,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.191.20261222.220024 - An SSH attack counts in the verdict, and the attacked port is shown
+
+- Title: the SSH attempts of an address count in the verdict even without a request to the site; the port of the server that was attacked is shown.
+- Reason for the request: investigation of 43.228.157.168 on BigBlueButton (2026-12-22): 770 SSH attempts on unknown accounts, and the advice was "no trace, score 0/7, lift the ban". The administrator asked for the correction, and for the attacked port.
+- Changes: new function port_ssh_attaque() (port written by sshd in its journal with LogLevel VERBOSE, otherwise the ports of "sshd -T", otherwise "ss"); tentatives_ssh() sets SSH_HOSTILES (refused attempts on an unknown account or on root); from SSH_SEUIL_HOSTILE (10), it is a strong sign of hostility; the branch "no request to the site" of --investigate counts the SSH attempts (+1) and the successful logins (+2), as the other branch did; recommander(): reason "SSH only", note URGENT when an attacking address has logged in. --unban-recommended and --unban-check follow the same verdict. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_tentatives_ssh.py, test_nginx_log_audit.py.
+- Bugs fixed: symptom: lift proposed for an address that attacks SSH. Diagnosis: without a request to the site, the score was set to 0 and the SSH counters were never read; with requests, they gave a point but no sign of hostility. Fix: the same rule in both cases. Second symptom: "Targeted ports: 753". Diagnosis: the port of the sshd line is the source port of the attacker, a new one for each connection. Fix: the attacked port, and one line for the source ports.
+- Safeguards and edge cases: failed passwords of an account that exists (except root) never count as an attack, so a member who forgot a password can still be unbanned; the white list, the CDN and the Odoo accounts are checked before; BANNIR still needs requests to the site and the threshold, so no automatic ban comes from SSH alone (fail2ban does it); with requests to the site, an address already at the threshold and that attacks SSH is now proposed; the port shown is the present one when the journal does not give it, and the line says so.
+- Checks performed: new tests (attack, attack with a successful login, forgotten password, attacked port in five cases); see the pull request.
+- Action required from the user: none, apart from the update of the suite on the servers.
+
 ### 2.190.20261222.200226 - Runs without the HOME variable (systemd timers)
 
 - Title: Runs without the HOME variable (systemd timers).

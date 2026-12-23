@@ -55,7 +55,7 @@ def en_iso(lignes):
     return "".join(re.sub(r"^Dec 11 (\S+) ", r"2026-12-11T\1-0500 ", ligne) for ligne in lignes.splitlines(True))
 
 
-def executer(lignes_journal):
+def executer(lignes_journal, sshd="echo port 22", ss="exit 0"):
     """Runs tentatives_ssh 43.163.89.122 with a fake journalctl; returns the completed process."""
     d = tempfile.mkdtemp(prefix="test-rlq-ssh-")
     try:
@@ -66,6 +66,10 @@ def executer(lignes_journal):
         with open(faux, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/bash\ncat "{journal}"\n')
         os.chmod(faux, 0o755)
+        for nom, corps in (("sshd", sshd), ("ss", ss)):                      # never the real sshd nor the real sockets
+            with open(os.path.join(d, nom), "w", encoding="utf-8") as f:
+                f.write(f"#!/bin/bash\n{corps}\n")
+            os.chmod(os.path.join(d, nom), 0o755)
         with open(SCRIPT, encoding="utf-8") as f:
             texte = f.read()
         debut = texte.index("\nSSH_ESSAIS=0") + 1
@@ -76,7 +80,7 @@ def executer(lignes_journal):
                 'progres() { :; }\n'
                 + texte[debut:fin] + "\n"
                 'tentatives_ssh 43.163.89.122\n'
-                'echo "ESSAIS=$SSH_ESSAIS REUSSIES=$SSH_REUSSIES"\n')
+                'echo "ESSAIS=$SSH_ESSAIS REUSSIES=$SSH_REUSSIES HOSTILES=$SSH_HOSTILES"\n')
         env = dict(os.environ, PATH=d + os.pathsep + os.environ.get("PATH", ""), TMPDIR=d)
         return subprocess.run(["bash", "-c", prog], capture_output=True, text=True, env=env)
     finally:
@@ -92,15 +96,15 @@ class TentativesSsh(unittest.TestCase):
     def test_ports_comptes_et_plage_horaire(self):
         r = executer(LIGNES)
         self.assertIn("du 2026-12-11 15:51:26 au 2026-12-11 16:02:00", r.stdout)
-        self.assertIn("Ports visés : 4", r.stdout)
-        self.assertRegex(r.stdout, r"2 essai\(s\)  port 22\n")
+        self.assertIn("Ports de départ de l'attaquant : 4 (", r.stdout)
+        self.assertIn("HOSTILES=4", r.stdout)              # admin (unknown) twice, root twice; "ubuntu" exists: not counted
         self.assertRegex(r.stdout, r"2 essai\(s\)  root\n")
         self.assertRegex(r.stdout, r"2 essai\(s\)  admin  \(compte inexistant\)")
 
     def test_connexion_reussie_signalee(self):
         r = executer(LIGNES)
         self.assertIn("1 connexion(s) SSH RÉUSSIE(S)", r.stdout)
-        self.assertRegex(r.stdout, r"2026-12-11 16:50:37  compte martial  port 2222")
+        self.assertRegex(r.stdout, r"2026-12-11 16:50:37  compte martial\n")
 
     def test_scan_sans_mot_de_passe_compte_chaque_connexion(self):
         r = executer(en_iso(SCAN))
@@ -108,10 +112,21 @@ class TentativesSsh(unittest.TestCase):
         self.assertIn("ESSAIS=11 REUSSIES=0", r.stdout)     # 11 connections, not 22 lines, not 11 ports twice
         self.assertIn("11 tentative(s) de connexion SSH refusée(s), dont 11 sur un compte inconnu", r.stdout)
         self.assertIn("du 2026-12-11 15:51:26 au 2026-12-11 17:31:31", r.stdout)
-        self.assertIn("Ports visés : 11", r.stdout)
+        self.assertIn("Ports de départ de l'attaquant : 11 (", r.stdout)
         self.assertRegex(r.stdout, r"3 essai\(s\)  user1\s+\(compte inexistant\)")
         self.assertRegex(r.stdout, r"2 essai\(s\)  claude\s+\(compte inexistant\)")
         self.assertNotIn("RÉUSSIE", r.stdout)
+
+    def test_port_attaque(self):
+        """2.191: the port of the server, not the source ports of the attacker (753 "targeted ports" for 43.228.157.168)."""
+        self.assertIn("Port attaqué : 22 (port d'écoute actuel", executer(LIGNES).stdout)
+        self.assertIn("Port attaqué : 22, 2222 (port d'écoute", executer(LIGNES, sshd="echo port 2222; echo port 22").stdout)
+        ecoute = ('echo \'LISTEN 0 128 0.0.0.0:2200 0.0.0.0:* users:(("sshd",pid=1,fd=3))\'; '
+                  'echo \'LISTEN 0 128 127.0.0.1:6010 0.0.0.0:* users:(("sshd",pid=2,fd=3))\'')
+        self.assertIn("Port attaqué : 2200 (port d'écoute", executer(LIGNES, sshd="exit 1", ss=ecoute).stdout)
+        self.assertIn("Port attaqué : inconnu", executer(LIGNES, sshd="exit 1").stdout)
+        bavard = "2026-12-11T15:51:25-0500 bbb sshd[101]: Connection from 43.163.89.122 port 51000 on 10.0.0.5 port 2022 rdomain \"\"\n"
+        self.assertIn("Port attaqué : 2022 (journal de sshd)", executer(bavard + LIGNES).stdout)
 
     def test_rien_si_aucune_connexion(self):
         r = executer("Dec 11 15:51:26 bbb3 sshd[1]: Connection closed by invalid user admin 43.163.89.122 port 1 [preauth]\n")
