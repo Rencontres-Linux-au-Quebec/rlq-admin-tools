@@ -5,6 +5,7 @@ _arguments -s \
   '--apply-updates[Installe toutes les mises à jour en attente qui ne demandent pas de redémarrage de lhôte (le noyau, ZFS, systemd, dbus, udev, grub et le microcode sont laissés de côté et signalés) ; lhôte Proxmox nes]' \
   '--bbb-update[Mise à jour complète de BigBlueButton dune VM (--only VMID)  - sauvegarde (bases Docker, fichiers compose, /etc/bigbluebutton et /etc/nginx), puis bbb-install.sh avec les valeurs BBB_* de la configura]' \
   '--changelog[Affiche la section du journal des versions de ce programme, puis quitte / Show this programs section of the change log, then exit]' \
+  '--clean[Propose de libérer de lespace disque sur les conteneurs et VM en marche (ou --only VMID), sans faire laudit  - cache APT, dépendances inutilisées, cache de construction Docker, copies de la base Trivy]' \
   '(-c --config)'{-c,--config}'[Fichier de configuration unique à lire (remplace les deux fichiers de la règle) / Single configuration file to read (replaces the two standard files)]:file:_files' \
   '--config-merge[Réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte / Rewrites the configuration file from the NEW d]' \
   '--docker-purge[Efface les images de retour arrière (pve-audit- rollback/*) des anciennes versions de chaque projet Docker Compose et garde les N plus récentes (N >= 1) ; les sauvegardes des bases et des fichiers com]:N:' \
