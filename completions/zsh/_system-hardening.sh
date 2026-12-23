@@ -7,6 +7,8 @@ _arguments -s \
   '--collect-key[fichier de la clé publique de ce compte (une ligne  - ssh-ed25519 AAAA... commentaire)]:file:_files' \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL (défaut  - /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte]' \
+  '--integrity-refresh[après le contrôle quotidien dAIDE (utilisé par sa minuterie)  - garde le rapport, puis nouvelle référence si des paquets ont été mis à jour]' \
+  '--integrity-report[ce qui est nouveau depuis le contrôle précédent dAIDE, et les changements quaucune mise à jour de paquet nexplique]' \
   '--ipv6-accept[ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop]' \
   '--ipv6-drop[bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts]' \
   '--lang[langue des messages  - fr ou en]:LANG:' \

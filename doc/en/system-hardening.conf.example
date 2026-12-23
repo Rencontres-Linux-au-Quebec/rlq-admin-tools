@@ -4,6 +4,7 @@
 #AIDE=yes                       # file integrity (AIDE): baseline, daily check
 #AIDE_CHECKSUMS=sha512          # checksums of AIDE (Checksums line of /etc/aide/aide.conf): sha512 is enough; keep = leave the distribution value (H = every one, much longer)
 #AIDE_EXCLUDE=                  # more folders AIDE must ignore, separated by spaces (e.g. /srv/odoo-data /opt/backups)
+#AIDE_REBASE_AFTER_UPDATE=yes   # after an update of packages, new baseline at the next daily check; no = the baseline is never renewed by itself
 #AUDITD=yes                     # audit rules rlq-* (sudo, SSH keys, cron, accounts, PAM, sshd, systemd units); not in an LXC container
 #AUDIT_WATCH_CONTAINERS=yes     # on a Proxmox host: also watch the sensitive files of the running LXC containers
 #AUTOMATIC_REBOOT=no            # yes: reboot by itself when an update needs it (stops Odoo, BigBlueButton meetings...)
@@ -34,6 +35,8 @@
 #   --check              check only (default)
 #   -c, --config FILE    this configuration file ONLY
 #   --config-merge       Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+#   --integrity-refresh       after the daily check of AIDE (used by its timer): keep the report, then a new baseline when packages were updated
+#   --integrity-report        what is new since the previous check of AIDE, and the changes that no package update explains
 #   --notify             daily summary: printed, and sent by e-mail when something needs attention (used by the timer)
 #   --report-err         print at the end an error report to copy and paste
 #   --rollback           remove the files written by --update (packages stay installed)

@@ -4,6 +4,7 @@
 #AIDE=yes                       # intégrité des fichiers (AIDE) : base de référence, vérification quotidienne
 #AIDE_CHECKSUMS=sha512          # condensés d'AIDE (ligne Checksums de /etc/aide/aide.conf) : sha512 suffit ; keep = garder la valeur de la distribution (H = tous, beaucoup plus long)
 #AIDE_EXCLUDE=                  # autres dossiers qu'AIDE doit ignorer, séparés par des espaces (ex. /srv/odoo-data /opt/backups)
+#AIDE_REBASE_AFTER_UPDATE=yes   # après une mise à jour de paquets, nouvelle base de référence au contrôle quotidien suivant ; no = la référence n'est jamais renouvelée seule
 #AUDITD=yes                     # règles d'audit rlq-* (sudo, clés SSH, cron, comptes, PAM, sshd, services systemd) ; pas dans un conteneur LXC
 #AUDIT_WATCH_CONTAINERS=yes     # sur un hôte Proxmox : surveiller aussi les fichiers sensibles des conteneurs LXC en marche
 #AUTOMATIC_REBOOT=no            # yes : redémarre tout seul quand un correctif l'exige (coupe Odoo, les conférences BigBlueButton...)
@@ -34,6 +35,8 @@
 #   --check              vérification seule (défaut)
 #   -c, --config FICHIER ce fichier de configuration SEUL
 #   --config-merge       Réécrit le fichier de configuration à partir de la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+#   --integrity-refresh       après le contrôle quotidien d'AIDE (utilisé par sa minuterie) : garde le rapport, puis nouvelle référence si des paquets ont été mis à jour
+#   --integrity-report        ce qui est nouveau depuis le contrôle précédent d'AIDE, et les changements qu'aucune mise à jour de paquet n'explique
 #   --notify             sommaire quotidien : affiché, et envoyé par courriel s'il y a quelque chose à regarder (utilisé par le minuteur)
 #   --report-err         afficher à la fin un rapport d'erreurs à copier-coller
 #   --rollback           retire les fichiers écrits par --update (les paquets restent installés)

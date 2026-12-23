@@ -31,6 +31,15 @@ system-hardening.sh --help
 
 Les condensés d'AIDE sont réduits à SHA-512 : pour détecter un fichier modifié, un seul condensé suffit et les autres coûtent du temps de processeur pour rien (clé `AIDE_CHECKSUMS`).
 
+### Rapport du jour et nouvelle référence (1.30)
+
+AIDE compare toujours avec sa référence : un même changement revient donc chaque jour, parmi des dizaines de milliers de lignes. Après chaque contrôle quotidien, `--integrity-refresh` (lancé par une suite de `dailyaidecheck.service`, ou par `/etc/cron.daily` sans cette minuterie) fait deux choses :
+
+1. **Rapport du jour** : seulement ce qui est nouveau depuis le contrôle précédent. Les fichiers système (`/etc`, `/usr`, `/boot`, `/root`...) sont triés : expliqués par une mise à jour (contenu identique à celui du paquet), non vérifiables (retirés ou régénérés pendant une mise à jour), ou **à vérifier**. Le lire : `sudo system-hardening.sh --integrity-report`.
+2. **Nouvelle référence**, seulement si des paquets ont été mis à jour depuis la référence : la base que ce contrôle vient d'écrire est mise en place, sans relire les fichiers. Une mise à jour du matin est donc prise en compte la nuit suivante, après avoir été montrée une fois.
+
+Avant d'accepter, la liste complète est gardée 180 jours dans `/var/lib/system-hardening/aide-accepted-DATE.txt`, et l'ancienne base sous le nom `.previous`. Un fichier à vérifier est accepté lui aussi : il ne reviendra pas le lendemain, donc le lire le jour même. `AIDE_REBASE_AFTER_UPDATE=no` garde la référence.
+
 ## Conteneurs LXC et hôte Proxmox
 
 Dans un conteneur LXC non privilégié, l'audit du noyau ne peut pas tourner : le noyau appartient à l'hôte. Le programme met alors en place les mises à jour automatiques, AIDE et le sommaire quotidien, et indique que l'audit se fait sur l'hôte. Sur l'**hôte Proxmox**, `--update` écrit aussi des surveillances des fichiers sensibles de chaque conteneur en marche (`AUDIT_WATCH_CONTAINERS=no` pour les laisser de côté). Après le redémarrage d'un conteneur, relancer `--update` sur l'hôte.
@@ -160,6 +169,8 @@ Options (par ordre alphabétique) :
   --config-merge       réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --disable-services NAMES avec --update : arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive
   -h, --help           affiche cette aide et quitte
+  --integrity-refresh  après le contrôle quotidien d'AIDE (utilisé par sa minuterie) : garde le rapport, puis nouvelle référence si des paquets ont été mis à jour
+  --integrity-report   ce qui est nouveau depuis le contrôle précédent d'AIDE, et les changements qu'aucune mise à jour de paquet n'explique
   --ipv6-accept        ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop
   --ipv6-drop          bloque le trafic IPv6 entrant (politique INPUT DROP) ; lo, les réponses, ICMPv6, tailscale0 et SSH restent ouverts
   --lang LANG          langue des messages : fr ou en
@@ -187,6 +198,7 @@ Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.exa
   AIDE=yes
   AIDE_CHECKSUMS=sha512
   AIDE_EXCLUDE=
+  AIDE_REBASE_AFTER_UPDATE=yes
   DISABLE_SERVICES=
   FAIL2BAN=yes
   FIREWALL=yes
@@ -196,5 +208,8 @@ Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.exa
   PCP_LOCAL=no
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15
+  TAILSCALE_GUESTS=
+  TAILSCALE_OWNER=
+  TAILSCALE_WHITE_LIST=yes
 ```
 <!-- AIDE:FIN -->
