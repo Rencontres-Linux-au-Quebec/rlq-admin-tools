@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.196.20261223.143530"
+readonly SCRIPT_VERSION="2.197.20261223.172246"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1058,16 +1058,20 @@ CLOUD_PTR_RE='ip-[0-9]{1,3}-[0-9]{1,3}-[0-9]{1,3}\.(eu|net|us)$|amazonaws\.com|g
 CLOUD_ORG_RE='amazon|(^|[^a-z])aws([^a-z]|$)|vultr|choopa|digitalocean|linode|akamai connected cloud|(^|[^a-z])ovh|hetzner|scaleway|online s\.?a\.?s|contabo|leaseweb|m247|oracle|google cloud|google llc|microsoft|alibaba|aliyun|tencent|huawei cloud|ionos|hostinger|kamatera|hostwinds|colocrossing|datacamp|cdn77|g-core|gcore|interserver|quadranet|selectel|timeweb|netcup|hostkey|hosting|data ?cent(er|re)|colocation|h4y technologies|@[a-z0-9.-]*host[a-z0-9-]*\.[a-z]'
 # reseau_lire IP (2.72): owner of the address block through apps/_reseau.py (RDAP, then whois; cache of addresses), without display.
 # Sets RESEAU_ORG, RESEAU_NET, RESEAU_PLAGE, RESEAU_PAYS, RESEAU_ABUS, RESEAU_REGISTRE, RESEAU_SOURCE (all empty when unknown).
+RESEAU_LU_IP=""; RESEAU_LU=""; VPN_LU_CLE=""; VPN_LU=""
 reseau_lire() {
     local ip="$1" ligne="" reseau_py="${APPS_DIR:-$SCRIPT_DIR/apps}/_reseau.py"
     RESEAU_ORG=""; RESEAU_NET=""; RESEAU_PLAGE=""; RESEAU_PAYS=""; RESEAU_ABUS=""; RESEAU_REGISTRE=""; RESEAU_SOURCE=""
-    if [[ -r "$reseau_py" ]] && command -v python3 >/dev/null 2>&1; then
+    # 2.197: asked up to 3 times by one investigation: the answer (even empty) is kept for the run
+    if [[ "$RESEAU_LU_IP" == "$ip" ]]; then ligne="$RESEAU_LU"
+    elif [[ -r "$reseau_py" ]] && command -v python3 >/dev/null 2>&1; then
         if [[ "$VERBOSE" == "1" ]]; then     # --verbose is passed to the component: its commands (curl, whois) are displayed
             ligne=$(run python3 "$reseau_py" --verbose --raw "$ip" 2>&3) || ligne=""
         else
             ligne=$(run python3 "$reseau_py" --raw "$ip" 2>/dev/null) || ligne=""
         fi
     fi
+    RESEAU_LU_IP="$ip"; RESEAU_LU="$ligne"
     [[ -n "$ligne" ]] || { RESEAU_LABEL=""; return 1; }
     IFS=$'\037' read -r RESEAU_ORG RESEAU_NET RESEAU_PLAGE RESEAU_PAYS RESEAU_ABUS RESEAU_REGISTRE RESEAU_SOURCE <<< "$ligne"
     # 2.77: the name to show - the organisation, unless it says nothing ("Admin", "Abuse", "-"...), then the network name (same rule as apps/_vpn.py).
@@ -1080,15 +1084,17 @@ GENERIC_ORG_RE='^[^[:alnum:]]*(admin(istrator)?|abuse|noc|hostmaster|network( op
 # vpn_lire IP (2.75, 2.76): VPN, Tor, relay or hosting provider behind the address, through apps/_vpn.py (owner read by reseau_lire, official
 # list of the Tor exits cached one day). Sets VPN_TYPE (VPN, Tor, Relay, Hosting or empty), VPN_NOM, VPN_TOR (1/0), VPN_TOR_DATE. Never an error.
 vpn_lire() {
-    local ip="$1" ligne="" vpn_py="${APPS_DIR:-$SCRIPT_DIR/apps}/_vpn.py"
+    local ip="$1" ligne="" cle="$1|$RESEAU_ORG|$RESEAU_NET|$RESEAU_ABUS" vpn_py="${APPS_DIR:-$SCRIPT_DIR/apps}/_vpn.py"
     VPN_TYPE=""; VPN_NOM=""; VPN_TOR=0; VPN_TOR_DATE=""
-    if [[ -r "$vpn_py" ]] && command -v python3 >/dev/null 2>&1; then
+    if [[ "$VPN_LU_CLE" == "$cle" ]]; then ligne="$VPN_LU"        # 2.197: as reseau_lire
+    elif [[ -r "$vpn_py" ]] && command -v python3 >/dev/null 2>&1; then
         if [[ "$VERBOSE" == "1" ]]; then
             ligne=$(run python3 "$vpn_py" "$ip" --org "$RESEAU_ORG" --net "$RESEAU_NET" --abuse "$RESEAU_ABUS" --verbose 2>&3) || ligne=""
         else
             ligne=$(run python3 "$vpn_py" "$ip" --org "$RESEAU_ORG" --net "$RESEAU_NET" --abuse "$RESEAU_ABUS" 2>/dev/null) || ligne=""
         fi
     fi
+    VPN_LU_CLE="$cle"; VPN_LU="$ligne"
     [[ -n "$ligne" ]] || return 0
     # shellcheck disable=SC2034  # 2.75: VPN_TOR (1/0) is part of the output of vpn_lire, read by no caller in this version
     IFS=$'\037' read -r VPN_TYPE VPN_NOM VPN_TOR VPN_TOR_DATE _ <<< "$ligne"
@@ -1397,12 +1403,27 @@ PREUVES_SITE=0
 PREUVES_VERDICT=""   # 2.69: "justifie" | "examiner" | "aucune" (verdict des preuves pour --ban)
 # Fichiers du plus ancien au plus recent (rotations d'abord), pour des exemples et des dates dans l'ordre chronologique.
 chrono_cle() { printf '%s\0' "$@" | cksum | cut -d' ' -f1; }      # name of the shared extract of a list of files
+LOT_IP=""            # 2.197: single address of this run (--investigate IP, --ban IP); empty when the caller reads several addresses
+lot_extrait() {      # lot_extrait DIR NAME IP (2.197): the lines of this address in the extract NAME of a shared read
+    local dossier="$1"
+    dossier+=/par-ip
+    if [[ ! -d "$dossier" ]]; then awk -v ip="$3" '$1 == ip' "$1/$2"; return 0; fi
+    dossier="$dossier/$3"
+    if [[ -r "$dossier/$2" ]]; then cat -- "$dossier/$2"; fi
+}
 lire_chrono() {
-    local f cle
+    local f cle seul
     # 2.88: during --unban-recommended the logs are read ONCE for all the banned addresses (lot_preparer); the investigations then read the
     # pre-filtered copy (same arguments = same file; only lines that mention one of the addresses, which is all the callers keep).
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" ]]; then
         cle=$(chrono_cle "$@")
+        # 2.197: LOT_IP, the address of this investigation or ban: its own lines only (215 addresses: 215 times less to read)
+        seul="$NGINX_TOOLS_BATCH_CACHE"
+        seul+=/par-ip
+        if [[ -n "$LOT_IP" && -d "$seul" && -r "$NGINX_TOOLS_BATCH_CACHE/chrono.$cle" ]]; then
+            if [[ -r "$seul/$LOT_IP/chrono.$cle" ]]; then cat -- "$seul/$LOT_IP/chrono.$cle"; fi
+            return 0
+        fi
         if [[ -r "$NGINX_TOOLS_BATCH_CACHE/chrono.$cle" ]]; then cat -- "$NGINX_TOOLS_BATCH_CACHE/chrono.$cle"; return 0; fi
     fi
     # shellcheck disable=SC2012  # noms de fichiers de journaux maitrises (pas d'espaces) : ls -tr suffit
@@ -2316,6 +2337,7 @@ if [[ -n "$BAN_IP" ]]; then
     enquete_coul=$(REPORT_ERR_COULEUR=1 NGINX_TOOLS_LOT_DIR="$ban_lot" bash "$SELF_PATH" --investigate "$BAN_IP" --no-prompt ${APP_FORCE:+--app "$APP_FORCE"} 2>&1 \
               | sed -n '/▶/,$p' | grep -v '^=====') || enquete_coul=""
     if [[ -n "$ban_lot" && -e "$ban_lot/lot.ok" ]]; then export NGINX_TOOLS_BATCH_CACHE="$ban_lot"; scan_lister "$ban_lot"; fi
+    LOT_IP="$BAN_IP"
     preuves_ip "$BAN_IP"
     if [[ -n "$BAN_PROTECTED_WARNING" ]]; then
         echo "${C_RED}ATTENTION : $BAN_IP — $BAN_PROTECTED_WARNING. La bannir est très probablement une erreur.${C_RESET}"
@@ -3577,7 +3599,7 @@ bloc_env_check() {
 # Prints "debut<TAB>fin<TAB>jours<TAB>requetes" (dates as the logs write them), or nothing when the address has no request.
 periode_activite() {
     local ip="$1" lot="${NGINX_TOOLS_BATCH_CACHE:-${LOT_DIR:-}}"
-    { if [[ -n "$lot" && -e "$lot/periode.sel" ]]; then cat -- "$lot/periode.sel"; else lire_chrono /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* 2>/dev/null; fi; } | awk -v ip="$ip" '
+    { if [[ -n "$lot" && -e "$lot/periode.sel" ]]; then lot_extrait "$lot" periode.sel "$ip"; else lire_chrono /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* 2>/dev/null; fi; } | awk -v ip="$ip" '
         BEGIN { split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", M, " "); for (i = 1; i <= 12; i++) mois[M[i]] = sprintf("%02d", i) }
         $1 == ip && match($0, /\[[0-9]+\/[A-Za-z]+\/[0-9]+:[0-9:]+/) {
             s = substr($0, RSTART + 1, RLENGTH - 1)
@@ -4319,7 +4341,7 @@ lot_scan() {          # writes all the extracts of lot_preparer in one read; 1 w
     # shellcheck disable=SC2012
     { ls -1tr -- /var/log/nginx/*access.log* 2>/dev/null || true; } | scan_plan site -
     scan_lister "$LOT_DIR"
-    if ! "$bin" --plan "$LOT_DIR/plan.tsv" --addresses "$LOT_DIR/ips.txt" --output "$LOT_DIR" --jobs "$(lot_travaux)" > "$LOT_DIR/scan.tsv" 2> "$LOT_DIR/scan.err"; then
+    if ! "$bin" --plan "$LOT_DIR/plan.tsv" --addresses "$LOT_DIR/ips.txt" --output "$LOT_DIR" --split --jobs "$(lot_travaux)" > "$LOT_DIR/scan.tsv" 2> "$LOT_DIR/scan.err"; then
         progres "nginx-log-scan en échec : lecture par awk, plus lente ($(tail -n 1 "$LOT_DIR/scan.err" 2>/dev/null))"
         rm -f "$LOT_DIR"/chrono.* "$LOT_DIR"/*.sel "$LOT_DIR"/*.tsv "$LOT_DIR/catchall.tmp"
         return 1
@@ -4341,7 +4363,7 @@ lot_indices() {
     local ip per debut fin ua
     if [[ "${1:-}" == scan ]]; then        # 2.196: site.sel and site.tsv are written; only the values of the address itself are left (same awk)
         while IFS=$'\t' read -r ip _; do
-            { indices_calcul "$ip" 0 9 < "$LOT_DIR/site.sel" || true; } > "$LOT_DIR/seul.$ip"
+            { lot_extrait "$LOT_DIR" site.sel "$ip" | indices_calcul "$ip" 0 9 || true; } > "$LOT_DIR/seul.$ip"
         done < "$LOT_DIR/site.tsv"
         lot_indices_ecrire < "$LOT_DIR/site.tsv"
         return 0
@@ -4464,6 +4486,7 @@ lot_arreter() {       # EXIT trap: stops the investigations still running and re
     local p
     for p in $(jobs -p 2>/dev/null); do kill "$p" 2>/dev/null || true; done
     [[ -n "${LOT_DIR:-}" && "$LOT_PRETE" != "1" ]] && rm -rf "$LOT_DIR" 2>/dev/null
+    [[ -n "${REVUE_LOT:-}" ]] && rm -rf "$REVUE_LOT" 2>/dev/null
     return 0
 }
 lot_nettoyer() {
@@ -5533,6 +5556,7 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     echo " ENQUÊTE SUR $INVESTIGATE_IP (tout l'historique : $ENV, rotations et .gz compris)"
     echo "=============================================================="
     echo
+    LOT_IP="$INVESTIGATE_IP"
     # 2.196: one address alone also reads the logs once (four times before). Without nginx-log-scan: read as before, step by step.
     if [[ -z "${NGINX_TOOLS_BATCH_CACHE:-}" ]] && scan_programme >/dev/null; then lot_preparer "$INVESTIGATE_IP"; fi
     # 2.40: first WHEN and WHY the address was banned (firewall, fail2ban, CrowdSec) - even without any request to the site.
@@ -5543,7 +5567,7 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     INIT_ALL_TMP_FILES+=("$INV_SRC")
     trap 'ec=$?; rm -f "${INIT_ALL_TMP_FILES[@]}"; lot_arreter; exit "$ec"' EXIT
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -e "$NGINX_TOOLS_BATCH_CACHE/access.sel" ]]; then
-        awk -v ip="$INVESTIGATE_IP" '$1 == ip' "$NGINX_TOOLS_BATCH_CACHE/access.sel" > "$INV_SRC"      # 2.88: shared read of the site log
+        lot_extrait "$NGINX_TOOLS_BATCH_CACHE" access.sel "$INVESTIGATE_IP" > "$INV_SRC"      # 2.88: shared read of the site log
     else
         merge_all_rotations "${ORIG_ACCESS_LOG:-$ACCESS_LOG}" "$INV_SRC" "$INVESTIGATE_IP" > /dev/null      # 2.136: lines of this address only
     fi
@@ -5630,6 +5654,32 @@ fi
 # Each check prints [OK], [ATTN] or [FAIL] and the command that shows the same thing by hand. The section can be copied
 # as it is and sent for a review. Arguments: the manual bans examined (may be empty).
 SUSPECTES_IPS=(); SUSPECTES_BANNIES=0; SUSPECTES_PARTAGEES=0
+# revue_lot ACCESS_LOG... (2.197): section 3 read every log of the site again for each address displayed (20 addresses: 22 reads). The logs are
+# now read once for all the addresses found in blocked-probes.log: REVUE_LOT is a shared read (chrono.*) used by refused_and_served,
+# urls_refusees and urls_servies; chemins.200 (nginx-log-scan only): the pages answered with 200, to look for the secret files.
+REVUE_LOT=""
+revue_lot() {
+    local LOT_DIR bin cle
+    REVUE_LOT=$(mktemp -d "${TMPDIR:-/tmp}/nginx-log-audit-lot.XXXXXX") || { REVUE_LOT=""; return 0; }
+    trap 'ec=$?; lot_arreter; exit "$ec"' EXIT
+    LOT_DIR="$REVUE_LOT"
+    progres "Lecture unique des journaux pour les adresses refusées par nginx (section 3)"
+    cle=$(chrono_cle /var/log/nginx/blocked-probes.log*)
+    NGINX_TOOLS_BATCH_CACHE="" lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null > "$LOT_DIR/blocked"
+    awk '$1 ~ /^[0-9a-fA-F:][0-9a-fA-F.:]+$/ && !vu[$1]++ { print $1 }' "$LOT_DIR/blocked" > "$LOT_DIR/ips.txt"
+    if [[ -s "$LOT_DIR/ips.txt" ]] && bin=$(scan_programme); then
+        # shellcheck disable=SC2012  # names of log files (no spaces), same order as lire_chrono
+        { ls -1tr -- "$@" 2>/dev/null || true; } | scan_plan first "chrono.$(chrono_cle "$@")"
+        printf '%s\n' "$@" | scan_plan paths chemins.200
+        if ! "$bin" --plan "$LOT_DIR/plan.tsv" --addresses "$LOT_DIR/ips.txt" --output "$LOT_DIR" --jobs "$(lot_travaux)" > /dev/null 2>&1; then
+            rm -f "$LOT_DIR"/chrono.* "$LOT_DIR/chemins.200"
+        fi
+    fi
+    if [[ ! -e "$LOT_DIR/chrono.$(chrono_cle "$@")" ]]; then
+        NGINX_TOOLS_BATCH_CACHE="" lire_chrono "$@" 2>/dev/null | awk -v ips="$LOT_DIR/ips.txt" 'BEGIN { while ((getline l < ips) > 0) w[l] = 1 } $1 in w' > "$LOT_DIR/chrono.$(chrono_cle "$@")" || true
+    fi
+    mv "$LOT_DIR/blocked" "$LOT_DIR/chrono.$cle"
+}
 revue_controles() {
     local -a bans=("$@")
     local ip jails j n_att=0 acces_glob croise x nb
@@ -5679,7 +5729,9 @@ revue_controles() {
         # Loopback (requêtes locales, par exemple un contrôle du serveur) : jamais un faux positif, exclu ici.
         # 2.149: the WHOLE logs, never the batch cache of --unban-check (lot_preparer keeps only the lines of the BANNED addresses: an
         # address refused and served without being banned was never listed here).
-        croise=$(NGINX_TOOLS_BATCH_CACHE="" refused_and_served "${fichiers_acces[@]}") || croise=""
+        # 2.197: revue_lot reads them once, for every address of blocked-probes.log.
+        revue_lot "${fichiers_acces[@]}"
+        croise=$(NGINX_TOOLS_BATCH_CACHE="$REVUE_LOT" refused_and_served "${fichiers_acces[@]}") || croise=""
         if [[ -n "$croise" ]]; then
             SUSPECTES_IPS=(); SUSPECTES_BANNIES=0; SUSPECTES_PARTAGEES=0        # 2.193: read by enqueter_suspectes
             local n_susp n_autres n_sens rang=0 etat partagees=0
@@ -5706,8 +5758,8 @@ revue_controles() {
                     fi
                     (( rang <= n_susp + 10 )) || continue
                 fi
-                echo "       $x, refusées : $(NGINX_TOOLS_BATCH_CACHE="" urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
-                echo "       $x, servies (200) : $(NGINX_TOOLS_BATCH_CACHE="" urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
+                echo "       $x, refusées : $(NGINX_TOOLS_BATCH_CACHE="$REVUE_LOT" urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
+                echo "       $x, servies (200) : $(NGINX_TOOLS_BATCH_CACHE="$REVUE_LOT" urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
             done <<< "$croise"
             if (( n_susp > 0 )); then echo "   Enquêtes sur toutes les adresses suspectes : à la fin de ce rapport"; fi
             if (( partagees )); then echo "   [i] adresse partagée : le robot et de vrais visiteurs passent par la même adresse ; nginx refuse déjà ces fichiers"; fi
@@ -5716,7 +5768,12 @@ revue_controles() {
         fi
         # 2.192: the only dangerous case: the sensitive file itself was answered with 200
         local servis
-        servis=$(NGINX_TOOLS_BATCH_CACHE="" secrets_servis "${fichiers_acces[@]}") || servis=""
+        # 2.197: no page answered with 200 looks like a secret file (usual case): nothing to count, no other read of the logs
+        servis=""
+        if [[ ! -e "$REVUE_LOT/chemins.200" ]] || S_RE="$SENSITIVE_SECRETS" awk '$0 ~ ENVIRON["S_RE"] { n = 1; exit } END { exit !n }' "$REVUE_LOT/chemins.200"; then
+            servis=$(NGINX_TOOLS_BATCH_CACHE="" secrets_servis "${fichiers_acces[@]}") || servis=""
+        fi
+        if [[ -n "$REVUE_LOT" ]]; then rm -rf "$REVUE_LOT"; REVUE_LOT=""; fi
         if [[ -n "$servis" ]]; then
             echo "   ${C_RED}[FAIL]${C_RESET} fichier sensible demandé et réponse 200 : ouvrir chaque adresse pour voir si le fichier est vraiment lisible (10 maximum) :"
             printf '%s\n' "$servis" | awk -F'\t' 'NR <= 10 { printf "       %sx %s  %s\n", $1, $3, $2 }'

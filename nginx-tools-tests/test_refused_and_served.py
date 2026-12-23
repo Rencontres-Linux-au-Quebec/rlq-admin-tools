@@ -41,7 +41,7 @@ class RefusedAndServed(unittest.TestCase):
     def test_section_3_uses_the_function(self):
         """Section 3 of --unban-check calls refused_and_served (one rule, tested here)."""
         # 2.149: called with NGINX_TOOLS_BATCH_CACHE empty (the batch cache of --unban-check keeps only the banned addresses)
-        self.assertRegex(script(), r'croise=\$\((NGINX_TOOLS_BATCH_CACHE="" )?refused_and_served "\$\{fichiers_acces\[@\]\}"\)')
+        self.assertRegex(script(), r'croise=\$\(NGINX_TOOLS_BATCH_CACHE="\$REVUE_LOT" refused_and_served "\$\{fichiers_acces\[@\]\}"\)')
 
     def test_discovery_refusals_are_not_listed(self):
         """robots.txt and discovery files are ignored, a real refusal is kept, loopback excluded."""

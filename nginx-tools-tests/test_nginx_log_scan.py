@@ -162,6 +162,51 @@ done
         self.assertEqual(*sans_date)
         self.assertIn("Règle iptables ajoutée", textes[True])
 
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check requires root")
+    def test_section_3_une_seule_lecture(self):
+        """2.197: section 3 of --unban-check read every site log again for each address displayed; same text with Rust and with awk."""
+        journal = self.path("xzcat.log")
+        self.mock("xzcat", f'echo x >> {journal}; exec /usr/bin/env -i /usr/bin/xzcat "$@"')
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a", encoding="utf-8") as f, \
+                open(os.path.join(self.logs, "rencontres_linux_quebec_prod-access.log"), "a", encoding="utf-8") as g:
+            for k in range(20):
+                f.write(f'11.7.0.{k + 1} - - [02/Nov/2026:10:00:00 -0500] "GET {"/.env" if k % 2 else "/x"} HTTP/1.1" 404 9 "-" "x" us=-\n')
+                g.write(f'11.7.0.{k + 1} - - [02/Nov/2026:10:00:00 -0500] "GET /page{k} HTTP/1.1" 200 9 "-" "x" us=-\n')
+        textes = {}
+        for scan in (True, False):
+            open(journal, "w").close()
+            rc, textes[scan], err = self.lancer("prod", "--unban-check", "--no-prompt", scan=scan)
+            self.assertEqual(rc, 0, textes[scan] + err)
+            with open(journal) as f:
+                self.assertLessEqual(len(f.readlines()), 3)         # one .xz archive of the site: addresses, then secret files served
+        self.assertEqual(textes[True], textes[False])
+        self.assertIn("11.7.0.10, servies (200) : 1x /page9 ", textes[True][textes[True].find("3) Adresses"):])
+
+    @unittest.skipUnless(DISPONIBLE, "no nginx-log-scan for this processor")
+    def test_un_extrait_par_adresse(self):
+        """--split: each address has its own lines only (215 addresses: awk read the lines of all of them for each one); paths: pages in 200."""
+        d = self.path("split", "x")[:-2]
+        with open(os.path.join(d, "ips.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(IPS) + "\n")
+        site = os.path.join(self.logs, "rencontres_linux_quebec_prod-access.log")
+        with open(os.path.join(d, "plan.tsv"), "w", encoding="utf-8") as f:
+            f.write(f"first\ta.sel\t{site}\nmention\tm.sel\t{site}\npaths\tp.200\t{site}\n")
+        commande = [PROGRAMME, "--split", "--plan", d + "/plan.tsv", "--addresses", d + "/ips.txt", "--output", d]
+        subprocess.run(commande, check=True, capture_output=True)
+        with open(site, encoding="utf-8") as f:
+            toutes = f.readlines()
+        for ip in IPS[:4]:
+            for nom in ("a.sel", "m.sel"):
+                with open(os.path.join(d, "par-ip", ip, nom), encoding="utf-8") as f:
+                    self.assertEqual(f.readlines(), [l for l in toutes if l.startswith(ip + " ")], (ip, nom))
+        self.assertFalse(os.path.exists(os.path.join(d, "par-ip", IPS[4])) and not any(l.startswith(IPS[4] + " ") for l in toutes))
+        with open(os.path.join(d, "p.200"), encoding="utf-8") as f:
+            pages = f.read().splitlines()
+        self.assertEqual(sorted(pages), sorted({l.split()[6].split("?")[0] for l in toutes if len(l.split()) > 8 and l.split()[8] == "200"}))
+        with open(os.path.join(d, "ips.txt"), "a", encoding="utf-8") as f:
+            f.write("../x\n")                                    # an address becomes a folder name
+        self.assertNotEqual(subprocess.run(commande, check=False, capture_output=True).returncode, 0)
+
     def test_lot_trop_ancien_ou_autre_adresse(self):
         """lot_frais: a shared read is used for its own addresses only, and not when it is too old."""
         with open(self.prog, encoding="utf-8") as f:
