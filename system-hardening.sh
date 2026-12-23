@@ -68,7 +68,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -78,7 +78,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.28.20261222.192441"
+readonly SCRIPT_VERSION="1.29.20261222.204133"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -245,7 +245,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -283,6 +283,9 @@ load_settings() {
     # 1.28: numbers of the containers and virtual machines that must have Tailscale (Proxmox host only)
     TAILSCALE_GUESTS="${CFG[TAILSCALE_GUESTS]:-}"; TAILSCALE_GUESTS=" ${TAILSCALE_GUESTS//,/ } "
     if [[ ! "$TAILSCALE_GUESTS" =~ ^[0-9\ ]*$ ]]; then CFG_PROBLEMES+=("TAILSCALE_GUESTS=${CFG[TAILSCALE_GUESTS]}"); TAILSCALE_GUESTS=" "; fi
+    # 1.29: Tailscale account whose devices go to the white list ("name@", as shown by tailscale status, is accepted)
+    TAILSCALE_OWNER="${CFG[TAILSCALE_OWNER]:-}"; TAILSCALE_OWNER="${TAILSCALE_OWNER%@}"
+    if [[ -n "$TAILSCALE_OWNER" && ! "$TAILSCALE_OWNER" =~ ^[A-Za-z0-9._+-]+(@[A-Za-z0-9.-]+)?$ ]]; then CFG_PROBLEMES+=("TAILSCALE_OWNER=$TAILSCALE_OWNER"); TAILSCALE_OWNER=""; fi
     SUDO_ADMIN_MIN="${CFG[SUDO_ADMIN_MINUTES]:-15}"
     if [[ ! "$SUDO_ADMIN_MIN" =~ ^[1-9][0-9]?$ ]] || (( SUDO_ADMIN_MIN > 60 )); then CFG_PROBLEMES+=("SUDO_ADMIN_MINUTES=$SUDO_ADMIN_MIN"); SUDO_ADMIN_MIN=15; fi
 }
@@ -2252,7 +2255,10 @@ VPN_JAIL="${SYSTEM_HARDENING_FAIL2BAN_DIR:-/etc/fail2ban}/jail.d/zz-system-harde
 VPN_DEVICES=""
 
 # vpn_devices: "KIND IPV4 IPV6|- NAME" of each device of the Tailscale network. KIND: mine (same owner as this machine, neither tagged nor
-# shared nor expired), or why it is not added: shared, tagged, expired, machine-tagged (this machine has no owner), owner (someone else). The name is chosen by the device: only plain characters are kept.
+# shared nor expired), or why it is not added: shared, tagged, expired, machine-tagged (this machine has no owner), owner (someone else).
+# 1.29: with TAILSCALE_OWNER, the owner is this account and not the one of the machine; other-account: someone else; no-account: the account is not
+# in the network, or a short name (without @) matches several accounts. A tagged server can then recognize the devices of its administrator.
+# The name is chosen by the device: only plain characters are kept.
 vpn_devices() {
     if ! have tailscale || ! have python3; then return 0; fi
     tailscale status --json 2>/dev/null | python3 -I -c '
@@ -2262,6 +2268,9 @@ try:
 except ValueError:
     sys.exit(0)
 me = data.get("Self") or {}
+wanted = sys.argv[1].lower() if len(sys.argv) > 1 else ""
+logins = {str(k): str((u or {}).get("LoginName") or "").lower() for k, u in (data.get("User") or {}).items()}
+found = [k for k, login in logins.items() if login and wanted in (login, login.split("@")[0])] if wanted else []
 for d in [me] + list((data.get("Peer") or {}).values()):
     ips = []
     for a in d.get("TailscaleIPs") or []:
@@ -2277,6 +2286,8 @@ for d in [me] + list((data.get("Peer") or {}).values()):
     if d.get("ShareeNode"): kind = "shared"
     elif d.get("Tags"): kind = "tagged"
     elif d.get("Expired"): kind = "expired"
+    elif wanted and len(found) != 1: kind = "no-account"
+    elif wanted: kind = "mine" if str(d.get("UserID")) == found[0] else "other-account"
     elif me.get("Tags"): kind = "machine-tagged"
     elif not me.get("UserID") or d.get("UserID") != me["UserID"]: kind = "owner"
     name = str(d.get("HostName") or "")
@@ -2284,7 +2295,7 @@ for d in [me] + list((data.get("Peer") or {}).values()):
         name = str(d.get("DNSName") or name).split(".")[0]
     name = re.sub(r"[^A-Za-z0-9.-]", "", name)[:40] or "?"
     print(kind, v4[0], v6[0] if v6 else "-", name)
-' 2>/dev/null || true
+' "$TAILSCALE_OWNER" 2>/dev/null || true
 }
 # vpn_reason KIND: why a device is not added automatically.
 vpn_reason() {
@@ -2292,7 +2303,9 @@ vpn_reason() {
         shared) t "partagé depuis un autre réseau" "shared from another network" ;;
         tagged) t "étiqueté (tag) : sans propriétaire" "tagged: no owner" ;;
         expired) t "clé expirée : ancien appareil ?" "expired key: old device?" ;;
-        machine-tagged) t "ce serveur est étiqueté (tag) : propriétaire impossible à comparer" "this server is tagged: owner cannot be compared" ;;
+        machine-tagged) t "ce serveur est étiqueté (tag) : écrire votre compte Tailscale dans TAILSCALE_OWNER" "this server is tagged: write your Tailscale account in TAILSCALE_OWNER" ;;
+        other-account) t "autre compte que TAILSCALE_OWNER" "another account than TAILSCALE_OWNER" ;;
+        no-account) t "compte TAILSCALE_OWNER introuvable, ou plusieurs comptes de ce nom : écrire l'adresse complète" "account TAILSCALE_OWNER not found, or several accounts with this name: write the full address" ;;
         *) t "autre propriétaire que ce serveur" "another owner than this server" ;;
     esac
 }

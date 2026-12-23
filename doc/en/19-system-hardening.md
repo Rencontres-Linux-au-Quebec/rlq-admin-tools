@@ -38,6 +38,8 @@ Step 9 lists the ports that listen outside the machine. Two cases are reported:
 
 On a machine that has the interface `tailscale0`, `--update` adds to the white list `/etc/default/nginx-tools-white-list.conf` the address of each device that has the same owner as this machine (`tailscale status`), one per line, never the whole range `100.64.0.0/10`. A shared or tagged device, or one of another person, is shown, and you add it yourself if you trust it.
 
+The owner is the account used to connect the device to Tailscale. A tagged server (`tag:...`) no longer has one: write your account in `TAILSCALE_OWNER` (1.29), for example `TAILSCALE_OWNER=name@example.com`. The name alone, without `@`, is accepted when it matches a single account of the network. The devices of other accounts are never added.
+
 Without nginx (Proxmox host), `--update` also gives the whole white list to fail2ban (`ignoreip`) and unbans its addresses. With nginx, `nginx-hardening.sh --update` does it.
 
 The white list also opens the DEV and LAB sites to these devices. Remove a lost device, or one taken out of Tailscale, from the list by hand. `TAILSCALE_WHITE_LIST=no` adds nothing.

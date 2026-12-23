@@ -15515,6 +15515,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.29.20261222.204133 - TAILSCALE_OWNER: your devices recognized from a tagged server
+- Title: the devices of the Tailscale account named in the configuration are added to the white list, even when the server is tagged.
+- Reason: request of 2026-12-22: on proxmox1, tagged tag:proxmox, five devices of the administrator were never added, because a tagged machine has no owner to compare with.
+- Details: `system-hardening.sh`: new key `TAILSCALE_OWNER` (full address, or name alone), read by `load_settings` and `vpn_devices`; new reasons `other-account` and `no-account` in `vpn_reason`; the message of a tagged server names the key. Files: `doc/*/19-system-hardening.md`, `doc/*/system-hardening.conf.example`, `doc/conf-history/system-hardening.history`, tests.
+- Bugs fixed: none.
+- Safeguards: a name alone that matches no account, or several, adds nothing; a shared, tagged or expired device is never added; an invalid value is reported and ignored; without the key, nothing changes.
+- Checks: new test in `test_system_hardening.py` (name alone, name with @, full address, two accounts with the same name, unknown account, invalid value), ShellCheck. Not run with a real Tailscale.
+- Required action: `TAILSCALE_OWNER=your account` in `/etc/default/system-hardening.conf`, then `system-hardening.sh --update`.
+
 ### 1.28.20261222.192441 - Tailscale checked in each container and virtual machine
 - Title: new step 11: is Tailscale started and well configured on this machine and in each running guest of the Proxmox host?
 - Reason: volunteers will be given access to some servers through Tailscale.

@@ -21,6 +21,8 @@
 #SUDO_ADMIN_MINUTES=15          # minutes sans redemander le mot de passe à ces comptes (1 à 60)
 # Numéros des conteneurs et machines virtuelles qui doivent avoir Tailscale, séparés par des virgules (hôte Proxmox ; vide : absence seulement signalée)
 #TAILSCALE_GUESTS=
+# Votre compte Tailscale (nom@exemple.com, ou nom seul) : ses appareils vont dans la liste blanche, même sur un serveur étiqueté ; vide : le compte de cette machine
+#TAILSCALE_OWNER=
 #TAILSCALE_WHITE_LIST=yes       # yes : sur une machine qui a Tailscale, --update ajoute à la liste blanche l'adresse de chacun de vos appareils (jamais bannis ; accès aux sites DEV et LAB) ; no : rien
 #THEME=0
 #UNATTENDED_UPGRADES=yes        # correctifs de sécurité appliqués chaque jour (unattended-upgrades, sécurité seulement)
