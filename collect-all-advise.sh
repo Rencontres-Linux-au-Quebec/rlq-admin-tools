@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.55.20261222.165922"
+readonly SCRIPT_VERSION="1.56.20261222.193126"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -566,8 +566,10 @@ rapport_attaques() {
 # SECU_CIBLES: the machines to check for security updates, each "KIND ID ADDRESS NAME" ("hote - - NAME", "lxc VMID - NAME", "vm VMID ADDRESS NAME").
 SECU_CIBLES=()
 
-# COMMANDE_SECURITE: the pending security updates, one package name per line (the package lists are refreshed first).
-COMMANDE_SECURITE='apt-get update -qq >/dev/null 2>&1; apt-get -s upgrade 2>/dev/null | grep "^Inst" | grep -e "-security" | cut -d " " -f 2'
+# COMMANDE_SECURITE: the pending security updates, one package name per line (the package lists are refreshed first). 1.56: a Proxmox kernel counts,
+# as in pve-security-audit.py: its fixes come from the Proxmox repository, which has no "-security" in its name,
+# and it comes as a NEW package (--with-new-pkgs; the "[" keeps only the package already installed).
+COMMANDE_SECURITE='apt-get update -qq >/dev/null 2>&1; apt-get -s upgrade --with-new-pkgs 2>/dev/null | grep "^Inst" | grep -e "-security" -e "^Inst proxmox-kernel-[0-9.]* \[" -e "^Inst pve-kernel-[0-9.]* \[" | cut -d " " -f 2'
 
 # sur_machine KIND ID ADDRESS COMMAND: runs COMMAND as root on the host (hote), in an LXC container (pct exec) or on a VM (ssh, sudo).
 # ssh_vm ADDRESS COMMAND: ssh to SSH_USER@ADDRESS in batch mode, 15 s to connect; ADDRESS may end with :PORT (VM_PORT_<VMID>).
@@ -1181,16 +1183,16 @@ plus_ancienne() {
 # verifier_suite: before the collection, compares app-log-live.py of each selected guest with the one next to this program (the folder
 # of the suite). The guests behind (or whose version cannot be read) are listed; with SYNC=ask and a terminal, the update is offered,
 # with SYNC=yes it is done, with SYNC=no nothing is checked. The update is "host-perf-audit.py --guest-sync" (copy of this folder).
-# manifeste_suite DIR: the SHA-256 of every file of the suite folder DIR (not .git, not the Python caches): one "HASH  ./path" per line.
+# manifeste_suite DIR: the SHA-256 of every file of the suite folder DIR (not .git, not the Python caches, not the log of the last tests): one "HASH  ./path" per line.
 manifeste_suite() {
-    ( cd "$1" && find . -type f -not -path './.git/*' -not -path '*/__pycache__/*' -not -name '*.pyc' -print0 \
+    ( cd "$1" && find . -type f -not -path './.git/*' -not -path '*/__pycache__/*' -not -name '*.pyc' -not -name last-instable.log -print0 \
         | sort -z | xargs -0 -r sha256sum ) 2>/dev/null || true
 }
 
 # manifeste_invite KIND VMID ADDRESS DIR: the same manifest in a guest (pct exec, or ssh for a VM); empty when unreachable.
 manifeste_invite() {
     local kind="$1" vmid="$2" adresse="$3" dir="$4" commande
-    commande="cd '$dir' && find . -type f -not -path './.git/*' -not -path '*/__pycache__/*' -not -name '*.pyc' -print0 | sort -z | xargs -0 -r sha256sum"
+    commande="cd '$dir' && find . -type f -not -path './.git/*' -not -path '*/__pycache__/*' -not -name '*.pyc' -not -name last-instable.log -print0 | sort -z | xargs -0 -r sha256sum"
     if [[ "$kind" == "lxc" ]]; then
         pct exec "$vmid" -- sh -c "$commande" </dev/null 2>/dev/null || true
     else
@@ -1388,18 +1390,18 @@ journalctl --no-pager -o short-iso --since "$1 days ago" -u ssh -u sshd >"$s/jou
 journalctl --no-pager -o short-iso --since "$1 days ago" _COMM=sudo >"$s/journal-sudo.txt" 2>/dev/null
 for u in $2; do journalctl --no-pager -o short-iso --since "$1 days ago" -u "$u"; done 2>/dev/null | grep -v '^-- No entries --$' >"$s/journal-app.txt"
 # 1.53: the jobs that run by themselves. programs.txt, one line each, fields separated by tabs:
-#   timer NAME active enabled last-start(epoch) result exit-code last-end(epoch) state-of-the-service    file LABEL path date(epoch) bytes
+#   timer NAME active enabled last-start(epoch) result exit-code last-end(epoch) state-of-the-service next-start(epoch, 1.56)    file LABEL path date(epoch) bytes
 v() { printf '%s\n' "$x" | sed -n "s/^$1=//p"; }
 e() { case "$1" in ""|n/a) echo 0 ;; *) date -d "${1#* }" +%s 2>/dev/null || echo 0 ;; esac; }
-j=""
+j=""; k=""
 for n in apt-daily-upgrade attack-daily-report-daily attack-daily-report-hourly certbot chkrootkit collect-all-advise collect-daily-to-send dailyaidecheck \
     host-perf-audit-health logrotate odoo-backup pve-config-sync pve-daily-update pve-security-audit pve-watch pve-watch-cert system-hardening-notify web-monitor; do
-  x=$(LC_ALL=C systemctl show "$n.timer" -p LoadState -p ActiveState -p UnitFileState -p LastTriggerUSec 2>/dev/null)
+  x=$(LC_ALL=C systemctl show "$n.timer" -p LoadState -p ActiveState -p UnitFileState -p LastTriggerUSec -p NextElapseUSecRealtime 2>/dev/null)
   [ "$(v LoadState)" = loaded ] || continue
-  a="$(v ActiveState)"; b="$(v UnitFileState)"; c="$(e "$(v LastTriggerUSec)")"
+  a="$(v ActiveState)"; b="$(v UnitFileState)"; c="$(e "$(v LastTriggerUSec)")"; p="$(e "$(v NextElapseUSecRealtime)")"
   x=$(LC_ALL=C systemctl show "$n.service" -p Result -p ExecMainStatus -p ExecMainExitTimestamp -p ActiveState 2>/dev/null)
-  printf 'timer\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$a" "$b" "$c" "$(v Result)" "$(v ExecMainStatus)" "$(e "$(v ExecMainExitTimestamp)")" "$(v ActiveState)"
-  j="$j -u $n.service"
+  printf 'timer\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$a" "$b" "$c" "$(v Result)" "$(v ExecMainStatus)" "$(e "$(v ExecMainExitTimestamp)")" "$(v ActiveState)" "$p"
+  j="$j -u $n.service"; k="$k $n.timer $n.service"
 done >"$s/programs.txt" 2>/dev/null
 while IFS='|' read -r n p; do
   # shellcheck disable=SC2086  # $p holds globs
@@ -1414,6 +1416,10 @@ pve-security-audit-html|/var/lib/pve-security-audit-report
 sync-crowdsec-blocklist|/var/log/sync-crowdsec-blocklist.log
 web-monitor|/var/log/web-monitor
 FILES
+# 1.56: every timer with its last and next start, the units in failure, then the definition of the timers above (secrets masked)
+# shellcheck disable=SC2086  # $k: a list of units
+{ LC_ALL=C systemctl list-timers --all --no-pager; echo; echo "== failed"; LC_ALL=C systemctl --failed --no-pager --plain; echo; echo "== units"
+  [ -n "$k" ] && systemctl cat --no-pager $k | sed -E 's/((password|passwd|pass|secret|token|key)[A-Za-z_]*[= ])[^ ]+/\1********/Ig'; } >"$s/timers.txt" 2>/dev/null
 { [ -n "$j" ] && journalctl --no-pager -o short-iso --since "$1 days ago" $j -n 20000
   echo "== cron"; journalctl --no-pager -o short-iso --since "$1 days ago" -t CRON -n 5000 | grep -F CMD; } >"$s/journal-programs.txt" 2>/dev/null
 { echo "== crontab root"; crontab -l; for f in /etc/crontab /etc/cron.d/*; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done; } 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' \

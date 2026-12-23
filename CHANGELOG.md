@@ -2769,6 +2769,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.56.20261222.193126 - Timers with their definitions, Proxmox kernel in the security updates
+
+- Title: timers.txt in the state of each machine; a pending Proxmox kernel is reported; the log of the tests is no difference.
+- Reason for the request: are the timers saved in the daily file? Their last start and result were; not their definitions nor their next start.
+- Changes: snapshot of each machine: new timers.txt (systemctl list-timers, units in failure, definition of the timers of the suite), next start in programs.txt; COMMANDE_SECURITE; manifeste_suite() and manifeste_invite().
+- Bugs fixed: symptom 1: "proxmox1: no security update pending" while pve-security-audit.py lists proxmox-kernel-7.0. Diagnosis: the repository of Proxmox has no "-security" in its name, and a new kernel is a new package, which apt-get upgrade leaves out. Fix: the kernels of Proxmox count, with --with-new-pkgs. Symptom 2: "files missing or different: nginx-tools-tests/last-instable.log" every day. Diagnosis: this file is written by the tests of each machine. Fix: left out of the comparison.
+- Safeguards and edge cases: passwords, tokens and keys are masked in the definitions; the packages are only simulated (-s); nothing new is installed without an answer.
+- Checks performed: test_collect_all_advise.py (one new test, one extended), ShellCheck. Not run on a real Proxmox host.
+- Action required: the update of the suite on the guests is not needed: the script of the snapshot is sent by the host.
+
 ### 1.55.20261222.165922 - timeout keeps Ctrl+C in the collection of disks and Greenlight accounts
 
 - Title: the four "timeout" calls added in 1.51 get --foreground.
