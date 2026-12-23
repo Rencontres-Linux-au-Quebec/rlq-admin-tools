@@ -10260,6 +10260,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx configuration (nginx/VERSION)
 
+### 1.43.20261223.065629 - The maintenance page answers 502, 503 or 504, no longer 200
+
+- Title: when Odoo is stopped, the maintenance page keeps the real error status.
+- Reason for the request: Odoo DEV, log of 2026-12-03 21:03: every URL answered 200 with 1033 bytes and us=502, /credentials.json included (false alarm of a leak in --unban-check).
+- Changes: nginx/snippets/odoo/_odoo-common.conf: "error_page 502 503 504 @maintenance;" without "=", at the server level and in each location; comment corrected; nginx-tools-tests/test_nginx_maintenance.py (new), test_config_nginx.py.
+- Bugs fixed: symptom: 200 during a stop of Odoo. Diagnosis: with "=" and no code, nginx sends the status of the page served by the named location (a file: 200); the comment said the contrary. Fix: "=" removed.
+- Safeguards and edge cases: the page displayed is the same; Retry-After has "always", so it stays on an error status; "error_page 400 =444" is unchanged.
+- Checks performed: nginx-tools-tests/test_nginx_maintenance.py on every error_page of the maintenance: fails with the former configuration. Not tried with nginx -t here (nginx absent).
+- Action required: install nginx-log-audit.sh 2.194 first (otherwise the reloads of a visitor during a stop count as errors); then nginx-hardening.sh --update on odoo-dev, check with Odoo stopped, then on odoo18.
+
 ### 1.42.20261222.103710 - Refuse the scans of configuration files (env.js, appsettings.json, firebase-config.json...) before Odoo
 - Title: the configuration files of other software, asked at the root or under a language prefix, are refused with 404 by nginx.
 - Reason for the request: collection of 2026-12-22: these scans were the main attack on odoo18 (more than 200 answers 404 built by Odoo in two days); 30 days of logs show them on the four servers.

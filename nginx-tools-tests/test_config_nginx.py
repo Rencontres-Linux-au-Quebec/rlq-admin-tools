@@ -767,7 +767,7 @@ class FauxBannissements134(unittest.TestCase):
         self.assertGreaterEqual(len(vers_odoo), 8)
         for entete, corps in vers_odoo:
             with self.subTest(location=entete):
-                self.assertRegex(corps, r"(?m)^\s*error_page 502 503 504 = @maintenance;")
+                self.assertRegex(corps, r"(?m)^\s*error_page 502 503 504 (?:= )?@maintenance;")      # "=": older private copy
                 self.assertNotRegex(corps, r"(?m)^\s*error_page[^;\n]*\b400\b")
 
     def test_pages_et_images_legitimes_jamais_refusees(self):
