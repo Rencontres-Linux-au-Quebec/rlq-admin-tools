@@ -2060,8 +2060,59 @@ msgstr " request(s) for sensitive files"
 msgid " autre(s) adresse(s) refusée(s) sans fichier sensible : faux positif possible (10 maximum) :"
 msgstr " other address(es) refused without a sensitive file: possible false positive (10 maximum):"
 
-msgid "   Pour décider d'un bannissement : nginx-log-audit.sh --investigate IP"
-msgstr "   To decide on a ban: nginx-log-audit.sh --investigate IP"
+msgid "   Enquêtes sur toutes les adresses suspectes : à la fin de ce rapport"
+msgstr "   Investigations of all the suspect addresses: at the end of this report"
+
+msgid " ENQUÊTES SUR LES ADRESSES SUSPECTES DE LA SECTION 3"
+msgstr " INVESTIGATIONS OF THE SUSPECT ADDRESSES OF SECTION 3"
+
+msgid " adresse(s) à enquêter ; laissées de côté : "
+msgstr " address(es) to investigate; left out: "
+
+msgid " déjà bannie(s), "
+msgstr " already banned, "
+
+msgid " partagée(s) (Cloudflare)"
+msgstr " shared (Cloudflare)"
+
+msgid "Enquêter maintenant sur ces "
+msgstr "Investigate now these "
+
+msgid " adresse(s) ? [o/N] "
+msgstr " address(es)? [y/N] "
+
+msgid "Aucune enquête. Plus tard : nginx-log-audit.sh "
+msgstr "No investigation. Later: nginx-log-audit.sh "
+
+msgid " (--unban-check, section 3) : score "
+msgstr " (--unban-check, section 3): score "
+
+msgid "Détail d'une adresse : nginx-log-audit.sh --investigate IP"
+msgstr "Detail of an address: nginx-log-audit.sh --investigate IP"
+
+msgid " aucun bannissement recommandé par ces enquêtes"
+msgstr " no ban recommended by these investigations"
+
+msgid " bannissement(s) recommandé(s) : "
+msgstr " ban(s) recommended: "
+
+msgid "Réversible : nginx-log-audit.sh --unban IP. Durée selon l'origine de chaque adresse (hébergeur : "
+msgstr "Reversible: nginx-log-audit.sh --unban IP. Duration by origin of each address (hosting provider: "
+
+msgid " jours)."
+msgstr " days)."
+
+msgid " adresse(s) maintenant ? [o/N] "
+msgstr " address(es) now? [y/N] "
+
+msgid "Aucune adresse bannie."
+msgstr "No address banned."
+
+msgid "Bannies : "
+msgstr "Banned: "
+
+msgid " ; non bannies : "
+msgstr " ; not banned: "
 
 msgid "   [i] adresse partagée : le robot et de vrais visiteurs passent par la même adresse ; nginx refuse déjà ces fichiers"
 msgstr "   [i] shared address: the robot and real visitors come through the same address; nginx already refuses these files"

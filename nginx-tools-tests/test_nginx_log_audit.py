@@ -1248,6 +1248,53 @@ class ChkNginxLogs(EnvTest):
         self.assertNotIn("198.51.100.83", en)
         self.assertIn("198.51.100.80 SUSPECT : 2 request(s) for sensitive files", en)
 
+    def _suspectes(self):
+        """An attacker (30 sensitive files, pages 200), a small suspect, a banned one and a Cloudflare address, all in section 3."""
+        self.mock("iptables", f'F={self.d}/rules; touch $F; case "$1" in -S) echo "-P INPUT ACCEPT"; sed "s/^/-A /" $F;; '
+                              '-C) [[ "$4" == 198.51.100.92 ]] || { shift; grep -qxF -- "$*" $F; };; -I) shift; echo "$*" >> $F;; esac')
+        cdn = os.path.join(os.path.dirname(self.prog), "nginx", "cdn")
+        os.makedirs(cdn, exist_ok=True)
+        with open(os.path.join(cdn, "cloudflare-ips.txt"), "w") as f:
+            f.write("104.16.0.0/12\n")
+        self.attaquant = "11.83.10.20"                                      # hosting provider (reverse name of the mock "host")
+        vues = {self.attaquant: 30, "198.51.100.91": 1, "198.51.100.92": 2, "104.28.219.137": 2}
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            for ip, n in vues.items():
+                f.writelines(f'{ip} - - [26/Oct/2026:09:00:0{k % 10} +0000] "GET /.env.{k} HTTP/1.1" 404 146 "-" "curl/8.5.0" host="www.exemple.org"\n' for k in range(n))
+        self.add(*(acc(ip, "26/Oct/2026", "09:00:01", "/accueil", 200, "curl/8.5.0") for ip in vues))
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_sans_terminal_commande_seulement(self):
+        """2.193: without a terminal, no investigation: the command with every suspect, without the banned nor the shared address."""
+        self._suspectes()
+        _, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt", "--lang", "fr"])
+        self.assertIn("2 adresse(s) à enquêter ; laissées de côté : 1 déjà bannie(s), 1 partagée(s) (Cloudflare)", out, err)
+        self.assertIn(f"Commande : nginx-log-audit.sh prod --investigate {self.attaquant} 198.51.100.91\n", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_enquetees_puis_bannies_sur_demande(self):
+        """2.193 (request of 2026-12-22): one question investigates every suspect of section 3, a second one bans those with the verdict BANNIR."""
+        self._suspectes()
+        texte, envoyees = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"],
+                                       [(b"sur ces 2 adresse(s) ? [o/N]", b"o\n", 0.3), (b"Bannir ces 1 adresse(s) maintenant ? [o/N]", b"o\n", 0.3)])
+        self.assertEqual(envoyees, 2, texte)
+        self.assertRegex(texte, re.escape(self.attaquant) + r"\s+BANNIR\s+[3-7]/7")
+        self.assertNotRegex(texte, r"198\.51\.100\.91\s+BANNIR")
+        self.assertIn("Bannies : 1 ; non bannies : 0", texte)
+        with open(os.path.join(self.d, "rules")) as f:
+            regles = f.read()
+        self.assertIn(self.attaquant, regles)
+        self.assertNotIn("198.51.100.91", regles)
+        _, journal, _ = self.run_cmd(["bash", self.prog, "--ban-history", "--lang", "fr"])
+        self.assertIn("(--unban-check, section 3) : score", journal)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_reponse_non_ne_change_rien(self):
+        self._suspectes()
+        texte, _ = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"], [(b"sur ces 2 adresse(s) ? [o/N]", b"n\n", 0.3)])
+        self.assertIn("Aucune enquête. Plus tard : nginx-log-audit.sh prod --investigate", texte)
+        self.assertNotIn("Bannir ces", texte)
+
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_unban_check_verdicts(self):
         self._bannissements()

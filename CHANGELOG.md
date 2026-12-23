@@ -13311,6 +13311,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.193.20261222.225209 - --unban-check investigates all the suspects of section 3
+
+- Title: at the end of --unban-check, one question starts the investigation of every suspect address of section 3, a second one bans those that deserve it.
+- Reason for the request: --unban-check of 2026-12-22 listed 46 suspects on Odoo DEV and 69 on YunoHost, and only gave the command to type for each one.
+- Changes: new function enqueter_suspectes(), called after revue_controles(): list of ALL the suspects (not only the 10 displayed), without the addresses already banned nor the ranges of Cloudflare; one --investigate for the whole list (logs read once, investigations in parallel); table address, verdict, score, main reason; then one question for the recommended bans, each made by --ban with the score and the reason in the journal. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: "no" by default to both questions; with --no-prompt or without a terminal (cron), nothing is started, the complete command is displayed; --ban checks again the white list, the evidence and the score, and an exception (type BANNIR) is impossible from here; a refused ban is written in gate-refusals.tsv; the firewall is read again after each ban to count the bans really made.
+- Checks performed: new tests (without a terminal, two questions answered yes, answer no); see the pull request.
+- Action required from the user: none, apart from the update of the suite on the servers.
+
 ### 2.192.20261222.221410 - --unban-check: addresses that asked for sensitive files are suspects, even with pages 200
 
 - Title: section 3 of --unban-check separates the suspects (sensitive files requested) from the possible false positives.

@@ -164,7 +164,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.192.20261222.221410"
+readonly SCRIPT_VERSION="2.193.20261222.225209"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -5490,6 +5490,7 @@ fi
 # --- --unban-check : other points to re-check every day (read-only; this program runs them and shows the commands) ------
 # Each check prints [OK], [ATTN] or [FAIL] and the command that shows the same thing by hand. The section can be copied
 # as it is and sent for a review. Arguments: the manual bans examined (may be empty).
+SUSPECTES_IPS=(); SUSPECTES_BANNIES=0; SUSPECTES_PARTAGEES=0
 revue_controles() {
     local -a bans=("$@")
     local ip jails j n_att=0 acces_glob croise x nb
@@ -5541,6 +5542,7 @@ revue_controles() {
         # address refused and served without being banned was never listed here).
         croise=$(NGINX_TOOLS_BATCH_CACHE="" refused_and_served "${fichiers_acces[@]}") || croise=""
         if [[ -n "$croise" ]]; then
+            SUSPECTES_IPS=(); SUSPECTES_BANNIES=0; SUSPECTES_PARTAGEES=0        # 2.193: read by enqueter_suspectes
             local n_susp n_autres n_sens rang=0 etat partagees=0
             n_susp=$(printf '%s\n' "$croise" | awk -F'\t' '$1 > 0 { n++ } END { print n + 0 }')
             n_autres=$(printf '%s\n' "$croise" | awk -F'\t' '$1 == 0 { n++ } END { print n + 0 }')
@@ -5551,6 +5553,9 @@ revue_controles() {
                 [[ -n "$x" ]] || continue
                 rang=$((rang+1))
                 if (( n_sens > 0 )); then
+                    if cdn_cloudflare "$x"; then SUSPECTES_PARTAGEES=$((SUSPECTES_PARTAGEES + 1))
+                    elif ip_already_blocked "$x" > /dev/null; then SUSPECTES_BANNIES=$((SUSPECTES_BANNIES + 1))
+                    else SUSPECTES_IPS+=("$x"); fi
                     (( rang <= 10 )) || continue
                     etat=""
                     if adresse_cdn "$x"; then etat=" ; adresse PARTAGÉE (CDN ou relais) : ne pas bannir"; partagees=1
@@ -5565,7 +5570,7 @@ revue_controles() {
                 echo "       $x, refusées : $(NGINX_TOOLS_BATCH_CACHE="" urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
                 echo "       $x, servies (200) : $(NGINX_TOOLS_BATCH_CACHE="" urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
             done <<< "$croise"
-            if (( n_susp > 0 )); then echo "   Pour décider d'un bannissement : nginx-log-audit.sh --investigate IP"; fi
+            if (( n_susp > 0 )); then echo "   Enquêtes sur toutes les adresses suspectes : à la fin de ce rapport"; fi
             if (( partagees )); then echo "   [i] adresse partagée : le robot et de vrais visiteurs passent par la même adresse ; nginx refuse déjà ces fichiers"; fi
         else
             echo "   ${C_GREEN}[OK]${C_RESET} aucune adresse refusée n'a reçu de page 200"
@@ -5619,6 +5624,59 @@ revue_controles() {
     fi
 }
 
+# enqueter_suspectes (2.193): the investigation of EVERY suspect of section 3 (SUSPECTES_IPS: not only the 10 displayed; the banned addresses and the
+# ranges of Cloudflare are left out), asked once in a terminal. A separate run: its batch reads the logs once for all the addresses. The bans
+# recommended are asked once too; each one goes through --ban (white list, evidence, score). Its input is /dev/null: a refused ban stays refused
+# (the exception "type BANNIR" needs a terminal) and is written in gate-refusals.tsv.
+enqueter_suspectes() {
+    local n=${#SUSPECTES_IPS[@]} resume ip ligne verdict raison score fait=0 echec=0
+    local -a args a_bannir=()
+    local -A pourquoi=()
+    (( n > 0 )) || return 0
+    args=(--investigate "${SUSPECTES_IPS[@]}")
+    [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
+    echo
+    echo "=============================================================="
+    echo " ENQUÊTES SUR LES ADRESSES SUSPECTES DE LA SECTION 3"
+    echo "=============================================================="
+    echo "$n adresse(s) à enquêter ; laissées de côté : $SUSPECTES_BANNIES déjà bannie(s), $SUSPECTES_PARTAGEES partagée(s) (Cloudflare)"
+    if [[ "$NO_PROMPT" == "1" || ! -t 0 || ! -t 1 ]]; then
+        echo "Commande : nginx-log-audit.sh ${args[*]}"
+        return 0
+    fi
+    if ! demander_oui "Enquêter maintenant sur ces $n adresse(s) ? [o/N] "; then
+        echo "Aucune enquête. Plus tard : nginx-log-audit.sh ${args[*]}"
+        return 0
+    fi
+    [[ -n "$APP_FORCE" ]] && args+=(--app "$APP_FORCE")
+    resume=$(mktemp)
+    # the progress lines (error output) stay visible; the full reports are not displayed: one line per address below
+    NGINX_TOOLS_BATCH_CACHE="" INV_RESUME_FILE="$resume" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${args[@]}" --no-prompt > /dev/null || true
+    echo
+    printf '  %-40s %-30s %-6s %s\n' "IP" "Verdict" "Score" "Raison principale"
+    for ip in "${SUSPECTES_IPS[@]}"; do
+        ligne=$(awk -F'|' -v ip="$ip" '$2 == ip { l = $0 } END { print l }' "$resume")
+        IFS='|' read -r _ _ verdict raison _ score <<< "$ligne"
+        [[ "$verdict" == "BANNIR" ]] && { a_bannir+=("$ip"); pourquoi["$ip"]="enquête $(date '+%Y-%m-%d %H:%M') (--unban-check, section 3) : score ${score:-?}/7, $raison"; }
+        printf '  %-40s %-30s %-6s %s\n' "$ip" "${verdict:-(enquête incomplète)}" "${score:-?}/7" "$(printf '%s' "${raison%% ; *}" | cut -c1-90)"
+    done
+    rm -f "$resume" || true
+    echo
+    echo "Détail d'une adresse : nginx-log-audit.sh --investigate IP"
+    n=${#a_bannir[@]}
+    if (( n == 0 )); then echo "${C_GREEN}[OK]${C_RESET} aucun bannissement recommandé par ces enquêtes"; return 0; fi
+    echo "${C_RED}[ATTN]${C_RESET} $n bannissement(s) recommandé(s) : ${a_bannir[*]}"
+    echo "Réversible : nginx-log-audit.sh --unban IP. Durée selon l'origine de chaque adresse (hébergeur : $BAN_DAYS_HOSTING jours)."
+    if ! demander_oui "Bannir ces $n adresse(s) maintenant ? [o/N] "; then echo "Aucune adresse bannie."; return 0; fi
+    for ip in "${a_bannir[@]}"; do
+        progres "Bannissement $((fait + echec + 1))/$n : $ip (nginx-log-audit.sh --ban)"
+        echo "  $ip"
+        relancer_action --ban "$ip" --yes --reason "${pourquoi[$ip]}" < /dev/null
+        if ip_already_blocked "$ip" > /dev/null; then fait=$((fait + 1)); else echec=$((echec + 1)); fi      # relancer_action never fails: look at the firewall
+    done
+    echo "Bannies : $fait ; non bannies : $echec"
+}
+
 # --- --unban-check : reevalue chaque bannissement manuel avec la logique ACTUELLE, sur tout l'historique --------------
 if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
     if [[ "$EUID" -ne 0 ]]; then
@@ -5632,6 +5690,7 @@ if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
     if (( ${#BANS[@]} == 0 )); then
         echo "${C_GREEN}Aucun bannissement manuel en place (iptables INPUT « -s IP -j DROP », ufw « deny from »).${C_RESET}"
         revue_controles
+        enqueter_suspectes
         exit 0
     fi
     echo "${#BANS[@]} bannissements manuels à réévaluer avec la logique actuelle (bannissement justifié seulement"
@@ -5705,6 +5764,7 @@ if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
         echo "=============================================================="
     fi
     revue_controles "${BANS[@]}"
+    enqueter_suspectes
     ENQUETES_PRETES=()
     lot_nettoyer
     [[ -n "$uc_cache_dir" ]] && rm -rf "$uc_cache_dir"
