@@ -28,7 +28,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        python -m pip install flake8 pytest pytest-timeout
+        python -m pip install cryptography flake8 pytest pytest-timeout
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
     - name: Lint with flake8
       run: |
@@ -37,14 +37,12 @@ jobs:
         # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics --exclude=.git,completions --output-file=flake8-report.txt
         tail -n 3 flake8-report.txt || true
-    # Informational for now: the pytest suite is not yet green on the runner.
-    # test_app_log_live.py drives a pseudo-terminal, which blocks on the runner
-    # (the Ctrl-C tests never exit); it is skipped until it is fixed.
+    # The programs are run by root on the servers: without root, about fifty tests failed here only. The runner is thrown away after the job.
+    # test_app_log_live.py drives a pseudo-terminal, which blocks on the runner (the Ctrl-C tests never exit); it is skipped until it is fixed.
     # --timeout stops any other test that blocks after 120 seconds.
-    - name: Test with pytest (informational)
-      continue-on-error: true
+    - name: Test with pytest
       run: |
-        pytest --ignore=nginx-tools-tests/test_app_log_live.py --timeout=120 < /dev/null
+        sudo env "PATH=$PATH" python -m pytest --ignore=nginx-tools-tests/test_app_log_live.py --timeout=120 -p no:cacheprovider < /dev/null
 
   bash:
 
