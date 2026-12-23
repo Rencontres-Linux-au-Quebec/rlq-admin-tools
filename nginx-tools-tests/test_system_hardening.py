@@ -1,6 +1,7 @@
 """system-hardening.sh (1.0) : durcissement du système sur un hôte Proxmox VE 9 (Debian 13), une VM Ubuntu 20.04+ ou Debian 12+, un conteneur LXC
 Debian 12+ — unattended-upgrades (sécurité seulement), auditd (règles rlq-*, pas dans un conteneur), AIDE (exclusions, référence), sommaire quotidien
 (--notify, minuteur), --rollback, --baseline-update. Outils système simulés ; tous les chemins sont dans le dossier du test."""
+import datetime
 import json
 import os
 import re
@@ -838,6 +839,78 @@ esac''')
         self.lancer("--update")
         self.assertFalse(os.path.exists(self.liste))
 
+    def reponse(self, etat="Running", prefs=None, actif="active", active_au_demarrage="enabled", tun="yes", **moi):
+        """What the probe of step 11 prints in a machine that has Tailscale."""
+        soi = {"TailscaleIPs": ["100.70.0.9", "fd7a:115c:a1e0::9"], "DNSName": "srv.x.ts.net.", "Online": True, **moi}
+        statut = {"BackendState": etat, "Self": soi, "Health": soi.pop("Health", [])}
+        return (f"@installed yes\n@active {actif}\n@enabled {active_au_demarrage}\n@tun {tun}\n@status\n{json.dumps(statut, indent=1)}\n\n"
+                f"@prefs\n{json.dumps(prefs or {}, indent=1)}\n\n@end\n")
+
+    def invites_tailscale(self, reponses, noms=None):
+        """pct and qm: {number: answer of the probe}; None: stopped guest. 430 is a virtual machine."""
+        self.mock("python3", f'exec {sys.executable} "$@"')
+        for n, r in reponses.items():
+            self.write(f"ts/{n}", json.dumps({"exitcode": 0, "exited": 1, "out-data": r}) if n == 430 else r or "")
+        etat = {n: "stopped" if r is None else "running" for n, r in reponses.items()}
+        lxc = "".join(f"{n} {etat[n]} lxc{n}\\n" for n in reponses if n != 430)
+        vm = "".join(f"{n} vm{n} {etat[n]} 2048 32.00 77\\n" for n in reponses if n == 430)
+        self.mock("pct", f'case "$1" in list) printf "VMID Status Lock Name\\n{lxc}";; exec) cat {self.d}/ts/$2;; config) echo "dev0: /dev/ttyS0";; esac')
+        self.mock("qm", f'case "$1" in list) printf "VMID NAME STATUS MEM BOOTDISK PID\\n{vm}";; guest) cat {self.d}/ts/$3;; esac')
+
+    def etape_11(self, *args):
+        rc, out, err = self.lancer(*args)
+        return rc, out[out.index("11. Tailscale"):]
+
+    def test_1_28_tailscale_de_chaque_invite(self):
+        """2026-12-22: before giving volunteers access to some servers through Tailscale."""
+        self.machine("debian13", "proxmox")
+        bientot = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=9)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.invites_tailscale({
+            100: None,
+            102: "@installed no\n",
+            103: self.reponse(actif="inactive", etat=""),
+            104: self.reponse(etat="NeedsLogin"),
+            105: self.reponse(Tags=["tag:odoo"]),
+            106: self.reponse(KeyExpiry=bientot, active_au_demarrage="disabled", tun="no", Health=["Some peers $(id) use routes"],
+                              prefs={"ShieldsUp": True, "RouteAll": True, "ExitNodeID": "n1", "AdvertiseRoutes": ["192.168.1.0/24"], "RunSSH": True}),
+            107: self.reponse(KeyExpiry="2026-01-02T03:04:05Z"),
+            108: "",
+            430: self.reponse()})
+        rc, out = self.etape_11()
+        for attendu in ("[ÉCHEC] 103 (lxc103) : service tailscaled arrêté (inactive)", "[ÉCHEC] 104 (lxc104) : installé, mais pas connecté",
+                        "[OK] 105 (lxc105) : en marche : 100.70.0.9 srv.x.ts.net", "[OK] 105 (lxc105) : clé sans expiration", "105 (lxc105) : étiquettes : tag:odoo",
+                        "[ATTN] 106 (lxc106) : ne démarrera pas", "[ATTN] 106 (lxc106) : la clé expire le " + bientot[:10], "106 (lxc106) : refuse toute connexion",
+                        "106 (lxc106) : accepte les routes", "(exit node)", "ouvre d'autres réseaux que ce serveur (192.168.1.0/24)", "106 (lxc106) : SSH de Tailscale actif",
+                        "106 (lxc106) : sans /dev/net/tun", "signalé par Tailscale : Some peers (id) use routes", "[ÉCHEC] 107 (lxc107) : clé expirée le 2026-01-02",
+                        "[ATTN] 108 (lxc108) : aucune réponse", "[OK] 430 (vm430) : en marche", "430 (vm430) : sans étiquette", "102 (lxc102)", "arrêtés, non vérifiés : 100 (lxc100)",
+                        "par défaut elles permettent tout à tous"):
+            self.assertIn(attendu, out)
+        self.assertNotIn("[ATTN] 102", out)                                      # Tailscale is not wanted everywhere
+        self.assertEqual(rc, 1)
+
+    def test_1_28_invites_ou_tailscale_est_attendu(self):
+        self.machine("debian13", "proxmox")
+        self.invites_tailscale({100: None, 102: "@installed no\n", 105: "@installed no\n"})
+        self.write("etc-default-vide/system-hardening.conf", "TAILSCALE_GUESTS=100, 102\n")
+        rc, out = self.etape_11()
+        self.assertIn("[ATTN] 100 (lxc100) : arrêté, alors que TAILSCALE_GUESTS", out)
+        self.assertIn("[ATTN] 102 (lxc102) : Tailscale absent", out)
+        self.assertIn("pct set 102 --dev1 /dev/net/tun ; pct reboot 102", out)     # dev0 is taken
+        self.assertRegex(out, r"sans Tailscale : .*105 \(lxc105\)")
+        self.assertNotIn("par défaut elles permettent", out)
+        self.write("etc-default-vide/system-hardening.conf", "TAILSCALE_GUESTS=yuno;id\n")
+        rc, out, err = self.lancer()
+        self.assertIn("TAILSCALE_GUESTS=yuno;id", err)
+
+    def test_1_28_dans_un_invite_ou_sans_tailscale(self):
+        self.machine("debian13", "lxc")
+        self.mock("python3", f'exec {sys.executable} "$@"')
+        self.mock("pct", "echo should-not-run >&2; exit 1")
+        self.assertIn("[INFO] sans Tailscale : ", self.etape_11()[1])
+        self.mock("tailscale", f"case \"$1\" in status) echo '{json.dumps({'BackendState': 'Running', 'Self': {'TailscaleIPs': ['100.70.0.3'], 'HostName': 'odoo'}})}';; debug) echo '{{}}';; esac")
+        out = self.etape_11()[1]
+        self.assertIn("en marche : 100.70.0.3 odoo", out)
+
     def test_1_25_vpn_fail2ban_refuse_le_fichier(self):
         self.vpn()
         self.machine("debian13", "proxmox")
@@ -875,6 +948,7 @@ esac''')
     def test_pare_feu_jamais_modifie(self):
         texte = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "system-hardening.sh"), encoding="utf-8").read()
         corps = texte[texte.index("firewall_check() {"):texte.index("\ncase \"$MODE\" in")]
+        corps = "\n".join(ligne for ligne in corps.splitlines() if not ligne.lstrip().startswith("echo "))      # a command only shown is not run
         for commande in ("ufw enable\n", "iptables -A", "iptables -I", "pve-firewall start", "pct set", "qm set"):
             self.assertNotIn(commande, corps)
 

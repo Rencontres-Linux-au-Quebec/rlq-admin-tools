@@ -15435,6 +15435,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.28.20261222.192441 - Tailscale checked in each container and virtual machine
+- Title: new step 11: is Tailscale started and well configured on this machine and in each running guest of the Proxmox host?
+- Reason: volunteers will be given access to some servers through Tailscale.
+- Details: `system-hardening.sh`: new functions `ts_probe` (pct exec, qm guest exec), `ts_findings`, `ts_text`, `ts_report`, `ts_install_help`, `tailscale_check`, run by the check and at the end of `--update`; new key `TAILSCALE_GUESTS` (guests that must have Tailscale). Files: `doc/*/19-system-hardening.md` (with an example of access rules), `doc/*/system-hardening.conf.example`, `doc/conf-history/system-hardening.history`, tests.
+- Bugs fixed: none.
+- Safeguards: read only; each guest has 60 seconds; a guest without Tailscale is only mentioned, unless named in `TAILSCALE_GUESTS`; names and messages that come from the network keep plain characters only; the program says that the access rules of Tailscale are not readable from a server.
+- Checks: three new tests in `test_system_hardening.py` with simulated guests (stopped, not connected, expired key, routes, exit node, no answer, virtual machine), ShellCheck. Not run on a real Proxmox host nor with a real Tailscale.
+- Required action: on the Proxmox host, `system-hardening.sh`, then read step 11. Limit the access rules of Tailscale before inviting volunteers.
+
 ### 1.27.20261222.170928 - Tailscale: why a device is not added to the white list
 - Reason: on proxmox1, 1.26 left out 100.81.204.40, the very device that had been banned, among "shared, tagged or of another person" devices, without saying which of these it was.
 - Details: `system-hardening.sh`, step 10: `vpn_devices` gives the exact reason (shared, tagged, expired key, tagged server, another owner), `vpn_reason` says it; one line per device, ready to copy into the white list. A phone that calls itself "localhost" is shown with its name in Tailscale. `vpn_title`: the title comes before the actions of `--update`. File: tests.

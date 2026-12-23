@@ -68,7 +68,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -78,7 +78,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.27.20261222.170928"
+readonly SCRIPT_VERSION="1.28.20261222.192441"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -245,7 +245,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -280,6 +280,9 @@ load_settings() {
         if [[ "$name" =~ ^[a-z_][a-z0-9_.-]*$ ]]; then SUDO_ADMINS+="${SUDO_ADMINS:+ }$name"; else CFG_PROBLEMES+=("SUDO_ADMINS=$name"); fi
     done
     if ! services_from_list "${CFG[DISABLE_SERVICES]:-}"; then CFG_PROBLEMES+=("DISABLE_SERVICES=$SERVICE_BAD"); fi
+    # 1.28: numbers of the containers and virtual machines that must have Tailscale (Proxmox host only)
+    TAILSCALE_GUESTS="${CFG[TAILSCALE_GUESTS]:-}"; TAILSCALE_GUESTS=" ${TAILSCALE_GUESTS//,/ } "
+    if [[ ! "$TAILSCALE_GUESTS" =~ ^[0-9\ ]*$ ]]; then CFG_PROBLEMES+=("TAILSCALE_GUESTS=${CFG[TAILSCALE_GUESTS]}"); TAILSCALE_GUESTS=" "; fi
     SUDO_ADMIN_MIN="${CFG[SUDO_ADMIN_MINUTES]:-15}"
     if [[ ! "$SUDO_ADMIN_MIN" =~ ^[1-9][0-9]?$ ]] || (( SUDO_ADMIN_MIN > 60 )); then CFG_PROBLEMES+=("SUDO_ADMIN_MINUTES=$SUDO_ADMIN_MIN"); SUDO_ADMIN_MIN=15; fi
 }
@@ -2421,6 +2424,189 @@ vpn_list_rollback() {
     return "$changed"
 }
 
+# ------------------------------------------------------------------------------------------------------------------------
+# 11. Tailscale of this machine and, on the Proxmox host, of each running container and virtual machine (1.28). Check only, nothing is changed.
+#   Asked before giving volunteers access to some servers through Tailscale: is it started, at the boot too, connected, with a key that does not
+#   expire soon, and without an option that opens more than this server (routes, exit node)?
+#   Tailscale lets everything in through tailscale0, before the firewall of the machine (chain ts-input): only its access rules, which are
+#   not readable from here, decide who reaches which port.
+# ------------------------------------------------------------------------------------------------------------------------
+# shellcheck disable=SC2016  # expanded by the shell of the machine that is asked
+TS_PROBE='if ! command -v tailscale >/dev/null 2>&1; then echo "@installed no"; exit 0; fi
+echo "@installed yes"
+echo "@active $(systemctl is-active tailscaled 2>/dev/null)"
+echo "@enabled $(systemctl is-enabled tailscaled 2>/dev/null)"
+if [ -c /dev/net/tun ]; then echo "@tun yes"; else echo "@tun no"; fi
+echo "@status"; timeout --foreground 15 tailscale status --json --peers=false 2>/dev/null
+echo; echo "@prefs"; timeout --foreground 15 tailscale debug prefs 2>/dev/null
+echo; echo "@end"'
+TS_RUNNING=0
+
+# ts_probe KIND ID: the answers of TS_PROBE on this machine (local), in a container (pct) or in a virtual machine (qm: guest agent). Empty: no answer.
+ts_probe() {
+    case "$1" in
+        local) sh -c "$TS_PROBE" </dev/null 2>/dev/null || true ;;
+        pct) timeout --foreground 60 pct exec "$2" -- sh -c "$TS_PROBE" </dev/null 2>/dev/null || true ;;
+        qm) timeout --foreground 60 qm guest exec "$2" --timeout 45 -- sh -c "$TS_PROBE" </dev/null 2>/dev/null \
+                | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("out-data") or "")' 2>/dev/null || true ;;
+    esac
+}
+
+# ts_findings: reads the answers of TS_PROBE, prints one "LEVEL KEY VALUE" a line; ts_text says each KEY. The texts chosen by a device or by the
+# network (names, health) keep plain characters only.
+ts_findings() {
+    python3 -I -c '
+import datetime, json, re, sys
+val, part = {}, {"status": [], "prefs": []}
+cur = None
+for line in sys.stdin.read().splitlines():
+    if line.startswith("@"):
+        key, _, value = line[1:].partition(" ")
+        cur = key if key in part else None
+        val[key] = value.strip()
+    elif cur:
+        part[cur].append(line)
+def load(name):
+    try:
+        data = json.loads("\n".join(part[name]))
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+def plain(text, size=160):
+    return re.sub(r"[^\w .,:;/@()+-]", "", str(text).replace("\n", " "))[:size]
+def say(level, key, value=""):
+    print(level, key, value)
+if "installed" not in val:
+    say("warn", "noanswer"); sys.exit(0)
+status, prefs = load("status"), load("prefs")
+me, state = status.get("Self") or {}, status.get("BackendState") or ""
+if val.get("active") in ("inactive", "failed", "deactivating", "activating"):
+    say("fail", "stopped", val["active"])
+elif not state: say("warn", "unreadable")
+elif state == "NeedsLogin": say("fail", "login")
+elif state == "NeedsMachineAuth": say("fail", "approve")
+elif state == "Stopped": say("fail", "down")
+elif state != "Running": say("warn", "state", plain(state))
+else:
+    ips = [i for i in me.get("TailscaleIPs") or [] if re.fullmatch(r"[0-9.]+", str(i))]
+    name = str(me.get("DNSName") or me.get("HostName") or "").rstrip(".")
+    say("ok", "running", plain(" ".join(ips[:1] + [name])))
+    if me.get("Online") is False: say("warn", "offline")
+if val.get("enabled") in ("disabled", "masked"): say("warn", "boot")
+if state == "Running":
+    end = str(me.get("KeyExpiry") or "")
+    try:
+        end = datetime.datetime.strptime(end[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        end = None
+    if end is None or end.year < 2000: say("ok", "noexpiry")
+    else:
+        days = (end - datetime.datetime.now(datetime.timezone.utc)).days
+        say("fail" if days < 0 else "warn" if days <= 30 else "info", "expired" if days < 0 else "expires", "%s (%d)" % (end.date(), days))
+    tags = [plain(t, 40) for t in me.get("Tags") or []]
+    say("info", "tags" if tags else "notag", ", ".join(tags))
+    if val.get("tun") == "no": say("warn", "userspace")
+    if prefs.get("ShieldsUp"): say("warn", "shields")
+    if prefs.get("RouteAll"): say("warn", "routes")
+    if prefs.get("ExitNodeID") or prefs.get("ExitNodeIP"): say("warn", "exitnode")
+    if prefs.get("AdvertiseRoutes"): say("warn", "advertise", plain(", ".join(map(str, prefs["AdvertiseRoutes"]))))
+    if prefs.get("RunSSH"): say("info", "ssh")
+    for text in (status.get("Health") or [])[:3]: say("warn", "health", plain(text))
+' 2>/dev/null || true
+}
+
+# ts_text KEY VALUE: the sentence of a finding.
+ts_text() {
+    case "$1" in
+        noanswer) t "aucune réponse : Tailscale non vérifié (agent QEMU absent, ou machine bloquée)" "no answer: Tailscale not checked (QEMU agent missing, or machine stuck)" ;;
+        stopped) t "service tailscaled arrêté ($2) : systemctl enable --now tailscaled" "service tailscaled stopped ($2): systemctl enable --now tailscaled" ;;
+        unreadable) t "installé, mais état illisible : tailscale status" "installed, but state not readable: tailscale status" ;;
+        login) t "installé, mais pas connecté au réseau : tailscale up" "installed, but not connected to the network: tailscale up" ;;
+        approve) t "en attente d'approbation : https://login.tailscale.com/admin/machines" "waiting for approval: https://login.tailscale.com/admin/machines" ;;
+        down) t "désactivé (tailscale down) : tailscale up" "turned off (tailscale down): tailscale up" ;;
+        state) t "état inattendu : $2" "unexpected state: $2" ;;
+        running) t "en marche : $2" "running: $2" ;;
+        offline) t "ne joint pas le serveur de coordination de Tailscale" "cannot reach the coordination server of Tailscale" ;;
+        boot) t "ne démarrera pas avec la machine : systemctl enable tailscaled" "will not start with the machine: systemctl enable tailscaled" ;;
+        noexpiry) t "clé sans expiration" "key without an expiry" ;;
+        expired) t "clé expirée le ${2% (*} : tailscale up --force-reauth" "key expired on ${2% (*}: tailscale up --force-reauth" ;;
+        expires) t "la clé expire le ${2% (*} : l'accès sera alors coupé ; pour un serveur, désactiver l'expiration dans https://login.tailscale.com/admin/machines" \
+            "the key expires on ${2% (*}: the access will then stop; for a server, turn the expiry off in https://login.tailscale.com/admin/machines" ;;
+        tags) t "étiquettes : $2" "tags: $2" ;;
+        notag) t "sans étiquette : elle appartient au compte d'une personne ; une étiquette (tag:odoo...) permet de donner l'accès par groupe de bénévoles" \
+            "no tag: it belongs to the account of a person; a tag (tag:odoo...) lets you give access by group of volunteers" ;;
+        userspace) t "sans /dev/net/tun : Tailscale fonctionne en mode utilisateur, sans interface tailscale0" "without /dev/net/tun: Tailscale works in user mode, without the interface tailscale0" ;;
+        shields) t "refuse toute connexion entrante (shields-up) : personne ne peut joindre ce serveur ; tailscale set --shields-up=false" \
+            "refuses every incoming connection (shields-up): nobody can reach this server; tailscale set --shields-up=false" ;;
+        routes) t "accepte les routes des autres machines, inutile sur un serveur : tailscale set --accept-routes=false" "accepts the routes of the other machines, not needed on a server: tailscale set --accept-routes=false" ;;
+        exitnode) t "tout son trafic sort par une autre machine (exit node) : tailscale set --exit-node=" "all its traffic leaves through another machine (exit node): tailscale set --exit-node=" ;;
+        advertise) t "ouvre d'autres réseaux que ce serveur ($2) : à garder seulement si c'est voulu" "opens other networks than this server ($2): keep it only if you want it" ;;
+        ssh) t "SSH de Tailscale actif : les comptes permis sont dans ses règles d'accès, pas dans sshd_config" "SSH of Tailscale active: the accounts allowed are in its access rules, not in sshd_config" ;;
+        health) t "signalé par Tailscale : $2" "reported by Tailscale: $2" ;;
+        *) printf '%s' "$1 $2" ;;
+    esac
+}
+
+# ts_report NAME ANSWERS: the findings of one machine. Returns 1 when Tailscale is not installed there (nothing is printed).
+ts_report() {
+    local level key value findings
+    if [[ "$2" == "@installed no"* ]]; then return 1; fi
+    findings="$(ts_findings <<<"$2")"
+    if [[ -z "$findings" ]]; then findings="warn unreadable"; fi
+    while read -r level key value; do
+        if [[ "$key" == running ]]; then TS_RUNNING=$((TS_RUNNING + 1)); fi
+        value="$1 : $(ts_text "$key" "$value")"
+        case "$level" in ok) pass "$value" ;; warn) warn "$value" ;; fail) fail "$value" ;; *) info "$value" ;; esac
+    done <<<"$findings"
+    return 0
+}
+
+# ts_install_help KIND ID: the commands to add Tailscale to a guest. An unprivileged container first needs the device /dev/net/tun.
+ts_install_help() {
+    local config n=0
+    if [[ "$1" == pct ]]; then
+        config="$(pct config "$2" 2>/dev/null || true)"
+        if ! grep_q -F /dev/net/tun <<<"$config"; then
+            while grep_q "^dev$n:" <<<"$config"; do n=$((n + 1)); done
+            echo "         pct set $2 --dev$n /dev/net/tun ; pct reboot $2"
+        fi
+    fi
+    echo "         $(t "dans la machine : curl -fsSL https://tailscale.com/install.sh | sh ; tailscale up" "in the machine: curl -fsSL https://tailscale.com/install.sh | sh ; tailscale up")"
+}
+
+tailscale_check() {
+    local tool id state name label absent="" stopped=""
+    title "11. $(t "Tailscale : service et configuration" "Tailscale: service and configuration")"
+    if ! have python3; then warn "$(t "python3 introuvable : Tailscale non vérifié" "python3 not found: Tailscale not checked")"; return 0; fi
+    label="$(uname -n)"
+    if ! ts_report "$label" "$(ts_probe local)"; then absent="$label"; fi
+    if [[ "$MACHINE" == proxmox ]] && ! is_root; then
+        info "$(t "conteneurs et machines virtuelles non vérifiés sans root" "containers and virtual machines not checked without root")"
+    elif [[ "$MACHINE" == proxmox ]]; then
+        for tool in pct qm; do
+            have "$tool" || continue
+            while read -r id state name; do
+                label="$id ($name)"
+                if [[ "$state" != running ]]; then
+                    if [[ "$TAILSCALE_GUESTS" == *" $id "* ]]; then warn "$label : $(t "arrêté, alors que TAILSCALE_GUESTS le demande" "stopped, while TAILSCALE_GUESTS asks for it")"
+                    else stopped+="${stopped:+, }$label"; fi
+                elif ! ts_report "$label" "$(ts_probe "$tool" "$id")"; then
+                    if [[ "$TAILSCALE_GUESTS" == *" $id "* ]]; then
+                        warn "$label : $(t "Tailscale absent, alors que TAILSCALE_GUESTS le demande" "Tailscale missing, while TAILSCALE_GUESTS asks for it")"
+                        ts_install_help "$tool" "$id"
+                    else absent+="${absent:+, }$label"; fi
+                fi
+            done < <("$tool" list 2>/dev/null | awk -v q="$tool" 'NR > 1 && $1 ~ /^[0-9]+$/ {if (q == "qm") print $1, $3, $2; else print $1, $2, $NF}')
+        done
+    fi
+    if [[ -n "$absent" ]]; then info "$(t "sans Tailscale :" "without Tailscale:") $absent"; fi
+    if [[ -n "$stopped" ]]; then info "$(t "arrêtés, non vérifiés :" "stopped, not checked:") $stopped"; fi
+    if (( TS_RUNNING > 0 )); then
+        info "$(t "le pare-feu de la machine ne filtre pas ce qui arrive par Tailscale : seules les règles d'accès de Tailscale décident qui joint quel port, et par défaut elles permettent tout à tous. À limiter avant d'inviter des bénévoles : https://login.tailscale.com/admin/acls" \
+            "the firewall of the machine does not filter what comes through Tailscale: only the access rules of Tailscale decide who reaches which port, and by default they allow everything to everyone. Limit them before inviting volunteers: https://login.tailscale.com/admin/acls")"
+    fi
+}
+
 # services_rollback: the units of DISABLED_LIST enabled and started again, the block of --pcp-local removed; true when something changed.
 services_rollback() {
     local unit name f changed=1
@@ -2444,10 +2630,10 @@ services_rollback() {
 case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply ;;
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check ;;
     rollback) rollback ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check ;;
 esac
 
 echo

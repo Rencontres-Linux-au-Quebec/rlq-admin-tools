@@ -19,6 +19,8 @@
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #SUDO_ADMINS=                   # accounts with full root (--sudo-roles), separated by spaces; password asked, then kept SUDO_ADMIN_MINUTES; option --sudo-admins NAMES (commas or spaces)
 #SUDO_ADMIN_MINUTES=15          # minutes without asking these accounts for the password again (1 to 60)
+# Numbers of the containers and virtual machines that must have Tailscale, separated by commas (Proxmox host; empty: its absence is only mentioned)
+#TAILSCALE_GUESTS=
 #TAILSCALE_WHITE_LIST=yes       # yes: on a machine that has Tailscale, --update adds the address of each of your devices to the white list (never banned; access to the DEV and LAB sites); no: nothing
 #THEME=0
 #UNATTENDED_UPGRADES=yes        # security updates applied every day (unattended-upgrades, security only)

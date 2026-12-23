@@ -54,6 +54,31 @@ Sans nginx (hôte Proxmox), `--update` donne aussi toute la liste blanche à fai
 
 La liste blanche ouvre aussi les sites DEV et LAB à ces appareils. Un appareil perdu ou retiré de Tailscale est à effacer de la liste à la main. `TAILSCALE_WHITE_LIST=no` pour ne rien ajouter.
 
+## Tailscale de chaque conteneur et machine virtuelle (1.28)
+
+L'étape 11 vérifie Tailscale sur la machine et, lancée en root sur l'hôte Proxmox, dans chaque conteneur et machine virtuelle en marche (`pct exec`, agent QEMU). Elle ne change rien.
+
+- **`[ÉCHEC]`** : service arrêté, machine pas connectée ou pas approuvée, clé expirée.
+- **`[ATTN]`** : pas de démarrage avec la machine, clé qui expire dans 30 jours ou moins, connexions entrantes refusées (`shields-up`), routes acceptées ou annoncées, trafic qui sort par une autre machine, avertissements de Tailscale.
+- **`[INFO]`** : étiquettes, SSH de Tailscale, machines sans Tailscale ou arrêtées.
+
+`TAILSCALE_GUESTS=102,105` nomme les machines qui doivent l'avoir : son absence devient un `[ATTN]`, avec les commandes d'installation.
+
+**Avant d'inviter des bénévoles** : le pare-feu de la machine laisse passer tout ce qui arrive par Tailscale. Seules les règles d'accès de Tailscale décident qui joint quel port, et la règle de départ permet tout à tous. Le programme ne peut pas les lire. Donner une étiquette à chaque serveur, un groupe aux bénévoles, puis remplacer la règle de départ, par exemple :
+
+```json
+{
+  "groups": {"group:admins": ["admin@example.com"], "group:odoo": ["alice@example.com"]},
+  "tagOwners": {"tag:odoo-dev": ["group:admins"]},
+  "grants": [
+    {"src": ["group:admins"], "dst": ["*"], "ip": ["*"]},
+    {"src": ["group:odoo"], "dst": ["tag:odoo-dev"], "ip": ["tcp:22", "tcp:443"]}
+  ]
+}
+```
+
+Mettre le vrai port SSH du serveur à la place de 22. Un serveur étiqueté n'a plus de propriétaire : l'étape 10 ne peut alors plus reconnaître vos appareils, à écrire vous-même dans la liste blanche.
+
 ## Options avancées (root ou rôle sudo)
 
 ```bash
