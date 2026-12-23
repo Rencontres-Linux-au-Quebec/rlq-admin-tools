@@ -27,6 +27,8 @@ for s in "$w/lxc/105-odoo/snapshot" "$w/host/snapshot"; do
     echo long > "$s/journal-ssh.txt"
     [[ -z "$FAKE_PROGRAMS" ]] || cp "$FAKE_PROGRAMS" "$s/programs.txt"
     [[ -z "$FAKE_JOURNAL" ]] || cp "$FAKE_JOURNAL" "$s/journal-programs.txt"
+    [[ -z "$FAKE_DOCKER" ]] || printf '%s\n' "$FAKE_DOCKER" > "$s/docker.txt"
+    [[ -z "$FAKE_CHKROOTKIT" ]] || printf '%s\n' "$FAKE_CHKROOTKIT" > "$s/chkrootkit.txt"
     [[ -z "$FAKE_CRON" ]] || echo "$FAKE_CRON" > "$s/crontabs.txt"
 done
 [[ -z "$FAKE_REPORT" ]] || { mkdir -p "$w/lxc/105-odoo/var/log/web-monitor"; cp "$FAKE_REPORT" "$w/lxc/105-odoo/var/log/web-monitor/run.log"; }
@@ -49,7 +51,7 @@ class CollectDailyToSend(EnvTest):
         os.makedirs(self.path("tools"))
         self.env.update(COLLECT_DAILY_COLLECTOR=self.write("collector.sh", COLLECTOR), COLLECT_DAILY_TOOLS=self.path("tools"), COLLECT_DAILY_AUDIT_REPORTS=self.path("audit"),
                         PVE_TOOLS_PVE_DIR=self.path("pve"), NGINX_TOOLS_VAR_ROOT=self.path("var"), NGINX_TOOLS_SYSTEMD_DIR=self.path("systemd"),
-                        NGINX_TOOLS_ETC_DEFAULT=self.path("etc"), HOME=self.d, FAKE_LOG=self.path("log"), FAKE_ACCOUNTS="", FAKE_PORTS="", FAKE_NO_VM="", FAKE_PROGRAMS="", FAKE_CRON="", FAKE_JOURNAL="", FAKE_REPORT="", SUDO_USER="",
+                        NGINX_TOOLS_ETC_DEFAULT=self.path("etc"), HOME=self.d, FAKE_LOG=self.path("log"), FAKE_ACCOUNTS="", FAKE_PORTS="", FAKE_NO_VM="", FAKE_PROGRAMS="", FAKE_CRON="", FAKE_JOURNAL="", FAKE_REPORT="", FAKE_DOCKER="", FAKE_CHKROOTKIT="", SUDO_USER="",
                         NO_COLOR="1", NGINX_TOOLS_INSTALL="no")
 
     def lancer(self, *args):
@@ -110,6 +112,45 @@ class CollectDailyToSend(EnvTest):
         self.assertEqual(self.lancer()[0], 0)
         changes = self.dernier()[1]["changes.txt"].decode()
         self.assertIn("== 105-odoo / firewall\n- ipv4 filter: :INPUT DROP\n+ ipv4 filter: :INPUT ACCEPT", changes)
+
+    def changes(self):
+        self.assertEqual(self.lancer()[0], 0)
+        return self.dernier()[1]["changes.txt"].decode()
+
+    def test_docker_container_stopped(self):
+        """1.7: bbb3-30, 2026-12-22: Keycloak stopped, changes.txt said nothing."""
+        self.env["FAKE_DOCKER"] = "keycloak quay.io/keycloak:26.0 Up 16 hours 8080/tcp\nredis redis:6.2 Up 16 hours (healthy) 6379/tcp"
+        self.changes()
+        self.env["FAKE_DOCKER"] = "keycloak quay.io/keycloak:26.0 Up 2 days 8080/tcp\nredis redis:6.2 Up About a minute (health: starting) 6379/tcp"
+        self.assertIn("No change.", self.changes())                              # another duration only
+        self.env["FAKE_DOCKER"] = "keycloak quay.io/keycloak:26.0 Exited (2) 8 hours ago \nredis redis:6.2 Up 2 days (unhealthy) 6379/tcp"
+        changes = self.changes()
+        self.assertIn("== 105-odoo / docker\n- keycloak quay.io/keycloak:26.0 Up\n", changes)
+        self.assertIn("+ keycloak quay.io/keycloak:26.0 Exited (2)\n", changes)
+        self.assertIn("+ redis redis:6.2 Up (unhealthy)\n", changes)
+
+    def test_docker_state_of_an_older_version(self):
+        """1.7: the state kept by version 1.6 has no status: no false change on the first run, a real one is still shown."""
+        self.env["FAKE_DOCKER"] = "keycloak quay.io/keycloak:26.0 Exited (2) 8 hours ago \nredis redis:6.2 Up 2 days 6379/tcp"
+        self.changes()
+        for ancien, attendu in (("keycloak quay.io/keycloak:26.0\nredis redis:6.2\n", "No change."), ("redis redis:6.2\n", "+ keycloak quay.io/keycloak:26.0\n")):
+            for f in glob.glob(os.path.join(self.d, "var", "collect-daily-to-send", "previous", "*", "docker.txt")):
+                with open(f, "w", encoding="utf-8") as g:
+                    g.write(ancien)
+            self.assertIn(attendu, self.changes())
+        self.assertIn("No change.", self.changes())
+
+    def test_chkrootkit_new_finding(self):
+        """1.7: the output of chkrootkit is in the file; changes.txt shows a new finding, not a session nor a process number."""
+        sortie = "== difference with log.expected of 2026-12-%s 00:00\n> x\n== log.today of 2026-12-%s 00:00\neth0: PACKET SNIFFER(dhclient[%s])\nYou have     %s process hidden for ps command\n! root %s pts/0 bash"
+        self.env["FAKE_CHKROOTKIT"] = sortie % (1, 22, 100, 1, 100)
+        self.changes()
+        self.env["FAKE_CHKROOTKIT"] = sortie % (2, 23, 200, 3, 200)
+        self.assertIn("No change.", self.changes())
+        self.env["FAKE_CHKROOTKIT"] += "\nChecking `ls'... INFECTED"
+        self.assertIn("== 105-odoo / chkrootkit\n+ Checking `ls'... INFECTED\n", self.changes())
+        self.assertIn(b"integrity.txt", self.dernier()[1]["README.txt"])
+        self.assertIn(b"INFECTED", self.dernier()[1]["state/105-odoo/chkrootkit.txt"])
 
     def test_failed_collection_still_gives_a_file(self):
         self.env["FAKE_CODE"] = "1"

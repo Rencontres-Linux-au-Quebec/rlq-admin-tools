@@ -2854,6 +2854,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.58.20261223.143704 - New differences of AIDE, in the state of each machine
+
+- Title: integrity.txt in the snapshot of each machine.
+- Reason for the request: add the differences of the files that AIDE finds every day. The raw reports were already in the archives, but they repeat tens of thousands of lines.
+- Changes: SCRIPT_INSTANTANE runs "system-hardening.sh --integrity-report" (1.30 or later, read-only) of the machine and keeps its output.
+- Bugs fixed: none.
+- Safeguards and edge cases: no file without AIDE, or with an older system-hardening.sh; 5 minutes at most, low priority.
+- Checks performed: a new test, ShellCheck. Not run on a real host.
+- Action required: system-hardening.sh 1.30 on each machine.
+
+### 1.57.20261223.131320 - What chkrootkit found, in the state of each machine
+
+- Title: chkrootkit.txt in the snapshot of each machine: difference with the expected output, then the output of the day.
+- Reason for the request: on 2026-12-23 chkrootkit sent an alert on yuno and odoo-dev; its content is only in a mail to root, and its timer ends with code 0. The collection could not say what was found.
+- Changes: SCRIPT_INSTANTANE reads /var/log/chkrootkit/log.today and log.expected and writes snapshot/chkrootkit.txt. Without log.expected, the file says so: in that case chkrootkit sends its whole output every day.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only; no file when chkrootkit is absent or never ran; the rows of chkutmp keep the name of the command without its arguments, which may hold a password; 400 lines of difference and 1000 lines of output at most.
+- Checks performed: a new test in test_collect_all_advise.py (56 tests, OK), ShellCheck. Not run on a real host, nor with a real chkrootkit.
+- Action required: none on the guests: the script of the snapshot is sent by the host.
+
 ### 1.56.20261222.193126 - Timers with their definitions, Proxmox kernel in the security updates
 
 - Title: timers.txt in the state of each machine; a pending Proxmox kernel is reported; the log of the tests is no difference.
@@ -7006,6 +7026,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.8.20261223.143704 - New differences of AIDE in state/MACHINE/integrity.txt
+
+- Title: README.txt and documentation: integrity.txt.
+- Reason for the request: see collect-all-advise.sh 1.58.
+- Changes: README.txt of the file, doc 34 (fr, en). The file is not compared in changes.txt: it already holds only what is new.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: ShellCheck, a new assertion in test_collect_daily_to_send.py.
+- Action required: none.
+
+### 1.7.20261223.131320 - Docker containers that stop, and new findings of chkrootkit, in changes.txt
+
+- Title: changes.txt shows the state of the Docker containers and the new lines of chkrootkit.
+- Reason for the request: Keycloak was stopped on bbb3-30 on 2026-12-22 and changes.txt did not say it; the alerts of chkrootkit were unknown.
+- Changes: normaliser() keeps the state of a container (Up, Exited (2), Restarting (1), unhealthy, Paused) and reads chkrootkit.txt (collect-all-advise.sh 1.57); changements(); README.txt of the file; doc 34 (fr, en).
+- Bugs fixed: symptom: a stopped container is no change. Diagnosis: only its name and its image were compared. Fix: its state too, without its duration.
+- Safeguards and edge cases: on the first run after the update, the state kept by version 1.6 has no status: only names and images are compared, once, so that no container looks changed. Process numbers, counts and sessions of chkrootkit are left out. A machine without a previous chkrootkit.txt is compared from the second run on.
+- Checks performed: three new tests; the changed functions run on five cases, one with the real docker.txt of 2026-12-23; ShellCheck. Not run on a real host.
+- Action required: none.
 
 ### 1.6.20261222.193125 - Why a timer or a program failed
 

@@ -27,9 +27,9 @@ The `.tar` is not compressed into a `.tar.xz`: the archives inside already are. 
 | `programs/` | complete output of the programs run before the collection |
 | `errors/` | detail of each timer that did not end with code 0: its report, then its journal |
 | `MANIFEST.txt` | period, versions, **what is missing**, size and SHA-256 of each file |
-| `changes.txt` | what changed since the previous file: accounts, open ports, firewall, SSH, certificates, addresses, Docker (without the bans) |
+| `changes.txt` | what changed since the previous file: accounts, open ports, firewall, SSH, certificates, addresses, Docker containers (image and state: running, stopped with its code), result of chkrootkit (without the bans) |
 | `host/` | overview of `pve-watch.py`, health of the disks, storages, warnings of the journal, configuration of Proxmox (passwords and tokens masked) |
-| `state/MACHINE/` | firewall, ports, accounts, certificates, disks and timers (`timers.txt`) of each machine |
+| `state/MACHINE/` | firewall, ports, accounts, certificates, disks, timers (`timers.txt`) result of chkrootkit (`chkrootkit.txt`) and new file changes seen by AIDE (`integrity.txt`, with `system-hardening.sh` 1.30) of each machine |
 | `archives/` | reports, raw logs of the last `LOG_DAYS` days, SQL injection evidence |
 | `collection.txt` | what `collect-all-advise.sh` displayed |
 
