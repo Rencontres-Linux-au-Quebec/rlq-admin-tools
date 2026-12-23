@@ -2066,6 +2066,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.15.20261222.200226 - Runs without the HOME variable (systemd timer)
+
+- Title: Runs without the HOME variable (systemd timer).
+- Reason: request of 2026-12-22 (same defect as nginx-log-audit.sh), found by reading the programs.
+- Changes: HOME is taken from the account (getent), otherwise /root, before its first use.
+- Bugs fixed: symptom: none seen on the servers. Diagnosis: a systemd service has no HOME variable; under "set -u", $HOME stopped the reading of the configuration. Fix: HOME is always set.
+- Safeguards and edge cases: a HOME already set is never changed.
+- Checks: test_sans_home.py; ShellCheck.
+- Action required: none.
+
 ### 1.14.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -9232,6 +9242,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-backup.sh
 
+### 1.44.20261222.200226 - Runs without the HOME variable (systemd timer)
+
+- Title: Runs without the HOME variable (systemd timer).
+- Reason: request of 2026-12-22 (same defect as nginx-log-audit.sh), found in the journal of odoo18 at 02:30.
+- Changes: HOME is taken from the account (getent), otherwise /root, before its first use.
+- Bugs fixed: symptom: "HOME: unbound variable" in the journal of the nightly backup. Diagnosis: a systemd service has no HOME variable; under "set -u", $HOME stopped filestore_de(); find_filestore() then found the folder, so the backup was complete and verified. Fix: HOME is always set.
+- Safeguards and edge cases: a HOME already set is never changed.
+- Checks: test_sans_home.py; ShellCheck.
+- Action required: none.
+
 ### 1.43.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -10467,6 +10487,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.182.20261222.200226 - The cause of a failed ban check is shown
+
+- Title: The cause of a failed ban check is shown.
+- Reason: request of 2026-12-22: the hourly report said "check or repair failed (code 1)" for the bans of odoo18 and odoo-dev, while the same command run by hand answered code 0.
+- Changes: verifier_bans_effectifs reads the error output of nginx-log-audit.sh and adds the last error line to the [FAIL].
+- Bugs fixed: symptom: the [FAIL] gave only the exit code. Diagnosis: the error output was sent to /dev/null. Fix: it is read, and the cause is added.
+- Safeguards and edge cases: one line, 200 characters at most, without colors; nothing added when no error line is found.
+- Checks: test_sans_home.py, test_nginx_hardening_bans_effectifs.py; ShellCheck.
+- Action required: none.
 
 ### 2.181.20261222.150633 - FIREWALL_TOOL: the firewall is a fact of the profile, not a guess
 - Title: fIREWALL_TOOL: the firewall is a fact of the profile, not a guess.
@@ -13271,6 +13301,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.190.20261222.200226 - Runs without the HOME variable (systemd timers)
+
+- Title: Runs without the HOME variable (systemd timers).
+- Reason: request of 2026-12-22: the hourly report said "check or repair failed (code 1)" for the bans of odoo18 and odoo-dev, while the same command run by hand answered code 0.
+- Changes: HOME is taken from the account (getent), otherwise /root, before its first use.
+- Bugs fixed: symptom: --repair-bans exited with code 1 when run by web-monitor.timer. Diagnosis: a systemd service has no HOME variable; under "set -u", $HOME stopped the program at the migration of the state directory. Fix: HOME is always set. The bans themselves were right.
+- Safeguards and edge cases: a HOME already set is never changed; without HOME, the state directory is the same as in a terminal (/root/.local/state/nginx-log-audit).
+- Checks: test_sans_home.py (new); reproduced with env -u HOME before the change (code 1), code 0 after; ShellCheck.
+- Action required: none.
 
 ### 2.189.20261222.153744 - ASP.NET code injection recognized, different URLs counted, readable date of the burst
 

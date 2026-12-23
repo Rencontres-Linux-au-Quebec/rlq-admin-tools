@@ -72,8 +72,10 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise remain reachable.)
 export PATH
+# 1.44: a systemd service (timer) starts without HOME; under "set -u" the first use of $HOME stopped the program or one of its functions.
+if [[ -z "${HOME:-}" ]]; then HOME=$(getent passwd "$EUID" 2>/dev/null | cut -d: -f6) || true; export HOME="${HOME:-/root}"; fi
 
-readonly SCRIPT_VERSION="1.43.20261221.225221"
+readonly SCRIPT_VERSION="1.44.20261222.200226"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH

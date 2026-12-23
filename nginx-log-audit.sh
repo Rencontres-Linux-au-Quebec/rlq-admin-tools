@@ -136,6 +136,8 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: /usr/sbin/ufw & co would otherwise stay reachable.)
 export PATH
+# 2.190: a systemd service (timer) starts without HOME; under "set -u" the first use of $HOME stopped the program or one of its functions.
+if [[ -z "${HOME:-}" ]]; then HOME=$(getent passwd "$EUID" 2>/dev/null | cut -d: -f6) || true; export HOME="${HOME:-/root}"; fi
 # 2.184: shell commands in the URL (botnets Mozi, Mirai: "/shell?cd+/tmp;rm+-rf+*;wget+http://...", "/setup.cgi?...;wget+http://...") were not
 # counted as attacks. Defined here, before --evidence, which reads it; never empty (an empty pattern matches every line).
 readonly SENSITIVE_CMD='(wget|curl|tftp|busybox)(\+|%20)+(https?:|-)|[;|`](cd|rm|sh|chmod|wget|curl)(\+|%20)|/shell\?'
@@ -160,7 +162,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.189.20261222.153744"
+readonly SCRIPT_VERSION="2.190.20261222.200226"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
