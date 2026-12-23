@@ -1,0 +1,16 @@
+[package]
+name = "nginx-log-scan"
+version = "1.0.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Reads the nginx logs once, in parallel, for the investigations of nginx-log-audit.sh"
+
+# No dependency on purpose: nothing is downloaded to build a program that root runs.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -97,7 +97,7 @@ class UnbanCheckLot(unittest.TestCase):
             code = (
                 'progres() { :; }; progres_detail() { :; }; progres_point() { :; }; progres_fin_points() { :; }\n'
                 'taille_lisible() { echo 1K; }; lire_journal() { zcat -f -- "$1"; }\n'
-                + fonction(s, "merge_all_rotations")
+                + fonction(s, "journal_rotations") + fonction(s, "merge_all_rotations")
                 + 'merge_all_rotations "$BASE" "$SORTIE" 45.138.12.168 > /dev/null\n'
                 'merge_all_rotations "$BASE" "$SORTIE.tout" > /dev/null\n'
             )

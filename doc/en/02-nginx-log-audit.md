@@ -103,6 +103,8 @@ A firewall ban is no longer permanent: an address changes hands over time (a clo
 
 `--ban` and `--unban-expired` write `/etc/cron.d/nginx-log-audit-expiry`, which runs `--unban-expired --yes` every day at 4:23 (log: `/var/log/nginx-log-audit-expiry.log`).
 
+**Speed (2.196).** `--investigate`, `--ban`, `--unban-check` and `--unban-recommended` read each log once, several files at the same time, with `apps/nginx-log-scan` (Rust, static executable for x86_64, nothing to install). It only extracts lines and counts: the score and the verdict stay in `nginx-log-audit.sh`. On another processor, or if it fails, `awk` reads the logs: slower, same result. `NGINX_TOOLS_JOBS=N`: files read at the same time (default: the number of processors, 4 at most). `NGINX_TOOLS_LOG_SCAN=off`: always `awk`. Rebuild after a change of the sources: `apps/nginx-log-scan/build.sh` (needs `cargo` and `gcc`).
+
 ## Options
 <!-- AIDE:DEBUT -->
 ```text

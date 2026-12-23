@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.195.20261223.073528"
+readonly SCRIPT_VERSION="2.196.20261223.143530"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1396,12 +1396,13 @@ list_manual_bans() {
 PREUVES_SITE=0
 PREUVES_VERDICT=""   # 2.69: "justifie" | "examiner" | "aucune" (verdict des preuves pour --ban)
 # Fichiers du plus ancien au plus recent (rotations d'abord), pour des exemples et des dates dans l'ordre chronologique.
+chrono_cle() { printf '%s\0' "$@" | cksum | cut -d' ' -f1; }      # name of the shared extract of a list of files
 lire_chrono() {
     local f cle
     # 2.88: during --unban-recommended the logs are read ONCE for all the banned addresses (lot_preparer); the investigations then read the
     # pre-filtered copy (same arguments = same file; only lines that mention one of the addresses, which is all the callers keep).
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" ]]; then
-        cle=$(printf '%s\0' "$@" | cksum | cut -d' ' -f1)
+        cle=$(chrono_cle "$@")
         if [[ -r "$NGINX_TOOLS_BATCH_CACHE/chrono.$cle" ]]; then cat -- "$NGINX_TOOLS_BATCH_CACHE/chrono.$cle"; return 0; fi
     fi
     # shellcheck disable=SC2012  # noms de fichiers de journaux maitrises (pas d'espaces) : ls -tr suffit
@@ -1439,6 +1440,19 @@ secrets_servis() {
         END { for (k in c) printf "%d\t%s\n", c[k], k }' | sort -t "$(printf '\t')" -k1,1nr -k2,2
 }
 
+# lot_frais DIR IP (2.196): DIR is a shared read of the logs that includes this address and was started less than LOT_FRAIS_S seconds ago
+LOT_FRAIS_S=600
+lot_frais() {
+    local age
+    if [[ -z "$1" || ! -e "$1/lot.ok" ]] || ! grep -qxF -- "$2" "$1/ips.txt" 2>/dev/null; then return 1; fi
+    age=$(( $(date +%s) - $(stat -c %Y -- "$1/ips.txt" 2>/dev/null || echo 0) ))
+    (( age >= 0 && age < LOT_FRAIS_S ))
+}
+scan_lister() {       # scan_lister DIR (2.196): with --details, one line per file of the shared read (as lire_chrono)
+    local f
+    if [[ "$DO_DETAILS" != "1" || ! -r "$1/plan.tsv" ]]; then return 0; fi
+    cut -f3 "$1/plan.tsv" | awk '!vu[$0]++' | while IFS= read -r f; do progres_detail "  lecture de $(basename "$f") ($(taille_lisible "$f"))"; done
+}
 urls_refusees() {
     local ip="$1" n="${2:-5}" ipre
     ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
@@ -1456,6 +1470,13 @@ urls_servies() {
 }
 # 2.156: justification proposed by --ban from the investigation (the "Verdict : BANNIR" block of --investigate, read in its output):
 # the score and the reasons kept by the verdict. Prints nothing when that block is absent (no proposal).
+# journaux_site_lister (2.196): JOURNAUX_SITE = every site log (rotations included), without the catch-all sensor.
+journaux_site_lister() {
+    local f
+    JOURNAUX_SITE=()
+    for f in /var/log/nginx/*access.log*; do case "$f" in *catchall*) ;; *) [[ -e "$f" ]] && JOURNAUX_SITE+=("$f") ;; esac; done
+    return 0
+}
 proposition_depuis_enquete() {
     local texte="$1" score motifs
     texte=$(printf '%s\n' "$texte" | sed 's/\x1b\[[0-9;]*m//g')
@@ -1578,11 +1599,10 @@ preuves_ip() {
     else
         echo "    Capteur catch-all : aucune requête"
     fi
-    local -a fichiers_site=()
-    for f in /var/log/nginx/*access.log*; do case "$f" in *catchall*) ;; *) [[ -e "$f" ]] && fichiers_site+=("$f") ;; esac; done
+    journaux_site_lister
     site=""
-    progres "Preuves pour $ip : journaux du site (${#fichiers_site[@]} fichiers et leurs rotations, un à la fois)"
-    (( ${#fichiers_site[@]} > 0 )) && site=$(lire_chrono "${fichiers_site[@]}" | { grep -E "^$ipre " || true; })
+    progres "Preuves pour $ip : journaux du site (${#JOURNAUX_SITE[@]} fichiers et leurs rotations, un à la fois)"
+    (( ${#JOURNAUX_SITE[@]} > 0 )) && site=$(lire_chrono "${JOURNAUX_SITE[@]}" | { grep -E "^$ipre " || true; })
     if [[ -n "$site" ]]; then
         n_site=$(printf '%s\n' "$site" | wc -l)
         n_sens=$(printf '%s\n' "$site" | CMD_RE="$SENSITIVE_CMD|$SENSITIVE_ASPNET" awk '$7 ~ /\.env|\.git\/|\/wp-|wp-login|\.php([?]|$)|cgi-bin|\.\.\/|%2e%2e|\.(bak|old|sql|swp)$/ || $7 ~ ENVIRON["CMD_RE"]' | wc -l)
@@ -1988,13 +2008,16 @@ limites_debit_ip() {
          | sed -nE 's/.*by zone "([^"]+)".*/\1/p' | sort | uniq -c | sort -rn \
          | awk '{ printf "%s refus par la zone %s\n", $1, $2 }' || true
 }
-limites_lignes() {      # 2.186: the "limiting requests" lines of error.log and its rotations, every address
+journaux_erreurs() {    # 2.196: error.log and its rotations that can be read, one per line
     local f
     local -a fs=()
     # shellcheck disable=SC2206  # 2.106: the pattern of the profile (YunoHost) must be expanded
     if [[ -n "${ERROR_GLOB:-}" ]]; then fs=($ERROR_GLOB*); else fs=("$ERROR_LOG"*); fi
-    for f in "${fs[@]}"; do
-        [[ -r "$f" ]] || continue
+    for f in "${fs[@]}"; do if [[ -r "$f" ]]; then printf '%s\n' "$f"; fi; done
+}
+limites_lignes() {      # 2.186: the "limiting requests" lines of error.log and its rotations, every address
+    local f
+    journaux_erreurs | while IFS= read -r f; do
         lire_journal "$f" 2>/dev/null
     done | grep -F 'limiting requests' || true
 }
@@ -2091,17 +2114,11 @@ protected_ip_reason() {
     return 1
 }
 
-# Fusionne un fichier de log et toutes ses rotations (actif + .N + .N.gz) dans $2, decompressant les .gz a la
-# volee. Affiche sur stdout la liste des fichiers effectivement traites (un par ligne), pour affichage par
-# the caller - the merge itself is silent. Used by --history-all to analyze the WHOLE history
-# disponible d'un coup, pas seulement le fichier actif.
-# 2.136: optional third argument IP: only the lines of this address are kept (--investigate reads 6 months of logs, rotations and
-# archives included; it used to copy every line of every address, then filter them several times).
-merge_all_rotations() {
-    local base="$1" out="$2" seule_ip="${3:-}" dir base_name f gz ipre=""
-    if [[ -n "$seule_ip" ]]; then ipre=$(printf '%s' "$seule_ip" | sed 's/[.]/\\./g'); fi
-    dir=$(dirname "$base")
-    base_name=$(basename "$base")
+# journal_rotations LOG (2.196): this log and its rotations, one per line, in the order in which merge_all_rotations reads them.
+journal_rotations() {
+    local dir base_name
+    dir=$(dirname "$1")
+    base_name=$(basename "$1")
     shopt -s nullglob
     local raw_files=("$dir/$base_name" "$dir/$base_name".[0-9]* "$dir/$base_name".[0-9]*.gz "$dir/$base_name".[0-9]*.xz)
     if [[ "$base_name" == *[*?]* ]]; then       # 2.106: a pattern of the profile (YunoHost: one log per domain)
@@ -2109,10 +2126,20 @@ merge_all_rotations() {
         raw_files=($dir/$base_name $dir/$base_name.[0-9]* $dir/$base_name.[0-9]*.gz $dir/$base_name.[0-9]*.xz)
     fi
     shopt -u nullglob
+    if (( ${#raw_files[@]} > 0 )); then printf '%s\n' "${raw_files[@]}" | sort -u; fi
+}
+
+# Fusionne un fichier de log et toutes ses rotations (actif + .N + .N.gz) dans $2, decompressant les .gz a la
+# volee. Affiche sur stdout la liste des fichiers effectivement traites (un par ligne), pour affichage par
+# the caller - the merge itself is silent. Used by --history-all to analyze the WHOLE history
+# disponible d'un coup, pas seulement le fichier actif.
+# 2.136: optional third argument IP: only the lines of this address are kept (--investigate reads 6 months of logs, rotations and
+# archives included; it used to copy every line of every address, then filter them several times).
+merge_all_rotations() {
+    local base="$1" out="$2" seule_ip="${3:-}" f gz ipre=""
+    if [[ -n "$seule_ip" ]]; then ipre=$(printf '%s' "$seule_ip" | sed 's/[.]/\\./g'); fi
     local files=()
-    if [[ ${#raw_files[@]} -gt 0 ]]; then
-        mapfile -t files < <(printf '%s\n' "${raw_files[@]}" | sort -u)
-    fi
+    mapfile -t files < <(journal_rotations "$base")
     : > "$out"
     local n_f=0 total_f=${#files[@]}
     if (( total_f > 0 )); then progres "Lecture des journaux"; fi
@@ -2259,6 +2286,36 @@ if [[ -n "$BAN_IP" ]]; then
     # Preuves de TOUTES les sources avant la confirmation (demande interactive seulement : avec --yes, l'appel vient
     # of a question that already presented the IPs - and the DNS queries would slow down a group ban).
     # 2.69: always, even with --yes: a group ban or a caller's question never skips the verification.
+    # 2.196: the investigation runs first (it is displayed after the evidence, as before) and leaves the extracts of its single read of the logs in
+    # ban_lot: the evidence reads them instead of reading 6 months of logs again. A shared read made less than LOT_FRAIS_S seconds ago
+    # by the caller for this address (enqueter_suspectes) is used as it is.
+    # The application is known here too: without it, BigBlueButton and YunoHost read the journal of Odoo (as --evidence before 2.184).
+    # In a subshell: only its name is needed, the choice of the firewall below does not change.
+    if [[ -r "$SCRIPT_DIR/apps/_profile.sh" ]]; then
+        # shellcheck source=/dev/null  # library apps/_profile.sh, shipped next to the program
+        ban_app=$( . "$SCRIPT_DIR/apps/_profile.sh"; charger_profil_app "$SCRIPT_DIR/apps" "$APP_FORCE" >/dev/null 2>&1 && printf '%s' "$APP_NAME") || ban_app=""
+        if [[ -n "$ban_app" ]]; then APP_NAME="$ban_app"; fi
+    fi
+    ban_lot=""
+    if ! lot_frais "${NGINX_TOOLS_BATCH_CACHE:-}" "$BAN_IP"; then
+        unset NGINX_TOOLS_BATCH_CACHE
+        ban_lot=$(mktemp -d "${TMPDIR:-/tmp}/nginx-log-audit-lot.XXXXXX") || ban_lot=""
+        if [[ -n "$ban_lot" ]]; then
+            # The trap of the gate of fail2ban (gate_trace_failure) must still run: the folder is removed after it.
+            if [[ -n "$GATE_JAIL" ]]; then
+                trap 'gate_ec=$?; if (( gate_ec != 0 )); then gate_trace_failure "contrôle en échec (code $gate_ec) après $SECONDS s : adresse NON bloquée"; fi; rm -rf "$ban_lot"; exit "$gate_ec"' EXIT
+            else
+                # shellcheck disable=SC2154  # ban_ec is set inside the trap text
+                trap 'ban_ec=$?; rm -rf "$ban_lot"; exit "$ban_ec"' EXIT
+            fi
+        fi
+    fi
+    progres "Enquête sur $BAN_IP (nginx-log-audit.sh --investigate)"
+    # 2.170: the output is captured (no terminal), so the colours of the investigation were off. REPORT_ERR_COULEUR=1 turns them
+    # on for the displayed copy; the checks below read the same text without the colour codes.
+    enquete_coul=$(REPORT_ERR_COULEUR=1 NGINX_TOOLS_LOT_DIR="$ban_lot" bash "$SELF_PATH" --investigate "$BAN_IP" --no-prompt ${APP_FORCE:+--app "$APP_FORCE"} 2>&1 \
+              | sed -n '/▶/,$p' | grep -v '^=====') || enquete_coul=""
+    if [[ -n "$ban_lot" && -e "$ban_lot/lot.ok" ]]; then export NGINX_TOOLS_BATCH_CACHE="$ban_lot"; scan_lister "$ban_lot"; fi
     preuves_ip "$BAN_IP"
     if [[ -n "$BAN_PROTECTED_WARNING" ]]; then
         echo "${C_RED}ATTENTION : $BAN_IP — $BAN_PROTECTED_WARNING. La bannir est très probablement une erreur.${C_RESET}"
@@ -2269,10 +2326,6 @@ if [[ -n "$BAN_IP" ]]; then
     if true; then
         echo "Enquête détaillée sur les requêtes au site (même logique que --investigate) :"
         echo
-        # 2.170: the output is captured (no terminal), so the colours of the investigation were off. REPORT_ERR_COULEUR=1 turns them
-        # on for the displayed copy; the checks below read the same text without the colour codes.
-        enquete_coul=$(REPORT_ERR_COULEUR=1 bash "$SELF_PATH" --investigate "$BAN_IP" --no-prompt ${APP_FORCE:+--app "$APP_FORCE"} 2>&1 \
-                  | sed -n '/▶/,$p' | grep -v '^=====') || enquete_coul=""
         enquete=$(printf '%s\n' "$enquete_coul" | sed -E $'s/\x1b\\[[0-9;]*m//g')
         if (( PREUVES_SITE == 0 )); then
             echo "  (aucune requête au site : l'enquête détaillée porte sur les journaux du site — les preuves ci-dessus"
@@ -4222,14 +4275,77 @@ verdict_par_enquete() {
 # addresses (lot_preparer, shared through NGINX_TOOLS_BATCH_CACHE), (2) the investigations run in parallel (NGINX_TOOLS_JOBS, 4 at most
 # by default), (3) the verdict is the same since each investigation still runs the same code on the lines of its own address.
 LOT_DIR=""
+LOT_PREUVES=0
+LOT_PRETE=0           # 1: the folder belongs to the caller (--ban), never removed here
+# 2.196: apps/nginx-log-scan (Rust, static executable) reads every log ONCE for all these extracts, several files at the same time. It only
+# extracts: the score, the verdict and the bans stay here. Without it (other processor, apps/ without it, NGINX_TOOLS_LOG_SCAN=off) or if it fails,
+# awk reads the logs as before: slower, same result.
+scan_programme() {    # path of the executable for this processor; 1 when it cannot run here
+    local p="${NGINX_TOOLS_LOG_SCAN:-$SCRIPT_DIR/apps/nginx-log-scan/bin/nginx-log-scan-$(uname -m)}"
+    if [[ "$p" == off || ! -x "$p" ]] || ! "$p" --version >/dev/null 2>&1; then return 1; fi
+    printf '%s' "$p"
+}
+lot_travaux() {       # files or investigations at the same time: NGINX_TOOLS_JOBS, otherwise the number of processors, 4 at most
+    local jobs="${NGINX_TOOLS_JOBS:-}"
+    if ! [[ "$jobs" =~ ^[0-9]+$ ]] || (( jobs < 1 )); then
+        jobs=$(nproc 2>/dev/null || echo 2); if (( jobs > 4 )); then jobs=4; fi; if (( jobs < 1 )); then jobs=1; fi
+    fi
+    if (( jobs > 64 )); then jobs=64; fi
+    echo "$jobs"
+}
+scan_plan() {         # scan_plan KIND OUTPUT < files, one per line: adds them to the plan; the output exists even without any file
+    if [[ "$2" != "-" ]]; then : > "$LOT_DIR/$2"; fi
+    K="$1" O="$2" awk 'NF { print ENVIRON["K"] "\t" ENVIRON["O"] "\t" $0 }' >> "$LOT_DIR/plan.tsv"
+}
+scan_chrono() {       # scan_chrono FILE...: the extract that lire_chrono FILE... will read
+    # shellcheck disable=SC2012  # names of log files (no spaces), same order as lire_chrono
+    { ls -1tr -- "$@" 2>/dev/null || true; } | scan_plan mention "chrono.$(chrono_cle "$@")"
+}
+lot_scan() {          # writes all the extracts of lot_preparer in one read; 1 when awk must do it
+    local bin n_catchall
+    bin=$(scan_programme) || return 1
+    : > "$LOT_DIR/plan.tsv"; : > "$LOT_DIR/periode.sel"; : > "$LOT_DIR/bloc.tsv"; : > "$LOT_DIR/site.sel"; : > "$LOT_DIR/site.tsv"
+    scan_chrono "${FAIL2BAN_LOG_FILE:-/var/log/fail2ban.log}"*
+    if compgen -G "/var/log/nginx/*catchall*.log*" >/dev/null; then scan_chrono /var/log/nginx/*catchall*.log*; fi
+    if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null; then scan_chrono /var/log/nginx/blocked-probes.log*; fi
+    if [[ -n "${ACCESS_GLOB:-}" ]] && compgen -G "/var/log/nginx/access.log*" >/dev/null; then scan_chrono /var/log/nginx/access.log*; fi
+    journaux_site_lister
+    if (( ${#JOURNAUX_SITE[@]} > 0 )); then scan_chrono "${JOURNAUX_SITE[@]}"; fi
+    journal_rotations "${ORIG_ACCESS_LOG:-$ACCESS_LOG}" | scan_plan first access.sel
+    if [[ -n "$CATCHALL_LOG" ]]; then journal_rotations "$CATCHALL_LOG" | scan_plan first catchall.tmp; fi
+    if [[ -n "${ERROR_LOG:-}" ]]; then journaux_erreurs | scan_plan limit limites.sel; fi
+    # shellcheck disable=SC2012  # same lists and same order as lot_preparer and lot_indices
+    { ls -1tr -- /var/log/nginx/*access.log* /var/log/nginx/*catchall*.log* 2>/dev/null || true; } | scan_plan block -
+    # shellcheck disable=SC2012
+    { ls -1tr -- /var/log/nginx/*access.log* 2>/dev/null || true; } | scan_plan site -
+    scan_lister "$LOT_DIR"
+    if ! "$bin" --plan "$LOT_DIR/plan.tsv" --addresses "$LOT_DIR/ips.txt" --output "$LOT_DIR" --jobs "$(lot_travaux)" > "$LOT_DIR/scan.tsv" 2> "$LOT_DIR/scan.err"; then
+        progres "nginx-log-scan en échec : lecture par awk, plus lente ($(tail -n 1 "$LOT_DIR/scan.err" 2>/dev/null))"
+        rm -f "$LOT_DIR"/chrono.* "$LOT_DIR"/*.sel "$LOT_DIR"/*.tsv "$LOT_DIR/catchall.tmp"
+        return 1
+    fi
+    if [[ -e "$LOT_DIR/catchall.tmp" ]]; then         # as below: "#" tells "no request from this address" from "no sensor log"
+        n_catchall=$(awk -F'\t' '$1 == "catchall.tmp" { n = $3 } END { print n + 0 }' "$LOT_DIR/scan.tsv")
+        if (( n_catchall > 0 )); then { cat -- "$LOT_DIR/catchall.tmp"; echo '#'; } > "$LOT_DIR/catchall.sel"; fi
+        rm -f "$LOT_DIR/catchall.tmp"
+    fi
+    progres "Journaux lus une fois par nginx-log-scan : $(cut -f3 "$LOT_DIR/plan.tsv" | sort -u | wc -l) fichiers"
+}
 lot_chrono() {        # lot_chrono FILE...: keeps in the cache the lines of lire_chrono FILE... that mention one of the addresses
     local cle
-    cle=$(printf '%s\0' "$@" | cksum | cut -d' ' -f1)
+    cle=$(chrono_cle "$@")
     lire_chrono "$@" 2>/dev/null | { grep -F -f "$LOT_DIR/ips.txt" || true; } > "$LOT_DIR/chrono.$cle"
 }
 # lot_indices (2.186): the values of indices_complementaires for all the addresses, in one read of the site logs: indices.IP, same key=value lines.
 lot_indices() {
-    local ip per debut fin n_ip chrome rob ra rf rp ua
+    local ip per debut fin ua
+    if [[ "${1:-}" == scan ]]; then        # 2.196: site.sel and site.tsv are written; only the values of the address itself are left (same awk)
+        while IFS=$'\t' read -r ip _; do
+            { indices_calcul "$ip" 0 9 < "$LOT_DIR/site.sel" || true; } > "$LOT_DIR/seul.$ip"
+        done < "$LOT_DIR/site.tsv"
+        lot_indices_ecrire < "$LOT_DIR/site.tsv"
+        return 0
+    fi
     : > "$LOT_DIR/fenetres.tsv"
     while IFS= read -r ip; do
         per=$(periode_activite "$ip" < /dev/null) || per=""
@@ -4266,12 +4382,16 @@ lot_indices() {
                 if ($4 == ua[i] && $2 != ip[i]) { req[i]++; if (!((i, $2) in vu)) { vu[i, $2] = 1; na[i]++ } }
             }
         }
-        END { for (i = 1; i <= n; i++) printf "%s\t%d\t%d\t%d\t%d\t%d\n", ip[i], na[i], req[i], chrome_max, f5[i], f429[i] }' "$LOT_DIR/site.court" \
-    | while IFS=$'\t' read -r ip n_ip chrome rob ra rf; do
+        END { for (i = 1; i <= n; i++) printf "%s\t%d\t%d\t%d\t%d\t%d\n", ip[i], na[i], req[i], chrome_max, f5[i], f429[i] }' "$LOT_DIR/site.court" | lot_indices_ecrire
+    rm -f "$LOT_DIR/site.court"
+}
+lot_indices_ecrire() {      # lot_indices_ecrire < address, other addresses, their requests, newest Chrome, 5xx, 429: writes indices.IP and indices.ok
+    local ip n_ip chrome rob ra rf
+    while IFS=$'\t' read -r ip n_ip chrome rob ra rf; do
         { printf 'ua_autres_ip=%s\nua_autres_req=%s\nchrome_max=%s\nfenetre_5xx=%s\nfenetre_429=%s\n' "$n_ip" "$chrome" "$rob" "$ra" "$rf"
           grep -E '^(chrome_ip|robots|r429_[a-z]+)=' "$LOT_DIR/seul.$ip"; } > "$LOT_DIR/indices.$ip"
     done
-    rm -f "$LOT_DIR/site.court" "$LOT_DIR"/seul.*
+    rm -f "$LOT_DIR"/seul.*
     : > "$LOT_DIR/indices.ok"
 }
 # lot_journaux_systeme (2.186): the lines of the sshd journal that mention one of the addresses, in one journalctl for all.
@@ -4284,10 +4404,31 @@ lot_journaux_systeme() {
         || [[ $? -eq 1 ]]; then mv "$LOT_DIR/ssh.tmp" "$LOT_DIR/ssh.sel"; fi        # 1 = no line found; anything else (time out): read again per address
 }
 lot_preparer() {      # lot_preparer IP...
-    LOT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nginx-log-audit-lot.XXXXXX") || { LOT_DIR=""; return 0; }
+    # 2.196: --ban gives its own folder (NGINX_TOOLS_LOT_DIR): it reads the extracts after the investigation, then removes the folder itself
+    if [[ -n "${NGINX_TOOLS_LOT_DIR:-}" && -d "$NGINX_TOOLS_LOT_DIR" ]]; then LOT_DIR="$NGINX_TOOLS_LOT_DIR"; LOT_PRETE=1
+    else LOT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nginx-log-audit-lot.XXXXXX") || { LOT_DIR=""; return 0; }; fi
     trap 'ec=$?; lot_arreter; exit "$ec"' EXIT          # 2.89: keeps the exit code (a failing kill used to turn "exit 0" into code 123 and fire the ERR trap)
     printf '%s\n' "$@" > "$LOT_DIR/ips.txt"
-    progres "Lecture unique des journaux pour les $# adresses (partagée par toutes les enquêtes)"
+    if (( $# == 1 )); then progres "Lecture unique des journaux pour $1"
+    else progres "Lecture unique des journaux pour les $# adresses (partagée par toutes les enquêtes)"; fi
+    if lot_scan; then lot_indices scan; else lot_lire_awk; fi
+    lot_journaux_systeme
+    # The site map (network) and the failed logins are read here for a batch only: one investigation reads them when it needs them.
+    if [[ "${APP_NAME:-}" == "odoo" ]] && (( $# > 1 )); then        # one read of the site map, not one per address (Odoo builds it on each request)
+        plan_site_lire
+        printf '%s\n%s\n%s\n' "$PLAN_SITE_TOTAL" "$PLAN_SITE_BAD" "$PLAN_SITE_ETAT" > "$LOT_DIR/plan_site"
+    fi
+    charger_logins
+    printf '%s\n' "$LOGINS_TABLE" > "$LOT_DIR/logins.tsv"
+    : > "$LOT_DIR/logins.ok"
+    if (( $# > 1 || LOT_PRETE == 1 )); then
+        charger_echecs
+        printf '%s\n' "$ECHECS_TABLE" > "$LOT_DIR/echecs.tsv"
+    fi
+    : > "$LOT_DIR/lot.ok"
+    export NGINX_TOOLS_BATCH_CACHE="$LOT_DIR"
+}
+lot_lire_awk() {      # the extracts of lot_preparer without nginx-log-scan
     lot_chrono "${FAIL2BAN_LOG_FILE:-/var/log/fail2ban.log}"*
     if compgen -G "/var/log/nginx/*catchall*.log*" >/dev/null; then lot_chrono /var/log/nginx/*catchall*.log*; fi
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null; then lot_chrono /var/log/nginx/blocked-probes.log*; fi
@@ -4312,25 +4453,17 @@ lot_preparer() {      # lot_preparer IP...
         $1 ~ /^[0-9.]+$/ { k = $1; sub(/[0-9]+$/, "", k); if (k in b) { tot[$1]++; if (index(tolower($7), "/.env") > 0) env[$1]++ } }
         END { for (a in tot) printf "%s\t%d\t%d\n", a, tot[a], env[a] + 0 }' > "$LOT_DIR/bloc.tsv" 2>/dev/null || true
     lot_indices
-    lot_journaux_systeme
     if [[ -n "${ERROR_LOG:-}" ]]; then
         limites_lignes | { LC_ALL=C grep -F -f "$LOT_DIR/ips.txt" || true; } > "$LOT_DIR/limites.sel"
     fi
-    if [[ "${APP_NAME:-}" == "odoo" ]]; then        # one read of the site map, not one per address (Odoo builds it on each request)
-        plan_site_lire
-        printf '%s\n%s\n%s\n' "$PLAN_SITE_TOTAL" "$PLAN_SITE_BAD" "$PLAN_SITE_ETAT" > "$LOT_DIR/plan_site"
-    fi
-    charger_logins
-    printf '%s\n' "$LOGINS_TABLE" > "$LOT_DIR/logins.tsv"
-    : > "$LOT_DIR/logins.ok"
-    charger_echecs
-    printf '%s\n' "$ECHECS_TABLE" > "$LOT_DIR/echecs.tsv"
-    export NGINX_TOOLS_BATCH_CACHE="$LOT_DIR"
+    # 2.196: read by the evidence of --ban only (LOT_PREUVES, set before a series of bans): one more read, useless for the investigations
+    journaux_site_lister
+    if [[ "$LOT_PREUVES" == "1" ]] && (( ${#JOURNAUX_SITE[@]} > 0 )); then lot_chrono "${JOURNAUX_SITE[@]}"; fi
 }
 lot_arreter() {       # EXIT trap: stops the investigations still running and removes the shared folder; never fails
     local p
     for p in $(jobs -p 2>/dev/null); do kill "$p" 2>/dev/null || true; done
-    [[ -n "${LOT_DIR:-}" ]] && rm -rf "$LOT_DIR" 2>/dev/null
+    [[ -n "${LOT_DIR:-}" && "$LOT_PRETE" != "1" ]] && rm -rf "$LOT_DIR" 2>/dev/null
     return 0
 }
 lot_nettoyer() {
@@ -4340,11 +4473,9 @@ lot_nettoyer() {
 }
 # enqueter_lot IP...: runs the investigations in parallel; output and RÉSUMÉ line of each in $LOT_DIR/out.IP and $LOT_DIR/res.IP
 enqueter_lot() {
-    local jobs="${NGINX_TOOLS_JOBS:-}" ip n=0 total=$#
+    local jobs ip n=0 total=$#
     local -a args
-    if ! [[ "$jobs" =~ ^[0-9]+$ ]] || (( jobs < 1 )); then
-        jobs=$(nproc 2>/dev/null || echo 2); (( jobs > 4 )) && jobs=4; (( jobs < 1 )) && jobs=1
-    fi
+    jobs=$(lot_travaux)
     for ip in "$@"; do
         n=$((n + 1))
         while (( $(jobs -rp | wc -l) >= jobs )); do wait -n 2>/dev/null || true; done
@@ -5402,13 +5533,15 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     echo " ENQUÊTE SUR $INVESTIGATE_IP (tout l'historique : $ENV, rotations et .gz compris)"
     echo "=============================================================="
     echo
+    # 2.196: one address alone also reads the logs once (four times before). Without nginx-log-scan: read as before, step by step.
+    if [[ -z "${NGINX_TOOLS_BATCH_CACHE:-}" ]] && scan_programme >/dev/null; then lot_preparer "$INVESTIGATE_IP"; fi
     # 2.40: first WHEN and WHY the address was banned (firewall, fail2ban, CrowdSec) - even without any request to the site.
     afficher_bannissements "$INVESTIGATE_IP" "  "
     # 2.145: SSH attempts of the address (sshd journal): shown here, and counted in the score of investigate_and_propose below.
     tentatives_ssh "$INVESTIGATE_IP"
     INV_SRC="$STATE_DIR/.investigate.$$"
     INIT_ALL_TMP_FILES+=("$INV_SRC")
-    trap 'rm -f "${INIT_ALL_TMP_FILES[@]}"' EXIT
+    trap 'ec=$?; rm -f "${INIT_ALL_TMP_FILES[@]}"; lot_arreter; exit "$ec"' EXIT
     if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -e "$NGINX_TOOLS_BATCH_CACHE/access.sel" ]]; then
         awk -v ip="$INVESTIGATE_IP" '$1 == ip' "$NGINX_TOOLS_BATCH_CACHE/access.sel" > "$INV_SRC"      # 2.88: shared read of the site log
     else
@@ -5682,10 +5815,14 @@ enqueter_suspectes() {
             if [[ "$DEMANDER_INTERROMPU" == "1" ]]; then echo "  Arrêt demandé : adresses restantes non bannies."; break; fi
             continue
         fi
+        # 2.196: at the first yes, one read of the logs for this address and the next ones; --ban checks each of them on it (white list, evidence
+        # and score as always). Read again when it is too old (LOT_FRAIS_S): the user may take time to answer.
+        if ! lot_frais "$LOT_DIR" "$ip"; then lot_nettoyer; LOT_PREUVES=1; lot_preparer "${a_bannir[@]:rang-1}"; fi
         progres "Bannissement de $ip (nginx-log-audit.sh --ban)"
         relancer_action --ban "$ip" --yes --reason "${pourquoi[$ip]}" < /dev/null
         if ip_already_blocked "$ip" > /dev/null; then fait=$((fait + 1)); else echec=$((echec + 1)); fi      # relancer_action never fails: look at the firewall
     done
+    lot_nettoyer
     echo
     echo "Bannies : $fait ; laissées : $((n - fait - echec)) ; échecs : $echec"
 }
