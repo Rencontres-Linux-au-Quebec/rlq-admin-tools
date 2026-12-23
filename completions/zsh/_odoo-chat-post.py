@@ -3,7 +3,7 @@
 _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--api-url[Odoo address (e.g. https -//erp.example.org); URL key of the configuration file]:URL:' \
-  '--bot-config[With --create-bot - file that receives the bots LOGIN and API_KEY (mode 600, previous version backed up); repeatable; default - /nonexistent-completions/odoo- chat-post.conf]:file:_files' \
+  '--bot-config[With --create-bot - file that receives the bots LOGIN and API_KEY (mode 600, previous version backed up); repeatable; default - /nonexistent-completions/odoo-chat-post.conf]:file:_files' \
   '--bot-login[With --create-bot - login of the bot account (default - tux-bot)]:LOGIN:' \
   '--catalog[Catalog of channels and threads (JSON) (default - doc/odoo-chat-post.catalogue.json)]:file:_files' \
   '--changelog[Show the change log]' \

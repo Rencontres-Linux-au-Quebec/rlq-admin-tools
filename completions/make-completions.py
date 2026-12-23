@@ -18,7 +18,7 @@
 #   (the copy to the system folders is done by: rlq.sh --install-completions)
 """Genere les fichiers de complétion bash et zsh des programmes du dépôt, à partir de leur aide (--help)."""
 
-__version__ = "1.2.20261215.132904"
+__version__ = "1.3.20261223.151234"
 
 import argparse
 import os
@@ -36,7 +36,7 @@ ENV_KEEP = ("PATH", "HOME")
 FILE_METAVARS = ("FILE", "FICHIER", "PATH", "CHEMIN", "FILES")
 
 # "  -c, --config FILE      description", "  --anonymize    description", "  --sitemap URL"
-OPTION_RE = re.compile(r"^\s{1,8}(?:(-[A-Za-z]),?\s+)?(--[A-Za-z][\w-]*)(?:(?:=|\s+)(\[?[^\s]+?\]?))?(?=\s{2,}|\s*$)(.*)$")
+OPTION_RE = re.compile(r"^\s{1,8}(?:(-[A-Za-z])(?: [A-Z][A-Z0-9_]*,)?,?\s+)?(--[A-Za-z][\w-]*)(?:(?:=|\s+)(\[?[^\s]+?\]?))?(?=\s{2,}|\s*$)(.*)$")
 
 
 def programs():
@@ -48,9 +48,10 @@ def programs():
 def run_help(name):
     """The text of `PROGRAM --help`, read on the standard output (the usage errors go to the error output)."""
     command = ["python3", name] if name.endswith(".py") else ["bash", name]
+    # COLUMNS: no line is cut, so that the text does not depend on the version of argparse.
     # Whitelisted environment: the variables of the programs (NGINX_TOOLS_*, NGINX_ODOO_DIR...) change their help text.
     env = {k: os.environ[k] for k in ENV_KEEP if k in os.environ}
-    env.update(NGINX_TOOLS_ETC_DEFAULT="/nonexistent-completions", LANGUAGE="en", LANG="C.UTF-8", LC_ALL="C.UTF-8", TZ="UTC")
+    env.update(COLUMNS="2000", NGINX_TOOLS_ETC_DEFAULT="/nonexistent-completions", LANGUAGE="en", LANG="C.UTF-8", LC_ALL="C.UTF-8", TZ="UTC")
     try:
         done = subprocess.run(command + ["--help"], cwd=REPO, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as problem:

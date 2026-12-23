@@ -17,7 +17,7 @@ _arguments -s \
   '--group[With --list-users - only the members of this Odoo group (exact name, otherwise part of the name; accents and case ignored)]:NAME:' \
   '--hourly[Visitors, page views and requests per hour of the day - average of the past days (--days N, 30 by default) and today; busiest and calmest hours]' \
   '--install-timer[Install and enable the systemd timer]' \
-  '--internet[With --suspect-users, --investigate-user, --ban-odoo- user - search the e-mail and the IP addresses on the Internet (StopForumSpam, Gravatar, DuckDuckGo) without asking - they are sent to these servic]' \
+  '--internet[With --suspect-users, --investigate-user, --ban-odoo-user - search the e-mail and the IP addresses on the Internet (StopForumSpam, Gravatar, DuckDuckGo) without asking - they are sent to these service]' \
   '--interval-hours[With --install-timer - interval in hours, 1 to 24 (default - 1)]:N:' \
   '--investigate-user[Investigation of ONE Odoo account (all its IP addresses, other accounts on them, e-mail, Internet with consent), then the offer to ban or watch it]:LOGIN:' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
@@ -36,7 +36,7 @@ _arguments -s \
   '--summary[Numbered summary (today, D-1, D-2, 7 days, 30 days or --days N) - traffic, blocks and attacks, errors, highlights, log coverage]' \
   '--suspect-users[Logged-in Odoo accounts whose activity is suspicious (score - bursts, tools, refused accesses, forms in bulk, malicious URLs, disposable e-mail...) and watched accounts, then investigation of each one]' \
   '--table[With --list-users - compact numbered table, one column per field (--table-fields), each as narrow as its content (titles cut, on two lines), colors for todays logins and the busiest accounts]' \
-  '--table-fields[With --table or --csv - the fields to show, in that order, separated by commas (all - every field) - num,ui d,ip,ipseen,name,login,ipcountry,vpn,created,first,las t,logins,minutes,type,events,surveys,]:FIELDS:' \
+  '--table-fields[With --table or --csv - the fields to show, in that order, separated by commas (all - every field) - num,uid,ip,ipseen,name,login,ipcountry,vpn,created,first,last,logins,minutes,type,events,surveys,ph]:FIELDS:' \
   '--theme[Color theme (2.87) - 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast. Every color is replac]:N:' \
   '--unban-check[Re-evaluate manual bans (runs nginx-log-audit.sh --unban-check)]' \
   '--unban-odoo-user[Lift the ban of an Odoo account - account restored and the IP addresses banned with it unbanned]:LOGIN:' \
@@ -44,5 +44,5 @@ _arguments -s \
   '--unwatch-odoo-user[Stop watching an Odoo account]:LOGIN:' \
   '(-v --verbose)'{-v,--verbose}'[Show each command run]' \
   '--version[show programs version number and exit]' \
-  '--watch-odoo-user[Watch an Odoo account - always listed in the summary (SUSPICIOUS ACTIVITY section) and marked in app-log- live.py]:LOGIN:' \
+  '--watch-odoo-user[Watch an Odoo account - always listed in the summary (SUSPICIOUS ACTIVITY section) and marked in app-log-live.py]:LOGIN:' \
   '--yes[With --apply, --ban-odoo-user, --unban-odoo-user - without questions (--suspect-users - every account investigated, none banned)]'
