@@ -14,7 +14,9 @@ sudo collect-daily-to-send.sh --install-timer     # creates it every day at TIME
 
 **On the first run**, on a terminal, the program asks a few questions (Enter keeps the suggested value), shows the result, then writes `/etc/default/collect-daily-to-send.conf`. It then offers the timer and a first collection. Without a terminal it asks nothing and writes nothing. `--setup` keeps the other settings of the file and first makes a copy of it.
 
-The file is `~/audit/collect-daily-to-send/collect-daily-to-send.HOST.YYYY-MM-DD.tar` (owned by root, readable by `SEND_USER` through an ACL). The last 7 are kept (`--keep`).
+The file is `~/audit/collect-daily-to-send/collect-daily-to-send.HOST.YYYY-MM-DD__HH.tar`; HH is the hour of the start (owned by root, readable by `SEND_USER` through an ACL). The last 7 are kept (`--keep`): with two collections a day, 7 files cover 3 or 4 days only.
+
+The `.tar` is not compressed into a `.tar.xz`: the archives inside already are. Measured on a real file: 40.3 MB against 39.7 MB, 1.4 % less.
 
 ## What the file holds
 

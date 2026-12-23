@@ -14,7 +14,9 @@ sudo collect-daily-to-send.sh --install-timer     # le crée chaque jour à TIME
 
 **Au premier lancement**, dans un terminal, le programme pose quelques questions (Entrée garde la valeur proposée), montre le résultat, puis écrit `/etc/default/collect-daily-to-send.conf`. Il propose ensuite la minuterie et une première collecte. Sans terminal, il ne pose aucune question et n'écrit rien. `--setup` garde les autres réglages du fichier et en fait d'abord une copie.
 
-Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ.tar` (propriétaire root, lisible par `SEND_USER` grâce à une ACL). Les 7 derniers sont gardés (`--keep`).
+Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ__HH.tar` ; HH est l'heure du lancement (propriétaire root, lisible par `SEND_USER` grâce à une ACL). Les 7 derniers sont gardés (`--keep`) : avec deux collectes par jour, 7 fichiers ne couvrent que 3 ou 4 jours.
+
+Le `.tar` n'est pas compressé en `.tar.xz` : les archives qu'il contient le sont déjà. Mesuré sur un vrai fichier : 40,3 Mo contre 39,7 Mo, soit 1,4 % de moins.
 
 ## Ce que contient le fichier
 

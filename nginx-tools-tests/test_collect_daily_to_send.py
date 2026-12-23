@@ -65,7 +65,7 @@ class CollectDailyToSend(EnvTest):
         code, out = self.lancer("--days", "1", "--log-days", "4")
         self.assertEqual(code, 0, out)
         chemin, fichiers = self.dernier()
-        self.assertRegex(os.path.basename(chemin), r"^collect-daily-to-send\..+\.\d{4}-\d\d-\d\d\.tar$")
+        self.assertRegex(os.path.basename(chemin), r"^collect-daily-to-send\..+\.\d{4}-\d\d-\d\d__([01]\d|2[0-3])\.tar$")
         self.assertEqual(stat.S_IMODE(os.stat(chemin).st_mode), 0o600)
         self.assertEqual(len([n for n in fichiers if n.startswith("archives/")]), 5, sorted(fichiers))
         for nom in ("README.txt", "MANIFEST.txt", "changes.txt", "collection.txt", "state/105-odoo/firewall.txt", "state/430-bbb/accounts.txt",
@@ -78,6 +78,9 @@ class CollectDailyToSend(EnvTest):
         self.assertIn(b"bridge=vmbr0", fichiers["host/pve/qemu-server/430.conf"])
         self.assertIn(b"First run", fichiers["changes.txt"])
         self.assertRegex(fichiers["MANIFEST.txt"].decode(), r"What is missing:\n  nothing")
+        dossier = os.path.basename(chemin)[:-4]
+        with tarfile.open(chemin, "r:") as tar:                                  # 1.4: no compression, and the folder has the same name
+            self.assertEqual({m.name.split("/")[0] for m in tar.getmembers()}, {dossier})
         with open(self.path("log"), encoding="utf-8") as f:
             self.assertIn("--days 1 --log-days 4", f.read())
         self.assertEqual([n for n in os.listdir(self.path("var", "collect-daily-to-send")) if n.startswith("stage")], [])

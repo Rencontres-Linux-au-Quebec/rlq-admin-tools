@@ -6903,6 +6903,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.4.20261222.193122 - Hour in the name of the file
+
+- Title: collect-daily-to-send.HOST.YYYY-MM-DD__HH.tar.
+- Reason for the request: several collections a day could not be told apart (a suffix -2, -3... only).
+- Changes: collecter(): hour of the start in the name of the file and of its folder; doc 34 (fr, en), which also says why the file is not compressed as a whole (1.4 % gained on a real file of 40.3 MB).
+- Bugs fixed: none.
+- Safeguards and edge cases: a second collection in the same hour still gets the suffix -2; --keep counts files, whatever their name, so the files of the former name are also deleted in their turn.
+- Checks performed: test_collect_daily_to_send.py, ShellCheck, a run on the real archives of 2026-12-22.
+- Action required: none. KEEP counts files, not days: raise it when you collect several times a day.
+
 ### 1.3.20261222.170539 - timeout keeps Ctrl+C
 
 - Title: the two "timeout" calls get --foreground.

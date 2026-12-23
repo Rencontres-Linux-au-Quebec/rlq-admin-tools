@@ -9,7 +9,8 @@
 # ========================================================================================================================
 #
 # collect-daily-to-send.sh - run on the Proxmox host (root). ONE file to send every day for the analysis of the servers:
-#   DEST/collect-daily-to-send.HOST.AAAA-MM-JJ.tar   (mode 600, a suffix -2, -3... when the day has one)
+#   DEST/collect-daily-to-send.HOST.YYYY-MM-DD__HH.tar   (HH: hour of the start; mode 600, a suffix -2, -3... when the hour has one)
+#   Not compressed as a whole: the archives inside are already in xz (99 % of the size), a second xz gains about 1 %.
 # What it holds:
 #   status.txt          status of each program: those of RUN_1, RUN_2... with their exit code, the timers of each machine, the files that they must
 #                       have written, and the archives of this file: [OK], [ATTN] or [FAIL]
@@ -33,7 +34,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.3.20261222.170539"
+readonly SCRIPT_VERSION="1.4.20261222.193122"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -645,7 +646,7 @@ collecter() {
     if ! flock -n 9; then printf '%s\n' "[ATTN] $(t "une autre collecte est en cours" "another collection is running")" >&2; return 1; fi
     STAGE="$(mktemp -d "$STATE_DIR/stage.XXXXXX")" || return 1
     trap 'rm -rf "${STAGE:?}"' EXIT
-    base="$SCRIPT_NAME.$HOTE.$(date +%Y-%m-%d)"
+    base="$SCRIPT_NAME.$HOTE.$(date +%Y-%m-%d__%H)"
     OUT="$STAGE/$base"
     mkdir -p "$OUT/archives" "$OUT/host" "$OUT/state"
 
