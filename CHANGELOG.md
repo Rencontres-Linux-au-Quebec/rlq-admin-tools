@@ -13311,6 +13311,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.194.20261223.064530 - The maintenance page is neither a file served nor an error of the visitor
+
+- Title: the answers given while Odoo was stopped (us=502, 503 or 504) no longer count as sensitive files served, nor as errors of the visitor.
+- Reason for the request: --unban-check on Odoo DEV (2026-12-23): [FAIL] /credentials.json answered 200 to 34.39.251.237; the line said us=502, it was the maintenance page.
+- Changes: new pattern MAINTENANCE_RE (end of the log format combined_host); used by refused_and_served(), urls_servies(), secrets_servis() and by the count of the errors of --investigate. Files: nginx-log-audit.sh, nginx-tools-tests/test_nginx_log_audit.py, test_refused_and_served.py.
+- Bugs fixed: symptom: false alarm of a leak. Diagnosis: nginx answered the maintenance page with 200 (fixed in the nginx configuration 1.43), and the program did not read the code of Odoo. Fix: lines with us=502, 503 or 504 are left out.
+- Safeguards and edge cases: with the nginx configuration 1.43 the page answers 502, so without this change a visitor who reloads the site during a stop would reach "high error rate", a sign of hostility; the bursts and the sensitive files requested during a stop still count; a User-Agent cannot imitate the field (nginx escapes the quotes).
+- Checks performed: new tests (maintenance with 200 and with 502, two upstreams, forged User-Agent, real file served); see the pull request.
+- Action required from the user: install this version before or with the nginx configuration 1.43.
+
 ### 2.193.20261222.225209 - --unban-check investigates all the suspects of section 3
 
 - Title: at the end of --unban-check, one question starts the investigation of every suspect address of section 3, a second one bans those that deserve it.

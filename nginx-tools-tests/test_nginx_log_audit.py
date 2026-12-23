@@ -1248,6 +1248,36 @@ class ChkNginxLogs(EnvTest):
         self.assertNotIn("198.51.100.83", en)
         self.assertIn("198.51.100.80 SUSPECT : 2 request(s) for sensitive files", en)
 
+    @staticmethod
+    def _panne(ip, sec, path, code, us="502", ua=CHROME):
+        """A line of the real log format (combined_host) when Odoo does not answer."""
+        return (f'{ip} - - [26/Oct/2026:09:01:{sec:02d} -0400] "GET {path} HTTP/1.1" {code} 1033 "-" "{ua}" host="www.exemple.org" rl=321 rt=0.001 '
+                f'urt="0.000" us={us} rid=0a1b ct="-"\n')
+
+    def test_odoo_arrete_n_est_pas_une_erreur_du_visiteur(self):
+        """2.194: 25 reloads during a stop of Odoo (502, us=502) are not "25 errors"; the same 502 without us= of the maintenance still count, and
+        a User-Agent cannot imitate the field."""
+        faux = CHROME + ' urt=\\x220.000\\x22 us=502 '
+        self.add(*(self._panne("11.70.0.1", k, "/", 502) for k in range(25)), *(self._panne("11.70.0.2", k, "/", 504, us="502, 504") for k in range(25)),
+                 *(self._panne("11.70.0.3", k, "/", 404, us="404", ua=faux) for k in range(25)))
+        for ip, attendu in (("11.70.0.1", "Taux d'erreurs : 0/25"), ("11.70.0.2", "Taux d'erreurs : 0/25"), ("11.70.0.3", "Taux d'erreurs élevé : 25/25")):
+            _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", "--lang", "fr"])
+            self.assertIn(attendu, out, ip)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_page_de_maintenance_n_est_pas_un_fichier_servi(self):
+        """2.194 (34.39.251.237, Odoo DEV, 2026-12-03): /credentials.json answered 200 with us=502 is the maintenance page, not a leak."""
+        self.mock("iptables", 'case "$1" in -S) echo "-P INPUT ACCEPT";; -C) exit 1;; esac')
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            f.write('198.51.100.95 - - [26/Oct/2026:09:01:00 -0400] "GET /.env HTTP/1.1" 404 146 "-" "x" host="www.exemple.org"\n')
+        self.add(self._panne("198.51.100.95", 1, "/credentials.json", 200))
+        _, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt", "--lang", "fr"])
+        self.assertIn("[OK] aucun fichier sensible", out, err)
+        self.assertNotIn("198.51.100.95", out)
+        self.add(self._panne("198.51.100.95", 2, "/credentials.json", 200, us="200"))
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt", "--lang", "fr"])
+        self.assertIn("1x /credentials.json  198.51.100.95", out)
+
     def _suspectes(self):
         """An attacker (30 sensitive files, pages 200), a small suspect, a banned one and a Cloudflare address, all in section 3."""
         self.mock("iptables", f'F={self.d}/rules; touch $F; case "$1" in -S) echo "-P INPUT ACCEPT"; sed "s/^/-A /" $F;; '

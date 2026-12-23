@@ -57,6 +57,7 @@ class RefusedAndServed(unittest.TestCase):
             bash = (
                 decouverte + "\n"
                 + next(l for l in s.splitlines() if l.startswith("readonly SENSITIVE_SECRETS=")) + "\n"
+                + next(l for l in s.splitlines() if l.startswith("declare -rx MAINTENANCE_RE=")) + "\n"
                 + "SENSITIVE_RE='/wp-'\n"
                 + next(l for l in s.splitlines() if l.startswith("sans_decouverte()")) + "\n"
                 + 'lire_chrono() { local f; for f in "$@"; do case "$f" in *blocked-probes*) cat "$REFUS";; *) cat "$f";; esac; done; }\n'

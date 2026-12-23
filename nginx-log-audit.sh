@@ -146,6 +146,10 @@ readonly SENSITIVE_CMD='(wget|curl|tftp|busybox)(\+|%20)+(https?:|-)|[;|`](cd|rm
 readonly SENSITIVE_ASPNET='/(\(|%28)[AFSXafsx](\(|%28)|[Hh]ttp[Cc]ontext\.[Cc]urrent|/[Ww]indows/[Ww]in[Ss]x[Ss]/'
 # 2.192: files that hold passwords or keys, never served by a site (section 3 of --unban-check: suspect addresses, and answers 200 to check)
 readonly SENSITIVE_SECRETS='/\.env|/\.git/|/\.(aws|ssh|docker|kube)/|/\.(dev\.vars|git-credentials|htpasswd|netrc|npmrc|pypirc|s3cfg)|/id_(rsa|dsa|ecdsa|ed25519)|/(secrets?|credentials)\.(json|ya?ml|env|txt)'
+# 2.194: Odoo was stopped or did not answer (us=502, 503 or 504, after urt="..." of the log format): nginx served its maintenance page, whatever the
+# address asked. Neither a file served (nginx answered 200 before the configuration 1.43) nor an error of the visitor. A User-Agent cannot
+# imitate it: nginx writes a quote in it as \x22. Read by awk through ENVIRON.
+declare -rx MAINTENANCE_RE=' urt="[^"]*" us=([0-9]+ ?[,:] ?)*50[234]( |$)'
 SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
 # 2.183: boolean test after a quote, plain or encoded (' AND 1=1, %27 OR %271%27=%271, %27nvOpzp%3B+AND+1%3D1: probe of the
 # Acunetix scanner, seen on 155.254.22.112 on 2026-12-14). Added on a line of its own, in double quotes, for the quote.
@@ -164,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.193.20261222.225209"
+readonly SCRIPT_VERSION="2.194.20261223.064530"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1423,7 +1427,7 @@ sans_decouverte() { grep -viE "\"(GET|HEAD) ($DECOUVERTE_RE)[? ]" || true; }
 # as in urls_refusees and --investigate: a /robots.txt or a discovery file refused by an older nginx configuration (before
 # securite-commune 1.27 and 1.36) is still in the kept blocked-probes.log, and listed the address with an empty list of refusals.
 refused_and_served() {
-    join -t "$(printf '\t')" <(lire_chrono "$@" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { print $1 }' | sort -u) \
+    join -t "$(printf '\t')" <(lire_chrono "$@" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" && $0 !~ ENVIRON["MAINTENANCE_RE"] { print $1 }' | sort -u) \
              <(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | sans_decouverte \
                  | S_RE="${SENSITIVE_RE:+$SENSITIVE_RE|}$SENSITIVE_SECRETS" awk '{ n[$1] += ($7 ~ ENVIRON["S_RE"]) } END { for (i in n) printf "%s\t%d\n", i, n[i] }' \
                  | sort -t "$(printf '\t')" -k1,1) \
@@ -1431,7 +1435,7 @@ refused_and_served() {
 }
 # secrets_servis ACCESS_LOG... (2.192): "N<TAB>address<TAB>path" for each file of SENSITIVE_SECRETS answered with 200 (without the query string)
 secrets_servis() {
-    lire_chrono "$@" 2>/dev/null | S_RE="$SENSITIVE_SECRETS" awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { u = $7; sub(/\?.*/, "", u); if (u ~ ENVIRON["S_RE"]) c[$1 "\t" u]++ }
+    lire_chrono "$@" 2>/dev/null | S_RE="$SENSITIVE_SECRETS" awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" && $0 !~ ENVIRON["MAINTENANCE_RE"] { u = $7; sub(/\?.*/, "", u); if (u ~ ENVIRON["S_RE"]) c[$1 "\t" u]++ }
         END { for (k in c) printf "%d\t%s\n", c[k], k }' | sort -t "$(printf '\t')" -k1,1nr -k2,2
 }
 
@@ -1447,7 +1451,7 @@ urls_refusees() {
 urls_servies() {
     local ip="$1" n="${2:-5}"
     shift 2
-    lire_chrono "$@" 2>/dev/null | awk -v ip="$ip" '$1 == ip && $9 == 200 { u = $7; sub(/\?.*/, "", u); c[u]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }' \
+    lire_chrono "$@" 2>/dev/null | awk -v ip="$ip" '$1 == ip && $9 == 200 && $0 !~ ENVIRON["MAINTENANCE_RE"] { u = $7; sub(/\?.*/, "", u); c[u]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }' \
         | sort -t"$(printf '\t')" -k1,1nr -k2,2 | awk -v n="$n" 'NR <= n'
 }
 # 2.156: justification proposed by --ban from the investigation (the "Verdict : BANNIR" block of --investigate, read in its output):
@@ -3396,9 +3400,11 @@ scan_ips() {
         if (f != "" && index("|" fams[ip] "|", "|" f "|") == 0) { fams[ip] = (fams[ip] == "" ? f : fams[ip] "|" f); nf[ip]++ }
         # 2.100: a 404 on a static file of Odoo (icon of a module listed in Apps but missing on the disk, deleted image, old bundle) is what a
         # browser gets in normal use (2026-11-22: an internal user opening Apps, 40 icons in 404 in 2 s): not an error of the visitor
-        if (!walk && code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
+        # 2.194: maintenance page (Odoo stopped): a visitor who reloads the site during a stop is not hostile
+        panne = ($0 ~ ENVIRON["MAINTENANCE_RE"])
+        if (!walk && !panne && code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
         # 2.171: errors on malformed URLs (encoded quotes, HTML in the path): produced by a robot or a broken link, not counted as hostility
-        if (!walk && code ~ /^[45]/ && code != 429 && path ~ /%22|%3[cC]|%3[eE]|http:\//) nmal[ip]++
+        if (!walk && !panne && code ~ /^[45]/ && code != 429 && path ~ /%22|%3[cC]|%3[eE]|http:\//) nmal[ip]++
         if (path ~ sens_re) { nprobe[ip]++
             # 2.189: a long URL is cut, and written once: these examples go to the justification of the ban
             ex = length(path) > 100 ? court "[...]" : path
