@@ -8,10 +8,15 @@ no image deleted, list of the backups. Restarts: decision of each item (sessions
 systemctl restart of the units chosen, the one that carries the command link last."""
 # Environment of these tests, read by run-all.sh: commun (every server), odoo or bbb.
 ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
+import datetime
 import importlib.util
 import json
 import os
+import subprocess
+import sys
+import types
 import unittest
+import unittest.mock
 
 from helpers import EnvTest, script_path
 
@@ -406,6 +411,170 @@ class TrivyDatabase(Base):
             self.p.Settings({"TRIVY_DB_REPOSITORIES": "ghcr.io/x;rm -rf /"}, [])
 
 
+class CleanOnDemand(Base):
+    """1.65: --clean offers the cleaning actions whatever the free space, one question each, without the journals."""
+
+    def offer(self, answer, sizes=None, on_demand=True):
+        commands, questions = [], []
+
+        def run(command, timeout=None):
+            commands.append(command)
+            for _key, _labels, probe, _command in self.p.CLEANUP_ACTIONS:
+                if command == probe:
+                    return 0, (sizes or {}).get(_key, "120 MB") + "\n", ""
+            if command == self.p.VAR_PROBE:
+                return 0, "VAR_FREE_MB=5000\n", ""
+            return 0, "CLEAN_RC=0\n", ""
+
+        def ask(question):
+            questions.append(question)
+            return answer
+        self.target.run, self.p.ask = run, ask
+        self.target.var_free_mb = 5000
+        self.target.free_space(self.settings, on_demand=on_demand)
+        return commands, questions
+
+    def test_every_action_asked_except_the_journals(self):
+        commands, questions = self.offer("o")
+        self.assertEqual(len(questions), len(self.p.CLEANUP_ACTIONS) - 1)
+        self.assertFalse(any("vacuum" in command for command in commands))
+        self.assertTrue(any(command.startswith("apt-get clean") for command in commands))
+
+    def test_no_answer_removes_nothing(self):
+        commands, _ = self.offer("")
+        self.assertFalse(any("CLEAN_RC" in command for command in commands))
+
+    def test_nothing_to_free_is_not_asked(self):
+        _, questions = self.offer("o", {"apt_clean": "0 MB", "apt_autoremove": "0 paquet(s) / package(s)",
+                                        "docker_builder": "Docker absent", "trivy_copies": "0 MB"})
+        self.assertEqual(questions, [])
+        self.assertTrue(self.p.nothing_to_free("Build Cache 0B"))
+        self.assertFalse(self.p.nothing_to_free("10 MB"))
+        self.assertFalse(self.p.nothing_to_free("Build Cache 1.20GB"))
+        self.assertFalse(self.p.nothing_to_free("?"))
+
+    def test_enough_space_offers_nothing_without_the_option(self):
+        _, questions = self.offer("o", on_demand=False)
+        self.assertEqual(questions, [])
+
+    def test_terminal_required_and_not_combined(self):
+        for arguments in (["--clean"], ["--clean", "--yes"]):
+            result = self.run_program(arguments)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("--clean", result.stderr)
+        self.assertEqual(self.run_program(["--clean", "--apply-security"]).returncode, 2)
+
+    def run_program(self, arguments):
+        env = dict(self.env, LANG="en_US.UTF-8", HOME=self.d)
+        return subprocess.run([sys.executable, script_path("pve-security-audit.py")] + arguments, env=env, text=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+
+    def test_host_only_when_named(self):
+        host = self.p.Target("host", "0", "pve", "local")
+        seen = []
+        for target in (host, self.target):
+            target.refresh_var = lambda t=target: setattr(t, "var_free_mb", 5000)
+            target.free_space = lambda settings, on_demand=False, t=target: seen.append(t.vmid)
+        self.assertEqual(self.p.clean_on_demand([host, self.target], self.settings, types.SimpleNamespace(only=[]), []), 0)
+        self.assertEqual(seen, ["430"])
+        self.assertEqual(self.p.clean_on_demand([host], self.settings, types.SimpleNamespace(only=["0"]), []), 0)
+        self.assertEqual(seen, ["430", "0"])
+
+
+class TrivyCopies(Base):
+    """1.65: one cache for every Trivy command, and the folders left in /tmp and /var/tmp removed."""
+
+    def shell(self, command, **env):
+        self.mock("ps", "exit 1", shebang="#!/bin/sh")
+        full = {"PATH": self.env["PATH"] + ":/usr/bin:/bin"}        # the fakes first, then rm and du
+        full.update(env)
+        return subprocess.run(["/bin/sh", "-c", command], env=full, text=True, stdout=subprocess.PIPE, timeout=60).stdout
+
+    def folder(self, name, inside="db"):
+        path = os.path.join(self.d, name)
+        os.makedirs(os.path.join(path, inside))
+        return path
+
+    def test_every_command_has_a_home(self):
+        self.mock("trivy", 'echo "HOME=$HOME" >> "$SEEN"; exit 0', shebang="#!/bin/sh")
+        seen = os.path.join(self.d, "seen")
+        for command in (self.p.TRIVY_DB % "repo", self.p.TRIVY_SCAN % ("image", "pass", "gosu")):
+            self.shell(command, SEEN=seen)                      # no HOME, as with the QEMU guest agent
+        with open(seen, encoding="utf-8") as f:
+            self.assertEqual(set(f.read().split()), {"HOME=/root"})
+
+    def test_whole_folders_removed(self):
+        one, two = self.folder("tmp/trivy", "java-db"), self.folder("var tmp/trivy")
+        out = self.shell(self.p.trivy_copies_command((one, two, os.path.join(self.d, "absent"))), HOME=self.d)
+        self.assertIn("TRIVY_COPIES_FREED=", out)
+        self.assertFalse(os.path.exists(one) or os.path.exists(two))
+
+    def test_cache_in_use_link_and_other_folder_kept(self):
+        cache, other = self.folder(".cache/trivy"), self.folder("other", "photos")
+        link = os.path.join(self.d, "link")
+        os.symlink(self.folder("real"), link)
+        self.shell(self.p.trivy_copies_command((cache, other, link)), HOME=self.d)
+        self.assertTrue(os.path.isdir(cache) and os.path.isdir(other) and os.path.isdir(link))
+        chosen = self.folder("chosen")
+        self.shell(self.p.trivy_copies_command((chosen,)), HOME=self.d, TRIVY_CACHE_DIR=chosen)
+        self.assertTrue(os.path.isdir(chosen))
+
+    def test_nothing_removed_while_trivy_runs(self):
+        path = self.folder("tmp/trivy")
+        self.mock("ps", "echo 4242", shebang="#!/bin/sh")
+        out = subprocess.run(["/bin/sh", "-c", self.p.trivy_copies_command((path,))], env={"PATH": self.env["PATH"] + ":/usr/bin:/bin"},
+                             text=True, stdout=subprocess.PIPE, timeout=60).stdout
+        self.assertIn("TRIVY_COPIES_BUSY=1", out)
+        self.assertTrue(os.path.isdir(path))
+
+    def test_after_the_audit_and_key(self):
+        calls = []
+        self.target.run = lambda command, timeout=None: calls.append(command) or (0, "TRIVY_COPIES_FREED=5300\n", "")
+        self.target.docker = {"trivy": True, "images": []}
+        self.target.clean_trivy_copies(self.p.Settings({"TRIVY_COPIES_CLEAN": "no", "REPORT_DIR": self.d}, []))
+        self.assertEqual(calls, [])
+        self.target.clean_trivy_copies(self.settings)
+        self.assertEqual(self.target.docker["copies_freed"], 5300)
+
+
+class TailscaleKey(Base):
+    """1.65: expiry of the Tailscale key."""
+
+    NOW = datetime.datetime(2026, 12, 23, 13, 0, tzinfo=datetime.timezone.utc)
+
+    def parse(self, node, state="Running"):
+        return self.p.parse_tailscale("TS_PRESENT=1\n" + json.dumps({"BackendState": state, "Self": node}, indent=2), self.NOW)
+
+    def test_no_expiry(self):
+        for node in ({}, {"KeyExpiry": None}, {"KeyExpiry": "0001-01-01T00:00:00Z"}):
+            state = self.parse(node)
+            self.assertIsNone(state["days"])
+            self.assertEqual(self.p.tailscale_text(state), "no expiry")
+            self.assertFalse(self.p.tailscale_problem(state))
+
+    def test_expiry_soon_later_and_past(self):
+        soon, later, past = (self.parse({"KeyExpiry": day + "T17:00:00Z"}) for day in ("2027-01-01", "2027-05-01", "2026-12-20"))
+        self.assertEqual(soon["days"], 9)
+        self.assertTrue(self.p.tailscale_problem(soon) and self.p.tailscale_problem(past))
+        self.assertFalse(self.p.tailscale_problem(later))
+        self.assertIn("EXPIRED", self.p.tailscale_text(past))
+
+    def test_absent_unreadable_or_stopped_is_never_no_expiry(self):
+        self.assertIsNone(self.p.parse_tailscale("TS_PRESENT=0\n"))
+        for state in (self.p.parse_tailscale("TS_PRESENT=1\n"), self.p.parse_tailscale("TS_PRESENT=1\n[]"),
+                      self.parse({"KeyExpiry": "soon"}), self.parse({}, "NeedsLogin")):
+            self.assertNotEqual(self.p.tailscale_text(state), "no expiry")
+
+    def test_score_and_warning(self):
+        self.mock("tailscale", "cat <<'J'\n" + json.dumps({"BackendState": "Running", "Self": {"KeyExpiry": "2020-01-01T00:00:00Z"}})
+                  + "\nJ", shebang="#!/bin/sh")
+        self.target.notes = []
+        self.target.collect_tailscale()
+        self.target.reachable = True
+        self.assertIn("score_tailscale", [item[0] for item in self.target.security_score()[1]])
+        self.assertIn("bbb30", self.target.notes[0])
+
+
 class FullUpgrade(Base):
     """1.29: --full-upgrade: space check, upgrade, reboot from the host, wait for a new boot identifier."""
 
@@ -521,8 +690,10 @@ class LocalFullUpgrade(Base):
         self.assertEqual(self.go(only=["101"]), 0)
 
     def test_declined_changes_nothing(self):
-        self.p.sys.stdin.isatty = lambda: True
-        self.p.sys.stdout.isatty = lambda: True
+        for stream in (sys.stdin, sys.stdout):                   # restored at the end: the next tests have no terminal
+            patcher = unittest.mock.patch.object(stream, "isatty", lambda: True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.state["answers"] = ["n"]
         self.assertEqual(self.go(yes=False), 0)
         self.assertEqual(self.calls, [])
@@ -541,14 +712,17 @@ class LocalFullUpgrade(Base):
         self.assertEqual(self.calls, [])
 
     def test_reboot_after_answer(self):
-        self.p.sys.stdin.isatty = lambda: True
-        self.p.sys.stdout.isatty = lambda: True
+        for stream in (sys.stdin, sys.stdout):                   # restored at the end: the next tests have no terminal
+            patcher = unittest.mock.patch.object(stream, "isatty", lambda: True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.state["reboot"] = "1"
         self.state["answers"] = ["o", "o"]
         self.assertEqual(self.go(yes=False), 0)
         self.assertIn("systemctl reboot", self.calls)
 
     def test_proxmox_host_keeps_host_behaviour(self):
+        self.addCleanup(setattr, self.p.shutil, "which", self.p.shutil.which)      # restored for the next tests
         self.p.shutil.which = lambda name: "/usr/sbin/pct" if name == "pct" else None
         self.assertEqual(self.p.guest_virtualization(), "")
 

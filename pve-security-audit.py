@@ -44,10 +44,11 @@
 #   pve-security-audit.py --show-config   the files read and the effective configuration
 #   pve-security-audit.py --only 101 --only 430 --full-upgrade   complete upgrade, then reboot of 101, then of 430
 #   pve-security-audit.py --full-upgrade  inside an LXC container or a VM: complete upgrade of this system, after a question
+#   pve-security-audit.py --only 430 --clean                disk space of the VM 430: each cleaning action is asked first, no audit
 #   pve-security-audit.py --only 430 --docker-update        Docker containers of the VM 430 updated, database saved first
 #   pve-security-audit.py --only 430 --docker-rollback list the Docker backups of the VM 430
 #   pve-security-audit.py --only 430 --docker-purge 3       rollback images of the VM 430: only the 3 most recent versions kept
-#   --apply-security, --changelog, --docker-purge, --docker-rollback, --docker-update, --format, --html-odoo, --html-odoo-lxc, --html-odoo-password, --lang, --no-apt-refresh, --no-email, --no-report,
+#   --apply-security, --changelog, --clean, --docker-purge, --docker-rollback, --docker-update, --format, --html-odoo, --html-odoo-lxc, --html-odoo-password, --lang, --no-apt-refresh, --no-email, --no-report,
 #   --no-restart, --offline, --only, --quiet, --report-dir, --show-config, --version, --window-days, --yes (and the common options)
 #
 # Exit codes: 0 all systems up to date, 1 update recommended, 2 at least one target unreachable or usage error, 3 invalid configuration.
@@ -83,7 +84,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.64.20261220.105725"
+__version__ = "1.65.20261223.090846"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -102,6 +103,27 @@ INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
 # 1.45: one line of "apt list --upgradable": name/suite version arch [upgradable from: current]
 APT_LIST_RE = re.compile(r"^([^/\s]+)/(\S+) (\S+) (\S+) \[upgradable from: (\S+)\]")
 ANSI = {"bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36", "reverse": "7"}
+# 1.65: folders where Trivy put its database when the command had no HOME (QEMU guest agent): the temporary folder, so
+# /var/tmp/trivy for the download (TMPDIR=/var/tmp) and /tmp/trivy for the scans. TRIVY_HOME gives every command the same cache.
+TRIVY_COPIES = ("/tmp/trivy", "/var/tmp/trivy")
+TRIVY_HOME = 'export HOME="${HOME:-/root}"; '
+
+
+def trivy_copies_command(folders):
+    """1.65: shell command that removes the folders left by Trivy and prints TRIVY_COPIES_FREED=<MB>. Nothing is removed while
+    Trivy runs; a symbolic link, a folder that holds no Trivy database and the cache really in use are left alone."""
+    return ("if ps -C trivy -o pid= 2>/dev/null | grep -q .; then echo TRIVY_COPIES_BUSY=1; false; else " + TRIVY_HOME +
+            "cache=\"${TRIVY_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/trivy}\"; freed=0; "
+            "for d in %s; do "
+            "[ -d \"$d\" ] && [ ! -L \"$d\" ] || continue; "
+            "[ \"$(readlink -f \"$d\")\" != \"$(readlink -f \"$cache\")\" ] || continue; "
+            "[ -d \"$d/db\" ] || [ -d \"$d/java-db\" ] || [ -d \"$d/fanal\" ] || continue; "
+            "mb=$(du -sm \"$d\" 2>/dev/null | cut -f1); rm -rf -- \"$d\" && freed=$((freed + ${mb:-0})); "
+            "done; echo TRIVY_COPIES_FREED=$freed; fi" % " ".join(shlex.quote(folder) for folder in folders))
+
+
+# 1.65: actions that --clean does not offer: the journals are kept 6 months, only a /var too full for an upgrade justifies it
+CLEAN_NOT_OFFERED = ("journal",)
 # 1.33: cleaning actions offered when /var is too full (each one asked on the terminal, none runs without a yes).
 # Each action: key, (fr, en) label, command printing the size, command. Never the images, recordings or rollback backups.
 CLEANUP_ACTIONS = (
@@ -116,19 +138,14 @@ CLEANUP_ACTIONS = (
                  "Shrink the systemd journals to 500 MB (journalctl --vacuum-size=500M)"),
      "du -sm /var/log/journal 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
      "journalctl --vacuum-size=500M"),
-    ("trivy_cache", ("Supprimer le cache de la base Trivy (/var/tmp/trivy, retéléchargé au prochain audit)",
-                     "Remove the Trivy database cache (/var/tmp/trivy, downloaded again by the next audit)"),
-     "du -sm /var/tmp/trivy 2>/dev/null | cut -f1 | sed 's/$/ MB/'",
-     "rm -rf /var/tmp/trivy"),
     ("docker_builder", ("Vider le cache de construction Docker (docker builder prune)",
                         "Empty the Docker build cache (docker builder prune)"),
      "docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | grep '^Build' || echo 'Docker absent'",
      "docker builder prune -f"),
-    ("trivy_copies", ("Supprimer les copies de la base Trivy dans /tmp/trivy/db et /var/tmp/trivy/db (non utilisées par les scans)",
-                      "Remove the Trivy database copies in /tmp/trivy/db and /var/tmp/trivy/db (not used by the scans)"),
-     "du -smc /tmp/trivy/db /var/tmp/trivy/db 2>/dev/null | tail -n 1 | cut -f1 | sed 's/$/ MB/'",
-     "if ps -C trivy -o pid= 2>/dev/null | grep -q .; then echo 'trivy en cours : rien supprimé'; false; "
-     "else rm -rf /tmp/trivy/db /var/tmp/trivy/db; fi"),
+    ("trivy_copies", ("Supprimer les copies de la base Trivy (/tmp/trivy et /var/tmp/trivy, non utilisées par les analyses)",
+                      "Remove the copies of the Trivy database (/tmp/trivy and /var/tmp/trivy, not used by the scans)"),
+     "du -smc %s 2>/dev/null | tail -n 1 | cut -f1 | sed 's/$/ MB/'" % " ".join(TRIVY_COPIES),
+     trivy_copies_command(TRIVY_COPIES)),
 )
 MAX_FINDINGS = 30
 MAX_PENDING = 60
@@ -362,7 +379,7 @@ TRIVY_ERR_LINES = ("if [ $rc -ne 0 ]; then { grep -E 'FATAL|ERROR' $T/err || tai
 # 1.26: each repository of TRIVY_DB_REPOSITORIES is tried in turn until one works (mirror.gcr.io can fail while
 # ghcr.io or public.ecr.aws answer); TMPDIR=/var/tmp because /tmp is often a small tmpfs and the database is large.
 # On failure, the free space of /var/tmp and of the Trivy cache is printed as TRIVY_SPACE <path> <MB>.
-TRIVY_DB = ("T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf \"$T\"' EXIT; "  # 1.44: private folder
+TRIVY_DB = (TRIVY_HOME + "T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf \"$T\"' EXIT; "  # 1.44: private folder
             "rc=1; repo=; : > $T/err; for repo in %s; do "
             "TMPDIR=/var/tmp trivy image --download-db-only --no-progress --db-repository \"$repo\" "
             ">/dev/null 2>>$T/err; rc=$?; [ $rc -eq 0 ] && break; "
@@ -378,12 +395,63 @@ TRIVY_SPACE_PROBE = ("mkdir -p \"%s\" 2>/dev/null; for d in /var/tmp \"%s\"; do 
                      "df -Pm \"$d\" 2>/dev/null | awk -v d=\"$d\" 'NR==2 {print \"TRIVY_SPACE \" d \" \" $4}'; done; true"
                      % (TRIVY_CACHE, TRIVY_CACHE))
 TRIVY_MIN_FREE_MB = 1500
+# 1.65: state of Tailscale, without the other devices of the network (--peers=false)
+TAILSCALE_PROBE = ("if command -v tailscale >/dev/null 2>&1; then echo TS_PRESENT=1; "
+                   "tailscale status --self --peers=false --json 2>/dev/null; else echo TS_PRESENT=0; fi; true")
+TAILSCALE_WARN_DAYS = 30                    # a key that expires within this many days is a warning
+TAILSCALE_POINTS = 5
+
+
+def parse_tailscale(out, now=None):
+    """1.65: None without Tailscale, else {"state", "expiry" (local date and time, "" = never), "days" (None = never)}.
+    Same value as: tailscale status --json | jq '.Self.KeyExpiry' (null = the key does not expire)."""
+    first, _, rest = out.partition("\n")
+    if first.strip() != "TS_PRESENT=1":
+        return None
+    found = {"state": "", "expiry": "", "days": None}
+    try:
+        data = json.loads(rest)
+        found["state"] = re.sub(r"[^A-Za-z]", "", str(data.get("BackendState") or ""))[:30]
+        node = data.get("Self") or {}
+        text = str(node.get("KeyExpiry") or "")
+    except (ValueError, AttributeError):
+        return found
+    if found["state"] != "Running" or not text:
+        return found
+    try:
+        end = dt.datetime.strptime(text[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        found["state"] = ""                 # a date that cannot be read is unknown, never "no expiry"
+        return found
+    if end.year < 2000:                     # zero date of Go: no expiry
+        return found
+    seconds = (end - (now or dt.datetime.now(dt.timezone.utc))).total_seconds()
+    found["days"] = int(seconds // 86400)
+    found["expiry"] = end.astimezone().strftime("%Y-%m-%d %H:%M")
+    return found
+
+
+def tailscale_problem(state):
+    """1.65: True when the key is expired or expires within TAILSCALE_WARN_DAYS days."""
+    return bool(state) and state["days"] is not None and state["days"] <= TAILSCALE_WARN_DAYS
+
+
+def tailscale_text(state):
+    if state["state"] == "":
+        return tr("ts_unreadable")
+    if state["state"] != "Running":
+        return tr("ts_not_running", state["state"])
+    if state["days"] is None:
+        return tr("ts_noexpiry")
+    if state["days"] < 0:
+        return tr("ts_expired", state["expiry"])
+    return tr("ts_expires", state["expiry"], state["days"])
 # 1.26: wrappers that Trivy repeats before the real cause of an error ("init error: DB error: ...").
 TRIVY_WRAPPERS = re.compile(r"^(FATAL\s+)?(Fatal error(\s+run error)?|run error|init error|DB error|OCI artifact error|oci download error|"
                             r"download error|failed to download vulnerability DB)$", re.I)
 TRIVY_DB_REPOSITORIES = "mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2"
 TRIVY_DB_MISSING = "cannot skip downloading DB"   # 1.30: trivy message when its database is not in the cache
-TRIVY_SCAN = ("T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf \"$T\"' EXIT; "  # 1.44: private folder
+TRIVY_SCAN = (TRIVY_HOME + "T=$(mktemp -d /var/tmp/pve-trivy.XXXXXX) || exit 1; trap 'rm -rf \"$T\"' EXIT; "  # 1.44: private folder
               "trivy image --skip-db-update --no-progress --format json --severity HIGH,CRITICAL --scanners vuln --timeout 30m "
               "--output $T/json %s >/dev/null 2>$T/err; rc=$?; echo TRIVY_RC=$rc; "
               + TRIVY_ERR_LINES + "; python3 -c %s $T/json %s")
@@ -739,6 +807,25 @@ MESSAGES = {
                             "vérifier la connexion aux dépôts de la base",
                             "Trivy database out of date on %s after the download (next update planned on %s): "
                             "check the connection to the database repositories"),
+    "clean_nothing": ("%s : rien à libérer", "%s: nothing to free"),   # 1.65
+    "clean_result": ("espace libre dans /var : %s MB", "free space in /var: %s MB"),
+    "clean_tty": ("--clean pose une question avant chaque suppression : le lancer dans un terminal",
+                  "--clean asks a question before each removal: run it in a terminal"),
+    "clean_no_target": ("--clean : aucune machine en marche parmi celles demandées (l'hôte Proxmox : --only 0)",
+                        "--clean: no running machine among those asked (the Proxmox host: --only 0)"),
+    "clean_unreachable": ("%s : ne répond pas, rien n'est supprimé", "%s: no answer, nothing is removed"),
+    "label_trivy_copies": ("Copies de la base Trivy effacées", "Copies of the Trivy database removed"),
+    "label_tailscale": ("Clé Tailscale", "Tailscale key"),
+    "ts_noexpiry": ("sans expiration", "no expiry"),
+    "ts_expires": ("expire le %s (dans %d jour(s))", "expires on %s (in %d day(s))"),
+    "ts_expired": ("EXPIRÉE depuis le %s", "EXPIRED since %s"),
+    "ts_not_running": ("Tailscale installé, mais pas connecté (%s)", "Tailscale installed, but not connected (%s)"),
+    "ts_unreadable": ("état illisible (tailscale status)", "state not readable (tailscale status)"),
+    "warn_tailscale": ("Clé Tailscale de %s : %s ; l'accès par Tailscale sera coupé : console Tailscale, Machines, Disable key expiry, "
+                       "ou tailscale up --force-reauth",
+                       "Tailscale key of %s: %s; the access through Tailscale will be cut: Tailscale console, Machines, Disable key expiry, "
+                       "or tailscale up --force-reauth"),
+    "score_tailscale": ("clé Tailscale expirée ou bientôt expirée", "Tailscale key expired or about to expire"),
     "clean_done": ("%s : code %s", "%s: exit %s"),
     "clean_enough": ("espace suffisant : %s MB libres dans /var", "enough space: %s MB free in /var"),
     "var_free_line": ("%s MB libres (minimum VAR_MIN_FREE_MB=%s MB)", "%s MB free (minimum VAR_MIN_FREE_MB=%s MB)"),
@@ -1069,6 +1156,12 @@ MESSAGES = {
 }
 
 HELP = {
+    "clean": ("Propose de libérer de l'espace disque sur les conteneurs et VM en marche (ou --only VMID), sans faire l'audit : cache APT, "
+              "dépendances inutilisées, cache de construction Docker, copies de la base Trivy ; une question avant chaque suppression, "
+              "terminal obligatoire ; l'hôte Proxmox seulement avec --only 0",
+              "Offer to free disk space on the running containers and VMs (or --only VMID), without the audit: APT cache, "
+              "unused dependencies, Docker build cache, copies of the Trivy database; one question before each removal, "
+              "terminal required; the Proxmox host only with --only 0"),   # 1.65
     "apply-updates": ("Installe toutes les mises à jour en attente qui ne demandent pas de redémarrage de l'hôte (le noyau, ZFS, systemd, dbus, udev, grub et le microcode sont laissés de côté et signalés) ; l'hôte Proxmox n'est mis à jour que s'il est nommé avec --only 0 ; ne redémarre aucun service ni machine",
                       "Install all the pending upgrades that need no reboot of the host (the kernel, ZFS, systemd, dbus, udev, grub and the microcode are left out and reported); the Proxmox host is upgraded only when named with --only 0; restarts no service and no machine"),   # 1.48
     "apply-security": ("Installe les mises à jour de sécurité en attente sur les cibles auditées (apt-get install --only-upgrade) ; l'hôte Proxmox n'est mis à jour que s'il est nommé avec --only 0 ; ne redémarre aucun service ni machine",
@@ -1538,6 +1631,7 @@ class Settings:
         self.trivy_install = CONFIG.booleen(cfg.get("TRIVY_INSTALL", "yes"), True)
         # 1.26: Trivy database repositories tried in turn (only registry names and paths are accepted).
         try:                                     # 1.28: free space needed before Trivy runs
+            self.trivy_copies_clean = CONFIG.booleen(cfg.get("TRIVY_COPIES_CLEAN", "yes"), True)     # 1.65
             self.trivy_min_free_mb = int(cfg.get("TRIVY_MIN_FREE_MB", str(TRIVY_MIN_FREE_MB)).strip() or TRIVY_MIN_FREE_MB)
         except ValueError:
             raise ConfigError("TRIVY_MIN_FREE_MB must be a number of MB")
@@ -1720,6 +1814,7 @@ class Target:
         self.firewall = None                          # 1.30: iptables and nftables rules
         self.auto_restarts = []                       # 1.30: services restarted by RESTART_AUTO
         self.var_free_mb = None                       # 1.31: free MB of /var, None when unknown
+        self.tailscale = None                         # 1.65: parse_tailscale(), None without Tailscale
         self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
         self.udev_state = None                        # 1.55: owned, orphan, absent, None when not checked
         self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
@@ -1857,8 +1952,10 @@ class Target:
                                   "latest": "", "outdated": False})
         self.odoo_version = self.detect_odoo()
         self.notes = []
+        self.collect_tailscale()                      # 1.65
         if settings.docker_scan or settings.trivy_install:
             self.collect_docker(settings)
+            self.clean_trivy_copies(settings)         # 1.65: after the scans, whatever their result
         if self.kind == "host":
             _, out, _ = self.run("pveversion 2>/dev/null | head -n 1", 60)
             self.pve_version = out.strip()
@@ -2179,11 +2276,34 @@ class Target:
         fixed = values.get("DS_FIXED", "0")
         return {"suite": values["DS_SUITE"], "all": int(values["DS_ALL"]), "fixed": int(fixed) if fixed.isdigit() else 0}
 
+    def collect_tailscale(self):
+        """1.65: expiry of the Tailscale key of this machine; a key close to its end is a warning."""
+        try:
+            _, out, _ = self.run(TAILSCALE_PROBE, 60)
+            self.tailscale = parse_tailscale(out)
+        except CommandError:
+            self.tailscale = None
+        if tailscale_problem(self.tailscale):
+            self.notes.append(tr("warn_tailscale", self.name, tailscale_text(self.tailscale)))
+
+    def clean_trivy_copies(self, settings):
+        """1.65: remove /tmp/trivy and /var/tmp/trivy after the scans (TRIVY_COPIES_CLEAN); never the cache in use."""
+        if not settings.trivy_copies_clean or not self.docker.get("trivy"):
+            return
+        try:
+            _, out, _ = self.run(trivy_copies_command(TRIVY_COPIES), 600)
+        except CommandError:
+            return
+        freed = parse_kv(out).get("TRIVY_COPIES_FREED", "0")
+        if freed.isdigit() and int(freed) > 0:
+            self.docker["copies_freed"] = int(freed)
+            log_action(settings, self, "clean trivy_copies : %s MB" % freed)
+
     def read_trivy_db_state(self, settings):
         # 1.34: age of the Trivy vulnerability database (trivy version --format json). NextUpdate in the past means
         # out of date: a warning is shown, and the row of the Docker section gives the date of the database.
         try:
-            _, out, _ = self.run("trivy version --format json 2>/dev/null", 120)
+            _, out, _ = self.run(TRIVY_HOME + "trivy version --format json 2>/dev/null", 120)
         except CommandError:
             return
         def stamp(key):
@@ -2207,13 +2327,16 @@ class Target:
         except CommandError:
             self.var_free_mb = None
 
-    def free_space(self, settings):
+    def free_space(self, settings, on_demand=False):
         # 1.33: /var too full on an interactive terminal: each cleaning action is offered with its size, nothing runs
         # without a yes, and the offers stop as soon as /var has enough free space.
+        # 1.65: on_demand (--clean): offered whatever the free space, without CLEAN_NOT_OFFERED nor what has nothing to free.
         print("=== %s ===" % tr("clean_title", self.name, self.var_free_mb if self.var_free_mb is not None else tr("unknown_value"),
                                 settings.var_min_free_mb))
         for key, labels, probe, command in CLEANUP_ACTIONS:
-            if not self.var_refused(settings):
+            if on_demand and key in CLEAN_NOT_OFFERED:
+                continue
+            if not on_demand and not self.var_refused(settings):
                 break
             label = pick(labels)
             try:
@@ -2221,6 +2344,9 @@ class Target:
                 size = out.strip().splitlines()[-1] if out.strip() else "?"
             except CommandError:
                 size = "?"
+            if on_demand and nothing_to_free(size):
+                print("  " + tr("clean_nothing", label))
+                continue
             if ask(tr("clean_question", label, size)) not in YES_ANSWERS:
                 print("  " + tr("clean_skipped"))
                 continue
@@ -2233,7 +2359,9 @@ class Target:
             log_action(settings, self, "clean %s : exit %s" % (key, code))
             print("  " + tr("clean_done", label, code))
             self.refresh_var()
-        if not self.var_refused(settings):
+        if on_demand:
+            print("  " + tr("clean_result", self.var_free_mb if self.var_free_mb is not None else tr("unknown_value")))
+        elif not self.var_refused(settings):
             print("  " + tr("clean_enough", self.var_free_mb))
 
     def var_refused(self, settings):
@@ -2271,6 +2399,7 @@ class Target:
             ("score_failed", len(self.failed_units or []), 5, 15),        # 1.40: a failed service lowers the score
             ("score_restart", restart_pending_count(self.restart), RESTART_POINTS, RESTART_CAP),   # 1.60
             ("score_agent", 1 if agent_problem(self.agent) else 0, AGENT_POINTS, AGENT_POINTS),   # 1.61
+            ("score_tailscale", 1 if tailscale_problem(self.tailscale) else 0, TAILSCALE_POINTS, TAILSCALE_POINTS),   # 1.65
             ("score_pq", 1 if self.post_quantum_not_ready() else 0, 10, 10),   # 1.40: not ready for post-quantum
         ]
         deductions = []
@@ -2319,6 +2448,7 @@ class Target:
             "unattended_upgrades": self.updates,
             "needrestart_installed": self.nr_installed, "restart_results": self.restart_results,
             "docker_actions": self.docker_actions,
+            "tailscale": self.tailscale,                                       # 1.65
             "timezone": self.timezone, "ntp_sync": self.ntp_sync,              # 1.52
             "time_problems": [text for text, _fix in time_problems(self)],
         }
@@ -2340,6 +2470,31 @@ def ask(question):
         return reader(question).strip().lower()
     except EOFError:
         return ""
+
+
+def nothing_to_free(size):
+    """1.65: True when the size printed by a cleaning action means that there is nothing to remove."""
+    return bool(re.match(r"0 (MB|paquet)", size)) or size == "Docker absent" or bool(re.search(r"\b0B\b", size))
+
+
+def clean_on_demand(targets, settings, args, warnings):
+    """1.65: --clean: the cleaning actions offered machine by machine, each one asked, without the audit. The Proxmox host is
+    included only when it is named (--only 0). Returns 0, or 2 without a machine or when one does not answer."""
+    chosen = [target for target in targets if not target.skipped and (target.kind != "host" or "0" in args.only)]
+    for warning in warnings:
+        print("WARNING: " + warning, file=sys.stderr)
+    if not chosen:
+        print("ERROR: " + tr("clean_no_target"), file=sys.stderr)
+        return 2
+    code = 0
+    for target in chosen:
+        target.refresh_var()
+        if target.var_free_mb is None:
+            print(tr("clean_unreachable", target.name), file=sys.stderr)
+            code = 2
+            continue
+        target.free_space(settings, on_demand=True)
+    return code
 
 
 def log_action(settings, target, text):
@@ -3842,6 +3997,8 @@ def render_target(target):
             lines.append("      - %s" % text)
             if fix:
                 lines.append("        %s : %s" % (tr("label_fix"), fix))
+    if target.tailscale:                             # 1.65
+        lines.append(row(tr("label_tailscale"), tailscale_text(target.tailscale)))
     lines.append(row(tr("label_pq"), pq_summary(target)))
     lines.append(row(tr("label_packages"), str(len(target.packages))))
     lines.append(row(tr("label_apt_pending"), "%d (%s : %d)" % (
@@ -3988,6 +4145,8 @@ def render_target(target):
     if target.docker.get("db_next"):                 # 1.34: date and freshness of the Trivy database
         state = tr("trivy_db_fresh") if target.docker.get("db_fresh") else tr("trivy_db_stale", target.docker["db_next"])
         lines.append(row(tr("label_trivy_db"), "%s (%s)" % (target.docker["db_updated"], state)))
+    if target.docker.get("copies_freed"):            # 1.65
+        lines.append(row(tr("label_trivy_copies"), "%d MB" % target.docker["copies_freed"]))
     if target.firewall is None:                      # 1.30: number of firewall rules of the machine
         lines.append(row(tr("label_firewall"), tr("firewall_unknown")))
     else:
@@ -4193,6 +4352,12 @@ def colour_rows(line):
     value = value_of(line, "label_agent")            # 1.61: green when the QEMU agent works, red otherwise
     if value is not None:
         return tint(line, value, *(("green", "bold") if value in MESSAGES["agent_ok"] else ("red", "bold")))
+    value = value_of(line, "label_tailscale")        # 1.65: green without expiry, red when it ends soon, yellow when unknown
+    if value is not None:
+        days = re.search(r"\((?:dans|in) (\d+) (?:jour|day)", value)
+        if value in MESSAGES["ts_noexpiry"] or (days and int(days.group(1)) > TAILSCALE_WARN_DAYS):
+            return tint(line, value, "green", "bold")
+        return tint(line, value, *(("red", "bold") if days or re.match("EXPIR", value) else ("yellow", "bold")))
     value = value_of(line, "label_failed")
     if value is not None:
         if value in MESSAGES["restart_none"]:
@@ -4604,6 +4769,7 @@ MENU_ENTRIES = [
     (["--show-config"], "Configuration en vigueur", "Configuration in effect", False),
     (["--apply-security"], "Appliquer les mises à jour de sécurité", "Apply the security updates", True),
     (["--apply-updates"], "Appliquer toutes les mises à jour sans redémarrage de l'hôte", "Apply all the updates that need no host reboot", True),   # 1.48
+    (["--clean"], "Libérer de l'espace disque (une question par suppression)", "Free disk space (one question per removal)", False),   # 1.65
     (["--docker-update"], "Mettre à jour les conteneurs Docker (sauvegarde de la BD d'abord)",
      "Update the Docker containers (database backup first)", True),
     (["--docker-rollback", "list"], "Lister les sauvegardes Docker", "List the Docker backups", False),
@@ -4619,6 +4785,7 @@ def build_parser():
     group.add_argument("--apply-updates", action="store_true", help=pick(HELP["apply-updates"]))   # 1.48
     group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
+    group.add_argument("--clean", action="store_true", help=pick(HELP["clean"]))   # 1.65
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--docker-purge", metavar="N", type=int, default=None, help=pick(HELP["docker-purge"]))
@@ -4769,7 +4936,14 @@ def main(argv=None):
         except OSError as exc:
             print(str(exc), file=sys.stderr)
             return 2
-    audit_only = not (args.bbb_update or args.full_upgrade or args.docker_rollback == "list")
+    if args.clean and (args.docker_update or args.docker_rollback is not None or args.docker_purge is not None or args.bbb_update
+                       or args.full_upgrade or args.apply_security or args.apply_updates):
+        print(tr("err_config", "--clean: alone, or with --only VMID"), file=sys.stderr)
+        return 2
+    if args.clean and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("ERROR: " + tr("clean_tty"), file=sys.stderr)
+        return 2
+    audit_only = not (args.clean or args.bbb_update or args.full_upgrade or args.docker_rollback == "list")
     if settings.html_odoo and settings.odoo_html_protect and audit_only and sys.stdin.isatty() and not QUIET:
         try:                                         # without a terminal (cron): the same problem is a warning of the report
             prepare_html_password(settings, True)
@@ -4780,6 +4954,8 @@ def main(argv=None):
     warnings = []
     targets = discover_targets(settings, args.only, warnings)
     rlq_install(warnings)                      # 1.22: PATH and aliases of rlq-admin-tools for every user (root)
+    if args.clean:                             # 1.65: cleaning only, no audit
+        return clean_on_demand(targets, settings, args, warnings)
     if args.bbb_update:                        # 1.23: complete BigBlueButton update of one VM, then its own result (no audit)
         return bbb_update(targets, settings, args, warnings)
     if args.full_upgrade:                      # 1.29: complete upgrade and reboot of the guests named, then its own result

@@ -9,6 +9,7 @@ pve-security-audit.py --only 101       # seulement le conteneur 101 (option rép
 pve-security-audit.py --format json    # le même résultat en JSON, pour un autre programme
 pve-security-audit.py --show-config    # fichiers lus et configuration effective
 pve-security-audit.py --only 101 --full-upgrade           # conteneur 101 mis à jour (full-upgrade) puis redémarré
+pve-security-audit.py --only 430 --clean                  # espace disque de la VM 430 : une question avant chaque suppression
 pve-security-audit.py --only 430 --docker-update          # conteneurs Docker de la VM 430 mis à jour, base sauvegardée d'abord
 pve-security-audit.py --only 430 --docker-rollback list   # sauvegardes Docker de la VM 430
 pve-security-audit.py --only 430 --docker-rollback        # retour arrière de la dernière mise à jour Docker
@@ -48,6 +49,7 @@ Sinon, la machine est **SYSTÈMES À JOUR**. Le verdict global est « mise à jo
 * **Docker.** Quand Docker tourne sur une machine, les images de ses conteneurs en marche sont listées. Avec `DOCKER_SCAN=yes` (par défaut), chaque image est analysée par **Trivy** : le rapport donne les failles critiques et hautes de chaque image, combien ont un correctif, et les liens des premières. Si Trivy manque et que `TRIVY_INSTALL=yes` (par défaut), il est installé depuis le dépôt APT officiel de Trivy (clé signée), d'abord sur les machines où Docker tourne. La base de vulnérabilités est téléchargée depuis les dépôts de `TRIVY_DB_REPOSITORIES`, essayés tour à tour (mirror.gcr.io, puis ghcr.io, puis public.ecr.aws). Avant d'installer ou de lancer Trivy, l'espace libre de /var/tmp et du cache de Trivy est vérifié : sous `TRIVY_MIN_FREE_MB` (1500 par défaut), l'analyse Docker est sautée avec un avertissement. Une image avec une faille critique ou haute corrigeable compte dans le verdict et dans le pointage : l'action est de mettre à jour l'image et de redéployer le conteneur.
   La base de vulnérabilités de Trivy est téléchargée une seule fois par machine, avant les images. Si ce téléchargement échoue (pas d'accès internet sur la machine, par exemple), la ligne Docker le dit avec le message de Trivy et les images ne sont pas analysées. Quand l'analyse d'une image échoue, le message d'erreur de Trivy est affiché sous l'image.
   Les failles des images sont présentées en colonnes, alignées pour toutes les images d'une machine : gravité, identifiant, paquet, version installée, version corrigée, puis les dates de publication et de modification dans NVD. La colonne Identifiant donne directement la page de chaque faille : NVD pour une CVE, GitHub pour un avis GHSA. La ligne « Failles corrigeables » compte les correctifs APT et, à part, les failles corrigeables des images Docker.
+* **Clé Tailscale.** Sur chaque machine où Tailscale est installé (l'hôte compris), la ligne « Clé Tailscale » donne la date d'expiration de la clé, ou « sans expiration ». C'est la même valeur que `tailscale status --json | jq '.Self.KeyExpiry'` (`null` : sans expiration) ; `jq` n'est pas nécessaire, et les autres appareils du réseau ne sont pas lus. Une clé expirée, ou qui expire dans 30 jours ou moins, donne un avertissement et -5 % au pointage.
 * **Mises à jour automatiques.** Chaque machine indique si `unattended-upgrades` est activé, s'il redémarre seul (`Automatic-Reboot` et son heure), la dernière exécution automatique et la dernière installation APT de `/var/log/apt/history.log`. Quand un redémarrage est requis, les paquets listés dans `/var/run/reboot-required.pkgs` sont affichés, avec soit l'heure du redémarrage automatique prévu, soit la mention que le redémarrage est manuel. Le programme ne redémarre jamais une machine.
 * **MAJ en attente.** Chaque mise à jour APT en attente est listée sous sa machine, avec la version actuelle et la nouvelle ; les mises à jour de sécurité viennent en premier et portent la mention `[sécurité]`.
 * **Veille CVE.** La base NVD est interrogée pour chaque mot-clé de `WATCH_KEYWORDS` (noyau Linux, Odoo, BigBlueButton, YunoHost, Python, OpenJDK, PHP, OpenSSL par défaut). Seules les CVE de gravité **haute** ou **critique**, publiées pendant les `WINDOW_DAYS` derniers jours, sont retenues, et seulement si elles touchent un logiciel **installé** sur une machine auditée : la configuration NVD de la CVE (produit CPE et plage de versions) doit correspondre à un produit installé et à sa version installée. Chaque CVE est affichée avec son lien NVD (`https://nvd.nist.gov/vuln/detail/CVE-...`) et les logiciels installés qu'elle touche. Le rapport compte les CVE écartées (sans rapport avec les logiciels installés) et les CVE que NVD n'a pas encore analysées (sans configuration), qui sont à suivre à la main.
@@ -84,6 +86,19 @@ Le programme indique les fichiers lus sur la première ligne de son rapport (« 
 Les secrets ne sont jamais écrits dans le fichier de configuration. `GITHUB_TOKEN_FILE`, `NVD_API_KEY_FILE` et `SMTP_PASSWORD_FILE` désignent des fichiers qui contiennent le jeton, la clé NVD et le mot de passe SMTP. Un jeton GitHub et une clé NVD sont facultatifs, mais ils évitent les limites de requêtes.
 
 Un exemple complet se trouve dans `doc/fr/pve-security-audit.conf.example`.
+
+## Libérer de l'espace disque (--clean)
+
+`--clean` propose, machine par machine et sans faire l'audit, de vider le cache APT, de retirer les dépendances inutilisées, de vider le cache de construction Docker et d'effacer les copies de la base Trivy. Chaque suppression est précédée d'une question avec la taille ; ce qui n'a rien à libérer est seulement signalé. Un terminal est obligatoire, et `--yes` ne remplace pas les réponses. L'hôte Proxmox n'est nettoyé que s'il est nommé avec `--only 0`.
+
+```bash
+pve-security-audit.py --clean               # tous les conteneurs et VM en marche
+pve-security-audit.py --only 430 --clean    # seulement la VM 430
+```
+
+`--clean` ne propose jamais de réduire les journaux systemd, d'effacer des images Docker, des enregistrements ou des sauvegardes.
+
+**Copies de la base Trivy.** L'agent QEMU lance les commandes sans variable `HOME`. Jusqu'à la version 1.64, Trivy mettait alors sa base dans `/var/tmp/trivy` (téléchargement) et dans `/tmp/trivy` (analyses). Depuis la version 1.65, toutes les commandes utilisent le même cache, `/root/.cache/trivy`, et les deux anciens dossiers sont effacés après les analyses (`TRIVY_COPIES_CLEAN=no` pour les garder). Rien n'est effacé pendant que Trivy tourne, et le cache utilisé n'est jamais effacé.
 
 ## Mise à jour complète et redémarrage d'un conteneur ou d'une VM
 
@@ -190,6 +205,14 @@ Options:
                         Install the pending security updates on the audited targets (apt-get
                         install --only-upgrade); the Proxmox host is upgraded only when named with
                         --only 0; restarts no service and no machine
+  --apply-updates       Installe toutes les mises à jour en attente qui ne demandent pas de
+                        redémarrage de l'hôte (le noyau, ZFS, systemd, dbus, udev, grub et le
+                        microcode sont laissés de côté et signalés) ; l'hôte Proxmox n'est mis à
+                        jour que s'il est nommé avec --only 0 ; ne redémarre aucun service ni
+                        machine / Install all the pending upgrades that need no reboot of the host
+                        (the kernel, ZFS, systemd, dbus, udev, grub and the microcode are left out
+                        and reported); the Proxmox host is upgraded only when named with --only 0;
+                        restarts no service and no machine
   --bbb-update          Mise à jour complète de BigBlueButton d'une VM (--only VMID) : sauvegarde
                         (bases Docker, fichiers compose, /etc/bigbluebutton et /etc/nginx), puis
                         bbb-install.sh avec les valeurs BBB_* de la configuration, puis nginx-
@@ -201,6 +224,14 @@ Options:
                         for confirmation (--yes without terminal)
   --changelog           Affiche la section du journal des versions de ce programme, puis quitte /
                         Show this program's section of the change log, then exit
+  --clean               Propose de libérer de l'espace disque sur les conteneurs et VM en marche
+                        (ou --only VMID), sans faire l'audit : cache APT, dépendances inutilisées,
+                        cache de construction Docker, copies de la base Trivy ; une question avant
+                        chaque suppression, terminal obligatoire ; l'hôte Proxmox seulement avec
+                        --only 0 / Offer to free disk space on the running containers and VMs (or
+                        --only VMID), without the audit: APT cache, unused dependencies, Docker
+                        build cache, copies of the Trivy database; one question before each
+                        removal, terminal required; the Proxmox host only with --only 0
   -c, --config FILE     Fichier de configuration unique à lire (remplace les deux fichiers de la
                         règle) / Single configuration file to read (replaces the two standard
                         files)
@@ -238,12 +269,16 @@ Options:
                         conteneurs LXC et VM nommés avec --only VMID, puis redémarrage de chacun
                         depuis l'hôte (pct reboot ou qm reboot) et attente de son retour ; une
                         machine à la fois, arrêt à la première erreur ; jamais l'hôte ; vérifie
-                        l'espace disque avant ; demande confirmation (--yes sans terminal) /
-                        Complete upgrade (apt-get full-upgrade, then autoremove) of the LXC
+                        l'espace disque avant ; demande confirmation (--yes sans terminal). Lancé
+                        dans un conteneur LXC ou une VM : demande de faire la mise à jour complète
+                        de ce système (sans --only), puis propose le redémarrage s'il est demandé
+                        / Complete upgrade (apt-get full-upgrade, then autoremove) of the LXC
                         containers and VMs named with --only VMID, then reboot of each from the
                         host (pct reboot or qm reboot) and wait until it is back; one machine at a
                         time, stops at the first error; never the host; checks the disk space
-                        first; asks for confirmation (--yes without terminal)
+                        first; asks for confirmation (--yes without terminal). Run inside an LXC
+                        container or a VM: asks to upgrade this system (no --only), then offers
+                        the reboot when one is required
   -h, --help            Affiche cette aide / Show this help
   --html-odoo           Écrit aussi le résultat en page HTML dans le conteneur LXC d'Odoo (--html-
                         odoo-lxc N), dossier /var/lib/pve-security-audit-report : menu RLQ > Mise
@@ -273,7 +308,8 @@ Options:
                         offer to restart the services (key RESTART_PROMPT)
   --offline             Utiliser uniquement le cache, sans téléchargement / Use the cache only,
                         without download
-  --only VMID           Limiter l'audit à ce VMID (répétable) / Audit only this VMID (repeatable)
+  --only VMID           Limiter l'audit à ce VMID (répétable ou liste séparée par des virgules) /
+                        Audit only this VMID (repeatable or comma-separated list)
   --quiet               Sortie minimale pour cron : verdict et chemin du rapport / Minimal output
                         for cron: verdict and report path
   --report-dir DIR      Dossier des rapports (clé REPORT_DIR) / Report directory (key REPORT_DIR)
