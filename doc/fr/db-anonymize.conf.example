@@ -1,0 +1,45 @@
+# Fichier de configuration de db-anonymize.py (toutes les clés, en commentaire = valeur par défaut).
+# Fichiers lus dans cet ordre, le dernier l'emporte : /etc/default/db-anonymize.conf, puis ~/.db-anonymize.conf ; la ligne de commande est prioritaire.
+# -c/--config FICHIER : ce fichier SEUL. Format : CLÉ=valeur, une par ligne. Ce fichier est LU, jamais exécuté.
+# Clés les plus utiles : DB (base à copier), KEEP_USERS (votre propre compte, gardé pour vous connecter sur l'autre serveur).
+
+# --anonymize : masquer les adresses IP, courriels et identifiants dans ce que le programme AFFICHE (sans rapport avec la copie, toujours anonymisée)
+#ANONYMIZE=no
+# --clear-messages : vider le texte de tous les messages et courriels
+#CLEAR_MESSAGES=no
+# --columns : règles pour les colonnes de vos propres modules, TABLE.COLONNE:TYPE séparées par des virgules (types : clear, email, keep, name, phone, text)
+# Exemple : COLUMNS=survey_user_input_line.value_char_box:clear,x_visite.invite:name
+#COLUMNS=
+# --db : base Odoo à copier (vide : celle de la configuration d'Odoo, ou la seule base Odoo)
+#DB=
+# --dest : dossier des résultats
+#DEST=/var/lib/db-anonymize
+# --email-domain : domaine des fausses adresses (example.com ne reçoit aucun courriel)
+#EMAIL_DOMAIN=example.com
+# --filestore : safe (images du site gardées, photos de personnes et documents déposés remplacés) ou all (tous les fichiers gardés tels quels)
+#FILESTORE=safe
+# --filestore-dir : dossier qui contient les filestores (vide : FILESTORE_DIR d'odoo-backup.conf, data_dir d'Odoo, emplacements habituels)
+#FILESTORE_DIR=
+# --keep-addresses : garder les rues des contacts
+#KEEP_ADDRESSES=no
+# --keep-users : identifiants gardés tels quels (nom, courriel, mot de passe), séparés par des virgules : votre propre compte
+#KEEP_USERS=
+# --lang : en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG)
+#LANGUAGE=auto
+# --no-import-test : ne pas importer le résultat dans une base temporaire à la fin
+#NO_IMPORT_TEST=no
+# --pg-user : compte système de PostgreSQL
+#PG_USER=postgres
+# --theme N : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# -v, --verbose : afficher chaque commande externe exécutée
+#VERBOSE=no
+
+# --- Ligne de commande SEULEMENT (aucune clé ici) ---
+#   --changelog     affiche le journal des modifications
+#   --config-merge  réécrit le fichier de configuration d'après la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
+#   --dry-run       lit la source et montre ce qu'elle contient, sans écrire d'archive
+#   --input FILE    archive existante à anonymiser au lieu d'une base (.zip, .tar.xz, .sql, .dump)
+#   --menu          menu interactif
+#   --report-err    rapport d'erreurs à copier-coller à la fin
+#   --version       affiche la version

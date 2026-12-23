@@ -16,6 +16,7 @@ PostgreSQL is read through the `postgres` account (`runuser`): anything involvin
 | `nginx-hardening.sh` | `--check` | `--update` (refused before the lock) |
 | `odoo-update-module.sh` | `--dry-run` | real update |
 | `odoo-backup.sh` | `--dry-run`, or already the PostgreSQL account | backup, timers |
+| `db-anonymize.py` | `--input` of a readable archive, without the import test | reading a database (`pg_dump`), import test in a temporary database |
 | `sync-crowdsec-blocklist.sh` | `--dry-run`, `--status` without the content of the ipsets and of the firewall (1.32) | sync, content of the status, cron, uninstall, ufw hook |
 | `odoo-mail-retry.py` | when sudoers allows `sudo -n -u postgres` (1.20) | otherwise always |
 

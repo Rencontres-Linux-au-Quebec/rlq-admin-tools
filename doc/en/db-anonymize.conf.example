@@ -1,0 +1,45 @@
+# Configuration file of db-anonymize.py (every key, commented out = default value).
+# Files read in this order, the last one wins: /etc/default/db-anonymize.conf, then ~/.db-anonymize.conf; the command line takes priority.
+# -c/--config FILE: that file ALONE. Format: KEY=value, one per line. This file is READ, never executed.
+# Most useful keys: DB (database to copy), KEEP_USERS (your own account, kept to log in on the other server).
+
+# --anonymize: hide the IP addresses, e-mails and identifiers in what the program DISPLAYS (nothing to do with the copy, always anonymized)
+#ANONYMIZE=no
+# --clear-messages: empty the text of all the messages and e-mails
+#CLEAR_MESSAGES=no
+# --columns: rules for the columns of your own modules, TABLE.COLUMN:KIND separated by commas (kinds: clear, email, keep, name, phone, text)
+# Example: COLUMNS=survey_user_input_line.value_char_box:clear,x_visit.guest:name
+#COLUMNS=
+# --db: Odoo database to copy (empty: the one of the configuration of Odoo, or the only Odoo database)
+#DB=
+# --dest: folder of the results
+#DEST=/var/lib/db-anonymize
+# --email-domain: domain of the false addresses (example.com receives no mail)
+#EMAIL_DOMAIN=example.com
+# --filestore: safe (images of the website kept, photos of people and uploaded documents replaced) or all (every file kept as is)
+#FILESTORE=safe
+# --filestore-dir: folder that contains the filestores (empty: FILESTORE_DIR of odoo-backup.conf, data_dir of Odoo, usual places)
+#FILESTORE_DIR=
+# --keep-addresses: keep the streets of the contacts
+#KEEP_ADDRESSES=no
+# --keep-users: logins kept as they are (name, address, password), separated by commas: your own account
+#KEEP_USERS=
+# --lang: en, fr or auto (follow LC_ALL / LC_MESSAGES / LANG)
+#LANGUAGE=auto
+# --no-import-test: do not import the result into a temporary database at the end
+#NO_IMPORT_TEST=no
+# --pg-user: system account of PostgreSQL
+#PG_USER=postgres
+# --theme N: 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
+# -v, --verbose: show each external command run
+#VERBOSE=no
+
+# --- Command line ONLY (no key here) ---
+#   --changelog     show the change log
+#   --config-merge  rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
+#   --dry-run       read the source and show what it holds, write no archive
+#   --input FILE    existing archive to anonymize instead of a database (.zip, .tar.xz, .sql, .dump)
+#   --menu          interactive menu
+#   --report-err    error report to copy and paste at the end
+#   --version       show the version

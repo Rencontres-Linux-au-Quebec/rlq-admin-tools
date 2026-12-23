@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.197.20261223.091918 - new program db-anonymize.py and its tests
+
+- Title: new program db-anonymize.py and its tests.
+- Reason for the request: new program db-anonymize.py.
+- Changes: nginx-tools-tests/test_db_anonymize.py; db-anonymize.py added to the lists of test_conventions, test_config_defaut, test_config_order, test_docs, test_i18n, test_menu and test_requis.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: the test modules above.
+- Action required from the user: none.
+
 ### 1.196.20261223.075536 - test_nginx_maintenance declares its environment
 
 - Title: the line ENVIRONNEMENT, required in each test module, was missing in test_nginx_maintenance.py.
@@ -447,6 +457,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.19.20261223.091918 - --applicable knows db-anonymize.py
+
+- Title: --applicable knows db-anonymize.py.
+- Reason for the request: new program db-anonymize.py.
+- Changes: APPLICABLE_TABLE (platform: odoo).
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: test_rlq_applicable.py.
+- Action required from the user: none.
 
 ### 1.18.20261222.140628 - --applicable knows collect-daily-to-send.sh
 - Title: the new program is in the table of the programs that can run on the machine (Proxmox).
@@ -1974,6 +1994,16 @@ shows the version from `__version__`.
 
 ## admin-menu.sh
 
+### 1.8.20261223.091918 - description of db-anonymize.py in the menu
+
+- Title: description of db-anonymize.py in the menu.
+- Reason for the request: new program db-anonymize.py.
+- Changes: function description().
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: bash -n, shellcheck.
+- Action required from the user: none.
+
 ### 1.7.20261212.134612 - --list: the version column holds only the version
 
 - Title: admin-menu.sh --list shows the version alone in its second column; the name is no longer printed twice.
@@ -2328,6 +2358,31 @@ shows the version from `__version__`.
 - Checks: bash -n OK, --version, --help, --list, --changelog.
 - Action required: none for the first release; see 1.2.
 
+
+## db-anonymize.py
+
+### 1.0.20261223.091918 - Anonymized copy of an Odoo database, ready to import on DEV
+
+- Title: new program: anonymized copy of an Odoo database, tested by a real import.
+- Reason for the request: export the PROD database with false names, e-mail addresses and phone numbers for all the contacts, and import it on Odoo DEV without any import error.
+- Changes:
+  - New files: db-anonymize.py, lang/db-anonymize.fr.po, doc/en and doc/fr (35-db-anonymize.md, db-anonymize.conf.example), completions, nginx-tools-tests/test_db_anonymize.py.
+  - Source: a database of the server (--db, pg_dump, read only) or an archive (--input: .zip, .tar.xz, .sql, .dump). Result: a .zip in the format of Odoo and its .sha256 in --dest.
+  - Pass 1 (Anonymizer.learn) reads the contacts, the types of the columns, the unique constraints and the foreign keys; pass 2 (Anonymizer.rewrite) rewrites the rows of the text dump.
+  - Class Faker: the same real address, name or number gives the same false one in every table, also inside texts, links and JSON.
+  - Passwords, API keys, sessions, tokens and mail server secrets removed; photos and uploaded documents replaced by neutral files (--filestore).
+  - Options: --clear-messages, --columns, --db, --dest, --dry-run, --email-domain, --filestore, --filestore-dir, --input, --keep-addresses, --keep-users, --no-import-test, --pg-user, and the ten common options.
+- Bugs fixed: none (first version). Defects found by the tests before delivery: a database of 5000 contacts was slow (names now searched by their first two words); tables with INHERITS were counted twice.
+- Safeguards and edge cases:
+  - The source database is never modified. The raw dump stays in a 0700 folder deleted at the end, also after Ctrl+C or an error.
+  - NULL stays NULL, NOT NULL columns are never emptied to NULL, maximum lengths respected, unique columns kept unique (addresses that differ only by capital letters included).
+  - Lines that fail on another server removed: GRANT, REVOKE, OWNER TO, COMMENT ON EXTENSION, transaction_timeout, \restrict, administration extensions.
+  - The archive is read again: a real value left stops the run, with the name of the column, and no archive is kept.
+  - Import into a temporary database, as an ordinary account, stopping at the first error; rows of every table counted; no archive kept on an error. The temporary database and account are always deleted.
+  - Incomplete archive, encrypted archive, dump with INSERT orders and database that is not Odoo refused with a clear message.
+  - Known limit: a first name alone in a text, or the name of somebody who is not a contact, is not recognized (--clear-messages, --columns).
+- Checks performed: test_db_anonymize.py (19 tests, with a real import in a private PostgreSQL cluster); database of 468 tables built from the models of Odoo 18.0, 5008 contacts and 200000 messages (222 MB of SQL): pg_dump, anonymization, import without error, then odoo-backup.sh --restore of the result. Not tested with a running Odoo nor with a real production database.
+- Action required from the user: run it once on the PROD server, then import the result on DEV.
 
 ## app-health-check.py
 

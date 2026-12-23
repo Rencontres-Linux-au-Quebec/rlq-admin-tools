@@ -32,6 +32,7 @@
 | `odoo-sql-maint.sh` | bash | maintenance SQL queries for an Odoo database (push keys, orphan tables, Odoo backups, XSS traces) | PostgreSQL account; `--yes` for destructive queries on production |
 | `yunohost-check.sh` | bash | functional tests of the YunoHost applications, internal or external, with reference and comparison | root in internal mode |
 | `attack-daily-report.py` | python | daily attack report, from the firewall down to the application, with recommendations (`--advise`) | partly; root to read everything |
+| `db-anonymize.py` | python | anonymized copy of an Odoo database (names, e-mails, phone numbers of all the contacts), tested and ready to import on DEV | root; readable archive (`--input`): no root |
 | `linux-scores.py` | python | daily health score of the Linux servers | partly |
 | `sqli-investigate.py` | python | investigation of the SQL injection attempts (read-only) | partly |
 | `rlq.sh` | bash | everyday commands of the suite: installation, update (`--fetch`), configuration merge, programs that apply | `--install`: root; `--fetch`: write access to the folder of the suite |
