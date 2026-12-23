@@ -82,6 +82,10 @@ class BansEffectifs(unittest.TestCase):
         self.faux_audit(1)
         self.assertIn("FAIL Bannissements : contrôle ou réparation en échec (code 1)", self.bash("verifier_bans_effectifs", 0))
 
+    def test_cause_de_l_echec_affichee(self):
+        self.ecrire("nginx-log-audit.sh", "# DO_REPAIR_BANS=1\necho 'x.sh: line 9: HOME: unbound variable' >&2\nexit 1\n")
+        self.assertIn("(code 1) ; détail : nginx-log-audit.sh --repair-bans. [x.sh: line 9: HOME: unbound variable]", self.bash("verifier_bans_effectifs", 1))
+
     def test_ancienne_version_absente_ou_sans_root(self):
         self.assertEqual(self.bash("verifier_bans_effectifs", 0), "")
         self.faux_audit(0, option="other")

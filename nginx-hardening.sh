@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.181.20261222.150633"
+readonly SCRIPT_VERSION="2.182.20261222.200226"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1784,7 +1784,7 @@ durcir_bbb() {
 # verifier_bans_effectifs (2.175): does each ban really block? nginx-log-audit.sh --repair-bans looks (--check) or repairs (--update): order of
 # the ufw rules, bans of fail2ban without a firewall rule. Its bans go through its gate (score, white list, ban journal).
 verifier_bans_effectifs() {
-    local audit="$SCRIPT_DIR/nginx-log-audit.sh" sortie="" rc=0
+    local audit="$SCRIPT_DIR/nginx-log-audit.sh" sortie="" rc=0 cause=""
     local -a args=(--repair-bans --no-prompt)
     [[ -r "$audit" ]] || return 0
     # 2.176: this step never runs inside itself. nginx-log-audit.sh runs nginx-hardening.sh --check at the start of a report: the two programs
@@ -1798,13 +1798,15 @@ verifier_bans_effectifs() {
     [[ -n "${APP_NAME:-}" ]] && args+=(--app "$APP_NAME")
     if [[ "$VERBOSE" == "1" ]]; then args+=(--verbose); fi
     # Written directly in the display language: its messages are in its own catalogue, not in the one of this program
-    sortie=$(env -u NGINX_TOOLS_I18N NGINX_TOOLS_BANS_CHECK=1 NGINX_LOG_AUDIT_SKIP_SETUP_CHECK=1 NGINX_TOOLS_LANG="${NGINX_TOOLS_I18N_LANGUE:-fr}" timeout --foreground 900 bash "$audit" "${args[@]}" </dev/null 2>/dev/null) || rc=$?
+    sortie=$(env -u NGINX_TOOLS_I18N NGINX_TOOLS_BANS_CHECK=1 NGINX_LOG_AUDIT_SKIP_SETUP_CHECK=1 NGINX_TOOLS_LANG="${NGINX_TOOLS_I18N_LANGUE:-fr}" timeout --foreground 900 bash "$audit" "${args[@]}" </dev/null 2>&1) || rc=$?
     printf '%s\n' "$sortie" | sed 's/\x1b\[[0-9;]*m//g' | { grep -E '^  \[(OK|ATTN|FAIL)\]' || true; } | sed 's/^/       /'
     case "$rc" in
         0) pass "Bannissements : chacun bloque vraiment." ;;
         3) if [[ "$CHECK_ONLY" == "1" ]]; then fail "Bannissements sans effet trouvés (relancer avec --update pour les réparer)."
            else warn "Bannissements : il reste un point à corriger (ci-dessus)."; fi ;;
-        *) fail "Bannissements : contrôle ou réparation en échec (code $rc) ; détail : nginx-log-audit.sh --repair-bans." ;;
+        *) # 2.182: the cause is shown. Run by hand, the program can succeed where the timer fails (2026-12-22: no HOME under systemd).
+           cause=$(printf '%s\n' "$sortie" | sed 's/\x1b\[[0-9;]*m//g' | { grep -E 'unbound variable|ERR(EUR|OR)|: line [0-9]+:' || true; } | tail -1 | cut -c1-200)
+           fail "Bannissements : contrôle ou réparation en échec (code $rc) ; détail : nginx-log-audit.sh --repair-bans.${cause:+ [$cause]}" ;;
     esac
 }
 # jail_blocked_probes_installer (2.146, from durcir_bbb): jail nginx-blocked-probes and the gate action, for BigBlueButton and

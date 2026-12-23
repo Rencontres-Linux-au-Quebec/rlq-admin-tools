@@ -24,10 +24,12 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.14.20261221.225221"
+__version__="1.15.20261222.200226"
 
 set -u
 set -o pipefail
+# 1.15: a systemd service (timer) starts without HOME; under "set -u" the first use of $HOME stopped the program or one of its functions.
+if [[ -z "${HOME:-}" ]]; then HOME=$(getent passwd "$EUID" 2>/dev/null | cut -d: -f6) || true; export HOME="${HOME:-/root}"; fi
 
 PROGRAM="odoo-sql-maint.sh"
 SCRIPT_PATH="$(readlink -f "$0")"
