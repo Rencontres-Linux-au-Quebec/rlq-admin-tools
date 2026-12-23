@@ -9,11 +9,13 @@
 # ========================================================================================================================
 #
 # collect-daily-to-send.sh - run on the Proxmox host (root). ONE file to send every day for the analysis of the servers:
-#   DEST/collect-daily-to-send.HOST.AAAA-MM-JJ.tar   (mode 600, a suffix -2, -3... when the day has one)
+#   DEST/collect-daily-to-send.HOST.YYYY-MM-DD__HH.tar   (HH: hour of the start; mode 600, a suffix -2, -3... when the hour has one)
+#   Not compressed as a whole: the archives inside are already in xz (99 % of the size), a second xz gains about 1 %.
 # What it holds:
 #   status.txt          status of each program: those of RUN_1, RUN_2... with their exit code, the timers of each machine, the files that they must
 #                       have written, and the archives of this file: [OK], [ATTN] or [FAIL]
 #   programs/           output of each program of RUN_1, RUN_2...
+#   errors/             MACHINE-TIMER.log: why a timer did not end with code 0 (its report, otherwise its journal); the main lines are also in status.txt
 #   README.txt          what is inside, and the question to ask with the file
 #   MANIFEST.txt        host, period, versions, what is missing, then size and SHA-256 of every file
 #   changes.txt         what changed since the previous file: accounts, open ports, firewall, SSH, certificates, addresses, Docker (without the bans)
@@ -28,12 +30,12 @@
 # First run on a terminal: a few questions (Enter = the value suggested), then the configuration file is written; --setup asks them again.
 # Configuration: /etc/default/app-default.conf (LANGUAGE, VERBOSE only), /etc/default/collect-daily-to-send.conf, ~/.app-default.conf, then
 # ~/.collect-daily-to-send.conf (the last one wins; -c FILE: that file ALONE; the command line wins). Keys: DAYS=2 (period of the reports),
-# DEST= (folder), KEEP=7 (files kept), LANGUAGE, LOG_DAYS=3 (raw logs), RUN_1 to RUN_20 (programs run first), RUN_TIMEOUT=120 (minutes, each),
+# DEST= (folder), KEEP=7 (files kept), LANGUAGE, LOG_DAYS=3 (raw logs), MIN_FREE_MB=2048 (disk space of the host), RUN_1 to RUN_20 (programs run first), RUN_TIMEOUT=120 (minutes, each),
 # SEND_USER= (account that takes the file: read access by ACL), THEME, TIMER_TIME=06:30, VERBOSE.
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.3.20261222.170539"
+readonly SCRIPT_VERSION="1.6.20261222.193125"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -48,7 +50,7 @@ PVE_DIR="${PVE_TOOLS_PVE_DIR:-/etc/pve}"
 AUDIT_REPORTS="${COLLECT_DAILY_AUDIT_REPORTS:-/var/log/pve-security-audit}"
 
 DAYS=2; LOG_DAYS=3; KEEP=7; DEST=""; TIMER_TIME="06:30"; VERBOSE=0
-RUN_TIMEOUT=120; SEND_USER=""; DO_RUN=1
+RUN_TIMEOUT=120; SEND_USER=""; DO_RUN=1; MIN_FREE_MB=2048
 declare -A RUNS=()          # RUN_1... of the configuration: number -> command
 LANGUE=""; LANGUE_CONFIG=""; LANGUE_CLI=""; CONFIG_EXPLICITE=""
 CONF_LUES=()
@@ -96,6 +98,7 @@ lire_config() {
                 DEST) DEST="$valeur" ;;
                 KEEP) KEEP="$valeur" ;;
                 LOG_DAYS) LOG_DAYS="$valeur" ;;
+                MIN_FREE_MB) MIN_FREE_MB="$valeur" ;;
                 RUN_TIMEOUT) RUN_TIMEOUT="$valeur" ;;
                 RUN_[1-9]|RUN_1[0-9]|RUN_20) RUNS["${cle#RUN_}"]="$valeur" ;;
                 SEND_USER) SEND_USER="$valeur" ;;
@@ -396,6 +399,7 @@ lancer_programmes() {
             texte+=", $avertissements $(t "avertissement(s)" "warning(s)")"
         fi
         statut "$niveau" "$HOTE" "$nom" "code $code, $(( (fin - debut + 59) / 60 )) min, $texte : programs/${journal##*/}"
+        if [[ "$niveau" != ok ]]; then lignes_erreur "$journal" | detail_statut; fi
         if [[ "$nom" == pve-security-audit.py && " ${RUNS[$n]} " != *" --no-report "* ]]; then
             f="$(find "$AUDIT_REPORTS" -maxdepth 1 -type f -name 'pve-security-audit-2*.txt' -size +0 -newermt "@$((debut - 1))" 2>/dev/null | sort | tail -n 1 || true)"
             if [[ -n "$f" ]]; then statut ok "$HOTE" "  $(t "rapport" "report")" "$f"
@@ -411,11 +415,79 @@ lancer_programmes() {
     done < <(printf '%s\n' "${!RUNS[@]}" | sort -n)
 }
 
+# lignes_erreur FILE: the lines of a report that say what is wrong: failures; without any, warnings. In a report by machine ("=== MACHINE ==="), the
+# name of the machine comes first on the actions to do ("    * ..."). Colors removed, each line once.
+lignes_erreur() {
+    local texte trouve
+    texte="$(sed -E 's/\x1b\[[0-9;]*m//g' "$1" 2>/dev/null || true)"
+    trouve="$(awk '/^=== .* ===$/ {titre = $0; gsub(/^=== | ===$/, "", titre)}
+        /^=== (VERDICT|GLOBAL)/ || /\[(FAIL|ÉCHEC|ERROR|ERREUR)\]/ || /^(ERROR|ERREUR|FATAL|CRITICAL|Traceback|WARNING|ATTENTION|AVERTISSEMENT)/ {sub(/^[ \t]+/, ""); print; next}
+        /^ +\* / {sub(/^ +\* /, ""); print titre " : " $0}' <<<"$texte" | awk '!vu[$0]++')"
+    if [[ -z "$trouve" ]]; then trouve="$(grep -F '[ATTN]' <<<"$texte" | sed -E 's/^[[:space:]]+//' | awk '!vu[$0]++' || true)"; fi
+    printf '%s' "${trouve:+$trouve$'\n'}"
+}
+
+# detail_statut: the lines read on the input, under the line of status.txt just written and on the screen (8 at most, cut at 300 characters).
+detail_statut() {
+    local ligne n=0
+    while IFS= read -r ligne; do
+        n=$((n + 1))
+        if (( n > 8 )); then continue; fi
+        if (( ${#ligne} > 300 )); then ligne="${ligne:0:300}..."; fi
+        printf '           > %s\n' "$ligne" >> "$OUT/status.txt"
+        printf '             > %s\n' "$ligne"
+    done
+    if (( n > 8 )); then
+        ligne="$(t "et $((n - 8)) autres lignes" "and $((n - 8)) more lines")"
+        printf '           > %s\n' "$ligne" >> "$OUT/status.txt"; printf '             > %s\n' "$ligne"
+    fi
+}
+
+# detail_minuterie MACHINE TIMER: why this timer did not end with code 0. The report that the program wrote (line "file" of programs.txt with the same
+# name) is read in the archives; without it, or when it says nothing, the last lines of the journal of the service. Everything goes to errors/.
+detail_minuterie() {
+    local nom="$1" x="$2" sortie rapport chemin a tmp="$STAGE/detail" lignes=""
+    sortie="$OUT/errors/$nom-$x.log"
+    mkdir -p "$OUT/errors"
+    : > "$tmp"
+    rapport="$(awk -F'\t' -v n="$x" '$1 == "file" && $2 == n {print $3; exit}' "$OUT/state/$nom/programs.txt" 2>/dev/null || true)"
+    if [[ "$rapport" == /var/log/* ]]; then
+        # host: log/...; container or virtual machine: MACHINE/var/log/...
+        if [[ "$nom" == "$HOTE" ]]; then chemin="log/${rapport#/var/log/}"; else chemin="$nom$rapport"; fi
+        for a in "$OUT"/archives/*logs*.tar.xz; do
+            [[ -f "$a" && ! -s "$tmp" ]] || continue
+            tar -xJOf "$a" --no-wildcards "$chemin" > "$tmp" 2>/dev/null || tar -xJOf "$a" --no-wildcards "./$chemin" > "$tmp" 2>/dev/null || true
+        done
+    fi
+    if [[ -s "$tmp" ]]; then
+        lignes="$(lignes_erreur "$tmp")"
+        { printf '%s\n' "== $nom : $rapport"; tail -n 500 "$tmp"; } >> "$sortie"
+    fi
+    if [[ -s "$STAGE/journaux/$nom.txt" ]]; then
+        # the block of the last run: from the end of the run before to the last line of this service
+        awk -v s="$x.service" 'index($0, "== cron") == 1 {exit} {l[NR] = $0} index($0, s ":") || index($0, s " ") {fin = NR; if ($0 ~ /Consumed|Finished|Failed to start/) {avant = dernier; dernier = NR}}
+            END {for (i = avant + 1; i <= fin; i++) if (i in l) print l[i]}' "$STAGE/journaux/$nom.txt" | tail -n 200 > "$tmp"
+        if [[ -s "$tmp" ]]; then
+            { printf '%s\n' "== $nom : journalctl -u $x.service"; cat "$tmp"; } >> "$sortie"
+            if [[ -z "$lignes" ]]; then
+                lignes="$(grep -vE 'systemd\[1\]: .*(Starting|Finished|Consumed|Deactivated successfully|Triggering OnFailure)' "$tmp" | sed -E 's/^[^ ]+ [^ ]+ //' | tail -n 6 || true)"
+            fi
+        fi
+    fi
+    rm -f "${STAGE:?}/detail"
+    if [[ -s "$sortie" ]]; then
+        printf '%s\n' "${lignes:-$(t "aucune ligne d'erreur reconnue" "no error line recognized")}" "$(t "détail complet" "complete detail") : errors/${sortie##*/}" | detail_statut
+    else
+        rm -f "${sortie:?}"
+        printf '%s\n' "$(t "aucun rapport ni journal collecté ; sur la machine" "no report nor journal collected; on the machine") : journalctl -u $x.service -n 50" | detail_statut
+    fi
+}
+
 quand() { if (( ${1:-0} > 0 )); then date -d "@$1" '+%Y-%m-%d %H:%M'; else t "jamais" "never"; fi; }
 
 # statut_machines: the timers and the files of programs.txt of each machine (written by the snapshot of collect-all-advise.sh).
 statut_machines() {
-    local d nom genre x a b c r code fin etat maxi maintenant installees="" p
+    local d nom genre x a b c r code fin etat prochain maxi maintenant installees="" p
     maintenant="$(date +%s)"
     titre_statut "$(t "Minuteries et fichiers de chaque machine" "Timers and files of each machine")"
     for d in "$OUT"/state/*/; do
@@ -423,20 +495,22 @@ statut_machines() {
         nom="$(basename "$d")"
         if [[ ! -s "$d/programs.txt" ]]; then statut attn "$nom" "programs.txt" "$(t "aucune minuterie ni fichier relevé" "no timer or file reported")"; continue; fi
         # tabs become a character that is not a blank: read would merge the empty fields
-        while IFS=$'\x1f' read -r genre x a b c r code fin etat; do
+        while IFS=$'\x1f' read -r genre x a b c r code fin etat prochain; do
             if [[ "$genre" == timer ]]; then
                 if [[ "$nom" == "$HOTE" ]]; then installees+=" $x "; fi
                 case "$x" in *-hourly|pve-watch|host-perf-audit-health) maxi=3 ;; apt-daily-upgrade) maxi=50 ;; *) maxi=26 ;; esac
                 if [[ "$a" != active ]]; then statut fail "$nom" "$x.timer" "$(t "arrêtée" "stopped") ($a, $b)"
+                elif (( ${c:-0} == 0 && ${prochain:-0} > maintenant )); then statut info "$nom" "$x.timer" "$(t "jamais lancée encore, normal après l'installation ; première fois" "never started yet, normal after the installation; first time") : $(quand "$prochain")"
                 elif (( ${c:-0} == 0 )); then statut attn "$nom" "$x.timer" "$(t "pas encore lancée depuis le démarrage ou l'installation" "not started yet since the boot or the installation")"
                 elif (( maintenant - c > maxi * 3600 )); then statut attn "$nom" "$x.timer" "$(t "dernier lancement trop ancien" "last start too old") : $(quand "$c")"
                 elif [[ "$etat" == activating ]]; then statut info "$nom" "$x.timer" "$(quand "$c") $(t "en cours" "running")"
                 elif [[ "$r" == success && "${code:-0}" == 0 ]]; then statut ok "$nom" "$x.timer" "$(quand "$c") code 0"
-                elif [[ "$code" == 1 ]]; then statut attn "$nom" "$x.timer" "$(quand "$c") code 1 : $(t "échec, ou quelque chose à regarder" "failure, or something to look at")"
-                else statut fail "$nom" "$x.timer" "$(quand "$c") code ${code:-?} (${r:-?})"; fi
+                elif [[ "$code" == 1 ]]; then statut attn "$nom" "$x.timer" "$(quand "$c") code 1 : $(t "échec, ou quelque chose à regarder" "failure, or something to look at")"; detail_minuterie "$nom" "$x"
+                else statut fail "$nom" "$x.timer" "$(quand "$c") code ${code:-?} (${r:-?})"; detail_minuterie "$nom" "$x"; fi
             elif [[ "$genre" == file ]]; then
                 # fields: label, path, date, bytes
                 if (( ${c:-0} == 0 )); then statut fail "$nom" "$x" "$(t "fichier vide" "empty file") : $a"
+                elif [[ "$x" == pve-security-audit && "$nom" != "$HOTE" ]]; then statut info "$nom" "$x" "$(t "ancien rapport local ; l'audit est maintenant lancé depuis l'hôte" "old local report; the audit now runs from the host") : $a"
                 elif (( maintenant - ${b:-0} > 26 * 3600 )); then statut attn "$nom" "$x" "$(t "pas écrit depuis le" "not written since") $(quand "$b") : $a"
                 else statut ok "$nom" "$x" "$(quand "$b") $a"; fi
             fi
@@ -450,6 +524,40 @@ statut_machines() {
             statut attn "$HOTE" "${p%% *}" "$(t "aussi dans un crontab de l'hôte : il est lancé deux fois" "also in a crontab of the host: it runs twice")"
         fi
     done
+}
+
+# espace_disque: free space of /var, /home, the working folder and DEST, before anything is written. One line each in status.txt: [FAIL] below MIN_FREE_MB,
+# [ATTN] below twice that, from 90 % used, or when the files still to keep (KEEP) would not fit. Returns 1 when the collection itself would not fit
+# (512 MB + 12 times the last file: the raw logs are unpacked in the working folder, about ten times their size in the file).
+espace_disque() {
+    local d x libre pct mont vus=" " derniere=0 nombre=0 besoin niveau texte utiles=" " rc=0
+    derniere="$(find "$DEST" -maxdepth 1 -type f -name "$SCRIPT_NAME.$HOTE.*.tar" -printf '%T@ %s\n' 2>/dev/null | sort -rn | awk 'NR == 1 {printf "%d", ($2 + 1048575) / 1048576}' || true)"
+    derniere="${derniere:-0}"
+    nombre="$(find "$DEST" -maxdepth 1 -type f -name "$SCRIPT_NAME.$HOTE.*.tar" 2>/dev/null | wc -l || true)"
+    besoin=$((512 + 12 * derniere))
+    titre_statut "$(t "Espace disque de l'hôte" "Disk space of the host")"
+    for d in "$STATE_DIR" "$DEST"; do utiles+="$(df -Pm -- "$d" 2>/dev/null | awk 'NR == 2 {print $6}' || true) "; done
+    for d in /var /home "$STATE_DIR" "$DEST"; do
+        x="$d"
+        while [[ ! -e "$x" && "$x" == /*/* ]]; do x="${x%/*}"; done
+        read -r libre pct mont < <(df -Pm -- "$x" 2>/dev/null | awk 'NR == 2 {sub(/%/, "", $5); print $4, $5, $6}') || true
+        if [[ ! "${libre:-}" =~ ^[0-9]+$ || ! "${pct:-}" =~ ^[0-9]+$ ]]; then statut attn "$HOTE" "$d" "$(t "espace disque inconnu (df)" "disk space unknown (df)")"; continue; fi
+        # /var and /home always have their line; the two other folders only when they are on another file system
+        if [[ "$d" != /var && "$d" != /home && "$vus" == *" $mont "* ]]; then continue; fi
+        vus+="$mont "
+        niveau=ok
+        texte="$(t "$libre Mo libres, $pct % utilisé (système de fichiers $mont ; minimum $MIN_FREE_MB Mo)" "$libre MB free, $pct % used (file system $mont; minimum $MIN_FREE_MB MB)")"
+        if (( libre < 2 * MIN_FREE_MB || pct >= 90 )); then niveau=attn; fi
+        if [[ "$utiles" == *" $mont "* ]] && (( nombre < KEEP && derniere > 0 && libre < MIN_FREE_MB + (KEEP - nombre) * derniere )); then
+            niveau=attn; texte+=", $(t "les $KEEP fichiers à garder demanderont encore $(( (KEEP - nombre) * derniere )) Mo" "the $KEEP files to keep will need $(( (KEEP - nombre) * derniere )) MB more")"
+        fi
+        if (( libre < MIN_FREE_MB )); then niveau=fail; fi
+        if [[ "$utiles" == *" $mont "* ]] && (( libre < besoin )); then
+            niveau=fail; rc=1; texte+=", $(t "la collecte demande environ $besoin Mo" "the collection needs about $besoin MB")"
+        fi
+        statut "$niveau" "$HOTE" "$d" "$texte"
+    done
+    return "$rc"
 }
 
 # statut_archives: every archive is read to its end; every running container has its state.
@@ -523,6 +631,8 @@ etats() {
             if [[ "$(dirname "$d")" == "$tmp" ]]; then nom="$HOTE"; fi
             mkdir -p "$OUT/state/$nom"
             # journals and logins stay in the archives: long, and not a state
+            mkdir -p "$STAGE/journaux"
+            if [[ -s "$d/journal-programs.txt" ]]; then cp "$d/journal-programs.txt" "$STAGE/journaux/$nom.txt"; fi
             find "$d" -maxdepth 1 -type f ! -name 'journal-*' ! -name 'logins.txt' ! -name 'apps.txt' -exec cp -t "$OUT/state/$nom" {} +
         done < <(find "$tmp" -type d -name snapshot)
     done
@@ -546,6 +656,7 @@ normaliser() {
             | sed -E 's/ \[[0-9]+:[0-9]+\]//; s/counter packets [0-9]+ bytes [0-9]+ ?//' ;;
         app-accounts.txt) awk -F'|' 'NF >= 6 {print $1 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7}' "$1" ;;
         programs.txt) awk -F'\t' '$1 == "timer" {print $2 ".timer", $3, $4}' "$1" ;;
+        timers.txt) sed -n '/^== units/,$p' "$1" ;;          # their definitions, not their dates
         docker.txt) awk '{print $1, $2}' "$1" ;;
         certificates.txt|crontabs.txt|sshd.txt|addresses.txt) cat "$1" ;;
     esac | sort -u || true
@@ -595,9 +706,10 @@ Question à poser avec ce fichier :
   status.txt       statut de chaque programme, minuterie et fichier attendu : [OK], [ATTN] ou [FAIL]
   MANIFEST.txt     période, versions, et ce qui manque
   programs/        sortie des programmes lancés avant la collecte
+  errors/          détail de chaque minuterie qui n'a pas fini avec le code 0
   changes.txt      ce qui a changé depuis le fichier précédent (comptes, ports, pare-feu, SSH, certificats)
   host/            vue d'ensemble (pve-watch.txt), santé des disques, stockages, configuration de Proxmox
-  state/MACHINE/   pare-feu, ports, comptes, certificats et disques de chaque machine
+  state/MACHINE/   pare-feu, ports, comptes, certificats, disques et minuteries (timers.txt) de chaque machine
   archives/        rapports (collect-all-advise.*), journaux bruts des $LOG_DAYS derniers jours, preuves SQL
   collection.txt   ce que la collecte a affiché
 
@@ -611,9 +723,10 @@ To read in this order:
   status.txt       status of each program, timer and expected file: [OK], [ATTN] or [FAIL]
   MANIFEST.txt     period, versions, and what is missing
   programs/        output of the programs run before the collection
+  errors/          detail of each timer that did not end with code 0
   changes.txt      what changed since the previous file (accounts, ports, firewall, SSH, certificates)
   host/            overview (pve-watch.txt), health of the disks, storages, configuration of Proxmox
-  state/MACHINE/   firewall, ports, accounts, certificates and disks of each machine
+  state/MACHINE/   firewall, ports, accounts, certificates, disks and timers (timers.txt) of each machine
   archives/        reports (collect-all-advise.*), raw logs of the last $LOG_DAYS days, SQL evidence
   collection.txt   what the collection displayed
 
@@ -645,11 +758,15 @@ collecter() {
     if ! flock -n 9; then printf '%s\n' "[ATTN] $(t "une autre collecte est en cours" "another collection is running")" >&2; return 1; fi
     STAGE="$(mktemp -d "$STATE_DIR/stage.XXXXXX")" || return 1
     trap 'rm -rf "${STAGE:?}"' EXIT
-    base="$SCRIPT_NAME.$HOTE.$(date +%Y-%m-%d)"
+    base="$SCRIPT_NAME.$HOTE.$(date +%Y-%m-%d__%H)"
     OUT="$STAGE/$base"
     mkdir -p "$OUT/archives" "$OUT/host" "$OUT/state"
 
     printf '%s\n' "$SCRIPT_NAME.sh $SCRIPT_VERSION - $HOTE - $(date '+%Y-%m-%d %H:%M')" > "$OUT/status.txt"
+    if ! espace_disque; then
+        printf '%s\n' "${C_FAIL}[FAIL]${C_RESET} $(t "espace disque insuffisant : rien n'est lancé, aucun fichier créé. Libérer de la place, ou garder moins de fichiers (--keep)." "not enough disk space: nothing is run, no file is created. Free some space, or keep fewer files (--keep).")" >&2
+        return 1
+    fi
     lancer_programmes
 
     printf '%s\n' "$(t "1/4 Collecte des machines (collect-all-advise.sh, plusieurs minutes)..." "1/4 Collection of the machines (collect-all-advise.sh, several minutes)...")"
@@ -797,6 +914,7 @@ for cle in DAYS KEEP LOG_DAYS; do
     entier "${!cle}" || usage_erreur "$cle : $(t "nombre de 1 à 366 attendu, reçu" "number from 1 to 366 expected, got") ${!cle}"
     printf -v "$cle" '%d' "$((10#${!cle}))"
 done
+[[ "$MIN_FREE_MB" =~ ^[1-9][0-9]{0,6}$ ]] || usage_erreur "MIN_FREE_MB : $(t "mégaoctets attendus, reçu" "megabytes expected, got") $MIN_FREE_MB"
 [[ "$RUN_TIMEOUT" =~ ^[1-9][0-9]{0,3}$ ]] || usage_erreur "RUN_TIMEOUT : $(t "minutes attendues, reçu" "minutes expected, got") $RUN_TIMEOUT"
 if (( EUID != 0 )) && [[ "$ACTION" == collecter || "$ACTION" == configurer ]] && [[ -z "${COLLECT_DAILY_COLLECTOR:-}" ]]; then usage_erreur "$(t "root est nécessaire" "root is needed") : sudo $SCRIPT_NAME.sh"; fi
 if [[ "$ACTION" == configurer ]]; then

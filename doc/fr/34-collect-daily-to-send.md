@@ -14,7 +14,9 @@ sudo collect-daily-to-send.sh --install-timer     # le crée chaque jour à TIME
 
 **Au premier lancement**, dans un terminal, le programme pose quelques questions (Entrée garde la valeur proposée), montre le résultat, puis écrit `/etc/default/collect-daily-to-send.conf`. Il propose ensuite la minuterie et une première collecte. Sans terminal, il ne pose aucune question et n'écrit rien. `--setup` garde les autres réglages du fichier et en fait d'abord une copie.
 
-Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ.tar` (propriétaire root, lisible par `SEND_USER` grâce à une ACL). Les 7 derniers sont gardés (`--keep`).
+Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM-JJ__HH.tar` ; HH est l'heure du lancement (propriétaire root, lisible par `SEND_USER` grâce à une ACL). Les 7 derniers sont gardés (`--keep`) : avec deux collectes par jour, 7 fichiers ne couvrent que 3 ou 4 jours.
+
+Le `.tar` n'est pas compressé en `.tar.xz` : les archives qu'il contient le sont déjà. Mesuré sur un vrai fichier : 40,3 Mo contre 39,7 Mo, soit 1,4 % de moins.
 
 ## Ce que contient le fichier
 
@@ -23,10 +25,11 @@ Le fichier est `~/audit/collect-daily-to-send/collect-daily-to-send.HOTE.AAAA-MM
 | `README.txt` | l'ordre de lecture et la question à poser |
 | `status.txt` | **statut de chaque programme** : ceux lancés avant la collecte, les minuteries de chaque machine, les fichiers qu'ils doivent écrire |
 | `programs/` | sortie complète des programmes lancés avant la collecte |
+| `errors/` | détail de chaque minuterie qui n'a pas fini avec le code 0 : son rapport, puis son journal |
 | `MANIFEST.txt` | période, versions, **ce qui manque**, taille et SHA-256 de chaque fichier |
 | `changes.txt` | ce qui a changé depuis le fichier précédent : comptes, ports ouverts, pare-feu, SSH, certificats, adresses, Docker (sans les bannissements) |
 | `host/` | vue d'ensemble de `pve-watch.py`, santé des disques, stockages, avertissements du journal, configuration de Proxmox (mots de passe et jetons masqués) |
-| `state/MACHINE/` | pare-feu, ports, comptes, certificats et disques de chaque machine |
+| `state/MACHINE/` | pare-feu, ports, comptes, certificats, disques et minuteries (`timers.txt`) de chaque machine |
 | `archives/` | rapports, journaux bruts des `LOG_DAYS` derniers jours, preuves d'injection SQL |
 | `collection.txt` | ce que `collect-all-advise.sh` a affiché |
 
@@ -45,7 +48,11 @@ TIMER_TIME=06:30
 
 `--apply-security` et `--apply-updates` installent des mises à jour dans les invités. Pour refaire un fichier dans la journée sans relancer ces programmes : `--no-run`.
 
-Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent.
+Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent. Sous une minuterie ou un programme qui n'est pas `[OK]`, les lignes `>` donnent la cause ; le détail complet est dans `errors/`.
+
+## Espace disque de l'hôte
+
+Avant de commencer, le programme regarde `/var` et `/home`, et les systèmes de fichiers du dossier de travail et de `DEST` s'ils sont ailleurs. Dans `status.txt` : `[FAIL]` sous `MIN_FREE_MB` (2048 Mo), `[ATTN]` sous le double, à partir de 90 % d'utilisation, ou quand les fichiers à garder (`KEEP`) ne tiendraient pas. S'il manque de place pour la collecte elle-même (512 Mo + 12 fois le dernier fichier), rien n'est lancé, aucun fichier n'est créé et le code de sortie est 1.
 
 ## Transfert du fichier
 

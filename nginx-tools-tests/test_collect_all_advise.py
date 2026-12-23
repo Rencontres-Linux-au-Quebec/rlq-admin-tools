@@ -60,6 +60,9 @@ case "$*" in
         if [[ -z "${APT_NONE:-}" ]]; then
             echo "Inst openssl [3.0.1] (3.0.2 Debian-Security:12/stable-security [amd64])"
             echo "Inst vim [1] (2 Debian:12 [amd64])"
+            if [[ -n "${APT_KERNEL:-}" && "$*" == *--with-new-pkgs* ]]; then
+                echo "Inst proxmox-kernel-7.0 [7.0.14-34] (7.0.14-36 Proxmox:9.x/9 [all])"; echo "Inst proxmox-kernel-7.0.14-36-pve-signed (7.0.14-36 Proxmox:9.x/9 [amd64])"
+            fi
         fi ;;
     *install*) echo "$*" >> "$APT_LOG" ;;
 esac
@@ -274,6 +277,13 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("pas de terminal", r.stdout)
         self.assertFalse(os.path.exists(self.env["APT_LOG"]), "rien ne doit être installé sans réponse")
 
+    def test_noyau_de_proxmox_compte_comme_securite(self):
+        """1.56, proxmox1, 2026-12-22: the audit saw a pending kernel, the collection said "no security update pending"."""
+        self.env["APT_KERNEL"] = "1"
+        r = self.lancer("--days", "2", "--dest", self.dest, config="VM_HOST_201=10.0.0.21\n")
+        self.assertRegex(r.stdout, r"bbb-lxc1 : .*openssl proxmox-kernel-7\.0(?![.\d])")
+        self.assertNotIn("pve-signed", r.stdout)
+
     def test_mises_a_jour_en_attente_dans_l_archive(self):
         """1.51: the archive sent every morning says which security updates are pending in each machine."""
         self.lancer("--days", "2", "--dest", self.dest, config="VM_HOST_201=10.0.0.21\n")
@@ -324,9 +334,9 @@ class CollectAllAdvise(unittest.TestCase):
             texte = f.read()
         debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
         script = texte[debut:texte.index("\nSH\n", debut)]
-        for nom, corps in (("systemctl", 'case "$2" in web-monitor.timer) printf "LoadState=loaded\\nActiveState=active\\nUnitFileState=enabled\\nLastTriggerUSec=Tue 2026-12-22 05:19:42 UTC\\n";; '
+        for nom, corps in (("systemctl", 'case "$2" in web-monitor.timer) printf "LoadState=loaded\\nActiveState=active\\nUnitFileState=enabled\\nLastTriggerUSec=Tue 2026-12-22 05:19:42 UTC\\nNextElapseUSecRealtime=Tue 2026-12-22 06:19:42 UTC\\n";; '
                                          'web-monitor.service) printf "Result=exit-code\\nExecMainStatus=2\\nExecMainExitTimestamp=Tue 2026-12-22 05:20:00 UTC\\nActiveState=failed\\n";; '
-                                         '*) echo LoadState=not-found;; esac'),
+                                         '--no-pager) echo "[Timer]"; echo "Environment=API_TOKEN=abc123";; *) echo LoadState=not-found;; esac'),
                            ("crontab", 'echo "# note"; echo "30 6 * * * TOKEN=abc123 /opt/x.py --url https://bob:abc123@example.org"'),
                            ("journalctl", 'case "$*" in *"-u web-monitor.service"*) echo "journal of web-monitor";; esac'), ("rm", "exit 0")):
             chemin = os.path.join(self.bin, nom)
@@ -336,9 +346,10 @@ class CollectAllAdvise(unittest.TestCase):
         r = subprocess.run(["sh", "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=120, env=dict(self.env, TMPDIR=self.d))
         with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
             lus = {os.path.basename(m.name): archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
-        self.assertIn("timer\tweb-monitor\tactive\tenabled\t1797916782\texit-code\t2\t1797916800\tfailed\n", lus["programs.txt"])
+        self.assertIn("timer\tweb-monitor\tactive\tenabled\t1797916782\texit-code\t2\t1797916800\tfailed\t1797920382\n", lus["programs.txt"])
         self.assertNotIn("odoo-backup", lus["programs.txt"])
         self.assertIn("journal of web-monitor", lus["journal-programs.txt"])
+        self.assertRegex(lus["timers.txt"], r"== failed[\s\S]*== units\n\[Timer\]\nEnvironment=API_TOKEN=\*{8}\n$")      # 1.56
         self.assertIn("/opt/x.py", lus["crontabs.txt"])
         self.assertNotIn("abc123", lus["crontabs.txt"])
 

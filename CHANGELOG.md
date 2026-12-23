@@ -2769,6 +2769,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.56.20261222.193126 - Timers with their definitions, Proxmox kernel in the security updates
+
+- Title: timers.txt in the state of each machine; a pending Proxmox kernel is reported; the log of the tests is no difference.
+- Reason for the request: are the timers saved in the daily file? Their last start and result were; not their definitions nor their next start.
+- Changes: snapshot of each machine: new timers.txt (systemctl list-timers, units in failure, definition of the timers of the suite), next start in programs.txt; COMMANDE_SECURITE; manifeste_suite() and manifeste_invite().
+- Bugs fixed: symptom 1: "proxmox1: no security update pending" while pve-security-audit.py lists proxmox-kernel-7.0. Diagnosis: the repository of Proxmox has no "-security" in its name, and a new kernel is a new package, which apt-get upgrade leaves out. Fix: the kernels of Proxmox count, with --with-new-pkgs. Symptom 2: "files missing or different: nginx-tools-tests/last-instable.log" every day. Diagnosis: this file is written by the tests of each machine. Fix: left out of the comparison.
+- Safeguards and edge cases: passwords, tokens and keys are masked in the definitions; the packages are only simulated (-s); nothing new is installed without an answer.
+- Checks performed: test_collect_all_advise.py (one new test, one extended), ShellCheck. Not run on a real Proxmox host.
+- Action required: the update of the suite on the guests is not needed: the script of the snapshot is sent by the host.
+
 ### 1.55.20261222.165922 - timeout keeps Ctrl+C in the collection of disks and Greenlight accounts
 
 - Title: the four "timeout" calls added in 1.51 get --foreground.
@@ -6902,6 +6912,36 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.6.20261222.193125 - Why a timer or a program failed
+
+- Title: the cause of each failure under its line in status.txt and on the screen, and the complete detail in errors/.
+- Reason for the request: "web-monitor.timer code 1: failure, or something to look at" on three machines, without the error.
+- Changes: new functions lignes_erreur(), detail_statut() and detail_minuterie(): the report written by the program (web-monitor), otherwise the journal of the last run of the service; same detail under the programs RUN_N; timers.txt of collect-all-advise.sh 1.56 in changes.txt (definitions of the timers); doc 34 (fr, en).
+- Bugs fixed: symptom: [ATTN] for a timer just installed (collect-daily-to-send, pve-watch-cert) and for an old report of pve-security-audit in a virtual machine. Diagnosis: "never started" and "old file" were always a problem. Fix: [i] with the date of the first run (needs collect-all-advise.sh 1.56), and [i] for the audit, which now runs from the host.
+- Safeguards and edge cases: eight lines at most under each status, 500 lines of a report in errors/; colors removed; each line once; the last run of the journal only; nothing collected: the command to type is shown.
+- Checks performed: a new test, ShellCheck, a run on the real archives of 2026-12-22: the three causes of web-monitor.timer are shown.
+- Action required: none.
+
+### 1.5.20261222.193123 - Disk space of /var and /home checked first
+
+- Title: the free space of the host is checked before anything is written.
+- Reason for the request: make sure that /var and /home have enough space.
+- Changes: new function espace_disque(), section "Disk space of the host" of status.txt; new key MIN_FREE_MB (2048); conf.example, history, doc 34 (fr, en).
+- Bugs fixed: none.
+- Safeguards and edge cases: [FAIL] below MIN_FREE_MB, [ATTN] below twice that, from 90 % used, or when the KEEP files would not fit; the collection stops, with nothing run nor written, only when it would not fit (512 MB + 12 times the last file); a folder that does not exist yet is measured on its parent.
+- Checks performed: a new test with a simulated df, ShellCheck. The factor 12 comes from one real file (39 MB, 374 MB unpacked).
+- Action required: none.
+
+### 1.4.20261222.193122 - Hour in the name of the file
+
+- Title: collect-daily-to-send.HOST.YYYY-MM-DD__HH.tar.
+- Reason for the request: several collections a day could not be told apart (a suffix -2, -3... only).
+- Changes: collecter(): hour of the start in the name of the file and of its folder; doc 34 (fr, en), which also says why the file is not compressed as a whole (1.4 % gained on a real file of 40.3 MB).
+- Bugs fixed: none.
+- Safeguards and edge cases: a second collection in the same hour still gets the suffix -2; --keep counts files, whatever their name, so the files of the former name are also deleted in their turn.
+- Checks performed: test_collect_daily_to_send.py, ShellCheck, a run on the real archives of 2026-12-22.
+- Action required: none. KEEP counts files, not days: raise it when you collect several times a day.
 
 ### 1.3.20261222.170539 - timeout keeps Ctrl+C
 

@@ -16,6 +16,8 @@
 #LANGUAGE=auto
 # --log-days: raw logs of the last N days, from 1 to 366 (more days: bigger file)
 #LOG_DAYS=3
+# Lowest free space of /var and /home on the host, in MB: [FAIL] in status.txt below it, [ATTN] below twice that. The collection stops before it starts when it would not fit.
+#MIN_FREE_MB=2048
 # Programs of the suite run BEFORE the collection, one after the other (RUN_1 to RUN_20); their output and their status go in the file of the day.
 # Name of the program, then plain options, without quotes or redirection. --apply-security and --apply-updates CHANGE the guests. Example:
 #RUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates
