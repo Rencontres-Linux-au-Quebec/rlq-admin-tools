@@ -353,6 +353,34 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("/opt/x.py", lus["crontabs.txt"])
         self.assertNotIn("abc123", lus["crontabs.txt"])
 
+    def test_instantane_chkrootkit(self):
+        """1.57: chkrootkit.txt, the output of the day and its difference; the arguments of a command (chkutmp) are never kept."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        dossier = os.path.join(self.d, "chkrootkit")
+        self.assertIn("/var/log/chkrootkit/log.today", texte)
+        script = texte[debut:texte.index("\nSH\n", debut)].replace("/var/log/chkrootkit", dossier)
+
+        def instantane():
+            r = subprocess.run(["sh", "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=120, env=dict(self.env, TMPDIR=self.d))
+            with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+                return {os.path.basename(m.name): archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+
+        self.assertNotIn("chkrootkit.txt", instantane())                         # not installed, or never run
+        os.makedirs(dossier)
+        with open(os.path.join(dossier, "log.today"), "w") as f:
+            f.write("Checking `ls'... not infected\nChecking `sniffer'... INFECTED\n! root  1234 pts/0  mysql --password=s3cret\n")
+        lu = instantane()["chkrootkit.txt"]
+        self.assertRegex(lu, r"^== no log.expected.*\n== log.today of \d{4}-\d\d-\d\d \d\d:\d\d\nChecking `ls'")
+        self.assertIn("! root 1234 pts/0 mysql\n", lu)
+        self.assertNotIn("s3cret", lu)
+        with open(os.path.join(dossier, "log.expected"), "w") as f:
+            f.write("Checking `ls'... not infected\n! root  9 pts/0  mysql --password=s3cret\n")
+        lu = instantane()["chkrootkit.txt"]
+        self.assertRegex(lu, r"^== difference with log.expected of [\s\S]*\n> Checking `sniffer'... INFECTED\n[\s\S]*== log.today of ")
+        self.assertNotIn("s3cret", lu)
+
     def test_pas_de_verification_avec_no_security(self):
         r = self.lancer("--days", "2", "--dest", self.dest, "--no-security", config="VM_HOST_201=10.0.0.21\n")
         self.assertNotIn("Mises à jour de sécurité", r.stdout + r.stderr)

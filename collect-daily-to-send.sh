@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.6.20261222.193125"
+readonly SCRIPT_VERSION="1.7.20261223.131320"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -657,7 +657,10 @@ normaliser() {
         app-accounts.txt) awk -F'|' 'NF >= 6 {print $1 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7}' "$1" ;;
         programs.txt) awk -F'\t' '$1 == "timer" {print $2 ".timer", $3, $4}' "$1" ;;
         timers.txt) sed -n '/^== units/,$p' "$1" ;;          # their definitions, not their dates
-        docker.txt) awk '{print $1, $2}' "$1" ;;
+        # the state without its duration: "Exited (2) 8 hours ago" -> "Exited (2)", "Up 16 hours (unhealthy)" -> "Up (unhealthy)"
+        docker.txt) awk '{e = $3; if ($4 ~ /^\([0-9]+\)$/) e = e " " $4; if (match($0, /\((unhealthy|Paused)\)/)) e = e " " substr($0, RSTART, RLENGTH); print $1, $2, e}' "$1" ;;
+        # the output of the day only, without the process numbers, the counts nor the sessions (rows of chkutmp)
+        chkrootkit.txt) sed -n '/^== log.today/,$p' "$1" | grep -vE '^(== |! |$)' | sed -E 's/\[[0-9]+\]//g; s/[[:space:]]+[0-9]+[[:space:]]+/ N /g' ;;
         certificates.txt|crontabs.txt|sshd.txt|addresses.txt) cat "$1" ;;
     esac | sort -u || true
 }
@@ -681,6 +684,13 @@ changements() {
                 normaliser "$f" > "$STAGE/etat/$nom/$base"
                 ancien="$STATE_DIR/previous/$nom/$base"
                 [[ -f "$ancien" ]] || continue
+                # state kept by version 1.6 or older: container and image only. Compared as such once, or every container would look changed.
+                if [[ "$base" == docker.txt ]] && ! grep -qE '^[^ ]+ [^ ]+ .' "$ancien"; then
+                    awk '{print $1, $2}' "$STAGE/etat/$nom/$base" > "$STAGE/docker-1.6"
+                    trouve="$(diff "$ancien" "$STAGE/docker-1.6" | sed -nE 's/^</-/p; s/^>/+/p' || true)"
+                    if [[ -n "$trouve" ]]; then printf '\n== %s / docker\n%s\n' "$nom" "$trouve"; n=$((n + 1)); fi
+                    continue
+                fi
                 trouve="$(diff "$ancien" "$STAGE/etat/$nom/$base" | sed -nE 's/^</-/p; s/^>/+/p' || true)"
                 if [[ -n "$trouve" ]]; then printf '\n== %s / %s\n%s\n' "$nom" "${base%.txt}" "$trouve"; n=$((n + 1)); fi
             done
@@ -707,9 +717,9 @@ Question à poser avec ce fichier :
   MANIFEST.txt     période, versions, et ce qui manque
   programs/        sortie des programmes lancés avant la collecte
   errors/          détail de chaque minuterie qui n'a pas fini avec le code 0
-  changes.txt      ce qui a changé depuis le fichier précédent (comptes, ports, pare-feu, SSH, certificats)
+  changes.txt      ce qui a changé depuis le fichier précédent (comptes, ports, pare-feu, SSH, certificats, conteneurs Docker, chkrootkit)
   host/            vue d'ensemble (pve-watch.txt), santé des disques, stockages, configuration de Proxmox
-  state/MACHINE/   pare-feu, ports, comptes, certificats, disques et minuteries (timers.txt) de chaque machine
+  state/MACHINE/   pare-feu, ports, comptes, certificats, disques, minuteries (timers.txt) et résultat de chkrootkit (chkrootkit.txt) de chaque machine
   archives/        rapports (collect-all-advise.*), journaux bruts des $LOG_DAYS derniers jours, preuves SQL
   collection.txt   ce que la collecte a affiché
 
@@ -724,9 +734,9 @@ To read in this order:
   MANIFEST.txt     period, versions, and what is missing
   programs/        output of the programs run before the collection
   errors/          detail of each timer that did not end with code 0
-  changes.txt      what changed since the previous file (accounts, ports, firewall, SSH, certificates)
+  changes.txt      what changed since the previous file (accounts, ports, firewall, SSH, certificates, Docker containers, chkrootkit)
   host/            overview (pve-watch.txt), health of the disks, storages, configuration of Proxmox
-  state/MACHINE/   firewall, ports, accounts, certificates, disks and timers (timers.txt) of each machine
+  state/MACHINE/   firewall, ports, accounts, certificates, disks, timers (timers.txt) and result of chkrootkit (chkrootkit.txt) of each machine
   archives/        reports (collect-all-advise.*), raw logs of the last $LOG_DAYS days, SQL evidence
   collection.txt   what the collection displayed
 
