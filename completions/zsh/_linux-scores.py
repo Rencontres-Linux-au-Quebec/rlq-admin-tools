@@ -5,7 +5,7 @@ _arguments -s \
   '(-c --config)'{-c,--config}'[Read this configuration file ALONE]:file:_files' \
   '--config-merge[Rewrite the configuration file from the new default configuration, keeping the values already set; the old file is first copied to FILE.bak-YYYYMMDD-HHMMSS. Then exit]' \
   '--days[Only the last N days of the logs (default - all)]:N:' \
-  '--html[HTML report (default - /var/lib/linux-scores/linux- scores.html)]:file:_files' \
+  '--html[HTML report (default - /var/lib/linux-scores/linux-scores.html)]:file:_files' \
   '--input[Archives of the collection, or a folder of extracted logs (default - /var/lib/collect-all-advise)]:file:_files' \
   '--lang[Language of the messages (fr or en)]:LANG:' \
   '--menu[menu interactif des opérations courantes (dialog si installé ; terminal requis) / interactive menu of the common operations (dialog if installed; terminal required)]' \

@@ -10,7 +10,7 @@ _arguments -s \
   '--duration[Length of the measurement - 90 (seconds), 10m, 4h, 1h30m... (default - 60 seconds)]:TIME:' \
   '--export-ai[Also write the report and the raw state of the host (pools, datasets, snapshots, disks, guests, backups, tasks, kernel warnings) to a Markdown file without colors, to send for verification (default FI]:file:_files' \
   '--guest-command[With --guest-run - the command to run in the guests (default - /opt/rlq-admin-tools/nginx-hardening.sh --update)]:CMD:' \
-  '--guest-run[Run a command (--guest-command, default nginx- hardening.sh --update) in the guests of --guests, one after the other - its program is checked in each first, the run is confirmed (--yes - without the q]' \
+  '--guest-run[Run a command (--guest-command, default nginx-hardening.sh --update) in the guests of --guests, one after the other - its program is checked in each first, the run is confirmed (--yes - without the qu]' \
   '--guest-sync[Copy the folder of the suite (the folder of this program, or --sync-source) to /opt/rlq-admin-tools in the guests of --guests, after confirmation (--yes - without the question); the old copy stays as ]' \
   '--guests[With --guest-run - the containers and VMs, by number (101,105,433) or « all » (every running guest); key GUESTS of the configuration]:IDS:' \
   '--health[Quick check without measurement - SMART counters of each disk (compared with the previous run), ZFS pools, RAID, kernel messages, space, backups, alert services; with --inside, the inside of each gues]' \

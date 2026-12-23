@@ -217,10 +217,8 @@ X""")
 
     def test_environnement_restaure_apres_chaque_test(self):
         """Les variables posées par ces tests ne doivent pas fuir vers les tests suivants (même processus)."""
-        avant = dict(os.environ)
         self.assertIn("NGINX_TOOLS_BBB_STATE", os.environ)
         self.doCleanups()
         self.assertEqual({k: v for k, v in os.environ.items() if k.startswith(("NGINX_TOOLS_", "WEB_MONITOR_"))},
                          {k: v for k, v in self.avant_env.items() if k.startswith(("NGINX_TOOLS_", "WEB_MONITOR_"))})
-        os.environ.clear()
-        os.environ.update(avant)
+        self.assertEqual(os.environ["PATH"], self.avant_env["PATH"])              # it was put back changed: ss and psql were missing in the next modules

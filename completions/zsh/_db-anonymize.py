@@ -5,8 +5,8 @@ _arguments -s \
   '--changelog[Show the change log]' \
   '--clear-messages[Empty the text of all the messages and e-mails (discussions, history of the records)]' \
   '--columns[Rules for the columns of your own modules - TABLE.COLUMN -KIND, separated by commas; kinds - clear, email, keep, name, phone, text]:LIST:' \
-  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/db-anonymize.conf, then ~/.db- anonymize.conf)]:file:_files' \
-  '--config-merge[Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak- YYYYMMDD-HHMMSS), then exit]' \
+  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/db-anonymize.conf, then ~/.db-anonymize.conf)]:file:_files' \
+  '--config-merge[Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
   '--db[Odoo database of this server to copy (default - the one of the configuration of Odoo); it is only read]:NAME:' \
   '--dest[Folder of the results (default - /var/lib/db-anonymize)]:DIR:' \
   '--dry-run[Read the source and show what it holds, write no archive]' \

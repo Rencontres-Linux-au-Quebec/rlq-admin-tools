@@ -4,7 +4,7 @@ _arguments -s \
   '--access-log[nginx access logs, glob (rotated files, .gz and .xz included; default - /var/log/nginx/*-access.log*)]:GLOB:' \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[Display the changelog of this program]' \
-  '(-c --config)'{-c,--config}'[This configuration file ONLY (default - /nonexistent- completions/sqli-investigate.conf, then ~/.sqli- investigate.conf)]:file:_files' \
+  '(-c --config)'{-c,--config}'[This configuration file ONLY (default - /nonexistent-completions/sqli-investigate.conf, then ~/.sqli-investigate.conf)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration, keeping the values already set; the old file is first copied to FILE.bak-YYYYMMDD-HHMMSS (with -c - that file only). Then exit]' \
   '--fail2ban-log[fail2ban log, glob (default - /var/log/fail2ban.log*)]:GLOB:' \
   '--jail[fail2ban jail to examine (default - nginx-sqli)]:NAME:' \

@@ -8,12 +8,12 @@ _arguments -s \
   '--clean[Propose de libérer de lespace disque sur les conteneurs et VM en marche (ou --only VMID), sans faire laudit  - cache APT, dépendances inutilisées, cache de construction Docker, copies de la base Trivy]' \
   '(-c --config)'{-c,--config}'[Fichier de configuration unique à lire (remplace les deux fichiers de la règle) / Single configuration file to read (replaces the two standard files)]:file:_files' \
   '--config-merge[Réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte / Rewrites the configuration file from the NEW d]' \
-  '--docker-purge[Efface les images de retour arrière (pve-audit- rollback/*) des anciennes versions de chaque projet Docker Compose et garde les N plus récentes (N >= 1) ; les sauvegardes des bases et des fichiers com]:N:' \
+  '--docker-purge[Efface les images de retour arrière (pve-audit-rollback/*) des anciennes versions de chaque projet Docker Compose et garde les N plus récentes (N >= 1) ; les sauvegardes des bases et des fichiers comp]:N:' \
   '--docker-rollback[Retour arrière des projets Docker Compose vers la sauvegarde STAMP (AAAAMMJJ-HHMMSS ; sans valeur  - la dernière mise à jour ; « list »  - liste les sauvegardes)  - létat actuel est sauvegardé, puis i]:STAMP:' \
   '--docker-update[Met à jour les conteneurs Docker Compose des cibles (pull puis up -d) après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB, MySQL), de leurs fichiers compose et des images en place ; re]' \
   '--format[{text,json}  Format de la sortie sur stdout / Output format on stdout]' \
   '--full-upgrade[Mise à jour complète (apt-get full-upgrade, puis autoremove) des conteneurs LXC et VM nommés avec --only VMID, puis redémarrage de chacun depuis lhôte (pct reboot ou qm reboot) et attente de son retou]' \
-  '--html-odoo[Écrit aussi le résultat en page HTML dans le conteneur LXC dOdoo (--html-odoo-lxc N), dossier /var/lib/pve- security-audit-report  - menu RLQ > Mise à jour dOdoo, module rlq_update_report (clé HTML_OD]' \
+  '--html-odoo[Écrit aussi le résultat en page HTML dans le conteneur LXC dOdoo (--html-odoo-lxc N), dossier /var/lib/pve-security-audit-report  - menu RLQ > Mise à jour dOdoo, module rlq_update_report (clé HTML_ODO]' \
   '--html-odoo-lxc[Numéro (VMID) du conteneur LXC dOdoo qui reçoit la page ; active --html-odoo (clé HTML_ODOO_LXC) / Number (VMID) of the LXC container of Odoo that receives the page; turns --html-odoo on (key HTML_ODO]:N:' \
   '--html-odoo-password[Crée ou change le mot de passe demandé pour ouvrir les pages HTML (--html-odoo), puis quitte ; terminal requis (clé ODOO_HTML_PASSWORD_FILE) / Set or change the password asked to open the HTML pages (]' \
   '--menu[Menu interactif des opérations courantes (dialog si installé ; terminal requis) / Interactive menu of the common operations (dialog if installed; terminal required)]' \
