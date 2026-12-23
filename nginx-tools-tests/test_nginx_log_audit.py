@@ -1248,6 +1248,83 @@ class ChkNginxLogs(EnvTest):
         self.assertNotIn("198.51.100.83", en)
         self.assertIn("198.51.100.80 SUSPECT : 2 request(s) for sensitive files", en)
 
+    @staticmethod
+    def _panne(ip, sec, path, code, us="502", ua=CHROME):
+        """A line of the real log format (combined_host) when Odoo does not answer."""
+        return (f'{ip} - - [26/Oct/2026:09:01:{sec:02d} -0400] "GET {path} HTTP/1.1" {code} 1033 "-" "{ua}" host="www.exemple.org" rl=321 rt=0.001 '
+                f'urt="0.000" us={us} rid=0a1b ct="-"\n')
+
+    def test_odoo_arrete_n_est_pas_une_erreur_du_visiteur(self):
+        """2.194: 25 reloads during a stop of Odoo (502, us=502) are not "25 errors"; the same 502 without us= of the maintenance still count, and
+        a User-Agent cannot imitate the field."""
+        faux = CHROME + ' urt=\\x220.000\\x22 us=502 '
+        self.add(*(self._panne("11.70.0.1", k, "/", 502) for k in range(25)), *(self._panne("11.70.0.2", k, "/", 504, us="502, 504") for k in range(25)),
+                 *(self._panne("11.70.0.3", k, "/", 404, us="404", ua=faux) for k in range(25)))
+        for ip, attendu in (("11.70.0.1", "Taux d'erreurs : 0/25"), ("11.70.0.2", "Taux d'erreurs : 0/25"), ("11.70.0.3", "Taux d'erreurs élevé : 25/25")):
+            _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", "--lang", "fr"])
+            self.assertIn(attendu, out, ip)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_page_de_maintenance_n_est_pas_un_fichier_servi(self):
+        """2.194 (34.39.251.237, Odoo DEV, 2026-12-03): /credentials.json answered 200 with us=502 is the maintenance page, not a leak."""
+        self.mock("iptables", 'case "$1" in -S) echo "-P INPUT ACCEPT";; -C) exit 1;; esac')
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            f.write('198.51.100.95 - - [26/Oct/2026:09:01:00 -0400] "GET /.env HTTP/1.1" 404 146 "-" "x" host="www.exemple.org"\n')
+        self.add(self._panne("198.51.100.95", 1, "/credentials.json", 200))
+        _, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt", "--lang", "fr"])
+        self.assertIn("[OK] aucun fichier sensible", out, err)
+        self.assertNotIn("198.51.100.95", out)
+        self.add(self._panne("198.51.100.95", 2, "/credentials.json", 200, us="200"))
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt", "--lang", "fr"])
+        self.assertIn("1x /credentials.json  198.51.100.95", out)
+
+    def _suspectes(self):
+        """An attacker (30 sensitive files, pages 200), a small suspect, a banned one and a Cloudflare address, all in section 3."""
+        self.mock("iptables", f'F={self.d}/rules; touch $F; case "$1" in -S) echo "-P INPUT ACCEPT"; sed "s/^/-A /" $F;; '
+                              '-C) [[ "$4" == 198.51.100.92 ]] || { shift; grep -qxF -- "$*" $F; };; -I) shift; echo "$*" >> $F;; esac')
+        cdn = os.path.join(os.path.dirname(self.prog), "nginx", "cdn")
+        os.makedirs(cdn, exist_ok=True)
+        with open(os.path.join(cdn, "cloudflare-ips.txt"), "w") as f:
+            f.write("104.16.0.0/12\n")
+        self.attaquant = "11.83.10.20"                                      # hosting provider (reverse name of the mock "host")
+        vues = {self.attaquant: 30, "198.51.100.91": 1, "198.51.100.92": 2, "104.28.219.137": 2}
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            for ip, n in vues.items():
+                f.writelines(f'{ip} - - [26/Oct/2026:09:00:0{k % 10} +0000] "GET /.env.{k} HTTP/1.1" 404 146 "-" "curl/8.5.0" host="www.exemple.org"\n' for k in range(n))
+        self.add(*(acc(ip, "26/Oct/2026", "09:00:01", "/accueil", 200, "curl/8.5.0") for ip in vues))
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_sans_terminal_commande_seulement(self):
+        """2.193: without a terminal, no investigation: the command with every suspect, without the banned nor the shared address."""
+        self._suspectes()
+        _, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt", "--lang", "fr"])
+        self.assertIn("2 adresse(s) à enquêter ; laissées de côté : 1 déjà bannie(s), 1 partagée(s) (Cloudflare)", out, err)
+        self.assertIn(f"Commande : nginx-log-audit.sh prod --investigate {self.attaquant} 198.51.100.91\n", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_enquetees_puis_bannies_sur_demande(self):
+        """2.193 (request of 2026-12-22): one question investigates every suspect of section 3, a second one bans those with the verdict BANNIR."""
+        self._suspectes()
+        texte, envoyees = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"],
+                                       [(b"sur ces 2 adresse(s) ? [o/N]", b"o\n", 0.3), (b"Bannir ces 1 adresse(s) maintenant ? [o/N]", b"o\n", 0.3)])
+        self.assertEqual(envoyees, 2, texte)
+        self.assertRegex(texte, re.escape(self.attaquant) + r"\s+BANNIR\s+[3-7]/7")
+        self.assertNotRegex(texte, r"198\.51\.100\.91\s+BANNIR")
+        self.assertIn("Bannies : 1 ; non bannies : 0", texte)
+        with open(os.path.join(self.d, "rules")) as f:
+            regles = f.read()
+        self.assertIn(self.attaquant, regles)
+        self.assertNotIn("198.51.100.91", regles)
+        _, journal, _ = self.run_cmd(["bash", self.prog, "--ban-history", "--lang", "fr"])
+        self.assertIn("(--unban-check, section 3) : score", journal)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_reponse_non_ne_change_rien(self):
+        self._suspectes()
+        texte, _ = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"], [(b"sur ces 2 adresse(s) ? [o/N]", b"n\n", 0.3)])
+        self.assertIn("Aucune enquête. Plus tard : nginx-log-audit.sh prod --investigate", texte)
+        self.assertNotIn("Bannir ces", texte)
+
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_unban_check_verdicts(self):
         self._bannissements()
