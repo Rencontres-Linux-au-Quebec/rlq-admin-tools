@@ -9,7 +9,7 @@ _arguments -s \
   '--backup-max-age[Alert when the last backup of a guest is older (default - 36; 0 - no check); key BACKUP_MAX_AGE]:HOURS:' \
   '--cert-warn[Alert when the certificate of the web interface expires within DAYS days (default - 20, Proxmox renews it from 30; 0 - no check); key CERT_WARN]:DAYS:' \
   '--changelog[Show the change log]' \
-  '--chat-thread[With --notify - Odoo discussion thread of the alerts, through odoo-chat-post.py (default - Odoo- Erreurs/Linux; empty - none); key CHAT_THREAD]:CHANNEL/THREAD:' \
+  '--chat-thread[With --notify - Odoo discussion thread of the alerts, through odoo-chat-post.py (default - Odoo-Erreurs/Linux; empty - none); key CHAT_THREAD]:CHANNEL/THREAD:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/pve-watch.conf, then the personal file .pve-watch.conf; keys ACME_DOMAIN, BACKUP_EXCLUDE, BACKUP_MAX_AGE, CERT_WARN, CHAT_THREAD, DISK_WARN, ]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--disk-warn[A disk of a guest is almost full from this use (default - 90; 97 - problem); key DISK_WARN]:PERCENT:' \

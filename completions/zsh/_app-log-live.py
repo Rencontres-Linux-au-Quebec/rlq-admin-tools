@@ -20,7 +20,7 @@ _arguments -s \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--connections[Every minute, WARNING in the stream when a connection limit (Odoo chat / websocket, HTTP, PostgreSQL, nginx) is used at PCT % or more, with the setting to change (default - 80; 0 = never)]:PCT:' \
   '--country[Show only the lines whose first address is in these countries (two-letter codes such as CA,FR; repeatable). Lines without address are hidden]:CC,CC:' \
-  '--daemon[Service mode (started by the systemd service app-log- live, see --install-service) - no screen and no keyboard, the live stream (with the nginx logs) is written to the daily log and the problems to th]' \
+  '--daemon[Service mode (started by the systemd service app-log-live, see --install-service) - no screen and no keyboard, the live stream (with the nginx logs) is written to the daily log and the problems to the]' \
   '--day-pager[Command that shows a daily log with its colors (--show-day, key #; default - less -R; less -r also keeps the colors)]:CMD:' \
   '--days[Days of sign-in history read from the log, fractions allowed - 0.1 = 2.4 hours (default - 0 = the whole history of the log)]:N:' \
   '--diagnose[Site diagnosis (why the maintenance page shows - service, Odoo ports, nginx upstream, firewall) and the versions of the nginx configuration with their dates, then exits; code 1 if there is a problem]' \
@@ -45,12 +45,12 @@ _arguments -s \
   '--idle[Minutes without activity before « no more activity » (default - 15)]:MIN:' \
   '--install-service[Install and start the systemd service app-log-live (--daemon, started with the server, restarted if it stops), then exit; root]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
-  '--level[Detail level of the dashboard and summary - 1 = one- line verdict ... 5 = the essentials ... 9 = everything (default - 9; keys 1 to 9 on the fly)]:N:' \
+  '--level[Detail level of the dashboard and summary - 1 = one-line verdict ... 5 = the essentials ... 9 = everything (default - 9; keys 1 to 9 on the fly)]:N:' \
   '(-n --lines)'{-n,--lines}'[History messages shown before the live stream (default - 50)]:N:' \
   '--live[Live follow on screen (the default); while the service app-log-live runs, it writes the daily log and the alert history, this session only shows (key # - the log of a day)]' \
   '--log-chk-sitemap[Report of the 404 answers of the nginx logs - the pages listed in the sitemap (important), the paths refused on purpose and the others (never existed); then exits]' \
   '--log-dir[Folder of the daily log with colors (default - /var/log/app-log-live for root, otherwise ~/.local/state/app-log-live; APP_LOG_LIVE_LOG_DIR, « off » - none)]:DIR:' \
-  '--log-keep-days[Daily logs kept N days, the oldest are deleted (default - LOG_KEEP_DAYS from /etc/default/app- default.conf, otherwise 180 ; 0 = never)]:N:' \
+  '--log-keep-days[Daily logs kept N days, the oldest are deleted (default - LOG_KEEP_DAYS from /etc/default/app-default.conf, otherwise 180 ; 0 = never)]:N:' \
   '--log-merge[Show the nginx line and the Odoo line of the SAME request (same URL and status, within 2 seconds) as ONE line - the nginx part, then the SQL queries and the times of Odoo. Needs --log-nginx; an nginx ]' \
   '--log-nginx[Also the nginx logs of the site (access and error) in the same stream, in time order, with the same date and time prefix as the application (LOG_NGINX in the configuration file)]' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
@@ -59,7 +59,7 @@ _arguments -s \
   '--modules-custom[With --modules (or the M key) - only modules that are not by Odoo S.A.]' \
   '--modules-latest[The N latest installed modules (default - 10), with the current Odoo version, sorted by modification date, then exits; menu key L]:N:' \
   '--modules-sort[Module table sort - name, date (modification, newest first), created, version, author or state; leading - - reverse order (default - date). MODULES_SORT key of the configuration file]:KEY:' \
-  '--modules-startup[At startup, first shows the tracking of custom (non- standard) modules (the rlq* with their version, then the others not by Odoo S.A.), sorted according to --modules-sort; L key to see them later]' \
+  '--modules-startup[At startup, first shows the tracking of custom (non-standard) modules (the rlq* with their version, then the others not by Odoo S.A.), sorted according to --modules-sort; L key to see them later]' \
   '--namespace[Journal namespace (default - that of the service, detected)]:NAMESPACE:' \
   '--no-anonymize[Show the real IP addresses, e-mails and names (cancels --anonymize)]' \
   '--no-ban-prompt[Do not offer to ban an address often banned (verdict « ban » of nginx-log-audit.sh --investigate)]' \
@@ -68,7 +68,7 @@ _arguments -s \
   '--no-follow[Show the last messages then stop (no live stream)]' \
   '--no-history[Do not read the sign-in history (people names learned only live)]' \
   '--no-hostname[Do not show the host name of the journal lines (as journalctl --no-hostname)]' \
-  '--no-html-journal[No HTML copy of the daily journal (app-log-live- DATE.html, lines cut to 140 characters)]' \
+  '--no-html-journal[No HTML copy of the daily journal (app-log-live-DATE.html, lines cut to 140 characters)]' \
   '--no-isp[No outside request - no lookup of the address block owner or country (rdap.org, whois)]' \
   '--no-keys[Do not listen to the keyboard (h - keys menu, ? - startup information, Ctrl-G - dashboard, Ctrl-T - changes since last time)]' \
   '--no-log-file[No daily log (the live stream is written nowhere, except on screen)]' \
@@ -101,14 +101,14 @@ _arguments -s \
   '--status-every[Status bar in reverse video after every N displayed lines - SQL injection attempts, 4xx, 5xx, banned addresses, slow requests since the last detailed report (Ctrl-T or g); 0 = never; default - automat]:N:' \
   '--status-header[The date and the host name are not shown at the start of each line - the time stays on each line, and the date and the host name are shown in the status bar instead (date and host of the last line)]' \
   '--steps-line[The steps of a test recording (N key) on ONE white reverse-video line, updated at each step (screen only); F key of the menu; STEPS_LINE of the configuration file]' \
-  '--summary[Also show the session summary at the end of a --no- follow (with Ctrl-C, always shown)]' \
+  '--summary[Also show the session summary at the end of a --no-follow (with Ctrl-C, always shown)]' \
   '--suspect[Only the suspicious requests (WordPress, .php, .env, .git, backups, directory traversal...)]' \
   '--theme[Color theme (1.161) - 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast. Every color is repla]:N:' \
   '--time-report[Every MIN minutes, the same report as Ctrl-T (what changed since the last display) (60 without value)]:MIN:' \
   '--truncate[By default on a terminal - a log line wider than N columns (without N - $COLUMNS - 10) is shortened to « start ... last two words » (long URLs); menus and reports are never cut; the daily log keeps th]:N:' \
   '--unack[Remove the check of a finding (it is analysed again as usual); repeatable; then exits]:CODE:' \
   '--underline[One log line out of N underlined on screen, up to 80 percent of the screen width (without N - 10; default - 10; 0 = none); U key of the menu; UNDERLINE of the configuration file]:N:' \
-  '--uninstall-service[Stop, disable and remove the systemd service app-log- live, then exit; root]' \
+  '--uninstall-service[Stop, disable and remove the systemd service app-log-live, then exit; root]' \
   '(-U --until)'{-U,--until}'[Show only the lines BEFORE TIME (same formats as --since); a date alone includes the whole day. With the live stream, the program stops at that time]:TIME:' \
   '--url-alias[PATH=SHORT Show a SHORT path instead of PATH in the URLs (/rooms/abc-def/join=/rooms/R1), whole segments, also inside a longer path; several separated by a comma, repeatable; display only, the logs ar]' \
   '--utc[Times in UTC - the time of each line, and the times given to --since / --until without a time zone (default - local time)]' \

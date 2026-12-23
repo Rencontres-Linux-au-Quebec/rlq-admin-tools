@@ -3,7 +3,7 @@
 _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[Show the change log]' \
-  '(-c --config)'{-c,--config}'[This configuration file ONLY (default - /nonexistent- completions/odoo-warmup.conf, then ~/.odoo-warmup.conf ; keys URL, HOST, DB, LOGIN, KEY_FILE, PAGES, PAGES_FILE, LANGS, MODELS, REPEAT, WAIT, SERV]:file:_files' \
+  '(-c --config)'{-c,--config}'[This configuration file ONLY (default - /nonexistent-completions/odoo-warmup.conf, then ~/.odoo-warmup.conf ; keys URL, HOST, DB, LOGIN, KEY_FILE, PAGES, PAGES_FILE, LANGS, MODELS, REPEAT, WAIT, SERVI]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--db[Odoo database for administration (required with LOGIN if Odoo has several databases)]:NAME:' \
   '--delay[With --install-service - seconds after the start of the Odoo unit before the warm-up runs (default - 120); reinstall to change it]:SECONDS:' \
@@ -12,12 +12,12 @@ _arguments -s \
   '--latest[Also warms up the public pages of the N latest events and surveys, read with the administration session (default - 5; 0 - none). Key LATEST]:N:' \
   '--links[Also loads N linked pages found in the public pages (event pages, surveys...) (default - 6; 0 - none). Key LINKS]:N:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
-  '--pages-file[File of additional public pages, one path per line (default - /nonexistent-completions/odoo-warmup- pages.conf; created at first run). Key PAGES_FILE]:file:_files' \
+  '--pages-file[File of additional public pages, one path per line (default - /nonexistent-completions/odoo-warmup-pages.conf; created at first run). Key PAGES_FILE]:file:_files' \
   '--profile[Samples the Python of the Odoo processes during the warm-up for SECONDS with py-spy, installed if missing (default - 60; 0 - none; root). Key PROFILE]:SECONDS:' \
   '--repeat[Parallel passes of each administration call (default - 4)  - touche plusieurs processus dOdoo]:N:' \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \
   '--service[Odoo systemd unit for --install-service and --uninstall-service (default - the unit that runs the Odoo Python process, else SERVICE of the configuration)]:UNIT:' \
-  '--site-languages[Site languages warmed up for every public page, comma- separated (default - fr,en,es; none - none). Key LANGS]:LIST:' \
+  '--site-languages[Site languages warmed up for every public page, comma-separated (default - fr,en,es; none - none). Key LANGS]:LIST:' \
   '--start-timeout[With --install-service - TimeoutStartSec of the warm-up unit, written as a drop-in (default - 900 s, the units value without it). It must be at least the wait plus the delay - use it with a long --wai]:SECONDS:' \
   '--theme[Color theme - 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration f]:N:' \
   '--uninstall-service[Remove the warm-up unit installed by --install-service (and a former drop-in)]' \

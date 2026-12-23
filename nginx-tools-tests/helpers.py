@@ -354,7 +354,10 @@ class EnvTest(unittest.TestCase):
         """Lance cmd dans un VRAI pseudo-terminal. answers : liste de (texte attendu, octets à envoyer, délai avant
         envoi) — ex. (b"[o/N]", b"\\x03", 0.3) envoie un vrai Ctrl-C (caractère INTR du terminal) à la question.
         Retourne (texte complet sans couleurs, nombre de réponses envoyées)."""
-        env = dict(self.env, **(env_extra or {}))
+        env = dict(self.env)
+        if env.get("TERM", "") in ("", "dumb", "unknown"):        # GitHub Actions: with such a terminal, less shows nothing and waits for a key
+            env["TERM"] = "xterm"
+        env.update(env_extra or {})
         pid, fd = pty.fork()
         if pid == 0:
             signal.signal(signal.SIGINT, signal.SIG_DFL)          # launched in the background (&, nohup), SIGINT is IGNORED and inherited: Ctrl-C would do nothing

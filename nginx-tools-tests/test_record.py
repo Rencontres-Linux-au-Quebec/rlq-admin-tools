@@ -73,6 +73,9 @@ class Enregistrement(unittest.TestCase):
         for genre, texte in etapes:                       # 1.1: N key - steps ('debut' = start, 'fin' = end)
             rec.step_start(texte) if genre == "debut" else rec.step_end()
         time.sleep(1.2)
+        limite = time.time() + 30                         # the first sample comes after the context of the server: more than 1.2 s on a slow machine
+        while not {"network/ss.log", "db/activity-prod.log"} <= set(rec.files) and time.time() < limite:
+            time.sleep(0.1)
         resultat = rec.stop(reason="key", wait=True)
         self.assertIsNone(resultat["error"], resultat)
         return resultat

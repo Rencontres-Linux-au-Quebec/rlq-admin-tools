@@ -13,7 +13,7 @@ _arguments -s \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--login[Odoo account owning the API key]:USER:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
-  '--output[With --target markdown - folder receiving the Markdown files, one sub-folder per language (default - ./odoo- docs-markdown)]:DIR:' \
+  '--output[With --target markdown - folder receiving the Markdown files, one sub-folder per language (default - ./odoo-docs-markdown)]:DIR:' \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \
   '--root[With --target wiki - root category of the wiki (default - nginx-tools)]:NAME:' \
   '--target[wiki|website|markdown Where to write - wiki (pages of the document_page module, OCA knowledge), website (website pages, /docs/<lang>/<page>) or markdown (Markdown files in a folder, see --output; no O]' \
