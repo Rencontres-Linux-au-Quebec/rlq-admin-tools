@@ -42,6 +42,31 @@ Without nginx (Proxmox host), `--update` also gives the whole white list to fail
 
 The white list also opens the DEV and LAB sites to these devices. Remove a lost device, or one taken out of Tailscale, from the list by hand. `TAILSCALE_WHITE_LIST=no` adds nothing.
 
+## Tailscale of each container and virtual machine (1.28)
+
+Step 11 checks Tailscale on the machine and, run as root on the Proxmox host, in each running container and virtual machine (`pct exec`, QEMU agent). It changes nothing.
+
+- **`[FAIL]`**: service stopped, machine not connected or not approved, key expired.
+- **`[ATTN]`**: no start with the machine, key that expires in 30 days or less, incoming connections refused (`shields-up`), routes accepted or advertised, traffic that leaves through another machine, warnings of Tailscale.
+- **`[INFO]`**: tags, SSH of Tailscale, machines without Tailscale or stopped.
+
+`TAILSCALE_GUESTS=102,105` names the machines that must have it: its absence becomes an `[ATTN]`, with the commands to install it.
+
+**Before inviting volunteers**: the firewall of the machine lets in all that comes through Tailscale. Only the access rules of Tailscale decide who reaches which port, and the initial rule allows everything to everyone. The program cannot read them. Give a tag to each server, a group to the volunteers, then replace the initial rule, for instance:
+
+```json
+{
+  "groups": {"group:admins": ["admin@example.com"], "group:odoo": ["alice@example.com"]},
+  "tagOwners": {"tag:odoo-dev": ["group:admins"]},
+  "grants": [
+    {"src": ["group:admins"], "dst": ["*"], "ip": ["*"]},
+    {"src": ["group:odoo"], "dst": ["tag:odoo-dev"], "ip": ["tcp:22", "tcp:443"]}
+  ]
+}
+```
+
+Write the real SSH port of the server instead of 22. A tagged server has no owner any more: step 10 can then no longer recognize your devices, to be written in the white list by hand.
+
 ## Files written
 
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
