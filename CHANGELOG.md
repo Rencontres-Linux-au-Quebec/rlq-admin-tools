@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.200.20261223.172246 - Tests of the shared reads of --unban-check (nginx-log-audit.sh 2.197)
+
+- Title: number of reads of section 3 and extract of each address.
+- Reason for the request: --unban-check too slow with 215 suspects (2026-12-23).
+- Changes: nginx-tools-tests/test_nginx_log_scan.py, nginx-tools-tests/test_refused_and_served.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: see nginx-log-audit.sh 2.197.
+- Action required from the user: none.
+
 ### 1.199.20261223.151709 - CI: a failing test stops the build
 
 - Title: the Python tests of GitHub run as root, and a failure makes the build red.
@@ -13465,6 +13475,21 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.197.20261223.172246 - Fast also with hundreds of addresses: one extract per address, section 3 in one read
+
+- Title: the time no longer grows with the square of the number of addresses; section 3 of --unban-check reads the logs once.
+- Reason for the request: --unban-check on Odoo PROD (2026-12-23), 215 suspects: after 10 s of nginx-log-scan, awk still ran at 100% for minutes, and the sections before the question had taken 9 minutes.
+- Changes:
+  - apps/nginx-log-scan 1.1: option --split (folder par-ip/ADDRESS with the lines of this address only), kind "paths" (different pages answered with 200);
+  - new functions lot_extrait() and revue_lot(), variable LOT_IP; lire_chrono(), periode_activite(), lot_indices() and --investigate read the extract of their address;
+  - revue_controles(): one shared read for refused_and_served(), urls_refusees() and urls_servies(); secrets_servis() runs only when a page answered with 200 looks like a secret file;
+  - reseau_lire() and vpn_lire(): the answer is kept during the run (python3 started 5 times per investigation, now 2);
+  - files: nginx-log-audit.sh, apps/nginx-log-scan/, lang/nginx-log-audit.en.po, nginx-tools-tests/test_nginx_log_scan.py, test_refused_and_served.py.
+- Bugs fixed: symptom: awk at 100% with nginx-log-scan in place. Diagnosis: lot_indices() gave awk the lines of the 215 addresses, 215 times; section 3 read every site log again for each of the 20 addresses displayed. Fix: above.
+- Safeguards and edge cases: rules, scores, verdicts and questions unchanged; without nginx-log-scan, section 3 is also read once, by awk; an entry that is not an address is refused before a folder is created; temporary folders removed at the end.
+- Checks performed: 2.8 million synthetic lines, 2 processors: 215 investigations 204 s -> 75 s (preparation 86 s -> 11 s); --unban-check with 219 suspects, before its question, 115 s -> 22 s; output identical to 2.196, version line apart; new tests (number of reads of section 3, extract of each address); ShellCheck and clippy; run-all.sh complete: not run.
+- Action required from the user: none, apart from the update of the suite on the servers.
 
 ### 2.196.20261223.143530 - The logs are read once, by a Rust component, for an investigation or a ban
 

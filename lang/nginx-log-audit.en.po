@@ -4337,3 +4337,6 @@ msgstr " files"
 
 msgid "nginx-log-scan en échec : lecture par awk, plus lente ("
 msgstr "nginx-log-scan failed: logs read by awk, slower ("
+
+msgid "Lecture unique des journaux pour les adresses refusées par nginx (section 3)"
+msgstr "Reading the logs once for the addresses refused by nginx (section 3)"

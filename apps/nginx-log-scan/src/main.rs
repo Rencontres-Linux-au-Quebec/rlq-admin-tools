@@ -13,6 +13,9 @@
 //!   limit    OUTPUT  FILE   the same, "limiting requests" lines only (error.log)
 //!   block    -       FILE   periode.sel (lines of the addresses) and bloc.tsv (requests per address of their /24 blocks)
 //!   site     -       FILE   site.sel (lines of the addresses) and site.tsv (activity of the whole site in the period of each address)
+//!   paths    OUTPUT  FILE   different pages answered with 200, without their query string, one per line (whole site)
+//! With --split, the lines of each address are also written in par-ip/ADDRESS/OUTPUT (periode.sel and site.sel included): an investigation then
+//! reads its own lines only. A missing file means no line.
 //! The standard output has one line per OUTPUT: name, files read, lines read, lines kept.
 
 use std::collections::{HashMap, HashSet};
@@ -155,24 +158,30 @@ fn block(ip: &[u8]) -> Option<&[u8]> {
 }
 
 // --- What is asked, and what one file gives -----------------------------------------------------------------------------
+/// Parts of the line that can be an address.
+fn words(line: &[u8]) -> impl Iterator<Item = &[u8]> {
+    line.split(|c| !(c.is_ascii_hexdigit() || *c == b'.' || *c == b':'))
+}
 type Set = HashSet<Box<[u8]>, Build>;
 struct Wanted {
     ips: Set,
     blocks: Set,
 }
 impl Wanted {
+    /// Address found in this word of a line: the word itself, or without the dots and colons at its end.
+    fn address<'a>(&self, w: &'a [u8]) -> Option<&'a [u8]> {
+        if w.len() < 3 {
+            return None;
+        }
+        if self.ips.contains(w) {
+            return Some(w);
+        }
+        let end = w.iter().rposition(|c| *c != b'.' && *c != b':').map_or(0, |p| p + 1);
+        (end < w.len() && self.ips.contains(&w[..end])).then(|| &w[..end])
+    }
     /// One of the addresses is in the line, not inside a longer address (1.2.3.4 is not in 1.2.3.45).
     fn mentioned(&self, line: &[u8]) -> bool {
-        line.split(|c| !(c.is_ascii_hexdigit() || *c == b'.' || *c == b':')).any(|w| {
-            if w.len() < 3 {
-                return false;
-            }
-            if self.ips.contains(w) {
-                return true;
-            }
-            let end = w.iter().rposition(|c| *c != b'.' && *c != b':').map_or(0, |p| p + 1);
-            end < w.len() && self.ips.contains(&w[..end])
-        })
+        words(line).any(|w| self.address(w).is_some())
     }
 }
 #[derive(Default, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -182,6 +191,7 @@ struct Uses {
     limit: bool,
     block: bool,
     site: bool,
+    paths: bool,
 }
 #[derive(Clone, Copy)]
 struct Request {
@@ -203,6 +213,7 @@ struct Extract {
     ips: Names,
     uas: Names,
     requests: Vec<Request>,
+    paths: Names,
 }
 fn keep(out: &mut Vec<u8>, count: &mut u64, line: &[u8]) {
     out.extend_from_slice(line);
@@ -232,6 +243,9 @@ impl Extract {
                     self.requests.push(Request { time, ip, ua, code: number(field(line, 9)) });
                 }
             }
+        }
+        if uses.paths && field(line, 9) == b"200" {
+            self.paths.id(field(line, 7).split(|&c| c == b'?').next().unwrap_or(b""));
         }
         if uses.mention && wanted.mentioned(line) {
             keep(&mut self.mention, &mut self.kept_mention, line);
@@ -335,6 +349,7 @@ fn read_plan(text: &str) -> Result<Plan, String> {
             "limit" => u.limit = true,
             "block" => u.block = true,
             "site" => u.site = true,
+            "paths" => u.paths = true,
             _ => return Err(format!("plan: unknown kind: {kind}")),
         }
         match plan.outputs.iter_mut().find(|o| o.0 == kind && o.1 == output) {
@@ -388,15 +403,15 @@ fn write_site(dir: &Path, plan: &Plan, extracts: &[Extract], order: &[usize], wa
         }
     }
     let mut addresses: Vec<Address> = Vec::new();
+    let mut agents_of: Map<&[u8], Map<Box<[u8]>, u64>> = Map::default();
+    for &i in order {
+        for l in extracts[i].first.split(|&c| c == b'\n').filter(|l| stamp(l).is_some()) {
+            *agents_of.entry(field(l, 1)).or_default().entry(user_agent(l).into()).or_default() += 1;
+        }
+    }
     for ip in &wanted.ips {
         let Some(&(start, end)) = period.get(&ip[..]) else { continue };
-        let mut agents: Map<Box<[u8]>, u64> = Map::default();
-        for &i in order {
-            for l in extracts[i].first.split(|&c| c == b'\n').filter(|l| field(l, 1) == &ip[..] && stamp(l).is_some()) {
-                *agents.entry(user_agent(l).into()).or_default() += 1;
-            }
-        }
-        if !agents.is_empty() {
+        if let Some(agents) = agents_of.remove(&ip[..]) {
             addresses.push(Address { name: ip.clone(), start, end, agents });
         }
     }
@@ -432,10 +447,39 @@ fn write_site(dir: &Path, plan: &Plan, extracts: &[Extract], order: &[usize], wa
     out.flush()
 }
 
-fn run(plan_file: &str, addresses: &str, dir: &Path, jobs: usize) -> Result<(), String> {
+/// par-ip/ADDRESS/NAME for each address that has lines in this output.
+fn write_split(dir: &Path, name: &str, by_field: bool, texts: &[&Vec<u8>], wanted: &Wanted) -> io::Result<()> {
+    let mut parts: Map<&[u8], Vec<u8>> = Map::default();
+    for line in texts.iter().flat_map(|t| t.split_inclusive(|&c| c == b'\n')) {
+        let bare = line.strip_suffix(b"\n").unwrap_or(line);
+        if by_field {
+            parts.entry(field(bare, 1)).or_default().extend_from_slice(line);
+            continue;
+        }
+        let mut seen: Vec<&[u8]> = Vec::new();
+        for ip in words(bare).filter_map(|w| wanted.address(w)) {
+            if !seen.contains(&ip) {
+                seen.push(ip);
+                parts.entry(ip).or_default().extend_from_slice(line);
+            }
+        }
+    }
+    for (ip, text) in parts {
+        let folder = dir.join("par-ip").join(String::from_utf8_lossy(ip).as_ref());
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join(name), text)?;
+    }
+    Ok(())
+}
+
+fn run(plan_file: &str, addresses: &str, dir: &Path, jobs: usize, split: bool) -> Result<(), String> {
     let text = |f: &str| fs::read_to_string(f).map_err(|e| format!("{f}: {e}"));
     let plan = read_plan(&text(plan_file)?)?;
     let ips: Set = text(addresses)?.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| l.as_bytes().into()).collect();
+    // An address becomes the name of a folder.
+    if ips.iter().any(|ip| ip[0] == b'.' || !ip.iter().all(|c| c.is_ascii_hexdigit() || *c == b'.' || *c == b':')) {
+        return Err("addresses: something else than an address".into());
+    }
     if ips.is_empty() {
         return Err("no address".into());
     }
@@ -472,6 +516,9 @@ fn run(plan_file: &str, addresses: &str, dir: &Path, jobs: usize) -> Result<(), 
     }
     let extracts: Vec<Extract> = results.into_inner().unwrap().into_iter().map(Option::unwrap_or_default).collect();
 
+    if split {
+        fs::create_dir_all(dir.join("par-ip")).map_err(|e| format!("par-ip: {e}"))?;
+    }
     let mut report = String::new();
     for (kind, output, order) in &plan.outputs {
         let name = match kind.as_str() {
@@ -481,6 +528,17 @@ fn run(plan_file: &str, addresses: &str, dir: &Path, jobs: usize) -> Result<(), 
         };
         let mut out = create(dir, name)?;
         let (mut lines, mut kept) = (0, 0);
+        if kind == "paths" {
+            let all: HashSet<&[u8], Build> = order.iter().flat_map(|&i| &extracts[i].paths.list).map(|p| &p[..]).collect();
+            for p in &all {
+                out.write_all(p).and_then(|()| out.write_all(b"\n")).map_err(|e| format!("{name}: {e}"))?;
+            }
+            out.flush().map_err(|e| format!("{name}: {e}"))?;
+            let n: u64 = order.iter().map(|&i| extracts[i].lines).sum();
+            report.push_str(&format!("{name}\t{}\t{n}\t{}\n", order.len(), all.len()));
+            continue;
+        }
+        let mut texts = Vec::new();
         for &i in order {
             let e = &extracts[i];
             let (text, n) = match kind.as_str() {
@@ -488,11 +546,15 @@ fn run(plan_file: &str, addresses: &str, dir: &Path, jobs: usize) -> Result<(), 
                 "limit" => (&e.limit, e.kept_limit),
                 _ => (&e.first, e.kept_first),
             };
+            texts.push(text);
             out.write_all(text).map_err(|e| format!("{name}: {e}"))?;
             lines += e.lines;
             kept += n;
         }
         out.flush().map_err(|e| format!("{name}: {e}"))?;
+        if split {
+            write_split(dir, name, !matches!(kind.as_str(), "mention" | "limit"), &texts, &wanted).map_err(|e| format!("par-ip: {e}"))?;
+        }
         match kind.as_str() {
             "block" => write_blocks(dir, order, &extracts).map_err(|e| format!("bloc.tsv: {e}"))?,
             "site" => write_site(dir, &plan, &extracts, order, &wanted).map_err(|e| format!("site.tsv: {e}"))?,
@@ -510,13 +572,14 @@ const HELP: &str = "Component of nginx-log-audit.sh: reads the nginx logs once, 
   --jobs N           files read at the same time (default 2)
   --output DIR       folder of the extracts
   --plan FILE        files to read and extracts to write
+  --split            also one folder per address (par-ip/)
   --version          version, and SHA-256 of the sources
 ";
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let (mut plan, mut addresses, mut dir, mut jobs) = (None, None, None, 2usize);
-    let mut problem = None;
+    let (mut problem, mut split) = (None, false);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--version" => {
@@ -527,6 +590,7 @@ fn main() {
                 print!("{PROGRAM} {VERSION}\n{HELP}");
                 return;
             }
+            "--split" => split = true,
             "--plan" => plan = args.next(),
             "--addresses" => addresses = args.next(),
             "--output" => dir = args.next(),
@@ -539,7 +603,7 @@ fn main() {
     }
     let result = match (problem, plan, addresses, dir) {
         (Some(p), ..) => Err(p),
-        (None, Some(p), Some(a), Some(d)) => run(&p, &a, Path::new(&d), jobs),
+        (None, Some(p), Some(a), Some(d)) => run(&p, &a, Path::new(&d), jobs, split),
         _ => Err("--plan, --addresses and --output are required (see --help)".into()),
     };
     if let Err(e) = result {
