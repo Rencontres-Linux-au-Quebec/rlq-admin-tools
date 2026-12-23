@@ -25,10 +25,11 @@ Le `.tar` n'est pas compressé en `.tar.xz` : les archives qu'il contient le son
 | `README.txt` | l'ordre de lecture et la question à poser |
 | `status.txt` | **statut de chaque programme** : ceux lancés avant la collecte, les minuteries de chaque machine, les fichiers qu'ils doivent écrire |
 | `programs/` | sortie complète des programmes lancés avant la collecte |
+| `errors/` | détail de chaque minuterie qui n'a pas fini avec le code 0 : son rapport, puis son journal |
 | `MANIFEST.txt` | période, versions, **ce qui manque**, taille et SHA-256 de chaque fichier |
 | `changes.txt` | ce qui a changé depuis le fichier précédent : comptes, ports ouverts, pare-feu, SSH, certificats, adresses, Docker (sans les bannissements) |
 | `host/` | vue d'ensemble de `pve-watch.py`, santé des disques, stockages, avertissements du journal, configuration de Proxmox (mots de passe et jetons masqués) |
-| `state/MACHINE/` | pare-feu, ports, comptes, certificats et disques de chaque machine |
+| `state/MACHINE/` | pare-feu, ports, comptes, certificats, disques et minuteries (`timers.txt`) de chaque machine |
 | `archives/` | rapports, journaux bruts des `LOG_DAYS` derniers jours, preuves d'injection SQL |
 | `collection.txt` | ce que `collect-all-advise.sh` a affiché |
 
@@ -47,7 +48,7 @@ TIMER_TIME=06:30
 
 `--apply-security` et `--apply-updates` installent des mises à jour dans les invités. Pour refaire un fichier dans la journée sans relancer ces programmes : `--no-run`.
 
-Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent.
+Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent. Sous une minuterie ou un programme qui n'est pas `[OK]`, les lignes `>` donnent la cause ; le détail complet est dans `errors/`.
 
 ## Espace disque de l'hôte
 

@@ -6903,6 +6903,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.6.20261222.193125 - Why a timer or a program failed
+
+- Title: the cause of each failure under its line in status.txt and on the screen, and the complete detail in errors/.
+- Reason for the request: "web-monitor.timer code 1: failure, or something to look at" on three machines, without the error.
+- Changes: new functions lignes_erreur(), detail_statut() and detail_minuterie(): the report written by the program (web-monitor), otherwise the journal of the last run of the service; same detail under the programs RUN_N; timers.txt of collect-all-advise.sh 1.56 in changes.txt (definitions of the timers); doc 34 (fr, en).
+- Bugs fixed: symptom: [ATTN] for a timer just installed (collect-daily-to-send, pve-watch-cert) and for an old report of pve-security-audit in a virtual machine. Diagnosis: "never started" and "old file" were always a problem. Fix: [i] with the date of the first run (needs collect-all-advise.sh 1.56), and [i] for the audit, which now runs from the host.
+- Safeguards and edge cases: eight lines at most under each status, 500 lines of a report in errors/; colors removed; each line once; the last run of the journal only; nothing collected: the command to type is shown.
+- Checks performed: a new test, ShellCheck, a run on the real archives of 2026-12-22: the three causes of web-monitor.timer are shown.
+- Action required: none.
+
 ### 1.5.20261222.193123 - Disk space of /var and /home checked first
 
 - Title: the free space of the host is checked before anything is written.

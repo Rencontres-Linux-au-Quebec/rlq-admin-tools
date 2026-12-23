@@ -25,10 +25,11 @@ The `.tar` is not compressed into a `.tar.xz`: the archives inside already are. 
 | `README.txt` | the reading order and the question to ask |
 | `status.txt` | **status of each program**: those run before the collection, the timers of each machine, the files that they must write |
 | `programs/` | complete output of the programs run before the collection |
+| `errors/` | detail of each timer that did not end with code 0: its report, then its journal |
 | `MANIFEST.txt` | period, versions, **what is missing**, size and SHA-256 of each file |
 | `changes.txt` | what changed since the previous file: accounts, open ports, firewall, SSH, certificates, addresses, Docker (without the bans) |
 | `host/` | overview of `pve-watch.py`, health of the disks, storages, warnings of the journal, configuration of Proxmox (passwords and tokens masked) |
-| `state/MACHINE/` | firewall, ports, accounts, certificates and disks of each machine |
+| `state/MACHINE/` | firewall, ports, accounts, certificates, disks and timers (`timers.txt`) of each machine |
 | `archives/` | reports, raw logs of the last `LOG_DAYS` days, SQL injection evidence |
 | `collection.txt` | what `collect-all-advise.sh` displayed |
 
@@ -47,7 +48,7 @@ TIMER_TIME=06:30
 
 `--apply-security` and `--apply-updates` install upgrades in the guests. To make another file during the day without running these programs again: `--no-run`.
 
-In `status.txt`, `[OK]`: done, file present and recent. `[ATTN]`: the program found something (code 1), or the file is old. `[FAIL]`: failure, stopped timer or missing file.
+In `status.txt`, `[OK]`: done, file present and recent. `[ATTN]`: the program found something (code 1), or the file is old. `[FAIL]`: failure, stopped timer or missing file. Under a timer or a program that is not `[OK]`, the lines `>` give the cause; the complete detail is in `errors/`.
 
 ## Disk space of the host
 
