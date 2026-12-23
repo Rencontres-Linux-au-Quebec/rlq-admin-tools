@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+ENVIRONNEMENT = "commun"   # generic nginx configuration of the repository: same file on every server
 """Maintenance page of the generic nginx configuration of the repository (nginx/): always run, no private configuration needed."""
 import os
 import re
