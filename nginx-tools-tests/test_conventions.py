@@ -20,7 +20,7 @@ NOM_SUITE = os.path.basename(os.path.dirname(os.path.abspath(__file__)))
 
 PROGRAMMES = ["admin-menu.sh", "nginx-log-audit.sh", "nginx-hardening.sh", "system-hardening.sh", "sync-crowdsec-blocklist.sh", "odoo-backup.sh", "odoo-update-module.sh",
               "app-log-check.py", "app-health-check.py", "web-monitor.py", "zip-versions.py", "sqli-investigate.py", "attack-daily-report.py", "app-log-live.py", "odoo-mail-retry.py", "odoo-chat-post.py", "odoo-docs.py", "odoo-warmup.py", "host-perf-audit.py", "pve-config-sync.py", "pve-watch.py",
-              "collect-all-advise.sh", "collect-daily-to-send.sh", "linux-scores.py", "nginx-link-page.sh", "pve-security-audit.py", "yunohost-check.sh",
+              "collect-all-advise.sh", "collect-daily-to-send.sh", "linux-scores.py", "db-anonymize.py", "nginx-link-page.sh", "pve-security-audit.py", "yunohost-check.sh",
               f"{NOM_SUITE}/run-all.sh"]
 VERSION_RE = r"(\d+)\.(\d+)\.(\d{8})\.(\d{6})"
 
@@ -49,7 +49,7 @@ def launcher(name):
     return ["bash", script_path(name)] if name.endswith(".sh") else ["python3", script_path(name)]
 
 
-PROGRAMMES_ANGLAIS = ("attack-daily-report.py", "app-health-check.py", "zip-versions.py", "sqli-investigate.py", "attack-daily-report.py", "odoo-warmup.py", "host-perf-audit.py", "odoo-mail-retry.py", "odoo-chat-post.py", "odoo-docs.py", "app-log-check.py", "web-monitor.py", "app-log-live.py", "pve-config-sync.py", "pve-watch.py")       # programs whose code is already in English (step-by-step migration)
+PROGRAMMES_ANGLAIS = ("db-anonymize.py", "attack-daily-report.py", "app-health-check.py", "zip-versions.py", "sqli-investigate.py", "attack-daily-report.py", "odoo-warmup.py", "host-perf-audit.py", "odoo-mail-retry.py", "odoo-chat-post.py", "odoo-docs.py", "app-log-check.py", "web-monitor.py", "app-log-live.py", "pve-config-sync.py", "pve-watch.py")       # programs whose code is already in English (step-by-step migration)
 
 
 class Conventions(EnvTest):
@@ -222,7 +222,7 @@ class RapportErreurs(unittest.TestCase):
 class RegleDesConfigurations(unittest.TestCase):
     """Règle commune des fichiers de configuration : /etc/default/<programme>.conf, PUIS ~/.<programme>.conf s'il existe, PUIS
     la ligne de commande (prioritaire) ; -c/--config : ce fichier seul ; les fichiers lus sont TOUJOURS affichés."""
-    PYTHON = ("web-monitor", "sqli-investigate", "attack-daily-report", "zip-versions", "odoo-mail-retry", "odoo-chat-post", "odoo-docs", "odoo-warmup", "app-health-check", "app-log-check", "app-log-live", "host-perf-audit", "pve-config-sync", "pve-watch", "linux-scores", "pve-security-audit")
+    PYTHON = ("web-monitor", "db-anonymize", "sqli-investigate", "attack-daily-report", "zip-versions", "odoo-mail-retry", "odoo-chat-post", "odoo-docs", "odoo-warmup", "app-health-check", "app-log-check", "app-log-live", "host-perf-audit", "pve-config-sync", "pve-watch", "linux-scores", "pve-security-audit")
     BASH = ("admin-menu", "sync-crowdsec-blocklist", "odoo-backup", "odoo-update-module", "nginx-log-audit", "nginx-hardening", "system-hardening",
             "collect-all-advise", "collect-daily-to-send", "yunohost-check")
     PROPRES = {"odoo-backup", "app-health-check", "odoo-mail-retry", "odoo-warmup", "sqli-investigate", "collect-all-advise", "collect-daily-to-send", "yunohost-check"}        # programs that read their files themselves (in addition to the common rule)

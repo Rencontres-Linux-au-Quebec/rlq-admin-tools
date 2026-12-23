@@ -34,6 +34,7 @@
 | [collect-all-advise.sh](28-collect-all-advise.md) | rapport quotidien : rassemble les rapports et les journaux des invités Odoo, BigBlueButton et YunoHost, anonymisés | root |
 | [collect-daily-to-send.sh](34-collect-daily-to-send.md) | un seul fichier .tar à envoyer chaque jour pour l'analyse des serveurs, avec les changements depuis la veille | root |
 | [host-perf-audit.py](18-host-perf-audit.md) | ce qui limite les performances d'un hôte Proxmox | root |
+| [db-anonymize.py](35-db-anonymize.md) | copie anonymisée d'une base Odoo (noms, courriels, téléphones de tous les contacts), testée et prête à importer en DEV | root ; archive lisible (`--input`) : sans root |
 | [linux-scores.py](21-linux-scores.md) | pointage quotidien de santé des serveurs Linux | en partie |
 | [nginx-hardening.sh](01-nginx-hardening.md) | audit et installation du serveur nginx, pare-feu, Odoo, fail2ban | lecture ; modifications : root ou rôle |
 | [nginx-log-audit.sh](02-nginx-log-audit.md) | rapport des journaux nginx, enquêtes, bannissements | lecture ; bannir : rôle `rlq-ban` |

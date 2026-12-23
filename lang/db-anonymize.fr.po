@@ -1,0 +1,257 @@
+# French translation of the messages of db-anonymize (msgid = English text of the code, msgstr = French translation).
+# Standard PO format (Poedit, Weblate, Crowdin...). Empty msgstr = untranslated (English stays); identical to the msgid = valid in both languages.
+# Messages are sentence FRAGMENTS (the code assembles sentences with variables): keep leading/trailing spaces and the order of the pieces.
+msgid ""
+msgstr ""
+"Project-Id-Version: db-anonymize\n"
+"Language: fr\n"
+"Source-Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "the dump is cut in the middle of a table: incomplete archive"
+msgstr "la copie SQL est coupée au milieu d'une table : archive incomplète"
+
+msgid "this dump was made with INSERT orders: make it again with pg_dump without --inserts"
+msgstr "cette copie SQL a été faite avec des ordres INSERT : la refaire avec pg_dump, sans --inserts"
+
+msgid "this is not the dump of an Odoo database (tables res_partner, res_users and ir_module_module not found)"
+msgstr "ce n'est pas la copie d'une base Odoo (tables res_partner, res_users et ir_module_module introuvables)"
+
+msgid "the end mark of pg_dump is missing: incomplete archive"
+msgstr "la marque de fin de pg_dump est absente : archive incomplète"
+
+msgid "--keep-users: no user has this login: {names}"
+msgstr "--keep-users : aucun utilisateur n'a cet identifiant : {names}"
+
+msgid "PostgreSQL does not answer: run the program as root on the server of the database, or give an archive with --input FILE"
+msgstr "PostgreSQL ne répond pas : lancer le programme en root sur le serveur de la base, ou donner une archive avec --input FICHIER"
+
+msgid "several Odoo databases, or none: choose one with --db NAME ({names})"
+msgstr "plusieurs bases Odoo, ou aucune : en choisir une avec --db NOM ({names})"
+
+msgid "archive not readable: {error}"
+msgstr "archive illisible : {error}"
+
+msgid "this archive is encrypted (.age): decrypt it first (age -d -i KEY -o FILE.zip FILE.zip.age)"
+msgstr "cette archive est chiffrée (.age) : la déchiffrer d'abord (age -d -i CLÉ -o FICHIER.zip FICHIER.zip.age)"
+
+msgid "dump.sql is not in the archive: this is not a backup of Odoo"
+msgstr "dump.sql est absent de l'archive : ce n'est pas une sauvegarde d'Odoo"
+
+msgid "pg_restore cannot read this archive: {error}"
+msgstr "pg_restore ne peut pas lire cette archive : {error}"
+
+msgid "pg_dump failed: {error}"
+msgstr "pg_dump a échoué : {error}"
+
+msgid "PostgreSQL does not answer on this machine"
+msgstr "PostgreSQL ne répond pas sur cette machine"
+
+msgid "PostgreSQL {here} here is older than the one of the source ({there})"
+msgstr "PostgreSQL {here} ici est plus ancien que celui de la source ({there})"
+
+msgid "not enough free space for PostgreSQL ({free} free)"
+msgstr "espace libre insuffisant pour PostgreSQL ({free} libres)"
+
+msgid "temporary database refused by PostgreSQL: {error}"
+msgstr "base temporaire refusée par PostgreSQL : {error}"
+
+msgid "extension {name} not available here: {error}"
+msgstr "extension {name} non disponible ici : {error}"
+
+msgid "rows missing after the import: {tables}"
+msgstr "lignes manquantes après l'importation : {tables}"
+
+msgid "{tables} tables, {rows} rows"
+msgstr "{tables} tables, {rows} lignes"
+
+msgid "--columns: « {item} » is not TABLE.COLUMN:KIND (kinds: {kinds})"
+msgstr "--columns : « {item} » n'est pas de la forme TABLE.COLONNE:TYPE (types : {kinds})"
+
+msgid "     table {table}, {rows} rows..."
+msgstr "     table {table}, {rows} lignes..."
+
+msgid "folder of the results not writable: {error} (run as root, or choose another one with --dest DIR)"
+msgstr "dossier des résultats non accessible en écriture : {error} (lancer en root, ou en choisir un autre avec --dest DOSSIER)"
+
+msgid "--email-domain: « {domain} » is not a domain name"
+msgstr "--email-domain : « {domain} » n'est pas un nom de domaine"
+
+msgid "--filestore: safe or all"
+msgstr "--filestore : safe ou all"
+
+msgid "database {name} not found, or PostgreSQL does not answer (run as root)"
+msgstr "base {name} introuvable, ou PostgreSQL ne répond pas (lancer en root)"
+
+msgid "not enough free space in {folder}: {need} needed"
+msgstr "espace libre insuffisant dans {folder} : {need} nécessaires"
+
+msgid "[1/5] Reading the database {name} (pg_dump, read only)"
+msgstr "[1/5] Lecture de la base {name} (pg_dump, lecture seule)"
+
+msgid "[1/5] Opening the archive {name}"
+msgstr "[1/5] Ouverture de l'archive {name}"
+
+msgid "[2/5] Looking for the contacts ({size} of SQL)"
+msgstr "[2/5] Recherche des contacts ({size} de SQL)"
+
+msgid "Odoo {version}, PostgreSQL {pg}: {partners} contacts, {users} users, {tables} tables"
+msgstr "Odoo {version}, PostgreSQL {pg} : {partners} contacts, {users} utilisateurs, {tables} tables"
+
+msgid "--columns: not in this database: {names}"
+msgstr "--columns : absent de cette base : {names}"
+
+msgid "no filestore in the source: the images and the style sheets of the website will be missing on the other server (--filestore-dir DIR)"
+msgstr "aucun filestore dans la source : les images et les feuilles de style du site manqueront sur l'autre serveur (--filestore-dir DOSSIER)"
+
+msgid "Simulation (--dry-run): nothing written."
+msgstr "Simulation (--dry-run) : rien n'est écrit."
+
+msgid "[3/5] Writing the anonymized copy"
+msgstr "[3/5] Écriture de la copie anonymisée"
+
+msgid "{names} names, {emails} e-mail addresses, {phones} phone numbers replaced in {tables} tables"
+msgstr "{names} noms, {emails} adresses courriel et {phones} numéros de téléphone remplacés dans {tables} tables"
+
+msgid "{replaced} photos and documents replaced, {kept} files of the website kept"
+msgstr "{replaced} photos et documents remplacés, {kept} fichiers du site gardés"
+
+msgid "{n} files named by the database are already missing in the source"
+msgstr "{n} fichiers nommés par la base manquent déjà dans la source"
+
+msgid "rows removed (keys, sessions, logs): {tables}"
+msgstr "lignes retirées (clés, sessions, journaux) : {tables}"
+
+msgid "[4/5] Looking for real values left in the copy"
+msgstr "[4/5] Recherche de vraies valeurs restées dans la copie"
+
+msgid "real names, addresses or phone numbers still in: {columns}"
+msgstr "vrais noms, adresses ou numéros de téléphone encore dans : {columns}"
+
+msgid "No archive kept. Add these columns to --columns, for example TABLE.COLUMN:clear."
+msgstr "Aucune archive gardée. Ajouter ces colonnes à --columns, par exemple TABLE.COLONNE:clear."
+
+msgid "no real name, address or phone number of a contact found"
+msgstr "aucun vrai nom, courriel ou téléphone d'un contact trouvé"
+
+msgid "[5/5] Real import into a temporary database"
+msgstr "[5/5] Importation réelle dans une base temporaire"
+
+msgid "import not tested (--no-import-test)"
+msgstr "importation non testée (--no-import-test)"
+
+msgid "the import fails, no archive kept: {error}"
+msgstr "l'importation échoue, aucune archive gardée : {error}"
+
+msgid "import NOT tested: {reason}"
+msgstr "importation NON testée : {reason}"
+
+msgid "import without any error: {detail}"
+msgstr "importation sans aucune erreur : {detail}"
+
+msgid "extensions that only the PostgreSQL superuser can create on the other server: {names}"
+msgstr "extensions que seul le superutilisateur de PostgreSQL peut créer sur l'autre serveur : {names}"
+
+msgid "Result: {file} ({size})"
+msgstr "Résultat : {file} ({size})"
+
+msgid "Accounts that can log in on the other server, with their present password: {logins}"
+msgstr "Comptes qui peuvent se connecter sur l'autre serveur, avec leur mot de passe actuel : {logins}"
+
+msgid "no account can log in: the administrator account of Odoo is archived in the source. Run again with --keep-users LOGIN."
+msgstr "aucun compte ne peut se connecter : le compte administrateur d'Odoo est archivé dans la source. Relancer avec --keep-users IDENTIFIANT."
+
+msgid "Import on the other server (PostgreSQL {version} or newer):"
+msgstr "Importation sur l'autre serveur (PostgreSQL {version} ou plus récent) :"
+
+msgid "  or the page /web/database/manager of Odoo, button Restore, box « Neutralize » checked (scheduled actions and connectors stopped)."
+msgstr "  ou la page /web/database/manager d'Odoo, bouton Restaurer, case « Neutraliser » cochée (tâches planifiées et connecteurs arrêtés)."
+
+msgid "Limit: a first name alone in a message (« Hello Jean ») and the names of people who are not contacts are not recognized; --clear-messages empties the messages."
+msgstr "Limite : un prénom seul dans un message (« Bonjour Jean ») et les noms de personnes qui ne sont pas des contacts ne sont pas reconnus ; --clear-messages vide les messages."
+
+msgid "Changelog not found: {file}"
+msgstr "Journal des modifications introuvable : {file}"
+
+msgid "Make the anonymized copy"
+msgstr "Faire la copie anonymisée"
+
+msgid "Make the anonymized copy, messages emptied"
+msgstr "Faire la copie anonymisée, messages vidés"
+
+msgid "Show what would be anonymized"
+msgstr "Montrer ce qui serait anonymisé"
+
+msgid "Anonymized copy of an Odoo database (names, e-mail addresses and phone numbers of all the contacts), tested and ready to import on a development server."
+msgstr "Copie anonymisée d'une base Odoo (noms, courriels et téléphones de tous les contacts), testée et prête à importer sur un serveur de développement."
+
+msgid "Show the change log"
+msgstr "Affiche le journal des modifications"
+
+msgid "Empty the text of all the messages and e-mails (discussions, history of the records)"
+msgstr "Vide le texte de tous les messages et courriels (discussions, historique des fiches)"
+
+msgid "Rules for the columns of your own modules: TABLE.COLUMN:KIND, separated by commas; kinds: clear, email, keep, name, phone, text"
+msgstr "Règles pour les colonnes de vos propres modules : TABLE.COLONNE:TYPE, séparées par des virgules ; types : clear, email, keep, name, phone, text"
+
+msgid "Configuration file to read ALONE (otherwise: /etc/default/db-anonymize.conf, then ~/.db-anonymize.conf)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/db-anonymize.conf, puis ~/.db-anonymize.conf)"
+
+msgid "Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit"
+msgstr "Réécrit le fichier de configuration d'après la nouvelle configuration par défaut, en gardant les valeurs réglées (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte"
+
+msgid "Odoo database of this server to copy (default: the one of the configuration of Odoo); it is only read"
+msgstr "Base Odoo de ce serveur à copier (défaut : celle de la configuration d'Odoo) ; elle est seulement lue"
+
+msgid "Folder of the results (default: /var/lib/db-anonymize)"
+msgstr "Dossier des résultats (défaut : /var/lib/db-anonymize)"
+
+msgid "Read the source and show what it holds, write no archive"
+msgstr "Lit la source et montre ce qu'elle contient, sans écrire d'archive"
+
+msgid "Domain of the false addresses (default: example.com, which receives no mail)"
+msgstr "Domaine des fausses adresses (défaut : example.com, qui ne reçoit aucun courriel)"
+
+msgid "Files: safe (default) keeps the images of the website and replaces photos of people and uploaded documents; all keeps every file as is"
+msgstr "Fichiers : safe (défaut) garde les images du site et remplace les photos de personnes et les documents déposés ; all garde tous les fichiers tels quels"
+
+msgid "Folder that contains the filestores (default: found by itself)"
+msgstr "Dossier qui contient les filestores (défaut : trouvé tout seul)"
+
+msgid "Existing archive to anonymize instead of a database: .zip or .tar.xz of odoo-backup.sh or Odoo, .sql, .dump"
+msgstr "Archive existante à anonymiser au lieu d'une base : .zip ou .tar.xz d'odoo-backup.sh ou d'Odoo, .sql, .dump"
+
+msgid "Keep the streets of the contacts (removed by default; city, postal code and country are always kept)"
+msgstr "Garde les rues des contacts (retirées par défaut ; ville, code postal et pays sont toujours gardés)"
+
+msgid "Users kept as they are (name, address, password), separated by commas: your own account, to log in on the other server"
+msgstr "Utilisateurs gardés tels quels (nom, courriel, mot de passe), séparés par des virgules : votre propre compte, pour vous connecter sur l'autre serveur"
+
+msgid "Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)"
+msgstr "Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)"
+
+msgid "interactive menu of the common operations (dialog if installed; terminal required)"
+msgstr "menu interactif des opérations courantes (dialog si installé ; terminal requis)"
+
+msgid "Do not import the result into a temporary database at the end"
+msgstr "N'importe pas le résultat dans une base temporaire à la fin"
+
+msgid "System account of PostgreSQL (default: postgres; empty: the current account)"
+msgstr "Compte système de PostgreSQL (défaut : postgres ; vide : le compte courant)"
+
+msgid "Print at the end an error report to copy and paste (program, version, server, failures, warnings)"
+msgstr "Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)"
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "Show each external command run"
+msgstr "Affiche chaque commande externe exécutée"
+
+msgid "--db and --input: choose one source"
+msgstr "--db et --input : choisir une seule source"
+
+msgid "Interrupted (Ctrl-C)."
+msgstr "Interrompu (Ctrl-C)."

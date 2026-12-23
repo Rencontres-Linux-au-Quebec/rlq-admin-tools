@@ -21,7 +21,7 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REQUIS_PY = os.path.join(RACINE, "apps", "_requis.py")
 REQUIS_SH = os.path.join(RACINE, "apps", "_requis.sh")
 PROGRAMMES = ("nginx-link-page.sh", "nginx-log-audit.sh", "odoo-backup.sh", "odoo-update-module.sh", "yunohost-check.sh", "nginx-hardening.sh", "collect-daily-to-send.sh",
-              "app-health-check.py", "app-log-live.py")
+              "app-health-check.py", "app-log-live.py", "db-anonymize.py")
 
 
 def charger():

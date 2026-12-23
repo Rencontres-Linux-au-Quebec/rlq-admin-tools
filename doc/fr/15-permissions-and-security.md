@@ -32,6 +32,7 @@ PostgreSQL est lu par le compte `postgres` (`runuser`) : tout ce qui touche aux 
 | [odoo-mail-retry.py](11-odoo-mail-retry.md) | refusé (sauf accès `sudo -n -u postgres`) | toujours root |
 | [system-hardening.sh](19-system-hardening.md) | `--check` | `--update` : rôle `rlq-upd-linux` ; `--rollback` : rôle `rlq-rollback` |
 | [sqli-investigate.py](20-sqli-investigate.md) | en partie | journaux nginx (groupe `adm`), fail2ban |
+| [db-anonymize.py](35-db-anonymize.md) | `--input` d'une archive lisible, sans essai d'importation | lecture d'une base (`pg_dump`), essai d'importation dans une base temporaire |
 | [linux-scores.py](21-linux-scores.md) | lecture d'un dossier de journaux copié | Lynis et les hôtes, configuration dans `/etc` |
 | [host-perf-audit.py](18-host-perf-audit.md) | incomplet | sur l'hôte Proxmox : root |
 | [pve-config-sync.py](22-pve-config-sync.md) | non | root sur l'hôte Proxmox |

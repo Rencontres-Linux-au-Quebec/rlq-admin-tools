@@ -38,7 +38,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.7.20261212.134612"
+readonly SCRIPT_VERSION="1.8.20261223.091918"
 readonly SCRIPT_NAME="admin-menu"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -233,6 +233,7 @@ description() {
         app-health-check.py) t "Contrôle rapide de nginx et de l'application" "Quick check of nginx and the application" ;;
         app-log-check.py) t "Analyse du journal systemd de l'application" "Application systemd journal analysis" ;;
         app-log-live.py) t "Journal de l'application en temps réel" "Application journal in real time" ;;
+        db-anonymize.py) t "Copie anonymisée d'une base Odoo pour le DEV" "Anonymized copy of an Odoo database for DEV" ;;
         host-perf-audit.py) t "Audit des limites de performance du serveur" "Server performance bottleneck audit" ;;
         nginx-hardening.sh) t "Installation et durcissement de nginx" "nginx installation and hardening" ;;
         nginx-log-audit.sh) t "Audit des journaux nginx" "nginx log audit" ;;
