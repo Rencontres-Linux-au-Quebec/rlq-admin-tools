@@ -2042,11 +2042,35 @@ msgstr " IPs banned right now (command: fail2ban-client status "
 msgid " fail2ban inaccessible ou sans jail : les bannissements automatiques ne sont pas appliqués"
 msgstr " fail2ban unreachable or without any jail: automatic bans are not applied"
 
-msgid "3) Adresses refusées par nginx et servies normalement (200) : faux positif possible"
-msgstr "3) Addresses refused by nginx and also served normally (200): possible false positive"
+msgid "3) Adresses refusées par nginx et servies normalement (200) : suspectes ou faux positifs"
+msgstr "3) Addresses refused by nginx and also served normally (200): suspects or false positives"
 
-msgid " ces adresses ont reçu des refus ET des pages 200 (10 maximum) :"
-msgstr " these addresses received refusals AND 200 pages (10 maximum):"
+msgid " adresse(s) SUSPECTE(S) : fichiers sensibles demandés, même si d'autres pages ont répondu 200 (10 maximum, les plus actives d'abord) :"
+msgstr " SUSPECT address(es): sensitive files requested, even if other pages answered 200 (10 maximum, the most active first):"
+
+msgid " ; adresse PARTAGÉE (CDN ou relais) : ne pas bannir"
+msgstr " ; SHARED address (CDN or relay): do not ban"
+
+msgid " SUSPECTE"
+msgstr " SUSPECT"
+
+msgid " demande(s) de fichiers sensibles"
+msgstr " request(s) for sensitive files"
+
+msgid " autre(s) adresse(s) refusée(s) sans fichier sensible : faux positif possible (10 maximum) :"
+msgstr " other address(es) refused without a sensitive file: possible false positive (10 maximum):"
+
+msgid "   Pour décider d'un bannissement : nginx-log-audit.sh --investigate IP"
+msgstr "   To decide on a ban: nginx-log-audit.sh --investigate IP"
+
+msgid "   [i] adresse partagée : le robot et de vrais visiteurs passent par la même adresse ; nginx refuse déjà ces fichiers"
+msgstr "   [i] shared address: the robot and real visitors come through the same address; nginx already refuses these files"
+
+msgid " fichier sensible demandé et réponse 200 : ouvrir chaque adresse pour voir si le fichier est vraiment lisible (10 maximum) :"
+msgstr " sensitive file requested and answer 200: open each address to see whether the file can really be read (10 maximum):"
+
+msgid " aucun fichier sensible (.env, .git, clés, mots de passe) n'a été servi (200)"
+msgstr " no sensitive file (.env, .git, keys, passwords) was served (200)"
 
 msgid " aucune adresse refusée n'a reçu de page 200"
 msgstr " no refused address received a 200 page"
@@ -3713,11 +3737,38 @@ msgstr " SSH connection attempt(s) refused, including "
 msgid " sur un compte inconnu, du "
 msgstr " on an unknown account, from "
 
-msgid "    Ports visés : "
-msgstr "    Ports targeted: "
+msgid "    Port attaqué : "
+msgstr "    Port attacked: "
 
-msgid " (les plus visés) :"
-msgstr " (most targeted):"
+msgid " (journal de sshd)"
+msgstr " (sshd journal)"
+
+msgid " (port d'écoute actuel de sshd sur ce serveur)"
+msgstr " (port on which sshd listens now on this server)"
+
+msgid "    Port attaqué : inconnu (configuration de sshd illisible : lancer en root)"
+msgstr "    Port attacked: unknown (sshd configuration not readable: run as root)"
+
+msgid "    Ports de départ de l'attaquant : "
+msgstr "    Source ports of the attacker: "
+
+msgid " (un nouveau à chaque connexion)"
+msgstr " (a new one for each connection)"
+
+msgid "SSH seulement : "
+msgstr "SSH only: "
+
+msgid " tentative(s) refusée(s), dont "
+msgstr " attempt(s) refused, including "
+
+msgid " sur un compte inconnu ou root (signe d'attaque à partir de "
+msgstr " on an unknown account or root (sign of attack from "
+
+msgid "URGENT : "
+msgstr "URGENT: "
+
+msgid " connexion(s) SSH réussie(s) depuis cette adresse qui attaque : vérifier ce compte (last, authorized_keys) et changer son mot de passe"
+msgstr " successful SSH login(s) from this attacking address: check that account (last, authorized_keys) and change its password"
 
 msgid "    Comptes essayés (les plus essayés) :"
 msgstr "    Accounts tried (most tried):"

@@ -708,6 +708,39 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("bannissement recommandé", bloc)
         self.assertRegex(bloc, r"Signes d'hostilité : [1-9]")
 
+    def _enquete_ssh(self, ip, lignes, *options):
+        """--investigate of an address banned by the sshd jail that never asked for a page."""
+        self.mock("journalctl", "case \"$*\" in *ssh.service*) cat <<'FIN'\n" + "".join(lignes) + "FIN\n;; esac")
+        self.mock("sshd", "echo port 22")
+        self.mock("fail2ban-client", 'case "$1 $2" in "ping ") exit 0;; "status ") printf "%s\\n" "\\`- Jail list:\tsshd";; '
+                                     f'"status sshd") echo "|- Banned IP list:\t{ip}";; *) exit 0;; esac')
+        _, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", *options])
+        return re.sub(r"\x1b\[[0-9;]*m", "", out + err)
+
+    def test_attaque_ssh_sans_requete_web_jamais_levee(self):
+        """2.191 (43.228.157.168, 2026-12-22): 770 SSH attempts on unknown accounts and no request to the site gave "no trace, score 0/7, LEVER LE
+        BANNISSEMENT". Now a strong sign: the ban of fail2ban stays."""
+        ip = "11.228.157.168"
+        essais = [f"2026-12-20T02:{k:02d}:17-0500 bbb sshd[{k}]: Invalid user test{k} from {ip} port {33000 + k}\n" for k in range(12)]
+        out = self._enquete_ssh(ip, essais, "--lang", "fr")
+        self.assertIn("Port attaqué : 22 (", out)
+        self.assertIn("12 tentatives de connexion SSH", out)
+        self.assertIn("Verdict : LAISSER À FAIL2BAN", out)
+        self.assertNotIn("LEVER LE BANNISSEMENT", out)
+        self.assertNotIn("aucune trace dans les journaux", out)
+        self.assertNotIn("URGENT", out)
+        out = self._enquete_ssh(ip, essais + [f"2026-12-20T03:00:00-0500 bbb sshd[99]: Accepted password for test from {ip} port 40000 ssh2\n"], "--lang", "fr")
+        self.assertIn("URGENT : 1 connexion(s) SSH réussie(s)", out)
+        self.assertNotIn("LEVER LE BANNISSEMENT", out)
+
+    def test_quelques_mots_de_passe_ssh_oublies_restent_leves(self):
+        """2.191: a person who mistyped the password of an account that exists is not an attacker: the ban can still be lifted."""
+        ip = "11.228.157.169"
+        out = self._enquete_ssh(ip, [f"2026-12-20T02:0{k}:17-0500 bbb sshd[{k}]: Failed password for martial from {ip} port {33000 + k} ssh2\n" for k in range(6)],
+                                "--lang", "fr")
+        self.assertIn("Verdict : LEVER LE BANNISSEMENT", out)
+        self.assertIn("SSH seulement : 6 tentative(s) refusée(s), dont 0 sur un compte inconnu ou root", out)
+
     def test_injection_de_code_asp_net_dans_l_adresse(self):
         """2.189 (20.230.118.71, 2026-12-20): 32 different URLs of an ASP.NET code injection. The list cut at 100 characters showed ONE URL, no sign of
         attack, and the date of the burst was 20/Dec/2026:19:37:2x."""
@@ -1178,6 +1211,42 @@ class ChkNginxLogs(EnvTest):
         self.assertEqual(rc, 0, err)
         self.assertIn(f"{ip}, refusées : 1x /.env (404)", out)
         self.assertIn(f"{ip}, servies (200) : 2x /accueil", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_section3_suspectes_et_faux_positifs(self):
+        """2.192 (request of 2026-12-22): an address that asked for sensitive files is a SUSPECT even if it got pages 200; a refusal of an ordinary page
+        stays a possible false positive; a Cloudflare address (WARP, iCloud relay) is shared; a sensitive file answered with 200 is a [FAIL]."""
+        self.mock("iptables", 'case "$1" in -S) echo "-P INPUT ACCEPT";; -C) exit 1;; esac')
+        cdn = os.path.join(os.path.dirname(self.prog), "nginx", "cdn")
+        os.makedirs(cdn, exist_ok=True)
+        with open(os.path.join(cdn, "cloudflare-ips.txt"), "w") as f:
+            f.write("# test\n104.16.0.0/12\n")
+        refus = lambda ip, u: f'{ip} - - [26/Oct/2026:09:00:00 +0000] "GET {u} HTTP/1.1" 404 146 "-" "x" host="www.exemple.org"\n'
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            f.writelines([refus("198.51.100.80", "/.env"), refus("198.51.100.80", "/.pypirc"), refus("104.28.219.137", "/.aws/credentials"),
+                          refus("198.51.100.81", "/website/form/")] + [refus(f"198.51.100.{k}", "/.git/HEAD") for k in range(100, 112)])
+        self.add(*(acc(ip, "26/Oct/2026", "09:00:01", "/accueil") for ip in
+                   ["198.51.100.80", "104.28.219.137", "198.51.100.81"] + [f"198.51.100.{k}" for k in range(100, 112)]))
+        def section(lang):
+            _, out, err = self.run_cmd(["bash", self.prog, "prod", "--unban-check", "--no-prompt", "--lang", lang])
+            out = re.sub(r"\x1b\[[0-9;]*m", "", out)
+            self.assertIn("\n3) ", out, err)
+            return out[out.index("\n3) "):out.index("\n4) ")]
+        s3 = section("fr")
+        self.assertIn("14 adresse(s) SUSPECTE(S)", s3)
+        self.assertIn("198.51.100.80 SUSPECTE : 2 demande(s) de fichiers sensibles\n", s3)
+        self.assertIn("104.28.219.137 SUSPECTE : 1 demande(s) de fichiers sensibles ; adresse PARTAGÉE", s3)
+        self.assertEqual(s3.count(" SUSPECTE : "), 10)
+        self.assertIn("1 autre(s) adresse(s) refusée(s) sans fichier sensible", s3)
+        self.assertNotIn("198.51.100.81 SUSPECTE", s3)
+        self.assertIn("198.51.100.81, refusées : 1x /website/form/ (404)", s3)
+        self.assertIn("[OK] aucun fichier sensible", s3)
+        self.add(acc("198.51.100.82", "26/Oct/2026", "09:00:01", "/.env?x=1"), acc("198.51.100.83", "26/Oct/2026", "09:00:01", "/web/login?redirect=/.env"))
+        en = section("en")
+        self.assertIn("[FAIL] sensitive file requested and answer 200", en)
+        self.assertRegex(en, r"1x /\.env  198\.51\.100\.82\n")
+        self.assertNotIn("198.51.100.83", en)
+        self.assertIn("198.51.100.80 SUSPECT : 2 request(s) for sensitive files", en)
 
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_unban_check_verdicts(self):

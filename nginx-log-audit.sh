@@ -144,6 +144,8 @@ readonly SENSITIVE_CMD='(wget|curl|tftp|busybox)(\+|%20)+(https?:|-)|[;|`](cd|rm
 # 2.189: code injection against ASP.NET: cookieless segment of the path ("/(X(A))/", also A, F and S), VB.NET code (HttpContext.Current), pages of
 # the Windows component store (/Windows/WinSxS/). Nothing legitimate asks for them on a Linux server. Read by --evidence too.
 readonly SENSITIVE_ASPNET='/(\(|%28)[AFSXafsx](\(|%28)|[Hh]ttp[Cc]ontext\.[Cc]urrent|/[Ww]indows/[Ww]in[Ss]x[Ss]/'
+# 2.192: files that hold passwords or keys, never served by a site (section 3 of --unban-check: suspect addresses, and answers 200 to check)
+readonly SENSITIVE_SECRETS='/\.env|/\.git/|/\.(aws|ssh|docker|kube)/|/\.(dev\.vars|git-credentials|htpasswd|netrc|npmrc|pypirc|s3cfg)|/id_(rsa|dsa|ecdsa|ed25519)|/(secrets?|credentials)\.(json|ya?ml|env|txt)'
 SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
 # 2.183: boolean test after a quote, plain or encoded (' AND 1=1, %27 OR %271%27=%271, %27nvOpzp%3B+AND+1%3D1: probe of the
 # Acunetix scanner, seen on 155.254.22.112 on 2026-12-14). Added on a line of its own, in double quotes, for the quote.
@@ -162,7 +164,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.190.20261222.200226"
+readonly SCRIPT_VERSION="2.192.20261222.221410"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1416,14 +1418,21 @@ lire_chrono() {
 DECOUVERTE_RE='/(robots|ads|app-ads|llms|llms-full|humans)\.txt|/\.well-known/(security\.txt|gpc\.json|ai-plugin\.json|ucp|assetlinks\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\.txt|trust\.txt)'
 sans_decouverte() { grep -viE "\"(GET|HEAD) ($DECOUVERTE_RE)[? ]" || true; }
 
-# refused_and_served ACCESS_LOG...: at most 10 addresses that got a page 200 in the site logs AND a refusal in blocked-probes.log
-# (section 3 of --unban-check). Loopback is excluded (local checks of the server). 2.139: the refusals are filtered by sans_decouverte,
+# refused_and_served ACCESS_LOG...: the addresses that got a page 200 in the site logs AND a refusal in blocked-probes.log, "N<TAB>address"
+# (section 3 of --unban-check). 2.192: N = refused requests for a sensitive file; more than 0: a suspect, listed first. Loopback is excluded (local checks of the server). 2.139: the refusals are filtered by sans_decouverte,
 # as in urls_refusees and --investigate: a /robots.txt or a discovery file refused by an older nginx configuration (before
 # securite-commune 1.27 and 1.36) is still in the kept blocked-probes.log, and listed the address with an empty list of refusals.
 refused_and_served() {
-    comm -12 <(lire_chrono "$@" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { print $1 }' | sort -u) \
-             <(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | sans_decouverte | awk '{ print $1 }' | sort -u) \
-        | awk 'NR <= 10'   # awk reads everything: no SIGPIPE for comm
+    join -t "$(printf '\t')" <(lire_chrono "$@" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { print $1 }' | sort -u) \
+             <(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | sans_decouverte \
+                 | S_RE="${SENSITIVE_RE:+$SENSITIVE_RE|}$SENSITIVE_SECRETS" awk '{ n[$1] += ($7 ~ ENVIRON["S_RE"]) } END { for (i in n) printf "%s\t%d\n", i, n[i] }' \
+                 | sort -t "$(printf '\t')" -k1,1) \
+        | awk -F'\t' '{ print $2 "\t" $1 }' | sort -t "$(printf '\t')" -k1,1nr -k2,2
+}
+# secrets_servis ACCESS_LOG... (2.192): "N<TAB>address<TAB>path" for each file of SENSITIVE_SECRETS answered with 200 (without the query string)
+secrets_servis() {
+    lire_chrono "$@" 2>/dev/null | S_RE="$SENSITIVE_SECRETS" awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { u = $7; sub(/\?.*/, "", u); if (u ~ ENVIRON["S_RE"]) c[$1 "\t" u]++ }
+        END { for (k in c) printf "%d\t%s\n", c[k], k }' | sort -t "$(printf '\t')" -k1,1nr -k2,2
 }
 
 urls_refusees() {
@@ -1896,7 +1905,7 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
         END { for (l in n) printf "%s (%d échec(s), dernier %s)\n", l, n[l], substr(d[l], 1, 16) }'
 }
 
-# 2.143: tentatives SSH of an address (journal of sshd, 100 days), for --investigate: the ports targeted, the number of attempts,
+# 2.143: tentatives SSH of an address (journal of sshd, 100 days), for --investigate: the port attacked, the number of attempts,
 # the accounts tried (an account that does not exist on the server is marked), the time range and the SUCCESSFUL logins.
 # 2.144: an attempt is a connection: "Failed password" (account known or not) or "Invalid user" (account unknown, no password tried,
 # the usual scan). The "Connection closed by invalid user" lines repeat the same port: they are not counted.
@@ -1904,29 +1913,47 @@ echecs_odoo() {       # "account (N échec(s), dernier YYYY-MM-DDTHH:MM)" for ea
 SSH_ESSAIS=0
 SSH_REUSSIES=0
 SSH_IP=""                  # 2.145: the address the counters above belong to (read by the score of investigate_and_propose)
+SSH_HOSTILES=0             # 2.191: refused attempts on an account that does not exist, or on root (never a member who forgot a password)
+SSH_SEUIL_HOSTILE=10       # 2.191: such attempts from which the address is hostile (strong sign: never lifted)
 SSH_SEUIL_SCORE=3          # 2.145: connections from which the SSH attempts add 1 to the score; a successful login adds 2
+# port_ssh_attaque JOURNAL IP_RE (2.191): the port of THIS server that was attacked. The "port N" of "Failed password ... from IP port N" is the source
+# port of the attacker, a new one for each connection: it was shown as "targeted". sshd writes its own port only with LogLevel VERBOSE
+# ("Connection from IP port N on ADDRESS port 22"); otherwise the ports on which sshd listens now.
+port_ssh_attaque() {
+    local p
+    p=$(printf '%s\n' "$1" | sed -nE "s/.* Connection from $2 port [0-9]+ on [^ ]+ port ([0-9]+).*/\1/p" | sort -n | uniq | paste -sd, - | sed 's/,/, /g') || p=""
+    if [[ -n "$p" ]]; then echo "    Port attaqué : $p (journal de sshd)"; return 0; fi
+    p=$({ sshd -T 2>/dev/null || true; } | awk '$1 == "port" { print $2 }' | sort -n | uniq | paste -sd, - | sed 's/,/, /g') || p=""
+    if [[ -z "$p" ]]; then           # without root, sshd -T answers nothing: the sockets that listen (not the loopback: tunnels)
+        p=$({ ss -Hltnp 2>/dev/null || true; } | awk '/"sshd"/ && $4 !~ /^(127\.|\[::1\])/ { n = split($4, a, ":"); print a[n] }' | sort -n | uniq | paste -sd, - | sed 's/,/, /g') || p=""
+    fi
+    if [[ -n "$p" ]]; then echo "    Port attaqué : $p (port d'écoute actuel de sshd sur ce serveur)"
+    else echo "    Port attaqué : inconnu (configuration de sshd illisible : lancer en root)"; fi
+}
 tentatives_ssh() {
-    local ip="$1" ipre tsv premier dernier nports ports comptes reussies
+    local ip="$1" ipre brut tsv premier dernier nports comptes reussies
     SSH_IP="$ip"
     SSH_ESSAIS=0
     SSH_REUSSIES=0
+    SSH_HOSTILES=0
     command -v journalctl >/dev/null 2>&1 || return 0
     ipre=$(printf '%s' "$ip" | sed 's/[.]/\\./g')
     # One line per attempt: time, kind (Failed/Accepted), account, port, "invalid user " when the account does not exist.
     # "Invalid user X" (no password tried) is an attempt too: it is written as Failed with the flag set.
-    tsv=$(if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -r "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" ]]; then grep -F -- "$ip" "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" || true      # 2.186
-          else timeout --foreground 30 journalctl -u ssh.service -u sshd.service -q --no-pager -o short-iso --since "-100 days" -g "$ipre" 2>/dev/null; fi \
+    brut=$(if [[ -n "${NGINX_TOOLS_BATCH_CACHE:-}" && -r "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" ]]; then grep -F -- "$ip" "$NGINX_TOOLS_BATCH_CACHE/ssh.sel" || true      # 2.186
+          else timeout --foreground 30 journalctl -u ssh.service -u sshd.service -q --no-pager -o short-iso --since "-100 days" -g "$ipre" 2>/dev/null; fi) || true
+    tsv=$(printf '%s\n' "$brut" \
           | sed -nE -e "s/^([^ ]+) .* (Failed [^ ]+|Accepted [^ ]+) for (invalid user )?([^ ]+) from ${ipre} port ([0-9]+).*/\1\t\2\t\4\t\5\t\3/p" \
                     -e "s/^([^ ]+) .* Invalid user ([^ ]+) from ${ipre} port ([0-9]+).*/\1\tFailed\t\2\t\3\tinvalid user /p") || tsv=""
     [[ -n "$tsv" ]] || return 0
     SSH_ESSAIS=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n++ } END { print n + 0 }')
     SSH_REUSSIES=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { n++ } END { print n + 0 }')
+    SSH_HOSTILES=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ && ($5 != "" || $3 == "root") { n++ } END { print n + 0 }')
     (( SSH_ESSAIS + SSH_REUSSIES > 0 )) || return 0
     # Time range of the ATTEMPTS only (the journal is in chronological order): a successful login is shown on its own line below.
     premier=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { print substr($1, 1, 19); exit }' | tr T ' ')
     dernier=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { t = substr($1, 1, 19) } END { print t }' | tr T ' ')
     nports=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { print $4 }' | sort -u | awk 'END { print NR + 0 }')
-    ports=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n[$4]++ } END { for (p in n) print n[p], p }' | sort -k1,1nr -k2,2n | head -n 8)
     comptes=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ { n[$3]++; if ($5 != "") inconnu[$3] = 1 }
         END { for (u in n) print n[u], u, (u in inconnu ? "inexistant" : "-") }' | sort -k1,1nr -k2,2 | head -n 8)
     echo
@@ -1935,13 +1962,13 @@ tentatives_ssh() {
     inconnus=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Failed/ && $5 != "" { n++ } END { print n + 0 }')
     echo "    ${SSH_ESSAIS} tentative(s) de connexion SSH refusée(s), dont ${inconnus} sur un compte inconnu, du $premier au $dernier"
     if (( SSH_ESSAIS > 0 )); then
-        echo "    Ports visés : ${nports} (les plus visés) :"
-        printf '%s\n' "$ports" | awk '{ printf "      %5d essai(s)  port %s\n", $1, $2 }'
+        port_ssh_attaque "$brut" "$ipre"
+        echo "    Ports de départ de l'attaquant : ${nports} (un nouveau à chaque connexion)"
         echo "    Comptes essayés (les plus essayés) :"
         printf '%s\n' "$comptes" | awk '{ printf "      %5d essai(s)  %s%s\n", $1, $2, ($3 == "inexistant" ? "  (compte inexistant)" : "") }'
     fi
     if (( SSH_REUSSIES > 0 )); then
-        reussies=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { t = substr($1, 1, 19); gsub(/T/, " ", t); printf "%s  compte %s  port %s\n", t, $3, $4 }')
+        reussies=$(printf '%s\n' "$tsv" | awk -F'\t' '$2 ~ /^Accepted/ { t = substr($1, 1, 19); gsub(/T/, " ", t); printf "%s  compte %s\n", t, $3 }')
         echo "    ${C_MAL}${SSH_REUSSIES} connexion(s) SSH RÉUSSIE(S) depuis cette adresse${C_RESET} :"
         printf '%s\n' "$reussies" | sed 's/^/      /' | surligner
     fi
@@ -3886,12 +3913,14 @@ investigate_and_propose() {
         fi
     fi
     # 2.145: SSH attempts of this address (sshd journal, read by --investigate just before): +1 from SSH_SEUIL_SCORE connections
-    # (a scan of unknown accounts without password counts too), +2 for a successful SSH login. Not a sign of hostility by itself:
-    # the ban is still decided by the hostility signs (as for the recidivism).
+    # (a scan of unknown accounts without password counts too), +2 for a successful SSH login. A few attempts are not a sign of
+    # hostility; from SSH_SEUIL_HOSTILE attempts on unknown accounts or on root, they are (2.191).
     if [[ "${SSH_IP:-}" == "$ip" ]]; then
         if (( SSH_ESSAIS >= SSH_SEUIL_SCORE )); then
             score=$((score+1)); motifs+=("$SSH_ESSAIS tentatives de connexion SSH (journal sshd)")
             indice "$ok Connexions SSH : $SSH_ESSAIS tentatives (seuil : $SSH_SEUIL_SCORE)"
+            # 2.191: many attempts on unknown accounts or on root: a strong sign of hostility, without another point
+            if (( SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then hostile=$((hostile+1)); SIGNE_FORT=1; fi
         else
             echo "      $no Connexions SSH : $SSH_ESSAIS tentative(s) (seuil : $SSH_SEUIL_SCORE)"
         fi
@@ -5010,7 +5039,9 @@ recommander() {
             raisons+=("le score de l'enquête ($INV_SCORE/7) est sous le seuil de $BAN_THRESHOLD : un bannissement au pare-feu demanderait une exception (--reason, puis BANNIR)")
         fi
     else
-        if (( INV_TOTAL == 0 && ${INV_NCA:-0} == 0 )); then
+        if [[ "$SSH_IP" == "$ip" ]] && (( INV_TOTAL == 0 && ${INV_NCA:-0} == 0 && SSH_ESSAIS + SSH_REUSSIES > 0 )); then      # 2.191
+            raisons+=("SSH seulement : $SSH_ESSAIS tentative(s) refusée(s), dont $SSH_HOSTILES sur un compte inconnu ou root (signe d'attaque à partir de $SSH_SEUIL_HOSTILE)")
+        elif (( INV_TOTAL == 0 && ${INV_NCA:-0} == 0 )); then
             raisons+=("aucune trace dans les journaux conservés (site, refus de nginx, capteur catch-all) : rien ne justifie plus ce bannissement")
         elif (( INV_HOSTILE == 0 )); then
             raisons+=("aucun signe d'hostilité (fichiers sensibles, erreurs en masse, faux moteur, capteur catch-all)")
@@ -5057,6 +5088,9 @@ recommander() {
     [[ -n "$nature" ]] && notes+=("nature probable : $nature")
     # 2.84: requests to the password reset and sign-up forms (shown red in app-log-live.py). Information only: a crawler that follows the links of the login page
     # reads these forms (GET) without submitting anything; the logs of the sites do not tell a form shown from a form submitted, so no hostility score is added.
+    if [[ "$SSH_IP" == "$ip" ]] && (( SSH_REUSSIES > 0 && SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then      # 2.191
+        notes+=("URGENT : $SSH_REUSSIES connexion(s) SSH réussie(s) depuis cette adresse qui attaque : vérifier ce compte (last, authorized_keys) et changer son mot de passe")
+    fi
     nforms=$(printf '%s\n' "$INV_URLS" | tr '\001' '\n' | awk '$2 ~ /^(\/[a-z][a-z](_[A-Z][A-Z])?)?\/web\/(reset_password|signup)/ { s += $1 } END { print s + 0 }') || nforms=0
     (( nforms >= 10 )) && notes+=("formulaires de compte : $nforms requêtes à /web/reset_password ou /web/signup (mot de passe oublié, inscription) ; un robot qui suit les liens de la page de connexion les lit sans rien soumettre, mais les journaux ne distinguent pas un formulaire affiché d'un formulaire envoyé : vérifier les connexions échouées d'Odoo si l'adresse n'est pas un robot connu")
     case "$VPN_TYPE" in
@@ -5433,6 +5467,14 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
             INV_SCORE=$((INV_SCORE + 1))
             SIGNE_FORT=1; INV_HOSTILE=1; INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }bloc ${BLOC_ENV_PREFIXE}.0/24 : $BLOC_ENV_N autres adresses sondent des fichiers .env"
         fi
+        # 2.191: the SSH attempts count here too, as in investigate_and_propose: 770 attempts gave "no trace, score 0/7, lift the ban"
+        if [[ "$SSH_IP" == "$INVESTIGATE_IP" ]]; then
+            if (( SSH_ESSAIS >= SSH_SEUIL_SCORE )); then
+                INV_SCORE=$((INV_SCORE + 1)); INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }$SSH_ESSAIS tentatives de connexion SSH (journal sshd)"
+                if (( SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then SIGNE_FORT=1; INV_HOSTILE=1; fi
+            fi
+            if (( SSH_REUSSIES > 0 )); then INV_SCORE=$((INV_SCORE + 2)); INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }connexion SSH réussie ($SSH_REUSSIES)"; fi
+        fi
         recommander
         exit 0
     fi
@@ -5487,10 +5529,10 @@ revue_controles() {
     else
         echo "   ${C_RED}[FAIL]${C_RESET} fail2ban inaccessible ou sans jail : les bannissements automatiques ne sont pas appliqués"
     fi
-    # 3) Addresses refused by nginx AND served normal pages (200): a visitor who got a refusal (rule 6 or 9 of
-    #    securite-commune.conf, for example) is a false positive to fix, not a scanner.
+    # 3) Addresses refused by nginx AND served normal pages (200). 2.192: an address that asked for sensitive files is a SUSPECT, whatever
+    #    pages it read; only the others can be visitors refused by mistake (rule 6 or 9 of securite-commune.conf, for example).
     echo
-    echo "${C_BOLD}3) Adresses refusées par nginx et servies normalement (200) : faux positif possible${C_RESET}"
+    echo "${C_BOLD}3) Adresses refusées par nginx et servies normalement (200) : suspectes ou faux positifs${C_RESET}"
     echo "   Commande : grep -F \"IP \" /var/log/nginx/blocked-probes.log"
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null && compgen -G "$acces_glob" >/dev/null; then
         mapfile -t fichiers_acces < <(compgen -G "$acces_glob")
@@ -5499,14 +5541,43 @@ revue_controles() {
         # address refused and served without being banned was never listed here).
         croise=$(NGINX_TOOLS_BATCH_CACHE="" refused_and_served "${fichiers_acces[@]}") || croise=""
         if [[ -n "$croise" ]]; then
-            echo "   ${C_RED}[ATTN]${C_RESET} ces adresses ont reçu des refus ET des pages 200 (10 maximum) :"
-            while IFS= read -r x; do
-                [[ -z "$x" ]] && continue
+            local n_susp n_autres n_sens rang=0 etat partagees=0
+            n_susp=$(printf '%s\n' "$croise" | awk -F'\t' '$1 > 0 { n++ } END { print n + 0 }')
+            n_autres=$(printf '%s\n' "$croise" | awk -F'\t' '$1 == 0 { n++ } END { print n + 0 }')
+            if (( n_susp > 0 )); then
+                echo "   ${C_RED}[ATTN]${C_RESET} ${n_susp} adresse(s) SUSPECTE(S) : fichiers sensibles demandés, même si d'autres pages ont répondu 200 (10 maximum, les plus actives d'abord) :"
+            fi
+            while IFS=$'\t' read -r n_sens x; do
+                [[ -n "$x" ]] || continue
+                rang=$((rang+1))
+                if (( n_sens > 0 )); then
+                    (( rang <= 10 )) || continue
+                    etat=""
+                    if adresse_cdn "$x"; then etat=" ; adresse PARTAGÉE (CDN ou relais) : ne pas bannir"; partagees=1
+                    elif etat=$(ip_already_blocked "$x"); then etat=" ; $etat"; else etat=""; fi
+                    echo "       ${C_MAL}$x SUSPECTE${C_RESET} : ${n_sens} demande(s) de fichiers sensibles${etat}"
+                else
+                    if (( rang == n_susp + 1 )); then
+                        echo "   ${C_YELLOW}[ATTN]${C_RESET} ${n_autres} autre(s) adresse(s) refusée(s) sans fichier sensible : faux positif possible (10 maximum) :"
+                    fi
+                    (( rang <= n_susp + 10 )) || continue
+                fi
                 echo "       $x, refusées : $(NGINX_TOOLS_BATCH_CACHE="" urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
                 echo "       $x, servies (200) : $(NGINX_TOOLS_BATCH_CACHE="" urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
             done <<< "$croise"
+            if (( n_susp > 0 )); then echo "   Pour décider d'un bannissement : nginx-log-audit.sh --investigate IP"; fi
+            if (( partagees )); then echo "   [i] adresse partagée : le robot et de vrais visiteurs passent par la même adresse ; nginx refuse déjà ces fichiers"; fi
         else
             echo "   ${C_GREEN}[OK]${C_RESET} aucune adresse refusée n'a reçu de page 200"
+        fi
+        # 2.192: the only dangerous case: the sensitive file itself was answered with 200
+        local servis
+        servis=$(NGINX_TOOLS_BATCH_CACHE="" secrets_servis "${fichiers_acces[@]}") || servis=""
+        if [[ -n "$servis" ]]; then
+            echo "   ${C_RED}[FAIL]${C_RESET} fichier sensible demandé et réponse 200 : ouvrir chaque adresse pour voir si le fichier est vraiment lisible (10 maximum) :"
+            printf '%s\n' "$servis" | awk -F'\t' 'NR <= 10 { printf "       %sx %s  %s\n", $1, $3, $2 }'
+        else
+            echo "   ${C_GREEN}[OK]${C_RESET} aucun fichier sensible (.env, .git, clés, mots de passe) n'a été servi (200)"
         fi
     else
         echo "   [i] journal blocked-probes.log ou journal d'accès absent : rien à comparer"

@@ -56,6 +56,8 @@ class RefusedAndServed(unittest.TestCase):
                 f.write(REFUS)
             bash = (
                 decouverte + "\n"
+                + next(l for l in s.splitlines() if l.startswith("readonly SENSITIVE_SECRETS=")) + "\n"
+                + "SENSITIVE_RE='/wp-'\n"
                 + next(l for l in s.splitlines() if l.startswith("sans_decouverte()")) + "\n"
                 + 'lire_chrono() { local f; for f in "$@"; do case "$f" in *blocked-probes*) cat "$REFUS";; *) cat "$f";; esac; done; }\n'
                 + fonction(s, "refused_and_served") + "\n"
@@ -64,7 +66,7 @@ class RefusedAndServed(unittest.TestCase):
             env = dict(os.environ, ACCES=acces, REFUS=refus, LC_ALL="C")
             res = subprocess.run(["bash", "-c", bash], capture_output=True, text=True, env=env, check=False)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(res.stdout.split(), ["103.235.74.106"])
+        self.assertEqual(res.stdout.split(), ["1", "103.235.74.106"])                 # N of sensitive requests, address
 
 
 if __name__ == "__main__":
