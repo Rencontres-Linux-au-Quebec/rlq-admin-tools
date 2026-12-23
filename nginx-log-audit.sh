@@ -144,6 +144,8 @@ readonly SENSITIVE_CMD='(wget|curl|tftp|busybox)(\+|%20)+(https?:|-)|[;|`](cd|rm
 # 2.189: code injection against ASP.NET: cookieless segment of the path ("/(X(A))/", also A, F and S), VB.NET code (HttpContext.Current), pages of
 # the Windows component store (/Windows/WinSxS/). Nothing legitimate asks for them on a Linux server. Read by --evidence too.
 readonly SENSITIVE_ASPNET='/(\(|%28)[AFSXafsx](\(|%28)|[Hh]ttp[Cc]ontext\.[Cc]urrent|/[Ww]indows/[Ww]in[Ss]x[Ss]/'
+# 2.192: files that hold passwords or keys, never served by a site (section 3 of --unban-check: suspect addresses, and answers 200 to check)
+readonly SENSITIVE_SECRETS='/\.env|/\.git/|/\.(aws|ssh|docker|kube)/|/\.(dev\.vars|git-credentials|htpasswd|netrc|npmrc|pypirc|s3cfg)|/id_(rsa|dsa|ecdsa|ed25519)|/(secrets?|credentials)\.(json|ya?ml|env|txt)'
 SQLI_RE='union([[:space:]]|%20|[+]|/[*])+(all([[:space:]]|%20|[+])+)?select|extractvalue([(]|%28)|updatexml([(]|%28)|order([[:space:]]|%20|[+])+by([[:space:]]|%20|[+])+[0-9]|elt([(]|%28)[0-9]|concat([(]|%28)0x7e|sleep([(]|%28)[0-9]|benchmark([(]|%28)[0-9]|information_schema|waitfor([[:space:]]|%20|[+])+delay'
 # 2.183: boolean test after a quote, plain or encoded (' AND 1=1, %27 OR %271%27=%271, %27nvOpzp%3B+AND+1%3D1: probe of the
 # Acunetix scanner, seen on 155.254.22.112 on 2026-12-14). Added on a line of its own, in double quotes, for the quote.
@@ -162,7 +164,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.191.20261222.220024"
+readonly SCRIPT_VERSION="2.192.20261222.221410"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1416,14 +1418,21 @@ lire_chrono() {
 DECOUVERTE_RE='/(robots|ads|app-ads|llms|llms-full|humans)\.txt|/\.well-known/(security\.txt|gpc\.json|ai-plugin\.json|ucp|assetlinks\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\.txt|trust\.txt)'
 sans_decouverte() { grep -viE "\"(GET|HEAD) ($DECOUVERTE_RE)[? ]" || true; }
 
-# refused_and_served ACCESS_LOG...: at most 10 addresses that got a page 200 in the site logs AND a refusal in blocked-probes.log
-# (section 3 of --unban-check). Loopback is excluded (local checks of the server). 2.139: the refusals are filtered by sans_decouverte,
+# refused_and_served ACCESS_LOG...: the addresses that got a page 200 in the site logs AND a refusal in blocked-probes.log, "N<TAB>address"
+# (section 3 of --unban-check). 2.192: N = refused requests for a sensitive file; more than 0: a suspect, listed first. Loopback is excluded (local checks of the server). 2.139: the refusals are filtered by sans_decouverte,
 # as in urls_refusees and --investigate: a /robots.txt or a discovery file refused by an older nginx configuration (before
 # securite-commune 1.27 and 1.36) is still in the kept blocked-probes.log, and listed the address with an empty list of refusals.
 refused_and_served() {
-    comm -12 <(lire_chrono "$@" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { print $1 }' | sort -u) \
-             <(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | sans_decouverte | awk '{ print $1 }' | sort -u) \
-        | awk 'NR <= 10'   # awk reads everything: no SIGPIPE for comm
+    join -t "$(printf '\t')" <(lire_chrono "$@" 2>/dev/null | awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { print $1 }' | sort -u) \
+             <(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | sans_decouverte \
+                 | S_RE="${SENSITIVE_RE:+$SENSITIVE_RE|}$SENSITIVE_SECRETS" awk '{ n[$1] += ($7 ~ ENVIRON["S_RE"]) } END { for (i in n) printf "%s\t%d\n", i, n[i] }' \
+                 | sort -t "$(printf '\t')" -k1,1) \
+        | awk -F'\t' '{ print $2 "\t" $1 }' | sort -t "$(printf '\t')" -k1,1nr -k2,2
+}
+# secrets_servis ACCESS_LOG... (2.192): "N<TAB>address<TAB>path" for each file of SENSITIVE_SECRETS answered with 200 (without the query string)
+secrets_servis() {
+    lire_chrono "$@" 2>/dev/null | S_RE="$SENSITIVE_SECRETS" awk '$9 == 200 && $1 != "127.0.0.1" && $1 != "::1" { u = $7; sub(/\?.*/, "", u); if (u ~ ENVIRON["S_RE"]) c[$1 "\t" u]++ }
+        END { for (k in c) printf "%d\t%s\n", c[k], k }' | sort -t "$(printf '\t')" -k1,1nr -k2,2
 }
 
 urls_refusees() {
@@ -5520,10 +5529,10 @@ revue_controles() {
     else
         echo "   ${C_RED}[FAIL]${C_RESET} fail2ban inaccessible ou sans jail : les bannissements automatiques ne sont pas appliqués"
     fi
-    # 3) Addresses refused by nginx AND served normal pages (200): a visitor who got a refusal (rule 6 or 9 of
-    #    securite-commune.conf, for example) is a false positive to fix, not a scanner.
+    # 3) Addresses refused by nginx AND served normal pages (200). 2.192: an address that asked for sensitive files is a SUSPECT, whatever
+    #    pages it read; only the others can be visitors refused by mistake (rule 6 or 9 of securite-commune.conf, for example).
     echo
-    echo "${C_BOLD}3) Adresses refusées par nginx et servies normalement (200) : faux positif possible${C_RESET}"
+    echo "${C_BOLD}3) Adresses refusées par nginx et servies normalement (200) : suspectes ou faux positifs${C_RESET}"
     echo "   Commande : grep -F \"IP \" /var/log/nginx/blocked-probes.log"
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null && compgen -G "$acces_glob" >/dev/null; then
         mapfile -t fichiers_acces < <(compgen -G "$acces_glob")
@@ -5532,14 +5541,43 @@ revue_controles() {
         # address refused and served without being banned was never listed here).
         croise=$(NGINX_TOOLS_BATCH_CACHE="" refused_and_served "${fichiers_acces[@]}") || croise=""
         if [[ -n "$croise" ]]; then
-            echo "   ${C_RED}[ATTN]${C_RESET} ces adresses ont reçu des refus ET des pages 200 (10 maximum) :"
-            while IFS= read -r x; do
-                [[ -z "$x" ]] && continue
+            local n_susp n_autres n_sens rang=0 etat partagees=0
+            n_susp=$(printf '%s\n' "$croise" | awk -F'\t' '$1 > 0 { n++ } END { print n + 0 }')
+            n_autres=$(printf '%s\n' "$croise" | awk -F'\t' '$1 == 0 { n++ } END { print n + 0 }')
+            if (( n_susp > 0 )); then
+                echo "   ${C_RED}[ATTN]${C_RESET} ${n_susp} adresse(s) SUSPECTE(S) : fichiers sensibles demandés, même si d'autres pages ont répondu 200 (10 maximum, les plus actives d'abord) :"
+            fi
+            while IFS=$'\t' read -r n_sens x; do
+                [[ -n "$x" ]] || continue
+                rang=$((rang+1))
+                if (( n_sens > 0 )); then
+                    (( rang <= 10 )) || continue
+                    etat=""
+                    if adresse_cdn "$x"; then etat=" ; adresse PARTAGÉE (CDN ou relais) : ne pas bannir"; partagees=1
+                    elif etat=$(ip_already_blocked "$x"); then etat=" ; $etat"; else etat=""; fi
+                    echo "       ${C_MAL}$x SUSPECTE${C_RESET} : ${n_sens} demande(s) de fichiers sensibles${etat}"
+                else
+                    if (( rang == n_susp + 1 )); then
+                        echo "   ${C_YELLOW}[ATTN]${C_RESET} ${n_autres} autre(s) adresse(s) refusée(s) sans fichier sensible : faux positif possible (10 maximum) :"
+                    fi
+                    (( rang <= n_susp + 10 )) || continue
+                fi
                 echo "       $x, refusées : $(NGINX_TOOLS_BATCH_CACHE="" urls_refusees "$x" 2 | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
                 echo "       $x, servies (200) : $(NGINX_TOOLS_BATCH_CACHE="" urls_servies "$x" 2 "${fichiers_acces[@]}" | awk -F'\t' '{ printf "%sx %s ; ", $1, $2 }')"
             done <<< "$croise"
+            if (( n_susp > 0 )); then echo "   Pour décider d'un bannissement : nginx-log-audit.sh --investigate IP"; fi
+            if (( partagees )); then echo "   [i] adresse partagée : le robot et de vrais visiteurs passent par la même adresse ; nginx refuse déjà ces fichiers"; fi
         else
             echo "   ${C_GREEN}[OK]${C_RESET} aucune adresse refusée n'a reçu de page 200"
+        fi
+        # 2.192: the only dangerous case: the sensitive file itself was answered with 200
+        local servis
+        servis=$(NGINX_TOOLS_BATCH_CACHE="" secrets_servis "${fichiers_acces[@]}") || servis=""
+        if [[ -n "$servis" ]]; then
+            echo "   ${C_RED}[FAIL]${C_RESET} fichier sensible demandé et réponse 200 : ouvrir chaque adresse pour voir si le fichier est vraiment lisible (10 maximum) :"
+            printf '%s\n' "$servis" | awk -F'\t' 'NR <= 10 { printf "       %sx %s  %s\n", $1, $3, $2 }'
+        else
+            echo "   ${C_GREEN}[OK]${C_RESET} aucun fichier sensible (.env, .git, clés, mots de passe) n'a été servi (200)"
         fi
     else
         echo "   [i] journal blocked-probes.log ou journal d'accès absent : rien à comparer"

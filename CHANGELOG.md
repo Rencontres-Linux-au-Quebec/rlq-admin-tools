@@ -13302,6 +13302,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.192.20261222.221410 - --unban-check: addresses that asked for sensitive files are suspects, even with pages 200
+
+- Title: section 3 of --unban-check separates the suspects (sensitive files requested) from the possible false positives.
+- Reason for the request: --unban-check on Odoo DEV, Odoo PROD and YunoHost (2026-12-22): addresses that asked for /.env or /.aws/credentials were listed as "possible false positive" because they had also received pages 200.
+- Changes: refused_and_served() counts the refused requests for sensitive files and returns every address, the most active first; new pattern SENSITIVE_SECRETS (.env, .git, .aws, .ssh, .docker, .pypirc, .dev.vars, private keys, secrets.json...); new function secrets_servis(): a sensitive file answered with 200 is a [FAIL] to check. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, nginx-tools-tests/test_nginx_log_audit.py, test_refused_and_served.py.
+- Bugs fixed: symptom: only the first 10 addresses in alphabetical order (103.x, 104.x) were listed on Odoo PROD, the others were hidden without a word. Diagnosis: the list was cut before it was sorted by importance. Fix: totals shown, the most active first, 10 suspects and 10 possible false positives.
+- Safeguards and edge cases: a Cloudflare address (CDN, WARP, iCloud relay) is marked as shared, not to ban; an address already banned says so; an ordinary page or /.well-known/passkey-endpoints refused stays a possible false positive; a query string such as ?redirect=/.env is not a sensitive file served; read-only, no ban and no change of the score.
+- Checks performed: new test (suspect, shared address, false positive, limit of 10, file served with 200, French and English); see the pull request.
+- Action required from the user: none, apart from the update of the suite on the servers.
+
 ### 2.191.20261222.220024 - An SSH attack counts in the verdict, and the attacked port is shown
 
 - Title: the SSH attempts of an address count in the verdict even without a request to the site; the port of the server that was attacked is shown.
