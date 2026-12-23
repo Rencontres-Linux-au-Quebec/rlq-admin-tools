@@ -49,6 +49,10 @@ TIMER_TIME=06:30
 
 Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent.
 
+## Espace disque de l'hôte
+
+Avant de commencer, le programme regarde `/var` et `/home`, et les systèmes de fichiers du dossier de travail et de `DEST` s'ils sont ailleurs. Dans `status.txt` : `[FAIL]` sous `MIN_FREE_MB` (2048 Mo), `[ATTN]` sous le double, à partir de 90 % d'utilisation, ou quand les fichiers à garder (`KEEP`) ne tiendraient pas. S'il manque de place pour la collecte elle-même (512 Mo + 12 fois le dernier fichier), rien n'est lancé, aucun fichier n'est créé et le code de sortie est 1.
+
 ## Transfert du fichier
 
 `SEND_USER` (ou `--send-user`) est le compte de l'hôte qui transfère le fichier. Il reçoit par ACL le droit de lire le fichier et de traverser ses dossiers, jamais celui d'écrire. L'accès est vérifié à la fin. Le dossier `/root` n'est jamais ouvert : choisir `DEST` ailleurs.

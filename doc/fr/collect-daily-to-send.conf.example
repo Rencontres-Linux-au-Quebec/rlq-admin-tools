@@ -16,6 +16,8 @@
 #LANGUAGE=auto
 # --log-days : journaux bruts des N derniers jours, de 1 à 366 (plus de jours : fichier plus gros)
 #LOG_DAYS=3
+# Espace libre minimal de /var et de /home sur l'hôte, en Mo : [FAIL] dans status.txt au-dessous, [ATTN] sous le double. La collecte s'arrête avant de commencer quand elle ne tiendrait pas.
+#MIN_FREE_MB=2048
 # Programmes de la suite lancés AVANT la collecte, l'un après l'autre (RUN_1 à RUN_20) ; leur sortie et leur statut vont dans le fichier du jour.
 # Nom du programme puis options simples, sans guillemets ni redirection. --apply-security et --apply-updates MODIFIENT les invités. Exemple :
 #RUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates

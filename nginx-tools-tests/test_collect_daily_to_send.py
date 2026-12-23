@@ -128,6 +128,38 @@ class CollectDailyToSend(EnvTest):
         self.assertTrue(os.path.exists(autre))
         self.assertIn(f"collect-daily-to-send.{os.uname().nodename}.2026-01-04.tar", restants)
 
+    def df(self, **libres):
+        """Fake df: MB free of / (var, the working folder) and of /home-fs (DEST)."""
+        self.mock("df", f'case "${{@: -1}}" in {self.dest}*|/home) echo H; echo "/dev/b 100000 1 {libres["home"]} {libres.get("pct", 40)}% /home-fs";; '
+                        f'*) echo H; echo "/dev/a 100000 1 {libres["var"]} 50% /";; esac')
+
+    def test_disk_space(self):
+        """1.5: /var and /home are looked at before anything is written."""
+        self.df(var=50000, home=60000)
+        self.assertEqual(self.lancer()[0], 0)
+        self.assertRegex(self.lignes(), r"\[OK\] +\S+ +/var +50000 MB free, 50 % used \(file system /;")
+        self.assertRegex(self.lignes(), r"\[OK\] +\S+ +/home +60000 MB free")
+        self.df(var=3000, home=60000, pct=93)
+        self.assertEqual(self.lancer()[0], 0)
+        self.assertRegex(self.lignes(), r"\[ATTN\] +\S+ +/var +3000 MB")
+        self.assertRegex(self.lignes(), r"\[ATTN\] +\S+ +/home +60000 MB free, 93 %")
+        self.df(var=1500, home=60000)                                            # little space, but enough for the file: it is created, and it says so
+        code, out = self.lancer()
+        self.assertEqual(code, 1, out)
+        self.assertRegex(self.lignes(), r"\[FAIL\] +\S+ +/var +1500 MB")
+        avant = len(glob.glob(os.path.join(self.dest, "*.tar")))
+        for manque in (dict(var=300, home=60000), dict(var=50000, home=300)):    # not enough: nothing is run
+            with self.subTest(manque):
+                os.truncate(self.path("log"), 0)
+                self.df(**manque)
+                code, out = self.lancer()
+                self.assertEqual(code, 1, out)
+                self.assertIn("not enough disk space", out)
+                self.assertEqual(os.path.getsize(self.path("log")), 0)
+                self.assertEqual(len(glob.glob(os.path.join(self.dest, "*.tar"))), avant)
+        self.configurer("MIN_FREE_MB=x\n")
+        self.assertEqual(self.lancer()[0], 2)
+
     def configurer(self, texte):
         self.write("etc/collect-daily-to-send.conf", texte)
 

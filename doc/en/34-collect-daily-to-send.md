@@ -49,6 +49,10 @@ TIMER_TIME=06:30
 
 In `status.txt`, `[OK]`: done, file present and recent. `[ATTN]`: the program found something (code 1), or the file is old. `[FAIL]`: failure, stopped timer or missing file.
 
+## Disk space of the host
+
+Before it starts, the program looks at `/var` and `/home`, and at the file systems of the working folder and of `DEST` when they are elsewhere. In `status.txt`: `[FAIL]` below `MIN_FREE_MB` (2048 MB), `[ATTN]` below twice that, from 90 % used, or when the files to keep (`KEEP`) would not fit. When there is not enough space for the collection itself (512 MB + 12 times the last file), nothing is run, no file is created and the exit code is 1.
+
 ## Transfer of the file
 
 `SEND_USER` (or `--send-user`) is the account of the host that transfers the file. An ACL gives it the right to read the file and to go through its folders, never to write. The access is checked at the end. The folder `/root` is never opened: choose `DEST` elsewhere.

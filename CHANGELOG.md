@@ -6903,6 +6903,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.5.20261222.193123 - Disk space of /var and /home checked first
+
+- Title: the free space of the host is checked before anything is written.
+- Reason for the request: make sure that /var and /home have enough space.
+- Changes: new function espace_disque(), section "Disk space of the host" of status.txt; new key MIN_FREE_MB (2048); conf.example, history, doc 34 (fr, en).
+- Bugs fixed: none.
+- Safeguards and edge cases: [FAIL] below MIN_FREE_MB, [ATTN] below twice that, from 90 % used, or when the KEEP files would not fit; the collection stops, with nothing run nor written, only when it would not fit (512 MB + 12 times the last file); a folder that does not exist yet is measured on its parent.
+- Checks performed: a new test with a simulated df, ShellCheck. The factor 12 comes from one real file (39 MB, 374 MB unpacked).
+- Action required: none.
+
 ### 1.4.20261222.193122 - Hour in the name of the file
 
 - Title: collect-daily-to-send.HOST.YYYY-MM-DD__HH.tar.

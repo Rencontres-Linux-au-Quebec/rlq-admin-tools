@@ -29,12 +29,12 @@
 # First run on a terminal: a few questions (Enter = the value suggested), then the configuration file is written; --setup asks them again.
 # Configuration: /etc/default/app-default.conf (LANGUAGE, VERBOSE only), /etc/default/collect-daily-to-send.conf, ~/.app-default.conf, then
 # ~/.collect-daily-to-send.conf (the last one wins; -c FILE: that file ALONE; the command line wins). Keys: DAYS=2 (period of the reports),
-# DEST= (folder), KEEP=7 (files kept), LANGUAGE, LOG_DAYS=3 (raw logs), RUN_1 to RUN_20 (programs run first), RUN_TIMEOUT=120 (minutes, each),
+# DEST= (folder), KEEP=7 (files kept), LANGUAGE, LOG_DAYS=3 (raw logs), MIN_FREE_MB=2048 (disk space of the host), RUN_1 to RUN_20 (programs run first), RUN_TIMEOUT=120 (minutes, each),
 # SEND_USER= (account that takes the file: read access by ACL), THEME, TIMER_TIME=06:30, VERBOSE.
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.4.20261222.193122"
+readonly SCRIPT_VERSION="1.5.20261222.193123"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -49,7 +49,7 @@ PVE_DIR="${PVE_TOOLS_PVE_DIR:-/etc/pve}"
 AUDIT_REPORTS="${COLLECT_DAILY_AUDIT_REPORTS:-/var/log/pve-security-audit}"
 
 DAYS=2; LOG_DAYS=3; KEEP=7; DEST=""; TIMER_TIME="06:30"; VERBOSE=0
-RUN_TIMEOUT=120; SEND_USER=""; DO_RUN=1
+RUN_TIMEOUT=120; SEND_USER=""; DO_RUN=1; MIN_FREE_MB=2048
 declare -A RUNS=()          # RUN_1... of the configuration: number -> command
 LANGUE=""; LANGUE_CONFIG=""; LANGUE_CLI=""; CONFIG_EXPLICITE=""
 CONF_LUES=()
@@ -97,6 +97,7 @@ lire_config() {
                 DEST) DEST="$valeur" ;;
                 KEEP) KEEP="$valeur" ;;
                 LOG_DAYS) LOG_DAYS="$valeur" ;;
+                MIN_FREE_MB) MIN_FREE_MB="$valeur" ;;
                 RUN_TIMEOUT) RUN_TIMEOUT="$valeur" ;;
                 RUN_[1-9]|RUN_1[0-9]|RUN_20) RUNS["${cle#RUN_}"]="$valeur" ;;
                 SEND_USER) SEND_USER="$valeur" ;;
@@ -453,6 +454,40 @@ statut_machines() {
     done
 }
 
+# espace_disque: free space of /var, /home, the working folder and DEST, before anything is written. One line each in status.txt: [FAIL] below MIN_FREE_MB,
+# [ATTN] below twice that, from 90 % used, or when the files still to keep (KEEP) would not fit. Returns 1 when the collection itself would not fit
+# (512 MB + 12 times the last file: the raw logs are unpacked in the working folder, about ten times their size in the file).
+espace_disque() {
+    local d x libre pct mont vus=" " derniere=0 nombre=0 besoin niveau texte utiles=" " rc=0
+    derniere="$(find "$DEST" -maxdepth 1 -type f -name "$SCRIPT_NAME.$HOTE.*.tar" -printf '%T@ %s\n' 2>/dev/null | sort -rn | awk 'NR == 1 {printf "%d", ($2 + 1048575) / 1048576}' || true)"
+    derniere="${derniere:-0}"
+    nombre="$(find "$DEST" -maxdepth 1 -type f -name "$SCRIPT_NAME.$HOTE.*.tar" 2>/dev/null | wc -l || true)"
+    besoin=$((512 + 12 * derniere))
+    titre_statut "$(t "Espace disque de l'hôte" "Disk space of the host")"
+    for d in "$STATE_DIR" "$DEST"; do utiles+="$(df -Pm -- "$d" 2>/dev/null | awk 'NR == 2 {print $6}' || true) "; done
+    for d in /var /home "$STATE_DIR" "$DEST"; do
+        x="$d"
+        while [[ ! -e "$x" && "$x" == /*/* ]]; do x="${x%/*}"; done
+        read -r libre pct mont < <(df -Pm -- "$x" 2>/dev/null | awk 'NR == 2 {sub(/%/, "", $5); print $4, $5, $6}') || true
+        if [[ ! "${libre:-}" =~ ^[0-9]+$ || ! "${pct:-}" =~ ^[0-9]+$ ]]; then statut attn "$HOTE" "$d" "$(t "espace disque inconnu (df)" "disk space unknown (df)")"; continue; fi
+        # /var and /home always have their line; the two other folders only when they are on another file system
+        if [[ "$d" != /var && "$d" != /home && "$vus" == *" $mont "* ]]; then continue; fi
+        vus+="$mont "
+        niveau=ok
+        texte="$(t "$libre Mo libres, $pct % utilisé (système de fichiers $mont ; minimum $MIN_FREE_MB Mo)" "$libre MB free, $pct % used (file system $mont; minimum $MIN_FREE_MB MB)")"
+        if (( libre < 2 * MIN_FREE_MB || pct >= 90 )); then niveau=attn; fi
+        if [[ "$utiles" == *" $mont "* ]] && (( nombre < KEEP && derniere > 0 && libre < MIN_FREE_MB + (KEEP - nombre) * derniere )); then
+            niveau=attn; texte+=", $(t "les $KEEP fichiers à garder demanderont encore $(( (KEEP - nombre) * derniere )) Mo" "the $KEEP files to keep will need $(( (KEEP - nombre) * derniere )) MB more")"
+        fi
+        if (( libre < MIN_FREE_MB )); then niveau=fail; fi
+        if [[ "$utiles" == *" $mont "* ]] && (( libre < besoin )); then
+            niveau=fail; rc=1; texte+=", $(t "la collecte demande environ $besoin Mo" "the collection needs about $besoin MB")"
+        fi
+        statut "$niveau" "$HOTE" "$d" "$texte"
+    done
+    return "$rc"
+}
+
 # statut_archives: every archive is read to its end; every running container has its state.
 statut_archives() {
     local f id etat nom
@@ -651,6 +686,10 @@ collecter() {
     mkdir -p "$OUT/archives" "$OUT/host" "$OUT/state"
 
     printf '%s\n' "$SCRIPT_NAME.sh $SCRIPT_VERSION - $HOTE - $(date '+%Y-%m-%d %H:%M')" > "$OUT/status.txt"
+    if ! espace_disque; then
+        printf '%s\n' "${C_FAIL}[FAIL]${C_RESET} $(t "espace disque insuffisant : rien n'est lancé, aucun fichier créé. Libérer de la place, ou garder moins de fichiers (--keep)." "not enough disk space: nothing is run, no file is created. Free some space, or keep fewer files (--keep).")" >&2
+        return 1
+    fi
     lancer_programmes
 
     printf '%s\n' "$(t "1/4 Collecte des machines (collect-all-advise.sh, plusieurs minutes)..." "1/4 Collection of the machines (collect-all-advise.sh, several minutes)...")"
@@ -798,6 +837,7 @@ for cle in DAYS KEEP LOG_DAYS; do
     entier "${!cle}" || usage_erreur "$cle : $(t "nombre de 1 à 366 attendu, reçu" "number from 1 to 366 expected, got") ${!cle}"
     printf -v "$cle" '%d' "$((10#${!cle}))"
 done
+[[ "$MIN_FREE_MB" =~ ^[1-9][0-9]{0,6}$ ]] || usage_erreur "MIN_FREE_MB : $(t "mégaoctets attendus, reçu" "megabytes expected, got") $MIN_FREE_MB"
 [[ "$RUN_TIMEOUT" =~ ^[1-9][0-9]{0,3}$ ]] || usage_erreur "RUN_TIMEOUT : $(t "minutes attendues, reçu" "minutes expected, got") $RUN_TIMEOUT"
 if (( EUID != 0 )) && [[ "$ACTION" == collecter || "$ACTION" == configurer ]] && [[ -z "${COLLECT_DAILY_COLLECTOR:-}" ]]; then usage_erreur "$(t "root est nécessaire" "root is needed") : sudo $SCRIPT_NAME.sh"; fi
 if [[ "$ACTION" == configurer ]]; then
