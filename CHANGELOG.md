@@ -2854,6 +2854,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.58.20261223.143704 - New differences of AIDE, in the state of each machine
+
+- Title: integrity.txt in the snapshot of each machine.
+- Reason for the request: add the differences of the files that AIDE finds every day. The raw reports were already in the archives, but they repeat tens of thousands of lines.
+- Changes: SCRIPT_INSTANTANE runs "system-hardening.sh --integrity-report" (1.30 or later, read-only) of the machine and keeps its output.
+- Bugs fixed: none.
+- Safeguards and edge cases: no file without AIDE, or with an older system-hardening.sh; 5 minutes at most, low priority.
+- Checks performed: a new test, ShellCheck. Not run on a real host.
+- Action required: system-hardening.sh 1.30 on each machine.
+
 ### 1.57.20261223.131320 - What chkrootkit found, in the state of each machine
 
 - Title: chkrootkit.txt in the snapshot of each machine: difference with the expected output, then the output of the day.
@@ -7016,6 +7026,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.8.20261223.143704 - New differences of AIDE in state/MACHINE/integrity.txt
+
+- Title: README.txt and documentation: integrity.txt.
+- Reason for the request: see collect-all-advise.sh 1.58.
+- Changes: README.txt of the file, doc 34 (fr, en). The file is not compared in changes.txt: it already holds only what is new.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: ShellCheck, a new assertion in test_collect_daily_to_send.py.
+- Action required: none.
 
 ### 1.7.20261223.131320 - Docker containers that stop, and new findings of chkrootkit, in changes.txt
 

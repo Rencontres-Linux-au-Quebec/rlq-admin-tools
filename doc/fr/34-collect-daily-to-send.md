@@ -29,7 +29,7 @@ Le `.tar` n'est pas compressé en `.tar.xz` : les archives qu'il contient le son
 | `MANIFEST.txt` | période, versions, **ce qui manque**, taille et SHA-256 de chaque fichier |
 | `changes.txt` | ce qui a changé depuis le fichier précédent : comptes, ports ouverts, pare-feu, SSH, certificats, adresses, conteneurs Docker (image et état : en marche, arrêté avec son code), résultat de chkrootkit (sans les bannissements) |
 | `host/` | vue d'ensemble de `pve-watch.py`, santé des disques, stockages, avertissements du journal, configuration de Proxmox (mots de passe et jetons masqués) |
-| `state/MACHINE/` | pare-feu, ports, comptes, certificats, disques, minuteries (`timers.txt`) et résultat de chkrootkit (`chkrootkit.txt`) de chaque machine |
+| `state/MACHINE/` | pare-feu, ports, comptes, certificats, disques, minuteries (`timers.txt`) résultat de chkrootkit (`chkrootkit.txt`) et nouveaux changements de fichiers selon AIDE (`integrity.txt`, avec `system-hardening.sh` 1.30) de chaque machine |
 | `archives/` | rapports, journaux bruts des `LOG_DAYS` derniers jours, preuves d'injection SQL |
 | `collection.txt` | ce que `collect-all-advise.sh` a affiché |
 

@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.57.20261223.131320"
+readonly SCRIPT_VERSION="1.58.20261223.143704"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1431,6 +1431,11 @@ if [ -r /var/log/chkrootkit/log.today ]; then
       echo "== difference with log.expected of $(date -r /var/log/chkrootkit/log.expected '+%Y-%m-%d %H:%M')"; diff "$d/chk.expected" "$d/chk.today" | head -n 400
     else echo "== no log.expected: chkrootkit sends its whole output every day"; fi
     echo "== log.today of $(date -r /var/log/chkrootkit/log.today '+%Y-%m-%d %H:%M')"; head -n 1000 "$d/chk.today"; } >"$s/chkrootkit.txt" 2>/dev/null
+fi
+# 1.58: the new differences of AIDE, sorted by system-hardening.sh 1.30 of the machine (read-only); an older version has no such option
+p=/opt/rlq-admin-tools/system-hardening.sh
+if [ -r /var/log/aide/aide.log ] && grep -q -e '--integrity-report)' "$p" 2>/dev/null; then
+  NO_COLOR=1 timeout --foreground 300 nice -n 19 bash "$p" --integrity-report </dev/null 2>&1 | sed -n '/^# check=/,$p' >"$s/integrity.txt"
 fi
 { echo "== crontab root"; crontab -l; for f in /etc/crontab /etc/cron.d/*; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done; } 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' \
   | sed -E 's/((password|passwd|pass|secret|token|key)[A-Za-z_]*[= ])[^ ]+/\1********/Ig; s#(://[^:/ ]+:)[^@ ]+@#\1********@#g' >"$s/crontabs.txt"

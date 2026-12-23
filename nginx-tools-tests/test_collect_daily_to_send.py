@@ -149,6 +149,7 @@ class CollectDailyToSend(EnvTest):
         self.assertIn("No change.", self.changes())
         self.env["FAKE_CHKROOTKIT"] += "\nChecking `ls'... INFECTED"
         self.assertIn("== 105-odoo / chkrootkit\n+ Checking `ls'... INFECTED\n", self.changes())
+        self.assertIn(b"integrity.txt", self.dernier()[1]["README.txt"])
         self.assertIn(b"INFECTED", self.dernier()[1]["state/105-odoo/chkrootkit.txt"])
 
     def test_failed_collection_still_gives_a_file(self):

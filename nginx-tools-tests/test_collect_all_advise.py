@@ -353,6 +353,25 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("/opt/x.py", lus["crontabs.txt"])
         self.assertNotIn("abc123", lus["crontabs.txt"])
 
+    def test_instantane_integrity(self):
+        """1.58: integrity.txt, the output of system-hardening.sh --integrity-report from its first data line; nothing with an older version."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        journal, outil = os.path.join(self.d, "aide.log"), os.path.join(self.d, "hardening.sh")
+        script = texte[debut:texte.index("\nSH\n", debut)].replace("/var/log/aide/aide.log", journal).replace("p=/opt/rlq-admin-tools/system-hardening.sh", "p=" + outil)
+        for chemin, contenu in ((journal, "x\n"), (outil, 'echo "system-hardening.sh v1.30"; case "$1" in --integrity-report) echo "# check=2026-12-23T02:00:00 to_check=1"; echo "added /etc/x";; esac\n')):
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write(contenu)
+        for version, attendu in (("new", "# check=2026-12-23T02:00:00 to_check=1\nadded /etc/x\n"), ("old", None)):
+            if version == "old":
+                with open(outil, "w", encoding="utf-8") as f:
+                    f.write('echo "unknown option"; exit 2\n')
+            r = subprocess.run(["sh", "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=120, env=dict(self.env, TMPDIR=self.d))
+            with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+                lus = {os.path.basename(m.name): archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+            self.assertEqual(lus.get("integrity.txt"), attendu, version)
+
     def test_instantane_chkrootkit(self):
         """1.57: chkrootkit.txt, the output of the day and its difference; the arguments of a command (chkutmp) are never kept."""
         with open(PROG, encoding="utf-8") as f:

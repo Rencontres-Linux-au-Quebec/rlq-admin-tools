@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.7.20261223.131320"
+readonly SCRIPT_VERSION="1.8.20261223.143704"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -719,7 +719,7 @@ Question à poser avec ce fichier :
   errors/          détail de chaque minuterie qui n'a pas fini avec le code 0
   changes.txt      ce qui a changé depuis le fichier précédent (comptes, ports, pare-feu, SSH, certificats, conteneurs Docker, chkrootkit)
   host/            vue d'ensemble (pve-watch.txt), santé des disques, stockages, configuration de Proxmox
-  state/MACHINE/   pare-feu, ports, comptes, certificats, disques, minuteries (timers.txt) et résultat de chkrootkit (chkrootkit.txt) de chaque machine
+  state/MACHINE/   pare-feu, ports, comptes, certificats, disques, minuteries (timers.txt) résultat de chkrootkit (chkrootkit.txt) et nouveaux changements de fichiers selon AIDE (integrity.txt) de chaque machine
   archives/        rapports (collect-all-advise.*), journaux bruts des $LOG_DAYS derniers jours, preuves SQL
   collection.txt   ce que la collecte a affiché
 
@@ -736,7 +736,7 @@ To read in this order:
   errors/          detail of each timer that did not end with code 0
   changes.txt      what changed since the previous file (accounts, ports, firewall, SSH, certificates, Docker containers, chkrootkit)
   host/            overview (pve-watch.txt), health of the disks, storages, configuration of Proxmox
-  state/MACHINE/   firewall, ports, accounts, certificates, disks, timers (timers.txt) and result of chkrootkit (chkrootkit.txt) of each machine
+  state/MACHINE/   firewall, ports, accounts, certificates, disks, timers (timers.txt) result of chkrootkit (chkrootkit.txt) and new file changes seen by AIDE (integrity.txt) of each machine
   archives/        reports (collect-all-advise.*), raw logs of the last $LOG_DAYS days, SQL evidence
   collection.txt   what the collection displayed
 
