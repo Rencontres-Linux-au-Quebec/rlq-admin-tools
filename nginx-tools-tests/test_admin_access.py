@@ -93,6 +93,70 @@ class Parsing(unittest.TestCase):
         self.assertIsNone(self.m.CONSOLE_PROC_RE.match("grep pct enter 105"))
 
 
+STATUS = """{"MagicDNSSuffix": "x.ts.net", "Self": {"DNSName": "pve.x.ts.net.", "TailscaleIPs": ["100.70.0.1"]}, "Peer": {
+ "a": {"DNSName": "desk-w11.x.ts.net.", "HostName": "DESK", "TailscaleIPs": ["100.111.176.48", "fd7a:115c:a1e0::0:48"]},
+ "b": {"DNSName": "desk-u24.x.ts.net.", "TailscaleIPs": ["100.97.213.61"]},
+ "c": {"DNSName": "nas.other.ts.net.", "TailscaleIPs": ["100.90.0.9"]},
+ "d": {"DNSName": "", "HostName": "ph\\u001b[31mone", "TailscaleIPs": ["100.90.0.10"]}}}"""
+
+
+class TailscaleNames(unittest.TestCase):
+    """1.315 (2026-12-22): the SSH logins of a Tailscale device missing from the white list had no name."""
+
+    def setUp(self):
+        self.m = load()
+        self.d = tempfile.mkdtemp(prefix="test-rlq-ts-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        before = os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", before)
+        os.environ["PATH"] = self.d + ":" + before
+        self.answer(STATUS)
+
+    def answer(self, text, code=0):
+        with open(os.path.join(self.d, "answer"), "w") as f:
+            f.write(text)
+        path = os.path.join(self.d, "tailscale")
+        with open(path, "w") as f:
+            f.write(f'#!/bin/bash\necho x >> "{self.d}/calls"\ncat "{self.d}/answer"\nexit {code}\n')
+        os.chmod(path, 0o755)
+
+    def calls(self):
+        with open(os.path.join(self.d, "calls")) as f:
+            return len(f.readlines())
+
+    def test_names_of_the_devices(self):
+        names = self.m.TailscaleNames()
+        self.assertEqual(names("100.111.176.48"), "desk-w11")
+        self.assertEqual(names("::ffff:100.111.176.48"), "desk-w11")
+        self.assertEqual(names("fd7a:115c:a1e0::48"), "desk-w11")
+        self.assertEqual(names("100.90.0.9"), "nas.other.ts.net")                    # another network: full name
+        self.assertEqual(names("100.90.0.10"), "ph31mone")                           # no control character from the network
+        self.assertEqual([names(ip) for ip in ("100.90.0.77", "11.0.0.9", "not-an-ip")], ["", "", ""])
+        self.assertEqual(self.calls(), 1)                                              # kept in memory
+
+    def test_new_device_and_stopped_tailscale(self):
+        names = self.m.TailscaleNames()
+        self.assertEqual(names("100.90.0.77"), "")
+        self.answer(STATUS.replace("100.90.0.9", "100.90.0.77"))
+        names.read_at -= names.RETRY + 1
+        self.assertEqual(names("100.90.0.77"), "nas.other.ts.net")
+        self.answer("failed to connect", 1)
+        names.read_at -= names.REFRESH + 1
+        self.assertEqual(names("100.90.0.77"), "nas.other.ts.net")                   # the known names stay
+        self.assertEqual(self.m.TailscaleNames()("100.90.0.77"), "")
+
+    def test_name_shown_once_and_no_trust(self):
+        names = self.m.TailscaleNames()
+        label = {"100.97.213.61": "Alice (Tailscale : DESK-U24)", "100.90.0.9": "Alice"}.get
+        self.assertEqual(self.m.name_of("100.97.213.61", label, names), "Alice (Tailscale : DESK-U24)")
+        self.assertEqual(self.m.name_of("100.90.0.9", label, names), "Alice - nas.other.ts.net")
+        self.assertEqual(self.m.name_of("100.111.176.48", label, names), "desk-w11")
+        event = self.m.parse_journal(SSH.splitlines()[0], str, names=lambda ip: "desk")
+        self.assertTrue(event[2].endswith("Tailscale VPN          desk"), event[2])
+        outside = next(x for x in SSH.splitlines() if "11.51.100.20" in x and "Accepted" in x)
+        self.assertEqual(self.m.parse_journal(outside, str, names=lambda ip: "desk")[1], "watch")
+
+
 class HostMode(unittest.TestCase):
     """app-log-live.py on a Proxmox host without application: only the administration access, from the journal and the access log."""
 
@@ -106,7 +170,7 @@ class HostMode(unittest.TestCase):
         with open(os.path.join(self.d, "access.log"), "w") as f:
             f.write(ACCESS)
         for name, body in (("journalctl", f'cat "{self.d}/journal.txt"\n'), ("ps", "exit 0\n"), ("hostname", "echo 10.0.0.2\n"),
-                           ("systemctl", "exit 1\n")):
+                           ("systemctl", "exit 1\n"), ("tailscale", f"cat <<'JSON'\n{STATUS}\nJSON\n")):
             path = os.path.join(self.bin, name)
             with open(path, "w") as f:
                 f.write("#!/bin/bash\n" + body)
@@ -121,7 +185,7 @@ class HostMode(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         self.assertIn("administration access (SSH, web interface on port 8006, consoles on the containers and VMs)", out)
         self.assertIn("ADMIN SSH login bob 11.51.100.20 password Internet, outside the VPN", flat)
-        self.assertIn("ADMIN Web login root@pam 100.111.176.48 Tailscale VPN", flat)            # the access log is written: logins with the address
+        self.assertIn("ADMIN Web login root@pam 100.111.176.48 Tailscale VPN desk-w11", flat)            # the access log is written: logins with the address
         self.assertIn("ADMIN Console opened root@pam guest 105 noVNC web interface", flat)
         self.assertNotIn("ADMIN Web login root@pam ADMIN", flat)
         lines = [x for x in out.splitlines() if "ADMIN" in x]

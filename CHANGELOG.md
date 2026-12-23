@@ -3555,6 +3555,15 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.315.20261222.211726 - Name of the Tailscale devices in the administration access
+- Title: the name of each Tailscale device is shown next to its address, even when it is not in the white list.
+- Reason: request of 2026-12-22: on proxmox1, the SSH logins of 100.111.176.48 had no name, while `tailscale status` gives mab-r7-5800-w11.
+- Changes: apps/_admin_access.py: `TailscaleNames` (new, reads `tailscale status --json`), `name_of`, `parse_journal`, `parse_access` and `AdminWatcher` take the names; app-log-live.py: `start_admin_watcher`, `admin_only`. Documentation doc/fr and doc/en 07-app-log-live.md, nginx-tools-tests/test_admin_access.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: the name of the white list comes first, and the Tailscale name is added only when it is not already in it; without Tailscale, nothing changes; read at most every 10 minutes (1 minute for a new address), 5 seconds at most; plain characters only; a name gives no trust to the address; left out when the names are anonymized.
+- Checks: test_admin_access.py (new tests), test_i18n.py. Not run with a real Tailscale.
+- Action required: none.
+
 ### 1.314.20261222.150649 - Inactive firewall: advice for the firewall of this server
 - Title: inactive firewall: advice for the firewall of this server.
 - Reason: request of 2026-12-22: ufw is for BigBlueButton only, Odoo uses iptables; the programs must remember it.

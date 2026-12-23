@@ -18,6 +18,7 @@
 Events are put in a queue as (epoch, level, text); level is "ok", "watch" (outside the VPN, refused login) or "info".
 Sources are English; the caller gives its translation function."""
 import ipaddress
+import json
 import os
 import queue
 import re
@@ -89,9 +90,53 @@ def journal_epoch(line):
         return None
 
 
-def name_of(ip, label):
-    """Name of the address in the white list or the places file ("Martial (Bell)"), "" if none."""
-    return label(ip) if label else ""
+class TailscaleNames:
+    """1.315: DNS names of the devices of the Tailscale network, read from "tailscale status --json" and kept in memory: read again after REFRESH
+    seconds, or after RETRY seconds for an address not known yet (a new device). Only a name to display: it gives no trust to the address."""
+    REFRESH, RETRY = 600, 60
+
+    def __init__(self):
+        self.names, self.read_at, self.lock = {}, None, threading.Lock()
+
+    def __call__(self, ip):
+        if network(ip) != "vpn":
+            return ""
+        key = str(ipaddress.ip_address(ip.removeprefix("::ffff:")))
+        with self.lock:
+            age = None if self.read_at is None else time.monotonic() - self.read_at
+            if age is None or age > self.REFRESH or (key not in self.names and age > self.RETRY):
+                self.names = self.read() or self.names                 # tailscale stopped: the names already known stay
+                self.read_at = time.monotonic()
+            return self.names.get(key, "")
+
+    @staticmethod
+    def read():
+        """{address: name}; {} without Tailscale. The short name, as in "tailscale status"; the full one for a device of another network."""
+        try:
+            out = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL).stdout
+            status = json.loads(out)
+            suffix = "." + str(status.get("MagicDNSSuffix") or "").strip(".")
+            found = {}
+            for device in [status.get("Self") or {}, *(status.get("Peer") or {}).values()]:
+                name = str(device.get("DNSName") or "").rstrip(".")
+                if len(suffix) > 1 and name.endswith(suffix):
+                    name = name[:-len(suffix)]
+                name = re.sub(r"[^A-Za-z0-9.-]", "", name or str(device.get("HostName") or ""))[:80]     # chosen by the device: plain characters only
+                for address in device.get("TailscaleIPs") or []:
+                    if name:
+                        found[str(ipaddress.ip_address(address))] = name
+            return found
+        except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError, TypeError):
+            return {}
+
+
+def name_of(ip, label, names=None):
+    """Name of the address in the white list or the places file ("Martial (Bell)"), then its Tailscale name when the first one does not hold it."""
+    known = (label(ip) if label else "") or ""
+    device = (names(ip) if names else "") or ""
+    if device and device.lower() in known.lower():
+        device = ""
+    return " - ".join(x for x in (known, device) if x)
 
 
 COLUMNS = (22, 12, 16, 13, 21)                    # widths: action, account, address or guest, method, network; the name comes last (free width)
@@ -113,10 +158,10 @@ def level_of(kind, ip, label):
     return "watch" if kind == "internet" and not (label and label(ip)) else "ok"
 
 
-def parse_journal(line, tr, own=(), pve_logins=True, label=None):
+def parse_journal(line, tr, own=(), pve_logins=True, label=None, names=None):
     """(epoch, level, text) for a line of sshd, pvedaemon or pveproxy that is an administration access; None otherwise.
     pve_logins: also the successful logins of the journal (when the access log of pveproxy, which has the address, is not written).
-    label(ip): name of the address in the white list or the places file ("" if none)."""
+    label(ip): name of the address in the white list or the places file ("" if none); names(ip): its Tailscale name."""
     epoch = journal_epoch(line)
     if epoch is None:
         return None
@@ -125,15 +170,15 @@ def parse_journal(line, tr, own=(), pve_logins=True, label=None):
         method, user, ip = m.groups()
         kind = network(ip, own)
         how = tr("key") if method == "publickey" else tr("password") if method in ("password", "keyboard-interactive/pam") else method
-        return epoch, level_of(kind, ip, label), columns(tr("SSH login"), user, ip, how, network_name(kind, tr), name_of(ip, label))
+        return epoch, level_of(kind, ip, label), columns(tr("SSH login"), user, ip, how, network_name(kind, tr), name_of(ip, label, names))
     m = SSH_CLOSE_RE.search(line)
     if m:
         user, ip = m.groups()
-        return epoch, "info", columns(tr("SSH logout"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label))
+        return epoch, "info", columns(tr("SSH logout"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label, names))
     m = PVE_FAIL_RE.search(line)
     if m:
         ip, user = m.group(1).removeprefix("::ffff:"), m.group(2)
-        return epoch, "watch", columns(tr("Web login REFUSED"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label))
+        return epoch, "watch", columns(tr("Web login REFUSED"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label, names))
     m = PVE_OK_RE.search(line)
     if m and pve_logins:
         return epoch, "ok", columns(tr("Web login"), m.group(2))
@@ -145,7 +190,7 @@ def parse_journal(line, tr, own=(), pve_logins=True, label=None):
     return None
 
 
-def parse_access(line, tr, own=(), label=None):
+def parse_access(line, tr, own=(), label=None, names=None):
     """(epoch, level, text) for a login to the web interface of Proxmox (POST /api2/json/access/ticket) in the access log of pveproxy."""
     m = ACCESS_RE.match(line)
     if not m:
@@ -154,8 +199,8 @@ def parse_access(line, tr, own=(), label=None):
     epoch = time.mktime((int(year), int(month), int(day), int(hour), int(minute), int(second), 0, 0, -1))
     kind = network(ip, own)
     if status == "200":
-        return epoch, level_of(kind, ip, label), columns(tr("Web login"), "" if user == "-" else user, ip, "", network_name(kind, tr), name_of(ip, label))
-    return epoch, "watch", columns(tr("Web login REFUSED"), "" if user == "-" else user, ip, f"HTTP {status}", network_name(kind, tr), name_of(ip, label))
+        return epoch, level_of(kind, ip, label), columns(tr("Web login"), "" if user == "-" else user, ip, "", network_name(kind, tr), name_of(ip, label, names))
+    return epoch, "watch", columns(tr("Web login REFUSED"), "" if user == "-" else user, ip, f"HTTP {status}", network_name(kind, tr), name_of(ip, label, names))
 
 
 def guest_kind(vmid, tr):
@@ -190,8 +235,9 @@ class AdminWatcher:
     """Follows the administration access of this machine in background threads; events in self.events (queue of (epoch, level, text)).
     history_hours: the events of the last hours are given first (0: only the new ones)."""
 
-    def __init__(self, tr, history_hours=24, poll=5.0, label=None):
+    def __init__(self, tr, history_hours=24, poll=5.0, label=None, names=None):
         self.tr, self.history_hours, self.poll, self.label = tr, history_hours, poll, label
+        self.names = names
         self.events = queue.Queue(maxsize=2000)
         self.own = own_addresses()
         self.procs, self.stopping = [], threading.Event()
@@ -214,7 +260,7 @@ class AdminWatcher:
         identifiers = ["sshd", "sshd-session"] + (["pvedaemon", "pveproxy"] if self.pve else [])
         cmd = ["journalctl", "-f", "-q", "--no-pager", "-o", "short-iso"] + (["--since", f"-{self.history_hours}h"] if self.history_hours else ["-n", "0"]) \
             + [f"SYSLOG_IDENTIFIER={i}" for i in identifiers]
-        self._follow(cmd, lambda line: parse_journal(line, self.tr, self.own, pve_logins=not self.access_log, label=self.label))
+        self._follow(cmd, lambda line: parse_journal(line, self.tr, self.own, pve_logins=not self.access_log, label=self.label, names=self.names))
         if self.access_log:
             self._follow(["tail", "-n", "2000" if self.history_hours else "0", "-F", PVE_ACCESS_LOG], lambda line: self._access(line))
         if self.pve:
@@ -222,7 +268,7 @@ class AdminWatcher:
         return self
 
     def _access(self, line):
-        event = parse_access(line, self.tr, self.own, self.label)
+        event = parse_access(line, self.tr, self.own, self.label, self.names)
         if event and self.history_hours and event[0] < time.time() - self.history_hours * 3600:
             return None
         return event

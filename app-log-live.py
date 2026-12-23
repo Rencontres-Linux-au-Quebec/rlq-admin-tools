@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.314.20261222.150649"
+__version__ = "1.315.20261222.211726"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -12898,17 +12898,19 @@ def main():
     if STARTUP_LINES is not None:                               # 1.160: end of the capture; no pointer line (the "Keys:" line names the ? key)
         STARTUP_INFO[:] = STARTUP_LINES
         STARTUP_LINES = None
-    options["admin"] = start_admin_watcher(resolver.lists) if not args.no_follow else None
+    options["admin"] = start_admin_watcher(resolver.lists, hidden=lambda: output.anonymize is not None) if not args.no_follow else None
     return follow(cmd, people, resolver, options, output)
 
 
-def start_admin_watcher(lists, history_hours=24):
-    """1.307: background follower of the administration access (apps/_admin_access.py); None if the component is missing."""
+def start_admin_watcher(lists, history_hours=24, hidden=lambda: False):
+    """1.307: background follower of the administration access (apps/_admin_access.py); None if the component is missing.
+    1.315: hidden() is true while the names are anonymized: the Tailscale names of the devices are then left out."""
     module = load_module("_admin_access")
     if module is None:
         return None
     label = (lambda ip: lists.etiquette(ip) if lists is not None else "")
-    watcher = module.AdminWatcher(TR, history_hours=history_hours, label=label).start()
+    devices = module.TailscaleNames()
+    watcher = module.AdminWatcher(TR, history_hours=history_hours, label=label, names=lambda ip: "" if hidden() else devices(ip)).start()
     atexit.register(watcher.stop)
     eprint(TR("Administration access in the stream (ADMIN): SSH logins of this machine{pve}, the last {hours} h first").format(
         hours=history_hours, pve=TR(", logins to the Proxmox web interface and consoles on the containers and VMs") if watcher.pve else ""))
@@ -12925,7 +12927,7 @@ def admin_only(args):
     lists = read_lists()
     label = (lambda ip: lists.etiquette(ip) if lists is not None else "")
     hours = 24 if args.lines else 0
-    watcher = module.AdminWatcher(TR, history_hours=hours, label=label).start()
+    watcher = module.AdminWatcher(TR, history_hours=hours, label=label, names=module.TailscaleNames()).start()
     atexit.register(watcher.stop)
     print(color_code(STYLES["title"], TR("Proxmox host {host}: administration access (SSH, web interface on port 8006, consoles on the containers and VMs); "
                                          "the last {hours} h first. Ctrl-C: quit").format(host=host_name(), hours=hours)), flush=True)
