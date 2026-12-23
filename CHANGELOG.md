@@ -13321,6 +13321,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.195.20261223.073528 - --unban-check: one question per address before a ban
+
+- Title: the suspects with the verdict BANNIR are proposed one by one, no longer all in one question.
+- Reason for the request: --unban-check on YunoHost (2026-12-23) asked to ban 29 addresses at once; the administrator wants to decide for each one.
+- Changes: enqueter_suspectes(): for each address, its rank, score and complete reasons, then "Bannir IP maintenant ? [o/N]"; final count of the addresses banned, left and failed. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: Enter = no; Ctrl-C stops the questions, the addresses already banned stay banned and the next ones are not touched; each ban still goes through --ban (white list, evidence, score).
+- Checks performed: new test in a real terminal (no, yes, Ctrl-C, next address never asked); see the pull request.
+- Action required from the user: none, apart from the update of the suite on the servers.
+
 ### 2.194.20261223.064530 - The maintenance page is neither a file served nor an error of the visitor
 
 - Title: the answers given while Odoo was stopped (us=502, 503 or 504) no longer count as sensitive files served, nor as errors of the visitor.

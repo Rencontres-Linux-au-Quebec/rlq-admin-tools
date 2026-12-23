@@ -2087,6 +2087,24 @@ msgstr "No investigation. Later: nginx-log-audit.sh "
 msgid " (--unban-check, section 3) : score "
 msgstr " (--unban-check, section 3): score "
 
+msgid "Une question par adresse ; Entrée = non ; Ctrl-C = arrêter ici, sans toucher aux adresses suivantes."
+msgstr "One question per address; Enter = no; Ctrl-C = stop here, the next addresses are not touched."
+
+msgid "  Bannir "
+msgstr "  Ban "
+
+msgid "  Arrêt demandé : adresses restantes non bannies."
+msgstr "  Stopped: the remaining addresses are not banned."
+
+msgid "Bannissement de "
+msgstr "Ban of "
+
+msgid " ; laissées : "
+msgstr " ; left: "
+
+msgid " ; échecs : "
+msgstr " ; failures: "
+
 msgid "Détail d'une adresse : nginx-log-audit.sh --investigate IP"
 msgstr "Detail of an address: nginx-log-audit.sh --investigate IP"
 
