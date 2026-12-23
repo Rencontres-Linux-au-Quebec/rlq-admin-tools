@@ -4325,3 +4325,15 @@ msgstr "/nginx-log-audit-firewall.lock): given up."
 
 msgid " : déjà banni par une autre jail pendant l'enquête. Rien à faire."
 msgstr ": already banned by another jail during the investigation. Nothing to do."
+
+msgid "Lecture unique des journaux pour "
+msgstr "Reading the logs once for "
+
+msgid "Journaux lus une fois par nginx-log-scan : "
+msgstr "Logs read once by nginx-log-scan: "
+
+msgid " fichiers"
+msgstr " files"
+
+msgid "nginx-log-scan en échec : lecture par awk, plus lente ("
+msgstr "nginx-log-scan failed: logs read by awk, slower ("

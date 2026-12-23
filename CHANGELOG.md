@@ -38,6 +38,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.198.20261223.143530 - Tests of apps/nginx-log-scan (nginx-log-audit.sh 2.196)
+
+- Title: new module test_nginx_log_scan.py; test_unban_check_lot.py follows journal_rotations().
+- Reason for the request: investigations of addresses too slow (2026-12-23).
+- Changes: nginx-tools-tests/test_nginx_log_scan.py, nginx-tools-tests/test_unban_check_lot.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: on another processor than x86_64, the tests of the executable are skipped (awk is used there).
+- Checks performed: see nginx-log-audit.sh 2.196.
+- Action required from the user: none.
+
 ### 1.197.20261223.091918 - new program db-anonymize.py and its tests
 
 - Title: new program db-anonymize.py and its tests.
@@ -13395,6 +13405,23 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.196.20261223.143530 - The logs are read once, by a Rust component, for an investigation or a ban
+
+- Title: --investigate, --ban, --unban-check and --unban-recommended read the logs in one pass, several files at the same time, with apps/nginx-log-scan (Rust).
+- Reason for the request: --unban-check on BigBlueButton (2026-12-23) took far too long; the process list showed awk at 99% on 6 months of logs for each address banned.
+- Changes:
+  - new component apps/nginx-log-scan (src/main.rs, no dependency; build.sh; static executable bin/nginx-log-scan-x86_64). It extracts the lines of the addresses, the counts of their /24 blocks and the activity of the site in their period. The rules, the score, the verdict and the bans stay in nginx-log-audit.sh;
+  - lot_preparer(): uses it through lot_scan(); the reading by awk moves to lot_lire_awk(); new functions scan_programme(), scan_plan(), scan_chrono(), lot_travaux(), lot_indices_ecrire(), journal_rotations(), journaux_site_lister(), journaux_erreurs(), chrono_cle(), lot_frais();
+  - --investigate with one address: one read of the logs, four before;
+  - --ban: the investigation runs first and leaves its extracts, read by the evidence (six reads of the logs before); the display order does not change;
+  - --unban-check, bans of the suspects of section 3: at the first "yes", one read for this address and the next ones;
+  - variable NGINX_TOOLS_LOG_SCAN: path of the executable, or "off" for awk; NGINX_TOOLS_JOBS also sets the number of files read at the same time (4 at most by default);
+  - files: nginx-log-audit.sh, apps/nginx-log-scan/, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_scan.py, test_unban_check_lot.py.
+- Bugs fixed: symptom: --ban on BigBlueButton or YunoHost read the journal of Odoo and displayed "Échecs de connexion à Odoo". Diagnosis: --ban runs before the profile of the application is loaded. Fix: the name of the application is read first, as --evidence does since 2.184.
+- Safeguards and edge cases: other processor, missing executable or failure: awk reads the logs, slower, same result; the shared read is used by --ban only for its own addresses and for 10 minutes at most, otherwise the logs are read again; white list, evidence, score and trace of the gate unchanged; archives given to xzcat and zcat on their standard input; damaged archive read as far as possible; private temporary folder (mode 700), removed at the end.
+- Checks performed: 2.7 million synthetic lines, 180 days, archives .xz and .gz, 2 processors: --investigate 48 s -> 6.3 s, --ban 60 s -> 6.8 s; output identical to 2.195, version line apart, for 6 addresses one by one (IPv4, IPv6), and for a batch of 7 on 80 days of logs (22 s -> 5.7 s); new tests: extracts and reports identical with Rust and awk, each archive read once by --ban, fallback, executable built from the sources of the repository; ShellCheck and clippy. Modules of the suite that concern this program: passed; run-all.sh complete: not run.
+- Action required from the user: none, apart from the update of the suite on the servers. Nothing to install: Rust is needed only to rebuild the executable.
 
 ### 2.195.20261223.073528 - --unban-check: one question per address before a ban
 

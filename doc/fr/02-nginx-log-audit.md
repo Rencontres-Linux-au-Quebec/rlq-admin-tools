@@ -62,6 +62,8 @@ Verdicts de `--investigate` :
 
 La durée d'un bannissement dépend de la **provenance** de l'adresse : hébergeur ou nuage 30 jours, fournisseur d'accès 90 jours, inconnue 365 jours, sortie de VPN, de Tor ou d'un relais 7 jours (adresse partagée par plusieurs personnes). Ces valeurs se règlent avec `--ban-days-hosting`, `--ban-days-isp`, `--ban-days-other` et `--ban-days-vpn` (0 = sans expiration). Dans un terminal, sans `--ban-days` ni `--yes`, `--ban IP` demande le nombre de jours après la confirmation et propose la valeur par défaut de la provenance (Entrée l'accepte).
 
+**Vitesse (2.196).** `--investigate`, `--ban`, `--unban-check` et `--unban-recommended` lisent chaque journal une seule fois, plusieurs fichiers en même temps, avec `apps/nginx-log-scan` (Rust, exécutable statique pour x86_64, rien à installer). Il ne fait qu'extraire des lignes et des comptes : le score et le verdict restent dans `nginx-log-audit.sh`. Sur un autre processeur, ou s'il échoue, `awk` lit les journaux : plus lent, même résultat. `NGINX_TOOLS_JOBS=N` : fichiers lus en même temps (défaut : le nombre de processeurs, 4 au plus). `NGINX_TOOLS_LOG_SCAN=off` : toujours `awk`. Recompiler après un changement des sources : `apps/nginx-log-scan/build.sh` (exige `cargo` et `gcc`).
+
 ## Options avancées (root ou rôle sudo)
 
 > **Rôle `rlq-ban`** : `sudo rlq-role-run.sh ban IP RAISON`, `sudo rlq-role-run.sh unban IP RAISON`, `sudo rlq-role-run.sh investigate IP`, `sudo rlq-role-run.sh ban-history`. Sans ce rôle : root.
