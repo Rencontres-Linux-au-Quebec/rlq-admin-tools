@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.200.20261224.114810"
+readonly SCRIPT_VERSION="2.201.20261224.115735"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -250,6 +250,8 @@ DO_UNBAN_CDN=0           # --unban-cdn: lift the bans of Cloudflare addresses (p
 DO_REPAIR_BANS=0         # 2.175 --repair-bans: do the bans really block? (order of the ufw rules, bans of fail2ban without a firewall rule)
 DO_UNBAN_EXPIRED=0       # 2.73 --unban-expired: lift the manual bans whose expiry date has passed
 BAN_DAYS=""              # 2.73 --ban-days N: duration of THIS ban (any origin); empty = by origin (below)
+BAN_UNTIL=""             # 2.201 --ban-until "YYYY-MM-DD HH:MM": exact expiry of a shared ban
+SHARED_EVIDENCE=""       # 2.201 --shared-evidence SERVER:N/7: ban decided by the gate of another server (pve-ban-sync.py)
 BAN_DAYS_HOSTING=30      # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING); 2.129: 30 days (was 365)
 BAN_DAYS_ISP=90          # 2.73 access provider: addresses reassigned to other customers more often (BAN_DAYS_ISP)
 BAN_DAYS_OTHER=365       # 2.73 origin unknown (BAN_DAYS_OTHER)
@@ -392,6 +394,8 @@ while [[ $# -gt 0 ]]; do
         --unban-expired) DO_UNBAN_EXPIRED=1; shift ;;
         --repair-bans) DO_REPAIR_BANS=1; shift ;;
         --ban-days) BAN_DAYS="${2:-}"; shift 2 ;;
+        --ban-until) BAN_UNTIL="${2:-}"; shift 2 ;;
+        --shared-evidence) SHARED_EVIDENCE="${2:-}"; shift 2 ;;
         --ban-days-hosting) BAN_DAYS_HOSTING="${2:-}"; shift 2 ;;
         --ban-days-isp) BAN_DAYS_ISP="${2:-}"; shift 2 ;;
         --ban-days-other) BAN_DAYS_OTHER="${2:-}"; shift 2 ;;
@@ -455,6 +459,7 @@ Options (par ordre alphabétique) :
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
   --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
+  --ban-until DATE             avec --shared-evidence : échéance exacte du bannissement (AAAA-MM-JJ HH:MM)
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
@@ -498,6 +503,7 @@ Options (par ordre alphabétique) :
   --scan-coordination          scan de tous les journaux : outil de script commun à plusieurs adresses dans une même fenêtre de temps (aucun bannissement)
   --scan-http429               scan de tous les journaux : adresses avec beaucoup de 429 ou de combinaisons de filtres, puis enquête complète (sans bannissement ni question)
   --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
+  --shared-evidence SRV:N/7    avec --ban et --yes : preuve établie sur un autre serveur (pve-ban-sync.py) ; liste blanche et CDN vérifiés ici
   --sort                       avec --table : tri par score, date, ip ou verdict (défaut : score)
   --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
   --table                      tableau des résultats par adresse IP (base SQLite : aucune enquête, aucun journal lu)
@@ -614,6 +620,22 @@ done
 if [[ -n "$BAN_DAYS" && -z "$BAN_IP" ]]; then
     echo "ERREUR: --ban-days s'utilise avec --ban IP (durée de ce bannissement)." >&2
     exit 1
+fi
+# 2.201: a shared ban. The score was reached on ANOTHER server, so no investigation runs here (the logs of this server know nothing of the
+# address); everything else is checked here: format, threshold, expiry, protected addresses, CDN.
+if [[ -n "$SHARED_EVIDENCE$BAN_UNTIL" ]]; then
+    if [[ -z "$BAN_IP" || -z "$SHARED_EVIDENCE" || "$ASSUME_YES" != "1" ]]; then
+        echo "ERREUR: --shared-evidence s'utilise avec --ban IP --yes, et --ban-until avec --shared-evidence." >&2
+        exit 1
+    fi
+    if ! [[ "$SHARED_EVIDENCE" =~ ^[A-Za-z0-9._-]+:[0-9]/7$ ]]; then
+        echo "ERREUR: --shared-evidence attend SERVEUR:N/7 (reçu: '$SHARED_EVIDENCE')" >&2
+        exit 1
+    fi
+    if [[ -n "$BAN_UNTIL" ]] && ! { [[ "$BAN_UNTIL" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]] && date -d "$BAN_UNTIL" >/dev/null 2>&1; }; then
+        echo "ERREUR: --ban-until attend une date AAAA-MM-JJ HH:MM (reçu: '$BAN_UNTIL')" >&2
+        exit 1
+    fi
 fi
 # 2.78: --investigate with several addresses: each one is investigated in turn (same program, --no-prompt), then a summary table gives the verdict
 # of each and the commands to run. No ban question in this mode: the commands are shown.
@@ -1224,10 +1246,13 @@ cache_enquete() {
 # accepted or refused, without e-mail. Never an error.
 GATE_REFUSALS_LOG="$(dirname "$BAN_LOG")/gate-refusals.tsv"
 note_gate_refusal() {
-    [[ "${BAN_REASON:-}" == fail2ban\ * ]] || return 0
+    local demandeur
+    if [[ -n "$SHARED_EVIDENCE" ]]; then demandeur="partage ${SHARED_EVIDENCE%%:*}"      # 2.201
+    elif [[ "${BAN_REASON:-}" == fail2ban\ * ]]; then demandeur="${BAN_REASON#fail2ban }"
+    else return 0; fi
     GATE_NOTED=1
     mkdir -p "$(dirname "$GATE_REFUSALS_LOG")" 2>/dev/null || return 0
-    printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$(nettoyer_texte "${BAN_REASON#fail2ban }")" "$1" "$(nettoyer_texte "$2")" \
+    printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$(nettoyer_texte "$demandeur")" "$1" "$(nettoyer_texte "$2")" \
         >> "$GATE_REFUSALS_LOG" 2>/dev/null || true
 }
 
@@ -1399,6 +1424,15 @@ list_manual_bans() {
         ufw_bans_ips
     } | sort -V -u
 }
+
+# 2.201: a ban received from another server has no evidence in the logs of this one: the reviews (--unban-check, --unban-recommended) would
+# always propose to lift it. They leave it out; it is lifted on its server of origin, by its expiry, or by --unban.
+PARTAGE_MARQUE="partagé : établi sur"
+bans_partages() {
+    [[ -r "$BAN_LOG" ]] || return 0
+    awk -F'\t' -v m="$PARTAGE_MARQUE" '$2 == "banni" { p[$3] = (index($4, m) == 1) } $2 == "leve" { p[$3] = 0 } END { for (i in p) if (p[i]) print i }' "$BAN_LOG" 2>/dev/null || true
+}
+list_manual_bans_locaux() { list_manual_bans | grep -vxF -f <(bans_partages) || true; }
 
 # Preuves rassemblees pour une IP avant un bannissement (2.5) : identite DNS (PTR, confirmation, scanners declares),
 # historique fail2ban (fail2ban.log et rotations), requetes au capteur catch-all et au site (rotations comprises), journal
@@ -2322,6 +2356,24 @@ if [[ -n "$BAN_IP" ]]; then
         exit 1
     fi
 
+    if [[ -n "$SHARED_EVIDENCE" ]]; then
+        # 2.201: ban decided on another server. Never an exception: a protected address, a CDN node or a score below the threshold is refused.
+        partage_score="${SHARED_EVIDENCE##*:}"; partage_score="${partage_score%/7}"; partage_refus=""
+        provenance_ip "$BAN_IP"
+        if [[ -n "$BAN_PROTECTED_WARNING" ]]; then partage_refus="adresse protégée : $BAN_PROTECTED_WARNING"
+        elif (( partage_score < BAN_THRESHOLD )); then partage_refus="score partagé $partage_score/7 sous $BAN_THRESHOLD/7"
+        elif adresse_cdn "$BAN_IP" || [[ "${RESEAU_LABEL,,} ${PROV_TEXTE,,}" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn) ]]; then partage_refus="adresse d'un CDN : plusieurs visiteurs derrière elle"
+        elif [[ -n "$BAN_UNTIL" && ! "$BAN_UNTIL" > "$(date '+%Y-%m-%d %H:%M')" ]]; then partage_refus="échéance déjà passée ($BAN_UNTIL)"
+        fi
+        if [[ -n "$partage_refus" ]]; then
+            echo "${C_RED}REFUSÉ : $BAN_IP : $partage_refus.${C_RESET}" >&2
+            note_gate_refusal "$BAN_IP" "$partage_refus"
+            exit 1
+        fi
+        BAN_REASON="$PARTAGE_MARQUE ${SHARED_EVIDENCE%%:*}, score $partage_score/7${BAN_REASON:+ ; $BAN_REASON}"
+        PREUVES_VERDICT="justifie"; BAN_OVERRIDE=0
+        echo "Preuve établie sur ${SHARED_EVIDENCE%%:*} : score $partage_score/7 (aucune enquête ici : cette adresse peut être inconnue de ce serveur)."
+    else
     echo
     # Preuves de TOUTES les sources avant la confirmation (demande interactive seulement : avec --yes, l'appel vient
     # of a question that already presented the IPs - and the DNS queries would slow down a group ban).
@@ -2414,13 +2466,17 @@ if [[ -n "$BAN_IP" ]]; then
         if [[ "$confirmation_exception" != "BANNIR" ]]; then echo "Annulé : aucune adresse bannie."; exit 0; fi
         BAN_OVERRIDE=1
     fi
+    fi   # 2.201: end of the investigation, not made for a shared ban
     # 2.73: the duration depends on the origin of the address (an address changes hands); the expiry is written in bans.tsv.
     provenance_ip "$BAN_IP"
     BAN_JOURS=$(duree_ban_jours "$PROV_TYPE")
     BAN_ECHEANCE=$(echeance_calcul "$(date '+%Y-%m-%d %H:%M')" "$BAN_JOURS")
+    if [[ -n "$SHARED_EVIDENCE" && -n "$BAN_UNTIL" ]]; then BAN_ECHEANCE="$BAN_UNTIL"; fi
     echo "Ceci va bloquer TOUT le trafic depuis $BAN_IP au niveau du pare-feu (toutes routes, tous ports gérés"
     if [[ "$BAN_ECHEANCE" == "jamais" ]]; then
         echo "par ce pare-feu), immédiatement et sans expiration ($(cle_duree "$PROV_TYPE")=0) — jusqu'à un --unban explicite."
+    elif [[ -n "$BAN_UNTIL" ]]; then
+        echo "par ce pare-feu), immédiatement, jusqu'au $BAN_ECHEANCE (échéance d'origine) ou un --unban explicite."
     else
         echo "par ce pare-feu), immédiatement, jusqu'au $BAN_ECHEANCE ($BAN_JOURS jours, $(cle_duree "$PROV_TYPE")) ou un --unban explicite."
     fi
@@ -4657,7 +4713,7 @@ if [[ "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
             done
         done
     fi
-    mapfile -t MANUAL_BANS < <(list_manual_bans)
+    mapfile -t MANUAL_BANS < <(list_manual_bans_locaux)
     for m in "${MANUAL_BANS[@]}"; do
         [[ -n "$m" && -z "${BAN_SOURCE[$m]:-}" ]] && BAN_SOURCE["$m"]="pare-feu"
     done
@@ -5970,7 +6026,7 @@ if [[ "$DO_UNBAN_CHECK" == "1" ]]; then
     echo "=============================================================="
     echo " RÉÉVALUATION DES BANNISSEMENTS MANUELS ($ENV — tout l'historique, rotations et .gz compris)"
     echo "=============================================================="
-    mapfile -t BANS < <(list_manual_bans)
+    mapfile -t BANS < <(list_manual_bans_locaux)
     if (( ${#BANS[@]} == 0 )); then
         echo "${C_GREEN}Aucun bannissement manuel en place (iptables INPUT « -s IP -j DROP », ufw « deny from »).${C_RESET}"
         revue_controles

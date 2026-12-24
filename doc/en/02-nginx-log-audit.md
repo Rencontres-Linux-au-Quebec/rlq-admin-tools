@@ -105,6 +105,10 @@ A firewall ban is no longer permanent: an address changes hands over time (a clo
 
 **Speed (2.196).** `--investigate`, `--ban`, `--unban-check` and `--unban-recommended` read each log once, several files at the same time, with `apps/nginx-log-scan` (Rust, static executable for x86_64, nothing to install). It only extracts lines and counts: the score and the verdict stay in `nginx-log-audit.sh`. On another processor, or if it fails, `awk` reads the logs: slower, same result. `NGINX_TOOLS_JOBS=N`: files read at the same time (default: the number of processors, 4 at most). `NGINX_TOOLS_LOG_SCAN=off`: always `awk`. Rebuild after a change of the sources: `apps/nginx-log-scan/build.sh` (needs `cargo` and `gcc`).
 
+### Ban shared between servers
+
+`--ban IP --yes --shared-evidence SERVER:N/7 [--ban-until DATE]` applies here a ban decided on another server (used by `pve-ban-sync.py`). No investigation is made, because the logs of this server do not know the address. The white list, the CDNs, the threshold and the expiry are checked here; a refusal is written in `gate-refusals.tsv`. `--unban-check` and `--unban-recommended` leave these bans out: they are lifted by their expiry, by their server of origin or by `--unban`.
+
 ## Options
 <!-- AIDE:DEBUT -->
 ```text
@@ -127,6 +131,7 @@ Options (in alphabetical order):
   --ban-history                journal of the bans and lifts, manual and automatic (fail2ban): date, time, justification, origin (read-only)
   --ban-sqli                   ban the addresses that sent an SQL injection in the access log (list and confirmation asked, unless --yes)
   --ban-threshold N            number of clues from which a ban is suggested (default: 3)
+  --ban-until DATE             with --shared-evidence: exact expiry of the ban (YYYY-MM-DD HH:MM)
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempt IP from the refusal by User-Agent ONLY (bot_blocker.conf) for --bot-exempt-days days: a verified person (confirmation, unless --yes)
   --bot-exempt-days N          duration of an exemption in days (default: 30; 0: no end); key BOT_EXEMPT_DAYS
@@ -165,6 +170,7 @@ Options (in alphabetical order):
   --reverse                    with --table: reverse the sort order
                                failures, warnings); disables colours and interactive questions
   --script-sweep N             distinct script files (.php, .asp, .jsp, .cgi) not served from which the « script sweep » clue is retained (default: 10)
+  --shared-evidence SRV:N/7    with --ban and --yes: evidence established on another server (pve-ban-sync.py); white list and CDN checked here
   --sort                       with --table: sort by score, date, ip or verdict (default: score)
   --stats                      traffic statistics (codes, IPs, User-Agents, visitors' devices)
   --table                      table of the results per IP address (SQLite table: no investigation, no log read)

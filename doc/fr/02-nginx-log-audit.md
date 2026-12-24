@@ -64,6 +64,10 @@ La durée d'un bannissement dépend de la **provenance** de l'adresse : héberge
 
 **Vitesse (2.196).** `--investigate`, `--ban`, `--unban-check` et `--unban-recommended` lisent chaque journal une seule fois, plusieurs fichiers en même temps, avec `apps/nginx-log-scan` (Rust, exécutable statique pour x86_64, rien à installer). Il ne fait qu'extraire des lignes et des comptes : le score et le verdict restent dans `nginx-log-audit.sh`. Sur un autre processeur, ou s'il échoue, `awk` lit les journaux : plus lent, même résultat. `NGINX_TOOLS_JOBS=N` : fichiers lus en même temps (défaut : le nombre de processeurs, 4 au plus). `NGINX_TOOLS_LOG_SCAN=off` : toujours `awk`. Recompiler après un changement des sources : `apps/nginx-log-scan/build.sh` (exige `cargo` et `gcc`).
 
+### Bannissement partagé entre serveurs
+
+`--ban IP --yes --shared-evidence SERVEUR:N/7 [--ban-until DATE]` applique ici un bannissement décidé sur un autre serveur (c'est ce qu'utilise `pve-ban-sync.py`). Aucune enquête n'est faite, car les journaux de ce serveur ne connaissent pas l'adresse. La liste blanche, les CDN, le seuil et l'échéance sont vérifiés ici ; un refus est écrit dans `gate-refusals.tsv`. `--unban-check` et `--unban-recommended` laissent ces bannissements de côté : ils sont levés par leur échéance, par leur serveur d'origine ou par `--unban`.
+
 ## Options avancées (root ou rôle sudo)
 
 > **Rôle `rlq-ban`** : `sudo rlq-role-run.sh ban IP RAISON`, `sudo rlq-role-run.sh unban IP RAISON`, `sudo rlq-role-run.sh investigate IP`, `sudo rlq-role-run.sh ban-history`. Sans ce rôle : root.
@@ -202,6 +206,7 @@ Options (par ordre alphabétique) :
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)
   --ban-sqli                   bannir les adresses ayant envoyé une injection SQL dans le journal d'accès (liste et confirmation demandées, sauf --yes)
   --ban-threshold N            nombre d'indices à partir duquel le bannissement est proposé (défaut : 3)
+  --ban-until DATE             avec --shared-evidence : échéance exacte du bannissement (AAAA-MM-JJ HH:MM)
   --bloc-env-min N             nombre d'adresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut : 3)
   --bot-exempt IP              exempter IP du SEUL refus par User-Agent (bot_blocker.conf) pendant --bot-exempt-days jours : une personne vérifiée (confirmation, sauf --yes)
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
@@ -240,6 +245,7 @@ Options (par ordre alphabétique) :
   --reverse                    avec --table : inverser l'ordre du tri
                                échecs, avertissements) ; désactive couleurs et questions interactives
   --script-sweep N             fichiers de script (.php, .asp, .jsp, .cgi) distincts et non servis à partir desquels l'indice « balayage de scripts » est retenu (défaut : 10)
+  --shared-evidence SRV:N/7    avec --ban et --yes : preuve établie sur un autre serveur (pve-ban-sync.py) ; liste blanche et CDN vérifiés ici
   --sort                       avec --table : tri par score, date, ip ou verdict (défaut : score)
   --stats                      statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
   --table                      tableau des résultats par adresse IP (base SQLite : aucune enquête, aucun journal lu)

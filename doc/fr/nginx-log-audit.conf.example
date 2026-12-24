@@ -67,6 +67,7 @@
 # Les voici, pour mémoire (« nginx-log-audit --help » donne le détail). Elles se donnent sur la ligne de commande, jamais dans ce fichier.
 #   --ban-days N          avec --ban : durée de CE bannissement en jours, quelle que soit la provenance (0 : sans expiration)
 #   --ban-history         journal des bannissements et levées manuels (date, heure, IP, justification, origine), lecture seule
+#   --ban-until DATE      avec --shared-evidence : échéance exacte du bannissement (AAAA-MM-JJ HH:MM)
 #   --bot-exempt IP       exempter IP du seul refus par User-Agent pendant BOT_EXEMPT_DAYS jours (vérifications, puis confirmation sauf --yes)
 #   --cache-hours N       with --unban-check and --unban-recommended: reuse the table result less than N hours old (default: 24; 0: never)
 #   --changelog           affiche le journal des modifications
@@ -93,6 +94,7 @@
 #   --reverse             with --table: reverse the sort order
 #   --scan-coordination   un passage sur tous les journaux : groupes de requêtes d'outils de script (même User-Agent, même fenêtre) venues de plusieurs adresses ; rapport seulement
 #   --scan-http429        scan de tous les journaux : adresses avec beaucoup de 429 ou de combinaisons de filtres, puis enquête complète (sans bannissement ni question)
+#   --shared-evidence SRV:N/7   avec --ban et --yes : preuve établie sur un autre serveur (pve-ban-sync.py)
 #   --sort KEY            with --table: sort by score, date, ip or verdict (default: score)
 #   --stats               statistiques du trafic (codes, IP, User-Agents, appareils des visiteurs)
 #   --table               table of the results per IP address (SQLite table: no investigation, no log read)

@@ -4370,3 +4370,39 @@ msgstr "nginx-log-scan failed: logs read by awk, slower ("
 
 msgid "Lecture unique des journaux pour les adresses refusées par nginx (section 3)"
 msgstr "Reading the logs once for the addresses refused by nginx (section 3)"
+
+msgid "  --ban-until DATE             avec --shared-evidence : échéance exacte du bannissement (AAAA-MM-JJ HH:MM)"
+msgstr "  --ban-until DATE             with --shared-evidence: exact expiry of the ban (YYYY-MM-DD HH:MM)"
+
+msgid "  --shared-evidence SRV:N/7    avec --ban et --yes : preuve établie sur un autre serveur (pve-ban-sync.py) ; liste blanche et CDN vérifiés ici"
+msgstr "  --shared-evidence SRV:N/7    with --ban and --yes: evidence established on another server (pve-ban-sync.py); white list and CDN checked here"
+
+msgid "ERREUR: --shared-evidence s'utilise avec --ban IP --yes, et --ban-until avec --shared-evidence."
+msgstr "ERROR: --shared-evidence goes with --ban IP --yes, and --ban-until with --shared-evidence."
+
+msgid "ERREUR: --shared-evidence attend SERVEUR:N/7 (reçu: '"
+msgstr "ERROR: --shared-evidence expects SERVER:N/7 (received: '"
+
+msgid "ERREUR: --ban-until attend une date AAAA-MM-JJ HH:MM (reçu: '"
+msgstr "ERROR: --ban-until expects a date YYYY-MM-DD HH:MM (received: '"
+
+msgid "Preuve établie sur "
+msgstr "Evidence established on "
+
+msgid "/7 (aucune enquête ici : cette adresse peut être inconnue de ce serveur)."
+msgstr "/7 (no investigation here: this address may be unknown to this server)."
+
+msgid "score partagé "
+msgstr "shared score "
+
+msgid "adresse d'un CDN : plusieurs visiteurs derrière elle"
+msgstr "address of a CDN: many visitors behind it"
+
+msgid "échéance déjà passée ("
+msgstr "expiry already passed ("
+
+msgid "partagé : établi sur"
+msgstr "shared: established on"
+
+msgid " (échéance d'origine) ou un --unban explicite."
+msgstr " (original expiry) or an explicit --unban."
