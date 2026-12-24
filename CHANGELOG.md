@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.201.20261224.120633 - New program pve-ban-sync.py
+
+- Title: bans shared between the servers of a Proxmox host.
+- Reason for the request: 85.11.167.37 scanned two servers one after the other (2026-12-23).
+- Changes: nginx-tools-tests/test_pve_ban_sync.py; the program is in the lists of test_conventions.py, test_config_order.py, test_docs.py and test_i18n.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: see pve-ban-sync.py 1.0.
+- Checks performed: see pve-ban-sync.py 1.0.
+- Action required from the user: none.
+
 ### 1.200.20261223.172246 - Tests of the shared reads of --unban-check (nginx-log-audit.sh 2.197)
 
 - Title: number of reads of section 3 and extract of each address.
@@ -497,6 +507,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.20.20261224.120633 - --applicable knows pve-ban-sync.py
+
+- Title: --applicable knows pve-ban-sync.py.
+- Reason for the request: new program pve-ban-sync.py.
+- Changes: APPLICABLE_TABLE (platform: proxmox).
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: test_rlq_applicable.py.
+- Action required from the user: none.
 
 ### 1.19.20261223.091918 - --applicable knows db-anonymize.py
 
@@ -7033,6 +7053,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: Add `UNDERLINE=5` and `SUMMARY=non` to /etc/default/app-log-live.conf if you want them written in the file (new installs get them automatically).
 
 ### 1.94.20261021.095843 - Current version. Earlier history archived outside the repository.
+
+## pve-ban-sync.py
+
+### 1.0.20261224.120421 - Bans shared between the servers of a Proxmox host
+
+- Title: an address banned on one container or VM is banned on the others.
+- Reason for the request: 85.11.167.37 scanned yuno and bbb3-30 on 2026-12-23; request of 2026-12-24 for a list of banned addresses kept on the Proxmox host and synchronized to every server.
+- Changes: new program pve-ban-sync.py, for the Proxmox host. It reads bans.tsv and the white list of each running guest, then sends the bans in force with a score of 3/7 or more to the servers that do not have them (nginx-log-audit.sh --ban --shared-evidence, with the original expiry). Options --apply, --check, --exclude, --guests, --history, --install-timer, --list, --max-bans, --min-score, --program, --uninstall-timer, --yes and the common options. Files of /var/lib/pve-ban-sync: shared-bans.tsv, history.tsv, refusals.tsv. Documentation (fr, en), configuration examples, completions, French catalogue.
+- Bugs fixed: none.
+- Safeguards and edge cases: report only by default, also with --install-timer (APPLY=yes in the configuration to ban). Never sent: an address of the white list or of a protected place of any server or of the host, an address of a server, a CDN node, a ban below 3/7, without a score, or made as an exception. No ban when every white list is empty, when the white list of a running server cannot be read, or when the traces cannot be written; refusals and decisions are written before the first ban. At most 20 addresses per run. A lift by hand is applied everywhere and the ban does not come back; a stopped or unreadable server never causes a lift; a shared ban is never taken as an evidence. The dates are converted between servers with different time zones. The reasons (addresses requested by the attackers) are quoted and cleaned.
+- Checks: 14 new tests (test_pve_ban_sync.py) on a simulated Proxmox host; one ban then one lift with the real nginx-log-audit.sh 2.201 and a simulated firewall; the decision was run on the journals of 2026-12-24 of the four servers: 199 addresses in the shared list, 563 bans to send, no lift. Not run on a real Proxmox host before the pull request.
+- Action required from the user: fill in the white list of every server, update nginx-log-audit.sh to 2.201 in the guests, read the reports for a few days, then set APPLY=yes.
 
 ## pve-config-sync.py
 

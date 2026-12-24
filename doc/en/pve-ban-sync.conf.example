@@ -1,0 +1,28 @@
+# Configuration file of pve-ban-sync.py (example: every key, commented out = default value).
+# Fichier de configuration de pve-ban-sync.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# The following files are READ IN THIS ORDER (the last one wins); the command line takes priority over the files:
+#   1. /etc/default/pve-ban-sync.conf    (system file)
+#   2. ~/.pve-ban-sync.conf               (if it exists: settings of the user)
+# -c/--config FILE: that file ALONE. The program always shows which file(s) it reads, then a line with the important options.
+# Format: KEY=value, one per line; # = comment; quotes optional. This file is READ, never executed.
+# Important: APPLY (ban for real), MAX_BANS and MIN_SCORE (how many, from which score), GUESTS and EXCLUDE (where).
+
+# --- Options (alphabetical order / ordre alphabétique) ---
+# --apply: really send the bans and the lifts to the guests (no: report only)
+#APPLY=no
+# --exclude: guests never read nor changed, by number: 120,430
+#EXCLUDE=
+# --guests: the containers and VMs, by number (101,105,433) or all (every running guest, templates left out)
+#GUESTS=all
+# en, fr or auto (follow LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --max-bans: at most N addresses banned, and N bans lifted, per run
+#MAX_BANS=20
+# --min-score: score from which a ban is shared (3 to 7)
+#MIN_SCORE=3
+# --program: nginx-log-audit.sh in the guests
+#PROGRAM=/opt/rlq-admin-tools/nginx-log-audit.sh
+# Color theme (--theme N): 0 = colors of the terminal (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
+# --verbose: show each command run (pct exec, qm guest exec)
+#VERBOSE=no
