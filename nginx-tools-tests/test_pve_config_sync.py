@@ -3,6 +3,7 @@ qm simulated (pct exec and qm guest exec run the script on the test machine, eac
 (entries of the host added, values of the guest kept), --force, --check, mode 600 kept, backup .bak, history, stopped guest and VM without agent left out."""
 # Environment of these tests, read by run-all.sh: commun (every server), odoo or bbb.
 ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
+import json
 import os
 import stat
 import subprocess
@@ -62,7 +63,8 @@ class PveConfigSync(EnvTest):
             f.write(QM)
         os.chmod(os.path.join(self.bin, "qm"), 0o755)
         self.env.update(PVE_TOOLS_PVE_DIR=self.pve, PVE_CONFIG_SYNC_DEST=os.path.join(self.d, "guests", "{vmid}", "etc", "default"),
-                        PVE_CONFIG_SYNC_STATE_DIR=os.path.join(self.d, "state"), PVE_TOOLS_SYSTEMD_DIR=os.path.join(self.d, "systemd"),
+                        PVE_CONFIG_SYNC_STATE_DIR=os.path.join(self.d, "state"),
+                        PVE_CONFIG_SYNC_MARK=os.path.join(self.d, "guests", "{vmid}", "updates", "config-sync.json"), PVE_TOOLS_SYSTEMD_DIR=os.path.join(self.d, "systemd"),
                         NO_COLOR="1", NGINX_TOOLS_CONFIG_CREER="0")
 
     def host(self, name, text, mode=0o644):
@@ -152,6 +154,57 @@ class PveConfigSync(EnvTest):
         code, out = self.run_sync("--files", "nginx-tools-mail.conf", "--guests", "105", "--check", "--diff")
         self.assertNotIn("s3cret", out)
         self.assertIn("SMTP_PASSWORD=********", out)
+
+    def mark(self, vmid):
+        with open(os.path.join(self.d, "guests", vmid, "updates", "config-sync.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_result_left_in_each_guest(self):
+        self.host("app-default.conf", "THEME=1\n")
+        self.run_sync("--check")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "guests", "105", "updates")))          # --check alone writes nothing
+        code, out = self.run_sync("--check", "--mark")
+        self.assertEqual(code, 1, out)
+        for vmid in ("105", "433"):                                                                  # container and VM
+            self.assertEqual((self.mark(vmid)["pending"], self.mark(vmid)["vmid"]), (["app-default.conf"], vmid))
+        self.assertFalse(os.path.exists(self.guest("105", "app-default.conf")))
+        code, out = self.run_sync("--files", "nginx-tools-cms.conf", "--check", "--mark")            # a part of the list says nothing of the rest
+        self.assertEqual(self.mark("105")["pending"], ["app-default.conf"])
+        code, out = self.run_sync("--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.mark("105")["pending"], [])
+
+    def test_app_health_check_common_keys_only(self):
+        self.host("app-health-check.conf", "ODOO_DB=prod\nODOO_TEST_PASSWORD=site-secret\nSMTP_HOST=mail.example.org\nSMTP_USER=alerts\nSMTP_PASSWORD=s3cret\n"
+                                           "SMTP_SECURITY=\nNOTIFY_EMAIL_TO=team@example.org # team\n", 0o600)
+        for vmid, text in (("105", "ODOO_DB=dev\nSMTP_HOST=\nNOTIFY_EMAIL_TO=dev@example.org\n"), ("433", "ODOO_DB=other\nSMTP_HOST=relay.other.org\n")):
+            os.makedirs(os.path.dirname(self.guest(vmid, "x")))
+            with open(self.guest(vmid, "app-health-check.conf"), "w", encoding="utf-8") as f:
+                f.write(text)
+        code, out = self.run_sync("--check", "--diff")
+        self.assertNotIn("s3cret", out)
+        self.assertNotIn("site-secret", out)
+        code, out = self.run_sync("--yes", "--force")                            # --force never replaces this file
+        self.assertEqual(code, 0, out)
+        with open(self.guest("105", "app-health-check.conf"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertTrue(text.startswith("ODOO_DB=dev\nSMTP_HOST=\nNOTIFY_EMAIL_TO=dev@example.org\n"), text)
+        self.assertTrue(text.endswith("SMTP_HOST=mail.example.org\nSMTP_USER=alerts\nSMTP_PASSWORD=s3cret\n"), text)
+        self.assertNotIn("site-secret", text)
+        self.assertEqual(stat.S_IMODE(os.stat(self.guest("105", "app-health-check.conf")).st_mode), 0o600)
+        with open(self.guest("433", "app-health-check.conf"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("s3cret", text)                                         # another mail relay: our login is not sent to it
+        self.assertIn("NOTIFY_EMAIL_TO=team@example.org\n", text)
+        code, out = self.run_sync("--check")
+        self.assertEqual(code, 0, out)
+
+    def test_app_health_check_absent_in_the_guest(self):
+        self.host("app-health-check.conf", "SMTP_HOST=mail.example.org\n", 0o600)
+        code, out = self.run_sync("--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("app-health-check.py --create-config", out)
+        self.assertFalse(os.path.exists(self.guest("105", "app-health-check.conf")))
 
     def test_timer_and_history(self):
         code, out = self.run_sync("--install-timer")

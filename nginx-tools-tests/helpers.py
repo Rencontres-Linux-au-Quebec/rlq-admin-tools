@@ -29,6 +29,8 @@ import unittest
 # in UTC (before: depended on a previous test that left TZ set). TEST_TZ: another time zone.
 os.environ["TZ"] = os.environ.get("TEST_TZ") or "America/Toronto"
 time.tzset()
+# apps/_updates.py: the trace of --update of the TEST programs never replaces the real one of this server (app-log-live.py would show it up to date).
+os.environ["NGINX_TOOLS_UPDATES_DIR"] = os.path.join(tempfile.gettempdir(), f"test-rlq-updates-{os.getpid()}")
 # run-all 1.190: the suite runs WITHOUT root. Outside root, the prepared copies of the programs (prepare) read NGINX_TOOLS_TEST_EUID before $EUID,
 # $(id -u) and os.geteuid(): they believe they are root INSIDE the test folder (simulated tools, redirected paths) without any real privilege - nothing can
 # be written outside the test folder. The shipped programs are not modified. A test of the refusal WITHOUT root runs with env_extra=SANS_ROOT_SIMULE.
@@ -243,6 +245,7 @@ class EnvTest(unittest.TestCase):
         os.makedirs(os.path.join(self.racine_systeme, "var", "tmp"))       # "${TMPDIR:-/var/tmp}": must exist
         os.makedirs(os.path.join(self.d, "cron.d"))                         # NGINX_HARDENING_CRON_DIR (below): must exist, like /etc/cron.d
         self.env = dict(os.environ, PATH=f"{self.bin}:{chemin_sans_commandes_systeme()}", LC_ALL="C.UTF-8", APP_PROFILE="odoo", **{v: os.environ[v] for v in VARIABLES_LANGUE},
+                        NGINX_TOOLS_UPDATES_DIR=os.path.join(self.d, "updates"),
                         NGINX_TOOLS_TESTS="1", APP_DETECT_ROOT=os.path.join(self.d, "racine-vide"),
                         APP_LOG_LIVE_SERVICE_ACTIVE="0",          # app-log-live 1.216: the simulated systemctl answers 0 to is-active; never the service of the test machine
                         NGINX_TOOLS_TEST_EUID="0" if ROOT_SIMULE else "",

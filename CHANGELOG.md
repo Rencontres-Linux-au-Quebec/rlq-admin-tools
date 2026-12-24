@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.202.20261224.145227 - New component apps/_updates.py
+
+- Title: New component apps/_updates.py.
+- Reason: request of 2026-12-24: --update is often forgotten after a change.
+- Changes: apps/_updates.py 1.0; nginx-tools-tests/test_updates.py; helpers.py sends the traces of the test programs to a temporary folder.
+- Bugs fixed: none.
+- Safeguards and edge cases: the tests never replace the real trace of a server.
+- Checks: see the programs.
+- Action required: none.
+
 ### 1.201.20261224.120633 - New program pve-ban-sync.py
 
 - Title: bans shared between the servers of a Proxmox host.
@@ -3710,6 +3720,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.316.20261224.145227 - Indicators UPD-SYS, UPD-NGX and UPD-CFG (MAJ-... in French)
+
+- Title: Indicators UPD-SYS, UPD-NGX and UPD-CFG (MAJ-... in French).
+- Reason: request of 2026-12-24: --update is often forgotten after a change. Request of the same day for the common files of /etc/default.
+- Changes: new function pending_updates (read at most once a minute) and UPDATES_WATCH; StatusBar.pieces shows the indicators first, in yellow; Stats.health gives the reason and the command. Reads apps/_updates.py. Documentation (fr, en), translations.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing shown when all is up to date; an error of the component never stops the display; UPD-NGX only where nginx is installed; UPD-CFG only in a guest checked by its Proxmox host, and also when that check is older than 2 days; a changed comment does not count.
+- Checks: new test_updates.py.
+- Action required: none; UPD-SYS and UPD-NGX stay until the next --update of each program (no trace before this version).
+
 ### 1.315.20261222.211726 - Name of the Tailscale devices in the administration access
 - Title: the name of each Tailscale device is shown next to its address, even when it is not in the white list.
 - Reason: request of 2026-12-22: on proxmox1, the SSH logins of 100.111.176.48 had no name, while `tailscale status` gives mab-r7-5800-w11.
@@ -7068,6 +7088,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-config-sync.py
 
+### 1.3.20261224.145227 - Result left in the guests (--mark), common keys of app-health-check.conf
+
+- Title: Result left in the guests (--mark), common keys of app-health-check.conf.
+- Reason: request of 2026-12-24: show in each guest that the files of /etc/default are behind the Proxmox host.
+- Changes: new option --mark (with --check) and function mark: config-sync.json in /var/lib/nginx-tools/updates of each guest, also written after a synchronization. app-health-check.conf is in DEFAULT_FILES, by its common keys only (PARTIAL_FILES, key_values, plan_partial). Documentation, configuration examples, completions, translations.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing written by --check alone, nor with --files (a part of the list says nothing of the rest) or for a guest with an unreadable file; app-health-check.conf is never installed nor replaced (--force included), a value of the guest is never changed, an empty one is filled; the SMTP keys are not sent to a guest that uses another relay; WEBHOOK and NTFY values hidden in --diff.
+- Checks: three new tests in test_pve_config_sync.py.
+- Action required: none (a FILES key already set in /etc/default/pve-config-sync.conf keeps its own list).
+
 ### 1.2.20261215.134955 - Log of the applied command in a root-only folder
 
 - Reason for the request: security audit of rlq-admin-tools (2026-12-15): the log of the command run in each guest used a fixed name in /tmp.
@@ -7187,6 +7217,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, sudo collect-daily-to-send.sh, then sudo collect-daily-to-send.sh --install-timer.
 
 ## pve-watch.py
+
+### 1.8.20261224.145227 - The check of the common files leaves its result in the guests
+
+- Title: The check of the common files leaves its result in the guests.
+- Reason: UPD-CFG indicator of app-log-live.py.
+- Changes: config_check runs pve-config-sync.py --check --mark.
+- Bugs fixed: none.
+- Safeguards and edge cases: a failure to write in a guest changes nothing in the report.
+- Checks: test_pve_watch.py, test_pve_config_sync.py.
+- Action required: none.
 
 ### 1.7.20261222.140038 - Refused mail of the host, and --postfix-ipv4
 - Title: the overview reports the messages of the host that another server refused; --postfix-ipv4 makes Postfix send over IPv4 only.
@@ -10693,6 +10733,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.184.20261224.145227 - --update leaves its trace
+
+- Title: --update leaves its trace.
+- Reason: request of 2026-12-24: --update is often forgotten after a change.
+- Changes: new function update_trace, called at the start and at the end of --update: version, date, number of failures and fingerprint of the settings files, in /var/lib/nginx-tools/updates (new component apps/_updates.py).
+- Bugs fixed: none.
+- Safeguards and edge cases: without python3 or when the folder cannot be written, --update goes on; an --update that did not finish is reported as interrupted; versions, dates and fingerprints only in the trace, no setting.
+- Checks: test_updates.py; ShellCheck without warning.
+- Action required: run nginx-hardening.sh --update once.
 
 ### 2.183.20261224.114810 - Probes sent to the IP address of the server are seen by fail2ban
 
@@ -15851,6 +15901,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.31.20261224.145227 - --update leaves its trace
+
+- Title: --update leaves its trace.
+- Reason: request of 2026-12-24: --update is often forgotten after a change.
+- Changes: new function update_trace, called at the start and at the end of --update: version, date, number of failures and fingerprint of the settings files, in /var/lib/nginx-tools/updates (new component apps/_updates.py).
+- Bugs fixed: none.
+- Safeguards and edge cases: without python3 or when the folder cannot be written, --update goes on; an --update that did not finish is reported as interrupted; versions, dates and fingerprints only in the trace, no setting.
+- Checks: test_updates.py, test_system_hardening.py; ShellCheck without warning.
+- Action required: run system-hardening.sh --update once.
 
 ### 1.30.20261223.142505 - AIDE: only what is new each day, and a new baseline after an update of packages
 

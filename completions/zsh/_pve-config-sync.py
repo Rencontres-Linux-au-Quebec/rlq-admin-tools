@@ -9,12 +9,13 @@ _arguments -s \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--diff[Show the differences between each file of a guest and the one of the host (passwords, tokens and keys hidden)]' \
   '--exclude[Guests never touched, by number - 120,430; key EXCLUDE]:IDS:' \
-  '--files[Names of the files of /etc/default to send (default - app-default.conf nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf);]:LIST:' \
+  '--files[Names of the files of /etc/default to send (default - app-default.conf nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf a]:LIST:' \
   '--force[Replace a file that differs by the one of the host (the old one kept as FILE.bak-DATE) instead of merging it]' \
   '--guests[The containers and VMs, by number (101,105,433) or « all » (default - every running guest); key GUESTS]:IDS:' \
   '--history[Show the changes made in the guests during the last DAYS days (default - 30), then exit]:DAYS:' \
   '--install-timer[Install a systemd timer that merges every day at 04 -41 (--yes), then exit (root)]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
+  '--mark[With --check - leave the result in each guest, for the UPD-CFG indicator of app-log-live.py (always done when files are sent)]' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
   '--no-apply[Do not run APPLY_COMMAND in the guests whose lists changed]' \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \

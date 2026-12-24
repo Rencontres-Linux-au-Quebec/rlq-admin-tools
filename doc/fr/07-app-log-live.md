@@ -8,6 +8,7 @@ Suit le journal de l'application (Odoo, BigBlueButton ou YunoHost) en direct et 
 
 - [Pour commencer (sans root)](#pour-commencer-sans-root)
 - [Les touches](#les-touches)
+- [Mises à jour à faire : MAJ-SYS, MAJ-NGX, MAJ-CFG (1.316)](#mises-à-jour-à-faire--maj-sys-maj-ngx-maj-cfg-1316)
 - [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
 - [Exemples d'utilisation](#exemples-dutilisation)
 - [Guide par profil](#guide-par-profil)
@@ -57,6 +58,21 @@ Les options qui décident de ce qui est affiché (`--app`, `--level`, `--slow`, 
 ## État du serveur (1.313)
 
 La santé du tableau de bord montre aussi l'état du serveur lui-même : pare-feu actif ou non, ports ouverts aux autres machines sans règle de pare-feu (avec le nom du programme), fail2ban arrêté, services systemd en échec, disques remplis à 90 % ou plus. Un nouveau problème est annoncé dans le flux par une ligne rouge `ALERTE SERVEUR`, puis gardé dans l'historique des alertes une fois par jour tant qu'il dure.
+
+## Mises à jour à faire : MAJ-SYS, MAJ-NGX, MAJ-CFG (1.316)
+
+Ces indicateurs apparaissent en jaune au début de la barre de statut quand une commande reste à lancer. Rien ne s'affiche quand tout est à jour. L'état de santé donne la raison et la commande à copier.
+
+| Indicateur | Commande à lancer | Quand il apparaît |
+|---|---|---|
+| `MAJ-SYS` | `system-hardening.sh --update` | nouvelle version, réglages changés ou `--update` interrompu |
+| `MAJ-NGX` | `nginx-hardening.sh --update` | les mêmes raisons ; seulement si nginx est installé |
+| `MAJ-CFG` | `pve-config-sync.py --guests N`, sur l'hôte Proxmox | des fichiers communs de `/etc/default` manquent, ou l'hôte n'a rien vérifié depuis 2 jours |
+
+- La comparaison porte sur la trace laissée par le dernier `--update` dans `/var/lib/nginx-tools/updates`. La première fois, il n'y en a pas : les deux premiers indicateurs restent affichés jusqu'au prochain `--update`.
+- Un commentaire modifié dans un fichier de réglages ne compte pas.
+- Un changement fait à la main dans nginx ou fail2ban n'est pas vu : c'est le rôle de `--check`.
+- `MAJ-CFG` demande que `pve-watch.py` ou `pve-config-sync.py` tourne sur l'hôte Proxmox (`--install-timer`).
 
 ## Options avancées (root ou rôle sudo)
 

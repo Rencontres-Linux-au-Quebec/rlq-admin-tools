@@ -13,7 +13,7 @@
 # --exclude : invités jamais touchés, par numéro (une VM Windows, un invité d'une autre équipe) : 120,430
 #EXCLUDE=
 # --files : noms des fichiers de /etc/default envoyés aux invités (installés s'ils manquent, fusionnés s'ils existent)
-#FILES=app-default.conf nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf
+#FILES=app-default.conf nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf app-health-check.conf
 # --guests : les conteneurs et VM, par numéro (101,105,433) ou all (tous les invités en marche, modèles exclus)
 #GUESTS=all
 # en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG).

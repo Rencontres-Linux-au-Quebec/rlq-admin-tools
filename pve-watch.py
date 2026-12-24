@@ -54,7 +54,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.7.20261222.140038"
+__version__ = "1.8.20261224.145227"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -754,13 +754,13 @@ def host_health(f):
 
 
 def config_check(f):
-    """pve-config-sync.py --check: the common files of /etc/default that a guest lacks."""
+    """pve-config-sync.py --check: the common files of /etc/default that a guest lacks. 1.8: --mark leaves the result in each guest (UPD-CFG of app-log-live.py)."""
     path = os.path.join(SCRIPT_DIR, "pve-config-sync.py")
     if not os.path.isfile(path):
         return
     env = dict(os.environ, NO_COLOR="1", TERM="dumb", NGINX_TOOLS_CONFIG_VUE="1")
     try:
-        r = subprocess.run([sys.executable, path, "--check", "--lang", "en"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+        r = subprocess.run([sys.executable, path, "--check", "--mark", "--lang", "en"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                            universal_newlines=True, errors="replace", timeout=900, env=env)
     except (OSError, subprocess.SubprocessError):
         return

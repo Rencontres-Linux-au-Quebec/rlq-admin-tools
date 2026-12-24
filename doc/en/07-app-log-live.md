@@ -73,6 +73,18 @@ bans refused by the gate, in time order.
 
 The health of the dashboard also shows the state of the server itself: firewall active or not, ports open to other machines with no firewall rule (with the name of the program), fail2ban stopped, systemd services in failure, disks used at 90 % or more. A new problem is announced in the stream by a red line `SERVER ALERT`, and kept in the alert history once a day as long as it lasts.
 
+## Updates to run: UPD-SYS, UPD-NGX, UPD-CFG (1.316)
+
+Shown in yellow at the start of the status bar when a command is still to be run; nothing is shown when all is up to date. The health gives the reason and the command to copy.
+
+| Indicator | Command to run | When it appears |
+|---|---|---|
+| `UPD-SYS` | `system-hardening.sh --update` | new version, settings changed, or `--update` interrupted |
+| `UPD-NGX` | `nginx-hardening.sh --update` | the same reasons; only when nginx is installed |
+| `UPD-CFG` | `pve-config-sync.py --guests N`, on the Proxmox host | common files of `/etc/default` are missing, or the host has checked nothing for 2 days |
+
+The comparison uses the trace left by the last `--update` in `/var/lib/nginx-tools/updates`. There is none the first time: the first two indicators stay until the next `--update`. A changed comment does not count. A change made by hand in nginx or fail2ban is not seen: use `--check` for that. `UPD-CFG` needs `pve-watch.py` or `pve-config-sync.py` to run on the Proxmox host (`--install-timer`).
+
 ## Analysis of the problems raised (z key, 1.163)
 
 Press **z** in the live stream: the program analyzes what the dashboard counted since its start and prints, for each problem, the evidence, the probable cause and what to do. You no longer need to copy the logs to have them explained.

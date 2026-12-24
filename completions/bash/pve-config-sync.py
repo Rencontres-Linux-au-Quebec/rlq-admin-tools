@@ -11,7 +11,7 @@ _rlq_pve_config_sync_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --apply-command --changelog --check --config --config-merge --diff --exclude --files --force --guests --history --install-timer --lang --menu --no-apply --report-err --source --theme --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --apply-command --changelog --check --config --config-merge --diff --exclude --files --force --guests --history --install-timer --lang --mark --menu --no-apply --report-err --source --theme --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi
