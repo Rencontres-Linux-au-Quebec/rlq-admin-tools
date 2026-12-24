@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.197.20261223.172246"
+readonly SCRIPT_VERSION="2.199.20261223.231043"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -775,10 +775,11 @@ indice() { printf '      %s\n' "$*" | colorer_enquete; }      # 2.174: one clue 
 # principal ne suffit pas : bash 5.2 execute le piege puis REPREND l'attente.) Hors terminal (reponse par un tube,
 # e.g. "printf 'o\n' | ... --ban IP"): simple read.
 DEMANDER_INTERROMPU=0
+DEMANDER_REPONSE=""
 declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # 1.x: apps/_i18n.sh absent: no terminal preparation
 demander_oui() {
     local question="$1" reply="" tmp rc=0
-    DEMANDER_INTERROMPU=0
+    DEMANDER_INTERROMPU=0; DEMANDER_REPONSE=""
     if [[ -t 0 ]]; then
         tmp=$(mktemp)
         trap ':' INT
@@ -792,6 +793,7 @@ demander_oui() {
     fi
     # 2.178: "y" and "yes" too. The question is shown as [y/N] in English, and "y" was taken as a "no".
     reply="${reply//[[:space:]]/}"
+    DEMANDER_REPONSE="${reply,,}"       # 2.198: read by the questions with a third answer
     case "${reply,,}" in o|oui|y|yes) return 0 ;; *) return 1 ;; esac
 }
 
@@ -923,6 +925,9 @@ nft_bans_ecrire() {
     local retirer="${1:-}" ips elems tmp
     command -v nft >/dev/null 2>&1 || return 0
     if ! grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null; then
+        # 2.199: said only when nothing else keeps the rules. On Odoo (iptables-persistent) and BigBlueButton (ufw), nftables is not used: the
+        # warning was false, even at a lift ("ban not kept"), just before "rules saved".
+        if command -v netfilter-persistent >/dev/null 2>&1 || ufw_active; then return 0; fi
         echo "${C_YELLOW}nftables ne charge pas $NFT_BANS_FILE au démarrage ($NFT_BANS_CONF) : bannissement non conservé.${C_RESET}"
         return 0
     fi
@@ -1441,7 +1446,10 @@ lire_chrono() {
 # (/.well-known/ gpc.json, ai-plugin.json, ucp, security.txt...; /ads.txt, /llms.txt, /humans.txt...): refused by the nginx configuration
 # before 1.36, they are still in the kept blocked-probes.log, and 5 of them (one each) banned a crawler. Exact names only, as in
 # securite-commune.conf: /.well-known/ucp.php or /ads.txt.bak are still evidence.
-DECOUVERTE_RE='/(robots|ads|app-ads|llms|llms-full|humans)\.txt|/\.well-known/(security\.txt|gpc\.json|ai-plugin\.json|ucp|assetlinks\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\.txt|trust\.txt)'
+# 2.198: a site map under its usual names (/SiteMap.aspx, /sitemap.php...): a search robot looks for it. nginx still refuses the scripts, but it is
+# neither a sensitive file nor an attack: Meta was proposed for a ban because of it.
+declare -rx PLAN_SITE_RE='/site[-_]?map[a-z0-9_-]*[.](xml|aspx?|php|txt)'
+DECOUVERTE_RE="$PLAN_SITE_RE|"'/(robots|ads|app-ads|llms|llms-full|humans)\.txt|/\.well-known/(security\.txt|gpc\.json|ai-plugin\.json|ucp|assetlinks\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\.txt|trust\.txt)'
 sans_decouverte() { grep -viE "\"(GET|HEAD) ($DECOUVERTE_RE)[? ]" || true; }
 
 # refused_and_served ACCESS_LOG...: the addresses that got a page 200 in the site logs AND a refusal in blocked-probes.log, "N<TAB>address"
@@ -3480,7 +3488,7 @@ scan_ips() {
         if (!walk && !panne && code ~ /^[45]/ && !(code == 404 && path ~ static_re && path !~ /\.\.|\/\./)) nerr[ip]++
         # 2.171: errors on malformed URLs (encoded quotes, HTML in the path): produced by a robot or a broken link, not counted as hostility
         if (!walk && !panne && code ~ /^[45]/ && code != 429 && path ~ /%22|%3[cC]|%3[eE]|http:\//) nmal[ip]++
-        if (path ~ sens_re) { nprobe[ip]++
+        if (path ~ sens_re && tolower(path) !~ ("^" ENVIRON["PLAN_SITE_RE"] "([?]|$)")) { nprobe[ip]++
             # 2.189: a long URL is cut, and written once: these examples go to the justification of the ban
             ex = length(path) > 100 ? court "[...]" : path
             if (nprobe[ip] <= 3 && !(length(path) > 100 && index(probes[ip], ex) > 0)) probes[ip] = probes[ip] (probes[ip] == "" ? "" : ", ") ex }
@@ -4092,6 +4100,10 @@ investigate_and_propose() {
     fi
     if [[ "$verified_engine" == "1" ]]; then
         echo "      → Score $score/7 — moteur vérifié, aucune action." | colorer_enquete
+        return 0
+    fi
+    if robot_verifie "$ip" "$uas"; then
+        echo "      → Score $score/7 - robot de Meta vérifié ($ROBOT_VERIFIE), pas de bannissement proposé." | colorer_enquete
         return 0
     fi
     if blocked=$(ip_already_blocked "$ip"); then
@@ -5083,6 +5095,26 @@ UA_FAUTE_AWK='
     }
     BEGIN { split("mozilla build mobile safari chrome gecko applewebkit khtml windows android firefox version webkit chromium mobile/ like builds", ok, " "); for (q in ok) mots_ok[ok[q]] = 1 }
 '
+# robot_verifie IP USER-AGENTS (2.198): a robot of Meta (link previews of Facebook, Messenger, Instagram) that names itself AND whose address belongs to Meta.
+# Both are needed: anybody can copy the name, and Meta rents no address (a robot of Amazon or Google Cloud cannot be told this way). ROBOT_VERIFIE = its
+# name. Not verified any more with a clear attack: 3 requests or more for SQL injection, shell commands, ASP.NET code or files of passwords (fewer:
+# somebody can share such a link on Messenger, and Meta reads it), the catch-all, or SSH.
+ROBOT_VERIFIE=""
+robot_verifie() {
+    local ip="$1" noms n=0
+    ROBOT_VERIFIE=""
+    noms=$(robots_declares "$2" | grep -iE '^(meta-external(agent|fetcher)|facebookexternalhit|facebookbot)$' | paste -sd, - | sed 's/,/, /g') || true
+    [[ -n "$noms" ]] || return 1
+    reseau_lire "$ip" || return 1
+    printf '%s\n%s\n' "$RESEAU_ORG" "$RESEAU_NET" | grep_q -iE '^(facebook|meta platforms|fb-|thefa-)' || return 1
+    if (( ${INV_NCA:-0} > 0 )); then return 1; fi
+    if [[ "$SSH_IP" == "$ip" ]] && (( SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then return 1; fi
+    if [[ -r "${INV_SRC:-/nonexistent}" ]]; then
+        n=$(awk -v ip="$ip" '$1 == ip' "$INV_SRC" | awk -F'"' '{ print $2 }' | grep -Eic -- "$SQLI_RE|$SENSITIVE_CMD|$SENSITIVE_ASPNET|$SENSITIVE_SECRETS") || true
+    fi
+    (( ${n:-0} < 3 )) || return 1
+    ROBOT_VERIFIE="$noms"
+}
 # robot_refuse NAME: 0 when bot_blocker.conf (installed, otherwise the copy of the repository) already refuses that User-Agent name.
 robot_refuse() {
     local conf="$BOT_BLOCKER_CONF"
@@ -5148,6 +5180,9 @@ recommander() {
         (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
     elif [[ "$INV_ENGINE" == "1" ]]; then
         verdict="NE PAS BANNIR"; raisons+=("moteur de recherche vérifié (DNS inverse puis direct) : le bannir retirerait le site de ses résultats")
+        (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
+    elif robot_verifie "$ip" "$INV_UAS"; then      # 2.198
+        verdict="NE PAS BANNIR"; raisons+=("robot de Meta vérifié : il se nomme $ROBOT_VERIFIE et l'adresse appartient à $RESEAU_LABEL ; le bannir casserait les aperçus des liens partagés sur Facebook")
         (( banni )) && { verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"; }
     elif [[ -n "$INV_LOGINS" ]]; then
         verdict="NE PAS BANNIR"; raisons+=("connectée à Odoo avec un compte ($(printf '%s\n' "$INV_LOGINS" | head -1 | cut -d' ' -f1)) : un membre ou un bénévole")
@@ -5822,12 +5857,24 @@ revue_controles() {
 
 # enqueter_suspectes (2.193): the investigation of EVERY suspect of section 3 (SUSPECTES_IPS: not only the 10 displayed; the banned addresses and the
 # ranges of Cloudflare are left out), asked once in a terminal. A separate run: its batch reads the logs once for all the addresses. The bans
-# recommended are asked ONE BY ONE (2.195: never 29 at once), Ctrl-C stops the questions; each one goes through --ban (white list, evidence, score). Its input is /dev/null: a refused ban stays refused
+# recommended are asked by OWNER of the address (2.198: 108 questions one by one led to mistakes): all the addresses of the group are displayed with
+# their score and reason, then "all", "none" or "one by one". An unknown owner makes no group. Ctrl-C stops the questions; each one goes through --ban (white list, evidence, score). Its input is /dev/null: a refused ban stays refused
 # (the exception "type BANNIR" needs a terminal) and is written in gate-refusals.tsv.
+# bannir_suspecte RANG (0..): the ban of a_bannir[RANG]; variables of enqueter_suspectes.
+bannir_suspecte() {
+    local ip="${a_bannir[$1]}"
+    # 2.196: at the first yes, one read of the logs for this address and the next ones; --ban checks each of them on it (white list, evidence
+    # and score as always). Read again when it is too old (LOT_FRAIS_S): the user may take time to answer.
+    if ! lot_frais "$LOT_DIR" "$ip"; then lot_nettoyer; LOT_PREUVES=1; lot_preparer "${a_bannir[@]:$1}"; fi
+    progres "Bannissement de $ip (nginx-log-audit.sh --ban)"
+    relancer_action --ban "$ip" --yes --reason "${pourquoi[$ip]}" < /dev/null
+    if ip_already_blocked "$ip" > /dev/null; then fait=$((fait + 1)); else echec=$((echec + 1)); fi      # relancer_action never fails: look at the firewall
+}
 enqueter_suspectes() {
-    local n=${#SUSPECTES_IPS[@]} resume ip ligne verdict raison score rang=0 fait=0 echec=0
+    local n=${#SUSPECTES_IPS[@]} resume ip ligne verdict raison score fait=0 echec=0
     local -a args a_bannir=()
-    local -A pourquoi=()
+    local -A pourquoi=() proprio=()
+    local i=0 j taille n_groupes groupe=0 mode
     (( n > 0 )) || return 0
     args=(--investigate "${SUSPECTES_IPS[@]}")
     [[ "${ENV:-}" =~ ^(dev|lab|prod)$ ]] && args=("$ENV" "${args[@]}")
@@ -5863,21 +5910,35 @@ enqueter_suspectes() {
     if (( n == 0 )); then echo "${C_GREEN}[OK]${C_RESET} aucun bannissement recommandé par ces enquêtes"; return 0; fi
     echo "${C_RED}[ATTN]${C_RESET} $n bannissement(s) recommandé(s) : ${a_bannir[*]}"
     echo "Réversible : nginx-log-audit.sh --unban IP. Durée selon l'origine de chaque adresse (hébergeur : $BAN_DAYS_HOSTING jours)."
-    echo "Une question par adresse ; Entrée = non ; Ctrl-C = arrêter ici, sans toucher aux adresses suivantes."
+    # owner of each address (memorised by the investigations), the biggest groups first
     for ip in "${a_bannir[@]}"; do
-        rang=$((rang + 1))
+        reseau_lire "$ip" || true
+        proprio["$ip"]="${RESEAU_LABEL:-?$ip}"
+    done
+    mapfile -t a_bannir < <(for ip in "${a_bannir[@]}"; do printf '%s\t%s\n' "${proprio[$ip]}" "$ip"; done \
+        | awk -F'\t' '{ g[NR] = $1; a[NR] = $2; n[$1]++; if (!($1 in p)) p[$1] = NR } END { for (i = 1; i <= NR; i++) printf "%d\t%d\t%d\t%s\n", n[g[i]], p[g[i]], i, a[i] }' \
+        | sort -k1,1nr -k2,2n -k3,3n | cut -f4)
+    n_groupes=$(printf '%s\n' "${proprio[@]}" | sort -u | wc -l)
+    echo "Une question par propriétaire ; Entrée = non ; Ctrl-C = arrêter ici, sans toucher aux adresses suivantes."
+    while (( i < n )); do
+        ip="${a_bannir[i]}"; taille=1; groupe=$((groupe + 1))
+        while (( i + taille < n )) && [[ "${proprio[${a_bannir[i+taille]}]}" == "${proprio[$ip]}" ]]; do taille=$((taille + 1)); done
         echo
-        echo "  $rang/$n  ${C_BOLD}$ip${C_RESET} : ${pourquoi[$ip]#*: }"
-        if ! demander_oui "  Bannir $ip maintenant ? [o/N] "; then
-            if [[ "$DEMANDER_INTERROMPU" == "1" ]]; then echo "  Arrêt demandé : adresses restantes non bannies."; break; fi
-            continue
-        fi
-        # 2.196: at the first yes, one read of the logs for this address and the next ones; --ban checks each of them on it (white list, evidence
-        # and score as always). Read again when it is too old (LOT_FRAIS_S): the user may take time to answer.
-        if ! lot_frais "$LOT_DIR" "$ip"; then lot_nettoyer; LOT_PREUVES=1; lot_preparer "${a_bannir[@]:rang-1}"; fi
-        progres "Bannissement de $ip (nginx-log-audit.sh --ban)"
-        relancer_action --ban "$ip" --yes --reason "${pourquoi[$ip]}" < /dev/null
-        if ip_already_blocked "$ip" > /dev/null; then fait=$((fait + 1)); else echec=$((echec + 1)); fi      # relancer_action never fails: look at the firewall
+        if [[ "${proprio[$ip]}" == "?$ip" ]]; then echo "  $groupe/$n_groupes  ${C_BOLD}Propriétaire inconnu${C_RESET}"
+        else echo "  $groupe/$n_groupes  ${C_BOLD}${proprio[$ip]}${C_RESET} : $taille adresse(s)"; fi
+        for (( j = i; j < i + taille; j++ )); do echo "      ${a_bannir[j]} : ${pourquoi[${a_bannir[j]}]#*: }"; done
+        mode=""
+        if (( taille == 1 )); then
+            if demander_oui "  Bannir $ip maintenant ? [o/N] "; then mode=toutes; fi
+        elif demander_oui "  Bannir ces $taille adresses ? [o = toutes / N = aucune / d = une par une] "; then mode=toutes
+        elif [[ "$DEMANDER_REPONSE" == d ]]; then mode=detail; fi
+        for (( j = i; j < i + taille; j++ )); do
+            [[ -n "$mode" && "$DEMANDER_INTERROMPU" != "1" ]] || break
+            if [[ "$mode" == detail ]] && ! demander_oui "    Bannir ${a_bannir[j]} (${pourquoi[${a_bannir[j]}]#*: }) ? [o/N] "; then continue; fi
+            bannir_suspecte "$j"
+        done
+        if [[ "$DEMANDER_INTERROMPU" == "1" ]]; then echo "  Arrêt demandé : adresses restantes non bannies."; break; fi
+        i=$((i + taille))
     done
     lot_nettoyer
     echo

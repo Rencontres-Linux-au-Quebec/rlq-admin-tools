@@ -13476,6 +13476,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.199.20261223.231043 - No more false nftables warning when iptables-persistent or ufw keeps the rules
+
+- Title: "nftables ne charge pas ... bannissement non conservé" is shown only when nothing else keeps the bans after a reboot.
+- Reason for the request: --unban of addresses of Meta on Odoo PROD (2026-12-23): this yellow message twice, just before "rules saved, they survive a reboot".
+- Changes: nft_bans_ecrire(). Files: nginx-log-audit.sh, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: false warning at each ban and each lift. Diagnosis: the file /etc/nftables.d/rlq-bans.conf serves YunoHost only; on the other servers its absence from /etc/nftables.conf is normal. Fix: silent when netfilter-persistent is installed or ufw is active.
+- Safeguards and edge cases: on a server where nothing keeps the rules, the warning stays; the save itself is unchanged.
+- Checks performed: new test (ban, lift, then a server without any tool that keeps the rules).
+- Action required from the user: none.
+
+### 2.198.20261223.225844 - --unban-check: one question per owner; the robot of Meta is not banned; /SiteMap.aspx is not sensitive
+
+- Title: the recommended bans are asked by owner of the addresses; a verified robot of Meta is never proposed; a request for a site map is no longer a sensitive file.
+- Reason for the request: --unban-check on Odoo PROD (2026-12-23): 108 questions one by one, too long and with a risk of mistake; addresses of Meta (57.141.0.x) proposed, and some banned, because of /SiteMap.aspx.
+- Changes: enqueter_suspectes(): groups by owner (RDAP, already memorised), the biggest first, every address displayed with its score and reasons, answers "o" (all), "N" (none), "d" (one by one); new functions bannir_suspecte() and robot_verifie(); demander_oui() keeps the answer in DEMANDER_REPONSE; PLAN_SITE_RE added to DECOUVERTE_RE and left out of the sensitive files. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: verdict BANNIR for a robot that names itself. Diagnosis: 3 requests refused by the security rules of nginx, even in three months, were enough to cancel the rule "refuse the robot by its name". Fix: robot_verifie(). Second symptom: /SiteMap.aspx counted as a sensitive file. Diagnosis: every ".aspx" was. Fix: the usual names of a site map, at the root only, are left out.
+- Safeguards and edge cases: the name AND the owner of the address are needed, an impostor is still banned; 3 clear attacks (SQL, shell, ASP.NET code, files of passwords), the catch-all or SSH cancel the protection; an unknown owner makes no group; Enter = no; Ctrl-C stops everything; each ban still goes through --ban (white list, evidence, score).
+- Checks performed: new tests (three groups with all, one by one and none; Meta, impostor, attack from Meta; site map); see the pull request.
+- Action required from the user: after the update, nginx-log-audit.sh --unban-recommended proposes to lift the bans that are no longer justified.
+
 ### 2.197.20261223.172246 - Fast also with hundreds of addresses: one extract per address, section 3 in one read
 
 - Title: the time no longer grows with the square of the number of addresses; section 3 of --unban-check reads the logs once.

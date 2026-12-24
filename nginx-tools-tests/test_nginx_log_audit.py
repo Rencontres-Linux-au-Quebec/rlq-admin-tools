@@ -2,6 +2,7 @@
 # Environnement de ces tests, lu par run-all.sh : commun (tous les serveurs), odoo ou bbb.
 ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
 import gzip
+import json
 import os
 import time
 import re
@@ -560,6 +561,28 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("nftables charge", out)
         self.assertNotIn("iptables-persistent", out)
         self.assertFalse(os.path.exists(os.path.join(self.d, "apt.log")), "apt ne doit pas être appelé")
+
+    def test_pas_d_alerte_nftables_quand_iptables_persistent_garde_les_regles(self):
+        """2.199 (Odoo PROD, 2026-12-23): "nftables ne charge pas ... bannissement non conservé", twice in yellow, at each ban and each LIFT, although
+        netfilter-persistent keeps the rules. Without any tool that keeps them, the warning stays."""
+        if os.geteuid() != 0:
+            self.skipTest("--ban exige root")
+        self.mock("nft", "exit 0")
+        self.mock("iptables", f'F={self.d}/rules; touch $F; case "$1" in -S) sed "s/^/-A /" $F;; -C) shift; grep -qxF -- "$*" $F;; '
+                              '-I) shift; echo "$*" >> $F;; -D) shift; grep -vxF -- "$*" $F > $F.n; cat $F.n > $F;; esac')
+        self.mock("netfilter-persistent", "exit 0")
+        self._preuves_sqli("203.0.113.14")
+        for action in ("--ban", "--unban"):
+            rc, out, err = self.run_cmd(["bash", self.prog, action, "203.0.113.14", "--yes", "--lang", "fr"])
+            self.assertEqual(rc, 0, out + err)
+            self.assertIn("Règles sauvegardées (netfilter-persistent", out, action)
+            self.assertNotIn("nftables ne charge pas", out + err, action)
+        self.mock("netfilter-persistent", "exit 0")
+        os.remove(os.path.join(self.bin, "netfilter-persistent"))
+        self.mock("dpkg", '[[ "$1 $2" == "-s yunohost" ]] && exit 0; exit 1')
+        self._preuves_sqli("203.0.113.15")
+        _, out, err = self.run_cmd(["bash", self.prog, "--ban", "203.0.113.15", "--yes", "--lang", "fr"])
+        self.assertIn("nftables ne charge pas", out + err)
 
     def test_ban_yunohost_n_installe_pas_iptables_persistent(self):
         """2.128 : YunoHost est en conflit avec iptables-persistent : apt n'est jamais appelé, un conseil nftables est affiché."""
@@ -1317,6 +1340,72 @@ class ChkNginxLogs(EnvTest):
         self.assertNotIn("198.51.100.91", regles)
         _, journal, _ = self.run_cmd(["bash", self.prog, "--ban-history", "--lang", "fr"])
         self.assertIn("(--unban-check, section 3) : score", journal)
+
+    def _proprietaires(self, plages):
+        """RDAP answers: {start of the address: organisation}."""
+        cas = " ".join(f"*rdap.org/ip/{debut}*) echo '" + json.dumps({"name": nom.upper().replace(" ", "-")[:12], "country": "US", "entities": [
+            {"roles": ["registrant"], "vcardArray": ["vcard", [["fn", {}, "text", nom]]]}]}) + "'; exit 0;;" for debut, nom in plages.items())
+        self.mock("curl", f'for a in "$@"; do case "$a" in {cas} esac; done; exit 1')
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_suspectes_groupees_par_proprietaire(self):
+        """2.198 (request of 2026-12-23, 108 questions): one question per owner: "all", "one by one", or none (Enter)."""
+        self._suspectes()
+        nuage, loue, autre = ["11.85.1.1", "11.85.1.2"], ["11.86.1.1", "11.86.1.2"], ["11.87.1.1", "11.87.1.2"]
+        self._proprietaires({"11.85.": "Nuage Un", "11.86.": "Hote Deux", "11.87.": "Reseau Trois"})
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            for rang, ip in enumerate(nuage + loue + autre):
+                f.writelines(f'{ip} - - [26/Oct/2026:09:00:0{k % 10} +0000] "GET /.env.{k} HTTP/1.1" 404 146 "-" "curl/8.5.0" host="www.exemple.org"\n'
+                             for k in range(29 - rang))
+        self.add(*(acc(ip, "26/Oct/2026", "09:00:01", "/accueil", 200, "curl/8.5.0") for ip in nuage + loue + autre))
+        groupe = "Bannir ces 2 adresses ? [o = toutes / N = aucune / d = une par une]".encode()
+        texte, envoyees = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"],
+                                       [(b"sur ces 8 adresse(s) ? [o/N]", b"o\n", 0.3), (groupe, b"o\n", 0.3), (groupe, b"d\n", 0.3),
+                                        (b"Bannir 11.86.1.1 (", b"n\n", 0.5), (b"Bannir 11.86.1.2 (", b"o\n", 0.5), (groupe, b"\n", 0.3),
+                                        (f"Bannir {self.attaquant} maintenant ? [o/N]".encode(), b"n\n", 0.3)], timeout=180)
+        self.assertEqual(envoyees, 7, texte)
+        self.assertIn("1/4  Nuage Un : 2 adresse(s)", re.sub(r"\x1b\[[0-9;]*m", "", texte))
+        self.assertIn("Bannies : 3 ; laissées : 4 ; échecs : 0", texte)
+        with open(os.path.join(self.d, "rules")) as f:
+            regles = f.read()
+        self.assertEqual([ip for ip in nuage + loue + autre + [self.attaquant] if ip in regles], nuage + loue[1:])
+
+    META = "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
+
+    def _enq(self, ip):
+        _, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", "--lang", "fr"])
+        return re.sub(r"\x1b\[[0-9;]*m", "", out + err)
+
+    def _robot_meta(self, ip, refusees, ua=META):
+        self.add(*(acc(ip, "20/Dec/2026", f"10:{k // 60:02d}:{k % 60:02d}", f"/blog/presentations-3/tag/t{k}-7,x{k}-40", 200, ua) for k in range(80)))
+        with open(os.path.join(self.logs, "blocked-probes.log"), "a") as f:
+            f.writelines(f'{ip} - - [20/Dec/2026:11:00:{k:02d} -0400] "GET {u} HTTP/1.1" 404 146 "-" "{ua}" host="www.exemple.org"\n' for k, u in enumerate(refusees))
+
+    def test_robot_de_meta_verifie_jamais_banni(self):
+        """2.198 (57.141.0.x, 2026-12-23): Meta names itself, its address is its own: no ban for the filters, the sweep and a few refused pages."""
+        self._proprietaires({"57.141.": "Meta Platforms Ireland Limited", "11.57.": "Quelque Hebergeur"})
+        refus = [f"/page{k}.php" for k in range(12)]
+        self._robot_meta("57.141.0.10", refus)
+        out = self._enq("57.141.0.10")
+        self.assertIn("Verdict : NE PAS BANNIR", out)
+        self.assertIn("robot de Meta vérifié : il se nomme meta-externalagent et l'adresse appartient à Meta Platforms", out)
+        self.assertNotIn("bannissement recommandé", out)
+        self.mock("iptables", 'case "$1" in -S) echo "-P INPUT ACCEPT"; echo "-A INPUT -s 57.141.0.10/32 -j DROP";; -C) [[ "$4" == 57.141.0.10 ]];; esac')
+        self.assertIn("Verdict : LEVER LE BANNISSEMENT", self._enq("57.141.0.10"))      # already banned by mistake: the lift is proposed
+        self._robot_meta("11.57.0.10", refus)                                  # the name alone: an impostor
+        out = self._enq("11.57.0.10")
+        self.assertIn("Verdict : BANNIR", out)
+        self._robot_meta("57.141.0.11", refus + ["/.env", "/.git/HEAD", "/.aws/credentials"])     # a clear attack
+        out = self._enq("57.141.0.11")
+        self.assertIn("Verdict : BANNIR", out)
+
+    def test_plan_du_site_aspx_n_est_pas_un_fichier_sensible(self):
+        """2.198: /SiteMap.aspx is a robot looking for the site map; /admin.aspx stays a sensitive file."""
+        ip = "11.58.0.10"
+        self.add(*(acc(ip, "20/Dec/2026", f"10:0{k}:00", u, 404) for k, u in enumerate(["/SiteMap.aspx", "/SiteMap.aspx", "/sitemap.php", "/SiteMap.aspx?x=1"])))
+        self.assertIn("Recherche de fichiers sensibles : 0 requêtes", self._enq(ip))
+        self.add(*(acc("11.58.0.11", "20/Dec/2026", f"10:0{k}:00", u, 404) for k, u in enumerate(["/admin.aspx", "/x/SiteMap.aspx", "/login.aspx"])))
+        self.assertRegex(self._enq("11.58.0.11"), r"Recherche de fichiers sensibles : 3 requêtes")
 
     @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
     def test_suspectes_bannies_une_par_une(self):

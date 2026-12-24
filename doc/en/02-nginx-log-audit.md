@@ -67,7 +67,7 @@ Several addresses at once: `nginx-log-audit.sh --investigate 203.0.113.7 198.51.
 
 ## Reviewing manual bans every day (`--unban-check`)
 
-In a terminal, the end of `--unban-check` offers to investigate all the suspect addresses of section 3, then to ban those with the verdict BAN, one question per address (2.195).
+In a terminal, the end of `--unban-check` offers to investigate all the suspect addresses of section 3, then to ban those with the verdict BAN, one question per owner of the addresses: all, none, or one by one (2.198).
 
 `--unban-check` (run as root) re-evaluates each manual ban with the current rules and proposes lifting the unjustified ones. Its verdicts:
 
