@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.316.20261224.145227"
+__version__ = "1.317.20261224.160457"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -9147,6 +9147,54 @@ def write_service_state():
         pass
 
 
+DASHBOARD_FILE = "dashboard.json"             # 1.317: the state of this server, written every minute by the service for pve-dashboard.py (Proxmox host)
+DASHBOARD_EVERY = 60
+
+
+class DashboardState:
+    """1.317: the counters of the status bar over the LAST HOUR (the service never resets them), and the problems of the health, in a small file."""
+    def __init__(self):
+        self.next_one, self.marks = time.time() + DASHBOARD_EVERY, collections.deque()      # the lines read at the start are the past: not counted
+
+    def last_hour(self, status, now):
+        current = {"e5": status.e5, "e4": status.e4, "attacks": status.attack_total(), "sqli": status.sqli, "banned": len(status.banned),
+                   "odoo_err": status.odoo_err, "slow": status.slow}
+        if not self.marks:
+            self.marks.append((now, current))
+        while len(self.marks) > 1 and self.marks[1][0] <= now - 3600:
+            self.marks.popleft()
+        old = self.marks[0][1]
+        res = {k: max(0, v - old.get(k, 0)) for k, v in current.items()}
+        self.marks.append((now, current))
+        return res
+
+    def write(self, status, activity, users, now=None):
+        now = time.time() if now is None else now
+        if now < self.next_one:
+            return False
+        self.next_one = now + DASHBOARD_EVERY
+        path = service_state_path()
+        if not path:
+            return False
+        plain = lambda text: re.sub("\x1b\\[[0-9;]*m|[\ue001\ue002]", "", str(text))[:300]
+        problems = [[level, plain(text)] for level, text, _detail in services_health() if level]
+        since = firewall_down_since()
+        if since is not None:
+            problems.append([2, plain(TR("Firewall inactive: every listening port can be reached"))])
+        problems += [[level, plain(text)] for key, level, text, _detail in server_state() if key != "error" and level]
+        data = {"time": int(now), "version": __version__, "app": "bbb" if APP_FLAGS["bbb"] else "odoo", "hour": self.last_hour(status, now), "activity": activity, "users": users,
+                "problems": problems[:20], "updates": [[plain(x) for x in row] for row in pending_updates()]}
+        path = os.path.join(os.path.dirname(path), DASHBOARD_FILE)
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            os.chmod(path + ".new", 0o640)
+            os.replace(path + ".new", path)
+        except (OSError, TypeError, ValueError):               # never an error: the dashboard then shows that this server gives no news
+            return False
+        return True
+
+
 def running_services(proc="/proc"):
     """1.233: the service app-log-live (--daemon) running now, whether it was started by systemd or by hand: [{pid, version, script}],
     version None when the service has no state file (an older program). Scans the processes of proc (/proc by default); this process is not listed."""
@@ -9702,6 +9750,7 @@ def follow(cmd, people, resolver, options, output):
     stats.list_404 = options["not_found"]
     disk_alert = {"next_one": 0.0, "reminder": {}}
     _SERVER["watch"] = True
+    dashboard = DashboardState()                         # 1.317
     server_alert = {"next_one": 0.0, "seen": {}}       # 1.313: see check_server()
     connections_alert = {"next_one": 0.0, "reminder": {}}
     service_state = {"next_one": time.time() + float(os.environ.get("APP_LOG_LIVE_SERVICE_WAIT", "30")), "warned": False}
@@ -12039,6 +12088,9 @@ def follow(cmd, people, resolver, options, output):
                                     detail=HealthHistory.entry_text(health_entry, health_name), key=("healthdrop", health_entry[0]), every=0, when=health_entry[0])
             check_health(time.time())                   # 1.135: the periodic checks also run while the stream is busy (lines discarded by --min
             check_admin()                               # 1.307: SSH and Proxmox access, also while the stream is busy
+            if options.get("publish"):                  # 1.317: the service only
+                users = options.get("presence")
+                dashboard.write(status, stats.activity_levels()["last"], len(odoo_logged_in(users, time.time())) if users is not None else None)
             check_server(time.time())                   # 1.313: firewall, open ports, fail2ban, failed services, disks
             check_disk(time.time())                     # and the filters never reached them: the health alert came hours late); each one
             check_connections(time.time())              # returns at once when not due
@@ -12858,7 +12910,7 @@ def main():
                "report_min": args.time_report or 0.0, "level": args.level, "modules_sort": modules_sort_state,
                "hide_bots": args.hide_bots, "show_routine": args.show_routine, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
                "warmup_lines": args.warmup_lines}                                                                                      # 1.199
-    options.update({"display_host": args.display_host, "buffer": args.buffer, "status_every": args.status_every,                          # 1.113: buffer of the f and P keys, status bar
+    options.update({"publish": args.daemon, "display_host": args.display_host, "buffer": args.buffer, "status_every": args.status_every,                          # 1.113: buffer of the f and P keys, status bar
                     "since": args.since_epoch, "until": args.until_epoch, "grep": grep_re,            # 1.112 filters of the stream loop
                     "countries": countries or None, "exclude_countries": unwanted_countries or None})
     # 1.93: test recording (R key, --record-test-log): log files read over the window, Odoo ports sampled, folder of the archives
