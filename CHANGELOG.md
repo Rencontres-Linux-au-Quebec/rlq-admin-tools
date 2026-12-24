@@ -2924,6 +2924,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.59.20261224.155744 - Summary of the journal of each machine (log-summary.txt)
+
+- Title: Summary of the journal of each machine (log-summary.txt).
+- Reason: request of 2026-12-24: a daily summary of all the logs of each server (logwatch was considered).
+- Changes: the snapshot of each machine runs its apps/_journal_summary.py (new component, 1.0): messages grouped and compared with the 7 days before, read from the journal itself: kernel problems, services in failure, new messages, messages three times more frequent than usual, services gone silent, then the most frequent. The namespaces of the journal (Odoo) are read too.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only, nice 19, 300 seconds at most; addresses, e-mails, accounts, queries of URLs and values of passwords replaced, arguments of sudo commands left out; "0 failed" is not a problem; a journal that starts less than a day before the period gives no comparison; nothing with an older suite in the machine.
+- Checks: new test_journal_summary.py; run on the journals of 2026-12-24: 8891 lines of proxmox1 give 5 messages, 55284 lines of odoo18 give 36.
+- Action required: update the suite in every machine.
+
 ### 1.58.20261223.143704 - New differences of AIDE, in the state of each machine
 
 - Title: integrity.txt in the snapshot of each machine.
@@ -7128,6 +7138,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.9.20261224.155744 - log-summary.txt in the file of the day
+
+- Title: log-summary.txt in the file of the day.
+- Reason: request of 2026-12-24: a daily summary of all the logs of each server (logwatch was considered).
+- Changes: README.txt and the documentation name state/MACHINE/log-summary.txt (written by collect-all-advise.sh 1.59).
+- Bugs fixed: none.
+- Safeguards and edge cases: never compared in changes.txt: it is different every day by nature.
+- Checks: test_collect_daily_to_send.py.
+- Action required: none.
 
 ### 1.8.20261223.143704 - New differences of AIDE in state/MACHINE/integrity.txt
 
