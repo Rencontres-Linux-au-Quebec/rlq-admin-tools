@@ -1,0 +1,22 @@
+# Fichier de configuration de glances-events.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Configuration file of glances-events.py (example: every key, commented out = default value).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est prioritaire sur les fichiers :
+#   1. /etc/default/glances-events.conf    (fichier du système)
+#   2. ~/.glances-events.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
+# Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
+# Important : INTERVAL (secondes entre deux mesures du service), KEEP_DAYS (historique gardé). Après un changement : systemctl restart glances-events
+
+# --- Options (ordre alphabétique / alphabetical order) ---
+# --days : période du rapport en jours, de 1 à 366
+#DAYS=1
+# --interval : secondes entre deux mesures de --record (2 à 60)
+#INTERVAL=5
+# --keep-days : jours d'historique gardés (31 à 3660)
+#KEEP_DAYS=183
+# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# --verbose : afficher chaque commande lancée
+#VERBOSE=no

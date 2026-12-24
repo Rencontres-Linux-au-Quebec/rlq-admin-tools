@@ -38,6 +38,7 @@ PostgreSQL est lu par le compte `postgres` (`runuser`) : tout ce qui touche aux 
 | [pve-ban-sync.py](36-pve-ban-sync.md) | non | root sur l'hôte Proxmox |
 | [pve-config-sync.py](22-pve-config-sync.md) | non | root sur l'hôte Proxmox |
 | [pve-dashboard.py](37-pve-dashboard.md) | non | root sur l'hôte Proxmox |
+| [glances-events.py](38-glances-events.md) | non | root |
 | [pve-watch.py](23-pve-watch.md) | non | root sur l'hôte Proxmox |
 
 ## Rôles sudo des bénévoles
