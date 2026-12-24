@@ -32,13 +32,14 @@ import argparse
 import datetime
 import difflib
 import importlib.util
+import json
 import os
 import re
 import signal
 import socket
 import sys
 
-__version__ = "1.2.20261215.134955"
+__version__ = "1.3.20261224.145227"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -46,10 +47,14 @@ CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 STATE_DIR = os.environ.get("PVE_CONFIG_SYNC_STATE_DIR", "/var/lib/pve-config-sync")
 DEST_DIR = os.environ.get("PVE_CONFIG_SYNC_DEST", "/etc/default")      # the variable: tests only ({vmid} is replaced by the number of the guest)
 DEFAULT_FILES = ("app-default.conf", "nginx-tools-white-list.conf", "nginx-tools-ip-location.conf", "nginx-tools-mail.conf", "nginx-tools-bot-exempt.conf",
-                 "nginx-tools-cms.conf")
+                 "nginx-tools-cms.conf", "app-health-check.conf")
+# 1.3: files that mix common settings and settings of ONE server (database, public name, test password): only these keys are sent, never the whole file.
+PARTIAL_FILES = {"app-health-check.conf": ("NOTIFY_EMAIL_FROM", "NOTIFY_EMAIL_TO", "NOTIFY_NTFY_URL", "NOTIFY_WEBHOOK_URL",
+                                           "SMTP_HOST", "SMTP_PASSWORD", "SMTP_PORT", "SMTP_SECURITY", "SMTP_USER")}
 APPLY_FILES = {"nginx-tools-white-list.conf", "nginx-tools-ip-location.conf", "nginx-tools-bot-exempt.conf", "nginx-tools-cms.conf"}
 DEFAULT_APPLY_COMMAND = "/opt/rlq-admin-tools/nginx-hardening.sh --update --yes"
-SECRET_RE = re.compile(r"(PASS|TOKEN|SECRET|API_KEY|KEY)\w*\s*=", re.I)
+SECRET_RE = re.compile(r"(PASS|TOKEN|SECRET|API_KEY|KEY|WEBHOOK|NTFY)\w*\s*=", re.I)
+MARK_FILE = os.environ.get("PVE_CONFIG_SYNC_MARK", "/var/lib/nginx-tools/updates/config-sync.json")      # 1.3, in the guest; the variable: tests only
 UNIT = "pve-config-sync"
 VERBOSE = False
 
@@ -125,6 +130,34 @@ def missing_lines(host_text, guest_text):
             res.append(line.rstrip())
             seen.add(i)
     return res
+
+
+def key_values(text, keys):
+    """{KEY: value} of these keys only, the last line of each key wins (rule of apps/_config.py); an empty value counts as absent."""
+    res = {}
+    for line in text.splitlines():
+        m = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)", line)
+        if m and m.group(1).upper() in keys:
+            value = re.sub(r"(^|\s+)#.*$", "", m.group(2)).strip().strip("\"'")
+            res.pop(m.group(1).upper(), None)
+            if value:
+                res[m.group(1).upper()] = value
+    return res
+
+
+def plan_partial(name, host_text, host_mode, state, guest_text, guest_mode):
+    """1.3: plan of a file of PARTIAL_FILES: the common keys that the guest does not have (or has empty) are added; a value of the guest is never changed."""
+    if state == "error":
+        return "error", f"unreadable in the guest: {guest_text}", None, ""
+    if state == "missing":
+        return "local", "absent in this guest: not installed (settings of one server: app-health-check.py --create-config there)", None, ""
+    ours, theirs = key_values(host_text, PARTIAL_FILES[name]), key_values(guest_text, PARTIAL_FILES[name])
+    if theirs.get("SMTP_HOST") and theirs["SMTP_HOST"] != ours.get("SMTP_HOST"):      # another mail relay: the login of ours must never be sent to it
+        ours = {k: v for k, v in ours.items() if not k.startswith("SMTP_")}
+    lines = [f'{k}="{v}"' if re.search(r"\s|#", v) else f"{k}={v}" for k, v in ours.items() if k not in theirs]
+    if lines:
+        return "merge", f"{len(lines)} common keys missing ({', '.join(k for k in ours if k not in theirs)}): will be added at the end", lines, stricter(host_mode, guest_mode)
+    return "same", "common keys present", None, ""
 
 
 def merged_text(guest_text, lines, host):
@@ -217,6 +250,16 @@ def dest_path(vmid, name):
     return os.path.join(DEST_DIR.replace("{vmid}", str(vmid)), name)
 
 
+def mark(read, todo, host):
+    """1.3: MARK_FILE in each guest of `read`: when it was checked and the files still to send. A failure is a warning: the files themselves are not concerned."""
+    for vmid, g in read.items():
+        path = PVE.shell_quote(MARK_FILE.replace("{vmid}", str(vmid)))
+        text = json.dumps({"checked": int(datetime.datetime.now().timestamp()), "host": host, "vmid": str(vmid), "pending": todo[vmid]})
+        code, _out = PVE.exec_in(vmid, g["kind"], f'mkdir -p "$(dirname {path})" && printf "%s\\n" {PVE.shell_quote(text)} > {path}.new && chmod 644 {path}.new && mv {path}.new {path}', 60)
+        if code != 0:
+            print(f"  {tag('skip')} {vmid} ({g['name']}): result not written for app-log-live.py")
+
+
 def sync(args):
     """Exit code: 0 nothing to do or all done, 1 a guest failed (or, with --check, a guest lacks something), 2 nothing done."""
     if PVE is None:
@@ -242,7 +285,7 @@ def sync(args):
         eprint(f"ERROR: no guest found in {PVE.PVE_DIR}: run this program on the Proxmox host, as root.")
         return 2
     targets = PVE.select(args.guests, args.exclude, info, state)
-    plans, failed, unreachable = [], 0, 0
+    plans, failed, unreachable, bad_guests = [], 0, 0, set()
     for vmid, problem in targets:
         g = info.get(vmid, {"name": "?", "kind": "?"})
         who = f"{vmid} ({g['name']}, {g['kind']})"
@@ -253,11 +296,18 @@ def sync(args):
             continue
         for name, text, mode in files:
             st, guest_text, guest_mode = PVE.read_file(vmid, g["kind"], dest_path(vmid, name))
-            action, detail, new, new_mode = plan_file(name, text, mode, st, guest_text, guest_mode, args.force)
+            if name in PARTIAL_FILES:
+                action, detail, new, new_mode = plan_partial(name, text, mode, st, guest_text, guest_mode)
+            else:
+                action, detail, new, new_mode = plan_file(name, text, mode, st, guest_text, guest_mode, args.force)
             print(f"    {tag(action)} {name:<32} {detail}")
             if action == "error":
                 failed += 1
-            if args.diff and st == "found" and action != "same":
+                bad_guests.add(vmid)
+            if args.diff and name in PARTIAL_FILES:                      # never the lines of one server
+                for line in new or ():
+                    print("      " + color("32", "+" + masked(line)))
+            elif args.diff and st == "found" and action != "same":
                 for line in list(difflib.unified_diff(guest_text.splitlines(), text.splitlines(), f"{vmid}:{dest_path(vmid, name)}", f"host:{source}/{name}", lineterm="", n=1))[:80]:
                     print("      " + color("31" if line.startswith("-") else "32" if line.startswith("+") else "0", masked(line)))
             if action in ("install", "merge", "replace"):
@@ -266,10 +316,17 @@ def sync(args):
     guests_changed = sorted({p[0] for p in plans}, key=lambda v: int(v) if v.isdigit() else 0)
     print(f"  Summary: {len(plans)} files to install or merge in {len(guests_changed)} guests" + (f", {failed} unreadable" if failed else "")
           + (f", {unreachable} guests left out" if unreachable else ""))
+    # 1.3: the result left in each guest that was read, for app-log-live.py (UPD-CFG). Not with --files: only a part of the list was checked.
+    read = {v: info[v] for v, problem in targets if not problem and v not in bad_guests} if args.mark or not args.check else {}
+    if "--files" in " ".join(sys.argv[1:]):
+        read = {}
+    todo = {v: [p[2] for p in plans if p[0] == v] for v in read}
     if args.check:
+        mark(read, todo, host)
         return 1 if plans or failed else 0
     if not plans:
         print("  Nothing to change.")
+        mark(read, todo, host)
         return 1 if failed else 0
     if not args.yes:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -290,11 +347,14 @@ def sync(args):
         print(f"  {tag(action if ok else 'error')} {vmid} ({g['name']}): {name} " + (("written" + (f", old one kept: {backup}" if backup else "")) if ok else f"not written: {message}"))
         if ok:
             rows.append((datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), vmid, g["name"], name, action, backup))
+            if name in todo.get(vmid, ()):
+                todo[vmid].remove(name)
             if name in APPLY_FILES:
                 to_apply[vmid] = g
         else:
             failed += 1
     record(rows)
+    mark(read, todo, host)
     command = (args.apply_command if args.apply_command is not None else DEFAULT_APPLY_COMMAND).strip()
     if to_apply and command and not args.no_apply:
         failed += apply_lists(to_apply, command)
@@ -459,6 +519,8 @@ def main():
     parser.add_argument("--history", nargs="?", type=int, const=30, default=None, metavar="DAYS", help="Show the changes made in the guests during the last DAYS days (default: 30), then exit")
     parser.add_argument("--install-timer", action="store_true", help="Install a systemd timer that merges every day at 04:41 (--yes), then exit (root)")
     parser.add_argument("--lang", choices=I18N.disponibles if I18N else ["en"], metavar="LANG", help="Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)")
+    parser.add_argument("--mark", action="store_true",
+                        help="With --check: leave the result in each guest, for the UPD-CFG indicator of app-log-live.py (always done when files are sent)")
     parser.add_argument("--no-apply", action="store_true", help="Do not run APPLY_COMMAND in the guests whose lists changed")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--source", default=None, metavar="FOLDER", help="Folder of the files to send (default: /etc/default); key SOURCE")

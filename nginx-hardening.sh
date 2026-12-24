@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.183.20261224.114810"
+readonly SCRIPT_VERSION="2.184.20261224.145227"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -2471,6 +2471,13 @@ if [[ "$DNS_RAFRAICHIR" == "1" ]]; then
     fi
     exit 0
 fi
+
+# 2.184: --update leaves its trace (version, date, result, fingerprint of the settings): app-log-live.py shows UPD-NGX until it is run again after a change.
+update_trace() {   # update_trace start|end [FAILURES]
+    [[ -r "$SCRIPT_DIR/apps/_updates.py" ]] && command -v python3 >/dev/null 2>&1 || return 0
+    python3 -I "$SCRIPT_DIR/apps/_updates.py" "$1" nginx-hardening "$SCRIPT_VERSION" "${NGINX_TOOLS_UPDATES_DIR:-/var/lib/nginx-tools/updates}" "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}" "${2:-0}" || true
+}
+if [[ "$CHECK_ONLY" != "1" ]]; then update_trace start; fi
 
 # --- 0) Required programs: installed by --update if missing (apt) ---
 # paquet_installer COMMAND PACKAGE: COMMAND absent => check only: warns; --update: apt-get install, then rechecks.
@@ -6253,4 +6260,5 @@ if (( NEED_FAIL2BAN_RESTART > 0 )); then
     fi
 fi
 
+if [[ "$CHECK_ONLY" != "1" ]]; then update_trace end "$FAIL"; fi
 exit $(( FAIL > 0 ? 1 : 0 ))

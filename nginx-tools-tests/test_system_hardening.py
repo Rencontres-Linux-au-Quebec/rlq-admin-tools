@@ -60,7 +60,7 @@ class SystemHardening(EnvTest):
         self.mock("ausearch", 'case "$*" in *rlq-ssh-keys*) printf -- "----\\ntype=SYSCALL\\n----\\ntype=SYSCALL\\n";; *) exit 1;; esac')
         self.mock("aide", f'echo "$@" >> {self.d}/aide.log; case " $* " in *" --update "*) echo nouvelle > {self.chemins["SYSTEM_HARDENING_AIDE_DB"]}/aide.db.new; exit 5;; esac; exit 0')
         self.mock("aideinit", f'echo "$@" >> {self.d}/aideinit.log; echo base > {self.chemins["SYSTEM_HARDENING_AIDE_DB"]}/aide.db')
-        self.mock("python3", f'echo "$@" >> {self.d}/mail.log; exit 0')          # only the mail call of the program goes through python3
+        self.mock("python3", f'case "$*" in *_updates.py*) echo "$@" >> {self.d}/updates.log;; *) echo "$@" >> {self.d}/mail.log;; esac; exit 0')   # the mail call and the trace of --update (1.31)
         self.mock("iptables", 'echo "-P INPUT DROP"')                       # 1.7: an active firewall by default (step 7)
         self.mock("fail2ban-client", 'case "$1" in ping) echo pong;; status) if [ -z "${2:-}" ]; then printf "Status\\n|- Number of jail:\\t1\\n|- Jail list:\\tsshd\\n"; '
                                      'else printf "   |- Banned IP list:\\t\\n"; fi;; esac')   # 1.9: fail2ban running with the sshd jail

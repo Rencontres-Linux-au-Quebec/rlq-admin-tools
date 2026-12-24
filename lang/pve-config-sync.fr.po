@@ -200,3 +200,21 @@ msgstr "Historique des synchronisations"
 
 msgid "Synchronize the configuration"
 msgstr "Synchroniser la configuration"
+
+msgid "With --check: leave the result in each guest, for the UPD-CFG indicator of app-log-live.py (always done when files are sent)"
+msgstr "Avec --check : laisser le résultat dans chaque invité, pour l'indicateur MAJ-CFG d'app-log-live.py (toujours fait quand des fichiers sont envoyés)"
+
+msgid "absent in this guest: not installed (settings of one server: app-health-check.py --create-config there)"
+msgstr "absent de cet invité : pas installé (réglages d'un seul serveur : y lancer app-health-check.py --create-config)"
+
+msgid " common keys missing ("
+msgstr " clés communes manquantes ("
+
+msgid "): will be added at the end"
+msgstr ") : seront ajoutées à la fin"
+
+msgid "common keys present"
+msgstr "clés communes présentes"
+
+msgid "): result not written for app-log-live.py"
+msgstr ") : résultat non écrit pour app-log-live.py"

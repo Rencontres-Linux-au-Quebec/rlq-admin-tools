@@ -23,6 +23,10 @@ Chaque fichier modifié est d'abord copié dans l'invité en `FICHIER.bak-AAAAMM
 
 Quand la liste blanche, les lieux, les robots ou la liste des CMS ont changé dans un invité, la commande `APPLY_COMMAND` (par défaut `nginx-hardening.sh --update --yes`) y est lancée pour que nginx et fail2ban les prennent en compte. `--no-apply` l'évite.
 
+`app-health-check.conf` mélange des réglages communs et des réglages d'un seul serveur (base, nom public, mot de passe de test). Seules ses clés communes sont envoyées (`NOTIFY_EMAIL_*`, `NOTIFY_NTFY_URL`, `NOTIFY_WEBHOOK_URL`, `SMTP_*`), et seulement si l'invité ne les a pas. Un invité qui utilise un autre relais SMTP ne reçoit pas les clés `SMTP_*`. `--force` ne remplace jamais ce fichier.
+
+Le résultat est laissé dans chaque invité, pour l'indicateur `MAJ-CFG` d'[app-log-live.py](07-app-log-live.md) : à chaque synchronisation, ou avec `--check --mark` (ce que lance `pve-watch.py`).
+
 ## Pour commencer
 
 ```bash
@@ -90,8 +94,8 @@ sudo pve-config-sync.py --files nginx-tools-white-list.conf --guests 105,433
 usage : pve-config-sync.py [--anonymize] [--apply-command CMD] [--changelog] [--check] [-c FILE]
                           [--config-merge] [--diff] [--exclude IDS] [--files LIST] [--force]
                           [--guests IDS] [-h] [--history [DAYS]] [--install-timer] [--lang LANG]
-                          [--menu] [--no-apply] [--report-err] [--source FOLDER] [--theme N]
-                          [--uninstall-timer] [-v] [--version] [--yes]
+                          [--mark] [--menu] [--no-apply] [--report-err] [--source FOLDER]
+                          [--theme N] [--uninstall-timer] [-v] [--version] [--yes]
 
 Installe les fichiers de configuration communs de /etc/default de l'hôte Proxmox dans chaque
 conteneur LXC et VM où ils manquent, et les fusionne là où ils existent (les entrées de l'hôte
@@ -119,7 +123,8 @@ options :
   --exclude IDS        Invités jamais touchés, par numéro : 120,430 ; clé EXCLUDE
   --files LIST         Noms des fichiers de /etc/default à envoyer (défaut : app-default.conf
                        nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-
-                       mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf); key FILES
+                       mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf app-health-
+                       check.conf); key FILES
   --force              Remplacer un fichier différent par celui de l'hôte (l'ancien gardé en
                        FICHIER.bak-DATE) au lieu de le fusionner
   --guests IDS         Les conteneurs et VM, par numéro (101,105,433) ou « all » (défaut : tous
@@ -130,6 +135,8 @@ options :
   --install-timer      Installer une minuterie systemd qui fusionne chaque jour à 4 h 41 (--yes),
                        puis quitter (root)
   --lang LANG          Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)
+  --mark               Avec --check : laisser le résultat dans chaque invité, pour l'indicateur
+                       MAJ-CFG d'app-log-live.py (toujours fait quand des fichiers sont envoyés)
   --menu               menu interactif des opérations courantes (dialog si installé ; terminal
                        requis)
   --no-apply           Ne pas lancer APPLY_COMMAND dans les invités dont les listes ont changé

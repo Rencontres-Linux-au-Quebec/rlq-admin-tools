@@ -4252,3 +4252,39 @@ msgstr "Sitemap vérifié : {url}"
 
 msgid "Sitemap not checked: "
 msgstr "Sitemap non vérifié : "
+
+msgid "UPD-SYS"
+msgstr "MAJ-SYS"
+
+msgid "UPD-NGX"
+msgstr "MAJ-NGX"
+
+msgid "UPD-CFG"
+msgstr "MAJ-CFG"
+
+msgid "no --update recorded for version {value}"
+msgstr "aucun --update enregistré pour la version {value}"
+
+msgid "--update not run since the new version ({value})"
+msgstr "--update pas lancé depuis la nouvelle version ({value})"
+
+msgid "settings changed since the last --update: {value}"
+msgstr "réglages changés depuis le dernier --update : {value}"
+
+msgid "--update of {value} was interrupted"
+msgstr "--update du {value} interrompu"
+
+msgid "state of the last --update unreadable ({value})"
+msgstr "état du dernier --update illisible ({value})"
+
+msgid "files of /etc/default behind the Proxmox host: {value}"
+msgstr "fichiers de /etc/default en retard sur l'hôte Proxmox : {value}"
+
+msgid "files of /etc/default not checked by the Proxmox host since {value}"
+msgstr "fichiers de /etc/default non vérifiés par l'hôte Proxmox depuis {value}"
+
+msgid "on the Proxmox host: {command}"
+msgstr "sur l'hôte Proxmox : {command}"
+
+msgid "run: {command}"
+msgstr "lancer : {command}"

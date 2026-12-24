@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.315.20261222.211726"
+__version__ = "1.316.20261224.145227"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -6778,6 +6778,8 @@ class Stats:
                 lines.extend("        " + d for d in detail)
         n5 = sum(self.errors[5].values())
         indicator(0, "HTTP 5xx errors: " + (f"{n5}" if n5 else none_fem()), ["URL: " + self.top(self.errors[5], 5)] + self.http_error_detail(5) if n5 else (), (1, 5), n5)
+        for name, reason, command in pending_updates():          # 1.316: what the bar shows as UPD-SYS, UPD-NGX, UPD-CFG
+            indicator(1, f"{name}: {reason}", [command], (1, 5), 0)
         for level_s, text_s, detail_s in services_health():     # 1.222: the important services, since when a service is stopped
             indicator(level_s, text_s, detail_s, (1, 5), 0)
         sql_line = sql_activity_line() if APP_FLAGS["bbb"] else None      # 1.291
@@ -7480,6 +7482,32 @@ def unit_state(service):
 # Odoo server: nginx, the Odoo unit and the PostgreSQL clusters (systemctl). BigBlueButton: the lines of bbb-conf --status; the units
 # they name are then read with systemctl for the time of their last change. The reads run in a thread: the dashboard never waits for them.
 # ------------------------------------------------------------------------------------------------------------------
+UPDATES_WATCH = {"on": False, "at": 0.0, "value": []}     # 1.316: UPD-SYS, UPD-NGX, UPD-CFG; set on by main()
+UPDATES_TTL = 60                                          # seconds between two looks at the few small files of apps/_updates.py
+
+
+def pending_updates():
+    """1.316: [(tag, text)] of the commands to run so that this server is up to date (apps/_updates.py), read at most every UPDATES_TTL seconds."""
+    if not UPDATES_WATCH["on"]:
+        return []
+    if time.time() - UPDATES_WATCH["at"] >= UPDATES_TTL:
+        UPDATES_WATCH["at"] = time.time()
+        try:
+            module = load_module("_updates")
+            found = module.pending(SCRIPT_DIR) if module else []
+        except Exception:                                      # noqa: BLE001 - an indicator never stops the stream
+            found = []
+        reasons = {"never": TR("no --update recorded for version {value}"), "version": TR("--update not run since the new version ({value})"),
+                   "settings": TR("settings changed since the last --update: {value}"), "interrupted": TR("--update of {value} was interrupted"),
+                   "damaged": TR("state of the last --update unreadable ({value})"), "config": TR("files of /etc/default behind the Proxmox host: {value}"),
+                   "config-old": TR("files of /etc/default not checked by the Proxmox host since {value}")}
+        names = {"UPD-SYS": TR("UPD-SYS"), "UPD-NGX": TR("UPD-NGX"), "UPD-CFG": TR("UPD-CFG")}
+        UPDATES_WATCH["value"] = [(names[tag], reasons[why].format(value=raw(value)),
+                                   (TR("on the Proxmox host: {command}") if why.startswith("config") else TR("run: {command}")).format(command=raw(command)))
+                                  for tag, why, value, command in found]
+    return list(UPDATES_WATCH["value"])
+
+
 SERVICES_WATCH = {"units": [], "bbb": False}          # set by main() from the profile and the Odoo unit found
 APP_FLAGS = {"bbb": False, "firewall": "iptables"}                            # 1.225: BigBlueButton profile (set by main()): its lines have no Odoo SQL, Odoo 404 or Odoo errors
 # 1.314: the firewall of this server, key FIREWALL_TOOL of its profile (apps/*.conf): Odoo iptables, BigBlueButton ufw, YunoHost its own
@@ -8682,7 +8710,9 @@ class StatusBar:
         """1.125: the bar as [(text, SGR)]: the figures are coloured by criticality (32 green, 33 yellow, 31 red); SGR None = colour of the bar.
         1.278: activity = percent of activity of the site in the last minute (see Stats.activity_levels()), shown after the health; None = not shown."""
         sql = sql_activity()                                  # 1.291: BigBlueButton only
+        updates = [name for name, _reason, _command in pending_updates()]      # 1.316: first, never cut on a narrow screen
         groups = [
+            [(" ".join(updates), "33")] if updates else [],
             [(TR("health state") + "=", None), (f"{self.health()} %", "32" if self.health() >= 90 else "33" if self.health() >= 70 else "31")],
             ([(TR("site activity") + "=", None), (f"{activity} %", criticite(activity, 34, 67))] if activity is not None else []),     # 1.278: green below 34 %, yellow below 67 %, red beyond (as the dashboard line)
             meetings_pieces() if APP_FLAGS["bbb"] else [],     # 1.293
@@ -12716,6 +12746,7 @@ def main():
             return 2
     elif service and args.namespace is None:
         ns = lancer(["systemctl", "show", "-p", "LogNamespace", "--value", service], 10)[1].strip()
+    UPDATES_WATCH["on"] = True                              # 1.316
     SERVICES_WATCH.update(units=services_to_watch(profile, service), bbb=profile.get("APP_NAME") == "bbb")      # 1.222: services of the health
     APP_FLAGS["firewall"] = profile.get("FIREWALL_TOOL") or "iptables"      # 1.314
     APP_FLAGS["bbb"] = profile.get("APP_NAME") == "bbb"                                                            # 1.225: BigBlueButton lines

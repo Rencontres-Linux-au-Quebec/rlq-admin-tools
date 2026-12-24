@@ -80,7 +80,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.30.20261223.142505"
+readonly SCRIPT_VERSION="1.31.20261224.145227"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -2785,10 +2785,18 @@ services_rollback() {
     return "$changed"
 }
 
+# 1.31: --update leaves its trace (version, date, result, fingerprint of the settings): app-log-live.py shows UPD-SYS until it is run again after a change.
+update_trace() {   # update_trace start|end [FAILURES]
+    [[ -r "$SCRIPT_DIR/apps/_updates.py" ]] && command -v python3 >/dev/null 2>&1 || return 0
+    python3 -I "$SCRIPT_DIR/apps/_updates.py" "$1" system-hardening "$SCRIPT_VERSION" "${NGINX_TOOLS_UPDATES_DIR:-/var/lib/nginx-tools/updates}" "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}" "${2:-0}" || true
+}
+
 case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check ;;
+        update_trace start
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check
+        update_trace end "$N_FAIL" ;;
     rollback) rollback ;;
     integrity-refresh) aide_refresh ;;
     integrity-report) aide_report; if (( N_FAIL > 0 )); then exit 1; fi; exit 0 ;;
