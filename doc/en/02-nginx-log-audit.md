@@ -26,6 +26,7 @@ Since 2.189, an injection of ASP.NET code in the URL (`/(X(A))/`, `HttpContext.C
 as the shell commands do. A line of the URL list that ends with `[...] (32 different URLs)` stands for several URLs with the same first 100 characters.
 
 Since 2.191, 10 refused SSH attempts on unknown accounts or on `root` are a strong sign, even without a request to the site: the ban is not lifted.
+Since 2.202, the temporary ban of the `sshd` jail is not lifted either from 3 such attempts (fail2ban bans before 10).
 The investigation shows the attacked port of the server.
 
 Clues are counted per address: sensitive-path probing, page bursts (`--page-burst`: distinct pages in 10 s), parallel dynamic requests in the same second (`--parallel-threshold`, section 11), many robot identities from one address (`--ua-rotation-threshold`). A ban is *suggested* from `--ban-threshold` clues (default 3). Addresses in the white list or in places marked `[protected]` are never proposed. Manual bans are re-evaluated by `--unban-check` (lifting is suggested if no longer justified). When more than 5 IPs are to be lifted, a summary of those IPs is printed after the final tally.

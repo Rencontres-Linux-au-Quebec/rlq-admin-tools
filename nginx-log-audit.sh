@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.201.20261224.115735"
+readonly SCRIPT_VERSION="2.202.20261224.160237"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -5309,7 +5309,14 @@ recommander() {
             raisons+=("aucun signe d'hostilité (fichiers sensibles, erreurs en masse, faux moteur, capteur catch-all)")
         fi
         (( INV_HOSTILE == 0 && ${INV_MAXP:-0} >= PAGE_BURST && ${INV_SWEEP:-0} == 0 )) && raisons+=("une seule rafale de pages, sans signe fort : un robot qui lit vite, pas une attaque")
-        if [[ -n "$noms_libres" ]]; then
+        # 2.202: the sshd jail bans after 5 attempts, so an address it holds never reaches SSH_SEUIL_HOSTILE: its lift was proposed. Its temporary
+        # ban is left to expire when the attempts aim at unknown accounts or root. Not for a member: an account that exists, or a successful login.
+        local jail_ssh=0
+        for j in ${ETAT_JAILS[@]+"${ETAT_JAILS[@]}"}; do [[ "$j" == sshd* ]] && jail_ssh=1; done
+        if [[ "$SSH_IP" == "$ip" ]] && (( jail_ssh && ETAT_PARE_FEU == 0 && SSH_REUSSIES == 0 && SSH_HOSTILES >= SSH_SEUIL_SCORE )); then
+            verdict="LAISSER À FAIL2BAN"
+            raisons+=("bannie par le jail sshd pour des essais sur des comptes inconnus ou root : le bannissement temporaire se termine seul")
+        elif [[ -n "$noms_libres" ]]; then
             raisons+=("il se nomme dans son User-Agent : $noms_libres")
             if (( banni_local )); then verdict="LEVER LE BANNISSEMENT"; cmd="nginx-log-audit.sh --unban $ip"
                 notes+=("puis, si ce robot n'est pas voulu : ajouter $noms_libres à nginx/conf.d/bot_blocker.conf (refusé partout par son nom, quelle que soit son adresse)")

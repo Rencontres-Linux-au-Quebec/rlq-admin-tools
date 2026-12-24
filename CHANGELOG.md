@@ -13640,6 +13640,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.202.20261224.160237 - The temporary ban of the sshd jail is left to expire
+
+- Title: an address held by the sshd jail for attempts on unknown accounts or root is no longer proposed for a lift.
+- Reason for the request: investigation of 183.214.118.105 on BigBlueButton (2026-12-24): 5 attempts on the unknown account "user" in 10 seconds, and the advice was to lift the ban.
+- Changes: recommander(): verdict LAISSER À FAIL2BAN from 3 refused attempts on unknown accounts or root when the sshd jail holds the address. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: lift proposed for most recent SSH bans. Diagnosis: a strong sign needs 10 attempts (2.191), and fail2ban bans after 5: the address never reaches 10. Fix: the ban in progress of the jail is enough.
+- Safeguards and edge cases: attempts on an account that exists, fewer than 3 attempts on unknown accounts, or a successful login (a member): the lift is still proposed; the white list is checked before; a manual firewall ban is not concerned; no ban is added.
+- Checks performed: new test (five attempts in French and English, successful login, two attempts); see the pull request.
+- Action required from the user: none, apart from the update of the suite on the servers.
+
 ### 2.201.20261224.115735 - Ban decided on another server (--shared-evidence)
 
 - Reason: the list of banned addresses shared by the servers of the Proxmox host (pve-ban-sync.py). --ban refused an address without evidence in the local logs, and --unban-check would have lifted a shared ban for the same reason.
