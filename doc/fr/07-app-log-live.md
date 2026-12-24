@@ -200,6 +200,21 @@ En suivi en direct, chaque machine montre ses propres accès d'administration da
 
 Les informations sont alignées en colonnes : action, compte, adresse (ou conteneur, VM), moyen, réseau, nom de l'adresse. Le nom vient de la liste blanche ou du fichier des lieux ; pour un appareil Tailscale, son nom dans `tailscale status` est ajouté s'il n'y est pas déjà (1.315). Sur l'hôte Proxmox, qui n'a pas d'application, `app-log-live.py` lancé sans option ne montre que ces accès, avec la date complète et une ligne de titres. Les connexions de l'hôte aux machines par SSH (la collecte des journaux, par exemple) apparaissent dans le flux de chaque machine. Si le journal d'accès de l'interface web (`/var/log/pveproxy/access.log`) n'est plus écrit, les connexions viennent du journal de pvedaemon, sans leur adresse.
 
+### Pourquoi une erreur HTTP, et quoi configurer (1.319)
+
+Une réponse 400 et plus porte sa cause au bout de la ligne : `401 ... /rlq/session/check <- normal : vérification sans connexion`. Une réponse attendue est en orange, pas en rouge. Le sommaire (Ctrl-C, `--summary`) a une section **Erreurs HTTP : cause et quoi faire** : le nombre, la cause, les pages, et le réglage à changer. Les 404 gardent leurs propres étiquettes.
+
+Exemples pour `/rlq/session/check` (module `rlq_session_check`, liens réservés de `nginx-link-page.sh`) :
+
+| Code | Cause | À faire |
+|---|---|---|
+| 401 en HTTP/1.1 | vérification de `nginx-link-page.sh`, lancée chaque heure par `web-monitor.py` | rien : 401 est la bonne réponse |
+| 401 en HTTP/1.0 | visiteur non connecté qui ouvre un lien réservé aux membres | rien : il est envoyé à la page de connexion |
+| 403 | membre connecté, mais pas dans le groupe | ajouter la personne au groupe, ou corriger `LINK_n_ACCESS` |
+| 5xx | Odoo ne répond pas à nginx | vérifier Odoo et `SITE_ODOO_CHECK_URL` |
+
+Les causes et les réglages sont dans `apps/_http_causes.py`.
+
 ## Toutes les options
 
 <!-- AIDE:DEBUT -->

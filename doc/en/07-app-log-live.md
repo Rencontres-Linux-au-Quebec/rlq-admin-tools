@@ -296,6 +296,21 @@ When following live, each machine shows its own administration access in the str
 
 The information is aligned in columns: action, account, address (or container, VM), method, network, name of the address. The name comes from the white list or the places file; for a Tailscale device, its name in `tailscale status` is added when it is not already there (1.315). On the Proxmox host, which has no application, `app-log-live.py` without option shows only this access, with the full date and a line of titles. The SSH logins of the host to the machines (the log collection, for example) appear in the stream of each machine. When the access log of the web interface (`/var/log/pveproxy/access.log`) is no longer written, the logins come from the journal of pvedaemon, without their address.
 
+### Why an HTTP error, and what to configure (1.319)
+
+An answer of 400 and above has its cause at the end of the line: `401 ... /rlq/session/check <- normal: check without sign-in`. An expected answer is orange, not red. The summary (Ctrl-C, `--summary`) has a section **HTTP errors: cause and what to do**: the number, the cause, the pages, and the setting to change. The 404 keep their own tags.
+
+Examples for `/rlq/session/check` (module `rlq_session_check`, reserved links of `nginx-link-page.sh`):
+
+| Code | Cause | To do |
+|---|---|---|
+| 401 in HTTP/1.1 | check of `nginx-link-page.sh`, run every hour by `web-monitor.py` | nothing: 401 is the right answer |
+| 401 in HTTP/1.0 | visitor not signed in who opens a link reserved to the members | nothing: he is sent to the sign-in page |
+| 403 | member signed in, but not in the group | add the person to the group, or correct `LINK_n_ACCESS` |
+| 5xx | Odoo does not answer nginx | check Odoo and `SITE_ODOO_CHECK_URL` |
+
+The causes and the settings are in `apps/_http_causes.py`.
+
 ## Options
 * **1.114 - status bar details**: the bar also names the three addresses with the most problem lines (`top IP`), only when addresses are displayed (`--show-ip`, or the **H** key); otherwise it says they are hidden. The first time the bar turns red, one beep and one red **ALERT** line are shown; the alert is given again only after **Ctrl-T** or **g**.
 * **1.114 - configuration file**: `BUFFER=` (`--buffer`) and `STATUS_EVERY=` (`--status-every`) can be set in `/etc/default/app-log-live.conf` or `~/.app-log-live.conf`. The command line keeps priority.

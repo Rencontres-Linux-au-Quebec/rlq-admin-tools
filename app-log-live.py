@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.318.20261224.174704"
+__version__ = "1.319.20261224.182818"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -862,6 +862,27 @@ def load_module(name):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+_HTTP_CAUSES = []
+
+
+def http_causes():
+    """1.319: component apps/_http_causes.py (cause of the HTTP errors, and what to configure), or None: the display never stops without it."""
+    if not _HTTP_CAUSES:
+        try:
+            _HTTP_CAUSES.append(load_module("_http_causes"))
+        except Exception:                               # noqa: BLE001 - an explanation never stops the display
+            _HTTP_CAUSES.append(None)
+    return _HTTP_CAUSES[0]
+
+
+def http_cause_of(L, code, url):
+    """1.319: key of the cause of an HTTP error in apps/_http_causes.py; None without a rule, for a 404 and for a suspicious request."""
+    module = http_causes()
+    if module is None or int(code) < 400 or suspect_url(url):
+        return None
+    return module.key_of(code, url, bot=is_bot_403(L), http10='HTTP/1.0"' in (L.text or ""))
 
 
 _COUNTRIES = []
@@ -2699,8 +2720,11 @@ class Formatting:
             ajouter(m.start(1), m.end(1), "  ")
         m = STATUS_RE.search(text)
         r_status = REQUEST_RE.search(text)                                                             # 1.262: the URL decides the color of a 404
-        if m and status_style(m.group(1), r_status.group(1) if r_status else ""):
-            ajouter(m.start(1), m.end(1), color_code(status_style(m.group(1), r_status.group(1) if r_status else ""), m.group(1)))
+        code_style = status_style(m.group(1), r_status.group(1) if r_status else "") if m else None
+        cause = http_cause_of(L, r_status.group(2), r_status.group(1)) if r_status else None             # 1.319
+        expected = bool(cause and http_causes().text_of(cause, False)[0])                              # an expected answer is orange, not red
+        if m and code_style:
+            ajouter(m.start(1), m.end(1), color_code(ORANGE if expected else code_style, m.group(1)))
         # URL in INVERSE VIDEO: SUSPICIOUS request (terminal color); otherwise critical 5xx error (red); the login page keeps its style; then 4xx error
         # (yellow). Only the URL is touched (the HTTP code keeps its color).
         r = REQUEST_RE.search(text)
@@ -2720,6 +2744,7 @@ class Formatting:
             # 1.280: a 404 on a file of the site that does not exist (404i, missing_file_404) is not an attack: yellow text, not reverse video
             # 1.282: a 499 (the client left before the answer) is not a problem of the site: yellow text, not reverse video
             plain_yellow = (int(r.group(2)) == 403 and is_bot_403(L)) or (int(r.group(2)) == 404 and missing_file_404(r.group(1))) or int(r.group(2)) == 499
+            plain_yellow = plain_yellow or expected                        # 1.319: 401 of a check without sign-in...: no alarm either
             ajouter(r.start(1), r.end(1), tint_aliases(shown_url, STYLES["url_bot"] if plain_yellow else STYLES["url_warning"], domains=False))
         if r and not suspect_url(r.group(1)) and shown_url != r.group(1):      # 1.128: a URL coded in %XX and not coloured above: shown decoded
             ajouter(r.start(1), r.end(1), tint_aliases(shown_url, domains=False))
@@ -2923,6 +2948,8 @@ class Formatting:
             body = color_code(STYLES["warning"], raw(L.text))
         else:
             retained = self.spans(L, renderings, benign)
+            request = REQUEST_RE.search(L.text or "")
+            cause = http_cause_of(L, request.group(2), request.group(1)) if request and not benign else None
             body = (self.aligned_request(L.text, retained)
                     or (self.aligned_nginx_request(L.text, retained, L.odoo_times) if L.database == "nginx" and L.logger == "request" else None)
                     or self.colored_text(L.text, retained, 0, len(L.text)))
@@ -2930,6 +2957,8 @@ class Formatting:
                 body += color_code(STYLES["debug"], " (push subscription already registered: harmless, the browser keeps its subscription)")
             elif benign == "missing-params":                            # 1.200
                 body += color_code(STYLES["debug"], TR(" (request with missing parameters: often an e-mail link scanner replaying a link; harmless for Odoo)"))
+            elif cause:                                                 # 1.319: why this HTTP error (texts of apps/_http_causes.py)
+                body += color_code(STYLES["debug"], " \u2190 " + http_causes().text_of(cause, str(LANGUAGE).startswith("fr"))[1])
             elif benign:
                 body += color_code(STYLES["debug"], " (concurrent update conflict: Odoo retries automatically)")
             total = (float(L.odoo_times[1] or 0) + float(L.odoo_times[2] or 0)) if L.odoo_times else request_duration(L.text)     # 1.123: merged line: the Odoo times
@@ -6070,7 +6099,7 @@ IP_URL_MAX = 200000                        # 1.178: (address, page) pairs counte
 class Stats:
     """What happened during the session, for the summary (Ctrl-C, --summary) and the dashboard (Ctrl-G, Ctrl-T): most active addresses, suspicious requests,
     5xx and 4xx errors, slow requests, banned addresses, pages per language, most requested URLs, Odoo errors. Counts only the DISPLAYED lines (after --only and --suspect)."""
-    COUNTERS = ("par_ip", "by_name", "suspect_ips", "suspect_urls", "account_ips", "account_urls", "account_posts", "urls", "languages", "statuses", "odoo_errors", "pages", "pages_per_ip", "visits", "probes", "local_tests", "browser_404", "broken_link_404", "not_found", "gone_404", "unknown_404", "preview_404", "disabled_404", "conflict_codes", "failure_codes", "nginx_errors", "ip_url", "worker_recycles", "user_refusal_kinds", "user_refusal_messages", "local_names")
+    COUNTERS = ("par_ip", "by_name", "suspect_ips", "suspect_urls", "account_ips", "account_urls", "account_posts", "urls", "languages", "statuses", "http_causes", "http_cause_pages", "odoo_errors", "pages", "pages_per_ip", "visits", "probes", "local_tests", "browser_404", "broken_link_404", "not_found", "gone_404", "unknown_404", "preview_404", "disabled_404", "conflict_codes", "failure_codes", "nginx_errors", "ip_url", "worker_recycles", "user_refusal_kinds", "user_refusal_messages", "local_names")
     VISIT_PAUSE = 1800                                 # seconds without a page view after which the return of an address is a NEW visit
 
     def __init__(self, slowest):
@@ -6120,6 +6149,8 @@ class Stats:
         self.probes = Counter()                           # "suspicious" URLs requested by THIS server itself (health probes): counted apart, never to ban
         self.broken_link_404 = Counter()                  # 1.269: 404 of a link of the site with a pasted <a> tag: to fix on the site, never a scan
         self.browser_404 = Counter()                      # 1.208: 404 of a browser of Odoo in normal use (BROWSER_404_RE, Referer of the site): never a probe sweep
+        self.http_causes = Counter()                      # 1.319: (code, key of apps/_http_causes.py) of the HTTP errors, those of this server included
+        self.http_cause_pages = Counter()                 # 1.319: (code, key, page) of those that are not expected
         self.local_tests = Counter()                      # 1.207: other URLs answering 4xx to THIS server itself (curl, test by hand): counted apart, never an error
         self.errors = {5: Counter(), 4: Counter()}
         self.urls, self.languages, self.statuses = Counter(), Counter(), Counter()
@@ -6477,6 +6508,12 @@ class Stats:
             self.ip_url[pair] += 1
             self.ip_url_codes.setdefault(pair, Counter())[code] += 1
         self.statuses[code // 100] += 1
+        cause = http_cause_of(L, code, url)                                # 1.319
+        if cause:
+            self.http_causes[(code, cause)] += 1
+            page = (code, cause, short_url(url.split("?", 1)[0], 70))
+            if not http_causes().text_of(cause, False)[0] and (page in self.http_cause_pages or len(self.http_cause_pages) < 2000):      # a scan of thousands of pages
+                self.http_cause_pages[page] += 1
         lang = language_of(url) if code < 400 else None
         own = ip in self.server or local_address(ip)                       # 1.181: a page asked by this server itself (probes, warm-up)
         if lang and not own:                                               # 1.181: no longer in "Pages by language" either (DEV: 519 pages for 12 page views)
@@ -6604,6 +6641,16 @@ class Stats:
         d.banned = {ip: src for ip, src in self.banned.items() if ip not in old.banned}
         d.start, d.period = old.end, True
         return d
+
+    def http_cause_blocks(self):
+        """1.319: [(level, text)] of the summary: cause of each kind of HTTP error and what to configure. What needs an action is shown from level 4."""
+        module = http_causes()
+        if module is None or not self.http_causes:
+            return []
+        french = str(LANGUAGE).startswith("fr")
+        lines = module.lines_of(self.http_causes, french, self.http_cause_pages)
+        res = [(9 if all(normal for normal, _t in lines) else 4, color_code(STYLES["url_bot"], f" {module.TITLE[0 if french else 1]} "))]
+        return res + [(9 if normal else 4, "      " + (color_code(STYLES["debug"], text) if normal else text)) for normal, text in lines]
 
     def http_error_detail(self, class_, n=5):
         """The last `n` error responses of the class (4 or 5): time, code, URL, address (name, and "known person" if it is an identified user)."""
@@ -7134,6 +7181,7 @@ class Stats:
                     blocks.extend((4, "      " + text_line) for text_line in self.http_error_detail(5))
             else:
                 blocks.append((9, f"  {caption} : {none_found()}."))
+        blocks.extend(self.http_cause_blocks())                              # 1.319
         if self.not_found and self.list_404:
             blocks.append((1, color_code(STYLES["url_warning"], " Pages not found (404) ") + f" {len(self.not_found)} pages, {sum(self.not_found.values())} responses:"))
             blocks.extend((1, text_line) for text_line in not_found_lines(self.not_found))      # 1.266: complete URLs, alphabetical, one per line

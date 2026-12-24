@@ -3750,6 +3750,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.319.20261224.182818 - Cause of the HTTP errors, and what to configure
+
+- Title: each HTTP error says why, and what to configure.
+- Reason: request of 2026-12-24: "why an error 401, what must be configured?".
+- Changes: new component apps/_http_causes.py; http_causes(), http_cause_of(), Stats.http_cause_blocks() (new): cause at the end of the line, section "HTTP errors: cause and what to do" in the summary (number, cause, pages, setting to change). Documentation (fr, en).
+- Bugs fixed: symptom: 401 in red on /rlq/session/check every hour, shown as asked by "this server" even for a visitor. Diagnosis: 36 of the 41 answers of 2026-12-22 and 23 come from the check of nginx-link-page.sh run by web-monitor.py, 5 from nginx for a visitor who opened a link reserved to the members; both are the right answer. Fix: an expected answer is orange, with its reason.
+- Safeguards and edge cases: no explanation for a suspicious request nor for a 404 (they have their own tags); without the component, nothing changes; the counters of errors do not change; 2000 pages kept at most.
+- Checks: test_http_causes.py; the real logs of odoo18 and bbb3-30 of 2026-12-23.
+- Action required: restart the service: systemctl restart app-log-live.
+
 ### 1.318.20261224.174704 - Participants of BigBlueButton in the state for pve-dashboard.py
 
 - Title: Participants of BigBlueButton in the state for pve-dashboard.py.
@@ -16822,6 +16832,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: Python 3.8; every text through the translator given by the program, every piece of log data protected from translation; unreadable or corrupt history: started again empty, reason kept; history limited to 200 analyses and 90 days; one failing rule never stops the others.
 - Checks performed: nginx-tools-tests/test_advisor.py.
 - Action required from the user: none.
+
+## apps/_http_causes.py
+
+### 1.0.20261224.165106 - Causes of the HTTP errors
+
+- Title: first version.
+- Reason: see app-log-live.py 1.319.
+- Changes: key_of(), text_of(), lines_of(); 26 causes, in French and in English.
+- Bugs fixed: none.
+- Safeguards and edge cases: a request to /rlq/session/check in HTTP/1.0 is attributed to nginx, in HTTP/1.1 to nginx-link-page.sh: both causes are expected, so a mistake changes the reason only.
+- Checks: test_http_causes.py.
+- Action required: none.
 
 ## apps/_integrity_report.py
 
