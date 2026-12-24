@@ -67,7 +67,7 @@ sudo ./nginx-hardening.sh --rollback                  # restaure la sauvegarde l
 
 - **Fichier d'état** : `/etc/default/nginx-hardening.conf` est écrit par le programme (réponses données, marqueurs). Ne pas le modifier à la main.
 - **Redirections** : ne jamais mettre `return` au niveau du `server` d'un bloc qui ne fait que rediriger ; mettre la redirection dans `location /` et inclure `snippets/securite-commune.conf`, sinon elle passe avant les règles de refus.
-- **Adresses des clients** : `$remote_addr`, jamais `X-Forwarded-For`. Les refus de nginx vont dans `/var/log/nginx/blocked-probes.log`, lu par la jail `nginx-blocked-probes`.
+- **Adresses des clients** : `$remote_addr`, jamais `X-Forwarded-For`. Les refus de nginx vont dans `/var/log/nginx/blocked-probes.log`, lu par la jail `nginx-blocked-probes`. Sur YunoHost et BigBlueButton (2.183), les sondes envoyées à l'adresse IP ou à un nom inconnu (serveur par défaut de nginx) y sont écrites aussi : `conf.d/zz-nginx-hardening-default-server.conf`.
 - **BigBlueButton** : les règles vont dans un seul fichier à nous (`/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx`) ; aucun fichier géré par BBB n'est modifié. Voir `doc/bbb-upgrade.md` pour mettre BBB à jour sans perdre le durcissement.
 - **Cloudflare** : avec `--cdn cloudflare`, l'adresse réelle du visiteur est lue dans `CF-Connecting-IP`.
 

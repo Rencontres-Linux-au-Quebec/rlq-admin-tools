@@ -41,7 +41,7 @@ Audits (default) or installs/repairs (`--update`) the server's baseline in numbe
 
 * **State file.** `/etc/default/nginx-hardening.conf` is a *state* file written by the program (asked answers, generated markers) - do not hand-edit.
 * **Never `return` at server level** in redirect-only blocks: put the redirect in `location /` and include `snippets/securite-commune.conf`, otherwise the redirect precedes the deny rules.
-* **Client addresses** come from `$remote_addr`, never `X-Forwarded-For`. Site logs use the `combined_host` format; nginx refusals go to `/var/log/nginx/blocked-probes.log` so that fail2ban's `nginx-blocked-probes` jail can read them.
+* **Client addresses** come from `$remote_addr`, never `X-Forwarded-For`. Site logs use the `combined_host` format; nginx refusals go to `/var/log/nginx/blocked-probes.log` so that fail2ban's `nginx-blocked-probes` jail can read them. On YunoHost and BigBlueButton (2.183), the probes sent to the IP address or to an unknown name (default server of nginx) are written there too: `conf.d/zz-nginx-hardening-default-server.conf`.
 * **BigBlueButton.** Security rules go into one file of ours (`/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx`); no BBB-managed file is edited. HAProxy terminates TLS there, so HSTS uses `http-after-response`. There is deliberately no catch-all sensor on BBB. See `doc/bbb-upgrade.md` to upgrade BBB without losing the hardening (`--update` before and after).
 * **Privileges.** `--check` works as a normal user with an incomplete picture; `--update` is refused immediately without root, before taking the lock.
 

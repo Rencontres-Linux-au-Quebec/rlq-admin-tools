@@ -10662,6 +10662,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.183.20261224.114810 - Probes sent to the IP address of the server are seen by fail2ban
+
+- Title: the probes received by the default server of nginx are written to blocked-probes.log (YunoHost and BigBlueButton).
+- Reason: request of 2026-12-24: why did fail2ban not see 85.11.167.37, which swept yuno and bbb3-30 on 2026-12-23?
+- Changes: new functions default_server_probes() and generer_sondes_defaut(), called by durcir_yunohost() and durcir_bbb(); new file conf.d/zz-nginx-hardening-default-server.conf (one conditional access_log at the http level); on BigBlueButton, the log format and the map of the probes are installed too. Documentation 01-nginx-hardening.md, translations.
+- Bugs fixed: symptom: 955 requests on yuno and 304 on bbb3-30 (/.env, .aws/credentials, PHPUnit), no ban. Diagnosis: they were sent to the raw IP address, so the default server answered; our rules are in the server blocks of the domains and of BigBlueButton, and the jail nginx-blocked-probes reads blocked-probes.log only. Fix: nginx also writes these probes to blocked-probes.log.
+- Safeguards and edge cases: no server block is edited and the answer to the client is unchanged; the servers with their own access_log (domains, BigBlueButton) do not inherit the new line; nothing is written when nginx.conf has no access_log for access.log (the new line would replace the default log) or does not include conf.d/*.conf; nginx -t before the reload, previous files restored when it fails; files recorded for --revert-base; the server itself (127.0.0.1) is excluded; every ban still goes through the gate of nginx-log-audit.sh (score 3, white list, CDN).
+- Checks: 8 new tests in test_nginx_hardening_yunohost_probes.py (installation, check mode, refusal of nginx -t, nginx.conf without the log, probes of 2026-12-23); ShellCheck. Not checked on a real nginx before the pull request.
+- Action required: on yuno and bbb3-30, nginx-hardening.sh --update after the update of the suite.
+
 ### 2.182.20261222.200226 - The cause of a failed ban check is shown
 
 - Title: The cause of a failed ban check is shown.
@@ -13475,6 +13485,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.200.20261224.114810 - BigBlueButton: the investigation reads the log of the default server
+
+- Title: --investigate and --ban count the requests sent to the IP address of a BigBlueButton server.
+- Reason: request of 2026-12-24: 85.11.167.37 had a score of 0/7 on bbb3-30 and 3/7 on yuno for the same sweep.
+- Changes: new functions journal_serveur_defaut() and sans_doublons_defaut(); used by --investigate and by the shared read of the logs.
+- Bugs fixed: symptom: "5 requests" and score 0/7, while the period of activity said 309 requests. Diagnosis: access.log was added to the investigation (2.184) only for a profile with a pattern of names (YunoHost); the profile of BigBlueButton names one file, bigbluebutton.access.log. Fix: every application except Odoo, whose catch-all sensor plays this part.
+- Safeguards and edge cases: a probe written to both access.log and blocked-probes.log (nginx-hardening.sh 2.183) is counted once and is not shown as refused; Odoo is unchanged.
+- Checks: 2 new tests in test_nginx_log_audit_yunohost.py (score 0/7 without access.log, 3/7 with it; no double count); ShellCheck.
+- Action required: none.
 
 ### 2.199.20261223.231043 - No more false nftables warning when iptables-persistent or ufw keeps the rules
 

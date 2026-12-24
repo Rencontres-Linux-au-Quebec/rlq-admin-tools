@@ -124,6 +124,47 @@ class BalayageDeScripts(Base):
         self.assertIn("[ ] Balayage de scripts : 19 fichiers de script distincts non servis (seuil : 30)", sortie)
 
 
+class ServeurParDefautBBB(Base):
+    """2.200: 85.11.167.37 (2026-12-23) swept BigBlueButton by its IP address: 304 probes in access.log (default server of nginx), 5 requests in
+    bigbluebutton.access.log, the only file of the profile. --investigate said score 0/7, "aucune action"."""
+
+    IP = "11.167.37.85"
+    UA = '"-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"'
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.tmp, "bin", "journalctl"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(os.path.join(self.tmp, "bin", "journalctl"), 0o755)
+        self.env.update(NGINX_TOOLS_RESULTATS=os.path.join(self.tmp, "resultats.sqlite"), NGINX_TOOLS_IP_CACHE="off", NGINX_TOOLS_INTERNET="off")
+        urls = ["/.env", "/.env.dev", "/.aws/credentials", "/.git/HEAD"] + [f"/vendor/phpunit/{k}/eval-stdin.php" for k in range(14)]
+        self.sondes = [f'{self.IP} - - [23/Dec/2026:20:12:{16 + k // 6:02d} -0500] "GET {u} HTTP/1.1" 404 146 {self.UA}' for k, u in enumerate(urls)]
+        self.ecrire("bigbluebutton.access.log", f'{self.IP} - - [23/Dec/2026:20:12:20 -0500] "GET /rooms/abc/join HTTP/1.1" 403 0 {self.UA}\n')
+        self.ecrire("error.log", "")
+
+    def enquete(self):
+        r = subprocess.run(["bash", self.prog, "--app", "bbb", "--lang", "fr", "--investigate", self.IP, "--no-prompt"], capture_output=True, text=True,
+                           timeout=240, env=self.env, stdin=subprocess.DEVNULL)
+        return re.sub(r"\x1b\[[0-9;]*m", "", r.stdout + r.stderr)
+
+    def test_sondes_vers_l_adresse_ip_comptees(self):
+        sans = self.enquete()
+        self.assertIn("Score 0/7", sans)
+        self.assertNotIn("Serveur par défaut de nginx", sans)
+        self.ecrire("access.log", "\n".join(self.sondes) + "\n")
+        sortie = self.enquete()
+        self.assertIn(": 18 requête(s) de " + self.IP, sortie)
+        self.assertIn("19 requêtes dans tout l'historique disponible", sortie)
+        self.assertIn("Score 3/7 : bannissement recommandé", sortie)
+
+    def test_sonde_dans_les_deux_journaux_comptee_une_fois(self):
+        """nginx-hardening.sh 2.183 also writes these probes to blocked-probes.log: not counted twice, and not "refused" (answered as before)."""
+        self.ecrire("access.log", "\n".join(self.sondes) + "\n")
+        self.ecrire("blocked-probes.log", "".join(x + ' host="198.51.100.7" rl=80 rt=0.000 urt="-" us=-\n' for x in self.sondes)
+                    + f'{self.IP} - - [23/Dec/2026:20:12:30 -0500] "GET /xmlrpc.php HTTP/1.1" 404 146 {self.UA}\n')
+        self.assertIn("20 requêtes dans tout l'historique disponible, dont 1 refusées par nginx", self.enquete())
+
+
 if __name__ == "__main__":
     unittest.main()
 

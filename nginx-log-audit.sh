@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.199.20261223.231043"
+readonly SCRIPT_VERSION="2.200.20261224.114810"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1450,6 +1450,17 @@ lire_chrono() {
 # neither a sensitive file nor an attack: Meta was proposed for a ban because of it.
 declare -rx PLAN_SITE_RE='/site[-_]?map[a-z0-9_-]*[.](xml|aspx?|php|txt)'
 DECOUVERTE_RE="$PLAN_SITE_RE|"'/(robots|ads|app-ads|llms|llms-full|humans)\.txt|/\.well-known/(security\.txt|gpc\.json|ai-plugin\.json|ucp|assetlinks\.json|apple-app-site-association|change-password|traffic-advice|openid-configuration|host-meta|webfinger|nodeinfo|mta-sts\.txt|trust\.txt)'
+# journal_serveur_defaut (2.200): 0 when the default server of nginx (raw IP address, unknown name) has its own log, access.log, that the
+# profile does not name: YunoHost (one log per domain) and BigBlueButton. On Odoo, the catch-all sensor plays this part.
+journal_serveur_defaut() {
+    [[ "${APP_NAME:-odoo}" != "odoo" && "${ORIG_ACCESS_LOG:-${ACCESS_LOG:-}}" != "/var/log/nginx/access.log" ]] || return 1
+    compgen -G "/var/log/nginx/access.log*" >/dev/null
+}
+# sans_doublons_defaut IP_REGEX (2.200): standard input without the lines already in access.log (same address, time, request and status)
+sans_doublons_defaut() {
+    awk -F'"' 'function cle() { split($3, s, " "); return $1 "\"" $2 "\"" s[1] }
+        NR == FNR { vu[cle()] = 1; next } !(cle() in vu)' <(lire_chrono /var/log/nginx/access.log* | { grep -E "^$1 " || true; }) -
+}
 sans_decouverte() { grep -viE "\"(GET|HEAD) ($DECOUVERTE_RE)[? ]" || true; }
 
 # refused_and_served ACCESS_LOG...: the addresses that got a page 200 in the site logs AND a refusal in blocked-probes.log, "N<TAB>address"
@@ -4342,7 +4353,7 @@ lot_scan() {          # writes all the extracts of lot_preparer in one read; 1 w
     scan_chrono "${FAIL2BAN_LOG_FILE:-/var/log/fail2ban.log}"*
     if compgen -G "/var/log/nginx/*catchall*.log*" >/dev/null; then scan_chrono /var/log/nginx/*catchall*.log*; fi
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null; then scan_chrono /var/log/nginx/blocked-probes.log*; fi
-    if [[ -n "${ACCESS_GLOB:-}" ]] && compgen -G "/var/log/nginx/access.log*" >/dev/null; then scan_chrono /var/log/nginx/access.log*; fi
+    if journal_serveur_defaut; then scan_chrono /var/log/nginx/access.log*; fi
     journaux_site_lister
     if (( ${#JOURNAUX_SITE[@]} > 0 )); then scan_chrono "${JOURNAUX_SITE[@]}"; fi
     journal_rotations "${ORIG_ACCESS_LOG:-$ACCESS_LOG}" | scan_plan first access.sel
@@ -5615,14 +5626,19 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     # default server, /var/log/nginx/access.log, that the profile does not name. 188.166.120.67 (539 shell commands in the URL, 2026-12-13)
     # was "Aucune requête" in --investigate while --evidence found it there.
     INV_DEFAUT=0
-    if [[ -n "$ACCESS_GLOB" ]] && compgen -G "/var/log/nginx/access.log*" >/dev/null; then
+    # 2.200: BigBlueButton too (its profile names one file, bigbluebutton.access.log). 85.11.167.37, 2026-12-23: 304 probes in access.log,
+    # 5 requests in the log of the site: score 0/7, "aucune action".
+    if journal_serveur_defaut; then
         INV_DEFAUT=$(lire_chrono /var/log/nginx/access.log* | { grep -E "^$inv_ipre " || true; } | tee -a "$INV_SRC" | wc -l)
         if (( INV_DEFAUT > 0 )); then
             echo "  Serveur par défaut de nginx (/var/log/nginx/access.log : adresse IP brute ou nom inconnu) : $INV_DEFAUT requête(s) de $INVESTIGATE_IP"
         fi
     fi
     if compgen -G "/var/log/nginx/blocked-probes.log*" >/dev/null; then
-        INV_REFUS=$(lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$inv_ipre " || true; } | tee -a "$INV_SRC" | sans_decouverte | wc -l)
+        # 2.200: a probe sent to the default server is in access.log AND in blocked-probes.log (nginx-hardening.sh 2.183): counted once, and not
+        # as refused (the default server answers as before).
+        INV_REFUS=$(lire_chrono /var/log/nginx/blocked-probes.log* | { grep -E "^$inv_ipre " || true; } \
+            | if (( INV_DEFAUT > 0 )); then sans_doublons_defaut "$inv_ipre"; else cat; fi | tee -a "$INV_SRC" | sans_decouverte | wc -l)
     fi
     CATCHALL_MERGED="$STATE_DIR/.investigate-catchall.$$"
     INIT_ALL_TMP_FILES+=("$CATCHALL_MERGED")
