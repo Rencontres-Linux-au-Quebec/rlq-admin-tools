@@ -13492,7 +13492,7 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Changes: new options --shared-evidence SERVER:N/7 and --ban-until DATE (with --ban IP --yes): no local investigation, the reason in bans.tsv starts with "partagé : établi sur SERVER, score N/7". New functions bans_partages and list_manual_bans_locaux: --unban-check and --unban-recommended leave the shared bans out. note_gate_refusal also records the refusals of shared bans. Help, documentation (fr, en), configuration examples, completions, translations.
 - Bugs fixed: none.
 - Safeguards: refused and written in gate-refusals.tsv: protected address (white list, team, private network, server itself), CDN node (Cloudflare ranges, DNS name, owner of the block), score below BAN_THRESHOLD, expiry already passed. No exception is possible in this mode. The rule for a ban decided by this server does not change.
-- Checks: new test test_ban_shared_by_another_server; ShellCheck without warning.
+- Checks: new test test_ban_shared_by_another_server; test_fail2ban_porte.py expects the third place where a refusal is recorded; ShellCheck without warning.
 - Action required: none.
 
 ### 2.200.20261224.114810 - BigBlueButton: the investigation reads the log of the default server
