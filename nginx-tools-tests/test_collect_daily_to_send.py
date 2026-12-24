@@ -89,6 +89,25 @@ class CollectDailyToSend(EnvTest):
             self.assertIn("--days 1 --log-days 4", f.read())
         self.assertEqual([n for n in os.listdir(self.path("var", "collect-daily-to-send")) if n.startswith("stage")], [])
 
+    def test_events_of_glances(self):
+        """1.10: report of glances-events.py in host/, and the state of its service in status.txt."""
+        self.write("tools/glances-events.py", "import sys\nprint('EVENTS', *sys.argv[1:])\nsys.exit(1)\n")
+        os.chmod(self.write("bin/systemctl", '#!/bin/bash\n[[ "$1" != is-active || -e "$FAKE_LOG.active" ]]\n'), 0o755)
+        self.env["PATH"] = self.path("bin") + ":" + self.env.get("PATH", os.environ["PATH"])
+        code, out = self.lancer("--days", "1")
+        self.assertEqual(code, 0, out)                                           # not installed: said, never a failure
+        fichiers = self.dernier()[1]
+        self.assertIn(b"EVENTS --days 1 --lang en", fichiers["host/glances-events.txt"])
+        self.assertRegex(fichiers["status.txt"].decode(), r"\[i\] .*glances-events\.service +not installed")
+        self.write("systemd/glances-events.service", "")
+        code, out = self.lancer()
+        self.assertEqual(code, 1, out)
+        self.assertRegex(self.dernier()[1]["status.txt"].decode(), r"\[FAIL\] .*glances-events\.service +stopped")
+        self.write("log.active", "")
+        code, out = self.lancer()
+        self.assertEqual(code, 0, out)
+        self.assertRegex(self.dernier()[1]["status.txt"].decode(), r"\[OK\] .*glances-events\.service +running")
+
     def test_changes_without_the_bans_and_the_counters(self):
         self.assertEqual(self.lancer()[0], 0)
         self.assertEqual(self.lancer()[0], 0)

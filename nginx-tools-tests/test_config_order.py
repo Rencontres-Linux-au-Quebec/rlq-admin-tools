@@ -14,7 +14,7 @@ from helpers import VARIABLES_LANGUE, EnvTest, script_path  # noqa: E402
 
 PROGRAMS = ("admin-menu.sh", "app-health-check.py", "app-log-check.py", "app-log-live.py", "attack-daily-report.py", "collect-all-advise.sh", "collect-daily-to-send.sh", "db-anonymize.py", "host-perf-audit.py",
             "nginx-hardening.sh", "nginx-link-page.sh", "nginx-log-audit.sh", "odoo-backup.sh", "odoo-chat-post.py", "odoo-docs.py", "odoo-mail-retry.py",
-            "odoo-sql-maint.sh", "odoo-update-module.sh", "odoo-warmup.py", "pve-ban-sync.py", "pve-dashboard.py", "pve-config-sync.py", "pve-security-audit.py", "pve-watch.py", "sqli-investigate.py",
+            "odoo-sql-maint.sh", "odoo-update-module.sh", "odoo-warmup.py", "pve-ban-sync.py", "pve-dashboard.py", "glances-events.py", "pve-config-sync.py", "pve-security-audit.py", "pve-watch.py", "sqli-investigate.py",
             "sync-crowdsec-blocklist.sh", "system-hardening.sh", "web-monitor.py", "yunohost-check.sh", "zip-versions.py")
 FRENCH = re.compile(r"\b(?:le|la|les|des|une|dans|pour)\b")
 ENGLISH = re.compile(r"\b(?:the|of|and|with|for|this)\b")

@@ -1,0 +1,37 @@
+# Comment lines of every shipped version of the template glances-events.conf.example (sha1 of the stripped line, 16 hex).
+# Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
+# administrator. Updated by: python3 apps/_config.py --history glances-events
+0618d43d46a74d73
+0df2da9738251981
+0eb4bad1a03d4f6b
+14d9649cd0eeb67f
+18052c5efdf2dbe5
+1a950624418389a8
+4355a1564ed744e6
+465c417ead6d194d
+51b4439fc1649745
+53a6e71e5fcffe47
+557b57d24cf09bcd
+5d10db21397fa7db
+5f9c1a3b40e84234
+6a394a267bc4dbf3
+7559877f873d1964
+817c87198cde3afb
+81ed9b342d4342df
+86217753cb8c9105
+875cc2c7f9d9e50f
+87d96c7a93fa8ecc
+882c7d380fb52c46
+89c7c7496f150bf0
+9511e2d14198563f
+a08c197af4b6555e
+a7d6855d831b84f0
+a8e08abcd29bef41
+ae01b805a9a05242
+cf56c84cd4b0bec2
+e46e7a59e7a57899
+e8c7a394f89fdfd9
+eee0f405cbc6e56c
+f27240b6b084ce73
+f635220a5b21bb1e
+fc2d8ce6d5a5261e

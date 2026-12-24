@@ -29,6 +29,7 @@ The `.tar` is not compressed into a `.tar.xz`: the archives inside already are. 
 | `MANIFEST.txt` | period, versions, **what is missing**, size and SHA-256 of each file |
 | `changes.txt` | what changed since the previous file: accounts, open ports, firewall, SSH, certificates, addresses, Docker containers (image and state: running, stopped with its code), result of chkrootkit (without the bans) |
 | `host/` | overview of `pve-watch.py`, health of the disks, storages, warnings of the journal, configuration of Proxmox (passwords and tokens masked) |
+| `host/glances-events.txt` | events of Glances during the period: totals, busiest hours, processes. Needs `glances-events.py --install-service` on the host ([glances-events.py](38-glances-events.md)) |
 | `state/MACHINE/` | firewall, ports, accounts, certificates, disks, timers (`timers.txt`) result of chkrootkit (`chkrootkit.txt`) and new file changes seen by AIDE (`integrity.txt`, with `system-hardening.sh` 1.30) of each machine |
 | `state/MACHINE/log-summary.txt` | summary of the systemd journal of the machine: kernel problems, services in failure, **new messages** (absent from the 7 days before), messages on the rise, services gone silent. Grouped messages, without address, e-mail or password. Needs an up-to-date suite in the machine |
 | `archives/` | reports, raw logs of the last `LOG_DAYS` days, SQL injection evidence |

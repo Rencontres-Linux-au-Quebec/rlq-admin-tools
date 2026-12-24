@@ -22,7 +22,7 @@
 #   collection.txt      the output of collect-all-advise.sh, which does the main collection
 #   archives/           reports, raw logs of the host, of the containers and of the virtual machines, SQL evidence (*.tar.xz, last LOG_DAYS days)
 #   state/GUEST/        firewall, ports, accounts, certificates, disks of each machine, ready to read; log-summary.txt: its journal in one page
-#   host/               overview of pve-watch.py, health of host-perf-audit.py, storages, pools, warnings of the journal, configuration of Proxmox
+#   host/               overview of pve-watch.py, health of host-perf-audit.py, events of glances-events.py, storages, pools, warnings of the journal, configuration of Proxmox
 #                       (firewall, guests, storages, jobs; passwords and tokens masked), last report of pve-security-audit.py
 # RUN_1, RUN_2... (configuration only): programs of the suite run first, one after the other, so that their logs are complete in the file of the day.
 # The collection itself only reads: nothing is changed in the guests, except by the programs of RUN_N (--apply-security...). Real addresses, names and e-mails are in the file: send it to someone you trust only.
@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.9.20261224.155744"
+readonly SCRIPT_VERSION="1.10.20261224.174209"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -519,6 +519,12 @@ statut_machines() {
     for p in "pve-watch:pve-watch.py" "host-perf-audit-health:host-perf-audit.py" "$SCRIPT_NAME:$SCRIPT_NAME.sh"; do
         if [[ "$installees" != *" ${p%%:*} "* ]]; then statut info "$HOTE" "${p%%:*}.timer" "$(t "non installée" "not installed") : ${p#*:} --install-timer"; fi
     done
+    # a service, not a timer: without it, host/glances-events.txt says nothing of the period
+    if [[ -r "$TOOLS_DIR/glances-events.py" ]]; then
+        if [[ ! -e "$SYSTEMD_DIR/glances-events.service" ]]; then statut info "$HOTE" "glances-events.service" "$(t "non installé" "not installed") : glances-events.py --install-service"
+        elif systemctl is-active --quiet glances-events.service 2>/dev/null; then statut ok "$HOTE" "glances-events.service" "$(t "en marche" "running") : host/glances-events.txt"
+        else statut fail "$HOTE" "glances-events.service" "$(t "arrêté" "stopped") : systemctl status glances-events"; fi
+    fi
     for p in "${RUNS[@]}"; do
         if (( DO_RUN == 1 )) && grep -qF "${p%% *}" "$OUT/state/$HOTE/crontabs.txt" 2>/dev/null; then
             statut attn "$HOTE" "${p%% *}" "$(t "aussi dans un crontab de l'hôte : il est lancé deux fois" "also in a crontab of the host: it runs twice")"
@@ -718,7 +724,8 @@ Question à poser avec ce fichier :
   programs/        sortie des programmes lancés avant la collecte
   errors/          détail de chaque minuterie qui n'a pas fini avec le code 0
   changes.txt      ce qui a changé depuis le fichier précédent (comptes, ports, pare-feu, SSH, certificats, conteneurs Docker, chkrootkit)
-  host/            vue d'ensemble (pve-watch.txt), santé des disques, stockages, configuration de Proxmox
+  host/            vue d'ensemble (pve-watch.txt), santé des disques, stockages, configuration de Proxmox ;
+                   glances-events.txt : événements de Glances (attente des disques, mémoire, processeur)
   state/MACHINE/   pare-feu, ports, comptes, certificats, disques, minuteries (timers.txt) résultat de chkrootkit (chkrootkit.txt) et nouveaux changements de fichiers selon AIDE (integrity.txt) de chaque machine ;
                    log-summary.txt : sommaire du journal de la machine, nouveaux messages en premier
   archives/        rapports (collect-all-advise.*), journaux bruts des $LOG_DAYS derniers jours, preuves SQL
@@ -736,7 +743,8 @@ To read in this order:
   programs/        output of the programs run before the collection
   errors/          detail of each timer that did not end with code 0
   changes.txt      what changed since the previous file (accounts, ports, firewall, SSH, certificates, Docker containers, chkrootkit)
-  host/            overview (pve-watch.txt), health of the disks, storages, configuration of Proxmox
+  host/            overview (pve-watch.txt), health of the disks, storages, configuration of Proxmox;
+                   glances-events.txt: events of Glances (disk waits, memory, processor)
   state/MACHINE/   firewall, ports, accounts, certificates, disks, timers (timers.txt) result of chkrootkit (chkrootkit.txt) and new file changes seen by AIDE (integrity.txt) of each machine;
                    log-summary.txt: summary of the journal of the machine, new messages first
   archives/        reports (collect-all-advise.*), raw logs of the last $LOG_DAYS days, SQL evidence
@@ -800,6 +808,7 @@ collecter() {
         PVE_WATCH_STATE_DIR="$STAGE/pve-watch" releve pve-watch.txt 900 python3 "$TOOLS_DIR/pve-watch.py" --lang "$LANGUE" --no-host-health
     fi
     if [[ -r "$TOOLS_DIR/host-perf-audit.py" ]]; then releve health.txt 900 python3 "$TOOLS_DIR/host-perf-audit.py" --health --no-guests --no-collect --lang "$LANGUE"; fi
+    if [[ -r "$TOOLS_DIR/glances-events.py" ]]; then releve glances-events.txt 120 python3 "$TOOLS_DIR/glances-events.py" --days "$DAYS" --lang "$LANGUE"; fi
     releve versions.txt 60 pveversion -v
     releve storage.txt 60 pvesm status
     releve storage.txt 60 zpool status -v

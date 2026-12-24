@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+# ========================================================================================================================
+# Copyright (C) 2026 Services-Conseils Linux Inc.
+# Copyright (C) 2026 Rencontres Linux au Quebec contributors
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+# License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+# Full text: https://www.gnu.org/licenses/agpl-3.0.html
+# ========================================================================================================================
+#
+# glances-events.py - HISTORY OF THE EVENTS OF GLANCES (processor, disk waits, memory, swap, load) kept on disk, and its report.
+#   * Glances keeps its events in the memory of ONE session, ten at most: they are lost when it is closed, and its server (glances -s, the service of
+#     Debian) measures only while a client asks. So nothing can be asked in the morning about the night.
+#   * --record (the service of --install-service) leaves one Glances without a screen open and writes each event to /var/lib/glances-events. The thresholds
+#     are those of the configuration of Glances (glances.conf): the same events as on its screen.
+#   * Without an option: report of the last day: totals per type, busiest hours, main processes, then the events. collect-daily-to-send.sh takes it every day.
+#   * The periods without a recording are always given: "no event" is never said of a period that was not measured.
+# Configuration (common rule): /etc/default/glances-events.conf THEN ~/.glances-events.conf (the last one wins; keys DAYS, INTERVAL, KEEP_DAYS, LANGUAGE,
+# THEME, VERBOSE); -c/--config: that file ALONE; the command line takes priority.
+#
+# Usage:
+#   glances-events.py --install-service    record from now on, and at each start of the server (root)
+#   glances-events.py                      report of the last day
+#   glances-events.py --days 7             report of the last 7 days
+#   glances-events.py --json               the same data for another program
+#   --keep-days, --lang, --verbose, --report-err, --version, --changelog
+import argparse
+import ast
+import importlib.util
+import json
+import os
+import queue
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+__version__ = "1.0.20261224.174209"
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
+CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
+STATE_DIR = os.environ.get("GLANCES_EVENTS_STATE_DIR", "/var/lib/glances-events")           # the variables: tests only
+SYSTEMD_DIR = os.environ.get("GLANCES_EVENTS_SYSTEMD_DIR", "/etc/systemd/system")
+UNIT = "glances-events.service"
+PLUGINS = "alert,core,cpu,fs,load,mem,memswap,processcount,processlist"                     # only what makes events and names their processes
+SHORTEST = 6               # seconds: Glances drops a shorter event
+SETTLE = 30                # seconds after its end before an event is written: Glances opens it again when the same trouble comes back at once
+HEARTBEAT = 60             # seconds between two writes of current.json
+STALE = 240                # seconds: older, the recording is stopped
+MAX_LISTED = 100
+VERBOSE = False
+
+
+def _start():
+    try:
+        spec = importlib.util.spec_from_file_location("_i18n", os.path.join(SCRIPT_DIR, "apps", "_i18n.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.demarrer(SCRIPT_DIR, SCRIPT_NAME, "GLANCES_EVENTS_LANG", ())
+    except Exception:
+        return None
+
+
+I18N = _start()
+if I18N:
+    print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator
+
+
+def eprint(*args):
+    print(*args, file=sys.stderr, flush=True)
+
+
+TR = I18N.tr if I18N else (lambda text: text)
+SCHEMA_CONFIG = {"DAYS": ("days", int), "INTERVAL": ("interval", int), "KEEP_DAYS": ("keep_days", int), "VERBOSE": ("verbose", bool)}
+COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+def color(code, text):
+    return f"\x1b[{code}m{text}\x1b[0m" if COLOR else str(text)
+
+
+def clean(text, width=60):
+    """One line without control characters: the name of a process is chosen by its owner, a guest included."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()[:width]
+
+
+def out(text=""):
+    sys.stdout.write(text + "\n")
+
+
+# ---------------------------------------------------------------------------------------------------------------- what Glances says
+def parse_line(line):
+    """The events of a line of « glances --stdout-json alert »: alert: b'[...]' (Glances 4 prints the bytes as Python shows them) or alert: [...].
+    None: another line."""
+    if not line.startswith("alert: "):
+        return None
+    text = line[7:].strip()
+    try:
+        if text[:2] in ("b'", 'b"'):
+            text = ast.literal_eval(text).decode("utf-8", "replace")
+        data = json.loads(text)
+    except (ValueError, SyntaxError):
+        return None
+    return [e for e in (event_of(x) for x in data) if e] if isinstance(data, list) else None
+
+
+def event_of(raw):
+    """An event of Glances reduced to what is kept; None when a field is missing or is not a number. end: 0 while it lasts."""
+    try:
+        return {"type": clean(raw["type"], 40), "state": clean(raw["state"], 12), "begin": int(raw["begin"]), "end": max(0, int(raw.get("end") or 0)),
+                "min": round(float(raw["min"]), 1), "avg": round(float(raw["avg"]), 1), "max": round(float(raw["max"]), 1),
+                "top": [clean(p) for p in (raw.get("top") or [])[:3]]}
+    except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
+        return None
+
+
+# ---------------------------------------------------------------------------------------------------------------- the files
+def write_atomic(path, data):
+    temporary = path + ".new"
+    with open(temporary, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(temporary, path)
+
+
+def read_current():
+    """current.json, written every minute by the recording: {} when absent or unreadable."""
+    try:
+        with open(os.path.join(STATE_DIR, "current.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) and isinstance(data.get("time"), (int, float)) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def month_files():
+    try:
+        return sorted(n for n in os.listdir(STATE_DIR) if re.fullmatch(r"events-\d{4}-\d\d\.jsonl", n))
+    except OSError:
+        return []
+
+
+def read_records(since):
+    """(events, starts) written since then. A line cut by a power failure is skipped; an event written twice (opened again) counts once, the last one."""
+    events, starts = {}, []
+    first = time.strftime("events-%Y-%m.jsonl", time.localtime(since))
+    for name in month_files():
+        if name < first:
+            continue
+        with open(os.path.join(STATE_DIR, name), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                    if r["kind"] == "start":
+                        starts.append((float(r["after"]) if r.get("after") else None, float(r["time"])))
+                    elif r["kind"] == "event" and r["end"] > since:
+                        events[(r["type"], r["begin"])] = r
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return list(events.values()), starts
+
+
+def purge(keep_days, now):
+    """Removes the months that ended more than KEEP_DAYS ago (last write of the file)."""
+    for name in month_files():
+        path = os.path.join(STATE_DIR, name)
+        try:
+            if now - os.path.getmtime(path) > keep_days * 86400:
+                os.unlink(path)
+        except OSError:
+            pass
+
+
+class Recorder:
+    """Follows the list that Glances shows, and writes each event once it is over. The list holds ten events: a long one can leave it while it lasts."""
+    def __init__(self, now):
+        self.started, self.open, self.done = now, {}, {}
+        previous = read_current()
+        for e in previous.get("open") or []:                  # power failure or kill: what was going on is not lost
+            if isinstance(e, dict) and event_of(e):
+                self.write(dict(event_of(e), end=int(e.get("end") or previous["time"]), cut=True), now)
+        self.append({"kind": "start", "time": int(now), "after": int(previous["time"]) if previous else None}, now)
+        self.save(now)
+
+    @staticmethod
+    def append(record, now):
+        with open(os.path.join(STATE_DIR, time.strftime("events-%Y-%m.jsonl", time.localtime(now))), "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def write(self, event, now):
+        if event["end"] - event["begin"] >= SHORTEST:
+            self.append(dict(kind="event", **event), now)
+
+    def save(self, now):
+        write_atomic(os.path.join(STATE_DIR, "current.json"), {"time": int(now), "started": int(self.started), "open": [dict(e) for e in self.open.values()]})
+
+    def update(self, events, now):
+        seen = set()
+        for e in events:
+            key = (e["type"], e["begin"])
+            seen.add(key)
+            if self.done.get(key) == e["end"] and e["end"]:
+                continue
+            if e["end"] and now - e["end"] >= SETTLE:
+                self.write(e, now)
+                self.done[key] = e["end"]
+                self.open.pop(key, None)
+            else:
+                self.open[key] = dict(e, seen=int(now))
+        for key in [k for k in self.open if k not in seen]:
+            e = self.open.pop(key)
+            last = e.pop("seen")
+            self.write(e if e["end"] else dict(e, end=last, cut=True), now)
+        self.done = {k: v for k, v in self.done.items() if k in seen}
+
+    def finish(self, now):
+        for e in self.open.values():
+            e.pop("seen", None)
+            self.write(e if e["end"] else dict(e, end=int(now), cut=True), now)
+        self.open = {}
+        self.save(now)
+
+
+def record(args):
+    program = shutil.which("glances")
+    if not program:
+        eprint("ERROR: glances is not installed: apt-get install glances")
+        return 2
+    os.makedirs(STATE_DIR, mode=0o750, exist_ok=True)
+    command = [program, "--stdout-json", "alert", "-t", str(args.interval), "--disable-check-update", "--disable-plugin", "all", "--enable-plugin", PLUGINS]
+    if VERBOSE:
+        eprint("+ " + " ".join(command))
+    def stop(*_unused):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, stop)
+    recorder, lines = Recorder(time.time()), queue.Queue()
+    purge(args.keep_days, time.time())
+    # its own log goes to the folder of this program (glances/glances.log, 1 MB, 3 kept)
+    child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace", env=dict(os.environ, XDG_CACHE_HOME=STATE_DIR))
+    def read():
+        for line in child.stdout:
+            lines.put(line)
+        lines.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    print(TR("Recording of the events of Glances every {n} seconds in {folder}").format(n=args.interval, folder=STATE_DIR), flush=True)
+    saved, day, silence = time.time(), time.localtime().tm_yday, max(120, 10 * args.interval)
+    try:
+        while True:
+            try:
+                line = lines.get(timeout=silence)
+            except queue.Empty:
+                eprint(TR("ERROR: Glances gave nothing for {n} seconds").format(n=silence))
+                return 1
+            if line is None:
+                eprint(TR("ERROR: Glances stopped (code {code}); its log: {path}").format(code=child.wait(), path=os.path.join(STATE_DIR, "glances", "glances.log")))
+                return 1
+            events, now, before = parse_line(line), time.time(), set(recorder.open)
+            if events is None:
+                continue
+            recorder.update(events, now)
+            if now - saved >= HEARTBEAT or set(recorder.open) != before:
+                recorder.save(now)
+                saved = now
+            if time.localtime(now).tm_yday != day:
+                day = time.localtime(now).tm_yday
+                purge(args.keep_days, now)
+    finally:
+        recorder.finish(time.time())
+        child.terminate()
+        try:
+            child.wait(10)
+        except subprocess.TimeoutExpired:
+            child.kill()
+
+
+# ---------------------------------------------------------------------------------------------------------------- the report
+def merged(events):
+    """An event that left the list while it lasted comes back as a new one: the two parts are one event."""
+    res, last = [], {}
+    for e in sorted(events, key=lambda x: x["begin"]):
+        p = last.get(e["type"])
+        if p and p.get("cut") and e["begin"] - p["end"] <= SETTLE:
+            a, b = max(1, p["end"] - p["begin"]), max(1, e["end"] - e["begin"])
+            p.update(avg=round((p["avg"] * a + e["avg"] * b) / (a + b), 1), min=min(p["min"], e["min"]), max=max(p["max"], e["max"]), end=max(p["end"], e["end"]),
+                     cut=e.get("cut", False), ongoing=e.get("ongoing", False), top=e["top"] or p["top"], state="CRITICAL" if "CRITICAL" in (p["state"], e["state"]) else e["state"])
+            continue
+        e = dict(e)
+        res.append(e)
+        last[e["type"]] = e
+    return res
+
+
+def gaps_of(starts, current, since, now):
+    """Periods [(begin, end)] of the report that were not recorded."""
+    gaps = [(a if a else since, b) for a, b in starts if a is None or b - a > STALE]
+    if not current:
+        return [(since, now)]
+    if now - current["time"] > STALE:
+        gaps.append((current["time"], now))
+    if not starts and current.get("started", 0) > since:
+        gaps.append((since, current["started"]))
+    return sorted((max(a, since), min(b, now)) for a, b in gaps if min(b, now) > max(a, since))
+
+
+def gather(days, now):
+    since = now - days * 86400
+    current = read_current()
+    events, starts = read_records(since)
+    known = {(e["type"], e["begin"]) for e in events}
+    running = bool(current) and now - current["time"] <= STALE
+    for raw in current.get("open") or []:
+        e = event_of(raw) if isinstance(raw, dict) else None
+        if e and (e["type"], e["begin"]) not in known:
+            events.append(dict(e, end=e["end"] or int(now if running else current["time"]), ongoing=running and not e["end"]))
+    gaps = gaps_of(starts, current, since, now)
+    missing = sum(b - a for a, b in gaps)
+    return {"host": socket.gethostname().split(".")[0], "since": int(since), "until": int(now), "running": running, "installed": os.path.exists(os.path.join(SYSTEMD_DIR, UNIT)),
+            "recorded_percent": max(0.0, round(100 * (1 - missing / (now - since)), 1)), "gaps": [[int(a), int(b)] for a, b in gaps], "processors": os.cpu_count() or 1,
+            "events": [e for e in merged(events) if e["end"] > since]}
+
+
+def summary(events, since):
+    """Per type: figures of the period, longest total first."""
+    res = {}
+    for e in events:
+        r = res.setdefault(e["type"], {"type": e["type"], "critical": 0, "n": 0, "total": 0, "longest": 0, "max": 0.0, "sum": 0.0, "top": {}, "hours": {}})
+        begin = max(e["begin"], since)
+        length = max(1, e["end"] - begin)
+        r["n"] += 1
+        r["critical"] += e["state"] == "CRITICAL"
+        r["total"] += length
+        r["longest"] = max(r["longest"], length)
+        r["max"] = max(r["max"], e["max"])
+        r["sum"] += e["avg"] * length
+        for p in dict.fromkeys(re.sub(r"[-_/:]\d+(:\d+)?$", "", p) or p for p in e["top"]):  # zvol_tq-0 and zvol_tq-3 are the same worker
+            r["top"][p] = r["top"].get(p, 0) + length
+        at = begin
+        while at < e["end"]:
+            step = min(e["end"], at - at % 3600 + 3600)
+            hour = time.localtime(at).tm_hour
+            r["hours"][hour] = r["hours"].get(hour, 0) + step - at
+            at = step
+    return sorted(res.values(), key=lambda r: -r["total"])
+
+
+def length(seconds):
+    s = int(seconds)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def moment(t):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+
+
+def report(data):
+    out(color("1", TR("EVENTS OF GLANCES on {host}, from {a} to {b}").format(host=data["host"], a=moment(data["since"]), b=moment(data["until"]))))
+    if not data["running"]:
+        text = TR("the recording is stopped: systemctl status glances-events") if data["installed"] else TR("no recording yet: sudo glances-events.py --install-service")
+        out(color("33", "[ATTN] " + text))
+    out(TR("Recorded: {n} % of the period").format(n=f"{data['recorded_percent']:g}"))
+    for a, b in data["gaps"][-10:]:
+        out("  " + TR("not recorded: {a} to {b} ({t})").format(a=moment(a), b=moment(b), t=length(b - a)))
+    events = data["events"]
+    if not events:
+        if data["recorded_percent"] > 0:
+            out(color("32", TR("No event during the recorded period.")))
+        return
+    out("\n" + color("1", TR("Per type, longest first")))
+    titles = [TR(t) for t in ("TYPE", "EVENTS", "CRITICAL", "TOTAL TIME", "LONGEST", "MEAN", "MAX")] + [TR("MAIN PROCESSES")]
+    rows = []
+    for r in summary(events, data["since"]):
+        top = [p for p, _n in sorted(r["top"].items(), key=lambda x: -x[1])[:4]]
+        rows.append(([r["type"], str(r["n"]), str(r["critical"]), length(r["total"]), length(r["longest"]), f"{r['sum'] / r['total']:.1f}", f"{r['max']:.1f}", ", ".join(top) or "-"], r))
+    widths = [max(len(titles[i]), *(len(c[i]) for c, _r in rows)) for i in range(7)]
+    def line(c):
+        return "  ".join([c[0].ljust(widths[0])] + [c[i].rjust(widths[i]) for i in range(1, 7)] + [c[7]])
+    out("  " + color("1;36", line(titles)))
+    for c, r in rows:
+        out("  " + line(c))
+        hours = sorted(r["hours"].items(), key=lambda x: -x[1])[:4]
+        out("      " + TR("busiest hours: {list}").format(list=", ".join(f"{h:02d}h ({length(t)})" for h, t in hours)))
+    if any(e["type"] == "CPU_IOWAIT" for e in events):
+        out("  " + TR("CPU_IOWAIT: unless glances.conf says otherwise, CRITICAL starts at {n} % here: one processor out of {c} waiting for the disks. "
+                      "The total time and the maximum say more than the word CRITICAL.").format(n=f"{100 / data['processors']:.1f}", c=data["processors"]))
+    out("\n" + color("1", TR("Events, newest first")))
+    for e in sorted(events, key=lambda x: -x["begin"])[:MAX_LISTED]:
+        state = color("31" if e["state"] == "CRITICAL" else "33", e["state"].ljust(8))
+        time_text = TR("ongoing") if e.get("ongoing") else length(e["end"] - e["begin"])
+        out(f"  {moment(e['begin'])}  {time_text:>9}  {state}  {e['type']:<{widths[0]}}  min {e['min']:.1f}  " + TR("mean") + f" {e['avg']:.1f}  max {e['max']:.1f}  {', '.join(e['top'])}".rstrip())
+    if len(events) > MAX_LISTED:
+        out("  " + TR("... and {n} more (--json: every event)").format(n=len(events) - MAX_LISTED))
+
+
+# ---------------------------------------------------------------------------------------------------------------- the service
+def unit_text(config=None):
+    """Root: the disk counters of the processes of the others (the names given with CPU_IOWAIT) are readable by root only."""
+    command = f"{sys.executable} {os.path.realpath(__file__)} --record" + (f' -c "{os.path.abspath(config)}"' if config else "")
+    return f"""[Unit]
+Description=History of the events of Glances (glances-events.py)
+After=local-fs.target
+
+[Service]
+ExecStart={command}
+Restart=always
+RestartSec=60
+Nice=10
+IOSchedulingClass=idle
+StateDirectory=glances-events
+StateDirectoryMode=0750
+MemoryMax=512M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def service(remove, config=None):
+    if os.geteuid() != 0 and "GLANCES_EVENTS_SYSTEMD_DIR" not in os.environ:
+        eprint("ERROR: --install-service and --uninstall-service need root.")
+        return 2
+    def systemctl(*arguments):
+        if VERBOSE:
+            eprint("+ systemctl " + " ".join(arguments))
+        try:
+            r = subprocess.run(["systemctl", *arguments], capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as problem:
+            eprint(f"  systemctl {' '.join(arguments)}: {problem}")
+            return False
+        if r.returncode:
+            eprint(f"  systemctl {' '.join(arguments)}: {(r.stderr or r.stdout).strip()}")
+        return r.returncode == 0
+    path = os.path.join(SYSTEMD_DIR, UNIT)
+    if remove:
+        if os.path.exists(path):
+            systemctl("disable", "--now", UNIT)
+            os.unlink(path)
+            systemctl("daemon-reload")
+        print(TR("Service removed: {unit}. The history stays in {folder}").format(unit=UNIT, folder=STATE_DIR))
+        return 0
+    if not shutil.which("glances"):
+        eprint("ERROR: glances is not installed: apt-get install glances")
+        return 2
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(unit_text(config))
+    os.chmod(path, 0o644)
+    if not (systemctl("daemon-reload") and systemctl("enable", UNIT) and systemctl("restart", UNIT)):
+        eprint(TR("ERROR: service written but not started: systemctl status {unit}").format(unit=UNIT))
+        return 1
+    print(TR("Service installed and started: {unit}. Report: glances-events.py").format(unit=UNIT))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------------------- changelog, entry point
+def changelog_section(path, key):
+    """This program's section of CHANGELOG.md: from its '## <key>' heading up to the next '## ' heading."""
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    section, inside = [], False
+    for line in lines:
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line[3:].strip() == key
+            if inside:
+                section.append(line)
+        elif inside:
+            section.append(line)
+    return "\n".join(section) + "\n" if section else f"No changelog entry for {key} in {path}\n"
+
+
+def show_changelog():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    try:
+        text = changelog_section(CHANGELOG_FILE, "glances-events.py")
+    except OSError:
+        print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
+        return 1
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return 0
+
+
+class SortedHelp(argparse.HelpFormatter):
+    """Help options in ALPHABETICAL order (long name, without dashes)."""
+    @staticmethod
+    def _key(action):
+        names = action.option_strings or [action.dest]
+        return names[-1].lstrip("-").lower()
+
+    def add_usage(self, usage, actions, groups, prefix=None):
+        return super().add_usage(usage, actions if groups else sorted(actions, key=self._key), groups, prefix)
+
+    def add_arguments(self, actions):
+        return super().add_arguments(sorted(actions, key=self._key))
+
+
+class LocalizedArgumentParser(argparse.ArgumentParser):
+    """Fallback parser (apps/_i18n.py missing): options in alphabetical order, English messages."""
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("formatter_class", SortedHelp)
+        super().__init__(*args, **kwargs)
+
+
+
+def apply_common_options(args, program, trace=False):
+    """Common options --theme (apps/_theme.py) and, with trace, -v/--verbose (apps/_verbose.py). A missing module changes nothing."""
+    import importlib.util
+
+    def shared(name):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPT_DIR, "apps", name + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    try:
+        shared("_theme").install(getattr(args, "theme", None), program, getattr(args, "config", None))
+    except (OSError, ImportError):
+        pass
+    if trace and getattr(args, "verbose", False):
+        try:
+            shared("_verbose").enable()
+        except (OSError, ImportError):
+            pass
+
+
+# Entries of --menu (apps/_menu.py): options to run again, label, label (translated by lang/PROGRAM.fr.po), confirmation
+MENU_ENTRIES = [
+    ([], 'Report of the last day', 'Report of the last day', False),
+    (['--days', '7'], 'Report of the last 7 days', 'Report of the last 7 days', False),
+    (['--install-service'], 'Record the events from now on (service)', 'Record the events from now on (service)', True),
+]
+
+
+def main():
+    global VERBOSE
+    parser = (I18N.parser if I18N else LocalizedArgumentParser)(
+        description="Keeps on disk the history of the events of Glances (processor, disk waits, memory, swap, load), which Glances itself forgets when it is closed, "
+                    "and gives its report: totals per type, busiest hours, main processes, events.")
+    parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("-c", "--config", metavar="FILE",
+                        help="Configuration file to read ALONE (otherwise: /etc/default/glances-events.conf, then the personal file .glances-events.conf; "
+                             "keys DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)")
+    parser.add_argument("--days", type=int, default=1, metavar="N", help="Period of the report in days, 1 to 366 (default: 1); key DAYS")
+    parser.add_argument("--install-service", action="store_true", help="Install and start the service that records the events (--record), at each start of the server too (root)")
+    parser.add_argument("--interval", type=int, default=5, metavar="SECONDS", help="Seconds between two measures of --record (2 to 60, default: 5); key INTERVAL")
+    parser.add_argument("--json", action="store_true", help="Print the report as JSON with every event (for another program), then exit")
+    parser.add_argument("--keep-days", type=int, default=183, metavar="N", help="Days of history kept by --record (31 to 3660, default: 183); key KEEP_DAYS")
+    parser.add_argument("--lang", choices=I18N.disponibles if I18N else ["en"], metavar="LANG", help="Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)")
+    parser.add_argument("--record", action="store_true", help="Record the events until it is stopped (what the service runs)")
+    parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
+    parser.add_argument("--uninstall-service", action="store_true", help="Stop and remove the service; the history is kept (root)")
+    parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
+    parser.add_argument("--version", action="version", version=f"glances-events.py version {__version__}")
+    if "--version" not in sys.argv[1:] and "--json" not in sys.argv[1:]:
+        print(f"glances-events.py v{__version__}")
+    defaults, problems = I18N.defauts(parser, SCHEMA_CONFIG) if I18N else ({}, [])
+    parser.add_argument("--config-merge", action="store_true",
+                        help="Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file "
+                             "read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit")
+    parser.add_argument("--theme", type=int, choices=(0, 1, 2, 3, 4), default=None, metavar="N",
+                        help="Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)")
+    parser.add_argument("--menu", action="store_true", help="interactive menu of the common operations (dialog if installed; terminal required)")
+    args = parser.parse_args()
+    apply_common_options(args, "glances-events")            # common options --theme and -v/--verbose
+    if args.menu:                                                            # common option --menu (apps/_menu.py)
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("_menu", os.path.join(SCRIPT_DIR, "apps", "_menu.py"))
+        _menu = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_menu)
+        _menu.menu(os.path.abspath(__file__), sys.argv[1:], MENU_ENTRIES,
+                   traduire=I18N.tr if I18N else None, langue=I18N.langue if I18N else "en",
+                   configuration=_menu.configuration_de(SCRIPT_DIR, "glances-events", sys.argv[1:]),
+                   nom=f"glances-events.py v{__version__}")
+    if args.config and not os.path.isfile(args.config):
+        parser.error(f"configuration file not found: {args.config}")
+    if I18N:
+        if not args.json:
+            I18N.afficher_configuration(defaults, problems)
+    if args.config_merge:                     # --config-merge (apps/_config.py fusionner, same rule for every program)
+        sys.path.insert(0, os.path.join(SCRIPT_DIR, "apps"))
+        import _config
+        langue = getattr(I18N, "langue", None) or "fr"
+        sys.exit(_config.fusionner_cli(SCRIPT_NAME, args.config, langue))
+    if args.changelog:
+        return show_changelog()
+    VERBOSE = args.verbose
+    for name, value, low, high in (("--days", args.days, 1, 366), ("--interval", args.interval, 2, 60), ("--keep-days", args.keep_days, 31, 3660)):
+        if not low <= value <= high:
+            eprint(TR("ERROR: {name} is between {low} and {high}").format(name=name, low=low, high=high))
+            return 2
+    if args.uninstall_service:
+        return service(True)
+    if args.install_service or args.record:
+        requis = os.path.join(SCRIPT_DIR, "apps", "_requis.py")            # missing software: one question (root, terminal), else one line a day
+        if os.path.isfile(requis):
+            subprocess.run([sys.executable, requis, "--program", "glances-events.py", "--lang", I18N.langue if I18N else "en", "glances:glances:source of the events"], check=False)
+        return service(False, args.config) if args.install_service else record(args)
+    try:
+        data = gather(args.days, time.time())
+    except PermissionError as problem:
+        eprint(TR("ERROR: history unreadable, root is needed: {path}").format(path=problem.filename))
+        return 2
+    if args.json:
+        out(json.dumps(dict(data, version=__version__), indent=1, ensure_ascii=False))
+    else:
+        report(data)
+    return 0 if data["running"] else 1
+
+
+def protected_main():
+    try:
+        return main()
+    except KeyboardInterrupt:
+        print("\nInterrupted (Ctrl-C).", file=sys.stderr)
+        return 130
+
+
+def launch_with_report(function):
+    """--report-err: paste-ready error report at the end of the run (apps/_rapport.py, if next to this file)."""
+    arguments = sys.argv[1:]
+    if "--report-err" in arguments and not {"-h", "--help", "--version", "--changelog"} & set(arguments):
+        try:
+            spec = importlib.util.spec_from_file_location("_rapport", os.path.join(SCRIPT_DIR, "apps", "_rapport.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except Exception as e:
+            print(f"--report-err unavailable ({e}), normal run.", file=sys.stderr)
+            return function()
+        return module.lancer(function, os.path.basename(__file__), __version__, SCRIPT_DIR)
+    return function()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(launch_with_report(protected_main))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)

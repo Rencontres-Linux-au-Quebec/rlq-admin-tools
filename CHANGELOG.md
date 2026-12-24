@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.204.20261224.174209 - New program glances-events.py
+
+- Title: New program glances-events.py.
+- Reason: request of 2026-12-24: the events history of Glances, read on the screen of the Proxmox host, would be useful in the daily report.
+- Changes: nginx-tools-tests/test_glances_events.py; the program is in the lists of test_conventions.py, test_config_order.py, test_docs.py and test_i18n.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: see glances-events.py 1.0.
+- Checks: see glances-events.py 1.0.
+- Action required: none.
+
 ### 1.203.20261224.160457 - New program pve-dashboard.py
 
 - Title: New program pve-dashboard.py.
@@ -527,6 +537,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.22.20261224.174209 - glances-events.py in the list of the programs
+
+- Title: glances-events.py in the list of the programs.
+- Reason: request of 2026-12-24: the events history of Glances, read on the screen of the Proxmox host, would be useful in the daily report.
+- Changes: glances-events.py, platform proxmox.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks: test_conventions.py.
+- Action required: none.
 
 ### 1.21.20261224.160457 - --applicable knows pve-dashboard.py
 
@@ -7199,6 +7219,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.10.20261224.174209 - Events of Glances in host/glances-events.txt
+
+- Title: Events of Glances in host/glances-events.txt.
+- Reason: request of 2026-12-24: the events history of Glances, read on the screen of the Proxmox host, would be useful in the daily report.
+- Changes: collecter(): report of glances-events.py for the period of DAYS; statut_machines(): state of the service glances-events in status.txt; README.txt of the file; doc 34 (fr, en).
+- Bugs fixed: none.
+- Safeguards and edge cases: service not installed: one [i] line with the command, never a failure; installed but stopped: [FAIL]; without the program, nothing changes.
+- Checks: test_events_of_glances in test_collect_daily_to_send.py; ShellCheck. Not run on a real Proxmox host before the pull request.
+- Action required: on the host: glances-events.py --install-service.
+
 ### 1.9.20261224.155744 - log-summary.txt in the file of the day
 
 - Title: log-summary.txt in the file of the day.
@@ -7295,6 +7325,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: nothing is changed in the guests; the archives that collect-all-advise.sh keeps in /var/lib are not touched; pve-watch.py works on a copy of its state, so no alert is hidden from its timer; passwords and tokens of /etc/pve are masked; file in mode 600; an incomplete collection still gives a file, with the list of what is missing (exit code 1); only one run at a time; only the files of this program and host are deleted (--keep); bans, counters and process numbers are not counted as changes.
 - Checks performed: seven new tests in test_collect_daily_to_send.py with a fake collection, a run on the real archives of 2026-12-22, ShellCheck. The parts that delete files (--keep, --uninstall-timer, temporary folder) were not checked: no rm command on the test machine. Not run on a real Proxmox host.
 - Action required: on the Proxmox host, sudo collect-daily-to-send.sh, then sudo collect-daily-to-send.sh --install-timer.
+
+## glances-events.py
+
+### 1.0.20261224.174209 - History of the events of Glances, kept on disk
+
+- Title: History of the events of Glances, kept on disk.
+- Reason: request of 2026-12-24: the events history of Glances, read on the screen of the Proxmox host, would be useful in the daily report.
+- Changes: new program. --record (service of --install-service) keeps one Glances without a screen open (--stdout-json alert) and writes each event to /var/lib/glances-events/events-YYYY-MM.jsonl; without an option, report: part of the period recorded, totals per type, busiest hours, main processes, events. Options --days, --install-service, --interval, --json, --keep-days, --record, --uninstall-service and the common options. Documentation (fr, en), configuration examples, completions, French catalogue.
+- Bugs fixed: none.
+- Safeguards and edge cases: Glances 4.3.1 keeps ten events at most, in the memory of one session, and its server measures only when a client asks: nothing could be asked in the morning about the night, hence the recording. A long event pushed out of the list of ten is put together again; an event is written 30 seconds after its end, because Glances can open it again; a kill or a power failure loses nothing already in current.json; the periods without a recording are named, and "no event" is never said of them; control characters of the process names removed; Glances silent or stopped: exit code 1, started again by systemd after 60 seconds; no network port.
+- Checks: test_glances_events.py (14 tests); recording of a real processor overload with the real Glances 4.3.1. Service not run under systemd on a real Proxmox host before the pull request.
+- Action required: on the Proxmox host: update the suite, then sudo glances-events.py --install-service.
 
 ## pve-dashboard.py
 
