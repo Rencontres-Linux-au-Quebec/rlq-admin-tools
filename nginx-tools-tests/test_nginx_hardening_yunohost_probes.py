@@ -149,6 +149,7 @@ run() { "$@"; }
 nginx_appliquer() { echo "RECHARGE"; }
 jail_blocked_probes_installer() { echo "JAIL"; }
 ynh_probes_port80() { echo "PORT80 $*"; }
+default_server_probes() { :; }
 YNH_PROBES_MAP_NAME="zz-nginx-hardening-probes.conf"
 YNH_PROBES_FORMAT_NAME="000-nginx-hardening-log-format.conf"
 YNH_PROBES_SERVER_NAME="000-nginx-hardening-probes.conf"
@@ -287,6 +288,97 @@ class Port80(unittest.TestCase):
     def test_appele_apres_le_refus(self):
         corps = fonction("durcir_yunohost")
         self.assertEqual(corps.count('ynh_probes_port80 "${domaines[@]}"'), 3)    # up to date, installed, check mode
+
+
+class ServeurParDefaut(unittest.TestCase):
+    """2.183 (2026-12-23, 85.11.167.37): the probes sent to the raw IP address are answered by the default server of nginx, which has none of
+    our rules: they were in access.log only and the jail nginx-blocked-probes never saw them (YunoHost and BigBlueButton)."""
+
+    FICHIERS = ("000-nginx-hardening-log-format.conf", "zz-nginx-hardening-probes.conf", "zz-nginx-hardening-default-server.conf")
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="test-rlq-default-server-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.nginx = os.path.join(self.tmp, "nginx")
+        os.makedirs(os.path.join(self.nginx, "conf.d"))
+        os.makedirs(os.path.join(self.tmp, "bin"))
+        self.nginx_conf("    access_log /var/log/nginx/access.log;\n    include /etc/nginx/conf.d/*.conf;\n    include /etc/nginx/sites-enabled/*;\n")
+        with open(os.path.join(self.tmp, "bin", "nginx"), "w", encoding="utf-8") as f:
+            f.write('#!/bin/bash\n[[ "${NGINX_T_ECHEC:-0}" == "1" ]] && { echo "nginx: [emerg] unknown log format" >&2; exit 1; }\nexit 0\n')
+        os.chmod(os.path.join(self.tmp, "bin", "nginx"), 0o755)
+        corps = "\n".join(fonction(n) for n in ("nginx_erreur_test", "generer_ynh_probes_format", "generer_ynh_probes_map",
+                                                 "generer_sondes_defaut", "default_server_probes"))
+        self.script = os.path.join(self.tmp, "f.sh")
+        with open(self.script, "w", encoding="utf-8") as f:
+            f.write(PRELUDE + 'DEFAULT_PROBES_NAME="zz-nginx-hardening-default-server.conf"\n' + simuler_root(corps) + "\ndefault_server_probes\n")
+
+    def nginx_conf(self, corps):
+        with open(os.path.join(self.nginx, "nginx.conf"), "w", encoding="utf-8") as f:
+            f.write("events {}\nhttp {\n" + corps + "}\n")
+
+    def lancer(self, check="0", echec="0"):
+        env = {"PATH": os.path.join(self.tmp, "bin") + ":" + os.environ.get("PATH", ""), "LANG": "C", "CHECK_ONLY": check,
+               "NGINX_HARDENING_NGINX_DIR": self.nginx, "NGINX_T_ECHEC": echec, "NGINX_TOOLS_TEST_EUID": "0"}
+        return subprocess.run(["bash", self.script], capture_output=True, text=True, timeout=60, env=env).stdout
+
+    def presents(self):
+        return sorted(os.listdir(os.path.join(self.nginx, "conf.d")))
+
+    def lire(self, nom):
+        with open(os.path.join(self.nginx, "conf.d", nom), encoding="utf-8") as f:
+            return f.read()
+
+    def test_installation_puis_a_jour(self):
+        sortie = self.lancer()
+        self.assertIn("RECHARGE", sortie)
+        self.assertEqual(self.presents(), sorted(self.FICHIERS))
+        self.assertIn("access_log /var/log/nginx/blocked-probes.log nh_combined_host if=$nh_probe;", self.lire(self.FICHIERS[2]))
+        self.assertNotIn("server {", self.lire(self.FICHIERS[2]))          # http level: no server block is touched
+        self.assertNotIn("return", self.lire(self.FICHIERS[2]))
+        self.assertEqual(self.lire(self.FICHIERS[1]), CARTE)
+        # nginx reads conf.d/*.conf in this order: the log format is known before the access_log that uses it
+        self.assertLess(self.FICHIERS[0], self.FICHIERS[2])
+        sortie = self.lancer()
+        self.assertIn("[OK] Serveur nginx par défaut", sortie)
+        self.assertNotIn("RECHARGE", sortie)
+
+    def test_verification_seulement(self):
+        self.assertIn("[ATTN] Serveur nginx par défaut", self.lancer(check="1"))
+        self.assertEqual(self.presents(), [])
+
+    def test_nginx_t_refuse_fichiers_restaures(self):
+        with open(os.path.join(self.nginx, "conf.d", self.FICHIERS[1]), "w", encoding="utf-8") as f:
+            f.write("# ancienne version\n")
+        sortie = self.lancer(echec="1")
+        self.assertIn("[FAIL] Serveur nginx par défaut : nginx -t refuse", sortie)
+        self.assertNotIn("RECHARGE", sortie)
+        self.assertEqual(self.presents(), [self.FICHIERS[1]])
+        self.assertEqual(self.lire(self.FICHIERS[1]), "# ancienne version\n")
+
+    def test_sans_journal_dans_nginx_conf_rien_n_est_ecrit(self):
+        """An access_log at the http level would REPLACE the default log of nginx: without the one of nginx.conf, nothing is written."""
+        for corps in ("    include /etc/nginx/conf.d/*.conf;\n", "    # access_log /var/log/nginx/access.log;\n    include /etc/nginx/conf.d/*.conf;\n",
+                      "    access_log off;\n    include /etc/nginx/conf.d/*.conf;\n", "    access_log /var/log/nginx/access.log;\n"):
+            with self.subTest(corps=corps):
+                self.nginx_conf(corps)
+                self.assertIn("[ATTN] Serveur nginx par défaut : nginx.conf", self.lancer())
+                self.assertEqual(self.presents(), [])
+
+    def test_journal_ecrit_par_blocs_accepte(self):
+        self.nginx_conf("    access_log /var/log/nginx/access.log combined buffer=64k flush=5s;\n    include conf.d/*.conf;\n")
+        self.lancer()
+        self.assertEqual(self.presents(), sorted(self.FICHIERS))
+
+    def test_sondes_du_23_decembre_reconnues(self):
+        for u in ("/.env", "/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php", "/root/.aws/credentials", "/wp-login.php", "/wp-config.php.old",
+                  "/config.json", "/wp-json/pm/v2/projects/1/update"):
+            self.assertEqual(sonde(u), "1", u)
+        for u in ("/", "/yunohost/admin", "/yunohost/admin/", "/favicon.ico", "/robots.txt", "/.well-known/acme-challenge/x"):
+            self.assertEqual(sonde(u), "0", u)
+
+    def test_appele_pour_yunohost_et_bigbluebutton_avant_la_jail(self):
+        for nom in ("durcir_yunohost", "durcir_bbb"):
+            self.assertRegex(fonction(nom), r"default_server_probes\n    jail_blocked_probes_installer\n\}\n$")
 
 
 if __name__ == "__main__":

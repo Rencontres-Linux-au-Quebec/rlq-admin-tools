@@ -4253,3 +4253,18 @@ msgstr "check of the bans without effect (already running)"
 
 msgid "# 2.177 : chaque connexion à la base, et l'adresse du client (%h) sur chaque ligne : une connexion directe, hors d'Odoo, se voit."
 msgstr "# 2.177: every connection to the database, and the client address (%h) on each line: a direct connection, outside Odoo, can be seen."
+
+msgid "Serveur nginx par défaut : nginx.conf n'écrit pas access.log ou n'inclut pas conf.d/*.conf : ces sondes ne sont pas surveillées (à examiner)."
+msgstr "Default nginx server: nginx.conf does not write access.log or does not include conf.d/*.conf: probes sent to the IP address are not watched (to examine)."
+
+msgid "Serveur nginx par défaut : sondes vers l'adresse IP ou un nom inconnu écrites dans blocked-probes.log (vues par fail2ban)."
+msgstr "Default nginx server: probes sent to the IP address or to an unknown name written to blocked-probes.log (seen by fail2ban)."
+
+msgid "Serveur nginx par défaut : sondes vers l'adresse IP ou un nom inconnu invisibles pour fail2ban (access.log seulement) ; --update les écrit aussi dans blocked-probes.log."
+msgstr "Default nginx server: probes sent to the IP address or to an unknown name are not seen by fail2ban (access.log only); --update also writes them to blocked-probes.log."
+
+msgid "Serveur nginx par défaut : sondes vers l'adresse IP ou un nom inconnu maintenant écrites dans blocked-probes.log ; nginx -t réussi, nginx rechargé."
+msgstr "Default nginx server: probes sent to the IP address or to an unknown name now written to blocked-probes.log; nginx -t passed, nginx reloaded."
+
+msgid "Serveur nginx par défaut : nginx -t refuse le journal des sondes : fichiers d'avant restaurés, nginx NON rechargé (détail ci-dessous)."
+msgstr "Default nginx server: nginx -t refuses the log of the probes: previous files restored, nginx NOT reloaded (details below)."

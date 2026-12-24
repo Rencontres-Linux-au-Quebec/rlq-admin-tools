@@ -1200,6 +1200,38 @@ class ChkNginxLogs(EnvTest):
         journal = open(os.path.join(self.env["NGINX_LOG_AUDIT_STATE_DIR"], "bans.tsv")).read()
         self.assertRegex(journal, r"\tbanni\t11\.55\.161\.77\timporté de \S+( — [^\t\n]*)?(\t[^\n]*)?\n")          # origine en 4e colonne (2.40 : justification, qui)
 
+    # --- --shared-evidence (2.201) ------------------------------------------------------------------------------------
+    @unittest.skipUnless(os.geteuid() == 0, "--ban needs root")
+    def test_ban_shared_by_another_server(self):
+        """A ban decided on another server (pve-ban-sync.py): applied without local evidence, never on a protected address, a CDN or a low score."""
+        self.mock("iptables", f'F={self.d}/rules; touch $F; o=$1; shift\ncase $o in\n'
+                              f' -S) sed -E "s#^INPUT -s ([^ ]+) -j DROP\\$#-A INPUT -s \\1/32 -j DROP#" $F;;\n'
+                              f' -C) grep -qxF "$*" $F;; -I) echo "$*" >> $F;; -D) grep -qxF "$*" $F || exit 1; grep -vxF "$*" $F > $F.t; mv $F.t $F;;\nesac')
+        self.mock("nginx", '[[ "$1" == -T ]] && printf "allow 11.126.46.49;\\n"')
+        self.mock("host", 'case "$1" in 104.16.1.1) echo "x pointer edge.fastly.net.";; *) exit 1;; esac')
+
+        def shared(ip, evidence="yuno:4/7", *extra):
+            return self.run_cmd(["bash", self.prog, "--ban", ip, "--yes", "--no-prompt", "--shared-evidence", evidence, *extra], input_text="")
+        etat = self.env["NGINX_LOG_AUDIT_STATE_DIR"]
+        rc, out, err = shared("11.55.161.77", "yuno:4/7", "--ban-until", "2099-01-02 03:04", "--reason", "57 sondes")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("11.55.161.77", open(os.path.join(self.d, "rules")).read())
+        journal = open(os.path.join(etat, "bans.tsv")).read()
+        self.assertRegex(journal, r"\tbanni\t11\.55\.161\.77\tpartagé : établi sur yuno, score 4/7 ; 57 sondes\t[^\t]*\t2099-01-02 03:04\t")
+        for ip, evidence, extra, why in (("11.126.46.49", "yuno:5/7", (), "adresse protégée"), ("11.55.161.78", "yuno:2/7", (), "score partagé 2/7"),
+                                         ("104.16.1.1", "yuno:5/7", (), "CDN"), ("11.55.161.79", "yuno:5/7", ("--ban-until", "2020-01-01 00:00"), "échéance déjà passée")):
+            rc, out, err = shared(ip, evidence, *extra)
+            self.assertEqual(rc, 1, out + err)
+            self.assertIn(why, out + err)
+            refus = open(os.path.join(etat, "gate-refusals.tsv")).read()
+            self.assertRegex(refus, r"\tpartage yuno\t" + ip.replace(".", r"\.") + r"\t[^\n]*" + why)
+            self.assertNotIn(ip, open(os.path.join(self.d, "rules")).read())
+        rc, out, err = shared("11.55.161.80", "pas un score")
+        self.assertEqual(rc, 1)
+        # The review finds no evidence here: it must not propose to lift the shared ban.
+        rc, out, err = self.run_cmd(["bash", self.prog, "--unban-check", "--yes", "--no-prompt"], input_text="")
+        self.assertIn("11.55.161.77", open(os.path.join(self.d, "rules")).read(), out + err)
+
     # --- --unban-check (1.34) ------------------------------------------------------------------------------------------
     def _bannissements(self):
         """Six bannissements de natures différentes, mêlés aux règles qui ne sont PAS des bannissements manuels."""

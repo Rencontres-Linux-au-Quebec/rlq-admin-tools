@@ -13,6 +13,7 @@ _arguments -s \
   '--ban-history[journal of the bans and lifts, manual and automatic (fail2ban) - date, time, justification, origin (read-only)]' \
   '--ban-sqli[ban the addresses that sent an SQL injection in the access log (list and confirmation asked, unless --yes)]' \
   '--ban-threshold[number of clues from which a ban is suggested (default - 3)]:N:' \
+  '--ban-until[with --shared-evidence - exact expiry of the ban (YYYY-MM-DD HH -MM)]:DATE:' \
   '--bloc-env-min[nombre dadresses du même bloc /24 qui demandent des fichiers .env à partir duquel le bloc est jugé hostile (défaut  - 3)]:N:' \
   '--bot-exempt[exempt IP from the refusal by User-Agent ONLY (bot_blocker.conf) for --bot-exempt-days days - a verified person (confirmation, unless --yes)]:IP:' \
   '--bot-exempt-days[duration of an exemption in days (default - 30; 0 - no end); key BOT_EXEMPT_DAYS]:N:' \
@@ -51,6 +52,7 @@ _arguments -s \
   '--scan-coordination[scan of all the logs - one script tool shared by several addresses in one time window (no ban)]' \
   '--scan-http429[scan all the logs - addresses with many 429 or filter combinations, then full investigation (no ban, no question)]' \
   '--script-sweep[distinct script files (.php, .asp, .jsp, .cgi) not served from which the « script sweep » clue is retained (default - 10)]:N:' \
+  '--shared-evidence[with --ban and --yes - evidence established on another server (pve-ban-sync.py); white list and CDN checked here]:SRV -N/7:' \
   '--sort[with --table - sort by score, date, ip or verdict (default - score)]' \
   '--stats[traffic statistics (codes, IPs, User-Agents, visitors devices)]' \
   '--table[table of the results per IP address (SQLite table - no investigation, no log read)]' \
