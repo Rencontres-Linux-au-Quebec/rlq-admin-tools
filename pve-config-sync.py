@@ -39,7 +39,7 @@ import signal
 import socket
 import sys
 
-__version__ = "1.3.20261224.145227"
+__version__ = "1.4.20261224.170836"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -250,14 +250,31 @@ def dest_path(vmid, name):
     return os.path.join(DEST_DIR.replace("{vmid}", str(vmid)), name)
 
 
-def mark(read, todo, host):
-    """1.3: MARK_FILE in each guest of `read`: when it was checked and the files still to send. A failure is a warning: the files themselves are not concerned."""
+def mark_part(read, todo, names):
+    """1.4: with --files, only the files of the list change in the mark of each guest: the others stay as the last whole check left them."""
     for vmid, g in read.items():
-        path = PVE.shell_quote(MARK_FILE.replace("{vmid}", str(vmid)))
-        text = json.dumps({"checked": int(datetime.datetime.now().timestamp()), "host": host, "vmid": str(vmid), "pending": todo[vmid]})
-        code, _out = PVE.exec_in(vmid, g["kind"], f'mkdir -p "$(dirname {path})" && printf "%s\\n" {PVE.shell_quote(text)} > {path}.new && chmod 644 {path}.new && mv {path}.new {path}', 60)
-        if code != 0:
-            print(f"  {tag('skip')} {vmid} ({g['name']}): result not written for app-log-live.py")
+        path = MARK_FILE.replace("{vmid}", str(vmid))
+        state, text, _mode = PVE.read_file(vmid, g["kind"], path)
+        try:
+            old = json.loads(text) if state == "found" else None
+            old["pending"] = [n for n in old["pending"] if n not in names] + todo[vmid]
+        except (ValueError, KeyError, TypeError):            # never checked whole, or damaged: nothing to correct
+            continue
+        write_mark(vmid, g, old)
+
+
+def mark(read, todo, host):
+    """1.3: MARK_FILE in each guest of `read`: when it was checked and the files still to send."""
+    for vmid, g in read.items():
+        write_mark(vmid, g, {"checked": int(datetime.datetime.now().timestamp()), "host": host, "vmid": str(vmid), "pending": todo[vmid]})
+
+
+def write_mark(vmid, g, data):
+    """A failure is a warning: the files themselves are not concerned."""
+    path = PVE.shell_quote(MARK_FILE.replace("{vmid}", str(vmid)))
+    code, _out = PVE.exec_in(vmid, g["kind"], f'mkdir -p "$(dirname {path})" && printf "%s\\n" {PVE.shell_quote(json.dumps(data))} > {path}.new && chmod 644 {path}.new && mv {path}.new {path}', 60)
+    if code != 0:
+        print(f"  {tag('skip')} {vmid} ({g['name']}): result not written for app-log-live.py")
 
 
 def sync(args):
@@ -316,17 +333,17 @@ def sync(args):
     guests_changed = sorted({p[0] for p in plans}, key=lambda v: int(v) if v.isdigit() else 0)
     print(f"  Summary: {len(plans)} files to install or merge in {len(guests_changed)} guests" + (f", {failed} unreadable" if failed else "")
           + (f", {unreachable} guests left out" if unreachable else ""))
-    # 1.3: the result left in each guest that was read, for app-log-live.py (UPD-CFG). Not with --files: only a part of the list was checked.
+    # 1.3: the result left in each guest that was read, for app-log-live.py (UPD-CFG). With --files, only the files of that list are corrected in it.
     read = {v: info[v] for v, problem in targets if not problem and v not in bad_guests} if args.mark or not args.check else {}
-    if "--files" in " ".join(sys.argv[1:]):
-        read = {}
     todo = {v: [p[2] for p in plans if p[0] == v] for v in read}
+    part = "--files" in " ".join(sys.argv[1:])
+    leave_mark = (lambda: mark_part(read, todo, [n for n, _t, _m in files])) if part else (lambda: mark(read, todo, host))
     if args.check:
-        mark(read, todo, host)
+        leave_mark()
         return 1 if plans or failed else 0
     if not plans:
         print("  Nothing to change.")
-        mark(read, todo, host)
+        leave_mark()
         return 1 if failed else 0
     if not args.yes:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -354,7 +371,7 @@ def sync(args):
         else:
             failed += 1
     record(rows)
-    mark(read, todo, host)
+    leave_mark()
     command = (args.apply_command if args.apply_command is not None else DEFAULT_APPLY_COMMAND).strip()
     if to_apply and command and not args.no_apply:
         failed += apply_lists(to_apply, command)

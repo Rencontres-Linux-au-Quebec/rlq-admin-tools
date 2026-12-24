@@ -10,8 +10,8 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "... and {n} more (d: every problem)"
-msgstr "... et {n} de plus (d : tous les problèmes)"
+msgid "... and {n} more lines (d: every problem)"
+msgstr "... et {n} lignes de plus (d : tous les problèmes)"
 
 msgid "ACTIVITY"
 msgstr "ACTIVITÉ"
@@ -210,3 +210,24 @@ msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond s
 
 msgid "interactive menu of the common operations (dialog if installed; terminal required)"
 msgstr "menu interactif des opérations courantes (dialog si installé ; terminal requis)"
+
+msgid "SERVER"
+msgstr "SERVEUR"
+
+msgid "PROBLEM FOUND"
+msgstr "PROBLÈME CONSTATÉ"
+
+msgid "{n} servers"
+msgstr "{n} serveurs"
+
+msgid "in the VM: {command}"
+msgstr "dans la VM : {command}"
+
+msgid "QEMU guest agent not enabled"
+msgstr "agent invité QEMU non activé"
+
+msgid "; no ssh access either: VM_HOST_{vmid}=ADDRESS in /etc/default/collect-all-advise.conf"
+msgstr " ; aucun accès ssh non plus : VM_HOST_{vmid}=ADRESSE dans /etc/default/collect-all-advise.conf"
+
+msgid "; ssh of the collect account refused or without answer: {target}"
+msgstr " ; ssh du compte de collecte refusé ou sans réponse : {target}"

@@ -12,15 +12,19 @@ pve-dashboard.py --once          # once, then exit (--json: for another program)
 
 Keys: arrows then Enter open the `app-log-live.py` of a container (quitting it comes back to the dashboard); `d` every problem; `r` refresh now; `q` quit.
 
+Below the table, the problems are in columns: state, number, server, then the problem. The same problem of several servers is written once. A line that starts with `$` gives the command to run.
+
 Where the data comes from:
 
 - **CPU, memory, disk**: the figures that Proxmox measures already, read in one file of `/etc/pve`.
 - **Health, errors, attacks, bans** (last hour): `/var/lib/app-log-live/dashboard.json`, written every minute by the service `app-log-live` of each server; read directly in a container, by the QEMU guest agent in a VM.
+- **Disk of a VM**: Proxmox does not measure it, the VM is asked at the same time.
+- **When the guest agent of a VM does not answer**: ssh with the account of `collect-all-advise.sh` (`SSH_USER`, `VM_HOST_430=ADDRESS`, and `VM_PORT_430` when the port is not 22, in `/etc/default/collect-all-advise.conf`).
 - **Backups, certificates, updates**: the last run of `pve-watch.py`, every 15 minutes. It sends the alerts; the dashboard does not.
 
 A server whose data is more than 3 minutes old is marked **NO NEWS**, never OK. "no service": the service `app-log-live` never wrote in this server, only the figures of Proxmox are known. A narrow terminal loses the columns on the right.
 
-**Limits**: Proxmox does not measure the disk of a VM (an almost full disk is still listed in the problems). Enter does not open a VM, because the guest agent gives no terminal: the dashboard shows the command to run through ssh.
+**Limits**: A Windows VM is not read: only the figures of Proxmox are shown. Enter does not open a VM, because the guest agent gives no terminal: the dashboard shows the command to run through ssh.
 
 Configuration: `/etc/default/pve-dashboard.conf` then `~/.pve-dashboard.conf`. Important keys: `INTERVAL`, `GUESTS`, `EXCLUDE`.
 

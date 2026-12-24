@@ -3750,6 +3750,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.318.20261224.174704 - Participants of BigBlueButton in the state for pve-dashboard.py
+
+- Title: Participants of BigBlueButton in the state for pve-dashboard.py.
+- Reason: request of 2026-12-24: the state of the VMs is not complete in the dashboard; the collect account (rlqcollect) already exists for the VMs.
+- Changes: DashboardState.write: users = participants of the running meetings on a BigBlueButton server.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing when the meetings cannot be read; no name of a meeting in the file.
+- Checks: test_pve_dashboard.py.
+- Action required: restart the service: systemctl restart app-log-live.
+
 ### 1.317.20261224.160457 - State written every minute for pve-dashboard.py
 
 - Title: State written every minute for pve-dashboard.py.
@@ -7128,6 +7138,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-config-sync.py
 
+### 1.4.20261224.170836 - UPD-CFG corrected by a run with --files
+
+- Title: UPD-CFG corrected by a run with --files.
+- Reason: request of 2026-12-24: MAJ-CFG still shown after a synchronization.
+- Changes: new functions mark_part and write_mark.
+- Bugs fixed: symptom: UPD-CFG stayed up to 15 minutes after pve-config-sync.py --files NAME had sent the missing file. Diagnosis: a run with --files left the mark of the guests untouched, because it does not check the whole list. Correction: the files of the list are corrected in the mark, the others stay as they were.
+- Safeguards and edge cases: no mark is created by --files in a guest never checked whole; the date of the last whole check does not change.
+- Checks: test_pve_config_sync.py.
+- Action required: none.
+
 ### 1.3.20261224.145227 - Result left in the guests (--mark), common keys of app-health-check.conf
 
 - Title: Result left in the guests (--mark), common keys of app-health-check.conf.
@@ -7267,6 +7287,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, sudo collect-daily-to-send.sh, then sudo collect-daily-to-send.sh --install-timer.
 
 ## pve-dashboard.py
+
+### 1.2.20261224.174704 - State of the VMs: disk, and ssh when the guest agent does not answer
+
+- Title: State of the VMs: disk, and ssh when the guest agent does not answer.
+- Reason: request of 2026-12-24: the state of the VMs is not complete in the dashboard; the collect account (rlqcollect) already exists for the VMs.
+- Changes: new functions ssh_access and read_machine; the use of the disk of a VM is asked with its state. When the guest agent is not enabled or does not answer, the same read is made by ssh with SSH_USER, VM_HOST_<VMID> and VM_PORT_<VMID> of collect-all-advise.conf.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only command; ssh never asks a question (BatchMode) and stops after 20 seconds; host, user and port checked before they go into the command; a VM without agent and without ssh is now "no news" instead of OK; a Windows VM is left out.
+- Checks: test_pve_dashboard.py, ssh simulated.
+- Action required: none; for the ssh fallback: VM_HOST_<VMID> in /etc/default/collect-all-advise.conf.
+
+### 1.1.20261224.170836 - Problems in columns
+
+- Title: Problems in columns.
+- Reason: request of 2026-12-24, after the first run on proxmox1: too much text in the list of the problems.
+- Changes: new functions problem_groups and problem_lines: columns state, number, server, problem; long texts on several lines instead of cut; command to copy on its own line; a blank line between the levels; the same problem of several servers shown once (one --guests list). The number and name of the guest are no longer repeated in the text, nor the common files of the host when each server already names its own.
+- Bugs fixed: none.
+- Safeguards and edge cases: the command of an update is written by the dashboard, never taken from the file of a guest (it is meant to be copied as root on the host); the live screen still says how many lines are left out when the terminal is too small; the problems of --json have a third field, the command, when there is one.
+- Checks: test_pve_dashboard.py, with the problems of the first real run.
+- Action required: none.
 
 ### 1.0.20261224.160457 - Live dashboard of a Proxmox host
 
