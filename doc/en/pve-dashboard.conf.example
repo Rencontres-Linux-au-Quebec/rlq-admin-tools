@@ -1,0 +1,22 @@
+# Configuration file of pve-dashboard.py (example: every key, commented out = default value).
+# Fichier de configuration de pve-dashboard.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# The following files are READ IN THIS ORDER (the last one wins); the command line takes priority over the files:
+#   1. /etc/default/pve-dashboard.conf    (system file)
+#   2. ~/.pve-dashboard.conf               (if it exists: settings of the user)
+# -c/--config FILE: that file ALONE. The program always shows which file(s) it reads, then a line with the important options.
+# Format: KEY=value, one per line; # = comment; quotes optional. This file is READ, never executed.
+# Important: INTERVAL (seconds between two refreshes), GUESTS and EXCLUDE (which servers).
+
+# --- Options (alphabetical order / ordre alphabétique) ---
+# --exclude: guests not shown, by number: 120,430
+#EXCLUDE=
+# --guests: the containers and VMs, by number (101,105,433) or all (every one, templates left out)
+#GUESTS=all
+# --interval: seconds between two refreshes (10 to 3600)
+#INTERVAL=60
+# en, fr or auto (follow LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# Color theme (--theme N): 0 = colors of the terminal (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
+# --verbose: show each command run (with --once)
+#VERBOSE=no

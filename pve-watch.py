@@ -54,7 +54,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.8.20261224.145227"
+__version__ = "1.9.20261224.160457"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1121,6 +1121,8 @@ def watch(args):
     entries = [(now, "new", v[0], v[1], v[2]) for k, v in current.items() if k not in before]
     entries += [(now, "gone", v[0], v[1], v[2]) for k, v in before.items() if k not in current]
     state["open"] = current
+    tr = I18N.tr if I18N else (lambda text: text)            # 1.9: the last result, shown by pve-dashboard.py between two runs
+    state["last"] = {"time": int(time.time()), "findings": [[i[0], i[1], str(i[2]), tr(i[3]), i[4][:1]] for i in f.sorted() if i[0] in ("bad", "warn")][:200]}
     bad = sum(1 for i in f.alerts() if i[0] == "bad")
     if args.json:
         print(json.dumps({"host": host_row, "guests": rows, "findings": [dict(zip(("level", "key", "scope", "text", "commands"), i)) for i in f.sorted()],

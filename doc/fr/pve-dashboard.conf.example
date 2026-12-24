@@ -1,0 +1,22 @@
+# Fichier de configuration de pve-dashboard.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Configuration file of pve-dashboard.py (example: every key, commented out = default value).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est prioritaire sur les fichiers :
+#   1. /etc/default/pve-dashboard.conf    (fichier du système)
+#   2. ~/.pve-dashboard.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
+# Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
+# Important : INTERVAL (secondes entre deux lectures), GUESTS et EXCLUDE (quels serveurs).
+
+# --- Options (ordre alphabétique / alphabetical order) ---
+# --exclude : invités non affichés, par numéro : 120,430
+#EXCLUDE=
+# --guests : les conteneurs et VM, par numéro (101,105,433) ou all (tous, modèles exclus)
+#GUESTS=all
+# --interval : secondes entre deux lectures (10 à 3600)
+#INTERVAL=60
+# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# --verbose : afficher chaque commande lancée (avec --once)
+#VERBOSE=no

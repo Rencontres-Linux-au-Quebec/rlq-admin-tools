@@ -1,0 +1,212 @@
+# French translation of the messages of pve-dashboard (msgid = English text of the code, msgstr = French translation).
+# Standard PO format (Poedit, Weblate, Crowdin...). Empty msgstr = untranslated (English stays); identical to the msgid = valid in both languages.
+# Messages are sentence FRAGMENTS (the code assembles sentences with variables): keep leading/trailing spaces and the order of the pieces.
+msgid ""
+msgstr ""
+"Project-Id-Version: pve-dashboard\n"
+"Language: fr\n"
+"Source-Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "... and {n} more (d: every problem)"
+msgstr "... et {n} de plus (d : tous les problèmes)"
+
+msgid "ACTIVITY"
+msgstr "ACTIVITÉ"
+
+msgid "ATTACKS/h"
+msgstr "ATTAQUES/h"
+
+msgid "BANS/h"
+msgstr "BANNIES/h"
+
+msgid "DASHBOARD OF {name}"
+msgstr "TABLEAU DE BORD DE {name}"
+
+msgid "DISK"
+msgstr "DISQUE"
+
+msgid "ERRORS/h"
+msgstr "ERREURS/h"
+
+msgid "HTTP 5xx errors during the last hour: {n}"
+msgstr "erreurs HTTP 5xx depuis une heure : {n}"
+
+msgid "MEMORY"
+msgstr "MÉMOIRE"
+
+msgid "NAME"
+msgstr "NOM"
+
+msgid "NEWS"
+msgstr "NOUVELLES"
+
+msgid "NO NEWS"
+msgstr "SANS NOUVELLES"
+
+msgid "PROBLEM"
+msgstr "PROBLÈME"
+
+msgid "PROBLEMS, worst first: {n}"
+msgstr "PROBLÈMES, les plus graves d'abord : {n}"
+
+msgid "Reading the servers..."
+msgstr "Lecture des serveurs..."
+
+msgid "SQL injection attempts during the last hour: {n}"
+msgstr "tentatives d'injection SQL depuis une heure : {n}"
+
+msgid "STATE"
+msgstr "ÉTAT"
+
+msgid "THESE FIGURES ARE OLD: the servers have not been read since the time above"
+msgstr "CES CHIFFRES SONT ANCIENS : les serveurs n'ont pas été lus depuis l'heure ci-dessus"
+
+msgid "TO WATCH"
+msgstr "À SURVEILLER"
+
+msgid "UPD-CFG"
+msgstr "MAJ-CFG"
+
+msgid "UPD-NGX"
+msgstr "MAJ-NGX"
+
+msgid "UPD-SYS"
+msgstr "MAJ-SYS"
+
+msgid "UPDATES"
+msgstr "À METTRE À JOUR"
+
+msgid "USERS"
+msgstr "USAGERS"
+
+msgid "app-log-live.py of {name} ended with code {code}"
+msgstr "app-log-live.py de {name} a fini avec le code {code}"
+
+msgid "[unit] d"
+msgstr "[unit] j"
+
+msgid "[state] stopped"
+msgstr "[state] arrêté"
+
+msgid "d: back"
+msgstr "d : retour"
+
+msgid "disk {used} % full"
+msgstr "disque plein à {used} %"
+
+msgid "host: CPU {cpu}, load {load}, memory {mem}, system disk {disk} %, up {up}"
+msgstr "hôte : processeur {cpu}, charge {load}, mémoire {mem}, disque système {disk} %, en marche depuis {up}"
+
+msgid "its first process was not found (lxc-info)"
+msgstr "son premier processus est introuvable (lxc-info)"
+
+msgid "memory {used} % used"
+msgstr "mémoire utilisée à {used} %"
+
+msgid "no answer from the QEMU guest agent"
+msgstr "aucune réponse de l'agent invité QEMU"
+
+msgid "no news for {minutes} minutes: systemctl status app-log-live (in this server)"
+msgstr "aucune nouvelle depuis {minutes} minutes : systemctl status app-log-live (dans ce serveur)"
+
+msgid "no result of pve-watch.py (backups, certificates, updates): pve-watch.py --install-timer"
+msgstr "aucun résultat de pve-watch.py (sauvegardes, certificats, mises à jour) : pve-watch.py --install-timer"
+
+msgid "no service"
+msgstr "pas de service"
+
+msgid "nothing to report"
+msgstr "rien à signaler"
+
+msgid "q quit   r refresh   arrows + Enter: app-log-live.py of the server   d every problem   (every {n} s, last read in {s} s)"
+msgstr "q quitter   r relire   flèches + Entrée : app-log-live.py du serveur   d tous les problèmes   (toutes les {n} s, dernière lecture en {s} s)"
+
+msgid "refresh failed: {reason}"
+msgstr "relecture impossible : {reason}"
+
+msgid "state unreadable"
+msgstr "état illisible"
+
+msgid "stopped although it starts with the host"
+msgstr "arrêté, alors qu'il démarre avec l'hôte"
+
+msgid "the last run of pve-watch.py is {minutes} minutes old: systemctl status pve-watch.timer"
+msgstr "le dernier passage de pve-watch.py date de {minutes} minutes : systemctl status pve-watch.timer"
+
+msgid "{name} is a VM: open it with ssh, then run {command}"
+msgstr "{name} est une VM : l'ouvrir par ssh, puis lancer {command}"
+
+msgid "{name} is not running"
+msgstr "{name} n'est pas en marche"
+
+msgid "Live dashboard of the Proxmox host and of its LXC containers and VMs: figures of Proxmox, health, errors, attacks and bans of the last hour, updates to run, refreshed every minute. Read-only."
+msgstr "Tableau de bord en direct de l'hôte Proxmox et de ses conteneurs LXC et VM : mesures de Proxmox, santé, erreurs, attaques et bannissements de la dernière heure, mises à jour à lancer, relus chaque minute. Lecture seule."
+
+msgid "Configuration file to read ALONE (otherwise: /etc/default/pve-dashboard.conf, then the personal file .pve-dashboard.conf; keys EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/pve-dashboard.conf, puis le fichier personnel .pve-dashboard.conf ; clés EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)"
+
+msgid "Guests not shown, by number: 120,430; key EXCLUDE"
+msgstr "Invités non affichés, par numéro : 120,430 ; clé EXCLUDE"
+
+msgid "The containers and VMs, by number (101,105,433) or « all » (default: all, templates left out); key GUESTS"
+msgstr "Les conteneurs et VM, par numéro (101,105,433) ou « all » (défaut : tous, modèles exclus) ; clé GUESTS"
+
+msgid "Seconds between two refreshes (10 to 3600, default: 60); key INTERVAL"
+msgstr "Secondes entre deux lectures (10 à 3600, défaut : 60) ; clé INTERVAL"
+
+msgid "Print the data once as JSON (for another program), then exit"
+msgstr "Afficher les données une fois en JSON (pour un autre programme), puis quitter"
+
+msgid "Show the dashboard once, then exit (always so without a terminal); exit code 2 with a problem, 1 with something to watch"
+msgstr "Afficher le tableau une fois, puis quitter (toujours ainsi sans terminal) ; code de sortie 2 s'il y a un problème, 1 s'il y a un point à surveiller"
+
+msgid "Show each command run (with --once)"
+msgstr "Afficher chaque commande lancée (avec --once)"
+
+msgid "Live dashboard"
+msgstr "Tableau de bord en direct"
+
+msgid "Show the dashboard once"
+msgstr "Afficher le tableau une fois"
+
+msgid "ERROR: --interval is between 10 and 3600 seconds."
+msgstr "ERREUR : --interval est compris entre 10 et 3600 secondes."
+
+msgid "ERROR: this program needs root on the Proxmox host (state of the containers, QEMU guest agent)."
+msgstr "ERREUR : ce programme demande root sur l'hôte Proxmox (état des conteneurs, agent invité QEMU)."
+
+msgid "ERROR: component apps/_pve.py missing: copy the whole rlq-admin-tools folder (apps/ included)."
+msgstr "ERREUR : composant apps/_pve.py absent : copier tout le dossier rlq-admin-tools (apps/ compris)."
+
+msgid "Show the change log"
+msgstr "Afficher le journal des modifications"
+
+msgid "Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)"
+msgstr "Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)"
+
+msgid "Print at the end an error report to copy and paste (program, version, server, failures, warnings)"
+msgstr "Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)"
+
+msgid "Show each command run"
+msgstr "Afficher chaque commande lancée"
+
+msgid "Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit"
+msgstr "Réécrire le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis quitter"
+
+msgid " guests"
+msgstr " invités"
+
+msgid " unreadable"
+msgstr " illisibles"
+
+msgid "\nInterrupted (Ctrl-C)."
+msgstr "\nInterrompu (Ctrl-C)."
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "interactive menu of the common operations (dialog if installed; terminal required)"
+msgstr "menu interactif des opérations courantes (dialog si installé ; terminal requis)"

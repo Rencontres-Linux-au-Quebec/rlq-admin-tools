@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.203.20261224.160457 - New program pve-dashboard.py
+
+- Title: New program pve-dashboard.py.
+- Reason: request of 2026-12-24: watch about ten servers from the Proxmox host on one screen refreshed every minute.
+- Changes: nginx-tools-tests/test_pve_dashboard.py; the program is in the lists of test_conventions.py, test_config_order.py, test_docs.py and test_i18n.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: see pve-dashboard.py 1.0.
+- Checks: see pve-dashboard.py 1.0.
+- Action required: none.
+
 ### 1.202.20261224.145227 - New component apps/_updates.py
 
 - Title: New component apps/_updates.py.
@@ -517,6 +527,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.21.20261224.160457 - --applicable knows pve-dashboard.py
+
+- Title: --applicable knows pve-dashboard.py.
+- Reason: request of 2026-12-24: watch about ten servers from the Proxmox host on one screen refreshed every minute.
+- Changes: APPLICABLE_TABLE (platform: proxmox).
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks: test_rlq_applicable.py.
+- Action required: none.
 
 ### 1.20.20261224.120633 - --applicable knows pve-ban-sync.py
 
@@ -3729,6 +3749,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.317.20261224.160457 - State written every minute for pve-dashboard.py
+
+- Title: State written every minute for pve-dashboard.py.
+- Reason: request of 2026-12-24: watch about ten servers from the Proxmox host on one screen refreshed every minute.
+- Changes: class DashboardState: dashboard.json next to service-status.json, written by the service (--daemon) only: counters of the last hour (5xx, 4xx, attacks, SQL injections, bans, Odoo errors, slow requests), activity, users, problems of the health, updates to run.
+- Bugs fixed: none.
+- Safeguards and edge cases: no request, address, account name nor setting in the file (mode 640), but the names of services, ports and file systems in failure; a failure to write never stops the service; the lines read at the start are not counted in the last hour.
+- Checks: test_pve_dashboard.py.
+- Action required: restart the service: systemctl restart app-log-live.
 
 ### 1.316.20261224.145227 - Indicators UPD-SYS, UPD-NGX and UPD-CFG (MAJ-... in French)
 
@@ -7236,7 +7266,29 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: seven new tests in test_collect_daily_to_send.py with a fake collection, a run on the real archives of 2026-12-22, ShellCheck. The parts that delete files (--keep, --uninstall-timer, temporary folder) were not checked: no rm command on the test machine. Not run on a real Proxmox host.
 - Action required: on the Proxmox host, sudo collect-daily-to-send.sh, then sudo collect-daily-to-send.sh --install-timer.
 
+## pve-dashboard.py
+
+### 1.0.20261224.160457 - Live dashboard of a Proxmox host
+
+- Title: Live dashboard of a Proxmox host.
+- Reason: request of 2026-12-24: watch about ten servers from the Proxmox host on one screen refreshed every minute.
+- Changes: new program. One process that stays open. Figures of the guests: /etc/pve/.rrd (last values of pvestatd), pvesh when it is not usable. State of each server: dashboard.json of the service app-log-live 1.317, read in /proc/PID/root for a container, by the guest agent for a VM. Slow checks: last run of pve-watch.py 1.9. Options --exclude, --guests, --interval, --json, --once and the common options; keys arrows, Enter, d, r, q. Documentation (fr, en), configuration examples, completions, French catalogue.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only; data older than 3 minutes is "no news", never OK, and the screen says so when the servers cannot be read any more; the file of a container is opened without following a link (it would lead to a file of the host), regular file of 64 KiB at most; control characters of the guests removed before the display; a VM that does not answer never delays the others (20 seconds, in parallel); terminal always put back.
+- Checks: test_pve_dashboard.py (11 tests, one in a real pseudo-terminal) on a simulated host. Not run on a real Proxmox host before the pull request.
+- Action required: in each server: update the suite, app-log-live.py --install-service (or restart the service); on the host: pve-watch.py --install-timer.
+
 ## pve-watch.py
+
+### 1.9.20261224.160457 - Last result kept for pve-dashboard.py
+
+- Title: Last result kept for pve-dashboard.py.
+- Reason: request of 2026-12-24: watch about ten servers from the Proxmox host on one screen refreshed every minute.
+- Changes: state.json keeps the problems of the last run (key last).
+- Bugs fixed: none.
+- Safeguards and edge cases: 200 problems at most.
+- Checks: test_pve_watch.py.
+- Action required: none.
 
 ### 1.8.20261224.145227 - The check of the common files leaves its result in the guests
 
