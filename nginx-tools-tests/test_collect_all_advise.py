@@ -372,6 +372,22 @@ class CollectAllAdvise(unittest.TestCase):
                 lus = {os.path.basename(m.name): archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
             self.assertEqual(lus.get("integrity.txt"), attendu, version)
 
+    def test_instantane_log_summary(self):
+        """1.59: log-summary.txt, the output of apps/_journal_summary.py of the machine; nothing with an older suite."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        outil = os.path.join(self.d, "_journal_summary.py")
+        script = texte[debut:texte.index("\nSH\n", debut)].replace("p=/opt/rlq-admin-tools/apps/_journal_summary.py", "p=" + outil)
+        for attendu in (None, "summary --days 2\n"):
+            if attendu:
+                with open(outil, "w", encoding="utf-8") as f:
+                    f.write("import sys\nprint('summary', *sys.argv[1:])\n")
+            r = subprocess.run(["sh", "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=120, env=dict(self.env, TMPDIR=self.d))
+            with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+                lus = {os.path.basename(m.name): archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+            self.assertEqual(lus.get("log-summary.txt"), attendu)
+
     def test_instantane_chkrootkit(self):
         """1.57: chkrootkit.txt, the output of the day and its difference; the arguments of a command (chkutmp) are never kept."""
         with open(PROG, encoding="utf-8") as f:

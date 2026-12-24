@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.58.20261223.143704"
+readonly SCRIPT_VERSION="1.59.20261224.155744"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1437,6 +1437,9 @@ p=/opt/rlq-admin-tools/system-hardening.sh
 if [ -r /var/log/aide/aide.log ] && grep -q -e '--integrity-report)' "$p" 2>/dev/null; then
   NO_COLOR=1 timeout --foreground 300 nice -n 19 bash "$p" --integrity-report </dev/null 2>&1 | sed -n '/^# check=/,$p' >"$s/integrity.txt"
 fi
+# 1.59: one page on the whole journal: new messages, compared with the 7 days before (apps/_journal_summary.py of the machine; absent from an older suite)
+p=/opt/rlq-admin-tools/apps/_journal_summary.py
+[ -r "$p" ] && timeout --foreground 300 nice -n 19 python3 -I "$p" --days "$1" </dev/null >"$s/log-summary.txt" 2>&1
 { echo "== crontab root"; crontab -l; for f in /etc/crontab /etc/cron.d/*; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done; } 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' \
   | sed -E 's/((password|passwd|pass|secret|token|key)[A-Za-z_]*[= ])[^ ]+/\1********/Ig; s#(://[^:/ ]+:)[^@ ]+@#\1********@#g' >"$s/crontabs.txt"
 find "$s" -type f -empty -exec rm -f {} +
