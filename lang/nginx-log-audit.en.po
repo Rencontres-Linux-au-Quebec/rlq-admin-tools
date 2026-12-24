@@ -3854,6 +3854,9 @@ msgstr "    Source ports of the attacker: "
 msgid " (un nouveau à chaque connexion)"
 msgstr " (a new one for each connection)"
 
+msgid "bannie par le jail sshd pour des essais sur des comptes inconnus ou root : le bannissement temporaire se termine seul"
+msgstr "banned by the sshd jail for attempts on unknown accounts or root: the temporary ban ends by itself"
+
 msgid "SSH seulement : "
 msgstr "SSH only: "
 

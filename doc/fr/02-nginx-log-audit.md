@@ -40,7 +40,7 @@ Le rapport est numéroté : chaque section indique ce qu'elle a trouvé et pourq
 
 ## Comment un bannissement est décidé
 
-Le programme attribue des **indices** à chaque adresse : recherche de fichiers sensibles (`.env`, `.git/`) ou injection de code dans l'URL (commandes shell, code ASP.NET), envois répétés des formulaires de mot de passe ou d'inscription, énumération des combinaisons de filtres (`/event?tags=[7,+3]`), rafales de pages, requêtes dynamiques parallèles, nombreuses identités de robot, injections SQL, tentatives SSH (signe fort à partir de 10 essais refusés sur des comptes inconnus ou `root`, même sans requête web). Une adresse est **proposée** au bannissement à partir de `--ban-threshold` indices (3 par défaut), et seulement si le verdict de l'enquête le confirme.
+Le programme attribue des **indices** à chaque adresse : recherche de fichiers sensibles (`.env`, `.git/`) ou injection de code dans l'URL (commandes shell, code ASP.NET), envois répétés des formulaires de mot de passe ou d'inscription, énumération des combinaisons de filtres (`/event?tags=[7,+3]`), rafales de pages, requêtes dynamiques parallèles, nombreuses identités de robot, injections SQL, tentatives SSH (signe fort à partir de 10 essais refusés sur des comptes inconnus ou `root`, même sans requête web ; un bannissement du jail `sshd` en cours n'est pas levé à partir de 3 essais de ce genre). Une adresse est **proposée** au bannissement à partir de `--ban-threshold` indices (3 par défaut), et seulement si le verdict de l'enquête le confirme.
 
 Garde-fous :
 

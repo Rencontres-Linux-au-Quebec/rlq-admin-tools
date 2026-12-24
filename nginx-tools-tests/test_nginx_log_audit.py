@@ -756,6 +756,20 @@ class ChkNginxLogs(EnvTest):
         self.assertIn("URGENT : 1 connexion(s) SSH réussie(s)", out)
         self.assertNotIn("LEVER LE BANNISSEMENT", out)
 
+    def test_jail_sshd_en_cours_laisse_expirer(self):
+        """2.202 (183.214.118.105, 2026-12-24): 5 attempts on "user" (unknown) in 10 seconds, held by the sshd jail: the lift was proposed, because fail2ban
+        bans before the 10 attempts of a strong sign. A successful login (a member) or fewer than 3 such attempts: lift as before."""
+        ip = "11.214.118.105"
+        essai = lambda k, compte="user": f"2026-12-24T01:25:{11 + k}-0500 bbb sshd[{k}]: Invalid user {compte} from {ip} port {33000 + k}\n"
+        out = self._enquete_ssh(ip, [essai(k) for k in range(5)], "--lang", "fr")
+        self.assertIn("Verdict : LAISSER À FAIL2BAN", out)
+        self.assertIn("bannie par le jail sshd pour des essais sur des comptes inconnus ou root", out)
+        self.assertNotIn("--unban", out)
+        self.assertIn("Verdict: LEAVE IT TO FAIL2BAN", self._enquete_ssh(ip, [essai(k) for k in range(5)], "--lang", "en"))
+        reussie = f"2026-12-24T01:30:00-0500 bbb sshd[99]: Accepted password for martial from {ip} port 40000 ssh2\n"
+        self.assertIn("Verdict : LEVER LE BANNISSEMENT", self._enquete_ssh(ip, [essai(k) for k in range(5)] + [reussie], "--lang", "fr"))
+        self.assertIn("Verdict : LEVER LE BANNISSEMENT", self._enquete_ssh(ip, [essai(k, "martail") for k in range(2)], "--lang", "fr"))
+
     def test_quelques_mots_de_passe_ssh_oublies_restent_leves(self):
         """2.191: a person who mistyped the password of an account that exists is not an attacker: the ban can still be lifted."""
         ip = "11.228.157.169"
