@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.198.20261223.225844"
+readonly SCRIPT_VERSION="2.199.20261223.231043"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -925,6 +925,9 @@ nft_bans_ecrire() {
     local retirer="${1:-}" ips elems tmp
     command -v nft >/dev/null 2>&1 || return 0
     if ! grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null; then
+        # 2.199: said only when nothing else keeps the rules. On Odoo (iptables-persistent) and BigBlueButton (ufw), nftables is not used: the
+        # warning was false, even at a lift ("ban not kept"), just before "rules saved".
+        if command -v netfilter-persistent >/dev/null 2>&1 || ufw_active; then return 0; fi
         echo "${C_YELLOW}nftables ne charge pas $NFT_BANS_FILE au démarrage ($NFT_BANS_CONF) : bannissement non conservé.${C_RESET}"
         return 0
     fi

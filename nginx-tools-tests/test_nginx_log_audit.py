@@ -562,6 +562,28 @@ class ChkNginxLogs(EnvTest):
         self.assertNotIn("iptables-persistent", out)
         self.assertFalse(os.path.exists(os.path.join(self.d, "apt.log")), "apt ne doit pas être appelé")
 
+    def test_pas_d_alerte_nftables_quand_iptables_persistent_garde_les_regles(self):
+        """2.199 (Odoo PROD, 2026-12-23): "nftables ne charge pas ... bannissement non conservé", twice in yellow, at each ban and each LIFT, although
+        netfilter-persistent keeps the rules. Without any tool that keeps them, the warning stays."""
+        if os.geteuid() != 0:
+            self.skipTest("--ban exige root")
+        self.mock("nft", "exit 0")
+        self.mock("iptables", f'F={self.d}/rules; touch $F; case "$1" in -S) sed "s/^/-A /" $F;; -C) shift; grep -qxF -- "$*" $F;; '
+                              '-I) shift; echo "$*" >> $F;; -D) shift; grep -vxF -- "$*" $F > $F.n; cat $F.n > $F;; esac')
+        self.mock("netfilter-persistent", "exit 0")
+        self._preuves_sqli("203.0.113.14")
+        for action in ("--ban", "--unban"):
+            rc, out, err = self.run_cmd(["bash", self.prog, action, "203.0.113.14", "--yes", "--lang", "fr"])
+            self.assertEqual(rc, 0, out + err)
+            self.assertIn("Règles sauvegardées (netfilter-persistent", out, action)
+            self.assertNotIn("nftables ne charge pas", out + err, action)
+        self.mock("netfilter-persistent", "exit 0")
+        os.remove(os.path.join(self.bin, "netfilter-persistent"))
+        self.mock("dpkg", '[[ "$1 $2" == "-s yunohost" ]] && exit 0; exit 1')
+        self._preuves_sqli("203.0.113.15")
+        _, out, err = self.run_cmd(["bash", self.prog, "--ban", "203.0.113.15", "--yes", "--lang", "fr"])
+        self.assertIn("nftables ne charge pas", out + err)
+
     def test_ban_yunohost_n_installe_pas_iptables_persistent(self):
         """2.128 : YunoHost est en conflit avec iptables-persistent : apt n'est jamais appelé, un conseil nftables est affiché."""
         if os.geteuid() != 0:

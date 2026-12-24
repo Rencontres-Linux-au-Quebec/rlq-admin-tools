@@ -13476,6 +13476,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.199.20261223.231043 - No more false nftables warning when iptables-persistent or ufw keeps the rules
+
+- Title: "nftables ne charge pas ... bannissement non conservé" is shown only when nothing else keeps the bans after a reboot.
+- Reason for the request: --unban of addresses of Meta on Odoo PROD (2026-12-23): this yellow message twice, just before "rules saved, they survive a reboot".
+- Changes: nft_bans_ecrire(). Files: nginx-log-audit.sh, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: false warning at each ban and each lift. Diagnosis: the file /etc/nftables.d/rlq-bans.conf serves YunoHost only; on the other servers its absence from /etc/nftables.conf is normal. Fix: silent when netfilter-persistent is installed or ufw is active.
+- Safeguards and edge cases: on a server where nothing keeps the rules, the warning stays; the save itself is unchanged.
+- Checks performed: new test (ban, lift, then a server without any tool that keeps the rules).
+- Action required from the user: none.
+
 ### 2.198.20261223.225844 - --unban-check: one question per owner; the robot of Meta is not banned; /SiteMap.aspx is not sensitive
 
 - Title: the recommended bans are asked by owner of the addresses; a verified robot of Meta is never proposed; a request for a site map is no longer a sensitive file.
