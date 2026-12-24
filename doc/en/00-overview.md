@@ -21,6 +21,7 @@
 | `odoo-docs.py` | python | publishes this documentation into Odoo (OCA `document_page` wiki or website pages) | no |
 | `zip-versions.py` | python | reports versions inside release archives, compares with the installation | no |
 | `host-perf-audit.py` | python | on a Proxmox host (or any Linux server): what limits the performance - CPU, memory, disks, ZFS, network, guests - and whether SSD disks are justified | for a full report |
+| `pve-ban-sync.py` | python | on a Proxmox host: the addresses banned on one server are banned on the others too, with their expiry (report only by default) | yes |
 | `pve-config-sync.py` | python | on a Proxmox host: the common files of /etc/default installed in every container and VM where they are missing, merged where they exist | yes |
 | `pve-watch.py` | python | on a Proxmox host: overview of the host and every guest, problems worst first, alerts when something is new, metrics for Grafana | yes |
 | `pve-security-audit.py` | python | on a Proxmox host: security and update audit of the host, the running containers and the running VMs, with a verdict per machine (update recommended or systems up to date) | yes |

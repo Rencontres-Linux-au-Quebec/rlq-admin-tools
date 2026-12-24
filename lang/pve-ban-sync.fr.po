@@ -1,0 +1,287 @@
+# French translation of the messages of pve-ban-sync (msgid = English text of the code, msgstr = French translation).
+# Standard PO format (Poedit, Weblate, Crowdin...). Empty msgstr = untranslated (English stays); identical to the msgid = valid in both languages.
+# Messages are sentence FRAGMENTS (the code assembles sentences with variables): keep leading/trailing spaces and the order of the pieces.
+msgid ""
+msgstr ""
+"Project-Id-Version: pve-ban-sync\n"
+"Language: fr\n"
+"Source-Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Shares the banned addresses between the LXC containers and VMs of the Proxmox host: a ban decided on one server (score of nginx-log-audit.sh) is applied on the others with its expiry, a lift made by hand is applied everywhere. Report only by default."
+msgstr "Partage les adresses bannies entre les conteneurs LXC et les VM de l'hôte Proxmox : un bannissement décidé sur un serveur (score de nginx-log-audit.sh) est appliqué sur les autres avec son échéance, une levée faite à la main est appliquée partout. Rapport seulement par défaut."
+
+msgid "Send the bans and the lifts to the guests, after a question; without it, report only; key APPLY"
+msgstr "Envoyer les bannissements et les levées aux invités, après une question ; sans cette option, rapport seulement ; clé APPLY"
+
+msgid "Report only, write nothing, even with APPLY=yes in the configuration (default behaviour)"
+msgstr "Rapport seulement, rien n'est écrit, même avec APPLY=yes dans la configuration (comportement par défaut)"
+
+msgid "Configuration file to read ALONE (otherwise: /etc/default/pve-ban-sync.conf, then the personal file .pve-ban-sync.conf; keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/pve-ban-sync.conf, puis le fichier personnel .pve-ban-sync.conf ; clés APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE)"
+
+msgid "Guests never read nor changed, by number: 120,430; key EXCLUDE"
+msgstr "Invités jamais lus ni modifiés, par numéro : 120,430 ; clé EXCLUDE"
+
+msgid "Show the bans and lifts sent and the refusals of the last DAYS days (default: 30), then exit"
+msgstr "Afficher les bannissements et levées envoyés et les refus des DAYS derniers jours (défaut : 30), puis quitter"
+
+msgid "Install a systemd timer that runs every 15 minutes (report only until APPLY=yes is in the configuration), then exit (root)"
+msgstr "Installer une minuterie systemd toutes les 15 minutes (rapport seulement tant que APPLY=yes n'est pas dans la configuration), puis quitter (root)"
+
+msgid "Show the shared list written by the last run with --apply, then exit"
+msgstr "Afficher la liste partagée écrite par le dernier passage avec --apply, puis quitter"
+
+msgid "At most N addresses banned, and N bans lifted, per run (default: 20); key MAX_BANS"
+msgstr "Au plus N adresses bannies, et N bannissements levés, par passage (défaut : 20) ; clé MAX_BANS"
+
+msgid "Score from which a ban is shared (3 to 7, default: 3); key MIN_SCORE"
+msgstr "Score à partir duquel un bannissement est partagé (3 à 7, défaut : 3) ; clé MIN_SCORE"
+
+msgid "nginx-log-audit.sh in the guests (default: "
+msgstr "nginx-log-audit.sh dans les invités (défaut : "
+
+msgid "); key PROGRAM"
+msgstr ") ; clé PROGRAM"
+
+msgid "With --apply: no question (scheduled tasks)"
+msgstr "Avec --apply : aucune question (tâches planifiées)"
+
+msgid "Report: what would be banned or lifted"
+msgstr "Rapport : ce qui serait banni ou levé"
+
+msgid "Show the shared list"
+msgstr "Afficher la liste partagée"
+
+msgid "History of the bans sent and of the refusals"
+msgstr "Historique des bannissements envoyés et des refus"
+
+msgid "Send the bans and the lifts to the servers"
+msgstr "Envoyer les bannissements et les levées aux serveurs"
+
+msgid "\nBANS SHARED BETWEEN THE SERVERS OF "
+msgstr "\nBANNISSEMENTS PARTAGÉS ENTRE LES SERVEURS DE "
+
+msgid "report only, nothing is written"
+msgstr "rapport seulement, rien n'est écrit"
+
+msgid "the changes are sent"
+msgstr "les changements sont envoyés"
+
+msgid ": not read: "
+msgstr " : non lu : "
+
+msgid "no answer from the guest"
+msgstr "aucune réponse de l'invité"
+
+msgid " is not there"
+msgstr " n'y est pas"
+
+msgid " bans in force ("
+msgstr " bannissements en vigueur ("
+
+msgid " decided here, "
+msgstr " décidés ici, "
+
+msgid " shared)"
+msgstr " partagés)"
+
+msgid " its nginx-log-audit.sh is older than 2.201: its bans are shared, but it receives none (update the suite there)"
+msgstr " son nginx-log-audit.sh est plus ancien que 2.201 : ses bannissements sont partagés, mais il n'en reçoit aucun (mettre la suite à jour sur ce serveur)"
+
+msgid " empty white list on this server (pve-config-sync.py --guests "
+msgstr " liste blanche vide sur ce serveur (pve-config-sync.py --guests "
+
+msgid " sends the one of the host)"
+msgstr " y envoie celle de l'hôte)"
+
+msgid "\n  Shared list: "
+msgstr "\n  Liste partagée : "
+
+msgid " addresses in force with a score of "
+msgstr " adresses en vigueur avec un score de "
+
+msgid "/7 or more"
+msgstr "/7 ou plus"
+
+msgid "  (expiry: "
+msgstr "  (échéance : "
+
+msgid "never"
+msgstr "jamais"
+
+msgid "protected address (white list or address of: "
+msgstr "adresse protégée (liste blanche ou adresse de : "
+
+msgid "address of a CDN (Cloudflare): many visitors behind it"
+msgstr "adresse d'un CDN (Cloudflare) : plusieurs visiteurs derrière elle"
+
+msgid "address of a CDN ("
+msgstr "adresse d'un CDN ("
+
+msgid "): many visitors behind it"
+msgstr ") : plusieurs visiteurs derrière elle"
+
+msgid "lifted by hand on "
+msgstr "levé à la main sur "
+
+msgid "lifted on its server of origin "
+msgstr "levé sur son serveur d'origine "
+
+msgid " more addresses to ban and "
+msgstr " autres adresses à bannir et "
+
+msgid " to lift at the next runs (at most "
+msgstr " à lever aux prochains passages (au plus "
+
+msgid " per run: --max-bans)"
+msgstr " par passage : --max-bans)"
+
+msgid " No ban can be sent: "
+msgstr " Aucun bannissement ne peut être envoyé : "
+
+msgid "the white list of "
+msgstr "la liste blanche de "
+
+msgid " is unknown"
+msgstr " est inconnue"
+
+msgid " of the host is unreadable"
+msgstr " de l'hôte est illisible"
+
+msgid "no address in any white list"
+msgstr "aucune adresse dans aucune liste blanche"
+
+msgid "nginx/cdn/cloudflare-ips.txt is missing"
+msgstr "nginx/cdn/cloudflare-ips.txt est absent"
+
+msgid " unreadable lines in "
+msgstr " lignes illisibles dans "
+
+msgid ": a DNS name of "
+msgstr " : un nom DNS de "
+
+msgid " does not resolve: its address is not protected by this program"
+msgstr " ne se résout pas : son adresse n'est pas protégée par ce programme"
+
+msgid "  Ban "
+msgstr "  Bannir "
+
+msgid " addresses and lift "
+msgstr " adresses et lever "
+
+msgid " bans as shown? [y/N]: "
+msgstr " bannissements comme affiché ? [o/N] : "
+
+msgid "  Not done: another run is in progress."
+msgstr "  Non fait : un autre passage est en cours."
+
+msgid " is not writable: nothing is sent without its trace ("
+msgstr " n'est pas accessible en écriture : rien n'est envoyé sans sa trace ("
+
+msgid " bans, "
+msgstr " bannissements, "
+
+msgid " lifts"
+msgstr " levées"
+
+msgid "\nSHARED BANS ("
+msgstr "\nBANNISSEMENTS PARTAGÉS ("
+
+msgid "  none (the list is written by --apply)"
+msgstr "  aucun (la liste est écrite par --apply)"
+
+msgid "BANS AND LIFTS SENT, LAST DAYS: "
+msgstr "BANNISSEMENTS ET LEVÉES ENVOYÉS, DERNIERS JOURS : "
+
+msgid "REFUSALS, LAST DAYS: "
+msgstr "REFUS, DERNIERS JOURS : "
+
+msgid " (every 15 minutes): report only, until APPLY=yes is in /etc/default/pve-ban-sync.conf"
+msgstr " (toutes les 15 minutes) : rapport seulement, tant que APPLY=yes n'est pas dans /etc/default/pve-ban-sync.conf"
+
+msgid "Journal: journalctl -u "
+msgstr "Journal : journalctl -u "
+
+msgid ".service; bans sent and refusals: pve-ban-sync.py --history"
+msgstr ".service ; bannissements envoyés et refus : pve-ban-sync.py --history"
+
+msgid "ERROR: two servers have the same name: the origin of a ban would be ambiguous (--exclude one of them)."
+msgstr "ERREUR : deux serveurs ont le même nom : l'origine d'un bannissement serait ambiguë (--exclude l'un des deux)."
+
+msgid "ERROR: components apps/_pve.py and apps/_listes.py missing: copy the whole rlq-admin-tools folder (apps/ included)."
+msgstr "ERREUR : composants apps/_pve.py et apps/_listes.py absents : copier tout le dossier rlq-admin-tools (apps/ compris)."
+
+msgid "ERROR: --min-score is at least "
+msgstr "ERREUR : --min-score est d'au moins "
+
+msgid " (threshold of an automatic ban) and --max-bans at least 1."
+msgstr " (seuil d'un bannissement automatique) et --max-bans d'au moins 1."
+
+msgid "Show the change log"
+msgstr "Afficher le journal des modifications"
+
+msgid "The containers and VMs, by number (101,105,433) or « all » (default: every running guest); key GUESTS"
+msgstr "Les conteneurs et VM, par numéro (101,105,433) ou « all » (défaut : tous les invités en marche) ; clé GUESTS"
+
+msgid "Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)"
+msgstr "Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)"
+
+msgid "Print at the end an error report to copy and paste (program, version, server, failures, warnings)"
+msgstr "Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)"
+
+msgid "Remove the timer of --install-timer, then exit"
+msgstr "Retirer la minuterie de --install-timer, puis quitter"
+
+msgid "Show each command run"
+msgstr "Afficher chaque commande lancée"
+
+msgid "Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit"
+msgstr "Réécrire le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis quitter"
+
+msgid "merge"
+msgstr "fusion"
+
+msgid " guests"
+msgstr " invités"
+
+msgid " unreadable"
+msgstr " illisibles"
+
+msgid "  Nothing to change."
+msgstr "  Rien à changer."
+
+msgid "  Not done: no terminal to confirm it (add --yes)."
+msgstr "  Non fait : pas de terminal pour confirmer (ajouter --yes)."
+
+msgid "  Not done."
+msgstr "  Non fait."
+
+msgid "written"
+msgstr "écrit"
+
+msgid "  none"
+msgstr "  aucun"
+
+msgid "Timer installed and active: "
+msgstr "Minuterie installée et active : "
+
+msgid "Timer removed: "
+msgstr "Minuterie retirée : "
+
+msgid "ERROR: this program needs root on the Proxmox host (pct exec, qm guest exec)."
+msgstr "ERREUR : ce programme exige root sur l'hôte Proxmox (pct exec, qm guest exec)."
+
+msgid "\nInterrupted (Ctrl-C)."
+msgstr "\nInterrompu (Ctrl-C)."
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "interactive menu of the common operations (dialog if installed; terminal required)"
+msgstr "menu interactif des opérations courantes (dialog si installé ; terminal requis)"
+
+msgid "done"
+msgstr "fait"

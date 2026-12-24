@@ -1,0 +1,28 @@
+# Fichier de configuration de pve-ban-sync.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Configuration file of pve-ban-sync.py (example: every key, commented out = default value).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est prioritaire sur les fichiers :
+#   1. /etc/default/pve-ban-sync.conf    (fichier du système)
+#   2. ~/.pve-ban-sync.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
+# Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
+# Important : APPLY (bannir pour vrai), MAX_BANS et MIN_SCORE (combien, à partir de quel score), GUESTS et EXCLUDE (où).
+
+# --- Options (ordre alphabétique / alphabetical order) ---
+# --apply : envoyer pour vrai les bannissements et les levées aux invités (no : rapport seulement)
+#APPLY=no
+# --exclude : invités jamais lus ni modifiés, par numéro : 120,430
+#EXCLUDE=
+# --guests : les conteneurs et VM, par numéro (101,105,433) ou all (tous les invités en marche, modèles exclus)
+#GUESTS=all
+# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --max-bans : au plus N adresses bannies, et N bannissements levés, par passage
+#MAX_BANS=20
+# --min-score : score à partir duquel un bannissement est partagé (3 à 7)
+#MIN_SCORE=3
+# --program : nginx-log-audit.sh dans les invités
+#PROGRAM=/opt/rlq-admin-tools/nginx-log-audit.sh
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# --verbose : afficher chaque commande lancée (pct exec, qm guest exec)
+#VERBOSE=no

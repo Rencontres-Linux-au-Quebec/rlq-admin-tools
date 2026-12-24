@@ -46,6 +46,7 @@
 | [odoo-sql-maint.sh](29-odoo-sql-maint.md) | requêtes de maintenance SQL d'une base Odoo (clés push, tables orphelines, sauvegardes, traces XSS) | compte PostgreSQL ; `--yes` pour les requêtes destructives en production |
 | [odoo-update-module.sh](09-odoo-update-module.md) | mise à jour contrôlée de modules Odoo | `--dry-run` ; le reste : root |
 | [odoo-warmup.py](10-odoo-warmup.md) | préchauffe les caches d'Odoo après un redémarrage | oui |
+| [pve-ban-sync.py](36-pve-ban-sync.md) | bannissements partagés entre les invités Proxmox (rapport seulement par défaut) | root |
 | [pve-config-sync.py](22-pve-config-sync.md) | fichiers communs de `/etc/default` vers les invités Proxmox | root |
 | [pve-watch.py](23-pve-watch.md) | vue d'ensemble d'un Proxmox et de ses invités | root |
 | [pve-security-audit.py](24-pve-security-audit.md) | audit de sécurité et de mises à jour de l'hôte Proxmox, des conteneurs et des VM en marche, avec un verdict par machine | root |
