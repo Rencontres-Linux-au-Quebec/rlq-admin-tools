@@ -2087,8 +2087,38 @@ msgstr "No investigation. Later: nginx-log-audit.sh "
 msgid " (--unban-check, section 3) : score "
 msgstr " (--unban-check, section 3): score "
 
-msgid "Une question par adresse ; Entrée = non ; Ctrl-C = arrêter ici, sans toucher aux adresses suivantes."
-msgstr "One question per address; Enter = no; Ctrl-C = stop here, the next addresses are not touched."
+msgid "Propriétaire inconnu"
+msgstr "Unknown owner"
+
+msgid " adresses ? [o = toutes / N = aucune / d = une par une] "
+msgstr " addresses? [y = all / N = none / d = one by one] "
+
+msgid "    Bannir "
+msgstr "    Ban "
+
+msgid "  Bannir ces "
+msgstr "  Ban these "
+
+msgid "/7 - robot de Meta vérifié ("
+msgstr "/7 - verified robot of Meta ("
+
+msgid " adresse(s)"
+msgstr " address(es)"
+
+msgid "), pas de bannissement proposé."
+msgstr "), no ban proposed."
+
+msgid "robot de Meta vérifié : il se nomme "
+msgstr "verified robot of Meta: it names itself "
+
+msgid " et l'adresse appartient à "
+msgstr " and the address belongs to "
+
+msgid " ; le bannir casserait les aperçus des liens partagés sur Facebook"
+msgstr "; a ban would break the previews of the links shared on Facebook"
+
+msgid "Une question par propriétaire ; Entrée = non ; Ctrl-C = arrêter ici, sans toucher aux adresses suivantes."
+msgstr "One question per owner; Enter = no; Ctrl-C = stop here, the next addresses are not touched."
 
 msgid "  Bannir "
 msgstr "  Ban "
