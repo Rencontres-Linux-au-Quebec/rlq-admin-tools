@@ -12,6 +12,8 @@ pve-dashboard.py --once          # once, then exit (--json: for another program)
 
 Keys: arrows then Enter open the `app-log-live.py` of a container (quitting it comes back to the dashboard); `d` every problem; `r` refresh now; `q` quit.
 
+Below the table, the problems are in columns: state, number, server, then the problem. The same problem of several servers is written once. A line that starts with `$` gives the command to run.
+
 Where the data comes from:
 
 - **CPU, memory, disk**: the figures that Proxmox measures already, read in one file of `/etc/pve`.

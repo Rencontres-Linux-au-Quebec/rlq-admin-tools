@@ -46,6 +46,8 @@ sudo pve-dashboard.py --once          # une fois, puis quitter
 
 Un serveur dont les données ont plus de 3 minutes est marqué **SANS NOUVELLES**, jamais OK. « pas de service » : le service `app-log-live` n'a jamais écrit dans ce serveur ; seules les mesures de Proxmox sont connues. Un terminal étroit perd les colonnes de droite.
 
+Sous le tableau, les problèmes sont en colonnes : état, numéro, serveur, puis le problème. Le même problème sur plusieurs serveurs n'est écrit qu'une fois. Une ligne qui commence par `$` donne la commande à lancer.
+
 ## D'où viennent les données
 
 - **Processeur, mémoire, disque** : les mesures que Proxmox fait déjà, lues dans un seul fichier de `/etc/pve`.

@@ -38,11 +38,12 @@ import stat
 import subprocess
 import sys
 import termios
+import textwrap
 import threading
 import time
 import tty
 
-__version__ = "1.0.20261224.160457"
+__version__ = "1.1.20261224.170836"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -261,10 +262,21 @@ def watch_findings(now):
         return [], TR("no result of pve-watch.py (backups, certificates, updates): pve-watch.py --install-timer")
     age = now - number(last.get("time"))
     note = TR("the last run of pve-watch.py is {minutes} minutes old: systemctl status pve-watch.timer").format(minutes=int(age // 60)) if age > WATCH_OLD else ""
-    return [(i[0], i[1], str(i[2]), clean(i[3])) for i in last.get("findings", []) if i[0] in ("bad", "warn") and not i[1].startswith(FRESHER_HERE)], note
+    return [(i[0], i[1], str(i[2]), re.sub(r"^\d+ \([^)]*\) ?: ", "", clean(i[3]))) for i in last.get("findings", []) if i[0] in ("bad", "warn") and not i[1].startswith(FRESHER_HERE)], note
 
 
 # ---------------------------------------------------------------------------------------------------------------- one refresh
+def update_command(tag, vmid, kind):
+    """The command of UPD-SYS, UPD-NGX or UPD-CFG for this server, written HERE: the text of a guest is never shown as a command to copy as root."""
+    if tag.endswith("-CFG"):
+        return f"pve-config-sync.py --guests {vmid}"
+    program = {"-SYS": "system-hardening.sh", "-NGX": "nginx-hardening.sh"}.get(tag[-4:])
+    if not program:
+        return ""
+    command = f"/opt/rlq-admin-tools/{program} --update"
+    return f"pct exec {vmid} -- {command}" if kind == "lxc" else TR("in the VM: {command}").format(command=command)
+
+
 def server_row(vmid, g, numbers, data, problem, now):
     """One server: its cells and its problems [(level, text)]."""
     row = {"vmid": vmid, "name": clean(g["name"], 40), "kind": g["kind"], "running": numbers.get("running", False), "problems": [], "hour": {}, "updates": [], "age": None,
@@ -299,7 +311,7 @@ def server_row(vmid, g, numbers, data, problem, now):
             for item in data.get("updates") if isinstance(data.get("updates"), list) else []:
                 if isinstance(item, list) and len(item) >= 3:
                     row["updates"].append(clean(item[0], 12))
-                    row["problems"].append(("warn", clean(f"{item[0]}: {item[1]}. {item[2]}")))
+                    row["problems"].append(("warn", clean(f"{item[0]}: {item[1]}"), update_command(str(item[0]), vmid, g["kind"])))
             if row["hour"]["e5"]:
                 row["problems"].append(("bad" if row["hour"]["e5"] >= 20 else "warn", TR("HTTP 5xx errors during the last hour: {n}").format(n=row["hour"]["e5"])))
             if row["hour"]["sqli"]:
@@ -342,8 +354,11 @@ class Collector:
         for tag, _why, value, command in UPDATES.pending(SCRIPT_DIR) if UPDATES else []:
             name = {"UPD-SYS": TR("UPD-SYS"), "UPD-NGX": TR("UPD-NGX"), "UPD-CFG": TR("UPD-CFG")}[tag]
             host["updates"].append(name)
-            host["problems"].append(("warn", f"{name}: {value}. {command}"))
-        for level, _key, scope, text in found:
+            host["problems"].append(("warn", f"{name}: {value}", command))
+        known = any(u == TR("UPD-CFG") or u == "UPD-CFG" or u == "MAJ-CFG" for r in rows for u in r["updates"])
+        for level, key, scope, text in found:
+            if key.startswith("config-sync:") and known:      # the same thing, said server by server with its files
+                continue
             target = by_id.get(scope) if scope != "host" else host
             if target is not None:
                 target["problems"].append((level, text))
@@ -388,7 +403,56 @@ def cut(text, width):
     return text if len(text) <= width else text[:max(0, width - 3)] + "..."
 
 
-def screen(data, columns, lines, selected=None, everything=False, message="", interval=60):
+def problem_groups(data):
+    """[(level, [(vmid, name)], text, command)]: the worst first; the same problem of several servers once, with all of them."""
+    found, order = {}, []
+    for r in [data["host"]] + data["servers"]:
+        for p in r["problems"]:
+            command = p[2] if len(p) > 2 else ""
+            shared = re.sub(r"--guests \d+", "--guests @", command)
+            key = (p[0], p[1], shared)
+            if key not in found:
+                found[key] = []
+                order.append(key)
+            if (r.get("vmid", ""), r["name"]) not in found[key]:
+                found[key].append((r.get("vmid", ""), r["name"]))
+    order.sort(key=lambda k: ORDER[k[0]])
+    for servers in found.values():
+        servers.sort(key=lambda s: int(s[0] or 0))
+    return [(level, found[(level, text, shared)], text, shared.replace("--guests @", "--guests " + ",".join(v for v, _n in found[(level, text, shared)])))
+            for level, text, shared in order]
+
+
+def problem_lines(data, columns):
+    """The problems in columns, state, number and server first, then the text on as many lines as it needs, and the command to copy on its own line."""
+    groups = problem_groups(data)
+    if not groups:
+        return []
+    rows = []
+    for level, servers, text, command in groups:
+        many = len(servers) > 1
+        rows.append((level, "" if many else servers[0][0], TR("{n} servers").format(n=len(servers)) if many else servers[0][1],
+                     text + (" (" + ", ".join(f"{v} {n}".strip() for v, n in servers) + ")" if many else ""), command))
+    titles = (TR("STATE"), TR("ID"), TR("SERVER"), TR("PROBLEM FOUND"))
+    w = [max([len(titles[0])] + [len(verdict_label(x[0])) for x in rows]), max([len(titles[1])] + [len(x[1]) for x in rows]),
+         min(30, max([len(titles[2])] + [len(x[2]) for x in rows]))]
+    start = 2 + sum(w) + 6
+    room = max(30, min(columns, 170) - start)
+    out = [color("1;36", "  " + titles[0].ljust(w[0]) + "  " + titles[1].rjust(w[1]) + "  " + titles[2].ljust(w[2]) + "  " + titles[3])]
+    before = None
+    for level, vmid, name, text, command in rows:
+        if before is not None and before != level:
+            out.append("")                                     # a blank line between the levels
+        before = level
+        first = "  " + color(CODES[level], verdict_label(level).ljust(w[0])) + "  " + vmid.rjust(w[1]) + "  " + cut(name, w[2]).ljust(w[2]) + "  "
+        for n, part in enumerate(textwrap.wrap(text, room) or [""]):
+            out.append((first if n == 0 else " " * start) + part)
+        if command:
+            out.append(" " * start + color("36", "$ " + command))
+    return out
+
+
+def screen(data, columns, lines, selected=None, message="", interval=60):
     """The lines of the screen. lines None: no limit (--once)."""
     host = data["host"]
     out = [color("1", TR("DASHBOARD OF {name}").format(name=host["name"])) + "  " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(data["time"]))
@@ -413,21 +477,16 @@ def screen(data, columns, lines, selected=None, everything=False, message="", in
     for n, row in enumerate(table):
         line = "  ".join(color(row[i][1], pad(i, row[i][0])) if row[i][1] else pad(i, row[i][0]) for i in keep)
         out.append((color("1;7", ">") if n == selected else " ") + " " + line)
-    problems = [("", host["name"], p) for p in host["problems"]] + [(r["vmid"], r["name"], p) for r in data["servers"] for p in r["problems"]]
-    problems.sort(key=lambda x: ORDER[x[2][0]])
     foot = [""] + ([color("33", cut(host["note"], columns))] if host["note"] else []) + ([color("1", cut(message, columns))] if message else [])
     if lines is not None:
         foot.append(color("90", cut(TR("q quit   r refresh   arrows + Enter: app-log-live.py of the server   d every problem   (every {n} s, last read in {s} s)").format(
             n=interval, s=f"{data['seconds']:.1f}"), columns)))
-    out += ["", color("1", TR("PROBLEMS, worst first: {n}").format(n=len(problems)))]
+    problems = problem_lines(data, columns)
+    out += ["", color("1", TR("PROBLEMS, worst first: {n}").format(n=len(problem_groups(data)))), ""]
     room = len(problems) if lines is None else max(1, lines - len(out) - len(foot) - 1)
-    limit = len(problems) if everything and lines is None else room
-    for vmid, name, (level, text) in problems[:limit]:
-        label = f"{verdict_label(level)}"
-        width = 200 if lines is None else columns - len(label) - 5
-        out.append("  " + color(CODES[level], label) + "  " + cut(f"{(vmid + ' ') if vmid else ''}{name}: {text}", width))
-    if len(problems) > limit:
-        out.append("  " + TR("... and {n} more (d: every problem)").format(n=len(problems) - limit))
+    out += problems[:room]
+    if len(problems) > room:
+        out.append("  " + TR("... and {n} more lines (d: every problem)").format(n=len(problems) - room))
     if not problems:
         out.append("  " + color("32", TR("nothing to report")))
     return out + foot
@@ -508,11 +567,9 @@ def live(args):
                 selected = ids.index(chosen) if chosen in ids else None
                 warning = TR("THESE FIGURES ARE OLD: the servers have not been read since the time above") if stale else box["error"] or message
                 if everything:
-                    lines = screen(dict(data, servers=[]), height.columns, None)[:1] + [""] + [
-                        "  " + color(CODES[p[0]], verdict_label(p[0])) + "  " + cut(f"{r.get('vmid', '')} {r['name']}: {p[1]}".strip(), height.columns - 16)
-                        for r in [data["host"]] + data["servers"] for p in r["problems"]] + ["", color("90", TR("d: back"))]
+                    lines = screen(dict(data, servers=[]), height.columns, None)[:1] + [""] + problem_lines(data, height.columns) + ["", color("90", TR("d: back"))]
                 else:
-                    lines = screen(data, height.columns, height.lines, selected, False, warning, args.interval)
+                    lines = screen(data, height.columns, height.lines, selected, warning, args.interval)
                 terminal.draw(lines)
                 seen = state
             key = terminal.key(1.0)
@@ -542,7 +599,7 @@ def once(args):
     if args.json:
         sys.stdout.write(json.dumps(dict(data, version=__version__), indent=1, ensure_ascii=False) + "\n")
     else:
-        sys.stdout.write("\n".join(screen(data, shutil.get_terminal_size((160, 40)).columns, None, everything=True)) + "\n")
+        sys.stdout.write("\n".join(screen(data, shutil.get_terminal_size((160, 40)).columns, None)) + "\n")
     return {"bad": 2, "news": 1, "warn": 1}.get(min([data["host"]["verdict"]] + [r["verdict"] for r in data["servers"]], key=lambda v: ORDER[v]), 0)
 
 

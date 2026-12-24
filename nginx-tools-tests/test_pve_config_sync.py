@@ -170,6 +170,12 @@ class PveConfigSync(EnvTest):
         self.assertFalse(os.path.exists(self.guest("105", "app-default.conf")))
         code, out = self.run_sync("--files", "nginx-tools-cms.conf", "--check", "--mark")            # a part of the list says nothing of the rest
         self.assertEqual(self.mark("105")["pending"], ["app-default.conf"])
+        self.host("nginx-tools-ip-location.conf", "192.0.2.0/24 # Place\n")
+        self.run_sync("--check", "--mark")
+        checked = self.mark("105")["checked"]
+        self.assertEqual(self.mark("105")["pending"], ["app-default.conf", "nginx-tools-ip-location.conf"])
+        self.run_sync("--files", "nginx-tools-ip-location.conf", "--yes")                            # 1.4: this file only is corrected
+        self.assertEqual((self.mark("105")["pending"], self.mark("105")["checked"]), (["app-default.conf"], checked))
         code, out = self.run_sync("--yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.mark("105")["pending"], [])
