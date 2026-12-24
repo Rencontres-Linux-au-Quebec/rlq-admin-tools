@@ -11,7 +11,8 @@
 # pve-dashboard.py - LIVE DASHBOARD of a PROXMOX HOST: the host and every LXC container and VM on one screen, refreshed every minute.
 #   * One process that stays open. CPU, memory and disk of the guests: the figures that Proxmox measures already (one read of /etc/pve/.rrd; pvesh when
 #     it is not usable). Health, attacks, bans, errors, updates to run: the small file that the service app-log-live writes every minute in each server
-#     (app-log-live.py --install-service), read directly for a container, by the QEMU guest agent for a VM.
+#     (app-log-live.py --install-service), read directly for a container, by the QEMU guest agent for a VM (else by ssh, with the account of
+#     collect-all-advise.sh: SSH_USER and VM_HOST_<VMID>), with the use of the disk of the VM, which Proxmox does not measure.
 #   * The slow checks (backups, certificates, updates...) are those of the last run of pve-watch.py (--install-timer: every 15 minutes).
 #   * A server whose file is more than 3 minutes old is marked "no news", never OK.
 #   * READ-ONLY: nothing is written, in the guests or on the host.
@@ -43,7 +44,7 @@ import threading
 import time
 import tty
 
-__version__ = "1.1.20261224.170836"
+__version__ = "1.2.20261224.174704"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -233,22 +234,61 @@ def container_root(vmid, known):
     return os.path.join(PROC, pid, "root")
 
 
-def server_state(vmid, kind, known):
-    """(state, problem): the content of dashboard.json, {} when the server has none; problem: why it could not be read."""
+def ssh_access():
+    """{vmid: ssh command} of the VMs that collect-all-advise.sh reaches with the collect account: SSH_USER, VM_HOST_<VMID> and VM_PORT_<VMID> of its
+    configuration. Only for a VM whose guest agent does not answer."""
+    module = load_module("_config")
+    if module is None:
+        return {}
+    cfg = {}
+    for path in (os.path.join(os.environ.get("NGINX_TOOLS_ETC_DEFAULT", "/etc/default"), "collect-all-advise.conf"), os.path.expanduser("~/.collect-all-advise.conf")):
+        cfg.update(module.lire_fichier(path))
+    user, res = cfg.get("SSH_USER") or "root", {}
+    for key, host in cfg.items():
+        m = re.fullmatch(r"VM_HOST_(\d+)", key)
+        port = cfg.get(f"VM_PORT_{m.group(1)}", "") if m else ""
+        if m and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:_-]*", host) and re.fullmatch(r"[a-z_][a-z0-9_-]*", user) and re.fullmatch(r"\d{0,5}", port):
+            res[m.group(1)] = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"] + (["-p", port] if port else []) + [f"{user}@{host}"]
+    return res
+
+
+VM_SCRIPT = f"df -P / 2>/dev/null | awk 'NR == 2 {{print \"@@DISK\", $3, $4}}'; f=/{STATE_FILE}; [ -f $f ] && head -c {STATE_MAX} $f; exit 0"
+
+
+def read_machine(vmid, g, ssh):
+    """(output, problem) of VM_SCRIPT in a VM: by the QEMU guest agent, else by ssh with the collect account."""
+    if g["agent"]:
+        code, text = PVE.exec_in(vmid, "vm", VM_SCRIPT, AGENT_TIMEOUT)
+        if code == 0:
+            return text, ""
+    why = TR("no answer from the QEMU guest agent") if g["agent"] else TR("QEMU guest agent not enabled")
+    if vmid not in ssh:
+        return "", why + TR("; no ssh access either: VM_HOST_{vmid}=ADDRESS in /etc/default/collect-all-advise.conf").format(vmid=vmid)
+    code, text = PVE.run(ssh[vmid] + ["sudo -n sh -c " + PVE.shell_quote(VM_SCRIPT)], timeout=AGENT_TIMEOUT)
+    return (text, "") if code == 0 else ("", why + TR("; ssh of the collect account refused or without answer: {target}").format(target=ssh[vmid][-1]))
+
+
+def server_state(vmid, g, known, ssh):
+    """(state, problem, disk): the content of dashboard.json, {} when the server has none; why it could not be read; {used, size} of the disk of a VM."""
+    disk = {}
     try:
-        if kind == "lxc":
+        if g["kind"] == "lxc":
             root = container_root(vmid, known)
             if not root:
-                return {}, TR("its first process was not found (lxc-info)")
+                return {}, TR("its first process was not found (lxc-info)"), disk
             text = read_beneath(root, STATE_FILE)
         else:
-            code, text = PVE.exec_in(vmid, kind, f"f=/{STATE_FILE}; [ -f $f ] && head -c {STATE_MAX} $f; exit 0", AGENT_TIMEOUT)
-            if code != 0:
-                return {}, TR("no answer from the QEMU guest agent")
+            text, problem = read_machine(vmid, g, ssh)
+            if problem:
+                return {}, problem, disk
+            m = re.match(r"@@DISK (\d{1,15}) (\d{1,15})\n?", text)
+            if m:
+                used, free = int(m.group(1)) * 1024, int(m.group(2)) * 1024
+                disk, text = {"disk": used, "maxdisk": used + free}, text[m.end():]
         data = json.loads(text) if text and text.strip() else {}
-        return (data, "") if isinstance(data, dict) else ({}, TR("state unreadable"))
+        return (data, "", disk) if isinstance(data, dict) else ({}, TR("state unreadable"), disk)
     except (OSError, ValueError):
-        return {}, TR("state unreadable")
+        return {}, TR("state unreadable"), disk
 
 
 def watch_findings(now):
@@ -289,7 +329,9 @@ def server_row(vmid, g, numbers, data, problem, now):
         return row
     if pct(row["mem"], row["maxmem"]) >= MEM_WARN:
         row["problems"].append(("warn", TR("memory {used} % used").format(used=f"{pct(row['mem'], row['maxmem']):.0f}")))
-    disk = pct(row["disk"], row["maxdisk"]) if g["kind"] == "lxc" else 0
+    if g["kind"] != "lxc" and row["disk"] == 0:              # Proxmox does not measure the disk of a VM: only its size
+        row["maxdisk"] = 0
+    disk = pct(row["disk"], row["maxdisk"])
     if disk >= DISK_WARN:
         row["problems"].append(("bad" if disk >= DISK_BAD else "warn", TR("disk {used} % full").format(used=f"{disk:.0f}")))
     if problem:
@@ -332,17 +374,18 @@ class Collector:
         chosen = None if asked in ("all", "tous") else {v for v in re.split(r"[\s,;]+", asked) if v}
         ids = [v for v in PVE.sort_ids(info) if not info[v]["template"] and v not in excluded and (chosen is None or v in chosen)]
         numbers = figures(ids, now)
+        ssh = ssh_access()
         def ask(v):
             g = info[v]
-            if not numbers.get(v, {}).get("running") or g["kind"] == "vm" and (not g["agent"] or g["ostype"].startswith("w")):
-                return {}, ""
-            return server_state(v, g["kind"], self.pids)
+            if not numbers.get(v, {}).get("running") or g["kind"] == "vm" and g["ostype"].startswith("w"):
+                return {}, "", {}
+            return server_state(v, g, self.pids, ssh)
         states = {v: ask(v) for v in ids if info[v]["kind"] == "lxc"}
         machines = [v for v in ids if info[v]["kind"] != "lxc"]
         if machines:                                          # a VM that does not answer never delays the others
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(machines))) as pool:
                 states.update(zip(machines, pool.map(ask, machines)))
-        rows = [server_row(v, info[v], numbers.get(v, {}), *states[v], now) for v in ids]
+        rows = [server_row(v, info[v], dict(numbers.get(v, {}), **states[v][2]), *states[v][:2], now) for v in ids]
         found, note = watch_findings(now)
         by_id = {r["vmid"]: r for r in rows}
         host = self.host.read()
@@ -385,7 +428,7 @@ def cells(r):
     def count(key, warn, bad):
         n = h.get(key, 0)
         return (str(n), "31" if n >= bad else "33" if n >= warn else None) if news else ("?", "90")
-    disk = percent(pct(r["disk"], r["maxdisk"]), DISK_WARN, DISK_BAD) if r["kind"] == "lxc" and r["maxdisk"] else ("-", "90")
+    disk = percent(pct(r["disk"], r["maxdisk"]), DISK_WARN, DISK_BAD) if r["maxdisk"] else ("-", "90")
     return [(r["vmid"], None), (r["name"], None), (verdict_label(r["verdict"]), CODES[r["verdict"]]), percent(r["cpu"] * 100, 70, 90),
             (f"{size(r['mem'])}/{size(r['maxmem'])}", "33" if pct(r["mem"], r["maxmem"]) >= MEM_WARN else None), disk,
             (f"{r['activity']} %", None) if r["activity"] is not None else ("-", "90"), (str(r["users"]), None) if r["users"] is not None else ("-", "90"),

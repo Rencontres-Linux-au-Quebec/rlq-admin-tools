@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.317.20261224.160457"
+__version__ = "1.318.20261224.174704"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -9178,6 +9178,11 @@ class DashboardState:
             return False
         plain = lambda text: re.sub("\x1b\\[[0-9;]*m|[\ue001\ue002]", "", str(text))[:300]
         problems = [[level, plain(text)] for level, text, _detail in services_health() if level]
+        if APP_FLAGS["bbb"]:                                   # 1.318: the participants of the running meetings are the users of BigBlueButton
+            sql_activity()                                     # starts a new read in the background when it is due
+            with _SQL_ACTIVITY["lock"]:
+                meetings = _SQL_ACTIVITY["meetings"]
+            users = sum(n for _name, n in meetings) if meetings is not None else None
         since = firewall_down_since()
         if since is not None:
             problems.append([2, plain(TR("Firewall inactive: every listening port can be reached"))])

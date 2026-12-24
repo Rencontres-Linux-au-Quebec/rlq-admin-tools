@@ -52,6 +52,8 @@ Sous le tableau, les problèmes sont en colonnes : état, numéro, serveur, puis
 
 - **Processeur, mémoire, disque** : les mesures que Proxmox fait déjà, lues dans un seul fichier de `/etc/pve`.
 - **Santé, erreurs, attaques, bannissements** : `/var/lib/app-log-live/dashboard.json`, écrit chaque minute par le service `app-log-live` de chaque serveur. Il est lu directement dans un conteneur, et par l'agent invité QEMU dans une VM.
+- **Disque d'une VM** : Proxmox ne le mesure pas, il est demandé à la VM en même temps.
+- **Secours pour une VM** : si l'agent invité ne répond pas, ssh avec le compte de `collect-all-advise.sh`. Il faut `SSH_USER` et `VM_HOST_430=ADRESSE` (et `VM_PORT_430` si le port n'est pas 22) dans `/etc/default/collect-all-advise.conf`.
 - **Sauvegardes, certificats, mises à jour** : le dernier passage de `pve-watch.py`, toutes les 15 minutes. C'est lui qui envoie les alertes, pas le tableau de bord.
 
 ## Configuration
@@ -60,7 +62,7 @@ Sous le tableau, les problèmes sont en colonnes : état, numéro, serveur, puis
 
 ## Limites
 
-- Le disque d'une VM n'est pas mesuré par Proxmox : la colonne reste vide, mais un disque presque plein apparaît dans les problèmes.
+- Une VM Windows n'est pas lue : seules les mesures de Proxmox sont affichées.
 - Entrée n'ouvre pas une VM : l'agent invité ne donne pas de terminal. Le tableau indique la commande à lancer par ssh.
 
 ## Toutes les options

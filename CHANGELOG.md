@@ -3750,6 +3750,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.318.20261224.174704 - Participants of BigBlueButton in the state for pve-dashboard.py
+
+- Title: Participants of BigBlueButton in the state for pve-dashboard.py.
+- Reason: request of 2026-12-24: the state of the VMs is not complete in the dashboard; the collect account (rlqcollect) already exists for the VMs.
+- Changes: DashboardState.write: users = participants of the running meetings on a BigBlueButton server.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing when the meetings cannot be read; no name of a meeting in the file.
+- Checks: test_pve_dashboard.py.
+- Action required: restart the service: systemctl restart app-log-live.
+
 ### 1.317.20261224.160457 - State written every minute for pve-dashboard.py
 
 - Title: State written every minute for pve-dashboard.py.
@@ -7277,6 +7287,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, sudo collect-daily-to-send.sh, then sudo collect-daily-to-send.sh --install-timer.
 
 ## pve-dashboard.py
+
+### 1.2.20261224.174704 - State of the VMs: disk, and ssh when the guest agent does not answer
+
+- Title: State of the VMs: disk, and ssh when the guest agent does not answer.
+- Reason: request of 2026-12-24: the state of the VMs is not complete in the dashboard; the collect account (rlqcollect) already exists for the VMs.
+- Changes: new functions ssh_access and read_machine; the use of the disk of a VM is asked with its state. When the guest agent is not enabled or does not answer, the same read is made by ssh with SSH_USER, VM_HOST_<VMID> and VM_PORT_<VMID> of collect-all-advise.conf.
+- Bugs fixed: none.
+- Safeguards and edge cases: read-only command; ssh never asks a question (BatchMode) and stops after 20 seconds; host, user and port checked before they go into the command; a VM without agent and without ssh is now "no news" instead of OK; a Windows VM is left out.
+- Checks: test_pve_dashboard.py, ssh simulated.
+- Action required: none; for the ssh fallback: VM_HOST_<VMID> in /etc/default/collect-all-advise.conf.
 
 ### 1.1.20261224.170836 - Problems in columns
 

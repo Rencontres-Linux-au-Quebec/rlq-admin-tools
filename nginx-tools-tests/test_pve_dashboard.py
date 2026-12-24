@@ -27,7 +27,7 @@ open(os.environ["FAKE_LOG"], "a").write("qm " + " ".join(a[:3]) + "\\n")
 if os.path.exists(os.environ["FAKE_LOG"] + ".noagent"):
     sys.exit("QEMU guest agent is not running")
 r = subprocess.run(a[a.index("--") + 1:], capture_output=True, text=True)
-print(json.dumps({"exited": 1, "exitcode": 0, "out-data": open(os.environ["FAKE_VM"]).read() if os.path.exists(os.environ["FAKE_VM"]) else ""}))
+print(json.dumps({"exited": 1, "exitcode": 0, "out-data": "@@DISK 80 20\\n" + (open(os.environ["FAKE_VM"]).read() if os.path.exists(os.environ["FAKE_VM"]) else "")}))
 '''
 
 
@@ -203,6 +203,32 @@ class WholeProgram(unittest.TestCase):
         self.assertIn("the last run of pve-watch.py is 120 minutes old", out)
         self.assertIn("no answer from the QEMU guest agent", out)
 
+    def vm(self, *args):
+        return next(s for s in json.loads(self.run_it("--json", *args)[1])["servers"] if s["vmid"] == "430")
+
+    def test_disk_of_a_vm(self):
+        row = self.vm()
+        self.assertEqual((row["disk"], row["maxdisk"]), (80 * 1024, 100 * 1024))
+        self.assertRegex(self.run_it("--once")[1], r"430 +bbb3 +NO NEWS +5 % +2\.0G/8\.0G +80 %")
+        os.unlink(os.path.join(self.d, "vm.json"))                                                    # no service: the disk is known all the same
+        self.assertEqual((self.vm()["disk"], self.vm()["age"]), (80 * 1024, None))
+
+    def test_ssh_when_the_agent_does_not_answer(self):
+        state = json.dumps({"time": int(time.time()), "hour": {"e5": 0}, "users": 9, "problems": [], "updates": []})
+        self.write("bin/ssh", f"#!/bin/bash\necho \"ssh $*\" >> \"$FAKE_LOG\"; echo '@@DISK 95 5'; echo '{state}'\n", 0o755)
+        self.vm()
+        with open(self.log, encoding="utf-8") as f:
+            self.assertNotIn("ssh", f.read())                                                         # the agent answers: never ssh
+        self.write("log.noagent", "")
+        self.assertIn("VM_HOST_430=", self.vm()["problems"][0][1])
+        self.write("etc/collect-all-advise.conf", "SSH_USER=rlqcollect\nVM_HOST_430=192.0.2.30\nVM_PORT_430=3815\nVM_HOST_431=-oProxyCommand=x\n")
+        row = self.vm()
+        self.assertEqual((row["users"], row["disk"], [p[0] for p in row["problems"]]), (9, 95 * 1024, ["warn"]))
+        with open(self.log, encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"ssh -o BatchMode=yes -o ConnectTimeout=8 -p 3815 rlqcollect@192\.0\.2\.30 sudo -n sh -c ")
+        self.write("bin/ssh", "#!/bin/bash\nexit 255\n", 0o755)
+        self.assertIn("rlqcollect@192.0.2.30", self.vm()["problems"][0][1])
+
     def test_figures_asked_to_pvesh_when_the_file_is_not_usable(self):
         os.unlink(os.path.join(self.d, "pve", ".rrd"))
         self.write("bin/pvesh", '#!/bin/bash\necho \'[{"vmid":102,"status":"running","cpu":0.1,"maxmem":10,"mem":1,"maxdisk":10,"disk":1,"uptime":50}]\'\n', 0o755)
@@ -272,6 +298,9 @@ class FileOfTheService(unittest.TestCase):
             self.assertEqual(at(63)["hour"]["e5"], 0)
             self.assertLessEqual(len(state.marks), 3)
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+            m.sql_activity = lambda: None                                                             # 1.318: BigBlueButton, the participants
+            with mock.patch.dict(m.APP_FLAGS, bbb=True), mock.patch.dict(m._SQL_ACTIVITY, meetings=[("Room", 7), ("Other", 2)]):
+                self.assertEqual(at(65)["users"], 9)
 
 
 if __name__ == "__main__":
