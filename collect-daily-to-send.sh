@@ -661,7 +661,7 @@ normaliser() {
             | grep -vE -- '-s [0-9a-fA-F.:/]+ .*-j (DROP|REJECT)|: -A f2b-|addr [0-9a-fA-F.:/]+ .*(drop|reject)|PVESIG' \
             | sed -E 's/ \[[0-9]+:[0-9]+\]//; s/counter packets [0-9]+ bytes [0-9]+ ?//' ;;
         # Odoo: the counts and the internal accounts; not the "new" lines, which leave by themselves after 7 days
-        app-accounts.txt) awk -F'|' '/^odoo [^ ]+ new / {next} /^odoo / {print; next} NF == 6 {l = $1 "|" $3 "|" $4 "|" $5 "|" $6; gsub(/ +/, " ", l); print l}' "$1" ;;
+        app-accounts.txt) awk -F'|' '/^odoo [^ ]+ new / {next} /^odoo / {print; next} NF == 6 {l = $1 "|" $3 "|" $4 "|" $5 "|" $6; gsub(/ +/, " ", l); sub(/^ /, "", l); print l}' "$1" ;;
         programs.txt) awk -F'\t' '$1 == "timer" {print $2 ".timer", $3, $4}' "$1" ;;
         timers.txt) sed -n '/^== units/,$p' "$1" ;;          # their definitions, not their dates
         # the state without its duration: "Exited (2) 8 hours ago" -> "Exited (2)", "Up 16 hours (unhealthy)" -> "Up (unhealthy)"
@@ -693,7 +693,7 @@ changements() {
                 [[ -f "$ancien" ]] || continue
                 # state kept by version 1.11 or older: Greenlight with its e-mails (third column). Removed from it, or every account would look changed.
                 if [[ "$base" == app-accounts.txt ]] && grep -qE '^[^|]+(\|[^|]*){5}$' "$ancien"; then
-                    awk -F'|' '/^odoo / {print; next} NF == 6 {l = $1 "|" $2 "|" $4 "|" $5 "|" $6; gsub(/ +/, " ", l); print l}' "$ancien" | sort -u > "$STAGE/accounts-1.11"
+                    awk -F'|' '/^odoo / {print; next} NF == 6 {l = $1 "|" $2 "|" $4 "|" $5 "|" $6; gsub(/ +/, " ", l); sub(/^ /, "", l); print l}' "$ancien" | sort -u > "$STAGE/accounts-1.11"
                     ancien="$STAGE/accounts-1.11"
                 fi
                 # state kept by version 1.6 or older: container and image only. Compared as such once, or every container would look changed.
