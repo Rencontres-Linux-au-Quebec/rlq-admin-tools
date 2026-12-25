@@ -7328,6 +7328,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## glances-events.py
 
+### 1.2.20261225.083703 - Colors that say where to look
+
+- Title: Colors that say where to look.
+- Reason: request of 2026-12-25: too much information in the report, nothing shows where to look; colors on the important values.
+- Changes: new functions level, marked, high_limits and event_levels, limits LONG, BUSY, SHARE and HIGH. Red: look here first; yellow: to watch; gray: minor event, whole line; bold: most active guest and busiest hour. Colored one by one: part recorded, waiting times (mean and worst hour apart), use of the disks, total time, longest event, maximum. A line under the title explains the colors, on a terminal only. guests_text: the number is part of the translated text. Documentation 38 (fr, en), French catalogue.
+- Bugs fixed: symptom: "10.4 GB" in the French report. Diagnosis: the translator leaves a text of less than three letters as it is, so "GB" never became "Go". Fix: the number and its unit are translated together.
+- Safeguards and edge cases: the word CRITICAL alone is no longer red (it starts at 2.1 % of disk waits with 48 processors: 18 events out of 19 were red); an event of WARNING is yellow at most, unless its maximum is too high; a type without a percentage (LOAD) is judged by its duration only; the padding is inside the colors, so the columns do not move; no color in a file, in a pipe, or with NO_COLOR: the text is the same as in 1.1 except for the unit; --json unchanged.
+- Checks: 4 new tests in test_glances_events.py; report of proxmox1 of 2026-12-25 drawn again from its text: 2 events in red, 5 in yellow, the others in gray. Not run on the Proxmox host before the pull request.
+- Action required: update the suite on the host. The service does not need a restart.
+
 ### 1.1.20261224.200440 - Which guest, which disk, and what limits the server hour by hour
 
 - Title: Which guest, which disk, and what limits the server hour by hour.

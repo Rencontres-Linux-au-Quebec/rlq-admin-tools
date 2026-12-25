@@ -16,6 +16,7 @@
 #   * Without an option: report of the last day: totals per type, busiest hours, main processes, then the events. collect-daily-to-send.sh takes it every day.
 #   * On a Proxmox host, each event also has the containers and VMs that were the most active meanwhile (kvm alone does not say which VM), and the busiest
 #     disk. Every hour: how long the tasks waited for the disks, the processor and the memory (PSI of the kernel): what limits the server, all day long.
+#   * On a terminal, colors say where to look: red first, yellow to watch, gray for the minor events (short, and low maximum), whatever Glances calls CRITICAL.
 #   * The periods without a recording are always given: "no event" is never said of a period that was not measured.
 # Configuration (common rule): /etc/default/glances-events.conf THEN ~/.glances-events.conf (the last one wins; keys DAYS, INTERVAL, KEEP_DAYS, LANGUAGE,
 # THEME, VERBOSE); -c/--config: that file ALONE; the command line takes priority.
@@ -42,7 +43,7 @@ import sys
 import threading
 import time
 
-__version__ = "1.1.20261224.200440"
+__version__ = "1.2.20261225.083703"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -59,6 +60,12 @@ MAX_LISTED = 100
 PVE_DIR = os.environ.get("PVE_TOOLS_PVE_DIR", "/etc/pve")
 KINDS = ("io", "cpu", "memory")                                                           # the resources of the PSI of the kernel
 LIMITS = {"io": (5.0, 15.0), "cpu": (10.0, 25.0), "memory": (2.0, 10.0)}          # % of the time: to watch, too much (same values as host-perf-audit.py)
+# what deserves a look in the report: (to watch, too much). WARNING and CRITICAL of Glances are not enough: with 48 processors, CRITICAL starts at 2.1 % of disk waits
+LONG = (600, 1800)                                                                        # seconds: duration of one event
+BUSY = (70.0, 90.0)                                                                       # % of the time: a disk
+SHARE = (10.0, 30.0)                                                                      # % of the recorded time: total of a type
+HIGH = {"CPU_IOWAIT": (10.0, 20.0), "CPU": (80.0, 95.0), "MEMSWAP": (50.0, 80.0), "MEM": (80.0, 90.0)}          # % (maximum of an event); another type: not judged
+LEVEL_CODES = ("", "1;33", "1;31")                                                        # nothing special, to watch, too much
 VERBOSE = False
 
 
@@ -99,6 +106,30 @@ COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.ge
 
 def color(code, text):
     return f"\x1b[{code}m{text}\x1b[0m" if COLOR else str(text)
+
+
+def level(value, limits):
+    """0: nothing special, 1: to watch, 2: too much."""
+    return 0 if limits is None else (value >= limits[0]) + (value >= limits[1])
+
+
+def marked(text, rank, otherwise=""):
+    """The text in the color of its level; the padding stays in the text, so that the columns do not move."""
+    code = LEVEL_CODES[rank] or otherwise
+    return color(code, text) if code else str(text)
+
+
+def high_limits(kind):
+    """Limits of the maximum of a type: CPU_IOWAIT before CPU, MEMSWAP before MEM. None: a type whose unit is not a percentage (LOAD)."""
+    return next((v for k, v in HIGH.items() if kind == k or (kind.startswith(k + "_") and k != "CPU_IOWAIT")), None)
+
+
+def event_levels(e):
+    """(level of the event, of its duration, of its maximum). A long event of WARNING is to watch, never too much: only CRITICAL or its maximum can say so."""
+    duration, high = level(e["end"] - e["begin"], LONG), level(e["max"], high_limits(e["type"]))
+    if e["state"] != "CRITICAL":
+        duration = min(duration, 1)
+    return max(duration, high), duration, high
 
 
 def clean(text, width=60):
@@ -570,24 +601,28 @@ def report_bottleneck(hours):
     out("\n" + color("1", TR("What limits the server: part of the time when tasks waited")))
     width = max(len(names[k]) for k, *_rest in waits)
     for k, mean, worst, begin in waits:
-        code = "31" if mean >= LIMITS[k][1] else "33" if mean >= LIMITS[k][0] or worst >= LIMITS[k][1] else "32"
-        out(f"  {names[k]:<{width}}  " + color(code, TR("{mean} % on average, {worst} % in the worst hour ({hour})").format(mean=f"{mean:5.1f}", worst=f"{worst:5.1f}", hour=hour(begin))))
+        ranks = level(mean, LIMITS[k]), level(worst, LIMITS[k])
+        out("  " + marked(f"{names[k]:<{width}}", max(ranks)) + "  " + TR("{mean} % on average, {worst} % in the worst hour ({hour})").format(
+            mean=marked(f"{mean:5.1f}", ranks[0], "32"), worst=marked(f"{worst:5.1f}", ranks[1], "32"), hour=marked(hour(begin), ranks[1])))
     if disks:
         out("  " + TR("busiest disks: {list}").format(list=", ".join(
-            TR("{disk} {mean} % ({worst} % on {hour})").format(disk=d, mean=f"{m:.0f}", worst=f"{w:.0f}", hour=hour(b)) for d, m, w, b in disks[:3])))
+            TR("{disk} {mean} % ({worst} % on {hour})").format(disk=d, mean=marked(f"{m:.0f}", level(m, BUSY)), worst=marked(f"{w:.0f}", level(w, BUSY)), hour=hour(b)) for d, m, w, b in disks[:3])))
     k, mean, worst, begin = max(waits, key=lambda x: x[1] / LIMITS[x[0]][1])
+    rank = max(level(mean, LIMITS[k]), min(1, level(worst, LIMITS[k])))
     if mean >= LIMITS[k][0]:
         text = TR("Main limit of the period: {name}.").format(name=names[k])
     elif worst >= LIMITS[k][1]:
         text = TR("Limit at peak hours only: {name}.").format(name=names[k])
     else:
         text = TR("No resource limited the server during the period.")
-    out("  " + color("1", text) + ("" if mean < LIMITS[k][0] and worst < LIMITS[k][1] else " " + TR("The cause and the settings: host-perf-audit.py --duration 1h, at that hour.")))
+    out("  " + marked(text, rank, "1;32") + ("" if mean < LIMITS[k][0] and worst < LIMITS[k][1] else " " + TR("The cause and the settings: host-perf-audit.py --duration 1h, at that hour.")))
 
 
-def guests_text(e):
-    units = {"MB/s": TR("MB/s"), "GB": TR("GB"), "cores": TR("cores")}
-    return ", ".join(f"{g['kind']} {clean(g['id'], 12)} {clean(g['name'], 40)} ({g['value']:g} {units.get(g['unit'], '')})" for g in e.get("guests", []))
+def guests_text(e, important=False):
+    """The most active guest first: in bold when the event deserves a look."""
+    amounts = {"MB/s": TR("{n} MB/s"), "GB": TR("{n} GB"), "cores": TR("{n} cores")}        # with the number: the translator leaves a text of two letters as it is
+    names = [f"{g['kind']} {clean(g['id'], 12)} {clean(g['name'], 40)} ({amounts.get(g['unit'], '{n}').format(n=format(g['value'], 'g'))})" for g in e.get("guests", [])]
+    return ", ".join([color("1", n) if important and i == 0 else n for i, n in enumerate(names)])
 
 
 def report(data):
@@ -595,7 +630,10 @@ def report(data):
     if not data["running"]:
         text = TR("the recording is stopped: systemctl status glances-events") if data["installed"] else TR("no recording yet: sudo glances-events.py --install-service")
         out(color("33", "[ATTN] " + text))
-    out(TR("Recorded: {n} % of the period").format(n=f"{data['recorded_percent']:g}"))
+    if COLOR:
+        out(TR("Colors: {red}, {yellow}, {gray}").format(red=marked(TR("look here first"), 2), yellow=marked(TR("to watch"), 1), gray=color("2", TR("minor"))))
+    percent = data["recorded_percent"]
+    out(TR("Recorded: {n} % of the period").format(n=marked(f"{percent:g}", 0 if percent >= 95 else 1, "32")))
     for a, b in data["gaps"][-10:]:
         out("  " + TR("not recorded: {a} to {b} ({t})").format(a=moment(a), b=moment(b), t=length(b - a)))
     if data["hours"]:
@@ -612,29 +650,43 @@ def report(data):
         top = [p for p, _n in sorted(r["top"].items(), key=lambda x: -x[1])[:4]]
         rows.append(([r["type"], str(r["n"]), str(r["critical"]), length(r["total"]), length(r["longest"]), f"{r['sum'] / r['total']:.1f}", f"{r['max']:.1f}", ", ".join(top) or "-"], r))
     widths = [max(len(titles[i]), *(len(c[i]) for c, _r in rows)) for i in range(7)]
-    def line(c):
-        return "  ".join([c[0].ljust(widths[0])] + [c[i].rjust(widths[i]) for i in range(1, 7)] + [c[7]])
+    recorded = max(1.0, (data["until"] - data["since"]) * data["recorded_percent"] / 100)
+    def line(c, ranks=(0,) * 8):
+        cells = [c[0].ljust(widths[0])] + [c[i].rjust(widths[i]) for i in range(1, 7)] + [c[7]]
+        return "  ".join(marked(text, rank) for text, rank in zip(cells, ranks))
+    def ranks_of(r):
+        total, longest = level(100 * r["total"] / recorded, SHARE), level(r["longest"], LONG)
+        if not r["critical"]:                                                             # WARNING only: to watch at most
+            total, longest = min(total, 1), min(longest, 1)
+        high = level(r["max"], high_limits(r["type"]))
+        return max(total, longest, high), 0, 0, total, longest, 0, high, 0
     out("  " + color("1;36", line(titles)))
     for c, r in rows:
-        out("  " + line(c))
+        out("  " + line(c, ranks_of(r)))
+        first = lambda i, text: color("1", text) if i == 0 else text                      # the busiest one
         hours = sorted(r["hours"].items(), key=lambda x: -x[1])[:4]
-        out("      " + TR("busiest hours: {list}").format(list=", ".join(f"{h:02d}h ({length(t)})" for h, t in hours)))
+        out("      " + TR("busiest hours: {list}").format(list=", ".join(first(i, f"{h:02d}h ({length(t)})") for i, (h, t) in enumerate(hours))))
         if r["guests"]:
             top = sorted(r["guests"].items(), key=lambda x: -x[1])[:3]
-            out("      " + TR("most active guest: {list}").format(list=", ".join(f"{clean(g)} ({length(t)})" for g, t in top)))
+            out("      " + TR("most active guest: {list}").format(list=", ".join(first(i, f"{clean(g)} ({length(t)})") for i, (g, t) in enumerate(top))))
     if any(e["type"] == "CPU_IOWAIT" for e in events):
-        out("  " + TR("CPU_IOWAIT: unless glances.conf says otherwise, CRITICAL starts at {n} % here: one processor out of {c} waiting for the disks. "
-                      "The total time and the maximum say more than the word CRITICAL.").format(n=f"{100 / data['processors']:.1f}", c=data["processors"]))
+        out("  " + color("2", TR("CPU_IOWAIT: unless glances.conf says otherwise, CRITICAL starts at {n} % here: one processor out of {c} waiting for the disks. "
+                      "The total time and the maximum say more than the word CRITICAL.").format(n=f"{100 / data['processors']:.1f}", c=data["processors"])))
     out("\n" + color("1", TR("Events, newest first")))
     for e in sorted(events, key=lambda x: -x["begin"])[:MAX_LISTED]:
-        state = color("31" if e["state"] == "CRITICAL" else "33", e["state"].ljust(8))
-        time_text = TR("ongoing") if e.get("ongoing") else length(e["end"] - e["begin"])
-        out(f"  {moment(e['begin'])}  {time_text:>9}  {state}  {e['type']:<{widths[0]}}  min {e['min']:.1f}  " + TR("mean") + f" {e['avg']:.1f}  max {e['max']:.1f}  {', '.join(e['top'])}".rstrip())
-        more = guests_text(e)
+        rank, duration, high = event_levels(e)
+        time_text = f"{TR('ongoing') if e.get('ongoing') else length(e['end'] - e['begin']):>9}"
+        # a minor event: gray as a whole, so without a color inside
+        inside = marked if rank else (lambda text, _rank: text)
+        text = (f"{inside(moment(e['begin']), rank)}  {inside(time_text, duration)}  {inside(e['state'].ljust(8), rank)}  {e['type']:<{widths[0]}}  min {e['min']:.1f}  "
+                + TR("mean") + f" {e['avg']:.1f}  " + inside(f"max {e['max']:.1f}", high) + f"  {', '.join(e['top'])}".rstrip())
+        out("  " + (text if rank else color("2", text)))
+        more = guests_text(e, rank > 0)
         if e.get("disk"):
-            more += ("; " if more else "") + TR("disk {disk} busy {n} %").format(disk=clean(e["disk"], 20), n=f"{e['disk_busy']:.0f}")
+            more += ("; " if more else "") + TR("disk {disk} busy {n} %").format(disk=clean(e["disk"], 20), n=inside(f"{e['disk_busy']:.0f}", level(e["disk_busy"], BUSY)))
         if more:
-            out(" " * 23 + TR("meanwhile: {text}").format(text=more))
+            more = TR("meanwhile: {text}").format(text=more)
+            out(" " * 23 + (more if rank else color("2", more)))
     if len(events) > MAX_LISTED:
         out("  " + TR("... and {n} more (--json: every event)").format(n=len(events) - MAX_LISTED))
 
