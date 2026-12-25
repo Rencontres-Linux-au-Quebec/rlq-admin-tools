@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.10.20261224.174209"
+readonly SCRIPT_VERSION="1.11.20261225.092750"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -660,7 +660,8 @@ normaliser() {
                 ou ~ /^nft/ && /^[[:space:]]*(type filter|tcp|udp|ip|ip6|iifname|ct|meta) / {sub(/^[[:space:]]+/, ""); print ou chaine ": " $0}' "$1" \
             | grep -vE -- '-s [0-9a-fA-F.:/]+ .*-j (DROP|REJECT)|: -A f2b-|addr [0-9a-fA-F.:/]+ .*(drop|reject)|PVESIG' \
             | sed -E 's/ \[[0-9]+:[0-9]+\]//; s/counter packets [0-9]+ bytes [0-9]+ ?//' ;;
-        app-accounts.txt) awk -F'|' 'NF >= 6 {print $1 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7}' "$1" ;;
+        # Odoo: the counts and the internal accounts; not the "new" lines, which leave by themselves after 7 days
+        app-accounts.txt) awk -F'|' '/^odoo [^ ]+ new / {next} /^odoo / {print; next} NF >= 6 {print $1 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7}' "$1" ;;
         programs.txt) awk -F'\t' '$1 == "timer" {print $2 ".timer", $3, $4}' "$1" ;;
         timers.txt) sed -n '/^== units/,$p' "$1" ;;          # their definitions, not their dates
         # the state without its duration: "Exited (2) 8 hours ago" -> "Exited (2)", "Up 16 hours (unhealthy)" -> "Up (unhealthy)"

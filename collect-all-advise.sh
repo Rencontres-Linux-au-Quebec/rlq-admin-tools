@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.59.20261224.155744"
+readonly SCRIPT_VERSION="1.60.20261225.092750"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1382,6 +1382,19 @@ for f in /etc/pve/local/pve-ssl.pem /etc/pve/local/pveproxy-ssl.pem /etc/letsenc
 # accounts of Greenlight (BigBlueButton), a chosen list of columns: never a password or a token (YunoHost: its accounts are in accounts.txt, getent)
 { b=$(timeout --foreground 20 docker exec postgres psql -U postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'greenlight%' LIMIT 1" </dev/null)
   [ -n "$b" ] && { echo "== greenlight"; timeout --foreground 20 docker exec postgres psql -U postgres -d "$b" -c "SELECT u.created_at, to_jsonb(u)->>'last_login' AS last_login, to_jsonb(u)->>'name' AS name, to_jsonb(u)->>'email' AS email, r.name AS role, to_jsonb(u)->>'provider' AS provider, to_jsonb(u)->>'status' AS status FROM users u LEFT JOIN roles r ON r.id = u.role_id ORDER BY u.created_at DESC LIMIT 500" </dev/null; }
+  # 1.60: accounts of each Odoo database, by number only: never a login, a name or an e-mail (the number is the id of the user in Odoo). "new": the last 7 days
+  p() { PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=20000" timeout --foreground 30 runuser -u postgres -- psql -XAtq -d "$1" -c "$2" </dev/null; }
+  command -v psql >/dev/null && p postgres "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate AND datname <> 'postgres' ORDER BY 1" | while IFS= read -r b; do
+    [ "$(p "$b" "SELECT to_regclass('ir_module_module') IS NOT NULL AND to_regclass('res_users') IS NOT NULL")" = t ] || continue
+    x=$(p "$b" "WITH a AS (SELECT u.id, u.active, u.share, u.create_date AT TIME ZONE 'UTC' AS c, EXISTS (SELECT 1 FROM res_groups_users_rel r JOIN ir_model_data m ON m.res_id = r.gid AND m.model = 'res.groups' AND m.module = 'base' AND m.name = 'group_system' WHERE r.uid = u.id) AS s FROM res_users u)
+      SELECT t FROM (SELECT 1 AS o, 0 AS i, 'internal ' || count(*) AS t FROM a WHERE active AND NOT share
+        UNION ALL SELECT 2, 0, 'portal ' || count(*) FROM a WHERE active AND share
+        UNION ALL SELECT 3, 0, 'administrators ' || count(*) FROM a WHERE active AND s
+        UNION ALL SELECT 4, 0, 'inactive ' || count(*) FROM a WHERE NOT active
+        UNION ALL SELECT 5, id, 'internal-account ' || id || CASE WHEN s THEN ' administrator' ELSE ' user' END || ' created ' || coalesce(to_char(c, 'YYYY-MM-DD HH24:MI'), '?') FROM a WHERE active AND NOT share
+        UNION ALL SELECT 6, id, 'new ' || id || CASE WHEN share THEN ' portal' ELSE ' internal' END || CASE WHEN active THEN '' ELSE ' inactive' END || ' created ' || to_char(c, 'YYYY-MM-DD HH24:MI') FROM a WHERE c > now() - interval '7 days') l ORDER BY o, i") || x="unreadable"
+    printf '%s\n' "$x" | while IFS= read -r l; do printf 'odoo %s %s\n' "$b" "$l"; done
+  done
 } >"$s/app-accounts.txt" 2>/dev/null
 journalctl --no-pager -o short-iso --since "$1 days ago" -u 'postfix*' -u dovecot -n 20000 2>/dev/null | grep -v '^-- No entries --$' >"$s/journal-mail.txt"
 for f in /var/log/mail.log /var/log/mattermost/*.log /home/yunohost.app/nextcloud/data/nextcloud.log /var/log/nextcloud/*.log; do

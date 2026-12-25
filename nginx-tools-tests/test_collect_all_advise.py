@@ -328,6 +328,31 @@ class CollectAllAdvise(unittest.TestCase):
         for secret in ("password", "digest", "token", "SELECT *"):
             self.assertNotIn(secret, requete)
 
+    def test_instantane_comptes_d_odoo(self):
+        """1.60: accounts of each Odoo database by number; another database is left out, an Odoo database that fails is "unreadable"."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        script = texte[debut:texte.index("\nSH\n", debut)]
+        journal = os.path.join(self.d, "psql.log")
+        # runuser -u postgres -- psql -XAtq -d BASE -c QUERY
+        for nom, corps in (("runuser", 'shift 3; exec "$@"'), ("docker", "exit 1"), ("rm", "exit 0"),
+                           ("psql", 'echo "$PGOPTIONS $*" >> "$PSQL_LOG"; case "$3 $5" in *"FROM pg_database"*) printf "broken\\nprod\\nwiki\\n";; "wiki "*to_regclass*) echo f;; *to_regclass*) echo t;; '
+                                    '"prod "*) printf "internal 43\\nportal 803\\nnew 905 portal created 2026-12-24 22:10\\n";; *) exit 1;; esac')):
+            chemin = os.path.join(self.bin, nom)
+            with open(chemin, "w") as f:
+                f.write("#!/bin/sh\n" + corps + "\n")
+            os.chmod(chemin, 0o755)
+        r = subprocess.run(["sh", "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=60, env={**self.env, "TMPDIR": self.d, "PSQL_LOG": journal})
+        with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+            lu = next(archive.extractfile(m).read().decode() for m in archive.getmembers() if m.name.endswith("/app-accounts.txt"))
+        self.assertEqual(lu, "odoo broken unreadable\nodoo prod internal 43\nodoo prod portal 803\nodoo prod new 905 portal created 2026-12-24 22:10\n")
+        with open(journal) as f:
+            requetes = f.read()
+        self.assertEqual(requetes.count("default_transaction_read_only=on"), requetes.count("-XAtq"))
+        for secret in ("login", "email", "password", "partner", "SELECT *"):
+            self.assertNotIn(secret, requetes)
+
     def test_instantane_minuteries_et_crontabs(self):
         """1.53: programs.txt (state and last result of the timers) and crontabs.txt (secrets masked), for collect-daily-to-send.sh."""
         with open(PROG, encoding="utf-8") as f:

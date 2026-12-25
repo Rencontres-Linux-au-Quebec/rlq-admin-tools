@@ -28,6 +28,7 @@ for s in "$w/lxc/105-odoo/snapshot" "$w/host/snapshot"; do
     [[ -z "$FAKE_PROGRAMS" ]] || cp "$FAKE_PROGRAMS" "$s/programs.txt"
     [[ -z "$FAKE_JOURNAL" ]] || cp "$FAKE_JOURNAL" "$s/journal-programs.txt"
     [[ -z "$FAKE_DOCKER" ]] || printf '%s\n' "$FAKE_DOCKER" > "$s/docker.txt"
+    [[ -z "${FAKE_APP_ACCOUNTS:-}" ]] || printf '%s\n' "$FAKE_APP_ACCOUNTS" > "$s/app-accounts.txt"
     [[ -z "$FAKE_CHKROOTKIT" ]] || printf '%s\n' "$FAKE_CHKROOTKIT" > "$s/chkrootkit.txt"
     [[ -z "$FAKE_CRON" ]] || echo "$FAKE_CRON" > "$s/crontabs.txt"
 done
@@ -147,6 +148,20 @@ class CollectDailyToSend(EnvTest):
         self.assertIn("== 105-odoo / docker\n- keycloak quay.io/keycloak:26.0 Up\n", changes)
         self.assertIn("+ keycloak quay.io/keycloak:26.0 Exited (2)\n", changes)
         self.assertIn("+ redis redis:6.2 Up (unhealthy)\n", changes)
+
+    def test_accounts_of_odoo(self):
+        """1.11: a new internal account or administrator is a change; an account that is no longer recent is not."""
+        base = "odoo prod internal 2\nodoo prod portal %s\nodoo prod internal-account 2 administrator created 2025-01-01 10:00\nodoo prod internal-account 7 %s created 2025-01-02 10:00"
+        self.env["FAKE_APP_ACCOUNTS"] = base % (803, "user") + "\nodoo prod new 905 portal created 2026-12-18 09:00"
+        self.changes()
+        self.env["FAKE_APP_ACCOUNTS"] = base % (803, "user")
+        self.assertIn("No change.", self.changes())
+        self.env["FAKE_APP_ACCOUNTS"] = base % (804, "administrator") + "\nodoo prod new 906 portal created 2026-12-25 09:00"
+        changes = self.changes()
+        self.assertIn("== 105-odoo / app-accounts\n", changes)
+        self.assertIn("+ odoo prod internal-account 7 administrator created 2025-01-02 10:00\n", changes)
+        self.assertIn("+ odoo prod portal 804\n", changes)
+        self.assertNotIn("new 906", changes)
 
     def test_docker_state_of_an_older_version(self):
         """1.7: the state kept by version 1.6 has no status: no false change on the first run, a real one is still shown."""
