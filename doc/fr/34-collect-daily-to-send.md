@@ -27,7 +27,7 @@ Le `.tar` n'est pas compressé en `.tar.xz` : les archives qu'il contient le son
 | `programs/` | sortie complète des programmes lancés avant la collecte |
 | `errors/` | détail de chaque minuterie qui n'a pas fini avec le code 0 : son rapport, puis son journal |
 | `MANIFEST.txt` | période, versions, **ce qui manque**, taille et SHA-256 de chaque fichier |
-| `changes.txt` | ce qui a changé depuis le fichier précédent : comptes (système, Greenlight et Odoo, ceux d'Odoo par numéro), ports ouverts, pare-feu, SSH, certificats, adresses, conteneurs Docker (image et état : en marche, arrêté avec son code), résultat de chkrootkit (sans les bannissements) |
+| `changes.txt` | ce qui a changé depuis le fichier précédent : comptes (système, Greenlight et Odoo, sans courriel), ports ouverts, pare-feu, SSH, certificats, adresses, conteneurs Docker (image et état : en marche, arrêté avec son code), résultat de chkrootkit (sans les bannissements) |
 | `host/` | vue d'ensemble de `pve-watch.py`, santé des disques, stockages, avertissements du journal, configuration de Proxmox (mots de passe et jetons masqués) |
 | `host/glances-events.txt` | événements de Glances de la période : totaux, heures les plus chargées, processus. Demande `glances-events.py --install-service` sur l'hôte ([glances-events.py](38-glances-events.md)) |
 | `state/MACHINE/` | pare-feu, ports, comptes, certificats, disques, minuteries (`timers.txt`) résultat de chkrootkit (`chkrootkit.txt`) et nouveaux changements de fichiers selon AIDE (`integrity.txt`, avec `system-hardening.sh` 1.30) de chaque machine |

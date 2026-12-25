@@ -163,6 +163,20 @@ class CollectDailyToSend(EnvTest):
         self.assertIn("+ odoo prod portal 804\n", changes)
         self.assertNotIn("new 906", changes)
 
+    def test_accounts_of_greenlight_without_email(self):
+        """1.12: the state kept with the e-mails gives no false change; a new account with a long name does not change the others."""
+        ligne = " 2026-12-01 23:40 |            | Bob     | User | greenlight | 0"
+        self.env["FAKE_APP_ACCOUNTS"] = ligne
+        self.changes()
+        for f in glob.glob(os.path.join(self.d, "var", "collect-daily-to-send", "previous", "*", "app-accounts.txt")):
+            with open(f, "w", encoding="utf-8") as g:
+                g.write(" 2026-12-01 23:40 | Bob     | bob@example.org | User | greenlight | 0\n")
+        self.assertIn("No change.", self.changes())
+        self.env["FAKE_APP_ACCOUNTS"] = ligne.replace("Bob     ", "Bob             ") + "\n 2026-12-25 10:00 |            | A longer name   | User | greenlight | 0"
+        changes = self.changes()
+        self.assertIn("+ 2026-12-25 10:00 | A longer name | User | greenlight | 0", changes)
+        self.assertNotIn("Bob", changes)
+
     def test_docker_state_of_an_older_version(self):
         """1.7: the state kept by version 1.6 has no status: no false change on the first run, a real one is still shown."""
         self.env["FAKE_DOCKER"] = "keycloak quay.io/keycloak:26.0 Exited (2) 8 hours ago \nredis redis:6.2 Up 2 days 6379/tcp"

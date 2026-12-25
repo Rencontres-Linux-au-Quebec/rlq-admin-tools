@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.60.20261225.092750"
+readonly SCRIPT_VERSION="1.61.20261225.112137"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1372,6 +1372,18 @@ s="$d/snapshot"; mkdir "$s"
 journalctl --list-boots --no-pager >"$s/boots.txt" 2>/dev/null
 { ip -br addr; tailscale ip; } >"$s/addresses.txt" 2>/dev/null
 { docker ps -a --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'; } >"$s/docker.txt" 2>/dev/null
+# 1.61: last 50 lines of each container in trouble (restarting, dead, unhealthy, stopped with an error), 10 containers at most. Secrets and e-mails masked
+docker ps -a --format '{{.Names}} {{.Status}}' 2>/dev/null | grep -E '^[^ ]+ (Restarting|Dead|Exited \([1-9])|\(unhealthy\)' | head -n 10 | while read -r n x; do
+  echo "== $n: $x"
+  timeout --foreground 20 docker inspect --format 'restarts={{.RestartCount}} exit={{.State.ExitCode}} out-of-memory={{.State.OOMKilled}} policy={{.HostConfig.RestartPolicy.Name}} started={{.State.StartedAt}}' "$n" </dev/null
+  timeout --foreground 20 docker logs --timestamps --tail 50 "$n" </dev/null 2>&1 | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g
+    s#(://[^:/@ ]*:)[^@ ]+@#\1********@#g
+    s/\b(bearer|basic) +[A-Za-z0-9+\/=._-]{12,}/\1 ********/Ig
+    s/eyJ[A-Za-z0-9_-]{8,}[A-Za-z0-9_.-]*/********/g
+    s/((password|passwd|passphrase|pass|pwd|secret|token|key|credential)[A-Za-z0-9_.-]*["\x27]?[[:space:]]*[=:][[:space:]]*)("[^"]*"|\x27[^\x27]*\x27|[^[:space:]"\x27,;&]+)/\1********/Ig
+    s/(--[a-z-]*(password|secret|token)[a-z-]*)[[:space:]]+[^[:space:]]+/\1 ********/Ig
+    s/[^[:space:]"\x27<>(,;=]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/***/g' | cut -c1-600
+done >"$s/docker-logs.txt" 2>/dev/null
 # 1.51: disks (and what fills a file system used at 85 % or more), certificates, accounts of the applications, mail and collaboration logs
 { df -hT -x tmpfs -x devtmpfs -x overlay -x squashfs; echo; df -i -x tmpfs -x devtmpfs -x overlay -x squashfs
   df -P -x tmpfs -x devtmpfs -x overlay -x squashfs | awk 'NR > 1 && $5 + 0 >= 85 {print $6}' | while read -r m; do
@@ -1379,20 +1391,20 @@ journalctl --list-boots --no-pager >"$s/boots.txt" 2>/dev/null
   command -v docker >/dev/null && { echo; echo "== docker"; timeout --foreground 60 docker system df; }; } >"$s/disks.txt" 2>/dev/null
 for f in /etc/pve/local/pve-ssl.pem /etc/pve/local/pveproxy-ssl.pem /etc/letsencrypt/live/*/fullchain.pem /etc/yunohost/certs/*/crt.pem; do
   [ -s "$f" ] && { echo "== $f"; openssl x509 -in "$f" -noout -subject -issuer -enddate; }; done >"$s/certificates.txt" 2>/dev/null
-# accounts of Greenlight (BigBlueButton), a chosen list of columns: never a password or a token (YunoHost: its accounts are in accounts.txt, getent)
+# accounts of Greenlight (BigBlueButton), a chosen list of columns: never a password, a token or (1.61) an e-mail, masked too in a name that holds one (YunoHost: its accounts are in accounts.txt, getent)
 { b=$(timeout --foreground 20 docker exec postgres psql -U postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'greenlight%' LIMIT 1" </dev/null)
-  [ -n "$b" ] && { echo "== greenlight"; timeout --foreground 20 docker exec postgres psql -U postgres -d "$b" -c "SELECT u.created_at, to_jsonb(u)->>'last_login' AS last_login, to_jsonb(u)->>'name' AS name, to_jsonb(u)->>'email' AS email, r.name AS role, to_jsonb(u)->>'provider' AS provider, to_jsonb(u)->>'status' AS status FROM users u LEFT JOIN roles r ON r.id = u.role_id ORDER BY u.created_at DESC LIMIT 500" </dev/null; }
-  # 1.60: accounts of each Odoo database, by number only: never a login, a name or an e-mail (the number is the id of the user in Odoo). "new": the last 7 days
+  [ -n "$b" ] && { echo "== greenlight"; timeout --foreground 20 docker exec postgres psql -U postgres -d "$b" -c "SELECT u.created_at, to_jsonb(u)->>'last_login' AS last_login, regexp_replace(regexp_replace(coalesce(to_jsonb(u)->>'name', '?'), '[^[:space:]<>,;]+@[^[:space:]<>,;]+', '***', 'g'), '[\x01-\x20\x7f]+', ' ', 'g') AS name, r.name AS role, to_jsonb(u)->>'provider' AS provider, to_jsonb(u)->>'status' AS status FROM users u LEFT JOIN roles r ON r.id = u.role_id ORDER BY u.created_at DESC LIMIT 500" </dev/null; }
+  # 1.60: accounts of each Odoo database: id of the user in Odoo and (1.61) name of its partner, never a login or an e-mail. "new": the last 7 days
   p() { PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=20000" timeout --foreground 30 runuser -u postgres -- psql -XAtq -d "$1" -c "$2" </dev/null; }
   command -v psql >/dev/null && p postgres "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate AND datname <> 'postgres' ORDER BY 1" | while IFS= read -r b; do
     [ "$(p "$b" "SELECT to_regclass('ir_module_module') IS NOT NULL AND to_regclass('res_users') IS NOT NULL")" = t ] || continue
-    x=$(p "$b" "WITH a AS (SELECT u.id, u.active, u.share, u.create_date AT TIME ZONE 'UTC' AS c, EXISTS (SELECT 1 FROM res_groups_users_rel r JOIN ir_model_data m ON m.res_id = r.gid AND m.model = 'res.groups' AND m.module = 'base' AND m.name = 'group_system' WHERE r.uid = u.id) AS s FROM res_users u)
+    x=$(p "$b" "WITH a AS (SELECT u.id, u.active, u.share, regexp_replace(regexp_replace(coalesce(n.name, '?'), '[^[:space:]<>,;]+@[^[:space:]<>,;]+', '***', 'g'), '[\x01-\x20\x7f]+', ' ', 'g') AS n, u.create_date AT TIME ZONE 'UTC' AS c, EXISTS (SELECT 1 FROM res_groups_users_rel r JOIN ir_model_data m ON m.res_id = r.gid AND m.model = 'res.groups' AND m.module = 'base' AND m.name = 'group_system' WHERE r.uid = u.id) AS s FROM res_users u LEFT JOIN res_partner n ON n.id = u.partner_id)
       SELECT t FROM (SELECT 1 AS o, 0 AS i, 'internal ' || count(*) AS t FROM a WHERE active AND NOT share
         UNION ALL SELECT 2, 0, 'portal ' || count(*) FROM a WHERE active AND share
         UNION ALL SELECT 3, 0, 'administrators ' || count(*) FROM a WHERE active AND s
         UNION ALL SELECT 4, 0, 'inactive ' || count(*) FROM a WHERE NOT active
-        UNION ALL SELECT 5, id, 'internal-account ' || id || CASE WHEN s THEN ' administrator' ELSE ' user' END || ' created ' || coalesce(to_char(c, 'YYYY-MM-DD HH24:MI'), '?') FROM a WHERE active AND NOT share
-        UNION ALL SELECT 6, id, 'new ' || id || CASE WHEN share THEN ' portal' ELSE ' internal' END || CASE WHEN active THEN '' ELSE ' inactive' END || ' created ' || to_char(c, 'YYYY-MM-DD HH24:MI') FROM a WHERE c > now() - interval '7 days') l ORDER BY o, i") || x="unreadable"
+        UNION ALL SELECT 5, id, 'internal-account ' || id || CASE WHEN s THEN ' administrator' ELSE ' user' END || ' created ' || coalesce(to_char(c, 'YYYY-MM-DD HH24:MI'), '?') || ' name ' || n FROM a WHERE active AND NOT share
+        UNION ALL SELECT 6, id, 'new ' || id || CASE WHEN share THEN ' portal' ELSE ' internal' END || CASE WHEN active THEN '' ELSE ' inactive' END || ' created ' || to_char(c, 'YYYY-MM-DD HH24:MI') || ' name ' || n FROM a WHERE c > now() - interval '7 days') l ORDER BY o, i") || x="unreadable"
     printf '%s\n' "$x" | while IFS= read -r l; do printf 'odoo %s %s\n' "$b" "$l"; done
   done
 } >"$s/app-accounts.txt" 2>/dev/null
