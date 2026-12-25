@@ -325,8 +325,58 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("new@example.org", lus["app-accounts.txt"])
         with open(journal) as f:
             requete = f.read()
-        for secret in ("password", "digest", "token", "SELECT *"):
+        for secret in ("password", "digest", "token", "'email'", "SELECT *"):
             self.assertNotIn(secret, requete)
+
+    def test_instantane_comptes_d_odoo(self):
+        """1.60: accounts of each Odoo database, without login or e-mail; another database is left out, an Odoo database that fails is "unreadable"."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        script = texte[debut:texte.index("\nSH\n", debut)]
+        journal = os.path.join(self.d, "psql.log")
+        # runuser -u postgres -- psql -XAtq -d BASE -c QUERY
+        for nom, corps in (("runuser", 'shift 3; exec "$@"'), ("docker", "exit 1"), ("rm", "exit 0"),
+                           ("psql", 'echo "$PGOPTIONS $*" >> "$PSQL_LOG"; case "$3 $5" in *"FROM pg_database"*) printf "broken\\nprod\\nwiki\\n";; "wiki "*to_regclass*) echo f;; *to_regclass*) echo t;; '
+                                    '"prod "*) printf "internal 43\\nportal 803\\nnew 905 portal created 2026-12-24 22:10\\n";; *) exit 1;; esac')):
+            chemin = os.path.join(self.bin, nom)
+            with open(chemin, "w") as f:
+                f.write("#!/bin/sh\n" + corps + "\n")
+            os.chmod(chemin, 0o755)
+        r = subprocess.run(["sh", "-c", script, "sh", "2", "erplibre"], capture_output=True, timeout=60, env={**self.env, "TMPDIR": self.d, "PSQL_LOG": journal})
+        with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+            lu = next(archive.extractfile(m).read().decode() for m in archive.getmembers() if m.name.endswith("/app-accounts.txt"))
+        self.assertEqual(lu, "odoo broken unreadable\nodoo prod internal 43\nodoo prod portal 803\nodoo prod new 905 portal created 2026-12-24 22:10\n")
+        with open(journal) as f:
+            requetes = f.read()
+        self.assertEqual(requetes.count("default_transaction_read_only=on"), requetes.count("-XAtq"))
+        for secret in ("login", "email", "password", "SELECT *"):
+            self.assertNotIn(secret, requetes)
+
+    def test_instantane_journaux_des_conteneurs_en_panne(self):
+        """1.61: bbb3-30, 2026-12-25: Keycloak restarted 1252 times, nothing said why. No secret and no e-mail in the file."""
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        debut = texte.index("SCRIPT_INSTANTANE <<'SH' || true\n") + len("SCRIPT_INSTANTANE <<'SH' || true\n")
+        script = texte[debut:texte.index("\nSH\n", debut)]
+        lignes = ["ERROR: no hostname \x1b[31mset\x1b[0m", "KC_DB_PASSWORD=S3cret1", 'x "client_secret": "S3cret2 S3cret3", next', "password: 'S3cret4'", "--db-password S3cret5 --verbose",
+                  "jdbc postgres://kc:S3cret6@db/x", "Authorization: Bearer S3cret7S3cret7", "eyJhbGciOiJIS3cret8.S3cret8.x", "user bob@S3cret9.org failed"]
+        with open(os.path.join(self.d, "lignes"), "w", encoding="utf-8") as f:
+            f.write("\n".join(lignes) + "\n")
+        for nom, corps in (("rm", "exit 0"),
+                           ("docker", 'case "$1 $*" in "ps "*Image*) ;; "ps "*) printf "keycloak Restarting (2) 4 seconds ago\\nredis Up 2 days\\nonce Exited (0) 3 days ago\\n'
+                                      'web Up 1 hour (unhealthy)\\nold Exited (137) 1 day ago\\n";; "inspect "*) echo "restarts=1252 exit=2";; "logs "*) cat "$LIGNES" >&2;; *) exit 1;; esac')):
+            chemin = os.path.join(self.bin, nom)
+            with open(chemin, "w") as f:
+                f.write("#!/bin/sh\n" + corps + "\n")
+            os.chmod(chemin, 0o755)
+        r = subprocess.run(["sh", "-c", script, "sh", "2", "x"], capture_output=True, timeout=60, env={**self.env, "TMPDIR": self.d, "LIGNES": os.path.join(self.d, "lignes")})
+        with tarfile.open(fileobj=__import__("io").BytesIO(r.stdout)) as archive:
+            lu = next(archive.extractfile(m).read().decode() for m in archive.getmembers() if m.name.endswith("/docker-logs.txt"))
+        self.assertEqual(re.findall(r"^== (\w+)", lu, re.M), ["keycloak", "web", "old"])
+        self.assertIn("== keycloak: Restarting (2) 4 seconds ago\nrestarts=1252 exit=2\nERROR: no hostname set\nKC_DB_PASSWORD=********\n", lu)
+        self.assertNotIn("S3cret", lu)
+        self.assertIn("--verbose", lu)
 
     def test_instantane_minuteries_et_crontabs(self):
         """1.53: programs.txt (state and last result of the timers) and crontabs.txt (secrets masked), for collect-daily-to-send.sh."""

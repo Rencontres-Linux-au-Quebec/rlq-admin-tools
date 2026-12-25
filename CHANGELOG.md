@@ -2964,6 +2964,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.61.20261225.112137 - Names of the accounts, logs of the containers in trouble
+
+- Title: Names of the accounts, logs of the containers in trouble.
+- Reason: request of 2026-12-25: a name is easier to read than the number of an account, without the e-mails; the collection did not say why Keycloak failed (1252 starts in a day).
+- Changes: SCRIPT_INSTANTANE: app-accounts.txt gives the name of the partner for each internal and recent account of Odoo, after its id; the list of Greenlight has no e-mail any more. New file docker-logs.txt: for each container that restarts, is dead, unhealthy or stopped with an error, its restarts, exit code, policy and last 50 lines. Documentation 28 (fr, en).
+- Bugs fixed: none.
+- Safeguards and edge cases: a name that holds an e-mail (sign-up without a name) shows ***; line breaks in a name are removed, so a name cannot make a false line; 10 containers, 50 lines, 600 characters a line at most; passwords, tokens, keys, credentials of URLs, bearer headers and e-mails masked in the logs; a container stopped with code 0 is not in trouble. The masking works on known forms: a secret written alone on a line would not be recognized.
+- Checks: test_collect_all_advise.py; the query run on a real PostgreSQL 16. Not run on the servers before the pull request.
+- Action required: update the suite on the Proxmox host.
+
+### 1.60.20261225.092750 - Accounts of Odoo in the snapshot, by number only
+
+- Title: Accounts of Odoo in the snapshot, by number only.
+- Reason: request of 2026-12-25: the collection could not say whether an account was created in Odoo; only the accounts of Greenlight were there.
+- Changes: SCRIPT_INSTANTANE: app-accounts.txt has, for each Odoo database of the machine, the number of internal, portal, administrator (group base.group_system) and inactive accounts, one line for each internal account (id, administrator or user, date of creation), and the accounts created in the last 7 days. Documentation 28 (fr, en).
+- Bugs fixed: none.
+- Safeguards and edge cases: never a login, a name, an e-mail or a password; read-only transaction, 20 seconds at most for each query; several databases: each one has its lines; a database that is not Odoo is left out; an Odoo database that cannot be read gives "unreadable", so that nothing is not taken for no account; no PostgreSQL: nothing changes. The dates are in local time (Odoo stores UTC).
+- Checks: new test in test_collect_all_advise.py; the query run on a real PostgreSQL 16 with tables of Odoo 18. Not run on the servers before the pull request.
+- Action required: update the suite on the Proxmox host (the script of the snapshot is sent by the host to each machine).
+
 ### 1.59.20261224.155744 - Summary of the journal of each machine (log-summary.txt)
 
 - Title: Summary of the journal of each machine (log-summary.txt).
@@ -7218,6 +7238,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.12.20261225.112137 - Names of the accounts, without e-mail, in changes.txt
+
+- Title: Names of the accounts, without e-mail, in changes.txt.
+- Reason: request of 2026-12-25: names of the accounts of Odoo and BigBlueButton, without the e-mails.
+- Changes: normaliser(): list of Greenlight without its e-mail column (collect-all-advise.sh 1.61); changements(): the state kept by the previous version is read without its e-mails.
+- Bugs fixed: symptom: one new account with a long name could make every account of Greenlight look changed. Diagnosis: psql pads the columns to the longest value. Fix: the spaces are reduced before the comparison.
+- Safeguards and edge cases: no false change on the first run after the update; the e-mails leave the kept state at that run. The older .tar files keep them.
+- Checks: test_collect_daily_to_send.py; ShellCheck.
+- Action required: none, besides the update of the suite on the host.
+
+### 1.11.20261225.092750 - Accounts of Odoo in changes.txt
+
+- Title: Accounts of Odoo in changes.txt.
+- Reason: request of 2026-12-25: see a new Odoo account in the daily file.
+- Changes: normaliser(): the counts and the internal accounts of Odoo (collect-all-advise.sh 1.60) are compared with the previous file: new or archived internal account, account that becomes an administrator, number of portal accounts. Documentation 34 (fr, en).
+- Bugs fixed: none.
+- Safeguards and edge cases: the accounts of the last 7 days are not compared, or each would come back as a change when it gets older; first run after the update: no previous list, so no false change; the lines of Greenlight are compared as before.
+- Checks: new test in test_collect_daily_to_send.py; ShellCheck.
+- Action required: none, besides the update of the suite on the host.
 
 ### 1.10.20261224.174209 - Events of Glances in host/glances-events.txt
 
