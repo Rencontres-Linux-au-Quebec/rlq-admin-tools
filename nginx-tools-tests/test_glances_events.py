@@ -1,9 +1,10 @@
-"""glances-events.py: events of Glances kept on disk, with the guests, the disk and the waiting time (1.1). Fake glances with the output format of Glances 4.3.1, recording until SIGTERM, report, service,
+"""glances-events.py: events of Glances kept on disk, with the guests, the disk and the waiting time (1.1), and the colors of the report (1.2). Fake glances with the output format of Glances 4.3.1, recording until SIGTERM, report, service,
 and the place of the report in collect-daily-to-send.sh."""
 ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
 import importlib.util
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -255,6 +256,57 @@ class Host(EnvTest):
         text = self.shown(self.now + 100)
         self.assertIn("LOAD", text)
         self.assertNotIn("meanwhile", text)
+
+
+class Colors(EnvTest):
+    """1.2: the colors say where to look, whatever Glances calls CRITICAL."""
+    RED, YELLOW, GRAY = "\x1b[1;31m", "\x1b[1;33m", "\x1b[2m"
+
+    def setUp(self):
+        super().setUp()
+        self.m = load()
+        self.m.TR = lambda text: text
+
+    def lines(self, *events, colored=True, hours=(), recorded=100.0):
+        data = {"host": "pve", "since": 0, "until": 86400, "running": True, "installed": True, "recorded_percent": recorded, "gaps": [], "processors": 48,
+                "events": [dict(self.m.event_of(e), **more) for e, more in events], "hours": list(hours)}
+        with mock.patch.object(self.m, "out") as out, mock.patch.object(self.m, "COLOR", colored):
+            self.m.report(data)
+        return [str(c.args[0]) if c.args else "" for c in out.call_args_list]
+
+    def test_level_of_an_event(self):
+        def rank(kind, seconds, high, state="CRITICAL"):
+            return self.m.event_levels(self.m.event_of(event(kind, 1000, 1000 + seconds, state=state, high=high)))[0]
+        self.assertEqual([rank("CPU_IOWAIT", s, 5) for s in (599, 600, 1799, 1800)], [0, 1, 1, 2])
+        self.assertEqual([rank("CPU_IOWAIT", 10, h) for h in (9.9, 10, 19.9, 20)], [0, 1, 1, 2])
+        self.assertEqual([rank("MEM", 14400, 78, "WARNING"), rank("MEM", 60, 95, "WARNING")], [1, 2])
+        self.assertEqual([rank("MEMSWAP", 10, 60), rank("CPU_USER", 10, 60), rank("LOAD", 10, 500)], [1, 0, 0])
+
+    def test_minor_events_are_gray_and_the_others_stand_out(self):
+        guests = {"guests": [{"kind": "VM", "id": "430", "name": "bbb3", "value": 10.4, "unit": "GB"}, {"kind": "LXC", "id": "105", "name": "odoo18", "value": 2.0, "unit": "GB"}],
+                  "disk": "sda", "disk_busy": 95.0}
+        text = self.lines((event("CPU_IOWAIT", 1000, 1010), guests), (event("CPU_IOWAIT", 5000, 8600, high=37.9), guests))
+        shown = text[text.index("\n\x1b[1mEvents, newest first\x1b[0m") + 1:]
+        self.assertIn(self.RED + "max 37.9\x1b[0m", shown[0])
+        self.assertIn(self.RED + "CRITICAL\x1b[0m", shown[0])
+        self.assertIn("\x1b[1mVM 430 bbb3 (10.4 GB)\x1b[0m, LXC 105", shown[1])
+        self.assertIn(self.RED + "95\x1b[0m %", shown[1])
+        for line in shown[2:4]:                                                  # one color for the whole line: a color inside would end the gray
+            self.assertRegex(line, r"^ +\x1b\[2m[^\x1b]+\x1b\[0m$")
+
+    def test_waiting_time(self):
+        hours = [{"begin": i * 3600, "seconds": 3600, "waited": {"io": io, "cpu": 0.1}, "disks": {"sda": 50}} for i, io in enumerate((33.5, 1, 1, 1))]
+        text = "\n".join(self.lines(hours=hours, recorded=55.9))
+        self.assertIn(self.YELLOW + "  9.1\x1b[0m % on average, " + self.RED + " 33.5\x1b[0m %", text)
+        self.assertIn("\x1b[32m  0.1\x1b[0m % on average", text)
+        self.assertIn(self.YELLOW + "55.9\x1b[0m %", text)
+
+    def test_same_text_without_colors(self):
+        events = [(event("CPU_IOWAIT", 1000, 1010), {}), (event("CPU_IOWAIT", 5000, 8600, high=37.9), {}), (event("MEM", 5000, 20000, state="WARNING", high=84), {})]
+        plain, colored = self.lines(*events, colored=False), self.lines(*events)
+        self.assertNotIn("\x1b", "\n".join(plain))
+        self.assertIn("Colors: ", colored[1])
+        self.assertEqual(plain, [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in colored[:1] + colored[2:]])
 
 
 class Program(EnvTest):

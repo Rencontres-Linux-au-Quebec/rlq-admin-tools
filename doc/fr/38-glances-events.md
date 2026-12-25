@@ -31,6 +31,21 @@ Les seuils sont ceux de la configuration de Glances (`glances.conf`) : les même
 
 ## Lire le rapport
 
+Dans un terminal, les couleurs disent où regarder (1.2). Elles ne suivent pas le mot CRITICAL de Glances, qui apparaît pour presque chaque attente des disques :
+
+| Valeur | Jaune : à surveiller | Rouge : à regarder d'abord |
+|---|---|---|
+| Durée d'un événement | 10 minutes | 30 minutes, si l'événement est CRITICAL |
+| Maximum de CPU_IOWAIT | 10 % | 20 % |
+| Maximum de MEM | 80 % | 90 % |
+| Maximum de MEMSWAP | 50 % | 80 % |
+| Maximum de CPU | 80 % | 95 % |
+| Durée totale d'un type | 10 % du temps enregistré | 30 %, s'il a au moins un CRITICAL |
+| Occupation d'un disque | 70 % | 90 % |
+| Attente des disques, du processeur, de la mémoire | 5 %, 10 %, 2 % | 15 %, 25 %, 10 % |
+
+Un événement sous ces seuils est en gris, sur toute sa ligne. Le conteneur ou la VM le plus actif et l'heure la plus chargée sont en gras. Sans terminal (fichier, tube) ou avec `NO_COLOR`, il n'y a aucune couleur. `--theme` adapte les couleurs au fond du terminal.
+
 - **Enregistré : N % de la période** : les périodes non mesurées sont nommées. « Aucun événement » ne porte que sur ce qui a été enregistré.
 - **CPU_IOWAIT** : par défaut, Glances écrit CRITICAL dès qu'un seul processeur attend les disques, soit 100 divisé par le nombre de processeurs (2,1 % avec 48). Regarder la durée totale, le maximum et les heures.
 - **MEM** : sur un hôte ZFS, le cache ARC compte comme de la mémoire utilisée, alors qu'il se libère au besoin. Un WARNING sans échange (MEMSWAP) est souvent normal.

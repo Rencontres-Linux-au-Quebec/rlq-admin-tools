@@ -208,11 +208,23 @@ msgstr "pendant ce temps : {text}"
 msgid "WARNING: apps/_sysperf.py is missing: events without their guests, and no waiting time"
 msgstr "ATTENTION : apps/_sysperf.py absent : événements sans leurs invités, et aucun temps d'attente"
 
-msgid "MB/s"
-msgstr "Mo/s"
+msgid "{n} MB/s"
+msgstr "{n} Mo/s"
 
-msgid "GB"
-msgstr "Go"
+msgid "{n} GB"
+msgstr "{n} Go"
 
-msgid "cores"
-msgstr "cœurs"
+msgid "{n} cores"
+msgstr "{n} cœurs"
+
+msgid "Colors: {red}, {yellow}, {gray}"
+msgstr "Couleurs : {red}, {yellow}, {gray}"
+
+msgid "look here first"
+msgstr "à regarder d'abord"
+
+msgid "to watch"
+msgstr "à surveiller"
+
+msgid "minor"
+msgstr "secondaire"
