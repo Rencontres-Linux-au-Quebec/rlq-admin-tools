@@ -55,6 +55,12 @@ L'étape 9 affiche les ports qui écoutent hors de la machine. Deux cas sont sig
 
 `--disable-services` accepte d'autres services, séparés par des virgules, mais refuse ceux dont le serveur a besoin (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` réactive les services et retire le réglage de PCP.
 
+## Glances sur l'hôte Proxmox (1.32)
+
+Seulement sur un hôte Proxmox où Glances est installé. `--update` installe l'enregistrement de ses événements ([glances-events.py](38-glances-events.md)), repris dans le fichier quotidien, puis arrête et désactive le service `glances` de Debian, qui n'enregistre rien. La commande `glances` fonctionne comme avant.
+
+Le service `glances` reste en marche si l'enregistrement ne démarre pas, ou si vous l'avez modifié (serveur web, écoute sur le réseau). `GLANCES_EVENTS=no` laisse tout en place. `--rollback` remet le service de Debian et retire l'enregistrement ; l'historique est gardé.
+
 ## Vos appareils Tailscale jamais bannis (1.26)
 
 Sur une machine qui a l'interface `tailscale0`, `--update` ajoute à la liste blanche `/etc/default/nginx-tools-white-list.conf` l'adresse de chaque appareil qui a le même propriétaire que cette machine (`tailscale status`), une par ligne, jamais la plage entière `100.64.0.0/10`. Un appareil partagé, étiqueté ou d'une autre personne est affiché, et vous l'ajoutez vous-même si vous lui faites confiance.
@@ -202,6 +208,7 @@ Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.exa
   DISABLE_SERVICES=
   FAIL2BAN=yes
   FIREWALL=yes
+  GLANCES_EVENTS=yes
   NOTIFY=yes
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no

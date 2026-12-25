@@ -16076,6 +16076,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.32.20261224.190826 - Proxmox host: events of Glances recorded, service of Debian stopped
+
+- Title: Proxmox host: events of Glances recorded, service of Debian stopped.
+- Reason: request of 2026-12-24: do it from system-hardening.sh on a Proxmox server, so that a single service of Glances runs.
+- Changes: step 12 (glances_check, glances_apply, glances_rollback, glances_server); key GLANCES_EVENTS=yes; documentation 19 and 38 (fr, en), configuration examples.
+- Bugs fixed: none.
+- Safeguards and edge cases: Proxmox host only; Glances is never installed; the service of Debian is stopped only once the recording runs, and only with its original command (glances -s -B 127.0.0.1): changed by the administrator, it stays; the recording is started again at each --update to run the updated program; a unit with its own -c file is kept as it is; --rollback enables the service again and removes the recording only when this program installed it, the history stays.
+- Checks: four new tests in test_system_hardening.py; ShellCheck. Not run on a real Proxmox host before the pull request.
+- Action required: on the Proxmox host: update the suite, then system-hardening.sh --update.
+
 ### 1.31.20261224.145227 - --update leaves its trace
 
 - Title: --update leaves its trace.

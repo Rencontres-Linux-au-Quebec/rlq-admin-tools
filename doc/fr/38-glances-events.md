@@ -25,6 +25,8 @@ sudo glances-events.py                     # rapport de la dernière journée
 sudo glances-events.py --days 7            # rapport des 7 derniers jours
 ```
 
+Sur un hôte Proxmox, `system-hardening.sh --update` (1.32) installe aussi cet enregistrement et arrête le service `glances` de Debian.
+
 Les seuils sont ceux de la configuration de Glances (`glances.conf`) : les mêmes événements que sur son écran.
 
 ## Lire le rapport

@@ -562,6 +562,72 @@ exit 0''')
         regles = self.path("iptables", "rules.v4")
         self.mock("netfilter-persistent", f'echo "save" >> {self.d}/iptables.log; cat {self.d}/iptables.etat > {regles}; echo ":f2b-sshd - [0:0]" >> {regles}')
 
+    # --- 12. Glances on a Proxmox host (1.32) ------------------------------------------------------------------------
+    def glances(self, start="/usr/bin/glances -s -B 127.0.0.1", refuse=False):
+        """glances.service of Debian enabled and running; the real glances-events.py next to the program."""
+        etat = self.path("glances-units")
+        os.makedirs(etat, exist_ok=True)
+        os.makedirs(self.chemins["SYSTEM_HARDENING_SYSTEMD_DIR"], exist_ok=True)
+        unite = os.path.join(self.chemins["SYSTEM_HARDENING_SYSTEMD_DIR"], "glances-events.service")
+        self.env.update(GLANCES_EVENTS_SYSTEMD_DIR=self.chemins["SYSTEM_HARDENING_SYSTEMD_DIR"], GLANCES_EVENTS_STATE_DIR=self.path("glances-state"))
+        self.mock("glances", "exit 0")
+        prog = os.path.dirname(self.prog)
+        os.makedirs(os.path.join(prog, "lang"), exist_ok=True)
+        for nom in ("glances-events.py", os.path.join("lang", "glances-events.fr.po")):
+            shutil.copy(script_path(nom), os.path.join(prog, nom))
+        self.mock("python3", f'case "$*" in *glances-events.py*) exec {sys.executable} "$@";; esac; exit 0')
+        self.mock("systemctl", f'u="${{@: -1}}"\ncase "$u" in glances.socket) exit 1;; glances.service|glances-events.service) ;; *) exit 0;; esac\n'
+                               f'case "$1 $u" in\n "cat glances.service") printf "[Service]\\nExecStart={start}\\n";;\n'
+                               f' "is-active glances-events.service") [[ -e {unite} && -e {etat}/run ]];;\n "restart glances-events.service") {"exit 1" if refuse else f"touch {etat}/run"};;\n'
+                               f' is-*) [[ ! -e {etat}/off ]];;\n "disable glances.service") touch {etat}/off;;\n "enable glances.service") mv {etat}/off {etat}/before;;\nesac')
+        return unite, os.path.join(etat, "off")
+
+    def test_132_glances_recorded_then_the_debian_service_stopped(self):
+        self.machine("debian13", "proxmox")
+        unite, arrete = self.glances()
+        _rc, out, err = self.lancer()
+        self.assertIn("les événements de Glances ne sont pas enregistrés", out, out + err)
+        self.assertIn("tourne sans rien enregistrer", out)
+        self.assertFalse(os.path.exists(unite) or os.path.exists(arrete), "the check changes nothing")
+        rc, out, err = self.lancer("--update")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("service arrêté et désactivé : glances", out)
+        self.assertIn("glances-events.py --record", self.lire(unite))
+        self.assertTrue(os.path.exists(arrete))
+        rc, out, err = self.lancer("--update")
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("service arrêté et désactivé : glances", out)
+        self.assertIn("[OK] événements de Glances enregistrés", self.lancer()[1])
+        _rc, out, err = self.lancer("--rollback")
+        self.assertIn("service réactivé : glances.service", out, out + err)
+        self.assertIn("service retiré : glances-events", out)
+        self.assertFalse(os.path.exists(unite) or os.path.exists(arrete))
+
+    def test_132_debian_service_kept_when_the_recording_does_not_start(self):
+        self.machine("debian13", "proxmox")
+        _unite, arrete = self.glances(refuse=True)
+        rc, out, err = self.lancer("--update")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("enregistrement non démarré", out)
+        self.assertFalse(os.path.exists(arrete))
+
+    def test_132_glances_service_of_the_administrator_kept(self):
+        self.machine("debian13", "proxmox")
+        for start in ("/usr/bin/glances -w -B 127.0.0.1", "/usr/bin/glances -s -B 0.0.0.0", "/usr/bin/glances -s -B 127.0.0.1 --password"):
+            _unite, arrete = self.glances(start)
+            _rc, out, err = self.lancer("--update")
+            self.assertIn("glances.service a été modifié", out, start + out + err)
+            self.assertFalse(os.path.exists(arrete), start)
+
+    def test_132_glances_left_alone_elsewhere_or_when_refused(self):
+        self.machine("debian12", "lxc")
+        unite, arrete = self.glances()
+        self.assertNotIn("12. Glances", self.lancer("--update")[1])
+        self.machine("debian13", "proxmox")
+        self.write("etc-default-vide/system-hardening.conf", "GLANCES_EVENTS=no\n")
+        self.assertIn("GLANCES_EVENTS=no", self.lancer("--update")[1])
+        self.assertFalse(os.path.exists(unite) or os.path.exists(arrete))
+
     # --- 9. services that listen on the network (1.24) ----------------------------------------------------------------
     def reseau(self):
         """The sockets of odoo18 on 2026-12-22: rpcbind and PCP on every address. A disabled or limited service does not listen outside any more."""
