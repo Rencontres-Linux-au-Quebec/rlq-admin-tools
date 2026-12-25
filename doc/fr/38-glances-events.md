@@ -32,7 +32,9 @@ Les seuils sont ceux de la configuration de Glances (`glances.conf`) : les même
 - **Enregistré : N % de la période** : les périodes non mesurées sont nommées. « Aucun événement » ne porte que sur ce qui a été enregistré.
 - **CPU_IOWAIT** : par défaut, Glances écrit CRITICAL dès qu'un seul processeur attend les disques, soit 100 divisé par le nombre de processeurs (2,1 % avec 48). Regarder la durée totale, le maximum et les heures.
 - **MEM** : sur un hôte ZFS, le cache ARC compte comme de la mémoire utilisée, alors qu'il se libère au besoin. Un WARNING sans échange (MEMSWAP) est souvent normal.
-- **Processus principaux** : ceux qui lisent ou écrivent le plus (CPU_IOWAIT), ou qui utilisent le plus de mémoire ou de processeur. Glances les donne pour CRITICAL seulement. `kvm` est une VM : [host-perf-audit.py](18-host-perf-audit.md) dit laquelle.
+- **Processus principaux** : ceux qui lisent ou écrivent le plus (CPU_IOWAIT), ou qui utilisent le plus de mémoire ou de processeur. Glances les donne pour CRITICAL seulement. `kvm` est une VM : la ligne « pendant ce temps » dit laquelle.
+- **Pendant ce temps** (1.1, hôte Proxmox) : les deux conteneurs ou VM les plus actifs pendant l'événement, et le disque le plus occupé. Pour un conteneur ou une VM sur ZFS, les lectures servies par le cache comptent aussi. Un `rsync` lancé sur l'hôte n'appartient à aucun invité.
+- **Ce qui limite le serveur** (1.1) : heure par heure, jour et nuit, la part du temps où des tâches ont attendu les disques, le processeur ou la mémoire (mesure PSI du noyau). C'est la meilleure mesure d'un goulot d'étranglement : elle ne dépend pas du nombre de processeurs. Mêmes seuils que [host-perf-audit.py](18-host-perf-audit.md), qui donne ensuite la cause et les réglages.
 
 Code de sortie : 0 ; 1 quand l'enregistrement est arrêté ou absent ; 2 pour une erreur.
 

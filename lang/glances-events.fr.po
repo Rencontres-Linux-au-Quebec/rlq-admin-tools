@@ -162,3 +162,57 @@ msgstr "en cours"
 
 msgid "the recording is stopped: systemctl status glances-events"
 msgstr "l'enregistrement est arrêté : systemctl status glances-events"
+
+msgid "disks"
+msgstr "disques"
+
+msgid "processor"
+msgstr "processeur"
+
+msgid "memory"
+msgstr "mémoire"
+
+msgid "What limits the server: part of the time when tasks waited"
+msgstr "Ce qui limite le serveur : part du temps où des tâches ont attendu"
+
+msgid "{mean} % on average, {worst} % in the worst hour ({hour})"
+msgstr "{mean} % en moyenne, {worst} % pendant la pire heure ({hour})"
+
+msgid "busiest disks: {list}"
+msgstr "disques les plus occupés : {list}"
+
+msgid "{disk} {mean} % ({worst} % on {hour})"
+msgstr "{disk} {mean} % ({worst} % le {hour})"
+
+msgid "Main limit of the period: {name}."
+msgstr "Limite principale de la période : {name}."
+
+msgid "Limit at peak hours only: {name}."
+msgstr "Limite aux heures de pointe seulement : {name}."
+
+msgid "No resource limited the server during the period."
+msgstr "Aucune ressource n'a limité le serveur pendant la période."
+
+msgid "The cause and the settings: host-perf-audit.py --duration 1h, at that hour."
+msgstr "La cause et les réglages : host-perf-audit.py --duration 1h, à cette heure-là."
+
+msgid "most active guest: {list}"
+msgstr "invité le plus actif : {list}"
+
+msgid "disk {disk} busy {n} %"
+msgstr "disque {disk} occupé à {n} %"
+
+msgid "meanwhile: {text}"
+msgstr "pendant ce temps : {text}"
+
+msgid "WARNING: apps/_sysperf.py is missing: events without their guests, and no waiting time"
+msgstr "ATTENTION : apps/_sysperf.py absent : événements sans leurs invités, et aucun temps d'attente"
+
+msgid "MB/s"
+msgstr "Mo/s"
+
+msgid "GB"
+msgstr "Go"
+
+msgid "cores"
+msgstr "cœurs"
