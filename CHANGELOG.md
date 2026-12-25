@@ -7328,6 +7328,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## glances-events.py
 
+### 1.1.20261224.200440 - Which guest, which disk, and what limits the server hour by hour
+
+- Title: Which guest, which disk, and what limits the server hour by hour.
+- Reason: request of 2026-12-24: for a past event, kvm alone does not say which VM; more information about the bottleneck, all the time (the timer of host-perf-audit.py checks the health only).
+- Changes: guest_names, guest_counters, classes Machine and Meanwhile: the two most active guests (disk, processor or memory, by type of event), the busiest disk and the waiting time of each event; Recorder.measure, hour records, hours_of, bottleneck, report_bottleneck: PSI and disks per hour, verdict; fields guests, disk, disk_busy, waited and hours in --json. Documentation 38 (fr, en), French catalogue.
+- Bugs fixed: none.
+- Safeguards and edge cases: files of /proc and /sys only, no command; ZFS counters of the datasets of each guest, which the cgroup does not see; zdN, dm-N and mdN not counted twice; an hour of less than 5 minutes is never the worst one; service started again in the same hour: weighted mean; history of version 1.0 still read; elsewhere than on Proxmox, or without PSI, the report has only the events.
+- Checks: 6 new tests in test_glances_events.py on a simulated Proxmox host; run with the real Glances 4.3.1. Not run on a real Proxmox host before the pull request.
+- Action required: update the suite on the host, then glances-events.py --install-service (or system-hardening.sh --update from version 1.32) to start the new version.
+
 ### 1.0.20261224.174209 - History of the events of Glances, kept on disk
 
 - Title: History of the events of Glances, kept on disk.

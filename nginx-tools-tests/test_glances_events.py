@@ -1,4 +1,4 @@
-"""glances-events.py (1.0): events of Glances kept on disk. Fake glances with the output format of Glances 4.3.1, recording until SIGTERM, report, service,
+"""glances-events.py: events of Glances kept on disk, with the guests, the disk and the waiting time (1.1). Fake glances with the output format of Glances 4.3.1, recording until SIGTERM, report, service,
 and the place of the report in collect-daily-to-send.sh."""
 ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
 import importlib.util
@@ -139,6 +139,122 @@ class Pieces(EnvTest):
             os.utime(path, (self.now - days * 86400,) * 2)
         self.m.purge(183, self.now)
         self.assertEqual(sorted(os.listdir(self.m.STATE_DIR)), ["events-2026-02.jsonl", "notes.txt"])
+
+
+class Host(EnvTest):
+    """1.1: a simulated Proxmox host: VM 430 writes to its ZFS volume, container 105 computes."""
+    def setUp(self):
+        super().setUp()
+        self.m = load()
+        self.m.TR = lambda text: text
+        self.m.STATE_DIR, self.m.PVE_DIR, self.m.SYSPERF.ROOT = self.path("state"), self.path("pve"), self.d
+        os.makedirs(self.m.STATE_DIR)
+        os.makedirs(self.path("sys", "block", "sda"))
+        os.makedirs(self.path("sys", "block", "zd16"))
+        self.write("pve/qemu-server/430.conf", "name: bbb3\nmemory: 8192\n[snap]\nname: old\n")
+        self.write("pve/lxc/105.conf", "hostname: odoo18\n")
+        self.clock, self.now = 1000.0, int(time.time()) // 3600 * 3600 + 600
+        patch = mock.patch.object(self.m.SYSPERF.time, "monotonic", lambda: self.clock)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def counters(self, seconds):
+        """The files of the kernel after so many seconds: disk sda busy 90 % and waited for 40 % of the time, 50 MB/s written by the VM, 2 processors used by the container."""
+        us = int(seconds * 1e6)
+        self.write("proc/stat", f"cpu {int(seconds * 100)} 0 0 {int(seconds * 700)} 0 0 0 0\ncpu0 0 0 0 0\n")
+        for kind, part in (("io", 0.4), ("cpu", 0.05), ("memory", 0)):
+            self.write(f"proc/pressure/{kind}", f"some avg10=0.00 avg60=0.00 avg300=0.00 total={int(us * part)}\n")
+        self.write("proc/diskstats", "".join(f"8 0 {d} 100 0 100 100 100 0 100 100 0 {int(seconds * n)} 100\n" for d, n in (("sda", 900), ("zd16", 990))))
+        self.write("proc/spl/kstat/zfs/data/objset-0x1", f"1 1 0x01 7 2160 1 2\nname type data\ndataset_name 7 data/zd0/vm-430-disk-0\nnwritten 4 {int(seconds * 5e7)}\nnread 4 0\n")
+        self.write("proc/spl/kstat/zfs/data/objset-0x2", "dataset_name 7 data/backups\nnwritten 4 999999999999\nnread 4 5\n")
+        for path, cpu, memory in (("qemu.slice/430.scope", 0.2, 8e9), ("lxc/105", 2, 2e10)):
+            self.write(f"sys/fs/cgroup/{path}/cpu.stat", f"usage_usec {int(us * cpu)}\n")
+            self.write(f"sys/fs/cgroup/{path}/memory.current", f"{int(memory)}\n")
+            self.write(f"sys/fs/cgroup/{path}/io.stat", "")
+        os.makedirs(self.path("sys", "fs", "cgroup", "lxc", "monitor"), exist_ok=True)
+
+    def run_for(self, recorder, events, start, steps, step=5):
+        for i in range(steps):
+            self.clock += step
+            self.counters(self.clock)
+            found = [self.m.event_of(e) for e in events]
+            recorder.measure(found, start + i * step)
+            recorder.update(found, start + i * step)
+
+    def shown(self, now):
+        with mock.patch.object(self.m, "out") as out:
+            self.m.report(self.m.gather(1, now))
+        return "\n".join(str(c.args[0]) if c.args else "" for c in out.call_args_list)
+
+    def test_guest_disk_and_waiting_time_of_an_event(self):
+        n = self.now
+        r = self.m.Recorder(n)
+        self.run_for(r, [event("CPU_IOWAIT", n), event("LOAD", n), event("MEM", n)], n, 10)
+        r.save(n + 50)
+        text = self.shown(n + 50)                                                # still going on: the guests are known already
+        self.assertIn("meanwhile: VM 430 bbb3 (50 MB/s); disk sda busy 90 %", text)
+        self.run_for(r, [event(k, n, n + 60) for k in ("CPU_IOWAIT", "LOAD", "MEM")], n + 95, 1)
+        found = {e["type"]: e for e in self.m.read_records(n - 60)[0]}
+        self.assertEqual(found["CPU_IOWAIT"]["guests"], [{"kind": "VM", "name": "bbb3", "id": "430", "value": 50.0, "unit": "MB/s"}])
+        self.assertEqual((found["CPU_IOWAIT"]["disk"], found["CPU_IOWAIT"]["disk_busy"], found["CPU_IOWAIT"]["waited"]), ("sda", 90.0, 40.0))   # zd16: made of sda
+        self.assertEqual([(g["id"], g["value"], g["unit"]) for g in found["LOAD"]["guests"]], [("105", 2.0, "cores"), ("430", 0.2, "cores")])
+        self.assertEqual([(g["id"], g["value"]) for g in found["MEM"]["guests"]], [("105", 20.0), ("430", 8.0)])
+        text = self.shown(n + 100)
+        self.assertIn("most active guest: VM 430 bbb3 (0:01:00)", text)
+
+    def test_what_limits_the_server(self):
+        n = self.now
+        r = self.m.Recorder(n)
+        self.run_for(r, [], n, 80, 60)                                           # over two hours
+        r.finish(n + 4800)
+        hours = self.m.gather(1, n + 4800)["hours"]
+        self.assertEqual(len(hours), 2)
+        self.assertEqual(sum(h["seconds"] for h in hours), 79 * 60)
+        text = self.shown(n + 4800)
+        self.assertRegex(text, r"disks +40\.0 % on average,  40\.0 % in the worst hour")
+        self.assertIn("busiest disks: sda 90 % (90 % on", text)
+        self.assertIn("Main limit of the period: disks.", text)
+        self.assertNotIn("zd16", text)
+
+    def test_verdict(self):
+        def text(*hours):
+            with mock.patch.object(self.m, "out") as out:
+                self.m.report_bottleneck([{"begin": i * 3600, "seconds": 3600, "waited": {"io": io, "cpu": 1.0, "memory": 0.0}, "disks": {}} for i, io in enumerate(hours)])
+            return out.call_args_list[-1].args[0]
+        self.assertIn("No resource limited", text(1, 2, 0))
+        self.assertIn("Limit at peak hours only: disks.", text(1, 20, 0, 0, 0, 0, 0, 0))
+        self.assertIn("Main limit of the period: disks.", text(20, 20))
+
+    def test_service_started_again_in_the_same_hour(self):
+        n = self.now
+        r = self.m.Recorder(n)
+        self.run_for(r, [event("CPU_IOWAIT", n)], n, 20)
+        r.save(n + 100)                                                          # then a power failure
+        self.run_for(self.m.Recorder(n + 200), [], n + 200, 21)
+        data = self.m.gather(1, n + 300)
+        self.assertEqual([h["seconds"] for h in data["hours"]], [95])
+        self.assertEqual(data["events"][0]["guests"][0]["name"], "bbb3")
+        self.assertEqual(self.m.hours_of([{"begin": 0, "seconds": 100, "waited": {"io": 10}, "disks": {}}, {"begin": 0, "seconds": 300, "waited": {"io": 30}, "disks": {}}]),
+                         [{"begin": 0, "seconds": 400, "waited": {"io": 25.0}, "disks": {}}])
+
+    def test_elsewhere_than_on_proxmox(self):
+        n = self.now
+        self.m.SYSPERF.ROOT = self.path("nothing")
+        r = self.m.Recorder(n)
+        for i in range(3):
+            self.clock += 5
+            r.measure([self.m.event_of(event("LOAD", n))], n + i)
+            r.update([self.m.event_of(event("LOAD", n))], n + 10 + i)
+        r.finish(n + 40)
+        self.assertEqual(self.m.read_records(n - 60)[0][0]["type"], "LOAD")
+
+    def test_history_of_version_1_0(self):
+        """Events written before 1.1 have no guest: they are still shown."""
+        with open(os.path.join(self.m.STATE_DIR, time.strftime("events-%Y-%m.jsonl")), "w", encoding="utf-8") as f:
+            f.write(json.dumps(dict(self.m.event_of(event("LOAD", self.now, self.now + 60)), kind="event")) + "\n")
+        text = self.shown(self.now + 100)
+        self.assertIn("LOAD", text)
+        self.assertNotIn("meanwhile", text)
 
 
 class Program(EnvTest):

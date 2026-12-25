@@ -34,7 +34,9 @@ The thresholds are those of the configuration of Glances (`glances.conf`): the s
 - **Recorded: N % of the period**: the periods without a measure are named. "No event" is said only of what was recorded.
 - **CPU_IOWAIT**: by default, Glances writes CRITICAL as soon as one single processor waits for the disks, that is 100 divided by the number of processors (2.1 % with 48). Look at the total time, the maximum and the hours.
 - **MEM**: on a ZFS host, the ARC cache counts as used memory, although it is freed when needed. A WARNING without swap (MEMSWAP) is often normal.
-- **Main processes**: those that read or write the most (CPU_IOWAIT), or use the most memory or processor. Glances gives them for CRITICAL only. `kvm` is a VM: [host-perf-audit.py](18-host-perf-audit.md) says which one.
+- **Main processes**: those that read or write the most (CPU_IOWAIT), or use the most memory or processor. Glances gives them for CRITICAL only. `kvm` is a VM: the line "meanwhile" says which one.
+- **Meanwhile** (1.1, Proxmox host): the two containers or VMs that were the most active during the event, and the busiest disk. For a guest on ZFS, the reads served by the cache count too. An `rsync` run on the host belongs to no guest.
+- **What limits the server** (1.1): hour by hour, day and night, the part of the time when tasks waited for the disks, the processor or the memory (PSI of the kernel). It is the best measure of a bottleneck: it does not depend on the number of processors. Same limits as [host-perf-audit.py](18-host-perf-audit.md), which then gives the cause and the settings.
 
 Exit code: 0; 1 when the recording is stopped or absent; 2 for an error.
 

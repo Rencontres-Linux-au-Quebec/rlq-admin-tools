@@ -14,6 +14,8 @@
 #   * --record (the service of --install-service) leaves one Glances without a screen open and writes each event to /var/lib/glances-events. The thresholds
 #     are those of the configuration of Glances (glances.conf): the same events as on its screen.
 #   * Without an option: report of the last day: totals per type, busiest hours, main processes, then the events. collect-daily-to-send.sh takes it every day.
+#   * On a Proxmox host, each event also has the containers and VMs that were the most active meanwhile (kvm alone does not say which VM), and the busiest
+#     disk. Every hour: how long the tasks waited for the disks, the processor and the memory (PSI of the kernel): what limits the server, all day long.
 #   * The periods without a recording are always given: "no event" is never said of a period that was not measured.
 # Configuration (common rule): /etc/default/glances-events.conf THEN ~/.glances-events.conf (the last one wins; keys DAYS, INTERVAL, KEEP_DAYS, LANGUAGE,
 # THEME, VERBOSE); -c/--config: that file ALONE; the command line takes priority.
@@ -26,6 +28,7 @@
 #   --keep-days, --lang, --verbose, --report-err, --version, --changelog
 import argparse
 import ast
+import glob
 import importlib.util
 import json
 import os
@@ -39,7 +42,7 @@ import sys
 import threading
 import time
 
-__version__ = "1.0.20261224.174209"
+__version__ = "1.1.20261224.200440"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -53,6 +56,9 @@ SETTLE = 30                # seconds after its end before an event is written: G
 HEARTBEAT = 60             # seconds between two writes of current.json
 STALE = 240                # seconds: older, the recording is stopped
 MAX_LISTED = 100
+PVE_DIR = os.environ.get("PVE_TOOLS_PVE_DIR", "/etc/pve")
+KINDS = ("io", "cpu", "memory")                                                           # the resources of the PSI of the kernel
+LIMITS = {"io": (5.0, 15.0), "cpu": (10.0, 25.0), "memory": (2.0, 10.0)}          # % of the time: to watch, too much (same values as host-perf-audit.py)
 VERBOSE = False
 
 
@@ -75,6 +81,17 @@ def eprint(*args):
     print(*args, file=sys.stderr, flush=True)
 
 
+def load_module(name):
+    path = os.path.join(SCRIPT_DIR, "apps", name + ".py")
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+SYSPERF = load_module("_sysperf")
 TR = I18N.tr if I18N else (lambda text: text)
 SCHEMA_CONFIG = {"DAYS": ("days", int), "INTERVAL": ("interval", int), "KEEP_DAYS": ("keep_days", int), "VERBOSE": ("verbose", bool)}
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
@@ -107,6 +124,15 @@ def parse_line(line):
     except (ValueError, SyntaxError):
         return None
     return [e for e in (event_of(x) for x in data) if e] if isinstance(data, list) else None
+
+
+def kept(raw):
+    """An event of the files of this program: event_of() and what the machine did meanwhile."""
+    e = event_of(raw)
+    if e:
+        guests = [g for g in raw.get("guests") or [] if isinstance(g, dict) and {"id", "name", "kind", "value", "unit"} <= set(g) and isinstance(g["value"], (int, float))]
+        e.update({k: v for k, v in (("guests", guests), ("disk", raw.get("disk")), ("disk_busy", raw.get("disk_busy")), ("waited", raw.get("waited"))) if v not in (None, [])})
+    return e
 
 
 def event_of(raw):
@@ -145,8 +171,8 @@ def month_files():
 
 
 def read_records(since):
-    """(events, starts) written since then. A line cut by a power failure is skipped; an event written twice (opened again) counts once, the last one."""
-    events, starts = {}, []
+    """(events, starts, hours) written since then. A line cut by a power failure is skipped; an event written twice (opened again) counts once, the last one."""
+    events, starts, hours = {}, [], []
     first = time.strftime("events-%Y-%m.jsonl", time.localtime(since))
     for name in month_files():
         if name < first:
@@ -159,9 +185,11 @@ def read_records(since):
                         starts.append((float(r["after"]) if r.get("after") else None, float(r["time"])))
                     elif r["kind"] == "event" and r["end"] > since:
                         events[(r["type"], r["begin"])] = r
+                    elif r["kind"] == "hour" and r["begin"] + 3600 > since and r["seconds"] > 0 and isinstance(r["waited"], dict) and isinstance(r["disks"], dict):
+                        hours.append(r)
                 except (ValueError, KeyError, TypeError):
                     continue
-    return list(events.values()), starts
+    return list(events.values()), starts, hours
 
 
 def purge(keep_days, now):
@@ -175,14 +203,118 @@ def purge(keep_days, now):
             pass
 
 
+# ---------------------------------------------------------------------------------------------------------------- what the machine does meanwhile
+def guest_names():
+    """{number: (LXC or VM, name)} from /etc/pve; {} elsewhere."""
+    res = {}
+    for kind, folder, key in (("LXC", "lxc", "hostname"), ("VM", "qemu-server", "name")):
+        for path in glob.glob(os.path.join(PVE_DIR, folder, "*.conf")):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    m = re.search(rf"^{key}:\s*(\S+)", f.read().split("\n[", 1)[0], re.M)
+            except OSError:
+                continue
+            res[os.path.basename(path)[:-5]] = (kind, clean(m.group(1), 40) if m else "?")
+    return res
+
+
+def guest_counters():
+    """{number: {"cpu": seconds, "memory": bytes, "io": bytes}} of the running guests (cgroup v2). Disks: the counters of the ZFS datasets of the guest,
+    which its cgroup does not see, and those of the cgroup for the other storages."""
+    root, res = SYSPERF._p("/sys/fs/cgroup"), {}
+    def read(path):
+        try:
+            with open(path, encoding="ascii", errors="replace") as f:
+                return f.read()
+        except OSError:
+            return ""
+    for path in glob.glob(os.path.join(root, "lxc", "*")) + glob.glob(os.path.join(root, "qemu.slice", "*.scope")):
+        number = re.sub(r"\.scope$", "", os.path.basename(path))
+        if number.isdigit():
+            cpu, memory = re.search(r"usage_usec (\d+)", read(path + "/cpu.stat")), read(path + "/memory.current").strip()
+            res[number] = {"cpu": int(cpu.group(1)) / 1e6 if cpu else 0, "memory": int(memory) if memory.isdigit() else 0,
+                           "io": sum(int(v) for v in re.findall(r"\b[rw]bytes=(\d+)", read(path + "/io.stat")))}
+    if res:
+        for path in glob.glob(SYSPERF._p("/proc/spl/kstat/zfs/*/objset-0x*")):
+            text = read(path)
+            m = re.search(r"^dataset_name\s+\d+\s+\S*?(?:vm|subvol|base)-(\d+)-disk", text, re.M)
+            if m and m.group(1) in res:
+                res[m.group(1)]["io"] += sum(int(v) for v in re.findall(r"^(?:nread|nwritten)\s+\d+\s+(\d+)", text, re.M))
+    return res
+
+
+class Machine:
+    """The machine between two measures of Glances: guests, disks, waiting time. Small files of /proc and /sys only."""
+    def __init__(self):
+        self.last = self.guests = None
+        self.names, self.asked = {}, 0.0
+
+    def measure(self):
+        """{"seconds", "psi": {io, cpu, memory: %}, "disks": {name: % busy}, "guests": {number: {cpu: cores, memory: bytes, io: bytes per second}}} since the last
+        call; None the first time, or after a pause (clock, suspended machine)."""
+        if SYSPERF is None:
+            return None
+        now, guests = SYSPERF.snapshot(cgroup=False, net=False, arc=False), guest_counters()
+        last, before, self.last, self.guests = self.last, self.guests, now, guests
+        if last is None or not 0.5 <= now["t"] - last["t"] <= STALE:
+            return None
+        rates = SYSPERF.rates(last, now)
+        active = {}
+        for number, c in guests.items():
+            b = before.get(number)
+            if b:
+                active[number] = {"cpu": max(0.0, c["cpu"] - b["cpu"]) / rates["dt"], "io": max(0, c["io"] - b["io"]) / rates["dt"], "memory": c["memory"]}
+        # zdN, dm-N and mdN are made of the real disks: counted once
+        return {"seconds": rates["dt"], "psi": {k: v.get("some", 0.0) for k, v in rates["psi"].items()}, "guests": active,
+                "disks": {d: v["util"] for d, v in rates["disks"].items() if not re.match(r"(zd|dm-|md)\d", d)}}
+
+    def name(self, number):
+        if number not in self.names and time.time() - self.asked > 60:
+            self.names, self.asked = guest_names(), time.time()
+        return self.names.get(number, ("?", "?"))
+
+
+class Meanwhile:
+    """What the machine did during one event."""
+    def __init__(self):
+        self.seconds, self.wait, self.disks, self.guests = 0.0, 0.0, {}, {}
+
+    def add(self, m, resource):
+        self.seconds += m["seconds"]
+        self.wait += m["psi"].get(resource, 0.0) * m["seconds"]
+        for d, v in m["disks"].items():
+            self.disks[d] = self.disks.get(d, 0.0) + v * m["seconds"]
+        for g, v in m["guests"].items():
+            self.guests[g] = self.guests.get(g, 0.0) + v[resource] * m["seconds"]
+
+    def result(self, resource, machine):
+        """Fields of the event. Guests: two at most, when they count: 1 MB/s, a tenth of a processor, 1 GB."""
+        if self.seconds <= 0:
+            return {}
+        scale, unit, least = {"io": (1e6, "MB/s", 1.0), "cpu": (1.0, "cores", 0.1), "memory": (1e9, "GB", 1.0)}[resource]
+        ranked = sorted(((v / self.seconds / scale, g) for g, v in self.guests.items()), reverse=True)[:2]
+        res = {"guests": [dict(zip(("kind", "name"), machine.name(g)), id=g, value=round(v, 1), unit=unit) for v, g in ranked if v >= least], "waited": round(self.wait / self.seconds, 1)}
+        if resource == "io" and self.disks:
+            disk = max(self.disks, key=lambda d: self.disks[d])
+            res.update(disk=disk, disk_busy=round(self.disks[disk] / self.seconds, 1))
+        return res
+
+
+def resource_of(kind):
+    """io, cpu or memory: the resource that an event of Glances is about."""
+    return "io" if kind.startswith(("CPU_IOWAIT", "FS", "DISKIO")) else "memory" if kind.startswith("MEM") else "cpu"
+
+
 class Recorder:
     """Follows the list that Glances shows, and writes each event once it is over. The list holds ten events: a long one can leave it while it lasts."""
     def __init__(self, now):
-        self.started, self.open, self.done = now, {}, {}
+        self.started, self.open, self.done, self.machine, self.meanwhile, self.hour = now, {}, {}, Machine(), {}, None
         previous = read_current()
         for e in previous.get("open") or []:                  # power failure or kill: what was going on is not lost
-            if isinstance(e, dict) and event_of(e):
-                self.write(dict(event_of(e), end=int(e.get("end") or previous["time"]), cut=True), now)
+            if isinstance(e, dict) and kept(e):
+                self.write(dict(kept(e), end=int(e.get("end") or previous["time"]), cut=True), now)
+        if isinstance(previous.get("hour"), dict):
+            self.append(dict(previous["hour"], kind="hour"), now)
         self.append({"kind": "start", "time": int(now), "after": int(previous["time"]) if previous else None}, now)
         self.save(now)
 
@@ -191,12 +323,48 @@ class Recorder:
         with open(os.path.join(STATE_DIR, time.strftime("events-%Y-%m.jsonl", time.localtime(now))), "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
+    def complete(self, event):
+        m = self.meanwhile.get((event["type"], event["begin"]))
+        return dict(event, **m.result(resource_of(event["type"]), self.machine)) if m else dict(event)
+
     def write(self, event, now):
         if event["end"] - event["begin"] >= SHORTEST:
-            self.append(dict(kind="event", **event), now)
+            self.append(dict(kind="event", **self.complete(event)), now)
 
     def save(self, now):
-        write_atomic(os.path.join(STATE_DIR, "current.json"), {"time": int(now), "started": int(self.started), "open": [dict(e) for e in self.open.values()]})
+        write_atomic(os.path.join(STATE_DIR, "current.json"), {"time": int(now), "started": int(self.started), "open": [self.complete(e) for e in self.open.values()],
+                                                               "hour": self.hour_record()})
+
+    def hour_record(self):
+        """Waiting time and disks of the hour that goes on: means in %; None without a measure."""
+        h = self.hour
+        if not h or h["seconds"] < 1:
+            return None
+        return {"begin": h["begin"], "seconds": round(h["seconds"]), "waited": {k: round(v / h["seconds"], 2) for k, v in h["psi"].items()},
+                "disks": {d: round(v / h["seconds"], 1) for d, v in h["disks"].items()}}
+
+    def close_hour(self, now):
+        record = self.hour_record()
+        if record:
+            self.append(dict(record, kind="hour"), now)
+        self.hour = None
+
+    def measure(self, events, now):
+        """Adds what the machine did since the last measure to the hour, and to the events that go on."""
+        m = self.machine.measure()
+        if m is None:
+            return
+        begin = int(now) - int(now) % 3600
+        if self.hour and self.hour["begin"] != begin:
+            self.close_hour(now)
+        self.hour = self.hour or {"begin": begin, "seconds": 0.0, "psi": {}, "disks": {}}
+        self.hour["seconds"] += m["seconds"]
+        for part, values in (("psi", m["psi"]), ("disks", m["disks"])):
+            for k, v in values.items():
+                self.hour[part][k] = self.hour[part].get(k, 0.0) + v * m["seconds"]
+        for e in events:
+            if not e["end"]:
+                self.meanwhile.setdefault((e["type"], e["begin"]), Meanwhile()).add(m, resource_of(e["type"]))
 
     def update(self, events, now):
         seen = set()
@@ -216,12 +384,14 @@ class Recorder:
             last = e.pop("seen")
             self.write(e if e["end"] else dict(e, end=last, cut=True), now)
         self.done = {k: v for k, v in self.done.items() if k in seen}
+        self.meanwhile = {k: v for k, v in self.meanwhile.items() if k in seen}
 
     def finish(self, now):
         for e in self.open.values():
             e.pop("seen", None)
             self.write(e if e["end"] else dict(e, end=int(now), cut=True), now)
         self.open = {}
+        self.close_hour(now)
         self.save(now)
 
 
@@ -246,6 +416,8 @@ def record(args):
             lines.put(line)
         lines.put(None)
     threading.Thread(target=read, daemon=True).start()
+    if SYSPERF is None:
+        eprint(TR("WARNING: apps/_sysperf.py is missing: events without their guests, and no waiting time"))
     print(TR("Recording of the events of Glances every {n} seconds in {folder}").format(n=args.interval, folder=STATE_DIR), flush=True)
     saved, day, silence = time.time(), time.localtime().tm_yday, max(120, 10 * args.interval)
     try:
@@ -261,6 +433,7 @@ def record(args):
             events, now, before = parse_line(line), time.time(), set(recorder.open)
             if events is None:
                 continue
+            recorder.measure(events, now)
             recorder.update(events, now)
             if now - saved >= HEARTBEAT or set(recorder.open) != before:
                 recorder.save(now)
@@ -285,6 +458,8 @@ def merged(events):
         p = last.get(e["type"])
         if p and p.get("cut") and e["begin"] - p["end"] <= SETTLE:
             a, b = max(1, p["end"] - p["begin"]), max(1, e["end"] - e["begin"])
+            if b > a:
+                p.update({k: e[k] for k in ("guests", "disk", "disk_busy", "waited") if k in e})
             p.update(avg=round((p["avg"] * a + e["avg"] * b) / (a + b), 1), min=min(p["min"], e["min"]), max=max(p["max"], e["max"]), end=max(p["end"], e["end"]),
                      cut=e.get("cut", False), ongoing=e.get("ongoing", False), top=e["top"] or p["top"], state="CRITICAL" if "CRITICAL" in (p["state"], e["state"]) else e["state"])
             continue
@@ -309,25 +484,52 @@ def gaps_of(starts, current, since, now):
 def gather(days, now):
     since = now - days * 86400
     current = read_current()
-    events, starts = read_records(since)
+    events, starts, hours = read_records(since)
+    if isinstance(current.get("hour"), dict):
+        hours.append(current["hour"])
     known = {(e["type"], e["begin"]) for e in events}
     running = bool(current) and now - current["time"] <= STALE
     for raw in current.get("open") or []:
-        e = event_of(raw) if isinstance(raw, dict) else None
+        e = kept(raw) if isinstance(raw, dict) else None
         if e and (e["type"], e["begin"]) not in known:
             events.append(dict(e, end=e["end"] or int(now if running else current["time"]), ongoing=running and not e["end"]))
     gaps = gaps_of(starts, current, since, now)
     missing = sum(b - a for a, b in gaps)
     return {"host": socket.gethostname().split(".")[0], "since": int(since), "until": int(now), "running": running, "installed": os.path.exists(os.path.join(SYSTEMD_DIR, UNIT)),
             "recorded_percent": max(0.0, round(100 * (1 - missing / (now - since)), 1)), "gaps": [[int(a), int(b)] for a, b in gaps], "processors": os.cpu_count() or 1,
-            "events": [e for e in merged(events) if e["end"] > since]}
+            "events": [e for e in merged(events) if e["end"] > since], "hours": hours_of(hours)}
+
+
+def hours_of(records):
+    """One record per hour (two when the service was started again meanwhile: weighted mean), oldest first."""
+    res = {}
+    for r in records:
+        h = res.setdefault(r["begin"], {"begin": r["begin"], "seconds": 0, "waited": {}, "disks": {}})
+        total = h["seconds"] + r["seconds"]
+        for part in ("waited", "disks"):
+            h[part] = {k: round((h[part].get(k, 0) * h["seconds"] + r[part].get(k, 0) * r["seconds"]) / total, 2) for k in set(h[part]) | set(r[part])}
+        h["seconds"] = total
+    return [res[k] for k in sorted(res)]
+
+
+def bottleneck(hours):
+    """[(resource, mean %, worst hour %, its beginning)] and, for the disks, [(disk, mean %, worst %, its beginning)]: the largest first. An hour of less than 5 minutes
+    says too little to be the worst one."""
+    total = sum(h["seconds"] for h in hours)
+    def table(part, names):
+        rows = []
+        for n in names:
+            worst = max((h for h in hours if h["seconds"] >= 300), key=lambda h: h[part].get(n, 0), default=hours[-1])
+            rows.append((n, sum(h[part].get(n, 0) * h["seconds"] for h in hours) / total, worst[part].get(n, 0), worst["begin"]))
+        return sorted(rows, key=lambda x: -x[1])
+    return table("waited", [k for k in KINDS if any(k in h["waited"] for h in hours)]), table("disks", sorted({d for h in hours for d in h["disks"]}))
 
 
 def summary(events, since):
     """Per type: figures of the period, longest total first."""
     res = {}
     for e in events:
-        r = res.setdefault(e["type"], {"type": e["type"], "critical": 0, "n": 0, "total": 0, "longest": 0, "max": 0.0, "sum": 0.0, "top": {}, "hours": {}})
+        r = res.setdefault(e["type"], {"type": e["type"], "critical": 0, "n": 0, "total": 0, "longest": 0, "max": 0.0, "sum": 0.0, "top": {}, "hours": {}, "guests": {}})
         begin = max(e["begin"], since)
         length = max(1, e["end"] - begin)
         r["n"] += 1
@@ -338,6 +540,9 @@ def summary(events, since):
         r["sum"] += e["avg"] * length
         for p in dict.fromkeys(re.sub(r"[-_/:]\d+(:\d+)?$", "", p) or p for p in e["top"]):  # zvol_tq-0 and zvol_tq-3 are the same worker
             r["top"][p] = r["top"].get(p, 0) + length
+        for g in e.get("guests", [])[:1]:
+            name = f"{g['kind']} {g['id']} {g['name']}"
+            r["guests"][name] = r["guests"].get(name, 0) + length
         at = begin
         while at < e["end"]:
             step = min(e["end"], at - at % 3600 + 3600)
@@ -356,6 +561,35 @@ def moment(t):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
 
 
+def report_bottleneck(hours):
+    waits, disks = bottleneck(hours)
+    if not waits:
+        return
+    names = {"io": TR("disks"), "cpu": TR("processor"), "memory": TR("memory")}
+    hour = lambda t: time.strftime("%Y-%m-%d %Hh", time.localtime(t))
+    out("\n" + color("1", TR("What limits the server: part of the time when tasks waited")))
+    width = max(len(names[k]) for k, *_rest in waits)
+    for k, mean, worst, begin in waits:
+        code = "31" if mean >= LIMITS[k][1] else "33" if mean >= LIMITS[k][0] or worst >= LIMITS[k][1] else "32"
+        out(f"  {names[k]:<{width}}  " + color(code, TR("{mean} % on average, {worst} % in the worst hour ({hour})").format(mean=f"{mean:5.1f}", worst=f"{worst:5.1f}", hour=hour(begin))))
+    if disks:
+        out("  " + TR("busiest disks: {list}").format(list=", ".join(
+            TR("{disk} {mean} % ({worst} % on {hour})").format(disk=d, mean=f"{m:.0f}", worst=f"{w:.0f}", hour=hour(b)) for d, m, w, b in disks[:3])))
+    k, mean, worst, begin = max(waits, key=lambda x: x[1] / LIMITS[x[0]][1])
+    if mean >= LIMITS[k][0]:
+        text = TR("Main limit of the period: {name}.").format(name=names[k])
+    elif worst >= LIMITS[k][1]:
+        text = TR("Limit at peak hours only: {name}.").format(name=names[k])
+    else:
+        text = TR("No resource limited the server during the period.")
+    out("  " + color("1", text) + ("" if mean < LIMITS[k][0] and worst < LIMITS[k][1] else " " + TR("The cause and the settings: host-perf-audit.py --duration 1h, at that hour.")))
+
+
+def guests_text(e):
+    units = {"MB/s": TR("MB/s"), "GB": TR("GB"), "cores": TR("cores")}
+    return ", ".join(f"{g['kind']} {clean(g['id'], 12)} {clean(g['name'], 40)} ({g['value']:g} {units.get(g['unit'], '')})" for g in e.get("guests", []))
+
+
 def report(data):
     out(color("1", TR("EVENTS OF GLANCES on {host}, from {a} to {b}").format(host=data["host"], a=moment(data["since"]), b=moment(data["until"]))))
     if not data["running"]:
@@ -364,6 +598,8 @@ def report(data):
     out(TR("Recorded: {n} % of the period").format(n=f"{data['recorded_percent']:g}"))
     for a, b in data["gaps"][-10:]:
         out("  " + TR("not recorded: {a} to {b} ({t})").format(a=moment(a), b=moment(b), t=length(b - a)))
+    if data["hours"]:
+        report_bottleneck(data["hours"])
     events = data["events"]
     if not events:
         if data["recorded_percent"] > 0:
@@ -383,6 +619,9 @@ def report(data):
         out("  " + line(c))
         hours = sorted(r["hours"].items(), key=lambda x: -x[1])[:4]
         out("      " + TR("busiest hours: {list}").format(list=", ".join(f"{h:02d}h ({length(t)})" for h, t in hours)))
+        if r["guests"]:
+            top = sorted(r["guests"].items(), key=lambda x: -x[1])[:3]
+            out("      " + TR("most active guest: {list}").format(list=", ".join(f"{clean(g)} ({length(t)})" for g, t in top)))
     if any(e["type"] == "CPU_IOWAIT" for e in events):
         out("  " + TR("CPU_IOWAIT: unless glances.conf says otherwise, CRITICAL starts at {n} % here: one processor out of {c} waiting for the disks. "
                       "The total time and the maximum say more than the word CRITICAL.").format(n=f"{100 / data['processors']:.1f}", c=data["processors"]))
@@ -391,6 +630,11 @@ def report(data):
         state = color("31" if e["state"] == "CRITICAL" else "33", e["state"].ljust(8))
         time_text = TR("ongoing") if e.get("ongoing") else length(e["end"] - e["begin"])
         out(f"  {moment(e['begin'])}  {time_text:>9}  {state}  {e['type']:<{widths[0]}}  min {e['min']:.1f}  " + TR("mean") + f" {e['avg']:.1f}  max {e['max']:.1f}  {', '.join(e['top'])}".rstrip())
+        more = guests_text(e)
+        if e.get("disk"):
+            more += ("; " if more else "") + TR("disk {disk} busy {n} %").format(disk=clean(e["disk"], 20), n=f"{e['disk_busy']:.0f}")
+        if more:
+            out(" " * 23 + TR("meanwhile: {text}").format(text=more))
     if len(events) > MAX_LISTED:
         out("  " + TR("... and {n} more (--json: every event)").format(n=len(events) - MAX_LISTED))
 
