@@ -12,6 +12,7 @@
 #DISABLE_SERVICES=              # services to stop and disable with --update, separated by spaces (e.g. rpcbind when nothing uses NFS); option --disable-services NAMES
 #FAIL2BAN=yes                   # LXC container: fail2ban installed and started (--update), jails loaded, banned addresses really in the firewall
 #FIREWALL=yes                   # LXC container: its own firewall; --update applies it when nothing filters (YunoHost: yunohost firewall reload; otherwise iptables: SSH, 80, 443, policy DROP)
+#GLANCES_EVENTS=yes             # Proxmox host with Glances: --update records its events (glances-events.py) and stops the service glances of Debian, which records nothing
 #LANGUAGE=auto                  # en, fr or auto (auto: LC_ALL, then LC_MESSAGES, then LANG); --lang
 #NOTIFY=yes                     # daily summary by e-mail (system-hardening-notify.timer, mail settings of nginx-tools-mail.conf)
 #NOTIFY_ALWAYS=no               # yes: send the summary every day, even when there is nothing to report

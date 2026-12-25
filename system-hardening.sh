@@ -25,6 +25,8 @@
 #   8. fail2ban (1.9), in a container: installed, started, jails loaded, and every banned address really in the firewall.
 #   9. Services that listen on the network (1.24): list of them; rpcbind without NFS, and PCP (dstat) open to the network, are
 #      reported. --update proposes to stop them / to limit PCP to this machine (--disable-services, --pcp-local); --rollback undoes it.
+#  12. Glances on a Proxmox host (1.32, GLANCES_EVENTS=yes): its events recorded all the time (glances-events.py), and the service glances of
+#      Debian, which records nothing, stopped; --rollback undoes both.
 #
 # NO DANGER BY DEFAULT: without --update, it ONLY checks and changes nothing. --update installs the packages and writes ONLY files
 # of its own (52rlq-unattended-upgrades, 60-rlq-hardening.rules, 99_rlq_exclusions, system-hardening-notify.*), plus ONE line of
@@ -70,7 +72,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, AIDE_REBASE_AFTER_UPDATE, DISABLE_SERVICES, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, AIDE_REBASE_AFTER_UPDATE, DISABLE_SERVICES, GLANCES_EVENTS, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -80,7 +82,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.31.20261224.145227"
+readonly SCRIPT_VERSION="1.32.20261224.190826"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -257,7 +259,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -265,10 +267,10 @@ usage() {
 # load_settings: values of the configuration file(s), defaults otherwise (the command line has priority, read afterwards).
 load_settings() {
     VERBOSE=0; yes_value "${CFG[VERBOSE]:-no}" && VERBOSE=1
-    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0; DO_TAILSCALE_LIST=1; AIDE_REBASE=1
+    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0; DO_TAILSCALE_LIST=1; AIDE_REBASE=1; DO_GLANCES=1
     local key var
     for key in UNATTENDED_UPGRADES:DO_UU AUDITD:DO_AUDIT AIDE:DO_AIDE AIDE_REBASE_AFTER_UPDATE:AIDE_REBASE NOTIFY:DO_NOTIFY_TIMER AUTOMATIC_REBOOT:AUTO_REBOOT \
-               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN PCP_LOCAL:PCP_LOCAL TAILSCALE_WHITE_LIST:DO_TAILSCALE_LIST; do
+               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN GLANCES_EVENTS:DO_GLANCES PCP_LOCAL:PCP_LOCAL TAILSCALE_WHITE_LIST:DO_TAILSCALE_LIST; do
         var="${key#*:}"; key="${key%%:*}"
         [[ -n "${CFG[$key]:-}" ]] || continue
         if yes_value "${CFG[$key]}"; then printf -v "$var" '%s' 1
@@ -1306,6 +1308,7 @@ rollback() {
     if (( ROLLBACK_COLLECT == 1 )); then removed=1; fi
     if fw_rollback; then removed=1; fi
     if services_rollback; then removed=1; fi
+    if glances_rollback; then removed=1; fi
     if vpn_list_rollback; then removed=1; fi
     for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$AIDE_DROPIN" "$AIDE_REFRESH_CRON" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
         if [[ -f "$f" ]]; then rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; removed=1; fi
@@ -2785,6 +2788,78 @@ services_rollback() {
     return "$changed"
 }
 
+# ------------------------------------------------------------------------------------------------------------------------
+# 12. Glances on a Proxmox host (1.32). Glances keeps its events (disk waits, memory...) in the memory of one session, and the service of Debian
+# (glances -s, 127.0.0.1) measures only when a client asks: nothing is left in the morning about the night. glances-events.py records them, for the
+# daily report of collect-daily-to-send.sh; the service of Debian is then useless.
+#   Never installed here: Glances itself (not present: nothing to do). A glances.service changed by the administrator (web server, network) stays.
+# ------------------------------------------------------------------------------------------------------------------------
+GLANCES_TOOL="$SCRIPT_DIR/glances-events.py"
+GLANCES_UNIT="$SYSTEMD_DIR/glances-events.service"
+GLANCES_MARK="$STATE_DIR/glances-events-installed"      # recording installed by this program: --rollback removes it
+
+glances_concerned() {
+    [[ "$MACHINE" == proxmox ]] || return 1
+    title "12. $(t "Glances : événements enregistrés" "Glances: events recorded")"
+    if (( DO_GLANCES == 0 )); then skip "GLANCES_EVENTS=no"; return 1; fi
+    if ! have glances; then info "$(t "Glances n'est pas installé : rien à faire" "Glances is not installed: nothing to do")"; return 1; fi
+    if [[ ! -r "$GLANCES_TOOL" ]] || ! have python3 || ! have systemctl || ! systemd_running; then
+        warn "$(t "glances-events.py, python3 ou systemd absent : rien n'est enregistré" "glances-events.py, python3 or systemd missing: nothing is recorded")"; return 1
+    fi
+}
+glances_recording() { [[ -f "$GLANCES_UNIT" ]] && systemctl is-active --quiet glances-events.service 2>/dev/null; }
+# glances_server: state of the service glances of the distribution: off, idle (local server that nobody needs) or custom (changed by the administrator).
+glances_server() {
+    local start
+    if ! systemctl cat glances.service >/dev/null 2>&1; then echo off; return 0; fi
+    if ! systemctl is-active --quiet glances.service 2>/dev/null && ! systemctl is-enabled --quiet glances.service 2>/dev/null; then echo off; return 0; fi
+    start="$(systemctl cat glances.service 2>/dev/null | sed -n 's/^ExecStart=[[:space:]]*//p' | sed '/^$/d' | tail -n 1 || true)"
+    if [[ "$start" =~ ^[^[:space:]]*glances[[:space:]]+-s[[:space:]]+-B[[:space:]]+(127\.0\.0\.1|localhost)[[:space:]]*$ ]]; then echo idle; else echo custom; fi
+}
+glances_custom() { info "$(t "glances.service a été modifié (serveur web, réseau...) : laissé en marche" "glances.service was changed (web server, network...): left running")"; }
+
+glances_check() {
+    glances_concerned || return 0
+    if glances_recording; then pass "$(t "événements de Glances enregistrés (glances-events)" "events of Glances recorded (glances-events)")"
+    else warn "$(t "les événements de Glances ne sont pas enregistrés : system-hardening.sh --update" "the events of Glances are not recorded: system-hardening.sh --update")"; fi
+    case "$(glances_server)" in
+        idle) warn "$(t "le service glances de Debian tourne sans rien enregistrer : system-hardening.sh --update l'arrête" "the service glances of Debian runs and records nothing: system-hardening.sh --update stops it")" ;;
+        custom) glances_custom ;;
+    esac
+}
+
+# The recording is started again at each --update: after an update of the suite, the running one is the old program.
+glances_apply() {
+    local out rc=0 new=0
+    glances_concerned || return 0
+    [[ -e "$GLANCES_UNIT" ]] || new=1
+    if (( new == 0 )) && grep -q '^ExecStart=.* -c ' "$GLANCES_UNIT"; then      # its own configuration file: the unit is kept
+        out="$(run systemctl enable glances-events.service 2>&1 && run systemctl restart glances-events.service 2>&1)" || rc=$?
+    else
+        out="$(run python3 "$GLANCES_TOOL" --install-service --lang "$UI_LANG" </dev/null 2>&1)" || rc=$?
+    fi
+    if (( new == 1 )) && [[ -e "$GLANCES_UNIT" ]]; then mkdir -p "$STATE_DIR"; : > "$GLANCES_MARK"; fi
+    if (( rc != 0 )) || ! glances_recording; then
+        fail "$(t "enregistrement non démarré, le service glances n'est pas touché : systemctl status glances-events" "recording not started, the service glances is not touched: systemctl status glances-events")"
+        if [[ -n "$out" ]]; then tail -n 3 <<<"$out" | sed 's/^/    /'; fi
+        return 0
+    fi
+    pass "$(t "événements de Glances enregistrés (glances-events) ; rapport : glances-events.py" "events of Glances recorded (glances-events); report: glances-events.py")"
+    case "$(glances_server)" in
+        idle) service_disable glances; info "$(t "la commande glances fonctionne comme avant" "the command glances works as before")" ;;
+        custom) glances_custom ;;
+    esac
+}
+
+# glances_rollback: the recording removed when this program installed it (its history stays); the service glances is in DISABLED_LIST (services_rollback).
+glances_rollback() {
+    [[ -e "$GLANCES_MARK" ]] || return 1
+    if [[ -r "$GLANCES_TOOL" ]] && have python3 && run python3 "$GLANCES_TOOL" --uninstall-service --lang "$UI_LANG" </dev/null >/dev/null 2>&1; then
+        rm -f -- "$GLANCES_MARK"; pass "$(t "service retiré :" "service removed:") glances-events"
+    else warn "$(t "service non retiré :" "service not removed:") glances-events"; fi
+    return 0
+}
+
 # 1.31: --update leaves its trace (version, date, result, fingerprint of the settings): app-log-live.py shows UPD-SYS until it is run again after a change.
 update_trace() {   # update_trace start|end [FAILURES]
     [[ -r "$SCRIPT_DIR/apps/_updates.py" ]] && command -v python3 >/dev/null 2>&1 || return 0
@@ -2795,13 +2870,13 @@ case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
         update_trace start
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply
         update_trace end "$N_FAIL" ;;
     rollback) rollback ;;
     integrity-refresh) aide_refresh ;;
     integrity-report) aide_report; if (( N_FAIL > 0 )); then exit 1; fi; exit 0 ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check; glances_check ;;
 esac
 
 echo
