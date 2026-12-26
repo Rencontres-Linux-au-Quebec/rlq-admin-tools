@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.203.20261225.232859"
+readonly SCRIPT_VERSION="2.204.20261225.233807"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1277,6 +1277,45 @@ note_gate_refusal() {
     mkdir -p "$(dirname "$GATE_REFUSALS_LOG")" 2>/dev/null || return 0
     printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$(nettoyer_texte "$demandeur")" "$1" "$(nettoyer_texte "$2")" \
         >> "$GATE_REFUSALS_LOG" 2>/dev/null || true
+}
+
+# 2.204: an address refused by the gate and still active was banned, investigated, refused and lifted again and again (118.194.251.101: 7 times in
+# 3 minutes on 2026-12-23). Its last refusal is kept GATE_REPEAT_S seconds, with what the logs held at that time.
+GATE_REPEAT_S="${NGINX_TOOLS_GATE_REPEAT_S:-600}"
+GATE_RECENT_DIR="$(dirname "$BAN_LOG")/gate-recent"
+GATE_REPEAT_CODE=76          # exit code read by the action nginx-gate-ban (nginx-hardening.sh): the address leaves the jail later
+GATE_SIGNS=""
+# gate_signs IP: "PROBES CATCHALL SITE SQLI": its lines in the active logs of nginx (archives left out: a fraction of a second).
+gate_signs() {
+    local ipre site
+    ipre="^$(printf '%s' "$1" | sed 's/[.]/\\./g') "
+    site=$(find /var/log/nginx -maxdepth 1 -type f -name '*access.log' ! -name '*catchall*' -exec grep -hE -- "$ipre" {} + 2>/dev/null) || true
+    printf '%s %s %s %s\n' "$(cat /var/log/nginx/blocked-probes.log 2>/dev/null | grep -cE -- "$ipre" || true)" \
+        "$(find /var/log/nginx -maxdepth 1 -type f -name '*catchall*.log' -exec cat {} + 2>/dev/null | grep -cE -- "$ipre" || true)" \
+        "$(printf '%s' "$site" | grep -c . || true)" "$(printf '%s' "$site" | grep -Eic -- "$SQLI_RE" || true)"
+}
+# gate_remember IP: keeps this refusal, with the signs read BEFORE the investigation (the requests received meanwhile count as new).
+gate_remember() {
+    [[ -n "$GATE_JAIL" && -n "$GATE_SIGNS" ]] || return 0
+    mkdir -p "$GATE_RECENT_DIR" 2>/dev/null || return 0
+    find "$GATE_RECENT_DIR" -maxdepth 1 -type f -mmin +60 -delete 2>/dev/null || true
+    printf '%s %s\n' "$(date +%s)" "$GATE_SIGNS" > "$GATE_RECENT_DIR/$1" 2>/dev/null || true
+}
+# gate_same_refusal IP: 0 when IP was refused less than GATE_REPEAT_S seconds ago and shows nothing new since: no log where its requests doubled,
+# no new SQL injection. A kind of request seen for the first time counts as doubled. Sets GATE_AGE (seconds since that refusal).
+gate_same_refusal() {
+    local -a avant=() ici=()
+    local i
+    [[ "$GATE_REPEAT_S" =~ ^[0-9]+$ && -r "$GATE_RECENT_DIR/$1" ]] || return 1
+    read -r -a avant < "$GATE_RECENT_DIR/$1" || return 1
+    read -r -a ici <<< "$GATE_SIGNS"
+    [[ "${avant[*]} ${ici[*]}" =~ ^[0-9]+(\ [0-9]+){8}$ ]] || return 1
+    GATE_AGE=$(( $(date +%s) - avant[0] ))
+    (( GATE_AGE >= 0 && GATE_AGE < GATE_REPEAT_S )) || return 1
+    for i in 0 1 2; do
+        if (( ici[i] > avant[i+1] && ici[i] >= 2 * avant[i+1] )) || (( ici[i] < avant[i+1] )); then return 1; fi      # fewer lines: log rotated
+    done
+    (( ici[3] <= avant[4] ))
 }
 
 # --- Expiry of manual bans (2.73) ----------------------------------------------------------------------------------------------------------
@@ -2398,6 +2437,14 @@ if [[ -n "$BAN_IP" ]]; then
         PREUVES_VERDICT="justifie"; BAN_OVERRIDE=0
         echo "Preuve établie sur ${SHARED_EVIDENCE%%:*} : score $partage_score/7 (aucune enquête ici : cette adresse peut être inconnue de ce serveur)."
     else
+    if [[ -n "$GATE_JAIL" ]]; then      # 2.204
+        GATE_SIGNS=$(gate_signs "$BAN_IP")
+        if gate_same_refusal "$BAN_IP"; then
+            echo "Refusé : $BAN_IP a déjà été refusée il y a $GATE_AGE s, sans signe nouveau depuis (enquête non refaite)." >&2
+            note_gate_refusal "$BAN_IP" "déjà refusée il y a $GATE_AGE s, sans signe nouveau : enquête non refaite"
+            exit "$GATE_REPEAT_CODE"
+        fi
+    fi
     echo
     # Preuves de TOUTES les sources avant la confirmation (demande interactive seulement : avec --yes, l'appel vient
     # of a question that already presented the IPs - and the DNS queries would slow down a group ban).
@@ -2498,6 +2545,7 @@ if [[ -n "$BAN_IP" ]]; then
             echo "Refusé : une exception exige un terminal (taper BANNIR à la main)." >&2
             if [[ -n "$BAN_CDN" ]]; then note_gate_refusal "$BAN_IP" "adresse d'un CDN ($BAN_CDN) : plusieurs visiteurs derrière elle ; enquête : ${score_enq:-score inconnu}"
             else note_gate_refusal "$BAN_IP" "score de l'enquête sous $BAN_THRESHOLD/7 (preuves : ${PREUVES_VERDICT:-inconnu})"; fi
+            gate_remember "$BAN_IP"
             exit 1
         fi
         echo "Exception demandée (justification : $BAN_REASON). Tapez exactement BANNIR en majuscules pour bannir malgré tout."

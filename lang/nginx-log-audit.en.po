@@ -4421,3 +4421,18 @@ msgstr "address of a CDN ("
 
 msgid ") : plusieurs visiteurs derrière elle ; enquête : "
 msgstr "): many visitors behind it; investigation: "
+
+msgid "Refusé : "
+msgstr "Refused: "
+
+msgid " a déjà été refusée il y a "
+msgstr " was already refused "
+
+msgid " s, sans signe nouveau depuis (enquête non refaite)."
+msgstr " s ago, nothing new since (no new investigation)."
+
+msgid "déjà refusée il y a "
+msgstr "already refused "
+
+msgid " s, sans signe nouveau : enquête non refaite"
+msgstr " s ago, nothing new: no new investigation"

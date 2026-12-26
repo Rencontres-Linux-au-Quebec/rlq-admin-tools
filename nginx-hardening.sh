@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.184.20261224.145227"
+readonly SCRIPT_VERSION="2.185.20261225.233807"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1736,7 +1736,9 @@ action_nginx_gate_ban() {
     # 2.168: when the gate does not block (refusal, timeout, error), fail2ban must not keep the address in its jail list: fail2ban records the
     # ban before its action runs and keeps it when the action fails. The removal runs in the background, 5 s later, so that the action
     # returns at once and fail2ban is not asked to unban while it still runs the action.
-    ban="actionban = HOME=\"$maison\" NGINX_TOOLS_LOCK_WAIT=150 \"$gate\" --ban <ip> --yes --no-prompt --ban-days 1 --reason \"fail2ban <name>\" || { (sleep 5 && fail2ban-client set <name> unbanip <ip>) >/dev/null 2>&1 & }"
+    # 2.185: code 76 = refused a moment ago, nothing new since (nginx-log-audit.sh 2.204): removed 120 s later, so that the address is not
+    # announced as banned at each of its requests. A request during these 2 minutes is still logged, and counted at the next investigation.
+    ban="actionban = HOME=\"$maison\" NGINX_TOOLS_LOCK_WAIT=150 \"$gate\" --ban <ip> --yes --no-prompt --ban-days 1 --reason \"fail2ban <name>\" || { [ \$? -eq 76 ] && d=120 || d=5; (sleep \$d && fail2ban-client set <name> unbanip <ip>) >/dev/null 2>&1 & }"
     mode="bannissement après la porte de nginx-log-audit.sh, consigné dans le journal des bannissements (--ban-history)"
     cat <<EOF
 # Action fail2ban : un bannissement passe par la porte de nginx-log-audit.sh (score >= 3, liste blanche, CDN).

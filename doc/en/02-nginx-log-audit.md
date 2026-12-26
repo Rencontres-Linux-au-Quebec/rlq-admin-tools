@@ -26,6 +26,9 @@ Since 2.203, a **CDN node** is never banned automatically, whatever its score: p
 reverse name of a CDN. Many visitors share it. The refusal is written in `gate-refusals.tsv`. A person can decide otherwise: `--ban IP --reason TEXT`, then
 type BANNIR. Exceptions: an address seen by the catch-all sensor only, and the rented servers of Akamai (Linode), which are not CDN nodes.
 
+Since 2.204, an address refused less than 10 minutes ago is not investigated again while its requests have not doubled and no SQL injection appeared.
+This refusal is recorded too, and the address leaves the jail after 2 minutes instead of 5 seconds (`nginx-hardening.sh` 2.185, run it with `--update`).
+
 Since 2.189, an injection of ASP.NET code in the URL (`/(X(A))/`, `HttpContext.Current`, `/Windows/WinSxS/`) counts like the sensitive files,
 as the shell commands do. A line of the URL list that ends with `[...] (32 different URLs)` stands for several URLs with the same first 100 characters.
 

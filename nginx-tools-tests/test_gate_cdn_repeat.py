@@ -1,6 +1,7 @@
 """nginx-log-audit.sh 2.203 and 2.204: the gate of fail2ban and the nodes of a CDN; the same refused address, again and again.
 
 2.203: the gate refuses a CDN node whatever its score (rule of CLAUDE.md, section 10), and writes the refusal in gate-refusals.tsv.
+2.204: an address refused a moment ago is not investigated again while it shows nothing new (code 76, refusal still recorded).
 Addresses of documentation (RFC 5737), except the published ranges of Cloudflare.
 """
 import os
@@ -107,6 +108,80 @@ class GateCdn(Gate):
         rc, out, err = self.ban(IP)
         self.assertEqual(rc, 0, out[-1500:] + err)
         self.assertTrue(self.banned(IP))
+
+
+class GateRepeat(Gate):
+    """A few requests: refused (score below 3). The mock "host" counts the investigations: the short refusal asks no DNS."""
+    def setUp(self):
+        super().setUp()
+        self.dns = os.path.join(self.d, "dns")
+        self.mock("host", f"echo x >> {self.dns}; exit 1")
+        self.probes(IP, 4, "odoo-catchall-444.log", "/", 444)
+
+    def investigated(self):
+        """Has an investigation run since the last call?"""
+        found = os.path.exists(self.dns)
+        if found:
+            os.remove(self.dns)
+        return found
+
+    def refuse(self, code, investigated):
+        rc, out, err = self.ban(IP)
+        self.assertEqual(rc, code, out[-1500:] + err)
+        self.assertEqual(self.investigated(), investigated)
+        self.assertFalse(self.banned(IP))
+
+    def test_second_refusal_without_a_new_investigation(self):
+        self.refuse(1, True)
+        self.probes(IP, 1, "odoo-catchall-444.log", "/", 444)
+        self.refuse(76, False)
+        lines = self.refusals()
+        self.assertEqual(len(lines), 2)                                        # every decision is kept
+        self.assertIn("sans signe nouveau", lines[1][3])
+
+    def test_requests_doubled_new_investigation(self):
+        self.refuse(1, True)
+        self.probes(IP, 4, "odoo-catchall-444.log", "/", 444)
+        self.refuse(1, True)
+
+    def test_new_attack_is_banned_at_once(self):
+        self.refuse(1, True)
+        self.probes(IP, 95)
+        rc, out, err = self.ban(IP)
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertTrue(self.banned(IP))
+
+    def test_one_sql_injection_is_a_new_sign(self):
+        self.probes(IP, 40, "rencontres_linux_quebec_prod-access.log", "/page{i}", 200)
+        first = self.ban(IP)[0]
+        if first == 0:
+            self.skipTest("40 pages are enough for a ban here")
+        self.investigated()
+        self.probes(IP, 1, "rencontres_linux_quebec_prod-access.log", "/event?id=1+UNION+SELECT+1,2", 200)
+        self.ban(IP)
+        self.assertTrue(self.investigated())
+
+    def test_old_refusal_or_rotated_log_new_investigation(self):
+        self.refuse(1, True)
+        recent = os.path.join(self.state, "gate-recent", IP)
+        with open(recent) as f:
+            fields = f.read().split()
+        with open(recent, "w") as f:
+            f.write(" ".join([str(int(fields[0]) - 601)] + fields[1:]) + "\n")
+        self.refuse(1, True)
+        open(os.path.join(self.logs, "odoo-catchall-444.log"), "w").close()
+        self.refuse(1, True)
+
+    def test_damaged_memory_is_ignored(self):
+        self.refuse(1, True)
+        with open(os.path.join(self.state, "gate-recent", IP), "w") as f:
+            f.write("a[$(touch /tmp/x)] 1 2\n")
+        self.refuse(1, True)
+
+    def test_a_person_is_never_answered_from_the_memory(self):
+        self.refuse(1, True)
+        self.ban(IP, "manual reason")
+        self.assertTrue(self.investigated())
 
 
 if __name__ == "__main__":

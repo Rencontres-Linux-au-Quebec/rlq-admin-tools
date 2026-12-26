@@ -183,6 +183,7 @@ Un `--unban` lève **toutes** les règles qui tiennent l'adresse : pare-feu, jai
 - Les adresses de la liste blanche ne sont jamais proposées.
 - Les bannissements automatiques passent par la porte du score. Un refus, une interruption ou un échec du contrôle est noté dans `gate-refusals.tsv`.
 - **Nœud d'un CDN (2.203)** : une adresse de Cloudflare (plages publiées), ou dont le propriétaire (RDAP) ou le nom DNS confirmé désigne un CDN, n'est jamais bannie automatiquement, quel que soit son score : plusieurs visiteurs la partagent. Le refus est noté. Une personne peut décider autrement : `--ban IP --reason TEXTE`, puis taper BANNIR. Exceptions : une adresse vue seulement par le capteur catch-all, et les serveurs loués d'Akamai (Linode), qui ne sont pas des nœuds de CDN.
+- **Refus répété (2.204)** : une adresse refusée depuis moins de 10 minutes n'est pas enquêtée de nouveau tant que ses requêtes n'ont pas doublé et qu'aucune injection SQL n'est apparue. Ce refus est noté aussi, et l'adresse quitte la jail après 2 minutes au lieu de 5 secondes (`nginx-hardening.sh` 2.185, à lancer avec `--update`).
 
 ## Toutes les options
 

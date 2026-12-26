@@ -49,7 +49,7 @@ def executer(rc_porte, dossier):
     cmd = action_generee().replace(os.path.join(RACINE, "nginx-log-audit.sh"), porte)
     cmd = cmd.replace("<ip>", IP).replace("<name>", "nginx-catchall")
     env = {"PATH": dossier + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "HOME": dossier}
-    subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, env=env, check=True)
+    subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, env=env, check=True)
     fin = time.time() + 9
     while time.time() < fin and not os.path.exists(journal):
         time.sleep(0.2)
@@ -64,7 +64,7 @@ class LeveeApresRefus(unittest.TestCase):
     def test_action_contient_la_levee_apres_echec_de_la_porte(self):
         """L'action n'exécute la levée que si la porte n'a pas réussi (|| ... unbanip), en arrière-plan."""
         action = action_generee()
-        self.assertIn("|| { (sleep 5 && fail2ban-client set <name> unbanip <ip>) >/dev/null 2>&1 & }", action)
+        self.assertIn("|| { [ $? -eq 76 ] && d=120 || d=5; (sleep $d && fail2ban-client set <name> unbanip <ip>) >/dev/null 2>&1 & }", action)
         self.assertIn("--ban <ip> --yes --no-prompt --ban-days 1", action)
 
     def test_refus_de_la_porte_retire_l_adresse(self):
@@ -76,6 +76,18 @@ class LeveeApresRefus(unittest.TestCase):
         """Porte interrompue (code 75, délai dépassé) : l'adresse n'est pas bloquée, donc elle est retirée aussi."""
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(executer(75, d).strip(), "set nginx-catchall unbanip " + IP)
+
+    def test_refus_repete_retire_plus_tard(self):
+        """2.185: code 76 (refused a moment ago, nothing new): the address leaves the jail 120 s later, not 5; the other codes keep 5 s."""
+        for code, delay in ((76, "120"), (1, "5"), (75, "5")):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as d:
+                sleep = os.path.join(d, "sleep")
+                with open(sleep, "w", encoding="utf-8") as f:
+                    f.write('#!/bin/sh\necho "$1" > "%s/delay"\n' % d)
+                os.chmod(sleep, stat.S_IRWXU)
+                self.assertEqual(executer(code, d).strip(), "set nginx-catchall unbanip " + IP)
+                with open(os.path.join(d, "delay"), encoding="utf-8") as f:
+                    self.assertEqual(f.read().strip(), delay)
 
     def test_porte_qui_bloque_ne_touche_a_rien(self):
         """Porte qui bloque (code 0) : aucun appel à fail2ban-client."""
