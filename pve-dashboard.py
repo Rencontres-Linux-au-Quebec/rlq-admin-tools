@@ -12,7 +12,8 @@
 #   * One process that stays open. CPU, memory and disk of the guests: the figures that Proxmox measures already (one read of /etc/pve/.rrd; pvesh when
 #     it is not usable). Health, attacks, bans, errors, updates to run: the small file that the service app-log-live writes every minute in each server
 #     (app-log-live.py --install-service), read directly for a container, by the QEMU guest agent for a VM (else by ssh, with the account of
-#     collect-all-advise.sh: SSH_USER and VM_HOST_<VMID>), with the use of the disk of the VM, which Proxmox does not measure.
+#     collect-all-advise.sh: SSH_USER and VM_HOST_<VMID>), with the use of the disk of the VM, which Proxmox does not measure,
+#     and its memory: Proxmox counts the cache of a VM as used, although the VM gives it back when needed.
 #   * The slow checks (backups, certificates, updates...) are those of the last run of pve-watch.py (--install-timer: every 15 minutes).
 #   * A server whose file is more than 3 minutes old is marked "no news", never OK.
 #   * READ-ONLY: nothing is written, in the guests or on the host.
@@ -44,7 +45,7 @@ import threading
 import time
 import tty
 
-__version__ = "1.2.20261224.174704"
+__version__ = "1.3.20261226.183530"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -175,7 +176,7 @@ class Host:
         self.last = None
 
     def read(self):
-        row = {"cpu": 0.0, "mem": 0, "maxmem": 0, "load": "?", "disk": 0.0, "uptime": 0}
+        row = {"cpu": 0.0, "mem": 0, "maxmem": 0, "zfs": 0, "load": "?", "disk": 0.0, "uptime": 0}
         try:
             with open(os.path.join(PROC, "stat"), encoding="utf-8") as f:
                 v = [int(x) for x in f.readline().split()[1:9]]
@@ -188,6 +189,8 @@ class Host:
             with open(os.path.join(PROC, "meminfo"), encoding="utf-8") as f:
                 mem = {l.split(":")[0]: int(l.split()[1]) * 1024 for l in f if len(l.split()) > 1}
             row["maxmem"], row["mem"] = mem["MemTotal"], mem["MemTotal"] - mem["MemAvailable"]
+            row["zfs"] = min(PVE.zfs_cache(PROC), row["mem"])          # 1.3: given back when needed, as the other caches
+            row["mem"] -= row["zfs"]
             with open(os.path.join(PROC, "loadavg"), encoding="utf-8") as f:
                 row["load"] = " ".join(f.read().split()[:3])
             with open(os.path.join(PROC, "uptime"), encoding="utf-8") as f:
@@ -252,7 +255,9 @@ def ssh_access():
     return res
 
 
-VM_SCRIPT = f"df -P / 2>/dev/null | awk 'NR == 2 {{print \"@@DISK\", $3, $4}}'; f=/{STATE_FILE}; [ -f $f ] && head -c {STATE_MAX} $f; exit 0"
+VM_SCRIPT = ("df -P / 2>/dev/null | awk 'NR == 2 {print \"@@DISK\", $3, $4}'; "
+             "awk '/^MemTotal:/ {t = $2} /^MemAvailable:/ {a = $2} END {if (t && a) print \"@@MEM\", t, a}' /proc/meminfo 2>/dev/null; "
+             f"f=/{STATE_FILE}; [ -f $f ] && head -c {STATE_MAX} $f; exit 0")
 
 
 def read_machine(vmid, g, ssh):
@@ -269,7 +274,8 @@ def read_machine(vmid, g, ssh):
 
 
 def server_state(vmid, g, known, ssh):
-    """(state, problem, disk): the content of dashboard.json, {} when the server has none; why it could not be read; {used, size} of the disk of a VM."""
+    """(state, problem, disk): the content of dashboard.json, {} when the server has none; why it could not be read; what a VM measures itself:
+    disk, maxdisk, mem, maxmem (memory without the cache, as "available" of the command free)."""
     disk = {}
     try:
         if g["kind"] == "lxc":
@@ -285,6 +291,11 @@ def server_state(vmid, g, known, ssh):
             if m:
                 used, free = int(m.group(1)) * 1024, int(m.group(2)) * 1024
                 disk, text = {"disk": used, "maxdisk": used + free}, text[m.end():]
+            m = re.match(r"@@MEM (\d{1,15}) (\d{1,15})\n?", text)
+            if m:
+                total, available = int(m.group(1)) * 1024, int(m.group(2)) * 1024
+                disk.update(mem=max(0, total - available), maxmem=total, mem_measured=True)
+                text = text[m.end():]
         data = json.loads(text) if text and text.strip() else {}
         return (data, "", disk) if isinstance(data, dict) else ({}, TR("state unreadable"), disk)
     except (OSError, ValueError):
@@ -327,7 +338,9 @@ def server_row(vmid, g, numbers, data, problem, now):
             row["problems"].append(("bad", TR("stopped although it starts with the host")))
         row["verdict"] = "bad" if g.get("onboot") else "off"
         return row
-    if pct(row["mem"], row["maxmem"]) >= MEM_WARN:
+    # a VM of Linux that could not be asked: the figure of Proxmox includes its cache, so it is only a maximum and never a problem
+    row["mem_max"] = g["kind"] != "lxc" and not str(g.get("ostype", "")).startswith("w") and not numbers.get("mem_measured")
+    if not row["mem_max"] and pct(row["mem"], row["maxmem"]) >= MEM_WARN:
         row["problems"].append(("warn", TR("memory {used} % used").format(used=f"{pct(row['mem'], row['maxmem']):.0f}")))
     if g["kind"] != "lxc" and row["disk"] == 0:              # Proxmox does not measure the disk of a VM: only its size
         row["maxdisk"] = 0
@@ -430,7 +443,7 @@ def cells(r):
         return (str(n), "31" if n >= bad else "33" if n >= warn else None) if news else ("?", "90")
     disk = percent(pct(r["disk"], r["maxdisk"]), DISK_WARN, DISK_BAD) if r["maxdisk"] else ("-", "90")
     return [(r["vmid"], None), (r["name"], None), (verdict_label(r["verdict"]), CODES[r["verdict"]]), percent(r["cpu"] * 100, 70, 90),
-            (f"{size(r['mem'])}/{size(r['maxmem'])}", "33" if pct(r["mem"], r["maxmem"]) >= MEM_WARN else None), disk,
+            (("\u2264" if r["mem_max"] else "") + f"{size(r['mem'])}/{size(r['maxmem'])}", "33" if not r["mem_max"] and pct(r["mem"], r["maxmem"]) >= MEM_WARN else None), disk,
             (f"{r['activity']} %", None) if r["activity"] is not None else ("-", "90"), (str(r["users"]), None) if r["users"] is not None else ("-", "90"),
             count("e5", 1, 20), count("odoo_err", 1, 20), count("attacks", 50, 500), count("banned", 10, 50),
             (" ".join(r["updates"]) or "-", "33" if r["updates"] else "90") if news else ("?", "90"),
@@ -502,7 +515,8 @@ def screen(data, columns, lines, selected=None, message="", interval=60):
            + "  " + color(CODES[host["verdict"]], verdict_label(host["verdict"]))]
     cpu = f"{host['cpu'] * 100:.0f} %" if host["cpu"] is not None else "..."
     out.append(cut(TR("host: CPU {cpu}, load {load}, memory {mem}, system disk {disk} %, up {up}").format(
-        cpu=cpu, load=host["load"], mem=f"{size(host['mem'])}/{size(host['maxmem'])}", disk=f"{host['disk']:.0f}", up=ago(host["uptime"])), columns)
+        cpu=cpu, load=host["load"], mem=f"{size(host['mem'])}/{size(host['maxmem'])}"
+        + (TR(" (+ ZFS cache {size})").format(size=size(host["zfs"])) if host["zfs"] else ""), disk=f"{host['disk']:.0f}", up=ago(host["uptime"])), columns)
         + ("  " + color("33", " ".join(host["updates"])) if host["updates"] else ""))
     out.append("")
     table = [cells(r) for r in data["servers"]]

@@ -7410,6 +7410,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-dashboard.py
 
+### 1.3.20261226.183530 - Memory without the cache
+
+- **Title**: Memory without the cache
+- **Reason for the request**: "the memory used is not really precise, as on BBB, there is more RAM left" (bbb3-30 on 2026-12-26: 19G/20G shown, 16.2 GiB available according to `free`).
+- **Changes**: `VM_SCRIPT` also reads `MemTotal` and `MemAvailable` in the VM; `server_state()` returns them; `server_row()` and `cells()` use them. `Host.read()` leaves out the ZFS cache, shown apart. `zfs_cache()` is new in `apps/_pve.py` 1.2. Files: `pve-dashboard.py`, `apps/_pve.py`, `lang/pve-dashboard.fr.po`, `doc/fr/37-pve-dashboard.md`, `doc/en/37-pve-dashboard.md`, `nginx-tools-tests/test_pve_dashboard.py`.
+- **Bugs fixed**: false alert "memory 96 % used" on a VM. Diagnosis: Proxmox counts the cache of a VM as used. Correction: the VM is asked, used = total minus available.
+- **Safeguards and edge cases**: when a VM of Linux does not answer, the figure of Proxmox is shown with a "less than or equal" sign, without an alert. The figure of Proxmox is kept for Windows and for the containers. The minimum size of the ZFS cache stays counted as used.
+- **Checks performed**: three new tests (figures of bbb3-30, script run in a shell, ZFS cache) and the existing ones. Not run on a real host.
+- **Action required**: none
+
 ### 1.2.20261224.174704 - State of the VMs: disk, and ssh when the guest agent does not answer
 
 - Title: State of the VMs: disk, and ssh when the guest agent does not answer.
@@ -7441,6 +7451,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: in each server: update the suite, app-log-live.py --install-service (or restart the service); on the host: pve-watch.py --install-timer.
 
 ## pve-watch.py
+
+### 1.11.20261226.183530 - Memory without the cache
+
+- **Title**: Memory without the cache
+- **Reason for the request**: same defect as in `pve-dashboard.py`: "the memory used is not really precise, as on BBB, there is more RAM left" (bbb3-30 on 2026-12-26: 19G/20G shown, 16.2 GiB available according to `free`).
+- **Changes**: `INSIDE_SCRIPT` has a part `memory`; `check_guest()` checks the memory of a VM of Linux with it (`check_memory()`); `check_host()` leaves out the ZFS cache (`zfs_cache()` of `apps/_pve.py` 1.2). Files: `pve-watch.py`, `apps/_pve.py`, `lang/pve-watch.fr.po`, `nginx-tools-tests/test_pve_watch.py`.
+- **Bugs fixed**: false alert "memory 97 % used" for bbb3-30, also sent by e-mail. Diagnosis and correction: as in `pve-dashboard.py` 1.3.
+- **Safeguards and edge cases**: a VM that is not measured inside (`--no-inside`, guest agent without answer) gives an information line, not an alert. A VM really full still gives an alert.
+- **Checks performed**: new test `test_memory_without_the_caches` and the existing ones. Not run on a real host.
+- **Action required**: none
 
 ### 1.10.20261225.230051 - A problem found is no longer a failed service
 

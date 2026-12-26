@@ -27,7 +27,7 @@ open(os.environ["FAKE_LOG"], "a").write("qm " + " ".join(a[:3]) + "\\n")
 if os.path.exists(os.environ["FAKE_LOG"] + ".noagent"):
     sys.exit("QEMU guest agent is not running")
 r = subprocess.run(a[a.index("--") + 1:], capture_output=True, text=True)
-print(json.dumps({"exited": 1, "exitcode": 0, "out-data": "@@DISK 80 20\\n" + (open(os.environ["FAKE_VM"]).read() if os.path.exists(os.environ["FAKE_VM"]) else "")}))
+print(json.dumps({"exited": 1, "exitcode": 0, "out-data": "@@DISK 80 20\\n" + os.environ.get("FAKE_MEM", "") + (open(os.environ["FAKE_VM"]).read() if os.path.exists(os.environ["FAKE_VM"]) else "")}))
 '''
 
 
@@ -209,9 +209,34 @@ class WholeProgram(unittest.TestCase):
     def test_disk_of_a_vm(self):
         row = self.vm()
         self.assertEqual((row["disk"], row["maxdisk"]), (80 * 1024, 100 * 1024))
-        self.assertRegex(self.run_it("--once")[1], r"430 +bbb3 +NO NEWS +5 % +2\.0G/8\.0G +80 %")
+        self.assertRegex(self.run_it("--once")[1], r"430 +bbb3 +NO NEWS +5 % +\u22642\.0G/8\.0G +80 %")
         os.unlink(os.path.join(self.d, "vm.json"))                                                    # no service: the disk is known all the same
         self.assertEqual((self.vm()["disk"], self.vm()["age"]), (80 * 1024, None))
+
+    def test_memory_of_a_vm_without_its_cache(self):
+        """1.3: bbb3, 2026-12-26: 19G/20G according to Proxmox, 16.2 GiB available in the VM (cache)."""
+        gib = 1 << 30
+        with open(os.path.join(self.d, "pve", ".rrd"), encoding="utf-8") as f:
+            text = f.read()
+        self.write("pve/.rrd", re.sub(r"(/430:.*?:0\.05:)\d+:\d+", rf"\g<1>{20 * gib}:{19 * gib}", text))
+        self.assertRegex(self.run_it("--once")[1], r"430 +bbb3 .* \u226419G/20G ")                      # not measured inside: a maximum, no alert
+        self.assertNotIn("% used", " ".join(p[1] for p in self.vm()["problems"]))
+        self.env["FAKE_MEM"] = f"@@MEM {19996 * 1024} {16219 * 1024}\n"
+        self.assertRegex(self.run_it("--once")[1], r"430 +bbb3 .* 3\.7G/20G ")
+        row = self.vm()
+        self.assertEqual((row["mem"], row["disk"], row["age"] >= 900), ((19996 - 16219) << 20, 80 * 1024, True))
+        self.env["FAKE_MEM"] = f"@@MEM {19996 * 1024} {500 * 1024}\n"                                  # really full
+        self.assertIn("memory 97 % used", " ".join(p[1] for p in self.vm()["problems"]))
+
+    def test_script_of_the_vm_reads_the_memory(self):
+        m = load("pve_dashboard_script", "pve-dashboard.py")
+        out = subprocess.run(["sh", "-c", m.VM_SCRIPT], capture_output=True, text=True, timeout=30).stdout
+        self.assertRegex(out, r"(?m)^@@MEM \d+ \d+$")
+
+    def test_memory_of_the_host_without_the_zfs_cache(self):
+        self.write("proc/meminfo", f"MemTotal: {252 << 20} kB\nMemAvailable: {53 << 20} kB\n")
+        self.write("proc/spl/kstat/zfs/arcstats", f"13 1 0x01 1 2 3 4\nname type data\nc_min 4 {8 << 30}\nsize 4 {128 << 30}\n")
+        self.assertIn("memory 79G/252G (+ ZFS cache 120G),", self.run_it("--once")[1])
 
     def test_ssh_when_the_agent_does_not_answer(self):
         state = json.dumps({"time": int(time.time()), "hour": {"e5": 0}, "users": 9, "problems": [], "updates": []})
