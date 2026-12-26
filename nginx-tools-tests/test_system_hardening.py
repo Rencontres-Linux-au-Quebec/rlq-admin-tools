@@ -641,7 +641,7 @@ exit 0''')
         self.mock("ss", f'l() {{ echo "$1 LISTEN 0 5 $2 0.0.0.0:* users:((\\"$3\\",pid=1,fd=4))"; }}\n'
                         f'l tcp 0.0.0.0:443 nginx; l tcp 127.0.0.1:5432 postgres; l tcp "[::1]:25" master\n'
                         f'if [[ ! -e {etat}/rpcbind.service.off || ! -e {etat}/rpcbind.socket.off ]]; then l udp 0.0.0.0:111 rpcbind; l tcp "[::]:111" rpcbind; fi\n'
-                        f'for p in pmcd:44321 pmproxy:44322 pmlogger:4330; do n=${{p%:*}}; a=0.0.0.0; [[ "$(tail -n 2 {etat}/$n.service.conf 2>/dev/null | head -n 1)" == "${{n^^}}_LOCAL=1" ]] && a=127.0.0.1; '
+                        f'for p in pmcd:44321 pmproxy:44322 pmlogger:4330; do n=${{p%:*}}; [[ -e {etat}/$n.service.off ]] && continue; a=0.0.0.0; [[ "$(tail -n 2 {etat}/$n.service.conf 2>/dev/null | head -n 1)" == "${{n^^}}_LOCAL=1" ]] && a=127.0.0.1; '
                         'l tcp $a:${p#*:} $n; done; exit 0')
 
     def test_124_check_lists_and_changes_nothing(self):
@@ -666,6 +666,8 @@ exit 0''')
         rc, out, err = self.lancer("--update", "--yes", "--disable-services", "rpcbind", "--pcp-local")
         self.assertIn("service arrêté et désactivé : rpcbind", out, out + err)
         self.assertIn("PCP limité à cette machine", out)
+        self.assertIn("service arrêté et désactivé : pmproxy", out)
+        self.assertNotIn("restart pmproxy", self.lire(os.path.join(self.d, "systemctl.log")))
         self.assertIn("Ports encore à l'écoute : 443/tcp (nginx)\n", out)
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.lire(pmcd).count("PMCD_LOCAL=1"), 1)
@@ -674,8 +676,31 @@ exit 0''')
         _rc, out, err = self.lancer("--rollback")
         self.assertIn("service réactivé : rpcbind.socket", out, out + err)
         self.assertIn("service réactivé : rpcbind.service", out)
+        self.assertIn("service réactivé : pmproxy.service", out)
         self.assertEqual(self.lire(pmcd), "PMCD_LOCAL=0\n")
         self.assertFalse([n for n in os.listdir(os.path.join(self.d, "units")) if n.startswith("rpcbind")])
+
+    def test_133_pmproxy_of_a_machine_limited_by_an_older_version(self):
+        """proxmox1, 2026-12-25: PCP already limited, pmproxy enabled and failing every 20 seconds."""
+        self.machine("debian12", "lxc")
+        self.reseau()
+        self.lancer("--update", "--yes", "--pcp-local")
+        off = os.path.join(self.d, "units", "pmproxy.service.off")
+        os.remove(off)                                                           # as 1.32 left it: limited, enabled, not in the list
+        liste = [os.path.join(r, "disabled-services") for r, _d, f in os.walk(self.d) if "disabled-services" in f][0]
+        os.remove(liste)
+        shutil.copy(os.path.join(self.d, "etc-default-pcp", "pmproxy"), os.path.join(self.d, "units", "pmproxy.service.conf"))
+        _rc, out, err = self.lancer()
+        self.assertIn("pmproxy ne sert à rien", out, out + err)
+        self.assertFalse(os.path.exists(off), "--check changes nothing")
+        _rc, out, err = self.lancer("--update", "--yes")
+        self.assertIn("service arrêté et désactivé : pmproxy", out, out + err)
+        self.assertTrue(os.path.exists(off))
+        os.remove(off)                                                           # enabled again by the administrator: his choice
+        _rc, out, err = self.lancer("--update", "--yes")
+        self.assertNotIn("pmproxy)", out, out + err)
+        self.assertFalse(os.path.exists(off))
+        self.assertNotIn("pmproxy ne sert à rien", self.lancer()[1])
 
     def test_124_rpcbind_kept_when_nfs_is_used(self):
         self.machine("debian12", "lxc")
