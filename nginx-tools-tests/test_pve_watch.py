@@ -6,6 +6,7 @@ old backup, new alerts of the programs of a guest, alert only when something is 
 ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
 import json
 import os
+import shutil
 import subprocess
 import time
 import unittest
@@ -165,6 +166,27 @@ class PveWatch(EnvTest):
         self.assertEqual(code, 0, out)
         with open(os.path.join(self.d, "systemd", "pve-watch.timer"), encoding="utf-8") as f:
             self.assertIn("OnCalendar=*:0/15", f.read())
+        with open(os.path.join(self.d, "systemd", "pve-watch.service"), encoding="utf-8") as f:
+            self.assertIn("\nSuccessExitStatus=1 2\n", f.read())
+
+    def test_problems_found_and_error_of_the_program_have_their_own_code(self):
+        """1.10: 2026-12-25, pve-watch.service failed at every run, because it had found a problem."""
+        code, out = self.watch("--notify")
+        self.assertEqual(code, 2, out)                                           # problems: accepted by the service
+        self.assertEqual(self.watch("-c", "/nonexistent.conf")[0], 2)            # by hand: as before
+        code, out = self.watch("--notify", "-c", "/nonexistent.conf")
+        self.assertEqual(code, 3, out)
+        self.assertIn("/nonexistent.conf", out)
+        os.makedirs(os.path.join(self.d, "alone"))
+        alone = os.path.join(self.d, "alone", "pve-watch.py")
+        shutil.copy(script_path("pve-watch.py"), alone)                          # without apps/
+        crash = ("import importlib.util as u, sys; s = u.spec_from_file_location('w', sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m); "
+                 "m.main = lambda: 1 // 0; sys.exit(m.protected_main())")
+        for command, said in (([alone, "--notify"], "_pve.py missing"), (["-c", crash, script_path("pve-watch.py"), "--notify"], "ZeroDivisionError")):
+            with self.subTest(said):
+                r = subprocess.run(["python3", *command], capture_output=True, text=True, env=self.env, timeout=60, stdin=subprocess.DEVNULL)
+                self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+                self.assertIn(said, r.stdout + r.stderr)
 
 
 PVESH_ACME = r'''#!/usr/bin/env python3

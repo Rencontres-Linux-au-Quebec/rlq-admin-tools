@@ -107,7 +107,7 @@ sudo pve-watch.py --alert-history 7     # ce qui est apparu ou disparu pendant 7
 
 `--no-inside` ne regarde pas dans les invités, donc il ne voit pas un pare-feu inactif ou un service en échec à l'intérieur. Utilisez-le pour un contrôle rapide seulement.
 
-**Automatiser** : `sudo pve-watch.py --install-timer` lance une vérification toutes les 15 minutes, avec alertes sur les nouveautés.
+**Automatiser** : `sudo pve-watch.py --install-timer` lance une vérification toutes les 15 minutes, avec alertes sur les nouveautés. Quand un problème est trouvé, le programme finit avec le code 1 (à surveiller) ou 2 (problème) : `pve-watch.service` n'est pas marqué en échec pour autant. Il l'est seulement quand le programme lui-même n'a pas pu faire son travail (code 3).
 
 **Ce que le programme surveille dans chaque invité en marche (en lecture seule)** : services en échec, pare-feu inactif, fail2ban arrêté, redémarrage requis, mises à jour de sécurité en attente, systèmes de fichiers pleins, version de la suite comparée à celle de l'hôte.
 
