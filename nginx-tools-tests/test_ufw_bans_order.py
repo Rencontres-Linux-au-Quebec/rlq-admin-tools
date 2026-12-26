@@ -24,7 +24,7 @@ if a[:1] == ["status"]:
     for n, r in enumerate(regles, 1):
         tete = "[%2d] " % n if a[1:] == ["numbered"] else ""
         action = r[1] + (" IN" if tete else "")
-        print("%s%-26s %-11s %s%s" % (tete, r[0], action, r[2], "   # " + r[3] if r[3] else ""))
+        print("%s%-26s %-11s %-26s%s" % (tete, r[0], action, r[2], " # " + r[3] if r[3] else ""))      # padded as the real ufw does
     sys.exit(0)
 if os.environ.get("UFW_REFUSE", "") and a[0] in os.environ["UFW_REFUSE"].split(","):
     sys.exit(1)
@@ -86,6 +86,18 @@ class OrdreUfw(EnvTest):
     def test_detecte_les_interdictions_sans_effet(self):
         r = self.bash("ufw_bans_mal_places")
         self.assertEqual(r.stdout, "45.148.10.18\t\n45.148.10.187\ta comment\n2001:db8::5\t\n", r.stderr)
+
+    def test_2206_vraie_sortie_ufw_espaces_en_fin_de_ligne(self):
+        """bbb3, 2026-12-26: ufw pads the source up to the end of the line, and 13 bans that blocked nothing were not seen."""
+        sortie = "Status: active\n\n" + "".join(f"[{n:2d}] {a:<26} {b:<11} {c:<26}{d}\n" for n, (a, b, c, d) in enumerate((
+            ("Anywhere", "DENY IN", "192.0.2.1", ""), ("443", "ALLOW IN", "Anywhere", ""), ("Anywhere", "DENY IN", "192.0.2.2", ""),
+            ("Anywhere", "DENY IN", "192.0.2.3", " # a comment"), ("443 (v6)", "ALLOW IN", "Anywhere (v6)", ""),
+            ("Anywhere (v6)", "DENY IN", "2001:db8::6", "")), 1))
+        self.assertIn("192.0.2.2   ", sortie)
+        self.write("status.txt", sortie)
+        self.mock("ufw", f'cat "{self.path("status.txt")}"')
+        r = self.bash("ufw_bans_mal_places")
+        self.assertEqual(r.stdout, "192.0.2.2\t\n192.0.2.3\ta comment\n2001:db8::6\t\n", r.stderr)
 
     def test_deplace_en_tete_et_garde_le_commentaire(self):
         r = self.bash('ufw_bans_reordonner; echo "$REORDRE_OK $REORDRE_KO $REORDRE_GARDES"; ufw_bans_mal_places')
