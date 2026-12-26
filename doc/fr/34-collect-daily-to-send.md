@@ -50,7 +50,7 @@ TIMER_TIME=06:30
 
 `--apply-security` et `--apply-updates` installent des mises à jour dans les invités. Pour refaire un fichier dans la journée sans relancer ces programmes : `--no-run`.
 
-Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent. Sous une minuterie ou un programme qui n'est pas `[OK]`, les lignes `>` donnent la cause ; le détail complet est dans `errors/`.
+Dans `status.txt`, `[OK]` : terminé, fichier présent et récent. `[ATTN]` : le programme a trouvé quelque chose (code 1, ou 2 pour `pve-watch`), ou le fichier est ancien. `[FAIL]` : échec, minuterie arrêtée ou fichier absent. Sous une minuterie ou un programme qui n'est pas `[OK]`, les lignes `>` donnent la cause ; le détail complet est dans `errors/`. Un `[FAIL]` ne met pas `collect-daily-to-send.service` en échec : le service échoue seulement quand le fichier n'est pas créé.
 
 ## Espace disque de l'hôte
 
@@ -93,6 +93,6 @@ Options (par ordre alphabétique) :
   --version                    affiche la version et quitte
 
 
-Codes de sortie : 0 complet ; 1 fichier créé mais incomplet, ou un programme en échec ; 2 usage.
+Codes de sortie : 0 complet ; 1 fichier non créé ; 2 usage ; 3 fichier créé, mais incomplet ou avec des [FAIL] dans status.txt.
 ```
 <!-- AIDE:FIN -->

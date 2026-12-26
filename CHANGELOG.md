@@ -7239,6 +7239,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.13.20261225.230843 - The service fails only when the file is not created
+
+- Title: The service fails only when the file is not created.
+- Reason: request of 2026-12-25: why is collect-daily-to-send.service failed on the Proxmox host, although the file of the day is complete?
+- Changes: collecter(): exit code 3 when the file is created but incomplete or with [FAIL] in status.txt (1 before; 1 now means no file); installer_minuteur(): SuccessExitStatus=3; statut_machines(): [ATTN] for a code that the service accepts, and for pve-watch.timer with code 2; detail_minuterie(); help and documentation 34 (fr, en).
+- Bugs fixed: (1) symptom: service failed, file complete. Diagnosis: pve-watch.timer had ended with code 2 (problem found), counted as [FAIL], and one [FAIL] gave exit code 1. Fix: [ATTN] for this case, and a code of its own. (2) symptom: "no error line recognized" under pve-watch.timer. Diagnosis: the last run was cut after its last "Failed to start", and only the line "Consumed" of systemd was left. Fix: the run is read from its line "Starting".
+- Safeguards and edge cases: no disk space, collector missing, another collection running or crash: code 1, the service still fails; [FAIL] stays in status.txt and in the totals; code 3 of pve-watch.timer (error of the program, pve-watch.py 1.10) is [FAIL]; works with pve-watch.py before and after 1.10.
+- Checks: test_collect_daily_to_send.py (new test: five cases, cause shown; unit file); ShellCheck.
+- Action required: on the Proxmox host, after the update of the suite: collect-daily-to-send.sh --install-timer (writes the service again). A script that tests exit code 1 must also accept 3.
+
 ### 1.12.20261225.112137 - Names of the accounts, without e-mail, in changes.txt
 
 - Title: Names of the accounts, without e-mail, in changes.txt.
