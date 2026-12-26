@@ -13822,6 +13822,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.206.20261226.071324 - The misplaced bans of ufw are really found
+
+- Title: the misplaced bans of ufw are really found.
+- Reason for the request: daily collection of 2026-12-26: on bbb3-30, 13 "deny from" rules of ufw came after "allow 443" and blocked nothing, while --repair-bans and the daily repair of 4:23 saw nothing. One of these addresses, banned until December 2027, came back on 2026-12-25 and probed the server.
+- Changes: function ufw_bans_mal_places: the spaces at the end of a line are removed before the comparison. Files: nginx-log-audit.sh, nginx-tools-tests/test_ufw_bans_order.py.
+- Bugs fixed: symptom: no misplaced ban found, so none moved. Diagnosis: ufw pads the source address with spaces up to the end of the line, and the expression of 2.175 accepted nothing after the address except a comment; the simulated ufw of the tests did not write these spaces. Fix: the spaces are removed, and the simulated ufw now writes them.
+- Safeguards and edge cases: unchanged: a protected address, a CDN node or an address connected over SSH is never moved; a rule limited to a port is never touched; a refused move puts the former rule back. Rules with a comment and IPv6 rules are covered.
+- Checks performed: new test with the format of a real ufw; on the ufw output collected on bbb3-30, 13 rules found instead of 0; see the pull request.
+- Action required from the user: update the suite on bbb3-30, then: sudo /opt/rlq-admin-tools/nginx-log-audit.sh --repair-bans
+
 ### 2.205.20261225.233829 - --unban-check no longer stops the hourly report
 
 - Title: --unban-check no longer stops the hourly report.

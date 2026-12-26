@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.205.20261225.233829"
+readonly SCRIPT_VERSION="2.206.20261226.071324"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -922,7 +922,7 @@ ufw_ban_present() { ufw_bans_ips | grep_q -xF -- "$1"; }
 ufw_bans_mal_places() {
     ufw_active || return 0
     run ufw status numbered 2>/dev/null | awk '
-        { sub(/^\[ *[0-9]+\] */, "") }
+        { sub(/^\[ *[0-9]+\] */, ""); sub(/ +$/, "") }      # 2.206: ufw pads the source with spaces, up to the end of the line
         / (ALLOW|LIMIT)( IN)? +Anywhere/ { if ($0 ~ /\(v6\)/) ouvert6 = 1; else ouvert4 = 1; next }
         /^Anywhere( \(v6\))? +DENY( IN)? +[0-9a-fA-F:.]+( +#.*)?$/ {
             c = ""; if (match($0, / +# */)) { c = substr($0, RSTART + RLENGTH); $0 = substr($0, 1, RSTART - 1) }
