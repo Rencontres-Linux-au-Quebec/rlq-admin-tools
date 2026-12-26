@@ -216,6 +216,9 @@ msgstr " : son disque est à "
 msgid " % full"
 msgstr " % plein"
 
+msgid ", cache included: not measured inside"
+msgstr ", cache compris : non mesurée dans la VM"
+
 msgid ": memory "
 msgstr " : mémoire "
 

@@ -55,13 +55,14 @@ import tempfile
 import time
 import traceback
 
-__version__ = "1.10.20261225.230051"
+__version__ = "1.11.20261226.183530"
 NOTIFY_ERROR = 3                  # exit code of --notify when the program itself failed; 0 nothing, 1 to watch, 2 problems
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 STATE_DIR = os.environ.get("PVE_WATCH_STATE_DIR", "/var/lib/pve-watch")
+PROC = os.environ.get("PVE_WATCH_PROC", "/proc")                # the variable: tests only
 TASKS_INDEX = os.environ.get("PVE_WATCH_TASKS_INDEX", "/var/log/pve/tasks/index")
 ALERT_HISTORY = "alert-history.tsv"
 GUEST_ALERTS = os.environ.get("PVE_WATCH_GUEST_ALERTS", "/var/lib/web-monitor/alert-history*.tsv")      # in each guest; the variable: tests only
@@ -92,6 +93,7 @@ echo @@reboot; [ -f /var/run/reboot-required ] && echo yes
 echo @@updates; if command -v apt-get >/dev/null; then u=$(apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null | grep '^Inst'); \
   echo "all=$(printf '%s' "$u" | grep -c '^Inst') security=$(printf '%s' "$u" | grep -ci 'security')"; fi
 echo @@df; df -P -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null | awk 'NR>1 && $2>0 {print $5, $4, $6}'
+echo @@memory; awk '/^MemTotal:/ {t = $2} /^MemAvailable:/ {a = $2} END {if (t && a) print t, a}' "${PVE_WATCH_MEMINFO:-/proc/meminfo}" 2>/dev/null
 echo @@suite; [ -x /opt/rlq-admin-tools/nginx-hardening.sh ] && /opt/rlq-admin-tools/nginx-hardening.sh --version 2>/dev/null | head -1
 echo @@alerts; cat $ALERTS 2>/dev/null | awk -F'\t' -v s="$SINCE" '$1 >= s' | sort | tail -200
 echo @@end
@@ -206,9 +208,10 @@ def check_host(f, args, resources, info):
     row = {"node": node}
     for r in resources or []:
         if r.get("type") == "node" and r.get("node", "").split(".")[0] == node:
-            row.update(cpu=r.get("cpu", 0) * 100, mem=r.get("mem", 0), maxmem=r.get("maxmem", 0), uptime=r.get("uptime", 0))
-            if pct(r.get("mem", 0), r.get("maxmem", 0)) >= args.mem_warn:
-                f.add("warn", "host-mem", "host", f"memory of the host {pct(r['mem'], r['maxmem']):.0f} % used ({gib(r['mem'])} of {gib(r['maxmem'])} GiB)",
+            # 1.11: without the ZFS cache, given back when a program needs memory
+            row.update(cpu=r.get("cpu", 0) * 100, mem=max(0, r.get("mem", 0) - PVE.zfs_cache(PROC)), maxmem=r.get("maxmem", 0), uptime=r.get("uptime", 0))
+            if pct(row["mem"], row["maxmem"]) >= args.mem_warn:
+                f.add("warn", "host-mem", "host", f"memory of the host {pct(row['mem'], row['maxmem']):.0f} % used ({gib(row['mem'])} of {gib(row['maxmem'])} GiB)",
                       ["free -g", "arc_summary -s arc 2>/dev/null | head -20"])
     storages = []
     for r in resources or []:
@@ -799,9 +802,18 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
         f.add("info", f"lock:{vmid}", vmid, f"{who}: locked ({row['lock']})")
     if row.get("uptime") and row["uptime"] < 3600:
         f.add("info", f"restarted:{vmid}", vmid, f"{who}: restarted, up for {ago(row['uptime'])}")
-    if row.get("maxmem") and pct(row["mem"], row["maxmem"]) >= args.mem_warn:
-        f.add("warn", f"mem:{vmid}", vmid, f"{who}: memory {pct(row['mem'], row['maxmem']):.0f} % used ({gib(row['mem'])}/{gib(row['maxmem'])} GiB)",
-              [f"{prefix} sh -c 'ps -eo rss,comm --sort=-rss | head -8'"])
+    def check_memory(measured):
+        if not row.get("maxmem") or pct(row["mem"], row["maxmem"]) < args.mem_warn:
+            return
+        used = f"{who}: memory {pct(row['mem'], row['maxmem']):.0f} % used ({gib(row['mem'])}/{gib(row['maxmem'])} GiB)"
+        if measured:
+            f.add("warn", f"mem:{vmid}", vmid, used, [f"{prefix} sh -c 'ps -eo rss,comm --sort=-rss | head -8'"])
+        else:
+            f.add("info", f"mem-cache:{vmid}", vmid, used + ", cache included: not measured inside")
+    # 1.11: Proxmox counts the cache of a VM of Linux as used: its memory is asked inside, further down
+    ask_memory = g["kind"] == "vm" and not g["ostype"].startswith("w")
+    if not ask_memory or problem or not inside:
+        check_memory(not ask_memory)
     if g["kind"] == "lxc" and row.get("maxdisk"):
         used = pct(row["disk"], row["maxdisk"])
         if used >= args.disk_warn:
@@ -816,11 +828,19 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
     if "@@end" not in (out or ""):
         f.add("warn", f"inside-none:{vmid}", vmid, f"{who}: no answer from inside" + (" (qemu-guest-agent running in the VM?)" if g["kind"] == "vm" else ""),
               [f"{prefix} true"])
+        if ask_memory:
+            check_memory(False)
         return row
     parts = {}
     for block in out.split("@@")[1:]:
         title, _nl, body = block.partition("\n")
         parts[title.strip()] = [l for l in body.splitlines() if l.strip()]
+    if ask_memory:
+        m = re.fullmatch(r"(\d{1,15}) (\d{1,15})", (parts.get("memory") or [""])[0].strip())
+        if m:
+            total, available = int(m.group(1)) * 1024, int(m.group(2)) * 1024
+            row.update(mem=max(0, total - available), maxmem=total)
+        check_memory(bool(m))
     failed = [u for u in (l.split()[0].lstrip("●*") for l in parts.get("failed", [])) if u and not (g["kind"] == "lxc" and u in LXC_NORMAL_FAILURES)]
     if failed:
         f.add("warn", "failed:" + vmid + ":" + ",".join(sorted(failed)), vmid, f"{who}: failed services: {', '.join(failed[:6])}",

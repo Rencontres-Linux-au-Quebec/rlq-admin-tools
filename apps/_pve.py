@@ -20,7 +20,7 @@ import re
 import shutil
 import subprocess
 
-__version__ = "1.1.20261204.223448"
+__version__ = "1.2.20261226.183530"
 
 PVE_DIR = os.environ.get("PVE_TOOLS_PVE_DIR", "/etc/pve")         # the variable: tests only
 VM_STDIN_MAX = 960 * 1024        # bytes per "qm guest exec --pass-stdin" (the agent takes at most 1 MiB of input)
@@ -73,6 +73,16 @@ def statuses():
             if len(c) > col and c[0].isdigit():
                 res[c[0]] = c[col].lower()
     return res
+
+
+def zfs_cache(proc="/proc"):
+    """Bytes of the ZFS cache (ARC) that the host gives back when a program needs memory: its size above its minimum. Linux counts it as used. 0 without ZFS."""
+    try:
+        with open(os.path.join(proc, "spl/kstat/zfs/arcstats"), encoding="ascii", errors="replace") as f:
+            v = {c[0]: int(c[2]) for c in (line.split() for line in f) if len(c) == 3 and c[0] in ("size", "c_min") and c[2].isdigit()}
+        return max(0, v["size"] - v.get("c_min", 0))
+    except (OSError, KeyError):
+        return 0
 
 
 def sort_ids(ids):

@@ -19,6 +19,8 @@ Where the data comes from:
 - **CPU, memory, disk**: the figures that Proxmox measures already, read in one file of `/etc/pve`.
 - **Health, errors, attacks, bans** (last hour): `/var/lib/app-log-live/dashboard.json`, written every minute by the service `app-log-live` of each server; read directly in a container, by the QEMU guest agent in a VM.
 - **Disk of a VM**: Proxmox does not measure it, the VM is asked at the same time.
+- **Memory of a VM**: asked to the VM, without the cache (total minus `available` of the command `free`), because Proxmox counts the cache as used. When the VM does not answer, the figure of Proxmox is shown with `≤`: a maximum, never an alert.
+- **Memory of the host**: without the ZFS cache, shown apart, because it is given back when needed.
 - **When the guest agent of a VM does not answer**: ssh with the account of `collect-all-advise.sh` (`SSH_USER`, `VM_HOST_430=ADDRESS`, and `VM_PORT_430` when the port is not 22, in `/etc/default/collect-all-advise.conf`).
 - **Backups, certificates, updates**: the last run of `pve-watch.py`, every 15 minutes. It sends the alerts; the dashboard does not.
 

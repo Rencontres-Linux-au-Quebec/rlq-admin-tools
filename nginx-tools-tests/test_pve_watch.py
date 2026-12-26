@@ -68,6 +68,7 @@ class PveWatch(EnvTest):
         self.resources = self.write("resources.json", json.dumps(resources()))
         self.env.update(PVE_TOOLS_PVE_DIR=pve, PVE_WATCH_STATE_DIR=os.path.join(self.d, "state"), PVE_WATCH_TASKS_INDEX=os.path.join(self.d, "tasks", "index"),
                         PVE_WATCH_GUEST_ALERTS=alerts, PVE_WATCH_MAIL_FILE=os.path.join(self.d, "mail.txt"), FAKE_RESOURCES=self.resources,
+                        PVE_WATCH_PROC=os.path.join(self.d, "proc"), PVE_WATCH_MEMINFO=self.write("meminfo", "MemTotal: 8388608 kB\nMemAvailable: 524288 kB\n"),
                         FAKE_PVESH_LOG=os.path.join(self.d, "pvesh.log"), PVE_TOOLS_SYSTEMD_DIR=os.path.join(self.d, "systemd"), NO_COLOR="1",
                         NGINX_TOOLS_CONFIG_CREER="0")
 
@@ -106,6 +107,18 @@ class PveWatch(EnvTest):
         self.assertNotIn("no backup", out)
         self.assertNotIn("last backup", out)
         self.assertNotIn("new alerts of the programs", out)                # already seen at the previous run
+
+    def test_memory_without_the_caches(self):
+        """1.11: the cache of a VM and the ZFS cache of the host are given back when needed: never an alert."""
+        self.write("meminfo", "MemTotal: 8388608 kB\nMemAvailable: 6291456 kB\n")
+        self.write("proc/spl/kstat/zfs/arcstats", f"name type data\nsize 4 {100 << 30}\nc_min 4 0\n")
+        _code, out = self.watch()
+        self.assertNotIn("433 (bbb3): memory", out)
+        self.assertRegex(out, r"433 +bbb3 .* 2\.0/8\.0 G")
+        self.assertRegex(out, r"host: CPU \d+ % · memory 40[.0]*/256")
+        _code, out = self.watch("--no-inside")                             # not measured: told, without an alert
+        self.assertNotRegex(out, r"\[WARN\][^\n]*433 \(bbb3\): memory")
+        self.assertIn("(7.5/8.0 GiB), cache included: not measured inside", out)
 
     def test_table_aligned_in_french(self):
         r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", "fr", "--no-host-health", "--no-config-check", "--chat-thread", ""],

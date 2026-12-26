@@ -103,6 +103,9 @@ msgstr "hôte : processeur {cpu}, charge {load}, mémoire {mem}, disque système
 msgid "its first process was not found (lxc-info)"
 msgstr "son premier processus est introuvable (lxc-info)"
 
+msgid " (+ ZFS cache {size})"
+msgstr " (+ cache ZFS {size})"
+
 msgid "memory {used} % used"
 msgstr "mémoire utilisée à {used} %"
 
