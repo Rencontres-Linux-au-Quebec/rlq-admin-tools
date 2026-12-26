@@ -13802,6 +13802,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.205.20261225.233829 - --unban-check no longer stops the hourly report
+
+- Title: --unban-check no longer stops the hourly report.
+- Reason for the request: security journal of 2026-12-24 and audit of 2026-12-25: 15 hourly reports missed on odoo18 on 2026-12-23, 9 on bbb3-30, 4 on odoo-dev and 4 on yuno.
+- Changes: --unban-check and --unban-recommended take their own lock (nginx-log-audit-unban.lock) instead of the general one. Files: nginx-log-audit.sh, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: no hourly report while a question waits for its answer. Diagnosis: the general lock was held during the questions; the report waited 120 seconds, then gave up. Fix: separate locks.
+- Safeguards and edge cases: each ban or lift started by --unban-check is still protected by the short lock of the firewall (2.187), as the bans of fail2ban are; an answer is applied even when a report is running; two --unban-check, or two reports, still never run together; --ban and --unban typed by hand still wait for the report.
+- Checks performed: new test in a real terminal (ban answered while the general lock is held; report made while --unban-check holds its lock; two --unban-check refused; two reports refused); see the pull request.
+- Action required from the user: update the suite on the four guests.
+
 ### 2.204.20261225.233807 - A refused address is no longer investigated again and again
 
 - Title: a refused address is no longer investigated again and again.

@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.204.20261225.233807"
+readonly SCRIPT_VERSION="2.205.20261225.233829"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -591,7 +591,15 @@ verrou_pare_feu() {
 # --unban-check, --import-bans): wait for NGINX_TOOLS_LOCK_WAIT seconds at most (120 by default).
 # 2.187: the gate of fail2ban does not take it either: its investigation only reads, and verrou_pare_feu protects the change itself.
 if [[ -z "$GATE_JAIL" && "$DO_STATS" != "1" && "$DO_COMPARE" != "1" && -z "$INVESTIGATE_IP" && -z "$EVIDENCE_IP" && -z "$EXPORT_BANS" && "$DO_BAN_HISTORY" != "1" ]]; then
-    prendre_verrou "${NGINX_TOOLS_LOCK_WAIT:-120}" nginx-log-audit
+    # 2.205: --unban-check and --unban-recommended wait for answers, for hours when nobody is there: with the general lock, 15 hourly reports were
+    # abandoned on 2026-12-23. They have their own lock. They only read; each --ban or --unban they start is protected by verrou_pare_feu, and must
+    # not wait for the report either (the answer would be lost): the general lock is said to be held.
+    if [[ "$DO_UNBAN_CHECK" == "1" || "$DO_UNBAN_RECOMMENDED" == "1" ]]; then
+        prendre_verrou "${NGINX_TOOLS_LOCK_WAIT:-120}" nginx-log-audit-unban
+        export VERROU_TENU_nginx_log_audit=1
+    else
+        prendre_verrou "${NGINX_TOOLS_LOCK_WAIT:-120}" nginx-log-audit
+    fi
 fi
 
 if [[ -n "$LAST_HOURS" ]] && ! [[ "$LAST_HOURS" =~ ^[0-9]+$ ]]; then
