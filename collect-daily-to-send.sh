@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.12.20261225.112137"
+readonly SCRIPT_VERSION="1.13.20261225.230843"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -145,7 +145,7 @@ aide() {
 --version                    affiche la version et quitte @@ show the version and exit
 EOF
     printf '\n%s\n' "$(t "Configuration lue : /etc/default/collect-daily-to-send.conf, puis ~/.collect-daily-to-send.conf (le dernier l'emporte)." "Configuration read: /etc/default/collect-daily-to-send.conf, then ~/.collect-daily-to-send.conf (the last one wins).")" \
-        "$(t "Codes de sortie : 0 complet ; 1 fichier créé mais incomplet, ou un programme en échec ; 2 usage." "Exit codes: 0 complete; 1 file created but incomplete, or a program failed; 2 usage.")"
+        "$(t "Codes de sortie : 0 complet ; 1 fichier non créé ; 2 usage ; 3 fichier créé, mais incomplet ou avec des [FAIL] dans status.txt." "Exit codes: 0 complete; 1 file not created; 2 usage; 3 file created, but incomplete or with [FAIL] in status.txt.")"
 }
 
 afficher_changelog() {
@@ -160,7 +160,8 @@ installer_minuteur() {
     if (( EUID != 0 )) && [[ -z "${NGINX_TOOLS_SYSTEMD_DIR:-}" ]]; then printf '%s\n' "[ATTN] $(t "le minuteur demande root" "the timer needs root")" >&2; return 1; fi
     mkdir -p "$SYSTEMD_DIR"
     { printf '%s\n' "[Unit]" "Description=One file a day to send for the analysis of the servers" "Wants=network-online.target" "After=network-online.target" "" \
-        "[Service]" "Type=oneshot" "Nice=10" "IOSchedulingClass=idle" "TimeoutStartSec=infinity"
+        "[Service]" "Type=oneshot" "Nice=10" "IOSchedulingClass=idle" "TimeoutStartSec=infinity" \
+        "# 3: the file is created, status.txt says what to look at. The service fails only without a file." "SuccessExitStatus=3"
       # the user of sudo at the installation is given to the run, which has none
       printf 'ExecStart=%s --dest "%s"%s\n' "$SCRIPT_DIR/$SCRIPT_NAME.sh" "$DEST" "${SEND_USER:+ --send-user $SEND_USER}"; } > "$SYSTEMD_DIR/$SCRIPT_NAME.service"
     printf '%s\n' "[Unit]" "Description=$SCRIPT_NAME every day at $TIMER_TIME" "" "[Timer]" "OnCalendar=*-*-* $TIMER_TIME:00" "Persistent=true" "" \
@@ -464,9 +465,9 @@ detail_minuterie() {
         { printf '%s\n' "== $nom : $rapport"; tail -n 500 "$tmp"; } >> "$sortie"
     fi
     if [[ -s "$STAGE/journaux/$nom.txt" ]]; then
-        # the block of the last run: from the end of the run before to the last line of this service
-        awk -v s="$x.service" 'index($0, "== cron") == 1 {exit} {l[NR] = $0} index($0, s ":") || index($0, s " ") {fin = NR; if ($0 ~ /Consumed|Finished|Failed to start/) {avant = dernier; dernier = NR}}
-            END {for (i = avant + 1; i <= fin; i++) if (i in l) print l[i]}' "$STAGE/journaux/$nom.txt" | tail -n 200 > "$tmp"
+        # the block of the last run that ended: from its line "Starting" to the last line of this service
+        awk -v s="$x.service" 'index($0, "== cron") == 1 {exit} {l[NR] = $0} index($0, s ":") || index($0, s " ") {fin = NR; if ($0 ~ /: Starting /) debut = NR; if ($0 ~ /Finished|Failed to start/) dernier = debut}
+            END {for (i = (dernier ? dernier : 1); i <= fin; i++) if (i in l) print l[i]}' "$STAGE/journaux/$nom.txt" | tail -n 200 > "$tmp"
         if [[ -s "$tmp" ]]; then
             { printf '%s\n' "== $nom : journalctl -u $x.service"; cat "$tmp"; } >> "$sortie"
             if [[ -z "$lignes" ]]; then
@@ -505,6 +506,9 @@ statut_machines() {
                 elif (( maintenant - c > maxi * 3600 )); then statut attn "$nom" "$x.timer" "$(t "dernier lancement trop ancien" "last start too old") : $(quand "$c")"
                 elif [[ "$etat" == activating ]]; then statut info "$nom" "$x.timer" "$(quand "$c") $(t "en cours" "running")"
                 elif [[ "$r" == success && "${code:-0}" == 0 ]]; then statut ok "$nom" "$x.timer" "$(quand "$c") code 0"
+                elif [[ "$r" == success || ( "$x" == pve-watch && "$code" == 2 ) ]]; then
+                    # a code that the service accepts (SuccessExitStatus), or pve-watch.py before 1.10: it ran, and found a problem
+                    statut attn "$nom" "$x.timer" "$(quand "$c") code $code : $(t "terminé, quelque chose à regarder" "done, something to look at")"; detail_minuterie "$nom" "$x"
                 elif [[ "$code" == 1 ]]; then statut attn "$nom" "$x.timer" "$(quand "$c") code 1 : $(t "échec, ou quelque chose à regarder" "failure, or something to look at")"; detail_minuterie "$nom" "$x"
                 else statut fail "$nom" "$x.timer" "$(quand "$c") code ${code:-?} (${r:-?})"; detail_minuterie "$nom" "$x"; fi
             elif [[ "$genre" == file ]]; then
@@ -860,7 +864,7 @@ collecter() {
     ok "$(t "fichier à envoyer" "file to send") : $fichier ($(du -h "$fichier" | cut -f1))"
     printf '%s\n' "       $(t "changements depuis la dernière fois" "changes since the last time") : $(grep -c '^== ' "$OUT/changes.txt" || true)"
     printf '%s\n' "       $(t "programmes et fichiers : $ECHECS en échec, $ATTENTIONS à regarder (status.txt)" "programs and files: $ECHECS failed, $ATTENTIONS to look at (status.txt)")"
-    (( ${#MANQUES[@]} == 0 && ECHECS == 0 )) || return 1
+    (( ${#MANQUES[@]} == 0 && ECHECS == 0 )) || return 3      # the file exists: 1 is kept for "no file"
 }
 
 # ------------------------------------------------------------------------------------------------------------------------ main

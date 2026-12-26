@@ -102,7 +102,7 @@ class CollectDailyToSend(EnvTest):
         self.assertRegex(fichiers["status.txt"].decode(), r"\[i\] .*glances-events\.service +not installed")
         self.write("systemd/glances-events.service", "")
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 3, out)
         self.assertRegex(self.dernier()[1]["status.txt"].decode(), r"\[FAIL\] .*glances-events\.service +stopped")
         self.write("log.active", "")
         code, out = self.lancer()
@@ -115,7 +115,7 @@ class CollectDailyToSend(EnvTest):
         self.assertIn(b"No change.", self.dernier()[1]["changes.txt"])           # other counters, other process numbers, another banned address
         self.env.update(FAKE_ACCOUNTS="mallory:x:0:0::/tmp:/bin/sh\n", FAKE_PORTS='tcp   LISTEN 0 5 0.0.0.0:4444 0.0.0.0:* users:(("nc",pid=7,fd=3))\n', FAKE_NO_VM="1")
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 3, out)
         fichiers = self.dernier()[1]
         changes = fichiers["changes.txt"].decode()
         self.assertIn("== 105-odoo / accounts\n+ mallory:x:0:0", changes)
@@ -204,7 +204,7 @@ class CollectDailyToSend(EnvTest):
     def test_failed_collection_still_gives_a_file(self):
         self.env["FAKE_CODE"] = "1"
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 3, out)
         self.assertIn("reported a problem", self.dernier()[1]["MANIFEST.txt"].decode())
 
     def test_keep_only_its_own_files(self):
@@ -237,7 +237,7 @@ class CollectDailyToSend(EnvTest):
         self.assertRegex(self.lignes(), r"\[ATTN\] +\S+ +/home +60000 MB free, 93 %")
         self.df(var=1500, home=60000)                                            # little space, but enough for the file: it is created, and it says so
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 3, out)
         self.assertRegex(self.lignes(), r"\[FAIL\] +\S+ +/var +1500 MB")
         avant = len(glob.glob(os.path.join(self.dest, "*.tar")))
         for manque in (dict(var=300, home=60000), dict(var=50000, home=300)):    # not enough: nothing is run
@@ -267,7 +267,7 @@ class CollectDailyToSend(EnvTest):
         self.mock("pct", '[ "$1" = exec ] && echo "/var/lib/pve-security-audit-report/pve-security-audit-pve-20261222-063000.html"; exit 0')
         self.configurer("RUN_2=broken.sh\nRUN_1=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security --apply-updates\nRUN_10=absent.py\n")
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)                                           # broken.sh failed
+        self.assertEqual(code, 3, out)                                           # broken.sh failed
         fichiers = self.dernier()[1]
         self.assertIn(b"args ['--html-odoo', '--html-odoo-lxc', '105', '--apply-security', '--apply-updates']", fichiers["programs/01-pve-security-audit.log"])
         self.assertIn(b"exit code 3", fichiers["programs/02-broken.log"])
@@ -304,7 +304,7 @@ class CollectDailyToSend(EnvTest):
                   ("file", "aide", "/var/log/aide/aide.log", t - 7200, 100), ("file", "crowdsec", "/var/log/c.log", t - 9 * 86400, 100), ("file", "vide", "/var/log/v", t, 0)]
         self.env.update(FAKE_PROGRAMS=self.write("programs.txt", "".join("\t".join(map(str, l)) + "\n" for l in lignes)))
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 3, out)
         statut = self.lignes()
         for attendu in (r"\[OK\] +105-odoo +odoo-backup.timer", r"\[ATTN\] +105-odoo +web-monitor.timer .*code 1", r"\[FAIL\] +105-odoo +certbot.timer .*code 2",
                         r"\[ATTN\] +105-odoo +logrotate.timer +last start too old", r"\[FAIL\] +105-odoo +pve-watch.timer +stopped", r"\[ATTN\] +105-odoo +dailyaidecheck.timer +not started yet",
@@ -326,7 +326,7 @@ class CollectDailyToSend(EnvTest):
         self.env.update(FAKE_PROGRAMS=self.write("programs.txt", "".join("\t".join(map(str, l)) + "\n" for l in lignes)), FAKE_JOURNAL=self.write("journal.txt", journal),
                         FAKE_REPORT=self.write("run.log", "[OK] fine\n\x1b[31m[FAIL]\x1b[0m Setup: the bans check failed\n[ATTN] minor\n[FAIL] Setup: the bans check failed\n"))
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 3, out)
         fichiers, statut = self.dernier()[1], self.lignes()
         self.assertRegex(statut, r"105-odoo +web-monitor.timer .*code 1.*\n +> \[FAIL\] Setup: the bans check failed\n +> complete detail : errors/105-odoo-web-monitor.log\n")
         self.assertIn(b"[ATTN] minor", fichiers["errors/105-odoo-web-monitor.log"])
@@ -339,6 +339,24 @@ class CollectDailyToSend(EnvTest):
         self.assertRegex(statut, r"\[ATTN\] +105-odoo +logrotate.timer +not started yet")
         self.assertRegex(statut, r"\[i\] +105-odoo +pve-security-audit +old local report")
         self.assertIn("the bans check failed", out)
+
+    def test_a_problem_found_is_not_a_failure(self):
+        """1.13: 2026-12-25, the service was failed although its file was complete: pve-watch.timer had ended with code 2 (problem found)."""
+        t = int(time.time())
+        journal = "".join(f"2026-12-25T0{n}:00:0{i}-05:00 pve {m}\n" for n in (1, 2) for i, m in enumerate((
+            "systemd[1]: Starting pve-watch.service - Overview...", f"python3[9]: run {n}: storage local: used 97 %", "systemd[1]: pve-watch.service: Failed with result 'exit-code'.",
+            "systemd[1]: Failed to start pve-watch.service - Overview.", "systemd[1]: pve-watch.service: Consumed 9s CPU time.")))
+        self.env["FAKE_JOURNAL"] = self.write("journal.txt", journal)
+        for resultat, programme, code_minuterie, attendu, niveau in (("exit-code", "pve-watch", 2, 0, "ATTN"), ("success", "pve-watch", 2, 0, "ATTN"), ("success", "collect-daily-to-send", 3, 0, "ATTN"),
+                                                                     ("exit-code", "pve-watch", 3, 3, "FAIL"), ("exit-code", "certbot", 2, 3, "FAIL")):
+            with self.subTest(programme=programme, resultat=resultat, code=code_minuterie):
+                self.env["FAKE_PROGRAMS"] = self.write("programs.txt", "\t".join(map(str, ("timer", programme, "active", "enabled", t - 600, resultat, code_minuterie, t - 500, "failed", t + 300))) + "\n")
+                code, out = self.lancer()
+                self.assertEqual(code, attendu, out)
+                self.assertRegex(self.lignes(), rf"\[{niveau}\] +105-odoo +{programme}.timer .*code {code_minuterie}")
+                if programme == "pve-watch":                                     # the cause, although "Consumed" follows the end of the run
+                    self.assertIn("run 2: storage local: used 97 %", self.lignes())
+                    self.assertNotIn("run 1:", self.lignes())
 
     def test_program_also_in_a_crontab(self):
         self.write("tools/a.sh", "exit 0\n")
@@ -364,7 +382,7 @@ class CollectDailyToSend(EnvTest):
         self.assertNotIn("w", "".join(re.findall(r"u:\w+:(\S+)", acl)))
         self.env["FAKE_NO_ACCESS"] = "1"
         code, out = self.lancer()
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 3, out)
         self.assertIn("cannot read the file", out)
         with open(self.path("acl"), encoding="utf-8") as f:
             self.assertNotRegex(f.read(), r"--x /(root)?\n")                     # never / nor /root
@@ -462,6 +480,7 @@ class CollectDailyToSend(EnvTest):
             self.assertIn("OnCalendar=*-*-* 05:15:00", f.read())
         with open(self.path("systemd", "collect-daily-to-send.service"), encoding="utf-8") as f:
             service = f.read()
+        self.assertIn("\nSuccessExitStatus=3\n", service)
         self.assertIn(f'--dest "{self.dest}" --send-user {getpass.getuser()}', service)
         self.assertEqual(self.lancer("--uninstall-timer")[0], 0)
         self.assertEqual(os.listdir(self.path("systemd")), [])

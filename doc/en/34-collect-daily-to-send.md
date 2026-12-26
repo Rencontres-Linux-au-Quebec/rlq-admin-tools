@@ -50,7 +50,7 @@ TIMER_TIME=06:30
 
 `--apply-security` and `--apply-updates` install upgrades in the guests. To make another file during the day without running these programs again: `--no-run`.
 
-In `status.txt`, `[OK]`: done, file present and recent. `[ATTN]`: the program found something (code 1), or the file is old. `[FAIL]`: failure, stopped timer or missing file. Under a timer or a program that is not `[OK]`, the lines `>` give the cause; the complete detail is in `errors/`.
+In `status.txt`, `[OK]`: done, file present and recent. `[ATTN]`: the program found something (code 1, or 2 for `pve-watch`), or the file is old. `[FAIL]`: failure, stopped timer or missing file. Under a timer or a program that is not `[OK]`, the lines `>` give the cause; the complete detail is in `errors/`. A `[FAIL]` does not make `collect-daily-to-send.service` fail: the service fails only when the file is not created.
 
 ## Disk space of the host
 
@@ -93,6 +93,6 @@ Options (alphabetical order):
   --version                    show the version and exit
 
 
-Exit codes: 0 complete; 1 file created but incomplete, or a program failed; 2 usage.
+Exit codes: 0 complete; 1 file not created; 2 usage; 3 file created, but incomplete or with [FAIL] in status.txt.
 ```
 <!-- AIDE:FIN -->
