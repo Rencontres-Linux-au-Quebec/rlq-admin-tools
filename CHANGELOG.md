@@ -7432,6 +7432,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-watch.py
 
+### 1.10.20261225.230051 - A problem found is no longer a failed service
+
+- Title: A problem found is no longer a failed service.
+- Reason: request of 2026-12-25: why is a service failed on the Proxmox host? collect-daily-to-send.service was failed because pve-watch.service was.
+- Changes: install_timer() of pve-watch.py and of apps/_pve.py (new parameter success): SuccessExitStatus=1 2 in pve-watch.service; protected_main(), watch(), constant NOTIFY_ERROR: exit code 3 with --notify when the program itself failed; documentation 23 (fr, en).
+- Bugs fixed: symptom: pve-watch.service failed at every run (55 of 55), and a real failure could not be told apart. Diagnosis: exit code 2 means "problem found", and systemd takes every code but 0 for a failure. Fix: 1 and 2 are accepted by the service.
+- Safeguards and edge cases: wrong option, unreadable configuration, missing component or crash with --notify: code 3, so the service still fails; without --notify, the exit codes do not change; the other timers written by apps/_pve.py do not change.
+- Checks: test_pve_watch.py (new test of the exit codes, unit file); ShellCheck not concerned.
+- Action required: on the Proxmox host, after the update of the suite: pve-watch.py --install-timer (writes the service again).
+
 ### 1.9.20261224.160457 - Last result kept for pve-dashboard.py
 
 - Title: Last result kept for pve-dashboard.py.

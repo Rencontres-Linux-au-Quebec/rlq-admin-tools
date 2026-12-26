@@ -10,6 +10,8 @@ pve-watch.py --alert-history 7     # what appeared or disappeared during the las
 pve-watch.py --json                # the same overview for another program
 ```
 
+When a problem is found, the program ends with code 1 (to watch) or 2 (problem): `pve-watch.service` is not marked as failed for that. It is marked as failed only when the program itself could not do its work (code 3).
+
 ## What is looked at
 
 * **Host**: memory, storages almost full (`STORAGE_WARN`, 85 %), ZFS pools (`zpool status -x`), failed services, Proxmox tasks that failed during the last 24 hours (backups, migrations, starts), age of the last backup of each guest (`BACKUP_MAX_AGE`, 36 hours; `BACKUP_EXCLUDE` for the guests saved another way, such as an Odoo saved by `odoo-backup.sh`), `host-perf-audit.py --health` (SMART counters, kernel messages), metric server.

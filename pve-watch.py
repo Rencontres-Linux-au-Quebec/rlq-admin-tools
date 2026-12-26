@@ -53,8 +53,10 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
-__version__ = "1.9.20261224.160457"
+__version__ = "1.10.20261225.230051"
+NOTIFY_ERROR = 3                  # exit code of --notify when the program itself failed; 0 nothing, 1 to watch, 2 problems
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1084,7 +1086,7 @@ def metrics_setup(args):
 def watch(args):
     if PVE is None:
         eprint("ERROR: component apps/_pve.py missing: copy the whole rlq-admin-tools folder (apps/ included).")
-        return 2
+        return NOTIFY_ERROR if args.notify else 2
     info, state_map = PVE.guests(), PVE.statuses()
     if not info:
         eprint(f"Note: no guest found in {PVE.PVE_DIR} (not a Proxmox host?): only the host is looked at.")
@@ -1148,7 +1150,7 @@ def install_timer():
         eprint("ERROR: --install-timer needs root.")
         return 2
     ok, where = PVE.install_timer(UNIT, "Overview of the Proxmox host and its guests (alert only when something is new)",
-                                  f"{sys.executable} {os.path.realpath(__file__)} --notify", "*:0/15", "pve-watch.py")
+                                  f"{sys.executable} {os.path.realpath(__file__)} --notify", "*:0/15", "pve-watch.py", success="1 2")
     if not ok:
         eprint(f"ERROR: timer not installed: {where}")
         return 1
@@ -1370,11 +1372,26 @@ def main():
 
 
 def protected_main():
+    """With --notify, an error of the program itself ends with NOTIFY_ERROR: its service accepts 1 and 2 (problems found), and must fail for the rest."""
+    notify_run = "--notify" in sys.argv[1:]
     try:
         return main()
     except KeyboardInterrupt:
         print("\nInterrupted (Ctrl-C).", file=sys.stderr)
         return 130
+    except BrokenPipeError:
+        raise
+    except SystemExit as e:
+        if not notify_run or e.code in (None, 0):
+            raise
+        if isinstance(e.code, str):
+            eprint(e.code)
+        return NOTIFY_ERROR
+    except Exception:
+        if not notify_run:
+            raise
+        traceback.print_exc()
+        return NOTIFY_ERROR
 
 
 def launch_with_report(function):
