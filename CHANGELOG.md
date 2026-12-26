@@ -13792,6 +13792,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.203.20261225.232859 - The gate of fail2ban never bans a CDN node
+
+- Title: the gate of fail2ban never bans a CDN node.
+- Reason for the request: security audit of 2026-12-25 (finding B1). The comments of nginx-hardening.sh announced a check of the CDN in the gate, but only the shared bans (2.201) made it. 104.28.219.137 and 104.28.251.137 (Cloudflare) were banned for 24 hours in December 2026.
+- Changes: --ban: when the investigation recommends the ban, the address is compared with the CDN nodes; new function cdn_noeud (published ranges of Cloudflare, owner of the block by RDAP, reverse name), also used by the advice of --investigate; cdn_fournisseur moved before the block of --ban; new variables PREUVES_CATCHALL and PREUVES_REFUS. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_gate_cdn_repeat.py (new), nginx-tools-tests/test_fail2ban_porte.py.
+- Bugs fixed: symptom: CDN nodes banned by the jails of nginx. Diagnosis: the gate looked at the score only; the verdict of the investigation knew the CDN, but the gate does not read it. Fix: a CDN node takes the way of a ban that is not recommended: refused, and written in gate-refusals.tsv. Second symptom: the rented servers of Akamai (Linode) were taken for CDN nodes by the advice; they no longer are.
+- Safeguards and edge cases: a reverse name counts only when it leads back to the address, otherwise an attacker would escape every ban by naming his server after a CDN; a person can still ban by hand (--reason, then BANNIR typed in a terminal); an address seen by the catch-all sensor only stays bannable, as in 2.167; --yes alone is refused too. The owner is asked (RDAP) only when the ban is recommended.
+- Checks performed: 6 new tests (ordinary address banned, two addresses of Cloudflare refused and recorded, --yes without the gate, confirmed name, forged name, rented server of Akamai); see the pull request.
+- Action required from the user: update the suite on the four guests.
+
 ### 2.202.20261224.160237 - The temporary ban of the sshd jail is left to expire
 
 - Title: an address held by the sshd jail for attempts on unknown accounts or root is no longer proposed for a lift.

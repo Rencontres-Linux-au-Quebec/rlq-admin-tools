@@ -4409,3 +4409,15 @@ msgstr "shared: established on"
 
 msgid " (échéance d'origine) ou un --unban explicite."
 msgstr " (original expiry) or an explicit --unban."
+
+msgid "ADRESSE D'UN CDN ("
+msgstr "ADDRESS OF A CDN ("
+
+msgid ") : plusieurs visiteurs derrière elle, jamais bannie automatiquement (enquête : "
+msgstr "): many visitors behind it, never banned automatically (investigation: "
+
+msgid "adresse d'un CDN ("
+msgstr "address of a CDN ("
+
+msgid ") : plusieurs visiteurs derrière elle ; enquête : "
+msgstr "): many visitors behind it; investigation: "

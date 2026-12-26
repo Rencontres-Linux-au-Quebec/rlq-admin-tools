@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.202.20261224.160237"
+readonly SCRIPT_VERSION="2.203.20261225.232859"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -878,6 +878,29 @@ adresse_cdn() {
     nom=$(dns_inverse "$ip")
     [[ "${nom,,}" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn) ]]
 }
+# cdn_fournisseur TEXT (2.150): the CDN named by a reverse name or an RDAP organisation, in lower case; nothing otherwise.
+# 2.203: Akamai also rents servers (Akamai Connected Cloud, formerly Linode): not a CDN node, anybody can attack from there.
+cdn_fournisseur() {
+    local t="${1,,}"
+    if [[ "$t" =~ linode|akamai\ connected\ cloud ]]; then t="${t//akamai/}"; fi
+    [[ "$t" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn) ]] && printf '%s\n' "${BASH_REMATCH[1]}"
+    return 0
+}
+# cdn_noeud IP PTR ORG NET (2.203): the CDN of this node, nothing otherwise: published range of Cloudflare, owner of the block (RDAP), or reverse
+# name. The owner of an address writes its reverse name as he likes: it counts only when this name leads back to the address, otherwise an
+# attacker would escape every ban with a name like x.cloudflare.example.
+cdn_noeud() {
+    local ip="$1" ptr="$2" org="$3" net="$4" nom
+    if cdn_cloudflare "$ip"; then echo cloudflare; return 0; fi
+    if [[ "${ptr,,}" == *linode* ]]; then net="$net linode"; fi
+    nom=$(cdn_fournisseur "$org $net")
+    if [[ -z "$nom" ]]; then
+        nom=$(cdn_fournisseur "$ptr")
+        if [[ -n "$nom" && "$(dns_inverse "$ip")" != *"(confirmé)" ]]; then nom=""; fi
+    fi
+    if [[ -n "$nom" ]]; then printf '%s\n' "$nom"; fi
+    return 0
+}
 
 # 2.175: the bans of ufw ("deny from IP"). ufw applies the FIRST rule that matches: a "deny" placed after "allow 443" blocks nothing.
 # ufw_bans_ips: the banned addresses, one per line (whole addresses: 45.148.10.18 is not 45.148.10.187). ufw_ban_present IP: is it one of them?
@@ -1438,7 +1461,7 @@ list_manual_bans_locaux() { list_manual_bans | grep -vxF -f <(bans_partages) || 
 # historique fail2ban (fail2ban.log et rotations), requetes au capteur catch-all et au site (rotations comprises), journal
 # system for jails other than nginx (sshd, odoo-auth), then "for / against" summary and verdict. All the sources:
 # une IP bannie par la jail nginx-catchall n'apparait QUE dans le journal du capteur, jamais dans celui du site.
-PREUVES_SITE=0
+PREUVES_SITE=0; PREUVES_CATCHALL=0; PREUVES_REFUS=0
 PREUVES_VERDICT=""   # 2.69: "justifie" | "examiner" | "aucune" (verdict des preuves pour --ban)
 # Fichiers du plus ancien au plus recent (rotations d'abord), pour des exemples et des dates dans l'ordre chronologique.
 chrono_cle() { printf '%s\0' "$@" | cksum | cut -d' ' -f1; }      # name of the shared extract of a list of files
@@ -1690,12 +1713,13 @@ preuves_ip() {
     else
         echo "    Site : aucune requête (les requêtes REFUSÉES par nginx ne sont pas dans ces journaux : voir ci-dessous)"
     fi
-    PREUVES_SITE=$n_site
+    PREUVES_SITE=$n_site; PREUVES_CATCHALL=$n_ca
     # --- 3b) Requests REFUSED by nginx: blocked-probes.log, what the nginx-blocked-probes jail reads ---
     local refus n_refus=0 jours_refus
     progres "Preuves pour $ip : requêtes refusées par nginx (blocked-probes.log)"
     refus=$(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | { grep -E "^$ipre " || true; } | sans_decouverte)
     [[ -n "$refus" ]] && n_refus=$(printf '%s\n' "$refus" | wc -l)
+    PREUVES_REFUS=$n_refus
     if (( n_refus > 0 )); then
         jours_refus=$(printf '%s\n' "$refus" | grep -oE '\[[0-9]{2}/[A-Za-z]{3}/[0-9]{4}' | tr -d '[' | awk '!vu[$0]++' | paste -sd' ' | sed 's/ /, /g') || jours_refus=""
         echo "    Requêtes REFUSÉES par nginx : ${C_MAL}$n_refus requêtes${C_RESET} (jours : $jours_refus) — c'est ce que voit le jail nginx-blocked-probes."
@@ -2439,6 +2463,16 @@ if [[ -n "$BAN_IP" ]]; then
     # 2.69: the gate accepts the investigation's recommendation (score, rule of CLAUDE.md) OR evidence judged "justifie".
     BAN_RECOMMANDE=0
     if printf '%s\n' "${enquete:-}" | grep_q "Score [0-9]/7 : bannissement recommandé"; then BAN_RECOMMANDE=1; fi
+    # 2.203: the gate announced a check of the CDN and never made it (104.28.219.137 and 104.28.251.137 banned 24 h in December 2026). Many visitors
+    # share a CDN node: never banned automatically, whatever the score; a person can still decide (exception below). Probes received by the
+    # catch-all sensor only: the address itself is the source, not a visitor of the site behind the CDN (rule 2.167 of the investigation).
+    BAN_CDN=""
+    if [[ "$BAN_RECOMMANDE" == "1" ]] && ! (( PREUVES_SITE == 0 && PREUVES_REFUS == 0 && PREUVES_CATCHALL > 0 )); then
+        reseau_lire "$BAN_IP" || true
+        ban_ptr=$(dns_inverse "$BAN_IP")
+        BAN_CDN=$(cdn_noeud "$BAN_IP" "${ban_ptr%% *}" "$RESEAU_ORG" "$RESEAU_NET")
+        if [[ -n "$BAN_CDN" ]]; then BAN_RECOMMANDE=0; fi
+    fi
     BAN_OVERRIDE=0
     if [[ "$BAN_RECOMMANDE" != "1" ]]; then
         # 2.113: an address already blocked in iptables has nothing to add, so the gate must not refuse it. The investigation
@@ -2451,14 +2485,19 @@ if [[ -n "$BAN_IP" ]]; then
         # 2.113: the score shown is the investigation's own (it was a fixed "below 3/7" before, even when the score was 5/7).
         score_enq=$(printf '%s\n' "${enquete:-}" | grep -oE 'Score [0-9]/7' | head -1 || true)
         echo
-        echo "${C_RED}LES PREUVES NE JUSTIFIENT PAS CE BANNISSEMENT (verdict des preuves : ${PREUVES_VERDICT:-inconnu} ; enquête : ${score_enq:-score inconnu}, bannissement non recommandé).${C_RESET}"
+        if [[ -n "$BAN_CDN" ]]; then
+            echo "${C_RED}ADRESSE D'UN CDN ($BAN_CDN) : plusieurs visiteurs derrière elle, jamais bannie automatiquement (enquête : ${score_enq:-score inconnu}).${C_RESET}"
+        else
+            echo "${C_RED}LES PREUVES NE JUSTIFIENT PAS CE BANNISSEMENT (verdict des preuves : ${PREUVES_VERDICT:-inconnu} ; enquête : ${score_enq:-score inconnu}, bannissement non recommandé).${C_RESET}"
+        fi
         if [[ -z "$BAN_REASON" ]]; then
             echo "Refusé. Pour une exception : --reason TEXTE, puis taper BANNIR dans un terminal (--yes ne suffit pas)." >&2
             exit 1
         fi
         if [[ ! -t 0 ]]; then
             echo "Refusé : une exception exige un terminal (taper BANNIR à la main)." >&2
-            note_gate_refusal "$BAN_IP" "score de l'enquête sous $BAN_THRESHOLD/7 (preuves : ${PREUVES_VERDICT:-inconnu})"
+            if [[ -n "$BAN_CDN" ]]; then note_gate_refusal "$BAN_IP" "adresse d'un CDN ($BAN_CDN) : plusieurs visiteurs derrière elle ; enquête : ${score_enq:-score inconnu}"
+            else note_gate_refusal "$BAN_IP" "score de l'enquête sous $BAN_THRESHOLD/7 (preuves : ${PREUVES_VERDICT:-inconnu})"; fi
             exit 1
         fi
         echo "Exception demandée (justification : $BAN_REASON). Tapez exactement BANNIR en majuscules pour bannir malgré tout."
@@ -5216,7 +5255,7 @@ recommander() {
     if (( ${ETAT_PORTE_REFUS:-0} > 0 && banni_local )); then
         notes+=("la porte de nginx-log-audit.sh a refusé ce bannissement : fail2ban le liste dans son jail, mais aucun blocage n'a été appliqué au pare-feu")
     fi
-    if printf '%s %s %s' "$INV_PTR" "$RESEAU_ORG" "$RESEAU_NET" | grep_q -iE 'cloudflare|akamai|fastly|incapsula|imperva|bunnycdn'; then cdn=1; fi
+    if [[ -n "$(cdn_noeud "$ip" "$INV_PTR" "$RESEAU_ORG" "$RESEAU_NET")" ]]; then cdn=1; fi      # 2.203: same rule as the gate of --ban
     while IFS= read -r nom; do
         [[ -n "$nom" ]] || continue
         if robot_refuse "$nom"; then noms_refuses="$noms_refuses${noms_refuses:+, }$nom"; else noms_libres="$noms_libres${noms_libres:+, }$nom"; fi
@@ -5441,13 +5480,6 @@ robot_annonce() {
     return 0
 }
 
-
-# cdn_fournisseur TEXTE (2.150): the CDN named by a reverse name or an RDAP organisation, in lower case; nothing otherwise.
-cdn_fournisseur() {
-    local t="${1,,}"
-    [[ "$t" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn) ]] && printf '%s\n' "${BASH_REMATCH[1]}"
-    return 0
-}
 
 # entete_cdn FOURNISSEUR (2.150): the header that carries the visitor's address for this CDN; nothing when unknown here.
 entete_cdn() {

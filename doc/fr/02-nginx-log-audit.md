@@ -182,6 +182,7 @@ Un `--unban` lève **toutes** les règles qui tiennent l'adresse : pare-feu, jai
 - Une adresse de CDN (Cloudflare, Akamai, Fastly) n'est jamais bannie sans signature d'attaque claire : nginx voit le relais, pas le visiteur.
 - Les adresses de la liste blanche ne sont jamais proposées.
 - Les bannissements automatiques passent par la porte du score. Un refus, une interruption ou un échec du contrôle est noté dans `gate-refusals.tsv`.
+- **Nœud d'un CDN (2.203)** : une adresse de Cloudflare (plages publiées), ou dont le propriétaire (RDAP) ou le nom DNS confirmé désigne un CDN, n'est jamais bannie automatiquement, quel que soit son score : plusieurs visiteurs la partagent. Le refus est noté. Une personne peut décider autrement : `--ban IP --reason TEXTE`, puis taper BANNIR. Exceptions : une adresse vue seulement par le capteur catch-all, et les serveurs loués d'Akamai (Linode), qui ne sont pas des nœuds de CDN.
 
 ## Toutes les options
 

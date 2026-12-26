@@ -1,0 +1,113 @@
+"""nginx-log-audit.sh 2.203 and 2.204: the gate of fail2ban and the nodes of a CDN; the same refused address, again and again.
+
+2.203: the gate refuses a CDN node whatever its score (rule of CLAUDE.md, section 10), and writes the refusal in gate-refusals.tsv.
+Addresses of documentation (RFC 5737), except the published ranges of Cloudflare.
+"""
+import os
+import shutil
+import time
+import unittest
+
+from helpers import SCRIPTS_DIR, EnvTest
+
+ENVIRONNEMENT = "odoo"   # log names of the Odoo profile
+IP = "198.51.100.90"
+WARP = "104.28.219.137"          # Cloudflare, banned 24 h on 2026-12-19
+JAIL = "fail2ban nginx-blocked-probes"
+
+
+@unittest.skipUnless(os.geteuid() == 0, "--ban needs root")
+class Gate(EnvTest):
+    def setUp(self):
+        super().setUp()
+        self.logs = os.path.dirname(self.path("nginx", "x"))
+        self.prog = self.prepare("nginx-log-audit.sh", {"/var/log/nginx": self.logs, "/etc/iptables": self.path("etc-iptables", "x")[:-2]})
+        for name in ("rencontres_linux_quebec_prod-error.log", "rencontres_linux_quebec_prod-access.log", "odoo-catchall-444.log"):
+            open(os.path.join(self.logs, name), "a").close()
+        cdn = os.path.join(os.path.dirname(self.prog), "nginx", "cdn")
+        os.makedirs(cdn, exist_ok=True)
+        shutil.copy(os.path.join(SCRIPTS_DIR, "nginx", "cdn", "cloudflare-ips.txt"), cdn)
+        self.mock_exit("curl", 1)
+        self.rules = os.path.join(self.d, "rules")
+        self.mock("iptables", f'F={self.rules}; touch $F; o=$1; shift; case $o in -C) grep -qxF "$*" $F;; -I) echo "$*" >> $F;; esac')
+        self.mock("host", "exit 1")
+        self.mock("getent", "exit 2")
+        self.mock("nft", "exit 0")
+        self.state = self.path("state", "x")[:-2]
+        self.env.update(NGINX_LOG_AUDIT_STATE_DIR=self.state, NGINX_TOOLS_LOCK_DIR=self.path("locks", "x")[:-2],
+                        NGINX_LOG_AUDIT_NFT_CONF=self.path("nft", "nftables.conf"), NGINX_LOG_AUDIT_NFT_BANS_FILE=self.path("nft", "rlq-bans.conf"))
+
+    def probes(self, ip, count, log="blocked-probes.log", path="/x{i}.php", code=404):
+        stamp = time.strftime("%d/%b/%Y:%H:", time.localtime(time.time() - 3600))
+        with open(os.path.join(self.logs, log), "a") as f:
+            f.writelines(f'{ip} - - [{stamp}{i // 60 % 60:02d}:{i % 60:02d} -0500] "GET {path.format(i=i)} HTTP/1.1" {code} 146 "-" "-" host="www.example.org"\n'
+                         for i in range(count))
+
+    def name(self, ip, name, confirmed):
+        self.mock("host", f'echo "x domain name pointer {name}."')
+        self.mock("getent", f'echo "{ip} STREAM {name}"' if confirmed else 'echo "203.0.113.250 STREAM x"')
+
+    def ban(self, ip, reason=JAIL):
+        return self.run_cmd(["bash", self.prog, "prod", "--ban", ip, "--yes", "--no-prompt", "--ban-days", "1", "--reason", reason])
+
+    def banned(self, ip):
+        return os.path.exists(self.rules) and f"INPUT -s {ip} -j DROP" in open(self.rules).read()
+
+    def refusals(self):
+        try:
+            with open(os.path.join(self.state, "gate-refusals.tsv"), encoding="utf-8") as f:
+                return [line.rstrip("\n").split("\t") for line in f]
+        except FileNotFoundError:
+            return []
+
+
+class GateCdn(Gate):
+    def test_same_probes_from_an_ordinary_address_are_banned(self):
+        self.probes(IP, 95)
+        rc, out, err = self.ban(IP)
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertTrue(self.banned(IP))
+
+    def test_published_range_of_cloudflare_is_refused_and_recorded(self):
+        for ip in (WARP, "162.158.10.10"):
+            with self.subTest(ip=ip):
+                self.probes(ip, 95)
+                rc, out, _ = self.ban(ip)
+                self.assertEqual(rc, 1)
+                self.assertFalse(self.banned(ip))
+                self.assertIn("ADRESSE D'UN CDN (cloudflare)", out)
+                last = self.refusals()[-1]
+                self.assertEqual(last[1:3], ["nginx-blocked-probes", ip])
+                self.assertIn("adresse d'un CDN (cloudflare)", last[3])
+        self.assertEqual(len(self.refusals()), 2)
+
+    def test_a_ban_with_yes_that_is_not_the_gate_is_refused_too(self):
+        self.probes(WARP, 95)
+        rc, _, _ = self.ban(WARP, "manual reason")
+        self.assertEqual(rc, 1)
+        self.assertFalse(self.banned(WARP))
+
+    def test_confirmed_name_of_a_cdn_is_refused(self):
+        self.name(IP, "a198-51-100-90.deploy.static.akamaitechnologies.com", True)
+        self.probes(IP, 95)
+        self.assertEqual(self.ban(IP)[0], 1)
+        self.assertFalse(self.banned(IP))
+
+    def test_forged_name_does_not_protect(self):
+        """The attacker writes the reverse name of his own server: without the return to the address, it proves nothing."""
+        self.name(IP, "node.cloudflare.com", False)
+        self.probes(IP, 95)
+        rc, out, err = self.ban(IP)
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertTrue(self.banned(IP))
+
+    def test_rented_server_of_akamai_is_not_a_cdn(self):
+        self.name(IP, "198-51-100-90.ip.linodeusercontent.com", True)
+        self.probes(IP, 95)
+        rc, out, err = self.ban(IP)
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertTrue(self.banned(IP))
+
+
+if __name__ == "__main__":
+    unittest.main()
