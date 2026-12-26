@@ -1,8 +1,12 @@
 """nginx-log-audit.sh 2.175: a ban of ufw must come before the rules that let everyone in (bbb3, 2026-12-19: 12 bans that blocked nothing)."""
 ENVIRONNEMENT = "commun"   # all the servers (the firewall is simulated)
+import fcntl
 import os
+import pty
 import re
 import subprocess
+import struct
+import termios
 import unittest
 
 from helpers import EnvTest
@@ -122,7 +126,7 @@ class OrdreUfw(EnvTest):
         self.write("ufw.rules", REGLES_BBB3)
         self.mock("who", 'echo "dcp pts/0 2026-12-19 08:09 (45.148.10.18)"')
         r = self.bash("ufw_bans_reordonner")
-        self.assertIn("45.148.10.18 : règle non déplacée", r.stdout)
+        self.assertRegex(r.stdout, r"\[ATTN\] 45\.148\.10\.18 +: règle non déplacée")
 
     def test_2177_session_ssh_protegee_sans_ssh_connection(self):
         """sudo and cron remove SSH_CONNECTION: the addresses given by "who" stay protected."""
@@ -130,7 +134,7 @@ class OrdreUfw(EnvTest):
         self.mock("who", 'echo "dcp pts/0 2026-12-19 08:09 (45.148.10.18)"')
         r = self.bash("unset SSH_CONNECTION; ufw_bans_reordonner")
         self.assertNotIn("unbound variable", r.stderr)
-        self.assertIn("45.148.10.18 : règle non déplacée", r.stdout)
+        self.assertRegex(r.stdout, r"\[ATTN\] 45\.148\.10\.18 +: règle non déplacée")
 
     def test_deplacement_refuse_la_regle_reste(self):
         r = self.bash('ufw_bans_reordonner; echo "$REORDRE_OK $REORDRE_KO"', env={"UFW_REFUSE": "prepend,insert"})
@@ -195,10 +199,46 @@ case "$*" in ping) exit 0;; status) printf '`- Jail list:\\tnginx-blocked-probes
         avant = self.ordre()
         rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--repair-bans", "--no-prompt"])
         self.assertEqual(rc, 3, out + err)
-        self.assertIn("203.0.113.66 : bannie selon fail2ban (jail nginx-blocked-probes)", out)
+        self.assertRegex(out, r"203\.0\.113\.66 +: bannie selon fail2ban \(jail nginx-blocked-probes\)")
         self.assertIn("il ne bloque aucune adresse", out)
         self.assertNotIn("203.0.113.99", out, "sshd has its own action: its bans are not those of the gate")
         self.assertEqual(self.ordre(), avant)
+
+    def terminal(self, *args, **env):
+        """Output of the program on a terminal (pty), without colors."""
+        maitre, esclave = pty.openpty()
+        fcntl.ioctl(esclave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 200, 0, 0))
+        p = subprocess.Popen(["bash", self.prog, "prod", *args], stdin=subprocess.DEVNULL, stdout=esclave, stderr=esclave, env=dict(self.env, **env))
+        os.close(esclave)
+        blocs = []
+        while True:
+            try:
+                bloc = os.read(maitre, 65536)
+            except OSError:         # EIO: the program closed the terminal
+                break
+            if not bloc:
+                break
+            blocs.append(bloc)
+        os.close(maitre)
+        p.wait(timeout=120)
+        return re.sub(r"\x1b\[[0-9;]*m", "", b"".join(blocs).decode("utf-8")).replace("\r", "")
+
+    def test_2207_colonnes_alignees(self):
+        """2.207: on a terminal, one column for the labels at the start, one for the addresses; the start is unchanged when redirected."""
+        self.write("ufw.rules", REGLES_BBB3)
+        for langue, table in (("fr", "Base des résultats par IP"), ("en", "Results table per IP")):
+            with self.subTest(langue):
+                out = self.terminal("--repair-bans", "--no-prompt", NGINX_TOOLS_LANG=langue)
+                entete = [x for x in out.split("\n") if re.match(r"  (Configuration|Options|Listes|Lists|Base des|Results table|Journal d|Access log|Error log)", x)]
+                self.assertGreaterEqual(len(entete), 5, out)
+                self.assertEqual({x.index(" : ") for x in entete}, {28}, out)
+                self.assertIn(table, out)
+                bans = [x for x in out.split("\n") if re.match(r"  \[ATTN\] [0-9a-f.:]+ +: ", x)]
+                self.assertGreater(len({len(x.split()[1]) for x in bans}), 1, out)
+                self.assertEqual(len({x.index(" : ") for x in bans}), 1, out)
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--repair-bans", "--no-prompt"])
+        self.assertRegex(out, r"(?m)^Configuration")
+        self.assertRegex(err, r"(?m)^Listes : ")
 
     def test_repare_par_la_porte_puis_plus_rien(self):
         rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--repair-bans", "--yes", "--no-prompt"])

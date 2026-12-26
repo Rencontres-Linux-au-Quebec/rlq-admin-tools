@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.206.20261226.071324"
+readonly SCRIPT_VERSION="2.207.20261226.124058"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -241,7 +241,24 @@ resultats_chemin() {
     if [[ "$EUID" -eq 0 ]]; then echo "/var/lib/nginx-tools/resultats-ip.sqlite"; else echo "$HOME/.cache/nginx-tools/resultats-ip.sqlite"; fi
 }
 resultats_afficher_chemin() {
-    echo "  Base des résultats par IP / Results table per IP : $(resultats_chemin) (--table)"
+    echo "  Base des résultats par IP : $(resultats_chemin) (--table)"
+}
+# 2.207: on a terminal, the starting lines (configuration, results table, lists, logs) in two columns, one file per line. Redirected or read by
+# another program, they stay as they were.
+ENTETE_ALIGNEE=0; [[ -t 1 && -t 2 ]] && ENTETE_ALIGNEE=1
+ENTETE_LARGEUR=26
+entete_aligner() {      # standard input: "LABEL : VALUE" lines; any other line is left as it is
+    local ligne nom valeur v premiere
+    if (( ENTETE_ALIGNEE == 0 )); then cat; return 0; fi
+    while IFS= read -r ligne; do
+        if [[ ! "$ligne" =~ ^[[:space:]]*([^:]*[^:[:space:]])[[:space:]]?:[[:space:]](.*)$ ]]; then printf '%s\n' "$ligne"; continue; fi
+        nom="${BASH_REMATCH[1]}"; valeur="${BASH_REMATCH[2]}"; premiere=1
+        valeur="${valeur//, puis /$'\n'}"; valeur="${valeur//, then /$'\n'}"; valeur="${valeur// ; /$'\n'}"; valeur="${valeur//); /)$'\n'}"
+        while IFS= read -r v; do
+            if (( premiere )); then printf '  %s%*s : %s\n' "$nom" $(( ENTETE_LARGEUR > ${#nom} ? ENTETE_LARGEUR - ${#nom} : 0 )) '' "$v"; premiere=0
+            else printf '  %*s   %s\n' "$ENTETE_LARGEUR" '' "$v"; fi
+        done <<< "$valeur"
+    done
 }
 DO_UNBAN_CHECK=0
 REFRESH=0; CACHE_HEURES=24          # 2.119: --unban-check reuses a result of the table up to CACHE_HEURES old; --refresh forces investigations
@@ -325,10 +342,10 @@ if declare -F config_lire >/dev/null; then
     config_defaut VERIFY_BOTS VERIFY_BOTS --no-verify-bots booleen
     config_defaut BOT_EXEMPT_DAYS BOT_EXEMPT_DAYS --bot-exempt-days nombre
     config_defaut VERBOSE VERBOSE --verbose booleen
-    case " $* " in *" --version "*|*" --help "*|*" -h "*|*" --changelog "*) ;; *" --export-bans "*) config_afficher >&2 ;; *) config_afficher ;; esac
+    case " $* " in *" --version "*|*" --help "*|*" -h "*|*" --changelog "*) ;; *" --export-bans "*) config_afficher >&2 ;; *) config_afficher | entete_aligner; export NGINX_TOOLS_CONFIG_VUE=1 ;; esac
 fi
 # 2.118: the path of the results table is shown at startup (not for the short commands).
-case " $* " in *" --version "*|*" --help "*|*" -h "*|*" --changelog "*|*" --export-bans "*|*" --table "*) ;; *) resultats_afficher_chemin ;; esac
+case " $* " in *" --version "*|*" --help "*|*" -h "*|*" --changelog "*|*" --export-bans "*|*" --table "*) ;; *) resultats_afficher_chemin | entete_aligner ;; esac
 
 # Menu --menu (2.x) : apps/_menu.sh (dialog si installé, sinon texte). Entrées : TAG|FR|EN|CONFIRMATION.
 # shellcheck source=/dev/null  # bibliothèque livrée à côté du programme
@@ -941,19 +958,21 @@ ufw_ban_en_tete() {
 ufw_bans_reordonner() {
     local ip com ssh_ips ssh_con="${SSH_CONNECTION:-}"      # 2.177: not set under sudo, cron or a console
     REORDRE_OK=0; REORDRE_KO=0; REORDRE_GARDES=0
+    local col="${IP_LARGEUR:-15}" ipc                       # 2.207: the addresses in a column (15: the longest IPv4 address)
     ssh_ips=$( { who 2>/dev/null | sed -nE 's/.*\(([0-9a-fA-F:.]+)\)$/\1/p'; printf '%s\n' "${ssh_con%% *}"; } | sort -u) || ssh_ips=""
     while IFS=$'\t' read -r ip com <&7; do
         [[ -n "$ip" ]] || continue
+        printf -v ipc '%-*s' "$col" "$ip"
         if protected_ip_reason "$ip" >/dev/null || adresse_cdn "$ip" || printf '%s\n' "$ssh_ips" | grep_q -xF -- "$ip"; then
-            echo "  ${C_YELLOW}[ATTN]${C_RESET} $ip : règle non déplacée (adresse protégée, de CDN ou connectée en SSH) ; à examiner : nginx-log-audit.sh --investigate $ip"
+            echo "  ${C_YELLOW}[ATTN]${C_RESET} $ipc : règle non déplacée (adresse protégée, de CDN ou connectée en SSH) ; à examiner : nginx-log-audit.sh --investigate $ip"
             REORDRE_GARDES=$((REORDRE_GARDES + 1)); continue
         fi
         if run ufw delete deny from "$ip" >/dev/null 2>&1 && ufw_ban_en_tete "$ip" "$com"; then
-            echo "  ${C_GREEN}[OK]${C_RESET} $ip : règle ufw déplacée avant les autorisations, le blocage est maintenant effectif"
+            echo "  ${C_GREEN}[OK]${C_RESET}   $ipc : règle ufw déplacée avant les autorisations, le blocage est maintenant effectif"
             REORDRE_OK=$((REORDRE_OK + 1))
         else
             ufw_ban_present "$ip" || run ufw deny from "$ip" >/dev/null 2>&1 || true
-            echo "  ${C_RED}[FAIL]${C_RESET} $ip : déplacement de la règle ufw impossible"
+            echo "  ${C_RED}[FAIL]${C_RESET} $ipc : déplacement de la règle ufw impossible"
             REORDRE_KO=$((REORDRE_KO + 1))
         fi
     done 7< <(ufw_bans_mal_places)
@@ -1088,7 +1107,7 @@ persist_firewall() {
 [[ -r "$SCRIPT_DIR/apps/_listes.sh" ]] && . "$SCRIPT_DIR/apps/_listes.sh"
 TEAM_IPS=$(listes_blanche | listes_valides | cut -d "$LISTES_SEP" -f1 | tr '\n' ' ') || TEAM_IPS=""
 LIEUX_LIGNES=$(listes_lieux | listes_valides) || LIEUX_LIGNES=""
-listes_resume >&2
+listes_resume | entete_aligner >&2
 # migrer_chemin OLD NEW: renaming of the programs in 2.0 - renames a file or directory from the old name
 # s'il existe et que le nouveau n'existe PAS encore (jamais d'ecrasement) ; silencieux si rien a faire ou si les
 # droits manquent (le programme continue avec le nouveau chemin).
@@ -3041,13 +3060,13 @@ if [[ -n "$ACCESS_GLOB" ]]; then
     echo "Journaux d'accès lus :" >&2
     printf '  - %s\n' "${MULTI_ACCESS[@]}" >&2
 else
-    echo "Journal d'accès lu : $ACCESS_LOG" >&2
+    echo "Journal d'accès lu : $ACCESS_LOG" | entete_aligner >&2
 fi
 if [[ -n "$ERROR_GLOB" ]]; then
     echo "Journaux d'erreur lus :" >&2
     if (( ${#MULTI_ERROR[@]} > 0 )); then printf '  - %s\n' "${MULTI_ERROR[@]}" >&2; else echo "  (aucun ne correspond à $ERROR_GLOB)" >&2; fi
 else
-    echo "Journal d'erreur lu : $ERROR_LOG" >&2
+    echo "Journal d'erreur lu : $ERROR_LOG" | entete_aligner >&2
 fi
 
 # --- --history-all : remplace les 3 logs (access/error/catchall) par la fusion de TOUTES leurs rotations connues
@@ -4980,6 +4999,7 @@ if [[ "$DO_REPAIR_BANS" == "1" ]]; then
         echo "ERREUR: --repair-bans nécessite root (sudo)." >&2
         exit 1
     fi
+    if (( ENTETE_ALIGNEE == 1 )); then echo; fi
     echo "${C_BOLD}Bannissements sans effet${C_RESET}"
     rb_ancien=0
     if [[ -f "$GATE_ACTION_FILE" ]] && ! grep -v '^#' "$GATE_ACTION_FILE" | grep_q -F -- '--ban <ip>'; then
@@ -4988,8 +5008,10 @@ if [[ "$DO_REPAIR_BANS" == "1" ]]; then
     fi
     mapfile -t RB_UFW < <(ufw_bans_mal_places)
     mapfile -t RB_F2B < <(bans_f2b_sans_effet)
-    for rb in "${RB_UFW[@]}"; do echo "  ${C_YELLOW}[ATTN]${C_RESET} ${rb%%$'\t'*} : règle ufw placée après une autorisation, elle ne bloque rien"; done
-    for rb in "${RB_F2B[@]}"; do echo "  ${C_YELLOW}[ATTN]${C_RESET} ${rb%%$'\t'*} : bannie selon fail2ban (jail ${rb#*$'\t'}), mais aucune règle de pare-feu"; done
+    IP_LARGEUR=0
+    for rb in "${RB_UFW[@]}" "${RB_F2B[@]}"; do rb_ip="${rb%%$'\t'*}"; if (( ${#rb_ip} > IP_LARGEUR )); then IP_LARGEUR=${#rb_ip}; fi; done
+    for rb in "${RB_UFW[@]}"; do printf -v rb_ipc '%-*s' "$IP_LARGEUR" "${rb%%$'\t'*}"; echo "  ${C_YELLOW}[ATTN]${C_RESET} $rb_ipc : règle ufw placée après une autorisation, elle ne bloque rien"; done
+    for rb in "${RB_F2B[@]}"; do printf -v rb_ipc '%-*s' "$IP_LARGEUR" "${rb%%$'\t'*}"; echo "  ${C_YELLOW}[ATTN]${C_RESET} $rb_ipc : bannie selon fail2ban (jail ${rb#*$'\t'}), mais aucune règle de pare-feu"; done
     if (( ${#RB_UFW[@]} + ${#RB_F2B[@]} == 0 )); then
         echo "  ${C_GREEN}[OK]${C_RESET} chaque bannissement trouvé bloque vraiment"
         exit $(( rb_ancien ? 3 : 0 ))
@@ -4999,6 +5021,7 @@ if [[ "$DO_REPAIR_BANS" == "1" ]]; then
             echo "  Aperçu seulement : nginx-log-audit.sh --repair-bans dans un terminal, ou avec --yes, pour corriger."
             exit 3
         fi
+        echo
         if ! demander_oui "Réparer ces $(( ${#RB_UFW[@]} + ${#RB_F2B[@]} )) bannissements ? [o/N] "; then echo "  Rien n'est changé : réponse négative."; exit 3; fi
     fi
     rb_echecs=0
@@ -5006,16 +5029,17 @@ if [[ "$DO_REPAIR_BANS" == "1" ]]; then
     for rb in "${RB_F2B[@]}"; do
         rb_ip="${rb%%$'\t'*}"; rb_jail="${rb#*$'\t'}"; rb_rc=0
         progres "Porte de nginx-log-audit.sh pour $rb_ip (jail $rb_jail)"
+        printf -v rb_ipc '%-*s' "$IP_LARGEUR" "$rb_ip"
         rb_args=(--ban "$rb_ip" --yes --no-prompt --ban-days 1 --reason "fail2ban $rb_jail")
         [[ -n "$APP_FORCE" ]] && rb_args+=(--app "$APP_FORCE")
         rb_sortie=$(REPORT_ERR_COULEUR="" NGINX_TOOLS_LANG=fr bash "$SELF_PATH" "${rb_args[@]}" </dev/null 2>&1) || rb_rc=$?
         if (( rb_rc == 0 )) && ban_effectif "$rb_ip"; then
-            echo "  ${C_GREEN}[OK]${C_RESET} $rb_ip : bannie au pare-feu pour 24 h (score et liste blanche vérifiés)"
+            echo "  ${C_GREEN}[OK]${C_RESET}   $rb_ipc : bannie au pare-feu pour 24 h (score et liste blanche vérifiés)"
         elif printf '%s\n' "$rb_sortie" | grep_q -E '^(REFUSÉ : |Refusé : )'; then
             run fail2ban-client set "$rb_jail" unbanip "$rb_ip" >/dev/null 2>&1 || true
-            echo "  ${C_YELLOW}[ATTN]${C_RESET} $rb_ip : bannissement refusé par la porte (score ou liste blanche), retirée de la jail $rb_jail"
+            echo "  ${C_YELLOW}[ATTN]${C_RESET} $rb_ipc : bannissement refusé par la porte (score ou liste blanche), retirée de la jail $rb_jail"
         else
-            echo "  ${C_RED}[FAIL]${C_RESET} $rb_ip : non bloquée ; détail : nginx-log-audit.sh --ban $rb_ip"
+            echo "  ${C_RED}[FAIL]${C_RESET} $rb_ipc : non bloquée ; détail : nginx-log-audit.sh --ban $rb_ip"
             rb_echecs=$((rb_echecs + 1))
         fi
     done
