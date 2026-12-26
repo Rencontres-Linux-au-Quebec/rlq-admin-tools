@@ -39,7 +39,7 @@ The kernel audit cannot run in an unprivileged LXC container: the kernel belongs
 Step 9 lists the ports that listen outside the machine. Two cases are reported:
 
 - **rpcbind** (port 111) is only needed by NFS. Without any NFS mount, export or storage, `--update` proposes to stop it (`--disable-services rpcbind`, or `DISABLE_SERVICES=rpcbind`).
-- **PCP** (`dstat`, ports 4330 and 44321 to 44323) accepts other machines by default, for remote monitoring. `--update` proposes to limit it to this machine (`--pcp-local`, or `PCP_LOCAL=yes`): `dstat` keeps working.
+- **PCP** (`dstat`, ports 4330 and 44321 to 44323) accepts other machines by default, for remote monitoring. `--update` proposes to limit it to this machine (`--pcp-local`, or `PCP_LOCAL=yes`): `dstat` keeps working. `pmproxy`, which only serves other machines and web pages, is then stopped and disabled (1.33); on a Proxmox host, it failed again and again (`pmproxy won't die!`) because of the `pmproxy` of the containers. To keep it: `systemctl enable --now pmproxy`, the next `--update` leave it alone.
 
 `--disable-services` accepts other services, separated by commas, but refuses those the server needs (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` enables the services again and removes the PCP setting.
 

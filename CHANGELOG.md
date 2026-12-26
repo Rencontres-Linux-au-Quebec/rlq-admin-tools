@@ -16136,6 +16136,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.33.20261225.225057 - pmproxy stopped when PCP is limited to the machine
+
+- Title: pmproxy stopped when PCP is limited to the machine.
+- Reason: request of 2026-12-25, after "pmproxy won't die!" every 20 seconds on the Proxmox host.
+- Changes: new function pcp_proxy_useless; pcp_local_apply() stops and disables pmproxy instead of restarting it; services_apply() does it too on a machine already limited by an older version; services_check() reports it. Documentation 19 (fr, en).
+- Bugs fixed: symptom: pmproxy.service failed 14377 times on proxmox1 from 2026-12-22 to 2026-12-25. Diagnosis: --pcp-local restarted it while the containers were running; its start script looks for old pmproxy processes, finds those of the containers (odoo18, odoo-dev), cannot stop them and gives up, then systemd tries again. Fix: pmproxy only serves the measures to other machines and web pages, so it is disabled when PCP is limited to the machine.
+- Safeguards and edge cases: pmcd and pmlogger stay, dstat keeps working; only where the setting of --pcp-local is present; pmproxy enabled again by hand is left alone at the next --update; --rollback enables it again; pmproxy already disabled by hand: nothing to do.
+- Checks: two tests in test_system_hardening.py; ShellCheck. Not run on the servers before the pull request.
+- Action required: update the suite, then system-hardening.sh --update on proxmox1, odoo18 and odoo-dev. "systemctl disable --now pmproxy" on proxmox1 stops the errors without waiting.
+
 ### 1.32.20261224.190826 - Proxmox host: events of Glances recorded, service of Debian stopped
 
 - Title: Proxmox host: events of Glances recorded, service of Debian stopped.

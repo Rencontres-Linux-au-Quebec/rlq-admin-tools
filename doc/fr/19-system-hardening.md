@@ -51,7 +51,7 @@ Dans un conteneur LXC non privilégié, l'audit du noyau ne peut pas tourner : l
 L'étape 9 affiche les ports qui écoutent hors de la machine. Deux cas sont signalés :
 
 - **rpcbind** (port 111) ne sert qu'à NFS. Sans montage, export ni stockage NFS, `--update` propose de l'arrêter (`--disable-services rpcbind`, ou `DISABLE_SERVICES=rpcbind`).
-- **PCP** (`dstat`, ports 4330 et 44321 à 44323) accepte les autres machines par défaut, pour la surveillance à distance. `--update` propose de le limiter à la machine locale (`--pcp-local`, ou `PCP_LOCAL=yes`) : `dstat` continue de fonctionner.
+- **PCP** (`dstat`, ports 4330 et 44321 à 44323) accepte les autres machines par défaut, pour la surveillance à distance. `--update` propose de le limiter à la machine locale (`--pcp-local`, ou `PCP_LOCAL=yes`) : `dstat` continue de fonctionner. `pmproxy`, qui ne sert qu'aux autres machines et aux pages web, est alors arrêté et désactivé (1.33) ; sur un hôte Proxmox, il échouait en boucle (`pmproxy won't die!`) à cause des `pmproxy` des conteneurs. Pour le garder : `systemctl enable --now pmproxy`, les `--update` suivants n'y touchent plus.
 
 `--disable-services` accepte d'autres services, séparés par des virgules, mais refuse ceux dont le serveur a besoin (SSH, nginx, PostgreSQL, Odoo, BigBlueButton, fail2ban, systemd...). `--rollback` réactive les services et retire le réglage de PCP.
 

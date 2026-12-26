@@ -82,7 +82,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.32.20261224.190826"
+readonly SCRIPT_VERSION="1.33.20261225.225057"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -2281,6 +2281,9 @@ fail2ban_apply() {
 # not listening at all protects even when the firewall is missing.
 #   rpcbind: only NFS (and NIS) needs it. Reported when no NFS mount, export or storage exists.
 #   PCP: pmcd, pmproxy and pmlogger accept remote hosts by default; PMCD_LOCAL=1, PMPROXY_LOCAL=1 and PMLOGGER_LOCAL=1 limit them to this machine.
+#   pmproxy (1.33) only serves the measures to other machines and web pages: useless once PCP is limited to this machine, so it is stopped too.
+#   On a Proxmox host it could not even start again: its script takes the pmproxy of the containers, seen from the host, for its own old
+#   processes, and gives up ("pmproxy won't die!"). proxmox1, 2026-12-22 to 2026-12-25: 14377 failed starts, one every 20 seconds.
 # ------------------------------------------------------------------------------------------------------------------------
 DISABLED_LIST="$STATE_DIR/disabled-services"            # units disabled by this program, one per line: --rollback enables them again
 PCP_DEFAULTS_DIR="${SYSTEM_HARDENING_DEFAULT_DIR:-/etc/default}"
@@ -2306,10 +2309,21 @@ nfs_used() {
 services_unused() { if grep -q ' rpcbind$' <<<"$1" && ! nfs_used; then echo rpcbind; fi; }
 pcp_exposed() { grep -Eq ' (pmcd|pmproxy|pmlogger)$' <<<"$1"; }
 
+# pcp_proxy_useless: true when PCP is limited to this machine by this program and pmproxy is still enabled. Once stopped here (DISABLED_LIST),
+# a pmproxy enabled again is the choice of the administrator: false.
+pcp_proxy_useless() {
+    grep -qsF "# BEGIN $PCP_MARK" "$PCP_DEFAULTS_DIR/pmproxy" || return 1
+    if grep -qxFs pmproxy.service "$DISABLED_LIST"; then return 1; fi
+    systemctl cat pmproxy.service >/dev/null 2>&1 && systemctl is-enabled --quiet pmproxy.service 2>/dev/null
+}
+
 services_check() {
     local list
     title "9. $(t "Services à l'écoute sur le réseau" "Services that listen on the network")"
     if ! have ss; then warn "$(t "ss introuvable (paquet iproute2) : services non contrôlés" "ss not found (package iproute2): services not checked")"; return 0; fi
+    if have systemctl && pcp_proxy_useless; then
+        warn "$(t "pmproxy ne sert à rien quand PCP est limité à cette machine, et peut échouer en boucle sur un hôte Proxmox : system-hardening.sh --update l'arrête, dstat continue de fonctionner" "pmproxy is useless when PCP is limited to this machine, and may fail again and again on a Proxmox host: system-hardening.sh --update stops it, dstat keeps working")"
+    fi
     list="$(exposed_listeners)"
     if [[ -z "$list" ]]; then pass "$(t "aucun service n'écoute hors de cette machine" "no service listens outside this machine")"; return 0; fi
     echo "  $(t "Ports à l'écoute (le pare-feu décide s'ils sont joignables) :" "Listening ports (the firewall decides whether they can be reached):") $(awk '{printf "%s%s (%s)", (NR > 1 ? ", " : ""), $1, $2}' <<<"$list")"
@@ -2340,6 +2354,7 @@ service_disable() {
 }
 
 # pcp_local_apply: the three variables in a marked block at the END of the files of /etc/default (the last value wins), then a restart.
+# pmproxy is stopped instead of restarted (1.33), except when the administrator enabled it again.
 pcp_local_apply() {
     local name var f i
     for name in pmcd pmproxy pmlogger; do
@@ -2348,6 +2363,7 @@ pcp_local_apply() {
         if ! grep -qsF "# BEGIN $PCP_MARK" "$f"; then
             printf '%s\n' "# BEGIN $PCP_MARK" "$var=1" "# END $PCP_MARK" >> "$f"
         fi
+        if [[ "$name" == pmproxy ]] && pcp_proxy_useless; then service_disable pmproxy; continue; fi
         if systemctl is-active --quiet "$name.service" 2>/dev/null; then
             run systemctl restart "$name.service" >/dev/null 2>&1 || warn "$(t "redémarrage refusé :" "restart refused:") $name (systemctl status $name)"
         fi
@@ -2383,7 +2399,10 @@ services_apply() {
         if (( pcp == 0 )) && services_ask "$(t "PCP (dstat) accepte les autres machines. Le limiter à celle-ci ?" "PCP (dstat) accepts other machines. Limit it to this one?")"; then pcp=1; fi
         if (( pcp == 1 )); then pcp_local_apply
         else warn "$(t "PCP laissé ouvert au réseau (--pcp-local, ou PCP_LOCAL=yes dans la configuration)" "PCP left open to the network (--pcp-local, or PCP_LOCAL=yes in the configuration)")"; fi
-    else pass "$(t "PCP absent ou limité à cette machine" "PCP missing or limited to this machine")"; fi
+    else
+        pass "$(t "PCP absent ou limité à cette machine" "PCP missing or limited to this machine")"
+        if pcp_proxy_useless; then service_disable pmproxy; fi                    # limited by 1.32 or older, which restarted it
+    fi
     list="$(exposed_listeners)"
     if [[ -n "$list" ]]; then echo "  $(t "Ports encore à l'écoute :" "Ports still listening:") $(awk '{printf "%s%s (%s)", (NR > 1 ? ", " : ""), $1, $2}' <<<"$list")"; fi
 }
