@@ -16206,6 +16206,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.34.20261226.114634 - Old SSH keys found and removed
+
+- Title: old SSH keys found and removed.
+- Reason for the request: request of 2026-12-26: the key of a server given back a year ago could stay in the accounts of the other servers, and nothing reported it.
+- Changes: new step 13, run by the check and by --update; new option --clean-ssh-keys (list of the keys with their last login, then one question for each old key); new configuration key SSH_KEYS_REVOKED (fingerprints or comments, removed by --update); new entry in --menu. Functions ssh_keys_check, ssh_keys_clean, ssh_keys_apply_revoked, ssh_key_remove and others. Files: system-hardening.sh, doc/fr and doc/en (page 19, system-hardening.conf.example), doc/conf-history, completions, nginx-tools-tests/test_system_hardening_ssh_keys.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: the check changes nothing. --update removes only the keys written in SSH_KEYS_REVOKED; --clean-ssh-keys asks for each one, and only lists without a terminal. Never removed: the last key of an account, the keys of the collect account, and on a Proxmox host the root key of this node and those of the nodes of its cluster, which Proxmox VE writes itself. A copy is kept in /var/lib/system-hardening/ssh-keys (mode 600). The file is rewritten in place (owner, mode, link of /etc/pve). A link made by an account is never followed. Without a journal of sshd, no key is said to be unused. --rollback does not put a removed key back.
+- Checks performed: 10 new tests; ssh-keygen and the journal are simulated; see the pull request.
+- Action required from the user: update the suite, then: sudo /opt/rlq-admin-tools/system-hardening.sh --clean-ssh-keys
+
 ### 1.33.20261225.225057 - pmproxy stopped when PCP is limited to the machine
 
 - Title: pmproxy stopped when PCP is limited to the machine.

@@ -96,6 +96,24 @@ L'étape 11 vérifie Tailscale sur la machine et, lancée en root sur l'hôte Pr
 
 Mettre le vrai port SSH du serveur à la place de 22. Un serveur étiqueté n'a plus de propriétaire : l'étape 10 ne peut alors plus reconnaître vos appareils, à écrire vous-même dans la liste blanche.
 
+## Anciennes clés SSH (1.34)
+
+Une clé recopiée d'un ancien serveur, ou gardée après la perte d'un ordinateur, ouvre encore un compte. L'étape 13 lit les fichiers `authorized_keys` de root et des comptes de `/home`, et signale les clés révoquées, en double, trop faibles, ou qui sont une copie de la clé de la machine elle-même.
+
+```bash
+sudo ./system-hardening.sh --clean-ssh-keys
+```
+
+Cette commande liste chaque clé avec sa dernière connexion, puis pose une question pour chaque ancienne clé. Rien n'est retiré sans réponse `o`. « Aucune connexion » porte seulement sur la période gardée par le journal, affichée en premier : une clé de secours peut n'avoir jamais servi.
+
+Pour retirer une clé de plusieurs serveurs, l'inscrire dans `/etc/default/system-hardening.conf` de chacun : `--update` la retire sans question.
+
+```text
+SSH_KEYS_REVOKED=SHA256:empreinte compte@ancien-serveur
+```
+
+Jamais retirées : la dernière clé d'un compte, celles du compte de collecte, et, sur un hôte Proxmox, la clé `root` de la machine et celles des noeuds de sa grappe, que Proxmox VE écrit lui-même. Une copie du fichier est gardée dans `/var/lib/system-hardening/ssh-keys`. `--rollback` ne remet pas une clé retirée.
+
 ## Options avancées (root ou rôle sudo)
 
 ```bash
@@ -169,6 +187,7 @@ Options (par ordre alphabétique) :
   --baseline-update    accepte les fichiers actuels comme nouvelle référence d'AIDE (après des changements voulus)
   --changelog          journal des modifications de ce programme
   --check              vérification seulement (par défaut)
+  --clean-ssh-keys     liste les clés SSH des comptes avec leur dernière connexion, puis demande, pour chaque ancienne clé, s'il faut la retirer (root, dans un terminal)
   --collect-account NAME compte de collecte (collect-all-advise.sh) sur une VM : clé seulement, sudo sans mot de passe ; avec --collect-key
   --collect-key FILE   fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)
   -c, --config FILE    ce fichier de configuration SEUL (défaut : /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)
@@ -213,6 +232,7 @@ Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.exa
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
   PCP_LOCAL=no
+  SSH_KEYS_REVOKED=
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15
   TAILSCALE_GUESTS=

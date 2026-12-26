@@ -19,6 +19,8 @@
 #NOTIFY_TIME=07:30              # time of that summary (HH:MM, local time)
 #PCP_LOCAL=no                   # yes: with --update, PCP (pmcd, pmproxy, pmlogger: dstat) listens on this machine only; option --pcp-local
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+# Old SSH keys that --update removes from every account, separated by spaces: fingerprint (SHA256:...) or comment (account@old-server)
+#SSH_KEYS_REVOKED=
 #SUDO_ADMINS=                   # accounts with full root (--sudo-roles), separated by spaces; password asked, then kept SUDO_ADMIN_MINUTES; option --sudo-admins NAMES (commas or spaces)
 #SUDO_ADMIN_MINUTES=15          # minutes without asking these accounts for the password again (1 to 60)
 # Numbers of the containers and virtual machines that must have Tailscale, separated by commas (Proxmox host; empty: its absence is only mentioned)
@@ -44,6 +46,7 @@
 #   --version            show the version and exit
 
 # --- Command-line options ONLY (no key here), added 2026-12-07 ---
+#   --clean-ssh-keys  list the SSH keys of the accounts with their last login, then ask, for each old key, whether to remove it
 #   --collect-account NAME  collect account (collect-all-advise.sh) on a VM: key only, sudo without password; with --collect-key
 #   --collect-key FILE  public key file of this account (one line: ssh-ed25519 AAAA... comment)
 #   --ipv6-accept  open incoming IPv6 traffic (INPUT policy ACCEPT) and remove the rules of --ipv6-drop

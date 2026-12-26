@@ -19,6 +19,8 @@
 #NOTIFY_TIME=07:30              # heure de ce sommaire (HH:MM, heure locale)
 #PCP_LOCAL=no                   # yes : avec --update, PCP (pmcd, pmproxy, pmlogger : dstat) n'écoute que sur cette machine ; option --pcp-local
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+# Anciennes clés SSH que --update retire de tous les comptes, séparées par des espaces : empreinte (SHA256:...) ou commentaire (compte@ancien-serveur)
+#SSH_KEYS_REVOKED=
 #SUDO_ADMINS=                   # comptes avec root complet (--sudo-roles), séparés par des espaces ; mot de passe demandé, puis gardé SUDO_ADMIN_MINUTES ; option --sudo-admins NOMS (virgules ou espaces)
 #SUDO_ADMIN_MINUTES=15          # minutes sans redemander le mot de passe à ces comptes (1 à 60)
 # Numéros des conteneurs et machines virtuelles qui doivent avoir Tailscale, séparés par des virgules (hôte Proxmox ; vide : absence seulement signalée)
@@ -44,6 +46,7 @@
 #   --version            affiche la version et quitte
 
 # --- Options de la ligne de commande SEULEMENT (aucune clé ici), ajoutées le 2026-12-07 ---
+#   --clean-ssh-keys  liste les clés SSH des comptes avec leur dernière connexion, puis demande, pour chaque ancienne clé, s'il faut la retirer
 #   --collect-account NAME  compte de collecte (collect-all-advise.sh) sur une VM : clé seulement, sudo sans mot de passe ; avec --collect-key
 #   --collect-key FILE  fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)
 #   --ipv6-accept  ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop
