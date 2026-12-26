@@ -10978,6 +10978,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.185.20261225.233807 - An address refused twice by the gate leaves the jail 2 minutes later
+
+- Title: an address refused twice by the gate leaves the jail 2 minutes later.
+- Reason for the request: same request as nginx-log-audit.sh 2.204: the same address was announced as banned, then lifted, several times a minute.
+- Changes: action nginx-gate-ban (action_nginx_gate_ban): when the gate answers 76 (refused a moment ago, nothing new since), the address is removed from the jail after 120 seconds; any other refusal keeps the 5 seconds of 2.168. Files: nginx-hardening.sh, nginx-tools-tests/test_fail2ban_levee_porte.py.
+- Bugs fixed: symptom, diagnosis: see nginx-log-audit.sh 2.204. Without this change, the quick refusal would make the loop faster.
+- Safeguards and edge cases: during these 2 minutes the address is not blocked, as before, and fail2ban asks for nothing: its requests stay in the logs and count at the next investigation. Only an address already investigated and refused is concerned. An older nginx-log-audit.sh never answers 76: nothing changes.
+- Checks performed: test of the generated action with sh (the shell of fail2ban) for the codes 76, 1 and 75; see the pull request.
+- Action required from the user: nginx-hardening.sh --update on each guest (indicator UPD-NGX of app-log-live.py).
+
 ### 2.184.20261224.145227 - --update leaves its trace
 
 - Title: --update leaves its trace.
@@ -13811,6 +13821,36 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.205.20261225.233829 - --unban-check no longer stops the hourly report
+
+- Title: --unban-check no longer stops the hourly report.
+- Reason for the request: security journal of 2026-12-24 and audit of 2026-12-25: 15 hourly reports missed on odoo18 on 2026-12-23, 9 on bbb3-30, 4 on odoo-dev and 4 on yuno.
+- Changes: --unban-check and --unban-recommended take their own lock (nginx-log-audit-unban.lock) instead of the general one. Files: nginx-log-audit.sh, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_nginx_log_audit.py.
+- Bugs fixed: symptom: no hourly report while a question waits for its answer. Diagnosis: the general lock was held during the questions; the report waited 120 seconds, then gave up. Fix: separate locks.
+- Safeguards and edge cases: each ban or lift started by --unban-check is still protected by the short lock of the firewall (2.187), as the bans of fail2ban are; an answer is applied even when a report is running; two --unban-check, or two reports, still never run together; --ban and --unban typed by hand still wait for the report.
+- Checks performed: new test in a real terminal (ban answered while the general lock is held; report made while --unban-check holds its lock; two --unban-check refused; two reports refused); see the pull request.
+- Action required from the user: update the suite on the four guests.
+
+### 2.204.20261225.233807 - A refused address is no longer investigated again and again
+
+- Title: a refused address is no longer investigated again and again.
+- Reason for the request: security audit of 2026-12-25 and security journal: on odoo-dev, 118.194.251.101 was banned then lifted 7 times in 3 minutes (2026-12-23), 207.246.89.4 and 64.176.214.111 10 times each. No danger, but the count of the bans was wrong.
+- Changes: --ban asked by a jail of fail2ban: the last refusal of an address is kept 10 minutes (folder gate-recent, next to bans.tsv). A new request of the same address with nothing new is refused at once with the exit code 76. New functions gate_signs, gate_remember and gate_same_refusal. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_gate_cdn_repeat.py. See also nginx-hardening.sh 2.185.
+- Bugs fixed: symptom: the same address banned and lifted in a loop. Diagnosis: a refused address leaves the jail after 5 seconds, so its next requests ask for a ban again, and the same investigation gives the same answer. Fix: the answer is kept while nothing changes.
+- Safeguards and edge cases: a new investigation is made when the requests of one log doubled, when a kind of request appears for the first time, at each new SQL injection, after 10 minutes, after a rotation of the logs, or when the kept file is damaged. Each refusal is still written in gate-refusals.tsv. The white list is checked before, each time. A ban typed by a person never uses this memory. The files older than an hour are removed.
+- Checks performed: 7 new tests (second refusal, doubled requests, new attack banned at once, SQL injection, old refusal and rotated log, damaged file, manual ban); see the pull request.
+- Action required from the user: update the suite on the four guests, then nginx-hardening.sh --update.
+
+### 2.203.20261225.232859 - The gate of fail2ban never bans a CDN node
+
+- Title: the gate of fail2ban never bans a CDN node.
+- Reason for the request: security audit of 2026-12-25 (finding B1). The comments of nginx-hardening.sh announced a check of the CDN in the gate, but only the shared bans (2.201) made it. 104.28.219.137 and 104.28.251.137 (Cloudflare) were banned for 24 hours in December 2026.
+- Changes: --ban: when the investigation recommends the ban, the address is compared with the CDN nodes; new function cdn_noeud (published ranges of Cloudflare, owner of the block by RDAP, reverse name), also used by the advice of --investigate; cdn_fournisseur moved before the block of --ban; new variables PREUVES_CATCHALL and PREUVES_REFUS. Files: nginx-log-audit.sh, lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, nginx-tools-tests/test_gate_cdn_repeat.py (new), nginx-tools-tests/test_fail2ban_porte.py.
+- Bugs fixed: symptom: CDN nodes banned by the jails of nginx. Diagnosis: the gate looked at the score only; the verdict of the investigation knew the CDN, but the gate does not read it. Fix: a CDN node takes the way of a ban that is not recommended: refused, and written in gate-refusals.tsv. Second symptom: the rented servers of Akamai (Linode) were taken for CDN nodes by the advice; they no longer are.
+- Safeguards and edge cases: a reverse name counts only when it leads back to the address, otherwise an attacker would escape every ban by naming his server after a CDN; a person can still ban by hand (--reason, then BANNIR typed in a terminal); an address seen by the catch-all sensor only stays bannable, as in 2.167; --yes alone is refused too. The owner is asked (RDAP) only when the ban is recommended.
+- Checks performed: 6 new tests (ordinary address banned, two addresses of Cloudflare refused and recorded, --yes without the gate, confirmed name, forged name, rented server of Akamai); see the pull request.
+- Action required from the user: update the suite on the four guests.
 
 ### 2.202.20261224.160237 - The temporary ban of the sshd jail is left to expire
 

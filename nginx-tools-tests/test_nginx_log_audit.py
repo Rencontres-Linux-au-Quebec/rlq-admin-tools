@@ -1,6 +1,7 @@
 """nginx-log-audit.sh — un test par bug trouvé en session (non-régression), plus les comportements clés."""
 # Environnement de ces tests, lu par run-all.sh : commun (tous les serveurs), odoo ou bbb.
 ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
+import fcntl
 import gzip
 import json
 import os
@@ -1386,6 +1387,30 @@ class ChkNginxLogs(EnvTest):
         self.assertNotIn("198.51.100.91", regles)
         _, journal, _ = self.run_cmd(["bash", self.prog, "--ban-history", "--lang", "fr"])
         self.assertIn("(--unban-check, section 3) : score", journal)
+
+    @unittest.skipUnless(os.geteuid() == 0, "--unban-check exige root")
+    def test_unban_check_and_the_hourly_report_never_wait_for_each_other(self):
+        """2.205: 15 hourly reports were abandoned on 2026-12-23 while --unban-check waited for an answer. With the general lock held by a report all
+        along, --unban-check asks, and the ban is applied; two --unban-check never run together."""
+        locks = os.path.join(self.d, "locks")
+        os.makedirs(locks)
+        env = {"NGINX_TOOLS_LOCK_DIR": locks, "NGINX_TOOLS_LOCK_WAIT": "1"}
+        self._suspectes()
+        with open(os.path.join(locks, "nginx-log-audit.lock"), "w") as general:
+            fcntl.flock(general, fcntl.LOCK_EX)
+            text, sent = self.run_pty(["bash", self.prog, "prod", "--unban-check", "--lang", "fr"],
+                                      [(b"sur ces 2 adresse(s) ? [o/N]", b"o\n", 0.3), (f"Bannir {self.attaquant} maintenant ? [o/N]".encode(), b"o\n", 0.3)], env)
+            self.assertEqual(sent, 2, text)
+            self.assertIn("Bannies : 1 ; laissées : 0 ; échecs : 0", text)
+            rc, _, err = self.run_cmd(["bash", self.prog, "prod"], env)
+            self.assertEqual(rc, 75, err)                                      # two reports still never run together
+        with open(os.path.join(locks, "nginx-log-audit-unban.lock"), "w") as own:
+            fcntl.flock(own, fcntl.LOCK_EX)
+            for option in ("--unban-check", "--unban-recommended"):
+                rc, _, err = self.run_cmd(["bash", self.prog, "prod", option, "--no-prompt"], env)
+                self.assertEqual(rc, 75, err)
+            rc, _, err = self.run_cmd(["bash", self.prog, "prod"], env)        # the hourly report runs meanwhile
+            self.assertEqual(rc, 0, err)
 
     def _proprietaires(self, plages):
         """RDAP answers: {start of the address: organisation}."""

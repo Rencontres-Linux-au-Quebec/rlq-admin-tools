@@ -86,7 +86,7 @@ class PorteFail2ban(unittest.TestCase):
         """2.102 (nginx-log-audit.sh) : un bannissement automatique refuse par la porte est consigne dans gate-refusals.tsv."""
         s = lire("nginx-log-audit.sh")
         self.assertIn('GATE_REFUSALS_LOG="$(dirname "$BAN_LOG")/gate-refusals.tsv"', s)
-        self.assertEqual(s.count("note_gate_refusal \"$BAN_IP\""), 3)      # protected address, score below the threshold, shared ban (2.201)
+        self.assertEqual(s.count("note_gate_refusal \"$BAN_IP\""), 5)      # protected address, score below the threshold, shared ban (2.201), CDN (2.203), repeated refusal (2.204)
 
     def test_jail_copie_remplacee_si_differente(self):
         """Un serveur installe avant 2.128 (jail differente du depot) est migre par --update, pas seulement installe."""
