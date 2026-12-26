@@ -84,6 +84,24 @@ Step 11 checks Tailscale on the machine and, run as root on the Proxmox host, in
 
 Write the real SSH port of the server instead of 22. A tagged server has no owner any more: step 10 can then no longer recognize your devices, to be written in the white list by hand.
 
+## Old SSH keys (1.34)
+
+A key copied from an old server, or kept after a computer is gone, still opens an account. Step 13 reads the `authorized_keys` files of root and of the accounts of `/home`, and reports the keys that are revoked, duplicate, too weak, or a copy of the key of the machine itself.
+
+```bash
+sudo ./system-hardening.sh --clean-ssh-keys
+```
+
+This command lists each key with its last login, then asks one question for each old key. Nothing is removed without the answer `y`. "No login" only covers the period kept by the journal, shown first: a spare key may never have been used.
+
+To remove a key from several servers, write it in `/etc/default/system-hardening.conf` of each one: `--update` removes it without a question.
+
+```text
+SSH_KEYS_REVOKED=SHA256:fingerprint account@old-server
+```
+
+Never removed: the last key of an account, those of the collect account, and, on a Proxmox host, the `root` key of the machine and those of the nodes of its cluster, which Proxmox VE writes itself. A copy of the file is kept in `/var/lib/system-hardening/ssh-keys`. `--rollback` does not put a removed key back.
+
 ## Files written
 
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
@@ -101,6 +119,7 @@ Options (sorted alphabetically):
   --baseline-update    accept the current files as the new AIDE baseline (after wanted changes)
   --changelog          change log of this program
   --check              check only (default)
+  --clean-ssh-keys     list the SSH keys of the accounts with their last login, then ask, for each old key, whether to remove it (root, on a terminal)
   --collect-account NAME collect account (collect-all-advise.sh) on a VM: key only, sudo without password; with --collect-key
   --collect-key FILE   public key file of this account (one line: ssh-ed25519 AAAA... comment)
   -c, --config FILE    this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
@@ -145,6 +164,7 @@ Configuration (keys, one per line; template: doc/en/system-hardening.conf.exampl
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
   PCP_LOCAL=no
+  SSH_KEYS_REVOKED=
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15
   TAILSCALE_GUESTS=

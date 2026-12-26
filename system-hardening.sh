@@ -27,6 +27,7 @@
 #      reported. --update proposes to stop them / to limit PCP to this machine (--disable-services, --pcp-local); --rollback undoes it.
 #  12. Glances on a Proxmox host (1.32, GLANCES_EVENTS=yes): its events recorded all the time (glances-events.py), and the service glances of
 #      Debian, which records nothing, stopped; --rollback undoes both.
+#  13. Old SSH keys (1.34): the keys of SSH_KEYS_REVOKED are removed by --update; --clean-ssh-keys asks for each other old key.
 #
 # NO DANGER BY DEFAULT: without --update, it ONLY checks and changes nothing. --update installs the packages and writes ONLY files
 # of its own (52rlq-unattended-upgrades, 60-rlq-hardening.rules, 99_rlq_exclusions, system-hardening-notify.*), plus ONE line of
@@ -50,6 +51,7 @@
 #   --baseline-update      accept the current files as the new AIDE baseline (after legitimate changes: updates, new modules)
 #   --changelog        show this program's change log
 #   --check            check only (default)
+#   --clean-ssh-keys   list the SSH keys of the accounts with their last login, and ask, for each old one, whether to remove it
 #   --collect-account NAME  account for collect-all-advise.sh on a VM (with --collect-key; key only, sudo without password)
 #   --collect-key FILE  public key file of that account (one line: ssh-ed25519 AAAA... comment)
 #   -c, --config FILE  this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
@@ -72,7 +74,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, AIDE_REBASE_AFTER_UPDATE, DISABLE_SERVICES, GLANCES_EVENTS, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, AIDE_REBASE_AFTER_UPDATE, DISABLE_SERVICES, GLANCES_EVENTS, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SSH_KEYS_REVOKED, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -82,7 +84,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.33.20261225.225057"
+readonly SCRIPT_VERSION="1.34.20261226.114634"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -219,6 +221,8 @@ usage() {
     opt "--baseline-update" "$(t "accepte les fichiers actuels comme nouvelle référence d'AIDE (après des changements voulus)" "accept the current files as the new AIDE baseline (after wanted changes)")"
     opt "--changelog" "$(t "journal des modifications de ce programme" "change log of this program")"
     opt "--check" "$(t "vérification seulement (par défaut)" "check only (default)")"
+    opt "--clean-ssh-keys" "$(t "liste les clés SSH des comptes avec leur dernière connexion, puis demande, pour chaque ancienne clé, s'il faut la retirer (root, dans un terminal)" \
+        "list the SSH keys of the accounts with their last login, then ask, for each old key, whether to remove it (root, on a terminal)")"
     opt "--collect-account NAME" "$(t "compte de collecte (collect-all-advise.sh) sur une VM : clé seulement, sudo sans mot de passe ; avec --collect-key" \
         "collect account (collect-all-advise.sh) on a VM: key only, sudo without password; with --collect-key")"
     opt "--collect-key FILE" "$(t "fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)" \
@@ -259,7 +263,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SSH_KEYS_REVOKED=" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -292,6 +296,12 @@ load_settings() {
     local name; SUDO_ADMINS=""
     for name in ${CFG[SUDO_ADMINS]:-}; do
         if [[ "$name" =~ ^[a-z_][a-z0-9_.-]*$ ]]; then SUDO_ADMINS+="${SUDO_ADMINS:+ }$name"; else CFG_PROBLEMES+=("SUDO_ADMINS=$name"); fi
+    done
+    # 1.34: old SSH keys removed by --update: fingerprints (SHA256:...) or comments (user@old-server)
+    SSH_KEYS_REVOKED=""
+    local revoked="${CFG[SSH_KEYS_REVOKED]:-}"
+    for name in ${revoked//,/ }; do
+        if [[ "$name" =~ ^(SHA256:[A-Za-z0-9+/]{43}|[A-Za-z0-9._+-]+@[A-Za-z0-9._-]+)$ ]]; then SSH_KEYS_REVOKED+="${SSH_KEYS_REVOKED:+ }$name"; else CFG_PROBLEMES+=("SSH_KEYS_REVOKED=$name"); fi
     done
     if ! services_from_list "${CFG[DISABLE_SERVICES]:-}"; then CFG_PROBLEMES+=("DISABLE_SERVICES=$SERVICE_BAD"); fi
     # 1.28: numbers of the containers and virtual machines that must have Tailscale (Proxmox host only)
@@ -1626,6 +1636,7 @@ MENU_ENTREES=(
     "--update|Appliquer le durcissement|Apply the hardening|1"
     "--notify|Sommaire quotidien maintenant|Daily summary now|0"
     "--integrity-report|Nouveaux changements de fichiers (AIDE)|New file changes (AIDE)|0"
+    "--clean-ssh-keys|Revoir les anciennes clés SSH|Review the old SSH keys|0"
     "--baseline-update|Accepter les changements de fichiers (AIDE)|Accept the file changes (AIDE)|1"
     "--rollback|Retirer les fichiers du durcissement|Remove the hardening files|1"
 )
@@ -1639,6 +1650,7 @@ while [[ $# -gt 0 ]]; do
         --baseline-update) MODE="baseline-update"; shift ;;
         --changelog) DO_CHANGELOG=1; shift ;;
         --check) MODE="check"; shift ;;
+        --clean-ssh-keys) MODE="clean-ssh-keys"; shift ;;
         --collect-account)
             if [[ $# -lt 2 ]]; then { t "option --collect-account : nom de compte attendu" "option --collect-account: account name expected"; echo; } >&2; exit 2; fi
             COLLECT_ACCOUNT="$2"; shift 2 ;;
@@ -2879,6 +2891,225 @@ glances_rollback() {
     return 0
 }
 
+# ------------------------------------------------------------------------------------------------------------------------
+# 13. Old SSH keys (1.34). A key copied from an old server, or kept after its computer is gone, still opens an account. For each authorized_keys of
+# root and of the accounts of /home: keys listed in SSH_KEYS_REVOKED, copies of the key of this machine, duplicates, weak keys, and keys that the
+# journal of sshd never saw.
+#   --update removes only the keys of SSH_KEYS_REVOKED. --clean-ssh-keys asks for each other one, on a terminal, never otherwise.
+#   Never removed: the last key of an account, the keys of the collect account, and the keys that Proxmox VE writes for root (this node, the nodes
+#   of its cluster). A copy of the file is kept in STATE_DIR/ssh-keys; --rollback does not put a removed key back.
+# ------------------------------------------------------------------------------------------------------------------------
+PVE_DIR="${SYSTEM_HARDENING_PVE_DIR:-/etc/pve}"
+SSH_KEYS_BACKUP="$STATE_DIR/ssh-keys"
+SSH_KEYS=()          # "ACCOUNT|FILE|FINGERPRINT|TYPE|BITS|COMMENT", one per key line
+SSH_KEYS_SINCE=""    # first day of the journal of sshd; empty: unknown, then no key is said to be unused
+declare -A SSH_KEYS_USED=() SSH_KEYS_OWN=()
+
+ssh_key_describe() { ssh-keygen -lf - <<<"$1" 2>/dev/null | head -n 1 || true; }      # "BITS SHA256:... COMMENT (TYPE)"; empty: not a key
+
+ssh_keys_file() {      # ssh_keys_file ACCOUNT FILE: its keys, added to SSH_KEYS
+    local line desc bits fp rest
+    [[ -r "$2" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+        desc="$(ssh_key_describe "$line")"; [[ -n "$desc" ]] || continue
+        read -r bits fp rest <<<"$desc"
+        # shellcheck disable=SC2001  # an anchored pattern: ${rest% (*} would also cut a comment without a type
+        SSH_KEYS+=("$1|$2|$fp|$(sed -n 's/.*(\([^()]*\))$/\1/p' <<<"$rest")|$bits|$(sed 's/ *([^()]*)$//' <<<"${rest//|/ }")")
+    done < "$2"
+}
+
+ssh_keys_read() {
+    local d f desc fp day
+    SSH_KEYS=(); SSH_KEYS_USED=(); SSH_KEYS_OWN=(); SSH_KEYS_SINCE=""
+    for f in authorized_keys authorized_keys2; do
+        ssh_keys_file root "$ROOT_HOME/.ssh/$f"
+        for d in "$HOME_ROOT"/*/; do
+            d="${d%/}"
+            if [[ -L "$d/.ssh" || -L "$d/.ssh/$f" ]]; then continue; fi      # a link made by an account: root never follows it
+            ssh_keys_file "${d##*/}" "$d/.ssh/$f"
+        done
+    done
+    for f in "$ROOT_HOME"/.ssh/id_*.pub; do
+        [[ -r "$f" ]] || continue
+        desc="$(ssh_key_describe "$(head -n 1 "$f")")"; read -r _ fp _ <<<"$desc" || true
+        if [[ -n "${fp:-}" ]]; then SSH_KEYS_OWN["$fp"]=1; fi
+    done
+    if ! have journalctl || ! is_root; then return 0; fi
+    while read -r fp day; do
+        if [[ "$fp" == since ]]; then SSH_KEYS_SINCE="$day"; else SSH_KEYS_USED["$fp"]="$day"; fi
+    done < <(journalctl -q --no-pager -o short-iso -t sshd -t sshd-session 2>/dev/null | awk '
+        /^[0-9]/ && !n++ { print "since", substr($1, 1, 10) }
+        / Accepted publickey for / { for (i = NF; i > 0; i--) if ($i ~ /^SHA256:/) { u[$i] = substr($1, 1, 10); break } }
+        END { for (k in u) print k, u[k] }' || true)
+}
+
+ssh_key_revoked() {    # ssh_key_revoked FINGERPRINT COMMENT
+    local item
+    for item in $SSH_KEYS_REVOKED; do [[ "$item" == "$1" || "$item" == "$2" ]] && return 0; done
+    return 1
+}
+
+ssh_key_kept() {       # ssh_key_kept ACCOUNT FINGERPRINT COMMENT: prints why this key must stay; returns 1 when nothing keeps it
+    if [[ "$1" == root && "$MACHINE" == proxmox ]]; then
+        if [[ -n "${SSH_KEYS_OWN[$2]:-}" ]]; then t "clé de cette machine, écrite par Proxmox VE" "key of this machine, written by Proxmox VE"; return 0; fi
+        if [[ -e "$PVE_DIR/corosync.conf" && "$3" =~ ^root@([A-Za-z0-9.-]+)$ && -d "$PVE_DIR/nodes/${BASH_REMATCH[1]}" ]]; then
+            t "clé d'un noeud de la grappe Proxmox" "key of a node of the Proxmox cluster"; return 0
+        fi
+    fi
+    if [[ -e "$(collect_sudoers "$1")" ]]; then t "compte de collecte" "collect account"; return 0; fi
+    return 1
+}
+
+# ssh_key_state ACCOUNT FINGERPRINT TYPE BITS COMMENT: revoked, own, weak, unused or good.
+ssh_key_state() {
+    if ssh_key_revoked "$2" "$5"; then echo revoked
+    elif ssh_key_kept "$1" "$2" "$5" >/dev/null; then echo good
+    elif [[ -n "${SSH_KEYS_OWN[$2]:-}" ]]; then echo own
+    elif [[ "$3" == DSA || ( "$3" == RSA && "$4" -lt 2048 ) ]]; then echo weak
+    elif [[ -n "$SSH_KEYS_SINCE" && -z "${SSH_KEYS_USED[$2]:-}" ]]; then echo unused
+    else echo good; fi
+}
+
+ssh_key_why() {        # ssh_key_why STATE
+    case "$1" in
+        revoked) t "inscrite dans SSH_KEYS_REVOKED" "listed in SSH_KEYS_REVOKED" ;;
+        own) t "copie de la clé de cette machine, inutile dans ce compte" "copy of the key of this machine, useless in this account" ;;
+        weak) t "type de clé trop faible" "key type too weak" ;;
+        unused) t "aucune connexion depuis le" "no login since"; printf ' %s' "$SSH_KEYS_SINCE" ;;
+    esac
+}
+
+# ssh_key_remove ACCOUNT FILE FINGERPRINT: every line of this key removed from this file, after a copy. The file is rewritten in place: owner, mode
+# and the link of Proxmox VE (/etc/pve/priv/authorized_keys) stay.
+ssh_key_remove() {
+    local line desc fp left=0 new="" copy
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ ! "$line" =~ ^[[:space:]]*(#|$) ]]; then
+            desc="$(ssh_key_describe "$line")"; fp=""; read -r _ fp _ <<<"$desc" || true
+            if [[ "$fp" == "$3" ]]; then continue; fi
+            if [[ -n "$fp" ]]; then left=$((left + 1)); fi
+        fi
+        new+="$line"$'\n'
+    done < "$2"
+    if (( left == 0 )); then
+        warn "$(t "$1 : dernière clé du compte, gardée (ajouter d'abord une autre clé)" "$1: last key of the account, kept (add another key first)") : $3"; return 0
+    fi
+    copy="$SSH_KEYS_BACKUP/$(date +%Y%m%d-%H%M%S)-$1-${2##*/}"
+    if ! ( umask 077; mkdir -p "$SSH_KEYS_BACKUP" && { [[ -e "$copy" ]] || cat -- "$2" > "$copy"; } ); then
+        fail "$(t "copie impossible, clé gardée :" "copy impossible, key kept:") $2"; return 0
+    fi
+    if printf '%s' "$new" > "$2"; then pass "$(t "clé retirée de" "key removed from") $2 : $3 ($(t "copie :" "copy:") $copy)"
+    else fail "$(t "écriture impossible, reprendre la copie :" "cannot write, take the copy back:") $copy -> $2"; fi
+}
+
+ssh_keys_duplicates() { printf '%s\n' ${SSH_KEYS[@]+"${SSH_KEYS[@]}"} | awk -F'|' 'NF && ++n[$1 "|" $2 "|" $3] == 2 { print $1 "|" $2 "|" $3 }'; }
+
+ssh_keys_title() {
+    title "13. $(t "Anciennes clés SSH" "Old SSH keys")"
+    if ! have ssh-keygen; then skip "$(t "ssh-keygen absent" "ssh-keygen missing")"; return 1; fi
+    ssh_keys_read
+    if (( ${#SSH_KEYS[@]} == 0 )); then info "$(t "aucune clé lisible dans authorized_keys" "no readable key in authorized_keys")"; return 1; fi
+}
+
+ssh_keys_check() {     # also the end of --update: the keys left are shown once
+    local k account file fp type bits comment state why bad=0 unused=0
+    ssh_keys_title || return 0
+    if [[ "$MODE" == update ]]; then ssh_keys_apply_revoked; ssh_keys_read; fi
+    for k in "${SSH_KEYS[@]}"; do
+        IFS='|' read -r account file fp type bits comment <<<"$k"
+        state="$(ssh_key_state "$account" "$fp" "$type" "$bits" "$comment")"
+        case "$state" in
+            good) continue ;;
+            unused) unused=$((unused + 1)); continue ;;
+            revoked) if [[ "$MODE" == update ]] && ! ssh_key_kept "$account" "$fp" "$comment" >/dev/null; then bad=$((bad + 1)); continue; fi ;;      # already said
+        esac
+        bad=$((bad + 1))
+        if [[ "$state" == revoked ]] && why="$(ssh_key_kept "$account" "$fp" "$comment")"; then warn "$account : $comment : $(t "dans SSH_KEYS_REVOKED, mais gardée :" "in SSH_KEYS_REVOKED, but kept:") $why"
+        elif [[ "$state" == revoked && "$MODE" == check ]]; then fail "$account : $comment : $(ssh_key_why revoked)${SSH_KEYS_USED[$fp]:+, $(t "utilisée le" "used on") ${SSH_KEYS_USED[$fp]}} : $fp"
+        else warn "$account : $comment : $(ssh_key_why "$state") : $fp"; fi
+    done
+    while IFS='|' read -r account file fp; do
+        [[ -n "$fp" ]] || continue
+        bad=$((bad + 1)); warn "$account : $(t "clé en double dans" "duplicate key in") $file : $fp"
+    done < <(ssh_keys_duplicates)
+    if (( unused > 0 )); then info "$unused $(t "clé(s) sans connexion depuis le" "key(s) without a login since") $SSH_KEYS_SINCE"; fi
+    if (( bad == 0 )); then pass "${#SSH_KEYS[@]} $(t "clé(s) SSH, aucune révoquée, en double ou trop faible" "SSH key(s), none revoked, duplicate or too weak")"; fi
+    if (( bad + unused > 0 )); then info "$(t "pour les revoir une par une : system-hardening.sh --clean-ssh-keys" "to review them one by one: system-hardening.sh --clean-ssh-keys")"; fi
+}
+
+ssh_keys_apply_revoked() {
+    local k account file fp type bits comment done_keys="|"
+    for k in "${SSH_KEYS[@]}"; do
+        IFS='|' read -r account file fp type bits comment <<<"$k"
+        ssh_key_revoked "$fp" "$comment" || continue
+        if ssh_key_kept "$account" "$fp" "$comment" >/dev/null; then continue; fi                # said by ssh_keys_check
+        [[ "$done_keys" == *"|$file $fp|"* ]] && continue
+        done_keys+="$file $fp|"
+        ssh_key_remove "$account" "$file" "$fp"
+    done
+}
+
+# --clean-ssh-keys: every key with its last login, then one question for each old one, in each file that holds it.
+ssh_keys_clean() {
+    local k account file fp type bits comment state why used asked="|" removed="" old=0 duplicates
+    ssh_keys_title || return 0
+    if [[ -z "$SSH_KEYS_SINCE" ]]; then info "$(t "journal de sshd vide ou illisible : dernière connexion inconnue" "journal of sshd empty or unreadable: last login unknown")"
+    else info "$(t "journal de sshd lu depuis le" "journal of sshd read since") $SSH_KEYS_SINCE"; fi
+    for k in "${SSH_KEYS[@]}"; do
+        IFS='|' read -r account file fp type bits comment <<<"$k"
+        used="${SSH_KEYS_USED[$fp]:-$(t "aucune connexion vue" "no login seen")}"
+        why="$(ssh_key_kept "$account" "$fp" "$comment")" || why=""
+        printf '  %s%-12s%s %-34s %s %s · %s%s\n' "$C_CYAN" "$account" "$C_RESET" "$comment" "$type" "$bits" "$used" "${why:+ · $(t "gardée :" "kept:") $why}"
+    done
+    if [[ ! -t 0 ]] || ! is_root; then
+        warn "$(t "liste seulement : retirer une clé demande root et un terminal" "list only: removing a key needs root and a terminal")"; return 0
+    fi
+    duplicates="$(ssh_keys_duplicates)"
+    echo
+    for k in "${SSH_KEYS[@]}"; do
+        IFS='|' read -r account file fp type bits comment <<<"$k"
+        [[ "$asked" == *"|$file $fp|"* ]] && continue
+        asked+="$file $fp|"
+        state="$(ssh_key_state "$account" "$fp" "$type" "$bits" "$comment")"
+        if [[ "$state" == revoked ]] && ssh_key_kept "$account" "$fp" "$comment" >/dev/null; then state=good; fi
+        if [[ "$state" != good ]]; then
+            old=$((old + 1))
+            echo "  ${C_YELLOW}$account${C_RESET} · $comment · $fp"
+            echo "    $(ssh_key_why "$state") · $file"
+            if services_ask "$(t "Retirer cette clé ?" "Remove this key?")"; then
+                ssh_key_remove "$account" "$file" "$fp"
+                [[ " $removed " == *" $fp "* ]] || removed+="${removed:+ }$fp"
+                continue
+            fi
+        fi
+        if grep -qxF -- "$account|$file|$fp" <<<"$duplicates"; then
+            old=$((old + 1))
+            if services_ask "$account · $comment : $(t "clé en double. Garder une seule ligne ?" "duplicate key. Keep only one line?")"; then ssh_key_single "$account" "$file" "$fp"; fi
+        fi
+    done
+    if (( old == 0 )); then pass "$(t "aucune ancienne clé à revoir" "no old key to review")"; fi
+    if [[ -n "$removed" ]]; then
+        info "$(t "pour les retirer aussi des autres serveurs, dans leur /etc/default/system-hardening.conf, puis --update :" "to remove them from the other servers too, in their /etc/default/system-hardening.conf, then --update:")"
+        echo "    SSH_KEYS_REVOKED=$removed"
+        info "$(t "gardez cette session ouverte et essayez une nouvelle connexion avant de la fermer" "keep this session open and try a new login before you close it")"
+    fi
+}
+
+ssh_key_single() {     # ssh_key_single ACCOUNT FILE FINGERPRINT: only the first line of this key stays
+    local line desc fp seen=0 new="" copy
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        desc=""; [[ "$line" =~ ^[[:space:]]*(#|$) ]] || desc="$(ssh_key_describe "$line")"
+        fp=""; read -r _ fp _ <<<"$desc" || true
+        if [[ "$fp" == "$3" ]]; then seen=$((seen + 1)); if (( seen > 1 )); then continue; fi; fi
+        new+="$line"$'\n'
+    done < "$2"
+    copy="$SSH_KEYS_BACKUP/$(date +%Y%m%d-%H%M%S)-$1-${2##*/}"
+    if ( umask 077; mkdir -p "$SSH_KEYS_BACKUP" && { [[ -e "$copy" ]] || cat -- "$2" > "$copy"; } ) && printf '%s' "$new" > "$2"; then
+        pass "$(t "doublon retiré de" "duplicate removed from") $2 ($(t "copie :" "copy:") $copy)"
+    else fail "$(t "écriture impossible :" "cannot write:") $2"; fi
+}
+
 # 1.31: --update leaves its trace (version, date, result, fingerprint of the settings): app-log-live.py shows UPD-SYS until it is run again after a change.
 update_trace() {   # update_trace start|end [FAILURES]
     [[ -r "$SCRIPT_DIR/apps/_updates.py" ]] && command -v python3 >/dev/null 2>&1 || return 0
@@ -2889,13 +3120,14 @@ case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
         update_trace start
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply
+        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply; ssh_keys_check
         update_trace end "$N_FAIL" ;;
     rollback) rollback ;;
     integrity-refresh) aide_refresh ;;
     integrity-report) aide_report; if (( N_FAIL > 0 )); then exit 1; fi; exit 0 ;;
     baseline-update) aide_accept ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check; glances_check ;;
+    clean-ssh-keys) ssh_keys_clean ;;
+    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check; glances_check; ssh_keys_check ;;
 esac
 
 echo

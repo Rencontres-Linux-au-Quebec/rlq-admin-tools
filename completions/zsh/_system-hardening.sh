@@ -4,6 +4,7 @@ _arguments -s \
   '--baseline-update[accepte les fichiers actuels comme nouvelle référence dAIDE (après des changements voulus)]' \
   '--changelog[journal des modifications de ce programme]' \
   '--check[vérification seulement (par défaut)]' \
+  '--clean-ssh-keys[liste les clés SSH des comptes avec leur dernière connexion, puis demande, pour chaque ancienne clé, sil faut la retirer (root, dans un terminal)]' \
   '--collect-key[fichier de la clé publique de ce compte (une ligne  - ssh-ed25519 AAAA... commentaire)]:file:_files' \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL (défaut  - /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte]' \
