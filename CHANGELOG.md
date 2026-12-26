@@ -13822,6 +13822,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.207.20261226.124058 - Aligned columns at startup and in --repair-bans
+
+- **Title**: Aligned columns at startup and in --repair-bans
+- **Reason for the request**: "fix the indentation of the information" (output of `--repair-bans` on bbb3, 2026-12-26).
+- **Changes**:
+  - `entete_aligner()` (new), `ENTETE_ALIGNEE`, `ENTETE_LARGEUR`: on a terminal, the starting lines (configuration, options, results table, lists, logs) are in two columns, with one file per line. When the output is redirected or read by another program, these lines keep their old form.
+  - `--repair-bans` and `ufw_bans_reordonner()`: the addresses are in one column, as wide as the longest one (IPv6 included), and `[OK]` takes the same width as `[ATTN]` and `[FAIL]`. An empty line comes before the title and before the question.
+  - `resultats_afficher_chemin()`: one language per line, translated by `lang/nginx-log-audit.en.po` (both languages were on the same line).
+  - Files: `nginx-log-audit.sh`, `lang/nginx-log-audit.en.po`, `nginx-tools-tests/test_ufw_bans_order.py`.
+- **Bugs fixed**: none
+- **Safeguards and edge cases**: no change to the choice of the bans, to the white list, to the score or to the exit codes. The texts shared with the other programs (`apps/_i18n.sh`, `apps/_listes.sh`) are unchanged. `nginx-hardening.sh`, which reads the `[OK]`, `[ATTN]` and `[FAIL]` lines, still recognizes them.
+- **Checks performed**: `bash -n`, ShellCheck 0.11, new test `test_2207_colonnes_alignees` on a simulated terminal in French and in English, `test_ufw_bans_order`, `test_listes`, `test_i18n`, `test_conventions`, `test_config_order`. The remaining failures of the sandbox are the same on `main`. Not run on a real server.
+- **Action required**: none
+
 ### 2.206.20261226.071324 - The misplaced bans of ufw are really found
 
 - Title: the misplaced bans of ufw are really found.

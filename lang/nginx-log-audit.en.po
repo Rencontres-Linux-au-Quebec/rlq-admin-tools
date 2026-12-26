@@ -3531,8 +3531,8 @@ msgstr "  --verdict                    with --table: only the addresses with thi
 msgid "  --refresh                    avec --unban-check et --unban-recommended : refaire toutes les enquêtes, sans utiliser la table"
 msgstr "  --refresh                    with --unban-check and --unban-recommended: run all the investigations again, without the table"
 
-msgid "  Base des résultats par IP / Results table per IP : "
-msgstr "  Base des résultats par IP / Results table per IP : "
+msgid "  Base des résultats par IP : "
+msgstr "  Results table per IP: "
 
 msgid "--ban-history|Journal des bannissements (manuels et automatiques)|Ban journal (manual and automatic)|0"
 msgstr "--ban-history|Journal des bannissements (manuels et automatiques)|Ban journal (manual and automatic)|0"
@@ -4436,3 +4436,34 @@ msgstr "already refused "
 
 msgid " s, sans signe nouveau : enquête non refaite"
 msgstr " s ago, nothing new: no new investigation"
+
+# 2.207: the starting lines in two columns (entete_aligner): the same labels, padded to ENTETE_LARGEUR (26)
+msgid "  Configuration              : "
+msgstr "  Configuration              : "
+
+msgid "  Configuration lue          : "
+msgstr "  Configuration read         : "
+
+msgid "  Options                    : "
+msgstr "  Options                    : "
+
+msgid "  Base des résultats par IP  : "
+msgstr "  Results table per IP       : "
+
+msgid "  Listes                     : "
+msgstr "  Lists                      : "
+
+msgid "  Journal d'accès lu         : "
+msgstr "  Access log read            : "
+
+msgid "  Journal d'erreur lu        : "
+msgstr "  Error log read             : "
+
+msgid "  Listes                     : liste blanche : aucun fichier"
+msgstr "  Lists                      : white list: no file"
+
+msgid "  Listes                     : liste blanche "
+msgstr "  Lists                      : white list "
+
+msgid "  Configuration              : aucun fichier (cherchés : "
+msgstr "  Configuration              : no file (searched: "
