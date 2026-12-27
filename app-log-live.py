@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.319.20261224.182818"
+__version__ = "1.320.20261226.214107"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2934,7 +2934,10 @@ class Formatting:
             self.offset = 0
             if "Traceback (most recent call last)" in L.text:           # start of a Python trace (following lines: the trace)
                 self.in_trace = True
-        if L.level is None and self.in_trace and self.benign_ongoing == "missing-params":     # 1.200: trace of a request with missing parameters: orange
+        if L.level is None and benign == "closed-socket":            # 1.320: the whole trace in one line
+            body = (color_code(STYLES["warning"], L.closed_socket[0])
+                    + color_code(STYLES["debug"], TR(" (answer to a connection already closed by the visitor or by nginx: harmless; trace of {n} lines not shown)").format(n=L.closed_socket[1])))
+        elif L.level is None and self.in_trace and self.benign_ongoing == "missing-params":     # 1.200: trace of a request with missing parameters: orange
             body = color_code(STYLES["warning"], raw(L.text))
         elif L.level is None and benign == "user-refusal":            # 1.202: last line of the trace: a business refusal, not an Odoo failure
             body = (color_code(STYLES["warning"], raw(L.text))
@@ -2957,6 +2960,8 @@ class Formatting:
                 body += color_code(STYLES["debug"], " (push subscription already registered: harmless, the browser keeps its subscription)")
             elif benign == "missing-params":                            # 1.200
                 body += color_code(STYLES["debug"], TR(" (request with missing parameters: often an e-mail link scanner replaying a link; harmless for Odoo)"))
+            elif benign == "websocket-leftover":                        # 1.320
+                body += color_code(STYLES["debug"], TR(" (live chat connection closed while Odoo was not answering: harmless, the browser reconnects by itself)"))
             elif cause:                                                 # 1.319: why this HTTP error (texts of apps/_http_causes.py)
                 body += color_code(STYLES["debug"], " \u2190 " + http_causes().text_of(cause, str(LANGUAGE).startswith("fr"))[1])
             elif benign:
@@ -4616,6 +4621,63 @@ class HiddenConflict:
         return False
 
 
+# 1.320: the live chat (websocket) when Odoo does not answer for a while (saturated disk, backup...). The browser sends one frame of one byte every 60 s
+# (CONNECTION_CHECK_DELAY of websocket_worker.js, Odoo 18) and leaves. When Odoo wakes up, it closes the websocket, then gevent reads the frames left in the
+# connection as if they were an HTTP request: ERROR longpolling "Invalid HTTP method: '\\x82\\x81..." (0x81 to 0x8a: a final frame; 0x80 and more: masked by a
+# browser), and its answer 400 goes to a closed connection: trace "BrokenPipeError" of gevent. Harmless: the browser opens a new connection by itself.
+WEBSOCKET_FRAME_RE = re.compile(r"(?:Invalid HTTP method: |Invalid http version: |raw=)b?['\"]\\x8[1-9a](?:\\x[89a-f][0-9a-f]|[\xa1-\xff])")
+GEVENT_TRACE_START_RE = re.compile(r'^\s*File "[^"]*gevent/greenlet\.py"')
+GEVENT_CLOSED_RE = re.compile(r"<Greenlet at .*_handle_and_close_when_done.*failed with (BrokenPipeError|ConnectionResetError)\s*$")
+TRACE_LINE_RE = re.compile(r"^(?:\s|[A-Za-z_][\w.]*(?:Error|Exception|Timeout)\b|\d{4}-\d{2}-\d{2}T[\d:]+Z <Greenlet at |<Greenlet at )")
+CLOSED_TRACE_LINES, CLOSED_TRACE_SECONDS = 80, 3.0      # a trace is held at most this long, then shown as it is
+
+
+def websocket_leftover(L):
+    """1.320: "websocket-leftover" for the ERROR of the live chat process that read websocket frames as an HTTP request; False otherwise."""
+    return "websocket-leftover" if L.level == "ERROR" and L.logger == "longpolling" and WEBSOCKET_FRAME_RE.search(L.text or "") else False
+
+
+class ClosedSocketTrace:
+    """1.320: holds the trace of a gevent connection until its last line. "failed with BrokenPipeError" (or ConnectionResetError): the whole trace becomes
+    one line (its last line, with closed_socket = (exception, number of lines)). Any other end, too many lines or too much time: every line is given back
+    unchanged, nothing is lost. A trace that does not start in gevent/greenlet.py is held for one line only. Other lines go through meanwhile."""
+
+    def __init__(self):
+        self.held, self.since = [], 0.0
+
+    def release(self):
+        """Every held item, marked so that it is not held again."""
+        items, self.held = self.held, []
+        for item in items:
+            item[0].trace_seen = True
+        return items
+
+    def expired(self, now):
+        return self.release() if self.held and now - self.since > CLOSED_TRACE_SECONDS else []
+
+    def take(self, item, now):
+        """Items to process now: [] (line held), [item] (not concerned) or the lines released."""
+        L = item[0]
+        if L.level is not None or L.ts_txt is None or getattr(L, "trace_seen", False):
+            return [item]
+        text = L.text or ""
+        if text.startswith("Traceback (most recent call last)"):
+            before = self.release()                    # a new trace: the one before is over
+            self.held, self.since = [item], now
+            return before
+        if not self.held or L.program_name != self.held[0][0].program_name or not TRACE_LINE_RE.match(text):
+            return [item]
+        self.held.append(item)
+        closed = GEVENT_CLOSED_RE.search(text)
+        if closed and len(self.held) > 2:
+            L.closed_socket, L.trace_seen = (closed.group(1), len(self.held)), True
+            self.held = []
+            return [item]
+        if (len(self.held) == 2 and not GEVENT_TRACE_START_RE.match(text)) or "<Greenlet at " in text or len(self.held) >= CLOSED_TRACE_LINES:
+            return self.release()
+        return []
+
+
 def benign_reason(cause_text, query_text=""):
     """1.178: why a deferred "bad query" line is harmless, from the line that follows it (its cause): True for a retried concurrent update conflict,
     "push-duplicate" for a push subscription already registered (unique violation on mail_push_device), False otherwise (a real error)."""
@@ -6119,6 +6181,8 @@ class Stats:
         self.refusal_last = None                                 # 1.202: (key, exception, message, instant) of the last move, to undo it
         self.hidden_conflicts = 0                                # 1.204: concurrent update conflicts inside the rendering of a page, out of the Odoo errors
         self.hidden_conflict_time = []                           # 1.204: [first instant, last instant]
+        self.websocket_leftovers = self.closed_sockets = 0        # 1.320: live chat connections closed while Odoo was not answering / traces of a closed connection
+        self.websocket_time = []                                 # 1.320: [first instant, last instant]
         self.push_instants, self.conflict_times = [], []          # 1.179: instants of each push duplicate and of each retried conflict (last 2000)
         self.ip_url = Counter()                   # 1.178: (address, page without parameters) -> requests: one address that asks the same page in a loop
         self.ip_url_codes = {}                    # 1.178: same key -> Counter of the HTTP codes
@@ -6435,6 +6499,14 @@ class Stats:
         if benign == "hidden-conflict":
             self.move_hidden_conflict(L)                                      # 1.204: conflict inside the rendering of a page
             return
+        if benign in ("websocket-leftover", "closed-socket"):                # 1.320: neither an Odoo error nor a failed e-mail, counted apart
+            if benign == "closed-socket":
+                self.closed_sockets += 1
+            else:
+                self.websocket_leftovers += 1
+            t = L.instant or time.time()
+            self.websocket_time = [min(self.websocket_time[0], t), max(self.websocket_time[1], t)] if self.websocket_time else [t, t]
+            return
         if benign == "missing-params":
             # 1.200: request with missing parameters (link scanner, cut link): neither an Odoo error nor a failed e-mail, counted apart
             ignored = IGNORED_ARGS_RE.search(L.text or "")
@@ -6614,6 +6686,7 @@ class Stats:
         c.missing_params_functions, c.missing_params_time = Counter(self.missing_params_functions), list(self.missing_params_time)
         c.user_refusal_time = list(self.user_refusal_time)                      # 1.202
         c.hidden_conflict_time = list(self.hidden_conflict_time)                # 1.204
+        c.websocket_time = list(self.websocket_time)                            # 1.320
         c.nginx_errors_time = {k: list(v) for k, v in self.nginx_errors_time.items()}
         c.nginx_errors_times = {k: list(v) for k, v in getattr(self, "nginx_errors_times", {}).items()}
         c.ip_url_codes = {k: Counter(v) for k, v in self.ip_url_codes.items()}
@@ -6633,6 +6706,7 @@ class Stats:
         d.missing_params_functions = self.missing_params_functions - old.missing_params_functions
         d.user_refusals = self.user_refusals - old.user_refusals                 # 1.202
         d.hidden_conflicts = self.hidden_conflicts - old.hidden_conflicts         # 1.204
+        d.websocket_leftovers, d.closed_sockets = self.websocket_leftovers - old.websocket_leftovers, self.closed_sockets - old.closed_sockets      # 1.320
         d.slow_requests, d.slow_info = self.slow_requests[len(old.slow_requests):], self.slow_info[len(old.slow_info):]
         d.slow_first, d.first_requests = self.slow_first[len(old.slow_first):], self.first_requests[len(old.first_requests):]
         d.worker_starts = self.worker_starts - old.worker_starts
@@ -6940,6 +7014,12 @@ class Stats:
                 conflict_detail.append(TR("first at {first}, last at {last}").format(first=clock_of(self.hidden_conflict_time[0]), last=clock_of(self.hidden_conflict_time[1])))
             indicator(0, TR("Update conflicts inside the display of a page (not retried by Odoo, harmless): ") + f"{self.hidden_conflicts}",
                       conflict_detail, (10 ** 9, 10 ** 9), self.hidden_conflicts)
+        if self.websocket_leftovers or self.closed_sockets:                   # 1.320: before, counted as Odoo errors (health "problem")
+            chat_detail = [TR("the browser or nginx had already left when Odoo answered; many at the same time: Odoo was blocked for a while, often by a saturated disk (backup of a VM...)")]
+            if self.websocket_time:
+                chat_detail.append(TR("first at {first}, last at {last}").format(first=clock_of(self.websocket_time[0]), last=clock_of(self.websocket_time[1])))
+            indicator(0, TR("Connections closed before the answer of Odoo (harmless): ") + TR("{chat} of the live chat, {traces} traces shortened").format(
+                chat=self.websocket_leftovers, traces=self.closed_sockets), chat_detail, (10 ** 9, 10 ** 9), self.websocket_leftovers + self.closed_sockets)
         to_resend = []
         if self.mails and self.mail_detail is not None:
             try:
@@ -7287,6 +7367,7 @@ def advisor_facts(stats):
             "user_refusals": stats.user_refusals, "user_refusal_kinds": dict(stats.user_refusal_kinds),          # 1.202
             "user_refusal_messages": [{"kind": k, "message": m, "n": n} for (k, m), n in stats.user_refusal_messages.most_common(10)],
             "user_refusal_times": list(stats.user_refusal_time),
+            "websocket_leftovers": stats.websocket_leftovers, "closed_sockets": stats.closed_sockets,      # 1.320
             "hidden_conflicts": stats.hidden_conflicts, "hidden_conflict_times": list(stats.hidden_conflict_time),      # 1.204
             "push_after_conflict": sum(1 for t in stats.push_instants if any(0 <= t - c <= 5 for c in stats.conflict_times)), "banned_during": during,
             "known_ips": sorted(set(stats.people) | set(stats.protected_ones)),
@@ -7369,6 +7450,10 @@ def lock_file(f):
         pass
 
 
+HISTORY_QUEUE_MAX = 5000            # 1.320: lines of the alert history waiting for the disk, at most
+HISTORY_FLUSH_SECONDS = 5.0         # 1.320: time left to write them when the program stops
+
+
 class LiveHistory:
     """1.215: the problems seen LIVE go to ALERT_HISTORY_DIR/alert-history-app-log-live.tsv, next to the alerts of web-monitor.py and
     shown with them (and with the bans) by web-monitor.py --alert-history: attacks (SQL injection, secret files, account forms sent,
@@ -7385,9 +7470,49 @@ class LiveHistory:
         self.refused_at = 0.0                                   # last connection refused by Odoo (start of an interruption: 5 min apart)
         self.writable = None
         self.written = 0
+        self.jobs = None                                         # 1.320: queue of the writer thread (None: written at once)
+
+    def start_writer(self):
+        """1.320: from now on the file is read and written by a thread: a saturated disk (backup of a VM...) no longer freezes the display."""
+        if self.jobs is None:
+            self.jobs = queue.Queue(maxsize=HISTORY_QUEUE_MAX)
+            threading.Thread(target=self._write_jobs, daemon=True, name="history").start()
+
+    def _write_jobs(self):
+        while True:
+            job = self.jobs.get()
+            try:
+                job()
+            except Exception:                                    # noqa: BLE001 - the history must never stop because of one line
+                self.writable = False
+            finally:
+                self.jobs.task_done()
+
+    def _run(self, job):
+        """The job now, or given to the writer thread (True: accepted; False: the queue is full, the disk has been blocked for long)."""
+        if self.jobs is None:
+            return job()
+        try:
+            self.jobs.put_nowait(job)
+            return True
+        except queue.Full:
+            self.writable = False
+            return False
+
+    def flush(self, timeout):
+        """1.320: waits until everything is written, at most `timeout` seconds; True if nothing is left."""
+        limit = time.time() + timeout
+        while self.jobs is not None and self.jobs.unfinished_tasks:
+            if time.time() >= limit:
+                return False
+            time.sleep(0.02)
+        return True
 
     def prune(self):
         """Lines older than 6 months are dropped (at the start, once)."""
+        self._run(self._prune)
+
+    def _prune(self):
         limit = (datetime.datetime.now() - datetime.timedelta(days=ALERT_HISTORY_KEEP_DAYS)).strftime("%Y-%m-%d")
         try:
             with open(self.path, "r+", encoding="utf-8", errors="replace") as f:
@@ -7409,6 +7534,10 @@ class LiveHistory:
         self.last[key] = when
         clean = lambda t: re.sub(r"[\t\r\n]+", " ", ANSI_RE.sub("", str(t))).strip()[:300]
         line = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(when))}\t{clean(title)}\t{clean(detail) or '-'}\t{kind}\n"
+        return self._run(functools.partial(self._append, line))
+
+    def _append(self, line):
+        """Adds the line to the file, unless it is already in its last 64 KB; True if written."""
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path, "a+", encoding="utf-8", errors="replace") as f:
@@ -9839,6 +9968,7 @@ def follow(cmd, people, resolver, options, output):
     if SERVICE_WRITES[0]:
         live_history.writable = False                # 1.216: the service app-log-live writes them; this session only shows
     elif not output.muted:
+        live_history.start_writer()                  # 1.320: before the first access to the file
         live_history.prune()
     keys = Keyboard(file) if options["keys"] else None
     tail_agents = read_agents(stats.agents, options.get("acces_logs"), NGINX_DIR) if options.get("agents") else None
@@ -10210,7 +10340,7 @@ def follow(cmd, people, resolver, options, output):
         if options.get("errors_only") and state.get("errors_hold") and L.instant is not None and L.instant < state["errors_start"]:
             return                                        # 1.158: history: shown (the last ERRORS_SHOWN errors) by flush_errors_history
         if not output.muted and not SERVICE_WRITES[0]:   # 1.215: kept in the alert history whatever the display filters
-            if not options.get("not_found_period"):       # 1.303: old lines read again are not new alerts
+            if not options.get("not_found_period") and benign != "websocket-leftover":       # 1.303: old lines read again are not new alerts; 1.320: harmless
                 live_history.observe(L)
         stats.observe_activity(L)                          # 1.277: the site activity counts every request, whatever the display filters
         if not keep(L, ANSI_RE.sub("", text)):
@@ -10366,10 +10496,12 @@ def follow(cmd, people, resolver, options, output):
     user_refusal = UserRefusal()                       # 1.202: business refusal (RedirectWarning...) logged as an ERROR with its trace
     hidden_conflict = HiddenConflict()                 # 1.204: update conflict inside the rendering of a page, logged as an ERROR
 
+    closed_trace = ClosedSocketTrace()                 # 1.320: trace of a closed connection, shown in one line
+
     def benign_of(L):
-        """1.200 / 1.202: both classifiers see every line (each keeps its own state); the first reason found wins."""
+        """1.200 / 1.202: the classifiers see every line (each keeps its own state); the first reason found wins."""
         missing, refusal, conflict = missing_params(L), user_refusal(L), hidden_conflict(L)
-        return missing or refusal or conflict
+        return missing or refusal or conflict or websocket_leftover(L) or ("closed-socket" if getattr(L, "closed_socket", None) else False)
 
     def release_deferred(cause_text):
         """The deferred "bad query" line, written with the reason given by the line that follows it (cause_text; None: no following line)."""
@@ -12047,6 +12179,7 @@ def follow(cmd, people, resolver, options, output):
             if answer is None:
                 return
             days = int(answer) if answer.strip().isdigit() and int(answer) > 0 else 1         # 1.258: one day by default
+            live_history.flush(2.0)                                  # 1.320: the last alerts are in the file before it is read
             write_out(alert_history_lines(days, live_history))
         elif key_value == "advise":                          # 1.163: z key - analysis of the problems raised, with recommendations and history
             advise()
@@ -12148,6 +12281,7 @@ def follow(cmd, people, resolver, options, output):
             check_disk(time.time())                     # and the filters never reached them: the health alert came hours late); each one
             check_connections(time.time())              # returns at once when not due
             check_external_ip(time.time())
+            merge_ready.extend(closed_trace.expired(time.time()))      # 1.320: a trace without its end: shown as it is
             skip_merge = bool(merge_ready)              # 1.123: a line released by --log-merge is shown as it is (already merged)
             if not merge_ready and merge_ended[0]:
                 break
@@ -12183,6 +12317,7 @@ def follow(cmd, people, resolver, options, output):
             if item is None:                            # end of the stream: the lines still held are shown alone (1.123)
                 flush_errors_history()                  # 1.158: --no-follow: the history errors are shown before the end
                 merge_ended[0] = True
+                merge_ready.extend(closed_trace.release())      # 1.320
                 merge_ready.extend(entry[0] for entry in merge_held)
                 merge_held.clear()
                 continue
@@ -12206,6 +12341,11 @@ def follow(cmd, people, resolver, options, output):
                     continue
                 item = ready_now[0]
                 merge_ready.extendleft(reversed(ready_now[1:]))
+            ready_now = closed_trace.take(item, time.time())       # 1.320
+            if not ready_now:
+                continue
+            item = ready_now[0]
+            merge_ready.extendleft(reversed(ready_now[1:]))
             L, ips, arrival, is_login = item
             if advise_progress["p"] is not None and output.muted:      # 1.168: where the reading is (--advise)
                 advise_progress["p"].line(L.instant)
@@ -12322,6 +12462,9 @@ def follow(cmd, people, resolver, options, output):
     finally:
         if old_sigint is not None:
             signal.signal(signal.SIGINT, old_sigint)
+        with contextlib.suppress(KeyboardInterrupt):
+            if not live_history.flush(HISTORY_FLUSH_SECONDS):       # 1.320
+                eprint(TR("Alert history: the disk does not answer, the last alerts were not written."))
         if tail_agents is not None and tail_agents.poll() is None:
             tail_agents.terminate()
         if keys is not None:
