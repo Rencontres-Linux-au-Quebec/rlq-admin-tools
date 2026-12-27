@@ -13842,6 +13842,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.208.20261227.100507 - A sweep by the IP address of the server is banned
+
+- **Title**: A sweep by the IP address of the server is banned
+- **Reason for the request**: analysis of 2026-12-27. On odoo-dev, 91.202.233.192 asked for 1881 files (640 different ones recognized as sensitive) in 25 minutes on 2026-12-26 and was refused by the gate each time (score below 3).
+- **Changes**:
+  - `compter_catchall()` also counts the requests for sensitive files and the different sensitive files (query string left out).
+  - `investigate_and_propose()` and `--investigate` of an address without any request to the site: one more point from 3 requests for sensitive files at the catch-all sensor (`CATCHALL_SENS_MIN`), and one more from 50 different files (`CATCHALL_SWEEP_MIN`).
+  - `recommander()`: BANNIR is possible without a request to the site when the sensor saw such a sweep.
+  - Files: `nginx-log-audit.sh`, `lang/nginx-log-audit.en.po`, `doc/fr/02-nginx-log-audit.md`, `doc/en/02-nginx-log-audit.md`, `nginx-tools-tests/test_gate_cdn_repeat.py`, `nginx-tools-tests/test_unban_check_cache.py`.
+- **Bugs fixed**: symptom: a massive sweep is never banned. Diagnosis: the sensor gave one point whatever the volume, and the investigation of an address seen by the sensor only ended without the verdict that the gate reads, so no score could ban it. Fix: the points above, and the verdict.
+- **Safeguards and edge cases**: the threshold stays 3. Below 50 different files, an address seen by the sensor only is still never banned. Icons, ordinary pages and the same file asked many times are not a sweep. The white list, the protected places and the addresses of Odoo accounts are checked before the verdict. A CDN node is still refused: the exception for the addresses seen by the sensor only (2.203) is removed, because they can now reach the threshold. BigBlueButton and YunoHost have no catch-all sensor: no change there.
+- **Checks performed**: `bash -n`, ShellCheck, 10 new tests in `test_gate_cdn_repeat.py`, 28 test modules that use this program. `test_unban_check_cache.py` checked the old rule and was changed. The catch-all logs of odoo-dev and odoo18 of 2026-12-26 were read again: 91.202.233.192 and 172.105.85.175 reach 3/7, the five other addresses tried stay below. The complete suite was not run. Not run on a real server.
+- **Action required**: update the suite on odoo18 and odoo-dev.
+
 ### 2.207.20261226.124058 - Aligned columns at startup and in --repair-bans
 
 - **Title**: Aligned columns at startup and in --repair-bans
