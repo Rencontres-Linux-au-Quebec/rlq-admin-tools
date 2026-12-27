@@ -114,6 +114,10 @@ SSH_KEYS_REVOKED=SHA256:empreinte compte@ancien-serveur
 
 Jamais retirées : la dernière clé d'un compte, celles du compte de collecte, et, sur un hôte Proxmox, la clé `root` de la machine et celles des noeuds de sa grappe, que Proxmox VE écrit lui-même. Une copie du fichier est gardée dans `/var/lib/system-hardening/ssh-keys`. `--rollback` ne remet pas une clé retirée.
 
+### Clés ajoutées (1.35)
+
+Le premier `--update` garde la liste des clés présentes : c'est la référence (`/var/lib/system-hardening/ssh-keys-known.txt`). Ensuite, une clé absente de cette liste est signalée à chaque passage, avec sa dernière utilisation, jusqu'à ce que quelqu'un la reconnaisse avec `--clean-ssh-keys`. `--update` ne l'accepte jamais de lui-même. Une clé connue ajoutée à un autre compte est aussi une clé ajoutée. Relire la liste avant le premier `--update` : tout ce qui est présent à ce moment devient la référence.
+
 ## Options avancées (root ou rôle sudo)
 
 ```bash

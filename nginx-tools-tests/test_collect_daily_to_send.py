@@ -125,6 +125,30 @@ class CollectDailyToSend(EnvTest):
         self.assertIn("archive missing : *.vm-logs.tar.xz", fichiers["MANIFEST.txt"].decode())
         self.assertEqual(len(glob.glob(os.path.join(self.dest, "*.tar"))), 3)
 
+    KEY = "256 SHA256:{} me@old-server (ED25519)\n".format("A" * 43)
+
+    def keys(self, *files):
+        self.env.update(FAKE_ACCOUNTS="".join(f"== {f}\n-rw------- 1 u u 90 Dec  7  2025 {f}\n{self.KEY}" for f in files))
+        self.assertEqual(self.lancer()[0], 0)
+        return self.dernier()[1]["changes.txt"].decode()
+
+    def test_same_key_in_another_account(self):
+        """1.14: a key already in one account, added to root, then removed from the first account: both seen, with the file."""
+        self.keys("/home/alice/.ssh/authorized_keys")
+        changes = self.keys("/home/alice/.ssh/authorized_keys", "/root/.ssh/authorized_keys")
+        self.assertIn("+ /root/.ssh/authorized_keys: 256 SHA256:", changes)
+        changes = self.keys("/root/.ssh/authorized_keys")
+        self.assertIn("- /home/alice/.ssh/authorized_keys: 256 SHA256:", changes)
+
+    def test_first_run_after_1_13_does_not_show_every_key(self):
+        self.keys("/home/alice/.ssh/authorized_keys")
+        for f in glob.glob(os.path.join(self.d, "var", "collect-daily-to-send", "previous", "*", "accounts.txt")):
+            with open(f, encoding="utf-8") as h:
+                lines = sorted({line.split("authorized_keys: ")[-1] for line in h})
+            with open(f, "w", encoding="utf-8") as h:
+                h.writelines(lines)
+        self.assertIn("No change.", self.keys("/home/alice/.ssh/authorized_keys"))
+
     def test_firewall_opened_in_ipv4_only(self):
         """odoo18, 2026-12-22: IPv4 open, IPv6 closed. The policy of another table or of IPv6 must not hide it."""
         self.assertEqual(self.lancer()[0], 0)

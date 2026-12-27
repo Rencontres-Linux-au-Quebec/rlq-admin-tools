@@ -84,7 +84,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.34.20261226.114634"
+readonly SCRIPT_VERSION="1.35.20261227.103324"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -2898,9 +2898,14 @@ glances_rollback() {
 #   --update removes only the keys of SSH_KEYS_REVOKED. --clean-ssh-keys asks for each other one, on a terminal, never otherwise.
 #   Never removed: the last key of an account, the keys of the collect account, and the keys that Proxmox VE writes for root (this node, the nodes
 #   of its cluster). A copy of the file is kept in STATE_DIR/ssh-keys; --rollback does not put a removed key back.
+# Added keys (1.35): the first --update keeps the list of the keys. A key that is not in this reference is reported at each run until somebody
+# recognizes it with --clean-ssh-keys: --update never accepts it. The same key added to another account is a new key too.
 # ------------------------------------------------------------------------------------------------------------------------
 PVE_DIR="${SYSTEM_HARDENING_PVE_DIR:-/etc/pve}"
 SSH_KEYS_BACKUP="$STATE_DIR/ssh-keys"
+SSH_KEYS_KNOWN_FILE="$STATE_DIR/ssh-keys-known.txt"      # 1.35: the reference: "# DATE", then "ACCOUNT|FILE|FINGERPRINT|COMMENT"
+SSH_KEYS_KNOWN_DATE=""
+declare -A SSH_KEYS_KNOWN=()                               # "ACCOUNT|FILE|FINGERPRINT" -> COMMENT
 SSH_KEYS=()          # "ACCOUNT|FILE|FINGERPRINT|TYPE|BITS|COMMENT", one per key line
 SSH_KEYS_SINCE=""    # first day of the journal of sshd; empty: unknown, then no key is said to be unused
 declare -A SSH_KEYS_USED=() SSH_KEYS_OWN=()
@@ -3003,6 +3008,60 @@ ssh_key_remove() {
     else fail "$(t "écriture impossible, reprendre la copie :" "cannot write, take the copy back:") $copy -> $2"; fi
 }
 
+ssh_keys_known_read() {      # returns 1 when there is no readable reference
+    local account file fp comment
+    SSH_KEYS_KNOWN=(); SSH_KEYS_KNOWN_DATE=""
+    [[ -r "$SSH_KEYS_KNOWN_FILE" ]] || return 1
+    while IFS='|' read -r account file fp comment; do
+        if [[ "$account" == "# "* ]]; then SSH_KEYS_KNOWN_DATE="${account#\# }"; elif [[ -n "$fp" ]]; then SSH_KEYS_KNOWN["$account|$file|$fp"]="$comment"; fi
+    done < "$SSH_KEYS_KNOWN_FILE"
+    [[ -n "$SSH_KEYS_KNOWN_DATE" ]]
+}
+ssh_keys_known_write() {     # ssh_keys_known_write DATE: SSH_KEYS_KNOWN, in one move
+    local k tmp="$SSH_KEYS_KNOWN_FILE.new"
+    if ( umask 077; mkdir -p "$STATE_DIR"; { echo "# $1"; for k in ${SSH_KEYS_KNOWN[@]+"${!SSH_KEYS_KNOWN[@]}"}; do printf '%s|%s\n' "$k" "${SSH_KEYS_KNOWN[$k]}"; done | sort; } > "$tmp" ) \
+        && mv -f -- "$tmp" "$SSH_KEYS_KNOWN_FILE"; then return 0; fi
+    fail "$(t "référence des clés SSH non écrite :" "reference of the SSH keys not written:") $SSH_KEYS_KNOWN_FILE"
+}
+ssh_keys_known_start() {     # first reference: every key present now
+    local k account file fp type bits comment
+    SSH_KEYS_KNOWN=()
+    for k in "${SSH_KEYS[@]}"; do IFS='|' read -r account file fp type bits comment <<<"$k"; SSH_KEYS_KNOWN["$account|$file|$fp"]="$comment"; done
+    ssh_keys_known_write "$(date '+%Y-%m-%d %H:%M')"
+    info "$(t "référence des clés SSH créée : toute clé ajoutée ensuite sera signalée" "reference of the SSH keys created: any key added later will be reported") (${#SSH_KEYS_KNOWN[@]})"
+}
+ssh_key_is_new() { [[ -n "$SSH_KEYS_KNOWN_DATE" && -z "${SSH_KEYS_KNOWN["$1|$2|$3"]+x}" ]]; }      # ssh_key_is_new ACCOUNT FILE FINGERPRINT
+ssh_keys_known_prune() {     # the keys that left their file leave the reference: put back later, they are new again. --update and --clean-ssh-keys only.
+    local k account file fp gone=0 here="|"
+    for k in ${SSH_KEYS[@]+"${SSH_KEYS[@]}"}; do IFS='|' read -r account file fp _ <<<"$k"; here+="|$account|$file|$fp||"; done
+    for k in ${SSH_KEYS_KNOWN[@]+"${!SSH_KEYS_KNOWN[@]}"}; do
+        if [[ "$here" != *"|$k||"* ]]; then unset "SSH_KEYS_KNOWN[$k]"; gone=1; fi
+    done
+    if (( gone )); then ssh_keys_known_write "$SSH_KEYS_KNOWN_DATE"; fi
+}
+SSH_KEYS_ADDED=0
+ssh_keys_known_check() {     # the keys added and removed since the reference
+    local k account file fp type bits comment here="|" said="|"
+    SSH_KEYS_ADDED=0
+    if ! ssh_keys_known_read; then
+        if [[ -e "$SSH_KEYS_KNOWN_FILE" ]] && ! is_root; then info "$(t "clés ajoutées : lecture de la référence réservée à root" "added keys: only root reads the reference")"
+        elif [[ "$MODE" == update ]]; then ssh_keys_known_start
+        else info "$(t "clés ajoutées : aucune référence, créée par --update" "added keys: no reference yet, created by --update")"; fi
+        return 0
+    fi
+    for k in "${SSH_KEYS[@]}"; do
+        IFS='|' read -r account file fp type bits comment <<<"$k"
+        here+="|$account|$file|$fp||"
+        if ! ssh_key_is_new "$account" "$file" "$fp" || [[ "$said" == *"|$account|$file|$fp||"* ]]; then continue; fi
+        said+="|$account|$file|$fp||"; SSH_KEYS_ADDED=$((SSH_KEYS_ADDED + 1))
+        warn "$account : $comment : $(t "clé ajoutée depuis le" "key added since") $SSH_KEYS_KNOWN_DATE${SSH_KEYS_USED[$fp]:+, $(t "utilisée le" "used on") ${SSH_KEYS_USED[$fp]}} : $fp"
+    done
+    for k in ${SSH_KEYS_KNOWN[@]+"${!SSH_KEYS_KNOWN[@]}"}; do
+        [[ "$here" == *"|$k||"* ]] || info "${k%%|*} : ${SSH_KEYS_KNOWN[$k]} : $(t "clé retirée depuis la référence" "key removed since the reference") : ${k##*|}"
+    done
+    if [[ "$MODE" == update ]]; then ssh_keys_known_prune; fi
+}
+
 ssh_keys_duplicates() { printf '%s\n' ${SSH_KEYS[@]+"${SSH_KEYS[@]}"} | awk -F'|' 'NF && ++n[$1 "|" $2 "|" $3] == 2 { print $1 "|" $2 "|" $3 }'; }
 
 ssh_keys_title() {
@@ -3016,6 +3075,7 @@ ssh_keys_check() {     # also the end of --update: the keys left are shown once
     local k account file fp type bits comment state why bad=0 unused=0
     ssh_keys_title || return 0
     if [[ "$MODE" == update ]]; then ssh_keys_apply_revoked; ssh_keys_read; fi
+    ssh_keys_known_check; bad=$SSH_KEYS_ADDED
     for k in "${SSH_KEYS[@]}"; do
         IFS='|' read -r account file fp type bits comment <<<"$k"
         state="$(ssh_key_state "$account" "$fp" "$type" "$bits" "$comment")"
@@ -3034,7 +3094,7 @@ ssh_keys_check() {     # also the end of --update: the keys left are shown once
         bad=$((bad + 1)); warn "$account : $(t "clé en double dans" "duplicate key in") $file : $fp"
     done < <(ssh_keys_duplicates)
     if (( unused > 0 )); then info "$unused $(t "clé(s) sans connexion depuis le" "key(s) without a login since") $SSH_KEYS_SINCE"; fi
-    if (( bad == 0 )); then pass "${#SSH_KEYS[@]} $(t "clé(s) SSH, aucune révoquée, en double ou trop faible" "SSH key(s), none revoked, duplicate or too weak")"; fi
+    if (( bad == 0 )); then pass "${#SSH_KEYS[@]} $(t "clé(s) SSH, aucune révoquée, en double ou trop faible" "SSH key(s), none revoked, duplicate or too weak")${SSH_KEYS_KNOWN_DATE:+$(t ", aucune ajoutée depuis le" ", none added since") $SSH_KEYS_KNOWN_DATE}"; fi
     if (( bad + unused > 0 )); then info "$(t "pour les revoir une par une : system-hardening.sh --clean-ssh-keys" "to review them one by one: system-hardening.sh --clean-ssh-keys")"; fi
 }
 
@@ -3052,15 +3112,17 @@ ssh_keys_apply_revoked() {
 
 # --clean-ssh-keys: every key with its last login, then one question for each old one, in each file that holds it.
 ssh_keys_clean() {
-    local k account file fp type bits comment state why used asked="|" removed="" old=0 duplicates
+    local k account file fp type bits comment state why used asked="|" removed="" old=0 duplicates reference=1 new refused
     ssh_keys_title || return 0
+    ssh_keys_known_read || reference=0
     if [[ -z "$SSH_KEYS_SINCE" ]]; then info "$(t "journal de sshd vide ou illisible : dernière connexion inconnue" "journal of sshd empty or unreadable: last login unknown")"
     else info "$(t "journal de sshd lu depuis le" "journal of sshd read since") $SSH_KEYS_SINCE"; fi
     for k in "${SSH_KEYS[@]}"; do
         IFS='|' read -r account file fp type bits comment <<<"$k"
         used="${SSH_KEYS_USED[$fp]:-$(t "aucune connexion vue" "no login seen")}"
         why="$(ssh_key_kept "$account" "$fp" "$comment")" || why=""
-        printf '  %s%-12s%s %-34s %s %s · %s%s\n' "$C_CYAN" "$account" "$C_RESET" "$comment" "$type" "$bits" "$used" "${why:+ · $(t "gardée :" "kept:") $why}"
+        new=""; if ssh_key_is_new "$account" "$file" "$fp"; then new=" · ${C_YELLOW}$(t "ajoutée depuis le" "added since") $SSH_KEYS_KNOWN_DATE$C_RESET"; fi
+        printf '  %s%-12s%s %-34s %s %s · %s%s%s\n' "$C_CYAN" "$account" "$C_RESET" "$comment" "$type" "$bits" "$used" "${why:+ · $(t "gardée :" "kept:") $why}" "$new"
     done
     if [[ ! -t 0 ]] || ! is_root; then
         warn "$(t "liste seulement : retirer une clé demande root et un terminal" "list only: removing a key needs root and a terminal")"; return 0
@@ -3073,10 +3135,21 @@ ssh_keys_clean() {
         asked+="$file $fp|"
         state="$(ssh_key_state "$account" "$fp" "$type" "$bits" "$comment")"
         if [[ "$state" == revoked ]] && ssh_key_kept "$account" "$fp" "$comment" >/dev/null; then state=good; fi
-        if [[ "$state" != good ]]; then
+        refused=0
+        if ssh_key_is_new "$account" "$file" "$fp"; then       # 1.35: only an answer makes a new key known
             old=$((old + 1))
             echo "  ${C_YELLOW}$account${C_RESET} · $comment · $fp"
-            echo "    $(ssh_key_why "$state") · $file"
+            echo "    $(t "clé ajoutée depuis le" "key added since") $SSH_KEYS_KNOWN_DATE · $file"
+            if services_ask "$(t "Reconnaissez-vous cette clé ?" "Do you recognize this key?")"; then
+                SSH_KEYS_KNOWN["$account|$file|$fp"]="$comment"; ssh_keys_known_write "$SSH_KEYS_KNOWN_DATE"
+            elif ! ssh_key_kept "$account" "$fp" "$comment" >/dev/null; then refused=1; fi
+        fi
+        if [[ "$state" != good ]] || (( refused )); then
+            old=$((old + 1))
+            if (( ! refused )); then
+                echo "  ${C_YELLOW}$account${C_RESET} · $comment · $fp"
+                echo "    $(ssh_key_why "$state") · $file"
+            fi
             if services_ask "$(t "Retirer cette clé ?" "Remove this key?")"; then
                 ssh_key_remove "$account" "$file" "$fp"
                 [[ " $removed " == *" $fp "* ]] || removed+="${removed:+ }$fp"
@@ -3089,6 +3162,8 @@ ssh_keys_clean() {
         fi
     done
     if (( old == 0 )); then pass "$(t "aucune ancienne clé à revoir" "no old key to review")"; fi
+    ssh_keys_read
+    if (( reference )); then ssh_keys_known_prune; else ssh_keys_known_start; fi
     if [[ -n "$removed" ]]; then
         info "$(t "pour les retirer aussi des autres serveurs, dans leur /etc/default/system-hardening.conf, puis --update :" "to remove them from the other servers too, in their /etc/default/system-hardening.conf, then --update:")"
         echo "    SSH_KEYS_REVOKED=$removed"

@@ -102,6 +102,10 @@ SSH_KEYS_REVOKED=SHA256:fingerprint account@old-server
 
 Never removed: the last key of an account, those of the collect account, and, on a Proxmox host, the `root` key of the machine and those of the nodes of its cluster, which Proxmox VE writes itself. A copy of the file is kept in `/var/lib/system-hardening/ssh-keys`. `--rollback` does not put a removed key back.
 
+### Added keys (1.35)
+
+The first `--update` keeps the list of the keys present: this is the reference (`/var/lib/system-hardening/ssh-keys-known.txt`). From then on, a key that is not in this list is reported at each run, with its last use, until somebody recognizes it with `--clean-ssh-keys`. `--update` never accepts it by itself. A known key added to another account is an added key too. Read the list before the first `--update`: everything present at that time becomes the reference.
+
 ## Files written
 
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
