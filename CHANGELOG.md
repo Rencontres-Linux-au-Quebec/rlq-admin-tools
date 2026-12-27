@@ -2964,6 +2964,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.62.20261227.110756 - SSH keys of every account
+
+- Title: SSH keys of every account.
+- Reason for the request: request of 2026-12-27: look at every user. The key of an old server had been removed from the root account only.
+- Changes: accounts.txt also has the keys of the accounts whose folder is outside /home, and those of authorized_keys2. Files: collect-all-advise.sh, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: a key added to odoo or postgres was not in the daily collection. Diagnosis: only root and /home were read. Fix: the list of the accounts of the machine.
+- Safeguards and edge cases: each folder is read once; only the fingerprint and the comment of a key are written. The keys found for the first time in these accounts are shown once as added in changes.txt.
+- Checks performed: 1 new test; see the pull request.
+- Action required from the user: update the suite on the Proxmox host.
+
 ### 1.61.20261225.112137 - Names of the accounts, logs of the containers in trouble
 
 - Title: Names of the accounts, logs of the containers in trouble.
@@ -16249,6 +16259,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.36.20261227.110756 - SSH keys of every account
+
+- Title: SSH keys of every account.
+- Reason for the request: request of 2026-12-27: look at every user. The key of an old server had been removed from the root account only.
+- Changes: ssh_keys_read() also reads the accounts whose folder is outside /home (odoo in /opt/odoo, postgres, nextcloud...), from getent passwd. The check, the added keys, --update and --clean-ssh-keys all use it. Files: system-hardening.sh, doc/fr and doc/en (page 19), nginx-tools-tests/test_system_hardening.py, nginx-tools-tests/test_system_hardening_ssh_keys.py.
+- Bugs fixed: symptom: a key in the folder of an application account was never checked. Diagnosis: only root and /home were read. Fix: the list of the accounts of the machine.
+- Safeguards and edge cases: two accounts with the same folder are read once; a link made by an account is never followed; the last key of an account is still kept. Not read: a location set by AuthorizedKeysFile in sshd_config.
+- Checks performed: 1 new test; see the pull request.
+- Action required from the user: none more than for 1.35.
 
 ### 1.35.20261227.103324 - Added SSH keys reported
 

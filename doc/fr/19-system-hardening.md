@@ -98,7 +98,7 @@ Mettre le vrai port SSH du serveur à la place de 22. Un serveur étiqueté n'a 
 
 ## Anciennes clés SSH (1.34)
 
-Une clé recopiée d'un ancien serveur, ou gardée après la perte d'un ordinateur, ouvre encore un compte. L'étape 13 lit les fichiers `authorized_keys` de root et des comptes de `/home`, et signale les clés révoquées, en double, trop faibles, ou qui sont une copie de la clé de la machine elle-même.
+Une clé recopiée d'un ancien serveur, ou gardée après la perte d'un ordinateur, ouvre encore un compte. L'étape 13 lit les fichiers `authorized_keys` de tous les comptes de la machine (root, `/home`, et ceux dont le dossier est ailleurs, comme `odoo` ou `postgres`), et signale les clés révoquées, en double, trop faibles, ou qui sont une copie de la clé de la machine elle-même.
 
 ```bash
 sudo ./system-hardening.sh --clean-ssh-keys

@@ -84,7 +84,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.35.20261227.103324"
+readonly SCRIPT_VERSION="1.36.20261227.110756"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -2893,7 +2893,7 @@ glances_rollback() {
 
 # ------------------------------------------------------------------------------------------------------------------------
 # 13. Old SSH keys (1.34). A key copied from an old server, or kept after its computer is gone, still opens an account. For each authorized_keys of
-# root and of the accounts of /home: keys listed in SSH_KEYS_REVOKED, copies of the key of this machine, duplicates, weak keys, and keys that the
+# root, of the folders of /home and of every other account of the machine (1.36: odoo, postgres...): keys listed in SSH_KEYS_REVOKED, copies of the key of this machine, duplicates, weak keys, and keys that the
 # journal of sshd never saw.
 #   --update removes only the keys of SSH_KEYS_REVOKED. --clean-ssh-keys asks for each other one, on a terminal, never otherwise.
 #   Never removed: the last key of an account, the keys of the collect account, and the keys that Proxmox VE writes for root (this node, the nodes
@@ -2925,7 +2925,7 @@ ssh_keys_file() {      # ssh_keys_file ACCOUNT FILE: its keys, added to SSH_KEYS
 }
 
 ssh_keys_read() {
-    local d f desc fp day
+    local d f desc fp day account seen="|"
     SSH_KEYS=(); SSH_KEYS_USED=(); SSH_KEYS_OWN=(); SSH_KEYS_SINCE=""
     for f in authorized_keys authorized_keys2; do
         ssh_keys_file root "$ROOT_HOME/.ssh/$f"
@@ -2935,6 +2935,16 @@ ssh_keys_read() {
             ssh_keys_file "${d##*/}" "$d/.ssh/$f"
         done
     done
+    # 1.36: the accounts whose home is elsewhere (odoo in /opt/odoo, postgres, the applications of YunoHost). A key opens them too.
+    while IFS=: read -r account _ _ _ _ d _; do
+        d="${d%/}"
+        [[ "$d" == /* && "$d" != "$ROOT_HOME" && "$d" != "$HOME_ROOT"/* && "$seen" != *"|$d|"* ]] || continue
+        seen+="$d|"
+        for f in authorized_keys authorized_keys2; do
+            if [[ -L "$d/.ssh" || -L "$d/.ssh/$f" ]]; then continue; fi
+            ssh_keys_file "$account" "$d/.ssh/$f"
+        done
+    done < <(if [[ -n "${SYSTEM_HARDENING_PASSWD:-}" ]]; then cat -- "$SYSTEM_HARDENING_PASSWD"; else getent passwd; fi 2>/dev/null || true)
     for f in "$ROOT_HOME"/.ssh/id_*.pub; do
         [[ -r "$f" ]] || continue
         desc="$(ssh_key_describe "$(head -n 1 "$f")")"; read -r _ fp _ <<<"$desc" || true

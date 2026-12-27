@@ -166,6 +166,23 @@ class AnciennesCles(SystemHardening):
         self.etape("--update", revoquees="moi@ancien-serveur")
         self.assertIn(self.vieux, self.lire(self.alice))
 
+    # --- 1.36: every account, not only root and /home ---
+    def test_compte_hors_de_home_verifie(self):
+        self.machine("debian13", "lxc")
+        odoo = self.write("opt/odoo/.ssh/authorized_keys", f"{self.portable}\n{self.vieux}\n")
+        dossier = os.path.dirname(os.path.dirname(odoo))
+        lignes = [f"root:x:0:0::{self.chemins['SYSTEM_HARDENING_ROOT_HOME']}:/bin/bash", f"odoo:x:999:999::{dossier}:/bin/bash", f"odoo2:x:998:998::{dossier}/:/bin/sh",
+                  f"alice:x:1000:1000::{self.chemins['SYSTEM_HARDENING_HOME_ROOT']}/alice:/bin/bash", "nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin"]
+        self.chemins["SYSTEM_HARDENING_PASSWD"] = self.write("passwd", "\n".join(lignes) + "\n")
+        self.ecrire(self.alice, self.portable, self.vieux)
+        out = self.etape(revoquees="moi@ancien-serveur")
+        self.assertIn("[ÉCHEC] odoo : moi@ancien-serveur", out)
+        self.assertNotIn("odoo2", out)                                     # one folder, read once
+        self.assertEqual(out.count("[ÉCHEC] alice : moi@ancien-serveur"), 1)
+        self.etape("--update", revoquees="moi@ancien-serveur")
+        self.assertEqual(self.lire(odoo), self.portable + "\n")
+        self.assertEqual(self.lire(self.alice), self.portable + "\n")
+
     # --- 1.35: added keys ---
     def reference(self):
         """A first --update, that keeps the keys present."""

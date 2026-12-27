@@ -86,7 +86,7 @@ Write the real SSH port of the server instead of 22. A tagged server has no owne
 
 ## Old SSH keys (1.34)
 
-A key copied from an old server, or kept after a computer is gone, still opens an account. Step 13 reads the `authorized_keys` files of root and of the accounts of `/home`, and reports the keys that are revoked, duplicate, too weak, or a copy of the key of the machine itself.
+A key copied from an old server, or kept after a computer is gone, still opens an account. Step 13 reads the `authorized_keys` files of every account of the machine (root, `/home`, and those whose folder is elsewhere, such as `odoo` or `postgres`), and reports the keys that are revoked, duplicate, too weak, or a copy of the key of the machine itself.
 
 ```bash
 sudo ./system-hardening.sh --clean-ssh-keys

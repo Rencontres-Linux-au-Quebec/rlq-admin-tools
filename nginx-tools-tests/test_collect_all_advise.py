@@ -295,6 +295,21 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("bbb-vm1\topenssl", texte)
         self.assertNotIn("vim", texte)
 
+    def test_ssh_keys_of_every_account(self):
+        """1.62: the keys of an account whose home is outside /home (odoo in /opt/odoo) are in accounts.txt, once for each folder."""
+        with open(PROG, encoding="utf-8") as f:
+            line = re.search(r"^  \{ echo /root;.*\n.*done; done$", f.read(), re.M).group(0)
+        home = os.path.join(self.d, "opt", "odoo")
+        os.makedirs(os.path.join(home, ".ssh"))
+        for name in ("authorized_keys", "authorized_keys2"):
+            with open(os.path.join(home, ".ssh", name), "w") as f:
+                f.write("ssh-ed25519 AAAA odoo\n")
+        fakes = (f"getent() {{ echo 'odoo:x:9:9::{home}:/bin/bash'; echo 'odoo2:x:8:8::{home}/:/bin/sh'; echo 'nobody:x:7:7::/nonexistent:/bin/false'; }}\n"
+                 "ls() { :; }; ssh-keygen() { echo \"256 SHA256:x $2\"; }\n")
+        r = subprocess.run(["bash", "-c", fakes + line.replace("echo /root", "echo /nonexistent-root")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.stdout.count(f"== {home}/.ssh/authorized_keys\n"), 1, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.count(f"== {home}/.ssh/authorized_keys2\n"), 1, r.stdout + r.stderr)
+
     def test_instantane_disques_connexions_et_comptes(self):
         """1.51: the script of the snapshot, run by sh: Debian 13 without "last", a disk almost full, the accounts of Greenlight."""
         with open(PROG, encoding="utf-8") as f:
