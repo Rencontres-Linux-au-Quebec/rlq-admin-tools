@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.205.20261228.113541 - Documentation of the BigBlueButton upgrade
+
+- Title: Documentation of the BigBlueButton upgrade, in French and in English.
+- Reason: request of 2026-12-28: it was not documented clearly that nginx-hardening.sh --update must be run again after bbb-install.sh.
+- Changes: new pages doc/fr/39-bbb-upgrade.md and doc/en/39-bbb-upgrade.md (procedure, what the installer keeps or erases, Keycloak, HSTS); doc/bbb-upgrade.md now only links to them; links from 00-overview.md and 01-nginx-hardening.md. No program changed.
+- Bugs fixed: the documentation said that no file managed by BBB is modified, and that a BBB upgrade erases the hardening. Both were wrong: the access log written by blocks (buffer=, since 2.110) is in a file of BBB and is erased; the security rules and the bans are kept.
+- Safeguards and edge cases: the page says when not to add an HSTS line to HAProxy.
+- Checks: outputs of nginx-hardening.sh and bbb-install.sh on a 3.0.44 server; test_docs.py; changelog and version tests of test_conventions.py.
+- Action required: none.
+
 ### 1.204.20261224.174209 - New program glances-events.py
 
 - Title: New program glances-events.py.
