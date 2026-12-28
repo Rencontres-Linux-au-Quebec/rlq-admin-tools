@@ -84,7 +84,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.65.20261223.090846"
+__version__ = "1.66.20261227.225932"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -97,6 +97,11 @@ TRACKED_APPS = {
     "bigbluebutton": ("BigBlueButton", "bigbluebutton/bigbluebutton", r"^v?3\.0\.\d+$"),
     "yunohost": ("YunoHost", "YunoHost/yunohost", r"^v?12\.\d+(\.\d+)*$"),
 }
+# 1.66: the package "bigbluebutton" is a meta-package (1:3.0-2): the real version comes from bbb-conf --version ("BigBlueButton Server 3.0.44 (3706)"),
+# otherwise from the file that bbb-conf reads itself.
+BBB_VERSION_PROBE = ("v=$(bbb-conf --version 2>/dev/null | sed -n 's/^.*BigBlueButton Server \\([0-9][0-9.]*\\).*$/\\1/p' | head -n 1); "
+                     "[ -n \"$v\" ] || v=$(sed -n 's/^BIGBLUEBUTTON_RELEASE=\"*\\([0-9][0-9.]*\\).*$/\\1/p' "
+                     "/etc/bigbluebutton/bigbluebutton-release 2>/dev/null | head -n 1); echo \"BBB_RELEASE=$v\"")
 URGENCY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 CRITICAL_SOURCE_RE = re.compile(r"^(linux|openssl|openssh|python3|openjdk|php)")
 INST_RE = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
@@ -1948,7 +1953,7 @@ class Target:
         for package, (label, _repo, _pattern) in TRACKED_APPS.items():
             if package in self.packages:
                 self.apps.append({"key": package, "label": label,
-                                  "installed": self.packages[package]["version"],
+                                  "installed": (self.detect_bbb() if package == "bigbluebutton" else "") or self.packages[package]["version"],
                                   "latest": "", "outdated": False})
         self.odoo_version = self.detect_odoo()
         self.notes = []
@@ -2066,6 +2071,15 @@ class Target:
                 error = str(exc)
                 time.sleep(5 * (attempt + 1))
         return error
+
+    def detect_bbb(self):
+        """1.66: version of BigBlueButton (3.0.44), or "" when it cannot be read (the version of the package is then shown, as before)."""
+        try:
+            _, out, _ = self.run(BBB_VERSION_PROBE, 60)
+        except CommandError:
+            return ""
+        version = parse_kv(out).get("BBB_RELEASE", "").strip()
+        return version if re.fullmatch(r"\d+(\.\d+)+", version) else ""
 
     def detect_odoo(self):
         if self.odoo_bin:
