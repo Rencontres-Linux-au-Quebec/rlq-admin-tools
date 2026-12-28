@@ -3790,6 +3790,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.320.20261226.214107 - A saturated disk no longer freezes the display
+
+- Title: a saturated disk no longer freezes the display; closed live chat connections in one line.
+- Reason: request of 2026-12-26: during the backup of VM 433 (18:37 to 19:57), the watchdog reported a blocked display and Odoo logged a BrokenPipeError of 23 lines.
+- Changes: LiveHistory.start_writer(), flush(), _run(), _append(), _prune() (new): the alert history is read and written by a thread. websocket_leftover(), ClosedSocketTrace (new): errors of gevent on a closed connection. Stats, health, summary: line "Connections closed before the answer of Odoo (harmless)". Translations and documentation (fr, en). No new option.
+- Bugs fixed: symptom 1: "Watchdog: no progress for 8 s", blocked in LiveHistory.record. Diagnosis: the display loop itself read the last 64 KB of the history on a saturated disk. Fix: a thread does it. Symptom 2: ERROR longpolling "Invalid HTTP method: '\x82\x81..." then the trace of a BrokenPipeError, counted as an Odoo error. Diagnosis: Odoo had not read the websocket for at least 60 s; gevent then took the frames left by the browser for an HTTP request and answered on a closed connection. Fix: orange, with the reason, the trace in one line, counted apart and not written in the alert history.
+- Safeguards and edge cases: a trace that ends with another exception, without its end after 3 s, or longer than 80 lines is shown complete; an invalid method that is not a masked websocket frame (scanner, TLS) stays an error; at most 5000 alerts wait for the disk; 5 s to write them when the program stops, then a message says that they are lost.
+- Checks: test_app_log_live_slow_disk.py (new, 10 tests, blocked disk simulated), test_app_log_live, test_i18n, test_conventions, test_advisor; run-all.sh not run; not run on a real saturated disk.
+- Action required: update the suite on odoo18, then restart the service if it is installed: systemctl restart app-log-live.
+
 ### 1.319.20261224.182818 - Cause of the HTTP errors, and what to configure
 
 - Title: each HTTP error says why, and what to configure.

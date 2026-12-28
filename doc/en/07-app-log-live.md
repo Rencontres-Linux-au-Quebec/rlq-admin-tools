@@ -64,6 +64,7 @@ While following live, app-log-live writes the problems it sees into `/var/lib/we
 
 The same problem is written at most once per period (10 minutes; one hour for an attacking address). Several app-log-live open at
 the same time do not write the same line twice. The lines already in the journal at the start and `--advise` are never written.
+Since 1.320 a thread writes this file: a saturated disk (backup of a VM) no longer freezes the display.
 
 The `!` key (number of days asked, 7 by default), the option `--alert-history --days N` and the menu entry "Alert history" show
 `web-monitor.py --alert-history`: these problems, the alerts of web-monitor.py, the bans and lifts (manual and automatic) and the
@@ -176,6 +177,7 @@ Every finding of the analysis shows a 6-character code after its title. An admin
 
 * **Latency**: the websocket connections (chat) kept open for hours no longer count in the means nor in the share of PostgreSQL: the "means of 20 s" with a median of 0.02 s and the "PostgreSQL 0 %, Python 100 %" came from them.
 * **Push subscriptions already registered** (`bad query` on `mail_push_device`, warning "The endpoint must be unique"): a harmless unique violation, counted apart; no longer an Odoo error, the health no longer turns to "problem" and the status bar counts like the summary.
+* **Connections closed before the answer of Odoo** (`Invalid HTTP method: '\x82\x81...`, then `BrokenPipeError` in gevent): the browser left the live chat while Odoo was not answering; harmless, counted apart, the trace is shown in one line. Many at the same time: look for a saturated disk (backup of a VM on the Proxmox host).
 * **Addresses banned by fail2ban during the period**: a line of its own in the summary and the analysis ("Banned addresses seen" only counts the requests of addresses already banned).
 * **Countries**: the full name follows the code ("CD (Democratic Republic of the Congo)") in the visitors' countries, the requests by name, the addresses of the summary and of the analysis (not for known people nor the team).
 * **Odoo unreachable**: length of the interruption, requests answered 502/503/504 during that time, reason of the stop read in the service journal (oom-kill, status=9/KILL); an interruption over for more than one hour, Odoo running again, becomes information.

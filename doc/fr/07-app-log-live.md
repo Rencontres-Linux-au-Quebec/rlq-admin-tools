@@ -179,7 +179,9 @@ app-log-live.py --ack-list                    # constats vérifiés et leur éch
 app-log-live.py --diagnose --diagnose-host www.example.org
 ```
 
-**Historique des alertes** : `app-log-live.py --alert-history --days 7`. Les alertes sont aussi visibles dans `web-monitor.py --alert-history`.
+**Historique des alertes** : `app-log-live.py --alert-history --days 7`. Les alertes sont aussi visibles dans `web-monitor.py --alert-history`. Depuis la version 1.320, un fil séparé écrit cet historique : un disque saturé (sauvegarde d'une VM) ne fige plus l'affichage.
+
+**Connexions fermées avant la réponse d'Odoo** (`Invalid HTTP method: '\x82\x81...`, puis `BrokenPipeError` dans gevent) : le navigateur a quitté le clavardage pendant qu'Odoo ne répondait pas. C'est sans gravité, compté à part, et la trace tient en une ligne. S'il y en a plusieurs en même temps, chercher un disque saturé (sauvegarde d'une VM sur l'hôte Proxmox).
 
 **Astuce** : `--chime 2` fait sonner le terminal pour chaque erreur 5xx et 4xx. Pratique pendant une conférence, mais désactivez-le ailleurs.
 

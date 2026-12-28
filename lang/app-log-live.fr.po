@@ -4288,3 +4288,21 @@ msgstr "sur l'hôte Proxmox : {command}"
 
 msgid "run: {command}"
 msgstr "lancer : {command}"
+
+msgid " (answer to a connection already closed by the visitor or by nginx: harmless; trace of {n} lines not shown)"
+msgstr " (réponse à une connexion déjà fermée par le visiteur ou par nginx : sans gravité ; trace de {n} lignes non affichée)"
+
+msgid " (live chat connection closed while Odoo was not answering: harmless, the browser reconnects by itself)"
+msgstr " (connexion de clavardage fermée pendant qu'Odoo ne répondait pas : sans gravité, le navigateur se reconnecte seul)"
+
+msgid "the browser or nginx had already left when Odoo answered; many at the same time: Odoo was blocked for a while, often by a saturated disk (backup of a VM...)"
+msgstr "le navigateur ou nginx était déjà parti quand Odoo a répondu ; plusieurs en même temps : Odoo a été bloqué un moment, souvent par un disque saturé (sauvegarde d'une VM...)"
+
+msgid "Connections closed before the answer of Odoo (harmless): "
+msgstr "Connexions fermées avant la réponse d'Odoo (sans gravité) : "
+
+msgid "{chat} of the live chat, {traces} traces shortened"
+msgstr "{chat} de clavardage, {traces} traces abrégées"
+
+msgid "Alert history: the disk does not answer, the last alerts were not written."
+msgstr "Historique des alertes : le disque ne répond pas, les dernières alertes n'ont pas été écrites."
