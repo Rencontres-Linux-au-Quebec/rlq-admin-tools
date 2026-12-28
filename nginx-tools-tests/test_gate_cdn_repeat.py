@@ -184,5 +184,70 @@ class GateRepeat(Gate):
         self.assertTrue(self.investigated())
 
 
+
+class GateSweep(Gate):
+    """2.208: a sweep of secret files by the IP address of the server (catch-all sensor only) reaches the threshold; nothing else changes."""
+    SENSOR = "odoo-catchall-444.log"
+
+    def refused(self, ip=IP):
+        rc, out, err = self.ban(ip)
+        self.assertNotEqual(rc, 0, out[-1500:] + err)
+        self.assertFalse(self.banned(ip))
+        return out
+
+    def test_sweep_of_secret_files_is_banned(self):
+        self.probes(IP, 60, self.SENSOR, "/dir{i}/.env", 444)
+        rc, out, err = self.ban(IP)
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertTrue(self.banned(IP))
+
+    def test_49_files_are_below_the_threshold(self):
+        self.probes(IP, 49, self.SENSOR, "/dir{i}/.env", 444)
+        self.refused()
+
+    def test_one_file_asked_many_times_is_not_a_sweep(self):
+        self.probes(IP, 300, self.SENSOR, "/.env?x={i}", 444)
+        self.refused()
+
+    def test_many_ordinary_pages_are_not_a_sweep(self):
+        """An old name of the server, or a search robot: many pages, no sensitive file."""
+        self.probes(IP, 300, self.SENSOR, "/page{i}", 444)
+        self.refused()
+
+    def test_icons_only(self):
+        self.probes(IP, 300, self.SENSOR, "/apple-touch-icon-{i}.png", 444)
+        self.refused()
+
+    def test_sweep_from_a_cdn_is_refused_and_named(self):
+        self.probes(WARP, 60, self.SENSOR, "/dir{i}/.env", 444)
+        self.assertIn("ADRESSE D'UN CDN (cloudflare)", self.refused(WARP))
+        self.assertIn("adresse d'un CDN (cloudflare)", self.refusals()[-1][3])
+
+    def test_protected_address_is_never_banned(self):
+        self.liste_blanche(IP + "\n")
+        self.probes(IP, 60, self.SENSOR, "/dir{i}/.env", 444)
+        self.refused()
+
+    def test_address_of_an_odoo_account_is_never_banned(self):
+        self.mock("journalctl", 'case "$*" in *"Login successful"*) echo "2026-12-20T09:00:00-0500 srv odoo[1]: 2026-12-20 14:00:00,1 1 INFO base '
+                                f'odoo.addons.base.models.res_users: Login successful for db:base login:volunteer@example.org from {IP}";; esac')
+        self.probes(IP, 60, self.SENSOR, "/dir{i}/.env", 444)
+        self.refused()
+
+    def test_investigation_gives_the_reasons_and_the_verdict(self):
+        self.probes(IP, 60, self.SENSOR, "/dir{i}/.env", 444)
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", IP, "--no-prompt"])
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Score 3/7 : bannissement recommandé", out)
+        self.assertIn("balayage du capteur catch-all (60 fichiers sensibles différents)", out)
+
+    def test_sweep_and_one_page_of_the_site(self):
+        self.probes(IP, 60, self.SENSOR, "/dir{i}/.env", 444)
+        self.probes(IP, 1, "rencontres_linux_quebec_prod-access.log", "/", 200)
+        rc, out, err = self.ban(IP)
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertTrue(self.banned(IP))
+
+
 if __name__ == "__main__":
     unittest.main()

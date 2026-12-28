@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.207.20261226.124058"
+readonly SCRIPT_VERSION="2.208.20261227.100507"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1527,7 +1527,7 @@ list_manual_bans_locaux() { list_manual_bans | grep -vxF -f <(bans_partages) || 
 # historique fail2ban (fail2ban.log et rotations), requetes au capteur catch-all et au site (rotations comprises), journal
 # system for jails other than nginx (sshd, odoo-auth), then "for / against" summary and verdict. All the sources:
 # une IP bannie par la jail nginx-catchall n'apparait QUE dans le journal du capteur, jamais dans celui du site.
-PREUVES_SITE=0; PREUVES_CATCHALL=0; PREUVES_REFUS=0
+PREUVES_SITE=0
 PREUVES_VERDICT=""   # 2.69: "justifie" | "examiner" | "aucune" (verdict des preuves pour --ban)
 # Fichiers du plus ancien au plus recent (rotations d'abord), pour des exemples et des dates dans l'ordre chronologique.
 chrono_cle() { printf '%s\0' "$@" | cksum | cut -d' ' -f1; }      # name of the shared extract of a list of files
@@ -1779,13 +1779,12 @@ preuves_ip() {
     else
         echo "    Site : aucune requête (les requêtes REFUSÉES par nginx ne sont pas dans ces journaux : voir ci-dessous)"
     fi
-    PREUVES_SITE=$n_site; PREUVES_CATCHALL=$n_ca
+    PREUVES_SITE=$n_site
     # --- 3b) Requests REFUSED by nginx: blocked-probes.log, what the nginx-blocked-probes jail reads ---
     local refus n_refus=0 jours_refus
     progres "Preuves pour $ip : requêtes refusées par nginx (blocked-probes.log)"
     refus=$(lire_chrono /var/log/nginx/blocked-probes.log* 2>/dev/null | { grep -E "^$ipre " || true; } | sans_decouverte)
     [[ -n "$refus" ]] && n_refus=$(printf '%s\n' "$refus" | wc -l)
-    PREUVES_REFUS=$n_refus
     if (( n_refus > 0 )); then
         jours_refus=$(printf '%s\n' "$refus" | grep -oE '\[[0-9]{2}/[A-Za-z]{3}/[0-9]{4}' | tr -d '[' | awk '!vu[$0]++' | paste -sd' ' | sed 's/ /, /g') || jours_refus=""
         echo "    Requêtes REFUSÉES par nginx : ${C_MAL}$n_refus requêtes${C_RESET} (jours : $jours_refus) — c'est ce que voit le jail nginx-blocked-probes."
@@ -2538,10 +2537,10 @@ if [[ -n "$BAN_IP" ]]; then
     BAN_RECOMMANDE=0
     if printf '%s\n' "${enquete:-}" | grep_q "Score [0-9]/7 : bannissement recommandé"; then BAN_RECOMMANDE=1; fi
     # 2.203: the gate announced a check of the CDN and never made it (104.28.219.137 and 104.28.251.137 banned 24 h in December 2026). Many visitors
-    # share a CDN node: never banned automatically, whatever the score; a person can still decide (exception below). Probes received by the
-    # catch-all sensor only: the address itself is the source, not a visitor of the site behind the CDN (rule 2.167 of the investigation).
+    # share a CDN node: never banned automatically, whatever the score; a person can still decide (exception below).
+    # 2.208: no exception any more for an address seen by the catch-all sensor only: a sweep of the sensor can now reach the threshold.
     BAN_CDN=""
-    if [[ "$BAN_RECOMMANDE" == "1" ]] && ! (( PREUVES_SITE == 0 && PREUVES_REFUS == 0 && PREUVES_CATCHALL > 0 )); then
+    if [[ "$BAN_RECOMMANDE" == "1" ]]; then
         reseau_lire "$BAN_IP" || true
         ban_ptr=$(dns_inverse "$BAN_IP")
         BAN_CDN=$(cdn_noeud "$BAN_IP" "${ban_ptr%% *}" "$RESEAU_ORG" "$RESEAU_NET")
@@ -3735,11 +3734,21 @@ infos_reseau() {
 # Les icones demandees d'elles-memes par un navigateur (apple-touch-icon, favicon.ico) ne sont pas un signe
 # d'hostilite : un iPhone ou un Mac les demande des qu'une page est enregistree, vers un ancien nom de serveur.
 # Elles sont comptees a part et ne comptent ni dans le score ni dans les signes d'hostilite.
+# 2.208: two more numbers: the requests for sensitive files, and how many DIFFERENT sensitive files (the query string left out).
 compter_catchall() {
-    awk -v ip="$1" '$1 == ip {
+    SENSITIVE_RE="${SENSITIVE_RE:-}" awk -v ip="$1" 'BEGIN { sens = ENVIRON["SENSITIVE_RE"] }
+    $1 == ip {
         if ($0 ~ /"(GET|HEAD) \/(apple-touch-icon[^ ?]*|favicon\.ico)[ ?]/) i++; else h++
-    } END { print h + 0, i + 0 }' "$CATCHALL_MERGED" 2>/dev/null || true
+        if (sens != "" && match($0, /"[A-Z]+ [^ "]+/)) {
+            u = substr($0, RSTART + 1, RLENGTH - 1); sub(/^[A-Z]+ /, "", u)
+            if (u ~ sens) { s++; sub(/\?.*/, "", u); if (!(u in vu)) { vu[u] = 1; d++ } }
+        }
+    } END { print h + 0, i + 0, s + 0, d + 0 }' "$CATCHALL_MERGED" 2>/dev/null || true
 }
+# 2.208: the sensor gave one point whatever the volume: 91.202.233.192 asked odoo-dev for 640 different secret files in 25 minutes (2026-12-26) and
+# stayed below the threshold. One more point from CATCHALL_SENS_MIN requests for sensitive files (same limit as on the site), and one from
+# CATCHALL_SWEEP_MIN different files (four scanners: 98 to 640 files; every other address of the sensor: 5 at most).
+readonly CATCHALL_SENS_MIN=3 CATCHALL_SWEEP_MIN=50
 
 # 2.123: the other addresses of the same /24 block (x.y.z.0/24) that request .env files, over the whole history (site and catch-all
 # logs, rotations included). Used by --investigate only. 2.125: from BLOC_ENV_MIN such addresses the block is HOSTILE, which is a strong
@@ -4141,9 +4150,9 @@ investigate_and_propose() {
     fi
     # Capteur catch-all (enquetes sur tout l'historique : --investigate, --unban-check) : une IP qui frappe le serveur
     # by its raw address or an unknown domain is almost always a scanner - a sign of hostility.
-    local n_ca=0 n_ico=0
+    local n_ca=0 n_ico=0 n_ca_sens=0 n_ca_urls=0
     if [[ -n "$CATCHALL_MERGED" && -s "$CATCHALL_MERGED" ]]; then
-        read -r n_ca n_ico <<< "$(compter_catchall "$ip")"
+        read -r n_ca n_ico n_ca_sens n_ca_urls <<< "$(compter_catchall "$ip")"
         if (( n_ca > 0 )); then
             score=$((score+1)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("$n_ca tentatives au capteur catch-all")
             indice "$ok Capteur catch-all : $n_ca tentatives par IP brute ou domaine inconnu (typique d'un scanner)"
@@ -4154,6 +4163,14 @@ investigate_and_propose() {
         fi
         if (( n_ca > 0 && n_ico > 0 )); then
             echo "        (en plus, $n_ico requêtes d'icône ignorées : non hostiles)"
+        fi
+        if (( n_ca_sens >= CATCHALL_SENS_MIN )); then      # 2.208
+            score=$((score+1)); hostile=$((hostile+1)); motifs+=("$n_ca_sens requêtes de fichiers sensibles au capteur catch-all")
+            indice "$ok Fichiers sensibles au capteur catch-all : $n_ca_sens requêtes"
+        fi
+        if (( n_ca_urls >= CATCHALL_SWEEP_MIN )); then
+            score=$((score+1)); hostile=$((hostile+1)); motifs+=("balayage du capteur catch-all ($n_ca_urls fichiers sensibles différents)")
+            indice "$ok Balayage du capteur catch-all : $n_ca_urls fichiers sensibles différents (seuil : $CATCHALL_SWEEP_MIN)"
         fi
     fi
     echo
@@ -5357,7 +5374,8 @@ recommander() {
     done
     # 2.167: catch-all probes only (not HTTP, no request to the site): the address is the source, not a visitor behind a CDN
     local source_propre=0
-    if (( ${INV_TOTAL:-0} == 0 && ${INV_NCA:-0} > 0 )); then source_propre=1; fi
+    # 2.208: a sweep of secret files over HTTP can come through a relay shared by many people (Cloudflare WARP): the rule of the CDN applies
+    if (( ${INV_TOTAL:-0} == 0 && ${INV_NCA:-0} > 0 && ${INV_CA_SWEEP:-0} == 0 )); then source_propre=1; fi
     if (( cdn && source_propre )); then
         raisons+=("sondes non HTTP au capteur catch-all et aucune requête sur le site : l'adresse elle-même est la source, pas un visiteur du CDN")
     fi
@@ -5411,7 +5429,7 @@ recommander() {
             # 2.158: already blocked by the CrowdSec list: no ban to propose (the gate and the investigation say "déjà bloqué").
             verdict="LAISSER À CROWDSEC"; raisons+=("déjà bloquée par la liste communautaire CrowdSec ($ETAT_CROWDSEC) : aucun bannissement au pare-feu à proposer (score de l'enquête $INV_SCORE/7)")
             notes+=("la lever demande une décision à la main : nginx-log-audit.sh --unban $ip ajoute une exception PERMANENTE dans $CROWDSEC_ALLOW_FILE")
-        elif (( INV_TOTAL > 0 && INV_SCORE >= BAN_THRESHOLD )); then
+        elif (( (INV_TOTAL > 0 || ${INV_CA_SWEEP:-0} == 1) && INV_SCORE >= BAN_THRESHOLD )); then      # 2.208: a sweep of the sensor is enough
             verdict="BANNIR"; cmd="nginx-log-audit.sh --ban $ip"
             if [[ "$duree" == 0 ]]; then notes+=("durée : sans expiration ($(cle_duree "$PROV_TYPE")=0) ; $PROV_TEXTE")
             else notes+=("durée : $duree jours ($(cle_duree "$PROV_TYPE")) ; $PROV_TEXTE"); fi
@@ -5829,7 +5847,8 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         echo "Aucune requête de $INVESTIGATE_IP dans l'historique disponible du site ($ENV) : les requêtes refusées par nginx et"
         echo "celles du capteur catch-all n'y sont pas — voir « Bannissements » ci-dessus, ou : nginx-log-audit.sh --evidence $INVESTIGATE_IP"
         # 2.78: the advice still uses what is known - the bans, the catch-all sensor, the owner of the block.
-        read -r INV_NCA _ <<< "$(compter_catchall "$INVESTIGATE_IP")"
+        read -r INV_NCA _ INV_CA_SENS INV_CA_URLS <<< "$(compter_catchall "$INVESTIGATE_IP")"
+        INV_CA_SWEEP=0
         INV_IP="$INVESTIGATE_IP"; INV_TOTAL=0; INV_SCORE=0; INV_HOSTILE=0; INV_ENGINE=0; INV_LOGINS=""; INV_UAS=""; INV_URLS=""
         # shellcheck disable=SC2034  # investigation values: always defined here, read by no one in this version
         INV_FAMS=""
@@ -5849,7 +5868,7 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         INV_MOTIFS_LISTE=()
         # 2.135: the catch-all sensor and the hostile /24 block count in the score, as in investigate_and_propose (+1 each):
         # an address with 14 attempts at the sensor and no request to the site showed "0/7", read as "nothing against it".
-        # No ban can come from it: BANNIR needs requests to the site (INV_TOTAL > 0).
+        # No ban can come from it: BANNIR needs requests to the site (INV_TOTAL > 0), or a sweep of the sensor (2.208, below).
         if (( ${INV_NCA:-0} > 0 )); then SIGNE_FORT=1; INV_HOSTILE=1; INV_SCORE=$((INV_SCORE + 1)); INV_MOTIFS="${INV_NCA} tentatives au capteur catch-all (IP brute ou domaine inconnu)"; fi
         bloc_env_check "$INVESTIGATE_IP" "" ""        # 2.125: the same rule as in investigate_and_propose
         if (( BLOC_ENV_N >= BLOC_ENV_MIN )); then
@@ -5863,6 +5882,26 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
                 if (( SSH_HOSTILES >= SSH_SEUIL_HOSTILE )); then SIGNE_FORT=1; INV_HOSTILE=1; fi
             fi
             if (( SSH_REUSSIES > 0 )); then INV_SCORE=$((INV_SCORE + 2)); INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }connexion SSH réussie ($SSH_REUSSIES)"; fi
+        fi
+        # 2.208: the same points as in investigate_and_propose. A sweep can lead to a ban without any request to the site; the lines "▶" and
+        # "Score N/7" are those that the gate of --ban reads. A member (Odoo account) or a protected address never gets them.
+        if (( ${INV_CA_SENS:-0} >= CATCHALL_SENS_MIN )); then
+            INV_SCORE=$((INV_SCORE + 1)); INV_HOSTILE=$((INV_HOSTILE + 1))
+            INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }$INV_CA_SENS requêtes de fichiers sensibles au capteur catch-all"
+        fi
+        if (( ${INV_CA_URLS:-0} >= CATCHALL_SWEEP_MIN )); then
+            INV_CA_SWEEP=1; INV_SCORE=$((INV_SCORE + 1)); INV_HOSTILE=$((INV_HOSTILE + 1))
+            INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }balayage du capteur catch-all ($INV_CA_URLS fichiers sensibles différents)"
+            charger_logins
+            INV_LOGINS=$(logins_odoo "$INVESTIGATE_IP")
+        fi
+        (( INV_SCORE > 7 )) && INV_SCORE=7
+        if (( INV_CA_SWEEP && INV_SCORE >= BAN_THRESHOLD )) && [[ -z "$INV_LOGINS" ]] && ! protected_ip_reason "$INVESTIGATE_IP" >/dev/null 2>&1 \
+           && ! ip_already_blocked "$INVESTIGATE_IP" >/dev/null; then
+            echo
+            echo "  ▶ $INVESTIGATE_IP : $INV_NCA requêtes au capteur catch-all, aucune au site"
+            echo "      Signes d'hostilité : $INV_HOSTILE ($INV_MOTIFS)" | colorer_enquete
+            echo "      ${C_MAL}→ Score $INV_SCORE/7 : bannissement recommandé.${C_RESET}"
         fi
         recommander
         exit 0

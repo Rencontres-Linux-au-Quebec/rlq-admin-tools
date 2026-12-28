@@ -24,7 +24,11 @@ this gate; a refused, interrupted or failed automatic ban is written in `gate-re
 
 Since 2.203, a **CDN node** is never banned automatically, whatever its score: published range of Cloudflare, or owner of the block (RDAP) or confirmed
 reverse name of a CDN. Many visitors share it. The refusal is written in `gate-refusals.tsv`. A person can decide otherwise: `--ban IP --reason TEXT`, then
-type BANNIR. Exceptions: an address seen by the catch-all sensor only, and the rented servers of Akamai (Linode), which are not CDN nodes.
+type BANNIR. Exception: the rented servers of Akamai (Linode), which are not CDN nodes.
+
+Since 2.208, a **sweep by the IP address of the server** counts: the catch-all sensor gives one point, a second one from 3 requests for sensitive files, a
+third one from 50 different sensitive files. Such a sweep reaches the threshold, even without any request to the site. An address that uses a wrong name or
+asks for an icon stays below.
 
 Since 2.204, an address refused less than 10 minutes ago is not investigated again while its requests have not doubled and no SQL injection appeared.
 This refusal is recorded too, and the address leaves the jail after 2 minutes instead of 5 seconds (`nginx-hardening.sh` 2.185, run it with `--update`).

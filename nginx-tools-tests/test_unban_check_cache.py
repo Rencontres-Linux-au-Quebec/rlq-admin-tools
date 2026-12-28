@@ -119,10 +119,10 @@ class CacheUnbanCheck(unittest.TestCase):
         self.assertEqual(self.cache("45.153.34.42")[0], 1)
 
     def test_score_sans_requete_au_site(self):
-        """An address seen only at the catch-all sensor no longer scores 0/7; BANNIR still needs requests to the site."""
+        """An address seen only at the catch-all sensor no longer scores 0/7; BANNIR needs requests to the site, or a sweep of the sensor (2.208)."""
         s = script()
         self.assertIn('INV_HOSTILE=1; INV_SCORE=$((INV_SCORE + 1)); INV_MOTIFS="${INV_NCA} tentatives au capteur catch-all', s)
-        self.assertIn("elif (( INV_TOTAL > 0 && INV_SCORE >= BAN_THRESHOLD )); then", s)
+        self.assertIn("elif (( (INV_TOTAL > 0 || ${INV_CA_SWEEP:-0} == 1) && INV_SCORE >= BAN_THRESHOLD )); then", s)
         self.assertIn('"$(resultats_cle)" >/dev/null 2>&1 || true', s)
 
 
