@@ -32,8 +32,12 @@ def _fin_accolades(t, i):
     return len(t) - 1
 
 
+HEREDOC = re.compile(r"(?<!<)<<-?\s*['\"\\]?([A-Za-z_][A-Za-z_0-9]*)['\"]?")
+
+
 def _fin_parentheses(t, i):
     """Index de la parenthèse fermante de $(…) dont l'ouverture est en i (t[i] == '(')."""
+    # A here-document in $(...) is skipped as a whole: an apostrophe or a parenthesis of its text closed the expression hundreds of lines too far.
     prof = 0
     while i < len(t):
         c = t[i]
@@ -43,6 +47,12 @@ def _fin_parentheses(t, i):
         if c in "\"'":
             i = _fin_chaine(t, i)
             continue
+        m = HEREDOC.match(t, i) if c == "<" else None
+        if m:
+            fin = re.compile(r"^\t*" + re.escape(m.group(1)) + r"$", re.M).search(t, m.end())
+            if fin:
+                i = fin.end()
+                continue
         if c == "(":
             prof += 1
         elif c == ")":

@@ -4268,3 +4268,48 @@ msgstr "Default nginx server: probes sent to the IP address or to an unknown nam
 
 msgid "Serveur nginx par défaut : nginx -t refuse le journal des sondes : fichiers d'avant restaurés, nginx NON rechargé (détail ci-dessous)."
 msgstr "Default nginx server: nginx -t refuses the log of the probes: previous files restored, nginx NOT reloaded (details below)."
+
+msgid "BigBlueButton : fin de notre bloc absente de "
+msgstr "BigBlueButton: end of our block missing from "
+
+msgid " : fichier non modifié (retirer les lignes de nginx-hardening.sh à la main, puis relancer --update)."
+msgstr ": file not changed (remove the lines of nginx-hardening.sh by hand, then run --update again)."
+
+msgid "BigBlueButton : "
+msgstr "BigBlueButton: "
+
+msgid " absent : après chaque bbb-install.sh, relancer --update (le journal d'accès écrit par blocs est effacé)."
+msgstr " missing: run --update again after each bbb-install.sh (the buffered access log is removed)."
+
+msgid " existe et n'a pas été écrit par ce programme : non modifié."
+msgstr " exists and was not written by this program: not changed."
+
+msgid "BigBlueButton : journal d'accès écrit par blocs, remis automatiquement après bbb-install.sh ("
+msgstr "BigBlueButton: buffered access log, put back automatically after bbb-install.sh ("
+
+msgid " n'est pas exécutable : BigBlueButton ne le lance pas (chmod +x "
+msgstr " is not executable: BigBlueButton does not run it (chmod +x "
+
+msgid "BigBlueButton : --update met à jour "
+msgstr "BigBlueButton: --update updates "
+
+msgid " (journal d'accès écrit par blocs, remis après chaque bbb-install.sh)."
+msgstr " (buffered access log, put back after each bbb-install.sh)."
+
+msgid " contient une erreur de syntaxe : fichier non modifié (vérifier avec bash -n "
+msgstr " has a syntax error: file not changed (check with bash -n "
+
+msgid "BigBlueButton : écriture impossible dans "
+msgstr "BigBlueButton: cannot write in "
+
+msgid " : après chaque bbb-install.sh, relancer --update."
+msgstr ": run --update again after each bbb-install.sh."
+
+msgid "BigBlueButton : le journal d'accès écrit par blocs sera remis automatiquement après chaque bbb-install.sh (bloc ajouté dans "
+msgstr "BigBlueButton: the buffered access log will be put back automatically after each bbb-install.sh (block added to "
+
+msgid " : notre bloc n'est pas retiré."
+msgstr ": our block is not removed."
+
+msgid "BigBlueButton : ACCESS_LOG_BUFFER=off : notre bloc est retiré de "
+msgstr "BigBlueButton: ACCESS_LOG_BUFFER=off: our block is removed from "

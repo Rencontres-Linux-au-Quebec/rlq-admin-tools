@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.185.20261225.233807"
+readonly SCRIPT_VERSION="2.186.20261228.141649"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -1623,6 +1623,143 @@ nginx_journaux_tampon() {
         for f in "${!copies[@]}"; do cp -p "${copies[$f]}" "$f" 2>/dev/null || true; done
         fail "nginx : buffer= et flush= sur les access_log refusés par nginx -t — anciennes versions restaurées, nginx NON rechargé."
         printf '%s\n' "$sortie" | grep -v 'syntax is ok\|test is successful' | head -5 | sed 's/^/        nginx -t : /'
+    fi
+    return 0
+}
+
+# --- BigBlueButton (2.186): the buffered access_log put back by BBB itself after bbb-install.sh ---
+# bbb-install.sh rewrites /etc/nginx/sites-available/bigbluebutton: buffer= and flush= were lost until the next --update. nginx cannot
+# replace an access_log from another file (a second directive is added to the first one), so the line of BBB must be edited again.
+# BBB runs /etc/bigbluebutton/bbb-conf/apply-config.sh (local changes of the administrator, owned by no package, kept by bbb-install.sh)
+# just before it reloads nginx: a short marked block in it runs a script of ours, which edits the line again.
+# The script never stops BBB: it always exits 0, and puts the file back if nginx -t refuses the change.
+# apply-config.sh is never CREATED here: bbb-install.sh writes its firewall rules in it only when it does not exist.
+BBB_TAMPON_DEBUT="# >>> nginx-hardening.sh: buffered access_log >>>"
+BBB_TAMPON_FIN="# <<< nginx-hardening.sh: buffered access_log <<<"
+BBB_TAMPON_MARQUE="# nginx-hardening.sh: buffered access_log of BigBlueButton (ACCESS_LOG_BUFFER, ACCESS_LOG_FLUSH)"
+
+# bbb_tampon_script SITE: text of the script run by apply-config.sh.
+bbb_tampon_script() {
+    cat <<SCRIPT
+#!/bin/bash
+$BBB_TAMPON_MARQUE
+# Written by nginx-hardening.sh --update: do not edit, set ACCESS_LOG_BUFFER / ACCESS_LOG_FLUSH and run it again.
+# Run by apply-config.sh, before BigBlueButton reloads nginx. Always exits 0: it must never stop an upgrade.
+site="$1"
+[[ -f "\$site" && -w "\$site" ]] || exit 0
+nouveau=""; copie=""
+trap 'rm -f "\$nouveau" "\$copie"' EXIT
+nouveau=\$(mktemp) || exit 0
+copie=\$(mktemp) || exit 0
+sed -E \\
+    -e '/blocked-probes\\.log|buffer=|flush=|gzip|syslog:|\\\$/b' \\
+    -e 's#^([[:space:]]*access_log[[:space:]]+/[^[:space:];]+)[[:space:]]*;#\\1 combined buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH};#' \\
+    -e 's#^([[:space:]]*access_log[[:space:]]+/[^[:space:];]+[[:space:]]+[A-Za-z_][A-Za-z0-9_]*)[[:space:]]*;#\\1 buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH};#' \\
+    "\$site" > "\$nouveau" || exit 0
+[[ -s "\$nouveau" ]] || exit 0
+if cmp -s "\$nouveau" "\$site"; then exit 0; fi
+nginx -t >/dev/null 2>&1 || exit 0
+cp -p "\$site" "\$copie" || exit 0
+cat "\$nouveau" > "\$site"
+if nginx -t >/dev/null 2>&1; then
+    echo "  - nginx-hardening.sh: access log written by blocks (buffer=${ACCESS_LOG_BUFFER} flush=${ACCESS_LOG_FLUSH})"
+else
+    cat "\$copie" > "\$site"
+    echo "  - nginx-hardening.sh: buffer= refused by nginx -t, file of BigBlueButton put back"
+fi
+exit 0
+SCRIPT
+}
+
+# bbb_apply_sans_bloc FILE: FILE without our marked block.
+bbb_apply_sans_bloc() {
+    BLOC_D="$BBB_TAMPON_DEBUT" BLOC_F="$BBB_TAMPON_FIN" awk '$0 == ENVIRON["BLOC_D"] {d = 1} !d {print} $0 == ENVIRON["BLOC_F"] {d = 0}' "$1"
+}
+
+# bbb_apply_avec_bloc FILE SCRIPT: FILE with our block just after its first line (#!), before any "exit" of the administrator.
+bbb_apply_avec_bloc() {
+    local bloc
+    bloc=$(cat <<BLOC
+$BBB_TAMPON_DEBUT
+# Managed by nginx-hardening.sh --update (removed with ACCESS_LOG_BUFFER=off).
+if [ -x "$2" ]; then "$2" || true; fi
+$BBB_TAMPON_FIN
+BLOC
+)
+    bbb_apply_sans_bloc "$1" | BLOC="$bloc" awk '
+        NR == 1 && !/^#!/ {print ENVIRON["BLOC"]}
+        {print}
+        NR == 1 && /^#!/ {print ENVIRON["BLOC"]}'
+}
+
+# bbb_tampon_ecrire FILE TEXT: writes TEXT into FILE (journal of --revert-base first); an existing file keeps its owner and mode.
+bbb_tampon_ecrire() {
+    if declare -F journal_preparer >/dev/null; then
+        journal_preparer "$1" || warn "Journal : $1 non consigné (--revert-base ne le retirera pas)."
+    fi
+    printf '%s\n' "$2" > "$1" 2>/dev/null
+}
+
+bbb_tampon_permanent() {
+    local dossier="${NGINX_HARDENING_BBB_CONF_DIR:-/etc/bigbluebutton/bbb-conf}" site="${NGINX_HARDENING_BBB_SITE:-/etc/nginx/sites-available/bigbluebutton}"
+    local apply script voulu_script="" voulu_apply actif=1 bloc=0 a_nous=0
+    apply="$dossier/apply-config.sh"; script="$dossier/nginx-hardening-access-log.sh"
+    if [[ "${ACCESS_LOG_BUFFER:-off}" =~ ^(off|0)$ || "${ACCESS_LOG_FLUSH:-off}" =~ ^(off|0)$ ]]; then actif=0; fi
+    if [[ -f "$apply" ]] && grep -qxF "$BBB_TAMPON_DEBUT" "$apply" 2>/dev/null; then bloc=1; fi
+    if [[ -f "$script" ]] && grep -qxF "$BBB_TAMPON_MARQUE" "$script" 2>/dev/null; then a_nous=1; fi
+    if (( ! actif && ! bloc && ! a_nous )); then return 0; fi
+    if (( bloc )) && ! grep -qxF "$BBB_TAMPON_FIN" "$apply"; then
+        warn "BigBlueButton : fin de notre bloc absente de $apply : fichier non modifié (retirer les lignes de nginx-hardening.sh à la main, puis relancer --update)."
+        return 0
+    fi
+    if (( actif )); then
+        if [[ ! -f "$apply" ]]; then
+            warn "BigBlueButton : $apply absent : après chaque bbb-install.sh, relancer --update (le journal d'accès écrit par blocs est effacé)."
+            return 0
+        fi
+        if [[ -f "$script" ]] && (( ! a_nous )); then
+            warn "BigBlueButton : $script existe et n'a pas été écrit par ce programme : non modifié."
+            return 0
+        fi
+        voulu_script=$(bbb_tampon_script "$site")
+        voulu_apply=$(bbb_apply_avec_bloc "$apply" "$script")
+        if [[ -x "$script" && "$(cat "$script" 2>/dev/null)" == "$voulu_script" && "$(cat "$apply")" == "$voulu_apply" ]]; then
+            if [[ -x "$apply" ]]; then
+                pass "BigBlueButton : journal d'accès écrit par blocs, remis automatiquement après bbb-install.sh ($apply)."
+            else
+                warn "BigBlueButton : $apply n'est pas exécutable : BigBlueButton ne le lance pas (chmod +x $apply)."
+            fi
+            return 0
+        fi
+    else
+        voulu_apply=$(bbb_apply_sans_bloc "$apply" 2>/dev/null || true)
+    fi
+    if [[ "${CHECK_ONLY:-0}" == "1" || "$EUID" -ne 0 ]]; then
+        warn "BigBlueButton : --update met à jour $apply (journal d'accès écrit par blocs, remis après chaque bbb-install.sh)."
+        return 0
+    fi
+    if (( bloc || actif )); then
+        if [[ -z "$voulu_apply" ]] || ! bash -n <<< "$voulu_apply" 2>/dev/null; then
+            warn "BigBlueButton : $apply contient une erreur de syntaxe : fichier non modifié (vérifier avec bash -n $apply)."
+            return 0
+        fi
+    fi
+    if (( actif )); then
+        if ! { bbb_tampon_ecrire "$script" "$voulu_script" && chmod 755 "$script" && bbb_tampon_ecrire "$apply" "$voulu_apply"; }; then
+            fail "BigBlueButton : écriture impossible dans $dossier : après chaque bbb-install.sh, relancer --update."
+            return 0
+        fi
+        pass "BigBlueButton : le journal d'accès écrit par blocs sera remis automatiquement après chaque bbb-install.sh (bloc ajouté dans $apply)."
+        if [[ ! -x "$apply" ]]; then
+            warn "BigBlueButton : $apply n'est pas exécutable : BigBlueButton ne le lance pas (chmod +x $apply)."
+        fi
+    else
+        if (( bloc )) && ! bbb_tampon_ecrire "$apply" "$voulu_apply"; then
+            fail "BigBlueButton : écriture impossible dans $dossier : notre bloc n'est pas retiré."
+            return 0
+        fi
+        if (( a_nous )); then rm -f "$script"; fi
+        pass "BigBlueButton : ACCESS_LOG_BUFFER=off : notre bloc est retiré de $apply."
     fi
     return 0
 }
@@ -4755,6 +4892,7 @@ else
         if [[ "$APP_NAME" == "yunohost" ]]; then durcir_yunohost; fi                      # 2.146: probes refused before the SSO
     fi
     nginx_journaux_tampon                                # 2.110: the access_log of BigBlueButton written by blocks too
+    if [[ "$APP_NAME" == "bbb" ]]; then bbb_tampon_permanent; fi    # 2.186: put back after bbb-install.sh
     # Team addresses ignored by fail2ban: also applies to BigBlueButton (sshd jail in particular).
     if command -v fail2ban-client >/dev/null 2>&1; then verifier_ignoreip; verifier_sshd_increment; fi
 fi

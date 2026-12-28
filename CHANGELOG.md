@@ -11048,6 +11048,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.186.20261228.141649 - BigBlueButton: the buffered access log is put back after bbb-install.sh
+
+- Title: BigBlueButton: the buffered access log is put back after bbb-install.sh.
+- Reason for the request: request of 2026-12-28: bbb-install.sh rewrites /etc/nginx/sites-available/bigbluebutton, so buffer= and flush= were lost after each upgrade until the next --update. The setting must survive an upgrade.
+- Changes: new functions bbb_tampon_permanent(), bbb_tampon_script(), bbb_apply_avec_bloc(), bbb_apply_sans_bloc() and bbb_tampon_ecrire(), called after nginx_journaux_tampon() on BigBlueButton. A marked block is added to /etc/bigbluebutton/bbb-conf/apply-config.sh, which BigBlueButton runs before it reloads nginx; it runs the new script nginx-hardening-access-log.sh (same folder), which edits the access_log lines of the site again. Files: nginx-hardening.sh, lang/nginx-hardening.en.po, doc/fr and doc/en nginx-hardening.conf.example, nginx-tools-tests/test_nginx_hardening_bbb_tampon.py; nginx-tools-tests/i18n_tools_sh.py (messages after a here-document in $(...) are now read correctly) and its test in test_i18n.py.
+- Bugs fixed: symptom: "access_log sans buffer=" again after each bbb-install.sh. Diagnosis: the file belongs to bbb-install.sh, and nginx cannot replace an access_log from another file (a second one is added, each request is logged twice). Fix: the line is edited again by the hook that BigBlueButton provides for local changes.
+- Safeguards and edge cases: the script always exits 0 and puts the file back if nginx -t refuses the change; the rest of apply-config.sh is kept as is, the block is just after the first line, before any exit; apply-config.sh is never created (bbb-install.sh writes its firewall rules in it only when it is missing); a file with a syntax error, a cut block or a script written by somebody else is left alone; both files are recorded for --revert-base; --check and a run without root write nothing; ACCESS_LOG_BUFFER=off removes the block and the script. The other protections still need --update after an upgrade.
+- Checks performed: test_nginx_hardening_bbb_tampon.py (fake BigBlueButton and nginx); ShellCheck without warning. Not tried yet with a real bbb-install.sh.
+- Action required from the user: nginx-hardening.sh --update on the BigBlueButton server, then after the next bbb-install.sh check that "grep access_log /etc/nginx/sites-available/bigbluebutton" shows buffer=.
+
 ### 2.185.20261225.233807 - An address refused twice by the gate leaves the jail 2 minutes later
 
 - Title: an address refused twice by the gate leaves the jail 2 minutes later.
@@ -17200,6 +17210,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.3.20261020.203430 - Current version. Earlier history archived outside the repository.
 
 ## apps/_bbb.py
+
+### 1.8.20261228.141649 - No more HSTS warning when the site sends the header itself
+
+- Title: no more HSTS warning when the site sends the header itself.
+- Reason for the request: question of 2026-12-28 about the warning "HSTS absent de HAProxy" on a server where HSTS is sent.
+- Changes: new functions requete() and hsts_envoye(); verifier() and differences() ask the site before they report HSTS missing from haproxy.cfg. Files: apps/_bbb.py, lang/_bbb.en.po, nginx-tools-tests/test_bbb.py.
+- Bugs fixed: symptom: warning (and failure when the line had just disappeared) although the browser receives "max-age=31556952; includeSubDomains". Diagnosis: only the text of haproxy.cfg was read; Greenlight sends the header itself. Fix: a real request, as step 10 of nginx-hardening.sh already does.
+- Safeguards and edge cases: at most 3 redirects, inside the same site and in HTTPS only; max-age=0 is not counted; without an answer or without the header, the warning stays.
+- Checks performed: test_bbb.py (redirects, other site, endless loop, max-age=0).
+- Action required from the user: none. Do not add the line to haproxy.cfg when the site already sends HSTS: it would replace a longer duration.
 
 ### 1.7.20261208.080144 - English translation of the bbb-conf --check lines
 

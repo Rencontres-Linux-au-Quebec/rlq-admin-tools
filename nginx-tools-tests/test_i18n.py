@@ -326,6 +326,12 @@ class Catalogues(unittest.TestCase):
         run_all = script_path("run-all.sh") if os.path.isfile(script_path("run-all.sh")) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-all.sh")
         self.assertEqual(self.manquants(run_all, ("run-all", "_config"), bash=True), [])
 
+    def test_document_ici_dans_une_expression(self):
+        """An apostrophe or a parenthesis in a here-document of $(...) does not hide the messages that follow."""
+        import i18n_tools_sh
+        source = "cas=$(cat <<CAS\nl'aide) d'un (texte\nCAS\n)\npass \"L'accès est (bien) fermé.\"\n"
+        self.assertIn("L'accès est (bien) fermé.", [p for p, _ in i18n_tools_sh._extraire(source)])
+
     def test_catalogue_des_bibliotheques(self):
         """Messages des bibliothèques communes : apps/_bbb.py -> lang/_bbb.en.po, apps/_listes.sh / _profile.sh / _rapport.sh / _i18n.sh -> leur catalogue partagé."""
         self.assertEqual(self.manquants(os.path.join(SCRIPTS_DIR, "apps", "_bbb.py"), ("_bbb",)), [])

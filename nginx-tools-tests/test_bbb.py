@@ -50,7 +50,35 @@ X""")
         m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
         m.get = lambda chemin, nom, timeout=8: (200, b"<returncode>SUCCESS</returncode>") if "api" in chemin else (200, b"x" * 5000)
+        m.requete = lambda chemin, nom, timeout=8: None                       # never the real server of the machine (HSTS, 1.8)
         return m
+
+    def test_hsts_envoye_par_le_site(self):
+        """1.8: HSTS missing from haproxy.cfg but sent by the site (Greenlight): no warning; the header is looked for after the redirects
+        inside the site only."""
+        self.write("haproxy/haproxy.cfg", "frontend f\n  bind :443\n")
+        m = self.module()
+        hsts = b"HTTP/1.1 200 OK\r\nStrict-Transport-Security: max-age=31556952; includeSubDomains"
+        def site(**pages):
+            m.requete = lambda chemin, nom, timeout=8: (pages[chemin.strip("/") or "accueil"], b"") if (chemin.strip("/") or "accueil") in pages else None
+        def renvoi(cible):
+            return b"HTTP/1.1 302 Found\r\nLocation: " + cible
+        for cible in (b"/rooms", b"https://bbb3.exemple.org/rooms", b"https://bbb3.exemple.org:443/rooms"):
+            site(accueil=renvoi(cible), rooms=hsts)
+            self.assertEqual(m.hsts_envoye("bbb3.exemple.org"), "max-age=31556952; includeSubDomains")
+        texte = "\n".join(m.verifier(m.releve())[0])
+        self.assertIn("[OK] HSTS envoyé par le site (max-age=31556952; includeSubDomains)", texte)
+        self.assertNotIn("HSTS absent", texte)
+        lignes = "\n".join(m.differences({"hsts_haproxy": True}, {"hsts_haproxy": False}, "test"))
+        self.assertIn("encore envoyé par le site", lignes)
+        self.assertNotIn("[FAIL]", lignes)
+        for cible in (b"https://autre.exemple.org/rooms", b"//autre.exemple.org/rooms", b"http://bbb3.exemple.org/rooms",
+                      b"https://bbb3.exemple.org.autre.org/rooms", b"/"):                 # other site, plain HTTP, endless loop
+            site(accueil=renvoi(cible), rooms=hsts)
+            self.assertIsNone(m.hsts_envoye("bbb3.exemple.org"), cible)
+        site(accueil=b"HTTP/1.1 200 OK\r\nStrict-Transport-Security: max-age=0")            # max-age=0 removes HSTS
+        self.assertIsNone(m.hsts_envoye("bbb3.exemple.org"))
+        self.assertIn("[ATTN] HSTS absent de HAProxy", "\n".join(m.verifier(m.releve())[0]))
 
     def test_releve_versions_et_fichiers(self):
         e = self.module().releve()
