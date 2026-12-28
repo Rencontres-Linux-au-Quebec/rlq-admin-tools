@@ -54,8 +54,20 @@ msgstr "examine the BBB server block after its update"
 msgid "ne pas recharger nginx avant correction"
 msgstr "do not reload nginx before fixing"
 
-msgid "HSTS absent de HAProxy (http-after-response) — bbb-install.sh régénère haproxy.cfg à chaque passage"
-msgstr "HSTS absent from HAProxy (http-after-response) — bbb-install.sh regenerates haproxy.cfg on every run"
+msgid "HSTS absent de HAProxy (http-after-response) et du site : bbb-install.sh régénère haproxy.cfg à chaque passage"
+msgstr "HSTS absent from HAProxy (http-after-response) and from the site: bbb-install.sh regenerates haproxy.cfg on every run"
+
+msgid "HSTS envoyé par le site ("
+msgstr "HSTS sent by the site ("
+
+msgid ") : rien à ajouter dans HAProxy"
+msgstr "): nothing to add in HAProxy"
+
+msgid "       HSTS retiré de HAProxy ("
+msgstr "       HSTS removed from HAProxy ("
+
+msgid "), mais encore envoyé par le site : rien à faire"
+msgstr "), but still sent by the site: nothing to do"
 
 msgid "nginx-hardening.sh --check indique la ligne à remettre dans la section « frontend » du 443"
 msgstr "nginx-hardening.sh --check shows the line to put back in the « frontend » section of 443"
@@ -69,8 +81,8 @@ msgstr " present"
 msgid "[FAIL] HSTS retiré de HAProxy ("
 msgstr "[FAIL] HSTS removed from HAProxy ("
 
-msgid ") — bbb-install.sh a régénéré haproxy.cfg : remettre la ligne"
-msgstr ") — bbb-install.sh regenerated haproxy.cfg: put the line back"
+msgid ") : bbb-install.sh a régénéré haproxy.cfg, remettre la ligne"
+msgstr "): bbb-install.sh regenerated haproxy.cfg, put the line back"
 
 msgid " : une mise à jour de ce paquet l'écraserait"
 msgstr " : an update of this package would overwrite it"

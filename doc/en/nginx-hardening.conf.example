@@ -9,6 +9,7 @@
 # --- Options (ordre alphabétique / alphabetical order) ---
 # step 4 (with --update): the access_log of the sites written by blocks (buffer=, flush=): fewer small writes on the SATA disks;
 # the lines reach the logs at most ACCESS_LOG_FLUSH later (blocked-probes.log stays immediate for fail2ban); off = never changed
+# 2.186, BigBlueButton: the setting is also put back after each bbb-install.sh, by a block added to /etc/bigbluebutton/bbb-conf/apply-config.sh (off: block removed)
 #ACCESS_LOG_BUFFER=64k
 #ACCESS_LOG_FLUSH=10s
 # --anonymize : anonymiser ce que le programme affiche (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables (IP-4f2a9c, usager-9c1e03@anonyme.invalid) ; clé ANONYMIZE

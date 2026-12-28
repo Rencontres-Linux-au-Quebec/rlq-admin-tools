@@ -32,7 +32,7 @@ import ssl
 import subprocess
 import sys
 
-__version__ = "1.7.20261208.080144"
+__version__ = "1.8.20261228.141649"
 
 ETC_BBB = os.environ.get("NGINX_TOOLS_BBB_ETC", "/etc/bigbluebutton")
 NGINX_BBB = os.environ.get("NGINX_HARDENING_BBB_NGINX_DIR", os.path.join(ETC_BBB, "nginx"))
@@ -90,7 +90,8 @@ def lire(chemin):
 # State report
 # ------------------------------------------------------------------------------------------------------------------
 def fichiers_bbb():
-    """Fichiers de configuration gérés par BBB (paquets ou bbb-install.sh) : jamais modifiés par nos outils."""
+    """Configuration files managed by BBB (packages or bbb-install.sh). Two changes of ours, made by nginx-hardening.sh:
+    buffer= on the access_log of the site, and the marked block of apply-config.sh that puts it back (2.186)."""
     liste = [os.path.join(ETC_NGINX, "sites-available", "bigbluebutton"), HAPROXY_CFG,
              os.path.join(ETC_BBB, "bbb-web.properties"), os.path.join(ETC_BBB, "bbb-html5.yml"),
              os.path.join(ETC_BBB, "bbb-conf", "apply-config.sh"), PROPRIETES_DEFAUT]
@@ -182,8 +183,8 @@ def nom_serveur():
     return socket.getfqdn()
 
 
-def get(chemin, nom, timeout=8):
-    """GET https://127.0.0.1:443 (HAProxy ou nginx de BBB) avec SNI et Host du site : (statut, corps) ou None."""
+def requete(chemin, nom, timeout=8):
+    """GET https://127.0.0.1:443 (HAProxy or nginx of BBB) with the SNI and Host of the site: (header block, body) or None."""
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
     try:
@@ -199,8 +200,35 @@ def get(chemin, nom, timeout=8):
     except (OSError, ssl.SSLError):
         return None
     tete, _, corps = donnees.partition(b"\r\n\r\n")
-    m = re.match(rb"HTTP/\d(?:\.\d)? (\d{3})", tete)
-    return (int(m.group(1)), corps) if m else None
+    return (tete, corps) if re.match(rb"HTTP/\d(?:\.\d)? \d{3}", tete) else None
+
+
+def get(chemin, nom, timeout=8):
+    """(status, body) of a request to the site, or None."""
+    r = requete(chemin, nom, timeout)
+    return (int(re.match(rb"HTTP/\S+ (\d{3})", r[0]).group(1)), r[1]) if r else None
+
+
+def hsts_envoye(nom):
+    """Strict-Transport-Security really received by a browser on the home page (at most 3 redirects inside the site), or None.
+    1.8: Greenlight sends it itself, HAProxy is then not needed. "max-age=0" removes HSTS: not counted."""
+    chemin = "/"
+    for _ in range(4):
+        r = requete(chemin, nom)
+        if r is None:
+            return None
+        tete = r[0].decode("latin-1")
+        m = re.search(r"(?im)^strict-transport-security:[ \t]*([^\r\n]+)", tete)
+        if m:
+            valeur = m.group(1).strip()
+            duree = re.search(r"max-age\s*=\s*\"?(\d+)", valeur, re.I)
+            return valeur if duree and int(duree.group(1)) > 0 else None
+        loc = re.search(r"(?im)^location:[ \t]*(\S+)", tete)
+        suite = re.match(r"(?:https://" + re.escape(nom) + r"(?::443)?(?=/|$))?(/(?!/)\S*)?$", loc.group(1), re.I) if loc else None
+        if not suite:
+            return None
+        chemin = suite.group(1) or "/"
+    return None
 
 
 def verifier(etat, avec_bbb_conf=True):
@@ -236,8 +264,12 @@ def verifier(etat, avec_bbb_conf=True):
     if etat["hsts_haproxy"] is True:
         ok("HSTS présent dans HAProxy (http-after-response)")
     elif etat["hsts_haproxy"] is False:
-        attn("HSTS absent de HAProxy (http-after-response) — bbb-install.sh régénère haproxy.cfg à chaque passage",
-             "nginx-hardening.sh --check indique la ligne à remettre dans la section « frontend » du 443")
+        hsts = hsts_envoye(nom_serveur())
+        if hsts:
+            ok(f"HSTS envoyé par le site ({hsts}) : rien à ajouter dans HAProxy")
+        else:
+            attn("HSTS absent de HAProxy (http-after-response) et du site : bbb-install.sh régénère haproxy.cfg à chaque passage",
+                 "nginx-hardening.sh --check indique la ligne à remettre dans la section « frontend » du 443")
     nom = nom_serveur()
     essais = [("/bigbluebutton/api", "API"), ("/html5client/", "client HTML5"), ("/", "accueil (Greenlight)")]
     for chemin, libelle in essais:
@@ -319,7 +351,10 @@ def differences(ancien, nouveau, quoi):
         elif na.get(f) != nn.get(f):
             r.append(f"       notre fichier {os.path.basename(f)} : {'créé' if not na.get(f) else 'modifié'} ({quoi})")
     if ancien.get("hsts_haproxy") and nouveau.get("hsts_haproxy") is False:
-        r.append(f"[FAIL] HSTS retiré de HAProxy ({quoi}) — bbb-install.sh a régénéré haproxy.cfg : remettre la ligne")
+        if hsts_envoye(nom_serveur()):
+            r.append(f"       HSTS retiré de HAProxy ({quoi}), mais encore envoyé par le site : rien à faire")
+        else:
+            r.append(f"[FAIL] HSTS retiré de HAProxy ({quoi}) : bbb-install.sh a régénéré haproxy.cfg, remettre la ligne")
     return r
 
 
