@@ -765,6 +765,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.66.20261227.225932 - Real version of BigBlueButton
+
+- Title: the real version of BigBlueButton is read, and compared with the latest release.
+- Reason: request of 2026-12-27: bbb-conf --version gives the version.
+- Changes: BBB_VERSION_PROBE, Target.detect_bbb() (new), used for the list of applications. Documentation 24 (fr, en). No new option.
+- Bugs fixed: symptom: "BigBlueButton 1:3.0-2 ... installed version incomplete (meta-package): to check", and a late BigBlueButton was never reported. Diagnosis: the version came from the package bigbluebutton, a meta-package whose version does not follow the releases. Fix: bbb-conf --version, otherwise /etc/bigbluebutton/bigbluebutton-release.
+- Safeguards and edge cases: command absent, too slow or with another output: the version of the package is shown, as before; only the releases 3.0.x are compared, so a 4.0 is not offered.
+- Checks: test_pve_security_audit_bbb.py (new); not run on a real server.
+- Action required: update the suite on the Proxmox host.
+
 ### 1.65.20261223.090846 - --clean, a single Trivy cache, and expiry of the Tailscale key
 
 - Title: option --clean frees disk space on demand, one question per removal; Trivy keeps its database in one folder only; the report shows when the Tailscale key of each machine expires.
