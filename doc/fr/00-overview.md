@@ -64,6 +64,7 @@
 
 Pages de référence :
 
+- [Mettre à jour BigBlueButton](39-bbb-upgrade.md) : procédure avant et après `bbb-install.sh`.
 - [Installation et mise à jour avec Git](32-installation-git.md) : première installation, mise à jour, premiers pas dans Git.
 - [Qui doit être root](15-permissions-and-security.md) : droits et rôles sudo, programme par programme.
 - [Tests et contribution](16-testing-and-contributing.md) : suite de tests et traduction (développeurs).

@@ -57,6 +57,8 @@ Shared components live in `apps/` (profile detection, report generator, i18n, an
 
 ## Installation
 
+To upgrade BigBlueButton (before and after `bbb-install.sh`), see [Upgrading BigBlueButton](39-bbb-upgrade.md).
+
 The programs are installed and updated with **Git**. The full procedure, the first installation, the update and first steps with Git are in [Installation and updates with Git](32-installation-git.md).
 
 ```bash
