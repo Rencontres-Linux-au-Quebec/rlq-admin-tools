@@ -98,7 +98,7 @@ Mettre le vrai port SSH du serveur à la place de 22. Un serveur étiqueté n'a 
 
 ## Anciennes clés SSH (1.34)
 
-Une clé recopiée d'un ancien serveur, ou gardée après la perte d'un ordinateur, ouvre encore un compte. L'étape 13 lit les fichiers `authorized_keys` de root et des comptes de `/home`, et signale les clés révoquées, en double, trop faibles, ou qui sont une copie de la clé de la machine elle-même.
+Une clé recopiée d'un ancien serveur, ou gardée après la perte d'un ordinateur, ouvre encore un compte. L'étape 13 lit les fichiers `authorized_keys` de tous les comptes de la machine (root, `/home`, et ceux dont le dossier est ailleurs, comme `odoo` ou `postgres`), et signale les clés révoquées, en double, trop faibles, ou qui sont une copie de la clé de la machine elle-même.
 
 ```bash
 sudo ./system-hardening.sh --clean-ssh-keys
@@ -113,6 +113,10 @@ SSH_KEYS_REVOKED=SHA256:empreinte compte@ancien-serveur
 ```
 
 Jamais retirées : la dernière clé d'un compte, celles du compte de collecte, et, sur un hôte Proxmox, la clé `root` de la machine et celles des noeuds de sa grappe, que Proxmox VE écrit lui-même. Une copie du fichier est gardée dans `/var/lib/system-hardening/ssh-keys`. `--rollback` ne remet pas une clé retirée.
+
+### Clés ajoutées (1.35)
+
+Le premier `--update` garde la liste des clés présentes : c'est la référence (`/var/lib/system-hardening/ssh-keys-known.txt`). Ensuite, une clé absente de cette liste est signalée à chaque passage, avec sa dernière utilisation, jusqu'à ce que quelqu'un la reconnaisse avec `--clean-ssh-keys`. `--update` ne l'accepte jamais de lui-même. Une clé connue ajoutée à un autre compte est aussi une clé ajoutée. Relire la liste avant le premier `--update` : tout ce qui est présent à ce moment devient la référence.
 
 ## Options avancées (root ou rôle sudo)
 

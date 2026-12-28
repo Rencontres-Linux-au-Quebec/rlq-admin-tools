@@ -86,7 +86,7 @@ Write the real SSH port of the server instead of 22. A tagged server has no owne
 
 ## Old SSH keys (1.34)
 
-A key copied from an old server, or kept after a computer is gone, still opens an account. Step 13 reads the `authorized_keys` files of root and of the accounts of `/home`, and reports the keys that are revoked, duplicate, too weak, or a copy of the key of the machine itself.
+A key copied from an old server, or kept after a computer is gone, still opens an account. Step 13 reads the `authorized_keys` files of every account of the machine (root, `/home`, and those whose folder is elsewhere, such as `odoo` or `postgres`), and reports the keys that are revoked, duplicate, too weak, or a copy of the key of the machine itself.
 
 ```bash
 sudo ./system-hardening.sh --clean-ssh-keys
@@ -101,6 +101,10 @@ SSH_KEYS_REVOKED=SHA256:fingerprint account@old-server
 ```
 
 Never removed: the last key of an account, those of the collect account, and, on a Proxmox host, the `root` key of the machine and those of the nodes of its cluster, which Proxmox VE writes itself. A copy of the file is kept in `/var/lib/system-hardening/ssh-keys`. `--rollback` does not put a removed key back.
+
+### Added keys (1.35)
+
+The first `--update` keeps the list of the keys present: this is the reference (`/var/lib/system-hardening/ssh-keys-known.txt`). From then on, a key that is not in this list is reported at each run, with its last use, until somebody recognizes it with `--clean-ssh-keys`. `--update` never accepts it by itself. A known key added to another account is an added key too. Read the list before the first `--update`: everything present at that time becomes the reference.
 
 ## Files written
 

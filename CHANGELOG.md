@@ -2964,6 +2964,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.62.20261227.110756 - SSH keys of every account
+
+- Title: SSH keys of every account.
+- Reason for the request: request of 2026-12-27: look at every user. The key of an old server had been removed from the root account only.
+- Changes: accounts.txt also has the keys of the accounts whose folder is outside /home, and those of authorized_keys2. Files: collect-all-advise.sh, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: a key added to odoo or postgres was not in the daily collection. Diagnosis: only root and /home were read. Fix: the list of the accounts of the machine.
+- Safeguards and edge cases: each folder is read once; only the fingerprint and the comment of a key are written. The keys found for the first time in these accounts are shown once as added in changes.txt.
+- Checks performed: 1 new test; see the pull request.
+- Action required from the user: update the suite on the Proxmox host.
+
 ### 1.61.20261225.112137 - Names of the accounts, logs of the containers in trouble
 
 - Title: Names of the accounts, logs of the containers in trouble.
@@ -7248,6 +7258,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.14.20261227.103324 - Same SSH key in two accounts
+
+- Title: same SSH key in two accounts.
+- Reason for the request: request of 2026-12-27 on the added SSH keys. The key of an old server left the root account of proxmox1 on 2026-12-26, and changes.txt did not show it.
+- Changes: normaliser() writes each SSH key with its file; changements() compares once without the file with the state kept by 1.13. Files: collect-daily-to-send.sh, nginx-tools-tests/test_collect_daily_to_send.py.
+- Bugs fixed: symptom: a key already known in one account and added to another one (root for example), or removed from one of the two, was not in changes.txt. Diagnosis: the lines are sorted and duplicates removed, and the line of a key did not name its account. Fix: the file is in the line.
+- Safeguards and edge cases: the first run after the update does not show every key as changed. A key with a new fingerprint was already shown.
+- Checks performed: 2 new tests; see the pull request.
+- Action required from the user: update the suite on the Proxmox host.
 
 ### 1.13.20261225.230843 - The service fails only when the file is not created
 
@@ -16263,6 +16283,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.36.20261227.110756 - SSH keys of every account
+
+- Title: SSH keys of every account.
+- Reason for the request: request of 2026-12-27: look at every user. The key of an old server had been removed from the root account only.
+- Changes: ssh_keys_read() also reads the accounts whose folder is outside /home (odoo in /opt/odoo, postgres, nextcloud...), from getent passwd. The check, the added keys, --update and --clean-ssh-keys all use it. Files: system-hardening.sh, doc/fr and doc/en (page 19), nginx-tools-tests/test_system_hardening.py, nginx-tools-tests/test_system_hardening_ssh_keys.py.
+- Bugs fixed: symptom: a key in the folder of an application account was never checked. Diagnosis: only root and /home were read. Fix: the list of the accounts of the machine.
+- Safeguards and edge cases: two accounts with the same folder are read once; a link made by an account is never followed; the last key of an account is still kept. Not read: a location set by AuthorizedKeysFile in sshd_config.
+- Checks performed: 1 new test; see the pull request.
+- Action required from the user: none more than for 1.35.
+
+### 1.35.20261227.103324 - Added SSH keys reported
+
+- Title: added SSH keys reported.
+- Reason for the request: request of 2026-12-27: system-hardening.sh must also say when an SSH key was added. Old keys were already checked since 1.34.
+- Changes: step 13 compares each `authorized_keys` with a reference, created by the first --update (`/var/lib/system-hardening/ssh-keys-known.txt`, mode 600). A key that is not in it is reported at each run, with its last use; a removed key is mentioned. --clean-ssh-keys asks "Do you recognize this key?", then offers to remove it when the answer is no. New functions ssh_keys_known_read, ssh_keys_known_write, ssh_keys_known_start, ssh_keys_known_prune, ssh_keys_known_check, ssh_key_is_new. Files: system-hardening.sh, doc/fr and doc/en (page 19), nginx-tools-tests/test_system_hardening_ssh_keys.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: --update never accepts a new key. A known key added to another account is new too, and so is the key of the collect account. A key removed then put back is new again. The check writes nothing. Without a reference, nothing is said to be new. Somebody who is already root can change the reference: the daily collection compares the keys on its side.
+- Checks performed: 8 new tests; see the pull request.
+- Action required from the user: read the list first (sudo /opt/rlq-admin-tools/system-hardening.sh --clean-ssh-keys), then --update: the keys present at that time become the reference.
 
 ### 1.34.20261226.114634 - Old SSH keys found and removed
 

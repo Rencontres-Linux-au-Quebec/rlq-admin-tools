@@ -166,6 +166,94 @@ class AnciennesCles(SystemHardening):
         self.etape("--update", revoquees="moi@ancien-serveur")
         self.assertIn(self.vieux, self.lire(self.alice))
 
+    # --- 1.36: every account, not only root and /home ---
+    def test_compte_hors_de_home_verifie(self):
+        self.machine("debian13", "lxc")
+        odoo = self.write("opt/odoo/.ssh/authorized_keys", f"{self.portable}\n{self.vieux}\n")
+        dossier = os.path.dirname(os.path.dirname(odoo))
+        lignes = [f"root:x:0:0::{self.chemins['SYSTEM_HARDENING_ROOT_HOME']}:/bin/bash", f"odoo:x:999:999::{dossier}:/bin/bash", f"odoo2:x:998:998::{dossier}/:/bin/sh",
+                  f"alice:x:1000:1000::{self.chemins['SYSTEM_HARDENING_HOME_ROOT']}/alice:/bin/bash", "nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin"]
+        self.chemins["SYSTEM_HARDENING_PASSWD"] = self.write("passwd", "\n".join(lignes) + "\n")
+        self.ecrire(self.alice, self.portable, self.vieux)
+        out = self.etape(revoquees="moi@ancien-serveur")
+        self.assertIn("[ÉCHEC] odoo : moi@ancien-serveur", out)
+        self.assertNotIn("odoo2", out)                                     # one folder, read once
+        self.assertEqual(out.count("[ÉCHEC] alice : moi@ancien-serveur"), 1)
+        self.etape("--update", revoquees="moi@ancien-serveur")
+        self.assertEqual(self.lire(odoo), self.portable + "\n")
+        self.assertEqual(self.lire(self.alice), self.portable + "\n")
+
+    # --- 1.35: added keys ---
+    def reference(self):
+        """A first --update, that keeps the keys present."""
+        self.machine("debian12", "lxc")
+        self.journal(self.fp_portable, self.fp_vieux, self.fp_inutile)
+        self.ecrire(self.alice, self.portable, self.vieux)
+        self.ecrire(self.root_keys, self.portable)
+        out = self.etape("--update")
+        self.assertIn("référence des clés SSH créée", out)
+        self.assertNotIn("clé ajoutée depuis", out)
+        self.known = os.path.join(self.chemins["SYSTEM_HARDENING_STATE_DIR"], "ssh-keys-known.txt")
+        self.assertEqual(stat.S_IMODE(os.stat(self.known).st_mode), 0o600)
+
+    def test_verification_sans_reference_n_ecrit_rien(self):
+        self.machine("debian12", "lxc")
+        self.ecrire(self.alice, self.portable)
+        self.assertIn("aucune référence", self.etape())
+        self.assertFalse(os.path.exists(os.path.join(self.chemins["SYSTEM_HARDENING_STATE_DIR"], "ssh-keys-known.txt")))
+
+    def test_cle_ajoutee_signalee_meme_apres_update(self):
+        self.reference()
+        self.ecrire(self.alice, self.portable, self.vieux, self.inutile)
+        for args in ((), ("--update",), ()):
+            out = self.etape(*args)
+            self.assertIn("[ATTN] alice : moi@poste-perdu : clé ajoutée depuis le", out)
+            self.assertIn("utilisée le 2026-12-20", out)
+            self.assertNotIn("aucune ajoutée", out)
+
+    def test_cle_connue_ajoutee_a_root_est_signalee(self):
+        self.reference()
+        self.ecrire(self.root_keys, self.portable, self.vieux)
+        out = self.etape()
+        self.assertIn("root : moi@ancien-serveur : clé ajoutée depuis le", out)
+        self.assertNotIn("alice : moi@ancien-serveur", out)
+
+    def test_aucun_changement(self):
+        self.reference()
+        out = self.etape()
+        self.assertIn("aucune ajoutée depuis le", out)
+        self.assertNotIn("[ATTN]", out)
+
+    def test_cle_retiree_puis_remise(self):
+        self.reference()
+        self.ecrire(self.alice, self.portable)
+        self.assertIn("alice : moi@ancien-serveur : clé retirée depuis la référence", self.etape("--update"))
+        self.assertNotIn("clé retirée depuis", self.etape())
+        self.ecrire(self.alice, self.portable, self.vieux)
+        self.assertIn("alice : moi@ancien-serveur : clé ajoutée depuis le", self.etape())
+
+    def test_cle_reconnue_n_est_plus_signalee(self):
+        self.reference()
+        self.ecrire(self.alice, self.portable, self.vieux, self.inutile)
+        out, envoyees = self.nettoyer([("Reconnaissez-vous cette clé ?".encode(), b"o\n", 0.2)])
+        self.assertEqual(envoyees, 1, out)
+        self.assertIn(self.inutile, self.lire(self.alice))
+        self.assertNotIn("clé ajoutée depuis", self.etape())
+
+    def test_cle_non_reconnue_peut_etre_retiree(self):
+        self.reference()
+        self.ecrire(self.alice, self.portable, self.vieux, self.inutile)
+        out, envoyees = self.nettoyer([("Reconnaissez-vous cette clé ?".encode(), b"n\n", 0.2), ("Retirer cette clé ?".encode(), b"o\n", 0.2)])
+        self.assertEqual(envoyees, 2, out)
+        self.assertNotIn(self.inutile, self.lire(self.alice))
+        self.assertNotIn("clé ajoutée depuis", self.etape())
+
+    def test_cle_ajoutee_au_compte_de_collecte_est_signalee(self):
+        self.reference()
+        self.write("sudoers.d/rlq-collect-alice", "# rule\n")
+        self.ecrire(self.alice, self.portable, self.vieux, self.inutile)
+        self.assertIn("alice : moi@poste-perdu : clé ajoutée depuis le", self.etape())
+
 
 for _nom in [n for n in vars(SystemHardening) if n.startswith("test")]:
     setattr(AnciennesCles, _nom, None)      # same fixtures, without running its tests twice

@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.61.20261225.112137"
+readonly SCRIPT_VERSION="1.62.20261227.110756"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1362,7 +1362,8 @@ s="$d/snapshot"; mkdir "$s"
 { fail2ban-client status; for j in $(fail2ban-client status | sed -n 's/.*Jail list://p' | tr ',' ' '); do fail2ban-client status "$j"; done; } >"$s/fail2ban.txt" 2>/dev/null
 { ss -tulpn; echo; ps -eo user:20,pid,ppid,lstart,comm; } >"$s/listening.txt" 2>/dev/null
 { getent passwd | awk -F: '$3 == 0 || $7 !~ /(nologin|false|sync)$/'; getent group sudo adm docker
-  for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do [ -s "$f" ] && { echo "== $f"; ls -l "$f"; ssh-keygen -lf "$f"; }; done
+  { echo /root; ls -d /home/*; getent passwd | cut -d: -f6; } | sed 's|/*$||' | grep '^/' | sort -u | while IFS= read -r h; do
+    for f in "$h/.ssh/authorized_keys" "$h/.ssh/authorized_keys2"; do [ -s "$f" ] && { echo "== $f"; ls -l "$f"; ssh-keygen -lf "$f"; }; done; done
   ls -l /etc/cron.d /etc/crontab /var/spool/cron/crontabs; systemctl list-timers --all --no-pager; } >"$s/accounts.txt" 2>/dev/null
 # Debian 13 has no "last" unless wtmpdb is installed: its database, then lslogins and the logins of the journal
 { if command -v last >/dev/null; then last -Fw -n 500; echo; lastb -Fw -n 500; elif command -v wtmpdb >/dev/null; then wtmpdb last -n 500; fi

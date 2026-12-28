@@ -44,6 +44,7 @@ class SystemHardening(EnvTest):
             "SYSTEM_HARDENING_MODULES_DIR": self.path("modules", "x")[:-2],
             "SYSTEM_HARDENING_HOME_ROOT": self.path("home", "x")[:-2],
             "SYSTEM_HARDENING_ROOT_HOME": self.path("root", "x")[:-2],
+            "SYSTEM_HARDENING_PASSWD": "/dev/null",               # 1.36: never the accounts of this machine
             "SYSTEM_HARDENING_ODOO_CONFS": os.path.join(self.d, "odoo", "*.conf"),
             "SYSTEM_HARDENING_OS_RELEASE": os.path.join(self.d, "os-release"),
         }
