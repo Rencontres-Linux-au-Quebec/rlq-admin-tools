@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.14.20261227.103324"
+readonly SCRIPT_VERSION="1.16.20261229.102401"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -247,7 +247,7 @@ regler() {
     rm -f "${1:?}.new"
 }
 
-# configurer: the questions, a summary, then the configuration file. An existing file is copied first to FILE.bak-DATE; its other keys are kept.
+# configurer: the questions, a summary, then the configuration file. An existing file is copied first (/etc/default/old-cfg/FILE.bak-DATE); its other keys are kept.
 FAIRE_MINUTEUR=0
 configurer() {
     local cible modele tmp n numero="" audit="" lxc="" securite=yes mises=yes page heure dest_defaut_actuel
@@ -312,10 +312,14 @@ configurer() {
     mkdir -p "$(dirname "$cible")"
     tmp="$(mktemp)"
     modele="$SCRIPT_DIR/doc/$LANGUE/$SCRIPT_NAME.conf.example"
-    if [[ -s "$cible" ]]; then cat "$cible" > "$tmp"; cp -p "$cible" "$cible.bak-$(date +%Y%m%d-%H%M%S)"
+    if [[ -s "$cible" ]]; then cat "$cible" > "$tmp"
     elif [[ -r "$modele" ]]; then cat "$modele" > "$tmp"; fi
     regler "$tmp" LANGUAGE "$LANGUE"; regler "$tmp" SEND_USER "$SEND_USER"; regler "$tmp" DEST "$DEST"; regler "$tmp" TIMER_TIME "$TIMER_TIME"
     regler "$tmp" DAYS "$DAYS"; regler "$tmp" LOG_DAYS "$LOG_DAYS"; regler "$tmp" KEEP "$KEEP"; regler "$tmp" "RUN_$numero" "${RUNS[$numero]}"
+    if [[ -s "$cible" && "$(cat "$tmp")" != "$(cat "$cible")" ]]; then          # 1.16: no copy when nothing changes
+        if declare -F config_old_copy >/dev/null; then config_old_copy "$cible" >/dev/null          # 1.15: /etc/default/old-cfg
+        else cp -p "$cible" "$cible.bak-$(date +%Y%m%d-%H%M%S)"; fi
+    fi
     if ! cat "$tmp" > "$cible"; then rm -f "${tmp:?}"; usage_erreur "$(t "fichier non écrit" "file not written") : $cible"; fi
     rm -f "${tmp:?}"
     chmod 0644 "$cible"

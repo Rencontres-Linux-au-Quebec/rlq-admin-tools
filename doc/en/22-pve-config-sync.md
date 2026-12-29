@@ -6,7 +6,7 @@ Run it **on the Proxmox host**, as root. It sends the common configuration files
 * a file that **exists** is **merged**: the entries of the host that the guest does not have are added at its end (a `KEY=value` line by its key, a line of a list such as `nginx-tools-white-list.conf` by its address); the values of the guest are kept (database name, local settings);
 * `--force` replaces the file of the guest by the one of the host instead.
 
-Every changed file is kept first as `FILE.bak-YYYYMMDD-HHMMSS` in the guest, and every change goes to `/var/lib/pve-config-sync/history.tsv` (`--history`). Containers are reached with `pct exec`, VMs with the QEMU guest agent (`qm set ID --agent enabled=1` and the `qemu-guest-agent` package in the VM). Stopped guests, templates and Windows VMs are left out, with the reason.
+Every changed file is kept first as `/etc/default/old-cfg/FILE.bak-YYYYMMDD-HHMMSS` in the guest, and every change goes to `/var/lib/pve-config-sync/history.tsv` (`--history`). Containers are reached with `pct exec`, VMs with the QEMU guest agent (`qm set ID --agent enabled=1` and the `qemu-guest-agent` package in the VM). Stopped guests, templates and Windows VMs are left out, with the reason.
 
 When the white list, the places, the bots or the CMS list changed in a guest, `APPLY_COMMAND` (default `nginx-hardening.sh --update --yes`) is run there so that nginx and fail2ban use them; `--no-apply` skips it.
 

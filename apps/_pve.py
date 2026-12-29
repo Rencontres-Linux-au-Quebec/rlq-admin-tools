@@ -11,7 +11,7 @@
 # apps/_pve.py - shared helpers for the programs that run ON THE PROXMOX VE HOST (pve-config-sync.py, pve-watch.py):
 #   * the guests (LXC containers and VMs) read from /etc/pve, their state (pct list, qm list);
 #   * a shell script run INSIDE a guest: pct exec for a container, the QEMU guest agent (qm guest exec) for a VM, with data on its input;
-#   * a text file read from or written into a guest (written beside, then moved: never a half-written file; the old one kept as FILE.bak-DATE).
+#   * a text file read from or written into a guest (written beside, then moved: never a half-written file; the old one kept as old-cfg/FILE.bak-DATE).
 # No output of its own: the programs display what these functions return.
 import glob
 import json
@@ -20,7 +20,7 @@ import re
 import shutil
 import subprocess
 
-__version__ = "1.2.20261226.183530"
+__version__ = "1.3.20261228.231628"
 
 PVE_DIR = os.environ.get("PVE_TOOLS_PVE_DIR", "/etc/pve")         # the variable: tests only
 VM_STDIN_MAX = 960 * 1024        # bytes per "qm guest exec --pass-stdin" (the agent takes at most 1 MiB of input)
@@ -158,14 +158,17 @@ def read_file(vmid, kind, path):
 
 
 def write_file(vmid, kind, path, text, mode="644", stamp=None):
-    """Writes text to path in the guest: a temporary file in the same folder, its mode, owner root, the old file kept as PATH.bak-STAMP,
-    then moved into place (never half-written). Returns (ok, backup path or "", message)."""
+    """Writes text to path in the guest: a temporary file in the same folder, its mode, owner root, the old file kept in the
+    folder old-cfg beside it (mode 700) as NAME.bak-STAMP, with the copies NAME.bak-* left beside it by the previous versions (1.3), then moved into place (never half-written). Returns (ok, backup path or "", message)."""
     q = shell_quote(path)
     folder = shell_quote(os.path.dirname(path) or "/")
     stamp = stamp or "now"
-    backup = f"{path}.bak-{stamp}"
+    old_folder = os.path.join(os.path.dirname(path) or "/", "old-cfg")
+    backup = os.path.join(old_folder, f"{os.path.basename(path)}.bak-{stamp}")
+    old = shell_quote(old_folder)
     script = (f'set -e; mkdir -p {folder}; T=$(mktemp {q}.sync.XXXXXX); cat > "$T"; chmod {int(mode, 8):o} "$T"; chown root:root "$T" 2>/dev/null || true; '
-              f'B=""; if [ -f {q} ]; then cp -p {q} {shell_quote(backup)}; B={shell_quote(backup)}; fi; mv -f "$T" {q}; echo "@@WRITTEN $B"')
+              f'B=""; if [ -f {q} ]; then [ -d {old} ] || mkdir -m 700 {old}; cp -p {q} {shell_quote(backup)}; B={shell_quote(backup)}; '
+              f'for O in {q}.bak-[0-9]*; do if [ -f "$O" ]; then mv -n "$O" {old}/; fi; done; fi; mv -f "$T" {q}; echo "@@WRITTEN $B"')
     code, out = exec_in(vmid, kind, script, 60, data=text.encode("utf-8"))
     m = re.search(r"^@@WRITTEN ?(.*)$", out or "", re.M)
     if code != 0 or not m:

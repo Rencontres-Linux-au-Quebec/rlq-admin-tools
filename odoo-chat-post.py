@@ -48,7 +48,7 @@ import urllib.error
 import urllib.request
 import xmlrpc.client
 
-__version__ = "1.16.20261215.142608"
+__version__ = "1.17.20261228.231628"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -415,13 +415,15 @@ def check_writable(path):
 
 
 def write_key_config(path, login, key_value, expire, send_members=True):
-    """Writes the robot's LOGIN and API_KEY in `path` (created with mode 600 if needed) keeping the other lines; the old version is saved as .YYYYMMDD-HHMMSS.bak (600).
+    """Writes the robot's LOGIN and API_KEY in `path` (created with mode 600 if needed) keeping the other lines; the old version is saved as NAME.bak-YYYYMMDD-HHMMSS (600), in /etc/default/old-cfg for a file of /etc/default.
     If MEMBERS exists without the robot, it is added. Returns the list of changes (never the key)."""
     lines = []
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             lines = f.read().splitlines()
-        backup = f"{path}.{datetime.datetime.now():%Y%m%d-%H%M%S}.bak"
+        sys.path.insert(0, os.path.join(SCRIPT_DIR, "apps"))
+        import _config
+        backup = _config.old_copy_path(path)                # 1.17: /etc/default/old-cfg for a file of /etc/default
         fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")

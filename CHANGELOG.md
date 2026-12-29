@@ -48,6 +48,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.207.20261229.102401 - No copy of a configuration that does not change
+
+- Title: No copy of a configuration that does not change.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: apps/_config.py 1.21, rlq.sh 1.24, collect-daily-to-send.sh 1.16, app-health-check.py 2.52.
+- Bugs fixed: none.
+- Safeguards and edge cases: see apps/_config.py 1.21.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
+
+### 1.206.20261228.231628 - Old configurations in /etc/default/old-cfg
+
+- Title: Old configurations in /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: apps/_config.py 1.20, apps/_i18n.sh (new function config_old_copy), apps/_pve.py 1.3, rlq.sh 1.23 (--move-old-config), and the programs that copied a configuration themselves.
+- Bugs fixed: none.
+- Safeguards and edge cases: see apps/_config.py 1.20.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: run once as root: rlq.sh --move-old-config.
+
 ### 1.205.20261228.113541 - Documentation of the BigBlueButton upgrade
 
 - Title: Documentation of the BigBlueButton upgrade, in French and in English.
@@ -547,6 +567,26 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.24.20261229.102401 - --config-merge says which configurations were already up to date
+
+- Title: --config-merge says which configurations were already up to date.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: cmd_config_merge_all(): line "already up to date, no copy" and its number in the summary.
+- Bugs fixed: none.
+- Safeguards and edge cases: both languages of the message are recognised.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
+
+### 1.23.20261228.231628 - --move-old-config: old configurations moved to /etc/default/old-cfg
+
+- Title: --move-old-config: old configurations moved to /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: new option --move-old-config (cmd_move_old_config, apps/_config.py --move-old); --config-merge does it first; help, completions/bash and completions/zsh; new nginx-tools-tests/test_old_config.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: root needed (write access is checked); nothing is deleted; a program that is not up to date is not affected.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: run once as root: rlq.sh --move-old-config.
 
 ### 1.22.20261224.174209 - glances-events.py in the list of the programs
 
@@ -2525,6 +2565,26 @@ shows the version from `__version__`.
 - Action required from the user: run it once on the PROD server, then import the result on DEV.
 
 ## app-health-check.py
+
+### 2.52.20261229.102401 - --create-config --force: no copy when nothing changes
+
+- Title: --create-config --force: no copy when nothing changes.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: create_config(): comparison without the header (date and version).
+- Bugs fixed: none.
+- Safeguards and edge cases: mode 600 kept.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
+
+### 2.51.20261228.231628 - --create-config --force: dated copy in /etc/default/old-cfg
+
+- Title: --create-config --force: dated copy in /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: create_config(): apps/_config.py old_copy_path(); lang/app-health-check.fr.po.
+- Bugs fixed: symptom: only the last replaced file was kept. Diagnosis: the copy had a fixed name (.before-create-config), written again each time. Fix: the name holds the date and the time.
+- Safeguards and edge cases: mode 600 kept.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
 
 ### 2.50.20261222.140038 - HSTS is no longer expected on the HTTP redirection
 - Title: check_hsts_multi_host() no longer asks for the HSTS header on the answer of the port 80.
@@ -7280,6 +7340,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-config-sync.py
 
+### 1.5.20261228.231628 - Old files of the guests kept in /etc/default/old-cfg
+
+- Title: Old files of the guests kept in /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: apps/_pve.py write_file(); header; doc/fr and doc/en 22-pve-config-sync.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: only the old copies of a file that is written are moved; the paths already in the history (--history) are those of the time of the change.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.4.20261224.170836 - UPD-CFG corrected by a run with --files
 
 - Title: UPD-CFG corrected by a run with --files.
@@ -7330,6 +7400,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.16.20261229.102401 - --setup: no copy when the answers change nothing
+
+- Title: --setup: no copy when the answers change nothing.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: configurer(): the copy is made after the comparison.
+- Bugs fixed: none.
+- Safeguards and edge cases: the copy is still made before the file is written.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
+
+### 1.15.20261228.231628 - Old configuration kept in /etc/default/old-cfg
+
+- Title: Old configuration kept in /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: --setup: config_old_copy (apps/_i18n.sh).
+- Bugs fixed: none.
+- Safeguards and edge cases: without root: ~/.collect-daily-to-send.conf, copy next to the file, as before.
+- Checks performed: copy of --setup checked in a temporary folder; ShellCheck 0.11.0. test_collect_daily_to_send could not finish in the development environment (rm refused there, same failures on main).
+- Action required: none.
 
 ### 1.14.20261227.103324 - Same SSH key in two accounts
 
@@ -7670,6 +7760,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, run pve-watch.py once and read the problems; put the guests saved another way in BACKUP_EXCLUDE (/etc/default/pve-watch.conf); then pve-watch.py --install-timer. For the graphs: install InfluxDB 2 and Grafana in a container (doc/fr/pve-tools.md), write METRICS_SERVER and METRICS_TOKEN in /etc/default/pve-watch.conf (mode 600), then pve-watch.py --metrics-setup.
 
 ## apps/_pve.py
+
+### 1.3.20261228.231628 - Old files of a guest kept in old-cfg
+
+- Title: Old files of a guest kept in old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: write_file(): the old file goes to the folder old-cfg beside it, with the copies NAME.bak-* left there before.
+- Bugs fixed: none.
+- Safeguards and edge cases: mv -n: nothing is replaced; folder of mode 700.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
 
 ### 1.1.20261204.223448 - Text of a VM read again as UTF-8
 
@@ -8238,6 +8338,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.4.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-chat-post.py
+
+### 1.17.20261228.231628 - Old configuration kept in /etc/default/old-cfg
+
+- Title: Old configuration kept in /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: write_key_config(): apps/_config.py old_copy_path(); the copy is named NAME.bak-DATE-TIME like the other programs.
+- Bugs fixed: none.
+- Safeguards and edge cases: mode 600 kept (the file holds the API key).
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
 
 ### 1.16.20261215.142608 - --api-url must be https (plain http only towards this machine)
 
@@ -11100,6 +11210,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.187.20261228.231628 - The search in /etc/default accepts the folder old-cfg
+
+- Title: The search in /etc/default accepts the folder old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: --rename: grep -d skip on /etc/default/*.
+- Bugs fixed: prevented: with a folder in /etc/default, grep ends with code 2 and the list of the files that still hold the old name was emptied.
+- Safeguards and edge cases: the old versions in old-cfg are no longer listed as files to adapt.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 2.186.20261228.141649 - BigBlueButton: the buffered access log is put back after bbb-install.sh
 
 - Title: BigBlueButton: the buffered access log is put back after bbb-install.sh.
@@ -13085,6 +13205,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.74.20261228.231628 - Old configuration kept in /etc/default/old-cfg
+
+- Title: Old configuration kept in /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: --update that writes SITE_ODOO_CHECK_URL: config_old_copy (apps/_i18n.sh).
+- Bugs fixed: none.
+- Safeguards and edge cases: -c FILE outside /etc/default: copy next to the file, as before.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
 
 ### 1.73.20261221.225221 - LANG and LANGUAGE accepted in its configuration
 
@@ -17422,6 +17552,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_config.py
+
+### 1.21.20261229.102401 - No copy when the merge changes nothing
+
+- Title: No copy when the merge changes nothing.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: fusionner(): same_content() compares the old and the new text; the same file is neither copied nor written, and a line says so; report_moved(). nginx-tools-tests/test_old_config.py; doc/fr and doc/en 32-installation-git.md.
+- Bugs fixed: symptom: every --config-merge added one copy per program. Diagnosis: the copy was made before any comparison, and the headers hold a date. Fix: comparison without this date.
+- Safeguards and edge cases: the old versions left in /etc/default are still moved; any other difference, even a comment, makes a copy.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
+
+### 1.20.20261228.231628 - Old versions kept in /etc/default/old-cfg
+
+- Title: Old versions kept in /etc/default/old-cfg.
+- Reason for the request: /etc/default of odoo18 holds too many files; keep the old versions of the configurations in /etc/default/old-cfg and move the existing ones.
+- Changes: old_copy_path(), move_old_copies(), system_folder(), option --move-old; fusionner() (--config-merge of every program) copies the old file to /etc/default/old-cfg and moves the old copies left in /etc/default (*.conf.bak-DATE-TIME, *.conf.DATE-TIME.bak, *.conf.before-create-config). doc/fr and doc/en 00-overview.md, 32-installation-git.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: a file outside /etc/default (~/.PROGRAM.conf, -c FILE) keeps its copy next to it; folder of mode 700, mode and date of the files kept; a name already in old-cfg is never replaced (.1 is added); links, *.example and the files of the system are left alone; the merge is refused when the copy cannot be made.
+- Checks performed: test_old_config (new), test_conventions, test_config_commune, test_config_order, test_config_defaut, test_cles_modeles, test_pve_config_sync, test_odoo_chat_post, test_app_health_check, test_nginx_link_page, test_completions, test_i18n, test_docs, test_requis, test_rlq_applicable; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
 
 ### 1.19.20261221.225221 - Settings read in the common order
 

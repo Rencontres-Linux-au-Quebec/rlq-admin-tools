@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.73.20261221.225221"
+readonly SCRIPT_VERSION="1.74.20261228.231628"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1328,13 +1328,14 @@ if (( ! YES )); then
 fi
 installer_paquets                                   # 1.48: after the confirmation
 # 1.52: SITE_ODOO_CHECK_URL detected: written in the configuration file (replaces the commented line of the template, or added at
-# the end), so the next runs use the same address; a copy FILE.bak-YYYYMMDD-HHMMSS is kept first
+# the end), so the next runs use the same address; a copy is kept first (/etc/default/old-cfg)
 if (( ODOO_CHECK_A_ECRIRE )); then
     if [[ -n "$CONFIG_EXPLICIT" ]]; then conf_cible="$CONFIG_EXPLICIT"
     elif (( ${#CFG_FICHIERS[@]} )); then conf_cible="${CFG_FICHIERS[-1]}"
     else conf_cible="${NGINX_LINK_PAGE_ETC_DEFAULT:-/etc/default}/$SCRIPT_NAME.conf"; fi
     if [[ -f "$conf_cible" && -w "$conf_cible" ]]; then
-        cp -a "$conf_cible" "$conf_cible.bak-$(date +%Y%m%d-%H%M%S)"
+        if declare -F config_old_copy >/dev/null; then config_old_copy "$conf_cible" "${NGINX_LINK_PAGE_ETC_DEFAULT:-/etc/default}" >/dev/null      # 1.74: old-cfg
+        else cp -a "$conf_cible" "$conf_cible.bak-$(date +%Y%m%d-%H%M%S)"; fi
         conf_tmp="$(mktemp "$(dirname "$conf_cible")/.$SCRIPT_NAME.XXXXXX")"
         awk -v ligne="SITE_ODOO_CHECK_URL=$ODOO_CHECK_URL_V" '
             !fait && /^#[[:space:]]*SITE_ODOO_CHECK_URL=/ { print ligne "   # " "detected by --update"; fait=1; next }

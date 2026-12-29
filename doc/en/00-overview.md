@@ -129,7 +129,7 @@ Every administration program has these ten options, with the same meaning everyw
 |---|---|---|
 | `--changelog` | Shows the section of the program in `CHANGELOG.md`, newest version first; version numbers in color on a terminal only | none |
 | `-c, --config FILE` | Reads this configuration file ALONE (instead of `/etc/default/NAME.conf` and `~/.NAME.conf`) | none |
-| `--config-merge` | Rewrites the configuration file from the new template, keeping the values set (copy `FILE.bak-YYYYMMDD-HHMMSS` first), then exits. For every program at once: `rlq.sh --config-merge` | none |
+| `--config-merge` | Rewrites the configuration file from the new template, keeping the values set (copy `FILE.bak-YYYYMMDD-HHMMSS` first, in `/etc/default/old-cfg` for a file of `/etc/default`), then exits. For every program at once: `rlq.sh --config-merge` | none |
 | `-h, --help` | Shows the help: options in alphabetical order, in color on a terminal | none |
 | `--lang LANG` | Language of the messages: `fr` or `en` | `LANGUAGE` |
 | `--menu` | Interactive menu of the common operations of the program (`dialog` if installed, text otherwise; terminal required) | none |

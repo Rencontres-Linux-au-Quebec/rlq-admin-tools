@@ -488,7 +488,7 @@ class CollectDailyToSend(EnvTest):
         with open(conf, encoding="utf-8") as f:
             texte = f.read()
         self.assertTrue(texte.startswith("# my note\nRUN_1=other.sh --check\nRUN_2=pve-security-audit.py --html-odoo --html-odoo-lxc 105 --apply-security\nKEEP=30\nTHEME=2\n"), texte)
-        self.assertEqual(len(glob.glob(conf + ".bak-*")), 1)
+        self.assertEqual(len(glob.glob(os.path.join(os.path.dirname(conf), "old-cfg", os.path.basename(conf) + ".bak-*"))), 1)
         self.assertFalse(os.path.exists(self.path("log")))                       # --setup does not collect
 
     def test_refused_values(self):

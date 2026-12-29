@@ -808,11 +808,8 @@ msgstr "Rapport app-health-check.py "
 msgid "Test e-mail sent by app-health-check.py "
 msgstr "Courriel de test envoyé par app-health-check.py "
 
-msgid " already exists — nothing was modified. Run again with --force to replace it (a backup copy "
-msgstr " existe déjà — rien n'a été modifié. Relancez avec --force pour le remplacer (une copie de sauvegarde "
-
-msgid ".before-create-config will be made)."
-msgstr ".before-create-config sera faite)."
+msgid " already exists: nothing was modified. Run again with --force to replace it (a dated backup copy will be made)."
+msgstr " existe déjà : rien n'a été modifié. Relancez avec --force pour le remplacer (une copie de sauvegarde datée sera faite)."
 
 msgid "Check server health"
 msgstr "Vérifier la santé du serveur"

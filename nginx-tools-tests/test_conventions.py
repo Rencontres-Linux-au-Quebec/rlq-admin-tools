@@ -440,8 +440,10 @@ class FusionDeConfiguration(unittest.TestCase):
                 self.assertRegex(texte, rf"(?m)^{cle}=valeur-gardee( +#.*)?$")                 # _config 1.13: end-of-line comment of the template kept
                 self.assertTrue(texte.endswith("\nCLE_OBSOLETE_XYZ=1\n"), texte[-200:])          # kept at the end, never lost
                 self.assertIn("CLE_OBSOLETE_XYZ", r.stdout)
-                copies = [f for f in os.listdir(d) if re.fullmatch(re.escape(nom) + r"\.conf\.bak-\d{8}-\d{6}", f)]
-                self.assertEqual(len(copies), 1, os.listdir(d))
+                old = os.path.join(d, "old-cfg")                                   # _config 1.20: old versions of /etc/default
+                copies = [f for f in os.listdir(old) if re.fullmatch(re.escape(nom) + r"\.conf\.bak-\d{8}-\d{6}", f)]
+                self.assertEqual(len(copies), 1, os.listdir(old))
+                self.assertFalse([f for f in os.listdir(d) if ".bak-" in f])
                 self.assertEqual(os.stat(chemin).st_mode & 0o777, 0o600)
                 # -c FILE: only that file, in English
                 autre = os.path.join(d, "autre.conf")

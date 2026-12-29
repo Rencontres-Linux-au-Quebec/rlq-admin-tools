@@ -57,7 +57,7 @@ After an update, the configuration templates may have changed. `rlq.sh --config-
 sudo /opt/rlq-admin-tools/rlq.sh --config-merge
 ```
 
-Each program keeps a copy `FILE.bak-YYYYMMDD-HHMMSS` before it writes. A program that refuses the merge (a wrong value, for example) writes nothing and its problems are shown. The exit code is 0 only when every program merged.
+Each program keeps a copy before it writes: `/etc/default/old-cfg/FILE.bak-YYYYMMDD-HHMMSS` for a file of `/etc/default`, next to the file elsewhere (`~/.PROGRAM.conf`, `-c FILE`). The old copies left directly in `/etc/default` by earlier versions are moved to `old-cfg` at the same time; `rlq.sh --move-old-config` does only that. Nothing is ever deleted. A configuration already up to date is not written and not copied. A program that refuses the merge (a wrong value, for example) writes nothing and its problems are shown. The exit code is 0 only when every program merged.
 
 ## Change the repository address
 

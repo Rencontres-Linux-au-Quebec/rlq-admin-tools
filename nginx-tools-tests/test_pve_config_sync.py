@@ -103,8 +103,11 @@ class PveConfigSync(EnvTest):
             self.assertEqual(open(path, encoding="utf-8").read(), "# team\n203.0.113.10   # Etienne\n198.51.100.0/24 # Office\n")
             self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         self.assertEqual(open(self.guest("433", "app-default.conf"), encoding="utf-8").read(), "LANGUAGE=fr\nLOG_KEEP_DAYS=180\nTHEME=1\n")
-        backups = [f for f in os.listdir(os.path.dirname(self.guest("105", "x"))) if ".bak-" in f]
+        folder = os.path.dirname(self.guest("105", "x"))                  # _pve 1.3: old versions in old-cfg, none left beside the file
+        self.assertFalse([f for f in os.listdir(folder) if ".bak-" in f])
+        backups = [f for f in os.listdir(os.path.join(folder, "old-cfg")) if ".bak-" in f]
         self.assertEqual(len(backups), 1, backups)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(folder, "old-cfg")).st_mode), 0o700)
         history = open(os.path.join(self.d, "state", "history.tsv"), encoding="utf-8").read()
         self.assertIn("\t105\todoo18\tapp-default.conf\tmerge\t", history)
         self.assertIn("\t433\tbbb3\tnginx-tools-white-list.conf\tinstall\t", history)

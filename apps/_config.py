@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.19.20261221.225221"
+__version__ = "1.21.20261229.102401"
 OUI = ("1", "true", "yes", "oui", "on", "vrai")
 NON = ("0", "false", "no", "non", "off", "faux", "")
 # 1.9: values are written in English only; these old French values are still read (same meaning), with a warning (valeurs_francaises).
@@ -167,6 +167,70 @@ def chemins_regle(programme):
     systeme = os.path.join(os.environ.get("NGINX_TOOLS_ETC_DEFAULT", "/etc/default"), f"{programme}.conf")
     perso = personnel(programme)
     return [(c, os.path.isfile(c)) for c in (systeme, perso)]
+
+
+OLD_FOLDER = "old-cfg"                    # 1.20: the old versions of the files of /etc/default are kept in /etc/default/old-cfg
+OLD_NAME_RE = re.compile(r"[^/]+\.conf(?:\.bak-\d{8}-\d{6}|\.\d{8}-\d{6}\.bak|\.(?:before|avant)-create-config)")
+
+
+def system_folder():
+    """1.20: /etc/default, or the folder of the tests (NGINX_TOOLS_ETC_DEFAULT)."""
+    return os.environ.get("NGINX_TOOLS_ETC_DEFAULT") or "/etc/default"
+
+
+def old_copy_path(path, stamp=None):
+    """1.20: where the old version of the configuration file `path` is kept: /etc/default/old-cfg/NAME.bak-YYYYMMDD-HHMMSS (folder created, mode 700:
+    a configuration may hold passwords) for a file of /etc/default; next to the file anywhere else (~/.PROGRAM.conf, -c FILE). OSError when impossible."""
+    name = f"{os.path.basename(path)}.bak-{stamp or time.strftime('%Y%m%d-%H%M%S')}"
+    folder = os.path.dirname(os.path.abspath(path))
+    if os.path.realpath(folder) == os.path.realpath(system_folder()):
+        folder = os.path.join(folder, OLD_FOLDER)
+        if not os.path.isdir(folder):
+            os.mkdir(folder, 0o700)
+        return os.path.join(folder, name)
+    return f"{path}{name[len(os.path.basename(path)):]}"
+
+
+def same_content(old, new):
+    """1.21: True when two texts of a configuration are the same, whatever the date in the headers written by --config-merge."""
+    def without_date(text):
+        return [next((h for h in ENTETES_HORS_MODELE if line.startswith(h)), line) for line in text.splitlines()]
+    return without_date(old) == without_date(new)
+
+
+def report_moved(m):
+    """1.21: lines of --config-merge about the old versions moved to /etc/default/old-cfg (none when there was nothing to move)."""
+    moved, problems = move_old_copies()
+    res = ["  " + m["moved"].format(n=len(moved), folder=os.path.join(system_folder(), OLD_FOLDER))] if moved else []
+    return res + [f"  [ATTN] {p}" for p in problems]
+
+
+def move_old_copies():
+    """1.20: moves the old versions left directly in /etc/default by the previous versions of the programs (NAME.conf.bak-DATE-TIME, NAME.conf.DATE-TIME.bak,
+    NAME.conf.before-create-config) to /etc/default/old-cfg. Nothing is deleted or replaced; the mode and the date are kept; links and folders are left alone.
+    Returns (names moved, [problems])."""
+    folder = system_folder()
+    target = os.path.join(folder, OLD_FOLDER)
+    moved, problems = [], []
+    try:
+        names = sorted(e.name for e in os.scandir(folder) if OLD_NAME_RE.fullmatch(e.name) and e.is_file(follow_symlinks=False))
+        if names and not os.path.isdir(target):
+            os.mkdir(target, 0o700)
+    except OSError as problem:
+        return moved, [str(problem)]
+    for name in names:
+        dest, n = os.path.join(target, name), 0
+        while os.path.lexists(dest):
+            n += 1
+            dest = os.path.join(target, f"{name}.{n}")
+        try:
+            os.rename(os.path.join(folder, name), dest)
+            moved.append(name)
+        except FileNotFoundError:                    # moved meanwhile by another program
+            continue
+        except OSError as problem:
+            problems.append(str(problem))
+    return moved, problems
 
 
 def lire_texte(texte):
@@ -500,7 +564,9 @@ _MESSAGES_FUSION = {
            "avant": "Fusion refusée, rien n'est modifié : corriger d'abord ces problèmes de la configuration, puis relancer --config-merge :",
            "deux_fois": "{cle} écrite deux fois ({lieu}) : une seule ligne compte ; renuméroter ou supprimer l'autre",
            "invalide": "{lieu} : ligne qui n'est ni vide, ni un commentaire, ni CLÉ=VALEUR : {ligne}",
-           "ancien_modele": "  lignes d'un ancien modèle remplacées par le modèle actuel : {n}"},
+           "ancien_modele": "  lignes d'un ancien modèle remplacées par le modèle actuel : {n}",
+           "same": "Configuration déjà à jour, rien n'est écrit et aucune copie n'est faite : {chemin}",
+           "moved": "anciennes versions déplacées dans {folder} : {n}", "moved_none": "aucune ancienne version à déplacer dans {folder}"},
     "en": {"modele": "Default configuration not found: {chemin}", "ecriture": "Cannot write {chemin}: {erreur}",
            "fait": "Configuration merged into {chemin}", "lus": "  read: {fichiers}", "aucun": "none (new file)",
            "nouveau": "  new default configuration: {chemin}", "copie": "  backup of the previous file: {chemin}", "sans": "none",
@@ -513,7 +579,9 @@ _MESSAGES_FUSION = {
            "avant": "Merge refused, nothing is changed: first fix these problems of the configuration, then run --config-merge again:",
            "deux_fois": "{cle} written twice ({lieu}): only one line counts; renumber or remove the other one",
            "invalide": "{lieu}: line that is neither empty, nor a comment, nor KEY=VALUE: {ligne}",
-           "ancien_modele": "  lines of an old template replaced by the current template: {n}"},
+           "ancien_modele": "  lines of an old template replaced by the current template: {n}",
+           "same": "Configuration already up to date, nothing written and no copy made: {chemin}",
+           "moved": "old versions moved to {folder}: {n}", "moved_none": "no old version to move to {folder}"},
 }
 
 
@@ -734,6 +802,7 @@ def fusionner(programme, explicite=None, langue="fr", cles=(), dossier_doc=None)
     NOUVEAU modèle (doc/LANGUE/PROGRAMME.conf.example) en gardant les valeurs actives qu'il contient. 1.13 : les clés absentes du modèle (et de `cles`)
     sont GARDÉES à la fin du fichier, avec leurs commentaires, et listées ; avant d'écrire, le résultat est relu : si une valeur manque ou si le
     fichier serait plus petit (lignes ou octets) que l'ancien, rien n'est écrit (code 1). L'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (heure locale) ; droits et propriétaire gardés.
+    1.21: a file that would stay the same is not written and not copied. 1.20: the copy of a file of /etc/default goes to /etc/default/old-cfg, and the old copies left in /etc/default are moved there.
     Aucun fichier : /etc/default/PROGRAMME.conf si ce dossier est accessible en écriture (root), sinon ~/.PROGRAMME.conf.
     Retourne (code, lignes) : 0, ou 1 si le modèle manque ou si l'écriture échoue."""
     m = _MESSAGES_FUSION["en" if langue == "en" else "fr"]
@@ -788,6 +857,9 @@ def fusionner(programme, explicite=None, langue="fr", cles=(), dossier_doc=None)
                 ancien = f.read()
         except (OSError, UnicodeDecodeError) as erreur:
             return 1, [m["ecriture"].format(chemin=cible, erreur=erreur)]
+        if same_content(ancien, texte):                  # 1.21: nothing to change: no copy, the file is not written
+            in_system = os.path.realpath(os.path.dirname(os.path.abspath(cible))) == os.path.realpath(system_folder())
+            return 0, [m["same"].format(chemin=cible)] + (report_moved(m) if in_system else [])
         avant, avant_o = len(ancien.splitlines()), len(ancien.encode("utf-8"))
         nb, nb_o = len(texte.splitlines()), len(texte.encode("utf-8"))
         # the only lines allowed to go: a key written twice in the old file, whose first line was already replaced by the next one (dead line)
@@ -817,10 +889,10 @@ def fusionner(programme, explicite=None, langue="fr", cles=(), dossier_doc=None)
     try:
         etat = os.stat(cible) if os.path.isfile(cible) else None
         if etat is not None:
-            copie = f"{cible}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+            copie = old_copy_path(cible)
             with open(cible, "rb") as source, open(copie, "wb") as dest:
+                os.chmod(copie, etat.st_mode & 0o7777)
                 dest.write(source.read())
-            os.chmod(copie, etat.st_mode & 0o7777)
         dossier = os.path.dirname(os.path.abspath(cible))
         os.makedirs(dossier, exist_ok=True)
         fd, temporaire = tempfile.mkstemp(prefix=f".{os.path.basename(cible)}.", dir=dossier)
@@ -843,6 +915,8 @@ def fusionner(programme, explicite=None, langue="fr", cles=(), dossier_doc=None)
         res.append(m["doublons"].format(cles=", ".join(sorted(set(doublons)))))
     if anciennes_du_modele:
         res.append(m["ancien_modele"].format(n=anciennes_du_modele))
+    if copie and os.path.basename(os.path.dirname(copie)) == OLD_FOLDER:
+        res += report_moved(m)
     return 0, res
 
 
@@ -868,7 +942,17 @@ if __name__ == "__main__":
     parser.add_argument("--lang", default="fr", metavar="LANG", help="language of the default configuration and of the messages (fr, en)")
     parser.add_argument("--history", default=None, metavar="PROGRAM", help="add the comments of the current templates of PROGRAM to doc/conf-history/PROGRAM.history (after a change of a template), then exit")
     parser.add_argument("--merge", default=None, metavar="PROGRAM", help="name of the program (without .sh)")
+    parser.add_argument("--move-old", action="store_true", help="move the old versions of the files of /etc/default to /etc/default/old-cfg, then exit")
     arguments = parser.parse_args()
+    if arguments.move_old:                       # 1.20: rlq.sh --move-old-config and --config-merge
+        texts = _MESSAGES_FUSION["en" if arguments.lang == "en" else "fr"]
+        old_moved, old_problems = move_old_copies()
+        print(texts["moved" if old_moved else "moved_none"].format(n=len(old_moved), folder=os.path.join(system_folder(), OLD_FOLDER)))
+        for old_name in old_moved:
+            print(f"  {old_name}")
+        for old_problem in old_problems:
+            print(f"  [FAIL] {old_problem}", file=sys.stderr)
+        sys.exit(1 if old_problems else 0)
     if arguments.history:
         n = mettre_a_jour_historique(arguments.history)
         print(_traduit(f"{chemin_historique(arguments.history)} : {n} empreinte(s) ajoutée(s)"))      # 1.17: one language, not both
