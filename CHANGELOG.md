@@ -3084,6 +3084,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.65.20261229.122310 - The attack window is in the name of the archives
+
+- Title: The attack window is in the name of the archives.
+- Reason for the request: request of 2026-12-29: three collections made with --sqli-from and --sqli-to had the names -2 and -3; the period collected must be seen in the name.
+- Changes: periode_sqli() and suffixe_sqli() (new), archiver(), collecter_preuves_sqli(): with --sqli-from or --sqli-to, collect-all-advise.HOST.DATE.SQLI_2026-10-21_00-00-00__2026-10-30_00-00-00.tar.xz, and the same for *.sqli-evidence.tar.xz. Each line of the verdict file ends with fenetre=WINDOW. Files: collect-all-advise.sh, doc/fr, doc/en, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: several lines of the same day in the verdict file could not be told apart. Diagnosis: the window was only in the root-only evidence. Fix: see the changes.
+- Safeguards and edge cases: the hours are written 00-00-00, not 00:00:00: tar reads a name with a colon as a file on a remote host, and Windows refuses it. Without these options, or with --no-sqli-evidence, the names do not change (collect-daily-to-send.sh looks for them). A window of the configuration file (SQLI_FROM, SQLI_TO) is in the verdict lines only.
+- Checks performed: 1 new test; test_collect_all_advise, test_collect_daily_to_send, test_conventions, test_docs, test_i18n; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.64.20261229.115649 - The guests behind are listed with their command, nothing is copied
 
 - Title: The guests behind are listed with their command, nothing is copied.

@@ -656,6 +656,25 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertTrue(all(" REEL " in v for v in verdicts), verdicts)
         self.assertTrue(all("requetes=2 critere1=1 critere2=2 critere3=2" in v for v in verdicts), verdicts)
 
+    def test_periode_sqli_dans_le_nom_des_archives(self):
+        """1.65: --sqli-from / --sqli-to: the window is in the name of both archives (no colon) and in each verdict line; without them the names do not change."""
+        config = self._preuves_sqli(["no row"], [], [])
+        periode = "2026-10-21_00-00-00__2026-10-30_12-30-00"
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--sqli-from", "2026-10-21", "--sqli-to=2026-10-30 12:30:00", "--dest", self.dest, config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        rapports = [n for n in os.listdir(self.dest) if n.endswith(".tar.xz")]
+        preuves = [n for n in os.listdir(racine) if n.endswith(".sqli-evidence.tar.xz")]
+        self.assertEqual((len(rapports), len(preuves)), (1, 1), (rapports, preuves))
+        self.assertRegex(rapports[0], r"^collect-all-advise\..+\.\d{4}-\d\d-\d\d\.SQLI_%s\.tar\.xz$" % periode)
+        self.assertRegex(preuves[0], r"\.\d{4}-\d\d-\d\d\.SQLI_%s\.sqli-evidence\.tar\.xz$" % periode)
+        with open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0], encoding="utf-8") as f:
+            self.assertTrue(all(ligne.rstrip().endswith("fenetre=" + periode) for ligne in f))
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--dest", self.dest, config=config)
+        self.assertEqual(len([n for n in os.listdir(self.dest) if re.search(r"\.\d{4}-\d\d-\d\d\.tar\.xz$", n)]), 1, os.listdir(self.dest))
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-sqli-evidence", "--sqli-from", "2026-10-21", "--dest", self.dest, config=config)
+        self.assertEqual(len([n for n in os.listdir(self.dest) if "SQLI_" in n]), 1, os.listdir(self.dest))      # no SQL evidence: no window in the name
+
     def test_preuves_sqli_aucune_preuve_sans_requete_ni_erreur(self):
         maintenant = datetime.datetime.now(datetime.timezone.utc)
         config = self._preuves_sqli(["no row"], ["Nov 28 11:22:02 odoo18 erplibre[1]: started"],

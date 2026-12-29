@@ -12,6 +12,8 @@
 # default), it runs "app-log-live.py --advise --days N --export-ai FILE": the LXC containers with pct exec, the virtual
 # machines with ssh (sudo). The Markdown reports are copied into DEST/STAMP/, then archived in one file:
 #   DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz   (the *.md reports and HOST.AAAA-MM-JJ.sqli-verdict.txt; read with: tar -tJf FILE)
+#   with --sqli-from or --sqli-to, the attack window is in the name, before the extension, so that several files are told apart:
+#   collect-all-advise.HOST.AAAA-MM-JJ.SQLI_2026-10-21_00-00-00__2026-10-30_00-00-00.tar.xz (the same for *.sqli-evidence.tar.xz)
 # The archive name is that of this program (no version), the host is "uname -n" of the Proxmox host.
 #
 # Usage: collect-all-advise.sh [OPTION]...
@@ -123,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.64.20261229.115649"
+readonly SCRIPT_VERSION="1.65.20261229.122310"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1325,13 +1327,25 @@ verifier_suite() {
     return 0
 }
 
+# periode_sqli: the attack window as it is written in a file name and in a verdict line: 2026-10-21_00-00-00__2026-10-30_00-00-00.
+# No colon: tar reads "a:b" as a file b on a remote host a, and Windows refuses it in a name.
+periode_sqli() {
+    printf '%s__%s' "$(date -d "$SQLI_DEBUT" +%Y-%m-%d_%H-%M-%S)" "$(date -d "$SQLI_FIN" +%Y-%m-%d_%H-%M-%S)"
+}
+
+# suffixe_sqli: ".SQLI_<window>" when the window was given on the command line and the SQL evidence is collected, else nothing (the
+# name of the daily archive does not change: collect-daily-to-send.sh looks for it).
+suffixe_sqli() {
+    if (( SQLI_FENETRE_OPTION == 1 && SQLI_EVIDENCE == 1 )); then printf '.SQLI_%s' "$(periode_sqli)"; fi
+}
+
 # archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run and, 1.44, the SQL verdict file of the
 # day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran), 1.51, the pending security updates (security-updates.txt); a suffix -2, -3... if the day has one.
 archiver() {
     local hote date_jour base archive n=2 verdict
     hote="$(uname -n)"
     date_jour="$(date +%Y-%m-%d)"
-    base="$DEST/$SCRIPT_NAME.$hote.$date_jour"
+    base="$DEST/$SCRIPT_NAME.$hote.$date_jour$(suffixe_sqli)"
     archive="$base.tar.xz"
     while [[ -e "$archive" ]]; do
         archive="$base-$n.tar.xz"
@@ -1874,7 +1888,7 @@ collecter_preuves_sqli() {
         fi
         if ! pct exec "$vmid" -- id -u "$user_odoo" </dev/null >/dev/null 2>&1; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "utilisateur Odoo \"$user_odoo\" absent : réglez SQLI_ODOO_USER dans la configuration" "Odoo user \"$user_odoo\" missing: set SQLI_ODOO_USER in the configuration")"
-            printf '%s %s %s %s requetes=- critere1=- critere2=- critere3=- sql_exit=utilisateur-absent\n' "$maintenant" "$vmid" "$name" "NON_VERIFIE" >> "$verdict_fichier"
+            printf '%s %s %s %s requetes=- critere1=- critere2=- critere3=- sql_exit=utilisateur-absent fenetre=%s\n' "$maintenant" "$vmid" "$name" "NON_VERIFIE" "$(periode_sqli)" >> "$verdict_fichier"
             erreurs=$((erreurs + 1))
             continue
         fi
@@ -1948,8 +1962,8 @@ collecter_preuves_sqli() {
         if [[ "${c1_arret:-0}" != "0" ]]; then
             printf '%s\n' "[OK] LXC $vmid $name : $(t "$c1_arret ligne(s) modifiée(s) pendant un arrêt d'Odoo ($arrets arrêt(s) : mise à jour), non comptée(s) dans le critère 1" "$c1_arret row(s) modified while Odoo was stopped ($arrets stop(s): update), not counted in criterion 1")"
         fi
-        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s\n' \
-            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" >> "$verdict_fichier"
+        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s fenetre=%s\n' \
+            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" "$(periode_sqli)" >> "$verdict_fichier"
         trouves=$((trouves + 1))
         if [[ "$verdict" == "REEL" ]]; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "preuves d'une VRAIE ATTAQUE" "evidence of a REAL ATTACK") ($(t "requêtes d'injection" "injection requests") : $requetes ; $(t "critères 1, 2, 3" "criteria 1, 2, 3") : $c1, $c2, $c3)"
@@ -1962,7 +1976,7 @@ collecter_preuves_sqli() {
         rm -rf "$stage"
         return 0
     fi
-    base="$dossier/$hote.$date_jour.sqli-evidence"
+    base="$dossier/$hote.$date_jour$(suffixe_sqli).sqli-evidence"
     archive="$base.tar.xz"
     while [[ -e "$archive" ]]; do
         archive="$base-$n.tar.xz"
@@ -2083,6 +2097,7 @@ SQLI_EVIDENCE=1
 if [[ "$(oui_non "${CFG[SQLI_EVIDENCE]:-yes}")" == 0 ]]; then SQLI_EVIDENCE=0; fi
 SQLI_DEBUT="${CFG[SQLI_FROM]:-}"
 SQLI_FIN="${CFG[SQLI_TO]:-}"
+SQLI_FENETRE_OPTION=0             # 1.65: 1 with --sqli-from or --sqli-to: the window goes into the names of the files
 SQLI_QUERIES="${CFG[SQLI_QUERIES]:-xss-content,xss-persistence,push-count}"
 SQLI_ODOO_USER="${CFG[SQLI_ODOO_USER]:-}"
 SQLI_ODOO_DB="${CFG[SQLI_ODOO_DB]:-}"
@@ -2167,12 +2182,12 @@ while [[ $# -gt 0 ]]; do
         --sqli-evidence) SQLI_EVIDENCE=1; shift ;;
         --sqli-from)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --sqli-from : date attendue" "option --sqli-from: date expected")" >&2; exit 2; fi
-            SQLI_DEBUT="$2"; shift 2 ;;
-        --sqli-from=*) SQLI_DEBUT="${1#--sqli-from=}"; shift ;;
+            SQLI_DEBUT="$2"; SQLI_FENETRE_OPTION=1; shift 2 ;;
+        --sqli-from=*) SQLI_DEBUT="${1#--sqli-from=}"; SQLI_FENETRE_OPTION=1; shift ;;
         --sqli-to)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --sqli-to : date attendue" "option --sqli-to: date expected")" >&2; exit 2; fi
-            SQLI_FIN="$2"; shift 2 ;;
-        --sqli-to=*) SQLI_FIN="${1#--sqli-to=}"; shift ;;
+            SQLI_FIN="$2"; SQLI_FENETRE_OPTION=1; shift 2 ;;
+        --sqli-to=*) SQLI_FIN="${1#--sqli-to=}"; SQLI_FENETRE_OPTION=1; shift ;;
         --sync) SYNC="yes"; shift ;;
         --ssh-user)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --ssh-user : utilisateur attendu" "option --ssh-user: user expected")" >&2; exit 2; fi
