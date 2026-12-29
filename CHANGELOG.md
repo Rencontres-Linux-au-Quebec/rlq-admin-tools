@@ -13912,6 +13912,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.209.20261228.202656 - Full name of the country in an investigation
+
+- **Title**: Full name of the country in an investigation
+- **Reason for the request**: request of 2026-12-28: --investigate 185.5.248.18 showed "pays RU", without the name of the country.
+- **Changes**: new function `pays_nom()`, used by `infos_reseau()` (`--investigate`) and `proprietaire_ip()` (`--ban-sqli`): "RU (Russie)", or "RU (Russia)" with `--lang en`, as app-log-live.py does (`apps/_countries.py`). `periode_activite()`: status read after the request. Files: `nginx-log-audit.sh`, `nginx-tools-tests/test_nginx_log_audit.py`.
+- **Bugs fixed**: symptom: "0 = 1" among the HTTP codes of a day. Diagnosis: the 9th field of the line was read; a request too long (414) is logged without HTTP/1.1, so this field was the size of the answer. Fix: the status is read just after the request.
+- **Safeguards and edge cases**: unknown code, module or python3 missing: the code alone, as before. No network request added; the score and the verdict do not change.
+- **Checks**: `test_nginx_log_audit.py` (French, English, unknown code, 414 request); ShellCheck without warning; see the pull request.
+- **Action required**: update the suite on each guest.
+
 ### 2.208.20261227.100507 - A sweep by the IP address of the server is banned
 
 - **Title**: A sweep by the IP address of the server is banned
