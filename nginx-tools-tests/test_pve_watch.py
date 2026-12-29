@@ -108,6 +108,19 @@ class PveWatch(EnvTest):
         self.assertNotIn("last backup", out)
         self.assertNotIn("new alerts of the programs", out)                # already seen at the previous run
 
+    def test_suite_updated_with_git_in_one_guest(self):
+        """1.12: a guest whose suite differs: rlq.sh --fetch in this guest only, never a copy from the host; the host first when it is the older one."""
+        import importlib.util
+        with open(script_path("pve-watch.py"), encoding="utf-8") as f:
+            self.assertNotIn("--guest-sync", f.read())
+        spec = importlib.util.spec_from_file_location("pve_watch_suite", script_path("pve-watch.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        old, new = "2.99.20261201.080000", "2.186.20261228.080000"
+        self.assertEqual(module.suite_command("104", "lxc", old, new), "pct exec 104 -- /opt/rlq-admin-tools/rlq.sh --fetch")
+        self.assertEqual(module.suite_command("430", "vm", old, new), "qm guest exec 430 --timeout 120 -- /opt/rlq-admin-tools/rlq.sh --fetch")
+        self.assertEqual(module.suite_command("104", "lxc", new, old), "/opt/rlq-admin-tools/rlq.sh --fetch")
+
     def test_memory_without_the_caches(self):
         """1.11: the cache of a VM and the ZFS cache of the host are given back when needed: never an alert."""
         self.write("meminfo", "MemTotal: 8388608 kB\nMemAvailable: 6291456 kB\n")

@@ -7744,6 +7744,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-watch.py
 
+### 1.12.20261229.122310 - The suite is updated with git, one guest at a time
+
+- Title: The suite is updated with git, one guest at a time.
+- Reason for the request: request of 2026-12-29: update the servers one by one with git, to make sure that everything works in development before production.
+- Changes: suite_command() (new), check_guest(): for a guest whose suite is not the one of the host, the command shown is rlq.sh --fetch in this guest (pct exec or qm guest exec) instead of host-perf-audit.py --guest-sync. Files: pve-watch.py, nginx-tools-tests/test_pve_watch.py.
+- Bugs fixed: symptom: the command advised for a guest newer than the host would have put an older suite in it. Diagnosis: only the difference was tested. Fix: the command updates the host.
+- Safeguards and edge cases: the command is only shown, never run. rlq.sh --fetch refuses when the folder has local changes or is not a git clone. A virtual machine has 120 seconds instead of 30.
+- Checks performed: 1 new test; test_pve_watch, test_conventions, test_i18n. Not run on a real host.
+- Action required: none.
+
 ### 1.11.20261226.183530 - Memory without the cache
 
 - **Title**: Memory without the cache

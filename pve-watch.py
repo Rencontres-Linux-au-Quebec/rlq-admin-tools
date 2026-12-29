@@ -55,7 +55,7 @@ import tempfile
 import time
 import traceback
 
-__version__ = "1.11.20261226.183530"
+__version__ = "1.12.20261229.122310"
 NOTIFY_ERROR = 3                  # exit code of --notify when the program itself failed; 0 nothing, 1 to watch, 2 problems
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -872,7 +872,7 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
     row["suite"] = (re.search(r"\d+\.\d+\.\d{8}\.\d{6}", version) or [""])[0]
     if suite_version and row["suite"] and row["suite"] != suite_version:
         f.add("info", f"suite:{vmid}", vmid, f"{who}: the suite in /opt/rlq-admin-tools is not the one of the host ({row['suite']} instead of {suite_version})",
-              [f"host-perf-audit.py --guest-sync --guests {vmid}"])
+              [suite_command(vmid, g["kind"], row["suite"], suite_version)])
     alerts = [l.split("\t") for l in parts.get("alerts", [])]
     row["alerts"] = len(alerts)
     last_seen = seen.get(vmid, "")
@@ -884,6 +884,17 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
         f.add("warn", f"app-alerts:{vmid}:{latest[0]}", vmid, f"{who}: new alerts of the programs of the suite: {len(new)}, the latest at {latest[0]}: "
               + " - ".join(x for x in latest[1:3] if x and x != "-")[:160], [f"{prefix} /opt/rlq-admin-tools/web-monitor.py --alert-history 1"])
     return row
+
+
+def suite_command(vmid, kind, guest_version, host_version):
+    """1.12: the command that updates the suite in ONE guest, with git (nothing is copied from the host: a change is tried in development
+    before production). A guest newer than the host: the host is the one to update."""
+    def number(version):
+        return [int(x) for x in version.split(".")]
+    if number(guest_version) > number(host_version):
+        return "/opt/rlq-admin-tools/rlq.sh --fetch"
+    prefix = f"pct exec {vmid} --" if kind == "lxc" else f"qm guest exec {vmid} --timeout 120 --"
+    return f"{prefix} /opt/rlq-admin-tools/rlq.sh --fetch"
 
 
 def suite_version_here():
