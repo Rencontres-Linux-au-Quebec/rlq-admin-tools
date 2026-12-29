@@ -15,16 +15,18 @@
 #   * Never shared: an address of the white list of ANY server or of the host, a CDN node, a ban below the threshold or made as an exception.
 #     Each refusal is written in /var/lib/pve-ban-sync/refusals.tsv before any ban.
 #   * A lift made by hand on one server (nginx-log-audit.sh --unban) is applied everywhere; a shared ban lifted on its server of origin is lifted.
+#   * TEAM_FROM (1.1): the addresses from which an INTERNAL user of Odoo (webmaster, volunteer of the team) is signed in on that server are sent to the
+#     others, which never ban them. Addresses and dates only, no name; each one expires TEAM_DAYS days after the last activity. No access is given.
 #   * REPORT ONLY by default: nothing is written, in the guests or on the host. --apply (or APPLY=yes) changes the guests.
 # Configuration (common rule): /etc/default/pve-ban-sync.conf THEN ~/.pve-ban-sync.conf (the last one wins; keys APPLY, EXCLUDE, GUESTS, LANGUAGE,
-# MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE); -c/--config: that file ALONE; the command line takes priority.
+# MAX_BANS, MIN_SCORE, PROGRAM, TEAM_DAYS, TEAM_FROM, VERBOSE); -c/--config: that file ALONE; the command line takes priority.
 #
 # Usage:
 #   pve-ban-sync.py                    what would be banned or lifted, server by server (nothing written)
 #   pve-ban-sync.py --apply            the same, then the question, then the changes
 #   pve-ban-sync.py --install-timer    every 15 minutes: report only, until APPLY=yes is in the configuration file
 #   pve-ban-sync.py --list             the shared list of the last run with --apply
-#   --exclude, --guests, --history, --max-bans, --min-score, --program, --yes, --lang, --verbose, --report-err, --version, --changelog
+#   --exclude, --guests, --history, --max-bans, --min-score, --program, --team-days, --team-from, --yes, --lang, --verbose, --report-err, --version, --changelog
 import argparse
 import datetime
 import fcntl
@@ -38,7 +40,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.0.20261224.120421"
+__version__ = "1.1.20261229.110144"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -52,6 +54,7 @@ SHARED_RE = re.compile(r"partag\w : \wtabli sur ([^,]+),")                    # 
 GATE_SCORE = 3                                                          # the gate of fail2ban bans from this score (rule of CLAUDE.md)
 CDN_RE = re.compile(r"cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn", re.I)
 MARGIN = 600                                                            # seconds: a ban that expires sooner is not worth sharing
+TEAM_FILE = "/var/lib/nginx-tools/team-addresses.tsv"                    # in the guests; read by nginx-log-audit.sh (protected_ip_reason)
 UNIT = "pve-ban-sync"
 VERBOSE = False
 
@@ -88,7 +91,8 @@ def load_module(name):
 PVE = load_module("_pve")
 LISTS = load_module("_listes")
 SCHEMA_CONFIG = {"APPLY": ("apply", bool), "EXCLUDE": ("exclude", str), "GUESTS": ("guests", str), "MAX_BANS": ("max_bans", int),
-                 "MIN_SCORE": ("min_score", int), "PROGRAM": ("program", str), "VERBOSE": ("verbose", bool)}
+                 "MIN_SCORE": ("min_score", int), "PROGRAM": ("program", str),
+                 "TEAM_DAYS": ("team_days", int), "TEAM_FROM": ("team_from", str), "VERBOSE": ("verbose", bool)}
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
 
 
@@ -97,7 +101,7 @@ def color(code, text):
 
 
 TAGS = {"ok": ("32", "[OK]   "), "ban": ("36", "[BAN]  "), "lift": ("36", "[LIFT] "), "refused": ("33", "[REFUS]"), "warn": ("33", "[ATTN] "),
-        "error": ("31", "[FAIL] "), "skip": ("33", "[SKIP] ")}
+        "error": ("31", "[FAIL] "), "team": ("36", "[TEAM] "), "skip": ("33", "[SKIP] ")}
 
 
 def tag(action):
@@ -124,6 +128,7 @@ def read_guest(vmid, kind, program):
     q = PVE.shell_quote
     prog = q(guest_path(vmid, program))
     script = (f"echo @@CLOCK; date '+%s %Y-%m-%d %H:%M'; echo @@PROGRAM; if [ -f {prog} ]; then echo installed; "
+              f"grep -q -F team-addresses.tsv {prog} && echo team; "
               f"grep -q -e '--shared-evidence) ' {prog} && echo supported; fi; "
               f"echo @@WHITE; cat {q(guest_path(vmid, '/etc/default/' + WHITE_LIST))} 2>/dev/null; "
               f"echo; echo @@PLACES; cat {q(guest_path(vmid, '/etc/default/' + PLACES))} 2>/dev/null; "
@@ -145,7 +150,62 @@ def read_guest(vmid, kind, program):
         return None, "clock unreadable"
     offset = naive_epoch(m.group(2)) - int(m.group(1)) // 60 * 60
     return {"offset": offset, "bans": "\n".join(parts["BANS"]), "white": "\n".join(parts["WHITE"]), "places": "\n".join(parts["PLACES"]),
-            "addresses": " ".join(parts["ADDRESSES"]).split(), "installed": "installed" in parts["PROGRAM"], "supported": "supported" in parts["PROGRAM"]}, ""
+            "addresses": " ".join(parts["ADDRESSES"]).split(), "installed": "installed" in parts["PROGRAM"], "supported": "supported" in parts["PROGRAM"],
+            "team": "team" in parts["PROGRAM"]}, ""
+
+
+def read_team(vmid, server, program, days, now):
+    """({address: expiry}, "") of the internal users signed in to Odoo on this guest (apps/_odoo_db.py --sessions), or (None, reason)."""
+    tool = PVE.shell_quote(guest_path(vmid, os.path.join(os.path.dirname(program), "apps", "_odoo_db.py")))
+    code, out = PVE.exec_in(vmid, server["kind"], f"python3 {tool} --sessions {int(days)} && echo @@END", 120)
+    lines = (out or "").splitlines()
+    if code != 0 or "@@END" not in lines:
+        return None, clean(out or "")[-200:] or "sessions of Odoo unreadable (nginx-log-audit.sh 2.210 or later, Odoo 18)"
+    team = {}
+    for line in lines:
+        c = line.split(" ")
+        ip = public_address(c[0]) if len(c) == 4 and c[3] == "internal" else None
+        last = naive_epoch(c[2][:16].replace("T", " ")) if ip else None
+        if last is not None and last - server["offset"] + days * 86400 > now:
+            team[ip] = max(team.get(ip, 0), last - server["offset"] + days * 86400)
+    return team, ""
+
+
+def send_team(vmid, server, team):
+    """Writes the list in a guest (replaced as a whole). Returns "" or the reason of the failure."""
+    q, path = PVE.shell_quote, guest_path(vmid, TEAM_FILE)
+    text = f"# pve-ban-sync.py {__version__}: addresses never banned (team signed in to Odoo), expiry (epoch). Do not edit.\n" + "".join(f"{ip}\t{end}\n" for ip, end in sorted(team.items()))
+    code, out = PVE.exec_in(vmid, server["kind"], f"mkdir -p {q(os.path.dirname(path))} && umask 077 && printf %s {q(text)} > {q(path + '.new')} && mv -f {q(path + '.new')} {q(path)} && echo @@END", 60)
+    return "" if code == 0 and "@@END" in (out or "") else clean(out or "")[-200:] or "no answer from the guest"
+
+
+def share_team(args, servers, now):
+    """(team, failures). The list of TEAM_FROM is sent to every other server that was read; --check: shown only. A list that cannot be read is not
+    sent: the servers keep the last one, whose addresses expire by themselves."""
+    source = next((v for v in servers if str(v) == str(args.team_from).strip()), None)
+    if source is None:
+        print(f"  {tag('error')} addresses of the team: the guest {args.team_from} (--team-from) was not read: nothing sent, the last list stays until its expiry")
+        return {}, 1
+    team, reason = read_team(source, servers[source], args.program, args.team_days, now)
+    if team is None:
+        print(f"  {tag('error')} addresses of the team: not read on {servers[source]['name']}: {reason}")
+        return {}, 1
+    failures = 0
+    for vmid, s in servers.items():
+        if vmid == source:
+            continue
+        problem = "" if args.check else send_team(vmid, s, team)
+        if problem:
+            failures += 1
+            print(f"  {tag('error')} addresses of the team: not written on {s['name']}: {problem}")
+        else:
+            print(f"  {tag('team')} {s['name']}: {len(team)} addresses of the team never banned" + (" (not sent: --check)" if args.check else ""))
+        if not s["team"]:
+            print(f"         {tag('warn')} its nginx-log-audit.sh is older than 2.211: it does not read this list yet (update the suite there)")
+    for vmid, s in servers.items():
+        for ip in sorted(ip for ip, ban in s["active"].items() if ip in team and running(ban, now)):
+            print(f"  {tag('warn')} {ip:<39} address of the team BANNED on {s['name']}: nginx-log-audit.sh --unban {ip}")
+    return team, failures
 
 
 def naive_epoch(text):
@@ -391,12 +451,15 @@ def sync(args):
     if PVE is None or LISTS is None:
         eprint("ERROR: components apps/_pve.py and apps/_listes.py missing: copy the whole rlq-admin-tools folder (apps/ included).")
         return 2
+    if not 1 <= args.team_days <= 100:
+        eprint("ERROR: --team-days is between 1 and 100.")
+        return 2
     if args.min_score < GATE_SCORE or args.max_bans < 1:
         eprint(f"ERROR: --min-score is at least {GATE_SCORE} (threshold of an automatic ban) and --max-bans at least 1.")
         return 2
     apply = args.apply and not args.check
     now = time.time()
-    print("\nBANS SHARED BETWEEN THE SERVERS OF " + socket.gethostname() + " (" + ("the changes are sent" if apply else "report only, nothing is written") + ")")
+    print("\nBANS SHARED BETWEEN THE SERVERS OF " + socket.gethostname() + " (" + ("the changes are sent" if apply else "report only, no ban is sent") + ")")
     info, state = PVE.guests(), PVE.statuses()
     if not info:
         eprint(f"ERROR: no guest found in {PVE.PVE_DIR}: run this program on the Proxmox host, as root.")
@@ -455,6 +518,12 @@ def sync(args):
     if not protected:
         blocked.append("no address in any white list")
     protected += own_addresses
+    if args.team_from:
+        team, problems_team = share_team(args, servers, now)
+        if problems_team and not team:
+            blocked.append("the addresses of the team are unknown")
+        failed += problems_team
+        protected += [(ipaddress.ip_network(ip), "team signed in to Odoo") for ip in team]
     cdn = cdn_networks()
     if cdn is None:
         blocked.append("nginx/cdn/cloudflare-ips.txt is missing")
@@ -664,7 +733,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="Report only, write nothing, even with APPLY=yes in the configuration (default behaviour)")
     parser.add_argument("-c", "--config", metavar="FILE",
                         help="Configuration file to read ALONE (otherwise: /etc/default/pve-ban-sync.conf, then the personal file .pve-ban-sync.conf; "
-                             "keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE)")
+                             "keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, TEAM_DAYS, TEAM_FROM, VERBOSE)")
     parser.add_argument("--exclude", default=None, metavar="IDS", help="Guests never read nor changed, by number: 120,430; key EXCLUDE")
     parser.add_argument("--guests", default=None, metavar="IDS", help="The containers and VMs, by number (101,105,433) or « all » (default: every running guest); key GUESTS")
     parser.add_argument("--history", nargs="?", type=int, const=30, default=None, metavar="DAYS", help="Show the bans and lifts sent and the refusals of the last DAYS days (default: 30), then exit")
@@ -675,6 +744,9 @@ def main():
     parser.add_argument("--min-score", type=int, default=GATE_SCORE, metavar="N", help="Score from which a ban is shared (3 to 7, default: 3); key MIN_SCORE")
     parser.add_argument("--program", default=DEFAULT_PROGRAM, metavar="FILE", help=f"nginx-log-audit.sh in the guests (default: {DEFAULT_PROGRAM}); key PROGRAM")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
+    parser.add_argument("--team-days", type=int, default=14, metavar="N", help="With --team-from: an address is protected N days after the last activity of its user (1 to 100, default: 14); key TEAM_DAYS")
+    parser.add_argument("--team-from", default="", metavar="ID", help="Number of the guest of the Odoo site in service: the addresses of its signed-in internal users (webmasters) are sent at each run "
+                                                                   "to the other guests, which never ban them; --check shows them only (default: none); key TEAM_FROM")
     parser.add_argument("--uninstall-timer", action="store_true", help="Remove the timer of --install-timer, then exit")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
     parser.add_argument("--version", action="version", version=f"pve-ban-sync.py version {__version__}")

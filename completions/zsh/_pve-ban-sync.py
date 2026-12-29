@@ -5,7 +5,7 @@ _arguments -s \
   '--apply[Send the bans and the lifts to the guests, after a question; without it, report only; key APPLY]' \
   '--changelog[Show the change log]' \
   '--check[Report only, write nothing, even with APPLY=yes in the configuration (default behaviour)]' \
-  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/pve-ban-sync.conf, then the personal file .pve-ban-sync.conf; keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE)]:file:_files' \
+  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/pve-ban-sync.conf, then the personal file .pve-ban-sync.conf; keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, TEAM_DAYS,]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--exclude[Guests never read nor changed, by number - 120,430; key EXCLUDE]:IDS:' \
   '--guests[The containers and VMs, by number (101,105,433) or « all » (default - every running guest); key GUESTS]:IDS:' \
@@ -18,6 +18,8 @@ _arguments -s \
   '--min-score[Score from which a ban is shared (3 to 7, default - 3); key MIN_SCORE]:N:' \
   '--program[nginx-log-audit.sh in the guests (default - /opt/rlq-admin-tools/nginx-log-audit.sh); key PROGRAM]:file:_files' \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \
+  '--team-days[With --team-from - an address is protected N days after the last activity of its user (1 to 100, default - 14); key TEAM_DAYS]:N:' \
+  '--team-from[Number of the guest of the Odoo site in service - the addresses of its signed-in internal users (webmasters) are sent at each run to the other guests, which never ban them; --check shows them only (de]:ID:' \
   '--theme[Color theme - 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration f]:N:' \
   '--uninstall-timer[Remove the timer of --install-timer, then exit]' \
   '(-v --verbose)'{-v,--verbose}'[Show each command run]' \

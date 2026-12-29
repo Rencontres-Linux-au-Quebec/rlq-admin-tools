@@ -4497,3 +4497,6 @@ msgstr " ; internal user"
 
 msgid "connectée à Odoo avec un compte sur ce serveur"
 msgstr "signed in to Odoo with an account on this server"
+
+msgid "adresse d'une personne de l'équipe, connectée à Odoo (liste de pve-ban-sync.py)"
+msgstr "address of a person of the team, signed in to Odoo (list of pve-ban-sync.py)"
