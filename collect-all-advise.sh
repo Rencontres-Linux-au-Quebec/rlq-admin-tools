@@ -125,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.66.20261229.123758"
+readonly SCRIPT_VERSION="1.67.20261229.131648"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1361,7 +1361,7 @@ suffixe_sqli() {
 }
 
 # archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run and, 1.44, the SQL verdict file of the
-# day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran), 1.51, the pending security updates (security-updates.txt); a suffix -2, -3... if the day has one.
+# day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran), 1.51, the pending security updates (security-updates.txt), 1.67, the views of Odoo that hold a script (script-views.txt); a suffix -2, -3... if the day has one.
 archiver() {
     local hote date_jour base archive n=2 verdict
     hote="$(uname -n)"
@@ -1375,7 +1375,7 @@ archiver() {
     # 1.44: the SQL verdict of the day is copied next to the reports, so that the archive carries it (same name, unique per host and day)
     verdict="$RACINE_VAR/$SCRIPT_NAME/$hote.$date_jour.sqli-verdict.txt"
     if [[ -f "$verdict" ]]; then cp -p "$verdict" "$RUN/" 2>/dev/null || true; fi
-    if ! (cd "$RUN" && find . \( -name '*.md' -o -name 'security-updates.txt' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
+    if ! (cd "$RUN" && find . \( -name '*.md' -o -name 'security-updates.txt' -o -name 'script-views.txt' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
         printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "archive non créée" "archive not created") : $archive"
         return 1
     fi
@@ -1856,6 +1856,19 @@ historique_git() {
     return 0
 }
 
+# copier_vues_script VMID NAME FILE (1.67): the views with a script of the output of odoo-sql-maint.sh, and nothing else of it (it also has the
+# accounts), added to script-views.txt, which goes into the archive of the reports. E-mail addresses are masked; 700 characters a line.
+copier_vues_script() {
+    local lignes
+    lignes="$(grep -aE '^ *VIEW_SCRIPT *[|]' "$3" | sed -E 's/[^[:space:]"\x27<>(,;=:|]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}/***/g; s/ +/ /g' | cut -c1-700 || true)"
+    { printf '== %s %s  %s\n' "$1" "$2" "$(periode_sqli)"
+      if [[ -n "$lignes" ]]; then
+          printf '%s\n' "kind | id | create_date (UTC) | write_date (UTC) | name | model | type | active | module | script" "$lignes"
+      else
+          printf '0\n'
+      fi; } >> "$RUN/script-views.txt"
+}
+
 # valeur_sqli KEY TEXT: the value of KEY=VALUE in the output of PY_SQLI.
 valeur_sqli() {
     printf '%s\n' "$2" | sed -n "s/^$1=//p"
@@ -1989,8 +2002,9 @@ collecter_preuves_sqli() {
             vues="$(valeur_sqli VUES_FENETRE "$resultat")"
             vues_script="$(valeur_sqli VUES_SCRIPT "$resultat")"
             vues_autres="$(valeur_sqli VUES_SCRIPT_AUTRES "$resultat")"
+            copier_vues_script "$vmid" "$name" "$cible/odoo-sql-maint.txt"
             if [[ "${vues_script:-0}" != "0" ]]; then
-                printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET LXC $vmid $name : $(t "vues à lire, créées ou modifiées pendant la période et qui contiennent un script (ce n'est pas une preuve) : $vues_script (voir odoo-sql-maint.txt)" "views to read, created or modified in the period and holding a script (this is not a proof): $vues_script (see odoo-sql-maint.txt)")"
+                printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET LXC $vmid $name : $(t "vues à lire, créées ou modifiées pendant la période et qui contiennent un script (ce n'est pas une preuve) : $vues_script (voir script-views.txt dans l'archive)" "views to read, created or modified in the period and holding a script (this is not a proof): $vues_script (see script-views.txt in the archive)")"
             fi
         fi
         if [[ "${c1b_non:-0}" == "1" ]]; then

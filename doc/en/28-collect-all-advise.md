@@ -58,7 +58,7 @@ Limits:
 - Criteria 1 (b) and 2 only see the attacks of which at least one request matches `SQLI_MOTIF`. An attack that escapes it is seen only by criterion 1 (a).
 - The nginx logs hold neither the content of the answers nor their duration: a blind injection (`pg_sleep`) or an extraction that does not change the size of the page leaves no evidence in these logs. A counted 200 remains a suspicion to check in `nginx-injections.txt`.
 - A long window (`--days 120`) mixes months of logs: prefer a window of a few days around the attack (`--sqli-from`, `--sqli-to`).
-- With `--sqli-from` or `--sqli-to`, the period goes to `odoo-sql-maint.sh` (1.17 or newer in the container): every view of the period is read, without the limit of 200. The verdict adds, without counting them in a criterion, `vues=` (views created or modified in the period), `vues_script=` (numbers of those that hold a script, to read) and `vues_script_autres=` (views with a script, from no module, modified at another time). `-`: not checked.
+- With `--sqli-from` or `--sqli-to`, the period goes to `odoo-sql-maint.sh` (1.17 or newer in the container): every view of the period is read, without the limit of 200. The verdict adds, without counting them in a criterion, `vues=` (views created or modified in the period), `vues_script=` (numbers of those that hold a script, to read) and `vues_script_autres=` (views with a script, from no module, modified at another time). `-`: not checked. The archive of the reports holds `script-views.txt`: the number, dates, name and excerpt of these views, without any account and with the e-mail addresses masked.
 
 ## Logs of the virtual machines and system state
 

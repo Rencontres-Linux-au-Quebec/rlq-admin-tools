@@ -677,9 +677,9 @@ class CollectAllAdvise(unittest.TestCase):
 
     def test_periode_transmise_a_odoo_sql_maint(self):
         """1.66: --sqli-from: the window goes to odoo-sql-maint.sh --since; the views with a script are named, not counted in the verdict; an older one: told."""
-        config = self._preuves_sqli(["=== xss-persistence (2/3) ===",
+        config = self._preuves_sqli(["=== xss-persistence (2/3) ===", "  7 | compte@membre.example | t | 2026-10-22 00:00:00 | 2026-10-22 00:00:00",
                                      " VIEW        | 10 | 2025-01-01 00:00:00 | 2026-10-22 10:00:00 | propre | m | qweb | t |  | ",
-                                     " VIEW_SCRIPT | 11 | 2025-01-01 00:00:00 | 2026-10-23 10:00:00 | page | m | qweb | t |  | <script src=x></script>",
+                                     " VIEW_SCRIPT | 11 | 2025-01-01 00:00:00 | 2026-10-23 10:00:00 | page     | m | qweb | t |  | <script>var M=quelquun@exemple.org</script>",
                                      " VIEW_SCRIPT | 12 | 2025-01-01 00:00:00 | 2026-12-28 10:00:00 | autre | m | qweb | t |  | <script>2026-10-24 00:00:00</script>"], [], [])
         maint = os.path.join(self.d, "odoo-sql-maint.sh")
         with open(maint, encoding="utf-8") as f:
@@ -703,6 +703,16 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertIn("critere1=0", verdict())
         self.assertIn("vues=2 vues_script=11 vues_script_autres=12 fenetre=", verdict())
         self.assertIn("vues à lire", r.stdout)
+        # 1.67: these views, and only them, go into the archive of the reports; no account, no e-mail address
+        r = self.lancer(*[o for o in options if o != "--no-archive"], "--dest", self.dest, config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        with tarfile.open(glob.glob(os.path.join(self.dest, "*.SQLI_*.tar.xz"))[0], "r:xz") as t:
+            texte = next(t.extractfile(m).read().decode() for m in t.getmembers() if os.path.basename(m.name) == "script-views.txt")
+        self.assertIn("VIEW_SCRIPT | 11 | 2025-01-01 00:00:00 | 2026-10-23 10:00:00 | page | m", texte)
+        self.assertIn("<script>var M=***</script>", texte)
+        self.assertIn("VIEW_SCRIPT | 12 |", texte)
+        self.assertNotIn("@", texte)
+        self.assertNotIn("| 10 |", texte)
         self.assertNotIn("critère 1 (b) non calculé", r.stdout)
 
     def test_preuves_sqli_aucune_preuve_sans_requete_ni_erreur(self):
