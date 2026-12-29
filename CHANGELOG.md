@@ -3820,6 +3820,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.321.20261228.192942 - A very long URL no longer freezes the display
+
+- Title: a very long URL no longer freezes the display.
+- Reason: report of 2026-12-28: "Watchdog: no progress for 8 s", blocked in shorten_line, on odoo18.
+- Changes: tail_word_start() and suffix_start() (new), shorten_line(), REQUEST_RE. Tests: test_app_log_live_long_lines.py (new). No new option.
+- Bugs fixed: symptom: display frozen for more than 8 s. Diagnosis: a robot followed redirections /en_ca/en_ca/... doubled each time, up to 49 000 characters. To cut the line, the program measured the whole end of the line again for each character removed, and the search for the last two words was quadratic too: 13 s for one line. Fix: the end is measured once, from the right, and searched in the last 2000 characters only: a few milliseconds. REQUEST_RE no longer looks for the end of the request inside the URL (0.8 s for each use on a line cut by journald at 48 000 characters).
+- Safeguards and edge cases: wide characters, accents in two characters and colors as before; same result as 1.320 on 20 000 random lines, except 2 with a bracketed text cut by the 2000-character limit.
+- Checks: test_app_log_live_long_lines.py (the whole program in a terminal: 17 s before, less than 2 s after); see the pull request for the other tests.
+- Action required: update the suite on each guest, then start app-log-live.py again.
+
 ### 1.320.20261226.214107 - A saturated disk no longer freezes the display
 
 - Title: a saturated disk no longer freezes the display; closed live chat connections in one line.
