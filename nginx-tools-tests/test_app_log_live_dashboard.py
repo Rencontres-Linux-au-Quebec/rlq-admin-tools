@@ -4,6 +4,7 @@ nothing of Odoo on BigBlueButton and YunoHost."""
 ENVIRONNEMENT = "commun"
 import importlib.util
 import os
+import tempfile
 import time
 import unittest
 
@@ -109,6 +110,58 @@ class Dashboard(unittest.TestCase):
         self.assertRegex(lines, r"2026-12-28 07h +- +- +-")
         self.assertNotIn("Odoo", lines)
         self.assertNotIn("SQL", lines)
+
+    def test_to_do_first(self):
+        self.s.live_start = time.time()
+        self.s.load_recommended = lambda: None
+        self.m.pending_updates = lambda: [("MAJ-NGX", "--update pas lancé", "lancer : /x/nginx-hardening.sh --update")]
+        self.m._NEWER.update(at=time.time(), value="9.9")
+        self.page("11.1.1.1", "/.env", "a.example", 404)
+        lines = [ANSI.sub("", x) for x in self.s.health()[1]]
+        text = self.text(lines)
+        self.assertIn("À faire sur ce serveur", T(lines[1]))
+        self.assertIn("MAJ-NGX : lancer : /x/nginx-hardening.sh --update", text)
+        self.assertEqual(text.count("nginx-hardening.sh --update"), 1)                  # the command is written once
+        self.assertIn("-> 9.9) : l'arrêter (Ctrl-C), puis le relancer", text)
+        self.assertIn("touche b : 1 adresse à enquêter ou à bannir", text)
+        self.s.live_start = None                                                       # a period of the past: only the updates
+        self.assertNotIn("relancer", self.text(self.s.health()[1]))
+
+    def test_newer_version(self):
+        with tempfile.TemporaryDirectory(prefix="test-rlq-version-") as folder:
+            path = os.path.join(folder, "p.py")
+            for version, expected in (("1.999.20270101.000000", "1.999"), (self.m.__version__, "")):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(f'#!/usr/bin/env python3\n__version__ = "{version}"\n')
+                self.assertEqual(self.m.newer_version(path), expected)
+            self.assertEqual(self.m.newer_version(os.path.join(folder, "absent.py")), "")
+
+    def test_nothing_twice(self):
+        self.s.probes["/web/database/manager"] = 4
+        self.s.local_tests["/x"] = 2
+        self.page("11.1.1.1", "/boum", "a.example", 500)
+        for page in ("a", "bb", "ccc"):
+            self.s.nginx_errors[("ERROR", REFUSED.replace("GET /", "GET /" + page))] = 2
+        text = self.text(self.s.summary())
+        self.assertEqual(text.count("Sondes de ce serveur"), 1, text)
+        self.assertEqual(text.count("Tests de ce serveur"), 1)
+        self.assertEqual(text.count("Erreurs HTTP 5xx : 1"), 1)
+        self.assertNotIn("Erreurs 5xx (critiques)", text)
+        self.assertIn("(journal d'erreurs) : 6", text)
+        self.assertIn("ERROR ×6", text)
+
+    def test_banned_since_then(self):
+        self.page("11.1.1.1", "/.env", "a.example", 404)
+        self.page("11.1.1.2", "/.env", "b.example", 404)
+        self.s.is_banned = lambda ip: "iptables" if ip == "11.1.1.1" else None          # banned after its requests (52.147.200.219 on yuno, 2026-12-28)
+        line = next(x for x in self.text(self.s.summary()).splitlines() if "par adresse :" in x)
+        self.assertRegex(line, r"11\.1\.1\.1\][^;]*×1 \[bannie depuis\]")
+        self.assertEqual(line.count("[bannie depuis]"), 1)
+
+    def test_406_explained(self):
+        causes = self.m.http_causes()
+        self.assertEqual(causes.key_of(406, "/api/v1/locales/en-US.json"), "406")
+        self.assertTrue(causes.text_of("406", True)[0])                                  # normal: nothing to do
 
 
 if __name__ == "__main__":

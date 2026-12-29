@@ -3820,6 +3820,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.323.20261228.213938 - Dashboard: what to do first, nothing twice
+
+- Title: dashboard: what to do first, nothing twice.
+- Reason: request of 2026-12-28, second part of the changes of 1.322.
+- Changes:
+  - New block "To do on this server" at the top of the health: pending updates with their command, addresses for the b key, and app-log-live.py itself when its file is newer than the version that runs (to_do(), newer_version()).
+  - Written once: 5xx errors, slow requests, probes and tests of this server (health only); one line for the same nginx error, whatever the client and the page.
+  - "[banned since then]" after an address banned after its requests (banned_note()).
+  - Country: an address kept with the country of RDAP is asked again to geoiplookup when it is installed.
+  - The activity line of the levels 2 to 5 counts the real visitors as the detailed line does (visitor_kinds()).
+  - Files: app-log-live.py, lang/app-log-live.fr.po, apps/_http_causes.py, apps/_cache_ip.py, nginx-tools-tests/test_app_log_live_dashboard.py, test_app_log_live.py. No new option.
+- Bugs fixed: symptom: 52.147.200.219, banned by hand on yuno, was shown neither banned nor to ban. Diagnosis: only an address already banned at the time of its request was marked. Fix: banned_note().
+- Safeguards and edge cases: --advise, --since and --no-follow: no restart and no b key in the block; file of the program missing or unreadable: nothing said; a slow request that the health does not list keeps its line.
+- Checks: test_app_log_live_dashboard.py; see the pull request for the other tests.
+- Action required: update the suite on each server, then start app-log-live.py again (from now on, the dashboard says when it is needed).
+
 ### 1.322.20261228.205928 - Clearer dashboard
 
 - Title: clearer dashboard.
@@ -17201,6 +17217,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## apps/_http_causes.py
 
+### 1.1.20261228.213938 - Cause of the 406 answers
+
+- Title: cause of the 406 answers.
+- Reason: request of 2026-12-28: 40 answers 406 on bbb3-30 were counted but not explained.
+- Changes: new key "406" in CAUSES (normal, nothing to configure).
+- Bugs fixed: none.
+- Safeguards and edge cases: every application; a suspicious request is still left out by app-log-live.py.
+- Checks: test_app_log_live_dashboard.py.
+- Action required: none.
+
 ### 1.0.20261224.165106 - Causes of the HTTP errors
 
 - Title: first version.
@@ -17310,6 +17336,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.3.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_cache_ip.py
+
+### 1.6.20261228.213938 - A registry is never the owner, one country for each address
+
+- Title: a registry is never the owner, one country for each address.
+- Reason: request of 2026-12-28: "RIPE Network Coordination Centre" was the owner of 4556 requests on odoo18, and two addresses of the same block were in the Netherlands and in Bulgaria.
+- Changes: PLACEHOLDER_RE: same rule as apps/_reseau.py; pays_source() (new); ecrire_rdap() keeps the country of the local database. Files: apps/_cache_ip.py, nginx-tools-tests/test_cache_ip.py.
+- Bugs fixed: symptom 1: a registry shown as the owner. Diagnosis: apps/_reseau.py 1.6 refuses these answers, but the ones stored before were still read from the cache. Fix: they are erased and asked again. Symptom 2: the country of an address changed. Diagnosis: geoiplookup says where the address is, RDAP where the block is registered, and the last answer replaced the other. Fix: geoiplookup wins.
+- Safeguards and edge cases: without geoiplookup, the country of RDAP, as before: two servers can still differ when only one has geoip-bin.
+- Checks: test_cache_ip.py.
+- Action required: none; geoip-bin on every server for the same countries everywhere.
 
 ### 1.5.20261222.070715 - Placeholder answers of a registry are ignored
 

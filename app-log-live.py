@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.322.20261228.205928"
+__version__ = "1.323.20261228.213938"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1984,6 +1984,9 @@ class People:
         return None, future
 
 
+GEOIP_PRESENT = bool(shutil.which("geoiplookup"))
+
+
 def geoip_country(ip):
     """Country code according to the local database (geoiplookup, geoip-bin package); None if absent or if it does not know the address."""
     code, output = lancer(["geoiplookup", ip], 5)
@@ -2150,6 +2153,8 @@ class Resolver:
                 f = self.pays[ip] = Future()
         if new:
             memorized = self.cache.pays(ip) if self.cache is not None else None
+            if memorized and GEOIP_PRESENT and hasattr(self.cache, "pays_source") and self.cache.pays_source(ip)[1] != "geoip":
+                memorized = None                                  # 1.323: kept from RDAP before geoiplookup was installed: asked again to the local database
             if memorized:                                         # country known from the cache: immediate
                 self.account("country_cache")
                 f.set_result(memorized)
@@ -6922,6 +6927,25 @@ class Stats:
                          + (" · " + TR("replaced: {n} ({reasons})").format(n=recycled, reasons=reasons) if recycled else ""))
         return lines
 
+    def to_do(self):
+        """1.323: the commands to run on this server: pending updates, program updated since its start, addresses to look at."""
+        found = [f"{name} : {command}" for name, _reason, command in pending_updates()]
+        newer = newer_version() if self.live_start else ""
+        if newer:
+            found.append(TR("app-log-live.py was updated since its start ({old} -> {new}): stop it (Ctrl-C) and start it again").format(old=__version__.rsplit(".", 2)[0], new=newer))
+        wait = len(self.to_ban()) if self.live_start else 0
+        if wait:
+            found.append(TR("b key: {n} addresses to investigate or to ban").format(n=wait) if wait > 1 else TR("b key: 1 address to investigate or to ban"))
+        return found
+
+    def banned_note(self, ip):
+        """1.323: " [banned: SOURCE]" for an address already banned when it asked, " [banned since then]" when the ban came after its requests."""
+        if ip in self.banned:
+            return color_code(STYLES["banned"], f" [banned: {self.banned[ip]}]")
+        if self.already_banned(ip) and not self.fail2ban_note(ip):
+            return color_code(STYLES["banned"], " " + TR("[banned since then]"))
+        return ""
+
     # --- health --------------------------------------------------------------------------------------------------------------------------
     def health(self, program_alerts=()):
         """(level, lines): 0 all is well, 1 to look at, 2 problem. One indicator per line (✔ ⚠ ✖); under a failing indicator, the detail to understand (URLs, messages,
@@ -6941,7 +6965,7 @@ class Stats:
         n5 = sum(self.errors[5].values())
         indicator(0, "HTTP 5xx errors: " + (f"{n5}" if n5 else none_fem()), ["URL: " + self.top(self.errors[5], 5)] + self.http_error_detail(5) if n5 else (), (1, 5), n5)
         for name, reason, command in pending_updates():          # 1.316: what the bar shows as UPD-SYS, UPD-NGX, UPD-CFG
-            indicator(1, f"{name}: {reason}", [command], (1, 5), 0)
+            indicator(1, f"{name}: {reason}", (), (1, 5), 0)                    # 1.323: the command is in to_do()
         for level_s, text_s, detail_s in services_health():     # 1.222: the important services, since when a service is stopped
             indicator(level_s, text_s, detail_s, (1, 5), 0)
         sql_line = sql_activity_line() if APP_FLAGS["bbb"] else None      # 1.291
@@ -7127,6 +7151,9 @@ class Stats:
             lines.append(old_outages)
         if worst and self.live_start:                                        # 1.322: "problem" here and "health=100 %" in the status bar, at the same time
             lines.append("  " + color_code(STYLES["debug"], TR("ℹ Health in % of the status bar: only the outages and the slowness since the last report; here: everything since the start")))
+        to_do = self.to_do()                                                  # 1.323: the commands to run, together and first
+        if to_do:
+            lines[:0] = ["  " + color_code(ORANGE, TR("To do on this server:"))] + ["      " + x for x in to_do]
         header = {0: color_code("1;32", "✔ everything is fine"), 1: color_code(ORANGE, "⚠ to look at"), 2: color_code("1;31", "✖ problem")}[worst]
         return worst, [f"Health: {header}"] + lines
 
@@ -7201,6 +7228,17 @@ class Stats:
         ua = self.agents.get(ip)
         return ip in self.robots_ips or bool(ROBOT_NAME_RE.search(self.names.get(ip, ""))) or (ua is not None and bool(ROBOT_UA_RE.search(ua)))
 
+    def visitor_kinds(self):
+        """(robots, hostile, rented, real) addresses that saw pages. 1.322: a visitor that asked for a sensitive file or is banned, or a rented server, is not
+        a real visitor (YunoHost, that nobody uses, showed 47 % of them). A known person, the team and a place always are."""
+        visitors = list(self.pages_per_ip)
+        robots = [ip for ip in visitors if self.is_robot(ip)]
+        robots_set = set(robots)
+        others = [ip for ip in visitors if ip not in robots_set and ip not in self.people and ip not in self.protected_ones]
+        hostile = {ip for ip in others if ip in self.suspect_ips or ip in self.banned or ip in self.all_banned}
+        rented = {ip for ip in others if ip not in hostile and HOSTING_NAME_RE.search(re.sub(r"\s*\[.*$", "", self.names.get(ip) or ""))}
+        return robots, hostile, rented, [ip for ip in visitors if ip not in robots_set and ip not in hostile and ip not in rented]
+
     def visit_lines(self):
         """The lines of visit_levels(), without their level."""
         return [text_line for _, text_line in self.visit_levels()]
@@ -7223,15 +7261,9 @@ class Stats:
             other_ones = sum(pays.values()) - sum(n for _, n in shown_ones)      # 1.94: the countries beyond the 8 most frequent were not counted on the line
             res.append(numbers("  Visitors' countries: " + " · ".join(f"{country_label(k)} {n}" for k, n in shown_ones)
                                + (f" · other countries {other_ones}" if other_ones else "") + (f" · unknown country {unknown_ones}" if unknown_ones else "")))
-        robots = [ip for ip in visitors if self.is_robot(ip)]
+        robots, hostile, rented, real_ones = self.visitor_kinds()
         robot_pages = sum(self.pages_per_ip[ip] for ip in robots)
-        # 1.322: a visitor that asked for a sensitive file or is banned, or a rented server: not a real visitor (YunoHost, that nobody uses, showed 47 %)
-        robots_set = set(robots)
-        others = [ip for ip in visitors if ip not in robots_set and ip not in self.people and ip not in self.protected_ones]
-        hostile = {ip for ip in others if ip in self.suspect_ips or ip in self.banned or ip in self.all_banned}
-        rented = {ip for ip in others if ip not in hostile and HOSTING_NAME_RE.search(re.sub(r"\s*\[.*$", "", self.names.get(ip) or ""))}
         apart = hostile | rented
-        real_ones = [ip for ip in visitors if ip not in robots_set and ip not in apart]
         real, real_pages = len(real_ones), sum(self.pages_per_ip[ip] for ip in real_ones)
         names = Counter(re.sub(r"\s*\[.*$", "", self.names.get(ip, ip)) for ip in robots)
         res.append(numbers(f"  Robots: {len(robots)} address(es) out of {len(visitors)} ({100 * len(robots) / len(visitors):.0f} %) · {robot_pages} pages seen "
@@ -7260,8 +7292,8 @@ class Stats:
         pages, visitors = sum(self.pages.values()), list(self.pages_per_ip)
         if not pages:
             return f"  Activity: {self.requests} requests"
-        robots = sum(1 for ip in visitors if self.is_robot(ip))
-        return numbers(f"  Activity: {self.requests} requests · {pages} pages viewed · {len(visitors)} visitors ({len(visitors) - robots} real, {robots} bots)")
+        robots, _hostile, _rented, real_ones = self.visitor_kinds()                  # 1.323: same count as the "Real visitors" line
+        return numbers(f"  Activity: {self.requests} requests · {pages} pages viewed · {len(visitors)} visitors ({len(real_ones)} real, {len(robots)} bots)")
 
     def summary(self, extras=(), program_alerts=(), heading="Session summary", level=LEVEL_MAX, people=()):
         """Lines of the session summary (or of the period, for Ctrl-T): health, what happened, efficiency of the program (extras).
@@ -7276,7 +7308,7 @@ class Stats:
         res = [color_code(STYLES["title"], TR("──── {heading} ({name} v{version}) : since {start} for {duration} · {lines} lines shown · {requests} requests ────").format(
                             heading=heading, name=os.path.basename(__file__), version=__version__, start=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)),
                             duration=f"{duration_s // 3600:02d}:{duration_s % 3600 // 60:02d}:{duration_s % 60:02d}", lines=self.lines, requests=self.requests))]
-        health = self.health(program_alerts)[1]
+        health = health_lines = self.health(program_alerts)[1]
         if level < 3:                                               # verdict + only what is wrong (the check mark from level 3)
             health = [text_line for text_line in health if not ANSI_RE.sub("", text_line).lstrip().startswith("✔")]
         res.extend(health)
@@ -7306,38 +7338,28 @@ class Stats:
             blocks.append((4, "      " + TR("sent (POST: an e-mail or an account each): {p} · displayed only (GET): {g}").format(
                 p=color_code(STYLES["account"], str(posts)) if posts else "0", g=sum(self.account_ips.values()) - posts)
                 + ("" if not posts else " — " + " ; ".join(f"{self.who_country(ip)} ×{n}" for ip, n in self.account_posts.most_common(5)))))
-            blocks.append((4, "      by address: " + " ; ".join(f"{self.who_country(ip)} " + color_code("1;36", f"×{n}") + (color_code(STYLES["banned"], f" [banned: {self.banned[ip]}]") if ip in self.banned else "")
+            blocks.append((4, "      by address: " + " ; ".join(f"{self.who_country(ip)} " + color_code("1;36", f"×{n}") + self.banned_note(ip)
                                                                for ip, n in self.account_ips.most_common(5))))
         if self.suspect_ips:
             blocks.append((4, color_code(STYLES["suspect"], " Suspicious requests ") + " " + TR("requests: {n} · addresses: {k} — ").format(n=sum(self.suspect_urls.values()), k=len(self.suspect_ips))
                           + self.top(self.suspect_urls)))
-            blocks.append((4, "      by address: " + " ; ".join(f"{self.who_country(ip)} " + color_code("1;36", f"×{n}") + (color_code(STYLES["banned"], f" [banned: {self.banned[ip]}]") if ip in self.banned else "")
+            blocks.append((4, "      by address: " + " ; ".join(f"{self.who_country(ip)} " + color_code("1;36", f"×{n}") + self.banned_note(ip)
                                                                + self.fail2ban_note(ip)
                                                                for ip, n in self.suspect_ips.most_common(5))))
         else:
             blocks.append((9, f"  Suspicious requests: {none_found()}."))
-        if self.local_tests:                                                 # 1.207
-            blocks.append((9, "  " + TR("Tests from this server: {n} local requests answered 4xx (curl, test by hand), not counted as errors — ").format(n=sum(self.local_tests.values())) + self.top(self.local_tests, 3)))
-        if self.probes:
-            blocks.append((9, f"  Probes from this server: {sum(self.probes.values())} local requests (app-health-check.py), not counted as suspicious — {self.top(self.probes, 3)}"))
-        for class_, caption, style in ((5, "5xx errors (critical)", STYLES["url_critical"]), (4, "4xx errors (warnings)", STYLES["url_warning"])):
-            if self.errors[class_]:
-                blocks.append((4, color_code(style, f" {caption} ") + f" {sum(self.errors[class_].values())} — " + self.top(self.errors[class_])))
-                if class_ == 5:
-                    blocks.extend((4, "      " + text_line) for text_line in self.http_error_detail(5))
-            else:
-                blocks.append((9, f"  {caption} : {none_found()}."))
+        # 1.323: the 5xx errors, the probes and the tests of this server are in the health, above: no longer written twice
+        if self.errors[4]:
+            blocks.append((4, color_code(STYLES["url_warning"], " 4xx errors (warnings) ") + f" {sum(self.errors[4].values())} — " + self.top(self.errors[4])))
         blocks.extend(self.http_cause_blocks())                              # 1.319
         if self.not_found and self.list_404:
             blocks.append((1, color_code(STYLES["url_warning"], " Pages not found (404) ") + f" {len(self.not_found)} pages, {sum(self.not_found.values())} responses:"))
             blocks.extend((1, text_line) for text_line in not_found_lines(self.not_found))      # 1.266: complete URLs, alphabetical, one per line
         if self.slowest:
-            if self.slow_requests:
-                more = max(self.slow_requests)
+            more = max(self.slow_requests) if self.slow_requests else None
+            if more and not any(short_url(more[1]) in x for x in health_lines):      # 1.323: only when the health does not list them
                 slowest_at = self.slow_info[self.slow_requests.index(more)][4] if len(self.slow_info) == len(self.slow_requests) else None      # 1.94: its time
                 blocks.append((4, color_code(STYLES["slow_request"], f" Slow requests (≥ {self.slowest:g} s) ") + f" {len(self.slow_requests)} — the slowest: {more[0]:.1f} s {short_url(more[1])} ({self.who(more[2])})" + (f" · {clock_of(slowest_at)}" if slowest_at else "")))
-            else:
-                blocks.append((9, f"  Slow requests (≥ {self.slowest:g} s) : {none_found()}."))
         views = {ip: src for ip, src in self.banned.items()}
         blocks.append((4 if views else 9, "  Banned addresses seen: " + color_code(ORANGE if views else "32", str(len(views))) + (" — " + " ; ".join(f"{self.who_country(ip)} ({src})" for ip, src in list(views.items())[:5]) if views else ".")))
         during = self.banned_during()
@@ -7371,8 +7393,11 @@ class Stats:
         for url, n in self.urls.most_common(10):
             blocks.append((8, "    " + color_code("1;36", f"{n:>6}") + f"  {tint_aliases(short_url(short_path(url), 90), domains=False)}"))
         if self.nginx_errors:                                                       # 1.167: the nginx error log, apart from Odoo
+            grouped = Counter()                                                     # 1.323: one error, whatever the client and the page
+            for (level_e, message), n in self.nginx_errors.items():
+                grouped[(level_e, re.sub(r",? client: .*$", "", message, flags=re.S))] += n
             blocks.append((8, "  " + TR("nginx errors (error log): ") + f"{sum(self.nginx_errors.values())} — "
-                          + " ; ".join(f"{k[0]} ×{v} : {cut_words(k[1], 160)}" for k, v in self.nginx_errors.most_common(3))))
+                          + " ; ".join(f"{k[0]} ×{v} : {cut_words(k[1], 160)}" for k, v in grouped.most_common(3))))
         if self.odoo_errors:
             blocks.append((8, ("  Odoo errors and warnings: " if APP_FLAGS["odoo"] else "  " + TR("Errors and warnings of the application: ")) + f"{sum(self.odoo_errors.values())} — "
                           + " ; ".join(f"{k[0]} {k[1]} ×{v} : {cut_words(k[2], 200)}" for k, v in self.odoo_errors.most_common(5))))
@@ -7733,6 +7758,23 @@ def unit_state(service):
 # ------------------------------------------------------------------------------------------------------------------
 UPDATES_WATCH = {"on": False, "at": 0.0, "value": []}     # 1.316: UPD-SYS, UPD-NGX, UPD-CFG; set on by main()
 UPDATES_TTL = 60                                          # seconds between two looks at the few small files of apps/_updates.py
+
+
+_NEWER = {"at": 0.0, "value": ""}
+
+
+def newer_version(path=None):
+    """1.323: "1.323" when the file of this program on the disk has another version than the one that runs (read at most every UPDATES_TTL seconds), "" otherwise."""
+    if path or time.time() - _NEWER["at"] >= UPDATES_TTL:
+        _NEWER.update(at=time.time(), value="")
+        try:
+            with open(path or os.path.abspath(__file__), encoding="utf-8") as f:
+                m = re.search(r'^__version__ = "([\d.]+)"', f.read(40000), re.M)
+            if m and m.group(1) != __version__:
+                _NEWER["value"] = m.group(1).rsplit(".", 2)[0]
+        except (OSError, UnicodeError):
+            pass
+    return _NEWER["value"]
 
 
 def pending_updates():

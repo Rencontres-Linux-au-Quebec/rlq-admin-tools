@@ -203,6 +203,21 @@ class CacheEtReseau(EnvTest):
         self.assertEqual(self.reseau("--raw", cache=False)[0], 0)                          # NGINX_TOOLS_IP_CACHE=off: disabled
         self.assertEqual(self.appels(), 5)
 
+    def test_registry_and_country_of_the_local_database(self):
+        """1.6: a registry stored as the owner is asked again; RDAP never replaces the country of geoiplookup."""
+        c = module().Cache(self.cache)
+        owner = {"organisation": "RIPE Network Coordination Centre", "reseau": "NET-X", "pays": "NL"}
+        c.ecrire_rdap("192.0.2.10", owner)
+        self.assertIsNone(c.rdap("192.0.2.10"))
+        c.ecrire_pays("192.0.2.11", "BG", "geoip")
+        c.ecrire_rdap("192.0.2.11", dict(owner, organisation="TechTies Inc."))
+        self.assertEqual(c.pays_source("192.0.2.11"), ("BG", "geoip"))
+        self.assertEqual(c.rdap("192.0.2.11")["organisation"], "TechTies Inc.")
+        c.ecrire_rdap("192.0.2.12", dict(owner, organisation="TechTies Inc."))
+        self.assertEqual(c.pays_source("192.0.2.12"), ("NL", "rdap"))
+        c.ecrire_pays("192.0.2.12", "BG", "geoip")
+        self.assertEqual(c.pays("192.0.2.12"), "BG")
+
     def test_old_placeholder_is_asked_again(self):
         """2026-12-22: the placeholder of RIPE, stored before _reseau.py 1.6, is not served any more."""
         c = module().Cache(self.cache)

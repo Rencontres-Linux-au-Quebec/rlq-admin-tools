@@ -19,7 +19,7 @@ Reference: 41 answers 401 on /rlq/session/check of odoo18 on 2026-12-22 and 23, 
 check of nginx-link-page.sh run every hour by web-monitor.py, 5 (HTTP/1.0) from nginx for a visitor who opened a link reserved to the members."""
 import re
 
-__version__ = "1.0.20261224.165106"
+__version__ = "1.1.20261228.213938"
 
 SESSION_RE = re.compile(r"^/rlq/session/check(?:\?|$)")
 # same rule as $limit_key_facets of nginx/conf.d/odoo-global.conf: two tags or more
@@ -108,6 +108,10 @@ CAUSES = {
             ("la page existe, mais pas pour cette méthode : robot, ou programme qui appelle la mauvaise adresse",
              "the page exists, but not for this method: robot, or program that calls the wrong address"),
             ("si c'est un de nos programmes : corriger l'adresse appelée ; sinon, rien", "if it is one of our programs: correct the address called; otherwise, nothing")),
+    "406": (True, ("normal : format que l'application n'a pas", "normal: format that the application does not have"),
+            ("la page existe, mais pas dans le format demandé : robot qui demande du XML, ou fichier de langue régional (en-US.json) que BigBlueButton n'a pas ; le navigateur prend alors la langue générale",
+             "the page exists, but not in the format asked: robot that asks for XML, or regional language file (en-US.json) that BigBlueButton does not have; the browser then takes the general language"),
+            NOTHING),
     "413": (False, ("fichier trop gros pour nginx", "file too big for nginx"),
             ("le fichier envoyé dépasse client_max_body_size", "the file sent is bigger than client_max_body_size"),
             ("augmenter client_max_body_size du site dans nginx, puis nginx -t et systemctl reload nginx",
