@@ -52,7 +52,10 @@ To remove an orphan table you no longer need: `--export-drop-table NAME` exports
 odoo-sql-maint.sh --run connection-test,vapid-status            # several queries, in order
 odoo-sql-maint.sh --run backup-crons-disable --dry-run          # simulation: everything is rolled back
 odoo-sql-maint.sh --run push-purge --yes                        # destructive: confirmation given in advance
+odoo-sql-maint.sh --run xss-persistence --since "2026-11-26" --until "2026-11-29"
 ```
+
+With `--since` (and `--until`), `xss-persistence` shows **every** row created or modified in the period, without the limit of 200 rows. For each view, it gives the module it comes from and the excerpt of the script it holds (`VIEW_SCRIPT`). The views with a script that come from no module are listed whatever their date.
 
 ## Configuration
 

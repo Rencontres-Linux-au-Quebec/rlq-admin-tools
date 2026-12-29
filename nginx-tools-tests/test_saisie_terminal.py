@@ -5,13 +5,16 @@ Statique : toutes les lectures interactives des programmes Bash appellent tty_li
 (apps/_i18n.py) ou par leur propre lecteur en mode ligne (apps/_menu.py). Aucun programme n'est lancé ici.
 """
 ENVIRONNEMENT = "commun"   # tous les serveurs (Odoo et BigBlueButton)
+import glob
 import os
 import re
 import unittest
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-PROGRAMMES_BASH = ["nginx-hardening.sh", "nginx-log-audit.sh", "odoo-update-module.sh", "admin-menu.sh", "apps/_menu.sh"]
+# 2026-12-29: every Bash program of the repository, found on disk. A list kept by hand had missed seven of them (collect-all-advise.sh showed "n^H^H^H").
+PROGRAMMES_BASH = sorted(os.path.relpath(f, RACINE) for motif in ("*.sh", "apps/*.sh", "nginx-tools-tests/run-all.sh") for f in glob.glob(os.path.join(RACINE, motif)))
+PROGRAMMES_PYTHON = sorted(os.path.relpath(f, RACINE) for motif in ("*.py", "apps/*.py") for f in glob.glob(os.path.join(RACINE, motif)))
 # lecture interactive : read avec -p (invite) ou -e (readline) ; -s (mot de passe, écho coupé volontairement) exclu
 LECTURE = re.compile(r"\bread (?=(?:-[a-z]+ )*-[ep]\b)")
 
@@ -35,6 +38,8 @@ class LecturesBashPreparees(unittest.TestCase):
     def test_tty_ligne_definie_partout(self):
         """Chaque programme a tty_ligne : par apps/_i18n.sh, ou par un repli défini après le chargement."""
         for prog in PROGRAMMES_BASH:
+            if "tty_ligne;" not in lire(prog):
+                continue
             with self.subTest(programme=prog):
                 texte = lire(prog)
                 self.assertTrue("tty_ligne() {" in texte or "_i18n.sh" in texte, prog)
@@ -44,6 +49,48 @@ class LecturesBashPreparees(unittest.TestCase):
     def test_tty_ligne_active_echo_et_effacement(self):
         texte = lire("apps/_i18n.sh")
         self.assertRegex(texte, r"tty_ligne\(\) \{\n\s+\[\[ -t 0 \]\] \|\| return 0\n\s+stty icanon echo echoe icrnl")
+
+
+class AucunProgrammeOublie(unittest.TestCase):
+    """2026-12-29: the checks above cover the programs that exist, not a list: a new program with an unprotected question makes the tests fail."""
+
+    def test_programmes_trouves(self):
+        for prog in ("collect-all-advise.sh", "collect-daily-to-send.sh", "nginx-link-page.sh", "odoo-sql-maint.sh", "rlq.sh", "system-hardening.sh", "yunohost-check.sh"):
+            self.assertIn(prog, PROGRAMMES_BASH)
+        self.assertIn("pve-security-audit.py", PROGRAMMES_PYTHON)
+
+    def test_lecture_du_terminal_toujours_par_readline(self):
+        """read ... </dev/tty without -p nor -e is a question too. Exceptions: one key at a time (-n1, editor of apps/_i18n.sh)."""
+        for prog in PROGRAMMES_BASH:
+            for n, ligne in enumerate(lire(prog).split("\n"), 1):
+                if ligne.strip().startswith("#") or not re.search(r"\bread (?:-\S+ )*[^|;]*;? ?\}? ?< ?/dev/tty", ligne) or " -n1 " in ligne:
+                    continue
+                with self.subTest(programme=prog, ligne=n):
+                    self.assertRegex(ligne, r"tty_ligne; (?:IFS= )?read -e ", ligne.strip()[:120])
+
+    def test_mots_de_passe_sans_caractere_d_effacement(self):
+        """read -s has no line editor: ^H stayed, invisible, in the password. Its value goes through appliquer_effacements on the next line."""
+        for prog in PROGRAMMES_BASH:
+            lignes = lire(prog).split("\n")
+            for n, ligne in enumerate(lignes):
+                if ligne.strip().startswith("#") or not re.search(r"\bread (?:-[a-z]+ )*-s\b", ligne) or " -n1 " in ligne:
+                    continue
+                with self.subTest(programme=prog, ligne=n + 1):
+                    self.assertIn("appliquer_effacements", lignes[n + 1])
+
+    def test_questions_python_par_saisie(self):
+        """input() only where it is the one of apps/_i18n.py (I18N.input, saisie), and a password only through appliquer_effacements."""
+        for prog in PROGRAMMES_PYTHON:
+            if prog in ("apps/_i18n.py", "apps/_menu.py"):
+                continue                                                    # the editor itself, and its fallback
+            texte = lire(prog)
+            code = "\n".join(ligne for ligne in texte.split("\n") if not ligne.strip().startswith("#"))
+            if re.search(r"(?<![\w.])input\(", re.sub(r"def input\(", "", code)):
+                with self.subTest(programme=prog):
+                    self.assertTrue("print, input = I18N.print, I18N.input" in code or "return _saisie_ligne(" in code, "input() without the line editor")
+            for appel in re.findall(r".*getpass\.getpass\(.*", code):
+                with self.subTest(programme=prog, appel=appel.strip()):
+                    self.assertIn("appliquer_effacements(", appel)
 
 
 class SaisiePython(unittest.TestCase):
@@ -129,6 +176,28 @@ class RetourArriereDansUnTerminal(unittest.TestCase):
         for touches, attendu in ((b"3\x08\x084\r", "4"), (b"35\x7f4\r", "34"), (b"ab\x1b[Dc\r", "abc"), (b"xyz\x15ok\r", "ok")):
             with self.subTest(touches=touches):
                 self.verifier(self.lancer(["python3", "-c", code], touches), attendu)
+
+    def test_question_de_collect_all_advise(self):
+        """2026-12-29: "Installer ces mises à jour de sécurité ... [o/N] n^H^H^H": the real lines of the program, in a terminal where stty erase is ^?."""
+        lignes = [ligne.strip() for ligne in lire("collect-all-advise.sh").split("\n") if "Install these security updates on" in ligne and "read" in ligne]
+        self.assertEqual(len(lignes), 1)
+        script = "stty erase '^?'; . apps/_i18n.sh; t() { printf '%s' \"$2\"; }; nom=vm; " + lignes[0] + '; echo "VAL=[$rep]"'
+        for touches, attendu in ((b"n\x08y\r", "y"), (b"n\x7fy\r", "y"), (b"no\x08\x08\x08\r", "")):
+            with self.subTest(touches=touches):
+                self.verifier(self.lancer(["bash", "-c", script], touches), attendu)
+
+    def test_question_de_collect_daily_to_send(self):
+        script = ("stty erase '^?'; . apps/_i18n.sh; t() { printf '%s' \"$2\"; }; eval \"$(sed -n '/^demander() {/,/^}/p' collect-daily-to-send.sh)\"; "
+                  'demander "Folder ?" /srv; echo "VAL=[$REPONSE]"')
+        self.verifier(self.lancer(["bash", "-c", script], b"/tnp\x08\x08mp\r"), "/tmp")
+
+    def test_question_de_yunohost_check(self):
+        """Ctrl+C question: the answer decides (exit 130 for yes), the erase keys work."""
+        script = ("stty erase '^?'; . apps/_i18n.sh; t() { printf '%s' \"$2\"; }; eval \"$(sed -n '/^interruption() {/,/^}/p' yunohost-check.sh)\"; "
+                  '( interruption ); echo "VAL=[$?]"')
+        for touches, attendu in ((b"n\x08y\r", "130"), (b"y\x7fn\r", "0")):
+            with self.subTest(touches=touches):
+                self.verifier(self.lancer(["bash", "-c", script], touches), attendu)
 
     def test_question_de_odoo_update_module(self):
         script = ("stty erase '^?'; . apps/_i18n.sh; eval \"$(sed -n '/^question_reponse() {/,/^}/p' odoo-update-module.sh)\"; "

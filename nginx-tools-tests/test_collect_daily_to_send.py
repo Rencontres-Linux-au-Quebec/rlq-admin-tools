@@ -109,6 +109,14 @@ class CollectDailyToSend(EnvTest):
         self.assertEqual(code, 0, out)
         self.assertRegex(self.dernier()[1]["status.txt"].decode(), r"\[OK\] .*glances-events\.service +running")
 
+    def test_zfs_settings(self):
+        """1.17: sync and atime of every dataset, with the place where they are set."""
+        os.chmod(self.write("bin/zfs", '#!/bin/bash\necho "ZFS $*"\n'), 0o755)
+        self.env["PATH"] = self.path("bin") + ":" + self.env.get("PATH", os.environ["PATH"])
+        code, out = self.lancer("--days", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn(b"ZFS get -t filesystem,volume -o name,property,value,source sync,atime", self.dernier()[1]["host/storage.txt"])
+
     def test_changes_without_the_bans_and_the_counters(self):
         self.assertEqual(self.lancer()[0], 0)
         self.assertEqual(self.lancer()[0], 0)

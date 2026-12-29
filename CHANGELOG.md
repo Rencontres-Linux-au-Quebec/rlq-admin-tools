@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.208.20261229.113259 - The erase key works in every question of every program
+
+- Title: The erase key works in every question of every program.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: collect-all-advise.sh 1.63, collect-daily-to-send.sh 1.18, nginx-link-page.sh 1.75, odoo-sql-maint.sh 1.16, rlq.sh 1.25, system-hardening.sh 1.37, yunohost-check.sh 0.8, pve-security-audit.py 1.67; nginx-tools-tests/test_saisie_terminal.py.
+- Bugs fixed: see each program. Why it came back: the test read a list of five programs kept by hand, and these programs were not in it. It now reads every *.sh and *.py of the repository and of apps/.
+- Safeguards and edge cases: a question read without the line editor, a password without appliquer_effacements or an input() outside apps/_i18n.py makes the tests fail, for a new program too.
+- Checks performed: the new tests fail on the previous version of the programs and pass on this one. The complete run-all.sh was not run.
+- Action required: update the suite on the host and in the guests.
+
 ### 1.207.20261229.102401 - No copy of a configuration that does not change
 
 - Title: No copy of a configuration that does not change.
@@ -568,6 +578,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.25.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: "Press Enter to return to the menu": same reading; apps/_i18n.sh of the repository is loaded.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
 ### 1.24.20261229.102401 - --config-merge says which configurations were already up to date
 
 - Title: --config-merge says which configurations were already up to date.
@@ -814,6 +834,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: after this change is merged and /opt/rlq-admin-tools is updated (rlq_fetch or host-perf-audit.py --repo-init), run once as root: /opt/rlq-admin-tools/rlq.sh install. Then a new login shell has rlq_fetch. sudo does not keep the aliases or the PATH of the user.
 
 ## pve-security-audit.py
+
+### 1.67.20261229.113107 - The erase key works in the passwords
+
+- Title: The erase key works in the passwords.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: new function ask_password(): the password of the HTML report goes through appliquer_effacements.
+- Bugs fixed: symptom: a password corrected with ^H was refused or saved with an invisible character. Diagnosis: without echo there is no line editor. Fix: the erase characters are applied.
+- Safeguards and edge cases: the strength and the comparison are checked after the correction.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.66.20261227.225932 - Real version of BigBlueButton
 
@@ -2286,6 +2316,26 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.17.20261229.123758 - Traces of an attack in a chosen period, without the limit of 200 rows
+
+- Title: Traces of an attack in a chosen period, without the limit of 200 rows.
+- Reason for the request: request of 2026-12-29, after the check of the SQL injection waves of October to December: show every view created or modified in the period asked for.
+- Changes: options --since DATE and --until DATE, set_period() (new): xss-persistence lists every row of the period; accounts from 90 days before it; views with their module and the excerpt of their script (VIEW_SCRIPT). Files: odoo-sql-maint.sh, doc/fr, doc/en, completions, nginx-tools-tests/test_odoo_sql_maint.py.
+- Bugs fixed: symptom: on odoo18 the 200 views listed were all modified since 2026-12-22, so no older change could be seen. Diagnosis: LIMIT 200 on the date of modification, and an update of Odoo rewrites hundreds of views; moreover only the name of a view was shown, never the script it holds. Fix: see the changes.
+- Safeguards and edge cases: read-only queries. The dates are read and written again by date(1): nothing typed reaches the SQL. A view modified again after the period no longer has its first date: the views with a script that come from no module are listed whatever their date. Without --since, the query does not change.
+- Checks performed: 2 new tests on a real PostgreSQL 16 (throwaway cluster); test_odoo_sql_maint, test_completions, test_conventions, test_docs; ShellCheck 0.11.0. Not run on a real Odoo database.
+- Action required: update the suite in the Odoo guests.
+
+### 1.16.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: the four questions (confirmation, table to delete, choice and confirmation of the database) are read by readline; apps/_i18n.sh is loaded.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
 ### 1.15.20261222.200226 - Runs without the HOME variable (systemd timer)
 
 - Title: Runs without the HOME variable (systemd timer).
@@ -3043,6 +3093,46 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.66.20261229.123758 - The check of an attack window reads every view of Odoo
+
+- Title: The check of an attack window reads every view of Odoo.
+- Reason for the request: request of 2026-12-29: the verdicts of October to December did not cover the views, hidden by a limit of 200 rows.
+- Changes: collecter_preuves_sqli(): with --sqli-from or --sqli-to, the window goes to odoo-sql-maint.sh (--since, --until). PY_SQLI: the views are counted apart; the verdict line has vues=, vues_script= (numbers of the views of the window that hold a script) and vues_script_autres= (views with a script, from no module, of another date). Files: collect-all-advise.sh, doc/fr, doc/en, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: a script put in a view was not seen. Diagnosis: only the name of the view was read, and only for the last 200 views. Fix: see the changes. Criterion 1 (b) (new accounts) is now computed for a window older than 90 days too.
+- Safeguards and edge cases: a view with a script is named for a person to read, never counted as a proof: webmasters write scripts too. An odoo-sql-maint.sh older than 1.17 in the guest: the check goes on as before, with a warning, and the three values are "-". The daily collection does not change.
+- Checks performed: 1 new test; test_collect_all_advise, test_odoo_sql_maint, test_conventions, test_docs, test_i18n; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: update the suite in the Odoo guests, then run the checks of the attack windows again.
+
+### 1.65.20261229.122310 - The attack window is in the name of the archives
+
+- Title: The attack window is in the name of the archives.
+- Reason for the request: request of 2026-12-29: three collections made with --sqli-from and --sqli-to had the names -2 and -3; the period collected must be seen in the name.
+- Changes: periode_sqli() and suffixe_sqli() (new), archiver(), collecter_preuves_sqli(): with --sqli-from or --sqli-to, collect-all-advise.HOST.DATE.SQLI_2026-10-21_00-00-00__2026-10-30_00-00-00.tar.xz, and the same for *.sqli-evidence.tar.xz. Each line of the verdict file ends with fenetre=WINDOW. Files: collect-all-advise.sh, doc/fr, doc/en, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: several lines of the same day in the verdict file could not be told apart. Diagnosis: the window was only in the root-only evidence. Fix: see the changes.
+- Safeguards and edge cases: the hours are written 00-00-00, not 00:00:00: tar reads a name with a colon as a file on a remote host, and Windows refuses it. Without these options, or with --no-sqli-evidence, the names do not change (collect-daily-to-send.sh looks for them). A window of the configuration file (SQLI_FROM, SQLI_TO) is in the verdict lines only.
+- Checks performed: 1 new test; test_collect_all_advise, test_collect_daily_to_send, test_conventions, test_docs, test_i18n; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none.
+
+### 1.64.20261229.115649 - The guests behind are listed with their command, nothing is copied
+
+- Title: The guests behind are listed with their command, nothing is copied.
+- Reason for the request: request of 2026-12-29: update the servers one by one with git, to make sure that everything works in development before production.
+- Changes: avis_mise_a_jour() and est_dev() (new), verifier_suite(): the question "update the suite in these guests" is replaced by a list, "sudo /opt/rlq-admin-tools/rlq.sh --fetch" for each guest that is behind, development first, and the commit of the host to compare. SYNC=notice is the new default. Files: collect-all-advise.sh, doc/fr, doc/en, completions, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: a guest newer than the host was treated as behind, and the copy would have put an older suite in it. Diagnosis: only "older" was tested. Fix: it is shown as newer, with the advice to update the host first, and --sync leaves it alone.
+- Safeguards and edge cases: SYNC=ask of an existing configuration means notice. --sync and SYNC=yes still copy, on explicit request only. Development is recognized by the name (dev, test or staging as a whole word); without such a name, the order is the one of Proxmox. No commit line when the folder is not a git clone.
+- Checks performed: 2 new tests, 2 changed; test_collect_all_advise, test_conventions, test_docs, test_i18n, test_completions, test_saisie_terminal and the tests of the configuration; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none (SYNC=yes in /etc/default/collect-all-advise.conf still copies: set notice to stop it).
+
+### 1.63.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: the three questions (first configuration, update of the suite, security updates) are read by readline after tty_ligne (apps/_i18n.sh).
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.62.20261227.110756 - SSH keys of every account
 
@@ -7411,6 +7501,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.18.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: demander() (questions of --setup): same reading.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
+### 1.17.20261229.113042 - ZFS settings sync and atime in storage.txt
+
+- Title: ZFS settings sync and atime in storage.txt.
+- Reason for the request: request of 2026-12-29: the daily analysis could not tell whether sync=disabled and atime=off are in effect, nor on which dataset they are set.
+- Changes: host/storage.txt: "zfs get sync,atime" of every filesystem and volume, with the source (local, inherited, default). Files: collect-daily-to-send.sh, nginx-tools-tests/test_collect_daily_to_send.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: read only, 60 seconds at most; nothing is written on a host without ZFS.
+- Checks performed: test_collect_daily_to_send, test_conventions; ShellCheck 0.11.0.
+- Action required: none (the next daily file has it once the suite is updated on the host).
+
 ### 1.16.20261229.102401 - --setup: no copy when the answers change nothing
 
 - Title: --setup: no copy when the answers change nothing.
@@ -7653,6 +7763,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: in each server: update the suite, app-log-live.py --install-service (or restart the service); on the host: pve-watch.py --install-timer.
 
 ## pve-watch.py
+
+### 1.12.20261229.122310 - The suite is updated with git, one guest at a time
+
+- Title: The suite is updated with git, one guest at a time.
+- Reason for the request: request of 2026-12-29: update the servers one by one with git, to make sure that everything works in development before production.
+- Changes: suite_command() (new), check_guest(): for a guest whose suite is not the one of the host, the command shown is rlq.sh --fetch in this guest (pct exec or qm guest exec) instead of host-perf-audit.py --guest-sync. Files: pve-watch.py, nginx-tools-tests/test_pve_watch.py.
+- Bugs fixed: symptom: the command advised for a guest newer than the host would have put an older suite in it. Diagnosis: only the difference was tested. Fix: the command updates the host.
+- Safeguards and edge cases: the command is only shown, never run. rlq.sh --fetch refuses when the folder has local changes or is not a git clone. A virtual machine has 120 seconds instead of 30.
+- Checks performed: 1 new test; test_pve_watch, test_conventions, test_i18n. Not run on a real host.
+- Action required: none.
 
 ### 1.11.20261226.183530 - Memory without the cache
 
@@ -11134,6 +11254,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## yunohost-check.sh
 
+### 0.8.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: interruption(): the answer to the Ctrl+C question is read by lire_ligne_editee (apps/_i18n.sh).
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes. The question itself was sent to /dev/null: it is displayed now.
+- Safeguards and edge cases: without apps/_i18n.sh, Ctrl+C stops the tests at once; without a terminal the tests go on, as before.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
 ### 0.7.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -13225,6 +13355,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.75.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: "Installer ces pages ?" is read by readline; the two passwords of an access group go through appliquer_effacements.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes. Same cause in the passwords, where ^H stayed invisible.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.74.20261228.231628 - Old configuration kept in /etc/default/old-cfg
 
@@ -16549,6 +16689,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.37.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: the questions of the IPv6 change, of the firewall (fw_confirm) and of the services (services_ask) are read by readline.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.36.20261227.110756 - SSH keys of every account
 

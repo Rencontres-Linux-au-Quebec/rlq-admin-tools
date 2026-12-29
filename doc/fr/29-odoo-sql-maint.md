@@ -52,7 +52,10 @@ Pour une table orpheline que vous voulez retirer : `--export-drop-table NOM` l'e
 odoo-sql-maint.sh --run connection-test,vapid-status            # plusieurs requêtes, dans l'ordre
 odoo-sql-maint.sh --run backup-crons-disable --dry-run          # simulation : tout est annulé
 odoo-sql-maint.sh --run push-purge --yes                        # destructive : confirmation donnée d'avance
+odoo-sql-maint.sh --run xss-persistence --since "2026-11-26" --until "2026-11-29"
 ```
+
+Avec `--since` (et `--until`), `xss-persistence` montre **toutes** les lignes créées ou modifiées pendant la période, sans la limite de 200 lignes. Pour chaque vue, elle donne le module d'origine et l'extrait du script qu'elle contient (`VIEW_SCRIPT`). Les vues avec un script qui ne viennent d'aucun module sont listées quelle que soit leur date.
 
 ## Configuration
 

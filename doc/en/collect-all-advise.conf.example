@@ -81,8 +81,8 @@
 #SQLI_TO=
 # SSH account of the virtual machines (needs sudo without a password)
 #SSH_USER=root
-# ask, yes or no (--sync / --no-sync): update the suite in the guests that are behind
-#SYNC=ask
+# notice: show the command to run in each guest that is behind, copy nothing (ask: the same); yes (--sync): copy the suite to them; no (--no-sync): no check
+#SYNC=notice
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #THEME=0
 # Daily timer (yes or no) and its time

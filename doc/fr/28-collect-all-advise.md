@@ -3,9 +3,9 @@
 Rassemble, sur une journée (ou plus), les rapports des programmes de nginx-tools et les journaux utiles des machines de l'équipe : serveurs Odoo, BigBlueButton et YunoHost (les invités Proxmox dont le nom correspond à `--name`), et, avec `--lxc-logs`, les journaux des conteneurs LXC en marche. Le résultat est un dossier de rapports, et une archive optionnelle.
 
 - **Anonymisé par défaut** : adresses IP, courriels et noms sont remplacés par des pseudonymes. `--no-anonymize` garde les vraies valeurs ; à réserver à un usage interne.
-- **Enquête sur les injections SQL** : les preuves d'injection SQL dans chaque conteneur Odoo en marche sont collectées par défaut (`--no-sqli-evidence` pour les omettre).
+- **Enquête sur les injections SQL** : les preuves d'injection SQL dans chaque conteneur Odoo en marche sont collectées par défaut (`--no-sqli-evidence` pour les omettre). Avec `--sqli-from` ou `--sqli-to`, la période est écrite dans le nom des archives (`collect-all-advise.HOTE.AAAA-MM-JJ.SQLI_2026-10-21_00-00-00__2026-10-30_00-00-00.tar.xz`) ; chaque ligne de verdict porte aussi sa période (`fenetre=`).
 - **Rapport des attaques** : dans chaque invité, `attack-daily-report.py --advise` sur `ATTACK_DAYS` jours (30 par défaut) donne les attaques de chaque jour et des recommandations, dans `attack-advise-STAMP.md` (passé par le filtre d'anonymisation de l'invité avec `--anonymize`). Un invité sans ce programme, ou dont la version n'a pas `--advise`, est signalé sans faire échouer la collecte : mettez la suite à jour (`--sync`). `--no-attack-report` pour l'omettre.
-- **Mises à jour de sécurité** : vérifiées par défaut (`--no-security` pour les omettre). `--sync` ou l'invite met à jour la suite dans les invités en retard.
+- **Mises à jour de sécurité** : vérifiées par défaut (`--no-security` pour les omettre). Les invités dont la suite est en retard sont listés avec la commande à lancer dans chacun (`rlq.sh --fetch`), le développement en premier : rien n'est copié. `--sync` y copie la suite de l'hôte.
 - **Planification** : `--install-timer` installe un service et un minuteur systemd quotidiens (root) ; `--uninstall-timer` les retire.
 
 > **Droits** : la collecte demande root (les journaux et les conteneurs). Pour les VM, `--ssh-user` nomme le compte qui a sudo sans mot de passe.
@@ -58,6 +58,7 @@ Limites :
 - Les critères 1 (b) et 2 ne voient que les attaques dont au moins une requête correspond à `SQLI_MOTIF`. Une attaque qui y échappe n'est vue que par le critère 1 (a).
 - Les journaux nginx n'ont ni le contenu des réponses ni leur durée : une injection aveugle (`pg_sleep`) ou une extraction qui ne change pas la taille de la page ne laisse pas de preuve dans ces journaux. Un 200 compté reste un soupçon à vérifier dans `nginx-injections.txt`.
 - Une fenêtre longue (`--days 120`) mélange des mois de journaux : préférez une fenêtre de quelques jours autour de l'attaque (`--sqli-from`, `--sqli-to`).
+- Avec `--sqli-from` ou `--sqli-to`, la période est transmise à `odoo-sql-maint.sh` (1.17 ou plus récent dans le conteneur) : toutes les vues de la période sont lues, sans la limite de 200. Le verdict ajoute, sans les compter dans un critère, `vues=` (vues créées ou modifiées pendant la période), `vues_script=` (numéros de celles qui contiennent un script, à lire) et `vues_script_autres=` (vues avec un script, venues d'aucun module, modifiées à un autre moment). `-` : non vérifié.
 
 ## Journaux des machines virtuelles et état du système
 
@@ -147,7 +148,7 @@ Options (triées par ordre alphabétique) :
   --no-security                pas de vérification des mises à jour de sécurité
   --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte
   --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo
-  --no-sync                    ne propose pas de mettre à jour la suite dans les invités
+  --no-sync                    ne vérifie pas si la suite est en retard dans les invités
   --no-vm-logs                 pas de copie des journaux des machines virtuelles
   --offsite-copy               copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync)
   --offsite-setup              crée la clé de la copie, dit quoi faire sur l'autre hôte, teste la connexion, puis quitte
@@ -158,7 +159,7 @@ Options (triées par ordre alphabétique) :
   --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days)
   --sqli-to DATE               fin de la fenêtre d'attaque, heure locale (défaut : maintenant)
   --ssh-user USER              compte des VM (sudo sans mot de passe)
-  --sync                       met à jour sans question la suite dans les invités en retard
+  --sync                       copie la suite dans les invités en retard, sans question (défaut : affiche seulement les commandes)
   --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)
   --uninstall-timer               supprime le minuteur systemd (root)
   -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités

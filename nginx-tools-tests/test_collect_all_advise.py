@@ -656,6 +656,55 @@ class CollectAllAdvise(unittest.TestCase):
         self.assertTrue(all(" REEL " in v for v in verdicts), verdicts)
         self.assertTrue(all("requetes=2 critere1=1 critere2=2 critere3=2" in v for v in verdicts), verdicts)
 
+    def test_periode_sqli_dans_le_nom_des_archives(self):
+        """1.65: --sqli-from / --sqli-to: the window is in the name of both archives (no colon) and in each verdict line; without them the names do not change."""
+        config = self._preuves_sqli(["no row"], [], [])
+        periode = "2026-10-21_00-00-00__2026-10-30_12-30-00"
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--sqli-from", "2026-10-21", "--sqli-to=2026-10-30 12:30:00", "--dest", self.dest, config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        racine = os.path.join(self.d, "var-default", "collect-all-advise")
+        rapports = [n for n in os.listdir(self.dest) if n.endswith(".tar.xz")]
+        preuves = [n for n in os.listdir(racine) if n.endswith(".sqli-evidence.tar.xz")]
+        self.assertEqual((len(rapports), len(preuves)), (1, 1), (rapports, preuves))
+        self.assertRegex(rapports[0], r"^collect-all-advise\..+\.\d{4}-\d\d-\d\d\.SQLI_%s\.tar\.xz$" % periode)
+        self.assertRegex(preuves[0], r"\.\d{4}-\d\d-\d\d\.SQLI_%s\.sqli-evidence\.tar\.xz$" % periode)
+        with open(glob.glob(os.path.join(racine, "*.sqli-verdict.txt"))[0], encoding="utf-8") as f:
+            self.assertTrue(all(ligne.rstrip().endswith("fenetre=" + periode) for ligne in f))
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--dest", self.dest, config=config)
+        self.assertEqual(len([n for n in os.listdir(self.dest) if re.search(r"\.\d{4}-\d\d-\d\d\.tar\.xz$", n)]), 1, os.listdir(self.dest))
+        r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-sqli-evidence", "--sqli-from", "2026-10-21", "--dest", self.dest, config=config)
+        self.assertEqual(len([n for n in os.listdir(self.dest) if "SQLI_" in n]), 1, os.listdir(self.dest))      # no SQL evidence: no window in the name
+
+    def test_periode_transmise_a_odoo_sql_maint(self):
+        """1.66: --sqli-from: the window goes to odoo-sql-maint.sh --since; the views with a script are named, not counted in the verdict; an older one: told."""
+        config = self._preuves_sqli(["=== xss-persistence (2/3) ===",
+                                     " VIEW        | 10 | 2025-01-01 00:00:00 | 2026-10-22 10:00:00 | propre | m | qweb | t |  | ",
+                                     " VIEW_SCRIPT | 11 | 2025-01-01 00:00:00 | 2026-10-23 10:00:00 | page | m | qweb | t |  | <script src=x></script>",
+                                     " VIEW_SCRIPT | 12 | 2025-01-01 00:00:00 | 2026-12-28 10:00:00 | autre | m | qweb | t |  | <script>2026-10-24 00:00:00</script>"], [], [])
+        maint = os.path.join(self.d, "odoo-sql-maint.sh")
+        with open(maint, encoding="utf-8") as f:
+            ancien = f.read()
+        options = ("--days", "1", "--no-security", "--no-sync", "--no-archive", "--sqli-from", "2026-10-21", "--sqli-to", "2026-10-30")
+
+        def verdict():
+            with open(glob.glob(os.path.join(self.d, "var-default", "collect-all-advise", "*.sqli-verdict.txt"))[0], encoding="utf-8") as f:
+                return f.read().splitlines()[-1]
+        r = self.lancer(*options, config=config)                                        # no --since in its help: the older version
+        self.assertIn("odoo-sql-maint.sh est trop ancien", r.stdout)
+        self.assertIn("vues=- vues_script=- vues_script_autres=- fenetre=", verdict())
+        with open(maint, "w", encoding="utf-8") as f:
+            f.write(ancien.replace("#!/bin/bash\n", '#!/bin/bash\nif [[ "$1" == --help ]]; then echo "  --since DATE  x"; exit 0; fi\necho "$*" >> %s/maint.log\n' % self.d, 1))
+        r = self.lancer(*options, config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        debut, fin = (int(datetime.datetime.strptime(j, "%Y-%m-%d").timestamp()) for j in ("2026-10-21", "2026-10-30"))
+        with open(os.path.join(self.d, "maint.log"), encoding="utf-8") as f:
+            self.assertIn("--since @%d --until @%d --run xss-content" % (debut, fin), f.read())
+        self.assertIn(" AUCUN ", verdict())
+        self.assertIn("critere1=0", verdict())
+        self.assertIn("vues=2 vues_script=11 vues_script_autres=12 fenetre=", verdict())
+        self.assertIn("vues à lire", r.stdout)
+        self.assertNotIn("critère 1 (b) non calculé", r.stdout)
+
     def test_preuves_sqli_aucune_preuve_sans_requete_ni_erreur(self):
         maintenant = datetime.datetime.now(datetime.timezone.utc)
         config = self._preuves_sqli(["no row"], ["Nov 28 11:22:02 odoo18 erplibre[1]: started"],
@@ -977,25 +1026,56 @@ echo "# fake report" > "$dest"
         with open(chemin, "w", encoding="utf-8") as f:
             f.write(re.sub(r'VERSION="[^"]*"', 'VERSION="%s"' % version, texte))
 
-    def lancer_suite(self, prog, *args):
+    def lancer_suite(self, prog, *args, config=""):
         options = ["--program", os.path.join(self.guest, "app-log-live.py"), "--days", "2", "--dest", self.dest, *args]
         chemin = os.path.join(self.d, "config.conf")
         with open(chemin, "w") as f:
-            f.write("VM_HOST_201=10.0.0.21\n")
+            f.write("VM_HOST_201=10.0.0.21\n" + config)
         r = subprocess.run(["bash", prog, "-c", chemin, *options], capture_output=True, text=True, env=self.env, timeout=120)
         return r, re.sub(r"\x1b\[[0-9;]*m", "", r.stdout + r.stderr)
 
-    def test_suite_en_retard_signalee_sans_terminal(self):
-        """1.10: SYNC=ask without a terminal: the guests behind are listed with the command to run; nothing is copied."""
+    def test_suite_en_retard_signalee_sans_copie(self):
+        """1.64: by default (also with the old value SYNC=ask) the guests behind are listed with the command to run in each one; nothing is asked nor copied."""
         prog = self.suite_locale()
-        r, sortie = self.lancer_suite(prog)
-        self.assertEqual(r.returncode, 0, sortie)
-        self.assertIn("Version de la suite sur cet hôte : app-log-live.py 1.210.20261124.212059", sortie)
-        self.assertIn("[ATTN] LXC 101 bbb-lxc1 : 1.200.20261101.000000 (plus ancienne)", sortie)
-        self.assertIn("[ATTN] VM 201 bbb-vm1 : 1.200.20261101.000000 (plus ancienne)", sortie)
-        self.assertIn("host-perf-audit.py --guest-sync --guests 101,103,201", sortie)
-        self.assertFalse(os.path.exists(self.sync_log))
-        self.assertIn("[OK] LXC 101 bbb-lxc1", sortie)                                  # the collection still runs
+        for extra in ("", "SYNC=ask\n", "SYNC=notice\n"):
+            r, sortie = self.lancer_suite(prog, config=extra)
+            self.assertEqual(r.returncode, 0, sortie)
+            self.assertIn("Version de la suite sur cet hôte : app-log-live.py 1.210.20261124.212059", sortie)
+            self.assertIn("[ATTN] LXC 101 bbb-lxc1 : 1.200.20261101.000000 (plus ancienne)", sortie)
+            self.assertIn("[ATTN] VM 201 bbb-vm1 : 1.200.20261101.000000 (plus ancienne)", sortie)
+            self.assertIn("bbb-lxc1 (101) : sudo %s/rlq.sh --fetch" % self.guest, sortie)
+            self.assertIn("bbb-vm1 (201) : sudo %s/rlq.sh --fetch" % self.guest, sortie)
+            self.assertNotIn("[o/N]", sortie)
+            self.assertNotIn("--guest-sync", sortie)
+            self.assertFalse(os.path.exists(self.sync_log))
+            self.assertIn("[OK] LXC 101 bbb-lxc1", sortie)                              # the collection still runs
+
+    def test_avis_developpement_en_premier(self):
+        """1.64: the development guests come first, whatever their number; the word must be whole (devis is not dev)."""
+        with open(PROG, encoding="utf-8") as f:
+            code = f.read()
+        fonctions = code[code.index("est_dev() {"):code.index("verifier_suite() {")]
+        script = "set -euo pipefail\nt() { printf '%s' \"$1\"; }\nPROGRAM=/opt/s/app-log-live.py\nSCRIPT_DIR=/nonexistent\n" + fonctions
+        r = subprocess.run(["bash", "-c", script + '\navis_mise_a_jour "102 yuno" "104 odoo-dev" "105 odoo18" "110 devis" "430 bbb3-30"; echo FIN'],
+                           capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout)
+        ordre = re.findall(r"^ +\d+\. (\S+) \((\d+)\)(.*) : sudo /opt/s/rlq.sh --fetch$", r.stdout, re.M)
+        self.assertEqual([o[0] for o in ordre], ["odoo-dev", "yuno", "odoo18", "devis", "bbb3-30"])
+        self.assertEqual([bool(o[2]) for o in ordre], [True, False, False, False, False])
+        self.assertNotIn("Commit", r.stdout)                                            # not a git clone: no commit shown
+        r = subprocess.run(["bash", "-c", script + "\navis_mise_a_jour; echo FIN"], capture_output=True, text=True)
+        self.assertEqual(r.stdout, "FIN\n")
+
+    def test_invite_plus_recent_que_l_hote(self):
+        """1.64: a guest newer than the host: the host is to update; no command for the guest, and --sync does not put an older suite in it."""
+        prog = self.suite_locale()
+        self.fixer_version_invite("1.220.20261201.000000")
+        for options in ((), ("--sync",)):
+            r, sortie = self.lancer_suite(prog, *options)
+            self.assertIn("[ATTN] LXC 101 bbb-lxc1 : 1.220.20261201.000000 (plus récente que cet hôte", sortie)
+            self.assertNotIn("rlq.sh --fetch", sortie)
+            self.assertNotIn("la suite est à jour dans", sortie)
+            self.assertFalse(os.path.exists(self.sync_log))
 
     def test_suite_mise_a_jour_avec_sync(self):
         """1.10: --sync: host-perf-audit.py --guest-sync is run for the guests behind, before the collection."""
@@ -1049,7 +1129,7 @@ echo "# fake report" > "$dest"
         os.remove(os.path.join(self.guest, "odoo-sql-maint.sh"))
         r, sortie = self.lancer_suite(prog)
         self.assertIn("fichiers absents ou différents : odoo-sql-maint.sh", sortie)
-        self.assertIn("host-perf-audit.py --guest-sync --guests 101,103,201", sortie)
+        self.assertIn("bbb-lxc1 (101) : sudo %s/rlq.sh --fetch" % self.guest, sortie)
 
     def test_port_de_la_vm_et_alias_ssh(self):
         """1.11: VM_PORT_<VMID> gives ssh -p; without it, a Host block of ~/.ssh/config whose HostName is the address of the VM is used

@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.16.20261229.102401"
+readonly SCRIPT_VERSION="1.18.20261229.113107"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -194,7 +194,7 @@ releve() {
 # demander QUESTION DEFAULT: the answer read on the terminal in REPONSE; Enter gives DEFAULT. No answer (closed terminal): nothing is written.
 demander() {
     REPONSE=""
-    if ! read -r -p "  $1 [${2:-$(t "aucun" "none")}] : " REPONSE </dev/tty 2>/dev/tty; then
+    if ! { tty_ligne; read -e -r -p "  $1 [${2:-$(t "aucun" "none")}] : " REPONSE; } </dev/tty 2>/dev/tty; then
         printf '\n%s\n' "$(t "Interrompu : rien n'a été écrit." "Interrupted: nothing was written.")" >&2; exit 2
     fi
     REPONSE="${REPONSE#"${REPONSE%%[![:space:]]*}"}"; REPONSE="${REPONSE%"${REPONSE##*[![:space:]]}"}"
@@ -835,6 +835,7 @@ collecter() {
     releve storage.txt 60 pvesm status
     releve storage.txt 60 zpool status -v
     releve storage.txt 60 zpool list
+    releve storage.txt 60 zfs get -t filesystem,volume -o name,property,value,source sync,atime      # 1.17: writes confirmed or not, and where it is set
     releve storage.txt 60 cat /proc/mdstat
     releve guests.txt 60 pct list
     releve guests.txt 60 qm list
@@ -898,6 +899,7 @@ if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
     . "$SCRIPT_DIR/apps/_i18n.sh"
     config_fusion_si_demande collect-daily-to-send "$@"
 fi
+declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
 if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_rapport.sh"

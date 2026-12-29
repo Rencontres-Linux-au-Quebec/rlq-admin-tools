@@ -183,6 +183,50 @@ class AvecPostgreSQL(unittest.TestCase):
         self.assertIn("=== connection-test (2/2) ===", out)
         self.assertLess(out.index("(1/2)"), out.index("(2/2)"))
 
+    def test_117_periode_de_xss_persistence(self):
+        """1.17: --since / --until: every view of the period, without the limit of 200 rows, with the script it holds; an update of 250 views hides nothing."""
+        self.psql("postgres", "CREATE DATABASE periode;")
+        self.psql("periode", """
+            CREATE TABLE res_users (id int, login varchar, active bool, create_date timestamp, write_date timestamp);
+            CREATE TABLE res_groups_users_rel (gid int, uid int);
+            CREATE TABLE ir_model_data (id serial, module varchar, name varchar, model varchar, res_id int);
+            CREATE TABLE ir_act_server (id int, name jsonb, state varchar, code text, create_date timestamp, write_date timestamp);
+            CREATE TABLE ir_cron (id int, cron_name varchar, active bool, user_id int, interval_number int, interval_type varchar, nextcall timestamp, create_date timestamp, write_date timestamp);
+            CREATE TABLE res_users_apikeys (id int, name varchar, user_id int, create_date timestamp, expiration_date timestamp);
+            CREATE TABLE ir_ui_view (id int, name varchar, model varchar, type varchar, active bool, arch_db jsonb, create_date timestamp, write_date timestamp);
+            CREATE TABLE ir_config_parameter (key varchar, value text);
+            INSERT INTO res_users VALUES (1, 'avant@x.example', true, '2026-09-01', '2026-09-01'), (2, 'pendant@x.example', true, '2026-10-22', '2026-10-22'),
+                (3, 'trop-vieux@x.example', true, '2026-01-01', '2026-01-01'), (4, 'apres@x.example', true, '2026-12-01', '2026-12-01');
+            INSERT INTO ir_ui_view SELECT g, 'module ' || g, 'm', 'qweb', true, '{"en_US": "<t>ok</t>"}', '2025-01-01', '2026-12-22 04:02' FROM generate_series(1000, 1249) g;
+            INSERT INTO ir_model_data(module, name, model, res_id) SELECT 'website', 'v' || g, 'ir.ui.view', g FROM generate_series(1000, 1249) g;
+            INSERT INTO ir_ui_view VALUES (10, 'propre', 'm', 'qweb', true, '{"en_US": "<t>ok</t>"}', '2025-01-01', '2026-10-22 10:00'),
+                (11, 'piegee | x', 'm', 'qweb', true, '{"en_US": "<t>\\n<SCRIPT src=//mal.example></SCRIPT></t>"}', '2025-01-01', '2026-10-23 10:00'),
+                (12, 'retouchee ensuite', 'm', 'qweb', true, '{"en_US": "<img src=x onerror=y>"}', '2025-01-01', '2026-12-28 10:00'),
+                (13, 'hors periode', 'm', 'qweb', true, '{"en_US": "<t/>"}', '2025-01-01', '2026-11-05 10:00');""")
+        rc, out = lancer("--run", "xss-persistence", "--database", "periode", "--since", "2026-10-21", "--until", "2026-10-30", conf=self.conf)
+        self.assertEqual(rc, 0, out)
+        vues = {l.split("|")[1].strip(): l for l in out.splitlines() if l.lstrip().startswith("VIEW")}
+        self.assertEqual(sorted(vues), ["10", "11", "12"], out)
+        self.assertTrue(vues["10"].lstrip().startswith("VIEW "), vues["10"])
+        self.assertIn("VIEW_SCRIPT", vues["11"])
+        self.assertIn("<SCRIPT src=//mal.example>", vues["11"])
+        self.assertEqual(vues["11"].count("|"), 9)                                      # the | of the name is replaced: the columns stay
+        self.assertIn("VIEW_SCRIPT", vues["12"])                                        # modified again after the period, but it comes from no module
+        self.assertIn("avant@x.example", out)
+        self.assertIn("pendant@x.example", out)
+        self.assertNotIn("trop-vieux", out)
+        self.assertNotIn("apres@", out)
+        rc, out = lancer("--run", "xss-persistence", "--database", "periode", conf=self.conf)           # without a period: as before
+        self.assertEqual(rc, 0, out)
+        self.assertIn("(200 rows)", out)
+        self.assertNotIn("VIEW_SCRIPT", out)
+
+    def test_117_periode_refusee(self):
+        for args in (("--until", "2026-10-30"), ("--since", "demain'; DROP TABLE x"), ("--since", "2026-10-30", "--until", "2026-10-21")):
+            rc, out = lancer("--run", "xss-persistence", *args, conf=self.conf)
+            self.assertEqual(rc, 2, out)
+            self.assertIn("Invalid period", out)
+
     def test_16_sauvegardes_planifiees(self):
         rc, out = lancer("--run", "backup-crons-disable", "--yes", conf=self.conf)
         self.assertEqual(rc, 0, out)

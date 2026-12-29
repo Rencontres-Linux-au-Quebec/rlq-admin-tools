@@ -8,6 +8,8 @@ _arguments -s \
   '--dry-run[With --run or --export-drop-table - roll back at the end / Avec --run ou --export-drop-table  - annuler a la fin]' \
   '--language[Interface language, fr or en / Langue de linterface, fr ou en]:LANG:' \
   '--list[List available queries / Lister les requetes]' \
+  '--since[xss-persistence - every row created or modified since DATE (local time), without the limit of 200 rows / xss-persistence  - toutes les lignes creees ou modifiees depuis DATE (heure locale), sans la li]:DATE:' \
+  '--until[With --since - end of the period (default - now) / Avec --since  - fin de la periode (defaut  - maintenant)]:DATE:' \
   '--verbose[Show the config files read / Afficher les fichiers de config lus]' \
   '--version[Show the version / Afficher la version]' \
   '--yes[Skip confirmations, for scripts / Sans confirmation, pour les scripts]'

@@ -12,6 +12,8 @@
 # default), it runs "app-log-live.py --advise --days N --export-ai FILE": the LXC containers with pct exec, the virtual
 # machines with ssh (sudo). The Markdown reports are copied into DEST/STAMP/, then archived in one file:
 #   DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz   (the *.md reports and HOST.AAAA-MM-JJ.sqli-verdict.txt; read with: tar -tJf FILE)
+#   with --sqli-from or --sqli-to, the attack window is in the name, before the extension, so that several files are told apart:
+#   collect-all-advise.HOST.AAAA-MM-JJ.SQLI_2026-10-21_00-00-00__2026-10-30_00-00-00.tar.xz (the same for *.sqli-evidence.tar.xz)
 # The archive name is that of this program (no version), the host is "uname -n" of the Proxmox host.
 #
 # Usage: collect-all-advise.sh [OPTION]...
@@ -45,7 +47,7 @@
 #   --no-security                no check of the security updates
 #   --no-snapshot                no snapshot of the system state of the guests and of the host
 #   --no-sqli-evidence           no search of the SQL injection evidence in the Odoo containers
-#   --no-sync                    never offer to update the suite in the guests before the collection
+#   --no-sync                    do not check whether the suite is behind in the guests before the collection
 #   --no-vm-logs                 no copy of the logs of the virtual machines
 #   --offsite-copy               copy the archives of the collection to OFFSITE_TARGET, append-only (rrsync -wo -no-del -no-overwrite)
 #   --offsite-setup              create the key of the copy, print what to do on the other host, test the connection, then exit
@@ -56,7 +58,8 @@
 #   --sqli-from "AAAA-MM-JJ HH:MM:SS"  start of the attack window, local time (default: --days before now)
 #   --sqli-to "AAAA-MM-JJ HH:MM:SS"    end of the attack window, local time (default: now)
 #   --ssh-user USER              account used for the virtual machines; it needs sudo without a password (default: root)
-#   --sync                       update the suite in the guests that are behind, without a question (host-perf-audit.py --guest-sync)
+#   --sync                       update the suite in the guests that are behind, without a question (host-perf-audit.py --guest-sync);
+#                                by default nothing is copied: the command to run in each guest is shown, development first
 #   --vm-logs                    the logs of the running virtual machines (--name), copied as they are through ssh (default; --no-vm-logs: none)
 #   -v, --verbose                show each step and each command run in the guests (their address, exit codes)
 #   --version                    show the version and exit
@@ -104,7 +107,8 @@
 #   ODOO_GIT_DIRS=              git folders of the Odoo code, separated by spaces, read as the Odoo user (commits of the window, last
 #                               commits, git status) into odoo-git.txt (empty: the working folder of the running odoo-bin)
 #   SECURITY=yes                yes or no (--no-security): check of the pending security updates of the host and the guests
-#   SYNC=ask                    ask, yes or no (--sync / --no-sync): update the suite in the guests that are behind, before the collection
+#   SYNC=notice                 notice: list the guests behind and show the command to run in each one, nothing is copied (ask, the value
+#                               of the versions before 1.64, means the same); yes (--sync): copy the suite to them; no (--no-sync): no check
 #   DAYS=2                      analysis window in days (--days)
 #   DEST=...                    folder (--dest; default: audit/collect-all-advise in the sudo user home)
 #   LANGUAGE=fr                 fr or en: language of the messages AND of the reports (--lang)
@@ -121,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.62.20261227.110756"
+readonly SCRIPT_VERSION="1.66.20261229.123758"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -257,7 +261,7 @@ lang_donnee() {
 # lire_reponse QUESTION DEFAUT: one answer read on the terminal; Enter gives DEFAUT.
 lire_reponse() {
     local reponse=""
-    read -r -p "$1" reponse </dev/tty || reponse=""
+    { tty_ligne; read -e -r -p "$1" reponse; } </dev/tty || reponse=""
     printf '%s' "${reponse:-$2}"
 }
 
@@ -374,9 +378,9 @@ NAME_REGEX=$regex
 PROGRAM=$prog
 # account used for the virtual machines; it needs sudo without a password.
 SSH_USER=$ssh_user
-# ask: before the collection, offer to update the suite in the guests whose app-log-live.py is older than the one of this host
-# (host-perf-audit.py --guest-sync); yes: update them without a question; no: never.
-SYNC=ask
+# notice: before the collection, list the guests whose suite is not the one of this host, with the command to run in each one
+# (rlq.sh --fetch, development first); nothing is copied. yes: copy the suite to them (host-perf-audit.py --guest-sync); no: no check.
+SYNC=notice
 # yes: a systemd timer runs the collection every day at TIMER_TIME (installed with --install-timer); no: no timer.
 TIMER=$minuteur
 # time of the daily run, HH:MM (local time of the host).
@@ -448,7 +452,7 @@ aide() {
 --no-security                pas de vérification des mises à jour de sécurité @@ no check of the security updates
 --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte @@ no system state (firewall, ports, accounts, SSH, sudo) of the guests and of the host
 --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo @@ no SQL injection evidence in the Odoo containers
---no-sync                    ne propose pas de mettre à jour la suite dans les invités @@ never offer to update the suite in the guests
+--no-sync                    ne vérifie pas si la suite est en retard dans les invités @@ do not check whether the suite is behind in the guests
 --no-vm-logs                 pas de copie des journaux des machines virtuelles @@ no copy of the logs of the virtual machines
 --offsite-copy               copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync) @@ copy the archives to OFFSITE_TARGET, append-only (rrsync)
 --offsite-setup              crée la clé de la copie, dit quoi faire sur l'autre hôte, teste la connexion, puis quitte @@ create the key of the copy, tell what to do on the other host, test the connection, then exit
@@ -459,7 +463,7 @@ aide() {
 --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days) @@ start of the attack window, YYYY-MM-DD HH:MM:SS, local time (default: --days)
 --sqli-to DATE               fin de la fenêtre d'attaque, heure locale (défaut : maintenant) @@ end of the attack window, local time (default: now)
 --ssh-user USER              compte des VM (sudo sans mot de passe) @@ account of the VMs (sudo without a password)
---sync                       met à jour sans question la suite dans les invités en retard @@ update the suite in the guests that are behind, no question
+--sync                       copie la suite dans les invités en retard, sans question (défaut : affiche seulement les commandes) @@ copy the suite to the guests that are behind, no question (default: only show the commands)
 --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) @@ color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
 --uninstall-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
 -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités @@ show each step and each command run in the guests
@@ -669,7 +673,7 @@ mises_a_jour_securite() {
             printf '%s\n' "$(t "  (pas de terminal : rien n'est installé ; relancez sur un terminal pour répondre)" "  (no terminal: nothing installed; run again on a terminal to answer)")"
             continue
         fi
-        read -r -p "$(t "Installer ces mises à jour de sécurité sur $nom ? [o/N] " "Install these security updates on $nom? [y/N] ")" rep </dev/tty || rep=""
+        { tty_ligne; read -e -r -p "$(t "Installer ces mises à jour de sécurité sur $nom ? [o/N] " "Install these security updates on $nom? [y/N] ")" rep; } </dev/tty || rep=""
         echo >&2
         case "${rep,,}" in
             o|oui|y|yes)
@@ -838,6 +842,12 @@ suspect = re.compile(r"<script|onerror|onload|onmouseover|javascript:|<iframe|<i
 section = None
 suspects_fenetre = 0
 suspects_arret = 0
+# 1.66: the views listed by odoo-sql-maint.sh --since (kind VIEW or VIEW_SCRIPT, number, dates...): counted apart, never in criterion 1: a
+# webmaster also writes scripts in a page, so a view with a script is to be read by a person, it is not a proof.
+vue = re.compile(r"^\s*(VIEW|VIEW_SCRIPT)\s*\|\s*(\d+)\s*\|")
+vues_fenetre = 0
+vues_script = []
+vues_script_autres = []
 comptes_fenetre = []
 domaines_avant = set()
 with open(sql_fichier, encoding="utf-8", errors="replace") as f:
@@ -850,6 +860,18 @@ with open(sql_fichier, encoding="utf-8", errors="replace") as f:
             continue
         moments = [epoch(lambda: datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc)) for m in ts_sql.finditer(ligne)]
         moments = [t for t in moments if t is not None]
+        m_vue = vue.match(ligne)
+        if m_vue:
+            dates = moments[:2]                                      # create_date, write_date: the excerpt may hold other dates
+            dedans = [t for t in dates if dans_fenetre(t)]
+            if dedans:
+                vues_fenetre += 1
+            if m_vue.group(1) == "VIEW_SCRIPT":
+                if any(not pendant_arret(t) for t in dedans):
+                    vues_script.append(m_vue.group(2))
+                elif not dedans:
+                    vues_script_autres.append(m_vue.group(2))
+            continue
         if suspect.search(ligne) and any(dans_fenetre(t) for t in moments):
             if any(dans_fenetre(t) and not pendant_arret(t) for t in moments):
                 suspects_fenetre += 1
@@ -977,6 +999,9 @@ print("CRITERE1B_UNCORRELATED=%d" % comptes_hors_attaque)
 print("CRITERE2_TRACEBACKS=%d" % nb_tracebacks)
 print("CRITERE2_UNCORRELATED=%d" % erreurs_hors_attaque)
 print("CRITERE3_STABLE=%d" % stables)
+print("VUES_FENETRE=%d" % vues_fenetre)
+print("VUES_SCRIPT=%s" % (",".join(vues_script[:40]) or "0"))
+print("VUES_SCRIPT_AUTRES=%s" % (",".join(vues_script_autres[:40]) or "0"))
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
 LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/attack-daily-report /var/lib/collect-all-advise}"
@@ -1181,8 +1206,8 @@ plus_ancienne() {
 }
 
 # verifier_suite: before the collection, compares app-log-live.py of each selected guest with the one next to this program (the folder
-# of the suite). The guests behind (or whose version cannot be read) are listed; with SYNC=ask and a terminal, the update is offered,
-# with SYNC=yes it is done, with SYNC=no nothing is checked. The update is "host-perf-audit.py --guest-sync" (copy of this folder).
+# of the suite). The guests behind (or whose version cannot be read) are listed with the command to run in each one (avis_mise_a_jour);
+# with SYNC=yes the suite is copied to them (host-perf-audit.py --guest-sync), with SYNC=no nothing is checked.
 # manifeste_suite DIR: the SHA-256 of every file of the suite folder DIR (not .git, not the Python caches, not the log of the last tests): one "HASH  ./path" per line.
 manifeste_suite() {
     ( cd "$1" && find . -type f -not -path './.git/*' -not -path '*/__pycache__/*' -not -name '*.pyc' -not -name last-instable.log -print0 \
@@ -1220,9 +1245,36 @@ comparer_manifestes() {
     printf '%s' "$liste"
 }
 
+# est_dev NAME: true when the name of a guest says that it is not in production (dev, test or staging as a whole word: odoo-dev, bbb-test2).
+est_dev() {
+    [[ "${1,,}" =~ (^|[^a-z])(dev|test|staging)([^a-z]|$) ]]
+}
+
+# avis_mise_a_jour "VMID NAME"...: 1.64: the command that updates the suite, to run in each guest that is behind, one at a time, the
+# development guests first. Nothing is copied from here: a change is tried before it reaches production.
+avis_mise_a_jour() {
+    local cible commit note rang=0
+    local dev=() autres=()
+    (( $# > 0 )) || return 0
+    for cible in "$@"; do
+        if est_dev "${cible#* }"; then dev+=("$cible"); else autres+=("$cible"); fi
+    done
+    printf '%s\n' "  $(t "Rien n'est copié. Pour mettre la suite à jour, une machine à la fois, dans cet ordre :" "Nothing is copied. To update the suite, one guest at a time, in this order:")"
+    for cible in "${dev[@]}" "${autres[@]}"; do
+        rang=$((rang + 1))
+        note=""
+        if est_dev "${cible#* }"; then note="$(t " - développement, à essayer avant les autres" " - development, to try before the others")"; fi
+        printf '%s\n' "    $rang. ${cible#* } (${cible%% *})$note : sudo ${PROGRAM%/*}/rlq.sh --fetch"
+    done
+    commit="$(git -c safe.directory="$SCRIPT_DIR" -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null </dev/null || true)"
+    if [[ -n "$commit" ]]; then
+        printf '%s\n' "  $(t "Commit de cet hôte : $commit. rlq.sh --fetch affiche celui qu'il installe : il doit être le même partout." "Commit of this host: $commit. rlq.sh --fetch shows the one it installs: it must be the same everywhere.")"
+    fi
+}
+
 verifier_suite() {
     local ref ref_num ref_manifeste ligne kind vmid name adresse v vn guest_manifeste fichiers en_retard
-    local retard=() ids=() rc=0
+    local retard=() ids=() a_jour=() plus_recente rc=0
     [[ "$SYNC" == "no" ]] && { trace "$(t "mise à jour de la suite : désactivée (SYNC=no)" "update of the suite: disabled (SYNC=no)")"; return 0; }
     if [[ ! -x "$SCRIPT_DIR/app-log-live.py" || ! -x "$SCRIPT_DIR/host-perf-audit.py" ]]; then
         trace "$(t "mise à jour de la suite : app-log-live.py ou host-perf-audit.py absent de $SCRIPT_DIR" "update of the suite: app-log-live.py or host-perf-audit.py missing in $SCRIPT_DIR")"
@@ -1237,7 +1289,7 @@ verifier_suite() {
     ref_manifeste="$(manifeste_suite "$SCRIPT_DIR")"
     for ligne in "${CIBLES[@]}"; do
         read -r kind vmid name adresse <<<"$ligne"
-        en_retard=0
+        en_retard=0; plus_recente=0
         v="$(version_invite "$kind" "$vmid" "$adresse")"
         vn="$(version_num "$v")"
         if [[ -z "$vn" ]]; then
@@ -1246,6 +1298,9 @@ verifier_suite() {
         elif plus_ancienne "$vn" "$ref_num"; then
             retard+=("  ${C_YELLOW}[ATTN]$C_RESET ${kind^^} $vmid $name : $vn ($(t "plus ancienne" "older"))")
             en_retard=1
+        elif plus_ancienne "$ref_num" "$vn"; then
+            retard+=("  ${C_YELLOW}[ATTN]$C_RESET ${kind^^} $vmid $name : $vn ($(t "plus récente que cet hôte : mettre d'abord cet hôte à jour" "newer than this host: update this host first"))")
+            en_retard=1; plus_recente=1
         else
             trace "${kind^^} $vmid $name : app-log-live.py $vn ($(t "à jour" "up to date"))"
         fi
@@ -1262,28 +1317,27 @@ verifier_suite() {
                 trace "${kind^^} $vmid $name : $(t "tous les fichiers de la suite sont identiques" "all the files of the suite are identical")"
             fi
         fi
-        if (( en_retard == 1 )); then ids+=("$vmid"); fi
+        if (( en_retard == 1 && plus_recente == 0 )); then
+            ids+=("$vmid")
+            a_jour+=("$vmid $name")
+        fi
     done
+    if (( ${#ids[@]} == 0 && ${#retard[@]} > 0 )); then
+        printf '%s\n' "${retard[@]}"
+        return 0
+    fi
     if (( ${#ids[@]} == 0 )); then
         printf '%s\n' "[OK] $(t "la suite est à jour dans les machines choisies" "the suite is up to date in the selected guests")"
         return 0
     fi
     printf '%s\n' "${retard[@]}"
+    if [[ "$SYNC" != "yes" ]]; then
+        avis_mise_a_jour "${a_jour[@]}"
+        return 0
+    fi
     local liste commande
     liste="$(IFS=,; echo "${ids[*]}")"
     commande="$SCRIPT_DIR/host-perf-audit.py --guest-sync --guests $liste --sync-source $SCRIPT_DIR --yes"
-    if [[ "$SYNC" == "ask" ]]; then
-        if [[ -z "$INTERACTIF" ]]; then
-            printf '%s\n' "  $(t "Pas de terminal : la suite n'est pas mise à jour. Pour le faire : " "No terminal: the suite is not updated. To do it: ")$commande"
-            return 0
-        fi
-        local reponse=""
-        read -r -p "$(t "Mettre à jour la suite dans ces machines avant la collecte ($liste) ? [o/N] " "Update the suite in these guests before the collection ($liste)? [y/N] ")" reponse </dev/tty || true
-        if [[ "$(oui_non "$reponse")" != 1 ]]; then
-            printf '%s\n' "  $(t "Collecte avec les versions actuelles des machines." "Collection with the current versions of the guests.")"
-            return 0
-        fi
-    fi
     trace "$commande"
     "$SCRIPT_DIR/host-perf-audit.py" --guest-sync --guests "$liste" --sync-source "$SCRIPT_DIR" --yes --lang "$LANGUE" </dev/null || rc=$?
     if (( rc == 0 )); then
@@ -1294,13 +1348,25 @@ verifier_suite() {
     return 0
 }
 
+# periode_sqli: the attack window as it is written in a file name and in a verdict line: 2026-10-21_00-00-00__2026-10-30_00-00-00.
+# No colon: tar reads "a:b" as a file b on a remote host a, and Windows refuses it in a name.
+periode_sqli() {
+    printf '%s__%s' "$(date -d "$SQLI_DEBUT" +%Y-%m-%d_%H-%M-%S)" "$(date -d "$SQLI_FIN" +%Y-%m-%d_%H-%M-%S)"
+}
+
+# suffixe_sqli: ".SQLI_<window>" when the window was given on the command line and the SQL evidence is collected, else nothing (the
+# name of the daily archive does not change: collect-daily-to-send.sh looks for it).
+suffixe_sqli() {
+    if (( SQLI_FENETRE_OPTION == 1 && SQLI_EVIDENCE == 1 )); then printf '.SQLI_%s' "$(periode_sqli)"; fi
+}
+
 # archiver: DEST/collect-all-advise.HOST.AAAA-MM-JJ.tar.xz with the *.md reports of this run and, 1.44, the SQL verdict file of the
 # day (HOST.AAAA-MM-JJ.sqli-verdict.txt, when the SQL collection ran), 1.51, the pending security updates (security-updates.txt); a suffix -2, -3... if the day has one.
 archiver() {
     local hote date_jour base archive n=2 verdict
     hote="$(uname -n)"
     date_jour="$(date +%Y-%m-%d)"
-    base="$DEST/$SCRIPT_NAME.$hote.$date_jour"
+    base="$DEST/$SCRIPT_NAME.$hote.$date_jour$(suffixe_sqli)"
     archive="$base.tar.xz"
     while [[ -e "$archive" ]]; do
         archive="$base-$n.tar.xz"
@@ -1804,6 +1870,7 @@ valeur_sqli() {
 collecter_preuves_sqli() {
     local hote date_jour dossier stage base archive tmp n=2 vmid status name cible rc=0 brut resultat verdict
     local trouves=0 erreurs=0 conteneurs=0 maintenant unite debut_s fin_s requetes c1 c2 c3 c1_arret arrets verdict_fichier
+    local jours_comptes vues_vues vues vues_script vues_autres
     local -a unites=()
     command -v pct >/dev/null 2>&1 || { trace "$(t "pct introuvable : pas de preuves SQL" "pct not found: no SQL evidence")"; return 0; }
     hote="$(uname -n)"
@@ -1843,7 +1910,7 @@ collecter_preuves_sqli() {
         fi
         if ! pct exec "$vmid" -- id -u "$user_odoo" </dev/null >/dev/null 2>&1; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "utilisateur Odoo \"$user_odoo\" absent : réglez SQLI_ODOO_USER dans la configuration" "Odoo user \"$user_odoo\" missing: set SQLI_ODOO_USER in the configuration")"
-            printf '%s %s %s %s requetes=- critere1=- critere2=- critere3=- sql_exit=utilisateur-absent\n' "$maintenant" "$vmid" "$name" "NON_VERIFIE" >> "$verdict_fichier"
+            printf '%s %s %s %s requetes=- critere1=- critere2=- critere3=- sql_exit=utilisateur-absent fenetre=%s\n' "$maintenant" "$vmid" "$name" "NON_VERIFIE" "$(periode_sqli)" >> "$verdict_fichier"
             erreurs=$((erreurs + 1))
             continue
         fi
@@ -1861,6 +1928,18 @@ collecter_preuves_sqli() {
             base_odoo="$(pct exec "$vmid" -- sh -c 'cat /etc/odoo/*.conf 2>/dev/null | sed -n "s/^[[:space:]]*db_name[[:space:]]*=[[:space:]]*//p" | head -n 1' </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
         fi
         dbopt=(); [[ -n "$base_odoo" ]] && dbopt=(--database "$base_odoo")
+        # 1.66: a window given on the command line goes to odoo-sql-maint.sh (1.17 or newer): every row of the window, without its limit of
+        # 200 rows. In seconds since 1970: the time zone of the container does not matter.
+        jours_comptes="$SQLI_ACCOUNTS_DAYS"; vues_vues=0
+        if (( SQLI_FENETRE_OPTION == 1 )); then
+            if pct exec "$vmid" -- sudo -u "$user_odoo" "$ODOO_SQL_MAINT" --help </dev/null 2>/dev/null | grep -c -- '--since DATE' >/dev/null; then
+                dbopt+=(--since "@$debut_s" --until "@$fin_s")
+                jours_comptes=$(( ($(date +%s) - debut_s) / 86400 + 1 ))       # the accounts are listed from 90 days before the window
+                vues_vues=1
+            else
+                printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET LXC $vmid $name : $(t "odoo-sql-maint.sh est trop ancien pour lire toute la période : les vues modifiées avant les 200 dernières ne sont pas vérifiées. Mettre la suite à jour dans cette machine (sudo ${PROGRAM%/*}/rlq.sh --fetch), puis relancer." "odoo-sql-maint.sh is too old to read the whole period: the views modified before the last 200 ones are not checked. Update the suite in this guest (sudo ${PROGRAM%/*}/rlq.sh --fetch), then run this again.")"
+            fi
+        fi
         pct exec "$vmid" -- sudo -u "$user_odoo" "$ODOO_SQL_MAINT" "${dbopt[@]}" --run "$SQLI_QUERIES" </dev/null >"$cible/odoo-sql-maint.txt" 2>&1 || rc=$?
         # 2. the Odoo journal: the lines of the window that mention SQL errors or tracebacks
         : > "$cible/odoo-journal.txt"
@@ -1883,7 +1962,7 @@ collecter_preuves_sqli() {
             </dev/null >"$brut" 2>/dev/null || true
         # 4. the verdict of the three criteria
         if ! resultat="$(python3 -I -c "$PY_SQLI" "$debut_s" "$fin_s" "$cible/odoo-sql-maint.txt" "$cible/odoo-journal.txt" \
-                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" "$cible/odoo-restarts.txt" "$SQLI_RESTART_MARGIN" "$SQLI_ACCOUNTS_DAYS" \
+                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" "$cible/odoo-restarts.txt" "$SQLI_RESTART_MARGIN" "$jours_comptes" \
                 "$SQLI_CORRELATION_SQL" "$SQLI_CORRELATION_ACCOUNT" 2>&1)"; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "analyse des preuves impossible" "evidence analysis failed") : $resultat"
             erreurs=$((erreurs + 1))
@@ -1905,6 +1984,15 @@ collecter_preuves_sqli() {
         c1b_non="$(valeur_sqli CRITERE1B_UNVERIFIED "$resultat")"
         c2_tb="$(valeur_sqli CRITERE2_TRACEBACKS "$resultat")"
         c3_stable="$(valeur_sqli CRITERE3_STABLE "$resultat")"
+        vues="-"; vues_script="-"; vues_autres="-"
+        if (( vues_vues == 1 )); then
+            vues="$(valeur_sqli VUES_FENETRE "$resultat")"
+            vues_script="$(valeur_sqli VUES_SCRIPT "$resultat")"
+            vues_autres="$(valeur_sqli VUES_SCRIPT_AUTRES "$resultat")"
+            if [[ "${vues_script:-0}" != "0" ]]; then
+                printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET LXC $vmid $name : $(t "vues à lire, créées ou modifiées pendant la période et qui contiennent un script (ce n'est pas une preuve) : $vues_script (voir odoo-sql-maint.txt)" "views to read, created or modified in the period and holding a script (this is not a proof): $vues_script (see odoo-sql-maint.txt)")"
+            fi
+        fi
         if [[ "${c1b_non:-0}" == "1" ]]; then
             printf '%s\n' "[ATTN] LXC $vmid $name : $(t "critère 1 (b) non calculé : la fenêtre commence il y a plus de $SQLI_ACCOUNTS_DAYS jours (comptes listés par odoo-sql-maint)" "criterion 1 (b) not computed: the window starts more than $SQLI_ACCOUNTS_DAYS days ago (accounts listed by odoo-sql-maint)")"
         fi
@@ -1917,8 +2005,8 @@ collecter_preuves_sqli() {
         if [[ "${c1_arret:-0}" != "0" ]]; then
             printf '%s\n' "[OK] LXC $vmid $name : $(t "$c1_arret ligne(s) modifiée(s) pendant un arrêt d'Odoo ($arrets arrêt(s) : mise à jour), non comptée(s) dans le critère 1" "$c1_arret row(s) modified while Odoo was stopped ($arrets stop(s): update), not counted in criterion 1")"
         fi
-        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s\n' \
-            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" >> "$verdict_fichier"
+        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s vues=%s vues_script=%s vues_script_autres=%s fenetre=%s\n' \
+            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" "$vues" "$vues_script" "$vues_autres" "$(periode_sqli)" >> "$verdict_fichier"
         trouves=$((trouves + 1))
         if [[ "$verdict" == "REEL" ]]; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "preuves d'une VRAIE ATTAQUE" "evidence of a REAL ATTACK") ($(t "requêtes d'injection" "injection requests") : $requetes ; $(t "critères 1, 2, 3" "criteria 1, 2, 3") : $c1, $c2, $c3)"
@@ -1931,7 +2019,7 @@ collecter_preuves_sqli() {
         rm -rf "$stage"
         return 0
     fi
-    base="$dossier/$hote.$date_jour.sqli-evidence"
+    base="$dossier/$hote.$date_jour$(suffixe_sqli).sqli-evidence"
     archive="$base.tar.xz"
     while [[ -e "$archive" ]]; do
         archive="$base-$n.tar.xz"
@@ -1978,6 +2066,7 @@ if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
     . "$SCRIPT_DIR/apps/_i18n.sh"
     config_fusion_si_demande collect-all-advise "$@"
 fi
+declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
 if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_rapport.sh"
@@ -2051,6 +2140,7 @@ SQLI_EVIDENCE=1
 if [[ "$(oui_non "${CFG[SQLI_EVIDENCE]:-yes}")" == 0 ]]; then SQLI_EVIDENCE=0; fi
 SQLI_DEBUT="${CFG[SQLI_FROM]:-}"
 SQLI_FIN="${CFG[SQLI_TO]:-}"
+SQLI_FENETRE_OPTION=0             # 1.65: 1 with --sqli-from or --sqli-to: the window goes into the names of the files
 SQLI_QUERIES="${CFG[SQLI_QUERIES]:-xss-content,xss-persistence,push-count}"
 SQLI_ODOO_USER="${CFG[SQLI_ODOO_USER]:-}"
 SQLI_ODOO_DB="${CFG[SQLI_ODOO_DB]:-}"
@@ -2063,11 +2153,11 @@ ODOO_SQL_MAINT="${CFG[ODOO_SQL_MAINT]:-$ODOO_SQL_MAINT_DEFAUT}"
 LXC_LOG_PATHS="${CFG[LXC_LOG_PATHS]:-$LXC_LOG_PATHS_DEFAUT}"
 SECURITY=1
 if [[ "$(oui_non "${CFG[SECURITY]:-yes}")" == 0 ]]; then SECURITY=0; fi
-SYNC="${CFG[SYNC]:-ask}"
+SYNC="${CFG[SYNC]:-notice}"
 case "${SYNC,,}" in
     yes|oui|y|o|1|true|on) SYNC="yes" ;;
     no|non|n|0|false|off) SYNC="no" ;;
-    *) SYNC="ask" ;;
+    *) SYNC="notice" ;;          # ask (before 1.64): the same, no question any more
 esac
 
 while [[ $# -gt 0 ]]; do
@@ -2135,12 +2225,12 @@ while [[ $# -gt 0 ]]; do
         --sqli-evidence) SQLI_EVIDENCE=1; shift ;;
         --sqli-from)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --sqli-from : date attendue" "option --sqli-from: date expected")" >&2; exit 2; fi
-            SQLI_DEBUT="$2"; shift 2 ;;
-        --sqli-from=*) SQLI_DEBUT="${1#--sqli-from=}"; shift ;;
+            SQLI_DEBUT="$2"; SQLI_FENETRE_OPTION=1; shift 2 ;;
+        --sqli-from=*) SQLI_DEBUT="${1#--sqli-from=}"; SQLI_FENETRE_OPTION=1; shift ;;
         --sqli-to)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --sqli-to : date attendue" "option --sqli-to: date expected")" >&2; exit 2; fi
-            SQLI_FIN="$2"; shift 2 ;;
-        --sqli-to=*) SQLI_FIN="${1#--sqli-to=}"; shift ;;
+            SQLI_FIN="$2"; SQLI_FENETRE_OPTION=1; shift 2 ;;
+        --sqli-to=*) SQLI_FIN="${1#--sqli-to=}"; SQLI_FENETRE_OPTION=1; shift ;;
         --sync) SYNC="yes"; shift ;;
         --ssh-user)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --ssh-user : utilisateur attendu" "option --ssh-user: user expected")" >&2; exit 2; fi

@@ -13,7 +13,7 @@
 #   --external (other machine)    : each application is reached by its public name, from the Internet (--targets FILE).
 # Read only: no data is sent, no form is submitted, no login is attempted.
 # ========================================================================================================================
-SCRIPT_VERSION="0.7.20261221.225221"
+SCRIPT_VERSION="0.8.20261229.113107"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -301,7 +301,9 @@ executer_tests() {    # $1 mode, $2 TSV file (or empty: internal mode, list read
 interruption() {
     local rep=""
     echo
-    read -r -p "$(t "Interrompre les tests ? [o/N] " "Stop the tests? [y/N] ")" rep < /dev/tty 2>/dev/null || rep="n"
+    printf '%s' "$(t "Interrompre les tests ? [o/N] " "Stop the tests? [y/N] ")" >&2
+    # 0.8: line editor of the Ctrl+C questions (apps/_i18n.sh): ^H and ^? erase. Without that library, Ctrl+C stops the tests at once.
+    if declare -F lire_ligne_editee >/dev/null; then lire_ligne_editee rep 2>/dev/null || rep="n"; else rep="o"; fi
     [[ "$rep" =~ ^[oOyY]$ ]] && { t "Interrompu." "Stopped."; echo; exit 130; }
     t "Reprise." "Resumed."; echo
 }
