@@ -45,7 +45,7 @@
 #   --no-security                no check of the security updates
 #   --no-snapshot                no snapshot of the system state of the guests and of the host
 #   --no-sqli-evidence           no search of the SQL injection evidence in the Odoo containers
-#   --no-sync                    never offer to update the suite in the guests before the collection
+#   --no-sync                    do not check whether the suite is behind in the guests before the collection
 #   --no-vm-logs                 no copy of the logs of the virtual machines
 #   --offsite-copy               copy the archives of the collection to OFFSITE_TARGET, append-only (rrsync -wo -no-del -no-overwrite)
 #   --offsite-setup              create the key of the copy, print what to do on the other host, test the connection, then exit
@@ -56,7 +56,8 @@
 #   --sqli-from "AAAA-MM-JJ HH:MM:SS"  start of the attack window, local time (default: --days before now)
 #   --sqli-to "AAAA-MM-JJ HH:MM:SS"    end of the attack window, local time (default: now)
 #   --ssh-user USER              account used for the virtual machines; it needs sudo without a password (default: root)
-#   --sync                       update the suite in the guests that are behind, without a question (host-perf-audit.py --guest-sync)
+#   --sync                       update the suite in the guests that are behind, without a question (host-perf-audit.py --guest-sync);
+#                                by default nothing is copied: the command to run in each guest is shown, development first
 #   --vm-logs                    the logs of the running virtual machines (--name), copied as they are through ssh (default; --no-vm-logs: none)
 #   -v, --verbose                show each step and each command run in the guests (their address, exit codes)
 #   --version                    show the version and exit
@@ -104,7 +105,8 @@
 #   ODOO_GIT_DIRS=              git folders of the Odoo code, separated by spaces, read as the Odoo user (commits of the window, last
 #                               commits, git status) into odoo-git.txt (empty: the working folder of the running odoo-bin)
 #   SECURITY=yes                yes or no (--no-security): check of the pending security updates of the host and the guests
-#   SYNC=ask                    ask, yes or no (--sync / --no-sync): update the suite in the guests that are behind, before the collection
+#   SYNC=notice                 notice: list the guests behind and show the command to run in each one, nothing is copied (ask, the value
+#                               of the versions before 1.64, means the same); yes (--sync): copy the suite to them; no (--no-sync): no check
 #   DAYS=2                      analysis window in days (--days)
 #   DEST=...                    folder (--dest; default: audit/collect-all-advise in the sudo user home)
 #   LANGUAGE=fr                 fr or en: language of the messages AND of the reports (--lang)
@@ -121,7 +123,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.63.20261229.113107"
+readonly SCRIPT_VERSION="1.64.20261229.115649"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -374,9 +376,9 @@ NAME_REGEX=$regex
 PROGRAM=$prog
 # account used for the virtual machines; it needs sudo without a password.
 SSH_USER=$ssh_user
-# ask: before the collection, offer to update the suite in the guests whose app-log-live.py is older than the one of this host
-# (host-perf-audit.py --guest-sync); yes: update them without a question; no: never.
-SYNC=ask
+# notice: before the collection, list the guests whose suite is not the one of this host, with the command to run in each one
+# (rlq.sh --fetch, development first); nothing is copied. yes: copy the suite to them (host-perf-audit.py --guest-sync); no: no check.
+SYNC=notice
 # yes: a systemd timer runs the collection every day at TIMER_TIME (installed with --install-timer); no: no timer.
 TIMER=$minuteur
 # time of the daily run, HH:MM (local time of the host).
@@ -448,7 +450,7 @@ aide() {
 --no-security                pas de vérification des mises à jour de sécurité @@ no check of the security updates
 --no-snapshot                pas d'état du système (pare-feu, ports, comptes, SSH, sudo) des machines et de l'hôte @@ no system state (firewall, ports, accounts, SSH, sudo) of the guests and of the host
 --no-sqli-evidence           pas de preuves d'injection SQL dans les conteneurs Odoo @@ no SQL injection evidence in the Odoo containers
---no-sync                    ne propose pas de mettre à jour la suite dans les invités @@ never offer to update the suite in the guests
+--no-sync                    ne vérifie pas si la suite est en retard dans les invités @@ do not check whether the suite is behind in the guests
 --no-vm-logs                 pas de copie des journaux des machines virtuelles @@ no copy of the logs of the virtual machines
 --offsite-copy               copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync) @@ copy the archives to OFFSITE_TARGET, append-only (rrsync)
 --offsite-setup              crée la clé de la copie, dit quoi faire sur l'autre hôte, teste la connexion, puis quitte @@ create the key of the copy, tell what to do on the other host, test the connection, then exit
@@ -459,7 +461,7 @@ aide() {
 --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days) @@ start of the attack window, YYYY-MM-DD HH:MM:SS, local time (default: --days)
 --sqli-to DATE               fin de la fenêtre d'attaque, heure locale (défaut : maintenant) @@ end of the attack window, local time (default: now)
 --ssh-user USER              compte des VM (sudo sans mot de passe) @@ account of the VMs (sudo without a password)
---sync                       met à jour sans question la suite dans les invités en retard @@ update the suite in the guests that are behind, no question
+--sync                       copie la suite dans les invités en retard, sans question (défaut : affiche seulement les commandes) @@ copy the suite to the guests that are behind, no question (default: only show the commands)
 --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) @@ color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
 --uninstall-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
 -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités @@ show each step and each command run in the guests
@@ -1181,8 +1183,8 @@ plus_ancienne() {
 }
 
 # verifier_suite: before the collection, compares app-log-live.py of each selected guest with the one next to this program (the folder
-# of the suite). The guests behind (or whose version cannot be read) are listed; with SYNC=ask and a terminal, the update is offered,
-# with SYNC=yes it is done, with SYNC=no nothing is checked. The update is "host-perf-audit.py --guest-sync" (copy of this folder).
+# of the suite). The guests behind (or whose version cannot be read) are listed with the command to run in each one (avis_mise_a_jour);
+# with SYNC=yes the suite is copied to them (host-perf-audit.py --guest-sync), with SYNC=no nothing is checked.
 # manifeste_suite DIR: the SHA-256 of every file of the suite folder DIR (not .git, not the Python caches, not the log of the last tests): one "HASH  ./path" per line.
 manifeste_suite() {
     ( cd "$1" && find . -type f -not -path './.git/*' -not -path '*/__pycache__/*' -not -name '*.pyc' -not -name last-instable.log -print0 \
@@ -1220,9 +1222,36 @@ comparer_manifestes() {
     printf '%s' "$liste"
 }
 
+# est_dev NAME: true when the name of a guest says that it is not in production (dev, test or staging as a whole word: odoo-dev, bbb-test2).
+est_dev() {
+    [[ "${1,,}" =~ (^|[^a-z])(dev|test|staging)([^a-z]|$) ]]
+}
+
+# avis_mise_a_jour "VMID NAME"...: 1.64: the command that updates the suite, to run in each guest that is behind, one at a time, the
+# development guests first. Nothing is copied from here: a change is tried before it reaches production.
+avis_mise_a_jour() {
+    local cible commit note rang=0
+    local dev=() autres=()
+    (( $# > 0 )) || return 0
+    for cible in "$@"; do
+        if est_dev "${cible#* }"; then dev+=("$cible"); else autres+=("$cible"); fi
+    done
+    printf '%s\n' "  $(t "Rien n'est copié. Pour mettre la suite à jour, une machine à la fois, dans cet ordre :" "Nothing is copied. To update the suite, one guest at a time, in this order:")"
+    for cible in "${dev[@]}" "${autres[@]}"; do
+        rang=$((rang + 1))
+        note=""
+        if est_dev "${cible#* }"; then note="$(t " - développement, à essayer avant les autres" " - development, to try before the others")"; fi
+        printf '%s\n' "    $rang. ${cible#* } (${cible%% *})$note : sudo ${PROGRAM%/*}/rlq.sh --fetch"
+    done
+    commit="$(git -c safe.directory="$SCRIPT_DIR" -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null </dev/null || true)"
+    if [[ -n "$commit" ]]; then
+        printf '%s\n' "  $(t "Commit de cet hôte : $commit. rlq.sh --fetch affiche celui qu'il installe : il doit être le même partout." "Commit of this host: $commit. rlq.sh --fetch shows the one it installs: it must be the same everywhere.")"
+    fi
+}
+
 verifier_suite() {
     local ref ref_num ref_manifeste ligne kind vmid name adresse v vn guest_manifeste fichiers en_retard
-    local retard=() ids=() rc=0
+    local retard=() ids=() a_jour=() plus_recente rc=0
     [[ "$SYNC" == "no" ]] && { trace "$(t "mise à jour de la suite : désactivée (SYNC=no)" "update of the suite: disabled (SYNC=no)")"; return 0; }
     if [[ ! -x "$SCRIPT_DIR/app-log-live.py" || ! -x "$SCRIPT_DIR/host-perf-audit.py" ]]; then
         trace "$(t "mise à jour de la suite : app-log-live.py ou host-perf-audit.py absent de $SCRIPT_DIR" "update of the suite: app-log-live.py or host-perf-audit.py missing in $SCRIPT_DIR")"
@@ -1237,7 +1266,7 @@ verifier_suite() {
     ref_manifeste="$(manifeste_suite "$SCRIPT_DIR")"
     for ligne in "${CIBLES[@]}"; do
         read -r kind vmid name adresse <<<"$ligne"
-        en_retard=0
+        en_retard=0; plus_recente=0
         v="$(version_invite "$kind" "$vmid" "$adresse")"
         vn="$(version_num "$v")"
         if [[ -z "$vn" ]]; then
@@ -1246,6 +1275,9 @@ verifier_suite() {
         elif plus_ancienne "$vn" "$ref_num"; then
             retard+=("  ${C_YELLOW}[ATTN]$C_RESET ${kind^^} $vmid $name : $vn ($(t "plus ancienne" "older"))")
             en_retard=1
+        elif plus_ancienne "$ref_num" "$vn"; then
+            retard+=("  ${C_YELLOW}[ATTN]$C_RESET ${kind^^} $vmid $name : $vn ($(t "plus récente que cet hôte : mettre d'abord cet hôte à jour" "newer than this host: update this host first"))")
+            en_retard=1; plus_recente=1
         else
             trace "${kind^^} $vmid $name : app-log-live.py $vn ($(t "à jour" "up to date"))"
         fi
@@ -1262,28 +1294,27 @@ verifier_suite() {
                 trace "${kind^^} $vmid $name : $(t "tous les fichiers de la suite sont identiques" "all the files of the suite are identical")"
             fi
         fi
-        if (( en_retard == 1 )); then ids+=("$vmid"); fi
+        if (( en_retard == 1 && plus_recente == 0 )); then
+            ids+=("$vmid")
+            a_jour+=("$vmid $name")
+        fi
     done
+    if (( ${#ids[@]} == 0 && ${#retard[@]} > 0 )); then
+        printf '%s\n' "${retard[@]}"
+        return 0
+    fi
     if (( ${#ids[@]} == 0 )); then
         printf '%s\n' "[OK] $(t "la suite est à jour dans les machines choisies" "the suite is up to date in the selected guests")"
         return 0
     fi
     printf '%s\n' "${retard[@]}"
+    if [[ "$SYNC" != "yes" ]]; then
+        avis_mise_a_jour "${a_jour[@]}"
+        return 0
+    fi
     local liste commande
     liste="$(IFS=,; echo "${ids[*]}")"
     commande="$SCRIPT_DIR/host-perf-audit.py --guest-sync --guests $liste --sync-source $SCRIPT_DIR --yes"
-    if [[ "$SYNC" == "ask" ]]; then
-        if [[ -z "$INTERACTIF" ]]; then
-            printf '%s\n' "  $(t "Pas de terminal : la suite n'est pas mise à jour. Pour le faire : " "No terminal: the suite is not updated. To do it: ")$commande"
-            return 0
-        fi
-        local reponse=""
-        { tty_ligne; read -e -r -p "$(t "Mettre à jour la suite dans ces machines avant la collecte ($liste) ? [o/N] " "Update the suite in these guests before the collection ($liste)? [y/N] ")" reponse; } </dev/tty || true
-        if [[ "$(oui_non "$reponse")" != 1 ]]; then
-            printf '%s\n' "  $(t "Collecte avec les versions actuelles des machines." "Collection with the current versions of the guests.")"
-            return 0
-        fi
-    fi
     trace "$commande"
     "$SCRIPT_DIR/host-perf-audit.py" --guest-sync --guests "$liste" --sync-source "$SCRIPT_DIR" --yes --lang "$LANGUE" </dev/null || rc=$?
     if (( rc == 0 )); then
@@ -2064,11 +2095,11 @@ ODOO_SQL_MAINT="${CFG[ODOO_SQL_MAINT]:-$ODOO_SQL_MAINT_DEFAUT}"
 LXC_LOG_PATHS="${CFG[LXC_LOG_PATHS]:-$LXC_LOG_PATHS_DEFAUT}"
 SECURITY=1
 if [[ "$(oui_non "${CFG[SECURITY]:-yes}")" == 0 ]]; then SECURITY=0; fi
-SYNC="${CFG[SYNC]:-ask}"
+SYNC="${CFG[SYNC]:-notice}"
 case "${SYNC,,}" in
     yes|oui|y|o|1|true|on) SYNC="yes" ;;
     no|non|n|0|false|off) SYNC="no" ;;
-    *) SYNC="ask" ;;
+    *) SYNC="notice" ;;          # ask (before 1.64): the same, no question any more
 esac
 
 while [[ $# -gt 0 ]]; do

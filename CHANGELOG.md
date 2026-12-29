@@ -3084,6 +3084,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.64.20261229.115649 - The guests behind are listed with their command, nothing is copied
+
+- Title: The guests behind are listed with their command, nothing is copied.
+- Reason for the request: request of 2026-12-29: update the servers one by one with git, to make sure that everything works in development before production.
+- Changes: avis_mise_a_jour() and est_dev() (new), verifier_suite(): the question "update the suite in these guests" is replaced by a list, "sudo /opt/rlq-admin-tools/rlq.sh --fetch" for each guest that is behind, development first, and the commit of the host to compare. SYNC=notice is the new default. Files: collect-all-advise.sh, doc/fr, doc/en, completions, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: a guest newer than the host was treated as behind, and the copy would have put an older suite in it. Diagnosis: only "older" was tested. Fix: it is shown as newer, with the advice to update the host first, and --sync leaves it alone.
+- Safeguards and edge cases: SYNC=ask of an existing configuration means notice. --sync and SYNC=yes still copy, on explicit request only. Development is recognized by the name (dev, test or staging as a whole word); without such a name, the order is the one of Proxmox. No commit line when the folder is not a git clone.
+- Checks performed: 2 new tests, 2 changed; test_collect_all_advise, test_conventions, test_docs, test_i18n, test_completions, test_saisie_terminal and the tests of the configuration; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none (SYNC=yes in /etc/default/collect-all-advise.conf still copies: set notice to stop it).
+
 ### 1.63.20261229.113107 - The erase key works in every question
 
 - Title: The erase key works in every question.

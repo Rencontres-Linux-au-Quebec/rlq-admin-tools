@@ -26,7 +26,7 @@ _arguments -s \
   '--no-security[pas de vérification des mises à jour de sécurité]' \
   '--no-snapshot[pas détat du système (pare-feu, ports, comptes, SSH, sudo) des machines et de lhôte]' \
   '--no-sqli-evidence[pas de preuves dinjection SQL dans les conteneurs Odoo]' \
-  '--no-sync[ne propose pas de mettre à jour la suite dans les invités]' \
+  '--no-sync[ne vérifie pas si la suite est en retard dans les invités]' \
   '--no-vm-logs[pas de copie des journaux des machines virtuelles]' \
   '--offsite-copy[copie les archives vers OFFSITE_TARGET, en ajout seulement (rrsync)]' \
   '--offsite-setup[crée la clé de la copie, dit quoi faire sur lautre hôte, teste la connexion, puis quitte]' \
@@ -37,7 +37,7 @@ _arguments -s \
   '--sqli-from[début de la fenêtre dattaque, AAAA-MM-JJ HH -MM -SS, heure locale (défaut  - --days)]:DATE:' \
   '--sqli-to[fin de la fenêtre dattaque, heure locale (défaut  - maintenant)]:DATE:' \
   '--ssh-user[compte des VM (sudo sans mot de passe)]:USER:' \
-  '--sync[met à jour sans question la suite dans les invités en retard]' \
+  '--sync[copie la suite dans les invités en retard, sans question (défaut  - affiche seulement les commandes)]' \
   '--theme[thème de couleurs  - 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)]:N:' \
   '--uninstall-timer[supprime le minuteur systemd (root)]' \
   '(-v --verbose)'{-v,--verbose}'[affiche chaque étape et chaque commande lancée dans les invités]' \

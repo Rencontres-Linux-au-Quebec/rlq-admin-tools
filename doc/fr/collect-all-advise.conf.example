@@ -81,8 +81,8 @@
 #SQLI_TO=
 # Compte SSH des machines virtuelles (sudo sans mot de passe requis)
 #SSH_USER=root
-# ask, yes ou no (--sync / --no-sync) : mettre la suite à jour dans les machines en retard
-#SYNC=ask
+# notice : affiche la commande à lancer dans chaque machine en retard, sans rien copier (ask : pareil) ; yes (--sync) : y copie la suite ; no (--no-sync) : ne vérifie rien
+#SYNC=notice
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 #THEME=0
 # Minuteur quotidien (yes ou no) et son heure
