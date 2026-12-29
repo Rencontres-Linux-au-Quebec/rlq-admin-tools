@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.207.20261229.102401 - No copy of a configuration that does not change
+
+- Title: No copy of a configuration that does not change.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: apps/_config.py 1.21, rlq.sh 1.24, collect-daily-to-send.sh 1.16, app-health-check.py 2.52.
+- Bugs fixed: none.
+- Safeguards and edge cases: see apps/_config.py 1.21.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
+
 ### 1.206.20261228.231628 - Old configurations in /etc/default/old-cfg
 
 - Title: Old configurations in /etc/default/old-cfg.
@@ -557,6 +567,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.24.20261229.102401 - --config-merge says which configurations were already up to date
+
+- Title: --config-merge says which configurations were already up to date.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: cmd_config_merge_all(): line "already up to date, no copy" and its number in the summary.
+- Bugs fixed: none.
+- Safeguards and edge cases: both languages of the message are recognised.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
 
 ### 1.23.20261228.231628 - --move-old-config: old configurations moved to /etc/default/old-cfg
 
@@ -2545,6 +2565,16 @@ shows the version from `__version__`.
 - Action required from the user: run it once on the PROD server, then import the result on DEV.
 
 ## app-health-check.py
+
+### 2.52.20261229.102401 - --create-config --force: no copy when nothing changes
+
+- Title: --create-config --force: no copy when nothing changes.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: create_config(): comparison without the header (date and version).
+- Bugs fixed: none.
+- Safeguards and edge cases: mode 600 kept.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
 
 ### 2.51.20261228.231628 - --create-config --force: dated copy in /etc/default/old-cfg
 
@@ -7370,6 +7400,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.16.20261229.102401 - --setup: no copy when the answers change nothing
+
+- Title: --setup: no copy when the answers change nothing.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: configurer(): the copy is made after the comparison.
+- Bugs fixed: none.
+- Safeguards and edge cases: the copy is still made before the file is written.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
 
 ### 1.15.20261228.231628 - Old configuration kept in /etc/default/old-cfg
 
@@ -17512,6 +17552,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_config.py
+
+### 1.21.20261229.102401 - No copy when the merge changes nothing
+
+- Title: No copy when the merge changes nothing.
+- Reason for the request: when the file is identical, no copy must be made.
+- Changes: fusionner(): same_content() compares the old and the new text; the same file is neither copied nor written, and a line says so; report_moved(). nginx-tools-tests/test_old_config.py; doc/fr and doc/en 32-installation-git.md.
+- Bugs fixed: symptom: every --config-merge added one copy per program. Diagnosis: the copy was made before any comparison, and the headers hold a date. Fix: comparison without this date.
+- Safeguards and edge cases: the old versions left in /etc/default are still moved; any other difference, even a comment, makes a copy.
+- Checks performed: test_old_config, test_conventions, test_config_commune, test_app_health_check, test_completions, test_i18n, test_nginx_link_page; ShellCheck 0.11.0.
+- Action required: none.
 
 ### 1.20.20261228.231628 - Old versions kept in /etc/default/old-cfg
 

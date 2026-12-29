@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.23.20261228.231628"
+SCRIPT_VERSION="1.24.20261229.102401"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -356,7 +356,7 @@ cmd_move_old_config() {
 }
 
 cmd_config_merge_all() {
-    local f name rc out n_ok=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
+    local f name rc out n_ok=0 n_same=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
     echo "--config-merge : $REPO_DIR"
@@ -383,7 +383,10 @@ cmd_config_merge_all() {
         fi
         rc=0
         out="$(lancer_config_merge "$name" 2>&1)" || rc=$?
-        if [ "$rc" -eq 0 ]; then
+        if [ "$rc" -eq 0 ] && [[ "$out" == *"déjà à jour, rien n'est écrit"* || "$out" == *"already up to date, nothing written"* ]]; then
+            n_same=$((n_same + 1))
+            echo "${vert}[OK]${fin}     $name : $(t "déjà à jour, aucune copie" "already up to date, no copy")"
+        elif [ "$rc" -eq 0 ]; then
             n_ok=$((n_ok + 1))
             echo "${vert}[OK]${fin}     $name : $(t "configuration fusionnée" "configuration merged")"
         elif [ "$rc" -eq 1 ]; then
@@ -396,7 +399,7 @@ cmd_config_merge_all() {
             printf '%s\n' "$out" | sed 's/^/    /' >&2
         fi
     done
-    tl "Résumé : $n_ok fusionnée(s), ${jaune}$n_refus refusée(s)${fin}, ${rouge}$n_erreur erreur(s)${fin}" "Summary: $n_ok merged, ${jaune}$n_refus refused${fin}, ${rouge}$n_erreur error(s)${fin}"
+    tl "Résumé : $n_ok fusionnée(s), $n_same déjà à jour, ${jaune}$n_refus refusée(s)${fin}, ${rouge}$n_erreur erreur(s)${fin}" "Summary: $n_ok merged, $n_same already up to date, ${jaune}$n_refus refused${fin}, ${rouge}$n_erreur error(s)${fin}"
     [ $((n_refus + n_erreur)) -eq 0 ]
 }
 

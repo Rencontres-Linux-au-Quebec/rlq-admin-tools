@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.51.20261228.231628"
+__version__ = "2.52.20261229.102401"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1579,11 +1579,15 @@ EXPECT_GOOGLE_OAUTH={google_val}\n\n# --- E-mail notification (optional — neve
     if os.path.exists(path):
         sys.path.insert(0, os.path.join(SCRIPT_DIR, "apps"))
         import _config
-        backup = _config.old_copy_path(path)                 # 2.51: dated, in /etc/default/old-cfg for a file of /etc/default
-        with open(path, "rb") as src_f, open(backup, "wb") as dst_f:
-            dst_f.write(src_f.read())
-        os.chmod(backup, 0o600)
-        print(f"Backup copy of the old file: {backup}")
+        with open(path, "rb") as src_f:
+            old = src_f.read()
+        # 2.52: no copy when only the header (lines 1 to 3: date and version) would change
+        if old.decode("utf-8", "replace").splitlines()[3:] != TR(content).splitlines()[3:]:
+            backup = _config.old_copy_path(path)             # 2.51: dated, in /etc/default/old-cfg for a file of /etc/default
+            with open(backup, "wb") as dst_f:
+                os.chmod(backup, 0o600)
+                dst_f.write(old)
+            print(f"Backup copy of the old file: {backup}")
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:

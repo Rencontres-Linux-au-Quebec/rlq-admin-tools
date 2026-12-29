@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.20.20261228.231628"
+__version__ = "1.21.20261229.102401"
 OUI = ("1", "true", "yes", "oui", "on", "vrai")
 NON = ("0", "false", "no", "non", "off", "faux", "")
 # 1.9: values are written in English only; these old French values are still read (same meaning), with a warning (valeurs_francaises).
@@ -189,6 +189,20 @@ def old_copy_path(path, stamp=None):
             os.mkdir(folder, 0o700)
         return os.path.join(folder, name)
     return f"{path}{name[len(os.path.basename(path)):]}"
+
+
+def same_content(old, new):
+    """1.21: True when two texts of a configuration are the same, whatever the date in the headers written by --config-merge."""
+    def without_date(text):
+        return [next((h for h in ENTETES_HORS_MODELE if line.startswith(h)), line) for line in text.splitlines()]
+    return without_date(old) == without_date(new)
+
+
+def report_moved(m):
+    """1.21: lines of --config-merge about the old versions moved to /etc/default/old-cfg (none when there was nothing to move)."""
+    moved, problems = move_old_copies()
+    res = ["  " + m["moved"].format(n=len(moved), folder=os.path.join(system_folder(), OLD_FOLDER))] if moved else []
+    return res + [f"  [ATTN] {p}" for p in problems]
 
 
 def move_old_copies():
@@ -551,6 +565,7 @@ _MESSAGES_FUSION = {
            "deux_fois": "{cle} écrite deux fois ({lieu}) : une seule ligne compte ; renuméroter ou supprimer l'autre",
            "invalide": "{lieu} : ligne qui n'est ni vide, ni un commentaire, ni CLÉ=VALEUR : {ligne}",
            "ancien_modele": "  lignes d'un ancien modèle remplacées par le modèle actuel : {n}",
+           "same": "Configuration déjà à jour, rien n'est écrit et aucune copie n'est faite : {chemin}",
            "moved": "anciennes versions déplacées dans {folder} : {n}", "moved_none": "aucune ancienne version à déplacer dans {folder}"},
     "en": {"modele": "Default configuration not found: {chemin}", "ecriture": "Cannot write {chemin}: {erreur}",
            "fait": "Configuration merged into {chemin}", "lus": "  read: {fichiers}", "aucun": "none (new file)",
@@ -565,6 +580,7 @@ _MESSAGES_FUSION = {
            "deux_fois": "{cle} written twice ({lieu}): only one line counts; renumber or remove the other one",
            "invalide": "{lieu}: line that is neither empty, nor a comment, nor KEY=VALUE: {ligne}",
            "ancien_modele": "  lines of an old template replaced by the current template: {n}",
+           "same": "Configuration already up to date, nothing written and no copy made: {chemin}",
            "moved": "old versions moved to {folder}: {n}", "moved_none": "no old version to move to {folder}"},
 }
 
@@ -786,7 +802,7 @@ def fusionner(programme, explicite=None, langue="fr", cles=(), dossier_doc=None)
     NOUVEAU modèle (doc/LANGUE/PROGRAMME.conf.example) en gardant les valeurs actives qu'il contient. 1.13 : les clés absentes du modèle (et de `cles`)
     sont GARDÉES à la fin du fichier, avec leurs commentaires, et listées ; avant d'écrire, le résultat est relu : si une valeur manque ou si le
     fichier serait plus petit (lignes ou octets) que l'ancien, rien n'est écrit (code 1). L'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (heure locale) ; droits et propriétaire gardés.
-    1.20: the copy of a file of /etc/default goes to /etc/default/old-cfg, and the old copies left in /etc/default are moved there.
+    1.21: a file that would stay the same is not written and not copied. 1.20: the copy of a file of /etc/default goes to /etc/default/old-cfg, and the old copies left in /etc/default are moved there.
     Aucun fichier : /etc/default/PROGRAMME.conf si ce dossier est accessible en écriture (root), sinon ~/.PROGRAMME.conf.
     Retourne (code, lignes) : 0, ou 1 si le modèle manque ou si l'écriture échoue."""
     m = _MESSAGES_FUSION["en" if langue == "en" else "fr"]
@@ -841,6 +857,9 @@ def fusionner(programme, explicite=None, langue="fr", cles=(), dossier_doc=None)
                 ancien = f.read()
         except (OSError, UnicodeDecodeError) as erreur:
             return 1, [m["ecriture"].format(chemin=cible, erreur=erreur)]
+        if same_content(ancien, texte):                  # 1.21: nothing to change: no copy, the file is not written
+            in_system = os.path.realpath(os.path.dirname(os.path.abspath(cible))) == os.path.realpath(system_folder())
+            return 0, [m["same"].format(chemin=cible)] + (report_moved(m) if in_system else [])
         avant, avant_o = len(ancien.splitlines()), len(ancien.encode("utf-8"))
         nb, nb_o = len(texte.splitlines()), len(texte.encode("utf-8"))
         # the only lines allowed to go: a key written twice in the old file, whose first line was already replaced by the next one (dead line)
@@ -897,10 +916,7 @@ def fusionner(programme, explicite=None, langue="fr", cles=(), dossier_doc=None)
     if anciennes_du_modele:
         res.append(m["ancien_modele"].format(n=anciennes_du_modele))
     if copie and os.path.basename(os.path.dirname(copie)) == OLD_FOLDER:
-        moved, problems = move_old_copies()
-        if moved:
-            res.append("  " + m["moved"].format(n=len(moved), folder=os.path.dirname(copie)))
-        res += [f"  [ATTN] {p}" for p in problems]
+        res += report_moved(m)
     return 0, res
 
 
