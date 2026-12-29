@@ -82,6 +82,7 @@ ATTAQUES = [
     "/wp-login.php", "/wp-admin/", "/wp-content/plugins/x/readme.txt", "/xmlrpc.php", "/wordpress/",
     "/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php", "/index.php?s=/index/think&a=pearcmd",
     "/localstart.cgi", "/localstart.jhtml", "/indice.html", "/cgi-bin/luci", "/HNAP1/", "/boaform/admin/formLogin",
+    "/.dev.vars", "/.dev.vars.production", "/api/.dev.vars",          # 2.188 (2026-12-29): answered 302 to the SSO, never counted
     "/server-status", "/actuator/env", "/phpinfo.php", "/awsconfiguration.json",
     "/..%2f..%2fetc/passwd", "/static/../../etc/passwd",
 ]
@@ -103,7 +104,7 @@ LEGITIMES = [
     "/tiki-index.php", "/tiki-download_file.php?fileId=3", "/vendor_bundled/vendor/jquery/jquery.min.js",
     "/lib/jquery_tiki/tiki-jquery.js", "/tiki-login.php",
     # diagrams.net
-    "/js/app.min.js", "/index.html?offline=1", "/mxgraph/css/common.css",
+    "/dev.vars", "/.devcontainer.md", "/js/app.min.js", "/index.html?offline=1", "/mxgraph/css/common.css",
 ]
 
 
@@ -129,16 +130,43 @@ class ReglesDesSondes(unittest.TestCase):
         self.assertIn("geo $nh_local", CARTE)
         self.assertIn("127.0.0.0/8 1;", CARTE)
 
+    def relais(self, adresse, uri):
+        """Status given by the server file (first "if" that applies) for a request of ADRESSE, or None when it is not refused."""
+        import ipaddress
+        bloc = re.search(r"\ngeo \$nh_relay \{\n(.*?)\n\}", CARTE, re.S).group(1)
+        plages = re.findall(r"^\s*([0-9a-f.:]+/\d+) 1;$", bloc, re.M)
+        self.assertIn("default 0;", bloc)
+        relais = "1" if any(ipaddress.ip_address(adresse) in ipaddress.ip_network(p) for p in plages) else "0"
+        valeurs = {"nh_probe": sonde(uri)}
+        valeurs["nh_probe_relay"] = evaluer("nh_probe_relay", relais + valeurs["nh_probe"])
+        for variable, code in re.findall(r"^if \(\$(\w+)\) \{\n    return (\d+);\n\}", SERVEUR, re.M):
+            if valeurs[variable] == "1":
+                return code
+        return None
+
+    def test_sonde_d_un_relais_partage_coupee_sans_reponse(self):
+        """2.188: Cloudflare WARP and iCloud Private Relay (2026-12-29, 104.28.x.x): only the probe is cut, never the visitor."""
+        for adresse in ("104.28.220.175", "104.28.219.137", "104.28.252.174"):
+            for u in ("/.env", "/.dev.vars", "/.git/config", "/wp-config.php.bak"):
+                self.assertEqual(self.relais(adresse, u), "444", (adresse, u))
+            for u in LEGITIMES:
+                self.assertIsNone(self.relais(adresse, u), (adresse, u))
+        for adresse in ("104.27.255.255", "104.29.0.1", "45.148.10.187"):          # next to the range, and an ordinary robot
+            self.assertEqual(self.relais(adresse, "/.env"), "404", adresse)
+            self.assertIsNone(self.relais(adresse, "/"), adresse)
+
     def test_filtre_de_la_jail_lit_le_format_combined(self):
         """The jail nginx-blocked-probes reads blocked-probes.log: "combined" (2.146) and "nh_combined_host" (2.147, with the domain)."""
         filtre = fonction("filtre_blocked_probes")
         rx = re.search(r"failregex = (.*)", filtre).group(1).strip().replace("<HOST>", r"(?P<host>\S+)")
         for ligne in ('45.148.10.187 - - [04/Dec/2026:07:34:40 -0500] "GET /.env HTTP/1.1" 404 146 "-" "Mozilla/5.0"',
                       '45.148.10.187 - - [05/Dec/2026:09:10:00 -0500] "GET /.env HTTP/1.1" 404 146 "-" "curl/8.5.0" '
-                      'host="equipe.rencontres-linux.quebec" rl=85 rt=0.000 urt="-" us=-'):
+                      'host="equipe.rencontres-linux.quebec" rl=85 rt=0.000 urt="-" us=-',
+                      '104.28.220.175 - - [29/Dec/2026:09:42:23 -0500] "GET /.env HTTP/1.1" 444 0 "-" "Mozilla/5.0" '
+                      'host="equipe.exemple.org" rl=85 rt=0.000 urt="-" us=-'):
             m = re.match(rx, ligne)
             self.assertIsNotNone(m, ligne)
-            self.assertEqual(m.group("host"), "45.148.10.187")
+            self.assertEqual(m.group("host"), ligne.split(" ", 1)[0])
 
 
 PRELUDE = """
