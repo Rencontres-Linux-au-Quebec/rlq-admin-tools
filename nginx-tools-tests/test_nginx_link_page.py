@@ -139,10 +139,11 @@ class Base(unittest.TestCase):
 
 
 class Configuration(Base):
-    def test_modele_commente_refuse_et_guide(self):
+    def test_commented_template_is_not_an_error(self):
+        """1.76: the template never filled in (every line is a comment): nothing to do, no error."""
         r = self.lancer("-c", str(self.conf(EXEMPLE.read_text(encoding="utf-8"))), "--check")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("SITE_TITLE", r.stderr)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("aucune page configurée", r.stdout)
 
     def test_modele_decommente_valide(self):
         lignes = [re.sub(r"^#(?=[A-Z])", "", ligne) for ligne in EXEMPLE.read_text(encoding="utf-8").splitlines()]
@@ -1206,6 +1207,42 @@ LINK_4_MENU=3
                 self.assertIn(f"LINK_3_ACCESS={valeur}", r.stderr)
         r = self.lancer("-c", str(self.conf(texte + "SITE_ODOO_CHECK_URL=http://127.0.0.1:8069/x y\n")), "--check", env=env)
         self.assertIn("SITE_ODOO_CHECK_URL=http://127.0.0.1:8069/x y", r.stderr)
+
+    def test_176_empty_configuration(self):
+        """1.76: every line is a comment: not an error (--check, --update, --config-merge), unless pages are installed."""
+        conf = self.etc / "nginx-link-page.conf"
+        self.etc.mkdir(exist_ok=True)
+        env = dict(self.env, NGINX_LINK_PAGE_ETC_DEFAULT=str(self.etc), NGINX_TOOLS_ETC_DEFAULT=str(self.etc))
+        for text in ("#SITE_TITLE=x\n# note\n", "#SITE_TITLE=x\nTHEME=1\n"):
+            conf.write_text(text, encoding="utf-8")
+            for mode in (["--check"], ["--update", "--yes"], ["--check-links"]):
+                r = self.lancer(*mode, env=env)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("aucune page configurée", r.stdout)
+                self.assertNotIn("[FAIL]", r.stdout + r.stderr)
+            self.assertEqual(conf.read_text(encoding="utf-8"), text)
+        # an active key or an unknown one: the usual checks
+        for text in ("SITE_TITLE=x\n", "SITE_TITEL=x\n", "nothing\n"):
+            conf.write_text(text, encoding="utf-8")
+            r = self.lancer("--check", env=env)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("aucune page (PAGE_1_PATH", r.stderr)
+        # pages installed: the configuration was lost, and the newest old version that holds pages is named
+        conf.write_text("#SITE_TITLE=x\n", encoding="utf-8")
+        (self.etc / "old-cfg").mkdir()
+        for name, text in (("20260101-000000", "LINK_1_LABEL=a\n"), ("20260202-000000", "PAGE_1_PATH=/a/\n"), ("20260303-000000", "#PAGE_1_PATH=/a/\n")):
+            (self.etc / "old-cfg" / f"nginx-link-page.conf.bak-{name}").write_text(text, encoding="utf-8")
+        r = self.lancer("--check", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("old-cfg/nginx-link-page.conf.bak-20260202-000000", r.stdout + r.stderr)
+        snippet = Path(env["NGINX_LINK_PAGE_SNIPPETS_DIR"]) / "liens-publics.conf"
+        snippet.parent.mkdir(parents=True, exist_ok=True)
+        snippet.write_text("location = /links {}\n", encoding="utf-8")
+        r = self.lancer("--check", env=env)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn(f"des pages sont installées : {snippet}", r.stderr)
+        r = self.lancer("--config-merge", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_152_detection_du_port_d_odoo(self):
         """1.52 : sans SITE_ODOO_CHECK_URL, le port (et l'interface) d'Odoo sont lus dans sa configuration (apps/_odoo_conf.sh) ;

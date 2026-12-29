@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.209.20261229.175520 - nginx-link-page.sh: a configuration left empty is not an error
+
+- Title: A configuration left empty is not an error.
+- Reason for the request: every line of the configuration of nginx-link-page.sh is a comment, and --check gave three errors.
+- Changes: nginx-link-page.sh 1.76.
+- Bugs fixed: symptom: [FAIL] SITE_TITLE, no link, no page; rlq.sh --config-merge counted a refusal. Diagnosis: a template never filled in went through the checks of a filled one. Fix: it is recognised first.
+- Safeguards and edge cases: pages already installed with an empty configuration stay an error (configuration lost); the newest old version that holds pages or links is named. One active key, an unknown key or an invalid line: the usual checks.
+- Checks performed: test_nginx_link_page, test_conventions, test_i18n, test_docs; ShellCheck 0.11.0.
+- Action required: none.
+
 ### 1.208.20261229.113259 - The erase key works in every question of every program
 
 - Title: The erase key works in every question of every program.
@@ -13375,6 +13385,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.76.20261229.175520 - A configuration left empty is not an error
+
+- Title: A configuration left empty is not an error.
+- Reason for the request: every line of the configuration of nginx-link-page.sh is a comment, and --check gave three errors.
+- Changes: configuration_vide() and ancienne_version_remplie(): one line [OK] and code 0 for --check, --update, --check-links and --clicks; --config-merge updates the template. lang/nginx-link-page.en.po, doc/fr and doc/en 27-nginx-link-page.md, test_nginx_link_page.py.
+- Bugs fixed: symptom: [FAIL] SITE_TITLE, no link, no page; rlq.sh --config-merge counted a refusal. Diagnosis: a template never filled in went through the checks of a filled one. Fix: it is recognised first.
+- Safeguards and edge cases: pages already installed with an empty configuration stay an error (configuration lost); the newest old version that holds pages or links is named. One active key, an unknown key or an invalid line: the usual checks.
+- Checks performed: test_nginx_link_page, test_conventions, test_i18n, test_docs; ShellCheck 0.11.0.
+- Action required: none.
 
 ### 1.75.20261229.113107 - The erase key works in every question
 
