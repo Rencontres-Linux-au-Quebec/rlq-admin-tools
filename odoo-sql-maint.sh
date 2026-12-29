@@ -24,7 +24,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.15.20261222.200226"
+__version__="1.16.20261229.113107"
 
 set -u
 set -o pipefail
@@ -34,6 +34,11 @@ if [[ -z "${HOME:-}" ]]; then HOME=$(getent passwd "$EUID" 2>/dev/null | cut -d:
 PROGRAM="odoo-sql-maint.sh"
 SCRIPT_PATH="$(readlink -f "$0")"
 SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
+if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
+    # shellcheck source=/dev/null  # shared library shipped next to the program (tty_ligne: erase key of the questions)
+    . "$SCRIPT_DIR/apps/_i18n.sh"
+fi
+declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
 
 # ---------- defaults (lowest priority) ----------
 PG_HOST="localhost"
@@ -585,7 +590,7 @@ execute_query() {
           return 4
         fi
       elif [[ -t 0 ]]; then
-        read -r -p "$(t confirm_cli "$PG_DATABASE")" answer
+        tty_ligne; read -e -r -p "$(t confirm_cli "$PG_DATABASE")" answer
         if [[ "$answer" != "YES" && "$answer" != "OUI" ]]; then
           notify "$ui" "$(t cancelled)"
           return 4
@@ -640,7 +645,7 @@ export_drop_table() {
   fi
   if [[ "$ASSUME_YES" -ne 1 ]]; then
     if [[ ! -t 0 ]]; then printf '%s\n' "$(t refused_noyes)" >&2; return 4; fi
-    read -r -p "$(t confirm_drop "$EXPORT_DIR")" answer
+    tty_ligne; read -e -r -p "$(t confirm_drop "$EXPORT_DIR")" answer
     if [[ "$answer" != "$table" ]]; then printf '%s\n' "$(t cancelled)"; return 4; fi
   fi
   if ! (umask 077; mkdir -p -- "$EXPORT_DIR"); then printf '%s\n' "$(t export_fail "$EXPORT_DIR")" >&2; return 1; fi
@@ -745,14 +750,14 @@ resolve_database() {
       printf '  %s) %s\n' "$i" "$db" >&2
       i=$((i + 1))
     done
-    read -r -p "$(t db_pick)" answer
+    tty_ligne; read -e -r -p "$(t db_pick)" answer
     if [[ ! "$answer" =~ ^[0-9]+$ ]] || (( answer < 1 || answer > ${#found[@]} )); then
       printf '%s\n' "$(t db_cancel)" >&2
       return 4
     fi
     choice="${found[$((answer - 1))]}"
   fi
-  read -r -p "$(t db_confirm "$choice")" answer
+  tty_ligne; read -e -r -p "$(t db_confirm "$choice")" answer
   case "$answer" in
     y|Y|o|O|yes|YES|oui|OUI) ;;
     *) printf '%s\n' "$(t db_cancel)" >&2; return 4 ;;

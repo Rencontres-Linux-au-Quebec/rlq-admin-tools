@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.208.20261229.113259 - The erase key works in every question of every program
+
+- Title: The erase key works in every question of every program.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: collect-all-advise.sh 1.63, collect-daily-to-send.sh 1.18, nginx-link-page.sh 1.75, odoo-sql-maint.sh 1.16, rlq.sh 1.25, system-hardening.sh 1.37, yunohost-check.sh 0.8, pve-security-audit.py 1.67; nginx-tools-tests/test_saisie_terminal.py.
+- Bugs fixed: see each program. Why it came back: the test read a list of five programs kept by hand, and these programs were not in it. It now reads every *.sh and *.py of the repository and of apps/.
+- Safeguards and edge cases: a question read without the line editor, a password without appliquer_effacements or an input() outside apps/_i18n.py makes the tests fail, for a new program too.
+- Checks performed: the new tests fail on the previous version of the programs and pass on this one. The complete run-all.sh was not run.
+- Action required: update the suite on the host and in the guests.
+
 ### 1.207.20261229.102401 - No copy of a configuration that does not change
 
 - Title: No copy of a configuration that does not change.
@@ -568,6 +578,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.25.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: "Press Enter to return to the menu": same reading; apps/_i18n.sh of the repository is loaded.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
 ### 1.24.20261229.102401 - --config-merge says which configurations were already up to date
 
 - Title: --config-merge says which configurations were already up to date.
@@ -814,6 +834,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: after this change is merged and /opt/rlq-admin-tools is updated (rlq_fetch or host-perf-audit.py --repo-init), run once as root: /opt/rlq-admin-tools/rlq.sh install. Then a new login shell has rlq_fetch. sudo does not keep the aliases or the PATH of the user.
 
 ## pve-security-audit.py
+
+### 1.67.20261229.113107 - The erase key works in the passwords
+
+- Title: The erase key works in the passwords.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: new function ask_password(): the password of the HTML report goes through appliquer_effacements.
+- Bugs fixed: symptom: a password corrected with ^H was refused or saved with an invisible character. Diagnosis: without echo there is no line editor. Fix: the erase characters are applied.
+- Safeguards and edge cases: the strength and the comparison are checked after the correction.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.66.20261227.225932 - Real version of BigBlueButton
 
@@ -2286,6 +2316,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.16.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: the four questions (confirmation, table to delete, choice and confirmation of the database) are read by readline; apps/_i18n.sh is loaded.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
 ### 1.15.20261222.200226 - Runs without the HOME variable (systemd timer)
 
 - Title: Runs without the HOME variable (systemd timer).
@@ -3043,6 +3083,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.63.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: the three questions (first configuration, update of the suite, security updates) are read by readline after tty_ligne (apps/_i18n.sh).
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.62.20261227.110756 - SSH keys of every account
 
@@ -7411,6 +7461,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.18.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: demander() (questions of --setup): same reading.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
 ### 1.17.20261229.113042 - ZFS settings sync and atime in storage.txt
 
 - Title: ZFS settings sync and atime in storage.txt.
@@ -11144,6 +11204,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## yunohost-check.sh
 
+### 0.8.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: interruption(): the answer to the Ctrl+C question is read by lire_ligne_editee (apps/_i18n.sh).
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes. The question itself was sent to /dev/null: it is displayed now.
+- Safeguards and edge cases: without apps/_i18n.sh, Ctrl+C stops the tests at once; without a terminal the tests go on, as before.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
+
 ### 0.7.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -13235,6 +13305,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Current version. Earlier history archived outside the repository.
 
 ## nginx-link-page.sh
+
+### 1.75.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: "Installer ces pages ?" is read by readline; the two passwords of an access group go through appliquer_effacements.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes. Same cause in the passwords, where ^H stayed invisible.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.74.20261228.231628 - Old configuration kept in /etc/default/old-cfg
 
@@ -16559,6 +16639,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.37.20261229.113107 - The erase key works in every question
+
+- Title: The erase key works in every question.
+- Reason for the request: request of 2026-12-29: at "Installer ces mises à jour de sécurité sur bbb3-30 ? [o/N]", collect-all-advise.sh showed "n^H^H^H"; correct it and go through every program so that it does not come back.
+- Changes: the questions of the IPv6 change, of the firewall (fw_confirm) and of the services (services_ask) are read by readline.
+- Bugs fixed: symptom: ^H displayed instead of erasing. Diagnosis: the question was read by a plain "read": the line mode of the terminal knows one erase key only (usually ^?), and an SSH client that sends ^H erases nothing. Fix: see the changes.
+- Safeguards and edge cases: no terminal (timer, pipe): nothing changes. Without apps/_i18n.sh the question still works. During a question, readline keeps only the keys that edit the line.
+- Checks performed: test_saisie_terminal (real pseudo-terminal, ^H and ^?; every program found on disk), test_saisie, test_conventions, test_i18n and the tests of the program; ShellCheck 0.11.0.
+- Action required: none (update the suite).
 
 ### 1.36.20261227.110756 - SSH keys of every account
 

@@ -84,7 +84,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.36.20261227.110756"
+readonly SCRIPT_VERSION="1.37.20261229.113107"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1806,7 +1806,7 @@ ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
     fi
     if (( YES_CONFIRM == 0 )); then
         if [[ -t 0 ]]; then
-            read -r -p "$(t "Appliquer ce changement ? [o/N] " "Apply this change? [y/N] ")" reponse || reponse=""
+            tty_ligne; read -e -r -p "$(t "Appliquer ce changement ? [o/N] " "Apply this change? [y/N] ")" reponse || reponse=""
             case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) ;; *) printf '%s\n' "$(t "Annulé." "Cancelled.")"; exit 0 ;; esac
         else
             echo "${C_RED}$(t "ERREUR : pas de terminal ; rien modifié. Ajoutez --yes pour confirmer sans question." "ERROR: no terminal; nothing changed. Add --yes to confirm without asking.")${C_RESET}" >&2
@@ -2090,7 +2090,7 @@ fw_confirm() {
         fail "$(t "pare-feu non appliqué : pas de terminal pour confirmer ; relancer avec --update --yes" "firewall not applied: no terminal to confirm; run again with --update --yes")"
         return 1
     fi
-    read -r -p "  $1 [$(t "o/N" "y/N")] " reponse || reponse=""
+    tty_ligne; read -e -r -p "  $1 [$(t "o/N" "y/N")] " reponse || reponse=""
     case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) return 0 ;; esac
     fail "$(t "pare-feu non appliqué (réponse non)" "firewall not applied (answer no)")"
     return 1
@@ -2390,7 +2390,7 @@ pcp_local_apply() {
 services_ask() {      # services_ask TEXT: true when "yes" is typed on a terminal; never a question elsewhere
     local reponse
     [[ -t 0 ]] || return 1
-    read -r -p "  $1 [$(t "o/N" "y/N")] " reponse || reponse=""
+    tty_ligne; read -e -r -p "  $1 [$(t "o/N" "y/N")] " reponse || reponse=""
     case "$reponse" in o|O|oui|Oui|OUI|y|Y|yes|Yes|YES) return 0 ;; esac
     return 1
 }

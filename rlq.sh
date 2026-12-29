@@ -12,10 +12,15 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.24.20261229.102401"
+SCRIPT_VERSION="1.25.20261229.113107"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
+if [[ -r "$REPO_DIR/apps/_i18n.sh" ]]; then
+    # shellcheck source=/dev/null  # shared library shipped next to the program (tty_ligne: erase key of the questions)
+    . "$REPO_DIR/apps/_i18n.sh"
+fi
+declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
 
 usage() {
     local texte
@@ -186,7 +191,7 @@ DIALOG_BIN="${RLQ_DIALOG:-dialog}"
 
 pause() {
     echo
-    read -r -p "$(t "Entrée pour revenir au menu " "Press Enter to return to the menu ")" _ </dev/tty || true
+    { tty_ligne; read -e -r -p "$(t "Entrée pour revenir au menu " "Press Enter to return to the menu ")" _; } </dev/tty || true
 }
 
 # run_in_repo PROGRAM ARGS...: runs a program of the repository when it exists, otherwise says so.

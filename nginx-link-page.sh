@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.74.20261228.231628"
+readonly SCRIPT_VERSION="1.75.20261229.113107"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -48,6 +48,8 @@ if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_i18n.sh"; i18n_relancer "$SCRIPT_NAME" NGINX_LINK_PAGE_LANG "$0" "$@"
 fi
+declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
+declare -F appliquer_effacements >/dev/null || appliquer_effacements() { printf '%s' "$1"; }   # without it: answer kept as typed
 case " $* " in *" --version "*) ;; *) echo "$SCRIPT_NAME.sh v$SCRIPT_VERSION" ;; esac
 # --config-merge: same rule as the other programs (apps/_config.py fusionner): the configuration file is rewritten from the new template,
 # keeping its active values; the old file is copied to FILE.bak-YYYYMMDD-HHMMSS. Then exit.
@@ -385,7 +387,9 @@ if [[ "$MODE" == password || "$MODE" == password-delete || "$MODE" == password-l
         command -v openssl >/dev/null 2>&1 || { err "openssl absent (sudo apt install openssl)"; exit 1; }
         if [[ -t 0 ]]; then
             read -r -s -p "Mot de passe de $ACC_COMPTE ($ACC_GROUPE) : " mdp; echo >&2
+            mdp="$(appliquer_effacements "$mdp")"             # 1.75: ^H or ^? typed in the password erase (no echo, no readline)
             read -r -s -p "Encore une fois : " mdp2; echo >&2
+            mdp2="$(appliquer_effacements "$mdp2")"
             [[ "$mdp" == "$mdp2" ]] || { err "les deux saisies diffèrent : rien n'est changé"; exit 1; }
         else
             IFS= read -r mdp || true                       # from a pipe (scripts): one line, never on the command line
@@ -1320,7 +1324,7 @@ if (( ${#A_INSTALLER[@]} )); then
 fi
 if (( ! YES )); then
     if [[ -t 0 ]]; then
-        read -r -p "Installer ces pages ? [o/N] " rep || rep=""
+        tty_ligne; read -e -r -p "Installer ces pages ? [o/N] " rep || rep=""
         [[ "$rep" =~ ^[OoYy] ]] || { attn "Rien n'a ete modifie."; exit 0; }
     else
         err "pas de terminal : ajouter --yes pour confirmer."; exit 1

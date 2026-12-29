@@ -84,7 +84,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.66.20261227.225932"
+__version__ = "1.67.20261229.113107"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -4571,15 +4571,20 @@ def read_html_password(path):
     return password
 
 
+def ask_password(prompt):
+    """1.67: a password typed without echo; ^H and ^? erase (the terminal knows one erase key only, the other one stayed in the password)."""
+    return load_module("_i18n").appliquer_effacements(getpass.getpass(prompt))
+
+
 def set_html_password(path):
     """1.64: ask for the password twice (hidden, three tries) and save it, mode 600. True when saved."""
     print(tr("html_password_title", HTML_PASSWORD_MIN), file=sys.stderr)
     for _ in range(3):
-        password = getpass.getpass(tr("html_password_new"))
+        password = ask_password(tr("html_password_new"))
         if not password_strong(password):
             print(tr("html_password_weak"), file=sys.stderr)
             continue
-        if getpass.getpass(tr("html_password_again")) != password:
+        if ask_password(tr("html_password_again")) != password:
             print(tr("html_password_differ"), file=sys.stderr)
             continue
         folder = os.path.dirname(os.path.abspath(path))

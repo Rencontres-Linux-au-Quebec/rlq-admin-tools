@@ -121,7 +121,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.62.20261227.110756"
+readonly SCRIPT_VERSION="1.63.20261229.113107"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -257,7 +257,7 @@ lang_donnee() {
 # lire_reponse QUESTION DEFAUT: one answer read on the terminal; Enter gives DEFAUT.
 lire_reponse() {
     local reponse=""
-    read -r -p "$1" reponse </dev/tty || reponse=""
+    { tty_ligne; read -e -r -p "$1" reponse; } </dev/tty || reponse=""
     printf '%s' "${reponse:-$2}"
 }
 
@@ -669,7 +669,7 @@ mises_a_jour_securite() {
             printf '%s\n' "$(t "  (pas de terminal : rien n'est installé ; relancez sur un terminal pour répondre)" "  (no terminal: nothing installed; run again on a terminal to answer)")"
             continue
         fi
-        read -r -p "$(t "Installer ces mises à jour de sécurité sur $nom ? [o/N] " "Install these security updates on $nom? [y/N] ")" rep </dev/tty || rep=""
+        { tty_ligne; read -e -r -p "$(t "Installer ces mises à jour de sécurité sur $nom ? [o/N] " "Install these security updates on $nom? [y/N] ")" rep; } </dev/tty || rep=""
         echo >&2
         case "${rep,,}" in
             o|oui|y|yes)
@@ -1278,7 +1278,7 @@ verifier_suite() {
             return 0
         fi
         local reponse=""
-        read -r -p "$(t "Mettre à jour la suite dans ces machines avant la collecte ($liste) ? [o/N] " "Update the suite in these guests before the collection ($liste)? [y/N] ")" reponse </dev/tty || true
+        { tty_ligne; read -e -r -p "$(t "Mettre à jour la suite dans ces machines avant la collecte ($liste) ? [o/N] " "Update the suite in these guests before the collection ($liste)? [y/N] ")" reponse; } </dev/tty || true
         if [[ "$(oui_non "$reponse")" != 1 ]]; then
             printf '%s\n' "  $(t "Collecte avec les versions actuelles des machines." "Collection with the current versions of the guests.")"
             return 0
@@ -1978,6 +1978,7 @@ if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
     . "$SCRIPT_DIR/apps/_i18n.sh"
     config_fusion_si_demande collect-all-advise "$@"
 fi
+declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
 if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_rapport.sh"
