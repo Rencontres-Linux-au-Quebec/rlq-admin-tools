@@ -1012,7 +1012,7 @@ class ChkNginxLogs(EnvTest):
         self.mock("journalctl", 'echo "2026-09-28T11:02:07-0400 odoo18 run.sh[812]: 2026-09-28 15:02:07,1 812 INFO linux_meetup_odoo_18 '
                                 'odoo.addons.base.models.res_users: Login successful for db:linux_meetup_odoo_18 login:jean@exemple.org from 11.97.88.180"')
         rc, out, err = self.run_cmd(["bash", self.prog, "--investigate", "11.97.88.180"])
-        self.assertIn("[i] Connectée à Odoo avec un compte (journal, 100 jours) :", out)
+        self.assertIn("[i] Connectée à Odoo avec un compte (journal et sessions, 100 jours) :", out)
         self.assertIn("jean@exemple.org (1 connexions, dernière 2026-09-28T11:02)", out)
         self.assertNotRegex(out, r"\[✓\] Rafale")                          # appels internes : pas des pages
         self.assertIn("[i] Session ouverte dans le back-office : 325 appels internes", out)

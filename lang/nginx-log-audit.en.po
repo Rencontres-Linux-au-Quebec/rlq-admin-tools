@@ -257,8 +257,8 @@ msgstr "PROTECTED place ("
 msgid ") : à ne bannir que pour une raison grave"
 msgstr "): ban only for a serious reason"
 
-msgid "  Connexions à Odoo (journal, 100 jours)"
-msgstr "  Odoo connections (log, 100 days)"
+msgid "  Connexions à Odoo (journal et sessions, 100 jours)"
+msgstr "  Odoo connections (log and sessions, 100 days)"
 
 msgid "connectée à Odoo avec un compte ("
 msgstr "logged in to Odoo with an account ("
@@ -860,8 +860,8 @@ msgstr " attempts via raw IP or unknown domain (typical of a scanner)"
 msgid " Capteur catch-all : aucune tentative"
 msgstr " Catch-all sensor: no attempt"
 
-msgid "[i] Connectée à Odoo avec un compte (journal, 100 jours) :"
-msgstr "[i] Logged in to Odoo with an account (log, 100 days):"
+msgid "[i] Connectée à Odoo avec un compte (journal et sessions, 100 jours) :"
+msgstr "[i] Logged in to Odoo with an account (log and sessions, 100 days):"
 
 msgid "[i] Session ouverte dans le back-office : "
 msgstr "[i] Session open in the back office: "
@@ -4488,3 +4488,12 @@ msgstr " different sensitive files (threshold: "
 
 msgid " requêtes au capteur catch-all, aucune au site"
 msgstr " requests at the catch-all sensor, none to the site"
+
+msgid "session ouverte, dernière activité "
+msgstr "open session, last activity "
+
+msgid " ; utilisateur interne"
+msgstr " ; internal user"
+
+msgid "connectée à Odoo avec un compte sur ce serveur"
+msgstr "signed in to Odoo with an account on this server"

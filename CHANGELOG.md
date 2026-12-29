@@ -13954,6 +13954,20 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.210.20261228.225745 - A webmaster at work is never taken for an attacker
+
+- **Title**: A webmaster at work is never taken for an attacker
+- **Reason for the request**: request of 2026-12-28, after the investigation of the address of a webmaster: 6964 legitimate requests, two false signs, and a verdict "NE PAS BANNIR" that held to a single sign-in of another person from this address.
+- **Changes**:
+  - `charger_logins()`: the sessions kept by Odoo (`apps/_odoo_db.py --sessions 100`) are added to the sign-ins of the journal. `logins_odoo()`: "session ouverte, dernière activité ...", internal users first.
+  - `investigate_and_propose()`: images, files and calls of the back office are left out of the systematic sweep (STATIC_RE). The list of the members active at the same time is no longer read when the account is known.
+  - `--shared-evidence`: refused when the address has an Odoo account on this server.
+  - Files: `nginx-log-audit.sh`, `apps/_odoo_db.py`, `lang/nginx-log-audit.en.po`, `nginx-tools-tests/test_audit_webmasters.py` (new), `nginx-tools-tests/test_nginx_log_audit.py`.
+- **Bugs fixed**: symptom: "systematic sweep, 935 URLs" for a webmaster. Diagnosis: 69 sizes of the background image of one survey were counted as combinations of filters. Fix: see above.
+- **Safeguards and edge cases**: asking for the URLs of the back office proves nothing (a robot can do it): only what Odoo itself wrote counts. Revoked sessions, disabled users and accounts banned by web-monitor.py do not count. Only the base with the most active users is read: a base of demonstration has accounts whose password is public. Without the table or without root: as before.
+- **Checks**: `test_audit_webmasters.py`; see the pull request for the other tests.
+- **Action required**: update the suite on each guest. bbb3-30, yuno and odoo-dev do not know the accounts of odoo18: the address of a webmaster is protected there by the white list only.
+
 ### 2.209.20261228.202656 - Full name of the country in an investigation
 
 - **Title**: Full name of the country in an investigation
@@ -18011,6 +18025,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.3.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## apps/_odoo_db.py
+
+### 1.26.20261228.225745 - Sessions of Odoo by address
+
+- Title: sessions of Odoo by address.
+- Reason for the request: see nginx-log-audit.sh 2.210.
+- Changes: new functions sessions_by_address() and sessions_cli(); new command --sessions DAYS (address, login, last activity, internal or portal).
+- Bugs fixed: none.
+- Safeguards and edge cases: read only; only the base with the most active users; revoked sessions and disabled users left out; exit code 1 without the table res_device_log.
+- Checks performed: test_audit_webmasters.py.
+- Action required from the user: none.
 
 ### 1.25.20261220.145244 - login_date read only when the column exists (Odoo 18)
 

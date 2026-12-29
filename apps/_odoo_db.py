@@ -28,7 +28,7 @@ import re
 import subprocess
 import sys
 
-__version__ = "1.25.20261220.145244"
+__version__ = "1.26.20261228.225745"
 # 1.20: PostgreSQL commands run as the postgres user: runuser under root, "sudo -n" otherwise (the account needs no root)
 POSTGRES_RUN = ["runuser", "-u", "postgres", "--"] if os.geteuid() == 0 else ["sudo", "-n", "-u", "postgres", "--"]
 
@@ -725,6 +725,39 @@ def connexions_proches(base, instants, marge=7200, delai=30):
     return sorted(resultats, key=lambda r: r[3])
 
 
+def sessions_by_address(base, days=100, delay=20):
+    """1.26: [(address, login, epoch of the last activity, internal user?)] of the sessions of Odoo (res_device_log, Odoo 18), READ ONLY; None when the
+    table does not exist or cannot be read. A session is written there by Odoo only for a user who is signed in: a request alone, whatever its URL,
+    never makes one. Revoked sessions and disabled users are left out."""
+    if not _column_exists(base, "res_device_log", "ip_address"):
+        return None
+    rows = _requete(base, "SELECT d.ip_address, u.login, floor(extract(epoch FROM max(d.last_activity))), bool_or(NOT COALESCE(u.share, true)) "
+                          f"FROM res_device_log d JOIN res_users u ON u.id = d.user_id WHERE d.last_activity > (now() AT TIME ZONE 'UTC') - interval '{int(days)} days' "
+                          "AND NOT COALESCE(d.revoked, false) AND u.active AND COALESCE(d.ip_address, '') <> '' GROUP BY 1, 2 ORDER BY 3", delay)
+    if rows is None:
+        return None
+    return [(r[0], r[1], int(float(r[2])), r[3] in ("t", "true")) for r in rows if len(r) >= 4 and re.fullmatch(r"[0-9a-fA-F:.]+", r[0]) and r[2]]
+
+
+def sessions_cli(days):
+    """--sessions DAYS: "ADDRESS LOGIN DATE internal|portal" (local time) of the site in service: the base with the most active users. The other bases
+    (copies, tests) are left out: some keep the demonstration accounts, whose password everybody knows."""
+    import datetime as dt
+    counts = []
+    for base in bases_odoo() or []:
+        n = _requete(base, "SELECT count(*) FROM res_users WHERE active")
+        if n and n[0] and n[0][0].strip().isdigit():
+            counts.append((int(n[0][0]), base))
+    if not counts:
+        return 1
+    rows = sessions_by_address(max(counts)[1], days)
+    if rows is None:
+        return 1
+    for ip, login, epoch, internal in rows:
+        print(ip, re.sub(r"\s+", "_", login.strip()) or "?", dt.datetime.fromtimestamp(epoch).strftime("%Y-%m-%dT%H:%M:%S"), "internal" if internal else "portal")
+    return 0
+
+
 def correlate_cli():
     """--correlate : lit sur l'entrée standard des dates de requêtes nginx ("31/Oct/2026:14:06:09 +0000", une par ligne) et affiche, pour
     chaque base Odoo, les comptes actifs dans la fenêtre : BASE, LOGIN, NOM, SOURCE, DATE (heure locale du serveur)."""
@@ -773,8 +806,10 @@ def main():
         return 0
     if arguments == ["--correlate"]:                                   # dates nginx sur l'entrée standard (voir correlate_cli)
         return correlate_cli()
+    if len(arguments) == 2 and arguments[0] == "--sessions" and arguments[1].isdigit():
+        return sessions_cli(int(arguments[1]))
     if len(arguments) != 1 or arguments[0].startswith("-"):
-        print("usage : _odoo_db.py [-v|--verbose] BASE   |   _odoo_db.py --modules BASE   |   _odoo_db.py --correlate < dates", file=sys.stderr)
+        print("usage : _odoo_db.py [-v|--verbose] BASE   |   _odoo_db.py --modules BASE   |   _odoo_db.py --correlate < dates   |   _odoo_db.py --sessions DAYS", file=sys.stderr)
         return 2
     u = utilisateurs(arguments[0])
     if u is None:
