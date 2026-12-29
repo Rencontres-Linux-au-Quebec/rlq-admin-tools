@@ -33,6 +33,7 @@ web-monitor.py --alert-history --days 30         # historique des alertes, banni
 | `--summary --days N` | sommaire chiffré : trafic, blocages, attaques, erreurs, faits marquants |
 | `--hourly --days N` | visiteurs et requêtes par heure de la journée, heures les plus calmes |
 | `--list-users --table` | tableau des connexions Odoo, avec pages lues et écrites, Mo reçus et envoyés |
+| `--list-users --table --sort last` | sur BigBlueButton : participants, le plus récent en premier, avec l'heure, puis comparaison des journaux avec les comptes de Greenlight (root) |
 | `--list-users --group NOM` | seulement les membres d'un groupe Odoo |
 | `--alert-history --days N` | historique des alertes (30 jours par défaut) |
 | `--suspect-users` | comptes Odoo connectés dont l'activité est suspecte |
