@@ -33,7 +33,7 @@ import sys
 import threading
 import time
 
-__version__ = "1.6.20261228.213938"
+__version__ = "1.7.20261228.221410"
 
 DEFAUT_ROOT = "/var/lib/nginx-tools/ip-cache.sqlite"
 JOUR = 86400.0
@@ -43,6 +43,7 @@ RETENTION_JOURS = 180
 # 1.6: also the registry given as the owner (« RIPE Network Coordination Centre » ×4556 in the dashboard of PROD, 2026-12-28): the whole rule of _reseau.py
 PLACEHOLDER_RE = re.compile(r"NON-RIPE-NCC-MANAGED|not managed by the RIPE|^IANA-(?:NETBLOCK|BLK)|^(?:RIPE Network Coordination Cent|Asia Pacific Network Information Cent|"
                             r"Latin American and Caribbean IP address|African Network Information Cent)", re.I)
+COUNTRY_RULE_T = 1799125200                    # 1.7: 2027-01-05 (time to install it everywhere): an owner stored before, whose country came from the local database, is asked again
 CHAMPS_RDAP = ("organisation", "reseau", "plage", "pays", "abus", "registre", "source")
 SCHEMA = """CREATE TABLE IF NOT EXISTS ip (
     ip TEXT PRIMARY KEY,
@@ -133,6 +134,8 @@ class Cache(object):
         e = self.lire(ip)
         if not e or not self._frais(e["rdap_t"], VALIDITE["rdap"]):
             return None
+        if e["pays_src"] == "geoip" and e["rdap_t"] < COUNTRY_RULE_T:
+            return None
         if any(PLACEHOLDER_RE.search(e[c] or "") for c in ("organisation", "reseau")):
             wrong = {c: None for c in ("organisation", "reseau", "plage", "abus", "registre", "source", "rdap_t")}
             if self.pays(ip) is None or e["pays_src"] == "rdap":
@@ -146,7 +149,8 @@ class Cache(object):
         return self.pays_source(ip)[0]
 
     def pays_source(self, ip):
-        """1.6: (country code or None, "geoip" or "rdap"): the local database says where the address is, RDAP where its block is registered."""
+        """1.6: (country code or None, "geoip" or "rdap"). 1.7: RDAP is the registry of today; the local database (geoip-database) holds the data
+        of 2019 on Debian 13 (20250401+really20191224): a block given to somebody else since then has the wrong country there."""
         e = self.lire(ip)
         if e and re.fullmatch(r"[A-Za-z]{2}", e["pays"] or "") and self._frais(e["pays_t"], VALIDITE["pays"]):
             return e["pays"], e["pays_src"]
@@ -167,12 +171,12 @@ class Cache(object):
         """Réponse de _reseau.fournisseur ; le pays qu'elle contient est mémorisé aussi."""
         champs = {c: r.get(c) or "" for c in CHAMPS_RDAP if c != "pays"}
         champs["rdap_t"] = self.maintenant()
-        if r.get("pays") and self.pays_source(ip)[1] != "geoip":      # 1.6: the country of the local database is kept: two addresses of a block showed two countries
+        if r.get("pays"):
             champs.update(pays=r["pays"], pays_t=self.maintenant(), pays_src="rdap")
         self._ecrire(ip, champs)
 
     def ecrire_pays(self, ip, pays, source):
-        if pays:
+        if pays and (source == "rdap" or self.pays_source(ip)[1] != "rdap"):      # 1.7: the country of RDAP is never replaced by the local database
             self._ecrire(ip, {"pays": pays, "pays_t": self.maintenant(), "pays_src": source})
 
     def toucher(self, ip):

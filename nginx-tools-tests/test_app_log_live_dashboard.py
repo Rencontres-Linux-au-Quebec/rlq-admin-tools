@@ -158,6 +158,28 @@ class Dashboard(unittest.TestCase):
         self.assertRegex(line, r"11\.1\.1\.1\][^;]*×1 \[bannie depuis\]")
         self.assertEqual(line.count("[bannie depuis]"), 1)
 
+    def test_country_of_the_registry(self):
+        class Network:
+            @staticmethod
+            def fournisseur(ip, cache=None):
+                return {"organisation": "TechTies Inc.", "reseau": "NET-X", "pays": "NL"}
+        self.m.geoip_country = lambda ip: "BG"                                          # local database of 2019
+        r = self.m.Resolver.__new__(self.m.Resolver)
+        r.lock, r.pays, r.reseau, r.cache = self.m.threading.Lock(), {}, Network, None
+        jobs = [("11.1.1.1", self.m.Future())]
+
+        class Jobs:
+            @staticmethod
+            def get():
+                if not jobs:
+                    raise SystemExit
+                return jobs.pop()
+        future = jobs[0][1]
+        with self.assertRaises(SystemExit):
+            r._isp(Jobs)
+        self.assertEqual(future.result(0)["organisation"], "TechTies Inc.")
+        self.assertEqual(r.pays["11.1.1.1"].result(0), "NL")
+
     def test_406_explained(self):
         causes = self.m.http_causes()
         self.assertEqual(causes.key_of(406, "/api/v1/locales/en-US.json"), "406")
