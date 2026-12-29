@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.320.20261226.214107"
+__version__ = "1.321.20261228.192942"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -363,7 +363,7 @@ ADDONS_KEEP_RE = re.compile(r"successfully sent|\bmail_mail\b|\bir_mail_server\b
 # 1.152 --hide-addons also hides the INFO / DEBUG lines of these Odoo loggers (records deleted, cache invalidations); errors are still shown.
 ADDONS_HIDDEN_LOGGERS = ("odoo.models.unlink", "odoo.modules.registry")
 # Access request (nginx / werkzeug journal): the URL and the HTTP code
-REQUEST_RE = re.compile(r'"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s(\S+).*"\s(\d{3})\b')
+REQUEST_RE = re.compile(r'"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE)\s(\S+)(?![^\s"]).*"\s(\d{3})\b')      # 1.321: (?!...): no search inside the URL (0.8 s for one of 48 000 characters cut by journald)
 # 1.277: site activity indicator (summary level 2 and up): same idea as the activity guard of odoo-update-module.sh (request_kind): a tab left open
 # polling the bus or a websocket is not somebody working (ACTIVITY_BACKGROUND_RE, not counted); a write weighs more than a page view.
 # 100 points in one minute = 100 % (very active). The percentages are about the last minute, the last 10 minutes and the busiest minute.
@@ -3993,6 +3993,27 @@ def message_start(plain):
     return runs[-1].end() if runs else 0
 
 
+def tail_word_start(plain, start, window):
+    """1.321: index where the last two words of plain[start:] begin, None when it has a single word. Only the last `window` characters are searched:
+    TAIL_RE on a whole line of 49 000 characters without a space takes minutes (quadratic), and the end shown is far shorter than the window."""
+    begin = max(start, len(plain) - window)
+    m = TAIL_RE.search(plain, begin)
+    if m:
+        return m.start()
+    return begin if begin > start and re.search(r"\S\s+\S", plain[start:]) else None
+
+
+def suffix_start(plain, start, columns):
+    """1.321: smallest index >= start whose end of line takes at most `columns` columns; read from the end, so the length of the line does not matter."""
+    pos, used = len(plain), 0
+    while pos > start:
+        used += display_width(plain[pos - 1])
+        if used > columns:
+            break
+        pos -= 1
+    return pos
+
+
 def shorten_line(text_line, limit):
     """1.88 (--truncate, by default): a stream line longer than `limit` columns (a long URL…) becomes « start ... last two words », `limit` columns at most:
     the end of the line (the URL's last part, [banned: …], « ← slow ») stays visible. Last two words wider than a third of the line: only their end is kept.
@@ -4008,12 +4029,11 @@ def shorten_line(text_line, limit):
     room = limit - display_width(plain[:start])
     if limit < 24 or room < 20:
         return truncate_line(text_line, limit)
-    m = TAIL_RE.search(plain, start)
-    if not m:                                                               # one single word (no end to show): cut at the end
+    word_start = tail_word_start(plain, start, max(2000, 4 * limit))
+    if word_start is None:                                                  # one single word (no end to show): cut at the end
         return truncate_line(text_line, limit)
-    tail_start, tail_max = max(m.start(), start), max(10, min(limit // 3, (room - len(ELLIPSIS) - 2) // 2))      # the room left after the columns: half for the start of the message, half for its end
-    while tail_start < len(plain) and display_width(plain[tail_start:]) > tail_max:
-        tail_start += 1
+    tail_start, tail_max = max(word_start, start), max(10, min(limit // 3, (room - len(ELLIPSIS) - 2) // 2))      # the room left after the columns: half for the start of the message, half for its end
+    tail_start = suffix_start(plain, tail_start, tail_max)
     tail = colored_suffix(text_line, tail_start)
     head = colored_prefix(text_line, limit - display_width(plain[tail_start:]) - len(ELLIPSIS))
     return head + color_code("90", ELLIPSIS) + tail      # 1.119: no space around "..."
