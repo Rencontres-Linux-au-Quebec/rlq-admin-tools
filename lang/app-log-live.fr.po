@@ -256,9 +256,6 @@ msgstr "adresses sur "
 msgid "% of pages)"
 msgstr "% des pages)"
 
-msgid "Real visitors: none (all visitors are robots)"
-msgstr "Vrais visiteurs : aucun (tous les visiteurs sont des robots)"
-
 msgid "pages per real visitor"
 msgstr "pages par vrai visiteur"
 
@@ -4306,3 +4303,39 @@ msgstr "{chat} de clavardage, {traces} traces abrégées"
 
 msgid "Alert history: the disk does not answer, the last alerts were not written."
 msgstr "Historique des alertes : le disque ne répond pas, les dernières alertes n'ont pas été écrites."
+
+msgid "Application unreachable from nginx (upstream errors): "
+msgstr "Application injoignable depuis nginx (erreurs upstream) : "
+
+msgid "interruption from {first} to {last} ({span}): application stopped, restarting or too busy"
+msgstr "interruption de {first} à {last} ({span}) : application arrêtée, en redémarrage ou trop occupée"
+
+msgid "ℹ nginx could not reach the application before the start of this program: {n} errors, the last at {when}; not counted in the health"
+msgstr "ℹ nginx ne joignait pas l'application avant le démarrage de ce programme : {n} erreurs, la dernière à {when} ; non comptées dans la santé"
+
+msgid "ℹ Health in % of the status bar: only the outages and the slowness since the last report; here: everything since the start"
+msgstr "ℹ Santé en % de la barre d'état : seulement les pannes et les lenteurs depuis le dernier rapport ; ici : tout depuis le démarrage"
+
+msgid "Errors and warnings of the application: "
+msgstr "Erreurs et avertissements de l'application : "
+
+msgid "Application unreachable from nginx (stopped, restarting or too busy)"
+msgstr "Application injoignable depuis nginx (arrêtée, en redémarrage ou trop occupée)"
+
+msgid "1 suspicious request"
+msgstr "1 requête suspecte"
+
+msgid "Addresses to check: "
+msgstr "Adresses à vérifier : "
+
+msgid "(key b: nginx-log-audit.sh investigates each one and bans only from a score of 3)"
+msgstr "(touche b : nginx-log-audit.sh enquête sur chacune et ne bannit qu'à partir d'un score de 3)"
+
+msgid "Not counted as real visitors: {h} suspicious or banned · {r} rented servers (robot or VPN) · {p} pages"
+msgstr "Non comptés comme vrais visiteurs : {h} suspects ou bannis · {r} serveurs loués (robot ou VPN) · {p} pages"
+
+msgid "Real visitors: none"
+msgstr "Vrais visiteurs : aucun"
+
+msgid "Disks and processor (since start): the log of this application does not give the duration of the requests"
+msgstr "Disques et processeur (depuis le départ) : le journal de cette application ne donne pas la durée des requêtes"

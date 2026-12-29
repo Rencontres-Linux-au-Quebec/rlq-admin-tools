@@ -3820,6 +3820,22 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.322.20261228.205928 - Clearer dashboard
+
+- Title: clearer dashboard.
+- Reason: request of 2026-12-28, after reading the dashboards of the four servers: problems that were over, two different "health" figures, robots counted as visitors, words of Odoo on BigBlueButton and YunoHost.
+- Changes:
+  - Interruptions between nginx and the application that ended before the start of the program, more than one hour ago: one information line, no longer in the health (Stats.live_start, OLD_OUTAGE).
+  - Dashboard not all green: a line says what the health percentage of the status bar counts.
+  - "Addresses to ban": only the addresses recommended by web-monitor.py or investigated by nginx-log-audit.sh; the others are "Addresses to check". The b key still offers both, and nginx-log-audit.sh still decides (score of 3).
+  - "Real visitors": suspicious or banned addresses and rented servers (HOSTING_NAME_RE) are counted apart. Known persons and the team always stay.
+  - BigBlueButton and YunoHost (APP_FLAGS["odoo"]): "application" instead of "Odoo", no line about concurrent updates when there is none, hourly table with the disk and the processor only. BigBlueButton: the automatic calls (/bigbluebutton/..., /api/v1/...) are no longer pages (BBB_AUTO_RE).
+  - Files: app-log-live.py, lang/app-log-live.fr.po, nginx-tools-tests/test_app_log_live_dashboard.py (new). No new option.
+- Bugs fixed: symptom: "Odoo unreachable: 50" and "problem" two days after a restart. Diagnosis: at the start, the last 50 lines of the nginx error log are read again, whatever their date. Fix: see the first change. Also: "1 suspicious requests".
+- Safeguards and edge cases: --advise, --since and --no-follow read a period of the past: their interruptions are all reported. An interruption of the last hour stays reported even if it ended before the start. A person behind a VPN of a rented server is counted apart, not as a robot.
+- Checks: test_app_log_live_dashboard.py; see the pull request for the other tests.
+- Action required: update the suite on each server, then start app-log-live.py again.
+
 ### 1.321.20261228.192942 - A very long URL no longer freezes the display
 
 - Title: a very long URL no longer freezes the display.

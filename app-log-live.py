@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.321.20261228.192942"
+__version__ = "1.322.20261228.205928"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5487,7 +5487,11 @@ class LatencyMonitor:
             return [] if level < 9 else ["  Latency: no Odoo request with durations and no sample yet."]
         symbol, text = self.verdict(t)
         style = {"✔": "1;32", "⚠": "1;33", "✖": "1;31"}.get(symbol, "0")
-        res = [(4, "  " + color_code(style, f"{symbol} Latency (since start)") + f" — {text}")]
+        odoo = APP_FLAGS["odoo"] or bool(t["n"])            # 1.322: BigBlueButton and YunoHost do not log the duration of the requests
+        if odoo:
+            res = [(4, "  " + color_code(style, f"{symbol} Latency (since start)") + f" — {text}")]
+        else:
+            res = [(6, "  " + TR("Disks and processor (since start): the log of this application does not give the duration of the requests"))]
         if t["n"]:
             med, p95, p99 = (self.percentile(t["hist"], p) for p in (50, 95, 99))
             res.append((6, numbers(f"    Odoo requests: {t['n']} · median {med:.2f} s · 95 % under {p95:.2f} s · 99 % under {p99:.2f} s · slow (≥ {SLOW_LATENCY_S:g} s): {t['slow']} "
@@ -5518,7 +5522,14 @@ class LatencyMonitor:
                                        + (f" · slow requests during a busy disk: {t['slow_busy']}/{t['slow']}" if t["slow"] else "") + (f" · without sample: {no_sample}" if no_sample else ""))))
             if self.container:
                 res.append((6, "    (container: the disk counters can be partial; the waiting times above are those of THIS container — the real disks are seen by host-perf-audit.py on the Proxmox host)"))
-        if len(bins) > 1 or level >= 8:
+        if not odoo and (len(bins) > 1 or level >= 8):
+            titles = [TR(t) for t in ("Per hour", "disk max", "I/O wait", "CPU")]
+            res.append((8, f"    {titles[0]:<14}  {titles[1]:>10}  {titles[2]:>11}  {titles[3]:>5}"))
+            for key in sorted(bins)[-24:]:
+                b = bins[key]
+                cells = [f"{b['util_max']:.0f} %", f"{b['io_some'] / b['s']:.1f} %", f"{b['cpu'] / b['s']:.0f} %"] if b["s"] else ["-", "-", "-"]
+                res.append((8, numbers(f"    {key}h  {cells[0]:>10}  {cells[1]:>11}  {cells[2]:>5}")))
+        elif len(bins) > 1 or level >= 8:
             titles = [TR(t) for t in ("Per hour", "requests", "median", "95 %", "slow", "SQL %", "disk max", "I/O wait", "CPU")]      # translated BEFORE padding
             res.append((8, f"    {titles[0]:<14}  {titles[1]:>8}  {titles[2]:>7}  {titles[3]:>6}  {titles[4]:>8}  {titles[5]:>6}  {titles[6]:>10}  {titles[7]:>11}  {titles[8]:>5}"))
             for key in sorted(bins)[-24:]:
@@ -5539,6 +5550,12 @@ LANGUAGE_RE = re.compile(r"^/(?:([a-z]{2})_[A-Z]{2}|(en|fr|es|de|it|pt|nl|ar|zh|
 ROBOTS_FILES_RE = re.compile(r"^/(?:robots\.txt|[\w.-]*sitemap[\w.-]*\.xml(?:\.gz)?)$", re.I)
 ROBOT_NAME_RE = re.compile(r"bot|crawl|spider|scrap|linkedin|facebook|fbsv|meta-|semrush|ahrefs|petal|yandex|baidu|bytespider|amazonbot|applebot|gptbot|ccbot|openai|anthropic|"
                           r"mj12|dotbot|seznam|sogou|bingpreview|msnbot|duckduck|ia_archiver|archive\.org|sofya|screaming|censys|shodan|zgrab|expanse|netcraft", re.I)
+
+# 1.322: owner of the block or reverse DNS name of a rented server (same names as CLOUD_PTR_RE and CLOUD_ORG_RE of nginx-log-audit.sh)
+HOSTING_NAME_RE = re.compile(r"amazon|\baws\b|googleusercontent|google cloud|google llc|microsoft|cloudapp|\bazure|digitalocean|linode|vultr|choopa|\bovh|hetzner|your-server\.de|"
+                             r"scaleway|online s\.?a\.?s|contabo|leaseweb|m247|oracle ?cloud|oracle corp|alibaba|aliyun|aceville|tencent|byteplus|huawei cloud|hwclouds|ionos|hostinger|kamatera|"
+                             r"hostwinds|colocrossing|datacamp|cdn77|g-core|gcore|interserver|quadranet|selectel|timeweb|netcup|hostkey|hosting|data ?cent(?:er|re)|colocation|"
+                             r"dedik|techoff|\bvds|\bvps", re.I)
 
 # User-Agent (nginx access journal, combined_host format: ..."referrer" "User-Agent" host="..."): robots recognized by their signature, or script tools; empty UA = robot.
 ACCESS_AGENT_RE = re.compile(r'^(\S+) \S+ \S+ \[[^\]]*\] "[^"]*" \d{3} \S+ "[^"]*" "([^"]*)"')
@@ -5589,6 +5606,8 @@ ROBOT_UA_RE = re.compile(r"bot\b|bot/|crawl|spider|slurp|scrap|facebookexternalh
                          r"mediapartners|lighthouse|pagespeed|gtmetrix|pingdom|statuscake|zabbix|nagios|compatible; (?!msie)|^-?$", re.I)
 AGENTS_MAX = 300_000                                 # addresses kept in memory (known User-Agent)
 
+BBB_AUTO_RE = re.compile(r"^/(?:bigbluebutton/|api/v\d+/|cable(?:/|$)|default\.pdf$)", re.I)      # 1.322: calls of the BigBlueButton client and of Greenlight, not pages
+OLD_OUTAGE = 3600                                      # 1.322: an interruption that ended before the start of the program is old news after this many seconds
 NON_PAGE_RE = re.compile(r"^/(?:web/(?!login)|websocket|longpolling|bus/|mail/|jsonrpc|favicon|robots|apple-touch|static/|\.well-known)|\.(?:js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|map|webp)$", re.I)
 # 1.167: nginx could not reach Odoo (service stopped or restarting, every worker busy): lines of the nginx error log
 EVENT_PATH_ID_RE = re.compile(r"^(?:/[a-z]{2}(?:_[A-Z]{2})?)?/event/[^/]*?-(\d+)(?:/|$)")          # 1.167: /event/name-119 -> event 119
@@ -5604,7 +5623,7 @@ FINAL_CONFLICT_RE = re.compile(r"\b(SERIALIZATION_FAILURE|DEADLOCK_DETECTED|LOCK
 def language_of(url):
     """"EN", "FR", "ES", "others" (other language prefix) or "no prefix" (default language of the site); None if it is not a page (file, websocket, /web/…)."""
     path = url.split("?", 1)[0]
-    if NON_PAGE_RE.search(path):
+    if NON_PAGE_RE.search(path) or (APP_FLAGS["bbb"] and BBB_AUTO_RE.match(path)):
         return None
     m = LANGUAGE_RE.match(path)
     if not m:
@@ -6185,6 +6204,7 @@ class Stats:
     VISIT_PAUSE = 1800                                 # seconds without a page view after which the return of an address is a NEW visit
 
     def __init__(self, slowest):
+        self.live_start = None                    # 1.322: start of the program when it follows the logs live (set by follow()); None: a period of the past is read
         self.start, self.slowest, self.period = time.time(), slowest, False      # period: difference between two displays (Ctrl-T)
         self.lines = self.requests = self.mails = 0
         self.conflicts = self.final_failures = 0          # conflicts retried by Odoo (harmless) / final failures after all the retries (the request failed)
@@ -6428,7 +6448,7 @@ class Stats:
         if n and ip not in self.suspect_ips and len(self.ip_not_found.get(ip, ())) >= THRESHOLD_404:
             return f"{n} different pages not found (404): probe sweep"
         if n:
-            return f"{n} suspicious requests"
+            return f"{n} suspicious requests" if n > 1 else TR("1 suspicious request")
         return "recommended by web-monitor.py" + (f" ({self.recommended[ip]})" if self.recommended.get(ip) else "")
 
     def move_refusal(self, L, undo=False):
@@ -6710,6 +6730,7 @@ class Stats:
         c.nginx_errors_time = {k: list(v) for k, v in self.nginx_errors_time.items()}
         c.nginx_errors_times = {k: list(v) for k, v in getattr(self, "nginx_errors_times", {}).items()}
         c.ip_url_codes = {k: Counter(v) for k, v in self.ip_url_codes.items()}
+        c.live_start = self.live_start
         return c
 
     def since(self, old):
@@ -6962,7 +6983,7 @@ class Stats:
             indicator(0, TR("404 refused on purpose (--disable-uri, not in the health): ") + (f"{refused}" if refused else none_fem()),
                       ["URL: " + self.top(self.disabled_404, 5)] if refused else (), (10 ** 9, 10 ** 9), refused)
         upstream = Counter({k: v for k, v in self.nginx_errors.items() if UPSTREAM_ERROR_RE.search(k[1])})      # 1.167: nginx could not reach Odoo
-        nu = sum(upstream.values())
+        nu, old_outages = sum(upstream.values()), ""
         if nu:
             # 1.169: the errors grouped into INTERRUPTIONS (less than 5 minutes apart): one short interruption is a restart (to look at), several or a
             # long one are a problem; before, 26 lines of one 5-minute restart made the health "problem"
@@ -6975,11 +6996,20 @@ class Stats:
                     cuts[-1][1] = max(cuts[-1][1], t)
                 else:
                     cuts.append([t, t])
+            old = [c for c in cuts if self.live_start and c[1] < self.live_start and time.time() - c[1] > OLD_OUTAGE]      # 1.322
+            if old:
+                n_old = sum(1 for t in instants if any(first <= t <= last for first, last in old))
+                cuts = [c for c in cuts if c not in old]
+                nu = max(0, nu - n_old) if cuts else 0
+                old_outages = "  " + color_code(STYLES["debug"], TR("ℹ nginx could not reach the application before the start of this program: {n} errors, the last at {when}; not counted in the health").format(
+                    n=n_old, when=clock_of(old[-1][1])))
+        if nu:
             long_one = any(last - first > 900 for first, last in cuts)
             level = 2 if len(cuts) > 1 or long_one else 1
             # 1.213: the length also in seconds (« 15 min 34 s = 934 s »), and the seconds of the restart of Odoo when it started during or
             # just after the last interruption (PROD 2026-11-27: update, 03:11:34 to 03:28:21 = 1007 s)
-            detail = [TR("interruption from {first} to {last} ({span}): Odoo stopped, restarting or too busy").format(
+            detail = [(TR("interruption from {first} to {last} ({span}): Odoo stopped, restarting or too busy") if APP_FLAGS["odoo"]
+                       else TR("interruption from {first} to {last} ({span}): application stopped, restarting or too busy")).format(
                 first=clock_of(first), last=clock_of(last), span=clock_span_seconds(last - first)) for first, last in cuts[-3:]]
             started = self.service_start() if self.service_start else None
             if started:
@@ -6989,18 +7019,20 @@ class Stats:
                         when=clock_of(started), seconds=int(started - first)))
                 else:
                     detail.append(TR("Odoo started at {when}").format(when=clock_of(started)))
-            indicator(level, TR("Odoo unreachable from nginx (upstream errors): ") + f"{nu} · " + TR("interruptions: {k}").format(k=len(cuts)), detail, (10 ** 9, 10 ** 9), nu)
+            indicator(level, (TR("Odoo unreachable from nginx (upstream errors): ") if APP_FLAGS["odoo"] else TR("Application unreachable from nginx (upstream errors): ")) + f"{nu} · " + TR("interruptions: {k}").format(k=len(cuts)), detail, (10 ** 9, 10 ** 9), nu)
         severe = Counter({k: v for k, v in self.odoo_errors.items() if k[0] in ("ERROR", "CRITICAL")})
         ng = sum(severe.values())
         detail = [f"{k[0]} {k[1]} ×{v} : {k[2]}" + self.odoo_error_times(k) for k, v in severe.most_common(3)]
-        indicator(0, ("log errors (ERROR / CRITICAL): " if APP_FLAGS["bbb"] else "Odoo errors (ERROR / CRITICAL): ") + (f"{ng}" if ng else none_fem()), detail, (1, 5), ng)     # 1.225
+        indicator(0, ("log errors (ERROR / CRITICAL): " if not APP_FLAGS["odoo"] else "Odoo errors (ERROR / CRITICAL): ") + (f"{ng}" if ng else none_fem()), detail, (1, 5), ng)     # 1.225
         # Concurrent update conflicts: Odoo starts over by itself (up to 5 tries); only the final failure is a real problem
         final_detail = [f"{code} ×{n} : Odoo gave up after 5 tries, the user's request failed (see the traceback that follows in the log)" for code, n in self.failure_codes.most_common(3)]
-        indicator(0, "Final failures of concurrent updates: " + (f"{self.final_failures}" if self.final_failures else "none"), final_detail, (1, 3), self.final_failures)
+        if APP_FLAGS["odoo"] or self.final_failures:                          # 1.322: nothing of Odoo on BigBlueButton and YunoHost
+            indicator(0, "Final failures of concurrent updates: " + (f"{self.final_failures}" if self.final_failures else "none"), final_detail, (1, 3), self.final_failures)
         retry_detail = [f"{code} ×{n}" for code, n in self.conflict_codes.most_common(3)]
         if self.conflicts >= 50:
             retry_detail.append("many retries: often the same user on several devices (phone and computer) or a very busy chat channel")
-        indicator(0, "Retried update conflicts (harmless): " + (f"{self.conflicts}" if self.conflicts else "none"), retry_detail, (50, 500), self.conflicts)
+        if APP_FLAGS["odoo"] or self.conflicts:
+            indicator(0, "Retried update conflicts (harmless): " + (f"{self.conflicts}" if self.conflicts else "none"), retry_detail, (50, 500), self.conflicts)
         if self.push_duplicates or self.push_duplicate_warnings:              # 1.178: before, counted as Odoo errors (health "problem")
             push_detail = [TR("a browser subscribed again to the push notifications with an endpoint already registered: PostgreSQL refuses the copy, the subscription stays valid")]
             if self.push_duplicates_time:
@@ -7091,6 +7123,10 @@ class Stats:
         suspects = sum(self.suspect_urls.values())
         if suspects:
             lines.append("  " + color_code(STYLES["debug"], TR("ℹ Suspicious requests seen: {n} · addresses: {k}").format(n=suspects, k=len(self.suspect_ips))))
+        if old_outages:
+            lines.append(old_outages)
+        if worst and self.live_start:                                        # 1.322: "problem" here and "health=100 %" in the status bar, at the same time
+            lines.append("  " + color_code(STYLES["debug"], TR("ℹ Health in % of the status bar: only the outages and the slowness since the last report; here: everything since the start")))
         header = {0: color_code("1;32", "✔ everything is fine"), 1: color_code(ORANGE, "⚠ to look at"), 2: color_code("1;31", "✖ problem")}[worst]
         return worst, [f"Health: {header}"] + lines
 
@@ -7189,12 +7225,22 @@ class Stats:
                                + (f" · other countries {other_ones}" if other_ones else "") + (f" · unknown country {unknown_ones}" if unknown_ones else "")))
         robots = [ip for ip in visitors if self.is_robot(ip)]
         robot_pages = sum(self.pages_per_ip[ip] for ip in robots)
-        real = len(visitors) - len(robots)
+        # 1.322: a visitor that asked for a sensitive file or is banned, or a rented server: not a real visitor (YunoHost, that nobody uses, showed 47 %)
+        robots_set = set(robots)
+        others = [ip for ip in visitors if ip not in robots_set and ip not in self.people and ip not in self.protected_ones]
+        hostile = {ip for ip in others if ip in self.suspect_ips or ip in self.banned or ip in self.all_banned}
+        rented = {ip for ip in others if ip not in hostile and HOSTING_NAME_RE.search(re.sub(r"\s*\[.*$", "", self.names.get(ip) or ""))}
+        apart = hostile | rented
+        real_ones = [ip for ip in visitors if ip not in robots_set and ip not in apart]
+        real, real_pages = len(real_ones), sum(self.pages_per_ip[ip] for ip in real_ones)
         names = Counter(re.sub(r"\s*\[.*$", "", self.names.get(ip, ip)) for ip in robots)
         res.append(numbers(f"  Robots: {len(robots)} address(es) out of {len(visitors)} ({100 * len(robots) / len(visitors):.0f} %) · {robot_pages} pages seen "
                             f"({100 * robot_pages / pages:.0f} % of pages)" + (" — " + " ; ".join(f"{n} ×{c}" for n, c in names.most_common(3)) if robots else "")))
-        res.append(numbers(f"  Real visitors: {real} out of {len(visitors)} ({100 * real / len(visitors):.0f} %) · {sum(self.visits[ip] for ip in visitors if ip not in robots)} visits · "
-                            f"{(pages - robot_pages) / real:.1f} pages per real visitor" if real else "  Real visitors: none (all visitors are robots)")
+        if apart:
+            res.append(numbers("  " + TR("Not counted as real visitors: {h} suspicious or banned · {r} rented servers (robot or VPN) · {p} pages").format(
+                h=len(hostile), r=len(rented), p=sum(self.pages_per_ip[ip] for ip in apart))))
+        res.append(numbers(f"  Real visitors: {real} out of {len(visitors)} ({100 * real / len(visitors):.0f} %) · {sum(self.visits[ip] for ip in real_ones)} visits · "
+                            f"{real_pages / real:.1f} pages per real visitor" if real else "  " + TR("Real visitors: none"))
                    + color_code(STYLES["debug"], self.agents_note(visitors)))
         res.append("  Most visited pages (responses below 400): " + self.top(self.pages, 5))
         return [(self.visit_line_level(text_line), text_line) for text_line in res]
@@ -7303,10 +7349,15 @@ class Stats:
         to_ban = self.to_ban()
         if self.not_proposed:                             # 1.144: why some addresses are NOT proposed
             blocks.append((9, "  " + TR("Not proposed for banning: ") + " ; ".join(f"{self.who_country(ip)} ({reason})" for ip, reason in self.not_proposed[:5])))
-        if to_ban:
-            blocks.append((4, color_code(ORANGE, f"  Addresses to ban: {len(to_ban)}") + " — " + " ; ".join(f"{self.who_country(ip)} ({self.ban_reason(ip, n)})" for ip, n in to_ban[:5])
+        sure = [(ip, n) for ip, n in to_ban if ip in self.recommended or self.audit_fresh(ip)]      # 1.322: investigated: score of 3 or more
+        unsure = [pair for pair in to_ban if pair not in sure]
+        if sure:
+            blocks.append((4, color_code(ORANGE, f"  Addresses to ban: {len(sure)}") + " — " + " ; ".join(f"{self.who_country(ip)} ({self.ban_reason(ip, n)})" for ip, n in sure[:5])
                           + "  (key b: ban them with nginx-log-audit.sh --ban, like web-monitor.py)"))
-        else:
+        if unsure:
+            blocks.append((4, "  " + color_code(ORANGE, TR("Addresses to check: ") + f"{len(unsure)}") + " — " + " ; ".join(f"{self.who_country(ip)} ({self.ban_reason(ip, n)})" for ip, n in unsure[:5])
+                          + "  " + TR("(key b: nginx-log-audit.sh investigates each one and bans only from a score of 3)")))
+        if not to_ban:
             blocks.append((9 if not self.reco_diagnostic() else 4, f"  Addresses to ban: {none_found()} (key b to check)." + (f" Recommendations from web-monitor.py: {self.reco_diagnostic()}." if self.reco_diagnostic() else "")))
         pages = sum(self.languages.values())
         if pages:
@@ -7323,7 +7374,7 @@ class Stats:
             blocks.append((8, "  " + TR("nginx errors (error log): ") + f"{sum(self.nginx_errors.values())} — "
                           + " ; ".join(f"{k[0]} ×{v} : {cut_words(k[1], 160)}" for k, v in self.nginx_errors.most_common(3))))
         if self.odoo_errors:
-            blocks.append((8, f"  Odoo errors and warnings: {sum(self.odoo_errors.values())} — "
+            blocks.append((8, ("  Odoo errors and warnings: " if APP_FLAGS["odoo"] else "  " + TR("Errors and warnings of the application: ")) + f"{sum(self.odoo_errors.values())} — "
                           + " ; ".join(f"{k[0]} {k[1]} ×{v} : {cut_words(k[2], 200)}" for k, v in self.odoo_errors.most_common(5))))
         blocks.extend((4, text_line) for text_line in LATENCY.lines(level))       # session-long latency (also with Ctrl-T: labeled "since start")
         res.extend(text_line for n, text_line in blocks if n <= level)
@@ -7592,7 +7643,8 @@ class LiveHistory:
         if L.database == "nginx" and L.logger == "error":
             if UPSTREAM_ERROR_RE.search(text):
                 if when - self.refused_at > 300:                # start of an interruption (cut 5 minutes apart, as the health summary)
-                    self.record("odoo", TR("Odoo unreachable from nginx (stopped, restarting or too busy)"), text, every=0, when=when)
+                    self.record("odoo", TR("Odoo unreachable from nginx (stopped, restarting or too busy)") if APP_FLAGS["odoo"]
+                                else TR("Application unreachable from nginx (stopped, restarting or too busy)"), text, every=0, when=when)
                 self.refused_at = when
             elif NGINX_LIMIT_RE.search(text):
                 client = re.search(r"client: (\S+?),", text)
@@ -7706,7 +7758,7 @@ def pending_updates():
 
 
 SERVICES_WATCH = {"units": [], "bbb": False}          # set by main() from the profile and the Odoo unit found
-APP_FLAGS = {"bbb": False, "firewall": "iptables"}                            # 1.225: BigBlueButton profile (set by main()): its lines have no Odoo SQL, Odoo 404 or Odoo errors
+APP_FLAGS = {"bbb": False, "odoo": True, "firewall": "iptables"}                            # 1.225: BigBlueButton profile (set by main()): its lines have no Odoo SQL, Odoo 404 or Odoo errors
 # 1.314: the firewall of this server, key FIREWALL_TOOL of its profile (apps/*.conf): Odoo iptables, BigBlueButton ufw, YunoHost its own
 FIREWALL_ADVICE = {"iptables": "this server uses iptables, not ufw: system-hardening.sh --update ; check: iptables -S INPUT",
                    "ufw": "this server uses ufw: allow SSH, 80 and 443 first, then ufw enable ; check: ufw status",
@@ -9902,6 +9954,8 @@ def follow(cmd, people, resolver, options, output):
     form, presence = Formatting(options["minimal"], address_width(), options["slow"], options.get("status_header", False), hide_user_agent=options.get("hide_user_agent", False), request_length=options.get("request_length", False), display_host=options.get("display_host", False)), options["presence"]
     state = {"read_files": 0, "summarized": False, "keep_going": True}
     stats, banned_ips = Stats(options["slow"]), options["banned_ips"]
+    if options.get("live"):
+        stats.live_start = time.time()
     form.account_count, form.account_pending = (lambda address: stats.account_ips.get(address, 0)), 1          # 1.174: the live lines are formatted just before they are counted
     LATENCY.batch = bool(options.get("advise"))             # 1.179: --advise reads a window of the past: the disks are not sampled then
     LATENCY.start()                                         # 1.82: kernel counters every LATENCY_SAMPLE_S seconds (latency report: key P, Ctrl-G, summary)
@@ -13017,6 +13071,7 @@ def main():
     UPDATES_WATCH["on"] = True                              # 1.316
     SERVICES_WATCH.update(units=services_to_watch(profile, service), bbb=profile.get("APP_NAME") == "bbb")      # 1.222: services of the health
     APP_FLAGS["firewall"] = profile.get("FIREWALL_TOOL") or "iptables"      # 1.314
+    APP_FLAGS["odoo"] = profile.get("APP_NAME") not in ("bbb", "yunohost")      # 1.322: no word nor figure of Odoo on the other applications
     APP_FLAGS["bbb"] = profile.get("APP_NAME") == "bbb"                                                            # 1.225: BigBlueButton lines
     cmd = stream_command(args, profile, service, ns)
     if cmd is None:
@@ -13121,7 +13176,9 @@ def main():
             parser.error(f"--sitemap: {problem}")
     options = {"keep_ip": not args.hide_ip, "minimal": args.min, "hide_addons": args.hide_addons, "lines": args.lines, "recap": args.recap,
                "slow": max(0.0, args.slow), "only": [t.lower() for t in (args.only or []) if t], "highlight_words": read_highlight(args.highlight), "highlight_pattern": highlight_pattern(read_highlight(args.highlight)), "suspect": args.suspect, "errors_only": args.errors_only, "disk_min": max(0.0, args.disk_min), "connections": max(0.0, min(100.0, args.connections)), "external_ip": not args.no_isp, "odoo_journal": profile.get("ODOO_LOGFILE"), "profile": profile, "service": service, "ns": ns, "advise": args.advise is not None, "export_ai": export_ai_path(args.export_ai), "apply": args.apply, "diag_hosts": args.diagnose_host, "not_found": args.not_found, "not_found_period": args.not_found_period, "steps_line": args.steps_line, "summary": args.summary, "banned_ips": banned_ips,
-               "presence": Presence(args.idle) if is_odoo and not args.no_presence else None, "health": args.health, "keys": not args.no_keys and not args.no_follow, "app": profile.get("APP_NAME"), "app_label": profile.get("APP_LABEL", "application"), "hide_user_agent": args.hide_user_agent, "request_length": args.request_length, "log_nginx": bool(args.log_nginx), "log_merge": bool(args.log_merge), "status_header": bool(args.status_header), "nginx_merged": LOGS_MERGE in cmd, "propose_ban": not args.no_ban_prompt, "watch": [t.strip().lower() for t in (args.watch or "").split(",") if t.strip()], "agents": not args.no_user_agent and not args.no_follow, "agents_wanted": not args.no_user_agent, "acces_logs": profile.get("ACCESS_LOGS"),
+               "presence": Presence(args.idle) if is_odoo and not args.no_presence else None, "health": args.health,
+               "live": not args.no_follow and getattr(args, "advise", None) is None and getattr(args, "since_epoch", None) is None,
+               "keys": not args.no_keys and not args.no_follow, "app": profile.get("APP_NAME"), "app_label": profile.get("APP_LABEL", "application"), "hide_user_agent": args.hide_user_agent, "request_length": args.request_length, "log_nginx": bool(args.log_nginx), "log_merge": bool(args.log_merge), "status_header": bool(args.status_header), "nginx_merged": LOGS_MERGE in cmd, "propose_ban": not args.no_ban_prompt, "watch": [t.strip().lower() for t in (args.watch or "").split(",") if t.strip()], "agents": not args.no_user_agent and not args.no_follow, "agents_wanted": not args.no_user_agent, "acces_logs": profile.get("ACCESS_LOGS"),
                "exclude": exclusions, "chime": args.chime, "group": args.accentuate_group if group_members else None, "membres": group_members,
                "report_min": args.time_report or 0.0, "level": args.level, "modules_sort": modules_sort_state,
                "hide_bots": args.hide_bots, "show_routine": args.show_routine, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
