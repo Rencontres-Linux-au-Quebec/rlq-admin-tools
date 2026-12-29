@@ -325,6 +325,15 @@ msgstr ": builtin:NAME or https://"
 msgid "_IMAGE : adresse https:// ou chemin relatif d'une image (PNG, JPEG, WebP, SVG)"
 msgstr "_IMAGE: https:// address or relative path of an image (PNG, JPEG, WebP, SVG)"
 
+msgid "configuration vide (toutes les lignes sont en commentaire), mais des pages sont installées : "
+msgstr "empty configuration (every line is a comment), but pages are installed: "
+
+msgid "aucune page configurée (toutes les lignes sont en commentaire) : rien à faire sur ce serveur"
+msgstr "no page configured (every line is a comment): nothing to do on this server"
+
+msgid "une ancienne version contient des pages ou des liens : "
+msgstr "an old version holds pages or links: "
+
 msgid "aucun lien (LINK_1_LABEL et LINK_1_URL)"
 msgstr "no link (LINK_1_LABEL and LINK_1_URL)"
 

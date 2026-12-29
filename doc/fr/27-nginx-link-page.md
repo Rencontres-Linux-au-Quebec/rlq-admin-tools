@@ -2,7 +2,7 @@
 
 Construit et installe une ou plusieurs **pages de liens** (style « arbre de liens ») sur le site Odoo, à partir d'un seul fichier de configuration. Les pages sont servies par nginx ; leur contenu (titres, icônes, liens, couleurs) vient du fichier.
 
-- **Vérification d'abord** : `--check` valide la configuration et n'écrit rien. Une clé inconnue est refusée.
+- **Vérification d'abord** : `--check` valide la configuration et n'écrit rien. Une clé inconnue est refusée. Une configuration dont toutes les lignes sont en commentaire n'est pas une erreur (rien à faire), sauf si des pages sont déjà installées.
 - **Pages protégées** : un groupe d'accès (`LINK_n_ACCESS`) peut exiger une connexion Odoo. La vérification passe par le module Odoo `rlq_session_check` (route `/rlq/session/check`), que nginx interroge avant de servir la page.
 - **Statistiques** : `--stats` lit les journaux d'accès de nginx et compte les visites (provenance, par jour) et les clics de chaque lien.
 - **Retour arrière** : `--rollback` remet les pages et le fragment nginx d'avant la dernière mise à jour.

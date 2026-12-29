@@ -2,7 +2,7 @@
 
 Builds and installs one or more **link pages** (a "link tree" style page) on the Odoo site, from a single configuration file. The pages are served by nginx; their content (titles, icons, links, colours) comes from the file.
 
-- **Check first**: `--check` validates the configuration and writes nothing. An unknown key is refused.
+- **Check first**: `--check` validates the configuration and writes nothing. An unknown key is refused. A configuration whose lines are all comments is not an error (nothing to do), unless pages are already installed.
 - **Protected pages**: an access group (`LINK_n_ACCESS`) can require an Odoo sign-in. The check goes through the Odoo module `rlq_session_check` (route `/rlq/session/check`), which nginx queries before serving the page.
 - **Statistics**: `--stats` reads the nginx access logs and counts visits (origin, per day) and clicks on each link.
 - **Rollback**: `--rollback` puts back the pages and the nginx snippet from before the last update.

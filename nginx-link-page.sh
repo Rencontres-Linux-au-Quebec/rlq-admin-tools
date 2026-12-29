@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.75.20261229.113107"
+readonly SCRIPT_VERSION="1.76.20261229.175520"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1086,11 +1086,45 @@ if (( PROTEGES )); then
     done
 fi
 
+# 1.76: configuration_vide: 0 when no line of the configuration is active (template never filled in: every line is a comment).
+# THEME, the common key of the colours, does not count; an invalid line or an unknown key is not an empty configuration.
+configuration_vide() {
+    local k
+    (( ${#LIGNES_INVALIDES[@]} == 0 )) || return 1
+    for k in "${!CFG[@]}"; do [[ "$k" == THEME ]] || return 1; done
+}
+# ancienne_version_remplie: the newest old version of the configuration that holds a page or a link, or nothing
+ancienne_version_remplie() {
+    local d f derniere="" etc="${NGINX_LINK_PAGE_ETC_DEFAULT:-/etc/default}"
+    for d in "$etc" "$etc/old-cfg"; do
+        for f in "$d/$SCRIPT_NAME.conf.bak-"*; do
+            if ! grep -qsE '^[[:space:]]*(LINK|PAGE)_[0-9]+_' "$f"; then continue; fi
+            if [[ -z "$derniere" || "${f##*.bak-}" > "${derniere##*.bak-}" ]]; then derniere="$f"; fi
+        done
+    done
+    printf '%s' "$derniere"
+}
+
 # ---- summary of the files read and of the pages ----
 if (( ${#CFG_FICHIERS[@]} > 0 )); then
     echo "Configuration lue : ${CFG_FICHIERS[*]}"
 else
     printf '%s' "Configuration lue : aucune (valeurs par défaut)"; echo
+fi
+# 1.76: nothing is configured: not an error, unless pages of this program are installed (the configuration was then lost)
+if (( ${#CFG_FICHIERS[@]} > 0 )) && configuration_vide; then
+    remplie="$(ancienne_version_remplie)"
+    installee=""
+    if [[ -s "$LIEN_FICHIER" ]]; then installee="$LIEN_FICHIER"; elif [[ -e "$PARTAGE_DIR/$PARTAGE_MARQUE" ]]; then installee="$PARTAGE_DIR"; fi
+    if [[ -n "$installee" ]]; then
+        err "configuration vide (toutes les lignes sont en commentaire), mais des pages sont installées : $installee"
+    elif [[ "$MODE" != merge ]]; then
+        ok "aucune page configurée (toutes les lignes sont en commentaire) : rien à faire sur ce serveur"
+    fi
+    if [[ -n "$remplie" ]]; then attn "une ancienne version contient des pages ou des liens : $remplie"; fi
+    [[ "$MODE" == merge ]] && lancer_fusion
+    [[ -z "$installee" ]] || exit 1
+    exit 0
 fi
 echo "  Site : ${SITE_TITLE_V:-?} · ${#LIENS_N[@]} liens · ${#PAGES_N[@]} page(s)"
 if [[ -n "$SITE_BASE_URL_V" ]]; then
