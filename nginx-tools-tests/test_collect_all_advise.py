@@ -675,6 +675,36 @@ class CollectAllAdvise(unittest.TestCase):
         r = self.lancer("--days", "1", "--no-security", "--no-sync", "--no-sqli-evidence", "--sqli-from", "2026-10-21", "--dest", self.dest, config=config)
         self.assertEqual(len([n for n in os.listdir(self.dest) if "SQLI_" in n]), 1, os.listdir(self.dest))      # no SQL evidence: no window in the name
 
+    def test_periode_transmise_a_odoo_sql_maint(self):
+        """1.66: --sqli-from: the window goes to odoo-sql-maint.sh --since; the views with a script are named, not counted in the verdict; an older one: told."""
+        config = self._preuves_sqli(["=== xss-persistence (2/3) ===",
+                                     " VIEW        | 10 | 2025-01-01 00:00:00 | 2026-10-22 10:00:00 | propre | m | qweb | t |  | ",
+                                     " VIEW_SCRIPT | 11 | 2025-01-01 00:00:00 | 2026-10-23 10:00:00 | page | m | qweb | t |  | <script src=x></script>",
+                                     " VIEW_SCRIPT | 12 | 2025-01-01 00:00:00 | 2026-12-28 10:00:00 | autre | m | qweb | t |  | <script>2026-10-24 00:00:00</script>"], [], [])
+        maint = os.path.join(self.d, "odoo-sql-maint.sh")
+        with open(maint, encoding="utf-8") as f:
+            ancien = f.read()
+        options = ("--days", "1", "--no-security", "--no-sync", "--no-archive", "--sqli-from", "2026-10-21", "--sqli-to", "2026-10-30")
+
+        def verdict():
+            with open(glob.glob(os.path.join(self.d, "var-default", "collect-all-advise", "*.sqli-verdict.txt"))[0], encoding="utf-8") as f:
+                return f.read().splitlines()[-1]
+        r = self.lancer(*options, config=config)                                        # no --since in its help: the older version
+        self.assertIn("odoo-sql-maint.sh est trop ancien", r.stdout)
+        self.assertIn("vues=- vues_script=- vues_script_autres=- fenetre=", verdict())
+        with open(maint, "w", encoding="utf-8") as f:
+            f.write(ancien.replace("#!/bin/bash\n", '#!/bin/bash\nif [[ "$1" == --help ]]; then echo "  --since DATE  x"; exit 0; fi\necho "$*" >> %s/maint.log\n' % self.d, 1))
+        r = self.lancer(*options, config=config)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        debut, fin = (int(datetime.datetime.strptime(j, "%Y-%m-%d").timestamp()) for j in ("2026-10-21", "2026-10-30"))
+        with open(os.path.join(self.d, "maint.log"), encoding="utf-8") as f:
+            self.assertIn("--since @%d --until @%d --run xss-content" % (debut, fin), f.read())
+        self.assertIn(" AUCUN ", verdict())
+        self.assertIn("critere1=0", verdict())
+        self.assertIn("vues=2 vues_script=11 vues_script_autres=12 fenetre=", verdict())
+        self.assertIn("vues à lire", r.stdout)
+        self.assertNotIn("critère 1 (b) non calculé", r.stdout)
+
     def test_preuves_sqli_aucune_preuve_sans_requete_ni_erreur(self):
         maintenant = datetime.datetime.now(datetime.timezone.utc)
         config = self._preuves_sqli(["no row"], ["Nov 28 11:22:02 odoo18 erplibre[1]: started"],

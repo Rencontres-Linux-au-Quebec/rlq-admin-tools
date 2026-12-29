@@ -125,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.65.20261229.122310"
+readonly SCRIPT_VERSION="1.66.20261229.123758"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -842,6 +842,12 @@ suspect = re.compile(r"<script|onerror|onload|onmouseover|javascript:|<iframe|<i
 section = None
 suspects_fenetre = 0
 suspects_arret = 0
+# 1.66: the views listed by odoo-sql-maint.sh --since (kind VIEW or VIEW_SCRIPT, number, dates...): counted apart, never in criterion 1: a
+# webmaster also writes scripts in a page, so a view with a script is to be read by a person, it is not a proof.
+vue = re.compile(r"^\s*(VIEW|VIEW_SCRIPT)\s*\|\s*(\d+)\s*\|")
+vues_fenetre = 0
+vues_script = []
+vues_script_autres = []
 comptes_fenetre = []
 domaines_avant = set()
 with open(sql_fichier, encoding="utf-8", errors="replace") as f:
@@ -854,6 +860,18 @@ with open(sql_fichier, encoding="utf-8", errors="replace") as f:
             continue
         moments = [epoch(lambda: datetime.datetime(*map(int, m.groups()), tzinfo=datetime.timezone.utc)) for m in ts_sql.finditer(ligne)]
         moments = [t for t in moments if t is not None]
+        m_vue = vue.match(ligne)
+        if m_vue:
+            dates = moments[:2]                                      # create_date, write_date: the excerpt may hold other dates
+            dedans = [t for t in dates if dans_fenetre(t)]
+            if dedans:
+                vues_fenetre += 1
+            if m_vue.group(1) == "VIEW_SCRIPT":
+                if any(not pendant_arret(t) for t in dedans):
+                    vues_script.append(m_vue.group(2))
+                elif not dedans:
+                    vues_script_autres.append(m_vue.group(2))
+            continue
         if suspect.search(ligne) and any(dans_fenetre(t) for t in moments):
             if any(dans_fenetre(t) and not pendant_arret(t) for t in moments):
                 suspects_fenetre += 1
@@ -981,6 +999,9 @@ print("CRITERE1B_UNCORRELATED=%d" % comptes_hors_attaque)
 print("CRITERE2_TRACEBACKS=%d" % nb_tracebacks)
 print("CRITERE2_UNCORRELATED=%d" % erreurs_hors_attaque)
 print("CRITERE3_STABLE=%d" % stables)
+print("VUES_FENETRE=%d" % vues_fenetre)
+print("VUES_SCRIPT=%s" % (",".join(vues_script[:40]) or "0"))
+print("VUES_SCRIPT_AUTRES=%s" % (",".join(vues_script_autres[:40]) or "0"))
 print("VERDICT=" + ("REEL" if any(criteres) else "AUCUN"))
 PY
 LXC_LOG_PATHS_DEFAUT="${NGINX_TOOLS_LXC_LOG_PATHS:-/var/log/app-log-live /var/log/web-monitor /var/log/odoo-update-module /var/log/nginx/*.log* /var/log/odoo/*.log* /var/log/postgresql/*.log* /var/log/sync-crowdsec-blocklist.log* /var/log/nginx-log-audit-expiry.log* /var/lib/app-log-live /var/lib/web-monitor /var/lib/nginx-tools /var/lib/host-perf-audit /var/lib/odoo-backup /var/lib/odoo-warmup /var/lib/sync-crowdsec-blocklist /var/lib/sqli-investigate /var/lib/attack-daily-report /var/lib/collect-all-advise}"
@@ -1849,6 +1870,7 @@ valeur_sqli() {
 collecter_preuves_sqli() {
     local hote date_jour dossier stage base archive tmp n=2 vmid status name cible rc=0 brut resultat verdict
     local trouves=0 erreurs=0 conteneurs=0 maintenant unite debut_s fin_s requetes c1 c2 c3 c1_arret arrets verdict_fichier
+    local jours_comptes vues_vues vues vues_script vues_autres
     local -a unites=()
     command -v pct >/dev/null 2>&1 || { trace "$(t "pct introuvable : pas de preuves SQL" "pct not found: no SQL evidence")"; return 0; }
     hote="$(uname -n)"
@@ -1906,6 +1928,18 @@ collecter_preuves_sqli() {
             base_odoo="$(pct exec "$vmid" -- sh -c 'cat /etc/odoo/*.conf 2>/dev/null | sed -n "s/^[[:space:]]*db_name[[:space:]]*=[[:space:]]*//p" | head -n 1' </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
         fi
         dbopt=(); [[ -n "$base_odoo" ]] && dbopt=(--database "$base_odoo")
+        # 1.66: a window given on the command line goes to odoo-sql-maint.sh (1.17 or newer): every row of the window, without its limit of
+        # 200 rows. In seconds since 1970: the time zone of the container does not matter.
+        jours_comptes="$SQLI_ACCOUNTS_DAYS"; vues_vues=0
+        if (( SQLI_FENETRE_OPTION == 1 )); then
+            if pct exec "$vmid" -- sudo -u "$user_odoo" "$ODOO_SQL_MAINT" --help </dev/null 2>/dev/null | grep -c -- '--since DATE' >/dev/null; then
+                dbopt+=(--since "@$debut_s" --until "@$fin_s")
+                jours_comptes=$(( ($(date +%s) - debut_s) / 86400 + 1 ))       # the accounts are listed from 90 days before the window
+                vues_vues=1
+            else
+                printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET LXC $vmid $name : $(t "odoo-sql-maint.sh est trop ancien pour lire toute la période : les vues modifiées avant les 200 dernières ne sont pas vérifiées. Mettre la suite à jour dans cette machine (sudo ${PROGRAM%/*}/rlq.sh --fetch), puis relancer." "odoo-sql-maint.sh is too old to read the whole period: the views modified before the last 200 ones are not checked. Update the suite in this guest (sudo ${PROGRAM%/*}/rlq.sh --fetch), then run this again.")"
+            fi
+        fi
         pct exec "$vmid" -- sudo -u "$user_odoo" "$ODOO_SQL_MAINT" "${dbopt[@]}" --run "$SQLI_QUERIES" </dev/null >"$cible/odoo-sql-maint.txt" 2>&1 || rc=$?
         # 2. the Odoo journal: the lines of the window that mention SQL errors or tracebacks
         : > "$cible/odoo-journal.txt"
@@ -1928,7 +1962,7 @@ collecter_preuves_sqli() {
             </dev/null >"$brut" 2>/dev/null || true
         # 4. the verdict of the three criteria
         if ! resultat="$(python3 -I -c "$PY_SQLI" "$debut_s" "$fin_s" "$cible/odoo-sql-maint.txt" "$cible/odoo-journal.txt" \
-                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" "$cible/odoo-restarts.txt" "$SQLI_RESTART_MARGIN" "$SQLI_ACCOUNTS_DAYS" \
+                "$brut" "$cible/nginx-injections.txt" "$SQLI_MOTIF" "$cible/odoo-restarts.txt" "$SQLI_RESTART_MARGIN" "$jours_comptes" \
                 "$SQLI_CORRELATION_SQL" "$SQLI_CORRELATION_ACCOUNT" 2>&1)"; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "analyse des preuves impossible" "evidence analysis failed") : $resultat"
             erreurs=$((erreurs + 1))
@@ -1950,6 +1984,15 @@ collecter_preuves_sqli() {
         c1b_non="$(valeur_sqli CRITERE1B_UNVERIFIED "$resultat")"
         c2_tb="$(valeur_sqli CRITERE2_TRACEBACKS "$resultat")"
         c3_stable="$(valeur_sqli CRITERE3_STABLE "$resultat")"
+        vues="-"; vues_script="-"; vues_autres="-"
+        if (( vues_vues == 1 )); then
+            vues="$(valeur_sqli VUES_FENETRE "$resultat")"
+            vues_script="$(valeur_sqli VUES_SCRIPT "$resultat")"
+            vues_autres="$(valeur_sqli VUES_SCRIPT_AUTRES "$resultat")"
+            if [[ "${vues_script:-0}" != "0" ]]; then
+                printf '%s\n' "${C_YELLOW}[ATTN]$C_RESET LXC $vmid $name : $(t "vues à lire, créées ou modifiées pendant la période et qui contiennent un script (ce n'est pas une preuve) : $vues_script (voir odoo-sql-maint.txt)" "views to read, created or modified in the period and holding a script (this is not a proof): $vues_script (see odoo-sql-maint.txt)")"
+            fi
+        fi
         if [[ "${c1b_non:-0}" == "1" ]]; then
             printf '%s\n' "[ATTN] LXC $vmid $name : $(t "critère 1 (b) non calculé : la fenêtre commence il y a plus de $SQLI_ACCOUNTS_DAYS jours (comptes listés par odoo-sql-maint)" "criterion 1 (b) not computed: the window starts more than $SQLI_ACCOUNTS_DAYS days ago (accounts listed by odoo-sql-maint)")"
         fi
@@ -1962,8 +2005,8 @@ collecter_preuves_sqli() {
         if [[ "${c1_arret:-0}" != "0" ]]; then
             printf '%s\n' "[OK] LXC $vmid $name : $(t "$c1_arret ligne(s) modifiée(s) pendant un arrêt d'Odoo ($arrets arrêt(s) : mise à jour), non comptée(s) dans le critère 1" "$c1_arret row(s) modified while Odoo was stopped ($arrets stop(s): update), not counted in criterion 1")"
         fi
-        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s fenetre=%s\n' \
-            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" "$(periode_sqli)" >> "$verdict_fichier"
+        printf '%s %s %s %s requetes=%s critere1=%s critere2=%s critere3=%s sql_exit=%s exclus_arret=%s vues=%s vues_script=%s vues_script_autres=%s fenetre=%s\n' \
+            "$maintenant" "$vmid" "$name" "$verdict" "$requetes" "$c1" "$c2" "$c3" "$rc" "${c1_arret:-0}" "$vues" "$vues_script" "$vues_autres" "$(periode_sqli)" >> "$verdict_fichier"
         trouves=$((trouves + 1))
         if [[ "$verdict" == "REEL" ]]; then
             printf '%s\n' "${C_RED}[ATTN]$C_RESET LXC $vmid $name : $(t "preuves d'une VRAIE ATTAQUE" "evidence of a REAL ATTACK") ($(t "requêtes d'injection" "injection requests") : $requetes ; $(t "critères 1, 2, 3" "criteria 1, 2, 3") : $c1, $c2, $c3)"

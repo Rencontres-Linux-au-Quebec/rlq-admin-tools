@@ -3094,6 +3094,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.66.20261229.123758 - The check of an attack window reads every view of Odoo
+
+- Title: The check of an attack window reads every view of Odoo.
+- Reason for the request: request of 2026-12-29: the verdicts of October to December did not cover the views, hidden by a limit of 200 rows.
+- Changes: collecter_preuves_sqli(): with --sqli-from or --sqli-to, the window goes to odoo-sql-maint.sh (--since, --until). PY_SQLI: the views are counted apart; the verdict line has vues=, vues_script= (numbers of the views of the window that hold a script) and vues_script_autres= (views with a script, from no module, of another date). Files: collect-all-advise.sh, doc/fr, doc/en, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: symptom: a script put in a view was not seen. Diagnosis: only the name of the view was read, and only for the last 200 views. Fix: see the changes. Criterion 1 (b) (new accounts) is now computed for a window older than 90 days too.
+- Safeguards and edge cases: a view with a script is named for a person to read, never counted as a proof: webmasters write scripts too. An odoo-sql-maint.sh older than 1.17 in the guest: the check goes on as before, with a warning, and the three values are "-". The daily collection does not change.
+- Checks performed: 1 new test; test_collect_all_advise, test_odoo_sql_maint, test_conventions, test_docs, test_i18n; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: update the suite in the Odoo guests, then run the checks of the attack windows again.
+
 ### 1.65.20261229.122310 - The attack window is in the name of the archives
 
 - Title: The attack window is in the name of the archives.
