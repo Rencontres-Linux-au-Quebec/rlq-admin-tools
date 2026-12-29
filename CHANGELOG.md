@@ -3094,6 +3094,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.67.20261229.131648 - The views with a script are in the archive that is sent
+
+- Title: The views with a script are in the archive that is sent.
+- Reason for the request: request of 2026-12-29: the archive sent for analysis had only the numbers of the views to read; their content was in the root-only evidence, to be read with one more command.
+- Changes: copier_vues_script() (new), collecter_preuves_sqli(), archiver(): script-views.txt in the archive of the reports, with the kind, number, dates, name, model, type, module and excerpt of each view that holds a script. Files: collect-all-advise.sh, doc/fr, doc/en, nginx-tools-tests/test_collect_all_advise.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: only the lines of these views are copied, never the accounts, which stay in the root-only evidence; e-mail addresses are masked; 700 characters a line. No view with a script: "0". Only with --sqli-from or --sqli-to: the daily collection does not change.
+- Checks performed: 1 test extended; test_collect_all_advise, test_conventions, test_docs, test_i18n; ShellCheck 0.11.0. The complete run-all.sh was not run.
+- Action required: none (rlq.sh --fetch on the Proxmox host).
+
 ### 1.66.20261229.123758 - The check of an attack window reads every view of Odoo
 
 - Title: The check of an attack window reads every view of Odoo.
